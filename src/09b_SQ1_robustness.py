@@ -43,8 +43,7 @@ ROBUSTNESS CHECKS
         contents coverage (totalContentsInsuranceCoverage == 0).
         The observed premium is STILL total policyCost — the data carry no
         separately identified building-premium component — so this does NOT
-        isolate a contents-premium amount. It was previously (and wrongly)
-        labelled "building-only premium".
+        isolate a contents-premium amount.
 
   ROB3  minimum-policy floor  (one factor at a time)
         CHANGES: the minimum-policy floor only, 10 -> 25.
@@ -224,10 +223,10 @@ ANALYSIS_NAME: str = "SQ1 robustness — stability of the national FIAR results"
 
 # H1 is a statement about ONE cross-section, and WHICH one is a design decision
 # (docs/preregistration_sq1.md), not a consequence of whatever YEARS happens to
-# hold. Pinned to a literal on 2026-08-25: `max(YEARS)` would silently re-point
-# H1 to 2025 under the [2024, 2025] pass — a different hypothesis wearing the
-# same name. A pass never re-points H1; a universe keeps 2024 as its descriptive
-# year (docs/decisions_sq1.md, D-K).
+# hold. It is a literal on purpose: `max(YEARS)` would silently re-point H1 to
+# 2025 under the [2024, 2025] pass — a different hypothesis wearing the same
+# name. A pass never re-points H1; a universe keeps 2024 as its descriptive year
+# (docs/decisions_sq1.md, D-K).
 PRIMARY_YEAR: int = 2024
 
 _ctx = core_io.run_context()
@@ -272,8 +271,8 @@ STABILITY_TOLERANCE_REL: float = 0.10   # 10% of the primary estimate
 # What a row's robustness_estimate is compared AGAINST. Only these two strings
 # may appear in the comparison_target column. The distinction exists because
 # ROB1's reference is its own ACS 5-year aggregate — computed inside the check,
-# never the primary analysis estimate — and it used to be written into a column
-# called primary_estimate, which read as though the two were the same thing.
+# never the primary analysis estimate — and it is never written into a column
+# called primary_estimate, which would read as if the two were the same thing.
 COMPARE_PRIMARY: str = "primary analysis estimate"
 COMPARE_INTERNAL: str = "internal reference within check"
 
@@ -316,16 +315,13 @@ ACS_ANALYSIS_FILENAME_TMPL = "acs_analysis_{year}.parquet"
 # a retired 2010-vintage one. ROB4 validates the CLASSIFICATION, not the outcome
 # of the rescue, so EVERY vintage outcome is audited.
 #
-# EXTENDED 2026-08-08 with the two outcomes the exact-partition repair
-# introduced. Before that repair every vintage tract was rescued and the pair
-# below covered the whole population; now a tract can also end as
-# "vintage_requires_allocation" (a deliberate methodological exclusion: one of
-# its 2020 successors is shared with another 2010 tract) or "vintage_unrescued"
-# (an exact partition whose ACS successors are unavailable, or an unmapped
-# GEOID). Leaving them out would silently narrow ROB4 to the rescued subset —
-# the same failure mode the comment this replaces was written to record.
-# "vintage" itself is retained so ROB4 still reads an unmatched CSV written
-# before the repair.
+# The list holds every vintage outcome ROB4 must account for. Besides the
+# rescued case a tract can end as "vintage_requires_allocation" (a deliberate
+# methodological exclusion: one of its 2020 successors is shared with another
+# 2010 tract) or "vintage_unrescued" (an exact partition whose ACS successors
+# are unavailable, or an unmapped GEOID). Leaving either out would silently
+# narrow ROB4 to the rescued subset. "vintage" itself is kept so ROB4 can still
+# read an unmatched CSV that carries the undivided label.
 VINTAGE_CATEGORIES: tuple[str, ...] = (
     "vintage", "vintage_rescued", "vintage_requires_allocation",
     "vintage_unrescued")
@@ -373,11 +369,9 @@ PRIMARY_H1          = f"04_h1_summary_{PRIMARY_YEAR}.csv"
 PRIMARY_CONTEXT     = f"05_context_change_{CONTEXT_YEAR}_{PRIMARY_YEAR}.csv"
 PRIMARY_PERCENTILES = "06_fiar_percentiles_by_year.csv"
 PRIMARY_BAND        = f"07_burden_band_comparison_{PRIMARY_YEAR}.csv"
-# ALL SEVEN primary tables. 05 and 07 were previously absent, so the battery ran
-# happily against a primary tree missing either of them — and table 07, the band
-# comparison, is a REPORTED RESULT that consequently had no robustness coverage
-# at all. Validating a table and covering it are different things, and the second
-# is why the first matters here.
+# ALL SEVEN primary tables, 05 and 07 included: table 07, the band comparison, is
+# a REPORTED RESULT and must have robustness coverage. Validating a table and
+# covering it are different things, and the second is why the first matters here.
 REQUIRED_PRIMARY = [PRIMARY_AUDIT, PRIMARY_DISTRIB, PRIMARY_BENCHMARK,
                     PRIMARY_H1, PRIMARY_CONTEXT, PRIMARY_PERCENTILES,
                     PRIMARY_BAND]
@@ -529,8 +523,8 @@ def load_and_validate_primary(base_dir: str) -> dict[str, object]:
                 f"{PRIMARY_BENCHMARK} has no {required_col!r} column — the primary "
                 "output does not match the schema this robustness battery expects.")
     # CBO is the only benchmark of the primary analysis (the mean-premium
-    # literature comparison moved to output/tables/sq1/appendix/ on 2026-07-27).
-    # A second row here would mean the primary table had regained a competing
+    # literature comparison is appendix-only, output/tables/sq1/appendix/). A
+    # second row here would mean the primary table had regained a competing
     # benchmark, which this battery must not silently compare against.
     if set(bench["benchmark_id"]) != {"CBO"}:
         raise ValueError(
@@ -1378,16 +1372,13 @@ def run_rob2_no_contents(
     contents cover are not a random subset, so ROB2a - ROB2b is a composition
     difference between self-selected groups, never the price of contents cover.
 
-    (The check was once labelled "building-only premium", which asserted exactly
-    the decomposition the data cannot support.)
-
     THE GEOGRAPHY IS THE PRIMARY ONE, and T is only a tract SELECTION within it.
-    Two things previously made that untrue. The subsample was joined to the raw
-    ACS table on the NFIP key with no Connecticut harmonisation, so every legacy
-    CT-coded tract failed that join and Connecticut was mechanically absent from
-    T; and a tract whose key is a retired 2010 GEOID has no row in the ACS table
-    at all, so the tracts 07 reconstructed were dropped for the same mechanical
-    reason. Neither absence had anything to do with contents coverage.
+    Two things could break that: a join to the raw ACS table on the NFIP key
+    with no Connecticut harmonisation, which would fail for every legacy
+    CT-coded tract and drop Connecticut from T mechanically; and the absence of
+    an ACS row for a tract whose key is a retired 2010 GEOID, which would drop
+    the tracts 07 reconstructed for the same mechanical reason. Neither absence
+    would have anything to do with contents coverage.
 
     Both are fixed at their source rather than patched afterwards. The CT rename
     is applied through core_geo, exactly as 07 applies it and in the same
@@ -1662,11 +1653,10 @@ def build_band_robustness(
     """
     Robustness coverage for primary table 07, the burden-band comparison.
 
-    Table 07 is a REPORTED RESULT that previously had no robustness treatment at
-    all: the battery neither validated it nor recomputed it. Its three statistics
-    are recomputed here on the two rebuilt samples ROB3 already produces — the
-    stricter policy floor and the no-rescue variant — and set against the primary
-    values read from table 07.
+    Table 07 is a REPORTED RESULT and gets the battery's coverage like the
+    others: its three statistics are recomputed here on the two rebuilt samples
+    ROB3 already produces — the stricter policy floor and the no-rescue variant —
+    and set against the primary values read from table 07.
 
     NO NEW INFERENTIAL CLAIM. The band comparison is descriptive in the primary
     analysis and stays descriptive here: these rows carry point estimates and
@@ -2363,11 +2353,10 @@ def _summary_rows_rob1(_row, r01: pd.DataFrame) -> None:
     over that call's row list and its CBO estimate, which is why it is not a module
     function. build_summary's docstring documents every _summary_rows_* helper."""
     # ROB1 — its reference value is its OWN ACS 5-year aggregate, computed inside
-    # the check, NOT the primary analysis estimate. It used to be written into a
-    # column named primary_estimate, which is exactly what comparison_target now
-    # prevents. The aggregate is also not comparable to the CBO benchmark (a
-    # national mean premium over a national median income is not a tract
-    # distribution statistic), so no benchmark reading applies to it.
+    # the check, NOT the primary analysis estimate, and comparison_target says
+    # so. The aggregate is also not comparable to the CBO benchmark (a national
+    # mean premium over a national median income is not a tract distribution
+    # statistic), so no benchmark reading applies to it.
     if not r01.empty:
         r = r01[r01["year"] == PRIMARY_YEAR].iloc[0]
         _row("ROB1", "ACS 1-year income denominator",
@@ -2596,8 +2585,7 @@ def build_summary(
     It deliberately produces NO H1 verdict: the H1 verdict is 09's, in
     04_h1_summary. This table may only say whether a conclusion is stable.
 
-    THREE THINGS EVERY ROW NOW DECLARES ABOUT ITSELF, because the table
-    previously mixed row kinds without saying so:
+    THREE THINGS EVERY ROW DECLARES ABOUT ITSELF:
 
       row_kind           "estimate" or "audit". An audit row measures a
                          classification, not a burden ratio, and cannot be
@@ -2608,22 +2596,21 @@ def build_summary(
                          PRIMARY ANALYSIS ESTIMATE or against an INTERNAL
                          REFERENCE computed inside the check itself. ROB1's
                          reference is its own ACS 5-year aggregate, which is not
-                         the primary estimate and was previously written into a
-                         column named primary_estimate.
-      conclusion_stable  now requires BOTH conditions the design always claimed:
+                         the primary estimate.
+      conclusion_stable  requires BOTH conditions:
                          within tolerance AND the benchmark reading unchanged.
 
-    THE BENCHMARK READING. STABILITY_TOLERANCE_REL's comment has always defined
-    stable as "within this relative distance of the primary estimate AND does not
-    change the benchmark reading", but only the first half was implemented, so a
-    check could move the estimate across the benchmark and still be called
-    stable. The reading is core.benchmark_verdict_directional evaluated at the
-    robustness estimate, with the primary interval TRANSPORTED to it (shifted by
-    the difference in point estimates). That transport is an assumption and is
-    labelled as one in benchmark_reading_basis: it asks whether the point
-    estimate moved far enough to flip the verdict, holding sampling variability
-    fixed. It does not re-estimate an interval, and a robustness row never gains
-    an interval it did not compute.
+    THE BENCHMARK READING. STABILITY_TOLERANCE_REL defines stable as "within this
+    relative distance of the primary estimate AND does not change the benchmark
+    reading"; without the second half a check could move the estimate across the
+    benchmark and still be called stable. The reading is
+    core.benchmark_verdict_directional evaluated at the robustness estimate, with
+    the primary interval TRANSPORTED to it (shifted by the difference in point
+    estimates). That transport is an assumption and is labelled as one in
+    benchmark_reading_basis: it asks whether the point estimate moved far enough
+    to flip the verdict, holding sampling variability fixed. It does not
+    re-estimate an interval, and a robustness row never gains an interval it did
+    not compute.
     """
     cbo = primary_estimate(primary, "CBO")
     rows: list[dict[str, object]] = []
@@ -2838,12 +2825,11 @@ def report_detail(tables: dict[str, pd.DataFrame], mode: str) -> None:
 
 def remove_stale_robustness_outputs(base_dir: str, warnings: list[str]) -> None:
     """
-    Delete the flat data/processed/ robustness CSVs this battery used to write,
-    now superseded by output/tables/sq1/robustness/. Leaving them in place would
-    put two versions of the same check side by side, one of them produced by the
-    confounded pre-2026-07-27 ROB3 and the invalid ROB5 p-value.
+    Delete the flat data/processed/ robustness CSVs that
+    output/tables/sq1/robustness/ supersedes. Leaving them in place would put
+    two versions of the same check side by side.
 
-    Only files THIS analysis previously owned are removed.
+    Only files written by THIS analysis are removed.
     """
     superseded = {
         "fiar_robustness_oneyear.csv":          OUT_R01,
@@ -2851,8 +2837,8 @@ def remove_stale_robustness_outputs(base_dir: str, warnings: list[str]) -> None:
         "fiar_robustness_min_policies.csv":     OUT_R03,
         "fiar_robustness_vintage_crosswalk.csv": OUT_R04,
         "fiar_concentration_full_sample.csv":   OUT_R05,
-        # Written by the pre-refactor 09 as part of the retired balanced-panel
-        # dispersion step; its successor is ROB5's paired-change rows.
+        # The retired balanced-panel dispersion file; its successor is ROB5's
+        # paired-change rows.
         "fiar_panel_dispersion.csv":            OUT_R05,
         "fiar_panel_dispersion_bootstrap.csv":  OUT_R05,
     }
@@ -2936,12 +2922,10 @@ def write_manifest(
         # the list is empty, so "no open decisions" is a statement this manifest
         # makes rather than something a reader has to infer from a missing key.
         #
-        # ROB7 used to be the one entry here, on the ground that its CV threshold
-        # had not been pre-declared. It is no longer an open decision: the
-        # reporting form is FIXED as a grid and no row on it is the result (see
-        # run_rob7_income_precision). ROB7 stays absent from `checks` and from
-        # r06, which carry one row per check WITH a stability verdict, and gets
-        # its own block below.
+        # ROB7 is not an open decision: its reporting form is FIXED as a grid and
+        # no row on it is the result (see run_rob7_income_precision). ROB7 stays
+        # absent from `checks` and from r06, which carry one row per check WITH a
+        # stability verdict, and gets its own block below.
         "open_decisions": [],
         "grid_reported_checks": [
             {

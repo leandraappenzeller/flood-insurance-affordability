@@ -144,7 +144,7 @@ CT_RELATIONSHIP_FILENAME: str = "acs22_cousub22_tract22_st09.txt"
 # The number of non-water Connecticut census tracts the bijection must cover.
 # Asserted, not assumed: a build that produces a different count raises, because
 # a silent change here would silently change which tracts enter every national
-# analysis. Verified 2026-08-08 against both official files.
+# analysis. Verified against both official files.
 CT_EXPECTED_TRACT_PAIRS: int = 879
 
 # Human-readable provenance string, stamped into the harmonisation report so an

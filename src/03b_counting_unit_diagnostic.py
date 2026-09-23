@@ -886,10 +886,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # reproducibility claim; an input superseded by something it was
     # derived from produces numbers about a sample that no longer
     # exists. Both checked before any work.
-    # Author decision 3, 2026-08-25: this stage is defined for the primary
-    # pass on the primary universe only. Its paths would resolve under a
-    # pass, which is exactly why the refusal is explicit — a resolvable
-    # path is not a specified design.
+    # This stage is defined for the primary pass on the primary universe
+    # only. Its paths would resolve under a pass, which is exactly why the
+    # refusal is explicit — a resolvable path is not a specified design.
     core_io.require_primary_run("03b_counting_unit_diagnostic")
     _started = time.time()
     _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

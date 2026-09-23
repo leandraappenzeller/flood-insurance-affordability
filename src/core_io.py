@@ -28,22 +28,18 @@ reachable — and therefore changeable — from four more places. The same holds
 in the other direction for sq2_core, and the two family cores may not import
 each other.
 
-THE LAST LINE, added 2026-08-02 with sq2_core.py. The rule above used to
-describe only downward imports, and the violation the repository actually had
-was SIDEWAYS: 11_SQ3_statecomparison.py, 11_SQ3_coastal_inland.py and
-11_SQ3_equity.py reached PRIVATE symbols of 10_SQ2_indicators.py and
-10_SQ2_threshold.py — nineteen objects plus an in-force wrapper and an outcome
-aggregation. Loading a stage to borrow a function also EXECUTES that stage,
-which is the load_sibling caveat two sections below. Those symbols are public
-in sq2_core now; load_sibling remains for what it was for, reaching a
-digit-prefixed STAGE when a stage is genuinely what you need.
+THE LAST LINE covers SIDEWAYS imports. An SQ3 stage reaching PRIVATE symbols
+of 10_SQ2_indicators.py or 10_SQ2_threshold.py is the same violation as a
+downward import, and loading a stage to borrow a function also EXECUTES that
+stage, which is the load_sibling caveat two sections below. The SQ2 indicator
+machinery is public in sq2_core; load_sibling remains for what it is for,
+reaching a digit-prefixed STAGE when a stage is genuinely what you need.
 
-The exception that used to exist — 11_SQ3_statecomparison.py importing sq1_core
-for weighted_quantiles — was closed on 2026-07-28 by moving that function to
-core_stats.py, which is the neutral NUMERICAL layer as this file is the neutral
-PROVENANCE layer. The fix was to move the function, not to excuse the import.
+weighted_quantiles lives in core_stats.py, the neutral NUMERICAL layer, as this
+file is the neutral PROVENANCE layer: a shared algorithm is moved to that
+layer, never excused as a cross-family import.
 
-ONE NAMED EXCEPTION, added 2026-07-28:
+ONE NAMED EXCEPTION:
 
     03b_counting_unit_diagnostic.py may import CBO PUBLISHED-FACT CONSTANTS
     from sq1_core (CBO_FLOOR_MIN_POLICIES, CBO_N_TRACTS, CBO_N_TRACTS_ANY_POLICY,
@@ -121,21 +117,20 @@ _SRC_DIR: str = os.path.dirname(os.path.abspath(__file__))
 # =============================================================
 # RUN CONTEXT — the two roles of the project root, separated
 # =============================================================
-# `BASE_DIR` used to mean two incompatible things at once: the GIT ROOT (what
+# The project root has two roles that must be separable: the GIT ROOT (what
 # identifies the repository — the clean-tree guard, the commit, the tracked
 # digest, the path a thesis-facing artefact is relativised against) and the
 # DATA/OUTPUT ROOT (where `data/processed`, `output/tables` and `output/logs`
 # live). A time pass or an alternative universe has to move the second without
-# moving the first, so the two are separated here (author decision, 2026-08-25,
-# design note option A3):
+# moving the first, so the two are separated here:
 #
 #     repo_root()   always the checkout. Never moves.
 #     run_root()    the data/output root. Moves under FIA_PAIR / FIA_UNIVERSE.
 #
 # With both environment variables unset the two are the same string, so every
-# path in the project is character-identical to what it was before this split
-# existed. That identity is the acceptance criterion, not a hope: it is proved
-# by `tests/test_pass_safety.py::test_context_unset_is_identity`.
+# path in the project is character-identical to the single-root layout's. That
+# identity is the acceptance criterion, not a hope: it is proved by
+# `tests/test_pass_safety.py::test_context_unset_is_identity`.
 #
 # WHY AN ENVIRONMENT VARIABLE AND NOT A CLI FLAG
 # ----------------------------------------------
@@ -233,15 +228,14 @@ class RunContext:
     def as_pass_block(self) -> dict[str, object]:
         """Which pass and universe produced an artefact — WITHOUT `years`.
 
-        This is the block `stage_manifest` emits on every manifest (X-004a,
-        author decision 2026-09-14). It deliberately omits `years`, because
-        resolving them for the primary pair imports `config`, which is
-        gitignored and absent from a fresh clone or a CI checkout: putting
-        `years` here would make EVERY manifest build — and so every stage, and
-        the tests that build a manifest — fail without a personal config. The
-        years of a run are already recorded by the stages that have them (as
-        `config.years` in their own `extra`). See `years` above for the same
-        reasoning about `run_root()`.
+        This is the block `stage_manifest` emits on every manifest. It
+        deliberately omits `years`, because resolving them for the primary
+        pair imports `config`, which is gitignored and absent from a fresh
+        clone or a CI checkout: putting `years` here would make EVERY manifest
+        build — and so every stage, and the tests that build a manifest — fail
+        without a personal config. The years of a run are already recorded by
+        the stages that have them (as `config.years` in their own `extra`).
+        See `years` above for the same reasoning about `run_root()`.
         """
         return {"pair": self.pair, "universe": self.universe,
                 "pass_role": self.pass_role}
@@ -374,22 +368,20 @@ def assert_not_primary_tree(path: str, ctx: "RunContext | None" = None) -> str:
 #: chain could never run without --allow-dirty and every manifest of the thesis
 #: run would record a dirty tree.
 #:
-#: `pairs/` and `universes/` joined the list on 2026-08-25 with the A3 root split
-#: (author decision 3): a pass writes its whole tree under one of them, so
-#: without them the FIRST stage of a pass would leave untracked files that the
-#: SECOND stage refuses to start on — the guard would make a pass unrunnable.
-#: Only UNTRACKED files, and only here: a modified or deleted TRACKED file still
-#: counts wherever it lives, and an untracked file anywhere else (a new source
-#: file, say) still counts.
+#: `pairs/` and `universes/` are on the list because a pass writes its whole tree
+#: under one of them: without them the FIRST stage of a pass would leave
+#: untracked files that the SECOND stage refuses to start on — the guard would
+#: make a pass unrunnable. Only UNTRACKED files, and only here: a modified or
+#: deleted TRACKED file still counts wherever it lives, and an untracked file
+#: anywhere else (a new source file, say) still counts.
 ARTEFACT_TREES: tuple[str, ...] = ("output/", "data/", "pairs/", "universes/")
 
 
 #: Stages that are defined for the primary pass on the primary universe only.
-#: Author decision 3, 2026-08-25: nothing in the run plan (brief Section 7)
-#: invokes these under a pass or universe, and a stage whose paths merely
-#: RESOLVE is not the same as a stage whose design has been specified for that
-#: cell. They abort at start rather than quietly producing an artefact nobody
-#: has agreed the meaning of.
+#: Nothing in the run plan (brief Section 7) invokes these under a pass or
+#: universe, and a stage whose paths merely RESOLVE is not the same as a stage
+#: whose design has been specified for that cell. They abort at start rather
+#: than quietly producing an artefact nobody has agreed the meaning of.
 PRIMARY_ONLY_STAGES: tuple[str, ...] = (
     "03b_counting_unit_diagnostic",
     "03c_rate_generation_cohorts",
@@ -516,18 +508,8 @@ def load_sibling(filename: str, alias: str, src_dir: str | None = None):
     The repo convention this exists for: a module name starting with a digit is
     not a valid Python identifier, so `import 07_acs_nfip_match` is a syntax
     error and a stage that needs ONE definition from another stage has to reach
-    it through importlib. Nine files had grown their own byte-identical copy of
-    this loader, which is a duplicated mechanism for un-duplicating definitions.
-    They were removed on 2026-08-06 and every one now calls this function:
-    09_SQ1_national, 09b_SQ1_robustness, 09c_FIAR_response_link,
-    09e_income_basis_comparison, 14_casestudies,
-    11b_SQ3_robustness, 12b_SQ4_robustness, 13_figures.
-
-    Until that date this paragraph listed the nine by an abbreviated name and
-    four of them were wrong: it named 10_SQ2_indicators, 10_SQ2_threshold and
-    10b, which had no shim, and omitted 09, 11_SQ3_coastal_inland and 11b, which
-    did. The list is spelled out in full here so the next reader can check it
-    against the tree rather than against a stem that matches two files.
+    it through importlib. Every stage that needs a definition from a numbered
+    stage calls this function.
 
     THIS FUNCTION IS THE ONLY LOADER. A stage that grows a private copy has
     reintroduced the thing this docstring is about; import this one instead.
@@ -541,14 +523,8 @@ def load_sibling(filename: str, alias: str, src_dir: str | None = None):
     `if __name__ == "__main__":`, so that a load reads no data, runs no
     analysis, prints nothing and writes nothing.
 
-    Verified for all current stages as of 2026-08-03. Until that date this
-    docstring asserted the guard as a fact about "every stage in this repo", and
-    it was not one: 13_figures.py ran its whole pipeline at module level, so
-    importing it read the NFIP parquet, downloaded Census shapefiles and wrote
-    ~80 PNGs into output/figures/. Nothing detected that, because nothing
-    imported 13_figures. The guard was added in the same commit as this
-    rewording, and tests/test_figures_import_is_side_effect_free.py now holds it
-    in place for the one stage whose pipeline is large enough to make the
+    tests/test_figures_import_is_side_effect_free.py holds that guard in place
+    for 13_figures.py, the one stage whose pipeline is large enough to make the
     difference visible.
 
     Importing core_io itself still does none of those things.
@@ -867,9 +843,7 @@ def assert_inputs_not_stale(
     An input is STALE when something it was derived from is newer than it is.
     That state is invisible at run time: the file parses, the columns are right,
     the script completes, and the numbers describe a sample that no longer
-    exists. output/ currently holds several such artefacts — a regime panel and
-    an outcome-change table from 22 July, and state threshold estimates from
-    23 June, all predating the counting-unit correction.
+    exists.
 
     Compares modification times, which is the only signal available: a digest
     proves two files differ, never which came first.

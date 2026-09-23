@@ -17,10 +17,9 @@ primary output, and 09 never reads an appendix output.
 
 WHY THIS IS AN APPENDIX AND NOT A SECOND BENCHMARK
 --------------------------------------------------
-Until 2026-07-27 the Choi comparison sat in the primary benchmark table beside
-CBO as a "secondary benchmark", and a disagreement between the two downgraded
-the H1 verdict from "supported" to "partially supported". Correspondence with
-the authors established that their analysis is built differently from this one:
+The Choi comparison is not a second benchmark beside CBO, and no disagreement
+between the two can move the H1 verdict. Correspondence with the authors
+established that their analysis is built differently from this one:
 
   * they focus on NON-SFHA policies, whereas this project's sample is the full
     in-force single-family universe regardless of flood zone;
@@ -30,8 +29,8 @@ the authors established that their analysis is built differently from this one:
     replication package.
 
 A comparison built on three unreconciled differences cannot carry inferential
-weight, so it was moved here and reduced to what it can honestly support: a
-sensitivity check on the premium statistic, plus a reference point.
+weight; what it can honestly support is here: a sensitivity check on the
+premium statistic, plus a reference point.
 
 WHAT THE 1% VALUE IS — AND IS NOT
 ---------------------------------
@@ -171,10 +170,10 @@ APPENDIX_PURPOSE: str = (
 
 # H1 is a statement about ONE cross-section, and WHICH one is a design decision
 # (docs/preregistration_sq1.md), not a consequence of whatever YEARS happens to
-# hold. Pinned to a literal on 2026-08-25: `max(YEARS)` would silently re-point
-# H1 to 2025 under the [2024, 2025] pass — a different hypothesis wearing the
-# same name. A pass never re-points H1; a universe keeps 2024 as its descriptive
-# year (docs/decisions_sq1.md, D-K).
+# hold. It is a literal on purpose: `max(YEARS)` would silently re-point H1 to
+# 2025 under the [2024, 2025] pass — a different hypothesis wearing the same
+# name. A pass never re-points H1; a universe keeps 2024 as its descriptive year
+# (docs/decisions_sq1.md, D-K).
 PRIMARY_YEAR: int = 2024
 
 _ctx = core_io.run_context()
@@ -281,13 +280,13 @@ class AppendixOutputs:
     ---------------
     tests/test_sq1_appendix.py executes this script for real — "it reproduces"
     and "it touches nothing upstream" are claims about what the code DOES, and
-    asserting them in prose would prove nothing. Those runs used to write to the
-    fixed paths and put the thesis's appendix back afterwards. Restoring is
-    weaker than not writing: an interrupt, a failing assertion or a crash between
-    the run and the restore leaves the published appendix overwritten, and that
-    is how a published manifest came to carry the TEST interpreter's Python
-    version. With this parameter the test run never opens the published files at
-    all, so there is nothing to put back.
+    asserting them in prose would prove nothing. A test run that wrote to the
+    fixed paths and put the thesis's appendix back afterwards would be weaker
+    than not writing: an interrupt, a failing assertion or a crash between the
+    run and the restore would leave the published appendix overwritten, and a
+    published manifest carrying the TEST interpreter's Python version is what
+    that looks like. With this parameter the test run never opens the published
+    files at all, so there is nothing to put back.
     """
 
     __slots__ = ("dir", "manifest", "log", "dir_rel", "log_rel")
@@ -973,9 +972,8 @@ def _a04_specs() -> list[tuple[str, str, str, str, str, str]]:
 
     Nothing here is recomputed from a sample: the estimates come from 09b's written CSVs."""
     specs = [
-        # ROB2a, not ROB2: 09b now reports the no-contents check as a
-        # DECOMPOSITION, and ROB2a is its no-contents-policies row — the direct
-        # successor of the single confounded row this appendix used to read.
+        # ROB2a, not ROB2: 09b reports the no-contents check as a
+        # DECOMPOSITION, and ROB2a is its no-contents-policies row.
         (ROB_NO_CONTENTS, "ROB2a", "Policies without contents coverage (on the "
          "fixed tract set T)",
          "policies: no-contents only, on the fixed tract set T",
@@ -1715,10 +1713,9 @@ def _print_warnings(warnings: list[str]) -> None:
 
 
 def main(report_mode: str = "summary", output_dir: str | None = None) -> None:
-    # Author decision 3, 2026-08-25: this stage is defined for the primary
-    # pass on the primary universe only. Its paths would resolve under a
-    # pass, which is exactly why the refusal is explicit — a resolvable
-    # path is not a specified design.
+    # This stage is defined for the primary pass on the primary universe
+    # only. Its paths would resolve under a pass, which is exactly why the
+    # refusal is explicit — a resolvable path is not a specified design.
     core_io.require_primary_run("09d_benchmark_appendix")
     started = time.time()
     base_dir, proc_dir, out, appendix_dir = _resolve_run_dirs(output_dir)

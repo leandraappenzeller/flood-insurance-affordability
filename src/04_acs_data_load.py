@@ -102,7 +102,7 @@ SENTINEL_MAP = {
 # Maps each analysis year to the corresponding ACS 5-year estimate vintage.
 # ACS 5-year estimates are named by their final year (e.g. "2023" = 2019–2023).
 ACS_VINTAGE: dict[int, int] = {
-    2022: 2022,   # ACS 2018–2022   (added 2026-08-25 for the [2022, 2023] pass)
+    2022: 2022,   # ACS 2018–2022   (for the [2022, 2023] pass)
     2023: 2023,   # ACS 2019–2023
     2024: 2024,   # ACS 2020–2024
 }
@@ -281,12 +281,12 @@ TABLE_DEFINITIONS: dict[str, dict[str, Any]] = {
 
     "B25032": {
         "description": "Tenure by Units in Structure (owner-occupied SFH stock)",
-        # ADDED 2026-08-19 for the Equity reconstruction. Universe (verified
-        # against api.census.gov/data/{2023,2024}/acs/acs5/groups/B25032.json in
-        # BOTH vintages): "Occupied housing units". Every variable below was
-        # located by its OFFICIAL LABEL, not by an assumed id — the labels are
-        # written out here so a future vintage that renumbers the table cannot
-        # silently change what is being summed:
+        # Loaded for the equity reconstruction. Universe (verified against
+        # api.census.gov/data/{2023,2024}/acs/acs5/groups/B25032.json in BOTH
+        # vintages): "Occupied housing units". Every variable below was located
+        # by its OFFICIAL LABEL, not by an assumed id — the labels are written
+        # out here so a future vintage that renumbers the table cannot silently
+        # change what is being summed:
         #
         #   B25032_001E  "Estimate!!Total:"
         #   B25032_002E  "Estimate!!Total:!!Owner-occupied housing units:"
@@ -325,12 +325,12 @@ TABLE_DEFINITIONS: dict[str, dict[str, Any]] = {
 
     "B25118": {
         "description": "Tenure by Household Income in the Past 12 Months",
-        # ADDED 2026-08-19 for the Equity reconstruction (H7). Universe
-        # (verified against the official group metadata in both vintages):
-        # "Occupied housing units" — NOT "Households", which is B19001's.
-        # Full title: "Tenure by Household Income in the Past 12 Months (in
-        # {year} Inflation-Adjusted Dollars)", i.e. the SAME inflation basis and
-        # the SAME 5-year vintage as the B19001 pull beside it.
+        # Loaded for the equity reconstruction (H7). Universe (verified against
+        # the official group metadata in both vintages): "Occupied housing
+        # units" — NOT "Households", which is B19001's. Full title: "Tenure by
+        # Household Income in the Past 12 Months (in {year} Inflation-Adjusted
+        # Dollars)", i.e. the SAME inflation basis and the SAME 5-year vintage
+        # as the B19001 pull beside it.
         #
         # Official labels of the eleven owner-occupied categories, in the order
         # they are pulled — the order IS the bracket order and is asserted in 05:

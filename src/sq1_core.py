@@ -18,22 +18,20 @@ This module is the SINGLE canonical definition of
   * the CPI-U deflator's PROVENANCE note     (why the values are a
                                               version-controlled reference file
                                               and not a hardcoded dict; the
-                                              ARITHMETIC moved to
-                                              core_stats.deflate_to on
-                                              2026-08-06, the VALUES are in
+                                              ARITHMETIC is in core_stats
+                                              (deflate_to), the VALUES are in
                                               data/reference/cpi_u_reference.csv
                                               and are read by core_io.load_cpi_u)
 
-The provenance and dirty-tree machinery used to be here too. It is now in
-core_io.py — see the note below the imports.
+The provenance and dirty-tree machinery is core_io.py's — see the note
+below the imports.
 
-The weighted-quantile ALGORITHM used to be here too and is now in core_stats.py.
-It carries no SQ1 concept and SQ3 needs it, so keeping it here forced an SQ3
-stage to import this module. This file imports core_stats and does NOT
-re-export weighted_quantiles: a caller that wants it writes
-`import core_stats`, so there is exactly one address for it. What stays here is
-the SQ1 vocabulary built ON that algorithm — equal_weights, the exceedance and
-central-mass shares, and distribution_stats.
+The weighted-quantile ALGORITHM is core_stats.py's. It carries no SQ1 concept
+and SQ3 needs it, so keeping it here would force an SQ3 stage to import this
+module. This file imports core_stats and does NOT re-export weighted_quantiles:
+a caller that wants it writes `import core_stats`, so there is exactly one
+address for it. What stays here is the SQ1 vocabulary built ON that algorithm —
+equal_weights, the exceedance and central-mass shares, and distribution_stats.
 
 used by
 
@@ -68,9 +66,8 @@ in the ordering, and it is loaded by path precisely because of that number.
 IMPORT CONTRACT
 ---------------
 Importing this module MUST NOT print anything, read or write any file, run any
-analysis, or mutate global state. Since the provenance helpers moved to
-core_io.py, EVERY function here is pure with respect to the filesystem and the
-console — there is no longer an exception to name.
+analysis, or mutate global state. EVERY function here is pure with respect to
+the filesystem and the console — there is no exception to name.
 
 WHY A SEPARATE MODULE
 ---------------------
@@ -207,7 +204,7 @@ CHOI_BENCHMARK_SOURCE: str = "Choi et al. (2024), flood exposure and insurance a
 # =============================================================
 # Documented here once so that no downstream file restates a source fact, and so
 # that every one of them carries the page that actually holds it. All read off
-# the source by the author on 2026-07-28.
+# the source by the author.
 
 # --- geography of the ratio analysis (p. 19) ---
 CBO_BENCHMARK_GEOGRAPHY: str = "50 states and DC"
@@ -359,8 +356,7 @@ CBO_INCOME_WEIGHTING_FINDING: str = (
 # constants. GEOGRAPHY DIFFERS from the ratio analysis: Table 5
 # covers the 48 contiguous states + DC (AK/HI excluded for lack of
 # damage estimates, Table 5 notes), not the 50 + DC of
-# CBO_BENCHMARK_GEOGRAPHY. Read off the source by the author on
-# 2026-08-03.
+# CBO_BENCHMARK_GEOGRAPHY. Read off the source by the author.
 CBO_INCOME_NFIP_WEIGHTED: float = 77_300.0
 #   each tract's median income (households in single-family homes)
 #   weighted by its share of NFIP policies for primary single-family
@@ -410,8 +406,7 @@ CBO_PREMIUM_COMPONENT_ALIGNMENT: str = (
     "project's policyCost includes all three, so the components are partially, "
     "not fully, aligned")
 
-# PUBLICATION YEAR vs DATA YEAR — two different things that a single
-# "benchmark_year" column used to conflate.
+# PUBLICATION YEAR vs DATA YEAR — two things, two constants.
 #
 # CBO published the report in 2017, but the burden figures describe the policies
 # IN EFFECT ON 31 AUGUST 2016. Dating the comparison 2017 overstates by a year how
@@ -497,8 +492,8 @@ def fiar_formula(definition: str, spec: "BasisSpec") -> str:
 
 
 def fiar_formulas(spec: "BasisSpec") -> dict[str, str]:
-    """Every FIAR definition's formula string under one basis. The manifest's
-    `fiar_definitions` block, in the shape the old FIAR_FORMULA constant had."""
+    """Every FIAR definition's formula string under one basis: the manifest's
+    `fiar_definitions` block."""
     return {d: fiar_formula(d, spec) for d in FIAR_NUMERATOR_PHRASE}
 
 # Which FIAR definition each comparison maps to. This mapping is enforced by
@@ -538,10 +533,10 @@ def fiar_tract_filename_tmpl(basis: str) -> str:
     """The tract-file template with *basis* filled in and `{year}` left open.
 
     For the stages that read ONE fixed basis (09c, 09d): they format the result
-    with the year alone. Both used to derive it themselves with the same
-    `.replace("{basis}", ...)` expression; this is that expression, once.
-    *basis* is substituted as given and is not validated here — the caller's
-    own basis assertion on the file it opens is what guards the value.
+    with the year alone; this is the `.replace("{basis}", ...)` expression,
+    written once so that neither derives it itself. *basis* is substituted as
+    given and is not validated here — the caller's own basis assertion on the
+    file it opens is what guards the value.
     """
     return FIAR_TRACT_FILENAME_TMPL.replace("{basis}", basis)
 
@@ -584,11 +579,11 @@ class BasisSpec:
                             by interpolating the B19001 bracket distribution.
                             FALSE means the basis may not be vintage-rescued at
                             all: the only other estimator, the area-weighted
-                            average of successor medians, is withdrawn
-                            (2026-08-09) because the median is not linear — the
-                            asymmetry that makes a cross-basis comparison
-                            confounded (see 09e). Callers must not offer such a
-                            basis to rescue_vintage_tracts, which raises.
+                            average of successor medians, is withdrawn because
+                            the median is not linear — the asymmetry that makes
+                            a cross-basis comparison confounded (see 09e).
+                            Callers must not offer such a basis to
+                            rescue_vintage_tracts, which raises.
       raw_filename_tmpl     the raw pre-06 ACS parquet for this basis
       income_basis_value    the exact string 07 writes into the income_basis
                             column, so a consumer can assert against it
@@ -761,8 +756,7 @@ def compute_fiar_ratios(
 
     The two headline ratios share a denominator (ACS 5-year B19013 tract median
     household income) and differ only in the premium statistic in the numerator.
-    The bracket ratios were produced for the equity analysis (SQ4 then, SQ3
-    since 2026-08-14); as of CL-2 (2026-09-17) no stage reads them.
+    No stage reads the bracket ratios; they remain in the fiar_tract schema.
 
     Parameters
     ----------
@@ -893,9 +887,7 @@ def share_above_key(threshold: float) -> str:
 
     A function rather than a formatting convention repeated at each call site.
     The producer and every consumer build the key the same way, so changing
-    BURDEN_THRESHOLDS can no longer leave a reporter indexing a key that is not
-    there — which previously raised a KeyError at print time, after the whole
-    analysis had run.
+    BURDEN_THRESHOLDS cannot leave a reporter indexing a key that is not there.
     """
     return f"share_above_{threshold:g}"
 
@@ -1025,26 +1017,22 @@ def county_block_bootstrap(
     return np.asarray(out, dtype=float)
 
 
-# THE CPI-U VALUES ARE NOT HERE ANY MORE.
+# THE CPI-U VALUES ARE NOT HERE.
 #
-# They used to be a hardcoded dict, {2023: 304.702, 2024: 313.689}, with a source
-# comment pointing at https://www.bls.gov/cpi/data.htm — which is the BLS landing
-# page, not the page the values came from, and named no series, no geography and
-# no seasonal-adjustment status. A deflator whose provenance a reader cannot check
-# is not a citable input.
+# A hardcoded dict with a source comment pointing at a landing page names no
+# series, no geography and no seasonal-adjustment status, and a deflator whose
+# provenance a reader cannot check is not a citable input.
 #
-# They now live in data/reference/cpi_u_reference.csv, version-controlled beside
-# the ACS reference incomes and with the same fields: series ID, basis, geography,
+# They live in data/reference/cpi_u_reference.csv, version-controlled beside the
+# ACS reference incomes and with the same fields: series ID, basis, geography,
 # seasonal adjustment, source, source URL and retrieval date. core_io.load_cpi_u()
 # reads and validates that file, and every manifest that deflates records its
 # SHA-256, so a run states which deflator it used and a reader can verify it.
 #
-# The deflator ARITHMETIC is not here. deflate_to() moved to core_stats.py on
-# 2026-08-06: 03b_counting_unit_diagnostic.py needed it and was reaching across
-# the layer boundary into this module to get it, and the SQ1 exception is for
-# PUBLISHED SOURCE FACTS, not for computation. Moving the function was the fix,
-# as it was for weighted_quantiles on 2026-07-28. It is still pure and still
-# takes the table as a parameter; the reasoning travelled with it.
+# The deflator ARITHMETIC is not here either: deflate_to() is core_stats.py's,
+# because 03b_counting_unit_diagnostic.py needs it and the SQ1 exception is for
+# PUBLISHED SOURCE FACTS, not for computation. It is pure and takes the table
+# as a parameter.
 
 
 def spearman_rho(x: np.ndarray, y: np.ndarray) -> float:

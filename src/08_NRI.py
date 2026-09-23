@@ -81,10 +81,7 @@ CONSUMERS (later steps)
 -----------------------
   * 14_casestudies.py — its load_fema_nri_state_eal READS the state
     rollup below and selects FLOOD_EALT; its coastal helpers read the tract file's
-    CFLD_EALT. Since 2026-07-30 it no longer re-derives anything from the raw CSV.
-  * 11_SQ3_coastal_inland.py (RETIRED 2026-08-14) — derived the coastal/inland
-    grouping from the tract
-    file's CFLD_EALT (a state is coastal iff >=1 tract has CFLD_EALT > 0).
+    CFLD_EALT. It re-derives nothing from the raw CSV.
   * 11b_SQ3_robustness.py — reuses that loader with the tsunami-robust margins
     (CFLD+IFLD+TSUN) for the "NRI Flood Risk Indicator Tsunami Robustness" check,
     which reads FLOOD_EALT_tsun_robust below.
@@ -93,8 +90,8 @@ CONSUMERS (later steps)
 Reading the stored artefact rather than re-summing also makes these numbers
 BIT-STABLE. DuckDB's parallel SUM over the ~72k raw tract rows is not associative
 in floating point: repeated calls in a single process returned state totals
-differing in the last ULP (measured 2026-07-30 on CA, GA, NY, PA, TX). The sum is
-computed once, here, and every consumer reads that one value.
+differing in the last ULP (measured on CA, GA, NY, PA, TX). The sum is computed
+once, here, and every consumer reads that one value.
 """
 
 # =============================================================
@@ -228,15 +225,15 @@ def build_tract_index(con: duckdb.DuckDBPyConnection, nri_path_sql: str) -> pd.D
     percentile rank (0-100) of each across the whole 51-state universe, and
     POPULATION.
 
-    WHY POPULATION IS HERE (added 2026-08-02). It is not a flood quantity, and on
-    its own it would not earn a place in a flood-index artefact. It is here
-    because 11_SQ3_equity needed exactly one column from the raw NRI CSV — this
-    one — and reading it there meant the project had TWO NRI readers with two
-    different universes: this file's 51-state, valid-tract filter (84,093 tracts)
-    and a raw read that bypassed it (85,154 rows). Carrying POPULATION through the
-    same filter is what makes 08's artefact the single NRI source in fact and not
-    only in intent. It is passed through UNCHANGED — no COALESCE, no recoding — so
-    a NULL population stays NULL and is visible rather than silently zeroed.
+    WHY POPULATION IS HERE. It is not a flood quantity, and on its own it would
+    not earn a place in a flood-index artefact. It is here because 11_SQ3_equity
+    needs POPULATION and reading it from the raw CSV there would give the project
+    TWO NRI readers with two different universes: this file's 51-state,
+    valid-tract filter (84,093 tracts) and a raw read that bypasses it (85,154
+    rows). Carrying POPULATION through the same filter is what makes 08's artefact
+    the single NRI source in fact and not only in intent. It is passed through
+    UNCHANGED — no COALESCE, no recoding — so a NULL population stays NULL and is
+    visible rather than silently zeroed.
     """
     comp_select = ",\n        ".join(
         f"COALESCE({p}_EALT, 0) AS {p}_EALT" for p in FLOOD_COMPONENT_PREFIXES

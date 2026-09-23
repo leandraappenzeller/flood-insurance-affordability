@@ -512,13 +512,11 @@ INCOME_RESCUE_METHOD_NONE: str = "not rescued - ACS median read directly"
 # WHICH INCOME BASES MAY BE VINTAGE-RECONSTRUCTED AT ALL.
 # Only B19013, because only it has a bracket DISTRIBUTION (B19001) that can be
 # summed over an exact partition. B25119_owner has no owner-occupied bracket
-# table; its former reconstruction took an AREA-WEIGHTED AVERAGE OF SUCCESSOR
-# MEDIANS, and because a median is not a linear operator that is an estimator
-# carrying an allocation assumption rather than a reconstruction. It was
-# withdrawn rather than relabelled, and B25119_owner now receives no vintage
-# rescue at all: it is an inspection basis feeding no SQ1-SQ3 result, so nothing
-# downstream loses a number it was using. This is the one place that history is
-# recorded; elsewhere the file documents the current rule only.
+# table, and an AREA-WEIGHTED AVERAGE OF SUCCESSOR MEDIANS is not a
+# reconstruction: a median is not a linear operator, so that average is an
+# estimator carrying an allocation assumption, and it is not used. B25119_owner
+# therefore receives no vintage rescue at all: it is an inspection basis feeding
+# no SQ1-SQ3 result, so no downstream number depends on it.
 VINTAGE_RESCUE_BASES: frozenset[str] = frozenset({"B19013"})
 
 # Type alias for the attrition log: (filter_id, description, n_removed, n_remaining)
@@ -607,9 +605,8 @@ def print_attrition_report(
 # THE IN-FORCE DEFINITION  (one function, every call site in the project)
 # =============================================================
 # Everything that asks "is this record in force in year Y" asks here. The
-# condition is written once because it was previously spelled out in three
-# places that had to be changed together, and tests/test_in_force_single_
-# definition.py keeps it that way.
+# condition is written once, and tests/test_in_force_single_definition.py
+# keeps it that way.
 
 def in_force_snapshot_date(year: int) -> str:
     """The resolved snapshot date for *year*, e.g. '2024-12-31'. Meaningful in
@@ -1196,11 +1193,10 @@ def rescue_vintage_tracts(
 
     *rescue_from_brackets* must be True: the bracket sum is defined only for the
     all-household median (B19013), because B19001 is the all-household income
-    distribution. False selected the withdrawn area-weighted average of
-    successor medians and now raises — see VINTAGE_RESCUE_BASES for why that
-    estimator was withdrawn and why B25119_owner receives no reconstruction at
-    all. The argument is kept so the refusal is explicit rather than implied by
-    a missing branch.
+    distribution. False raises: the only other estimator, an area-weighted
+    average of successor medians, is not used (see VINTAGE_RESCUE_BASES for why,
+    and why B25119_owner receives no reconstruction at all). The argument is
+    kept so the refusal is explicit rather than implied by a missing branch.
 
     The known outlier 36103146105 (Suffolk County, NY — boundary unchanged
     2010→2020 but absent from ACS for an unrelated reason) needs no special

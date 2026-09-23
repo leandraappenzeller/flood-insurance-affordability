@@ -40,19 +40,14 @@ split out to prevent. When SQ1 and SQ2 genuinely need the same algorithm — the
 weighted quantile, block Moran's I, the income-tercile cut — it belongs here,
 which is why this module exists at all.
 
-sq2_core.py was added on 2026-08-02 for the second half of that problem. The
-SQ2 indicator machinery lived as PRIVATE symbols inside 10_SQ2_indicators.py
-and 10_SQ2_threshold.py, and the SQ3 and SQ4 stages reached in and used them —
-a rule broken sideways rather than downwards, and one this layering rule did
-not previously name. It does now, in the last line above.
+sq2_core.py is the second half of that problem: the SQ2 indicator machinery is
+public there, so an SQ3 stage does not reach into 10_SQ2_indicators.py or
+10_SQ2_threshold.py for it — the sideways case the last line above names.
 
-This module closed the exception it was created for: 14_casestudies.py
-importing sq1_core for weighted_quantiles. It did NOT leave the rule without
-exceptions, and this file cannot see whether it did — core_io.py:28-46 documents
-one that is still open: 03b_counting_unit_diagnostic.py may import the CBO
-published-fact constants from sq1_core, and nothing else. That exception has its
-own TODO(author decision), in core_io.py, on whether it stays; read it there.
-Neither the exception nor its TODO is this file's to settle.
+One exception to the rule is open and is not this file's:
+03b_counting_unit_diagnostic.py may import the CBO published-fact constants from
+sq1_core, and nothing else. core_io.py's module docstring records it with its
+own TODO(author decision) on whether it stays; read it there.
 
 WHAT LIVES HERE, AND WHAT DELIBERATELY DOES NOT
 ------------------------------------------------
@@ -63,18 +58,16 @@ Here:
   national_income_tercile_cuts
                         the one policy-weighted national income-tercile cut
   morans_i_block_residuals
-                        block Moran's I of a residual vector (moved here
-                        2026-07-31 by the W6 diagnostics brief; see below)
+                        block Moran's I of a residual vector (see below)
 
-TWO NAMED EXCEPTIONS TO "no domain concept", added 2026-07-29:
+TWO NAMED EXCEPTIONS TO "no domain concept":
 
     B19001_MIDPOINTS and national_income_tercile_cuts DO carry a domain
     concept — an ACS table number, and a tract panel weighted by in-force
-    policies. They are here anyway, because the alternative is what the repo
-    actually had: the midpoints copied into 09_SQ1_national.py and
-    10_SQ2_threshold.py under a comment asserting that cross-script imports are
-    impossible, and the tercile cut defined once inside a digit-prefixed SQ2
-    module that 10_SQ2_indicators.py had to load by file path to reach.
+    policies. They are here anyway, because the alternative is a copy per
+    consumer: the midpoints in 09_SQ1_national.py and 10_SQ2_threshold.py, and
+    the tercile cut inside a digit-prefixed SQ2 module that
+    10_SQ2_indicators.py would have to load by file path to reach.
 
     The cut is the project's single definition of "low / medium / high income".
     Every such statement in the thesis — SQ2's tercile extensions, SQ3's state
@@ -99,13 +92,11 @@ The rule for adding to this file: a helper belongs here when it carries no
 domain concept AND at least two stages in different question-families already
 call it. One caller is not a shared layer.
 
-WHY morans_i_block_residuals SATISFIES THAT RULE (added 2026-07-31, W6)
------------------------------------------------------------------------
-It lived as the private _morans_i_block in 11b_SQ3_robustness.py while SQ4 was
-its only caller, which is exactly the "one caller is not a shared layer" case.
-The W6 diagnostics brief gave the same statistic to 09c (SQ1) and to the
-threshold family (SQ2) — three stages in three question-families — so the choice
-became the familiar one between a shared layer and three copies of one formula.
+WHY morans_i_block_residuals SATISFIES THAT RULE
+-----------------------------------------------
+Three stages in three question-families call it — 09c (SQ1), the threshold
+family (SQ2) and 11b_SQ3_robustness (SQ3) — so the choice is the familiar one
+between a shared layer and three copies of one formula.
 
 It carries no domain concept: it is Moran's I of an arbitrary vector under block
 co-membership weights, and knows nothing about counties, tracts, residuals or
@@ -278,16 +269,16 @@ def national_income_tercile_cuts(fiar_tract_path: str) -> tuple[float, float]:
     "low income" therefore denotes one pair of dollar figures everywhere in the
     thesis.
 
-    THE SAME INDEPENDENCE HOLDS ACROSS TIME PASSES (2026-08-25). The bands are
-    cut on the PRIMARY [2023, 2024] pass's 2023 panel in EVERY run: the
-    [2022, 2023] and [2024, 2025] passes and the mobile_home and rental_sfh
-    universes all read that one file instead of re-cutting on their own
-    baseline. Otherwise a tract could be "low income" in one interval's tables
-    and "medium" in another's purely because the cut points moved — and the
-    three intervals are published side by side (docs/decisions_sq4.md, D-J item
-    3), where bands that do not mean the same thing are worse than no bands.
-    The path is resolved by `10_SQ2_threshold.tercile_cut_source()`, which also
-    returns the manifest block recording WHICH file a run's bands came from.
+    THE SAME INDEPENDENCE HOLDS ACROSS TIME PASSES. The bands are cut on the
+    PRIMARY [2023, 2024] pass's 2023 panel in EVERY run: the [2022, 2023] and
+    [2024, 2025] passes and the mobile_home and rental_sfh universes all read
+    that one file instead of re-cutting on their own baseline. Otherwise a
+    tract could be "low income" in one interval's tables and "medium" in
+    another's purely because the cut points moved — and the three intervals are
+    published side by side (docs/decisions_sq4.md, D-J item 3), where bands
+    that do not mean the same thing are worse than no bands. The path is
+    resolved by `10_SQ2_threshold.tercile_cut_source()`, which also returns the
+    manifest block recording WHICH file a run's bands came from.
 
     Consumers: 10_SQ2_threshold.py (tercile extensions), 10_SQ2_indicators.py
     (Step I3 assign_income_groups, whose dyn_income_group_national.csv carries
@@ -300,19 +291,10 @@ def national_income_tercile_cuts(fiar_tract_path: str) -> tuple[float, float]:
     Reads a file when called (never at import time), and is cached by path
     because the national distribution is fixed within a run.
 
-    QUANTILE ALGORITHM (changed 2026-07-29). THE WORK IS DONE BY
-    weighted_quantiles above — same midpoint-interpolation definition, stable
-    mergesort. It used to be done by a since-deleted private helper in
-    10_SQ2_threshold.py (policy_weighted_quantiles; the name resolves to nothing
-    today, and it went in the same change), whose np.argsort defaulted to an
-    UNSTABLE sort: the cut point therefore depended on the tie order numpy
-    happened to produce among tracts sharing an income value, which is not a
-    reproducible basis for a project-wide classification. That defect belonged to
-    the deleted helper and NOT to weighted_quantiles, which is why the order here
-    names the current implementation first. On the 2023 panel the low cut moves from $75,326.00 to
-    $75,326.36 and the high cut is unchanged at $106,288.30; ACS median incomes
-    are whole dollars, so NO tract falls in the gap and NO tract changes
-    tercile.
+    QUANTILE ALGORITHM. THE WORK IS DONE BY weighted_quantiles above — midpoint
+    interpolation on a STABLE mergesort, so the cut point does not depend on the
+    tie order numpy happens to produce among tracts sharing an income value; an
+    unstable sort is not a reproducible basis for a project-wide classification.
     """
     import pandas as pd                                # local: see IMPORT CONTRACT
 
@@ -333,7 +315,7 @@ def national_income_tercile_cuts(fiar_tract_path: str) -> tuple[float, float]:
 
 
 # =============================================================
-# BLOCK MORAN'S I  (moved from 11b_SQ3_robustness.py, 2026-07-31, W6)
+# BLOCK MORAN'S I
 # =============================================================
 
 def morans_i_block_residuals(values, blocks):
@@ -353,11 +335,6 @@ def morans_i_block_residuals(values, blocks):
     denominator z'z but contribute nothing to z'Wz, which mildly deflates I toward
     zero — i.e. this proxy is CONSERVATIVE. The strict convention drops islands;
     they are kept here so the statistic uses the full vector it was handed.
-
-    Moved verbatim from 12b_SQ4_robustness._morans_i_block on 2026-07-31 (W6),
-    when 09c and 10_SQ2_threshold became callers; the arithmetic is unchanged and
-    tests/test_sq4_robustness.py compares it against the pre-move implementation
-    bit-for-bit on a fixture.
     """
     import pandas as pd                                # local: see IMPORT CONTRACT
     from scipy import stats                            # local: see IMPORT CONTRACT
@@ -385,19 +362,17 @@ def morans_i_block_residuals(values, blocks):
 
 
 # =============================================================
-# CPI-U DEFLATOR ARITHMETIC  (moved from sq1_core.py, 2026-08-06)
+# CPI-U DEFLATOR ARITHMETIC
 # =============================================================
-# Restating dollars is not an SQ1 concept. It moved here for the reason
-# weighted_quantiles did on 2026-07-28: 03b_counting_unit_diagnostic.py needed
-# it and reached across a layer boundary to get it, and the fix for that is to
-# move the function, not to excuse the import. The SQ1 layering exception is
-# for PUBLISHED SOURCE FACTS — numbers a citable publication printed — and this
-# is arithmetic, which moves a number.
+# Restating dollars is not an SQ1 concept, and 03b_counting_unit_diagnostic.py
+# needs it: a shared algorithm belongs in this layer, so that no stage reaches
+# across a layer boundary for it. The SQ1 layering exception is for PUBLISHED
+# SOURCE FACTS — numbers a citable publication printed — and this is
+# arithmetic, which moves a number.
 #
-# It stays PURE here for the same reason it was pure there: it takes the CPI-U
-# table as a PARAMETER rather than reaching for a global or a file, so this
-# module still reads nothing when imported, and a caller cannot deflate with a
-# table it never validated. The VALUES live in
+# It is PURE: it takes the CPI-U table as a PARAMETER rather than reaching for
+# a global or a file, so this module still reads nothing when imported, and a
+# caller cannot deflate with a table it never validated. The VALUES live in
 # data/reference/cpi_u_reference.csv and are read by core_io.load_cpi_u().
 
 def deflate_to(

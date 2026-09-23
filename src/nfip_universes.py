@@ -22,10 +22,10 @@ description of it.
 
 WHAT THE UNIVERSES ARE
 ----------------------
-  owner_sfh     the primary universe. IDENTICAL to what the pipeline did before
-                this file existed — every predicate below is transcribed from
-                `00_nfip_data_load.py:146-152` and
-                `03_nfip_filters_applied.py:319-339`, and
+  owner_sfh     the primary universe. IDENTICAL to the pipeline's own
+                selection: every predicate below is transcribed from
+                load_and_filter() in 00_nfip_data_load.py and
+                apply_explore_filters() in 03_nfip_filters_applied.py, and
                 `tests/test_universe_filters.py` checks that transcription
                 against the stages themselves.
   mobile_home   occupancyType 14, plus the legacy proxy (occupancyType 1 with
@@ -33,7 +33,7 @@ WHAT THE UNIVERSES ARE
                 code is "manufactured (mobile) home or travel trailer on
                 foundation", so the universe INCLUDES travel trailers on a
                 foundation and is labelled that way wherever it appears
-                (author decision O4(b), 2026-08-25).
+                (docs/decisions_sq1.md, D-K K1).
   rental_sfh    the same structures as owner_sfh, let to a tenant: the OWNER's
                 policy on a rented single-family home.
 
@@ -44,7 +44,7 @@ filter 18 (`numberOfFloorsInInsuredBuilding != 5`)
     universe's own selector: applying it would delete every legacy-coded mobile
     home and leave only the RR2.0 ones, still called `mobile_home`. The brief's
     draft said "retained (defines the universe)", which is true of the FIELD and
-    false of the FILTER (author decision O1, 2026-08-25).
+    false of the FILTER (docs/decisions_sq1.md, D-K K5).
 
 filter 20 (`primaryResidenceIndicator = true`)
     NOT APPLIED under rental_sfh. The dictionary is explicit that this is the
@@ -75,11 +75,11 @@ filter 23 (`buildingDescriptionCode`)
     "the description of the USE of the insured building", and a lived-in
     manufactured home is coded by its use as the main house. **The universe
     rests on `occupancyType` and the floor code alone.** Admitting 18 and 19
-    therefore changes nothing today (both option (a) and option (b) of the
-    2026-08-25 gate admit the same 54,976 records); it is there so that an
-    extract in which FEMA does populate the field is not silently cut. What
-    filter 23 does remove from this universe is 216 records (0.39 %) carrying
-    codes 8, 2, 13, 12, 5, 11 and 6.
+    therefore changes nothing today (the universe holds the same 54,976
+    records either way); it is there so that an extract in which FEMA does
+    populate the field is not silently cut. What filter 23 does remove from
+    this universe is 216 records (0.39 %) carrying codes 8, 2, 13, 12, 5, 11
+    and 6.
 
 TWO CONVENTIONS THE ATTRITION TABLE DEPENDS ON
 ----------------------------------------------
@@ -109,7 +109,7 @@ Every universe admits `buildingDescriptionCode = 0`, which the production filter
 accepts and the OpenFEMA dictionary does not list (its values run 01..20). It is
 kept because removing it would move `owner_sfh`, and `owner_sfh` must not move.
 Parked for measurement before the results chapter
-(docs/sq2_parked_items.md, 2026-08-25).
+(docs/sq2_parked_items.md).
 """
 
 from __future__ import annotations

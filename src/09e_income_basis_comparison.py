@@ -736,10 +736,9 @@ def write_manifest(base_dir: str, inputs: dict[str, str], outputs: list[str],
 # =============================================================
 
 def main(report_mode: str = "summary") -> None:
-    # Author decision 3, 2026-08-25: this stage is defined for the primary
-    # pass on the primary universe only. Its paths would resolve under a
-    # pass, which is exactly why the refusal is explicit — a resolvable
-    # path is not a specified design.
+    # This stage is defined for the primary pass on the primary universe
+    # only. Its paths would resolve under a pass, which is exactly why the
+    # refusal is explicit — a resolvable path is not a specified design.
     core_io.require_primary_run("09e_income_basis_comparison")
     started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

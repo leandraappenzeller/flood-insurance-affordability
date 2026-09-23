@@ -344,7 +344,6 @@ def check_total_contents_coverage(df: pd.DataFrame) -> None:
     """
     Verify contents coverage does not exceed NFIP maximum.
     Finding motivates Filter 7.
-    Added: 2026-06-29 (together with contentsDeductibleCode).
     """
     print("\n--- TOTAL CONTENTS INSURANCE COVERAGE CHECK ---")
     missing = df['totalContentsInsuranceCoverage'].isnull().sum()
@@ -438,7 +437,6 @@ def check_building_deductible_code(df: pd.DataFrame) -> None:
 def check_contents_deductible_code(df: pd.DataFrame) -> None:
     """
     Map contents deductible codes to dollar amounts and flag code H (Group Flood only).
-    Added: 2026-06-29 (together with totalContentsInsuranceCoverage).
     """
     print("\n--- CONTENTS DEDUCTIBLE CODE CHECK ---")
     missing = df['contentsDeductibleCode'].isnull().sum()

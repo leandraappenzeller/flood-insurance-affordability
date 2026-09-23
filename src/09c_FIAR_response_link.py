@@ -3,10 +3,9 @@
 ============================================================================
 WHY THIS IS ITS OWN FILE
 ------------------------
-This analysis used to live inside 09_SQ1_national.py and dominated its console
-output. It does not answer SQ1's distribution-and-benchmark question, so it was
-separated on 2026-07-27. It is NOT a robustness check, so it did not go to
-09b_SQ1_robustness.py either.
+This analysis does not answer SQ1's distribution-and-benchmark question, so it
+is not part of 09_SQ1_national.py; it is NOT a robustness check either, so it
+is not part of 09b_SQ1_robustness.py.
 
 It remains an SQ1-owned analysis: it establishes the FIRST-ORDER behavioural
 premise that 10_SQ2_threshold.py's kink test presupposes — does each coverage
@@ -53,9 +52,9 @@ OUTPUT
                                                 per-observation fitted / residual
                                                 / weight / leverage / Cook's D
                                                 (input of the W6 diagnostics
-                                                figures, which are DEFERRED in
-                                                13_figures.py: nothing reads it
-                                                yet; ignored by git since CL-1.5)
+                                                figures, which 13_figures.py
+                                                DEFERS: nothing reads it, and the
+                                                file is gitignored)
   output/tables/sq1/sq1_response_link_manifest.json   the run's provenance record
   output/logs/sq1_response_link.log                   the run transcript
 
@@ -153,7 +152,7 @@ def _in_force_sql(year: int, alias: str = "") -> str:
     tract files that 07 built under the snapshot definition; a predicate that
     drifted back to the window would select policy TERMS on one side of the join
     and policies in force on the other, and nothing in the numbers would look
-    wrong. That is exactly what this file did until 2026-07-28.
+    wrong.
     """
     predicate = _MATCH.in_force_predicate(year, alias=alias)
     window_bound = f">= '{year}-01-01'"
@@ -216,7 +215,7 @@ def _assert_income_basis(path: str) -> None:
 # The behavioural premise for SQ2: does each coverage-erosion response
 # (CER/CDI/DII) rise MONOTONICALLY with affordability burden (FIAR) at all,
 # before 10_SQ2_threshold.py asks whether that rise is a DISCONTINUITY at a
-# threshold tau*? Migrated from the old standalone 09_fiar_response.py.
+# threshold tau*?
 BASELINE_YEAR: int = min(YEARS)                            # burden + weight year (= response denominator year)
 OUTCOME_YEARS: tuple[int, int] = (min(YEARS), max(YEARS))  # (earlier, later) for the responses
 
@@ -293,19 +292,16 @@ NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"          # from 03_nfip_fil
 CROSSWALK_FILENAME = "tab20_tract20_tract10_natl.txt"
 CT_RELATIONSHIP_FILENAME = core_geo.CT_RELATIONSHIP_FILENAME
 
-# D-RULE (2026-08-02): these are RESULTS and now live where results live. They
-# used to sit in data/processed/ because 13_figures read the gradient by a fixed
-# data/processed path and was out of scope; that reader moved with them in the
-# same commit, so the reason is spent.
+# These are RESULTS and live where results live; 13_figures reads the gradient
+# table from here.
 RESPONSE_RESULTS_SUBDIR = os.path.join("output", "tables", "sq1", "response")
 GRADIENT_FILENAME = "fiar_response_gradient.csv"
 ASSOCIATION_FILENAME = "fiar_response_association.csv"
-# W6 (2026-07-31): slope diagnostics, one row per reported slope, and the
-# per-observation residual export meant for the W6 diagnostics figures — which
-# 13_figures.py still DEFERS, so nothing reads the export yet. They sit
-# BESIDE the two CSVs above, and moved with them under RESPONSE_RESULTS_SUBDIR
-# in the D-RULE commit of 2026-08-02 — this stage's outputs are not split across
-# two directories.
+# W6 diagnostics: slope diagnostics, one row per reported slope, and the
+# per-observation residual export meant for the W6 diagnostics figures, which
+# 13_figures.py DEFERS, so nothing reads the export. They sit BESIDE the two
+# CSVs above under RESPONSE_RESULTS_SUBDIR: this stage's outputs are not split
+# across two directories.
 SLOPE_DIAGNOSTICS_FILENAME = "fiar_response_slope_diagnostics.csv"
 SLOPE_RESIDUALS_FILENAME = "fiar_response_slope_residuals.parquet"
 
@@ -1403,10 +1399,9 @@ def write_manifest(base_dir: str, inputs: list[core_io.StageInput],
 def main(allow_dirty: bool = False, force: bool = False) -> None:
     """Build the FIAR x response link panel and write the gradient and
     association tables. Orchestration only."""
-    # Author decision 3, 2026-08-25: this stage is defined for the primary
-    # pass on the primary universe only. Its paths would resolve under a
-    # pass, which is exactly why the refusal is explicit — a resolvable
-    # path is not a specified design.
+    # This stage is defined for the primary pass on the primary universe
+    # only. Its paths would resolve under a pass, which is exactly why the
+    # refusal is explicit — a resolvable path is not a specified design.
     core_io.require_primary_run("09c_FIAR_response_link")
     started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

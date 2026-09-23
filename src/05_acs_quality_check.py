@@ -177,11 +177,8 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
 def main(allow_dirty: bool = False, force: bool = False) -> None:
     """Run every ACS variable-level quality check, table by table.
 
-    THE WRAP IS STRUCTURAL, NOT A REWRITE (2026-08-02). These checks used to run
-    as top-level statements, i.e. at import time. That left nowhere to put a
-    guard: by the time any provenance code could run, the work had already
-    happened. The statements below are unchanged and in their original order —
-    only their indentation moved — so the console output is identical.
+    Every check runs inside this function rather than at import time, so the
+    provenance guards can run before any work.
     """
     # A quality check run against a superseded input reports on a sample that no
     # longer exists, so both guards run before anything is read. No manifest:
@@ -2130,10 +2127,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # =============================================================
     # "Free and clear" ratio per tract: without_mortgage / owner_units_total,
     # i.e. the share of owner-occupied housing units held without a mortgage.
-    # This is the indicator the user originally associated with B25003 (Tenure)
-    # - B25003 only gives the owner- vs. renter-occupied split (see above) and
-    # does not carry any mortgage information; B25091 is the correct source for
-    # the "free and clear" share.
+    # B25003 (Tenure) gives only the owner- vs. renter-occupied split (see
+    # above) and carries no mortgage information; B25091 is the source for the
+    # "free and clear" share.
     #
     # Columns in parquet file:
     #   owner_units_total   (B25091_001E) — total owner-occupied housing units
@@ -2255,11 +2251,10 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
 
         # RESULT: 0 mismatches in both vintages - with_mortgage and
         # without_mortgage sum exactly to owner_units_total for all 84,400 (2023)
-        # / 84,401 (2024) tracts. (This check originally caught a variable-mapping
-        # bug in 04_acs_data_load.py: B25091_008E - a cost-burden bin within the
-        # "with mortgage" group - was mistakenly pulled as "without_mortgage"
-        # instead of B25091_013E, the actual "without a mortgage" total. Fixed in
-        # 04_acs_data_load.py and the data re-pulled before this check was added.)
+        # / 84,401 (2024) tracts. (This identity check catches a variable-mapping
+        # error in 04_acs_data_load.py: B25091_008E - a cost-burden bin within the
+        # "with mortgage" group - pulled as "without_mortgage" instead of
+        # B25091_013E, the actual "without a mortgage" total.)
 
         # ----------------------------------------------------------
         # CHECK 4: Negative values
@@ -2732,8 +2727,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # =============================================================
     # B25032 — TENURE BY UNITS IN STRUCTURE (owner-occupied SFH stock)
     # =============================================================
-    # ADDED 2026-08-19 for the Equity reconstruction. The production quantity is
-    # the audited D2 construct
+    # Loaded for the equity reconstruction. The production quantity is the
+    # audited D2 construct
     #
     #     owner_occ_sfh = owner_occ_sfh_detached + owner_occ_sfh_attached
     #                   = B25032_003E            + B25032_004E
@@ -2862,7 +2857,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # =============================================================
     # B25118 — TENURE BY HOUSEHOLD INCOME (owner-occupied brackets)
     # =============================================================
-    # ADDED 2026-08-19 for the Equity reconstruction. B25118 is the PRIMARY H7
+    # Loaded for the equity reconstruction. B25118 is the PRIMARY H7
     # income-distribution universe; B19001 is retained unchanged as the named H7
     # sensitivity and is not replaced anywhere.
     #

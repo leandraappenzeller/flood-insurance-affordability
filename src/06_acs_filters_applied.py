@@ -11,12 +11,12 @@ Merges the eight ACS tables on fips11 and applies the single filter
 motivated by 05_acs_quality_check.py.
 
 B25032 (tenure by units in structure) and B25118 (tenure by household income)
-were added on 2026-08-19 for the Equity reconstruction. Both are ADDITIVE: the
-retained tract set is still decided by B19013's median_hh_income alone, and
-05_acs_quality_check.py measures that each covers B19013's tract set exactly in
-both vintages (84,400 / 84,401, zero missing, zero extra), which is why they
-join INNER like B25003 and B25091 rather than LEFT like B25119. The row-count
-assertion in load_and_merge() is what enforces that, on every run.
+are loaded for the equity reconstruction. Both are ADDITIVE: the retained tract
+set is decided by B19013's median_hh_income alone, and 05_acs_quality_check.py
+measures that each covers B19013's tract set exactly in both vintages (84,400 /
+84,401, zero missing, zero extra), which is why they join INNER like B25003 and
+B25091 rather than LEFT like B25119. The row-count assertion in
+load_and_merge() is what enforces that, on every run.
 
   B25032 supplies the audited owner-occupied single-family denominator
          owner_occ_sfh = owner_occ_sfh_detached + owner_occ_sfh_attached
@@ -128,9 +128,8 @@ ACS_TABLES: List[str] = ["B19013", "B19001", "B25003", "B25091", "B17001", "B251
                          "B25032", "B25118"]
 
 # Join type per table, applied when merging onto the B19013 base. Tables not
-# listed here default to "inner" — the behaviour every table had before B25119
-# was added, and the correct choice for tables whose universe is at least as
-# wide as B19013's.
+# listed here default to "inner", the correct choice for tables whose universe
+# is at least as wide as B19013's.
 #
 # B25119 is the exception. Its universe is occupied housing units SPLIT BY
 # TENURE, i.e. two subpopulations, and subpopulation medians are suppressed

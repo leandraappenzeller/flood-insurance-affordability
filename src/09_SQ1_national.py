@@ -8,8 +8,8 @@ RESEARCH QUESTION (SQ1)
 across U.S. census tracts under fully implemented risk-based pricing, and how
 does it compare to pre-reform benchmarks?"
 
-HYPOTHESIS (H1)  — DIRECTIONAL, as approved 2026-07-27
-------------------------------------------------------
+HYPOTHESIS (H1)  — DIRECTIONAL
+------------------------------
 "Fully implemented risk-based pricing is associated with a FIAR above the
 pre-reform literature benchmark (CBO 2017)."
 
@@ -87,15 +87,13 @@ BENCHMARK DESIGN
   coverage comparison is nominal only: the statutory building limit is a nominal
   cap that has never been indexed. Each carries its limitations as a column.
 
-  *A second, mean-premium literature comparison used to sit beside it here as a
-  "secondary benchmark" and could downgrade the verdict to "partially
-  supported". It was moved to the APPENDIX (09d_benchmark_appendix.py) on
-  2026-07-27: correspondence with that study's authors established that their
-  design differs structurally from this project's (non-SFHA focus, a different
-  premium field), so it cannot bear inferential weight. It is supplementary,
-  appendix-only, and cannot reach the H1 verdict. FIAR_mean is still computed
-  and still written to the shared tract files, because the appendix and other
-  downstream analyses read it — it simply has no primary-table role.
+  *The mean-premium comparison, Choi et al. (2024), is APPENDIX-ONLY, in
+  09d_benchmark_appendix.py: correspondence with that study's authors
+  established that their design differs structurally from this project's
+  (non-SFHA focus, a different premium field), so it cannot bear inferential
+  weight and cannot reach the H1 verdict. FIAR_mean is still computed and
+  written to the shared tract files, because the appendix and other downstream
+  analyses read it — it simply has no primary-table role.
 
 INFERENCE
 ---------
@@ -121,8 +119,7 @@ OUTPUT
   data/processed/fiar_tract_{BASIS}_{YEAR}.parquet  SHARED analytical data,
       consumed by 10_SQ2_*, 11_SQ3_*, 13_figures, 14_casestudies and
       09b/09c/09d/09e.
-      Schema unchanged by the 2026-07-27 refactor apart from the income_basis
-      column that travels in from 07.
+      The income_basis column travels in from 07.
 
 INCOME BASIS
 ------------
@@ -266,10 +263,10 @@ APPENDIX_POINTER: str = (
 
 # H1 is a statement about ONE cross-section, and WHICH one is a design decision
 # (docs/preregistration_sq1.md), not a consequence of whatever YEARS happens to
-# hold. Pinned to a literal on 2026-08-25: `max(YEARS)` would silently re-point
-# H1 to 2025 under the [2024, 2025] pass — a different hypothesis wearing the
-# same name. A pass never re-points H1; a universe keeps 2024 as its descriptive
-# year (docs/decisions_sq1.md, D-K).
+# hold. It is a literal on purpose: `max(YEARS)` would silently re-point H1 to
+# 2025 under the [2024, 2025] pass — a different hypothesis wearing the same
+# name. A pass never re-points H1; a universe keeps 2024 as its descriptive year
+# (docs/decisions_sq1.md, D-K).
 PRIMARY_YEAR: int = 2024
 
 _ctx = core_io.run_context()
@@ -306,16 +303,14 @@ NO_PRE_REFORM_YEAR_REASON: str = (
     "RR 2.0 applied to renewals from April 2022, so no analysis year in this "
     "project can serve as a pre-reform counterfactual")
 
-# B19001 income-bracket dollar midpoints (USD) for FIAR_k. These ratios were
-# produced for the equity analysis (numbered SQ4 then, SQ3 since 2026-08-14),
-# not for SQ1. As of CL-2 (2026-09-17) no stage under src/ or scripts/ reads a
-# FIAR_<bracket> column; they remain part of the shared fiar_tract schema, so
-# they are produced here with the rest of the FIAR calculation.
-# Open-ended brackets: < $10,000 -> 5,000; $200,000+ -> 250,000 -- both are
-# [*] midpoint ASSUMPTIONS, not published figures.
-# B19001_MIDPOINTS and B19001_COLS come from core_stats (imported above), where
-# the midpoints are defined and the column list is their key order. That order
-# is what fixes the column order of the shared fiar_tract file.
+# B19001 income-bracket dollar midpoints (USD) for FIAR_k. No stage under src/
+# or scripts/ reads a FIAR_<bracket> column; the ratios remain part of the
+# shared fiar_tract schema, so they are produced here with the rest of the FIAR
+# calculation. Open-ended brackets: < $10,000 -> 5,000; $200,000+ -> 250,000 --
+# both are [*] midpoint ASSUMPTIONS, not published figures. B19001_MIDPOINTS
+# and B19001_COLS come from core_stats (imported above), where the midpoints
+# are defined and the column list is their key order. That order is what fixes
+# the column order of the shared fiar_tract file.
 FIAR_K_COLS: list[str] = [f"FIAR_{c}" for c in B19001_COLS]       # [-] derived
 
 # BLS CPI-U annual averages, for the real-terms premium context. NOT hardcoded:
@@ -513,9 +508,9 @@ def build_fiar_tract(df_matched: pd.DataFrame) -> pd.DataFrame:
     the columns in the order every downstream consumer expects. The resulting
     schema is the SHARED contract with 10/11/13/14 and must not change.
 
-    FIAR_mean is written here even though the primary SQ1 tables no longer
-    report it: 09d_benchmark_appendix.py, 10_SQ2_* and 13_figures all read it out
-    of this file, and it is the ONLY place it is produced.
+    FIAR_mean is written here even though the primary SQ1 tables do not report
+    it: 09d_benchmark_appendix.py, 10_SQ2_* and 13_figures all read it out of
+    this file, and it is the ONLY place it is produced.
 
     The counting_unit column travels from 07_acs_nfip_match.aggregate_year through
     the matched file into this one (it lands among the trailing extra columns, so
@@ -697,8 +692,8 @@ def build_distribution_table(
                     retained policy is located
 
     ONE FIAR definition only: FIAR_median, the CBO analog, reported in full
-    under both weightings. The mean-premium ratio FIAR_mean used to add two
-    partial rows here; its distribution now belongs entirely to the appendix
+    under both weightings. The mean-premium ratio FIAR_mean is not reported
+    here; its distribution belongs entirely to the appendix
     (09d_benchmark_appendix.py, table a03), so this table carries a single
     definition and cannot be read as offering two competing headline measures.
 
@@ -906,7 +901,7 @@ def build_cbo_premium_and_coverage_comparison(
     cbo_premium_nominal = core.CBO_PREMIUM_PRIMARY_SF_NONCONDO
     # CBO's 2016 dollars restated in analysis-year dollars. deflate_to takes the
     # validated table; it returns NaN rather than guessing if a year is absent.
-    # It lives in core_stats (the neutral numerical layer) since 2026-08-06.
+    # It lives in core_stats, the neutral numerical layer.
     cbo_premium_real = core_stats.deflate_to(cbo_premium_nominal, deflator_year, year, cpi_u)
     deflator = (cpi_u[year] / cpi_u[deflator_year]
                 if year in cpi_u and deflator_year in cpi_u else float("nan"))
@@ -1094,10 +1089,10 @@ def build_benchmark_comparison(
     behind it: the columns describe what the compared sample buys, and are
     descriptive only — they enter no effect size, no interval and no verdict.
 
-    The table is a one-row table by design. A second, mean-premium row used to
-    sit here; it moved to output/tables/sq1/appendix/ (09d) on 2026-07-27 and
-    must not be reintroduced, because a supplementary comparison sharing a table
-    with the primary benchmark reads as a co-equal test of H1.
+    The table is a one-row table by design: the mean-premium comparison belongs
+    to output/tables/sq1/appendix/ (09d_benchmark_appendix.py) and must not be
+    added here, because a supplementary comparison sharing a table with the
+    primary benchmark reads as a co-equal test of H1.
     """
     counties = core.county_codes(df["fips11"])
     n_tracts = int(len(df))
@@ -1639,12 +1634,10 @@ def policy_level_premium_and_coverage(
     The TRUE policy-level premium AND coverage distribution for the retained
     sample — i.e. what a policy in this sample costs and what it buys.
 
-    The premium half replaces a quantity the pipeline previously printed as the
-    "policy-weighted median premium", which was actually
-    sum(tract median premium x tract policy count) / sum(tract policy count) —
-    a policy-weighted MEAN OF TRACT MEDIANS, not a median at all. Both are
-    computed here and returned under names that say exactly what they are, so
-    the mislabelling cannot recur.
+    The premium half keeps the policy-level median premium apart from sum(tract
+    median premium x tract policy count) / sum(tract policy count), which is a
+    policy-weighted MEAN OF TRACT MEDIANS and not a median at all. Both are
+    computed here and returned under names that say exactly what they are.
 
     The coverage half exists because FIAR is a price-to-income ratio with the
     QUANTITY left implicit. Two samples can show the same burden while insuring
@@ -1749,8 +1742,8 @@ def build_context_table(
                     if year in cpi_u and ref_year in cpi_u else float("nan"))
         nominal_median = prem.get("policy_level_median_premium", float("nan"))
 
-        # The statistic this pipeline used to mislabel as a median. Kept and
-        # named honestly so the two can never be confused again.
+        # The policy-weighted mean of tract medians, named as what it is so
+        # it is never read as a median.
         pw_mean_of_tract_medians = float(
             (df["median_premium"] * df["n_policies"]).sum() / df["n_policies"].sum())
 
@@ -1993,12 +1986,9 @@ def build_attrition_table(
     policy floor -> ACS join -> retained, with the drop causes itemised, so the
     retained totals can be reconciled without re-running 07.
 
-    ONE MEANING PER COLUMN. The previous shape packed three meanings into
-    n_tracts / n_policies — a remaining count on the stage rows, a NEGATIVE
-    number meaning "this many were removed" on the ACS-join rows, and -1 meaning
-    "unknown" — so no reader or consumer could tell which a given cell was
-    without knowing the row. They are now separate, and every count is
-    non-negative:
+    ONE MEANING PER COLUMN. The removed counts, the remaining counts, direction
+    and value_status are separate columns, so no reader or consumer has to know
+    the row to tell what a cell means, and every count is non-negative:
 
       n_tracts_removed / n_policies_removed    how many this stage took OUT
       n_tracts_remaining / n_policies_remaining  how many are left AFTER it
@@ -2257,9 +2247,8 @@ def report_distribution(df_dist: pd.DataFrame, year: int, mode: str) -> None:
 
     cbo = df_dist[df_dist["fiar_definition"] == core.FIAR_DEF_CBO]
     # The percentile and threshold columns are GENERATED from the same constants
-    # the producer used. They were previously hardcoded ("share_above_0.008"),
-    # so adding or moving a burden threshold raised a KeyError here — after the
-    # whole analysis had run and at the very last step.
+    # the producer used, so adding or moving a burden threshold cannot leave
+    # this reporter indexing a key that is not there.
     pct_cols = list(core.DISTRIBUTION_PERCENTILES)
     thr_keys = core.share_above_keys()
     head = ("  Weighting     "
@@ -2758,20 +2747,18 @@ def assert_no_other_basis_written(written: list[str]) -> None:
 
 def remove_stale_outputs(base_dir: str, warnings: list[str]) -> list[dict[str, str]]:
     """
-    Delete outputs superseded by the 2026-07-27 refactor, so a stale file can
+    Delete outputs that a canonical replacement supersedes, so a stale file can
     never sit beside its canonical replacement and be read by mistake — but ONLY
     when the canonical replacement actually exists on disk, and ONLY when this
     script owns it.
 
-    The guard is the point. Deleting unconditionally means that a run which fails
-    before writing its replacement leaves NEITHER file, turning a stale-data
-    problem into a missing-data problem; and deleting a file whose replacement is
-    produced by ANOTHER script means this script destroys an artefact it cannot
-    recreate. Both were possible before: the deletion ran unconditionally, and
-    two of the four entries named a replacement owned by 09c as a prose
-    description rather than a path, so no existence check was even expressible.
+    The guard is the point. Deleting unconditionally would mean that a run which
+    fails before writing its replacement leaves NEITHER file, turning a
+    stale-data problem into a missing-data problem; and deleting a file whose
+    replacement is produced by ANOTHER script would mean this script destroys an
+    artefact it cannot recreate.
 
-    Entries now carry a concrete replacement PATH and the script that owns it:
+    Entries carry a concrete replacement PATH and the script that owns it:
 
       owner == this script  delete once the replacement exists; skip with a
                             warning if it does not
