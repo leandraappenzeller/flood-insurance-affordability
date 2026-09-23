@@ -258,12 +258,22 @@ def _pair(artefact: str) -> tuple[str, str]:
 # =============================================================
 
 def _flatten(obj: object, prefix: str = "") -> dict[str, object]:
-    """A JSON tree as {slash-path: leaf value}."""
+    """A JSON tree as {slash-path: leaf value}.
+
+    An EMPTY dict or list is itself a leaf, valued by the empty container: a
+    container with no children would otherwise yield no key path at all, and a
+    key that is present and empty, absent, filling from empty or emptying would
+    compare as unchanged. A non-empty container still contributes no leaf of its
+    own; its children do."""
     out: dict[str, object] = {}
     if isinstance(obj, dict):
+        if not obj:
+            out[prefix] = {}
         for k, v in obj.items():
             out.update(_flatten(v, f"{prefix}/{k}"))
     elif isinstance(obj, list):
+        if not obj:
+            out[prefix] = []
         for i, v in enumerate(obj):
             out.update(_flatten(v, f"{prefix}[{i}]"))
     else:
@@ -441,3 +451,108 @@ def test_ledger_is_well_formed() -> None:
         assert entry.change in {"added", "modified", "removed", "restructured",
                                 "new_file", "moved"}, (
             f"{entry.artefact}: unknown change kind {entry.change!r}")
+
+
+# =============================================================
+# THE COMPARISON ITSELF - what diff_json can and cannot see
+# =============================================================
+
+def _write_json(directory, name: str, obj) -> str:
+    path = os.path.join(str(directory), name)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(obj, fh)
+    return path
+
+
+def _scalar_leaves(obj: object, prefix: str = "") -> dict[str, object]:
+    """The scalar leaves only, without the empty-container rule: the reference the
+    footprint test measures _flatten against."""
+    out: dict[str, object] = {}
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            out.update(_scalar_leaves(v, f"{prefix}/{k}"))
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            out.update(_scalar_leaves(v, f"{prefix}[{i}]"))
+    else:
+        out[prefix] = obj
+    return out
+
+
+def _empty_container_paths(obj: object, prefix: str = "") -> list[str]:
+    out: list[str] = []
+    if isinstance(obj, dict):
+        if not obj:
+            out.append(prefix)
+        for k, v in obj.items():
+            out += _empty_container_paths(v, f"{prefix}/{k}")
+    elif isinstance(obj, list):
+        if not obj:
+            out.append(prefix)
+        for i, v in enumerate(obj):
+            out += _empty_container_paths(v, f"{prefix}[{i}]")
+    return out
+
+
+class TestEmptyContainersAreLeaves:
+    """An empty dict or list is a leaf of its own, so a key that is present and
+    empty, absent, filling from empty or emptying is reported under the
+    container's own path and can be licensed there. The subtree licence "/k/*"
+    covers the container and its elements; a bare "/k" covers the container only."""
+
+    def test_an_empty_container_is_a_leaf_and_a_filled_one_is_not(self):
+        flat = _flatten({"a": [], "b": {}, "c": [1], "d": {"x": {}}, "e": 0})
+        assert flat == {"/a": [], "/b": {}, "/c[0]": 1, "/d/x": {}, "/e": 0}
+        assert _leaves_equal([], []) and _leaves_equal({}, {})
+        assert not _leaves_equal([], "<absent>") and not _leaves_equal({}, "<absent>")
+
+    def test_present_and_empty_differs_from_absent(self, tmp_path):
+        empty = _write_json(tmp_path, "empty.json", {"k": [], "same": 1})
+        absent = _write_json(tmp_path, "absent.json", {"same": 1})
+        assert diff_json(empty, absent) == {"/k"}
+        assert diff_json(absent, empty) == {"/k"}
+
+    def test_filling_from_empty_reports_the_container_and_its_elements(self, tmp_path):
+        old = _write_json(tmp_path, "old.json", {"k": []})
+        new = _write_json(tmp_path, "new.json", {"k": [{"x": 1, "y": 2}]})
+        changed = diff_json(old, new)
+        assert changed == {"/k", "/k[0]/x", "/k[0]/y"}
+        assert all(is_licensed(c, {"/k/*"}) for c in changed)
+        assert {c for c in changed if not is_licensed(c, {"/k"})} == {"/k[0]/x", "/k[0]/y"}
+
+    def test_emptying_reports_the_container_and_its_former_elements(self, tmp_path):
+        old = _write_json(tmp_path, "old.json", {"k": {"a": 1}, "m": [3]})
+        new = _write_json(tmp_path, "new.json", {"k": {}, "m": []})
+        changed = diff_json(old, new)
+        assert changed == {"/k", "/k/a", "/m", "/m[0]"}
+        assert all(is_licensed(c, {"/k/*", "/m/*"}) for c in changed)
+        assert {c for c in changed if not is_licensed(c, {"/k", "/m"})} == {"/k/a", "/m[0]"}
+
+    def test_equal_empties_are_not_a_change(self, tmp_path):
+        a = _write_json(tmp_path, "a.json", {"k": [], "d": {}, "n": {"v": []}})
+        b = _write_json(tmp_path, "b.json", {"k": [], "d": {}, "n": {"v": []}})
+        assert diff_json(a, b) == set()
+
+    def test_an_empty_container_under_a_volatile_key_stays_excluded(self, tmp_path):
+        old = _write_json(tmp_path, "old.json", {"git": {"dirty_entries": []}, "seed": 42})
+        new = _write_json(tmp_path, "new.json", {"git": {"dirty_entries": [" M x"]}, "seed": 43})
+        assert diff_json(old, new) == {"/seed"}
+        gone = _write_json(tmp_path, "gone.json", {"git": {}, "seed": 42})
+        assert diff_json(old, gone) == set()
+
+    @pytest.mark.parametrize("artefact", [a for a in ARTEFACTS if a.endswith(".json")])
+    def test_a_pinned_manifest_gains_exactly_its_empty_containers(self, artefact):
+        """The footprint of the rule on the real manifests: every scalar leaf is
+        still there with its value, and the only other leaves are the empty
+        containers themselves."""
+        path = os.path.join(REPO_ROOT, artefact)
+        if not os.path.exists(path):
+            pytest.skip("covered by test_artefact_present")
+        with open(path, encoding="utf-8") as fh:
+            manifest = json.load(fh)
+        flat = _flatten(manifest)
+        scalars = _scalar_leaves(manifest)
+        empties = _empty_container_paths(manifest)
+        assert set(flat) == set(scalars) | set(empties)
+        assert all(flat[k] is scalars[k] or flat[k] == scalars[k] for k in scalars)
+        assert all(flat[p] in ({}, []) for p in empties)
