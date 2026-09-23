@@ -223,25 +223,41 @@ def weighted_quantiles(
 # midpoints. It agrees with this one element for element and in order, and
 # nothing in the test suite pins that agreement.
 
-B19001_MIDPOINTS: dict[str, float] = {
-    "hh_lt10k":     5_000.0,
-    "hh_10k_15k":   12_500.0,
-    "hh_15k_20k":   17_500.0,
-    "hh_20k_25k":   22_500.0,
-    "hh_25k_30k":   27_500.0,
-    "hh_30k_35k":   32_500.0,
-    "hh_35k_40k":   37_500.0,
-    "hh_40k_45k":   42_500.0,
-    "hh_45k_50k":   47_500.0,
-    "hh_50k_60k":   55_000.0,
-    "hh_60k_75k":   67_500.0,
-    "hh_75k_100k":  87_500.0,
-    "hh_100k_125k": 112_500.0,
-    "hh_125k_150k": 137_500.0,
-    "hh_150k_200k": 175_000.0,
-    "hh_200k_plus": 250_000.0,
+#: The open top class, the published edge it opens at, and the value this project
+#: closes it at. The closure is an ASSUMPTION, not a Census figure: it is what the
+#: top midpoint is the centre of and what the vintage rescue and the H7 grid
+#: interpolate towards. 10_SQ2_threshold's interpolation variant deliberately
+#: leaves the class open (its own B19001_BOUNDS sets the top upper bound to
+#: infinity); that variant is the one place the closure does not reach.
+B19001_OPEN_CLASS: str = "hh_200k_plus"
+B19001_OPEN_TOP_OPENS_AT: float = 200_000.0
+B19001_OPEN_TOP_CLOSE: float = 300_000.0
+
+#: (lower, upper) USD bounds of the sixteen classes, in the published order. This is
+#: THE definition: the midpoints below, 07's rescue interpolator, sq3_h7_core's edge
+#: arrays and 10's bounds all derive from it.
+B19001_BOUNDS: dict[str, tuple[float, float]] = {
+    "hh_lt10k":     (0.0,        10_000.0),
+    "hh_10k_15k":   (10_000.0,   15_000.0),
+    "hh_15k_20k":   (15_000.0,   20_000.0),
+    "hh_20k_25k":   (20_000.0,   25_000.0),
+    "hh_25k_30k":   (25_000.0,   30_000.0),
+    "hh_30k_35k":   (30_000.0,   35_000.0),
+    "hh_35k_40k":   (35_000.0,   40_000.0),
+    "hh_40k_45k":   (40_000.0,   45_000.0),
+    "hh_45k_50k":   (45_000.0,   50_000.0),
+    "hh_50k_60k":   (50_000.0,   60_000.0),
+    "hh_60k_75k":   (60_000.0,   75_000.0),
+    "hh_75k_100k":  (75_000.0,  100_000.0),
+    "hh_100k_125k": (100_000.0, 125_000.0),
+    "hh_125k_150k": (125_000.0, 150_000.0),
+    "hh_150k_200k": (150_000.0, 200_000.0),
+    B19001_OPEN_CLASS: (B19001_OPEN_TOP_OPENS_AT, B19001_OPEN_TOP_CLOSE),
 }
-B19001_COLS: list[str] = list(B19001_MIDPOINTS.keys())
+#: Midpoints in USD: the centre of each class, the top one under the closure above.
+B19001_MIDPOINTS: dict[str, float] = {
+    col: (lo + hi) / 2 for col, (lo, hi) in B19001_BOUNDS.items()}
+B19001_COLS: list[str] = list(B19001_BOUNDS.keys())
 
 
 # =============================================================

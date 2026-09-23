@@ -2051,13 +2051,12 @@ def drop_incomplete(df: pd.DataFrame, cols: List[str], label: str, attrition_log
 # Bracket (lower, upper) USD boundaries, in B19001_MIDPOINTS order -- used
 # only by the linear-interpolation sensitivity variant of HBS.
 B19001_BOUNDS: dict[str, Tuple[float, float]] = {
-    "hh_lt10k": (0, 10_000), "hh_10k_15k": (10_000, 15_000), "hh_15k_20k": (15_000, 20_000),
-    "hh_20k_25k": (20_000, 25_000), "hh_25k_30k": (25_000, 30_000), "hh_30k_35k": (30_000, 35_000),
-    "hh_35k_40k": (35_000, 40_000), "hh_40k_45k": (40_000, 45_000), "hh_45k_50k": (45_000, 50_000),
-    "hh_50k_60k": (50_000, 60_000), "hh_60k_75k": (60_000, 75_000), "hh_75k_100k": (75_000, 100_000),
-    "hh_100k_125k": (100_000, 125_000), "hh_125k_150k": (125_000, 150_000),
-    "hh_150k_200k": (150_000, 200_000), "hh_200k_plus": (200_000, float("inf")),
-}
+    col: (lo, hi) for col, (lo, hi) in core_stats.B19001_BOUNDS.items()}
+# This variant leaves the top class OPEN, unlike the closure core_stats names for
+# the midpoint and the rescue: a class with no upper edge has nothing to interpolate
+# towards, so it is counted whole or not at all (the isfinite test below).
+B19001_BOUNDS[core_stats.B19001_OPEN_CLASS] = (
+    core_stats.B19001_BOUNDS[core_stats.B19001_OPEN_CLASS][0], float("inf"))
 
 
 # Set once by main() so the scope-free tercile helper can locate fiar_tract without

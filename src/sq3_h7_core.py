@@ -207,12 +207,8 @@ POPULATION_CAVEAT: str = (
 # ($200,000+) is closed at $300,000 — an ASSUMPTION, quantified by the bounds
 # table rather than assumed away.
 B19001_COLS: tuple[str, ...] = tuple(core_stats.B19001_COLS)
-B19001_LO = np.array([0, 10_000, 15_000, 20_000, 25_000, 30_000, 35_000, 40_000,
-                      45_000, 50_000, 60_000, 75_000, 100_000, 125_000,
-                      150_000, 200_000], dtype=float)
-B19001_HI = np.array([10_000, 15_000, 20_000, 25_000, 30_000, 35_000, 40_000,
-                      45_000, 50_000, 60_000, 75_000, 100_000, 125_000,
-                      150_000, 200_000, 300_000], dtype=float)
+B19001_LO = np.array([core_stats.B19001_BOUNDS[c][0] for c in B19001_COLS], dtype=float)
+B19001_HI = np.array([core_stats.B19001_BOUNDS[c][1] for c in B19001_COLS], dtype=float)
 
 # B25118 owner-occupied categories, in the published order. TOP_EDGE closes the
 # open top at the SAME $300,000 B19001's open top is closed at, so the two

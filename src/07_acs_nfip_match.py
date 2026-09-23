@@ -216,6 +216,9 @@ import duckdb
 
 # The neutral provenance layer - files, hashes, git, console.
 import core_io
+# The neutral numerical layer: the B19001 bracket bounds the vintage rescue
+# interpolates on, defined once (core_stats.B19001_BOUNDS).
+import core_stats
 # YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
 # pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
 # list type — so the primary run is unchanged (core_io.PAIR_YEARS).
@@ -261,12 +264,7 @@ FIPS_TO_STATE_ABBR: dict[str, str] = {
 # distribution (here), and the FIAR calculation builds FIAR_k from them
 # (09_SQ1_national.py). The bracket->dollar midpoints and the FIAR_k columns
 # themselves live WITH the FIAR calculation in 09_SQ1_national.py, not here.
-B19001_COLS: list[str] = [
-    "hh_lt10k", "hh_10k_15k", "hh_15k_20k", "hh_20k_25k", "hh_25k_30k",
-    "hh_30k_35k", "hh_35k_40k", "hh_40k_45k", "hh_45k_50k", "hh_50k_60k",
-    "hh_60k_75k", "hh_75k_100k", "hh_100k_125k", "hh_125k_150k",
-    "hh_150k_200k", "hh_200k_plus",
-]
+B19001_COLS: list[str] = list(core_stats.B19001_COLS)
 
 # =============================================================
 # INCOME DEFINITIONS  (the FIAR denominator, one output set each)
@@ -1125,23 +1123,7 @@ def _interpolate_median_from_b19001(counts: dict[str, float]) -> float:
     Returns NaN if the total count ≤ 0 or the median bracket has zero count.
     """
     brackets: list[tuple[str, float, float]] = [
-        ("hh_lt10k",        0,        10_000),
-        ("hh_10k_15k",     10_000,    15_000),
-        ("hh_15k_20k",     15_000,    20_000),
-        ("hh_20k_25k",     20_000,    25_000),
-        ("hh_25k_30k",     25_000,    30_000),
-        ("hh_30k_35k",     30_000,    35_000),
-        ("hh_35k_40k",     35_000,    40_000),
-        ("hh_40k_45k",     40_000,    45_000),
-        ("hh_45k_50k",     45_000,    50_000),
-        ("hh_50k_60k",     50_000,    60_000),
-        ("hh_60k_75k",     60_000,    75_000),
-        ("hh_75k_100k",    75_000,   100_000),
-        ("hh_100k_125k",  100_000,   125_000),
-        ("hh_125k_150k",  125_000,   150_000),
-        ("hh_150k_200k",  150_000,   200_000),
-        ("hh_200k_plus",  200_000,   300_000),   # open bracket: $300k as implied upper bound
-    ]
+        (col, lo, hi) for col, (lo, hi) in core_stats.B19001_BOUNDS.items()]
     total = sum(counts.get(col, 0.0) for col, _, _ in brackets)
     if total <= 0:
         return float("nan")
