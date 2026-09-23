@@ -18,6 +18,7 @@ and that absence is asserted rather than left to be noticed.
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import subprocess
 import sys
@@ -219,6 +220,108 @@ class TestStalenessGuard:
                                 depends_on=(str(dep),))],
             str(tmp_path), True, "t.py")
         assert len(stale) == 1
+
+
+class TestProducerInputsCurrent:
+    """The content rule: a producer manifest's recorded input digests against the
+    files on disk. Equal digests are silent; a changed byte refuses and names the
+    producer and the file; a missing or malformed manifest refuses before any file
+    is compared."""
+
+    def _fixture(self, tmp_path):
+        data = tmp_path / "data"
+        data.mkdir()
+        a, b = data / "a.csv", data / "b.csv"
+        a.write_bytes(b"alpha\n")
+        b.write_bytes(b"beta\n")
+        manifest = {
+            "script": "producer.py",
+            "inputs": [{"path": "data/a.csv", "sha256": core_io.sha256_file(str(a))},
+                       {"path": "data/b.csv", "sha256": core_io.sha256_file(str(b))}],
+        }
+        out = tmp_path / "out"
+        out.mkdir()
+        path = out / "producer_manifest.json"
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        return str(path), a, b
+
+    def _check(self, tmp_path, path, force=False, entries=None):
+        return core_io.assert_producer_inputs_current(
+            path, "producer.py", str(tmp_path), force, "t.py", entries=entries)
+
+    def test_equal_digests_return_nothing_and_print_nothing(self, tmp_path, capsys) -> None:
+        path, _, _ = self._fixture(tmp_path)
+        assert self._check(tmp_path, path) == []
+        assert capsys.readouterr().out == ""
+
+    def test_one_changed_byte_refuses_naming_the_producer_and_the_file(self, tmp_path) -> None:
+        path, _, b = self._fixture(tmp_path)
+        b.write_bytes(b"betA\n")
+        with pytest.raises(RuntimeError) as exc:
+            self._check(tmp_path, path)
+        msg = str(exc.value)
+        assert "producer.py" in msg and "data/b.csv" in msg
+        assert "data/a.csv" not in msg
+
+    def test_force_records_the_change_instead_of_refusing(self, tmp_path) -> None:
+        path, _, b = self._fixture(tmp_path)
+        b.write_bytes(b"betA\n")
+        records = self._check(tmp_path, path, force=True)
+        assert [r["input"] for r in records] == ["data/b.csv"]
+        rec = records[0]
+        assert rec["status"] == "changed" and rec["producer_script"] == "producer.py"
+        assert rec["producer_manifest"] == "out/producer_manifest.json"
+        assert len(rec["recorded_sha256"]) == 64 and len(rec["current_sha256"]) == 64
+        assert rec["recorded_sha256"] != rec["current_sha256"]
+
+    def test_an_absent_listed_file_is_recorded_not_raised(self, tmp_path) -> None:
+        path, _, b = self._fixture(tmp_path)
+        b.unlink()
+        records = self._check(tmp_path, path)
+        assert [(r["input"], r["status"], r["current_sha256"]) for r in records] == [
+            ("data/b.csv", "absent", None)]
+
+    def test_a_missing_manifest_refuses_naming_the_producer_and_the_path(self, tmp_path) -> None:
+        with pytest.raises(FileNotFoundError) as exc:
+            core_io.assert_producer_inputs_current(
+                str(tmp_path / "out" / "producer_manifest.json"), "producer.py",
+                str(tmp_path), False, "t.py")
+        msg = str(exc.value)
+        assert "producer.py" in msg and "out/producer_manifest.json" in msg
+
+    def test_a_manifest_without_inputs_refuses(self, tmp_path) -> None:
+        path = tmp_path / "producer_manifest.json"
+        path.write_text(json.dumps({"script": "producer.py"}), encoding="utf-8")
+        with pytest.raises(RuntimeError, match="/inputs"):
+            self._check(tmp_path, str(path))
+
+    def test_a_manifest_without_a_script_refuses(self, tmp_path) -> None:
+        path = tmp_path / "producer_manifest.json"
+        path.write_text(json.dumps({"inputs": []}), encoding="utf-8")
+        with pytest.raises(RuntimeError, match="/script"):
+            self._check(tmp_path, str(path))
+
+    def test_a_manifest_that_is_not_json_refuses(self, tmp_path) -> None:
+        path = tmp_path / "producer_manifest.json"
+        path.write_text("not a manifest", encoding="utf-8")
+        with pytest.raises(RuntimeError) as exc:
+            self._check(tmp_path, str(path))
+        assert "producer.py" in str(exc.value) and "producer_manifest.json" in str(exc.value)
+
+    def test_a_custom_entry_reader_extends_what_is_compared(self, tmp_path) -> None:
+        path, _, _ = self._fixture(tmp_path)
+        c = tmp_path / "data" / "c.csv"
+        c.write_bytes(b"gamma\n")
+        recorded = core_io.sha256_file(str(c))
+        c.write_bytes(b"gammA\n")
+
+        def with_c(manifest, label, produced_by):
+            return core_io.recorded_input_hashes(manifest, label, produced_by) + [
+                ("data/c.csv", recorded)]
+
+        assert self._check(tmp_path, path) == []
+        with pytest.raises(RuntimeError, match="data/c.csv"):
+            self._check(tmp_path, path, entries=with_c)
 
 
 class TestManifestWriter:

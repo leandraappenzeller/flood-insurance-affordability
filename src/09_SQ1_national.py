@@ -377,6 +377,13 @@ UNMATCHED_TRACTS_FILENAME_TMPL   = core.UNMATCHED_TRACTS_FILENAME_TMPL
 FIAR_TRACT_FILENAME_TMPL         = core.FIAR_TRACT_FILENAME_TMPL
 NFIP_ANALYSIS_FILENAME           = "nfip_sfh_analysis.parquet"
 
+# The stage whose outputs the matched tract files are, and its manifest: a
+# producer-input check re-hashes the files that manifest lists under /inputs and
+# refuses when any has changed since that stage ran
+# (core_io.assert_producer_inputs_current).
+MATCH_STAGE_SCRIPT: str = "07_acs_nfip_match.py"
+MATCH_STAGE_MANIFEST_PATH: str = _MATCH.OUT_MANIFEST
+
 # --- the resolved basis and its output tree ---
 # Module-level so the reporting and output functions can read them without every
 # signature growing two parameters. Initialised to the default basis so that an
@@ -3019,6 +3026,44 @@ def _hashed_inputs(proc_dir: str, base_dir: str, counts_path: str, unmatched_pat
         for p in input_paths if os.path.exists(p)
     }
     return input_paths, input_hashes
+
+
+def stage_inputs(proc_dir: str, base_dir: str) -> list[core_io.StageInput]:
+    """Every file this stage reads, with the script that produces it.
+
+    The same six files _hashed_inputs digests into the manifest, declared in the
+    project's StageInput form: the matched tract files and 07's two bookkeeping
+    tables (optional: their absence is a recorded warning, see
+    _read_match_bookkeeping), the NFIP analysis extract and the CPI-U reference
+    table. _hashed_inputs stays the list the manifest hashes, in its order; this
+    is the list a producer-input check and validate_inputs work from.
+    """
+    basis = BASIS.basis
+    inputs = [
+        core_io.StageInput(
+            path=os.path.join(proc_dir, MATCHED_TRACT_FILENAME_TMPL.format(basis=basis, year=year)),
+            produced_by=MATCH_STAGE_SCRIPT)
+        for year in YEARS
+    ]
+    inputs.append(core_io.StageInput(
+        path=os.path.join(proc_dir, FIAR_SAMPLE_COUNTS_FILENAME_TMPL.format(basis=basis)),
+        produced_by=MATCH_STAGE_SCRIPT, optional=True))
+    inputs.append(core_io.StageInput(
+        path=os.path.join(proc_dir, UNMATCHED_TRACTS_FILENAME_TMPL.format(basis=basis)),
+        produced_by=MATCH_STAGE_SCRIPT, optional=True))
+    inputs.append(core_io.StageInput(
+        path=os.path.join(proc_dir, NFIP_ANALYSIS_FILENAME),
+        produced_by="03_nfip_filters_applied.py"))
+    inputs.append(core_io.StageInput(
+        path=os.path.join(base_dir, core_io.CPI_U_REFERENCE_PATH),
+        produced_by=core_io.TRACKED_REFERENCE_ORIGIN))
+    return inputs
+
+
+def producer_manifest(root: str) -> tuple[str, str]:
+    """The manifest a producer-input check reads for this stage, with the script
+    that writes it: 07's, under *root* (07 writes it under its run root)."""
+    return os.path.join(root, MATCH_STAGE_MANIFEST_PATH), MATCH_STAGE_SCRIPT
 
 
 def _print_report(

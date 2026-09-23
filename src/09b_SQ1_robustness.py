@@ -343,6 +343,13 @@ CROSSWALK_SOURCE_URL       = ("https://www2.census.gov/geo/docs/maps-data/data/r
 CT_RELATIONSHIP_FILENAME   = core_geo.CT_RELATIONSHIP_FILENAME
 ACS_REFERENCE_PATH         = os.path.join("data", "reference", "acs_income_reference.csv")
 
+# The producer manifests of what this battery reads, for a producer-input check
+# (core_io.assert_producer_inputs_current): 09's, resolved with the basis as
+# PATHS.primary_manifest, and 07's at MATCH_STAGE_MANIFEST_PATH.
+PRIMARY_STAGE_SCRIPT: str = "09_SQ1_national.py"
+MATCH_STAGE_SCRIPT: str = "07_acs_nfip_match.py"
+MATCH_STAGE_MANIFEST_PATH: str = _MATCH.OUT_MANIFEST
+
 
 def fiar_tract_filename(year: int) -> str:
     """The tract file this battery reads, for the resolved basis. Written by 09."""
@@ -414,6 +421,16 @@ def require_geography_inputs(base_dir: str) -> list[core_io.StageInput]:
     than a private check, so a missing file raises here — before a rebuilt sample
     can silently differ from the primary one — and names what produces it.
     """
+    inputs = geography_inputs(base_dir)
+    core_io.validate_inputs(inputs, base_dir)
+    return inputs
+
+
+def geography_inputs(base_dir: str) -> list[core_io.StageInput]:
+    """The Census geography files ROB3/ROB3b/ROB1b/ROB4 need, with the per-year
+    ACS analysis tables and raw income extracts they are read beside, declared in
+    the project's StageInput form. require_geography_inputs validates this list;
+    stage_inputs includes it."""
     raw = os.path.join(base_dir, RAW_DATA_DIR)
     inputs = [
         core_io.StageInput(
@@ -431,8 +448,52 @@ def require_geography_inputs(base_dir: str) -> list[core_io.StageInput]:
         inputs.append(core_io.StageInput(
             path=os.path.join(raw, acs_raw_income_filename(year)),
             produced_by="04_acs_data_load.py"))
-    core_io.validate_inputs(inputs, base_dir)
     return inputs
+
+
+def stage_inputs(base_dir: str, proc_dir: str, nfip_path: str) -> list[core_io.StageInput]:
+    """Every file this battery reads, with the script that produces it.
+
+    The twelve files _hashed_inputs digests into the manifest, in the StageInput
+    form 09c uses, plus the two things the battery reads but hashes elsewhere:
+    the primary tables (their digests go under depends_on_primary) and the
+    primary manifest (the reference of a producer-input check, not an input to
+    hash). _hashed_inputs stays the list the manifest hashes, in its order; this
+    is the list a producer-input check and validate_inputs work from.
+    """
+    primary_dir = os.path.join(base_dir, PATHS.primary_dir)
+    primary_run = f"{PRIMARY_STAGE_SCRIPT} --income-basis {BASIS.basis}"
+    inputs = [
+        core_io.StageInput(path=nfip_path, produced_by="03_nfip_filters_applied.py"),
+        core_io.StageInput(path=os.path.join(base_dir, ACS_REFERENCE_PATH),
+                           produced_by=core_io.TRACKED_REFERENCE_ORIGIN),
+        core_io.StageInput(path=os.path.join(base_dir, core_io.CPI_U_REFERENCE_PATH),
+                           produced_by=core_io.TRACKED_REFERENCE_ORIGIN),
+        core_io.StageInput(path=os.path.join(proc_dir, unmatched_tracts_filename()),
+                           produced_by=MATCH_STAGE_SCRIPT),
+    ]
+    inputs += geography_inputs(base_dir)
+    for year in YEARS:
+        inputs.append(core_io.StageInput(
+            path=os.path.join(proc_dir, fiar_tract_filename(year)), produced_by=primary_run))
+    for name in REQUIRED_PRIMARY:
+        inputs.append(core_io.StageInput(
+            path=os.path.join(primary_dir, name), produced_by=primary_run))
+    inputs.append(core_io.StageInput(
+        path=os.path.join(base_dir, PATHS.primary_manifest), produced_by=primary_run))
+    return inputs
+
+
+def producer_manifests(root: str) -> list[tuple[str, str]]:
+    """The manifests a producer-input check reads for this battery, each with the
+    script that writes it: 09's primary manifest of the resolved basis (the tract
+    files, the primary tables and the unmatched-tract log were derived from what
+    it lists) and 07's (the ACS tables, raw extracts and geography files the
+    battery re-reads are what it lists)."""
+    return [
+        (os.path.join(root, PATHS.primary_manifest), PRIMARY_STAGE_SCRIPT),
+        (os.path.join(root, MATCH_STAGE_MANIFEST_PATH), MATCH_STAGE_SCRIPT),
+    ]
 
 
 def load_and_validate_primary(base_dir: str) -> dict[str, object]:

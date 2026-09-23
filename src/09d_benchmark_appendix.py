@@ -253,6 +253,16 @@ APPENDIX_DIR      = os.path.join(SQ1_TABLE_ROOT, "appendix")
 APPENDIX_MANIFEST = os.path.join(APPENDIX_DIR, "sq1_choi_appendix_manifest.json")
 LOG_PATH          = os.path.join("output", "logs", "sq1_choi_appendix.log")
 PRIMARY_MANIFEST_PATH = os.path.join(SQ1_TABLE_ROOT, "sq1_primary_manifest.json")
+ROBUSTNESS_MANIFEST_PATH = os.path.join(SQ1_TABLE_ROOT, "sq1_robustness_manifest.json")
+
+# The producers of what this appendix reads, for a producer-input check
+# (core_io.assert_producer_inputs_current): 09 wrote the tract files and the
+# primary tables, and its manifest at PRIMARY_MANIFEST_PATH lists what they were
+# derived from; 09b wrote the robustness tables, and its manifest at
+# ROBUSTNESS_MANIFEST_PATH lists both what it read and, under depends_on_primary,
+# the primary tables it compared against.
+PRIMARY_STAGE_SCRIPT: str = "09_SQ1_national.py"
+ROBUSTNESS_STAGE_SCRIPT: str = "09b_SQ1_robustness.py"
 
 MANIFEST_FILENAME = os.path.basename(APPENDIX_MANIFEST)
 LOG_FILENAME      = os.path.basename(LOG_PATH)
@@ -405,6 +415,71 @@ _Tee = core_io.Tee
 # =============================================================
 # INPUT LOADING, VALIDATION AND UPSTREAM PROTECTION
 # =============================================================
+
+def stage_inputs(proc_dir: str, base_dir: str) -> list[core_io.StageInput]:
+    """Every file this appendix reads, with the script that produces it.
+
+    First the tract files, the two _load_and_validate digests into the manifest's
+    inputs; then the reads whose digests go under input_hashes or nowhere: the two
+    required primary tables, the optional robustness tables (their absence is a
+    recorded warning, see load_robustness) and the primary manifest (read for the
+    basis and the counting unit). This is the list a producer-input check and
+    validate_inputs work from; what the manifest hashes is unchanged.
+    """
+    primary_run = f"{PRIMARY_STAGE_SCRIPT} --income-basis {ANALYSIS_INCOME_BASIS}"
+    inputs = [
+        core_io.StageInput(
+            path=os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=year)),
+            produced_by=primary_run)
+        for year in YEARS
+    ]
+    for name in REQUIRED_PRIMARY:
+        inputs.append(core_io.StageInput(
+            path=os.path.join(base_dir, PRIMARY_DIR, name), produced_by=primary_run))
+    for name in OPTIONAL_ROBUSTNESS:
+        inputs.append(core_io.StageInput(
+            path=os.path.join(base_dir, ROBUSTNESS_DIR, name),
+            produced_by=ROBUSTNESS_STAGE_SCRIPT, optional=True))
+    inputs.append(core_io.StageInput(
+        path=os.path.join(base_dir, PRIMARY_MANIFEST_PATH), produced_by=primary_run))
+    return inputs
+
+
+def producer_manifests(base_dir: str) -> list[tuple[str, str]]:
+    """The manifests a producer-input check reads for this appendix, each with the
+    script that writes it: 09's and 09b's."""
+    return [
+        (os.path.join(base_dir, PRIMARY_MANIFEST_PATH), PRIMARY_STAGE_SCRIPT),
+        (os.path.join(base_dir, ROBUSTNESS_MANIFEST_PATH), ROBUSTNESS_STAGE_SCRIPT),
+    ]
+
+
+def robustness_manifest_entries(
+    manifest: dict[str, object], manifest_label: str, produced_by: str,
+) -> list[tuple[str, str]]:
+    """The (path, sha256) pairs of 09b's manifest as a producer-input check reads
+    them: its inputs, plus the primary tables it compared against, which it
+    records under depends_on_primary as a directory and a name-to-digest map. A
+    robustness table is current only if both sets still hash as recorded: the
+    files 09b read, and the primary tables its comparison was made against.
+    """
+    pairs = core_io.recorded_input_hashes(manifest, manifest_label, produced_by)
+    block = manifest.get("depends_on_primary")
+    if (not isinstance(block, dict) or not isinstance(block.get("directory"), str)
+            or not isinstance(block.get("sha256"), dict)):
+        raise RuntimeError(
+            f"{manifest_label} (written by {produced_by}) records no usable "
+            "depends_on_primary block; the primary tables its robustness tables were "
+            "compared against cannot be verified.")
+    directory = str(block["directory"]).rstrip("/")
+    for name, digest in block["sha256"].items():
+        if not isinstance(name, str) or not isinstance(digest, str):
+            raise RuntimeError(
+                f"{manifest_label} (written by {produced_by}): depends_on_primary/sha256 "
+                "carries an entry that is not a name-to-digest pair.")
+        pairs.append((f"{directory}/{name}", digest))
+    return pairs
+
 
 def _equal_weighted_median(values: np.ndarray) -> float:
     """The appendix aggregate: the equally-weighted median across tracts, via the

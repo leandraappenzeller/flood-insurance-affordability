@@ -202,6 +202,14 @@ OUT_EXCLUDED   = "09e_income_basis_excluded_tracts.csv"
 OUT_MANIFEST   = os.path.join(PATHS.table_root, "sq1_income_basis_manifest.json")
 LOG_PATH       = os.path.join("output", "logs", "sq1_income_basis_comparison.log")
 
+# The producers of the tract files this comparison joins, for a producer-input
+# check (core_io.assert_producer_inputs_current): one 09 run per basis, each with
+# its own primary manifest (core.basis_paths(basis).primary_manifest), and the
+# matched-tract stage both runs read, whose manifest is MATCH_STAGE_MANIFEST_PATH.
+PRIMARY_STAGE_SCRIPT: str = "09_SQ1_national.py"
+MATCH_STAGE_SCRIPT: str = "07_acs_nfip_match.py"
+MATCH_STAGE_MANIFEST_PATH: str = _MATCH.OUT_MANIFEST
+
 REPORT_MODES = ("summary", "full")
 
 # Set from --allow-dirty before main() runs. The run refuses to start on a
@@ -235,6 +243,29 @@ def load_basis_year(proc_dir: str, basis: str, year: int) -> pd.DataFrame:
     core.assert_frame_basis(df, core.basis_spec(basis, _MATCH.INCOME_DEFINITIONS), label)
     df["fips11"] = df["fips11"].astype(str).str.zfill(11)
     return df
+
+
+def stage_inputs(proc_dir: str) -> list[core_io.StageInput]:
+    """Every file this comparison reads, with the script that produces it: the
+    tract file of each basis and year, in the order main() hashes them into the
+    manifest. This is the list a producer-input check and validate_inputs work
+    from; what the manifest hashes is unchanged."""
+    return [
+        core_io.StageInput(
+            path=os.path.join(proc_dir, core.FIAR_TRACT_FILENAME_TMPL.format(basis=b, year=y)),
+            produced_by=f"{PRIMARY_STAGE_SCRIPT} --income-basis {b}")
+        for b in (REFERENCE_BASIS, ALTERNATIVE_BASIS) for y in YEARS
+    ]
+
+
+def producer_manifests(root: str) -> list[tuple[str, str]]:
+    """The manifests a producer-input check reads for this comparison, each with
+    the script that writes it: 09's primary manifest of each basis, then 07's."""
+    return [
+        (os.path.join(root, core.basis_paths(b).primary_manifest),
+         f"{PRIMARY_STAGE_SCRIPT} --income-basis {b}")
+        for b in (REFERENCE_BASIS, ALTERNATIVE_BASIS)
+    ] + [(os.path.join(root, MATCH_STAGE_MANIFEST_PATH), MATCH_STAGE_SCRIPT)]
 
 
 def join_bases(df_ref: pd.DataFrame, df_alt: pd.DataFrame) -> pd.DataFrame:

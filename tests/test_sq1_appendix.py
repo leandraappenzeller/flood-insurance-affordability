@@ -805,3 +805,61 @@ class TestPositionHeldWording:
 
     def test_a_flip_still_reads_as_a_change(self):
         assert "changes under at least one assessed check" in self._reading(any_flip=True)
+
+
+# =============================================================
+# 12 - THE INPUT DECLARATION AND THE PRODUCER MANIFESTS
+# =============================================================
+
+class TestInputDeclaration:
+    """stage_inputs() names every file the appendix reads and producer_manifests()
+    the two manifests whose recorded digests those files are checked against.
+    What the appendix hashes into its own manifest is unchanged."""
+
+    def test_the_declaration_starts_with_the_hashed_tract_files_and_names_the_rest(self, tmp_path):
+        app = _load("09d_benchmark_appendix.py", "_app_declared")
+        base = str(tmp_path)
+        proc = os.path.join(base, "processed")
+        declared = app.stage_inputs(proc, base)
+        hashed = [os.path.join(proc, app.FIAR_TRACT_FILENAME_TMPL.format(year=y))
+                  for y in app.YEARS]              # what _load_and_validate hashes into /inputs
+        paths = [i.path for i in declared]
+        assert paths[:len(hashed)] == hashed
+        assert set(paths[len(hashed):]) == (
+            {os.path.join(base, app.PRIMARY_DIR, n) for n in app.REQUIRED_PRIMARY}
+            | {os.path.join(base, app.ROBUSTNESS_DIR, n) for n in app.OPTIONAL_ROBUSTNESS}
+            | {os.path.join(base, app.PRIMARY_MANIFEST_PATH)})
+        assert ({os.path.basename(i.path) for i in declared if i.optional}
+                == set(app.OPTIONAL_ROBUSTNESS))
+        run = f"{app.PRIMARY_STAGE_SCRIPT} --income-basis {app.ANALYSIS_INCOME_BASIS}"
+        assert {i.produced_by for i in declared if not i.optional} == {run}
+        assert {i.produced_by for i in declared if i.optional} == {app.ROBUSTNESS_STAGE_SCRIPT}
+
+    def test_it_names_09_and_09b_as_its_producers(self, tmp_path):
+        app = _load("09d_benchmark_appendix.py", "_app_producers")
+        base = str(tmp_path)
+        assert app.producer_manifests(base) == [
+            (os.path.join(base, app.PRIMARY_MANIFEST_PATH), app.PRIMARY_STAGE_SCRIPT),
+            (os.path.join(base, app.ROBUSTNESS_MANIFEST_PATH), app.ROBUSTNESS_STAGE_SCRIPT)]
+        paths = core.basis_paths(app.ANALYSIS_INCOME_BASIS)
+        assert app.PRIMARY_MANIFEST_PATH == paths.primary_manifest
+        assert app.ROBUSTNESS_MANIFEST_PATH == paths.robustness_manifest
+
+    def test_the_robustness_manifest_reader_adds_the_primary_tables_09b_compared_against(self):
+        app = _load("09d_benchmark_appendix.py", "_app_entries")
+        manifest = {
+            "script": "09b_SQ1_robustness.py",
+            "inputs": [{"path": "data/processed/x.parquet", "sha256": "a" * 64}],
+            "depends_on_primary": {"directory": "output/tables/sq1/primary",
+                                   "sha256": {"01_sample_and_rr2_audit.csv": "b" * 64}},
+        }
+        assert app.robustness_manifest_entries(manifest, "m.json", "09b_SQ1_robustness.py") == [
+            ("data/processed/x.parquet", "a" * 64),
+            ("output/tables/sq1/primary/01_sample_and_rr2_audit.csv", "b" * 64)]
+
+    def test_a_robustness_manifest_without_the_block_refuses(self):
+        app = _load("09d_benchmark_appendix.py", "_app_entries_missing")
+        with pytest.raises(RuntimeError, match="depends_on_primary"):
+            app.robustness_manifest_entries(
+                {"script": "09b_SQ1_robustness.py", "inputs": []}, "m.json",
+                "09b_SQ1_robustness.py")

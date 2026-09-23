@@ -79,6 +79,9 @@ WHAT LIVES HERE AND WHY IT IS NOT IN sq1_core
   Tee                                  duplicate the console into a run log
   StageInput, validate_inputs          fail early, naming the producing script
   assert_inputs_not_stale              refuse to run on superseded intermediates
+  recorded_input_hashes,               the (path, digest) pairs a producer manifest
+  assert_producer_inputs_current       recorded, and the refusal when any such file
+                                       has changed since that producer ran
   stage_manifest, write_manifest       the generic manifest scaffolding
   load_cpi_u                           read and validate a versioned reference
                                        table (the BLS CPI-U annual averages)
@@ -105,7 +108,7 @@ import os
 import platform
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
@@ -826,6 +829,12 @@ class StageInput:
     optional: bool = False
 
 
+#: produced_by for an input that is version-controlled and produced by no script:
+#: a reference table tracked in the repository. Named once so every stage that
+#: reads such a table declares it the same way.
+TRACKED_REFERENCE_ORIGIN: str = "(version-controlled reference table; nothing to run)"
+
+
 def validate_inputs(inputs: Sequence[StageInput], base_dir: str) -> list[dict[str, object]]:
     """Every declared non-optional input must exist. Fails naming the producer.
 
@@ -908,6 +917,133 @@ def assert_inputs_not_stale(
               "these inputs were stale).")
 
     return stale
+
+
+def recorded_input_hashes(
+    manifest: object, manifest_label: str, produced_by: str,
+) -> list[tuple[str, str]]:
+    """The (path, sha256) pairs a producer manifest recorded under /inputs.
+
+    Every manifest stage_manifest() builds carries that list, one entry per input
+    file the producer read, with its digest at the time. A manifest without the
+    list, or an entry without both fields, is malformed for this purpose and
+    raises rather than verifying nothing: an unverifiable claim of currency is
+    worth less than an absent one.
+    """
+    if not isinstance(manifest, dict):
+        raise RuntimeError(
+            f"{manifest_label} (written by {produced_by}) is not a manifest object; "
+            "the inputs that run read cannot be verified.")
+    entries = manifest.get("inputs")
+    if not isinstance(entries, list):
+        raise RuntimeError(
+            f"{manifest_label} (written by {produced_by}) records no /inputs list; "
+            "the inputs that run read cannot be verified.")
+    pairs: list[tuple[str, str]] = []
+    for i, rec in enumerate(entries):
+        if (not isinstance(rec, dict) or not isinstance(rec.get("path"), str)
+                or not isinstance(rec.get("sha256"), str)):
+            raise RuntimeError(
+                f"{manifest_label} (written by {produced_by}): /inputs[{i}] carries no "
+                "path and sha256 pair; the inputs that run read cannot be verified.")
+        pairs.append((rec["path"], rec["sha256"]))
+    return pairs
+
+
+def assert_producer_inputs_current(
+    manifest_path: str,
+    produced_by: str,
+    base_dir: str,
+    force: bool,
+    script_label: str,
+    entries: Callable[[dict[str, object], str, str], list[tuple[str, str]]] | None = None,
+) -> list[dict[str, object]]:
+    """
+    Refuse to run when the stage that produced an input read files that have
+    since changed, unless *force*.
+
+    The producer's manifest records, for every file it read, the digest it had
+    at the time. Re-hashing those files answers whether the producer's outputs
+    still describe the inputs on disk, without a timestamp: a byte-identical
+    rewrite hashes the same and passes; a changed file under an old modification
+    time hashes differently and is refused. The check reaches one producer deep;
+    the producer's own guard covers its producers at its next run.
+
+    *manifest_path* is the producer's manifest and *produced_by* the script that
+    writes it, named when the manifest is missing. *entries* reads the
+    (path, sha256) pairs out of the loaded manifest; the default reads /inputs,
+    and a caller whose producer records further digests under another key passes
+    a reader that appends them. Paths are project-relative and are resolved
+    against *base_dir*.
+
+    A missing manifest raises FileNotFoundError and a malformed one RuntimeError,
+    both naming the producer script and the path: without the manifest nothing
+    can be verified, and running anyway would be the silent failure this guard
+    exists for. A listed file that no longer exists is recorded with status
+    "absent", not raised; a listed file whose digest differs is recorded with
+    status "changed" and, without *force*, refused. Returns every record so a
+    --force run can write what it overrode into its manifest.
+    """
+    rel = project_relative(manifest_path, base_dir)
+    if not os.path.exists(manifest_path):
+        raise FileNotFoundError(
+            f"[{script_label}] missing producer manifest {rel}"
+            f"  <- run `python src/{produced_by}`; without it the inputs that run "
+            "read cannot be verified against the files on disk.")
+    try:
+        with open(manifest_path, encoding="utf-8") as fh:
+            manifest = json.load(fh)
+    except ValueError as exc:
+        raise RuntimeError(
+            f"[{script_label}] producer manifest {rel} (written by {produced_by}) "
+            f"is not valid JSON: {exc}") from exc
+    if (not isinstance(manifest, dict) or not isinstance(manifest.get("script"), str)
+            or not manifest["script"]):
+        raise RuntimeError(
+            f"[{script_label}] producer manifest {rel} (written by {produced_by}) "
+            "names no /script; the inputs that run read cannot be verified.")
+    producer = str(manifest["script"])
+    read_entries = entries if entries is not None else recorded_input_hashes
+    pairs = read_entries(manifest, rel, produced_by)
+
+    records: list[dict[str, object]] = []
+    for path, recorded in pairs:
+        full = os.path.join(base_dir, *path.split("/"))
+        if not os.path.exists(full):
+            records.append({
+                "input": path,
+                "status": "absent",
+                "recorded_sha256": recorded,
+                "current_sha256": None,
+                "producer_script": producer,
+                "producer_manifest": rel,
+            })
+            continue
+        current = sha256_file(full)
+        if current != recorded:
+            records.append({
+                "input": path,
+                "status": "changed",
+                "recorded_sha256": recorded,
+                "current_sha256": current,
+                "producer_script": producer,
+                "producer_manifest": rel,
+            })
+
+    changed = [r for r in records if r["status"] == "changed"]
+    if changed and not force:
+        lines = [
+            f"    {r['input']}\n"
+            f"        digest {str(r['recorded_sha256'])[:12]} when {producer} read it, "
+            f"{str(r['current_sha256'])[:12]} now."
+            for r in changed]
+        raise RuntimeError(
+            f"[{script_label}] refusing to run: {producer} read input(s) that have "
+            f"changed since ({rel}), so its outputs describe files that no longer "
+            "exist:\n" + "\n".join(lines)
+            + f"\n    Re-run `python src/{producer}`, or pass --force to run anyway "
+              "(the manifest will record what was overridden).")
+    return records
 
 
 # =============================================================

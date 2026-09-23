@@ -1495,3 +1495,110 @@ class TestIncomeBasisConfoundLabel:
         all_row = df[df["row_kind"] == mod.ROW_ALL].iloc[0]
         assert all_row["rescue_confound_pp"] == pytest.approx(0.6)    # 100 * (0.010 - 0.004)
         assert "zero by construction" not in str(all_row["rescue_confound_note"])
+
+
+# =============================================================
+# 13 - THE INPUT DECLARATIONS NAME WHAT THE MANIFESTS HASH
+# =============================================================
+
+class TestInputDeclarations:
+    """Each stage's stage_inputs() covers the files its manifest hashes and names
+    the reads the manifest records elsewhere. The hashed lists are not the
+    subject: their order is the manifests' /inputs order and stays as it is."""
+
+    def test_09_declares_exactly_the_six_files_it_hashes(self, tmp_path):
+        sq1 = _load("09_SQ1_national.py", "_sq1_declared")
+        base = str(tmp_path)
+        proc = os.path.join(base, "processed")
+        basis = sq1.BASIS.basis
+        counts = os.path.join(proc, sq1.FIAR_SAMPLE_COUNTS_FILENAME_TMPL.format(basis=basis))
+        unmatched = os.path.join(proc, sq1.UNMATCHED_TRACTS_FILENAME_TMPL.format(basis=basis))
+        nfip = os.path.join(proc, sq1.NFIP_ANALYSIS_FILENAME)
+        hashed, digests = sq1._hashed_inputs(proc, base, counts, unmatched, nfip)
+        assert digests == {}                          # nothing exists under tmp_path
+        declared = sq1.stage_inputs(proc, base)
+        assert {i.path for i in declared} == set(hashed) and len(declared) == len(hashed)
+        assert {i.path for i in declared if i.optional} == {counts, unmatched}
+        assert all(i.produced_by for i in declared)
+
+    def test_09_names_07_as_the_producer_of_the_matched_files_and_its_manifest(self, tmp_path):
+        sq1 = _load("09_SQ1_national.py", "_sq1_producer")
+        base = str(tmp_path)
+        declared = sq1.stage_inputs(os.path.join(base, "processed"), base)
+        matched = [i for i in declared if os.path.basename(i.path).startswith("matched_tract_")]
+        assert len(matched) == len(sq1.YEARS)
+        assert {i.produced_by for i in matched} == {sq1.MATCH_STAGE_SCRIPT}
+        assert sq1.MATCH_STAGE_MANIFEST_PATH == sq1._MATCH.OUT_MANIFEST
+        assert os.path.basename(sq1.MATCH_STAGE_MANIFEST_PATH) == "acs_nfip_match_manifest.json"
+        assert sq1.producer_manifest(base) == (
+            os.path.join(base, sq1.MATCH_STAGE_MANIFEST_PATH), sq1.MATCH_STAGE_SCRIPT)
+
+    def test_09b_declares_the_hashed_files_plus_the_primary_tables_and_manifest(self, tmp_path):
+        rob = _load("09b_SQ1_robustness.py", "_rob_declared")
+        base = str(tmp_path)
+        proc = os.path.join(base, rob.PROCESSED_DATA_DIR)
+        raw = os.path.join(base, rob.RAW_DATA_DIR)
+        nfip = os.path.join(proc, rob.NFIP_ANALYSIS_FILENAME)
+        hashed, digests = rob._hashed_inputs(base, proc, raw, nfip)
+        assert digests == {}
+        declared = rob.stage_inputs(base, proc, nfip)
+        paths = [i.path for i in declared]
+        assert len(paths) == len(set(paths))
+        assert set(hashed) <= set(paths)
+        primary_dir = os.path.join(base, rob.PATHS.primary_dir)
+        # Read but hashed elsewhere: the seven primary tables go under
+        # depends_on_primary, and the primary manifest is the reference itself.
+        assert set(paths) - set(hashed) == (
+            {os.path.join(primary_dir, n) for n in rob.REQUIRED_PRIMARY}
+            | {os.path.join(base, rob.PATHS.primary_manifest)})
+        assert not any(i.optional for i in declared)
+
+    def test_09b_geography_inputs_are_the_list_require_geography_inputs_validates(self, tmp_path):
+        rob = _load("09b_SQ1_robustness.py", "_rob_geography")
+        geo = rob.geography_inputs(str(tmp_path))
+        expected = [rob.CROSSWALK_FILENAME, rob.CT_RELATIONSHIP_FILENAME]
+        for year in rob.YEARS:
+            expected += [rob.ACS_ANALYSIS_FILENAME_TMPL.format(year=year),
+                         rob.acs_raw_income_filename(year)]
+        assert [os.path.basename(i.path) for i in geo] == expected
+        assert not any(i.optional for i in geo)
+        with pytest.raises(FileNotFoundError, match="Missing required input"):
+            rob.require_geography_inputs(str(tmp_path))
+
+    def test_09b_names_09_and_07_as_its_producers_for_the_resolved_basis(self, tmp_path):
+        rob = _load("09b_SQ1_robustness.py", "_rob_producers")
+        base = str(tmp_path)
+        assert rob.MATCH_STAGE_MANIFEST_PATH == rob._MATCH.OUT_MANIFEST
+        for basis in core.INCOME_BASIS_CHOICES:
+            rob.set_income_basis(basis)
+            assert rob.producer_manifests(base) == [
+                (os.path.join(base, core.basis_paths(basis).primary_manifest),
+                 rob.PRIMARY_STAGE_SCRIPT),
+                (os.path.join(base, rob.MATCH_STAGE_MANIFEST_PATH),
+                 rob.MATCH_STAGE_SCRIPT)]
+            tract = [i for i in rob.stage_inputs(base, os.path.join(base, "p"), "nfip")
+                     if os.path.basename(i.path).startswith("fiar_tract_")]
+            assert {i.produced_by for i in tract} == {
+                f"{rob.PRIMARY_STAGE_SCRIPT} --income-basis {basis}"}
+
+    def test_09e_declares_the_four_tract_files_in_the_order_main_hashes_them(self, tmp_path):
+        mod = _load("09e_income_basis_comparison.py", "_sq1_09e_declared")
+        proc = str(tmp_path)
+        hashed = [os.path.join(proc, core.FIAR_TRACT_FILENAME_TMPL.format(basis=b, year=y))
+                  for b in (mod.REFERENCE_BASIS, mod.ALTERNATIVE_BASIS) for y in mod.YEARS]
+        declared = mod.stage_inputs(proc)
+        assert [i.path for i in declared] == hashed
+        assert [i.produced_by for i in declared] == [
+            f"{mod.PRIMARY_STAGE_SCRIPT} --income-basis {b}"
+            for b in (mod.REFERENCE_BASIS, mod.ALTERNATIVE_BASIS) for _ in mod.YEARS]
+        assert not any(i.optional for i in declared)
+
+    def test_09e_names_one_primary_manifest_per_basis_and_the_match_manifest(self, tmp_path):
+        mod = _load("09e_income_basis_comparison.py", "_sq1_09e_producers")
+        base = str(tmp_path)
+        assert mod.MATCH_STAGE_MANIFEST_PATH == mod._MATCH.OUT_MANIFEST
+        assert mod.producer_manifests(base) == [
+            (os.path.join(base, core.basis_paths(b).primary_manifest),
+             f"{mod.PRIMARY_STAGE_SCRIPT} --income-basis {b}")
+            for b in (mod.REFERENCE_BASIS, mod.ALTERNATIVE_BASIS)
+        ] + [(os.path.join(base, mod.MATCH_STAGE_MANIFEST_PATH), mod.MATCH_STAGE_SCRIPT)]
