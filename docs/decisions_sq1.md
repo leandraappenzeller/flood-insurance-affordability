@@ -2407,3 +2407,219 @@ totals then disagreed by one. The table was re-measured rather than the sentence
 patched, and the uncorrected report was kept beside the corrected one rather
 than overwritten. A proof whose numbers do not add up is not a smaller proof, it
 is not a proof.
+
+## SQ1 - five rules, three corrections, and what SQ1-F closed (2026-09-24)
+
+The SQ1-F closing entry left C30 standing: five rules the code carries out with
+no entry in this file. A1 and A2 dropped the pointers that named them and
+rewrote each site to state the rule, so the rules are in the code and nowhere
+else, and three passages of this register already use one of them as a premise
+without anything to point at. This entry writes the five down, closes C13,
+records what was closed after SQ1-F, and corrects three statements of the SQ1-F
+entry that later measurement has shown to be wrong.
+
+Every quotation below is the code as it stands at 220c6d3 [git]. Where the
+register already records part of a rule, that is said and the part is not
+written twice.
+
+### 1. The primary-pass-only rule (C30, item 1)
+
+There are two roots. repo_root() is always the checkout and never moves.
+run_root() is the data and output root, and it moves under FIA_PAIR or
+FIA_UNIVERSE, into pairs/ or universes/. With both unset the two are the same
+string, so every path in the project is character-identical to the single-root
+layout's; section 4 records that identity as the acceptance criterion.
+
+Nine stages are defined for the primary pass on the primary universe only:
+03b, 03c, 09c, 09d, 09e, 13, 14, 14b and 15. Five of them carry the same
+three-line comment above the guard call, word for word:
+
+    # This stage is defined for the primary pass on the primary universe
+    # only. Its paths would resolve under a pass, which is exactly why the
+    # refusal is explicit - a resolvable path is not a specified design.
+    core_io.require_primary_run("<stage>")
+
+and core_io states the list's reason at PRIMARY_ONLY_STAGES:
+
+    Stages that are defined for the primary pass on the primary universe
+    only. Nothing in the run plan (brief Section 7) invokes these under a
+    pass or universe, and a stage whose paths merely RESOLVE is not the
+    same as a stage whose design has been specified for that cell. They
+    abort at start rather than quietly producing an artefact nobody has
+    agreed the meaning of.
+
+THE RULE. A stage on that list aborts at the top of main() when FIA_PAIR or
+FIA_UNIVERSE is set. The reason is not that the paths break - they do not. It
+is that a path which resolves is not a design which has been specified, and a
+stage that runs anyway produces an artefact whose meaning nobody has agreed.
+The clean-tree guard excuses untracked files under output/, data/, pairs/ and
+universes/ only, because a pass writes its whole tree under one of the last
+two. A universe runs with the primary pair only, which is D-K item K6.
+
+Already in this register, using the rule but not stating it: X-025
+(:648-650), CL-1 B3 and X-023 in docs/decisions_sq2.md. They may point here.
+
+### 2. The withdrawal of the area-weighted successor-median estimator
+    (C30, item 2)
+
+The withdrawal itself is already recorded: X-021 (:461-475) dates it to
+2026-08-09 and names the commits, and
+docs/FINAL_ANALYSIS_READINESS_DIAGNOSTIC.md records G5 and G6 as implemented.
+What is written here is the REASON, which stands in the code alone.
+
+Only B19013 is vintage-reconstructed, and only because it has a bracket
+distribution, B19001, that can be summed over an exact partition.
+B25119_owner has no owner-occupied bracket table. The one other estimator
+available for it, an area-weighted average of successor medians, is not a
+reconstruction at all: a median is not a linear operator, so an average of
+medians is an estimator carrying an allocation assumption of its own. That
+asymmetry is what would confound a cross-basis comparison, which is why 09e
+exists.
+
+THE RULE. B25119_owner receives no vintage rescue. A failed reconstruction is
+not a licence to change estimator: there is no fallback, no area weighting, no
+averaging of successor medians, no dominant-successor choice, and a request
+for one raises. The withdrawal date survives at src/09b_SQ1_robustness.py in
+a warning read at run time, which is zone (B) and was not touched by the text
+passes.
+
+### 3. Building description codes 18 and 19 under mobile_home (C30, item 3)
+
+The SQ1-F entry calls this "the option (a) / option (b) gate". The code names
+no options: the words occur nowhere in it. It states the choice that was made
+and describes the alternative in one clause. The entry's name was a label from
+the conversation and is corrected here (section 6).
+
+THE RULE. Filter 23, on buildingDescriptionCode, admits 18 and 19 in addition
+to 1, 20 and 0 under mobile_home, so that the filter agrees with the stage-00
+selector instead of cutting a second, narrower universe out of it. The two
+constants say the same: BASE is (1, 20, 0) and MOBILE_HOME is (18, 19), the
+two halves of what the floor code names.
+
+Measured on the 2026-08-25 extract, in force at 2024-12-31: n = 55,192, of
+which the field is NULL for 27,747 (50.27 per cent) and reads Main House for
+27,227 (49.33 per cent); exactly two records carry code 18 and none carries
+19. Admitting 18 and 19 therefore changes nothing today - the universe holds
+the same 54,976 records either way. It is there so that an extract in which
+FEMA does populate the field is not silently cut. Filter 23 removes 216
+records, 0.39 per cent, carrying codes 8, 2, 13, 12, 5, 11 and 6.
+
+The count 54,976 has the code as its only record elsewhere in this register;
+it now has this entry as well.
+
+### 4. The acceptance criterion of the root split (C30, item 4)
+
+With FIA_PAIR and FIA_UNIVERSE both unset, repo_root() and run_root() are the
+same string, so every path in the project is character-identical to the
+single-root layout's.
+
+THE RULE. That identity is the acceptance criterion of the split, not a hope
+about it, and it is proved by a test rather than asserted. core_io names
+tests/test_pass_safety.py::test_context_unset_is_identity. The test module
+names two: that one and test_no_base_dir_left_in_a_rerooted_path, no
+module-level re-rooted path being the second half of the criterion. The two
+statements differ in that respect and the test module's is the wider one.
+
+### 5. The scope lock (C30, item 5)
+
+THE RULE. The list of primary-only stages is itself pinned. Exactly nine
+stages are on it; each one exists; each one calls core_io.require_primary_run.
+A stage whose paths merely resolve under a pass is not a stage whose design
+has been specified for that pass, and the lock is what stops the list drifting
+away from the guard calls in either direction.
+
+### 6. C13 closes
+
+C13 recorded that the shared builder writes the fixed manifest keys in one
+order, and asked what was intended beyond the record. Nothing is. The order is
+a property of having one builder rather than six, the one-time cost it imposed
+was the re-freeze that CL-2 already records, and no code changes. C13 is
+CLOSED as recorded.
+
+### 7. What SQ1-F left open and has since been closed
+
+  C24, the input stamp: 22e38e2 in code, c601c11 in this register. The
+    timestamp-preserving restore of CL-2 4.2 is superseded; the run order is
+    not, and stands.
+  The de-duplication option: taken. The six byte-identical empty-container
+    tests moved into tests/test_regression_compare.py at 83fe3dc; the seventh
+    of each class, which measures the rule's footprint on that module's own
+    pinned manifests, stayed where it was.
+  M13, the null leaf against an absent key: pinned at 220c6d3, and proved by
+    the mutation that motivated it.
+  The two test ids that named a retired thing: renamed at 220c6d3.
+
+### 8. Three corrections to the SQ1-F closing entry
+
+The entry is append-only and stands as written. These three statements in it
+are wrong, and this is their correction.
+
+  (a) It states that two assertion messages of
+      test_12b_calls_it_at_its_own_address_and_keeps_no_private_alias named
+      12b. Measured: one did. The other already named 11b_SQ3_robustness
+      correctly.
+  (b) It calls the buildingDescriptionCode rule "the option (a) / option (b)
+      gate". The code names no options (section 3).
+  (c) It puts the ruff backlog at 41 findings over seven files, and 48 over
+      nine with the regression modules. That figure came from three targeted
+      measurements and was written as though it were a census. It is not one.
+      Section 9 has the census.
+
+### 9. The ruff backlog, measured
+
+ruff 0.15.20, default rule set, no repository configuration, over the 180
+tracked .py files: 436 findings in 72 files [git, at 83fe3dc].
+
+    F541 199   an f-string with no placeholder
+    E702  65   two statements on one line, separated by a semicolon
+    E402  58   an import that is not at the top of its file
+    F401  37   an import that is never used
+    E741  21   l, O or I as a variable name
+    F841  20   a local assigned and never used
+    F811  20   a definition that shadows an unused one
+    E701   6   two statements on one line, separated by a colon
+    E401   4   several imports on one line
+    E731   3   a lambda assigned to a name
+    E712   3   a comparison with True or False
+
+The nine files the SQ1-F entry names carry 50 of the 436. The other 386 lie
+in 63 files it does not name, and the largest single holdings are not SQ1's:
+src/05_acs_quality_check.py has 132 and src/13_figures.py has 50.
+
+Three things in that census are findings in their own right.
+
+  Eighteen of the twenty F811 are one pattern, in eighteen stages: YEARS is
+  imported from config and then rebound a few lines later from the run
+  context, in the same scope. The rebinding is intended and the values agree
+  when no pass is set, so nothing is wrong at run time - but a reader who sees
+  the config import at the top of the file has been told the wrong source.
+  Recorded, not fixed.
+
+  Two of the three E712 must NOT be changed to `is True`. They compare pandas
+  Series elementwise at src/02_nfip_quality_check.py, where `is True` would be
+  wrong. A blind application of the tool's advice would have broken them.
+
+  Fourteen of the twenty F841 have a call on the right-hand side. An unused
+  variable holding the result of a call is either work done for nothing or an
+  assignment that was meant to be read. Each of the fourteen needs its own
+  look; none is a formatting matter.
+
+SQ1's share was cleared in the commit this entry stands beside: eleven
+findings, every one of them a binding that this tranche made dead or found
+dead, and the tree went from 436 to 425. Two findings stay in the files that
+batch touched, both on purpose.
+
+  capture_sq2_baseline.COPY in tests/test_sq2_regression.py was unused before
+  this tranche entered that file. It is SQ2's to decide and was left.
+
+  The variable I in tests/test_sq1_response_diagnostics.py is Moran's I, the
+  statistic's own symbol, inside a function the module keeps verbatim as the
+  pre-move implementation it compares against; the production twin in
+  src/core_stats.py spells it the same way. E741 exists because l reads as 1
+  and I reads as l, but where I is the name of the thing, the convention
+  outranks the rule. Renaming the copy alone would break the sameness that is
+  the whole point of keeping it, renaming both is core_stats' decision and
+  would still be wrong for the first reason, and a suppression would edit a
+  verbatim copy for the same reason again. Both stay, and so does the finding.
+
+The remainder is spread across the SQ2, SQ3 and figures files and is theirs.
