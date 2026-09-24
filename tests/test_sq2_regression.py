@@ -1976,13 +1976,6 @@ def test_baseline_covers_every_listed_artefact() -> None:
 # THE COMPARISON ITSELF - what diff_json can and cannot see
 # =============================================================
 
-def _write_json(directory, name: str, obj) -> str:
-    path = os.path.join(str(directory), name)
-    with open(path, "w", encoding="utf-8") as fh:
-        json.dump(obj, fh)
-    return path
-
-
 def _scalar_leaves(obj: object, prefix: str = "") -> dict[str, object]:
     """The scalar leaves only, without the empty-container rule: the reference the
     footprint test measures _flatten against."""
@@ -2014,50 +2007,11 @@ def _empty_container_paths(obj: object, prefix: str = "") -> list[str]:
 
 
 class TestEmptyContainersAreLeaves:
-    """An empty dict or list is a leaf of its own, so a key that is present and
-    empty, absent, filling from empty or emptying is reported under the
-    container's own path and can be licensed there. The subtree licence "/k/*"
-    covers the container and its elements; a bare "/k" covers the container only."""
-
-    def test_an_empty_container_is_a_leaf_and_a_filled_one_is_not(self):
-        flat = _flatten({"a": [], "b": {}, "c": [1], "d": {"x": {}}, "e": 0})
-        assert flat == {"/a": [], "/b": {}, "/c[0]": 1, "/d/x": {}, "/e": 0}
-        assert _leaves_equal([], []) and _leaves_equal({}, {})
-        assert not _leaves_equal([], "<absent>") and not _leaves_equal({}, "<absent>")
-
-    def test_present_and_empty_differs_from_absent(self, tmp_path):
-        empty = _write_json(tmp_path, "empty.json", {"k": [], "same": 1})
-        absent = _write_json(tmp_path, "absent.json", {"same": 1})
-        assert diff_json(empty, absent) == {"/k"}
-        assert diff_json(absent, empty) == {"/k"}
-
-    def test_filling_from_empty_reports_the_container_and_its_elements(self, tmp_path):
-        old = _write_json(tmp_path, "old.json", {"k": []})
-        new = _write_json(tmp_path, "new.json", {"k": [{"x": 1, "y": 2}]})
-        changed = diff_json(old, new)
-        assert changed == {"/k", "/k[0]/x", "/k[0]/y"}
-        assert all(is_licensed(c, {"/k/*"}) for c in changed)
-        assert {c for c in changed if not is_licensed(c, {"/k"})} == {"/k[0]/x", "/k[0]/y"}
-
-    def test_emptying_reports_the_container_and_its_former_elements(self, tmp_path):
-        old = _write_json(tmp_path, "old.json", {"k": {"a": 1}, "m": [3]})
-        new = _write_json(tmp_path, "new.json", {"k": {}, "m": []})
-        changed = diff_json(old, new)
-        assert changed == {"/k", "/k/a", "/m", "/m[0]"}
-        assert all(is_licensed(c, {"/k/*", "/m/*"}) for c in changed)
-        assert {c for c in changed if not is_licensed(c, {"/k", "/m"})} == {"/k/a", "/m[0]"}
-
-    def test_equal_empties_are_not_a_change(self, tmp_path):
-        a = _write_json(tmp_path, "a.json", {"k": [], "d": {}, "n": {"v": []}})
-        b = _write_json(tmp_path, "b.json", {"k": [], "d": {}, "n": {"v": []}})
-        assert diff_json(a, b) == set()
-
-    def test_an_empty_container_under_a_volatile_key_stays_excluded(self, tmp_path):
-        old = _write_json(tmp_path, "old.json", {"git": {"dirty_entries": []}, "seed": 42})
-        new = _write_json(tmp_path, "new.json", {"git": {"dirty_entries": [" M x"]}, "seed": 43})
-        assert diff_json(old, new) == {"/seed"}
-        gone = _write_json(tmp_path, "gone.json", {"git": {}, "seed": 42})
-        assert diff_json(old, gone) == set()
+    """The footprint of the empty-container rule on this module's pinned
+    manifests: every scalar leaf of a pinned manifest is still there with its
+    value, and the only other leaves are the empty containers themselves. The
+    rule's behaviour on synthetic manifests is held in
+    tests/test_regression_compare.py."""
 
     @pytest.mark.parametrize("artefact", [a for a in COPY_ARTEFACTS if a.endswith(".json")])
     def test_a_pinned_manifest_gains_exactly_its_empty_containers(self, artefact):

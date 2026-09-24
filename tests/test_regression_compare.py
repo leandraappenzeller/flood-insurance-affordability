@@ -16,7 +16,7 @@ import math
 import os
 
 import regression_compare as rc
-from regression_compare import _leaves_equal, diff_json, is_licensed
+from regression_compare import _flatten, _leaves_equal, diff_json, is_licensed
 
 
 def test_a_subtree_licence_stops_at_the_key_boundary() -> None:
@@ -143,3 +143,59 @@ def test_diff_json_ignores_an_input_restamp_and_reports_an_input_digest(tmp_path
     rewritten = _manifest_with_one_input(tmp_path, "rewritten.json", "b" * 64, "2000-01-02T00:00:00+00:00")
     assert diff_json(old, restamped) == set()
     assert diff_json(old, rewritten) == {"/inputs[0]/sha256", "/provenance/inputs[0]/sha256"}
+
+
+def _write_json(directory, name: str, obj) -> str:
+    path = os.path.join(str(directory), name)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(obj, fh)
+    return path
+
+
+class TestEmptyContainersAreLeaves:
+    """An empty dict or list is a leaf of its own, so a key that is present and
+    empty, absent, filling from empty or emptying is reported under the
+    container's own path and can be licensed there. The subtree licence "/k/*"
+    covers the container and its elements; a bare "/k" covers the container only.
+    These tests hold that on synthetic manifests; each ledger module keeps the
+    footprint test that measures the rule on its own pinned manifests."""
+
+    def test_an_empty_container_is_a_leaf_and_a_filled_one_is_not(self):
+        flat = _flatten({"a": [], "b": {}, "c": [1], "d": {"x": {}}, "e": 0})
+        assert flat == {"/a": [], "/b": {}, "/c[0]": 1, "/d/x": {}, "/e": 0}
+        assert _leaves_equal([], []) and _leaves_equal({}, {})
+        assert not _leaves_equal([], "<absent>") and not _leaves_equal({}, "<absent>")
+
+    def test_present_and_empty_differs_from_absent(self, tmp_path):
+        empty = _write_json(tmp_path, "empty.json", {"k": [], "same": 1})
+        absent = _write_json(tmp_path, "absent.json", {"same": 1})
+        assert diff_json(empty, absent) == {"/k"}
+        assert diff_json(absent, empty) == {"/k"}
+
+    def test_filling_from_empty_reports_the_container_and_its_elements(self, tmp_path):
+        old = _write_json(tmp_path, "old.json", {"k": []})
+        new = _write_json(tmp_path, "new.json", {"k": [{"x": 1, "y": 2}]})
+        changed = diff_json(old, new)
+        assert changed == {"/k", "/k[0]/x", "/k[0]/y"}
+        assert all(is_licensed(c, {"/k/*"}) for c in changed)
+        assert {c for c in changed if not is_licensed(c, {"/k"})} == {"/k[0]/x", "/k[0]/y"}
+
+    def test_emptying_reports_the_container_and_its_former_elements(self, tmp_path):
+        old = _write_json(tmp_path, "old.json", {"k": {"a": 1}, "m": [3]})
+        new = _write_json(tmp_path, "new.json", {"k": {}, "m": []})
+        changed = diff_json(old, new)
+        assert changed == {"/k", "/k/a", "/m", "/m[0]"}
+        assert all(is_licensed(c, {"/k/*", "/m/*"}) for c in changed)
+        assert {c for c in changed if not is_licensed(c, {"/k", "/m"})} == {"/k/a", "/m[0]"}
+
+    def test_equal_empties_are_not_a_change(self, tmp_path):
+        a = _write_json(tmp_path, "a.json", {"k": [], "d": {}, "n": {"v": []}})
+        b = _write_json(tmp_path, "b.json", {"k": [], "d": {}, "n": {"v": []}})
+        assert diff_json(a, b) == set()
+
+    def test_an_empty_container_under_a_volatile_key_stays_excluded(self, tmp_path):
+        old = _write_json(tmp_path, "old.json", {"git": {"dirty_entries": []}, "seed": 42})
+        new = _write_json(tmp_path, "new.json", {"git": {"dirty_entries": [" M x"]}, "seed": 43})
+        assert diff_json(old, new) == {"/seed"}
+        gone = _write_json(tmp_path, "gone.json", {"git": {}, "seed": 42})
+        assert diff_json(old, gone) == set()
