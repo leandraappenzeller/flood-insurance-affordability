@@ -686,7 +686,7 @@ class TestEquityFrameYearParameters:
         spec.loader.exec_module(mod)
         return mod
 
-    def test_the_primary_run_reproduces_the_former_literals(self):
+    def test_no_pass_configured_resolves_to_the_primary_run_values(self):
         """With no pass configured the module resolves to `YEAR = 2024`,
         `YEAR_BASE = 2023` and `BASELINE_SUFFIX = "_2023"`: the primary run's
         own literals."""

@@ -53,6 +53,17 @@ def test_nan_equals_nan_in_leaves_and_in_diff_json(tmp_path) -> None:
         assert math.isnan(json.load(fh)["v"])
 
 
+def test_a_null_leaf_differs_from_an_absent_key(tmp_path) -> None:
+    """A key whose value is null and a key that is not there are different
+    leaves. diff_json fills the missing side with a sentinel that no JSON value
+    equals, so the difference is reported whichever side lacks the key; a
+    sentinel of None would read both sides as None and hide it."""
+    null = _write_json(tmp_path, "null.json", {"k": None, "same": 1})
+    absent = _write_json(tmp_path, "absent.json", {"same": 1})
+    assert diff_json(null, absent) == {"/k"}
+    assert diff_json(absent, null) == {"/k"}
+
+
 def test_an_empty_list_and_an_empty_dict_are_different_leaves() -> None:
     """Both empty containers are leaves, each equal to itself and to nothing else."""
     assert _leaves_equal([], [])
