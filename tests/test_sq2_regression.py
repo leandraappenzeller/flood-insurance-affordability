@@ -108,6 +108,15 @@ from capture_sq2_baseline import (        # noqa: E402 — path set immediately 
     sha256_file,
 )
 
+# The comparison primitives are shared with the SQ1 ledger (tests/regression_compare.py).
+from regression_compare import (  # noqa: E402 - the path is set above
+    _flatten,
+    _leaves_equal,
+    diff_csv,
+    diff_json,
+    is_licensed,
+)
+
 # The exact reason every test carries while the author's capture is outstanding.
 #
 # The capture HAS happened — the baseline is present and this module has been
@@ -124,30 +133,6 @@ BASELINE_PRESENT = os.path.exists(MANIFEST_PATH)
 # Module-level: with no baseline there is nothing to compare against, so every
 # test below skips rather than passing vacuously.
 pytestmark = pytest.mark.skipif(not BASELINE_PRESENT, reason=PENDING_REASON)
-
-# Relative tolerance for numeric CSV comparison, identical to the SQ1 suite's.
-# Float round-tripping through CSV text is exact well below this, so a
-# difference above this threshold is a real change, never formatting noise.
-RTOL: float = 1e-12
-
-# =============================================================
-# THE IGNORE LIST
-# =============================================================
-# Manifest keys that CANNOT be identical between two runs of identical code, and
-# whose difference therefore says nothing about BEHAVIOUR. Compared as
-# slash-joined paths into the JSON tree. Anything not listed here IS compared.
-#
-# Identical to the SQ1 suite's list, for the same reasons — in particular
-# /environment: an interpreter difference is a fact about provenance, not about
-# whether the code moved a number, and ledgering it would blind this suite to
-# environment drift permanently. That question is asked directly, of every
-# manifest under output/, by tests/test_environment_agreement.py.
-VOLATILE_MANIFEST_KEYS: tuple[str, ...] = (
-    "/executed_utc",        # wall-clock time of the run
-    "/runtime_seconds",     # wall-clock duration of the run
-    "/git",                 # commit, branch and working-tree state
-    "/environment",         # interpreter, platform and package versions
-)
 
 
 # =============================================================
@@ -1773,7 +1758,6 @@ RETIRED = RETIRED + _retire(
 LEDGER = tuple(e for e in _C2_SPECIFICATION if e.change == "new_file")
 
 
-
 def ledger_for(artefact: str) -> list[LedgerEntry]:
     """Every ledger entry covering *artefact*."""
     return [e for e in LEDGER if e.artefact == artefact]
@@ -1785,27 +1769,6 @@ def licensed_columns(artefact: str) -> set[str]:
     for e in ledger_for(artefact):
         cols.update(e.columns)
     return cols
-
-
-def is_licensed(name: str, licensed: set[str]) -> bool:
-    """Whether one changed column / JSON key is covered by the ledger.
-
-    An entry ending in `/*` licenses a whole JSON SUBTREE. That exists for one
-    honest reason: a manifest key like `/outputs[7]` is a position in a list, and
-    when the list changes length every later index differs. Declaring forty
-    shifted indices would describe the shift rather than the change. `/outputs/*`
-    says what actually happened — this run writes a different set of files — and
-    is still scoped to that one key, never to the manifest as a whole.
-    """
-    if name in licensed:
-        return True
-    for entry in licensed:
-        if not entry.endswith("/*"):
-            continue
-        stem = entry[:-2]                       # "/outputs/*" -> "/outputs"
-        if name == stem or name.startswith(stem + "/") or name.startswith(stem + "["):
-            return True
-    return False
 
 
 # =============================================================
@@ -1835,100 +1798,6 @@ def _pair(artefact: str) -> tuple[str, str]:
 # COMPARISON PRIMITIVES
 # =============================================================
 
-def _flatten(obj: object, prefix: str = "") -> dict[str, object]:
-    """A JSON tree as {slash-path: leaf value}.
-
-    An EMPTY dict or list is itself a leaf, valued by the empty container: a
-    container with no children would otherwise yield no key path at all, and a
-    key that is present and empty, absent, filling from empty or emptying would
-    compare as unchanged. A non-empty container still contributes no leaf of its
-    own; its children do."""
-    out: dict[str, object] = {}
-    if isinstance(obj, dict):
-        if not obj:
-            out[prefix] = {}
-        for k, v in obj.items():
-            out.update(_flatten(v, f"{prefix}/{k}"))
-    elif isinstance(obj, list):
-        if not obj:
-            out[prefix] = []
-        for i, v in enumerate(obj):
-            out.update(_flatten(v, f"{prefix}[{i}]"))
-    else:
-        out[prefix] = obj
-    return out
-
-
-def _is_volatile(key: str) -> bool:
-    return any(key == v or key.startswith(v + "/") or key.startswith(v + "[")
-               for v in VOLATILE_MANIFEST_KEYS)
-
-
-def _leaves_equal(a: object, b: object) -> bool:
-    """Whether two JSON leaves are equal, counting NaN as equal to NaN.
-
-    A manifest legitimately stores NaN where a quantity does not exist, and
-    plain `!=` reports NaN != NaN, which would flag every such field as changed
-    on every run.
-    """
-    if isinstance(a, float) and isinstance(b, float):
-        if np.isnan(a) and np.isnan(b):
-            return True
-        return bool(np.isclose(a, b, rtol=RTOL, atol=0.0, equal_nan=False))
-    return a == b
-
-
-def diff_json(old_path: str, new_path: str) -> set[str]:
-    """The set of non-volatile JSON key paths that differ."""
-    with open(old_path, encoding="utf-8") as fh:
-        old = _flatten(json.load(fh))
-    with open(new_path, encoding="utf-8") as fh:
-        new = _flatten(json.load(fh))
-    keys = (set(old) | set(new)) - {k for k in set(old) | set(new) if _is_volatile(k)}
-    return {k for k in keys
-            if not _leaves_equal(old.get(k, "<absent>"), new.get(k, "<absent>"))}
-
-
-def _columns_equal(a: pd.Series, b: pd.Series) -> bool:
-    """Whether one column is unchanged: numerics within RTOL, everything else
-    exactly, with NaN counted as equal to NaN in both cases."""
-    if len(a) != len(b):
-        return False
-    if pd.api.types.is_numeric_dtype(a) and pd.api.types.is_numeric_dtype(b):
-        av, bv = a.to_numpy(dtype=float), b.to_numpy(dtype=float)
-        both_nan = np.isnan(av) & np.isnan(bv)
-        close = np.isclose(av, bv, rtol=RTOL, atol=0.0, equal_nan=False)
-        return bool(np.all(both_nan | close))
-    av, bv = a.astype("object"), b.astype("object")
-    return bool(((av == bv) | (av.isna() & bv.isna())).all())
-
-
-def diff_csv(old_path: str, new_path: str) -> set[str]:
-    """The set of column names that differ between two CSVs.
-
-    A changed ROW COUNT cannot be attributed to any single column, so it is
-    reported as the pseudo-column "*" — which only a ("*",) ledger entry can
-    license. That is deliberate: a table that gained or lost rows is a
-    structural change and must be declared as one.
-
-    comment='#' (CL-1 B5 step 2, 2026-09-16): threshold_h3_hls_set.csv is the
-    first baselined CSV that carries a leading '#' comment header (seven lines,
-    author decision 2026-08-23); without it pandas raises ParserError on line 8.
-    Safe for every other copy: no other baselined CSV contains a '#' anywhere,
-    and the set table's data rows contain none either, so the option strips
-    exactly the header and nothing else.
-    """
-    old = pd.read_csv(old_path, comment="#")
-    new = pd.read_csv(new_path, comment="#")
-    changed = (set(old.columns) ^ set(new.columns))
-    if len(old) != len(new):
-        changed.add("*")
-        return changed
-    for col in set(old.columns) & set(new.columns):
-        if not _columns_equal(old[col], new[col]):
-            changed.add(col)
-    return changed
-
 
 def diff_artefact(artefact: str) -> set[str]:
     """Every changed column (CSV) or JSON key path, for one byte-copied artefact."""
@@ -1936,7 +1805,7 @@ def diff_artefact(artefact: str) -> set[str]:
     if artefact.endswith(".json"):
         return diff_json(old_path, new_path)
     if artefact.endswith(".csv"):
-        return diff_csv(old_path, new_path)
+        return diff_csv(old_path, new_path, comment="#")
     raise AssertionError(
         f"{artefact} is frozen by byte copy but is neither .csv nor .json; "
         "add a comparison primitive for its format rather than skipping it.")

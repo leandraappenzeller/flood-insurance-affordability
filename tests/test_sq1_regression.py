@@ -70,47 +70,22 @@ import numpy as np
 import pandas as pd
 import pytest
 
+# The comparison primitives are shared with the SQ2 ledger (tests/regression_compare.py).
+# VOLATILE_MANIFEST_KEYS is bound here as well: tests/test_environment_agreement.py reads it
+# under this module's name.
+from regression_compare import (
+    VOLATILE_MANIFEST_KEYS,
+    _flatten,
+    _leaves_equal,
+    diff_csv,
+    diff_json,
+    diff_parquet,
+    is_licensed,
+)
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASELINE_ARTEFACTS = os.path.join(REPO_ROOT, "tests", "baseline", "sq1_current", "artefacts")
 BASELINE_MANIFEST = os.path.join(REPO_ROOT, "tests", "baseline", "sq1_current", "MANIFEST.sha256")
-
-# Relative tolerance for numeric CSV comparison. The brief's requirement is
-# 1e-12; float round-tripping through CSV text is exact well below that, so a
-# difference above this threshold is a real change, never formatting noise.
-RTOL: float = 1e-12
-
-# =============================================================
-# THE IGNORE LIST — one place, imported by anything that needs it
-# =============================================================
-# Manifest keys that CANNOT be identical between two runs of identical code, and
-# whose difference therefore says nothing about BEHAVIOUR. Compared as
-# slash-joined paths into the JSON tree. Anything not listed here IS compared.
-#
-# WHY /environment IS HERE, AND WHY THAT IS NOT A LEDGER ENTRY
-# ------------------------------------------------------------
-# This suite failed once on /environment/python_version, and that was the right
-# behaviour from the wrong test. An interpreter difference is not a RESULT
-# difference: it says the artefact was produced somewhere else, which is a fact
-# about provenance, not about whether the code moved a number.
-#
-# Ledgering python_version would have been the wrong fix twice over. A ledger
-# entry is a licence to change a field, so it would have made this suite blind
-# to environment drift permanently — the one check that had just proved its
-# worth by catching a run under the wrong interpreter. Instead the concern is
-# SPLIT: this file stops asking the question, and
-# tests/test_environment_agreement.py starts asking it directly, of every
-# manifest under output/, against the interpreter actually running.
-#
-# The rule for adding to this list: a key belongs here only if two runs of
-# IDENTICAL code on IDENTICAL inputs must differ in it. Anything that can be
-# identical across such runs is a result and must be compared.
-VOLATILE_MANIFEST_KEYS: tuple[str, ...] = (
-    "/executed_utc",        # wall-clock time of the run
-    "/runtime_seconds",     # wall-clock duration of the run
-    "/git",                 # commit, branch and working-tree state
-    "/environment",         # interpreter, platform and package versions —
-                            # checked by test_environment_agreement.py instead
-)
 
 
 # =============================================================
@@ -195,29 +170,6 @@ def licensed_columns(artefact: str) -> set[str]:
     return cols
 
 
-def is_licensed(name: str, licensed: set[str]) -> bool:
-    """Whether one changed column / JSON key is covered by the ledger.
-
-    An entry ending in `/*` licenses a whole JSON SUBTREE. That exists for one
-    honest reason: a manifest key like `/outputs[7]` is a position in a list, and
-    when the list changes length every later index differs. Declaring forty
-    shifted indices would describe the shift rather than the change. `/outputs/*`
-    says what actually happened — this run writes a different set of files — and
-    is still scoped to that one key, never to the manifest as a whole.
-    """
-    if name in licensed:
-        return True
-    for entry in licensed:
-        if not entry.endswith("/*"):
-            continue
-        stem = entry[:-2]                       # "/outputs/*" -> "/outputs"
-        # A child is reached either by a key ("/x/y") or by a list index
-        # ("/x[3]"); both belong to the subtree the entry names.
-        if name == stem or name.startswith(stem + "/") or name.startswith(stem + "["):
-            return True
-    return False
-
-
 # =============================================================
 # BASELINE ACCESS
 # =============================================================
@@ -252,108 +204,6 @@ def _pair(artefact: str) -> tuple[str, str]:
 # =============================================================
 # COMPARISON PRIMITIVES
 # =============================================================
-
-def _flatten(obj: object, prefix: str = "") -> dict[str, object]:
-    """A JSON tree as {slash-path: leaf value}.
-
-    An EMPTY dict or list is itself a leaf, valued by the empty container: a
-    container with no children would otherwise yield no key path at all, and a
-    key that is present and empty, absent, filling from empty or emptying would
-    compare as unchanged. A non-empty container still contributes no leaf of its
-    own; its children do."""
-    out: dict[str, object] = {}
-    if isinstance(obj, dict):
-        if not obj:
-            out[prefix] = {}
-        for k, v in obj.items():
-            out.update(_flatten(v, f"{prefix}/{k}"))
-    elif isinstance(obj, list):
-        if not obj:
-            out[prefix] = []
-        for i, v in enumerate(obj):
-            out.update(_flatten(v, f"{prefix}[{i}]"))
-    else:
-        out[prefix] = obj
-    return out
-
-
-def _is_volatile(key: str) -> bool:
-    return any(key == v or key.startswith(v + "/") or key.startswith(v + "[")
-               for v in VOLATILE_MANIFEST_KEYS)
-
-
-def _leaves_equal(a: object, b: object) -> bool:
-    """Whether two JSON leaves are equal, counting NaN as equal to NaN.
-
-    A manifest legitimately stores NaN where a quantity does not exist — ROB4's
-    `primary_estimate`, for instance, because there is no primary estimate of a
-    classification resolution rate. Plain `!=` reports NaN != NaN and would flag
-    every such field as changed on every run.
-    """
-    if isinstance(a, float) and isinstance(b, float):
-        if np.isnan(a) and np.isnan(b):
-            return True
-        return bool(np.isclose(a, b, rtol=RTOL, atol=0.0, equal_nan=False))
-    return a == b
-
-
-def diff_json(old_path: str, new_path: str) -> set[str]:
-    """The set of non-volatile JSON key paths that differ."""
-    with open(old_path, encoding="utf-8") as fh:
-        old = _flatten(json.load(fh))
-    with open(new_path, encoding="utf-8") as fh:
-        new = _flatten(json.load(fh))
-    keys = (set(old) | set(new)) - {k for k in set(old) | set(new) if _is_volatile(k)}
-    return {k for k in keys
-            if not _leaves_equal(old.get(k, "<absent>"), new.get(k, "<absent>"))}
-
-
-def _columns_equal(a: pd.Series, b: pd.Series) -> bool:
-    """Whether one column is unchanged: numerics within RTOL, everything else
-    exactly, with NaN counted as equal to NaN in both cases."""
-    if len(a) != len(b):
-        return False
-    if pd.api.types.is_numeric_dtype(a) and pd.api.types.is_numeric_dtype(b):
-        av, bv = a.to_numpy(dtype=float), b.to_numpy(dtype=float)
-        both_nan = np.isnan(av) & np.isnan(bv)
-        close = np.isclose(av, bv, rtol=RTOL, atol=0.0, equal_nan=False)
-        return bool(np.all(both_nan | close))
-    av, bv = a.astype("object"), b.astype("object")
-    return bool(((av == bv) | (av.isna() & bv.isna())).all())
-
-
-def diff_csv(old_path: str, new_path: str) -> set[str]:
-    """The set of column names that differ between two CSVs.
-
-    A changed ROW COUNT cannot be attributed to any single column, so it is
-    reported as the pseudo-column "*" — which only a ("*",) ledger entry can
-    license. That is deliberate: a table that gained or lost rows is a
-    structural change and must be declared as one.
-    """
-    old = pd.read_csv(old_path)
-    new = pd.read_csv(new_path)
-    changed = (set(old.columns) ^ set(new.columns))
-    if len(old) != len(new):
-        changed.add("*")
-        return changed
-    for col in set(old.columns) & set(new.columns):
-        if not _columns_equal(old[col], new[col]):
-            changed.add(col)
-    return changed
-
-
-def diff_parquet(old_path: str, new_path: str) -> set[str]:
-    """The set of column names that differ between two parquet files."""
-    old = pd.read_parquet(old_path)
-    new = pd.read_parquet(new_path)
-    changed = (set(old.columns) ^ set(new.columns))
-    if len(old) != len(new):
-        changed.add("*")
-        return changed
-    for col in set(old.columns) & set(new.columns):
-        if not _columns_equal(old[col], new[col]):
-            changed.add(col)
-    return changed
 
 
 def diff_artefact(artefact: str) -> set[str]:
