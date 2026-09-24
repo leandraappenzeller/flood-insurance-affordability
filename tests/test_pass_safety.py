@@ -32,7 +32,6 @@ import glob
 import importlib.util
 import os
 import re
-import subprocess
 import sys
 
 import pytest

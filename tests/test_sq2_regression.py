@@ -82,8 +82,6 @@ import os
 import sys
 from dataclasses import dataclass, replace
 
-import numpy as np
-import pandas as pd
 import pytest
 
 # The artefact list, the strategies and the two file primitives come from the
@@ -111,7 +109,6 @@ from capture_sq2_baseline import (        # noqa: E402 — path set immediately 
 # The comparison primitives are shared with the SQ1 ledger (tests/regression_compare.py).
 from regression_compare import (  # noqa: E402 - the path is set above
     _flatten,
-    _leaves_equal,
     diff_csv,
     diff_json,
     is_licensed,

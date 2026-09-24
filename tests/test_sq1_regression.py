@@ -64,19 +64,16 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 
-import numpy as np
-import pandas as pd
 import pytest
 
 # The comparison primitives are shared with the SQ2 ledger (tests/regression_compare.py).
 # VOLATILE_MANIFEST_KEYS is bound here as well: tests/test_environment_agreement.py reads it
 # under this module's name.
 from regression_compare import (
-    VOLATILE_MANIFEST_KEYS,
+    VOLATILE_MANIFEST_KEYS,  # noqa: F401 - re-exported; tests/test_environment_agreement.py imports it from here
     _flatten,
-    _leaves_equal,
     diff_csv,
     diff_json,
     diff_parquet,
