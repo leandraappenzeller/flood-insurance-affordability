@@ -2240,3 +2240,170 @@ CT + 2 in 2024", measured under the defective ROB2 join and stated in
 tests/test_09b_upstream_alignment.py before A2. They are recorded here as
 history and are not to be quoted as current. The ROB4 example in
 _leaves_equal's docstring was replaced by neutral wording at C27; it was prose.
+
+## C24 - an input's disk stamp is provenance, not content (2026-09-24)
+
+Closes C24 of the SQ1-F finding list. One commit, 22e38e2, two files under
+tests/, no artefact, no stage, no run. Every figure below was measured against
+this repository at 22e38e2 [git] unless it names another source; [msg] is the
+quoted commit's own message and [author] a decision by Leandra.
+
+### 1. The finding, as SQ1-F recorded it
+
+    C24 (2026-09-22) the pins make input mtimes content: /provenance/inputs[*]/
+        modified_utc is pinned because the regression comparison exempts only
+        /executed_utc, /runtime_seconds, /git and /environment, which forces the
+        mtime restore of 7.1. OPEN, test-only.
+
+A stage records, for every input it read, the file's path, its sha256, its size
+in bytes, the modification time the file carried on disk, and a status. All five
+are pinned, because the comparison that guards the frozen artefacts exempts only
+the four keys above. A byte-identical re-run rewrites an input and gives it a
+new stamp, so the pinned manifest differs over a value no stage computes. The
+standing remedy was to restore the old timestamps by hand after every such run.
+
+### 2. The decision [author]
+
+The stamp is volatile. VOLATILE_MANIFEST_KEYS gains one entry,
+/provenance/inputs[*]/modified_utc, and an entry may carry [*] where a list
+index stands.
+
+Measured over the nine pinned manifests: the list exempted 183 leaves before and
+exempts 241 after; the difference is 58 leaves, every one of them named
+modified_utc and none named sha256.
+
+What stays compared is what identifies an input: its path, its digest, its size
+and its status. The content rule of C14 is untouched and still re-hashes the
+inputs a producer recorded. Nothing that would tell a reader the input had
+changed has become invisible.
+
+This decision was taken only after C14 landed (af8359a). Before it, the
+modification time was the only signal that an input might be stale, and making
+it volatile would have removed a guard rather than a ritual. The order C14 then
+C24 is a precondition, not a preference.
+
+### 3. The three alternatives that were rejected
+
+Each of the three looks plausible, and each was measured before it was dropped.
+They are recorded here so that the next person to open the file does not try
+them again.
+
+**The subtree /provenance/inputs.** One entry, and it exempts all five fields of
+every input record: 60 leaves in the manifest that was enumerated
+(output/tables/sq1/sq1_robustness_manifest.json, twelve input records), 290
+across the nine pins, of which 58 sha256 and 58 modified_utc. The input digests
+would still be compared, because the same manifest carries a second, top-level
+inputs list of twelve records naming the same files with the same digests, and
+that list is the one core_io.recorded_input_hashes reads. But that is safety by
+coincidence: nothing requires the two lists to carry the same digests, no test
+pins that they do, and the twin was measured on one manifest and assumed for the
+other eight. A rule whose correctness rests on an undeclared duplication is the
+kind of coupling C14 exists to remove. Rejected.
+
+**The spelling /provenance/inputs/\*.** It matches nothing at all. _flatten
+writes a list index as [<digits>] and never a literal asterisk, and _is_volatile
+has no wildcard of its own; the /\* form belongs to is_licensed. An entry
+written this way looks like a rule, behaves like nothing, and reports no error.
+Rejected, and pinned by a test, which is the only way a silent no-op stays
+noticed.
+
+**The twelve indices enumerated.** /provenance/inputs[0]/modified_utc through
+[11]/modified_utc exempts exactly the same 58 leaves as the accepted entry, and
+nothing else. It is correct today and wrong the moment any stage gains a
+thirteenth input, at which point the stamp is pinned again for that one record -
+and the moment it is noticed is a red test in the middle of a re-capture. It
+also writes the input count of one manifest into a list that both suites share.
+Rejected.
+
+### 4. What the change is
+
+_is_volatile delegates to _volatile_entry_matches, one entry against one leaf
+path. An entry is a subtree stem: it covers the key itself, a child reached by a
+key, and a child reached by a list index. That was the rule before and it is
+unchanged for every entry that carries no [*] - such an entry never reaches a
+regular expression at all. An entry that does carry [*] is split on the
+wildcard, every other part is escaped, and only the wildcard becomes [<digits>],
+so no other character is special: an entry containing a dot matches a dot and
+not any character, and an entry containing an unbalanced bracket raises nothing.
+Both were measured.
+
+Six tests, each named for the behaviour it pins and not for this batch: the
+wildcard at any index; the other four fields of a record still compared; the
+anchor that keeps the environment files' own stamps out of the exemption; the
+asterisk spelling matching nothing; the four pre-existing entries matching
+exactly the paths they matched before, over a table of constructed paths, so
+that "additive" is a measurement and not a promise; and diff_json itself silent
+on a restamped input while still reporting a changed digest.
+
+Proof: the syntax trees before and after account for every top-level node -
+tests/regression_compare.py 15 to 17, thirteen identical, two changed, two
+added, none removed; tests/test_regression_compare.py 10 to 19, nine identical,
+one changed, nine added, none removed. The four modules that use the primitives
+were run before and after and compared by test id: no existing id changed
+outcome, none disappeared, six appeared. ruff 0.15.20 reports nothing on either
+file, before or after. The suite collects 3057 where it collected 3051, and
+passes 3041 where it passed 3035, with 16 skipped and none failed [msg].
+
+### 5. What the change does not do
+
+It is inert until the next artefact run. No pinned manifest carries a differing
+stamp today, so nothing in the suite moves because of it; what moves is the next
+re-run, which no longer has to be followed by a restore.
+
+It does not touch is_licensed, and it does not unify the two wildcard forms. The
+/\* form of is_licensed and the [*] form of _is_volatile mean different things
+and are written differently on purpose.
+
+### 6. The register consequence
+
+CL-2 4.2 (:988-993) prescribes two things for a byte-identical re-run: an order,
+09b, 09c, 09d and 09e before 09; and a backup of the fiar_tract files that is
+restored afterwards with a copy carrying their timestamps.
+
+**The timestamp-preserving restore is superseded by this entry.** It existed
+only to keep the pinned modification times still, and those are no longer
+compared. Nothing else depends on the pinned key: nothing under src/, tests/ or
+scripts/ reads modified_utc out of a manifest; core_io writes it, and the two
+places that compare modification times - core_io.assert_inputs_not_stale and
+scripts/audit_reproducibility.py - stat the files on disk and never the record.
+The same applies to the two later restatements of the ritual, at :1213-1214 and
+in SQ1-F 7.1 (:2025-2034): they describe a step that is no longer required.
+
+**The run order is not superseded, and stands.** There is an argument that it
+was only ever about the stamps - assert_inputs_not_stale flags an input whose
+declared dependency is newer than it, 09c declares fiar_tract as depending on
+the matched files and on nfip, and a fresh fiar_tract stamp is therefore not
+what that guard looks at - but that is reasoning, not a measurement. No run has
+been made in the other order. Until one has, the order holds.
+
+To settle it: run 09 first and then 09b, 09c, 09d and 09e on a clean tree, and
+report whether any guard fires, whether any manifest differs beyond the
+exempted keys, and whether the regression modules stay green. That is an
+artefact-touching experiment and belongs in the batch that next re-runs those
+stages, not in a batch of its own.
+
+### 7. Method notes
+
+7.1 Every pytest invocation in this repository inherits addopts from pytest.ini,
+which is `-v --tb=short`. A `--collect-only -q` that does not clear them runs at
+net verbosity zero and prints the collection tree, not the flat list of ids; a
+count of lines containing "::" then returns a number that means nothing. A
+collection figure is taken from pytest's own "N tests collected" line, with
+`-o addopts=` set, and counted in Python.
+
+7.2 A hash gate of the form `<command> | findstr /x /c:"<digest>" && <action>`
+is not safe against git output. findstr /x does not match a line terminated by a
+bare LF, which is what git writes; measured, the gate returned exit code 1
+against content that was identical, and exit code 0 for the same pair without
+/x. certutil writes CRLF and is unaffected, which is why the digest gates in the
+SQ1-F tranche worked and a ref gate did not. The failure is silent and its
+harmless direction: the chain stops and nothing happens. Counting and comparing
+belong in Python, not in a cmd filter.
+
+7.3 A proof's arithmetic has to close. The first build report of this batch
+listed its added syntax nodes correctly and then described them in prose as
+"eight functions", counting an assignment as a function; the node table and the
+totals then disagreed by one. The table was re-measured rather than the sentence
+patched, and the uncorrected report was kept beside the corrected one rather
+than overwritten. A proof whose numbers do not add up is not a smaller proof, it
+is not a proof.
