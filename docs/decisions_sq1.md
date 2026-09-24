@@ -1300,3 +1300,943 @@ from that conversation, not from a measurement in the repository.
 
 No test reads this file. Every reference to it in the test suite is prose in a
 docstring, a comment or a failure message, and no test opens it [git].
+
+## SQ1-F - SQ1 fix tranche: closing entry (2026-09-24)
+
+SQ1-F fixed the findings that the CL-2 closing entry left open, in the CL-2
+grammar: report first, commit on the author's verdict, one commit per batch, no
+per-batch register lines. It ran from C1 to the archive commit in the order of
+section 4.1 and is closed by this entry.
+
+Every number below carries its source: [git] a command run against this
+repository at 8107002, [reflog] the shared repository's remote-tracking
+reflogs, [msg] the quoted commit's own message, [reg] a line of this file or of
+the retired-ledger file, [author] a dated decision by Leandra or a measurement
+she made in the analysis tree, [archive] a tracked file under
+archive/2026-09-21_sq1f_census_reports/, named by file and line. Where a value
+has no such source it is written as a question, not as a sentence.
+
+The tranche's other working files - the build, commit, ledger and gate reports
+in the agent's scratchpad - are not tracked and are not cited here. Thirteen
+censuses were archived (4.14); the rest were not, so a citation of one of them
+would point at nothing a reader can open. Where a fact came from such a file,
+this entry states the fact, or cites the commit whose message carries it. What
+is not written here does not survive (9.3).
+
+### 1. What SQ1-F was, and what it touched
+
+Twenty-two commits after c9f33ae, linear, no merge commit: 89 files changed,
+13,062 insertions, 2,492 deletions [git: `git diff --shortstat c9f33ae
+8107002`]. The archive commit alone accounts for 14 of those files, 9,039
+insertions and 1 deletion - 8,977 insertions in the thirteen censuses and 62
+insertions with the one deletion in archive/README.md [git]; to dbe6a25, the
+last commit of the fix work proper, the figure is 46 files changed, 3,149
+insertions, 1,317 deletions [git]. The per-commit sums are larger than the
+tree-level figures by 320 insertions and 320 deletions, which is text the
+tranche wrote and removed
+again within itself.
+
+Under output/, data/ and tests/baseline/ the tranche changed 23 files, 251
+insertions, 197 deletions [git: `git diff --stat c9f33ae 8107002 -- output/
+data/ tests/baseline/`]: eleven published SQ1 files, the baseline checksum file
+and the eleven frozen copies of those files. That figure is identical at
+dbe6a25 and at 8107002, because the four later commits touch no artefact.
+Nothing under data/ changed and no parquet changed.
+
+Unlike CL-2, one batch changed numbers. C17 re-ran 09c after its Connecticut
+join was fixed, and the three response tables (fiar_response_association.csv,
+fiar_response_gradient.csv, fiar_response_slope_diagnostics.csv) carry the
+values in which the 281 Connecticut tracts no longer read as full exits
+(section 6). The other changed files are text and manifests: the B25119_owner
+H1 summary's limitation clause (C10), a05's robustness reading (C8), 09e's
+comparison table and manifest (C9, N2), the response-link manifest's outputs
+list (C5a), the appendix manifest's script name, and the B25119_owner primary
+and robustness manifests.
+
+Four commits after dbe6a25 changed no behaviour at all: two text passes over
+the SQ1 and shared source and test files (A1, A2), one consolidation of
+duplicated test code (C27), and the archive commit.
+
+### 2. The commit chain
+
+Each row: hash, batch, patch-id of the commit diff (`git patch-id --stable`),
+shortstat, and (author) where the commit carries no agent trailer [git]. All
+twenty-two are ancestors of both origin/sq-analysis and origin/threshold-
+cleanup [git].
+
+    aeb4b00  C1                   5afab87381c2e77ae52d478faa86a1214b54701a   5 files, 253+/9-
+    f7d6b47  C17 code             fc2f8637a0070388f031a79050d84462f7a8e59b   2 files, 267+/9-
+    e24acbc  C17 artefacts        a87fd6274f1a88ef47b13023afc57487e90dc224   4 files, 82+/61-     (author)
+    4dfaccd  C17 ledger           6f1a7ecc861d1fb66e89f32374be4b9a7c242854   1 file, 85+/1-
+    8ac4cfb  C17 baseline         cd62b7042984af6b0cb862f1d5be8a29cdf4f2b1   5 files, 86+/65-     (author)
+    9efd6fb  C17 retirement       bf2795f8342c1a17cc9c1b0166077dae8ae4a3a0   2 files, 118+/85-
+    2913aa6  combined round c1    67a6b6358df094bf1c3cffc072a69366d88c2c45   7 files, 216+/51-
+    614fb32  combined round c2    4e8f149b325cbf6cf432c832299428487e44fd9f   6 files, 62+/9-
+    93b66e9  combined artefacts   dffb8868f26dbe02c6bd0ba69517717451bcbc2d   8 files, 50+/44-     (author)
+    2597084  combined baseline    73452db40372c767fc5f69dcba2d019bd22aa293   9 files, 58+/52-     (author)
+    7749f99  combined archive     5a804e6a428fdc546823512876be74993fbbd237   1 file, 103+
+    9b20ca9  C14-R                05dd42e33d403b725b99004db17916b3b6d17bad   8 files, 618+/2-
+    af8359a  C14-B                eca9ca6a986e7c69844fa6ca335d171d99c8ad67   6 files, 560+/5-
+    2107395  C11                  d15c9ed4f204019f41b8974c83e3c66d222d2837   3 files, 321+/2-
+    a5ac7be  B19001-G             57fa9bf6f65d4636a6661c329a07b9052843526d   1 file, 273+
+    4a30c9f  B19001-R             c8d10cd4b997a521263a693741e6f269dd04cec4   5 files, 176+/146-
+    8e344c4  B19001-T             5a388366c260b0a6e1c8480131b4c4d06243b529   3 files, 29+/26-
+    dbe6a25  C16                  f87e70d1006dfae98232c3c3fecd6b328a466d03   2 files, 958-
+    732cf0e  A1                   77853aab1dc0ab8c4fb80d0f0a810fa9737d0e7c  18 files, 345+/463-
+    5e9cf71  A2                   441d49eaceae83e9bb5fcbe16933ff4125d64a3e  25 files, 364+/430-
+    e99a9ee  C27                  b0b439af4c13232e7e6106e79b56a7b232df912d   5 files, 277+/393-
+    8107002  archive              83bfbb88709c5c003cfb5f5b42e46239149a4503  14 files, 9039+/1-
+
+What each did, one line, from its message and its accepted report:
+
+    aeb4b00  one predicate, core_io.is_text_column (object OR string dtype),
+             with text_columns; 09d's sweep and the two test sweeps use it; the
+             source lock tests/test_text_column_predicate.py with its allow-list.
+    f7d6b47  09c renames Connecticut's legacy tract codes to the panel's
+             planning-region key through core_geo before joining its raw
+             aggregates; the cross-check raises; the two geography files are
+             declared inputs; nine tests in tests/test_fiar_response.py.
+    e24acbc  09c re-run on a clean tree: three response tables and the manifest.
+    4dfaccd  four ledger entries licensing that run's measured diff.
+    8ac4cfb  baseline re-capture of the four 09c artefacts.
+    9efd6fb  the four entries retired to the retired-ledger file; LEDGER = ().
+    2913aa6  the text round: C10's basis-conditional clause, C3's three verdict
+             strings, C8's "position held", C9 with N2; the appendix
+             reproducibility test compares two fresh 09d runs.
+    614fb32  the provenance round: C2's rstrip in core_io, C5a's declared
+             outputs in 09c, 09d's bare script name.
+    93b66e9  the combined round's re-run: eight artefacts.
+    2597084  baseline re-capture of the eight; LEDGER stayed ().
+    7749f99  the seven combined-round ledger entries archived in the
+             retired-ledger file, with the statement that they were proven
+             live in the author's tree and never committed.
+    9b20ca9  C14-R: the four SQ1 stages declare their inputs and producer
+             manifests; core_io gains the content rule, not yet called.
+    af8359a  C14-B: the stages call it and refuse a superseded producer;
+             --force records the override in the manifest.
+    2107395  C11: an empty container is a leaf in both regression modules'
+             diff; a guard module feeds the same manifests through both.
+    a5ac7be  B19001-G: a guard module pins the sixteen classes' names, bounds
+             and midpoints across their nine definitions.
+    4a30c9f  B19001-R: one definition of the bounds in core_stats; 07,
+             sq3_h7_core and 10 derive; bit-identical on 642 synthetic medians
+             and 1,026 HBS cells.
+    8e344c4  B19001-T: the bracket comments and one docstring match the tree;
+             the syntax trees are otherwise identical.
+    dbe6a25  C16: the dead NRI equity audit script and its allow-list entry
+             removed; its 23 tracked outputs stay as the record of its run.
+    732cf0e  A1: the D-A text pass over 18 SQ1 and shared source files.
+    5e9cf71  A2: the same pass over 25 SQ1 and shared test files.
+    e99a9ee  C27: tests/regression_compare.py holds the one implementation,
+             four tests are carried into tests/test_regression_compare.py, and
+             the agreement module is deleted.
+    8107002  the thirteen census reports archived binary and unedited under
+             archive/2026-09-21_sq1f_census_reports/, with two README edits.
+
+Sixteen push pairs to origin/sq-analysis and origin/threshold-cleanup, every
+entry "update by push", sq-analysis first by 0 to 6 seconds [reflog]: aeb4b00,
+f7d6b47, 4dfaccd, 9efd6fb, 7749f99, 9b20ca9, af8359a, 2107395, a5ac7be,
+4a30c9f, 8e344c4, dbe6a25, 732cf0e, 5e9cf71, e99a9ee, 8107002. The six other
+commits (e24acbc, 8ac4cfb, 2913aa6, 614fb32, 93b66e9, 2597084) have no reflog
+entry of their own and travelled inside the next push [reflog], which is what
+4.3 prescribes. As in CL-2, the per-commit counts are not summed for a
+tree-level claim; identity between a patch and a commit is by patch-id and by
+content (7.4).
+
+### 3. The suite at each green point
+
+Two series, from two different instruments, and they are not interchangeable.
+
+Collected items were measured for this entry at every commit of the tranche, by
+`--collect-only` on a `git archive` export of tests/, src/, scripts/ and
+pytest.ini into a scratch directory removed afterwards [git]. Such an export
+carries no artefacts under output/ or data/, and every id that parametrises
+over those files collects as a single [NOTSET] placeholder instead. The export
+therefore collects a constant 142 items fewer than the working tree: net +106
+in tests/test_environment_agreement.py, +24 in tests/test_sq2_cleanup.py and
++12 in tests/test_sq2_iut.py, measured by id [git]. Every collected figure
+below is the export's count plus 142.
+
+Passed, skipped and failed are the author's, from her proof messages as the
+commit messages and the session register recorded them [author]; no pytest log
+was read for this entry (9.1). Skipped was 16 in every reported run.
+
+    commit    collected  passed  note
+    c9f33ae       2877       -   the base, CL-2's closing commit
+    aeb4b00       2880       ?   C1; the passed count is not in the record
+    f7d6b47       2889       ?   C17 code; the passed count is not in the record
+    e24acbc       2889     red   by design: 4 failed, 148 passed in the
+                                 regression module, until the ledger licenses
+                                 the changed columns [msg]
+    4dfaccd       2889       ?   C17 ledger, green: 152 passed in the
+                                 regression module [msg]; no suite count
+    8ac4cfb       2889     red   by design, one red [author]
+    9efd6fb       2889    2873   C17 retirement; LEDGER = (); 152 passed in the
+                                 regression module [msg]
+    2913aa6       2898       ?   the text round; no count of its own is recorded
+    614fb32       2905    2889   the provenance round [author]
+    93b66e9       2905     red   by design: 7 failed, 145 passed in the
+                                 regression module [msg]; no suite count
+    2597084       2905       ?   green with LEDGER (): 152 passed in the
+                                 regression module [msg]; no suite count
+    7749f99       2905       ?   docs only
+    9b20ca9       2925    2909   C14-R [author]
+    af8359a       2945    2929   C14-B [author]
+    2107395       3004    2988   C11 [author]
+    a5ac7be       3068    3052   B19001-G [author]
+    4a30c9f       3085    3069   B19001-R [author]
+    8e344c4       3085    3069   B19001-T, text only [author]
+    dbe6a25       3085    3069   C16, deletion only [author]
+    732cf0e       3085    3069   A1, text only; no test id changed [author]
+    5e9cf71       3085    3069   A2, text only; no test id changed [author]
+    e99a9ee       3051    3035   C27: 38 ids removed, 4 added [msg; author]
+    8107002       3051    3035   the archive commit adds nothing collectable
+                                 [msg; author]
+
+Three checks on that table.
+
+(a) The offset. c9f33ae collects 2,735 in the export, hence 2,877, which is
+exactly the figure aeb4b00's own message gives as the count before it
+("Collect-only 2877 -> 2880") [msg]. The 142 is therefore fixed by a second
+instrument and not only by the export's own arithmetic.
+
+(b) The series against what was stated at the time. With the offset added, the
+export reproduces every collected figure stated during the tranche. Three of
+them rest on a tracked source: 2,880 at aeb4b00 and 3,051 at e99a9ee and at
+8107002 [msg]. The others - 2,889, 2,905, 2,925, 2,945, 3,004, 3,068 and 3,085
+- were stated in batch reports that are not tracked, so from here on they rest
+on the measurement in this table and on nothing else.
+
+The C17 and artefact chain is a separate case: those commit messages record the
+regression module's own counts and not the suite's. Four rows above therefore
+carry a module figure where the suite figure is missing (e24acbc, 4dfaccd,
+93b66e9, 2597084), and 9efd6fb carries both.
+
+(c) Passed against collected. At every commit where both figures exist -
+thirteen of them, 9efd6fb through 8107002 - passed plus 16 skipped equals
+collected, with no failure. This is a check, not a source: where a passed count
+is missing above it is left missing and not computed from the relation. The
+CL-2 close is consistent with it in the same way (2,861 passed and 16 skipped
+at 5029056 [reg, CL-2 entry 3] against c9f33ae's 2,877 collected), but
+collection at 5029056 itself was not measured.
+
+The accounting. From c9f33ae's 2,877 to 8107002's 3,051 is +174, and the
+per-commit deltas sum to it: +3 +9 +9 +7 +20 +20 +59 +64 +17 -34. From
+aeb4b00's 2,880, the tranche's first commit, the same run is +171, and the list
+then begins at the second term: the +3 is the step into aeb4b00 and lies before
+it. The two statements must not be mixed.
+
+At the close: 3,051 collected, 3,035 passed, 16 skipped, 0 failed, measured in
+the author's tree at e99a9ee and again at 8107002 [author].
+
+### 4. Decisions taken during the tranche
+
+#### 4.1 The grammar and the order (2026-09-21; the order 2026-09-22) [author]
+
+The CL-2 grammar holds: report first, commit on verdict, one commit per batch,
+never push, no per-batch register lines, findings collect here. The order:
+C1 first (2026-09-21), then C17 alone with its own five-commit chain, then the
+combined round (the text batch c1 and the provenance batch c2 in one artefact
+round), then the safeguard batches C14, C11, B19001 and C16, then the two D-A
+text passes A1 and A2, then C27, then the archive commit. The ruff pass and
+this entry remain.
+
+#### 4.2 W-C, the compressed artefact pattern (2026-09-22) [author]
+
+Code commits; the author's artefact commit; the ledger entries PROVEN LIVE in
+her tree (the entry patch applied on top of the artefact commit, the regression
+module green, the patch reverted) but never committed; the author's re-capture
+with LEDGER still (); one agent archive commit that records the entries
+verbatim and says where they were proven. The combined round is the instance:
+93b66e9, 2597084, 7749f99 [reg: the retired-ledger file, entry of 2026-09-22].
+C17, decided before W-C, used the CL-2 B20 form with a committed ledger
+(4dfaccd) and its retirement (9efd6fb).
+
+#### 4.3 W-D, the byte check replaces a second suite (2026-09-22) [author]
+
+Every commit is proven in the author's tree first: the patch applied, the
+status, numstat and patch-id compared with the dictated values, the full suite
+run. After the fast-forward of a proven commit no second suite; one push pair
+per batch after one suite; the author compares `git diff <parent> <commit>`
+byte for byte with the proven patch (certutil sha256); a red state is never
+pushed. The record of it: 16 push pairs for 22 commits [reflog], and every
+commit report from 9b20ca9 on states that `git diff <parent> <commit>` equals
+the patch file.
+
+#### 4.4 D-A, what code text may say (2026-09-22) [author]
+
+Refines CL-2 4.5 and 4.6 and extends them to test code: no batch labels, no
+dates, no pure history in comments or docstrings; a docstring names another
+module's constants, never their values or line numbers; register-entry names
+and archive file names are the allowed references; the module-header
+INPUT/OUTPUT path blocks are an accepted convention. B19001-T removed the last
+B19001 history paragraph from core_stats under this rule (8e344c4); A1 and A2
+applied the rule across the SQ1 and shared source and test files (4.12).
+
+The reading rules the two passes were decided under, so that the next text
+batch applies the same ones:
+
+    R1   The subject of the sentence decides its class, not the words in it.
+         A sentence whose subject is the data or the code as it now stands
+         stays even if it carries a date or a label; a sentence whose subject
+         is our work on the code is history and goes. Where the two are welded
+         into one sentence, the sentence is split; where the historical half
+         carries the only claim the sentence makes, the sentence goes.
+    R2   A date stays only where the date is a property of the data - an
+         extract date, a snapshot vintage, a survey year - never where it is a
+         property of our work on the code.
+    R3   The allowed classes stay as they are: a pointer to a register entry
+         by name, a data date, a domain fact, an archive file name.
+    R4   A line number in code text is replaced by the NAME of the thing it
+         pointed at, never by another line number.
+    R5   A bare batch label with nothing to resolve it is dropped and the rule
+         it stood for is stated in its place.
+    R6   A CL-1 label standing in an SQ1 file is corrected inside the pass,
+         not deferred to the CL-1 text batch.
+    R7   Zone (B), the strings read at run time, is not touched by a text
+         batch.
+    R8   A text batch adds and removes no docstring: the AST node counts
+         before and after are equal, and only statement-position string
+         constants differ.
+    R9   Required and forbidden words are measured in both directions.
+    R11  The width a reflowed paragraph takes is the paragraph's own width;
+         the repository configures no line length (pytest.ini is its only
+         configuration file).
+    R12  A reflow is proven at word level: the word sequence of the paragraph
+         is identical before and after.
+    R14  The fill run begins at the first CHANGED line and runs forward. It
+         never reaches back into lines the batch did not change. (Amended
+         during A1, after the first wording would have merged two untouched
+         paragraphs in 03b and 03c.) Three further clauses were stated on the
+         sheets and both passes were built under them: (a) inside a structured
+         paragraph the fill run ends at the entry the edit touches; (b) the
+         width it checks is the paragraph's own W under R11, never the union
+         width of the edit; (c) an inline code span and a quoted register entry
+         name are ONE token to the fill, which is what stops a name like
+         entry "CL-2 B4" being split across two lines.
+
+The numbering has two gaps, and they are not omissions. R10 and R13 were given
+in the same sequence but are not reading rules: R10 is procedural (a step of
+this kind produces a sheet, not a patch; the patch is built only after the
+rulings on the sheet) and R13 was a one-off instruction on what a particular
+deliverable had to quote. The twelve above are the whole of D-A's reading
+rules.
+
+#### 4.5 C4 closes with a sentence; C20 and the CER embargo (2026-09-22) [author]
+
+C4 is closed by the reconciliation in section 6, in the author's words. C20
+embargo: no CER number from 09c or from SQ2 enters the thesis until C20's
+treatment is applied; the pre-set C20 reading rule could not classify the
+middle cases because its reference population was affected itself
+[archive combined_round_recensus.txt:16-19]. The treatment [author]: each
+retired 2010 code is merged with its 2020 successors, and exclusion of the
+retired codes is the sensitivity. QUESTION: on which date was the treatment
+decided, and where besides this entry is it recorded? The agent's files carry
+the embargo (2026-09-22) and the brief of 2026-09-23 that states the treatment,
+nothing between.
+
+#### 4.6 C14 is option O2, a content rule against the producer manifests (2026-09-23) [author]
+
+A stage re-hashes the files its producer's manifest lists under /inputs and
+refuses to run when any digest differs; a missing or malformed producer
+manifest raises (E2(a)); --force records the override in /stale_inputs_
+overridden. Coverage: every file that 09, 09b, 09d and 09e read is named to a
+manifest key; 09d checks 09b's manifest only when a robustness table exists,
+and a table without its manifest is refused (ruling (a), 2026-09-23). O3
+(producers record output hashes) later, maybe; O4 became C24.
+
+#### 4.7 C11 is option O1 in both copies, one batch with an agreement guard (2026-09-23) [author]
+
+An empty container is a leaf valued [] or {} in both regression modules'
+_flatten, in one content batch, plus tests/test_regression_comparison_
+agreement.py, which fed the same synthetic manifests through both modules. O2
+(a size leaf per container) dropped. The agreement module was superseded by
+C27 and deleted at e99a9ee (4.13); the hls_set digest gap is C26.
+
+#### 4.8 B19001 is option (c), three batches G, R, T (2026-09-23) [author]
+
+Guard first (a5ac7be), then one definition in core_stats with 07, sq3_h7_core
+and 10 deriving (4a30c9f), then the text (8e344c4). The open-top convention is
+not unified: 07 and sq3_h7_core close the class at B19001_OPEN_TOP_CLOSE, 10
+keeps infinity for its interpolation variant, and the guard asserts both. C28
+is report only. T took three builds: the first header claimed that every other
+place derives, the second left a sentence pointing at text it deleted; both
+were sent back and are void.
+
+#### 4.9 C16 is option (b), deletion (2026-09-23) [author]
+
+The script and its allow-list entry go in one commit; the 23 tracked outputs
+stay untouched as the record of the 2026-08-19 run; an output file is not
+hand-edited, so the md's "Reproduce with" line stands and this entry records
+that the script it names was removed at dbe6a25. C28 goes to the CL-3 census.
+
+#### 4.10 Throwaway worktrees only when asked (2026-09-22) [author]
+
+`git worktree add/remove` writes into the repository metadata shared with the
+author's tree; a worktree is created only on her word, and a simulation in one
+counts as [P, simulated], never as proof. Proofs run in her tree.
+
+#### 4.11 Hashes are copied or filled by script, never typed (2026-09-23) [author]
+
+After a hash re-typed in a reply lost three characters, every value of a
+report is written by a fill script from git and the measured files, and the
+chat copy is the printed file.
+
+#### 4.12 A1 and A2, one D-A pass per file family (2026-09-23, 2026-09-24) [author]
+
+The D-A rule of 4.4 is applied in two passes rather than file by file: A1 over
+the SQ1 and shared source files (732cf0e, 18 files), A2 over the SQ1 and shared
+test files (5e9cf71, 25 files). Each pass was proposed as a sheet of numbered
+edits with a verdict class per edit, ruled on edit by edit, then built and
+proven under 7.8. Neither pass changed a test id, and the collected count is
+3,085 before and after both (section 3).
+
+Three sentences were struck rather than reworded, because the rewrite had
+generalised a checked claim into a false one: the claim that a sub-dollar
+difference in a cut point places no tract differently (two cuts 0.80 apart do
+place a tract of exactly 75,326 on opposite sides), a paragraph that
+contradicted the one above it on how many stages there are, and a list of
+callers measured by mention rather than by call. Where a rewrite could not be
+made true, the sentence went.
+
+#### 4.13 C27, one copy of the regression comparison primitives (2026-09-24) [author]
+
+_flatten, diff_json, _leaves_equal, is_licensed and the CSV and parquet diffs
+live once, in tests/regression_compare.py, imported by both regression modules.
+Four behaviours that only the deleted agreement module pinned are carried into
+tests/test_regression_compare.py: the subtree form of a licence key, the
+relative tolerance boundary, NaN equal to NaN, and an empty list distinct from
+an empty dict. tests/test_regression_comparison_agreement.py is deleted: with
+one implementation there is nothing for it to compare. Two rulings were taken
+with it:
+
+  (a) The six byte-identical TestEmptyContainersAreLeaves tests stay in both
+      regression modules. Moving them is de-duplication, a separate decision,
+      and was not taken here (section 5).
+  (b) A test that would pin the null-leaf behaviour (M13, section 5) is NEW
+      coverage, which is content and not a consolidation; it was not added.
+
+#### 4.14 The archive: the censuses, not the reports (2026-09-24) [author]
+
+Of the tranche's working files, the thirteen censuses and inventories are
+tracked under archive/2026-09-21_sq1f_census_reports/, binary and unedited
+(8107002); the build, commit, ledger and gate reports are not. The consequence
+is the citation rule at the head of this entry: this entry cites an archived
+census by its tracked path and line, and states any other measured fact
+outright, or cites the commit whose message carries it. Git normalises line
+endings on every tracked file in this repository, these included, so a checkout
+writes them with CRLF whatever they were written with: the text is the record,
+the line terminators are not.
+
+### 5. Findings
+
+Sites are quoted as "file:line at 8107002" and were re-measured at that commit
+[git]; sites "at 5029056" are the CL-2 entry's [reg]. One line per finding:
+what it was, its state now, and for a fixed one the batch and its commit. For
+an open one, what closing it costs.
+
+C1  the wording sweeps were dtype-blind under pandas 3. FIXED, C1, aeb4b00.
+C2  git.dirty_entries lost the first entry's leading space. FIXED, combined
+    round c2, 614fb32; realised in the manifests of 93b66e9 and 2597084.
+C3  09c called a significant negative gradient "not clearly supported". FIXED,
+    combined round c1, 2913aa6: three verdicts, "supported", "not supported,
+    significant in the opposite direction", "not clearly supported".
+C4  the "11 full-exit tracts" figure. CLOSED by C17's chain with the
+    reconciliation in section 6.
+C5a 09c's manifest did not declare two of its four result files. FIXED, c2,
+    614fb32, with 93b66e9 and 2597084; the ledger entry is archived in 7749f99.
+C5b history markers of B10 to B17. RESOLVED in CL-2, 5029056 [reg].
+C5c 14:1601's "the two states". CARRIED to CL-3.3, unchanged. Cost: one
+    sentence in src/14_casestudies.py, in 14's tranche.
+C6  hypothesis identifiers of the old set in code. CARRIED to CL-3. Cost: a
+    rename batch over file, test and figure stems.
+C7  the runner's staleness convenience. SPENT in CL-2, 808313b [reg].
+C8  "stable" meant two things. FIXED, c1, 2913aa6: 09d says "position held";
+    a05 re-run in 93b66e9, re-frozen in 2597084.
+C9  09e reported a structurally zero quantity as measured. FIXED, c1, 2913aa6:
+    NaN and a note, and the manifest text N2; 09e's table and manifest in
+    93b66e9 and 2597084.
+C10 09's limitation text was not basis-specific. FIXED, c1, 2913aa6, through
+    09._denominator_clause; the B25119_owner table 04 in 93b66e9 and 2597084;
+    the B19013 table byte-identical.
+C11 the regression comparison could not see an empty container. FIXED, C11,
+    2107395. Its agreement module was superseded by C27 and deleted at e99a9ee.
+C12 the runner's check-only mode. RESOLVED BY DELETION in CL-2 [reg].
+C13 the shared builder fixes the manifest key order. RECORDED, no fix
+    intended; the record is the CL-2 entry's. QUESTION: what is intended for
+    C13 beyond the record? Cost: nothing in code; the author's sentence, or
+    nothing.
+C14 four SQ1 stages had no stale-input guard. FIXED in code, C14-R 9b20ca9
+    (declarations) and C14-B af8359a (the content rule enforced). The mtime
+    guard's dated docstring, which the CL-2 record still listed for cleanup,
+    was removed by A1: `git grep "22 July|23 June" src/core_io.py` is 0 hits
+    at 8107002 [git].
+C15 line numbers travel into every manifest through data/provenance.json.
+    OPEN, unchanged, and re-measured for this entry [git]: no commit has
+    touched either script since 5029056 (`git log 5029056..8107002 --
+    scripts/raw_inputs_provenance_fetch.py scripts/nfip_v2_provenance_pull.py`
+    is empty), and all eleven recorded lines exist and read as recorded -
+    scripts/raw_inputs_provenance_fetch.py:105, :111, :119, :505, :515, :541,
+    :544, :576 and scripts/nfip_v2_provenance_pull.py:44, :571, :588.
+    data/provenance.json is not tracked (.gitignore:31). Thirty-eight tracked
+    files under output/ and tests/baseline/ carry such strings - thirty-five
+    manifests and three diagnostic documents (an issue log and two audit
+    documents) - of which nine are frozen baseline copies: seven under
+    sq1_current, which is the "seven" the CL-2 record names, and two under
+    sq2_current. Destination unchanged: a declared artefact batch. Cost: the
+    eleven strings out of the two scripts, a provenance re-fetch, the thirty-
+    eight files re-frozen under a ledger. A text-only first step - function
+    names in place of line numbers - changes no manifest until the next fetch.
+C16 a dtype comparison with object decided whether to_numeric might coerce a
+    column, in scripts/nri_eal_equity_audit.py:293; blind under pandas 3,
+    latent for the only input the script ever had, and the script itself dead
+    since load_sample moved to sq3_equity_compat. FIXED by deletion, C16,
+    dbe6a25. Note the collision: docs/FINAL_ANALYSIS_READINESS_DIAGNOSTIC.md
+    :342, :432 and :465 use "C16" for an older, unrelated item (four duplicate
+    SQ3 tables), unchanged at 8107002 [git]; the C16 of the fix tranches is
+    this one.
+C17 (numbered in its batch, 2026-09-22) 09c's two raw-censusTract aggregates
+    joined to the planning-region-keyed panel, so 281 planning-coded
+    Connecticut tracts read as full exits. FIXED, C17, f7d6b47 with e24acbc,
+    4dfaccd, 8ac4cfb, 9efd6fb.
+C18 (2026-09-22) the figures manifest is stale: it records the gradient table
+    as f5a1f8ad while the pin is da5677a9 (executed 2026-08-23 at ac053cd),
+    and 14's outputs predate the re-pull chain. OPEN, 13's tranche
+    [archive c17_build_census.txt:656-658, 768]. Cost: one 13 run after 13's
+    cleanup, which refreshes the figures manifest.
+C19 (2026-09-22) 14_casestudies' _FLAZ_DOSE_REDIRECTS omitted the
+    slope-diagnostics and residual names, so a 14 run overwrites pin 38 and
+    the residual parquet with state rows; after C17 14 also reads the two
+    geography files undeclared. OPEN, 14's batch; interim rule: no 14 run
+    unless 09c re-runs after it [archive c17_build_census.txt:769-775]. Cost:
+    two names in the redirect dict, two declared inputs, a 14 run, pin 38 and
+    the residual parquet re-frozen.
+C20 (2026-09-22) of the 11 zero-count tracts, 9 carry retired 2010 codes and 2
+    are 2020-universe tracts; the re-geocoding flag catches a different set.
+    OPEN, its own batch under 4.5; the CER embargo stands until it. Cost: the
+    treatment in 09c, a 09c artefact run, a ledger, a re-capture; the embargo
+    lifts with it.
+C21 (2026-09-22) sq3_h9_core.compute_h9_tract_measures (:308-334 at f7d6b47's
+    parent) is not harmonised and build_h9_frame (:428) inner-joins it to the
+    planning-keyed sample, so Connecticut is absent from the 19 H9/CRS tables
+    (03_crs_tract_universe_reconciliation_2024.csv: 719 legacy-coded and 707
+    planning-coded CT rows). OPEN, SQ3-owned, CL-3. Cost: the CT rename in
+    sq3_h9_core and the 19 H9/CRS tables re-run and re-frozen.
+C22 (2026-09-22) src/13_figures.py:4999-5008 and :10541-10565 left-join raw
+    NFIP counts to ACS keys and 13 imports no core_geo; the 13/13b map and
+    figure sites. OPEN, 13's, CL-3.5. Cost: core_geo at 13's two join sites
+    and a 13 run.
+C23 (2026-09-22) 09's sample string is not conditional on the basis: the
+    vintage clause of _sample_definition (09:427-444) and the manifest's
+    /sample/vintage_rescue literal describe a reconstruction the B25119_owner
+    run never performs; seven pinned B25119 artefacts carry it. OPEN. Cost: an
+    artefact batch on those seven pins - the string made basis-conditional, 09
+    re-run for B25119_owner, a ledger, a re-capture.
+C24 (2026-09-22) the pins make input mtimes content: /provenance/inputs[*]/
+    modified_utc is pinned because the regression comparison exempts only
+    /executed_utc, /runtime_seconds, /git and /environment, which forces the
+    mtime restore of 7.1. OPEN, test-only. Since e99a9ee that exemption list
+    is VOLATILE_MANIFEST_KEYS in tests/regression_compare.py, one list for
+    both suites, and its content is unchanged. Cost: one entry for
+    /provenance/inputs in the subtree form, or the key itself, in that list;
+    the mtime restore ritual can then go.
+C25 (2026-09-22) 07's call of assert_inputs_not_stale declares no depends_on
+    edges and therefore checks nothing; 03c likewise. OPEN. Cost: a
+    declaration batch in 07 and 03c; an artefact batch if the edges reach the
+    manifests.
+C26 (2026-09-23) tests/baseline/sq2_current/MANIFEST.json records sha256
+    f709831b for output/tables/sq2/threshold_h3_hls_set.csv while the frozen
+    copy and the disk file are 6ad36bdc, identical to each other; no test
+    asserts a COPY artefact's recorded digest. OPEN, SQ2's
+    [archive c11_census.txt:151-157]. Cost: SQ2's capture re-run, or a
+    manifest correction with its own ledger.
+C27 (2026-09-23) _flatten, diff_json, _leaves_equal and is_licensed existed
+    twice (tests/test_sq1_regression.py, tests/test_sq2_regression.py), held
+    equal by tests/test_regression_comparison_agreement.py. FIXED, C27,
+    e99a9ee: one implementation in tests/regression_compare.py, four carried
+    tests in tests/test_regression_compare.py, the agreement module deleted
+    (4.13).
+C28 (2026-09-23) scripts/h7_measurement_audit.py:59-62 references
+    _EQ.B19001_EDGE_LO and _EQ.B19001_EDGE_HI, which exist nowhere; the script
+    cannot run. OPEN, CL-3 census [archive b19001_census.txt:54-58]. Cost:
+    delete the script, or point it at core_stats.B19001_BOUNDS.
+C29 (numbered here; it arose with C17) the carried duplicates: CROSSWALK_
+    FILENAME is assigned six times and the rename-and-assert body exists twice.
+    OPEN, unchanged; at 8107002 the assignments are
+    src/07_acs_nfip_match.py:368, 09b_SQ1_robustness.py:336,
+    09c_FIAR_response_link.py:292, 10_SQ2_indicators.py:434,
+    10_SQ2_threshold.py:280 and sq3_equity_compat.py:67, and the bodies are
+    09c._harmonise_ct_key at :762 beside core_geo.harmonize_ct_tracts at :294,
+    which sq2_core calls at :421 [git]. Cost: a core_geo home for the filename
+    and for the rename body, across those seven files; cross-tranche, a
+    refactor and not an SQ1-F batch.
+C30 (recorded in A1 and A2) rules the code carries out with no entry in this
+    file. The pointers were dropped by A1 and A2 and each rule is now stated
+    where it applies, but the register has no entry any of them can point
+    back at. Five rules:
+      (1) the primary-pass-only rule - a stage is defined for the primary pass
+          on the primary universe only, the A3 root split, pairs/ and
+          universes/ on the clean-tree guard's list - stated at
+          src/03b_counting_unit_diagnostic.py:889,
+          src/03c_rate_generation_cohorts.py:299,
+          src/09c_FIAR_response_link.py:1406,
+          src/09d_benchmark_appendix.py:1718,
+          src/09e_income_basis_comparison.py:739 and src/core_io.py:129,
+          :377-378 and :388;
+      (2) the withdrawal of the area-weighted successor-median estimator,
+          stated at src/07_acs_nfip_match.py:512-521 and src/sq1_core.py
+          :587-588; the withdrawal date survives in 09b's run-time warning at
+          src/09b_SQ1_robustness.py:893-894, which is zone (B) and untouched;
+      (3) the option (a) / option (b) gate on buildingDescriptionCode 18 and
+          19 under mobile_home, at src/nfip_universes.py:78-79, where the
+          measured count stays and the gate is not named;
+      (4) "decision 2, 2026-08-25", the A3 split's acceptance criterion, cited
+          at tests/test_pass_safety.py:18 before A2;
+      (5) "author decision 3, 2026-08-25", the scope lock, cited at
+          tests/test_pass_safety.py:261 before A2.
+    RECORDED ONLY. Cost: one register entry per rule, docs only; the code can
+    then point at them again.
+C31 (recorded in A1 and A2) dangling pointers: labels cited in code that
+    resolve to no entry in docs/decisions_sq1.md or docs/decisions_sq2.md.
+    X-004a at src/core_io.py:236; D-RULE at src/09c_FIAR_response_link.py:296
+    and :307, at tests/capture_sq1_baseline.py:82 and at
+    tests/test_sq1_regression.py:160; X-018 at
+    tests/test_stage_import_from_clean_interpreter.py:4 and :25 and at
+    tests/test_regression_counting_unit.py:362; X-006 at
+    tests/test_pass_invariance.py:278. All were dropped and the rule each one
+    stood for is stated in its place. X-018 still stands in an assertion
+    message at tests/test_stage_import_from_clean_interpreter.py:74, which is
+    zone (B) and untouched. RECORDED ONLY. The rule X-006 labelled is written
+    out in section 10; X-018's is still in the code at
+    tests/test_stage_import_from_clean_interpreter.py. Cost: nothing further,
+    unless the labels themselves are to be given entries.
+
+The CL-2 entry's "also found" items, state at 8107002 [git]: 07's second
+B19001_COLS literal is gone (4a30c9f derives it); 07's sentence on where the
+midpoints live is fixed (8e344c4); tests/test_fiar.py still mirrors the
+sixteen midpoints by hand, in the assignment _MIDPOINTS at :336-353, which the
+B19001 guard's place F locates by name in the syntax tree and compares class by
+class with core_stats.B19001_MIDPOINTS, so the mirror is pinned by name and not
+by line number (a5ac7be, rewritten 4a30c9f), while the comment at :334-335 that
+says the values are mirrored is pinned by nothing and can drift from the
+assignment it describes; 09d's script name is fixed (614fb32); the dated
+markers in the SQ1 files are closed by A1 and A2, except the data dates that
+stay under R2 and the two run-time skip strings (section 8); the one "CL-1.5"
+in 09c is gone (A1).
+
+The CL-1 labels are still open but are no longer SQ1's: 64 hits of
+"CL-1 B" in 20 files under src, tests and scripts, not one of them an SQ1 file.
+They are the SQ2, threshold and 13 files and their test modules, down from 70
+hits in 23 files at dbe6a25 because A1 and A2 removed the SQ1 share. Outside
+those 20 files the label now has 201 hits in 9 files against 28 in 5 at
+dbe6a25, and the whole increase is the four censuses archived at 8107002, which
+carry 173 of them: an archived measurement quotes the labels it measured, and
+that is not a live pointer.
+
+Found but not numbered, and open:
+
+M13  A behaviour of the comparison primitives that no test pins: a JSON null
+     leaf against an absent key. diff_json fills a missing key with the
+     sentinel "<absent>", so {"k": null} against {} is a change; with the
+     sentinel None instead, both sides read None and the difference vanishes.
+     Under that mutation no test id in the three regression modules changes
+     outcome, measured twice - in C27's survey and again on the finished
+     module [msg, e99a9ee]. RECORDED ONLY by ruling (b) of 4.13. Cost: one
+     test in tests/test_regression_compare.py, +1 id.
+
+The six duplicated tests. Class TestEmptyContainersAreLeaves exists in both
+regression modules with identical test names: at tests/test_sq1_regression.py
+:343 (tests at :349, :355, :361, :369, :377, :382, :390) and at
+tests/test_sq2_regression.py:2016 (at :2022, :2028, :2034, :2042, :2050,
+:2055, :2063) [git]. Six of the seven are byte-identical; the seventh of each
+class checks its own module's footprint and stays there. OPEN option by ruling
+(a) of 4.13. Cost: move six into tests/test_regression_compare.py, -12 +6 ids.
+
+Two test ids name a thing that no longer exists:
+tests/test_pass_safety.py:689 test_the_primary_run_reproduces_the_former_
+literals, and tests/test_sq1_response_diagnostics.py:343
+test_12b_calls_it_at_its_own_address_and_keeps_no_private_alias, which names
+12b, the retired SQ4 robustness stage, while it checks 11b_SQ3_robustness.py
+[git]. A2 rewrote the docstring and left the id and the two assertion messages
+alone: an id that moves is a content change. OPEN, content. Cost: two renames
+and the two assertion messages; no registry lists test ids by name.
+
+Two dead imports. tests/test_sq1_regression.py:69-70 and
+tests/test_sq2_regression.py:85-86 import numpy and pandas, with no remaining
+use in either file now that the functions have moved [git]. Left for the ruff
+pass rather than removed in a consolidation batch.
+
+ruff (ruff 0.15.20, `ruff check --no-cache --isolated --output-format
+concise`; the repository configures ruff nowhere), three sets measured at
+8107002 [git]:
+
+  (a) the two files CL-1 B5 touched, which is the set the CL-2 record means:
+      src/09_SQ1_national.py 24 (E402 3, F541 20, F811 1) and
+      src/core_stats.py 1 (E741) = 25 findings, unchanged.
+  (b) the six files of the C14-B baseline: the same 24 in 09, plus
+      src/09b_SQ1_robustness.py 3, src/09d_benchmark_appendix.py 3,
+      src/09e_income_basis_comparison.py 4, tests/test_sq1_appendix.py 3 and
+      tests/test_sq1_core.py 3 = 40 findings, file by file equal to the
+      C14-B measurement at 9b20ca9.
+  (c) the four C27 files: 7 findings, all F401, all in the two regression
+      modules; the two new modules are clean.
+
+  The two sets overlap: src/09_SQ1_national.py's 24 findings are in both (a)
+  and (b), so 25 and 40 must not be added. The union of (a) and (b) is 41
+  findings over seven files, and with (c) the whole backlog is 48 over nine.
+  Two of (c)'s seven are not removals: the F401 on VOLATILE_MANIFEST_KEYS in
+  tests/test_sq1_regression.py is a deliberate re-export for
+  tests/test_environment_agreement.py and needs a noqa or an __all__, and
+  capture_sq2_baseline.COPY in tests/test_sq2_regression.py is pre-existing
+  and SQ2's.
+
+Line endings. At 8107002 the index is LF throughout; under autocrlf the
+worktree shows CRLF for 79 of the 84 files under tests/ and LF for five
+(test_sq2_cleanup, test_sq2_method_lock, test_sq2_nonpar2,
+test_sq2_stage2_is_quarantined, test_threshold) [git]. `git apply -R` writes
+an LF file back with CRLF: tests/test_fiar.py was LF in the agent worktree
+during A2 and CRLF after the fast-forward. That is a property of a checkout,
+not a fact about the repository, and the measurement that settles it is
+`git hash-object` against the HEAD blob, never a sha256 of the worktree bytes.
+RECORDED ONLY.
+
+### 6. C4's closure: the reconciled numbers
+
+09c's 2024 zero-count set of 292 = 281 Connecticut key mismatches + 11
+zero-count tracts. The 281 are the planning-coded Connecticut tracts of the
+2023 panel (CT 284 = 281 planning-coded + 3 legacy-coded); they carry 13,809
+baseline policies over the 9 planning regions, and all 281 are in the 2024
+panel with 13,683 policies [author's checks and the frozen fiar_tract parquets,
+2023 25,501 rows; archive c17_build_census.txt section 4.2]. After the fix:
+25,490 survivors and 11 zero-count tracts [author's run, e24acbc]. Of the 11, 9
+carry retired 2010 codes (vintage-rescued, poverty missing) and 2 are
+2020-universe tracts [author's run of the C20 script, 2026-09-22;
+archive combined_round_recensus.txt:25-28]. The retired-code population (644
+panel tracts) systematically loses policies to its 2020 successors: all 635
+survivors lost, 9 lost everything; quantiles of own change -84.6, -47, -25,
+-12, -8 [author's C20 run; archive combined_round_recensus.txt:344-346]. The 11
+re-geocoding-flagged tracts are a different set: 486 baseline policies
+(2,281,315 - 2,280,829) against the exits' 145 [frozen arithmetic;
+archive c17_build_census.txt:585-588]. The word "genuine" for the 11 was
+withdrawn [author].
+
+### 7. Method notes
+
+7.1 The mtime restore and the content rule. 09b, 09c, 09d and 09e record the
+fiar_tract files' modified_utc in /provenance/inputs, which is pinned (C24), so
+after a byte-identical 09 re-run the files are restored with their old
+timestamps to keep the pins still (CL-2 4.2). That restore is exactly what
+blinds an mtime rule: an old stamp restored over NEW content passes it, and a
+fresh stamp over IDENTICAL content fails it, whereupon --force writes a false
+override into a manifest. C14's content rule re-hashes the producer's recorded
+inputs: identical bytes pass and changed bytes are refused whatever the stamps
+say, so the restore is irrelevant to correctness and remains a pin-keeping
+ritual until C24 makes the key volatile [archive c14_census.txt:286-355].
+
+7.2 The stat-entry residue after a reverse apply. (a) 2026-09-23, the analysis
+tree, after `git apply -R` of B19001-R's patch: src/sq3_h7_core.py showed " M"
+while `git hash-object` and HEAD:<path> both gave 497837a6; cleared with
+`git update-index --refresh` [author]. (b) 2026-09-23, the agent worktree,
+after `git apply -R` of B19001-T's patch: src/13_figures.py, LF in that
+worktree, was written back CRLF; hash-object equalled HEAD, `git diff HEAD` was
+empty, status kept " M" and `--really-refresh` said "needs update" - a
+size-only mismatch of the index's stat entry; cleared by writing the blob back
+as it was (`git show HEAD:<path> > <path>`, no CR) and `--refresh`. (c) The
+same mechanism reappeared in A2 with tests/test_fiar.py (section 5). The
+measurement is hash-object == HEAD blob and an empty `git diff HEAD`; the
+status line alone is not the verdict. This adds to CL-2 7's line-endings note.
+
+7.3 Hashes are copied or filled by script, never typed (4.11).
+
+7.4 A commit is proven before and after. Before: the patch's sha256, `git
+apply --check`, the worktree's status, patch-id and numstat compared with the
+dictated values, staging by explicit path, the cached patch-id compared again,
+the message file's first N bytes hashed against the dictated digest. After:
+`git show HEAD | git patch-id --stable`, the stored message compared byte for
+byte with the file, and `git diff <parent> <commit>` written to a file and
+compared with the patch. Every commit report from 9b20ca9 on records equality.
+
+7.5 A text batch is proven by ast.dump per file before and after, the changed
+lines classified as comment or docstring, and a census of every test that reads
+the touched files' text; this extends CL-2 7's rule that syntax trees alone do
+not prove a text batch.
+
+7.6 A numeric refactor is proven on synthetic inputs before any data-bound
+run: B19001-R compared 642 medians and 1,026 HBS cells bit for bit between
+HEAD and the patched tree.
+
+7.7 A dead script is measured, not inferred: loaded by path and its first
+phase run read-only, C16's died with ValueError at :164
+[archive c16_census.txt].
+
+7.8 The D-A passes are proven per file, in five parts (A1, A2): the AST node
+counts of the file before and after are equal and the only differing nodes are
+string constants in statement position; the docstring count is unchanged; the
+list of zone-(B) strings is byte-identical; every test module that reads the
+touched file is run before and after and the two outcomes compared by test id;
+and every word required or forbidden by the edit is measured in both
+directions (R9). A reflowed paragraph is proven at word level (R12).
+
+7.9 Coverage is measured by mutation, not asserted. Before C27 removed the
+second copy of the primitives, fifteen targeted mutations were applied in
+three variants each - to both copies, to the SQ1 copy alone, to the SQ2 copy
+alone - and the 46 runs' outcomes compared by test id, which is what
+identified the four behaviours only the agreement module pinned and the one
+behaviour nothing pins (M13). The experiment was repeated against the finished
+module: each carried test goes red under its own mutation and under no other.
+
+### 8. What remains open after this entry
+
+Fix and artefact batches still SQ1's:
+  - C20, its own batch under 4.5; the CER embargo until then.
+  - C15, a declared artefact batch: the eleven strings, a provenance re-fetch,
+    thirty-eight files re-frozen under a ledger.
+  - C23, an artefact batch on the seven B25119 pins.
+  - C24, test-only: one entry in VOLATILE_MANIFEST_KEYS, then the mtime
+    restore ritual retires.
+  - C25, a declaration batch in 07 and 03c.
+Cleanup, no artefact:
+  - the ruff pass: 41 findings over seven files (the two B5 files and the six
+    C14-B files, overlapping in 09), plus the seven F401 of the two regression
+    modules, of which one wants a noqa rather than a removal - 48 over nine
+    files in all (section 5).
+  - the de-duplication option: the six TestEmptyContainersAreLeaves tests into
+    tests/test_regression_compare.py (-12 +6 ids); the M13 test (+1 id) if the
+    new coverage is wanted.
+  - a content batch for the two test ids that name a retired thing.
+  - C29, one core_geo home for the crosswalk filename and the rename body;
+    cross-tranche.
+  - C30, one register entry per rule, docs only; then the code may point at
+    them again.
+  - C13, recorded only (question in section 5).
+  - the two run-time skip strings in tests/test_regression_counting_unit.py at
+    :548 and :640, which carry a retirement date and are read at run time
+    (zone B, therefore content): a content batch, or left as records.
+  - the allow-list entry for src/sq3_equity_core.py in
+    tests/test_text_column_predicate.py (the dict opens at :69, the entry runs
+    :70-73 at 8107002) stays until CL-3 switches that guard to
+    core_io.is_text_column [git].
+  - X-025, parked, unchanged: 09 and 09b are never run with FIA_PAIR or
+    FIA_UNIVERSE set [reg].
+To CL-3: C5c (CL-3.3), C6, C21 (SQ3-owned), C22 (CL-3.5), C28 (the census),
+the allow-list entry above, and the fillna(0) on flood_eal at
+src/sq3_equity_core.py:1136 at 8107002 [git].
+To other tranches: C18 and C19 (13's and 14's), C26 (SQ2's), the CL-1 labels
+(64 hits of "CL-1 B" in 20 files at 8107002, none of them an SQ1 file: they are
+SQ2, threshold and 13 files, plus their test modules [git]), and the SQ2 dead
+import.
+
+### 9. What this entry does not record
+
+9.1 The suite counts of section 3 are the author's proof messages as the
+commit messages and the register recorded them; no pytest log was read. Six
+commits have no suite count in the record and are written as questions there:
+aeb4b00, f7d6b47, 4dfaccd, 2913aa6, 2597084 and 7749f99. Three more were red by
+design and have none either: e24acbc, 8ac4cfb and 93b66e9. For four of those
+nine - e24acbc, 4dfaccd, 93b66e9 and 2597084 - the commit message records the
+regression module's own count instead. That is a different quantity and is not
+promoted to a suite figure here. If a log-to-commit mapping is wanted, it is
+the author's to add, by file time as in CL-2 8.
+
+9.2 C20's treatment decision has no dated record in the agent's files (4.5).
+
+9.3 The working files of the tranche are untracked, and only thirteen were
+archived (4.14). This entry therefore cites the thirteen by their tracked path
+and line, and nothing else: where a fact came from an unarchived report, it is
+stated here outright or cited to the commit whose message carries it. The
+consequence is deliberate. Everything not written here is gone when the
+scratchpad is cleared.
+
+9.4 No test reads this file. Measured at 8107002: seventeen lines under tests/
+name docs/decisions_sq1.md, and every one of them is prose, a docstring or an
+assertion message; none opens the file [git].
+
+### 10. Values that left the code with A1 and A2
+
+The two text passes removed every date, hash, label and measured count that
+stood on a line they rewrote. Most of those values still stand in this file or
+in another docs file; five do not, and are recorded here because otherwise they
+are gone.
+
+The pins record of tests/test_pass_invariance.py:94-107, as it stood at
+732cf0e, before A2 removed the provenance comment. Quoted verbatim, with its
+own line breaks, which is why it is wider than the rest of this file:
+
+    # ---- author-measured, pasted VERBATIM ---------------------------------------
+    # Source: d3c_measure_pass_invariance_v2.py --reuse d3c_out.txt, author run
+    # 2026-09-15 12:59:18, repo HEAD 1d99e59, duckdb 1.5.4, python_course. Eight
+    # entries reuse v1's per-column sums (run 12:30:49; size, mtime, column names and
+    # footer rows re-checked, types read from the footer); the other seven were
+    # measured by v2. Reuse cross-check on matched_tract_B19013_2023: fresh
+    # fingerprint == reused pin -> True. Keys: measured (see d3c v2 output).
+    '# file_sha256_at_capture / mtime_at_capture are provenance only (§7).'
+    # threshold_h3_summary.csv RE-MEASURED by the author 2026-09-16 10:48:32 (CL-1 B5,
+    # X-020: n_columns 103 -> 102): d3c_measure_pass_invariance_v2.py FRESH run from
+    # C:\thesis\Code at repo HEAD 725a930, tool sha256
+    # 7092679f009a3748b4cd861e998a870cfd68ed4d20c882823acff433244075f8, output
+    # C:\cl1_runs\d3c_b5_remeasure.txt; spot-check acs_analysis_2024 reproduced
+    # verbatim. Pasted VERBATIM. Every other pin is unchanged from 2026-09-15.
+
+The eighth line of that block is a string in statement position, not a
+comment, and it is reproduced as it stands.
+
+The block carries the two run times of 2026-09-15 - 12:59:18 for the v2 run,
+12:30:49 for the v1 run whose per-column sums eight pin entries reuse - the two
+repository HEADs 1d99e59 and 725a930, and the re-measurement of 2026-09-16
+10:48:32. None of the three timestamps stands anywhere in docs/ at 8107002
+[git].
+
+Two further values stand in no tracked file at 8107002, neither in code nor in
+docs [git]. In both cases the sentence they stood in survives; what went is the
+provenance attached to it.
+
+The first is the repository HEAD 2cc88d3. The row-count pins of
+tests/test_regression_counting_unit.py carried this paragraph at :194-206
+before A2, quoted verbatim:
+
+    # Record counts selected from data/processed/nfip_sfh_analysis.parquet. Every
+    # value below is a measurement of this project's own input data, not an
+    # expectation about a result.
+    #
+    # RE-PINNED at the one re-freeze (C4-R, 2026-09-15). Source: author suite run
+    # 2026-09-15 (HEAD 2cc88d3), re-pulled extract 2026-08-25 — the values
+    # TestPredicateRowCounts itself measured on the author's nfip_sfh_analysis.parquet
+    # (the failures read "assert <measured> == <old pin>"). The two cancellation-
+    # excluding year-end values were also measured independently in the C4-R agent
+    # session on 2026-09-14 and agree exactly. The pre-re-pull pins, measured by
+    # 03b_counting_unit_diagnostic.py on the old extract, were: 2023-12-31 2,541,971 /
+    # 2,497,756; 2024-12-31 2,505,033 / 2,463,139; 2024-06-30 2,510,918; 2024-08-31
+    # 2,498,513.
+
+At 8107002 the paragraph stands at :190-201 and keeps everything that is a fact
+of the data, the four pre-re-pull pins included. What it no longer says is which
+run produced the re-pin: the author's suite run of 2026-09-15 at HEAD 2cc88d3,
+cross-checked against a C4-R agent session of 2026-09-14 on the two
+cancellation-excluding year-end values. That sentence is the whole of the
+re-pin's provenance and it exists nowhere else.
+
+The second is the label X-006. It stood at tests/test_pass_invariance.py:278-280
+before A2, quoted verbatim:
+
+    # README.md DOES NOT ARM ANYTHING (X-006, 2026-09-14), and since C4-R neither
+    # does anything else in that directory: the pins live in PINS above. Only a
+    # measured pin arms a comparison.
+
+At 8107002 the rule stands unchanged at :277-279 without the label and the
+date. Nothing was lost but the pointer, which resolved to no entry in either
+register file, and the rule it pointed at is this: tests/baseline/README.md arms
+no comparison, and since C4-R nothing else in that directory does; the pins live
+in PINS; only a measured pin arms a comparison. It is recorded here so that the
+next reader who meets X-006 in an old report knows what it meant.
+
+Two values that A1 left standing in the code and that no docs file quotes, so
+that the code is their only record: the measured count 54,976 at
+src/nfip_universes.py (C30(3)) and the measured count 85,154 at src/08_NRI.py.
+Both stay in the code under R2 as facts of the data.
+
+Two counts were dropped rather than carried, because they were measured under
+a defect and no run pins them now: "120 CT + 87 legacy-key tracts in 2023, 115
+CT + 2 in 2024", measured under the defective ROB2 join and stated in
+tests/test_09b_upstream_alignment.py before A2. They are recorded here as
+history and are not to be quoted as current. The ROB4 example in
+_leaves_equal's docstring was replaced by neutral wording at C27; it was prose.
