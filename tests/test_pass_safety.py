@@ -15,8 +15,7 @@ and both are silent:
 
 The tests here are the standing proof against both. `test_context_unset_is_identity`
 and `test_no_base_dir_left_in_a_rerooted_path` are the two the author named as
-the acceptance criterion for the A3 split (decision 2, 2026-08-25) in place of
-the withdrawn "34 modules" stop condition.
+the acceptance criterion for the A3 split.
 
 WHY THE GREP TEST IS A TEST AND NOT A ONE-OFF CHECK
 ---------------------------------------------------
@@ -258,7 +257,7 @@ class TestConfiguration:
 
 
 # =============================================================
-# 5. THE SCOPE LOCK  (author decision 3, 2026-08-25)
+# 5. THE SCOPE LOCK
 # =============================================================
 
 class TestPrimaryOnlyStages:
@@ -688,8 +687,9 @@ class TestEquityFrameYearParameters:
         return mod
 
     def test_the_primary_run_reproduces_the_former_literals(self):
-        """`YEAR = 2024`, `YEAR_BASE = 2023`, `BASELINE_SUFFIX = "_2023"` are
-        what stood in the file until 2026-08-25."""
+        """With no pass configured the module resolves to `YEAR = 2024`,
+        `YEAR_BASE = 2023` and `BASELINE_SUFFIX = "_2023"`: the primary run's
+        own literals."""
         C = self._load()
         assert (C.YEAR, C.YEAR_BASE) == (2024, 2023)
         assert C.BASELINE_SUFFIX == "_2023"
@@ -739,7 +739,8 @@ class TestStage03AttritionReconciles:
                                           "rental_sfh"])
     def test_the_flags_reconcile_with_the_conjunction(self, universe):
         """The property itself, on a synthetic table with NULLs in every
-        filtered column — which is the case that used to disagree."""
+        filtered column — the case in which a flag and the conjunction
+        can disagree."""
         duckdb = pytest.importorskip("duckdb")
         sys.path.insert(0, SRC)
         import nfip_universes as U                              # noqa: PLC0415

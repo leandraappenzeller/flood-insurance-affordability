@@ -156,15 +156,11 @@ class LedgerEntry:
 # ---------------------------------------------------------------
 # RETIRED ENTRIES — they live in the archive file named below
 # ---------------------------------------------------------------
-# Every declaration this ledger has carried so far is spent: Tasks 2-10 and the
-# CBO source corrections (retired 2026-07-28), the D-RULE path moves (retired
-# 2026-08-02) and the manifest pass-blocks of the one re-freeze (retired
-# 2026-09-15). They used to stay in this file, stamped by `_retire` and
-# collected in a `RETIRED` tuple that no test read. By author decision of
-# 2026-09-17 (docs/decisions_sq1.md, entry "CL-2 B4", section 4) the complete
-# text — declarations, comments, and the step-1 / step-2 record of the
-# re-freeze — now lives, verbatim, in
-# docs/sq1_regression_ledger_retired_2026-09-17.md.
+# Every declaration this ledger has carried so far is spent, and its complete
+# text — declarations, comments, and the record of the re-freeze — lives,
+# verbatim, in docs/sq1_regression_ledger_retired_2026-09-17.md (author
+# decision: docs/decisions_sq1.md, entry "CL-2 B4", section 4). No test reads a
+# retired entry, so none stays in this file.
 #
 # The mechanism stays. An entry that is spent is stamped with `_retire` and its
 # declaration is appended to that record file; it never stays in `LEDGER`.

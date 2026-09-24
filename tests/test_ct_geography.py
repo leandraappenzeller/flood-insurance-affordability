@@ -30,12 +30,12 @@ asserted:
      places a tract key is finalised; two copies of a geography rule is how they
      would come to disagree about which tracts exist.
 
-RESIDUAL-VINTAGE ROUTING (added 2026-08-08). A Connecticut tract can carry TWO
-independent problems at once: a legacy county-equivalent identifier, and a
-retired 2010 tract code. The classifier used to assign the first matching
-category and so erased the second, which kept four such tracts out of the
-vintage rescue that already knew how to resolve them. The tests below pin the
-properties that fix depends on:
+RESIDUAL-VINTAGE ROUTING. A Connecticut tract can carry TWO independent
+problems at once: a legacy county-equivalent identifier, and a retired 2010
+tract code. A classifier that assigned the first matching category would erase
+the second and keep such tracts (the four in CT_RESIDUAL_VINTAGE_TRACTS below)
+out of the vintage rescue that knows how to resolve them. The tests below pin
+the properties the routing depends on:
 
   7. THE TWO PROPERTIES ARE INDEPENDENT, and a tract carrying both reaches the
      vintage rescue rather than being absorbed by the CT category.
@@ -320,18 +320,15 @@ class TestAgainstTheLivePanel:
                 "and an allocation decision is required")
 
     def test_every_ct_panel_tract_is_a_harmonised_identity(self):
-        """REWORKED 2026-09-15 (C4-R); was test_every_ct_panel_tract_maps.
+        """No legacy county key survives into the panel (the four water tracts
+        aside, which the mapping excludes by design), every other CT key is a
+        target of the forced bijection, and harmonising the panel a second time
+        renames nothing.
 
-        That test fed the panel's CT keys to harmonize_ct_tracts and required all
-        of them to be renamed. Its premise was that the panel carries LEGACY keys.
-        In run B it does not: the panel's CT keys are already planning-region
-        GEOIDs, so the rename found 0 legacy keys among 715 CT rows and failed
-        0 != 715 — on a panel that is correct, not on a defect.
-
-        The protective intent is unchanged and is asserted directly: no legacy
-        county key survives into the panel (the four water tracts aside, which the
-        mapping excludes by design), every other CT key is a target of the forced
-        bijection, and harmonising the panel a second time renames nothing.
+        The panel's CT keys are already planning-region GEOIDs, so a test that fed
+        them to harmonize_ct_tracts and required every one to be renamed would
+        fail on a correct panel (0 legacy keys among 715 CT rows in run B), not on
+        a defect.
         """
         ct = self._ct_panel()
         keys = ct["fips11_2020"]
@@ -367,13 +364,12 @@ class TestAgainstTheLivePanel:
         """Anti-vacuity: without the rename the join fails completely, so the
         test above is measuring the fix and not a pre-existing match.
 
-        REWORKED 2026-09-15 (C4-R). This used to intersect the panel's own keys
-        with the ACS universe and expect nothing, which only means "legacy keys
-        join nothing" while the panel carries legacy keys. It no longer does (see
-        test_every_ct_panel_tract_is_a_harmonised_identity), so the intersection
-        was the full CT set and the test failed with the premise message. The
-        legacy keys are now DERIVED: each panel key's pre-image under the
+        The legacy keys are DERIVED: each panel key's pre-image under the
         bijection, i.e. exactly the key that tract would carry without the rename.
+        Intersecting the panel's own keys with the ACS universe would prove
+        nothing: the panel carries planning-region keys (see
+        test_every_ct_panel_tract_is_a_harmonised_identity), so the intersection
+        would be the full CT set.
         """
         ct = self._ct_panel()
         acs = os.path.join(_PROC, "acs_analysis_2024.parquet")
@@ -435,14 +431,11 @@ class TestBothPipelinePathsUseTheSameMapping:
     def test_07_renames_the_vintage_rescue_successors_too(self):
         """The rescue path renames its SUCCESSOR column.
 
-        UPDATED 2026-08-08. This branch was unreachable when it was written:
-        diagnose_unmatched_tracts classified every legacy-prefixed CT GEOID as
-        ct_reorg before is_vintage was tested, so no CT tract reached the rescue.
-        The classifier now derives the two properties separately and four CT
-        tracts per year do reach it. The assertion that the source documents its
-        own reachability moved to
+        The classifier derives the two properties (legacy county key, retired
+        2010 code) separately, so four CT tracts per year reach the rescue. The
+        assertion that the source documents the branch's reachability is
         TestTheRescueRenamesItsSuccessors::test_the_branch_is_no_longer_
-        documented_as_unreachable; what stays here is the treatment itself."""
+        documented_as_unreachable; this test pins the treatment itself."""
         eq = _load_stage("07_acs_nfip_match.py", "_ct_test_07b")
         src = inspect.getsource(eq.rescue_vintage_tracts)
         assert "core_geo.harmonize_ct_tracts" in src, (
@@ -652,12 +645,12 @@ class TestTheRescueRenamesItsSuccessors:
         """Requirement 9: no new duplicate final GEOIDs. A split tract has two
         successors and must still come back as ONE row on its own key.
 
-        UPDATED 2026-08-08 by the exact-partition repair. Three of these four CT
-        tracts are pure splits and are reconstructed; 09009180100 is
-        many_to_many — one of its successors also contains another 2010 tract —
-        so it is now excluded as vintage_requires_allocation rather than having
-        that successor's households summed into it. The test still pins the
-        one-row-per-tract property, now on the tracts that legitimately get one.
+        Three of these four CT tracts are pure splits and are reconstructed;
+        09009180100 is many_to_many — one of its successors also contains
+        another 2010 tract — so it is excluded as vintage_requires_allocation
+        rather than having that successor's households summed into it. The test
+        pins the one-row-per-tract property on the tracts that legitimately get
+        one.
         """
         eq = _load_stage("07_acs_nfip_match.py", "_ct_rescue3")
         acs_path = os.path.join(_PROC, "acs_analysis_2024.parquet")

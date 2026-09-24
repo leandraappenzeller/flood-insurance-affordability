@@ -8,10 +8,9 @@ Stage 07 reconstructs a retired 2010 tract's ACS income by summing its 2020
 successors' B19001 bracket counts. That is EXACT when the successors partition
 the legacy tract and nothing else, and it is WRONG when a successor also
 contains another legacy tract — the sum then describes a larger geography than
-the tract it is attributed to. Before the 2026-08-08 repair the rescue made no
-such distinction; on the live relationship file that over-attributed geography
-to about 62 % of retired tracts, by a median factor of roughly 1.5 and up to
-147x.
+the tract it is attributed to. A rescue that makes no such distinction
+over-attributes geography, on the live relationship file, to about 62 % of
+retired tracts, by a median factor of roughly 1.5 and up to 147x.
 
 The repair is a GATE, not a new estimator: one_to_one and pure_split are
 reconstructed exactly as before, merge and many_to_many are refused. The tests

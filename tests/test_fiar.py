@@ -472,9 +472,9 @@ def _policy_weighted_quantiles(
 ) -> list[float]:
     """The SHIPPED weighted-quantile implementation (core_stats.weighted_quantiles).
 
-    This used to be a local re-implementation, which meant these tests could
-    pass while the shipped code drifted away from them. It now delegates, so a
-    change to the real algorithm is caught here."""
+    It delegates rather than re-implementing, so these tests cannot pass while
+    the shipped code drifts away from them: a change to the real algorithm is
+    caught here."""
     return core_stats.weighted_quantiles(fiar, weights, quantiles)
 
 

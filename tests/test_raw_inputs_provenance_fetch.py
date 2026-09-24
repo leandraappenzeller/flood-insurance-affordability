@@ -251,8 +251,7 @@ class TestEmptyRegisterGuard:
     `data/provenance.json` is gitignored, so it exists only in the tree where
     the fetches actually ran. Regenerating from a worktree yields empty record
     sets, and a faithful writer would then produce a register with no rows —
-    discarding 23 dated entries. That happened on 2026-08-25 and was caught by
-    the diff (`8 insertions, 27 deletions`); this is the standing guard.
+    discarding 23 dated entries; this is the standing guard against that.
     """
 
     def test_main_refuses_when_the_provenance_file_is_absent(self, tmp_path,

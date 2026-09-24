@@ -6,7 +6,7 @@ central-tendency dispatch, Holm adjustment, sample masks, and cluster row-indexi
 Weighted quantiles, build_panel margins, and the indicator values themselves are
 covered there and are deliberately not duplicated here.
 
-The helpers live in TWO modules since 2026-08-02, and the split is the point:
+The helpers live in TWO modules, and the split is the point:
 
   src/sq2_core.py             the shared SQ2 vocabulary — the indicator formulas
                               and the resampling / rank machinery that SQ3 and SQ4

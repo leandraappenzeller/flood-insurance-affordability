@@ -37,9 +37,8 @@ import pytest
 # LOAD THE MODULE UNDER TEST (numeric filename -> importlib by path)
 # =============================================================
 
-# The dose-response link moved out of 09_SQ1_national.py into its own file on
-# 2026-07-27 (09c_FIAR_response_link.py). The estimator and every output schema
-# are unchanged, so these tests apply verbatim -- only the module path moved.
+# The dose-response link is its own stage, 09c_FIAR_response_link.py, loaded by
+# path (numeric filename).
 _SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                     "src", "09c_FIAR_response_link.py")
 _spec = importlib.util.spec_from_file_location("fiar_response", _SRC)
@@ -79,7 +78,7 @@ def _policy(tract: str, window: dict, building: float, contents: float, ded_code
         "buildingDeductibleCode": ded_code,
         # The snapshot predicate reads the cancellation date, so the column has
         # to exist: a frame without it is one DuckDB cannot bind, and one the
-        # real pipeline can no longer produce. NaT = never cancelled.
+        # real pipeline cannot produce. NaT = never cancelled.
         "cancellationDateOfFloodPolicy": pd.NaT,
         **window,
     }
@@ -116,7 +115,7 @@ def proc_dir(tmp_path) -> str:
     ])
     # income_basis is part of the shared fiar_tract schema and 09c asserts on it
     # before reading anything else, so the fixture has to carry it — a fixture
-    # without it would be a frame the real pipeline can no longer produce.
+    # without it would be a frame the real pipeline cannot produce.
     _basis = f"{fr.ANALYSIS_INCOME_BASIS} (B19013_001E)"
     fiar_tract = pd.DataFrame([
         {"fips11": "12086010200", "propertyState": "FL",

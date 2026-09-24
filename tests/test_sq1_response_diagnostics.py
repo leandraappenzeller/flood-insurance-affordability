@@ -341,11 +341,8 @@ class TestMoranHelperMove:
             assert (a == b) or (np.isnan(a[0]) and np.isnan(b[0]))
 
     def test_12b_calls_it_at_its_own_address_and_keeps_no_private_alias(self) -> None:
-        """12b calls the neutral layer directly.
-
-        It reached the function through a module-level `_morans_i_block` alias
-        until 2026-08-02 — W6 left that behind so the call sites could keep their
-        old spelling. The alias is retired: a private-looking local name for a
+        """The robustness stage calls the neutral layer directly and binds no
+        module-level `_morans_i_block` alias: a private-looking local name for a
         core_stats function tells a reader the opposite of where it comes from.
         """
         rb = _load("11b_SQ3_robustness.py", "sq3_rob_for_move_test")

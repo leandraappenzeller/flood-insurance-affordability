@@ -13,8 +13,8 @@ The audit executed every one of these once against its shadow. Here they become
 permanent, as properties of artefacts, so they fail on a run rather than on a
 reading.
 
-ARMED BY THE RE-FREEZE — PINNED IN THIS FILE (C4-R, 2026-09-15)
---------------------------------------------------------------
+ARMED BY THE RE-FREEZE — PINNED IN THIS FILE (C4-R)
+---------------------------------------------------
 Every test below compares a CURRENT primary-tree artefact against a PIN measured
 by the author on the re-freeze artefacts (run B, 05ce105, and the S1 heal) with
 the measurement script of tranche C4-R (`d3c_measure_pass_invariance.py`), whose
@@ -92,19 +92,18 @@ class _Pin:
 
 
 # ---- author-measured, pasted VERBATIM ---------------------------------------
-# Source: d3c_measure_pass_invariance_v2.py --reuse d3c_out.txt, author run
-# 2026-09-15 12:59:18, repo HEAD 1d99e59, duckdb 1.5.4, python_course. Eight
-# entries reuse v1's per-column sums (run 12:30:49; size, mtime, column names and
-# footer rows re-checked, types read from the footer); the other seven were
-# measured by v2. Reuse cross-check on matched_tract_B19013_2023: fresh
-# fingerprint == reused pin -> True. Keys: measured (see d3c v2 output).
-# file_sha256_at_capture / mtime_at_capture are provenance only (§7).
-# threshold_h3_summary.csv RE-MEASURED by the author 2026-09-16 10:48:32 (CL-1 B5,
-# X-020: n_columns 103 -> 102): d3c_measure_pass_invariance_v2.py FRESH run from
-# C:\thesis\Code at repo HEAD 725a930, tool sha256
+# Source: d3c_measure_pass_invariance_v2.py --reuse d3c_out.txt, an author run on
+# the run-B artefacts (duckdb 1.5.4, python_course). Eight entries reuse v1's
+# per-column sums (size, mtime, column names and footer rows re-checked, types
+# read from the footer); the other seven were measured by v2. Reuse cross-check on
+# matched_tract_B19013_2023: fresh fingerprint == reused pin -> True. Keys:
+# measured (see d3c v2 output). file_sha256_at_capture / mtime_at_capture are
+# provenance only (§7). threshold_h3_summary.csv RE-MEASURED by the author (X-020:
+# n_columns 103 -> 102): d3c_measure_pass_invariance_v2.py FRESH run from
+# C:\thesis\Code, tool sha256
 # 7092679f009a3748b4cd861e998a870cfd68ed4d20c882823acff433244075f8, output
 # C:\cl1_runs\d3c_b5_remeasure.txt; spot-check acs_analysis_2024 reproduced
-# verbatim. Pasted VERBATIM. Every other pin is unchanged from 2026-09-15.
+# verbatim. Pasted VERBATIM. Every other pin is unchanged.
 DUCKDB_AT_CAPTURE = "1.5.4"
 PINS: dict[str, _Pin] = {
     "data/processed/nfip_sfh_analysis.parquet": _Pin(
@@ -275,9 +274,9 @@ def test_the_baseline_directory_is_declared():
     """Never skips. If every other test here skipped, this is what a reader
     sees to know that the run proved nothing about invariance."""
     assert BASELINE_DIR.startswith(REPO_ROOT)
-    # README.md DOES NOT ARM ANYTHING (X-006, 2026-09-14), and since C4-R neither
-    # does anything else in that directory: the pins live in PINS above. Only a
-    # measured pin arms a comparison.
+    # README.md DOES NOT ARM ANYTHING, and neither does anything else in that
+    # directory: the pins live in PINS above. Only a measured pin arms a
+    # comparison.
     armed = bool(PINS)
     if not armed:
         print("\n  PASS-INVARIANCE TESTS ARE NOT ARMED: PINS in "
@@ -323,8 +322,7 @@ class TestTractAggregates:
 
     @pytest.mark.parametrize("year", [2023, 2024])
     def test_fiar_tract_is_unchanged(self, year):
-        # `fiar_level_valid` (added 2026-08-25) was ignored while the comparison
-        # was against a pre-addition copy; the pins were measured after it, so
+        # The pins were measured on a panel that carries `fiar_level_valid`, so
         # every column is covered.
         _require(f"data/processed/fiar_tract_B19013_{year}.parquet",
                  key=("fips11",))
@@ -338,8 +336,8 @@ class TestAcs:
 
     @pytest.mark.parametrize("year", [2023, 2024])
     def test_acs_analysis_is_unchanged(self, year):
-        # the vintage-provenance columns (2026-08-25) are covered for the same
-        # reason as fiar_level_valid above
+        # the vintage-provenance columns are covered for the same reason as
+        # fiar_level_valid above
         _require(f"data/processed/acs_analysis_{year}.parquet", key=("fips11",))
 
     def test_the_vintage_registry_covers_every_configured_year(self):
@@ -368,10 +366,10 @@ class TestAcs:
 
 class TestIndicators:
 
-    # Keys MEASURED on the run-B files (d3c v2, author run 2026-09-15): neither
-    # panel has a `fips11` column. dyn_panel_tract is one row per fips11_2020
-    # (66,597 rows, 66,597 distinct); the zone panel is tract x zone (102,805 rows,
-    # 66,597 distinct fips11_2020, 102,805 distinct (fips11_2020, zone)).
+    # Keys MEASURED on the run-B files (d3c v2): neither panel has a `fips11`
+    # column. dyn_panel_tract is one row per fips11_2020 (66,597 rows, 66,597
+    # distinct); the zone panel is tract x zone (102,805 rows, 66,597 distinct
+    # fips11_2020, 102,805 distinct (fips11_2020, zone)).
     def test_the_dynamic_panel_is_unchanged(self):
         _require("data/processed/dyn_panel_tract.parquet", key=("fips11_2020",))
 

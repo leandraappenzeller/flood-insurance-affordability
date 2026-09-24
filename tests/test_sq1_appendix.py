@@ -93,20 +93,19 @@ def _run_09d(output_dir):
     and "it does not touch upstream" are claims about what the script DOES, and
     asserting them in prose would prove nothing.
 
-    They used to run it against its fixed paths and put the thesis's Choi
-    appendix back afterwards — five CSVs, the log and the manifest — from a
-    snapshot taken beforehand. Restoring is strictly weaker than not writing: an
-    interrupt, a failing assertion inside the block, or a crash between the run
-    and the restore leaves the published appendix overwritten. That is not
-    hypothetical. The manifest records the interpreter of the run that wrote it,
-    and a suite run under a different Python restamped the published appendix
-    with the TEST environment's version, after which the artefact agreed with the
-    test environment for a reason that had nothing to do with the analysis having
-    been run there.
+    Running it against its fixed paths and putting the thesis's Choi appendix
+    back afterwards — five CSVs, the log and the manifest — from a snapshot taken
+    beforehand would be strictly weaker than not writing: an interrupt, a failing
+    assertion inside the block, or a crash between the run and the restore would
+    leave the published appendix overwritten, and because the manifest records
+    the interpreter of the run that wrote it, a suite run under a different
+    Python would restamp the published appendix with the TEST environment's
+    version — after which the artefact agrees with the test environment for a
+    reason that has nothing to do with the analysis having been run there.
 
-    09d now takes --output-dir, so these runs never open a published file at all
-    and there is nothing to put back. The appendix-only guard inside 09d follows
-    the parameter: it refuses any write outside THIS directory just as strictly.
+    09d takes --output-dir, so these runs never open a published file at all and
+    there is nothing to put back. The appendix-only guard inside 09d follows the
+    parameter: it refuses any write outside THIS directory just as strictly.
 
     --allow-dirty: a test run is not a thesis artefact, and the working tree is
     routinely dirty while the suite is being run.
@@ -354,16 +353,16 @@ class TestIsolationFromUpstream:
                           "compute_fiar_ratios", "duckdb"):
             assert forbidden not in code, f"09d's code references {forbidden}"
 
-        # The shared helper is now a plain "import sq1_core", so 09d needs no
-        # file-path loader at all and the mechanism is bannable again. The
-        # invariant that actually matters is "never load a sample-rebuilding
-        # module": those are 07 and 09b, and pulling either in is what would turn
-        # the appendix into a second pipeline. Both the loader and the modules it
-        # used to reach are therefore forbidden outright.
-        # BOTH spellings are banned. A bare `_load_sibling(...)` is an ast.Name
-        # call; `core_io.load_sibling(...)` is an ast.Attribute one. Matching only
-        # the first would leave this check passing while blind to the spelling the
-        # rest of the repository actually uses.
+        # The shared helper is a plain "import sq1_core", so 09d needs no
+        # file-path loader at all and the mechanism can be banned. The invariant
+        # that actually matters is "never load a sample-rebuilding module": those
+        # are 07 and 09b, and pulling either in is what would turn the appendix
+        # into a second pipeline. Both the loader and those modules are therefore
+        # forbidden outright. BOTH spellings are banned. A bare
+        # `_load_sibling(...)` is an ast.Name call; `core_io.load_sibling(...)` is
+        # an ast.Attribute one. Matching only the first would leave this check
+        # passing while blind to the spelling the rest of the repository actually
+        # uses.
         loaded = [node.args[0].value
                   for node in ast.walk(ast.parse(code))
                   if isinstance(node, ast.Call)
@@ -386,8 +385,8 @@ class TestIsolationFromUpstream:
         # the path it wrote to `written` — the list assert_appendix_only() then
         # checks against the appendix directory. A direct to_csv() call site would
         # write a file whose path never enters `written`, so the guard would never
-        # see it. write_table moved to core_io on 2026-08-06; the property is
-        # unchanged and is checked at its new address below.
+        # see it. write_table lives in core_io, and the property is checked at
+        # that address below.
         tree = ast.parse(src)
         writers = [
             node for node in ast.walk(tree)
@@ -774,11 +773,10 @@ class TestImportPurityAndReproducibility:
     def test_there_is_exactly_one_appendix_script(self):
         """Requirement: the existing file was improved, not duplicated.
 
-        SCOPED TO SQ1 on 2026-08-19. The glob ran over every `*appendix*.py` in
-        src/, so it failed the moment ANOTHER research question grew an appendix
-        stage — a fact about SQ3 that says nothing about whether SQ1's appendix
-        was duplicated. It now checks SQ1's own numbering prefix, which is the
-        claim the test was written to make.
+        SCOPED TO SQ1: the check runs over SQ1's own numbering prefix, not over
+        every `*appendix*.py` in src/, because another research question's
+        appendix stage is a fact about that question and says nothing about
+        whether SQ1's appendix was duplicated.
         """
         candidates = [f for f in os.listdir(_SRC)
                       if f.endswith(".py") and f.startswith("09")

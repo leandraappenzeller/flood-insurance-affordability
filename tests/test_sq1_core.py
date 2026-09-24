@@ -1,11 +1,10 @@
 """
 TEST_SQ1_CORE.PY — regression tests for the SQ1 primary/robustness refactor
 ============================================================================
-These tests guard the properties that the 2026-07-27 refactor was carried out
-to establish. They deliberately import the SHIPPED code (sq1_core, 09, 09b)
-rather than re-implementing any formula: the previous test file re-implemented
-both the FIAR ratio and the weighted quantile locally, so it could pass while
-the shipped code drifted.
+These tests guard the properties of the SQ1 primary/robustness split. They
+deliberately import the SHIPPED code (sq1_core, 09, 09b) rather than
+re-implementing any formula: a test file that re-implements the FIAR ratio and
+the weighted quantile locally can pass while the shipped code drifts.
 
 Grouped by what they protect:
   1  FIAR formulas
@@ -173,13 +172,11 @@ class TestDistributionStats:
         assert s["n_obs"] == 3 and s["sum_weights"] == pytest.approx(60.0)
 
     def test_every_threshold_key_the_reporter_asks_for_is_produced(self):
-        """A5. The console reporter used to index share_above_0.008 and
-        share_above_0.01 as string literals, against keys the producer generated
-        from BURDEN_THRESHOLDS. Adding, removing or renumbering a threshold
-        raised a KeyError at print time — after the whole analysis had run.
-
-        Producer and reporter now both build the key with share_above_key(), so
-        this test only has to prove the two agree for EVERY declared threshold.
+        """A5. Producer and reporter both build the key with share_above_key(),
+        so this test only has to prove the two agree for EVERY declared
+        threshold. A reporter that indexed share_above_0.008 as a string literal
+        against keys generated from BURDEN_THRESHOLDS would raise a KeyError at
+        print time, after the whole analysis has run.
         """
         v = np.array([0.004, 0.008, 0.010, 0.020, 0.040])
         s = core.distribution_stats(v, core.equal_weights(len(v)))
@@ -236,9 +233,9 @@ class TestBenchmarkDefinitionMapping:
 # =============================================================
 
 class TestH1Direction:
-    """H1 was rewritten on 2026-07-27 as DIRECTIONAL: 'a FIAR ABOVE the
-    pre-reform benchmarks'. The verdict logic must agree with that wording and
-    must still be able to report a below-benchmark result honestly."""
+    """H1 is DIRECTIONAL: 'a FIAR ABOVE the pre-reform benchmarks'. The
+    verdict logic must agree with that wording and must still be able to
+    report a below-benchmark result honestly."""
 
     def test_above_benchmark_outside_ci_is_supported(self):
         assert core.benchmark_verdict_directional(0.0095, 0.0093, 0.0098, 0.008) == "supported"
@@ -265,9 +262,9 @@ class TestH1Direction:
 
 
 class TestOverallVerdict:
-    """As of 2026-07-27 the verdict is a function of the CBO comparison ALONE.
-    The mean-premium comparison moved to the appendix and, by construction,
-    cannot reach this function — the signature no longer accepts it."""
+    """The verdict is a function of the CBO comparison ALONE. The mean-premium
+    comparison is appendix-only and, by construction, cannot reach this
+    function — the signature does not accept it."""
 
     def test_cbo_drives_the_verdict(self):
         assert core.h1_overall_verdict(
@@ -280,8 +277,8 @@ class TestOverallVerdict:
         assert not any("choi" in p.lower() for p in params)
 
     def test_no_supplementary_result_can_produce_a_partial_verdict(self):
-        """There is no longer any input that can downgrade a supported CBO
-        verdict, so "partially supported" is unreachable."""
+        """There is no input that can downgrade a supported CBO verdict,
+        so "partially supported" is unreachable."""
         for verdict in ("supported", "not supported", "contradicted"):
             out = core.h1_overall_verdict(verdict, core.COMPARABILITY_CLOSE)
             assert "partially supported" not in out
@@ -388,8 +385,8 @@ class TestEffectSizes:
 # =============================================================
 
 class TestCentralMassAndBand:
-    """The distributional comparison added on 2026-07-27: where the bulk of the
-    distribution sits, against CBO's 0.5%-1.5% range."""
+    """The distributional comparison: where the bulk of the distribution sits,
+    against CBO's 0.5%-1.5% range."""
 
     def test_the_central_two_thirds_leaves_equal_tails(self):
         lo_q, hi_q = core.central_mass_percentiles(2.0 / 3.0)
@@ -487,9 +484,9 @@ class TestCentralMassAndBand:
         sq1 = _load("09_SQ1_national.py", "_sq1_band")
         params = inspect.signature(sq1.build_h1_summary).parameters
         assert "df_band" not in params and len(params) == 2
-        # ALL parts, not the entry point alone: build_h1_summary was
-        # decomposed, and a lock that read only the sequencer would have stopped
-        # seeing the text it guards the moment that text moved into a part.
+        # ALL parts, not the entry point alone: build_h1_summary is a sequencer
+        # of parts, and a lock that read only the sequencer would stop seeing
+        # the text it guards the moment that text sat in a part.
         h1_source = "\n".join(inspect.getsource(f) for f in sq1._H1_SUMMARY_PARTS)
         assert "band" not in h1_source.lower()
         assert "band" not in inspect.getsource(core.h1_overall_verdict).lower()
@@ -498,7 +495,7 @@ class TestCentralMassAndBand:
 class TestH1SummaryPartsAreComplete:
     """The lock above reads sq1._H1_SUMMARY_PARTS. It is only as strong as that
     list: a helper split out of the H1 summary and left off it would carry its
-    text out of the lock's sight (same form as CL-1 B4's estimator parts)."""
+    text out of the lock's sight."""
 
     @staticmethod
     def _sq1():
@@ -581,12 +578,12 @@ class TestRR2Audit:
         """Each year's label must be a FUNCTION of that year's measured RR 2.0
         share, and must carry the share it was derived from.
 
-        This used to assert that 2023 reads as a transition year. That was true
-        only under the annual-window counting unit, which retained legacy-rated
-        terms written January-March 2022 and expiring January-March 2023; a
-        point-in-time snapshot does not hold them, so the same calendar year
-        measures differently. Pinning the label to a calendar year would make the
-        test a statement about the counting unit rather than about the code."""
+        Pinning the label to a calendar year would make the test a statement
+        about the counting unit rather than about the code: whether 2023 reads as
+        a transition year depends on the counting unit (the annual window retains
+        legacy-rated terms written January-March 2022 and expiring January-March
+        2023; a point-in-time snapshot does not hold them), so the same calendar
+        year measures differently."""
         a = pd.read_csv(os.path.join(PRIMARY_DIR, "01_sample_and_rr2_audit.csv"))
         for _, row in a.iterrows():
             share = float(row["share_policies_rr2"])
@@ -705,8 +702,8 @@ class TestLabelling:
 
     @needs_outputs
     def test_no_stale_choi_row_survives_in_the_primary_benchmark_table(self):
-        """The mean-premium comparison is appendix-only as of 2026-07-27. A Choi
-        row in the PRIMARY table would present it as a co-equal test of H1."""
+        """The mean-premium comparison is appendix-only. A Choi row in the
+        PRIMARY table would present it as a co-equal test of H1."""
         b = pd.read_csv(os.path.join(PRIMARY_DIR, "03_benchmark_comparison_2024.csv"))
         assert set(b["benchmark_id"]) == {"CBO"}
         assert core.COMPARABILITY_EXACT not in set(b["comparability_status"])
@@ -833,30 +830,24 @@ class TestModuleHygiene:
         """09 may POINT AT 09b in prose, but must not import or execute it: the
         H1 conclusion must not depend on the robustness file having been run.
 
-        This used to be enforced by banning the file-path import MECHANISM from
-        09 outright ("_load_sibling", "exec_module", "importlib"). The
-        counting-unit correction of 2026-07-27 made that proxy wrong rather than
-        strict: 09 now loads 07_acs_nfip_match by file path to reach the single
+        The property is checked directly: no robustness import, and the set of
+        siblings loaded by file path is PINNED, so 09b reaching 09 through that
+        door fails. Banning the file-path import MECHANISM outright would be the
+        wrong proxy: 09 loads 07_acs_nfip_match by file path to reach the single
         in_force_predicate(), instead of spelling the in-force condition out a
-        second and third time. The property the test protects is unchanged and is
-        now checked directly — no robustness import, and the set of siblings
-        loaded by path is PINNED, so 09b reaching 09 through that door still
-        fails. The shared helper module briefly joined that set while it was
-        called 09_SQ1_core.py; renaming it to sq1_core.py made it a normal
-        import again, so 07_acs_nfip_match is once more the only file-path entry.
-        It is upstream, and runs no robustness analysis.
+        second and third time. 07 is upstream and runs no robustness analysis,
+        and it is the only file-path entry (the shared helper is a normal import,
+        sq1_core).
 
-        On 2026-08-06 the MECHANISM moved again: 09's private _load_sibling shim
-        was deleted and the call now reads core_io.load_sibling(...). The pin is
-        unchanged in substance and is matched on the AST rather than by a regex
-        over the old private name, which would have found nothing and quietly
-        pinned the empty set."""
+        The call reads core_io.load_sibling(...) and the pin is matched on the
+        AST rather than by a regex over a private name, which would find nothing
+        and quietly pin the empty set."""
         src = _source("09_SQ1_national.py")
         tree = ast.parse(src)
-        # AST, not a regex, and BOTH spellings: 09's private _load_sibling shim
-        # was removed on 2026-08-06 in favour of core_io.load_sibling, which is
-        # an ast.Attribute call. A name-only regex would have matched nothing
-        # here and pinned the empty set — which is not the property.
+        # AST, not a regex, and BOTH spellings: the call is
+        # core_io.load_sibling, an ast.Attribute call, and a bare
+        # _load_sibling(...) would be an ast.Name call. A name-only regex would
+        # match nothing here and pin the empty set — which is not the property.
         loaded = sorted(
             node.args[0].value
             for node in ast.walk(tree)
@@ -1127,11 +1118,10 @@ class TestPrimaryOutputContract:
             float(b["sample_median_building_coverage"])
         for col in ("share_policies_at_building_limit", "share_policies_with_contents"):
             assert 0.0 <= float(b[col]) <= 1.0
-        # The text used to have to say CBO's coverage profile "could not be
-        # compared", because the source was not held in this repository. It is
-        # held and has been read, so the comparison IS reported and the check
-        # becomes the opposite one: the context must name CBO's figure and point
-        # at the columns that carry the comparison, rather than deny it.
+        # The CBO source is held in this repository and has been read, so the
+        # comparison IS reported and the check is a positive one: the context
+        # must name CBO's figure and point at the columns that carry the
+        # comparison, rather than say it "could not be compared".
         context = str(b["coverage_context"]).lower()
         assert "could not be compared" not in context, (
             "coverage_context still says CBO's coverage distribution could not be "
@@ -1195,8 +1185,7 @@ class TestPrimaryOutputContract:
 
     def test_only_the_equal_weighted_row_is_compared_to_the_reference_share(self):
         """CBO's reference share counts TRACTS, so only the equal-weighted row is
-        the same estimand. This guards the correction of 2026-07-28, when the
-        project described that share as a share of households."""
+        the same estimand."""
         d = pd.read_csv(os.path.join(PRIMARY_DIR, "07_burden_band_comparison_2024.csv"))
         assert (d["reference_band_share_unit"] == "tracts").all(), (
             "the reference share's unit must be recorded in the table as tracts")
@@ -1383,14 +1372,13 @@ class TestRobustnessOutputContract:
                 f"stale {name} still in data/processed/"
 
     def test_rob4_emits_a_tract_level_diagnostic_with_reason_codes(self):
-        """UPDATED for the approved ROB4 rebuild (Stage-07 geography repair,
-        2026-08-09). ROB4 no longer asks whether a GEOID appears in the 2010 or
-        2020 column of the relationship file; it audits the THREE final vintage
-        outcomes against the authoritative topology and 07's reason vocabulary.
-        The per-tract diagnostic therefore names the outcome and carries the
-        evidence that decided it, and the assertions below are the same
-        guarantee restated on that contract - plus one the old schema could not
-        express: an unrescued tract must carry a reason 07 itself defines."""
+        """ROB4 audits the THREE final vintage outcomes against the
+        authoritative topology and 07's reason vocabulary, not whether a GEOID
+        appears in the 2010 or 2020 column of the relationship file. The
+        per-tract diagnostic therefore names the outcome and carries the
+        evidence that decided it, and the assertions below pin that contract -
+        including one an outcome-blind schema could not express: an unrescued
+        tract must carry a reason 07 itself defines."""
         path = os.path.join(ROBUSTNESS_DIR, "r04_vintage_crosswalk_tract_diagnostic.csv")
         if not os.path.exists(path):
             pytest.skip("ROB4 skipped (crosswalk file absent)")

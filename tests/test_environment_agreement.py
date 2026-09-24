@@ -27,17 +27,15 @@ But it IS a real defect, so it needs a test of its own rather than a ledger
 entry. Ledgering `python_version` would have licensed the field to change
 forever, leaving nothing watching it.
 
-THE FAILURE THIS FILE FOUND, AND HOW IT WAS RESOLVED
------------------------------------------------------
-On first run every SQ1 manifest under `output/` agreed — all six recorded Python
-3.14.6 — and one manifest did not: `data/processed/threshold_h4_manifest.json`
-recorded 3.12.13 and had been written on 24 July by an H4 analysis that no longer
-exists in `src/`. Nothing re-ran it, so no re-run could refresh it.
+WHAT AN ORPHAN IS, AND WHERE ONE GOES
+-------------------------------------
+A manifest that no script in `src/` writes any more is an ORPHAN left by a
+removed analysis: nothing re-runs it, so no re-run can refresh it, and it cannot
+agree with the environment now running the tests except by chance.
 
-It was resolved on 2026-07-28 by MOVING the orphan, with its ten companions, to
-`archive/2026-07-24_threshold_h4/` — outside both searched trees. See
-`archive/README.md`. The check itself is unchanged, and that is the point: an
-orphan is removed from the searched trees, never exempted inside them.
+Such a file is MOVED out of both searched trees (the H4 threshold manifests
+live in `archive/2026-07-24_threshold_h4/`, see `archive/README.md`), never
+exempted inside them: the check has no exemption list, and that is the point.
 
 WHAT THIS FILE MAY NEVER DO
 ---------------------------
@@ -81,8 +79,7 @@ import core_io                                            # noqa: E402
 # environment now running the tests. A smoke manifest describes a wiring check
 # that is explicitly not valid for inference, and is routinely produced by
 # whichever environment happened to run the smoke — so including them reports
-# an environment "disagreement" about a file no claim rests on. Two such ghost
-# failures appeared on 2026-07-31 for exactly this reason.
+# an environment "disagreement" about a file no claim rests on.
 SMOKE_MARKER: str = os.path.join("data", "processed", "smoke") + os.sep
 
 
@@ -142,12 +139,11 @@ def _fix_instruction(manifest_path: str) -> str:
 
 
 def _recorded_environment(manifest: dict) -> dict | None:
-    """The environment block, in either shape this repository has used.
+    """The environment block, in either shape a manifest can carry.
 
-    SQ1 stages, and every stage since core_io, nest it under `environment`.
-    10_SQ2_threshold used to record `python_version` / `platform` / `packages`
-    flat at the top level; a manifest written before 2026-07-28 still has that
-    shape, and reading it correctly is the difference between reporting a real
+    Stages nest it under `environment`; an older manifest may carry
+    `python_version` / `platform` / `packages` flat at the top level, and
+    reading that shape correctly is the difference between reporting a real
     disagreement and reporting "no environment recorded".
     """
     env = manifest.get("environment")

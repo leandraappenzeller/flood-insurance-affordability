@@ -203,8 +203,8 @@ class TestRob3ReproducesTheFinalGeography:
 
     @pytest.mark.parametrize("year", list(ROB.YEARS))
     def test_connecticut_survives_the_rebuild(self, rebuilt, primary, year):
-        """Requirement 3. The defect this repair exists for: the rebuild used to
-        contain no Connecticut tract at all."""
+        """Requirement 3. The defect this repair guards against: a rebuild that
+        contains no Connecticut tract at all."""
         pri, rob = primary[year], rebuilt["primary_floor"][year]
         ct_primary = set(pri.loc[pri["fips11"].str[:2] == "09", "fips11"])
         ct_rebuilt = set(rob.loc[rob["fips11"].str[:2] == "09", "fips11"])
@@ -514,7 +514,7 @@ class TestRob1bKeepsLegacyKeyTracts:
 class TestRob1bPartsAreComplete:
     """The two ROB1b locks above read ROB._ROB1B_PARTS. They are only as strong as that
     list: a helper split out of the check and left off it would carry its statements out
-    of both locks' sight (CL-1 B4 form)."""
+    of both locks' sight."""
 
     def test_every_function_defined_in_the_rob1b_block_is_a_part(self):
         _assert_block_is_listed(ROB._ROB1B_PARTS, ROB.run_rob1b_income_vintage_tract_level)
@@ -574,7 +574,7 @@ class TestInputAndOutputContract:
 class TestMainPartsAreComplete:
     """The two locks above read ROB._MAIN_PARTS through _main_source(). They are
     only as strong as that list: a helper split out of main() and left off it
-    would carry its statements out of both locks' sight (CL-1 B4 form)."""
+    would carry its statements out of both locks' sight."""
 
     def test_every_function_defined_in_the_main_block_is_a_part(self):
         parts = ROB._MAIN_PARTS
@@ -609,11 +609,10 @@ class TestMainPartsAreComplete:
 # ROB2 — the fixed reference set T must be a tract SELECTION inside the
 # primary geography, never a geography of its own
 # ===========================================================================
-# ROB2 used to join the no-contents subsample to the raw ACS table on the NFIP
-# key, with no Connecticut harmonisation and nothing that could see a retired
-# 2010 GEOID. Both kinds of tract therefore failed that join and left T for a
-# reason that had nothing to do with contents coverage: 120 CT + 87 legacy-key
-# tracts in 2023, 115 CT + 2 in 2024.
+# A join of the no-contents subsample to the raw ACS table on the NFIP key,
+# with no Connecticut harmonisation and nothing that could see a retired 2010
+# GEOID, would drop both kinds of tract from T for a reason that has nothing
+# to do with contents coverage.
 @needs_pipeline
 class TestRob2UsesThePrimaryGeography:
 
@@ -805,8 +804,8 @@ class TestRob2UsesThePrimaryGeography:
 
 
 class TestRob2PartsAreComplete:
-    """The two ROB2 locks above read ROB._ROB2_PARTS. They are only as strong as that list
-    (CL-1 B4 form)."""
+    """The two ROB2 locks above read ROB._ROB2_PARTS. They are only as strong as that
+    list."""
 
     def test_every_function_defined_in_the_rob2_block_is_a_part(self):
         _assert_block_is_listed(ROB._ROB2_PARTS, ROB.run_rob2_no_contents)

@@ -7,16 +7,16 @@ PURPOSE
 `07_acs_nfip_match.in_force_predicate`, controlled by `config.IN_FORCE_MODE`,
 `config.IN_FORCE_SNAPSHOT_MONTH_DAY` and `config.EXCLUDE_CANCELLED_AT_SNAPSHOT`.
 
-Four downstream scripts aggregate raw NFIP records themselves. Until 2026-07-28
-each of them re-typed the SUPERSEDED annual window
+Four downstream scripts aggregate raw NFIP records themselves. Any of them that
+re-typed the SUPERSEDED annual window
 
     policyEffectiveDate <= 'Y-12-31' AND policyTerminationDate >= 'Y-01-01'
 
-while reading tract files that 07 had built under the snapshot definition, so
-their analyses mixed two counting units. The window is an overlap condition: with
+while reading tract files that 07 built under the snapshot definition would mix
+two counting units in one analysis. The window is an overlap condition: with
 annual terms a continuously insured household contributes two records to one
 analysis year, and the measured window/snapshot ratio is 2.05-2.08. Nothing about
-that failure was visible in the output.
+such a failure would be visible in the output.
 
 WHAT IS TESTED
 --------------
@@ -37,33 +37,29 @@ re-typing the condition into a new query, and that is a property of the source,
 not of a run: a behavioural test would only see it once the offending script had
 been executed and its results published.
 
-WHAT CHANGED ON 2026-08-02, AND WHY THE GUARANTEE DID NOT WEAKEN
------------------------------------------------------------------
-`_in_force_sql` moved OUT of `10_SQ2_threshold.py` and into `sq2_core.py`, the
-SQ2 family core, together with its only caller (`aggregate_outcome_year`) — it
-is public there, as `in_force_sql`, because `11_SQ3_equity.py` was already
-calling it and had been reaching a PRIVATE symbol of another stage to do so.
+THE SHARED WRAPPER, AND WHY THE GUARANTEE HOLDS ACROSS IT
+---------------------------------------------------------
+`in_force_sql` is public in `sq2_core.py`, the SQ2 family core, together with
+its caller (`aggregate_outcome_year`); the SQ3 code borrows it from there
+instead of reaching into a PRIVATE symbol of another stage.
 
-A move changes WHERE the site is, so the site accounting had to follow it. Three
-things kept the claim at least as strong as it was:
+The site accounting follows the wrapper, and three things keep the claim at
+least as strong as one site per script:
 
-  * the accounting is now split into wrapper OWNERS and wrapper CONSUMERS, so
-    11_SQ3_equity is checked explicitly (it was checked by nothing before) and
-    10_SQ2_threshold — which after the move has no wrapper, no site and no
-    direct call — leaves the owner list because it genuinely owns nothing, not
-    because an expectation was relaxed;
-  * test_no_other_file_defines_an_in_force_wrapper is NEW. It sweeps every file
-    under src/ and fails on a wrapper definition anywhere outside the four
-    owners — INCLUDING at the old location. Nothing enforced that before: a
-    fifth script could have grown its own wrapper and this file would not have
-    noticed, because it only ever looked at the scripts it already knew about;
-  * test_only_the_owners_call_07_directly is NEW for the same reason, with one
-    documented non-owner (09_SQ1_national.py, below).
+  * the accounting is split into wrapper OWNERS and wrapper CONSUMERS, so a
+    consumer such as 11_SQ3_equity is checked explicitly, and a stage with no
+    wrapper, no site and no direct call (10_SQ2_threshold) is on neither list
+    because it genuinely owns nothing, not because an expectation was relaxed;
+  * test_no_other_file_defines_an_in_force_wrapper sweeps every file under src/
+    and fails on a wrapper definition anywhere outside the four owners: a fifth
+    script cannot grow its own wrapper unnoticed, because the sweep does not
+    depend on a list of scripts already known;
+  * test_only_the_owners_call_07_directly does the same for direct calls, with
+    one documented non-owner (09_SQ1_national.py, below).
 
-The move to a shared core makes the "single site" claim cleaner rather than
-looser: the SQ2/SQ3 branch of the pipeline now has ONE wrapper serving two
-question families, where it had one wrapper plus one stage reaching into
-another stage's internals.
+A shared core makes the "single site" claim cleaner rather than looser: the
+SQ2/SQ3 branch of the pipeline has ONE wrapper serving two question
+families.
 
 RUN
 ---
@@ -107,12 +103,12 @@ DIRECT_07_CALL = re.compile(r"_MATCH\.in_force_predicate\(")
 WRAPPER_OWNERS: dict[str, int] = {
     "09c_FIAR_response_link.py": 1,
     "13_figures.py": 2,
-    # The national long-run stock series (added 2026-08-19). Four sites: the
-    # single-pass local aggregation, the counting-unit diagnostic, the SFH
-    # counting-unit safety check, and the OData translation for the OpenFEMA
-    # API — which does not restate the rule but ASSERTS the canonical SQL
-    # predicate's clauses against the filter it builds, so a drift between 07
-    # and the API query fails instead of quietly counting something else.
+    # The national long-run stock series. Four sites: the single-pass local
+    # aggregation, the counting-unit diagnostic, the SFH counting-unit safety
+    # check, and the OData translation for the OpenFEMA API — which does not
+    # restate the rule but ASSERTS the canonical SQL predicate's clauses
+    # against the filter it builds, so a drift between 07 and the API query
+    # fails instead of quietly counting something else.
     "15_nfip_long_run_policy_count.py": 4,
     "sq2_core.py": 1,
 }
@@ -121,16 +117,14 @@ WRAPPER_OWNERS: dict[str, int] = {
 # point of a shared core — but they may not define one and may not call 07
 # directly, because a second call is a call the owner's config check has not seen.
 WRAPPER_CONSUMERS: dict[str, int] = {
-    "10_SQ2_indicators.py": 2,  # sq2_core.in_force_sql; was an OWNER until 2026-08-06
-    # sq2_core.in_force_sql, twice: H9's policy universe, and (since the
-    # 2026-08-14 equity freeze) the SQ3 contract-term pass that builds the
-    # strict valid-code combined deductible from the policy file. Both borrow
-    # the same wrapper; neither defines one.
-    # The Equity reconstruction moved the two in-force SQL sites out of the
-    # stage: the contract-term pass is in sq3_levels_core.py and the
-    # mandatory-purchase exposure is in the appendix stage. The stage itself
-    # now issues no in-force SQL at all, which is why its expectation is 0 —
-    # the RULE is unchanged, and every site still goes through the wrapper.
+    "10_SQ2_indicators.py": 2,  # sq2_core.in_force_sql
+    # 10_SQ2_indicators' two sites are the tract-level pass (aggregate_year)
+    # and the deductible-level pass (deductible_distribution). The equity
+    # stage issues no in-force SQL of its own: the contract-term pass (the
+    # strict valid-code combined deductible from the policy file) is in
+    # sq3_levels_core.py and the mandatory-purchase exposure is in the
+    # appendix stage; both borrow sq2_core.in_force_sql and neither defines a
+    # wrapper.
     "11_SQ3_equity.py": 0,
     "sq3_levels_core.py": 1,
     "11e_SQ3_appendix_mandatory_purchase.py": 2,

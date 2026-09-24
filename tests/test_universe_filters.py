@@ -305,10 +305,10 @@ class TestRuleSet:
 class TestClauseList:
     """The WHERE and the per-filter breakdown are built from one list.
 
-    They used to be written separately, and both ways they could disagree bit:
-    the breakdown enumerated owner_sfh's filters under every universe, and it
-    counted a NULL flag as "not removed" while the conjunction removes it. Both
-    are properties of this list.
+    Written separately, the two can disagree in two ways: a breakdown
+    enumerating owner_sfh's filters under every universe, and a NULL flag
+    counted as "not removed" while the conjunction removes it. Both are
+    properties of this list.
     """
 
     def test_the_sql_is_exactly_the_clauses_joined(self):

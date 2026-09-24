@@ -424,12 +424,11 @@ class TestRequiredFields:
             "the stage-00 field list in scripts/nfip_v2_provenance_pull.py has "
             "drifted from src/00_nfip_data_load.py")
 
-        # Stage 03's raw-file reads MOVED on 2026-08-25: the filter clauses now
-        # come from `src/nfip_universes.py`, so that the stage-00 occupancy
-        # selector and filter 18 — opposite statements about the same field —
-        # cannot drift apart. The fields are therefore derived from the
-        # GENERATED SQL rather than from either file's text, which is also what
-        # makes this survive the next move.
+        # Stage 03's filter clauses come from `src/nfip_universes.py`, so that
+        # the stage-00 occupancy selector and filter 18 — opposite statements
+        # about the same field — cannot drift apart. The fields are therefore
+        # derived from the GENERATED SQL rather than from either file's text,
+        # which is also what makes this survive a move of the clauses.
         #
         # `id` comes back too: it is the join key (`ON k.id = r.id`), not a
         # filter variable, and it is carried in the stage-00 list, so the union

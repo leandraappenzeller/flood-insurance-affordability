@@ -183,7 +183,7 @@ def test_string_dtype_prose_is_a_text_column_and_object_alone_would_miss_it():
     is dtype "str" here; the helper selects it and the sweep catches the phrase,
     while a comparison of the dtype with object - written with operator.ne so
     that this file does not itself carry the forbidden form - says the column is
-    not object, which is exactly how the old guards skipped it."""
+    not object, which is exactly how an object-only guard skips it."""
     phrase = sq1_core.PROHIBITED_ALWAYS[0]
     df = pd.DataFrame({
         "prose":  [f"the text says {phrase} here", "clean"],

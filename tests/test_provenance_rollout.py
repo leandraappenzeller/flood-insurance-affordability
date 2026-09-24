@@ -1,10 +1,11 @@
 """
 tests/test_provenance_rollout.py — the SQ1 provenance standard on stages 00–08
 ==============================================================================
-Stages 00–08 carried no provenance at all until 2026-08-02: no manifest, no
-clean-tree guard, no staleness guard, no fixed-path log. This module checks the
-rollout at the level it can be checked without running the pipeline — the
-declarations each stage makes, and the guard machinery behaving on FIXTURES.
+Stages 00–08 carry the SQ1 provenance standard: a manifest where a stage writes
+an artefact, a clean-tree guard, a staleness guard, a fixed-path log. This
+module checks it at the level it can be checked without running the pipeline —
+the declarations each stage makes, and the guard machinery behaving on
+FIXTURES.
 
 WHAT IS AND IS NOT ASSERTED HERE. The real manifests materialise at the author's
 next full pipeline run; nothing here runs a stage. What is asserted is that each

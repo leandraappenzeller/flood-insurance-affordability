@@ -5,12 +5,12 @@ nothing, and every income basis starts from the same place
 WHAT THIS PROVES.
 
 The exact-partition vintage methodology is exact only if the partition is
-COMPLETE. Stage 07 previously summed whichever official successors happened to
-carry ACS data, so a legacy tract with two successors and one usable one was
-reconstructed from a sub-area and still labelled exact — 14 such tracts in 2023
-and 16 in 2024 on the canonical data. It also kept an area-weighted average of
-successor medians as a fallback for when the grouped-data median failed, which
-is the estimator the exact-partition repair had withdrawn everywhere else.
+COMPLETE. Summing whichever official successors happen to carry ACS data would
+reconstruct a legacy tract with two successors and one usable one from a
+sub-area and still label it exact — 14 such tracts in 2023 and 16 in 2024 on
+the canonical data; an area-weighted average of successor medians as a fallback
+for when the grouped-data median fails would be a second estimator, the one the
+exact-partition rule refuses everywhere.
 
 Both are now refusals: a reconstruction that cannot be done exactly is a data
 insufficiency, not permission to change estimator. These tests pin
@@ -19,8 +19,8 @@ insufficiency, not permission to change estimator. These tests pin
      ACS, a successor present but missing a field the reconstruction reads, and
      a summed distribution that yields no usable median;
   2. THAT NO SECOND ESTIMATOR EXISTS, behaviourally and in the source: the
-     function no longer reads the land-area column, so there is nothing left to
-     weight by;
+     function does not read the land-area column, so there is nothing to weight
+     by;
   3. THAT THE PROVENANCE IS TRUE — INCOME_RESCUE_METHOD_EXACT appears only on a
      row whose median is exactly what the grouped-data formula returns for its
      own summed brackets;
@@ -222,9 +222,10 @@ class TestTheCompletenessGuard:
 class TestNoSecondEstimator:
 
     def test_the_area_weighted_fallback_is_gone_from_the_source(self):
-        """A property of the source rather than of one run. The withdrawn
-        estimator weighted successor medians by land area; the function no
-        longer reads the land-area column, so it cannot reappear by accident."""
+        """A property of the source rather than of one run. An area-weighted
+        estimator would weight successor medians by land area; the function does
+        not read the land-area column, so no such estimator can appear by
+        accident."""
         src = inspect.getsource(EQ.rescue_vintage_tracts)
         assert "AREALAND" not in src, (
             "rescue_vintage_tracts reads the land-area column again — the only "
