@@ -1,0 +1,365 @@
+SQ1-F COMBINED ROUND - RE-CENSUS AFTER C17 (2026-09-22). PLAIN TEXT.
+=====================================================================
+No build, no run, no patch. C:\wt_cl1 at 9efd6fb == origin/threshold-cleanup
+== origin/sq-analysis (fetched); tree ?? scratchpad/ only [git]. Base document:
+scratchpad/sq1f/artefact_round_census.txt (068878d4...22a74, measured at
+aeb4b00); this file states only what C17 and today's rulings change, and
+re-states the plan under W-C / W-D. Tags as before.
+
+Rulings carried: C10-A with the corrected sentence (the ratio is "not
+established as an upper or a lower bound"; no assertion that it is neither);
+C3-A log only, mirror rule exact; C8-I "position held"; C9-iii with N2 folded
+in and the NaN note "zero by construction, not estimated"; C15 carried; the
+safeguard batches (C14, C11, B19001 pins, C16) after this round; C5a outputs
+appended AFTER the existing three; 09b B25119_owner re-runs after the
+fiar_tract restore (its manifest hashes 04). C4 closes with the sentence you
+gave. C20 embargo: no CER number from 09c or SQ2 enters the thesis until the
+treatment is fixed; the pre-set C20 reading rule could not classify the
+middle cases because its reference was affected itself - said wherever C20
+is recorded (closing entry, register).
+
+
+(1) WHAT C17 CHANGED IN THE CENSUS
+==================================
+  a. N1 is C17, CLOSED (f7d6b47 / e24acbc / 4dfaccd / 8ac4cfb / 9efd6fb).
+     Census section (6) is superseded by the C4 closing sentence: "numbers
+     reconciled: 292 = 281 Connecticut key mismatches + 11 zero-count tracts;
+     9 of them carry retired 2010 codes in a population that systematically
+     loses policies to its 2020 successors (C20); 2 are 2020-universe tracts."
+  b. 09c's manifest (pin 51, now b09c7b8bb558...) carries 5 inputs: the
+     three files of the census plus data/raw/tab20_tract20_tract10_natl.txt
+     and data/raw/acs22_cousub22_tract22_st09.txt (no depends_on; hashed in
+     /inputs and /provenance/inputs). Its /outputs still has 3 entries, so
+     the C5a change is unchanged in kind: two paths appended AFTER the log ->
+     /outputs[3] slope-diagnostics CSV, /outputs[4] residual parquet; ledger
+     entry ("/outputs/*",), "added", as planned. Its /git block is now from a
+     CLEAN run (working_tree_dirty False, dirty_entries []); the census's C2
+     statement "6 of 7 published manifests dirty" is now 5 of 7 (09b B19013
+     and 09c clean), and its sentence about the 09c manifest listing the
+     stage-00-08 manifests as modified is superseded.
+  c. C3 on TODAY's association table (e24acbc) [V]:
+       CER full   rho +0.0712  p 0.001  slope +0.0142  CI [+0.0047, +0.0265]  n 25,501
+       CER sg     rho +0.0713  p 0.001  slope +0.0143  CI [+0.0048, +0.0268]  n 25,490
+       CDI        rho -0.1132  p 0.001  slope -0.0037  CI [-0.0052, -0.0025]  n 25,490
+       DII        rho +0.0434  p 0.001  slope +0.0018  CI [-0.0003, +0.0039]  n 25,489
+     Today's line (09c:1258-1265) says "monotone positive gradient supported"
+     for CER, "not clearly supported" for CDI and DII. Under C3-A the words
+     become: CER supported; CDI "opposite direction (significant negative
+     gradient)"; DII "not clearly supported". The printed CDI numbers move
+     from rho=-0.114 to rho=-0.113 and keep slope/pp=-0.0037 (CI excludes 0:
+     yes); CER rho=+0.071 (was +0.067). Log only, as ruled.
+  d. 09c file:line, census -> 9efd6fb [V]:
+       _print_dose_response_summary  :1138-1165 -> :1241-1268
+       verdict / printed line        :1155-1157 / :1158-1162 -> :1258-1260 / :1261-1265
+       outputs list                  :1300-1302 -> :1403-1405
+       slope writes                  :1119-1120 -> :1222-1223 (_write_slope_diagnostics :1109 -> :1212)
+       LOG_PATH :307 -> :320; script= :1221 -> :1324; GRADIENT/ASSOCIATION
+       filenames :288-289 -> :301-302; SLOPE filenames :296-297 -> :309-310;
+       aggregate_year_outcomes :687 -> :729; build_link_panel :724 -> :806;
+       later-year merge :790-791 -> :893-894; console "CER retains" :811-817
+       -> :914-920; run_dose_response :1168 -> :1271; write_manifest :1210 ->
+       :1313; main :1268 -> :1371. New: _harmonise_ct_key :766, _geo_paths :374.
+  e. Pins: 36/37/38/51 are today's 45f869d7 / f617731b / 2fbf8e54 / b09c7b8b
+     (re-captured in 8ac4cfb); nothing in this round changes 36-38 again
+     (C3 is log-only; C5a touches the manifest only).
+  f. Baselines for every prediction: suite 2873 passed / 16 skipped / 8
+     warnings; collect-only 2889; tests/test_sq1_regression.py 152 (150 + 2);
+     75 pins; G2 = 188 references (Part A, 0 mismatches); 09c runtime 167 s.
+  g. Unchanged by C17: every other site, number and option of the census
+     (C10 :1205-1222 in 09, C8 sites in 09d, C9/N2 sites in 09e, C2 in
+     core_io :569-576 - all measured again today at 9efd6fb, same lines).
+  h. Census item to drop: section (4)'s "09 must run" - see (2).
+
+
+(2) THE PRODUCTION ROUND UNDER W-C AND W-D
+==========================================
+  STAGES THAT RUN: 09 B25119_owner, 09b B25119_owner, 09c, 09d, 09e.
+  09 B19013 DOES NOT RUN. Under C10-A the B19013 limitation string is
+  byte-identical, so every B19013 primary table is byte-identical; a run would
+  buy nothing but a rewritten sq1/sq1_primary_manifest.json (volatile keys
+  and a /git block from a clean tree) and would cost: 39 s, a rewrite of
+  fiar_tract_B19013_{2023,2024}.parquet (same bytes, new mtimes, which 09b
+  B19013 / 09c / 09d / 09e record in /provenance/inputs[].modified_utc) and
+  therefore a second backup/restore pair, plus one more frozen copy and
+  MANIFEST line in the re-capture. Its manifest keeps the old first
+  dirty_entries item without the space until its next run; that key is
+  volatile and C2's fix is visible in the four manifests this round writes
+  on a dirty tree. 07 is not needed (no input of 09 changes).
+  ORDER, with the clean/dirty status of each run:
+    0. Both code commits merged (proven under W-D); tree clean at the tip.
+    1. BACKUP with timestamps (robocopy /COPY:DAT /IS /IT):
+         data/processed/fiar_tract_B25119_owner_2023.parquet and _2024.parquet
+         output/tables/sq1 and output/tables/sq1_B25119 (whole trees, for the
+         end diff and any restore).
+    2. python src\09_SQ1_national.py --income-basis B25119_owner
+         CLEAN run, no flag (first writer on a clean tree). Writes the two
+         B25119 fiar_tract parquets (byte-identical, new mtime), the twelve
+         B25119 primary/illustrative/diagnostic tables (only 04 changes) and
+         sq1_B25119/sq1_primary_manifest.json (volatile + a clean /git).
+    3. RESTORE the two B25119 fiar_tract parquets from the backup with
+         /COPY:DAT /IS /IT; check sha256 unchanged (must be identical).
+    4. python src\09b_SQ1_robustness.py --income-basis B25119_owner --allow-dirty
+         records the RESTORED mtimes; /depends_on_primary/sha256/04_h1_
+         summary_2024.csv takes the new 04 hash; its ten r-tables are
+         byte-identical (09b reads 04 only to hash it: 09b:365 PRIMARY_H1;
+         :2530 is a docstring).                           ~65 s
+    5. python src\09c_FIAR_response_link.py --allow-dirty   (C5a, C3 log, C2)
+       python src\09d_benchmark_appendix.py --allow-dirty   (C8, /script, C2)
+       python src\09e_income_basis_comparison.py --allow-dirty (C9 + N2, C2)
+         order among the three free; each records the untouched B19013
+         fiar_tract mtimes (09c/09d) or all four (09e, two restored).
+                                                          ~167 s + 4 s + 38 s
+    6. G2: every pinned SQ1 manifest's /inputs and /provenance/inputs against
+       the disk -> 0 mismatches expected (as in Part A; the B25119 fiar_tract
+       mtimes restored, every hash unchanged). End diff of the two table trees
+       against the backup: exactly the eight files of (3) below.
+    7. tests/test_sq1_regression.py: 7 failed, 145 passed (section 3).
+  Runtime of the round: about 5.5 minutes of stages plus backup / restore /
+  G2, a few minutes.
+  W-D applied: after each code commit is proven (patch applied in her tree,
+  targeted tests, restored), she fast-forwards and checks
+  `git diff <parent> <commit>` against the proven patch file (certutil); no
+  second full suite. ONE full suite at the end of the batch, after the
+  archive commit, then ONE push of both refs.
+
+
+(3) LEDGER PLAN, RED COUNTS, RE-CAPTURE, ARCHIVE COMMIT (W-C)
+=============================================================
+  ENTRIES (task "SQ1-F combined round"; columns = the measured changed set
+  after the run, as in C17; the sets below are the predictions):
+   1. output/tables/sq1_B25119/primary/04_h1_summary_2024.csv
+      ("main_limitation",), modified                                 [C10-A]
+   2. output/tables/sq1/appendix/a05_choi_appendix_summary.csv
+      ("robustness_reading",), modified                              [C8-I]
+   3. output/tables/sq1/diagnostics/09e_income_basis_comparison.csv
+      ("rescue_confound_pp", "rescue_confound_note"), modified       [C9-iii]
+   4. output/tables/sq1/sq1_income_basis_manifest.json
+      ("/the_two_differences/vintage_rescue_estimator",
+       "/the_two_differences/why_two_rows"), modified                [N2 / C9]
+   5. output/tables/sq1/sq1_response_link_manifest.json
+      ("/outputs/*",), added                                         [C5a]
+   6. output/tables/sq1/appendix/sq1_choi_appendix_manifest.json
+      ("/script",), modified                                         [09d /script]
+   7. output/tables/sq1_B25119/sq1_robustness_manifest.json
+      ("/depends_on_primary/sha256/04_h1_summary_2024.csv",), modified
+                                                     [consequence of C10-A]
+   No entry: C3 (log), C2 (/git volatile), sq1_B25119/sq1_primary_manifest.json
+   (volatile keys only: executed_utc, runtime_seconds, /git).
+  RED AFTER THE ARTEFACT COMMIT (author's c3): test_only_declared_changes
+  for the seven artefacts above = 7 failed, 145 passed in the module; suite
+  2873 + k(new tests) - 7. Nothing else red: the eighth changed pin,
+  sq1_B25119/sq1_primary_manifest.json, differs only in volatile keys.
+  THE LEDGER IS PROVEN IN HER TREE ONLY (W-C): the seven-entry patch applied
+  to tests/test_sq1_regression.py, module 152 passed (liveness of every
+  column), restored; no ledger commit.
+  RE-CAPTURE COMMIT (author's c4): `--check` before: 8 CHANGED lines (the
+  seven above + sq1_B25119/sq1_primary_manifest.json); re-freeze; 9 tracked
+  files change (8 frozen copies + MANIFEST.sha256, 8 lines: pins 62, 19, 21,
+  49, 51, 20, 77, 76); module 152 passed with LEDGER empty (current ==
+  frozen for every pin); green.
+  ARCHIVE COMMIT (agent's c5, the one agent commit after the round): the
+  seven entries appended to docs/sq1_regression_ledger_retired_2026-09-17.md
+  as a dated section in the 2026-09-18 / 2026-09-22 form, already stamped
+  `_retire(on=<date>, reason=...)`, the prose stating that they were proven
+  live in the author's tree (patch applied, module green, restored), not in
+  a commit; tests/test_sq1_regression.py untouched (LEDGER already ()).
+  Then the one full suite, then the push.
+
+
+(4) MANIFESTS RECORDING A HASH OF AN ARTEFACT THIS ROUND CHANGES [V]
+====================================================================
+  Changed artefacts: 04_B25119, a05, the 09e CSV, and five manifests.
+  - output/tables/sq1_B25119/sq1_robustness_manifest.json hashes
+    04_h1_summary_2024.csv under /depends_on_primary/sha256 (9f26dd4f...
+    today) - the ONLY cross-reference by hash; hence 09b B25119_owner
+    re-runs and entry 7.
+  - No other tracked file in any tranche hashes 04 (either basis), a05, the
+    09e CSV or any of the five manifests: git grep over tracked files outside
+    src/tests/docs finds the SQ1 manifest names only inside the
+    /git/dirty_entries lists of nine SQ2/SQ3/diagnostics manifests (no
+    sha256 on those lines) and 04 / sq1_primary_manifest only in two shadow
+    console logs of the 2022 extension audit (text, no hash).
+    figures_manifest.json hashes SQ1 01/03/06/gradient/r05/02 - none of this
+    round's (C18 unchanged). casestudies_manifest hashes none of them.
+  - 09d's /input_hashes: the two B19013 parquets, primary 01 and 03,
+    robustness r02 and r03 - none changes (04 is B25119's; 09d reads no 04).
+  - The 7 SQ1 frozen manifests: re-captured (8 of 75 files move).
+
+
+(5) THE TWO CODE COMMITS
+========================
+  c1  TEXT batch (agent). Files and changes:
+    src/09_SQ1_national.py :1205-1222 (C10-A): the denominator clause of
+      main_limitation becomes basis-conditional through the module-level
+      BASIS (core.BasisSpec, :385): a small function returning the B19013
+      clause (byte-identical to today's :1211-1216 text) or the
+      B25119_owner clause (section 6), selected on spec.basis; the prefix
+      (:1206-1210) and suffix (:1216-1222) stay one literal. Docstring names
+      _MATCH.INCOME_DEFINITIONS and the BasisSpec fields, no values.
+    src/09c_FIAR_response_link.py :1258-1265 (C3-A): the verdict moves into a
+      function `_gradient_verdict(r)` - "supported" (p finite, p < 0.05,
+      rho > 0, slope_ci_lo > 0), "opposite direction (significant negative
+      gradient)" (p finite, p < 0.05, rho < 0, slope_ci_hi < 0), else "not
+      clearly supported" - and the line prints "-> positive gradient
+      {verdict}." (the word "monotone" leaves the line: with a three-way
+      verdict it no longer describes the claim). Log only.
+    src/09d_benchmark_appendix.py (C8-I): :1093-1094 reading -> "the
+      qualitative position held across all {n_assessed} assessed checks, the
+      largest of which moves the estimate by {max_rel:.1f}%"; :1108-1109
+      ABOVE_STABLE head -> "... and its qualitative position is held across
+      the assessed sensitivity checks." (not selected today: no artefact
+      effect); :1165 docstring row 6 -> "6. above, position held within the
+      tolerance -> above_reference_stable"; :1331 console verdict "stable" ->
+      "held". CONCLUSION_ABOVE_STABLE's VALUE (:390) stays, as ruled OUT.
+    src/09e_income_basis_comparison.py (C9-iii + N2): compare_rows
+      :371-391 - when no joined row has either_rescued (the structural
+      condition; the same quantity build_excluded_table writes as
+      n_tracts_vintage_rescued_in_common_set, :440), both rows get
+      rescue_confound_pp = NaN and the notes of section 6; otherwise today's
+      arithmetic. :482-486 console prints the structural sentence instead of
+      "+0.000 pp" when the value is NaN. :574-582 manifest prose replaced by
+      the section 6 texts.
+    Tests (new; k counted below): test_sq1_core.py - B19013 clause equals
+      the frozen 04 cell byte for byte, B25119_owner clause names B25119_002E
+      and "not established" and drops "upper bound on the true one" (2);
+      test_sq1_response_diagnostics.py - _gradient_verdict on three synthetic
+      rows (3); test_sq1_appendix.py - _conclusion_text reading with and
+      without a flip, "stable" absent from the held reading (2); the 09e
+      tests - structurally zero -> NaN + note, a joined frame with a rescued
+      row -> numeric confound and today's note (2). Existing assertions
+      unchanged; the a05 wording guards (09d:1133, :1609) and the 04 column
+      test (test_sq1_core:1277-1285) pass on the new strings; none of the
+      new strings contains a PROHIBITED_ALWAYS phrase (sq1_core:1307-1325).
+  c2  PROVENANCE batch (agent). Files and changes:
+    src/core_io.py :574 (C2): `out.stdout.strip()` -> `out.stdout.rstrip("\r\n")`
+      - rev-parse outputs lose only their newline as before; the porcelain
+      block keeps the leading space of its first line; :590-599 unchanged.
+      Test: test_provenance_rollout.py (its git fixtures, :139) - a repo with
+      one modified tracked file yields dirty_entries[0] beginning " M " (1).
+    src/09c_FIAR_response_link.py :1403-1405 (C5a): the two writes appended
+      after the log: outputs += [slope-diagnostics CSV, residual parquet]
+      (project-relative, from the same helper as the writes); factored into a
+      small `declared_outputs(base_dir)` so a test can read it. Test: the five
+      paths, in order (1).
+    src/09d_benchmark_appendix.py :1512: script="09d_benchmark_appendix.py".
+      Test: a source-text check over the five SQ1 stage files that every
+      `script=` literal is a bare file name (1).
+  PREDICTIONS [P]: k = 12 new tests -> collect-only 2901; suite after c1 and
+  after c2: 2885 passed / 16 skipped / 0 failed; after the artefact commit
+  2878 / 16 / 7 failed; after the re-capture and after the archive commit
+  2885 / 16 / 0. Every number measured at build.
+
+
+(6) PREDICTED VALUES FOR EVERY CHANGED CELL [P], with derivations
+==================================================================
+  The three CSV hashes below were computed by substituting the proposed
+  strings into the frozen files (CRLF and quoting untouched); they hold iff
+  you keep the strings exactly - change a word and the hash changes.
+
+  04_h1_summary_2024.csv (B25119; pin 62, 9f26dd4feeb0... -> 4c7b98266c01...)
+    main_limitation: prefix and suffix as today; the clause between
+    "both known rather than unknown: " and "the CBO-aligned floor" becomes
+      "this analysis divides by the tract median household income of
+       owner-occupied units (B25119_002E), not by the all-household median;
+       CBO's denominator population - households in single-family residences
+       - is derived rather than published and cannot be reconstructed, and no
+       source used here orders the owner-occupied median against it, so the
+       direction of the difference is not established for this basis and a
+       reported difference is not established as an upper or a lower bound on
+       the true one; and the floor is 10 here against CBO's 25, with "
+    cell 1,238 characters (today 1,050); file 3,618 bytes (today 3,430).
+    B19013's 04 (pin 32): byte-identical, 560ee045274e....
+  a05_choi_appendix_summary.csv (pin 19, 16eb4430e2c6... -> 80c9b0cc6b92...)
+    robustness_reading: "the qualitative position held across all 3 assessed
+    checks, the largest of which moves the estimate by 18.4%"; every other
+    cell unchanged (conclusion_category above_reference_quantitatively_
+    sensitive; thesis_ready_conclusion unchanged, its head text is the
+    ABOVE_SENSITIVE one); "stable" then occurs nowhere in a05.
+  09e_income_basis_comparison.csv (pin 21, 75e9cb56c4c3... -> 1646d30196e6...)
+    rows 2023-all and 2024-all: rescue_confound_pp 0.0 -> NaN (empty field);
+    rescue_confound_note -> "zero by construction, not estimated: the
+    alternative basis has no vintage rescue (rescue_from_brackets = False),
+    so no rescued tract survives the inner join and both rows are the same
+    sample - see 09e_income_basis_excluded_tracts.csv,
+    n_tracts_vintage_rescued_in_common_set".
+    rows 2023-unrescued and 2024-unrescued: rescue_confound_pp NaN (as
+    today); rescue_confound_note "not applicable: this row is the
+    unconfounded comparison" -> "identical to the all_common_tracts row under
+    this basis pair: no rescued tract is in the common set, so there is no
+    unconfounded subsample to isolate". 4 rows, no other column moves.
+    Console: "Rescue confound: zero by construction, not estimated (...)"
+    replaces "+0.000 pp".
+  sq1_income_basis_manifest.json (pin 49; hash not predictable: volatile keys)
+    /the_two_differences/vintage_rescue_estimator -> "B19013's rescue
+    interpolates the combined B19001 bracket distribution of a retired
+    tract's 2020 successors; B25119_owner receives no vintage reconstruction
+    (07_acs_nfip_match VINTAGE_RESCUE_BASES): its retired-key tracts are
+    absent from its file"
+    /the_two_differences/why_two_rows -> "the both_unrescued row removes every
+    tract the rescue touched; under this basis pair no rescued tract is in
+    the common set, so the two rows are the same sample and the confound is
+    zero by construction, not estimated"
+    /denominator unchanged.
+  sq1_response_link_manifest.json (pin 51; volatile keys move too)
+    /outputs -> [gradient.csv, association.csv, output/logs/sq1_response_
+    link.log, output/tables/sq1/response/fiar_response_slope_diagnostics.csv,
+    output/tables/sq1/response/fiar_response_slope_residuals.parquet];
+    /inputs and /provenance/inputs unchanged (no input file rewritten);
+    /git from a dirty tree with dirty_entries[0] = " M output/tables/
+    sq1_B25119/primary/04_h1_summary_2024.csv" or another " M" line, the
+    leading space kept (C2).
+  sq1_choi_appendix_manifest.json (pin 20): /script -> "09d_benchmark_appendix.py";
+    /input_hashes unchanged.
+  sq1_B25119/sq1_robustness_manifest.json (pin 77):
+    /depends_on_primary/sha256/04_h1_summary_2024.csv -> 4c7b98266c01673c
+    f895a5114444eb41277f07ee5470b185f4c2447e83d696b2 (the predicted 04
+    hash); /primary_h1_verdict "H1 supported" unchanged; the ten r-tables
+    byte-identical.
+  sq1_B25119/sq1_primary_manifest.json (pin 76): executed_utc,
+    runtime_seconds, /git (clean run) - volatile only.
+  09c log: the three verdict lines of (1)c; 09d console: "held" beside the
+    three relative differences.
+
+
+(7) PART B: C:\wt_cl1\scratchpad\sq1f\c20b_describe.py  (written, NOT run)
+==========================================================================
+  Read as "C20-a = describe the population first"; if that is not what
+  C20-a means, the file is inert.
+  sha256  56ee46e5ae0c1cd8769f12b5d4652ea9a6fc1c7c91a00bba3aa571c8f1979f5a
+  bytes   8355   lines 156   CR 0   non-ASCII 0   ast.parse ok
+  Safeguards as c17_confirm.py / c20_nri_check.py (REPO on sys.path,
+  dont_write_bytecode, cwd under %TEMP%\c20b_duckdb, production functions
+  build_link_panel / aggregate_year_outcomes / core_geo.harmonize_ct_tracts,
+  no main(), no run_dose_response, no write call). The panel is reduced to
+  fips11, propertyState, n_policies, n_policies_y1 the moment it is built;
+  no FIAR column and no outcome column is read or printed (grep of the code
+  lines: none). Runtime about 5 minutes [P].
+  Expected lines [P] (unknowns are the measurement):
+    "panel 25,501 tracts | policies 2023 2,281,315 -> 2024 2,305,505 (+1.06 %)"
+       [P: sum(n0 - n1) = -24,190 from the CER policy-weighted mean -0.010604]
+    "retired 2010 codes in the panel: rescued flag 644, crosswalk (T10 not
+     T20) 644, both 644"                                    [P: C20 run]
+    (i) non-retired panel tracts: n 24,857; quantiles / mean / shares NOT
+        predicted (this is the true reference the round lacks); retired-code
+        panel tracts: n 644, share with a loss 1.000 [P: all 635 survivors
+        lost, 9 lost everything]; retired-code survivors: n 635, quantiles
+        -84.6, -47, -25, -12, -8 [V: the C20 run].
+    successor pairs / distinct successors / shared successors: NOT predicted.
+    (ii) overall: retired codes 644; summed loss and the successors' summed
+        gain NOT predicted (the C20 medians, 0.60 gain/lost per code, suggest
+        a ratio near 0.6 [H]); by state: the CT row has 3 codes [P: the three
+        legacy-coded tracts]; 16 candidate states from the frozen panel's
+        rescued set.
+    (iii) "Connecticut successors renamed to the panel's key: 6 of 6
+        legacy-coded" [P: tests/test_ct_geography.py:494-499, two successors
+        each]; successors in the panel: NOT predicted; their own-change
+        quantiles: NOT predicted.
+    "C20-B DESCRIBE END"
+
+
+FILES
+=====
+  C:\wt_cl1\scratchpad\sq1f\combined_round_recensus.txt   (this file)
+  C:\wt_cl1\scratchpad\sq1f\c20b_describe.py              (56ee46e5...9f5a, NOT run)
+  C:\wt_cl1\scratchpad\sq1f\artefact_round_census.txt     (the base, 068878d4...22a74)
+  committed: no.

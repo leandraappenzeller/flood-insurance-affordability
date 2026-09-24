@@ -1,0 +1,806 @@
+C17 BUILD CENSUS (2026-09-22) - 09c Connecticut tract-key harmonisation
+=======================================================================
+committed: no. Nothing staged, nothing built, no patch, no stage run.
+HEAD aeb4b00f3ef8e963714c5fbc3ee2bc9d33a3424c == origin/threshold-cleanup after
+`git fetch` [git]; `git status --porcelain` shows only `?? scratchpad/` [git].
+Every line number below is at aeb4b00 unless marked otherwise. Tags: [V] read
+from the file or artefact named; [P] derived from measured inputs, stated with
+the derivation; [H] argued, not derived. Sources: [git] the worktree at HEAD,
+[frozen] tests/baseline/sq1_current (the pinned SQ1 artefacts, incl. the two
+fiar_tract parquets), [author] the C17 confirmation run of 2026-09-22 in
+C:\thesis\Code, [tracked] a tracked non-SQ1 artefact read in the worktree.
+
+Rulings applied: fix form (a) - 09c renames the tract key of BOTH aggregates
+(:763, :764) through core_geo.harmonize_ct_tracts with sq2_core's duplicate-key
+assertion; the :777 cross-check takes 10's form (missing fresh value = mismatch;
+raise). C18 registered (figures_manifest). The 3 legacy-coded CT tracts: report
+only (section 7). No refactor in this batch.
+
+
+1. LAYERING, AND THE TWO EXISTING CALL FORMS
+============================================
+
+1.1 The layering rule, quoted [V]
+
+README.md:79-84
+  79|**Layering rule.** Stages 00-13 may import `core_io` and `core_stats`. Only SQ1
+  80|stages (09, 09b, 09c, 09d, 09e) may import `sq1_core` - an SQ2 stage importing it
+  81|would mean SQ2 knows about SQ1's benchmarks and verdicts. The exception that used
+  82|to exist, `14_casestudies.py` (then `11_SQ3_statecomparison.py`) reaching
+  83|into `sq1_core` for
+  84|`weighted_quantiles`, was closed by moving that function to `core_stats.py`.
+  (the README line carries an em-dash at "sq1_core` - an"; rendered as "-" here)
+
+src/core_io.py:16-23
+  16|    core layer   (core_io, core_stats)   the bottom; may be imported by anything
+  17|    family cores (sq1_core, sq2_core)    sit above it
+  18|    stages       (00-13)                 sit above both
+  19|
+  20|    stages 00-13 may import core_io and core_stats.
+  21|    ONLY SQ1 stages (09, 09b, 09c, 09d, 09e) may import sq1_core.
+  22|    ONLY SQ2/SQ3/SQ4 stages (10, 10b, 11, 11b, 12, 12b) may import sq2_core.
+  23|    Stages never import each other's private symbols.
+
+Where core_geo sits: src/core_geo.py:86 "importing nothing from the project.
+See sq2_core's LAYERING RULE." and sq2_core.py:130-138 place core_geo in the
+core layer ("the same layering relationship as core_io"; sq2_core imports it
+at :138) [V]. An SQ1 stage already does exactly what fix (a) needs:
+src/09b_SQ1_robustness.py:198 `import core_geo` and :1100-1103
+  1100|    df_sub["fips11"], _ct_report = core_geo.harmonize_ct_tracts(
+  1101|        df_sub["fips11"],
+  1102|        os.path.join(raw_dir, CROSSWALK_FILENAME),
+  1103|        os.path.join(raw_dir, CT_RELATIONSHIP_FILENAME))
+  1104|    dup = int(df_sub["fips11"].duplicated().sum())
+[V]. CONCLUSION: fix (a) respects the rule iff 09c imports core_geo (core
+layer, importable by anything) and NOT sq2_core (core_io.py:22 forbids
+sq2_core in an SQ1 stage). sq2_core.aggregate_outcome_year_ct_harmonised is
+therefore not callable from 09c; its duplicate-key assertion is replicated in
+09c (section 2.6). No test enumerates the modules allowed to import core_geo
+or the modules allowed to call harmonize_ct_tracts: the only textual pins are
+tests/test_09b_upstream_alignment.py:776 (09b must contain the call),
+tests/test_ct_geography.py:419/:429/:448/:455/:637 (07 and 10_SQ2_indicators
+internals) and tests/test_sq2_ct_harmonisation.py:578 (the retired SQ4 stage
+must NOT contain it) [V, grep "harmonize_ct_tracts" over tests/, all hits
+listed]. 09c is in none of them, so adding the call breaks no enumeration.
+
+1.2 The call as 07 makes it [V]
+
+src/07_acs_nfip_match.py:1574-1578 (the panel key, after aggregation, before
+the ACS match)
+  1574|    if ct_relationship_path and os.path.exists(ct_relationship_path):
+  1575|        df_tract["fips11"], _ct_report = core_geo.harmonize_ct_tracts(
+  1576|            df_tract["fips11"], crosswalk_path, ct_relationship_path)
+  1577|        if _ct_report["n_ct_legacy"]:
+  1578|            print(core_geo.format_ct_report(_ct_report, f"NFIP tracts {year}"))
+and :1301-1303 (the successors' key inside the vintage rescue)
+  1301|    if ct_relationship_path and os.path.exists(ct_relationship_path):
+  1302|        rel["GEOID_TRACT_20"], _ = core_geo.harmonize_ct_tracts(
+  1303|            rel["GEOID_TRACT_20"], crosswalk_path, ct_relationship_path)
+Paths: 07:1881-1882 `os.path.join(raw_dir, CROSSWALK_FILENAME)` /
+`CT_RELATIONSHIP_FILENAME`; 07:368 `CROSSWALK_FILENAME =
+"tab20_tract20_tract10_natl.txt"`, 07:377 `CT_RELATIONSHIP_FILENAME =
+core_geo.CT_RELATIONSHIP_FILENAME`. NOTE 07 renames AFTER aggregation, as
+the fix will: the mapping is injective, so per-tract counts are identical
+either way.
+
+1.3 The call as sq2_core makes it, with the assertion [V]
+
+src/sq2_core.py:418-445
+  418|    df = aggregate_outcome_year(con, nfip_path, year, include_controls)
+  419|    predicate = df.attrs.get("in_force_predicate", "")
+  420|
+  421|    harmonised, report = core_geo.harmonize_ct_tracts(
+  422|        df["fips11"], crosswalk_path, ct_relationship_path)
+  423|    out = df.copy()
+  424|    # .astype(df["fips11"].dtype) keeps the column's ORIGINAL dtype. Without it
+  425|    # pandas 3.0 hands back the new `str` dtype where the aggregate had `object`,
+  426|    # and the only difference between before and after would no longer be the
+  427|    # Connecticut values - it would also be a dtype, silently, on a join key.
+  428|    out["fips11"] = pd.Series(harmonised.to_numpy(), index=out.index).astype(
+  429|        df["fips11"].dtype)
+  430|
+  431|    dup = out["fips11"].duplicated()
+  432|    if bool(dup.any()):
+  433|        offenders = sorted(out.loc[dup, "fips11"].unique().tolist())[:8]
+  434|        raise AssertionError(
+  435|            f"Connecticut harmonisation produced {int(dup.sum())} duplicate tract "
+  436|            f"key(s) in the {year} aggregate: {offenders}. core_geo's mapping is a "
+  437|            f"bijection, so this cannot happen unless the relationship files "
+  438|            f"changed shape; the aggregate is NOT summed here, so a duplicate "
+  439|            f"would mean two rows claiming one tract.")
+  440|
+  441|    # attrs do not survive .copy() in every pandas version; restore explicitly so
+  442|    # the caller can still read back the predicate this aggregate was built under.
+  443|    out.attrs["in_force_predicate"] = predicate
+  444|    out.attrs["ct_harmonisation"] = report
+  445|    return out, report
+10 calls it at src/10_SQ2_threshold.py:1852-1858 for both years through
+_geo_paths (:1688-1702, data/raw defaults, overridable) and prints
+core_geo.format_ct_report for each year; 10 declares both files as
+non-optional StageInputs at :5015-5022 [V].
+
+1.4 core_geo.harmonize_ct_tracts itself [V]
+def at src/core_geo.py:294-345; signature (fips11, crosswalk_path,
+ct_relationship_path, mapping=None) -> (mapped, report); :327-334 renames
+only rows whose 5-digit prefix is in CT_LEGACY_COUNTY_FIPS and that the
+bijection knows; an unmapped legacy key KEEPS its value (:330-334, "this
+function renames, it never deletes"); report keys n_input, n_ct_legacy,
+n_ct_mapped, n_ct_unmapped, unmapped_geoids, n_non_ct, method (:336-344).
+ct_tract_map (:281-291) is cached per path pair; the files are ~7 MB and
+~130 kB (:284-285).
+
+
+2. THE PROPOSED DIFF, FILE BY FILE (exact new lines; nothing built)
+====================================================================
+
+Files touched: src/09c_FIAR_response_link.py, tests/test_fiar_response.py.
+README.md: NOT touched (section 2.9). No other file.
+
+2.1 09c module docstring, INPUT block :25-28 -> two lines added [P]
+  BEFORE
+    25|INPUT
+    26|-----
+    27|  data/processed/fiar_tract_B19013_{YEAR}.parquet   (09_SQ1_national.py)
+    28|  data/processed/nfip_sfh_analysis.parquet   (03_nfip_filters_applied.py)
+  AFTER
+    INPUT
+    -----
+      data/processed/fiar_tract_B19013_{YEAR}.parquet   (09_SQ1_national.py)
+      data/processed/nfip_sfh_analysis.parquet   (03_nfip_filters_applied.py)
+      data/raw/tab20_tract20_tract10_natl.txt    Census 2020<->2010 tract relationship
+      data/raw/acs22_cousub22_tract22_st09.txt   Census 2022 Connecticut relationship
+                                                  (both read by core_geo for the
+                                                  Connecticut tract-key rename in
+                                                  build_link_panel)
+
+2.2 09c imports
+  :88-95 config import gains `RAW_DATA_DIR,` after `PROCESSED_DATA_DIR,`
+  (config.py:18 `RAW_DATA_DIR = "data/raw/"` [V]).
+  :106 `import core_io` becomes
+    import core_geo
+    import core_io
+  (09b:198-199 order [V]). The comment at :104-105 above it stays.
+
+2.3 09c constants, after :281 `NFIP_ANALYSIS_FILENAME = ...`
+    # The two Census geography files core_geo builds the Connecticut tract-key
+    # mapping from. Both outcome aggregates in build_link_panel are renamed
+    # through it; stage_inputs declares both files.
+    CROSSWALK_FILENAME = "tab20_tract20_tract10_natl.txt"
+    CT_RELATIONSHIP_FILENAME = core_geo.CT_RELATIONSHIP_FILENAME
+  (the crosswalk name is a literal in 07:368, 09b:340 and 10:280 - there is no
+  shared constant to import [V]; the CT name comes from core_geo as in all three.)
+
+2.4 09c stage_inputs :316-340
+  Docstring gains one sentence after :324:
+    "The two Census geography files are declared for the same reason
+    10_SQ2_threshold.py declares them: without the rename every Connecticut
+    join in build_link_panel misses, and the staleness guard must see a file
+    this stage's outcomes depend on."
+  Body: before `return inputs` (:340):
+        raw = os.path.join(base_dir, RAW_DATA_DIR)
+        inputs.append(core_io.StageInput(
+            path=os.path.join(raw, CROSSWALK_FILENAME),
+            produced_by=("a manual Census download - tab20_tract20_tract10_natl.txt, "
+                         "the 2020<->2010 tract relationship file")))
+        inputs.append(core_io.StageInput(
+            path=os.path.join(raw, CT_RELATIONSHIP_FILENAME),
+            produced_by=("a manual Census download - acs22_cousub22_tract22_st09.txt, "
+                         "the 2022 Connecticut relationship file")))
+  (10:5015-5022 wording, ASCII dash; depends_on empty, optional False -
+  core_io.StageInput :806-820 [V]. Declared inputs are hashed into the
+  manifest: write_manifest passes `input_paths=[i.path for i in inputs]` :1223
+  and validate_inputs records them at :1289 [V].)
+
+2.5 09c: new helper _geo_paths, placed after stage_inputs (before :342)
+    def _geo_paths(crosswalk_path: "str | None" = None,
+                   ct_relationship_path: "str | None" = None) -> tuple[str, str]:
+        """The two Census geography files, defaulting to data/raw/ under the
+        repository root - the files stage_inputs declares. Overridable so a unit
+        test can hand in a synthetic pair."""
+        raw = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           RAW_DATA_DIR)
+        return (crosswalk_path or os.path.join(raw, CROSSWALK_FILENAME),
+                ct_relationship_path or os.path.join(raw, CT_RELATIONSHIP_FILENAME))
+  (10:1688-1702 form, docstring reduced to the current state.)
+
+2.6 09c: new helper _harmonise_ct_key, placed before build_link_panel (before :724)
+    def _harmonise_ct_key(agg: pd.DataFrame, year: int, crosswalk_path: str,
+                          ct_relationship_path: str) -> pd.DataFrame:
+        """Rename the aggregate's tract key onto the Connecticut identifier
+        vintage of 07's fiar_tract panel.
+
+        Raw NFIP censusTract carries Connecticut's legacy county GEOIDs
+        (core_geo.CT_LEGACY_COUNTY_FIPS); the panel carries the planning-region
+        GEOIDs that 07_acs_nfip_match.py renamed them to through
+        core_geo.harmonize_ct_tracts. Without the same rename here every
+        Connecticut tract misses both joins in build_link_panel: the baseline
+        cross-check finds no fresh count and the later year reads as a full exit.
+
+        This is the rename sq2_core.aggregate_outcome_year_ct_harmonised applies,
+        with the same duplicate-key assertion. It is a rename and nothing else:
+        no row is created or dropped, no quantity is read, and every
+        non-Connecticut row passes through bit-identically. A legacy key the
+        mapping does not know keeps its value (core_geo lists it in the report).
+        The console line is core_geo.format_ct_report's.
+        """
+        harmonised, report = core_geo.harmonize_ct_tracts(
+            agg["fips11"], crosswalk_path, ct_relationship_path)
+        out = agg.copy()
+        # .astype(agg["fips11"].dtype) keeps the key's ORIGINAL dtype: pandas 3
+        # would otherwise hand back `str` where the aggregate had `object`, a
+        # silent dtype change on a join key.
+        out["fips11"] = pd.Series(harmonised.to_numpy(), index=out.index).astype(
+            agg["fips11"].dtype)
+        dup = out["fips11"].duplicated()
+        if bool(dup.any()):
+            offenders = sorted(out.loc[dup, "fips11"].unique().tolist())[:8]
+            raise AssertionError(
+                f"Connecticut harmonisation produced {int(dup.sum())} duplicate tract "
+                f"key(s) in the {year} aggregate: {offenders}. core_geo's mapping is a "
+                f"bijection, so this cannot happen unless the relationship files "
+                f"changed shape; the aggregate is NOT summed here, so a duplicate "
+                f"would mean two rows claiming one tract.")
+        print(core_geo.format_ct_report(report, f"NFIP outcome aggregate {year}"))
+        return out
+  (sq2_core:421-439 body, verbatim in the two lines that matter - the dtype
+  preservation and the AssertionError text - so the "assertion sq2_core
+  applies" is the same assertion. attrs are not carried: 09c's aggregate has
+  none. Two copies of nine lines now exist, in sq2_core and 09c; the layering
+  rule forbids the import and a core_geo home for them is a refactor - carried,
+  section 8.)
+
+2.7 09c build_link_panel :724-818
+  Signature :724
+    def build_link_panel(proc_dir: str, crosswalk_path: "str | None" = None,
+                         ct_relationship_path: "str | None" = None,
+                         ) -> tuple[pd.DataFrame, AttritionLog]:
+  Docstring :726-732, the two sentences that change:
+    "attach every outcome built on the SAME raw censusTract key" ->
+    "attach every outcome built on the SAME raw censusTract key, with
+    Connecticut's legacy keys renamed onto the panel's planning-region keys in
+    both years (_harmonise_ct_key)"
+    "n_Y0 is the fiar_tract n_policies (cross-checked against a fresh
+    aggregate)" ->
+    "n_Y0 is the fiar_tract n_policies, asserted equal to a fresh aggregate: a
+    tract whose fresh count is missing or different stops the run"
+  Body :761-766 ->
+        xw, ctrel = _geo_paths(crosswalk_path, ct_relationship_path)
+        con = duckdb.connect()
+        try:
+            agg_base = _harmonise_ct_key(
+                aggregate_year_outcomes(con, nfip_path, y0), y0, xw, ctrel)
+            agg_later = _harmonise_ct_key(
+                aggregate_year_outcomes(con, nfip_path, y1), y1, xw, ctrel)
+        finally:
+            con.close()
+  Cross-check :777-781 ->
+        # The denominator must be the same number whichever side computes it. A
+        # tract present in fiar_tract but absent from the fresh aggregate joins
+        # to NaN, which no comparison catches: it counts as a mismatch. The form
+        # is 10_SQ2_threshold._assert_cer_denominator_agrees's, and it raises:
+        # a printed warning in this stage's console is not a safeguard.
+        diff = (panel["n_policies"] - panel["n_policies_fresh"]).abs()
+        mismatch = (diff > 0) | panel["n_policies_fresh"].isna()
+        if mismatch.any():
+            ex = panel.loc[mismatch].iloc[0]
+            raise RuntimeError(
+                f"CER denominator divergence: {int(mismatch.sum()):,} of {len(panel):,} "
+                f"tracts have n_policies (from "
+                f"{FIAR_TRACT_FILENAME_TMPL.format(year=BASELINE_YEAR)}, built by "
+                f"07_acs_nfip_match.py) != a fresh {y0} in-force aggregate of "
+                f"{NFIP_ANALYSIS_FILENAME}.\n"
+                f"    example: tract {ex['fips11']}  fiar_tract={ex['n_policies']}  "
+                f"fresh aggregate={ex['n_policies_fresh']}")
+        panel = panel.drop(columns=["n_policies_fresh"])
+  (10:1659-1673 form with 09c's own names; tolerance stays the literal 0 that
+  :777 already applies - no new constant, no refactor.)
+  Everything else in build_link_panel is unchanged: :783-818 (later-year
+  merge, fillna(0.0), county5, survivor, the four outcomes, the flag, the
+  console line "CER retains ... full-exit tracts").
+
+2.8 09c, unchanged by design: the safeguard comment :264-268; aggregate_year_
+  outcomes :687-721 (still emits the RAW key; the rename is the caller's, as
+  in sq2_core); the manifest's `extra` (:1229-1263) gains NO block. The two
+  harmonisation reports reach the console and output/logs/sq1_response_link.log
+  through the print in _harmonise_ct_key, as 10 does at :1857-1858. See
+  section 9, Q1, if you want them in the manifest as well.
+
+2.9 README.md: not touched. Its SQ1 chain text (:117-140) lists no per-stage
+  inputs and its sentence about 09c (:138 "`07`, `09c`, `03b` and `03c` also
+  refuse a superseded input unless `--force`") stays true [V].
+
+2.10 Code-text conventions. Every added line states the current state; the
+  only names pointed to are modules, functions and constants by name
+  (core_geo.CT_LEGACY_COUNTY_FIPS, core_geo.harmonize_ct_tracts,
+  core_geo.format_ct_report, sq2_core.aggregate_outcome_year_ct_harmonised,
+  10_SQ2_threshold._assert_cer_denominator_agrees); no date, no batch label,
+  no value of another module's constant, no line number. The B22 added-line
+  sweeps (dates `20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]`, `CL-[0-9]`) and the C1
+  lock (tests/test_text_column_predicate.py) find nothing in the lines above
+  [P by reading; measured at build]. I read "the D-A conventions" as these
+  B22 code-text rules; if D-A names something else, say so.
+
+2.11 Numstat prediction [P]: src/09c_FIAR_response_link.py about +95/-12
+  (module INPUT block +5, imports +2, constants +5, stage_inputs +12,
+  _geo_paths +10, _harmonise_ct_key +38, build_link_panel signature/docstring
+  +6/-4, aggregates +6/-4, cross-check +17/-4); tests/test_fiar_response.py
+  about +150/-2 (section 3). ruff: the two `import core_geo` lines follow the
+  files' existing E402 pattern (+1 E402 in 09c, +1 in the test module, as the
+  C1 batch's `import core_io` lines did); nothing else expected.
+
+
+3. TESTS
+========
+
+3.1 Where: tests/test_fiar_response.py, the 09c unit-test module (loads 09c by
+path :41-46; its proc_dir fixture :83-129 writes a two-tract FL-only NFIP +
+fiar_tract pair; TestOutcomeFormulas :140-172 calls build_link_panel three
+times). One module, one new class per concern - no parallel file.
+
+3.2 The one existing behaviour the fix changes for THIS module [V+P]:
+build_link_panel now calls core_geo.ct_tract_map (through harmonize_ct_tracts
+:325) on EVERY call, CT rows present or not, and the default paths point at
+data/raw/. The files are absent in this worktree (`ls data/raw`: no such
+directory [V]) and in any tree without the Census downloads, so the three
+formula tests would raise FileNotFoundError there. Fix: a module-level autouse
+fixture that monkeypatches core_geo.ct_tract_map to a one-pair synthetic
+mapping (the device tests/test_sq2_ct_harmonisation.py:317-321 already uses),
+so every test in the module runs without the files; ONE test restores the real
+function under a `needs_census` skip (test_sq2_ct_harmonisation.py:65-67
+form) and proves the real mapping reaches 09c. The three TestOutcomeFormulas
+methods keep their assertions byte-identical (the per-method owner comparison
+will show them unchanged); their fixtures already satisfy the raise-form
+cross-check (tract A: fiar_tract 2 = fresh 2; tract B: 3 = 3 [V :104-123]).
+
+3.3 New tests (9), all hand-computable, mapping {"09001010101": "09110010101"}
+unless stated:
+
+  class TestConnecticutHarmonisation
+    fixture ct_proc_dir: the FL rows of proc_dir PLUS NFIP rows on the LEGACY
+      key 09001010101 (Y0: 2 policies, Y1: 1 policy) and a fiar_tract row on
+      the PLANNING key 09110010101 with n_policies 2.
+    (i)   test_both_years_join_through_the_planning_region_key
+          row 09110010101: n_policies 2, n_policies_y1 1, survivor True,
+          CER 0.5, CDI/DII/CTU finite. Both years, because y1 = 1 (not 0)
+          is only reachable if the LATER aggregate was renamed too.
+          test_the_rename_creates_and_drops_no_row
+          set(panel.fips11) == set(fiar_tract.fips11) and len equal.
+    (ii)  test_without_the_rename_the_missing_fresh_count_raises
+          mapping {} (anti-vacuity: the pre-fix join): build_link_panel raises
+          RuntimeError matching "CER denominator divergence" - the CT row has
+          no fresh count. This is the test that fails on HEAD's :777 (print
+          only) and passes on the fix.
+          test_a_baseline_count_mismatch_raises
+          proc_dir with tract A's fiar_tract n_policies 99 (fresh 2):
+          RuntimeError matching "CER denominator divergence".
+    (iii) test_non_ct_rows_are_bit_identical
+          panel(ct_proc_dir) restricted to the two FL rows equals
+          panel(proc_dir) - pd.testing.assert_frame_equal after reset_index,
+          dtypes included. (The CT tract sits in county5 09110, so no FL
+          county net changes and regeocode_flag is unaffected.)
+          test_a_colliding_mapping_raises
+          mapping {"09001010101": K, "09001010102": K}, NFIP rows on both:
+          AssertionError matching "duplicate tract key" (the sq2_core text).
+    @needs_census test_the_real_mapping_reaches_09c
+          restores the real core_geo.ct_tract_map (captured at module import,
+          before the autouse patch), picks (legacy, planning) from the real
+          map as test_sq2_ct_harmonisation._one_real_ct_pair does, builds the
+          pair fixture on it, asserts the join. Skips where data/raw lacks the
+          files (this worktree); runs in the author's tree.
+  class TestTheStageDeclaresTheGeographyInputs (test_sq2_ct_harmonisation
+        :405-418 form, on fr.stage_inputs(_ROOT))
+          test_both_census_files_are_declared_stage_inputs
+          test_neither_geography_input_is_optional
+
+3.4 Existing tests that change: NONE in assertion. tests/test_fiar_response.py
+changes in its module docstring (one bullet added), imports (`import core_geo`
+after the module load), the autouse fixture and the two new classes.
+Checked against the other 09c pins [V]:
+  - tests/test_sq1_response_diagnostics.py:376-382 forbids "import matplotlib",
+    "from matplotlib", "plt.", "savefig" in 09c: none of the new lines
+    contains them.
+  - tests/test_in_force_single_definition.py:107-108 requires exactly 1
+    routed wrapper site in 09c: the fix adds no `_in_force_sql(` call
+    (grep count stays 2 = def :136 + the one call :715).
+  - tests/test_sq1_core.py:794-811 (import prints nothing / writes nothing;
+    main guarded): `import core_geo` is under core_geo's IMPORT CONTRACT
+    (core_geo.py:86) and prints nothing.
+  - tests/test_pass_safety.py:264-285 (primary-only guard present): untouched.
+  - tests/test_provenance_rollout.py:116-127 (every declared input names a
+    producer): both new StageInputs do.
+  - tests/test_text_column_predicate.py (C1 lock): `.astype(agg["fips11"].dtype)`
+    is not a dtype comparison; no forbidden form is added.
+  - tests/test_sq1_regression.py: 152 artefact tests + 2; unaffected by the
+    code commit (section 4.5).
+
+3.5 Counts [P]: collect-only 2880 -> 2889 (+9). Suite at the code commit in
+the author's tree (files present): 2873 passed / 16 skipped; in this worktree
+2872 passed / 17 skipped (the real-mapping test skips). Measured at build, both
+sides, as in C1.
+
+
+4. ARTEFACTS
+============
+
+4.1 Which pinned artefacts a 09c re-run changes [P]. Four of the 75 pins
+(tests/baseline/sq1_current/MANIFEST.sha256 lines 36, 37, 38, 51 [V]):
+  pin 36  output/tables/sq1/response/fiar_response_association.csv   (4 rows)
+  pin 37  output/tables/sq1/response/fiar_response_gradient.csv      (30 rows)
+  pin 38  output/tables/sq1/response/fiar_response_slope_diagnostics.csv (8 rows)
+  pin 51  output/tables/sq1/sq1_response_link_manifest.json
+Not pinned, also rewritten: fiar_response_slope_residuals.parquet (gitignored)
+and output/logs/sq1_response_link.log (not captured, capture_sq1_baseline.py:29).
+No other pin reads 09c's outputs: 09d's /input_hashes are the two parquets +
+primary 01/03 + robustness r02/r03; 09e reads the two fiar_tract files; 09/09b
+manifests hash their own inputs [V, SQ1-F census]. Row counts do not change
+(4 / 30 / 8), so no "*" pseudo-column in any entry.
+
+4.2 The inputs of every prediction below [author]+[frozen]:
+  baseline 25,501 tracts; CT 284 = 281 planning-coded + 3 legacy-coded;
+  09c's y1 zero set 292 = 281 CT + 11 non-CT; harmonised y1 zero = 11 non-CT,
+  survivors 25,490 [author]. From the frozen fiar_tract parquets (2023:
+  25,501 rows, n_policies sum 2,281,315 = the association's full-sample
+  n_policies; 2024: 25,483 rows) [frozen]: the 281 planning-coded CT tracts
+  carry 13,809 baseline policies over 9 planning regions (09110..09190), and
+  ALL 281 are in the 2024 panel with 13,683 policies (min 7 per tract) - so
+  their harmonised 2024 counts are known exactly, because 07 counts the same
+  in-force snapshot and renames the same key (the author's y0 check found 0
+  count differences between the panel and the harmonised aggregate; the 2024
+  construction is identical).
+
+4.3 fiar_response_association.csv (pin 36), per row [P]
+  CER full:   n_tracts 25,501 (=), n_counties 2,012 (=), n_policies
+     2,281,315 (=). y_pw_mean = sum(n0-n1)/sum(n0): the frozen value
+     -0.00460567698892963 x 2,281,315 = -10,507 exactly, so the fix adds the
+     13,683 CT y1 policies: (-10,507 - 13,683)/2,281,315 = -0.010604.
+     spearman_rho: rises and stays > 0 [P for the sign, H for the size]: the
+     281 CT tracts currently sit at the TOP of the CER ranking (CER = 1.0,
+     tied with the 11 genuine exits) at below-median FIAR (60 % of them below
+     the national FIAR_median median; mean national percentile 0.45 [frozen]);
+     after the fix their CER is 0.009 policy-weighted, median 0.0 [frozen] -
+     mid-ranking. Rank-sum arithmetic puts the rise at about +0.01 to +0.03
+     [H]. rho_ci_lo/hi move with it; rho_perm_p stays 0.001 (the floor
+     (0+1)/(999+1) - unchanged means NOT licensed in the ledger).
+     slope_per_pp_fiar: rises (high-y points at low x leave) and its CI lower
+     bound stays > 0 (frozen 0.0036) [P]; semi-elasticity likewise. The
+     verdict line (09c:1155-1162) stays "supported" [P].
+  CER regeocode_safeguarded: n_tracts 25,490 (=), n_policies 2,280,829 (=):
+     the 11 flagged tracts are non-CT (their county nets do not involve CT)
+     and no CT tract acquires the flag, because the flag needs |CER| >= 0.80
+     (09c:669) and no CT tract has |CER| >= 0.8 on the 2024 counts [frozen].
+     y_pw_mean: (-10,777 - 13,683)/2,280,829 = -0.010724 (frozen -10,777 =
+     -0.004725036379316468 x 2,280,829, exact). Other columns as for "full".
+  CDI survivors: n_tracts 25,209 -> 25,490 (+281); n_counties 2,002 -> 2,011
+     (+9 planning regions: the frozen gap 2,012 - 2,002 = 10 is CT's 9 plus
+     one county whose only tracts are genuine exits); n_policies 2,267,361 ->
+     2,281,170 (+13,809; the remainder 2,281,315 - 2,281,170 = 145 is the 11
+     genuine exits' baseline policies). y_pw_mean and every statistic change;
+     spearman_rho stays negative (frozen -0.114; 281 added to 25,209 cannot
+     move it across zero) [P].
+  DII survivors: n_tracts 25,208 -> 25,489 (+281; the one survivor with a NaN
+     deductible mean is non-CT and stays out; a CT tract could join it only
+     with an all-NULL deductible code in a year - every CT tract has >= 7
+     policies in 2024 and >= 8 in 2023, so 25,489 [P], lower by the count of
+     such tracts if any [H]); n_counties 2,011; n_policies 2,267,351 ->
+     2,281,160. spearman_rho stays positive (frozen +0.044; the 1.1 %
+     addition would need an extreme configuration to flip it) [P].
+  Columns that change (union over the four rows, what the ledger must
+  license - each must actually change or the liveness test fails): n_tracts,
+  n_counties, n_policies, y_pw_mean, spearman_rho, rho_ci_lo, rho_ci_hi,
+  slope_per_pp_fiar, slope_ci_lo, slope_ci_hi, semi_elasticity_per_doubling,
+  semi_elast_ci_lo, semi_elast_ci_hi. Unchanged: outcome, scope,
+  fiar_definition, sample, rho_perm_p [P]. The ledger is written from the
+  MEASURED diff after the author's run, not from this list.
+
+4.4 fiar_response_gradient.csv (pin 37) [P]
+  CER rows (10): bins are policy-weighted FIAR deciles of the SAME 25,501
+  tracts with the SAME weights, so bin membership, fiar_lo/hi, fiar_pw_median,
+  n_tracts, n_policies, n_counties are unchanged; only the y_* columns move.
+  Every bin holds CT tracts, so every CER row moves. The change per bin is
+  exact: y_pw_new = y_pw_old - (CT y1 policies in bin)/(bin policies);
+  y_ew_new = y_ew_old - sum over CT tracts in bin of (1 - CER_ct)/n_tracts
+  (CT tracts assigned to the frozen bin edges with searchsorted side="right",
+  09c:840-841; 281 assigned, 13,683 y1 policies in total):
+    bin  ct_tracts  ct_n0  ct_n1   y_pw_old    y_pw_new    y_ew_old    y_ew_new
+     1      47      2134   2124   -0.020220   -0.029530   +0.008527   -0.007673
+     2      28      1547   1531   -0.019694   -0.026412   +0.004522   -0.008082
+     3      24      1385   1385   -0.013335   -0.019400   -0.004518   -0.016418
+     4      33       940    934   -0.009254   -0.013341   +0.011480   -0.004608
+     5      21       607    611   -0.015759   -0.018442   +0.005366   -0.004162
+     6      21      1228   1201   -0.013163   -0.018426   -0.022740   -0.031468
+     7      19      1286   1270   +0.006614   +0.001044   +0.018226   +0.010956
+     8      19       986    968   +0.010402   +0.006163   +0.001976   -0.004624
+     9      34      2232   2205   +0.016453   +0.006789   +0.017103   +0.006853
+    10      35      1464   1454   +0.011887   +0.005509   +0.007510   -0.003606
+  (a tract exactly on an edge could sit one bin over; the totals are exact.)
+  y_pw_ci_lo/hi, y_pw_se: change (bootstrap on changed values). y_ew_median:
+  frozen 0.0 in all ten CER bins; CT's CER medians are 0.0 too, so most stay
+  0.0 - whether the column changes at all is [H]; the measured diff decides.
+  CDI rows (10) and DII rows (10): the decile EDGES are recomputed on the
+  enlarged survivor samples (25,490 / 25,489), so fiar_lo, fiar_hi,
+  fiar_pw_median, n_tracts, n_policies (sums 2,281,170 / 2,281,160),
+  n_counties and every y_* column change in every row [P].
+  Column union to license: fiar_lo, fiar_hi, fiar_pw_median, y_pw_mean,
+  y_pw_ci_lo, y_pw_ci_hi, y_pw_se, y_ew_mean, n_tracts, n_policies,
+  n_counties, and y_ew_median if measured changed. Unchanged: outcome, scope,
+  fiar_definition, bin, n_bins.
+
+4.5 fiar_response_slope_diagnostics.csv (pin 38) [P]
+  8 rows (CER full level/log, CER safeguarded level/log, CDI level/log, DII
+  level/log). CER rows: n, n_counties, reset_df1, reset_df2, moran_E
+  unchanged; slope, intercept, r2_weighted, leverage_max, leverage_p99,
+  cooks_d_max, cooks_d_p99, reset_F, reset_p, moran_I, moran_z change;
+  moran_p is 0.0 in the frozen CER rows and may stay 0.0. CDI/DII rows: n
+  (25,490 / 25,489 level; the log variant restricts to FIAR > 0, all 25,501
+  FIAR_median are finite and positive [frozen], so equal), n_counties (2,011),
+  reset_df2 (n - 3), moran_E (-1/(n-1)) change as well. Text columns
+  (x_definition, reset_variance_estimator, normality_note, vif_note),
+  estimable, slope_variant, sample, outcome, scope, fiar_definition:
+  unchanged.
+
+4.6 sq1_response_link_manifest.json (pin 51) [P]
+  /inputs: 3 -> 5 entries; new /inputs[3]/{path,sha256} and /inputs[4]/...
+  for data/raw/tab20_tract20_tract10_natl.txt and
+  data/raw/acs22_cousub22_tract22_st09.txt; /inputs[0..2] unchanged (the
+  three files are not rewritten). /provenance/inputs[3], [4] new
+  ({path, sha256, size_bytes, modified_utc, status}); /declared_inputs[3], [4]
+  new ({path, produced_by, status}). /outputs unchanged (3 items). /git,
+  /executed_utc, /runtime_seconds, /environment: volatile (test_sq1_
+  regression.py:107-113). /provenance/environment_files and
+  /provenance/upstream_acquisition: unchanged unless the author's tree changed
+  those source files since 2026-09-14 (not a C17 effect). Nothing under
+  /counting_unit, /estimand, /interpretation_guard, /role, /scope changes.
+  Ledger grammar with precedent in docs/sq1_regression_ledger_retired_
+  2026-09-17.md: "/inputs/*" (:707), "/provenance/*" (:556), index-precise
+  "/inputs[3]/sha256" (:118) [V]. Proposed here: ("/inputs/*",
+  "/provenance/inputs/*", "/declared_inputs/*"), change "added", each live
+  because two objects are appended to each list.
+
+4.7 The ledger entries [P]: four LedgerEntry values, task "SQ1-F C17", one per
+artefact above, columns = the MEASURED changed set (4.3-4.6 are the
+predictions the measurement is checked against), change "modified" for the
+three CSVs and "added" for the manifest, reason naming the Connecticut
+key-vintage mismatch (281 planning-coded tracts read as full exits because
+09c's raw-key aggregates never renamed).
+
+4.8 Red counts through the B20 pattern [P]:
+  code commit (agent; 09c + tests)            0 red   (no artefact on disk changes)
+  author's 09c run + artefact commit          4 red   (test_only_declared_changes
+                                                       for pins 36, 37, 38, 51;
+                                                       test_artefact_present green)
+  ledger commit (agent, from the measured diff) 0 red
+  baseline re-capture (author)                1 red   (test_ledger_entries_are_live)
+  retirement commit (agent)                   0 red
+  i.e. 4 / 0 / 1 / 0. Predicted suite totals: 2873 / 2869 / 2873 / 2872 / 2873
+  passed in the author's tree (16 skipped throughout; +9 new tests; 152
+  regression tests: 148 + 4 red, then 153 - 1, then all).
+
+4.9 Console line of the run, predicted [P]: "Outcomes built: CER retains 11
+full-exit tracts (CER=1.0); CDI/DII/CTU defined on 25,490 survivor tracts
+(>=1 in-force policy in 2024); 11 re-geocoding-flagged (Section 3.5, CER
+only)." and two CT lines: "CT geography [NFIP outcome aggregate 2023]: 699 of
+725 legacy CT tracts renamed to planning-region GEOIDs (... non-CT rows
+untouched). 26 left unrenamed ..." and 2024: "704 of 719 ... 15 left
+unrenamed" [author's reports]. No WARNING, no RuntimeError.
+
+4.10 Two observations, not findings: (a) the 11 re-geocoding-flagged tracts
+and the 11 genuine full exits are DIFFERENT sets - the flagged carry 486
+baseline policies (2,281,315 - 2,280,829), the exits 145 [frozen arithmetic];
+(b) 9 of the 11 genuine exits are vintage-rescued 2010-vintage codes (section
+6), i.e. exits on the raw key that the residual re-geocoding risk 09c:264-266
+describes; whether that matters is SQ2's question and is left there.
+
+
+5. RUN ORDER IN THE AUTHOR'S TREE
+=================================
+
+5.1 After the ff-merge of the code commit:
+      python src/09c_FIAR_response_link.py --allow-dirty
+  --allow-dirty because her tree carries modified tracked manifests (the
+  frozen 09c manifest itself records working_tree_dirty true with " M
+  output/tables/..." entries [frozen]); the /git block is volatile. No
+  --force: 09c's staleness guard compares the two fiar_tract files against
+  the matched files and the NFIP parquet (:316-340), none of which C17
+  touches; the two geography files declare no depends_on. Runtime: frozen
+  runtime_seconds 170.6 s plus the mapping build (seconds) [P].
+  Expected: section 4.9 console; manifest with 5 inputs; the four artefacts
+  changed and nothing else under output/tables/sq1/ (compare against a backup
+  of the sq1 table tree, as in the SQ1-F plan).
+
+5.2 Must any other stage re-run for C17? NO [V by reader enumeration]. The
+readers of 09c's outputs in src/ are: 13_figures.py (:15, :348, :1002-1010,
+:10907 - the gradient), 14_casestudies.py (its OWN *_flazil outputs, and the
+estimator), and 09_SQ1_national.py:2758-2765, which only names the two files
+as the successors of retired data/processed tables (a supersession log, not a
+read). 13 is C18's: the first 13 run of the E-series; no 13 figure enters the
+thesis before it. 09d/09e read nothing of 09c's.
+
+5.3 14 as an invariance proof: NOT RECOMMENDED, three reasons.
+  (a) The tracked *_flazil.csv cannot come out byte-identical to a 14 run
+      today for a reason unrelated to C17: output/tables/casestudies/fl_az_il/
+      casestudies_manifest.json records executed_utc 2026-08-17 at 173fcf2
+      with fiar_tract_B19013_2023 sha256 7c634490... [tracked], while the
+      current file is 918119dc... (09c manifest /inputs[1] [frozen]) - the
+      re-pull chain of 14-15.09 did not re-run 14. A proof would need TWO 14
+      runs, before and after the code commit (about 94 s each, frozen
+      runtime_seconds 93.986), compared with each other.
+  (b) A 14 run OVERWRITES pin 38. 14 redirects only GRADIENT_FILENAME and
+      ASSOCIATION_FILENAME (14:1494-1497) before calling run_dose_response
+      (14:1601-1605); run_dose_response also calls _write_slope_diagnostics
+      (09c:1202), which writes SLOPE_DIAGNOSTICS_FILENAME and
+      SLOPE_RESIDUALS_FILENAME under output/tables/sq1/response/ with no
+      redirect (09c:1119-1121) [V by reading]. So every 14 run replaces the
+      national fiar_response_slope_diagnostics.csv (pinned) and the residual
+      parquet with FL/AZ/IL rows, undeclared in 14's manifest (its /outputs
+      list the two flazil files only [tracked]). The current pinned file is
+      national only because 09c ran after 14. NEW FINDING, proposed C19:
+      register now, fix in 14 (add both names to _FLAZ_DOSE_REDIRECTS) in its
+      own batch; the E-series must run 09c AFTER 14 or restore pin 38.
+  (c) The invariance itself is covered without a run: state scopes select
+      propertyState == scope (09c:1051), which excludes every CT row, and the
+      new test (iii) pins that non-CT rows are bit-identical.
+  If you want the run regardless: back up output/tables/sq1/response/ first,
+  run 14 at HEAD and at the code commit, compare the two flazil pairs, then
+  restore the backup (pin 38 and the parquet) before the 09c run of 5.1.
+
+5.4 The G2 gate (the B20-style verification named in the SQ1-F census, item
+6): every pinned SQ1 manifest's /inputs[i].{path,sha256} and
+/provenance.inputs[i].{path,sha256,size_bytes,modified_utc} against the disk,
+expected 0 mismatches - 09c's manifest now contributes 5 inputs (12 more
+references than before); every result file NOT declared changed byte-identical
+to the backup; tests/test_sq1_regression.py red for exactly pins 36, 37, 38, 51.
+
+5.5 Every manifest that records a HASH of a changed artefact [V, git grep over
+tracked files outside src/tests/docs, all hits classified]:
+  - output/tables/figures/figures_manifest.json: hashes
+    fiar_response_gradient.csv as f5a1f8ad..., already != the pinned
+    da5677a9... (executed 2026-08-23 at ac053cd) - C18, stale before and
+    after C17; refreshed by the E-series 13 run.
+  - tests/baseline/sq1_current/MANIFEST.sha256: pins 36, 37, 38, 51 - by
+    design, re-captured in the B20 step.
+  - output/tables/casestudies/fl_az_il/casestudies_manifest.json names the
+    two *_flazil.csv as its outputs and hashes none of 09c's four artefacts.
+  - Nine other tracked manifests (sq2_eta_diagnostics, sq2_hls_mandatory_
+    points, sq2_indicators, sq2_regime_coefficients, sq3_mandatory_purchase,
+    sq3_crs_context, sq3_equity, sq3_figures, sq3_robustness) mention
+    sq1_response_link_manifest.json ONLY inside their /git/dirty_entries
+    (" M output/tables/sq1/sq1_response_link_manifest.json") - not a hash.
+  - output/tables/sq1/sq1_response_link_manifest.json hashes its INPUTS, not
+    its outputs; it is pin 51 itself.
+
+
+6. C4 MATERIAL: output/tables/sq2/threshold_h3_summary.csv
+==========================================================
+
+The 12 rows (identifier columns and the three counts) [tracked, in this
+worktree]:
+  threshold_variable  specification        outcome  n_tracts  n_before_completeness_filter  n_full_exit_retained
+  FIAR                bivariate            CER       25501     25501                          11
+  FIAR                censoring_controls   CER       25501     25501                          11
+  FIAR                bivariate            CDI       23463     23463                           0
+  FIAR                censoring_controls   CDI       23463     23463                           0
+  FIAR                bivariate            DII       23463     23463                           0
+  FIAR                censoring_controls   DII       23463     23463                           0
+  poverty             bivariate            CER       24857     25501                           2
+  poverty             censoring_controls   CER       24857     25501                           2
+  poverty             bivariate            CDI       23160     23463                           0
+  poverty             censoring_controls   CDI       23160     23463                           0
+  poverty             bivariate            DII       23160     23463                           0
+  poverty             censoring_controls   DII       23160     23463                           0
+n_full_exit_retained counts rows with intensive_margin_sample == False that
+survive drop_incomplete over [outcome, threshold variable] (10:3257-3262
+[V]); it is 0 for CDI/DII by construction and, for CER on FIAR, the 11
+genuine full exits - the same 11 09c will now report (C4 resolved).
+
+THE TWO ROWS WITH 2. On the poverty candidate the CER sample falls from
+25,501 to 24,857: 644 tracts have no poverty_rate, and 10's own profile
+(output/tables/sq2/threshold_h3_poverty_missing_profile.csv, note column
+[tracked]) says all 644 are "ACS join misses (fips11 absent from the B17001
+extract), none is a suppressed or zero-denominator value". The frozen 2023
+fiar_tract panel carries exactly 644 tracts with income_vintage_rescued ==
+True [frozen] - the retired 2010-vintage codes whose B19013 income 07
+reconstructs from their 2020 successors (07:1633-1644, :1741-1744) while
+B17001 receives no such reconstruction; the two 644s are the same tracts
+[P, count identity plus the mechanism]. Of the 11 full exits, 9 are therefore
+rescued 2010 codes without a poverty_rate and drop out of the poverty
+candidate's completeness filter; 2 are direct matches and stay: 11 - 9 = 2
+[P]. (Consistent with the profile: TX 244, FL 203, LA 63 ... CT 3.)
+The CDI/DII poverty rows lose 303 (23,463 - 23,160) for the same reason.
+
+7. THE THREE LEGACY-CODED CONNECTICUT TRACTS (report only)
+==========================================================
+
+09001050300, 09007680100, 09009194100 [author]. In the frozen panels [frozen]:
+  fips11        2023 n_policies  2024 n_policies  2023 median_hh_income  income_vintage_rescued  vintage_topology
+  09001050300   10               3                210,186                True                    pure_split
+  09007680100   23               5                 76,884                True                    pure_split
+  09009194100   31               5                139,748                True                    pure_split
+  income_rescue_method (all three): "B19001 successor brackets summed over
+  exact partition; grouped-data median interpolated"; income_basis
+  "B19013 (B19013_001E)".
+
+HOW THEY ENTER THE PANEL (07, file:line) [V]:
+  1. 07 aggregates raw NFIP per censusTract; the three carry retired 2010
+     tract codes under legacy county prefixes 09001/09007/09009. The
+     panel-key rename at 07:1574-1576 hands them to core_geo.harmonize_ct_
+     tracts, whose mapping covers the 2020-vintage legacy tracts only
+     (core_geo.py:144-148: 879 pairs over the official 2020 x 2022 universes);
+     a code the bijection does not know KEEPS its value (core_geo.py:330-334)
+     and is listed under n_ct_unmapped / unmapped_geoids. They therefore stay
+     on their 2010 codes - which is why the raw NFIP key and the panel key
+     agree for them in BOTH 09c bases ([author]: "legacy-coded zero status same
+     under both") and why C17 leaves them alone.
+  2. The ACS match (2020-vintage planning-region GEOIDs) fails for them; in
+     diagnose_unmatched_tracts they are is_ct_legacy (07:918) AND is_ct_vintage
+     (07:921-922: the code is in the crosswalk's GEOID_TRACT_10 column, read at
+     07:1611-1614), so the category is "vintage" (07:928-929), not ct_reorg
+     (07:930-932). tests/test_ct_geography.py:494-499 pins exactly these codes
+     (plus 09009180100) as the "residual-vintage" CT tracts, each a retired
+     2010 code split into two 2020 successors that carry legacy county codes
+     until core_geo renames them; :521-525 pins that they become "vintage".
+  3. rescue_vintage_tracts (called 07:1640-1644; B19013 is in
+     VINTAGE_RESCUE_BASES, 07:1628-1632): the successors' GEOID_TRACT_20 are
+     renamed to planning-region codes (07:1301-1303) so they find their ACS
+     rows; the topology gate admits pure_split (07:1305-1310); the successors'
+     B19001 bracket counts are SUMMED (07:1373-1390) and the median is
+     interpolated from the combined distribution (07:1392-1406). The rescued
+     row keeps its OWN 2010 code as key (07:1297-1299 "GEOID_TRACT_10 is
+     deliberately NOT renamed") and is appended to the matched frame with
+     income_vintage_rescued True (07:1741-1744).
+WHERE THE INCOME COMES FROM: the ACS analysis file of the year
+(07:1880 acs_path = ACS_ANALYSIS_FILENAME_TMPL.format(year=year), written by
+06), rows of the two planning-region-coded 2020 successors of each tract,
+merged at 07:1341-1344 on GEOID_TRACT_20; the median is the grouped-data
+interpolation over their summed B19001 brackets, not an observed ACS value
+(07:1392-1395). Their poverty_rate does not exist (B17001 is not rescued):
+they are the "CT 3 tracts, 64 policies" row of the SQ2 poverty-missing
+profile - 10 + 23 + 31 = 64 [tracked + frozen arithmetic].
+UNDER C17: unchanged. 09c's 2023 harmonisation report will list them among
+the 26 unmapped legacy GEOIDs (with the water tracts and the retired codes
+that are NOT in the panel) [author's report counts]; they join on their own
+key in both years as before.
+
+
+8. FINDINGS AND CARRIED ITEMS TOUCHED BY THIS CENSUS
+====================================================
+
+  C17  the fix above (this batch).
+  C18  figures_manifest stale; unchanged by C17 (5.5); the E-series 13 run.
+  C19  NEW, proposed: 14_casestudies.py's dose-response re-run overwrites
+       output/tables/sq1/response/fiar_response_slope_diagnostics.csv (pin 38)
+       and fiar_response_slope_residuals.parquet with state-level rows, because
+       _FLAZ_DOSE_REDIRECTS (14:1494-1497) omits SLOPE_DIAGNOSTICS_FILENAME and
+       SLOPE_RESIDUALS_FILENAME while 09c:1202 writes both unconditionally.
+       Register now; fix is 14's own batch; run-order consequence for the
+       E-series (5.3 b).
+  carried: the nine-line rename-and-assert body now exists twice (sq2_core
+       :421-439 and 09c's _harmonise_ct_key); a shared home would be core_geo
+       (a rename of an aggregate's key is geography, not SQ2) - a refactor,
+       not this batch.
+  carried: the 3 legacy-coded CT tracts (section 7) - report only, as ruled.
+
+
+9. OPEN POINTS FOR YOUR RULING BEFORE THE BUILD
+================================================
+
+  Q1  Manifest: record the two harmonisation reports under a new
+      /ct_harmonisation key (as sq2_core attaches them to the aggregate's
+      attrs)? Proposed NO for this batch: console and log carry them, as in
+      10; a new key would be one more ledger entry and is not part of the
+      fix. Say YES if you want provenance of the rename in the manifest.
+  Q2  The code commit's message: names C17, C18 (stale figures manifest,
+      unchanged) and C19 (new) plus the carried duplicate-body note? Or C19
+      in the ledger commit only?
+  Q3  "D-A conventions" read as the B22 code-text rules (2.10). Correct?
+  Q4  Test placement: the new classes in tests/test_fiar_response.py (one
+      module for 09c) with the autouse synthetic mapping - or a separate
+      tests/test_sq1_response_ct_harmonisation.py mirroring
+      test_sq2_ct_harmonisation.py? Proposed: the former.
+
+
+10. FILES
+=========
+  C:\wt_cl1\scratchpad\sq1f\c17_build_census.txt   (this file)
+  C:\wt_cl1\scratchpad\sq1f\c17_confirm.py          (the author's confirmation
+                                                     script, unchanged, not run here)
+  No build script, no patch, no test file written. committed: no.

@@ -1,0 +1,266 @@
+C11 CENSUS - THE REGRESSION COMPARISON CANNOT SEE AN EMPTY CONTAINER (2026-09-23). READ-ONLY. PLAIN TEXT.
+========================================================================================================
+committed: no. Nothing built for keeps, nothing written outside C:\wt_cl1\scratchpad\sq1f.
+Read at af8359a5621801148fc83fc6d275dcc4d3517214: after `git fetch`, HEAD = threshold-cleanup
+= sq-analysis = origin/threshold-cleanup = origin/sq-analysis = af8359a [V] (C14-B is on both
+remotes). The measurements of section 4 applied a probe to two test modules in this worktree
+and restored them (git apply -R, blobs == HEAD, status ?? scratchpad/ only) [V]. Nothing run in
+the author's tree.
+
+
+(1) THE MECHANISM [V]
+=====================
+Two copies exist, one per regression module; nothing else in tests/ flattens JSON.
+  tests/test_sq1_regression.py:260-302 and tests/test_sq2_regression.py:1838-1880
+  (the _flatten / _is_volatile / _leaves_equal / diff_json / _columns_equal block is
+  identical apart from _leaves_equal's docstring; is_licensed at :202-222 and :1790-1810
+  differs by one comment). Verbatim, from the SQ1 copy:
+
+  260  def _flatten(obj: object, prefix: str = "") -> dict[str, object]:
+  261      """A JSON tree as {slash-path: leaf value}."""
+  262      out: dict[str, object] = {}
+  263      if isinstance(obj, dict):
+  264          for k, v in obj.items():
+  265              out.update(_flatten(v, f"{prefix}/{k}"))
+  266      elif isinstance(obj, list):
+  267          for i, v in enumerate(obj):
+  268              out.update(_flatten(v, f"{prefix}[{i}]"))
+  269      else:
+  270          out[prefix] = obj
+  271      return out
+  ...
+  274  def _is_volatile(key: str) -> bool:
+  275      return any(key == v or key.startswith(v + "/") or key.startswith(v + "[")
+  276                 for v in VOLATILE_MANIFEST_KEYS)
+  ...
+  294  def diff_json(old_path: str, new_path: str) -> set[str]:
+  295      """The set of non-volatile JSON key paths that differ."""
+  296      with open(old_path, encoding="utf-8") as fh:
+  297          old = _flatten(json.load(fh))
+  298      with open(new_path, encoding="utf-8") as fh:
+  299          new = _flatten(json.load(fh))
+  300      keys = (set(old) | set(new)) - {k for k in set(old) | set(new) if _is_volatile(k)}
+  301      return {k for k in keys
+  302              if not _leaves_equal(old.get(k, "<absent>"), new.get(k, "<absent>"))}
+
+  How a leaf path is formed: a dict key appends "/<key>", a list index appends "[<i>]",
+  and only a SCALAR writes a key: "/inputs[0]/sha256", "/depends_on_primary/sha256/
+  01_sample_and_rr2_audit.csv". A container contributes nothing of its own; an empty
+  container therefore contributes nothing at all (the dict and list branches iterate
+  over nothing and fall through without reaching the `else`).
+  VOLATILE_MANIFEST_KEYS (sq1 :107-113, sq2 :145-150, identical): "/executed_utc",
+  "/runtime_seconds", "/git", "/environment"; _is_volatile excludes the key itself and
+  its subtree.
+  Callers, SQ1: diff_artefact :353-360 dispatches .json -> diff_json (:357), .parquet ->
+  diff_parquet, else diff_csv; test_only_declared_changes :383-398 calls diff_artefact
+  (:389) and is_licensed (:392); test_ledger_entries_are_live :401-430 calls
+  diff_artefact (:417) and is_licensed (:425). SQ2: diff_artefact :1923-1932 (.json ->
+  diff_json, .csv -> diff_csv, else AssertionError); test_only_declared_changes
+  :1949-1972 (:1965, :1966); test_ledger_entries_are_live :2016-2051 (:2040, :2046).
+  What each test compares:
+    test_artefact_present (sq1 :367-379, sq2 :1939-1946): EXISTENCE of the current file
+      only; no digest, no content. (A moved artefact is skipped in SQ1.)
+    test_only_declared_changes (sq1 :382-398, sq2 :1949-1972): the set returned by
+      diff_artefact (CSV: column names whose values differ within RTOL 1e-12, or "*" for a
+      row-count change; JSON: the non-volatile leaf paths that differ, "<absent>"
+      standing in for a missing leaf) minus what is_licensed covers; "*" in the licence
+      empties the set (SQ1) or skips the test (SQ2).
+    is_licensed (sq1 :202-222): exact membership, or a subtree licence "<stem>/*" that
+      covers the stem itself, "<stem>/..." and "<stem>[...]".
+    test_ledger_entries_are_live: every licensed column must appear among the changed
+      set (exactly, or via its own subtree rule); "*" entries need a non-empty change set.
+    SQ2 additionally: test_hash_and_shape_unchanged (:1975-2013) compares the recorded
+      sha256 (and reports shape) for its four HASH_SHAPE parquets, and
+      test_baseline_covers_every_listed_artefact (:2079-2093). The recorded sha256 of a
+      COPY artefact is asserted by no test (section 3 notes one consequence).
+  Which regression modules use this code:
+    SQ1  tests/test_sq1_regression.py   own copy
+    SQ2  tests/test_sq2_regression.py   own copy (near-identical; its diff_csv reads with
+                                        comment="#" for threshold_h3_hls_set.csv, the
+                                        SQ1 copy does not)
+    counting-unit  tests/test_regression_counting_unit.py  no: reads specific frozen CSV
+                   values and reproduces 07->09 in an isolated root; no JSON flattening
+    pass invariance  tests/test_pass_invariance.py  no: column/value digests of parquets
+    figures  tests/test_figure_generation_ledger.py  no: exercises 13's write ledger
+             with stubs, no baseline JSON diff
+    SQ3  tests/test_sq3_equity_result_freeze.py, test_sq3_baseline_vintage_alignment.py
+         no: read tables and assert values and statuses; no byte-copy baseline
+  So C11 is a property of exactly two functions in two files.
+
+
+(2) THE BLIND CASES [V], each with a pinned example
+=================================================
+  (a) An empty list or dict as a value. Example: /stale_inputs_overridden: [] in all nine
+      pinned JSON manifests (SQ1 pins 20, 49, 50, 51, 52, 76, 77; SQ2's two). Today: the
+      key yields no leaf, so nothing about it can ever be reported; a ledger column
+      "/stale_inputs_overridden" is dead by construction (test_ledger_entries_are_live
+      would fail the entry), which is exactly why the B20 ledger named such keys in its
+      reasons and never in its columns (archive :941-945, :961-965). A ledger would
+      have to license: nothing can be licensed, because nothing is reported.
+  (b) Key present with an empty container versus key absent. Example, historical:
+      09b's /open_decisions was ADDED as an empty list after ROB7 moved into
+      /grid_reported_checks; "An empty list flattens to nothing, so that key now
+      MATCHES the baseline, where it did not exist" (archive :529-535, :741-747), and
+      the same for /stale_inputs_overridden when the shared builder added it (:961-965).
+      Today: invisible - the two manifests flatten to the same leaf set. A ledger would
+      have to license "/open_decisions" - and cannot, for the reason in (a).
+  (c) A container that becomes empty. Example: /warnings, [] today in pins 20, 49, 51
+      and SQ2's indicators manifest, but a non-empty list in a run that warns (09's
+      counts-table warning at 09:2881 puts a string there); a later run that warns
+      nothing turns it back into []. Today: VISIBLE, but only through the element
+      leaves: "/warnings[0]" (old string vs "<absent>") is reported, "/warnings" never
+      is. A ledger must license "/warnings[0]" (fragile: the index) or "/warnings/*";
+      a column "/warnings" would be called dead.
+  (d) A container that fills from empty. Example: /stale_inputs_overridden filling on a
+      --force run of any of the four stages (C14-B), or /warnings gaining its first
+      entry. Today: visible through "/stale_inputs_overridden[0]/input" etc.; the
+      container key itself never appears; the ledger must license the element paths or
+      "/stale_inputs_overridden/*".
+  Summary: (a) and (b) are blind; (c) and (d) are visible but misattributed to element
+  positions, and the natural column, the container's own path, is unusable. All four
+  disappear once an empty container is a leaf, and "/k/*" becomes the one licence that
+  covers every transition (is_licensed already treats the stem as inside its subtree).
+
+
+(3) INVENTORY [V]  (scratchpad/sq1f/c11_inventory.py, output c11_inventory.txt)
+================================================================================
+Empty containers inside pinned JSON artefacts: 64 occurrences in 9 files, 8 distinct
+key paths. Module = the test module that compares the artefact.
+  Every one of the 9 manifests (SQ1 pins 20, 49, 50, 51, 52, 76, 77; SQ2
+  sq2_indicators_manifest.json and sq2_robustness_manifest.json, strategy copy):
+    /stale_inputs_overridden                                              []   (9)
+    /provenance/upstream_acquisition/entries/data/raw/FimaNfipPoliciesV2.parquet/
+      details/schema_comparison_vs_previous_extract/added                 []   (9)
+      .../casts_applied                                                   []   (9)
+      .../missing_required                                                []   (9)
+      .../removed                                                         []   (9)
+      .../type_changed                                                    []   (9)
+  /warnings                        []   pins 20 (09d), 49 (09e), 51 (09c); SQ2 indicators (4)
+  /superseded_outputs              []   pins 50, 76 (09's two manifests)                 (2)
+  /open_decisions                  []   pins 52, 77 (09b's two manifests)                (2)
+  /git/dirty_entries               []   pins 52, 76 - inside the volatile /git subtree,
+                                        excluded whatever _flatten does                  (2)
+  No empty container in any other pinned file type (CSV, parquet).
+Disk versus frozen copy, measured here:
+  sq1_current (75 pins, tests/test_sq1_regression.py): 63 tracked pins byte-identical to
+    their frozen copies AND to the MANIFEST.sha256 digests; 12 untracked data/processed
+    pins absent in this worktree (identical in the author's tree: her re-capture --check
+    passed 75 of 75 at 2597084 and no stage has written since [V by her report]).
+  sq2_current (16, tests/test_sq2_regression.py): 7 tracked COPY artefacts byte-identical
+    to their frozen copies; 8 untracked data/processed artefacts absent here (4 copy, 4
+    hash_shape). One observation, report only: for output/tables/sq2/
+    threshold_h3_hls_set.csv the disk file and the frozen copy are identical (both blob
+    3dad4c30, sha256 6ad36bdc...) but MANIFEST.json's recorded sha256 is f709831b...;
+    no test asserts a COPY artefact's recorded digest, so nothing sees it. The file is
+    CRLF on disk in 20 of 20 lines under an `eol=lf` attribute and carries a 7-line "#"
+    preamble; the recorded digest was probably taken on the pre-normalisation bytes at
+    capture (2026-09-16) [P]. Candidate finding for the closing entry, not C11.
+  tests/baseline (counting-unit, 20 files, tests/test_regression_counting_unit.py): a
+    PRE-CORRECTION freeze (2026-07-27, b3ebfb4); 18 tracked tables differ from the
+    current output tables BY DESIGN (the module checks superseded tables against the
+    corrected contract, :699-...); the 20 frozen copies hash to their recorded sha256;
+    2 parquets untracked. No JSON.
+  pass_invariance, SQ3 freeze, figures: no byte-copy baseline; nothing to compare.
+
+
+(4) OPTIONS, MEASURED [V]
+=========================
+The probe (scratchpad/sq1f/c11_probe.py) rewrote _flatten in BOTH modules for one
+option, the seven regression-style modules were run, the tree restored. Modules:
+test_sq1_regression, test_sq2_regression, test_regression_counting_unit,
+test_pass_invariance, test_figure_generation_ledger, test_sq3_equity_result_freeze,
+test_sq3_baseline_vintage_alignment.
+  HEAD af8359a           22 failed, 291 passed, 52 skipped
+  after O1 (both copies) 22 failed, 291 passed, 52 skipped   same 22 FAILED ids
+  after O2 (both copies) 22 failed, 291 passed, 52 skipped   same 22 FAILED ids
+  The 22 failures are this worktree's, not the options': 12 sq1 + 8 sq2
+  test_artefact_present for the untracked data/processed pins absent here, and 2 in
+  test_figure_generation_ledger (:192, :250) that fail here at HEAD before any probe.
+  Per module at HEAD: sq1 12 failed / 128 passed / 12 skipped; sq2 8 / 19 / 8;
+  counting-unit 23 passed / 21 skipped; pass_invariance 7 / 11 skipped; figures 2
+  failed / 10 passed; sq3 freeze 72 passed; vintage alignment 32 passed.
+  Why neither option needs a ledger entry or a re-capture: every pinned JSON artefact
+  is byte-identical to its frozen copy, so the leaves an option adds are equal on both
+  sides and diff_json returns what it returned; the SQ1 LEDGER is (); the SQ2 LEDGER
+  holds only two new_file entries for artefacts outside the baseline, which the
+  liveness test never diffs.
+
+  O1  "an empty container is a leaf": in _flatten, an empty dict yields out[prefix] = {}
+      and an empty list out[prefix] = []; non-empty containers unchanged. _leaves_equal
+      compares [] == [] and {} == {} as equal, [] against "<absent>" as changed.
+      Makes visible: (a) the key itself (a changed empty->empty is impossible, but
+      empty->absent, absent->empty, empty->filled, filled->empty all report "/k");
+      "/k/*" licenses each transition in full (the stem plus the element leaves), and a
+      bare "/k" is live for (b) and reports correctly for (c)/(d) alongside the element
+      paths (which then still need licensing - the honest form stays "/k/*").
+      Cannot see: nothing further about containers (a non-empty container always has
+      element leaves); the CSV side, the recorded-digest gap of section 3 and the
+      counting-unit freeze are untouched.
+      Leaf growth on the pinned manifests: +6 to +8 per manifest (the empties minus
+      the volatile one): 747->754, 1124->1132, 663->670, 781->788, 645->652, 743->751,
+      1127->1134; SQ2 687->694, 648->654.
+  O2  "a size leaf per container": every dict/list additionally emits "<path>/#" = len.
+      Makes visible: the same four cases (an empty container has "/k/#" = 0) plus an
+      explicit size change - which the element leaves already show, so it adds no case,
+      only a second report of the same change ("/outputs/#" beside "/outputs[7]"); a
+      subtree licence covers it, a column licence must now also name "/k/#".
+      Leaf growth: +96 to +149 per manifest (747->864, 1124->1273, ...): fifteen to
+      twenty times O1's, for the same coverage, and a new pseudo-key syntax in every
+      ledger entry that touches a list.
+  Named and dropped: asserting the whole-file sha256 in test_artefact_present (would
+      turn every run's volatile keys into a failure and need a ledger entry per run -
+      the opposite of "no ledger entry, no re-capture"); a separate key-set check
+      (subsumed by O1: with empty containers as leaves, the flattened key set IS the
+      structural check).
+
+
+(5) TESTS THAT WOULD PIN THE NEW BEHAVIOUR [P counts, V design]
+================================================================
+Synthetic manifests written under tmp_path, run through diff_json (and _flatten) of
+the module under test; no baseline, no data:
+  t1  an empty list value is a leaf equal to [] and an empty dict a leaf equal to {}
+      (and a non-empty container yields no leaf of its own, as today)
+  t2  key present and empty vs key absent -> diff_json == {"/k"}
+  t3  empty -> filled -> {"/k", "/k[0]/x", ...}; is_licensed with {"/k/*"} covers all
+      of them, {"/k"} alone leaves the element paths undeclared
+  t4  filled -> empty: the mirror of t3
+  t5  two manifests with the same empties differ in nothing
+  t6  an empty container under a volatile key (/git/dirty_entries) is still excluded
+  t7  a pinned manifest, real, flattens to exactly (leaves today + its number of
+      empties) - the inventory of section 3 as an assertion, so the fix's footprint is
+      pinned (one test, parametrised over the nine manifests, reads the tracked files)
+  If both copies stay: 7 tests x 2 modules = 14: collect 2945 -> 2959, suite 2929 ->
+  2943 passed, 16 skipped [P]. If the primitives are shared (section 6): 7 tests once,
+  plus one test per module that its diff_json IS the shared one = 9: collect 2954,
+  suite 2938 [P]. Nothing existing changes count.
+
+
+(6) ONE BATCH OR TWO, and the recommendation
+============================================
+  The fix is a content change (what the comparison reports) and must land in both
+  copies; the copies have already drifted (docstrings; SQ2's diff_csv reads with
+  comment="#", SQ1's does not - and no SQ1 pinned CSV contains "#" today [V], so that
+  difference is currently inert). Two lawful shapes:
+    (i)  ONE content batch: O1 applied to both copies in place, tests in both modules.
+         No refactor, two edits kept in step by hand, as every later change to these
+         primitives would be.
+    (ii) TWO batches: R = move the identical primitives (_flatten, _is_volatile,
+         _leaves_equal, diff_json, _columns_equal, is_licensed; RTOL and the VOLATILE
+         list) into one shared test helper module imported by both regression modules
+         (behaviour-preserving: statements moved, nothing edited; each module's diff_csv
+         and its baseline access stay where they are; proof = the module runs identical
+         before and after, as measured for the probe), then B = O1 once in the shared
+         module, with the tests of section 5 once. The capture scripts are not touched.
+  RECOMMENDATION (marked as such): (ii), R then B. It costs one extra proof cycle and
+  buys a single definition of "what the regression can see" for the two suites that
+  currently disagree only by accident; under (i) the next C11-class defect would have to
+  be found and fixed twice. O1 is the option; O2 is dropped for adding leaves without
+  adding sight.
+
+FILES
+  C:\wt_cl1\scratchpad\sq1f\c11_inventory.py / c11_inventory.txt   (section 3, read-only)
+  C:\wt_cl1\scratchpad\sq1f\c11_probe.py                           (section 4, applied and reverted)
+  C:\wt_cl1\scratchpad\sq1f\c11_O1_probe.patch, c11_O2_probe.patch (the two probes, void)
+  C:\wt_cl1\scratchpad\sq1f\c11_run_before.txt, c11_run_after_O1.txt, c11_run_after_O2.txt
+  C:\wt_cl1\scratchpad\sq1f\c11_census.txt                          (this file)
+  committed: no.

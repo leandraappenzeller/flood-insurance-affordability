@@ -1,0 +1,33 @@
+CLASS NAMES AND ORDER (16 expected)
+  core_stats.B19001_COLS       n=16  same names+order as core_stats: True
+  07 B19001_COLS               n=16  same names+order as core_stats: True
+  07 brackets table            n=16  same names+order as core_stats: True
+  10 B19001_BOUNDS             n=16  same names+order as core_stats: True
+  sq3_h7_core.B19001_COLS      n=16  same names+order as core_stats: True
+  tests/test_fiar _MIDPOINTS   n=16  same names+order as core_stats: True
+  05 BIN_COLS                  n=16  same names+order as core_stats: True
+  04 labels                    n=16  same names+order as core_stats: True
+  13 B19001_BINS               n=16  same names+order as core_stats: True
+
+BOUNDS, CLASS BY CLASS  (07 | 10 | sq3_h7)  and midpoint (core_stats | test_fiar) vs (lo+hi)/2 of 07
+  hh_lt10k       07         0-    10000 | 10         0-  10000.0 | h7         0-    10000 | mid      5000 /      5000 | (lo+hi)/2 of 07      5000  ok
+  hh_10k_15k     07     10000-    15000 | 10     10000-  15000.0 | h7     10000-    15000 | mid     12500 /     12500 | (lo+hi)/2 of 07     12500  ok
+  hh_15k_20k     07     15000-    20000 | 10     15000-  20000.0 | h7     15000-    20000 | mid     17500 /     17500 | (lo+hi)/2 of 07     17500  ok
+  hh_20k_25k     07     20000-    25000 | 10     20000-  25000.0 | h7     20000-    25000 | mid     22500 /     22500 | (lo+hi)/2 of 07     22500  ok
+  hh_25k_30k     07     25000-    30000 | 10     25000-  30000.0 | h7     25000-    30000 | mid     27500 /     27500 | (lo+hi)/2 of 07     27500  ok
+  hh_30k_35k     07     30000-    35000 | 10     30000-  35000.0 | h7     30000-    35000 | mid     32500 /     32500 | (lo+hi)/2 of 07     32500  ok
+  hh_35k_40k     07     35000-    40000 | 10     35000-  40000.0 | h7     35000-    40000 | mid     37500 /     37500 | (lo+hi)/2 of 07     37500  ok
+  hh_40k_45k     07     40000-    45000 | 10     40000-  45000.0 | h7     40000-    45000 | mid     42500 /     42500 | (lo+hi)/2 of 07     42500  ok
+  hh_45k_50k     07     45000-    50000 | 10     45000-  50000.0 | h7     45000-    50000 | mid     47500 /     47500 | (lo+hi)/2 of 07     47500  ok
+  hh_50k_60k     07     50000-    60000 | 10     50000-  60000.0 | h7     50000-    60000 | mid     55000 /     55000 | (lo+hi)/2 of 07     55000  ok
+  hh_60k_75k     07     60000-    75000 | 10     60000-  75000.0 | h7     60000-    75000 | mid     67500 /     67500 | (lo+hi)/2 of 07     67500  ok
+  hh_75k_100k    07     75000-   100000 | 10     75000- 100000.0 | h7     75000-   100000 | mid     87500 /     87500 | (lo+hi)/2 of 07     87500  ok
+  hh_100k_125k   07    100000-   125000 | 10    100000- 125000.0 | h7    100000-   125000 | mid    112500 /    112500 | (lo+hi)/2 of 07    112500  ok
+  hh_125k_150k   07    125000-   150000 | 10    125000- 150000.0 | h7    125000-   150000 | mid    137500 /    137500 | (lo+hi)/2 of 07    137500  ok
+  hh_150k_200k   07    150000-   200000 | 10    150000- 200000.0 | h7    150000-   200000 | mid    175000 /    175000 | (lo+hi)/2 of 07    175000  ok
+  hh_200k_plus   07    200000-   300000 | 10    200000-      inf | h7    200000-   300000 | mid    250000 /    250000 | (lo+hi)/2 of 07    250000  ok
+
+OPEN TOP: 07 closes at 300000.0 | 10 closes at inf | sq3_h7 closes at 300000.0 (opens at 200000.0 ) | midpoint 250000.0 = (200000 + 300000)/2 -> True
+CLOSED CLASSES: every (lo, hi) equal across 07, 10, sq3_h7 and every midpoint = (lo+hi)/2: True
+CONTIGUITY (each class's hi == next class's lo) in 07: True
+test_fiar mirror == core_stats midpoints: True

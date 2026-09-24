@@ -1,0 +1,527 @@
+C14 CENSUS - THE FOUR SQ1 STAGES WITHOUT A STALE-INPUT GUARD (2026-09-22). READ-ONLY. PLAIN TEXT.
+=================================================================================================
+committed: no. Nothing built, nothing run in either tree, nothing written outside
+C:\wt_cl1\scratchpad\sq1f (this file, c14_manifest_times.py, c14_run_sq1_parent.py
+= `git show 808313b^:run_sq1.py`). Read at 7749f996b8561d9573ddb9403b8e62bf047abe23:
+after `git fetch`, HEAD = threshold-cleanup = sq-analysis = origin/threshold-cleanup =
+origin/sq-analysis = 7749f99, tree ?? scratchpad/ only [V]. Every file:line below is at
+7749f99 unless it names another commit. Pinned manifests were read from the tracked
+copies in this worktree (they are the author's committed artefacts, byte-identical to
+tests/baseline/sq1_current by the green re-capture) [V].
+
+
+(1) THE GUARD TODAY
+===================
+Definition [V] src/core_io.py:849-910
+  def assert_inputs_not_stale(
+      inputs: Sequence[StageInput],
+      base_dir: str,
+      force: bool,
+      script_label: str,
+  ) -> list[dict[str, object]]:
+  Docstring, verbatim (core_io.py:855-870):
+      Refuse to run on a superseded intermediate, unless *force*.
+
+      An input is STALE when something it was derived from is newer than it is.
+      That state is invisible at run time: the file parses, the columns are right,
+      the script completes, and the numbers describe a sample that no longer
+      exists. output/ currently holds several such artefacts — a regime panel and
+      an outcome-change table from 22 July, and state threshold estimates from
+      23 June, all predating the counting-unit correction.
+
+      Compares modification times, which is the only signal available: a digest
+      proves two files differ, never which came first.
+
+      Returns one record per stale input (empty when nothing is stale) so a
+      --force run records in its manifest exactly what it overrode.
+  (Aside, report only: :861-863 is dated history in a docstring; core layer, so
+  outside B22's SQ1 sweep, but a D-A candidate for whoever next touches core_io.)
+
+What it compares [V] :871-893: for every declared input that exists (:873-874),
+  own = os.path.getmtime(input.path) (:875); for every path in input.depends_on
+  that exists (:876-878), dep_mtime = os.path.getmtime(dep) (:879); STALE iff
+  dep_mtime > own (:880), strict, so equal timestamps are not stale. Missing
+  inputs and missing dependencies are skipped silently (existence is
+  validate_inputs' job). Records: input, input_modified_utc (ms), newer_dependency,
+  dependency_modified_utc, produced_by (:881-893).
+What it does on a stale input [V] :895-910: if stale and not force -> raises
+  RuntimeError("[<label>] refusing to run on superseded input(s):\n" + one block per
+  record "<input> (<t>) is older than <dep> (<t>), which it is derived from.
+  Re-run `python src/<produced_by>`." + "Pass --force to run anyway (the manifest
+  will record that these inputs were stale)."). With force -> returns the records;
+  the stage passes them as stage_manifest(stale_inputs=...) (:928) and they land in
+  the manifest under /stale_inputs_overridden (:959). Not a warning, not a flag:
+  raise or record.
+Where depends_on is declared [V]: on the StageInput dataclass only
+  (core_io.py:808-826; field :825 `depends_on: tuple[str, ...] = field(default_factory=tuple)`;
+  docstring :816-819 "absolute paths this input is DERIVED FROM ... Empty for a raw or
+  hand-curated input"). No manifest carries depends_on. Manifests carry the
+  OUTCOMES: /stale_inputs_overridden (every stage_manifest, default []), and
+  /declared_inputs = validate_inputs' records {path, produced_by, status}
+  (:843-846) only where a stage puts them in `extra` (09c:1369; 07 and 04 do; the
+  pinned SQ1 manifests: present in 09c's, absent in 09's, 09b's, 09d's, 09e's [V,
+  c14_manifest_times.py]).
+Every caller today [V, grep of src/ for "assert_inputs_not_stale"]:
+  00_nfip_data_load.py:224   02_nfip_quality_check.py:901   03_nfip_filters_applied.py:459
+  03b_counting_unit_diagnostic.py:899   03c_rate_generation_cohorts.py:309
+  04b_acs_race_load.py:267   05_acs_quality_check.py:194   06_acs_filters_applied.py:293
+  07_acs_nfip_match.py:1796   08_NRI.py:362   09c_FIAR_response_link.py:1425
+  10_SQ2_indicators.py:3508   10_SQ2_threshold.py:5097   10b_SQ2_robustness.py:1022
+  11_SQ3_equity.py:1214   11b_SQ3_robustness.py:553   11c_SQ3_appendix_fiar_decomposition.py:890
+  11d_SQ3_crs_context.py:166   11e_SQ3_appendix_mandatory_purchase.py:316
+  13_figures.py:11005   14_casestudies.py:1988   14b_casestudies_robustness.py:388
+  15_nfip_long_run_policy_count.py:971
+  Not calling it: 04_acs_data_load.py (explicit, :751-753 "No staleness check: every
+  declared input is a downloaded release ... _stale: list = []"), 01, 09, 09b, 09d,
+  09e (no hit; 09b has validate_inputs at :434 and nothing else).
+  EDGES: a call without depends_on edges is a no-op. "depends_on=" occurs in
+  02:70, 03:94, 03b:173, 09c:352/357, 10_SQ2_indicators:389, 10_SQ2_threshold:5006,
+  14:1939/1944/1952, 14b:384 and nowhere else in src/ (the two other textual
+  hits, 14:266 and 14:1946, are comments) [V grep]. So 07's call
+  (:1796) guards nothing: its stage_inputs (07:399-428) declare nfip, acs_analysis,
+  the raw ACS extracts and the two geography files with produced_by only [V]; 03c
+  likewise (:118-120) [V]. The register's "07, 09c, 03b and 03c" (decisions_sq1.md
+  :1159-1160, README:138-139) counts calls, not edges: of the four SQ1-chain
+  callers only 09c and 03b have edges [V].
+Register text [V] docs/decisions_sq1.md:1158-1170, verbatim:
+  C14 Four SQ1 stages have no stale-input guard. OPEN, and it is the cost of 4.4.
+      core_io.assert_inputs_not_stale is called by 07, 09c, 03b and 03c and by no
+      other SQ1 stage; only those four declare --force
+      (src/07_acs_nfip_match.py:1796, src/09c_FIAR_response_link.py:1290,
+      src/03b_counting_unit_diagnostic.py:899 and
+      src/03c_rate_generation_cohorts.py:309 at 5029056). 09b calls validate_inputs
+      at src/09b_SQ1_robustness.py:434 at 5029056, which raises on a MISSING input,
+      not a stale one, and its declaration at :409-434 carries no depends_on and
+      names neither the tract file nor 09's manifest. The guard compares
+      modification times along the declared depends_on graph
+      (src/core_io.py:860-861 and :866-903 at 5029056), which is the same signal
+      the deleted runner used, so nothing stronger was lost and nothing at all
+      remains for 09, 09b, 09d and 09e. Running them out of order is not caught.
+  README.md:136-141 states the same to the reader ("`09`, `09b`, `09d` and `09e` do
+  not check whether their inputs are current, so running them out of order is not
+  caught: keeping the order above is the reader's responsibility.") [V].
+
+
+(2) PER STAGE: WHAT IS READ, WHAT IS DECLARED, WHAT IS CHECKED, WHAT PASSES UNNOTICED
+=====================================================================================
+Common to all four [V]: core_io.require_clean_working_tree at the top of main
+(09:3059, 09b:3094, 09d:1647, 09e:660) with --allow-dirty (09:3117, 09b:3150,
+09d:1692, 09e:701); none has --force (the add_argument hits are --report-mode,
+--income-basis and --allow-dirty only: 09:3105/3110/3117, 09b:3144/3145/3150,
+09d:1688/1692/1695, 09e:698/701 [V grep]); each builds /inputs and /provenance/inputs by hashing a hand-kept
+path list at the END of the run and passes it to core_io.stage_manifest, so the
+manifests record sha256 + size + mtime of what was read but compare it against
+nothing.
+
+09_SQ1_national.py [V]
+  Reads
+   a  data/processed/matched_tract_{basis}_{year}.parquet x2 - load_matched_tracts
+      :473-495 (bespoke FileNotFoundError :478-480 "Run 07_acs_nfip_match.py before
+      09_SQ1_national.py"; refuses fiar_level_valid=False :487-493)
+   b  data/processed/fiar_sample_counts_{basis}.csv - :2872-2875, absent -> warning :2881
+   c  data/processed/fiar_unmatched_tracts_{basis}.csv - :2876-2879, absent -> warning :2883
+   d  data/processed/nfip_sfh_analysis.parquet - duckdb read_parquet :1684 and :2191
+      (path from _resolve_run_dirs :2842, under RUN_ROOT)
+   e  data/reference/cpi_u_reference.csv - core_io.load_cpi_u :3065 (validated there)
+  Declared: no StageInput, no validate_inputs, no depends_on. Manifest /inputs and
+   /provenance/inputs = _hashed_inputs :3006-3021 = a, b, c, d, e (those that exist);
+   /outputs = paths only (:2711; the tract files it wrote are listed :2863, never
+   hashed); /stale_inputs_overridden = [] (never passed).
+  Checks on what it reads: dirty tree :3059; fiar_level_valid :487; the frames it
+   BUILDS are validated (core.validate_fiar_frame + assert_frame_basis :2858-2859);
+   RR 2.0 share of the primary year :2897; assert_no_other_basis_written :3069.
+  GAP: a 07 re-run (new matched files), a 03 re-run (new nfip) or a 06/04 re-run
+   reaching 07 - none is noticed: 09 recomputes from whatever is on disk and records
+   its hashes. A 09 run BEFORE 07's re-run is equally silent. The evidence that
+   would tell is already written on both sides (07's tracked manifest
+   output/tables/provenance/acs_nfip_match_manifest.json records the sha256 of nfip,
+   acs_analysis x2, raw ACS x4, the two geography files [V]; 09's records a-e), but
+   nothing compares them.
+
+09b_SQ1_robustness.py [V]
+  Reads
+   a  fiar_tract_{basis}_{year}.parquet x2 - _load_primary_frames :2984-2994
+      (validate_fiar_frame :2993, assert_frame_basis :2994)
+   b  the SEVEN primary tables REQUIRED_PRIMARY :374-376 - load_and_validate_primary
+      :438-455: FileNotFoundError "Missing primary SQ1 output(s) ..." :449 (pinned by
+      tests/test_sq1_core.py:1441), sha256 of each :455, schema of table 03 :457-470
+   c  <tree>/sq1_primary_manifest.json - assert_primary_manifest_basis :532-553:
+      exists, has income_basis, basis == this run's; the whole file is json.load-ed
+      (:538) but only /income_basis/basis is used
+   d  nfip_sfh_analysis.parquet - _MATCH.aggregate_year :1092 (ROB2), :1413 (ROB3)
+   e  acs_analysis_{year}.parquet - :782 (prior vintage, ROB1b), :1024
+   f  data/raw/acs_{basis}_{year}.parquet (raw ACS income) - :1437 via _MATCH.match_acs
+   g  data/raw/tab20_tract20_tract10_natl.txt + acs22_cousub22_tract22_st09.txt -
+      :801-808, :1100-1102, :1419, :2023-2046
+   h  data/reference/acs_income_reference.csv - :688-694
+   i  data/reference/cpi_u_reference.csv - :3111
+   j  fiar_unmatched_tracts_{basis}.csv - :2039
+  Declared: require_geography_inputs :410-435 = StageInput for e, f, g (produced_by
+   only, no depends_on) + validate_inputs :434 = existence. a, b, c, d, h, i, j are
+   not StageInputs. Manifest /inputs = _hashed_inputs :3057-3067 = d, h, i, j, g, a,
+   e, f (12 files; matches the pinned manifest [V]); /depends_on_primary/sha256 =
+   the hashes of b AS READ (:2841-2847); console "1. Primary inputs validated" +
+   "OK <path> sha256 <16 hex>..." per table (:2647-2650) prints those same hashes.
+  Checks: dirty tree :3094; assert_counting_unit_matches_config :3105 (the tract
+   files' counting_unit column vs 07's config); assert_primary_manifest_basis
+   :3106; assert_primary_unchanged :556-567 at the end (:3124) = the seven tables
+   did not change DURING the run, not that they were current.
+  GAP, precisely: "Primary inputs validated ... sha256" is existence + schema +
+   a record. Nothing it records is compared with anything upstream. So: 07 or 03
+   re-run after 09 -> a and b are stale together and 09b passes; 09 re-run on the
+   SAME basis with other code or other inputs -> b changes, 09b simply follows
+   (desired); 09 NOT re-run -> silent. c is opened and could answer "were 09's
+   inputs the current files?" (its /inputs sha256) - unused.
+
+09d_benchmark_appendix.py [V]
+  Reads
+   a  fiar_tract_B19013_{year}.parquet x2 - load_tract_year :418-453 (FileNotFoundError
+      :430-432; assert_frame_basis :440; required columns :446; validate_fiar_frame :453)
+   b  output/tables/sq1/sq1_primary_manifest.json - twice: counting_unit echo
+      :300-310 (absent tolerated) and set_basis_from_primary_manifest :313-330
+      (required; basis must be B19013)
+   c  REQUIRED_PRIMARY = [01 audit, 03 benchmark] (:338) - load_primary :536-559
+      (FileNotFoundError :544, sha256 :549-550, no-Choi-row check :553-558)
+   d  OPTIONAL_ROBUSTNESS = [r02, r03] (:342) - load_robustness :562-591: absent ->
+      warning :574-577, missing columns -> warning :583-586, sha256 :589-590
+  Declared: none. input_paths_abs = a only (:1556-1563), so /inputs and
+   /provenance/inputs list the two tract files and nothing else [V pinned
+   manifest: 2 provenance records]; /input_hashes = a + c + d (:1439, :1569-1570) -
+   09d's own key, 64-hex values (test_sq1_appendix.py:734-746 asserts that this
+   and 18 other keys are present and that every digest has 64 hex).
+  Checks: require_primary_run :1639; dirty tree :1647; basis :1653; CHOI_REFERENCE
+   :1657; assert_identical_samples :502; reconcile_with_primary :628-653 (n_tracts
+   and n_policies of the tract frame == the CBO row of table 03 - catches a tract
+   file and a table 03 from DIFFERENT 09 runs, not a shared staleness);
+   assert_upstream_unchanged :594-606 at the end (re-hash = not modified during
+   the run); assert_appendix_only.
+  GAP: 07/03 re-run without 09 -> passes. 09 re-run without 09b -> r02/r03 are
+   from the OLD primary and enter section D unnoticed: nothing compares d with
+   09b's manifest /depends_on_primary or with c's hashes. 09 re-run for the other
+   basis into the B19013 tree -> caught (basis). Out-of-order runs of the whole
+   B19013 chain (09 at 0370e9d on 2026-09-18, 09b at 0370e9d, 09d today at
+   614fb32) are lawful today only because the code between them did not touch a,
+   c or d; 09d has no way to know that.
+
+09e_income_basis_comparison.py [V]
+  Reads
+   a  fiar_tract_{B19013,B25119_owner}_{2023,2024}.parquet - load_basis_year :223-237
+      (FileNotFoundError :228-231; validate_fiar_frame :234; assert_frame_basis :235)
+  Declared: none. /inputs = the four tract files (:678-683). Reads no manifest
+   and no table.
+  Checks: require_primary_run :652; dirty tree :660; frame validators;
+   assert_diagnostics_only :676.
+  GAP: the two bases' tract files come from two 09 runs that nothing ties
+   together: today B19013's are from 2026-09-18 at 0370e9d (dirty, allow-dirty)
+   and B25119_owner's from 2026-09-22 at 614fb32 (clean) [V, the two 09 manifests'
+   /executed_utc and /git]. Same 07 output, same nfip, same code path for the
+   tract file - true today, checked by nothing. A 07 or 03 re-run followed by
+   09 for ONE basis leaves 09e comparing two vintages without a word.
+
+
+(3) THE DECISION BEHIND IT
+==========================
+docs/decisions_sq1.md:1000-1013, verbatim [V]:
+  #### 4.4 run_sq1.py is deleted (2026-09-18, confirmed 2026-09-21) [author]
+
+  The SQ1 chain is started by hand, stage by stage. The runner is gone and the
+  reproduction facts its header carried are in README.md: the dependency order,
+  that 09c and 09d are B19013 only, that 09e runs last once both bases exist, and
+  that 03b and 03c are diagnostics outside the order.
+
+  Confirmed on 2026-09-21 as Option 1: the deletion stands, and the protection the
+  runner also provided is not replaced but recorded as finding C14. The runner's
+  mtime check was the only thing in the repository that compared a stage's outputs
+  with its declared inputs across the whole SQ1 chain.
+
+  Consequence for X-025: its point (iii), the runner's own non-pass-aware root,
+  is not fixed but REMOVED WITH ITS SUBJECT. That fix batch now has two sites.
+Related, :1148-1150 [V]: "C12 The runner's check-only mode reported 03b and 03c
+  as "would run" always, and 09b after a B20-ordered run. RESOLVED BY DELETION in
+  808313b. The protection it also carried is not replaced; that is C14."
+The deleting commit [V]: 808313b34cad44a55256903e10ae3ac71b8db721, 2026-09-21,
+  "CL-2 B21: delete run_sq1.py; SQ1 chain order moves to README", parent
+  75e56a351374c81a72e50e03b680e0d06edccc8f; 6 files, 33+/371-: run_sq1.py -357
+  lines, README.md 24 lines touched, small edits in 01, 09, 09e and
+  tests/test_sq1_regression.py.
+What run_sq1 checked, in the parent 75e56a3:run_sq1.py (git show, 357 lines) [V]:
+  - the graph :110-154: 07 inputs nfip + acs_analysis_{year}, outputs
+    matched_tract_{basis}_{year}; 09 inputs matched, outputs fiar_tract + the
+    primary manifest; 09b inputs fiar_tract + the primary manifest, output the
+    robustness manifest; 09c input fiar_tract_B19013, outputs gradient +
+    association (:148-150 of the register notes the slope table was missing);
+    09d inputs fiar_tract_B19013 + sq1/sq1_robustness_manifest.json, output the
+    appendix manifest; 09e inputs both bases' tract files, output the
+    income-basis manifest. 03b/03c: optional, no inputs, always "would run" (C12).
+  - is_stale :168-189: stale when no declared output (:177), a declared output is
+    missing (:179-181), or newest INPUT mtime > oldest OUTPUT mtime (:185-188);
+    outputs present with no input found -> up to date (:183-184).
+  - main :311-315: an up-to-date stage is SKIPPED unless --force; :317-320
+    --check-only prints the plan; :325-330 stop at the first non-zero exit
+    ("a later stage would read this stage's stale output"); :336-340 stop when
+    the tree is dirty unless --allow-dirty (A-P7(a)).
+  - its own docstring :40-44: "The check is a convenience, not a guarantee ...
+    --force is the honest default for a reproduction run".
+  Two rules, one signal: the runner compared a stage's OUTPUTS with its INPUTS
+  (skip-if-newer, across the chain, one process); core_io compares an INPUT with
+  what it was DERIVED FROM (refuse-if-superseded, per stage, at the stage's own
+  start). Both read mtimes only. The register's "nothing stronger was lost"
+  (:1169) is right about the signal; what was lost is COVERAGE: after 808313b no
+  process at all reads a timestamp for 09, 09b, 09d or 09e.
+
+
+(4) TODAY'S ROUND AS THE TEST CASE
+==================================
+The timestamps, as the round's own manifests recorded them (/provenance/inputs
+modified_utc, UTC) [V, c14_manifest_times.py on the pinned manifests]:
+  2026-06-19 11:31:32  data/raw/tab20_tract20_tract10_natl.txt
+  2026-08-08 16:45:10  data/raw/acs22_cousub22_tract22_st09.txt
+  2026-08-25 14:29:12  data/reference/cpi_u_reference.csv
+  2026-09-14 15:24:56  data/processed/nfip_sfh_analysis.parquet
+  2026-09-14 16:08-16:39  data/raw/acs_{B19013,B25119}_{2023,2024}.parquet
+  2026-09-14 17:20:31/33  data/processed/acs_analysis_{2023,2024}.parquet
+  2026-09-14 17:20:57 / 17:21:07  matched_tract_B19013_{2023,2024}.parquet
+  2026-09-14 17:21:01 / 17:21:12  matched_tract_B25119_owner_{2023,2024}.parquet
+  2026-09-14 17:21:12  fiar_sample_counts_*.csv, fiar_unmatched_tracts_*.csv (07 ran 17:21:12)
+  2026-09-14 17:23:51  fiar_tract_B19013_{2023,2024}.parquet   (as read by 09c/09d/09e today)
+  2026-09-14 17:27:14 / 17:27:15  fiar_tract_B25119_owner_{2023,2024}.parquet
+                       (as read by 09b at 13:10:12 today, i.e. AFTER the restore)
+  Runs today: 09 B25119_owner 13:06:59 (clean, 614fb32); 09b B25119_owner
+  13:10:12; 09c 13:13:13; 09d 13:13:25; 09e 13:14:02 (all four --allow-dirty).
+  The B19013 primary tree dates from 2026-09-18 13:01:48 (0370e9d), its
+  robustness tree from 2026-09-18 12:56:53 [V]. The tables' own mtimes are not
+  recorded anywhere; below they are taken as their run times [P].
+
+With the guard as it exists, had 09/09b/09d/09e declared their inputs with the
+natural depends_on edges (fiar_tract <- matched, nfip; matched <- nfip,
+acs_analysis, raw ACS, geography; tables <- fiar_tract):
+  09 B25119_owner (13:06:59): matched (17:21:01/12) vs nfip 15:24:56, acs_analysis
+     17:20:31/33, raw ACS 16:xx, geography Jun/Aug -> nothing newer -> PASS [V].
+  The byte-identical rewrite of the two B25119 tract files (pins 7/8 unchanged
+     [V]) gave them 22 Sep mtimes; the author restored 17:27:14/15.
+  09b B25119_owner (13:10:12): fiar_tract 17:27:14/15 vs matched 17:21:01/12 and
+     nfip -> PASS [V]; unrestored (22 Sep) it would also PASS; the seven primary
+     tables (22 Sep 13:07) vs fiar_tract -> PASS [P].
+  09c (13:13:13): the guard EXISTS there; fiar_tract_B19013 17:23:51 vs matched
+     B19013 17:21:07 and nfip -> PASS, and it did (ran, /stale_inputs_overridden
+     []) [V].
+  09d (13:13:25): fiar_tract_B19013 17:23:51 vs matched -> PASS [V]; tables 01/03
+     (18 Sep) and r02/r03 (18 Sep) vs fiar_tract (14 Sep) -> PASS [P].
+  09e (13:14:02): all four tract files (17:23:51, 17:27:14/15) vs their matched
+     files (17:20:57-17:21:12) and nfip -> PASS [V].
+  Verdict: the mtime rule would have refused NOTHING today and would have added
+  no information: every pass above is "the derived file is a few minutes younger
+  than its source on 14 September", which is what a correct chain run looks like
+  and also what a chain run with a swapped-in old file looks like.
+
+The two failure directions on THIS pipeline
+  False refusal after a byte-identical rewrite: 07 is deterministic; a 07 re-run
+   (or a `touch`) rewrites matched_tract_* with a 22 Sep mtime; 09b/09d/09e then
+   see fiar_tract (14 Sep, restored) OLDER than matched (22 Sep) -> RuntimeError,
+   although fiar_tract is byte-for-byte what 09 would rebuild (today's 09 run
+   proved exactly that for B25119: pins 7/8 unchanged [V]). The escape is
+   --force, which writes a "stale input overridden" record into the manifest of
+   an artefact that is in fact current - a false statement in a provenance file,
+   and (pins) a non-empty /stale_inputs_overridden that moves the pin. Today's
+   restore of 17:27:14/15 onto rewritten files is the precondition of this
+   failure: it makes the derived file look older than it is.
+  Missed change when an older mtime is restored over new content: the same
+   operation on a file whose content DID change - a 07 re-run on a new NFIP
+   extract with the matched files' mtimes then restored (or copied with
+   timestamps preserved: copy2, robocopy /COPY:DAT, hard links, archive
+   extraction), or a 09 re-run whose new tract files are restamped 14 Sep - and
+   09b/09d/09e see "derived newer than source" and run on the wrong sample without
+   a word. Today's restore was harmless because the bytes were identical; the
+   guard cannot tell the two cases apart, because it reads the timestamp and not
+   the bytes.
+  Why the restore happens at all [V]: /provenance/inputs[i]/modified_utc is
+   PINNED content - tests/test_sq1_regression.py:107-113 exempts only
+   /executed_utc, /runtime_seconds, /git, /environment. Without the restore, 09b's
+   and 09e's manifests (pins 77, 49) would have changed in modified_utc leaves and
+   needed ledger entries licensing a change caused by nothing. The ritual that
+   keeps the pins honest is the manipulation that blinds an mtime rule.
+
+Would a hash rule against the sha256 the upstream manifest already records avoid
+both? Yes for both directions, with one stated limit [V for the mechanics, P for
+the cost]. The rule: a stage S that reads an artefact I produced by P opens P's
+manifest (already opened by 09b :537 and 09d :322 for 09; for 09 it is 07's
+tracked output/tables/provenance/acs_nfip_match_manifest.json; for 09e both 09
+manifests) and re-hashes the files P's /inputs lists, comparing each sha256 with
+the recorded one; any difference means "P's outputs describe inputs that no
+longer exist" - the exact defect the docstring names - regardless of any
+timestamp. Byte-identical rewrite -> equal hashes -> no refusal. Old mtime over
+new content -> hashes differ -> refused. The mtime restore ritual becomes
+irrelevant to the guard. Cost: (a) hashing P's inputs at S's START: for 09b/09d/
+09e = 09's six inputs, dominated by nfip_sfh_analysis.parquet at 271,887,983 bytes
+(the rest ~3.5 MB); 09b already hashes nfip for its own manifest (:3057) but at the
+END, so either hash it twice or hash once early and reuse (a refactor of
+_hashed_inputs); 09d and 09e do not hash nfip today, so each gains one 272 MB read
+per run; the suite runs 09d twice for real (tests/test_sq1_appendix.py:705-719),
+so two more; wall-clock [P] low single-digit seconds each on this machine, not
+measured. For 09 = 07's nine inputs: nfip (09 hashes it anyway), acs_analysis x2
+(9.5 MB each), raw ACS x4 (2.4-3.7 MB), crosswalk 18.7 MB, CT 0.14 MB. (b) one
+level of depth: it proves P's outputs current relative to P's inputs, not P's
+inputs current relative to THEIR producers - the same depth as depends_on (09c
+declares two levels by listing nfip beside matched) and as the runner; deeper
+levels are P's own guard at P's next run. (c) The stated limit: it does not see an
+edit of I ITSELF (a tract file rewritten by hand or by a --output-dir run gone
+wrong) because no manifest records the sha256 of I: 09's and 07's /outputs are
+paths only (09:2711, 07's manifest [V]). Closing that needs P to record output
+hashes = a new manifest key = pins (see (5), option O3). (d) It needs P's
+manifest to exist: 07's and 09's are tracked and present [V]; absent -> a
+decision for the author (refuse, or record "unverifiable").
+
+
+(5) ARTEFACT IMPACT, PER MECHANISM
+==================================
+Pins [V] tests/baseline/sq1_current/MANIFEST.sha256, line = pin: manifests 20
+(09d), 49 (09e), 50 (09 B19013), 51 (09c), 52 (09b B19013), 76 (09 B25119), 77
+(09b B25119); tract files 5-8; matched 11-14; tables 15-19, 21-48, 53-75. A pin is
+the sha256 of the whole file (test_present), and the ledger compares JSON leaves
+minus the four VOLATILE keys (diff_json :294-302; an EMPTY list or dict yields no
+leaf, C11 :260-271).
+  A guard that finds nothing stale returns [] and the stage passes
+   stale_inputs=[] -> /stale_inputs_overridden: [] = today's value in all seven
+   manifests [V] -> byte-identical manifest. NO pin moves.
+  A --force run that overrides a stale input -> non-empty list -> new leaves ->
+   the pin moves BY DESIGN (that is the manifest saying so); not a fix-batch
+   concern.
+  Adding validate_inputs' records as /declared_inputs (07's, 04's and 09c's form,
+   09c:1369) -> a NEW key -> pins 50+76 (09), 52+77 (09b), 20 (09d), 49 (09e) move
+   and the ledger must license /declared_inputs[*] (SQ2 precedent:
+   tests/test_sq2_regression.py:553-566) -> production run + ledger + re-capture.
+  Replacing the hand-kept input_paths lists by a stage_inputs() list -> only if
+   the ORDER or the set of /inputs changes; /inputs[i]/path are compared leaves.
+   Keep the order and the set: no move.
+  A recorded verification block (e.g. /upstream_inputs_verified: {...}) -> new
+   key -> the same pins as declared_inputs.
+  09 recording output hashes (option O3) -> new key in 09's manifests -> pins 50,
+   76; 07's manifest is tracked but not an SQ1 pin (whether it sits in
+   tests/baseline/BASELINE_MANIFEST.json of the counting-unit regression: not
+   checked [P]).
+  Tables: no option touches a table. Console text: no test captures the four
+   stages' stdout except 09d's import-purity test (must print nothing at IMPORT,
+   test_sq1_appendix.py:666-674) and the appendix test's failure message; run
+   logs are untracked (`git ls-files output/logs` empty [V]) - a new "OK" line or
+   a new block in 09b's "1. Primary inputs validated" costs nothing. A --force
+   flag: no test pins the SQ1 stages' flag sets (test_provenance_rollout.py:47-59
+   covers 00-08 only; test_figure_provenance is 13's) [V].
+  Data-bound consequence for any guard in 09d and 09: the suite RUNS them.
+   09d twice for real, --allow-dirty, no --force (test_sq1_appendix.py:114-117,
+   :705-719, @needs_tracts) - so the guard evaluates the author's real tree in
+   every suite run; today it would pass under either rule (mtimes above [V];
+   hashes: 09's recorded /inputs prefixes 92e06ce8/444846df/398bba81/943b767f equal
+   pins 11-14 [V, 12 hex]). 07 -> 09 in an isolated root with hard-linked inputs
+   (tests/test_regression_counting_unit.py:291-299, :367-375, session fixture,
+   requires_inputs): mtime rule -> matched just built, newer than everything ->
+   pass; hash rule -> 07's manifest is written INTO that root (07:2059 under
+   RUN_ROOT) and hashes the same linked bytes -> pass.
+Conclusion: a guard that declares, checks and raises but RECORDS nothing new has
+no artefact impact -> build, proof, commit, suite. Anything that adds a manifest
+key needs the production round.
+
+
+(6) OPTIONS (no build)
+======================
+O1  The guard in kind: mtime along depends_on, as 09c has it.
+  Declares: a stage_inputs() per stage returning StageInput(path, produced_by,
+   depends_on): 09: matched x2 (depends_on = 07's inputs: nfip, acs_analysis x2,
+   raw ACS x2 of the basis, the two geography files), counts and unmatched
+   (optional=True, they are warnings today), nfip, cpi; 09b: fiar_tract x2
+   (depends_on matched x2 + nfip), the seven tables and the primary manifest
+   (depends_on fiar_tract x2), plus the existing five geography/ACS inputs;
+   09d: fiar_tract x2 (depends_on matched B19013 + nfip), 01/03 and the primary
+   manifest, r02/r03 optional (depends_on the seven primary tables); 09e: the four
+   tract files (depends_on their matched files + nfip).
+  Checks/raises: core_io.validate_inputs then assert_inputs_not_stale at the top of
+   main, after require_clean_working_tree (09c's order :1417-1426); RuntimeError
+   from core_io :904; --force added to the four parsers; stale_inputs=stale into
+   stage_manifest.
+  Artefact impact: none if /declared_inputs is NOT added and the /inputs lists keep
+   their order and set (5). The bespoke missing-file raises stay (one is pinned,
+   test_sq1_core.py:1441), validate_inputs runs beside them.
+  Tests (synthetic, tmp_path + os.utime, models test_provenance_rollout.py:184-221
+   and test_fiar_response.py:467-481): per stage (a) every read path is declared
+   (compare stage_inputs() basenames with the read constants), (b) the edges name
+   the producer's inputs, (c) a newer dependency raises with the producer's name
+   in the message, (d) --force records the override - 4 x 4 = 16; plus one
+   source-level "main() calls validate_inputs and assert_inputs_not_stale" per
+   stage (model test_sq3_appendix_fiar_decomposition.py:229-235) = 4. Predicted
+   collect-only 2905 -> 2925, suite 2889 -> 2909 passed, 16 skipped [P].
+  Split: yes. R batch = stage_inputs() + validate_inputs + the tests (a), (b)
+   (behaviour-preserving: nothing new can raise on a complete tree; on an
+   incomplete tree the bespoke raise still comes first). B batch = the guard call,
+   --force, stale_inputs into the manifest, tests (c), (d). Two commits.
+  Against: it is the rule of section (4): both failure directions live in this
+   pipeline's own working practice (the mtime restore), and its first false
+   refusal will be answered with --force, which puts a false record into a
+   manifest.
+
+O2  A hash rule against the producer's manifest.
+  Declares: the same StageInput lists as O1 (produced_by, optional; NO depends_on
+   edges - the edge is the producer's manifest) plus, per stage, which manifest is
+   its producer's: 09 -> 07's (output/tables/provenance/acs_nfip_match_manifest.json,
+   a path constant of 07 - import by load_sibling is already 09's practice for
+   _MATCH); 09b, 09d -> PATHS.primary_manifest (already opened); 09e -> both
+   trees' primary manifests.
+  Checks: a new core_io helper, e.g. assert_producer_inputs_current(manifest_path,
+   base_dir, force, script_label) -> list[dict]: reads /inputs [{path, sha256}] and
+   /script, re-hashes each listed file that exists, records every mismatch
+   {input, recorded_sha256, current_sha256, producer_script, producer_manifest};
+   raises RuntimeError("[label] refusing to run: <producer> ran on inputs that have
+   since changed: ... Re-run `python src/<producer>`.") unless force; a missing
+   listed file is recorded, not raised (validate_inputs' territory). 09e adds the
+   cross-basis equality (the two 09 manifests' nfip and geography hashes equal).
+   09b/09d already hold the manifest dict; 09 gains one json.load.
+  Where it raises: top of main, same position as O1.
+  Artefact impact: none, if the result is NOT written into the manifest (the
+   records go to /stale_inputs_overridden only under --force, the existing key,
+   same semantics: "what this run overrode"). Cost as in (4): one 272 MB hash per
+   09d/09e run (plus once more per suite run), hash-once refactor in 09b/09
+   optional.
+  Tests (synthetic: a tmp manifest JSON + two small files): helper: (a) equal
+   hashes -> [] and silent, (b) one changed byte -> raises naming the producer
+   script and the file, (c) force -> records, (d) listed file absent -> recorded
+   with status, (e) manifest without /inputs -> raises a clear error; per stage:
+   (f) main() names the right producer manifest constant, (g) main() calls the
+   helper (source-level) = 5 + 4 x 2 = 13; declaration tests as O1 (a) = 4 more.
+   Predicted collect-only 2905 -> ~2922, suite 2889 -> ~2906 passed [P].
+  Split: yes. R batch = the helper in core_io (unused), the StageInput lists +
+   validate_inputs, the producer-manifest constants, tests (a)-(e) on the helper
+   and the declaration tests. B batch = the four calls, --force, tests (f), (g).
+  Limit: an edit of the tract file ITSELF is not seen (no recorded hash of it);
+   the frame validators and 09d's reconcile_with_primary remain the only defence
+   there.
+
+O3  Producers record output hashes; consumers verify the file they read.
+  09 (and 07) add /output_sha256 {path: hash} to their manifests; 09b/09d/09e
+   compare the tract file (and 09b/09d the tables) against it. Closes O2's limit.
+  Artefact impact: new key -> pins 50, 76 (09's manifests) move; 07's tracked
+   manifest changes; production run of 09 x2 + 09b x2 + 09c + 09d + 09e, ledger,
+   re-capture. Two batches at least: producer side (content, the manifest key)
+   and consumer side (behaviour). Tests: as O2 plus the key's presence and
+   format (~4). Not this tranche's size.
+
+O4  Test-side, complementary, not a guard: add /provenance/inputs[*]/modified_utc
+   to VOLATILE_MANIFEST_KEYS (tests/test_sq1_regression.py:107-113). Removes the
+   reason for the mtime restore ritual; a byte-identical rewrite would then move
+   no pin without any file surgery. One test-only change, no artefact impact,
+   own batch. Not C14; proposed as a new finding for the closing entry (candidate
+   C24: "the pins make input mtimes content, which forces restamping").
+
+RECOMMENDATION (marked as such): O2, in two batches (R then B), with O4 filed as a
+separate finding and O3 noted as the later step if the author wants tract-file
+integrity too. Reasons: O1 is the rule that today's round showed to be blind in
+both directions, and its escape hatch writes false provenance; O2 uses evidence
+that every SQ1 manifest already carries (the /inputs sha256), needs no new key,
+so it fits the "build, proof, commit, suite" pattern, and it makes the mtime
+ritual irrelevant to correctness. Its cost is one hash of the NFIP parquet per
+run of 09d and 09e, which is the price of reading the bytes instead of the clock.
+The register wording for 4.4 stays; C14 would close with "replaced by a
+content rule, one level deep, against the producer manifests", not "restored".
+
+FILES
+  C:\wt_cl1\scratchpad\sq1f\c14_census.txt            (this file)
+  C:\wt_cl1\scratchpad\sq1f\c14_manifest_times.py     (read-only reader of the pinned manifests; run here)
+  C:\wt_cl1\scratchpad\sq1f\c14_run_sq1_parent.py     (git show 808313b^:run_sq1.py, 357 lines)
+  committed: no.

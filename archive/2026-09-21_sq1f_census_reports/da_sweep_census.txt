@@ -1,0 +1,529 @@
+SQ1-F D-A SWEEP CENSUS (2026-09-23). READ-ONLY. PLAIN TEXT. committed: no.
+=========================================================================
+Nothing built, nothing written outside C:\wt_cl1\scratchpad\sq1f. Tree C:\wt_cl1 at
+dbe6a25 (HEAD = threshold-cleanup = both origin refs = local sq-analysis after the
+fetch of this session), status ?? scratchpad/ only before and after. Every count in
+this file was written by scratchpad/sq1f/da_fill_report.py from the inventory file,
+not typed; the artefact names in section 2 were measured with git grep and copied.
+
+HOW IT WAS MEASURED [V]
+  Scope: every tracked .py under src/ (54 files), tests/ (83) and scripts/
+  (41); 178 files in all. The 125 tracked non-.py files under tests/
+  are baseline artefacts, not code text, and are out. docs/ is not swept; the one
+  docs-side effect of an (A) edit is that docs/decisions_sq1.md quotes code lines
+  "at 5029056" as history, which stays true whatever the code says now.
+  Tool: scratchpad/sq1f/da_sweep_lib.py + da_sweep3.py (read-only). Each file is
+  tokenized; every COMMENT token and every string in statement position (module,
+  class and function docstrings and bare attribute strings) is zone (A); every
+  other string literal, f-string parts included, is zone (B). Four pattern families
+  run over each line of each zone: DATE (ISO dates, year-month, month-and-day
+  forms, the bare year 2026), LABEL (CL-n, SQ1-F, X-0nn, B<n>, C<n>, R-<n>, D-*,
+  T-0nn, "round n", E-series), HIST (a fixed list of history phrases: used to,
+  moved here/to/from, copied into, previously, formerly, retired, renamed, was
+  added, no longer, the old, superseded, withdrawn, is gone, removed, replaced by,
+  introduced, deprecated, one copy, that comment went, ...), LINENO (<file>.py:<n>,
+  <stage>:<n>). The pattern lists are in da_sweep_lib.py:FAMILIES.
+  Verdict classes for (A), decided by rule and checked on samples of every class:
+    DATE-HISTORY     a date of the project's own work (2026-06 or later, or a
+                     month-day form beside 2026): NOT ALLOWED
+    HIST-CLEAR       an unambiguous history phrase (used to, moved, copied,
+                     previously, formerly, was added, renamed, originally,
+                     historically, one copy, that comment went ...): NOT ALLOWED
+    LINENO           a line number of this or another module: NOT ALLOWED
+    LABEL-BARE       a batch or finding label with no pointer around it: NOT
+                     ALLOWED unless the author reads it as an entry name
+    LABEL-CL1        any CL-1 / CL-1.5 label: the CL-1 text batch (already open)
+    HIST-AMBIGUOUS   retired / no longer / the old / superseded / withdrawn / is
+                     gone / removed / replaced by / introduced / deprecated
+                     outside a domain use: NEEDS A READING (rule in section 5)
+    DATE-PROVENANCE  a 2026 date that is a fact about the data or its source
+                     (pull, release, withdrawal of the API): AUTHOR DECIDES
+    DATA-DATE        a date before 2026 or a calendar definition (the 31 December
+                     snapshot, RR 2.0 from April 2022, the CBO snapshot): ALLOWED
+    LABEL-POINTER    a register-entry name used as a reference (D-CU, D-A, X-025,
+                     C4-R, "docs/decisions_sq1.md, entry ..."): ALLOWED
+    LABEL-DOMAIN     B25032 D2, the SQ2 brief's C2.x items, D1 Part 1: ALLOWED
+    DOMAIN           retired 2010 codes, the manifest's supersession concept, the
+                     pre-correction baseline: ALLOWED (a term of the data or of
+                     an artefact set, not history)
+    ARCHIVE-NAME     the date sits only inside an archive file name: ALLOWED
+  A line with two hits takes the stricter class (a date wins over a label).
+
+(1) THE INVENTORY [V]
+  Hits: 1830 in zone (A) and 774 in zone (B). The per-occurrence inventory - file:line,
+  zone, kinds, verdict, sink guess, enclosing definition, text - is
+  scratchpad/sq1f/da_inventory_final.tsv (2604 rows); the same rows grouped by
+  verdict and file are scratchpad/sq1f/da_appendix_A.txt and da_appendix_B.txt.
+  (A) by class:
+    DATE-HISTORY       733
+    HIST-AMBIGUOUS     363
+    LABEL-POINTER      279
+    HIST-CLEAR         193
+    DATA-DATE           71
+    DOMAIN              57
+    LABEL-BARE          36
+    LABEL-CL1           34
+    LABEL-DOMAIN        26
+    LINENO              20
+    DATE-PROVENANCE     18
+  Summary: NOT ALLOWED 982 (docstring lines 451, comment lines 531) in
+  127 files; to read 381 (HIST-AMBIGUOUS 363 + DATE-PROVENANCE 18);
+  the CL-1 batch 34; allowed 433.
+  HIST-AMBIGUOUS by phrase:
+    retired         126
+    no longer        89
+    superseded       46
+    the old          42
+    is gone          16
+    withdrawn        15
+    introduced        8
+    were removed      6
+    was removed       6
+    deprecated        5
+    replaced by       4
+  (A) by tranche scope (the file's owner decides its text):
+    13/14/15 src                                                   not-allowed  227  to-read  70  CL-1  4  allowed  40  files   4
+    13/14/15 tests                                                 not-allowed   38  to-read  18  CL-1  1  allowed  11  files  11
+    SQ1 + shared src (00-09*, core_*, sq1_core, nfip_universes)    not-allowed  125  to-read  64  CL-1  1  allowed  94  files  22
+    SQ1 + shared tests                                             not-allowed  101  to-read  52  CL-1  4  allowed  46  files  27
+    SQ2 src (10*, sq2_*)                                           not-allowed  241  to-read  67  CL-1 10  allowed  90  files  14
+    SQ2 tests                                                      not-allowed  156  to-read  63  CL-1 14  allowed  96  files  32
+    SQ3 src (11*, 13b, sq3_*)                                      not-allowed   40  to-read  26  CL-1  0  allowed  17  files  13
+    SQ3 tests                                                      not-allowed   19  to-read  10  CL-1  0  allowed   0  files   5
+    scripts                                                        not-allowed   35  to-read  11  CL-1  0  allowed  39  files  12
+  (A) per file, not-allowed / to-read / CL-1 (files with none of the three omitted):
+    file                                                   n/a  read CL1
+    scripts/audit_reproducibility.py                          0    1   0   (dates   0, hist  0, lineno  0, label  0; ambiguous   1, provenance  0)
+    scripts/cpi_u_fetch.py                                    3    0   0   (dates   3, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    scripts/draw_sq3_presentation.py                          0    1   0   (dates   0, hist  0, lineno  0, label  0; ambiguous   1, provenance  0)
+    scripts/equity_2022_audit/a09_null_propagation.py         1    0   0   (dates   0, hist  1, lineno  0, label  0; ambiguous   0, provenance  0)
+    scripts/equity_baseline_vintage_patch.py                  3    0   0   (dates   3, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    scripts/equity_reconstruction_receipt.py                  1    5   0   (dates   1, hist  0, lineno  0, label  0; ambiguous   5, provenance  0)
+    scripts/equity_result_freeze_diff.py                      1    0   0   (dates   1, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    scripts/nfip_v2_provenance_pull.py                        6    2   0   (dates   3, hist  0, lineno  3, label  0; ambiguous   2, provenance  0)
+    scripts/raw_inputs_provenance_fetch.py                    3    1   0   (dates   1, hist  0, lineno  2, label  0; ambiguous   1, provenance  0)
+    scripts/snapshot_2025_feasibility_build.py                9    0   0   (dates   2, hist  0, lineno  0, label  7; ambiguous   0, provenance  0)
+    scripts/sq2_cap_diagnostic.py                             3    0   0   (dates   3, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    scripts/sq2_dii_diagnostic.py                             5    1   0   (dates   4, hist  0, lineno  0, label  1; ambiguous   1, provenance  0)
+    src/00_nfip_data_load.py                                  0    2   0   (dates   0, hist  0, lineno  0, label  0; ambiguous   2, provenance  0)
+    src/01_nfip_explore.py                                    1    0   0   (dates   0, hist  1, lineno  0, label  0; ambiguous   0, provenance  0)
+    src/02_nfip_quality_check.py                              3    3   0   (dates   2, hist  1, lineno  0, label  0; ambiguous   3, provenance  0)
+    src/03_nfip_filters_applied.py                            0    4   0   (dates   0, hist  0, lineno  0, label  0; ambiguous   4, provenance  0)
+    src/03b_counting_unit_diagnostic.py                       1    3   0   (dates   1, hist  0, lineno  0, label  0; ambiguous   3, provenance  0)
+    src/03c_rate_generation_cohorts.py                        1    2   0   (dates   1, hist  0, lineno  0, label  0; ambiguous   2, provenance  0)
+    src/04_acs_data_load.py                                   3    3   0   (dates   3, hist  0, lineno  0, label  0; ambiguous   2, provenance  1)
+    src/04b_acs_race_load.py                                  1    0   0   (dates   0, hist  1, lineno  0, label  0; ambiguous   0, provenance  0)
+    src/05_acs_quality_check.py                               7    2   0   (dates   3, hist  4, lineno  0, label  0; ambiguous   2, provenance  0)
+    src/06_acs_filters_applied.py                             2    2   0   (dates   1, hist  1, lineno  0, label  0; ambiguous   2, provenance  0)
+    src/07_acs_nfip_match.py                                  3   11   0   (dates   0, hist  3, lineno  0, label  0; ambiguous  11, provenance  0)
+    src/08_NRI.py                                             4    2   0   (dates   4, hist  0, lineno  0, label  0; ambiguous   2, provenance  0)
+    src/09_SQ1_national.py                                   16   11   0   (dates   9, hist  7, lineno  0, label  0; ambiguous  11, provenance  0)
+    src/09b_SQ1_robustness.py                                15    6   0   (dates   4, hist 11, lineno  0, label  0; ambiguous   6, provenance  0)
+    src/09c_FIAR_response_link.py                             8    3   1   (dates   6, hist  2, lineno  0, label  0; ambiguous   3, provenance  0)
+    src/09d_benchmark_appendix.py                             6    0   0   (dates   3, hist  3, lineno  0, label  0; ambiguous   0, provenance  0)
+    src/09e_income_basis_comparison.py                        1    0   0   (dates   1, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    src/10_SQ2_indicators.py                                 25   11   0   (dates  19, hist  6, lineno  0, label  0; ambiguous  10, provenance  1)
+    src/10_SQ2_threshold.py                                  99   24   6   (dates  79, hist 14, lineno  1, label  5; ambiguous  24, provenance  0)
+    src/10b_SQ2_robustness.py                                30   15   0   (dates  20, hist 10, lineno  0, label  0; ambiguous  15, provenance  0)
+    src/10c_SQ2_status_report.py                              5    1   0   (dates   5, hist  0, lineno  0, label  0; ambiguous   1, provenance  0)
+    src/10d_SQ2_regime_coefficients.py                        1    0   0   (dates   1, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    src/10e_SQ2_slopes.py                                     0    0   2   (dates   0, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    src/11_SQ3_equity.py                                      4    1   0   (dates   4, hist  0, lineno  0, label  0; ambiguous   1, provenance  0)
+    src/11b_SQ3_robustness.py                                 0    4   0   (dates   0, hist  0, lineno  0, label  0; ambiguous   4, provenance  0)
+    src/11c_SQ3_appendix_fiar_decomposition.py                8    3   0   (dates   8, hist  0, lineno  0, label  0; ambiguous   3, provenance  0)
+    src/11d_SQ3_crs_context.py                                1    7   0   (dates   0, hist  1, lineno  0, label  0; ambiguous   7, provenance  0)
+    src/11e_SQ3_appendix_mandatory_purchase.py                2    0   0   (dates   2, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    src/13_figures.py                                       178   52   4   (dates 138, hist 39, lineno  0, label  1; ambiguous  52, provenance  0)
+    src/13b_SQ3_figures.py                                    0    1   0   (dates   0, hist  0, lineno  0, label  0; ambiguous   1, provenance  0)
+    src/14_casestudies.py                                    38    8   0   (dates  34, hist  4, lineno  0, label  0; ambiguous   8, provenance  0)
+    src/14b_casestudies_robustness.py                         9    5   0   (dates   7, hist  2, lineno  0, label  0; ambiguous   5, provenance  0)
+    src/15_nfip_long_run_policy_count.py                      2    5   0   (dates   2, hist  0, lineno  0, label  0; ambiguous   3, provenance  2)
+    src/core_geo.py                                           1    2   0   (dates   1, hist  0, lineno  0, label  0; ambiguous   2, provenance  0)
+    src/core_io.py                                           14    3   0   (dates   9, hist  5, lineno  0, label  0; ambiguous   3, provenance  0)
+    src/core_stats.py                                        16    0   0   (dates  10, hist  5, lineno  1, label  0; ambiguous   0, provenance  0)
+    src/nfip_universes.py                                     6    1   0   (dates   4, hist  0, lineno  2, label  0; ambiguous   0, provenance  1)
+    src/sq1_core.py                                          16    4   0   (dates   7, hist  9, lineno  0, label  0; ambiguous   4, provenance  0)
+    src/sq2_core.py                                          10    5   0   (dates  10, hist  0, lineno  0, label  0; ambiguous   5, provenance  0)
+    src/sq2_eta_diagnostics.py                                2    0   0   (dates   2, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    src/sq2_hls.py                                           22    6   2   (dates  22, hist  0, lineno  0, label  0; ambiguous   6, provenance  0)
+    src/sq2_hls_diagnostics.py                                5    0   0   (dates   4, hist  0, lineno  0, label  1; ambiguous   0, provenance  0)
+    src/sq2_hls_mc.py                                         7    2   0   (dates   7, hist  0, lineno  0, label  0; ambiguous   2, provenance  0)
+    src/sq2_slopes.py                                         9    0   0   (dates   7, hist  0, lineno  2, label  0; ambiguous   0, provenance  0)
+    src/sq2_trim_diagnostic.py                               16    2   0   (dates   9, hist  2, lineno  5, label  0; ambiguous   2, provenance  0)
+    src/sq2_validate_hansen.py                               10    1   0   (dates   9, hist  1, lineno  0, label  0; ambiguous   1, provenance  0)
+    src/sq3_changes_core.py                                   3    0   0   (dates   3, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    src/sq3_equity_compat.py                                  3    3   0   (dates   2, hist  1, lineno  0, label  0; ambiguous   2, provenance  1)
+    src/sq3_equity_core.py                                    7    2   0   (dates   5, hist  1, lineno  0, label  1; ambiguous   2, provenance  0)
+    src/sq3_h7_core.py                                        2    1   0   (dates   1, hist  1, lineno  0, label  0; ambiguous   1, provenance  0)
+    src/sq3_h9_core.py                                        6    2   0   (dates   2, hist  3, lineno  0, label  1; ambiguous   2, provenance  0)
+    src/sq3_levels_core.py                                    0    2   0   (dates   0, hist  0, lineno  0, label  0; ambiguous   2, provenance  0)
+    src/sq3_race_core.py                                      4    0   0   (dates   3, hist  1, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/capture_sq1_baseline.py                             1    1   0   (dates   1, hist  0, lineno  0, label  0; ambiguous   1, provenance  0)
+    tests/capture_sq2_baseline.py                             5    0   0   (dates   4, hist  1, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/compare_values.py                                   1    0   0   (dates   1, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/conftest.py                                         1    0   0   (dates   0, hist  1, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/test_09b_upstream_alignment.py                      3    2   3   (dates   0, hist  3, lineno  0, label  0; ambiguous   2, provenance  0)
+    tests/test_casestudies.py                                 1    0   0   (dates   0, hist  1, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/test_casestudies_cleanup.py                         4    1   0   (dates   3, hist  1, lineno  0, label  0; ambiguous   1, provenance  0)
+    tests/test_cpi_u_fetch.py                                 4    0   0   (dates   4, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/test_ct_geography.py                                6    2   0   (dates   5, hist  1, lineno  0, label  0; ambiguous   2, provenance  0)
+    tests/test_dynamic_indicators.py                          1    0   0   (dates   1, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/test_environment_agreement.py                       4    0   0   (dates   3, hist  1, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/test_fiar.py                                        1    0   0   (dates   0, hist  1, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/test_fiar_response.py                               2    2   0   (dates   1, hist  1, lineno  0, label  0; ambiguous   2, provenance  0)
+    tests/test_figure_generation_ledger.py                    3    4   0   (dates   3, hist  0, lineno  0, label  0; ambiguous   4, provenance  0)
+    tests/test_figure_input_contracts.py                     19   10   1   (dates  13, hist  4, lineno  0, label  2; ambiguous   9, provenance  1)
+    tests/test_figure_provenance.py                           2    1   0   (dates   2, hist  0, lineno  0, label  0; ambiguous   1, provenance  0)
+    tests/test_figure_registry.py                             3    0   0   (dates   3, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/test_figure_sources.py                              2    1   0   (dates   1, hist  1, lineno  0, label  0; ambiguous   1, provenance  0)
+    tests/test_figure_sq2_tercile_variants.py                 2    0   0   (dates   2, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/test_figure_unmatched_taxonomy.py                   0    1   0   (dates   0, hist  0, lineno  0, label  0; ambiguous   1, provenance  0)
+    tests/test_figures_import_is_side_effect_free.py          1    0   0   (dates   1, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/test_hansen_replication.py                          1    0   0   (dates   1, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/test_in_force_single_definition.py                  7    3   0   (dates   5, hist  2, lineno  0, label  0; ambiguous   3, provenance  0)
+    tests/test_mwu_normal_approx.py                           2    0   0   (dates   1, hist  1, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/test_nfip_long_run_policy_count.py                  1    0   0   (dates   0, hist  1, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/test_nfip_v2_provenance_pull.py                     2    3   0   (dates   2, hist  0, lineno  0, label  0; ambiguous   2, provenance  1)
+    tests/test_nri.py                                         2    0   0   (dates   2, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/test_pass_invariance.py                             8    0   0   (dates   8, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/test_pass_safety.py                                 4    1   0   (dates   3, hist  1, lineno  0, label  0; ambiguous   1, provenance  0)
+    tests/test_provenance_rollout.py                          1    1   0   (dates   1, hist  0, lineno  0, label  0; ambiguous   1, provenance  0)
+    tests/test_pure_helpers.py                                1    0   0   (dates   1, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/test_raw_inputs_provenance_fetch.py                 1    0   0   (dates   1, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/test_regression_comparison_agreement.py             1    0   0   (dates   0, hist  1, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/test_regression_counting_unit.py                   19   15   0   (dates  19, hist  0, lineno  0, label  0; ambiguous  12, provenance  3)
+    tests/test_sq1_appendix.py                                4    0   0   (dates   2, hist  2, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/test_sq1_core.py                                   16    5   1   (dates  10, hist  6, lineno  0, label  0; ambiguous   5, provenance  0)
+    tests/test_sq1_regression.py                              4   10   0   (dates   4, hist  0, lineno  0, label  0; ambiguous  10, provenance  0)
+    tests/test_sq1_response_diagnostics.py                    1    1   0   (dates   1, hist  0, lineno  0, label  0; ambiguous   1, provenance  0)
+    tests/test_sq2_candidates.py                              1    0   0   (dates   1, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/test_sq2_cap_diagnostic.py                          1    0   0   (dates   0, hist  1, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/test_sq2_cleanup.py                                10    7   3   (dates  10, hist  0, lineno  0, label  0; ambiguous   7, provenance  0)
+    tests/test_sq2_controls.py                                3    2   0   (dates   2, hist  0, lineno  0, label  1; ambiguous   1, provenance  1)
+    tests/test_sq2_ct_harmonisation.py                        9    1   0   (dates   8, hist  1, lineno  0, label  0; ambiguous   1, provenance  0)
+    tests/test_sq2_dii_diagnostic.py                          3    0   0   (dates   0, hist  0, lineno  0, label  3; ambiguous   0, provenance  0)
+    tests/test_sq2_existence.py                               0    1   0   (dates   0, hist  0, lineno  0, label  0; ambiguous   1, provenance  0)
+    tests/test_sq2_h3_is_tract_level.py                       1    0   1   (dates   1, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/test_sq2_hls.py                                     0    1   0   (dates   0, hist  0, lineno  0, label  0; ambiguous   1, provenance  0)
+    tests/test_sq2_hls_diagnostics.py                         1    0   0   (dates   0, hist  0, lineno  0, label  1; ambiguous   0, provenance  0)
+    tests/test_sq2_hls_grid.py                                2    1   2   (dates   2, hist  0, lineno  0, label  0; ambiguous   1, provenance  0)
+    tests/test_sq2_hls_mc.py                                  2    1   0   (dates   2, hist  0, lineno  0, label  0; ambiguous   1, provenance  0)
+    tests/test_sq2_hls_set.py                                 3    0   1   (dates   3, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/test_sq2_imposed_tau.py                             1    1   0   (dates   0, hist  1, lineno  0, label  0; ambiguous   1, provenance  0)
+    tests/test_sq2_intermediates.py                           3    4   0   (dates   3, hist  0, lineno  0, label  0; ambiguous   4, provenance  0)
+    tests/test_sq2_iut.py                                     3    1   0   (dates   1, hist  0, lineno  0, label  2; ambiguous   1, provenance  0)
+    tests/test_sq2_method_lock.py                             7    1   2   (dates   5, hist  2, lineno  0, label  0; ambiguous   1, provenance  0)
+    tests/test_sq2_nonpar2.py                                 1    0   0   (dates   1, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/test_sq2_regression.py                             46   20   1   (dates  38, hist  5, lineno  0, label  3; ambiguous  19, provenance  1)
+    tests/test_sq2_robustness_reporting.py                    2    2   0   (dates   2, hist  0, lineno  0, label  0; ambiguous   2, provenance  0)
+    tests/test_sq2_slopes.py                                  2    1   0   (dates   1, hist  0, lineno  1, label  0; ambiguous   1, provenance  0)
+    tests/test_sq2_stage2_is_quarantined.py                   3    1   1   (dates   2, hist  0, lineno  0, label  1; ambiguous   1, provenance  0)
+    tests/test_sq2_threshold_grid.py                          2    1   0   (dates   1, hist  1, lineno  0, label  0; ambiguous   1, provenance  0)
+    tests/test_sq2_tract_inputs_frozen.py                     8    2   0   (dates   7, hist  1, lineno  0, label  0; ambiguous   0, provenance  2)
+    tests/test_sq2_trim_diagnostic.py                         0    1   0   (dates   0, hist  0, lineno  0, label  0; ambiguous   1, provenance  0)
+    tests/test_sq3_appendix_fiar_decomposition.py             5    6   0   (dates   2, hist  3, lineno  0, label  0; ambiguous   6, provenance  0)
+    tests/test_sq3_baseline_vintage_alignment.py              1    0   0   (dates   1, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/test_sq3_crs_context.py                             0    1   0   (dates   0, hist  0, lineno  0, label  0; ambiguous   1, provenance  0)
+    tests/test_sq3_equity_reconstruction.py                   8    2   0   (dates   8, hist  0, lineno  0, label  0; ambiguous   2, provenance  0)
+    tests/test_sq3_equity_result_freeze.py                    5    1   0   (dates   5, hist  0, lineno  0, label  0; ambiguous   0, provenance  1)
+    tests/test_stage07_repair.py                              1    3   0   (dates   0, hist  1, lineno  0, label  0; ambiguous   3, provenance  0)
+    tests/test_stage_import_from_clean_interpreter.py         4    0   0   (dates   1, hist  0, lineno  3, label  0; ambiguous   0, provenance  0)
+    tests/test_text_column_predicate.py                       1    3   0   (dates   0, hist  1, lineno  0, label  0; ambiguous   3, provenance  0)
+    tests/test_threshold.py                                   9    3   1   (dates   5, hist  3, lineno  0, label  1; ambiguous   3, provenance  0)
+    tests/test_threshold_h3.py                               22   11   2   (dates  16, hist  1, lineno  0, label  5; ambiguous   9, provenance  2)
+    tests/test_universe_filters.py                            2    0   0   (dates   0, hist  2, lineno  0, label  0; ambiguous   0, provenance  0)
+    tests/test_vintage_topology.py                            1    0   0   (dates   1, hist  0, lineno  0, label  0; ambiguous   0, provenance  0)
+  The small classes in full (the bulk classes are in the appendix):
+  LABEL-BARE (36):
+    scripts/snapshot_2025_feasibility_build.py:23      docstring LABEL.C[C4]                        | * data/processed/nfip_sfh_analysis.parquet, re-queried live for C4 so the
+    scripts/snapshot_2025_feasibility_build.py:100     comment   LABEL.C[C1]                        | # ---------------- C1 -------------------------------------------------
+    scripts/snapshot_2025_feasibility_build.py:108     comment   LABEL.C[C2]                        | # ---------------- C2 -------------------------------------------------
+    scripts/snapshot_2025_feasibility_build.py:137     comment   LABEL.C[C3]                        | # ---------------- C3 -------------------------------------------------
+    scripts/snapshot_2025_feasibility_build.py:156     comment   LABEL.C[C4]                        | # ---------------- C4 -------------------------------------------------
+    scripts/snapshot_2025_feasibility_build.py:193     comment   LABEL.C[C5]                        | # ---------------- C5 -------------------------------------------------
+    scripts/snapshot_2025_feasibility_build.py:210     comment   LABEL.C[C6]                        | # ---------------- C6 -------------------------------------------------
+    scripts/sq2_dii_diagnostic.py:395                  comment   LABEL.R[R-1];LABEL.D[D8]           | # --- cap share (D8 R-1, for symmetry with the CDI diagnostic) ---------
+    src/10_SQ2_threshold.py:33                         docstring LABEL.C[C2];LABEL.D[D-E]           | one cell per outcome is the thesis primary (C2, D-E, D-F).
+    src/10_SQ2_threshold.py:408                        docstring LABEL.C[C2]                        | has been true since C2, and no 10b variant carries controls.)
+    src/10_SQ2_threshold.py:2843                       comment   LABEL.C[C1]                        | # ORDER MATTERS between the next two. C1 is reached only when the slope DOES
+    src/10_SQ2_threshold.py:2845                       comment   LABEL.C[C2]                        | # non-adverse slope -- rather than being absorbed into the generic C2.
+    src/10_SQ2_threshold.py:4580                       comment   LABEL.other[T-012]                 | # T-012: whether the PRIMARY Stage-2b set exists for this cell.
+    src/13_figures.py:1315                             comment   LABEL.B[B2]                        | # this read, the gap B2 closed for fig2.
+    src/sq2_hls_diagnostics.py:2                       docstring LABEL.other[E-series]              | SQ2_HLS_DIAGNOSTICS.PY ? the E-series behind the HLS validation decisions.
+    src/sq3_equity_core.py:238                         comment   LABEL.B[B1];LABEL.D[D1]            | # The primary conditioning set. It is the author-approved D1 "B1" set with ONE
+    src/sq3_h9_core.py:404                             comment   LABEL.B[B1]                        | # log_owner_occ is the B1 housing-scale control. load_sample carries
+    tests/test_figure_input_contracts.py:804           comment   LABEL.B[B3]                        | # Register B3b found three code defects behind B3's comment fixes: fig3's
+    tests/test_figure_input_contracts.py:860           comment   LABEL.B[B1]                        | # ABSENCE-LOCK, parsed not grepped (the B1 form): the renamed column may be
+    tests/test_sq2_controls.py:79                      docstring LABEL.C[C2]                        | disk. b52e8de held one row per outcome; since C2 the summary holds twelve
+    tests/test_sq2_dii_diagnostic.py:16                docstring LABEL.R[R-0]                       | 3. R-0 does not reproduce the frozen DII row, in which case every other row in
+    tests/test_sq2_dii_diagnostic.py:224               comment   LABEL.R[R-0]                       | # 3 -- R-0 reproduces the frozen DII row
+    tests/test_sq2_dii_diagnostic.py:268               docstring LABEL.R[R-1]                       | """R-1..R-4 cannot come from estimate_outcome_h3, which takes no controls;
+    tests/test_sq2_hls_diagnostics.py:1                docstring LABEL.other[E-series]              | """The E-series diagnostics module: artefact validation plus an end-to-end
+    tests/test_sq2_iut.py:106                          comment   LABEL.C[C1];LABEL.D[D-C]           | # C1 ? THE D-C CASE: slope steepens, but not toward an adverse slope
+    tests/test_sq2_iut.py:108                          comment   LABEL.C[C2]                        | # C2 ? no steepening; beta_above alone cannot rescue it
+    tests/test_sq2_regression.py:1482                  comment   LABEL.C[C2]                        | # C2 ? intersection-union Stage 4A, censoring controls, two candidates
+    tests/test_sq2_regression.py:1754                  comment   LABEL.C[C2]                        | # THE LIVE LEDGER after the re-freeze: only the two C2 new_file entries. Neither
+    tests/test_sq2_regression.py:1764                  comment   LABEL.C[C2]                        | # entries are spent and retire together; LEDGER is back to the two C2 files.
+    tests/test_sq2_stage2_is_quarantined.py:250        comment   LABEL.other[T-012]                 | # T-012: tau_ci_* qualifies the Hansen COMPARISON set. The
+    tests/test_threshold.py:571                        docstring LABEL.C[C4]                        | """C4: centering/scaling q inside estimate_eta_hat_sq() is a pure
+    tests/test_threshold_h3.py:325                     comment   LABEL.other[T-012]                 | # Stage 2b, continued: the PRIMARY set's status (T-012) and the nonpar=2
+    tests/test_threshold_h3.py:326                     comment   LABEL.other[T-013]                 | # bandwidth (T-013; the structurally null eta_bandwidth column left the
+    tests/test_threshold_h3.py:945                     docstring LABEL.other[T-005]                 | failing for a reason that is a test defect (T-005), and would still be
+    tests/test_threshold_h3.py:948                     docstring LABEL.other[T-005]                 | * THE LOOKUP (T-005). `df.set_index("outcome")` assumed one row per
+    tests/test_threshold_h3.py:994                     docstring LABEL.other[T-005]                 | * THE LOOKUP (T-005), as in test_frozen_smoke_estimates_unchanged:
+  LINENO (20):
+    scripts/nfip_v2_provenance_pull.py:44              docstring LINENO.pyline[src/core_io.py:437-4 | would say if the file were ABSENT (`src/core_io.py:437-459`). So this script
+    scripts/nfip_v2_provenance_pull.py:571             comment   LINENO.pyline[src/00_nfip_data_loa | # src/00_nfip_data_load.py:97-160 ? 30 in the SELECT list, plus one read only by
+    scripts/nfip_v2_provenance_pull.py:588             comment   LINENO.pyline[src/03_nfip_filters_ | # src/03_nfip_filters_applied.py:319-339 and 356-377 ? explore filters 13-26,
+    scripts/raw_inputs_provenance_fetch.py:119         comment   LINENO.pyline[src/sq3_equity_core. | # src/sq3_equity_core.py:133, NOT in src/08_NRI.py ? see inconsistency #7 of the
+    scripts/raw_inputs_provenance_fetch.py:515         comment   LINENO.pyline[src/08_NRI.py:66]    | # condition src/08_NRI.py:66 and :363 already document, which is why that
+    src/10_SQ2_threshold.py:1693                       docstring LINENO.pyline[10b_SQ2_robustness.p | callers ? main() here, 10b_SQ2_robustness.py:221 and
+    src/core_stats.py:51                               docstring LINENO.pyline[core_io.py:28-46]    | exceptions, and this file cannot see whether it did ? core_io.py:28-46 documents
+    src/nfip_universes.py:27                           docstring LINENO.pyline[00_nfip_data_load.py | `00_nfip_data_load.py:146-152` and
+    src/nfip_universes.py:28                           docstring LINENO.pyline[03_nfip_filters_appl | `03_nfip_filters_applied.py:319-339`, and
+    src/sq2_slopes.py:64                               docstring LINENO.pyline[13_figures.py:6545]  | and pass in all twelve on round-trip. See the note at 13_figures.py:6545.
+    src/sq2_slopes.py:182                              docstring LINENO.pyline[13_figures.py:6545]  | and pass in all twelve under round-trip (13_figures.py:6545). Every read in
+    src/sq2_trim_diagnostic.py:195                     docstring LINENO.stage[10:3081]              | model is bivariate (10:3081), so there are no controls to carry."""
+    src/sq2_trim_diagnostic.py:271                     docstring LINENO.stage[10:869-870]           | This is the same pair of calls estimate_threshold() makes (10:869-870); it
+    src/sq2_trim_diagnostic.py:291                     comment   LINENO.stage[10:1525]              | # LR units (10:1525). At the profile's own argmin this is 0 by construction.
+    src/sq2_trim_diagnostic.py:401                     comment   LINENO.stage[10:1528]              | # frozen summary and not re-estimated (10:1528).
+    src/sq2_trim_diagnostic.py:462                     comment   LINENO.stage[10:1530]              | # 10:1530 / Hansen (2000) eq. 'LR* <= c', c = -2 ln(1 - sqrt(0.95))
+    tests/test_sq2_slopes.py:32                        docstring LINENO.pyline[13_figures.py:6545]  | recorded at 13_figures.py:6545 and reproduced here as an executable test, so a
+    tests/test_stage_import_from_clean_interpreter.py:12 docstring LINENO.pyline[sq2_core.py:123]     | which appends it at sq2_core.py:123) ? a property of import ORDER, one tidy-up away
+    tests/test_stage_import_from_clean_interpreter.py:16 docstring LINENO.pyline[10_SQ2_threshold.py: | Every other stage appends the root before its imports (10_SQ2_threshold.py:53,
+    tests/test_stage_import_from_clean_interpreter.py:17 docstring LINENO.pyline[09_SQ1_national.py:2 | 09_SQ1_national.py:206). This file checks that each stage importing sq3_equity_core
+  LABEL-CL1 (34):
+    src/09c_FIAR_response_link.py:58                   docstring LABEL.CL[CL-1.5]                   | yet; ignored by git since CL-1.5)
+    src/10_SQ2_threshold.py:406                        docstring LABEL.CL[CL-1];LABEL.B[B3]         | regressors through it as well. (Until CL-1 B3 this paragraph said the
+    src/10_SQ2_threshold.py:3849                       comment   LABEL.CL[CL-1];LABEL.B[B4]         | #: move a guarded call out of a lock's sight (CL-1 B4).
+    src/10_SQ2_threshold.py:4421                       comment   LABEL.CL[CL-1];LABEL.X[X-019];LABE | # X-019 (CL-1 B5): survivors the unique union counts once, so that
+    src/10_SQ2_threshold.py:4577                       comment   LABEL.CL[CL-1];LABEL.X[X-020];LABE | # bandwidth) and left the summary in CL-1 B5 (X-020, 103 -> 102).
+    src/10_SQ2_threshold.py:4789                       docstring LABEL.CL[CL-1];LABEL.B[B3]         | WHAT IT PRINTS, STATED EXACTLY (CL-1 B3). *results* holds one row per outcome,
+    src/10_SQ2_threshold.py:4798                       docstring LABEL.CL[CL-1];LABEL.B[B4]         | One section per helper below (CL-1 B4); the output is unchanged.
+    src/10e_SQ2_slopes.py:90                           comment   LABEL.CL[CL-1];LABEL.B[B4]         | # CL-1 B4 this file spelled all three again.
+    src/10e_SQ2_slopes.py:116                          docstring LABEL.CL[CL-1];LABEL.B[B4]         | the console report, the manifest. Each step is one helper below (CL-1 B4)."""
+    src/13_figures.py:2338                             docstring LABEL.CL[CL-1];LABEL.B[B2]         | """The text box of sq2t Figure 2: exactly what the figure claims (CL-1 B2,
+    src/13_figures.py:7070                             comment   LABEL.CL[CL-1]                     | # what is drawn since CL-1 B2b, SQ2T_FIG3_SUBTITLE.)
+    src/13_figures.py:7184                             comment   LABEL.CL[CL-1]                     | # since CL-1 B2b, none is promised: the county-block CIs this strip was
+    src/13_figures.py:7271                             comment   LABEL.CL[CL-1]                     | # Point estimates only (CL-1 B2b): no interval exists for this
+    src/sq2_hls.py:615                                 docstring LABEL.CL[CL-1];LABEL.X[X-019];LABE | (or on each other) and are therefore counted once (X-019, CL-1 B5).
+    src/sq2_hls.py:655                                 comment   LABEL.CL[CL-1];LABEL.X[X-019];LABE | # X-019 (CL-1 B5): survivors the union adds as NO new point -- a gamma equal
+    tests/test_09b_upstream_alignment.py:517           docstring LABEL.CL[CL-1];LABEL.B[B4]         | of both locks' sight (CL-1 B4 form)."""
+    tests/test_09b_upstream_alignment.py:577           docstring LABEL.CL[CL-1];LABEL.B[B4]         | would carry its statements out of both locks' sight (CL-1 B4 form)."""
+    tests/test_09b_upstream_alignment.py:809           docstring LABEL.CL[CL-1];LABEL.B[B4]         | (CL-1 B4 form)."""
+    tests/test_figure_input_contracts.py:700           comment   LABEL.CL[CL-1];LABEL.B[B2]         | # G  sq2t Figure 2 claims the current inferential state (CL-1 B2, decision 4b)
+    tests/test_sq1_core.py:501                         docstring LABEL.CL[CL-1];LABEL.B[B4]         | text out of the lock's sight (same form as CL-1 B4's estimator parts)."""
+    tests/test_sq2_cleanup.py:27                       docstring LABEL.CL[CL-1];LABEL.B[B1]         | docs/decisions_sq2.md with CL-1 B1) supersedes that retention: the function and
+    tests/test_sq2_cleanup.py:120                      comment   LABEL.CL[CL-1];LABEL.B[B1]         | # CL-1 B1 and B4b-2 entries in docs/decisions_sq2.md). "repo" = no Name/Attribute reference
+    tests/test_sq2_cleanup.py:273                      comment   LABEL.CL[CL-1];LABEL.B[B1]         | # The whole module is scanned. Until CL-1 B1 holm_correction()'s own
+    tests/test_sq2_h3_is_tract_level.py:125            comment   LABEL.CL[CL-1];LABEL.B[B4]         | # every part of the decomposed estimator (CL-1 B4), not just its entry
+    tests/test_sq2_hls_grid.py:192                     docstring LABEL.CL[CL-1];LABEL.X[X-019];LABE | """X-019 (CL-1 B5): the union is unique, so a local minimum sitting
+    tests/test_sq2_hls_grid.py:352                     comment   LABEL.CL[CL-1];LABEL.X[X-019];LABE | # EXACT since CL-1 B5 (X-019): build_hls_grid reports the survivors
+    tests/test_sq2_hls_set.py:200                      comment   LABEL.CL[CL-1];LABEL.X[X-019];LABE | # X-019 (CL-1 B5): the coincidence counter sits directly after the
+    tests/test_sq2_method_lock.py:79                   docstring LABEL.CL[CL-1];LABEL.B[B4]         | it was decomposed into (CL-1 B4). A lock on the estimator reads all of them,
+    tests/test_sq2_method_lock.py:324                  docstring LABEL.CL[CL-1];LABEL.B[B4]         | """The estimator locks in this file read tr._CELL_ESTIMATOR_PARTS (CL-1 B4).
+    tests/test_sq2_regression.py:1762                  comment   LABEL.CL[CL-1];LABEL.B[B5]         | # entry "CL-1 B5 step 2, part 1" holds the verbatim output). Part 2 (this
+    tests/test_sq2_stage2_is_quarantined.py:262        comment   LABEL.CL[CL-1];LABEL.B[B4]         | # every part of the decomposed estimator (CL-1 B4), not just its entry
+    tests/test_threshold.py:716                        comment   LABEL.CL[CL-1];LABEL.B[B1]         | # (CL-1 B1, decision 6b). Its absence is locked in tests/test_sq2_cleanup.py.
+    tests/test_threshold_h3.py:327                     comment   LABEL.CL[CL-1];LABEL.X[X-020];LABE | # summary in CL-1 B5, X-020). hls_ok is required here because
+    tests/test_threshold_h3.py:394                     docstring LABEL.CL[CL-1];LABEL.X[X-020];LABE | """X-020 (CL-1 B5): the primary nonpar=1 path has no bandwidth, so the
+  DATE-PROVENANCE (18):
+    src/04_acs_data_load.py:113                        comment   DATE.monthday[December 2026];DATE. | # No ACS 5-year vintage ends in 2025 before December 2026, so 2025 has no
+    src/10_SQ2_indicators.py:2204                      docstring DATE.iso[2026-08-02]               | rather than moving to sq2_core in the 2026-08-02 extraction, because nothing
+    src/15_nfip_long_run_policy_count.py:87            docstring DATE.iso[2026-10-15];HIST[withdraw | still exist after OpenFEMA v2 is withdrawn on 2026-10-15, which the API will
+    src/15_nfip_long_run_policy_count.py:390           docstring DATE.iso[2026-10-15];HIST[withdraw | OpenFEMA v2 is withdrawn on 2026-10-15 ? after which the cache is the only
+    src/nfip_universes.py:70                           docstring DATE.iso[2024-12-31]               | force at 2024-12-31 on the 2026-08-25 extract (n = 55,192), the code is
+    src/sq3_equity_compat.py:76                        comment   DATE.iso[2026-08-25]               | # 2026-08-25 OpenFEMA v2 re-pull moved the 2024 FIAR panel by -3 tracts.
+    tests/test_figure_input_contracts.py:676           comment   DATE.iso[2026-08-25]               | # spent: the 2026-08-25 OpenFEMA re-pull moved all six.
+    tests/test_nfip_v2_provenance_pull.py:476          docstring DATE.iso[2026-08-25]               | """Measured 2026-08-25: Mozilla/... gets 403 from the bulk-download path."""
+    tests/test_regression_counting_unit.py:199         comment   DATE.iso[2026-09-15]               | # 2026-09-15 (HEAD 2cc88d3), re-pulled extract 2026-08-25 ? the values
+    tests/test_regression_counting_unit.py:203         comment   DATE.iso[2026-09-14]               | # session on 2026-09-14 and agree exactly. The pre-re-pull pins, measured by
+    tests/test_regression_counting_unit.py:219         comment   DATE.iso[2026-09-15]               | # run of 2026-09-15 on the re-pulled extract, are kept for the record and for ONE
+    tests/test_sq2_controls.py:23                      docstring DATE.iso[2026-08-25]               | exactly until the 2026-08-25 OpenFEMA re-pull moved every number. Since the one
+    tests/test_sq2_regression.py:1641                  comment   DATE.iso[2026-08-25]               | # entry licenses a named column, and the 2026-08-25 OpenFEMA v2 re-pull moves
+    tests/test_sq2_tract_inputs_frozen.py:32           docstring DATE.iso[2026-08-25]               | 2026-08-25 OpenFEMA v2 re-pull. Panel file SHA-256 (provenance only):
+    tests/test_sq2_tract_inputs_frozen.py:39           docstring DATE.iso[2026-08-07];HIST[Supersed | Superseded pins (2026-08-07, pre-re-pull): 26,309 / 23,690 / 23,690 tracts, CER
+    tests/test_sq3_equity_result_freeze.py:458         comment   DATE.iso[2026-08-25]               | #: -19360.320036, -3.954471, 95.925305: the 2026-08-25 OpenFEMA re-pull moved
+    tests/test_threshold_h3.py:959                     docstring DATE.iso[2026-08-25]               | 2026-08-25 OpenFEMA re-pull replaced.
+    tests/test_threshold_h3.py:1001                    docstring DATE.iso[2026-08-25]               | grid and the 2026-08-25 re-pull have all legitimately moved tau_hat
+
+(2) THE SPLIT THAT DECIDES THE BATCH [V]
+  (A) comments and docstrings: 1830 hits; no artefact carries any of them, by
+  construction of the zone (a comment or a statement-position string is never
+  evaluated). The proof of its kind (section 4) rests on that.
+  (B) strings evaluated at run time: 774 hits - src/ 166, tests/ 336,
+  scripts/ 272. Sink guesses over src: literal 97, console 27, manifest 19, exception 13, table 9, test-msg 1. For every (B) site in src
+  whose string carries a date, a label or a history phrase, the tracked artefact
+  that carries it was found with `git grep -F <substring> -- output tests/baseline`
+  at dbe6a25; pins are line numbers of tests/baseline/sq1_current/MANIFEST.sha256,
+  "SQ2 copy" means the file is a copy-strategy artefact of
+  tests/baseline/sq2_current/MANIFEST.json (compared by diff_csv, so a changed text
+  cell fails until re-captured), "SQ3 freeze" means a table that
+  tests/test_sq3_equity_result_freeze.py names. NOTHING IS PROPOSED HERE.
+  Sites with a tracked artefact:
+    site                              string (kind)                              artefact(s) at dbe6a25 [git grep]                                  pin / baseline            cost of a change
+    09:2595 write_manifest            "approved 2026-07-27" (date)               /hypothesis_direction, sq1 and sq1_B25119 sq1_primary_manifest.json   pins 50, 76               09 run per basis, ledger entry per manifest, re-capture (W-C)
+    09:2631 write_manifest            "reproduce pre-correction results" (hist)  /counting_unit/note of both primary manifests and of                  pins 50, 76, 20           09 run per basis + 09d run, ledger, re-capture
+                                                                                 sq1/appendix/sq1_choi_appendix_manifest.json
+    09:2643 write_manifest            "a retired 2010-vintage tract receives"    /sample/vintage_rescue of both primary manifests (C23's literal)      pins 50, 76               domain wording; not a D-A item; C23's batch if any
+    09b:893-894 _rob1b_recover_...     "withdrawn, 2026-08-09" (hist + date)      /warnings[0] of sq1_B25119/sq1_robustness_manifest.json               pin 77                    09b B25119_owner run, ledger entry, re-capture (W-C)
+    10:131 ADMISSIBILITY_RULE         "(D-B, 2026-08-20)" (label + date)         threshold_h3_summary.csv; threshold_h3_manifest.json;                 SQ2 copy (summary);       10 final run (+ the DII diagnostic), SQ2 re-capture
+                                                                                 diagnostics/sq2_dii/sq2_dii_sensitivity.csv                           the others tracked only
+    10:2468 MULTIPLICITY_CORRECTION   "author decision 2026-08-20" (date)        threshold_h3_summary.csv, threshold_h3_robustness.csv,                SQ2 copy (all three)      10 and 10b final runs, SQ2 re-capture
+                                                                                 threshold_h2_year_change.csv
+    10:3076 HLS_SET_HEADER_COMMENT    "author decision 2026-08-23" (date)        threshold_h3_hls_set.csv (header lines); _b999 variant                SQ2 copy (hls_set; C26)   10 final run, SQ2 re-capture
+    10b:568 / :575 variant rows       "before D-B"; "RETIRED RULE ... pre-D-B"   threshold_h3_robustness.csv (description cells)                       SQ2 copy                  10b run, SQ2 re-capture
+    sq2_slopes:162 header comment     "author decision D3, 2026-08-24" (date)    output/tables/sq2/threshold_h3_second_threshold.csv                   tracked, not baselined    10e run
+    sq2_hls:889 main                  "dated paragraph of 2026-08-21" (date)     output/tables/diagnostics/sq2_hls_mandatory_points_manifest.json      tracked, not baselined    HLS diagnostic run
+    sq2_hls_mc:706 / :710 main        "2026-08-21" x2 (date)                     output/tables/diagnostics/sq2_hls_mc/sq2_hls_mc_manifest.json         tracked, not baselined    the MC run (long)
+    sq2_validate_hansen:157/172/      "author-confirmed 2026-07-29",             diagnostics/hansen_validation/hansen_validation.csv + manifest,       tracked, not baselined    validator re-run
+      192/464/721                     "fixed by the author 2026-08-24"           output/tables/validation/hansen_replication.csv
+    11:609 FREEZE_DATE; 11:898;       "2026-08-19", "author approved 2026-08-19", sq3/synthesis author_freeze_decisions.csv (decision_date),           SQ3 freeze: the tests     re-running frozen SQ3 stages AND changing the freeze
+      sq3_changes_core:116/224;       "AUTHOR APPROVED 2026-08-19",              control_registry.csv, 01_equity_synthesis.csv, h6b_control_vintage_    pin FREEZE_DATE by value  tests' own constant: reopening the 2026-08-19 freeze
+      sq3_h7_core:132/145             "author decision of 2026-08-19"            freeze.csv; h6b_changes/01_h6b_primary_margins_2023_2024.csv;
+                                                                                 h7_measurement/h7_primary_grid_b25118.csv, h7_sensitivity_grid_b19001.csv
+    11:831 build_analysis_registry    "H9a/H9b labels ... are retired" (hist)    sq3/synthesis/analysis_registry.csv                                   SQ3 freeze (named)        11 run under the freeze
+    sq3_levels_core:677-684           "previously ...", "the old control"        diagnostics/equity_reconstruction/04_h6_control_migration.csv          tracked, not baselined    SQ3 levels run
+    sq3_levels_core:735               "formerly H6b" (hist)                      sq3/h6a_levels/supporting/01_supporting_level_outcomes_2024.csv       tracked                   SQ3 levels run
+    sq3_levels_core:826               "2026-08-14 architecture" (date)           sq3/h6a_levels/supporting/07_combined_deductible_per_policy_2024.csv  tracked                   SQ3 levels run
+    11d:343/345 and :594/614          "SUPERSEDED: ...", "RETIRED by author       sq3/crs/12_crs_support_sensitivity_2024.csv;                          tracked; 20_crs_summary   11d run
+                                        decision" (hist, in table cells)         sq3/crs/20_crs_summary_2024.csv                                       named by the freeze test
+    sq3_h9_core:103                   "retrieved 2026-08-18" (provenance)        sq3/crs/01_crs_policy_class_distribution_2024.csv, sq3_crs_context_   tracked                   a provenance fact of the CRS file; 11d run if changed
+                                                                                 manifest.json
+    sq3_h9_core:117                   "The retired H9 reported mean CLASS" (hist) sq3/crs/09_crs_strength_poverty_model_2024.csv                       tracked                   11d run
+    11c:971 / :973 main               "2026-08-13" x2 (date)                     sq3/appendix/sq3_fiar_decomposition_manifest.json                     tracked                   11c run
+    15:1022/1070/1135/1307 main       "dataset frozen 2026-06-01" (provenance)   output/tables/nfip_long_run/nfip_policies_in_force_2009_2025.csv      tracked                   15 run; the API path is withdrawn 2026-10-15
+    15:1005/1140/1155/1366 main       "right-censored at approx 2025-09"         nfip_long_run/nfip_policies_in_force_2009_2025.csv, provenance.json,  tracked                   a fact of the local extract; 15 run
+                                                                                 provenance/nfip_long_run_policy_count_manifest.json; snapshot_2025_
+                                                                                 feasibility/snapshot_2025_feasibility_counts.csv
+    core_io:759 provenance_block      "Until then this manifest ..." (hist)      24 tracked manifests of runs made while data/provenance.json was      none pinned               disappears on any re-run now that the provenance
+                                                                                 absent: casestudies x2, equity_2022 shadow receipts x12,                                       file exists
+                                                                                 hansen_validation, snapshot_2025, sq2_hls_mc x4, figures_manifest,
+                                                                                 nfip_long_run x2, sq3 appendix
+    10:3055 write_pair_eligibility    "D-H OPEN" (label)                          the pair-eligibility delta table (untracked; tests/test_pass_safety   none                      the test's own run
+                                                                                 .py:596 asserts the phrase on a tmp run)
+    core_geo:354 format_ct_report     "renamed to planning-region GEOIDs" (hist)  console; also in the 2022 audit's tracked shadow console logs          none                      a current action, not history; no D-A item
+  Sites with no tracked artefact (console, exception text, an untracked report, a
+  figure PNG under the ignored output/figures, a SQL comment inside a query, a test's
+  own data), by file: 00, 02, 04, 05, 06, 07 (console), 09 (console, exceptions, remove_stale_outputs), 09d (exceptions), 09e (domain words in its manifest text, pin 49), 10:1683 (exception), 10c (output/reports, untracked), 13 (figure text and the RETIRED_EQUITY_FIGURES test data), 14:1718, core_io:307/417/914/1042 (exceptions), sq2_eta_diagnostics (exceptions, diagnostic figure labels), sq2_hls_diagnostics:432 (console), sq2_trim_diagnostic:229 (exception), sq2_build_durlauf_johnson:233 (a D9 pointer), 10b:739 (console). Details in da_appendix_B.txt.
+  Data facts among the (B) strings, allowed as data and listed only so the author
+  sees them: "policies in effect 2016-08-31" (the CBO snapshot; sq1_core:148/244/424
+  -> 04_h1_summary pins 32/62, 07_burden_band pins 35/65, r07 pins 47/74, both
+  primary manifests 50/76); "RR 2.0 applied to renewals from April 2022" (09:306 ->
+  05_context_change pins 33/63); 03c:126 "2022-07-01" (the RR 2.0 cohort boundary);
+  15's "2009-01-01" coverage start and the "2024-12-31" snapshot strings; 02's
+  NFIP code-validity dates (console only).
+  (B) in tests: 336 strings, of which 152 are assertion or skip
+  messages and the rest literals; none is an artefact. The literals that pin a (B)
+  string of src are in section 3.
+  (B) in scripts: 272 strings, almost all dated headers and notes written
+  by one-off diagnostic scripts into their tracked report directories
+  (nfip_sfh_denominator_audit 94, snapshot_2025_feasibility_build 41,
+  equity_reconstruction_receipt 34, equity_reconstruction_inventory 32,
+  sq2_dii_diagnostic 26, ...); each is the record of a dated run, pinned
+  nowhere, and changing a string means re-running the script.
+
+(3) TESTS THAT READ THESE TEXTS [V]
+  Tests whose assertion reads comments or docstrings as text and could be tripped
+  by an (A) edit. Required presence (the edit must keep the words):
+  - tests/test_vintage_topology.py:184-186  "STRICT" in core_geo's source (module
+    docstring included); :359-360 "ONLY EXACT-PARTITION GEOGRAPHY IS ACCEPTED" in
+    07.rescue_vintage_tracts' docstring; :362 the old claim "which equals the
+    original 2010 tract's distribution" absent from its source.
+  - tests/test_ct_geography.py:647-648  "REACHED BY CONNECTICUT" in
+    07.rescue_vintage_tracts' source, "CANNOT CURRENTLY FIRE" absent.
+  - tests/test_sq2_hls_mc.py:75  "SUPERSEDED" in sq2_hls.cv_bandwidth's docstring
+    (an HIST-AMBIGUOUS word that a test REQUIRES).
+  - tests/test_sq2_hls_diagnostics.py:168-170  "NOT A PIPELINE STAGE" and "--run"
+    in sq2_hls_diagnostics' module docstring.
+  - tests/test_provenance_rollout.py:110-112  "no file output" in the source of 01,
+    02 and 05.
+  - tests/test_sq2_cleanup.py:298-302  "D-A" or "multiplicity" in the source of
+    each SQ2 module (a LABEL-POINTER a test requires); :305-308 and :424-428 read
+    docs/decisions_sq2.md, not code.
+  - tests/test_sq2_iut.py:233-235  "intersection-union", "D-C" and "D-A" in 10's
+    source.
+  - tests/test_in_force_single_definition.py:89  WINDOW_BOUND matches the window
+    condition in comments and docstrings too; MAY_STATE_THE_WINDOW (:135-159) lists
+    the files that may; an (A) edit must not add the condition elsewhere.
+  Forbidden presence (the edit must not introduce):
+  - tests/test_sq2_cleanup.py:270-291  six Holm phrases banned in the whole source
+    of every SQ2 module.
+  - tests/test_threshold.py:397-399  "1.06 * sd", "1.06 * np.std", "Silverman rule"
+    banned in the whole of 10.
+  - tests/test_casestudies_cleanup.py:164-168  "50 states" banned in 14's module
+    docstring head.
+  Blind to (A) by construction (comments and docstrings stripped or blanked before
+  the scan): tests/test_text_column_predicate.py:93-122, test_sq2_method_lock.py:
+  52-69, test_sq2_robustness_reporting.py:65-79, test_casestudies_cleanup.py:60-74,
+  test_sq1_appendix.py:343-355 (module docstring removed, ast.unparse), test_sq2_
+  intermediates.py:325 and test_sq2_slopes.py:469 (AST literals), test_text_column_
+  predicate's own lock. Code-token asserts (test_09b_upstream_alignment, test_
+  stage07_repair, test_pass_safety, test_nfip_long_run_policy_count:327, test_pass_
+  invariance:295, test_figures_import_is_side_effect_free:125) read code, not prose.
+  Tests that PIN a (B) string, so a (B) change would also change a test:
+  - tests/test_sq3_equity_result_freeze.py:49 FREEZE_DATE = "2026-08-19", asserted
+    at :82, :167, :576 against author_freeze_decisions.csv and the control tables;
+    :77 PRIMARY_SPEC_STATUS starts with "AUTHOR APPROVED";
+    tests/test_sq3_equity_reconstruction.py:791 the note column contains "AUTHOR
+    APPROVED".
+  - tests/test_pass_safety.py:596 "D-H OPEN" in the pair-eligibility delta text.
+  - tests/test_regression_counting_unit.py:476, test_sq2_threshold_grid.py:75,
+    test_sq2_regression.py:1916, test_sq2_hls_mc.py:4/:117, test_nfip_long_run_
+    policy_count.py:12/:328 name a (B) string in a docstring or message only.
+
+(4) BATCH SHAPE FOR (A)
+  Several batches, not one, for three reasons: (i) ownership - 982 not-allowed
+  lines lie in 127 files across every tranche's territory, and the text of a
+  file is its owner's to rewrite (the SQ2 files carry the CL-1 labels and the SQ3
+  files sit under the 2026-08-19 freeze); (ii) proof size - the proof of its kind
+  is a per-file ast.dump comparison, identical except where a docstring changes,
+  with every changed docstring quoted old and new, and 451 of the lines are
+  docstring lines, so one batch would quote several hundred docstring diffs;
+  (iii) the reading rule for the 363 ambiguous lines is the author's, and it is
+  better set on the first batch and applied to the rest.
+  Proposed for SQ1-F (its own territory, the files of section 1's scope table):
+    A1  src: the SQ1 stages and the shared core (22 files;
+        125 not-allowed lines, 64 to read, 1 CL-1).
+    A2  tests: the SQ1 and shared test modules (27 files;
+        101 not-allowed lines, 52 to read, 4 CL-1).
+  Each batch: text only; per file ast.dump identical except the docstring nodes,
+  every changed docstring quoted old and new (the b19001t_proof.py form, extended
+  to many files); a lock census restricted to the files touched, against the list
+  in section 3; the affected test modules run before and after with outcomes
+  compared by id. Prediction for either batch: no test added or removed, collect
+  3085 unchanged; full suite 3069 passed, 16 skipped, 0 failed, provided the
+  required words of section 3 stay.
+  Left to their owners, with the counts of section 1's scope table: SQ2 (with the
+  CL-1 text batch, which holds 34 labels, 24 of them in SQ2 files), SQ3
+  (CL-3), 13/14/15 (their tranches), scripts (their owners, or a scripts batch).
+
+(5) RECOMMENDATION (mine, marked as such)
+  a. Run A1 then A2 for SQ1-F now; the other territories after their owners'
+     rulings. Under D-A a rewrite keeps what the sentence says about the CURRENT
+     state and drops the date, the label and the past tense; where nothing current
+     remains, the line goes; where the past matters, the sentence points at the
+     register entry or the archive file by name.
+  b. Reading rule for HIST-AMBIGUOUS (proposed): a sentence whose subject is a
+     thing that no longer exists is history and goes; a sentence that states what
+     the current code does and names the retired thing only to say it is not used
+     stays (10's "reaching the retired rule requires naming it", 10b's labelled
+     retired-rule row, core_io's "refuse to run on a superseded intermediate").
+     The word "retired" and "superseded" then survive where they name a state.
+  c. Leave as they are, with the reason: DATA-DATE (71): dates of the data or
+     of the program, not of the work; DOMAIN (57): Census and manifest terms;
+     LABEL-DOMAIN (26); LABEL-POINTER (279): the reference form D-A allows;
+     ARCHIVE-NAME. DATE-PROVENANCE (18): I would keep them - the pull date of
+     the raw extract, the API's withdrawal date and the ACS vintage calendar are
+     facts about the inputs, recorded in data/provenance.json as well - but the
+     author decides, per the class definition.
+  d. The tests of section 3 that REQUIRE a word ("SUPERSEDED", "STRICT", "REACHED
+     BY CONNECTICUT", "no file output", "D-A"): keep the word and rewrite around it;
+     do not touch the test to make room for the edit.
+  e. (B): nothing in this batch, as briefed. The two sites that a text-only reader
+     would most expect to see fixed - the ROB1b warning's "withdrawn, 2026-08-09"
+     (pin 77) and the primary manifests' "approved 2026-07-27" (pins 50, 76) - are
+     each one W-C round (a run, a proven ledger entry, a re-capture, an archive
+     commit); the SQ2 rule strings are a 10/10b final run plus the SQ2 re-capture;
+     the SQ3 strings are the freeze itself. Those are the costs the author weighs.
+committed: no.

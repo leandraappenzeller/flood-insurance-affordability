@@ -1,0 +1,212 @@
+B19001 CENSUS - THE INCOME-BRACKET BOUNDS, EVERY DEFINITION (2026-09-23). READ-ONLY. PLAIN TEXT.
+===============================================================================================
+committed: no. Nothing built, nothing written outside C:\wt_cl1\scratchpad\sq1f (this file,
+b19001_compare.py and its output b19001_compare.txt). Read at
+21073951536afca85defa1ad3eaf929d7bb1f301: after `git fetch`, HEAD = threshold-cleanup =
+sq-analysis = origin/threshold-cleanup = origin/sq-analysis = 2107395 [V] (C11 is on both
+remotes). Nothing run in the author's tree. Every file:line is at 2107395.
+
+
+(1) THE PLACES [V]  (git grep over every tracked file; no notebook mentions B19001)
+================================================================================
+Nine definitions name the sixteen classes; three of them carry dollar BOUNDS, two
+carry dollar MIDPOINTS, four carry names only. Plus one dead reference.
+  A  src/core_stats.py:226-244   B19001_MIDPOINTS (dict class -> midpoint) and
+     B19001_COLS = its key order. Values: 5_000, 12_500, 17_500, 22_500, 27_500,
+     32_500, 37_500, 42_500, 47_500, 55_000, 67_500, 87_500, 112_500, 137_500,
+     175_000, 250_000. Used for: FIAR_k (09 -> sq1_core.compute_fiar_ratios, the
+     shared fiar_tract schema), 10's HBS step rule and its low/mid/high class groups
+     (10:254-256, :2202-2203), and as the column order of every B19001 consumer
+     (sq3_h7_core.B19001_COLS is a tuple of it, :209). Header :204 "(one copy, was
+     three)"; :222-224 states that 07 spells its own B19001_COLS and that "nothing
+     in the test suite pins that agreement".
+  B  src/07_acs_nfip_match.py:264-269   B19001_COLS, a 16-name literal (names only).
+     Used for: the columns the matched tract files carry and their ORDER in the
+     output (:1765-1768 _reorder_output), the ACS columns loaded for the rescue
+     (:1341, :1532), the summed counts (:1386).
+  C  src/07_acs_nfip_match.py:1127-1144   `brackets`, a local (class, lower, upper)
+     table inside _interpolate_median_from_b19001: 0-10k, 10-15k, ..., 150-200k, and
+     hh_200k_plus 200_000-300_000 "# open bracket: $300k as implied upper bound".
+     Used for: THE VINTAGE RESCUE - the grouped-data median of the summed successor
+     brackets that becomes median_hh_income for every rescued B19013 tract.
+  D  src/10_SQ2_threshold.py:2053-2060   B19001_BOUNDS (class -> (lo, hi)), same
+     closed classes, hh_200k_plus (200_000, float("inf")). Used only by the
+     linear-interpolation sensitivity variant HBS_interp (:2206-2209; `np.isfinite(hi)`
+     means the open class is never split). 10 imports A for everything else (:78).
+  E  src/sq3_h7_core.py:209-215   B19001_LO / B19001_HI numpy arrays, the same edges
+     with the open top closed at 300_000 ("an ASSUMPTION, quantified by the bounds
+     table", :206-208), UNIVERSES["B19001"]["open_top_opens_at"] = 200_000 (:262);
+     B25118_TOP_EDGE = 300_000 chosen "the SAME $300,000 B19001's open top is closed
+     at" (:217-221). Used for: the H7 implied-burden grid on B19001 (SENSITIVITY
+     universe) and the interpolation bounds table.
+  F  tests/test_fiar.py:336-353   _MIDPOINTS, a hand-mirrored copy of A ("mirrored
+     from core_stats.B19001_MIDPOINTS - update here if they change there", :334-335).
+     Used for: the FIAR_k oracle of TestFiarKFormula.
+  G  src/05_acs_quality_check.py:680-697   BIN_COLS, the 16 names with the dollar
+     ranges in comments ("$10,000-$14,999", ">= $200,000"). Used for: the QC bin
+     order check.
+  H  src/04_acs_data_load.py:214-234   the B19001 API variables _002E.._017E mapped
+     to the 16 labels, dollar ranges in comments. This is where the names and the
+     bracket-to-column correspondence ORIGINATE (the raw parquet's column names).
+  I  src/13_figures.py:2041-2058   B19001_BINS (class -> display label "<10k" ..
+     "200k+"); :933 says the sixteen columns "are named once, in B19001_BINS" - true
+     inside 13, a fifth naming in the repository.
+  J  scripts/h7_measurement_audit.py:59-62   B19001_LO/HI = np.array(_EQ.B19001_EDGE_LO
+     / _EQ.B19001_EDGE_HI) with _EQ = 11_SQ3_equity loaded by path (:49). No
+     B19001_EDGE_* exists anywhere in the repository (git grep: the only hits are
+     these lines) - the audit script references constants that are gone; it cannot
+     run past :60. Side finding, report only.
+  Prose, not definitions: docs/preregistration_sq1.md:585-586 (B19001 is the
+  bracketed distribution, all households only); docs/decisions_sq1.md:495 (D2),
+  :514-517 (the 09 copy found in CL-2 B4), :736 (R-13, "equal values, same key
+  order -- measured", folded into B5), :1183-1193 (the CL-2 closing entry: 07's second
+  B19001_COLS literal, 07's stale sentence, test_fiar's third copy). README.md: no
+  mention. Manifests: name only the raw file acs_B19001_{year}.parquet and 04's
+  variable list (e.g. output/tables/sq1/sq1_primary_manifest.json:399-411).
+
+
+(2) DO THEY AGREE TODAY? [V]  (b19001_compare.py: A and E by import, the rest by AST)
+====================================================================================
+  Class names and order: all nine (A, B, C, D, E, F, G, H, I) carry the same sixteen
+  names in the same order as core_stats.B19001_COLS. No difference.
+  Closed classes (15): the (lower, upper) pairs of C (07), D (10) and E (sq3_h7_core)
+  are identical class by class; each class's upper equals the next class's lower
+  (contiguous, no gap, no overlap); every midpoint in A equals (lower+upper)/2 of C;
+  F equals A value for value. No difference.
+  The open top, hh_200k_plus: the ONE difference. C closes it at 300_000 and E at
+  300_000; A's midpoint 250_000 is (200_000+300_000)/2, i.e. it presupposes that
+  closure; D leaves it open, (200_000, inf), and its consumer never interpolates
+  inside the open class (`straddles` requires np.isfinite(hi)). Two conventions for
+  the same bracket, both deliberate in their own comments (07:1122-1124 "consistent
+  with the $200k+ bracket midpoint of $250,000"; 10:2051-2052 "used only by the
+  linear-interpolation sensitivity variant"), and nothing that states the two are
+  meant to differ. Everything else agrees.
+  Full listing: scratchpad/sq1f/b19001_compare.txt.
+
+
+(3) THE CLAIM AND THE STALE SENTENCE [V]
+========================================
+  07's outdated sentence, src/07_acs_nfip_match.py:258-263, verbatim:
+    # B19001 income-bracket column names (from 04_acs_data_load.py labels). These 16
+    # household-count columns accompany each matched tract for two downstream uses:
+    # the vintage reconstruction estimates a combined median from the summed bracket
+    # distribution (here), and the FIAR calculation builds FIAR_k from them
+    # (09_SQ1_national.py). The bracket->dollar midpoints and the FIAR_k columns
+    # themselves live WITH the FIAR calculation in 09_SQ1_national.py, not here.
+  The midpoints live in core_stats (A); 09 imports them (09:237, :316-318 says so
+  correctly). A second stale sentence, 07:1122-1124: "The open upper bracket ($200k+)
+  uses $300,000 as the implied upper bound (consistent with the $200k+ bracket
+  midpoint of $250,000 used for FIAR_k in 09_SQ1_national.py)." - the midpoint is
+  core_stats'. Register: docs/decisions_sq1.md:1187-1189 already names the first
+  ("still says the bracket midpoints live with the FIAR calculation in
+  09_SQ1_national.py; B5 moved them to core_stats. Destination: the next text
+  batch").
+  The single-definition claim: src/core_stats.py:204 "# ACS B19001 INCOME BRACKETS
+  (one copy, was three)" - true of the MIDPOINTS (the 09 and 10 copies went), not of
+  the bracket definition: the names exist nine times and the bounds three times, and
+  core_stats itself says so two lines further down (:222-224). Elsewhere: 13:933
+  "named once, in B19001_BINS" (local to 13); 10:252-253 and 09:316-318 (both correct:
+  "imported from core_stats"); sq1_core:772 (parameter doc, neutral). README, the
+  preregistration, the register and every manifest make no single-definition claim.
+
+
+(4) THE BLAST RADIUS [V for the paths, the counts from the pinned audit table]
+=============================================================================
+What the bounds decide:
+  C (07's table) - the vintage reconstruction of B19013: for every retired 2010 tract
+    whose 2020 successors partition it exactly, median_hh_income is the grouped-data
+    median interpolated on these bounds. output/tables/sq1/primary/
+    01_sample_and_rr2_audit.csv (pin 29) records n_tracts_vintage_rescued = 644 for
+    2023 and 633 for 2024 (2.5% of the sample). A wrong lower or upper bound of any
+    class moves the median of every rescued tract whose median falls in that class;
+    a wrong 300_000 closure moves those in the top class. B25119_owner has no rescue
+    (VINTAGE_RESCUE_BASES excludes it), so its tract files are untouched by C.
+  A (midpoints) - FIAR_k columns of every fiar_tract file (both bases; the schema, no
+    stage reads them) and 10's HBS step rule and class groups.
+  D (10's bounds) - HBS_interp in output/tables/sq2/threshold_h3_hbs.csv.
+  E (sq3_h7_core) - the H7 B19001 sensitivity grid and the interpolation bounds.
+Pinned artefacts that would change if one bound of C were wrong (through the 644/633
+rescued medians in fiar_tract_B19013): data pins 5, 6 (and, through FIAR_k if A moved,
+7, 8 as well); every B19013 table downstream of median_hh_income: primary 29-35,
+robustness 39-48 (r01/r01b compare vintages of exactly these tracts, r04 audits the
+rescue), response 36-38 (09c), appendix 15-19 (09d), 09e 21-22 (its
+rescue-confound rows are the difference these tracts make), manifests 20, 49, 50,
+51, 52 (numbers inside), and the B25119 side only where it compares against B19013
+(none of its tables are built on the rescue). Beyond SQ1: fiar_tract_B19013 is a
+HASH_SHAPE pin of the SQ2 baseline and the source of the national income-tercile
+cut (core_stats.national_income_tercile_cuts on the 2023 file), so a rescued median
+that crosses a tercile boundary re-bands a tract for SQ2 and SQ3; 10_SQ2_indicators,
+10_SQ2_threshold, sq2_core, 11_SQ3_equity and sq3_h7_core all read fiar_tract.
+If A were wrong: pins 5-8 (bytes), threshold_h3_hbs.csv (HBS, HBS_low/mid/high). If D
+were wrong: HBS_interp in threshold_h3_hbs.csv. If E were wrong: the three H7 tables
+under output/tables/sq3/h7_measurement (h7_sensitivity_grid_b19001.csv is
+value-pinned by tests/test_sq3_equity_result_freeze.py:553-563, H at 0.5% = 0.7707,
+U at 2% = 0.1957, MR at 5% = 0.9864, abs 5e-4) and h7_interpolation_bounds.csv (shape
+and ordering pinned, :628-636 of the reconstruction tests).
+Does any manifest or artefact record the bracket VALUES? No SQ1 or SQ2 manifest does
+(grep for midpoint / bound / 300000 / 250000 keys: only unrelated coverage limits and
+band_midpoint_shift_pp). The SQ3 H7 tables record open_top_opens_at (200_000 for
+B19001, 150_000 for B25118; a column of h7_interpolation_bounds.csv and the two
+grids) and the 300_000 closure in text (the string occurs in all three files, in the
+method/caveat columns) [V for the occurrence]. No table records the sixteen edges.
+
+
+(5) OPTIONS (no build)
+======================
+  (a) A GUARD TEST in the C11 shape, copies left in place: one module,
+      tests/test_b19001_definitions_agree.py, loading A and E by import and B, C, D, F,
+      G, H, I by AST (as b19001_compare.py does; C and G are function-local literals and
+      D contains float("inf"), so AST is the only side-effect-free way in), asserting:
+      the sixteen names and their order in all nine; the fifteen closed (lo, hi) pairs
+      equal across C, D, E and contiguous; every midpoint of A = (lo+hi)/2 of C; F = A;
+      the open top: C and E close at the same value, A's top midpoint = (200_000 +
+      that value)/2, and D's upper is inf - asserted as such, so the deliberate
+      exception is pinned too and a silent "fix" of either side fails the guard.
+      Artefact impact: none (a test module). Pinned values: none can change. Tests:
+      about 14 (9 parametrised name checks, 15 closed classes as one parametrised
+      test or one, midpoints, F, the open top, contiguity). A one-sided change to any
+      copy fails at least one.
+  (b) ONE DEFINITION imported by the others: core_stats gains B19001_BOUNDS (class ->
+      (lo, hi), closed classes) with the closure named once, e.g. B19001_OPEN_TOP_CLOSE
+      = 300_000, and B19001_MIDPOINTS derived from the bounds; 07 imports the bounds
+      (07 does not import core_stats today: :218 core_io, :226 core_geo) and drops its
+      table and its COLS literal; sq3_h7_core derives B19001_LO/HI from the bounds; 10
+      derives B19001_BOUNDS from them with its open top set to inf explicitly; 05/04/13
+      keep their names (04 is the origin of the names; 05 and 13 could import
+      core_stats.B19001_COLS). test_fiar keeps its hand copy or imports A - keeping it
+      preserves an independent oracle; then the guard (a) is what pins it. This is a
+      REFACTOR batch (values identical by construction, proven by the module runs and by
+      a before/after comparison of 07's interpolator and 10's HBS_interp on synthetic
+      counts) plus a TEXT batch (07:258-263 and :1122-1124, core_stats:204). No content
+      batch exists unless a value changes. Artefact impact: none as long as every value
+      is reproduced - which is exactly what (b) cannot show without (a) or an equivalent
+      pin. The variant that also unifies the open-top convention (10's inf -> 300_000)
+      WOULD change HBS_interp in output/tables/sq2/threshold_h3_hbs.csv, an SQ2 pin,
+      and therefore needs a ledger entry and a re-capture: named here and dropped; the
+      two conventions stay, both named.
+  (c) BOTH: (a) first, then (b) under it, then the text batch. The guard makes (b)'s
+      proof mechanical (the refactor must leave every asserted value where it is) and
+      stays afterwards as the pin that the register says is missing (:1186, :1192).
+
+
+(6) BATCH SHAPE, COUNTS, RECOMMENDATION
+=======================================
+  Shape under the rule that refactor and content never share a batch:
+    batch 1 (test, content)  the guard module (a)                 - no artefact, no ledger
+    batch 2 (refactor)       one definition, imports, the copies removed (b)
+    batch 3 (text)           07:258-263, 07:1122-1124, core_stats:204, and 13:933 if
+                             the author wants the fifth naming gone rather than reworded
+  Predicted counts: batch 1 about +14 tests: collect-only 3004 -> ~3018, suite 2988 ->
+  ~3002 passed, 16 skipped [P]; batches 2 and 3 add none (the guard's assertions are
+  the refactor's proof; a text batch adds no test).
+  RECOMMENDATION (marked as such): (c), in that order, and the open-top convention
+  left as it is - two named conventions, both asserted by the guard. The guard is
+  cheap and closes the register's "no test compares them" today; the refactor is worth
+  doing because 07's rescue bounds are the ones with a blast radius of 1,277 tract-years
+  of published medians and currently live as a local literal inside one function, but
+  it should not be attempted without the guard in place.
+
+FILES
+  C:\wt_cl1\scratchpad\sq1f\b19001_compare.py / b19001_compare.txt   (section 2, read-only)
+  C:\wt_cl1\scratchpad\sq1f\b19001_census.txt                        (this file)
+  committed: no.
