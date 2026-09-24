@@ -1,10 +1,12 @@
 """
 test_regression_compare.py - the behaviours of the shared comparison primitives
 ==============================================================================
-Four properties of tests/regression_compare.py that the two change ledgers rely
+The properties of tests/regression_compare.py that the two change ledgers rely
 on without asserting them literally: the boundary of a subtree licence, the
-float tolerance, NaN as a value equal to itself, and the two empty containers
-as distinct leaves. Each test names one property and fails on its opposite.
+float tolerance, NaN as a value equal to itself, the two empty containers as
+distinct leaves, and the shape of the volatile list's entries - what a stem, an
+index wildcard and a "/*" spelling each match, and what the input-mtime entry
+buys the ledgers. Each test names one property and fails on its opposite.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ import json
 import math
 import os
 
+import regression_compare as rc
 from regression_compare import _leaves_equal, diff_json, is_licensed
 
 
@@ -56,3 +59,87 @@ def test_an_empty_list_and_an_empty_dict_are_different_leaves() -> None:
     assert _leaves_equal({}, {})
     assert not _leaves_equal([], {})
     assert not _leaves_equal({}, [])
+
+
+def test_an_index_wildcard_entry_matches_that_leaf_at_any_index() -> None:
+    """'[*]' in a volatile entry stands for any list index, so the input-mtime
+    entry covers the first input record and the last one alike."""
+    assert "/provenance/inputs[*]/modified_utc" in rc.VOLATILE_MANIFEST_KEYS
+    assert rc._is_volatile("/provenance/inputs[0]/modified_utc")
+    assert rc._is_volatile("/provenance/inputs[11]/modified_utc")
+    assert rc._is_volatile("/provenance/inputs[1234]/modified_utc")
+
+
+def test_the_input_mtime_entry_leaves_the_other_input_fields_compared() -> None:
+    """Only the stamp is exempt: the same record's path, digest, size and status
+    stay in the comparison, and so does the top-level /inputs digest."""
+    for field in ("sha256", "path", "size_bytes", "status"):
+        assert not rc._is_volatile(f"/provenance/inputs[0]/{field}"), field
+    assert not rc._is_volatile("/inputs[0]/sha256")
+
+
+def test_the_input_mtime_entry_is_anchored_to_provenance_inputs() -> None:
+    """The anchor is load-bearing: a modified_utc under another block, or at the
+    top of the tree, is not exempt."""
+    assert not rc._is_volatile("/provenance/environment_files[0]/modified_utc")
+    assert not rc._is_volatile("/modified_utc")
+    assert not rc._is_volatile("/other/inputs[0]/modified_utc")
+
+
+def test_an_entry_spelled_with_slash_star_matches_nothing(monkeypatch) -> None:
+    """'/*' is the ledger's licence syntax, not the volatile list's: _flatten
+    never emits a literal '*', so such an entry exempts no real leaf. The stem
+    spelling of the same key is the control."""
+    monkeypatch.setattr(rc, "VOLATILE_MANIFEST_KEYS", ("/k/*",))
+    for key in ("/k", "/k/a", "/k[0]/x", "/kx"):
+        assert not rc._is_volatile(key), key
+    monkeypatch.setattr(rc, "VOLATILE_MANIFEST_KEYS", ("/k",))
+    for key in ("/k", "/k/a", "/k[0]/x"):
+        assert rc._is_volatile(key), key
+    assert not rc._is_volatile("/kx")
+
+
+_STEM_TABLE = {
+    "/executed_utc": True, "/executed_utc/x": True,
+    "/runtime_seconds": True, "/runtime_seconds_total": False,
+    "/git": True, "/git/commit": True, "/git[0]": True, "/gitx": False, "/gitx/a": False,
+    "/environment": True, "/environment/python_version": True, "/environments": False,
+    "/provenance": False, "/provenance/inputs": False, "/provenance/inputs[0]/sha256": False,
+    "/inputs[0]/sha256": False, "/seed": False, "/outputs[7]": False,
+}
+
+
+def test_the_stem_entries_match_exactly_what_they_matched_without_the_wildcard(monkeypatch) -> None:
+    """The index wildcard is additive: the four stem entries alone, and the full
+    list, give the same booleans on the same constructed paths."""
+    stems = tuple(v for v in rc.VOLATILE_MANIFEST_KEYS if "[*]" not in v)
+    assert stems == ("/executed_utc", "/runtime_seconds", "/git", "/environment")
+    with_wildcard = {k: rc._is_volatile(k) for k in _STEM_TABLE}
+    monkeypatch.setattr(rc, "VOLATILE_MANIFEST_KEYS", stems)
+    stems_alone = {k: rc._is_volatile(k) for k in _STEM_TABLE}
+    assert with_wildcard == _STEM_TABLE
+    assert stems_alone == _STEM_TABLE
+
+
+def _manifest_with_one_input(tmp_path, name, digest, stamp):
+    """A manifest in the shape stage_manifest writes: the digest in the top-level
+    /inputs list and again, with size, stamp and status, under /provenance."""
+    record = {"path": "data/processed/x.parquet", "sha256": digest,
+              "size_bytes": 7, "modified_utc": stamp, "status": "read"}
+    doc = {"inputs": [{"path": record["path"], "sha256": digest}],
+           "provenance": {"inputs": [record]}, "seed": 42}
+    path = os.path.join(str(tmp_path), name)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(doc, fh)
+    return path
+
+
+def test_diff_json_ignores_an_input_restamp_and_reports_an_input_digest(tmp_path) -> None:
+    """What the input-mtime entry buys the ledgers: an input rewritten byte for
+    byte (new stamp, same digest) is no change; a new digest still is, in both
+    places the manifest records it."""
+    old = _manifest_with_one_input(tmp_path, "old.json", "a" * 64, "2000-01-01T00:00:00+00:00")
+    restamped = _manifest_with_one_input(tmp_path, "restamped.json", "a" * 64, "2000-01-02T00:00:00+00:00")
+    rewritten = _manifest_with_one_input(tmp_path, "rewritten.json", "b" * 64, "2000-01-02T00:00:00+00:00")
+    assert diff_json(old, restamped) == set()
+    assert diff_json(old, rewritten) == {"/inputs[0]/sha256", "/provenance/inputs[0]/sha256"}

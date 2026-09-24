@@ -24,6 +24,7 @@ the dispatch by artefact kind.
 from __future__ import annotations
 
 import json
+import re
 
 import numpy as np
 import pandas as pd
@@ -39,6 +40,7 @@ RTOL: float = 1e-12
 # Manifest keys that CANNOT be identical between two runs of identical code, and
 # whose difference therefore says nothing about BEHAVIOUR. Compared as
 # slash-joined paths into the JSON tree. Anything not listed here IS compared.
+# An entry may carry "[*]" where a list index stands; see _volatile_entry_matches.
 #
 # /environment is here because an interpreter difference is a fact about
 # provenance, not about whether the code moved a number; a ledger entry for it
@@ -56,6 +58,15 @@ VOLATILE_MANIFEST_KEYS: tuple[str, ...] = (
     "/git",                 # commit, branch and working-tree state
     "/environment",         # interpreter, platform and package versions —
                             # checked by test_environment_agreement.py instead
+    "/provenance/inputs[*]/modified_utc",
+                            # the modification time each input file carried
+                            # on disk when the stage read it. A byte-identical
+                            # rewrite of an input gives it a new stamp and
+                            # changes nothing the stage computes; the record's
+                            # path, sha256 and size_bytes stay compared, and
+                            # core_io.assert_producer_inputs_current re-hashes
+                            # the inputs a producer recorded, so the stamp is
+                            # provenance, not content
 )
 
 
@@ -115,8 +126,24 @@ def _flatten(obj: object, prefix: str = "") -> dict[str, object]:
 
 
 def _is_volatile(key: str) -> bool:
-    return any(key == v or key.startswith(v + "/") or key.startswith(v + "[")
-               for v in VOLATILE_MANIFEST_KEYS)
+    return any(_volatile_entry_matches(v, key) for v in VOLATILE_MANIFEST_KEYS)
+
+
+def _volatile_entry_matches(entry: str, key: str) -> bool:
+    """One entry of VOLATILE_MANIFEST_KEYS against one leaf path.
+
+    An entry is a subtree stem: it covers the key itself, a child reached by a
+    key ("/x/y") and a child reached by a list index ("/x[3]"). An entry may
+    carry "[*]" where a list index stands; it then matches any "[<digits>]" at
+    that position and is otherwise the same stem. No other wildcard exists:
+    _flatten writes an index as "[<digits>]" and never a literal "*", so an
+    entry spelled with "/*" matches nothing.
+    """
+    if "[*]" not in entry:
+        return key == entry or key.startswith(entry + "/") or key.startswith(entry + "[")
+    stem = "".join(r"\[\d+\]" if part == "[*]" else re.escape(part)
+                   for part in re.split(r"(\[\*\])", entry))
+    return re.match(stem + r"(?:$|/|\[)", key) is not None
 
 
 def _leaves_equal(a: object, b: object) -> bool:
