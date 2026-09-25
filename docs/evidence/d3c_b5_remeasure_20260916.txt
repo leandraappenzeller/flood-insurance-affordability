@@ -1,0 +1,1081 @@
+repo HEAD 725a930   dirty entries 16   duckdb 1.5.4   measured 2026-09-16 14:49:04
+reuse: 0 complete v1 block(s) parsed from None: []
+
+data/processed/nfip_sfh_analysis.parquet
+  schema (30 columns): occupancyType:SMALLINT, policyEffectiveDate:TIMESTAMP, policyTerminationDate:TIMESTAMP, id:UUID, censusTract:VARCHAR, countyCode:VARCHAR, propertyState:VARCHAR, reportedZipCode:VARCHAR, nfipRatedCommunityNumber:VARCHAR, policyCost:INTEGER, totalBuildingInsuranceCoverage:INTEGER, totalContentsInsuranceCoverage:INTEGER, buildingReplacementCost:BIGINT, buildingDeductibleCode:VARCHAR, contentsDeductibleCode:VARCHAR, cancellationDateOfFloodPolicy:TIMESTAMP, ratedFloodZone:VARCHAR, floodZoneCurrent:VARCHAR, crsClassCode:SMALLINT, postFIRMConstructionIndicator:BOOLEAN, elevatedBuildingIndicator:BOOLEAN, floodproofedIndicator:BOOLEAN, mandatoryPurchaseFlag:BOOLEAN, grandfatheringTypeCode:SMALLINT, subsidizedRateType:VARCHAR, rateMethod:VARCHAR, rolloverTransferCode:VARCHAR, disasterAssistanceCoverageRequiredCode:SMALLINT, cancellationVoidanceReasonCode:VARCHAR, communityProbationSurcharge:SMALLINT
+  key candidate ('id',): rows 7,699,152, distinct 7,699,152 -> UNIQUE
+data/processed/nfip_sfh_analysis.parquet
+  MEASURED now; key ('id',)
+  mtime 2026-09-14 17:24:56  size 271,887,983  file-sha256 13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a
+  rows 7,699,152  distinct keys 7,699,152  columns 30
+    buildingDeductibleCode = 71006735567652096457766588
+    buildingReplacementCost = 71025387271126978466574809
+    cancellationDateOfFloodPolicy = 71015135154598332532770632
+    cancellationVoidanceReasonCode = 71012856848309645260285028
+    censusTract = 71006331930213893713635026
+    communityProbationSurcharge = 71007903860254862022752162
+    contentsDeductibleCode = 71022848997276671592474494
+    countyCode = 71001279655581030621734501
+    crsClassCode = 70991446794301414911233748
+    disasterAssistanceCoverageRequiredCode = 71025847785677716736305386
+    elevatedBuildingIndicator = 71023939467405655879971662
+    floodZoneCurrent = 71039201647455429182938168
+    floodproofedIndicator = 71022207763346851170628988
+    grandfatheringTypeCode = 71029469467335840222674922
+    id = 71019469800834690609339241
+    mandatoryPurchaseFlag = 71027091734919654503607026
+    nfipRatedCommunityNumber = 71009738931729314241507160
+    occupancyType = 71014195965887385669160551
+    policyCost = 71019594256677552007973699
+    policyEffectiveDate = 71014737553329432886194642
+    policyTerminationDate = 71006015837668069594821992
+    postFIRMConstructionIndicator = 71022988751804761237105977
+    propertyState = 71011744232247190377406908
+    rateMethod = 71007726696490029010334672
+    ratedFloodZone = 71036198452663020022194504
+    reportedZipCode = 71026618611170182399031808
+    rolloverTransferCode = 71041884841075767703102999
+    subsidizedRateType = 71005087372811302346238591
+    totalBuildingInsuranceCoverage = 70997472419382978937706501
+    totalContentsInsuranceCoverage = 71016347432722639245056192
+
+data/processed/nfip_sfh_primary.parquet
+  schema (30 columns): occupancyType:SMALLINT, policyEffectiveDate:TIMESTAMP, policyTerminationDate:TIMESTAMP, id:UUID, censusTract:VARCHAR, countyCode:VARCHAR, propertyState:VARCHAR, reportedZipCode:VARCHAR, nfipRatedCommunityNumber:VARCHAR, policyCost:INTEGER, totalBuildingInsuranceCoverage:INTEGER, totalContentsInsuranceCoverage:INTEGER, buildingReplacementCost:BIGINT, buildingDeductibleCode:VARCHAR, contentsDeductibleCode:VARCHAR, cancellationDateOfFloodPolicy:TIMESTAMP, ratedFloodZone:VARCHAR, floodZoneCurrent:VARCHAR, crsClassCode:SMALLINT, postFIRMConstructionIndicator:BOOLEAN, elevatedBuildingIndicator:BOOLEAN, floodproofedIndicator:BOOLEAN, mandatoryPurchaseFlag:BOOLEAN, grandfatheringTypeCode:SMALLINT, subsidizedRateType:VARCHAR, rateMethod:VARCHAR, rolloverTransferCode:VARCHAR, disasterAssistanceCoverageRequiredCode:SMALLINT, cancellationVoidanceReasonCode:VARCHAR, communityProbationSurcharge:SMALLINT
+  key candidate ('id',): rows 9,302,133, distinct 9,302,133 -> UNIQUE
+data/processed/nfip_sfh_primary.parquet
+  MEASURED now; key ('id',)
+  mtime 2026-09-14 17:18:56  size 330,069,241  file-sha256 fcb94ebb17f1d6b245969c58d46ba5f0a8a05abcea8747d879e7fc1ab574647e
+  rows 9,302,133  distinct keys 9,302,133  columns 30
+    buildingDeductibleCode = 85783116954968670778387221
+    buildingReplacementCost = 85813371635720392284987145
+    cancellationDateOfFloodPolicy = 85789310076784581165690635
+    cancellationVoidanceReasonCode = 85789990417380028369715068
+    censusTract = 85795248581869106271722814
+    communityProbationSurcharge = 85786064617831112813996044
+    contentsDeductibleCode = 85804599897585139465692803
+    countyCode = 85783444614295286907074956
+    crsClassCode = 85779923389423793248637674
+    disasterAssistanceCoverageRequiredCode = 85809176635755498747762171
+    elevatedBuildingIndicator = 85802320477305583241651570
+    floodZoneCurrent = 85828615293720987325747141
+    floodproofedIndicator = 85796508621280622716992337
+    grandfatheringTypeCode = 85813061122230548245502613
+    id = 85809380032853081463486611
+    mandatoryPurchaseFlag = 85806493822662855142458870
+    nfipRatedCommunityNumber = 85793202528002747980650569
+    occupancyType = 85807492661266271092498844
+    policyCost = 85801559430931963487384665
+    policyEffectiveDate = 85804637195718796448403287
+    policyTerminationDate = 85782746710349756890665275
+    postFIRMConstructionIndicator = 85803135568234545535165276
+    propertyState = 85794434244121011110133490
+    rateMethod = 85793312126260812650518421
+    ratedFloodZone = 85830733642290465244211011
+    reportedZipCode = 85806631565280942324623490
+    rolloverTransferCode = 85834594510396613008794857
+    subsidizedRateType = 85780086008559962492116175
+    totalBuildingInsuranceCoverage = 85786436251379743752741335
+    totalContentsInsuranceCoverage = 85810534790698326458025293
+
+data/processed/matched_tract_B19013_2023.parquet
+  schema (35 columns): fips11:VARCHAR, state_fips:VARCHAR, propertyState:VARCHAR, analysis_year:INTEGER, n_policies:BIGINT, mean_premium:DOUBLE, median_premium:DOUBLE, share_with_contents:DOUBLE, share_RR2:DOUBLE, median_hh_income:DOUBLE, hh_lt10k:DOUBLE, hh_10k_15k:DOUBLE, hh_15k_20k:DOUBLE, hh_20k_25k:DOUBLE, hh_25k_30k:DOUBLE, hh_30k_35k:DOUBLE, hh_35k_40k:DOUBLE, hh_40k_45k:DOUBLE, hh_45k_50k:DOUBLE, hh_50k_60k:DOUBLE, hh_60k_75k:DOUBLE, hh_75k_100k:DOUBLE, hh_100k_125k:DOUBLE, hh_125k_150k:DOUBLE, hh_150k_200k:DOUBLE, hh_200k_plus:DOUBLE, hh_total:DOUBLE, counting_unit:VARCHAR, income_moe:DOUBLE, income_moe_source_column:VARCHAR, income_vintage_rescued:BOOLEAN, vintage_topology:VARCHAR, income_rescue_method:VARCHAR, income_basis:VARCHAR, fiar_level_valid:BOOLEAN
+  key candidate ('fips11',): rows 25,501, distinct 25,501 -> UNIQUE
+data/processed/matched_tract_B19013_2023.parquet
+  MEASURED now; key ('fips11',)
+  mtime 2026-09-14 19:20:57  size 1,401,336  file-sha256 92e06ce88063d1e5f40b11bc9bda7729e002abd1cf5613bfc55d64cf96161a4a
+  rows 25,501  distinct keys 25,501  columns 35
+    analysis_year = 236000081884561190387225
+    counting_unit = 235590900662842958868356
+    fiar_level_valid = 235360063526411486118175
+    fips11 = 235829375337828313261548
+    hh_100k_125k = 235427716434930484579821
+    hh_10k_15k = 235832165580496120106077
+    hh_125k_150k = 235423225382885990639415
+    hh_150k_200k = 235658865365446210804792
+    hh_15k_20k = 234317082447068869242381
+    hh_200k_plus = 234081450466910491526629
+    hh_20k_25k = 233846291062423222228610
+    hh_25k_30k = 235621867732079536451077
+    hh_30k_35k = 236442567616052676388235
+    hh_35k_40k = 235709804710971810413986
+    hh_40k_45k = 235250393593277089144618
+    hh_45k_50k = 234209526916688804108850
+    hh_50k_60k = 235003389028298592873680
+    hh_60k_75k = 234166145216761848236026
+    hh_75k_100k = 235095848941611838533581
+    hh_lt10k = 235121887110042304737466
+    hh_total = 236194630015099220264290
+    income_basis = 236110090347335489854247
+    income_moe = 235802862949698682072406
+    income_moe_source_column = 235765828398285624011052
+    income_rescue_method = 234551799664430163260424
+    income_vintage_rescued = 236015853208519866996287
+    mean_premium = 235223113970357074694007
+    median_hh_income = 235344729715441512042652
+    median_premium = 234604251563192440892917
+    n_policies = 236138487941915910862681
+    propertyState = 235401992657852164198050
+    share_RR2 = 235654645213588922563491
+    share_with_contents = 235670522470575409586479
+    state_fips = 234172487170167010093723
+    vintage_topology = 235873567096598709040306
+
+data/processed/matched_tract_B19013_2024.parquet
+  schema (35 columns): fips11:VARCHAR, state_fips:VARCHAR, propertyState:VARCHAR, analysis_year:INTEGER, n_policies:BIGINT, mean_premium:DOUBLE, median_premium:DOUBLE, share_with_contents:DOUBLE, share_RR2:DOUBLE, median_hh_income:DOUBLE, hh_lt10k:DOUBLE, hh_10k_15k:DOUBLE, hh_15k_20k:DOUBLE, hh_20k_25k:DOUBLE, hh_25k_30k:DOUBLE, hh_30k_35k:DOUBLE, hh_35k_40k:DOUBLE, hh_40k_45k:DOUBLE, hh_45k_50k:DOUBLE, hh_50k_60k:DOUBLE, hh_60k_75k:DOUBLE, hh_75k_100k:DOUBLE, hh_100k_125k:DOUBLE, hh_125k_150k:DOUBLE, hh_150k_200k:DOUBLE, hh_200k_plus:DOUBLE, hh_total:DOUBLE, counting_unit:VARCHAR, income_moe:DOUBLE, income_moe_source_column:VARCHAR, income_vintage_rescued:BOOLEAN, vintage_topology:VARCHAR, income_rescue_method:VARCHAR, income_basis:VARCHAR, fiar_level_valid:BOOLEAN
+  key candidate ('fips11',): rows 25,483, distinct 25,483 -> UNIQUE
+data/processed/matched_tract_B19013_2024.parquet
+  MEASURED now; key ('fips11',)
+  mtime 2026-09-14 19:21:07  size 1,408,291  file-sha256 444846dfc35bf7b86faac23f03295054a384af41c7e2c0c8e52b9592f2dcaecb
+  rows 25,483  distinct keys 25,483  columns 35
+    analysis_year = 234624939761354111477370
+    counting_unit = 236023300905930002425695
+    fiar_level_valid = 235179124597384865573930
+    fips11 = 235635986121237310699079
+    hh_100k_125k = 234963082464845977497273
+    hh_10k_15k = 234762328763396009821538
+    hh_125k_150k = 235583555719365559392371
+    hh_150k_200k = 234147280349984164542491
+    hh_15k_20k = 235780358709772983537446
+    hh_200k_plus = 234519256436703945581136
+    hh_20k_25k = 234960131824245436234667
+    hh_25k_30k = 234551702798593553999848
+    hh_30k_35k = 235179129367905032211160
+    hh_35k_40k = 236128517624384439513487
+    hh_40k_45k = 235280104077101728092491
+    hh_45k_50k = 234269696074844854757699
+    hh_50k_60k = 235155989670562325035534
+    hh_60k_75k = 233934458492371346840496
+    hh_75k_100k = 235938598345724719724606
+    hh_lt10k = 234798707649239574821355
+    hh_total = 235376403246398120174383
+    income_basis = 235902228368962115754660
+    income_moe = 233640595889680826064273
+    income_moe_source_column = 235632646767179090911152
+    income_rescue_method = 234402261223210225007987
+    income_vintage_rescued = 235890570888757480609758
+    mean_premium = 234933764034865628572634
+    median_hh_income = 236085119102349836583609
+    median_premium = 234427635667776413002132
+    n_policies = 234259808027733107866497
+    propertyState = 235263242107196242600259
+    share_RR2 = 235532350268759635504597
+    share_with_contents = 234218563298924904051753
+    state_fips = 234011560480102064391301
+    vintage_topology = 235660882725324792735592
+
+data/processed/fiar_tract_B19013_2023.parquet
+  schema (53 columns): fips11:VARCHAR, state_fips:VARCHAR, propertyState:VARCHAR, analysis_year:INTEGER, n_policies:BIGINT, mean_premium:DOUBLE, median_premium:DOUBLE, share_with_contents:DOUBLE, share_RR2:DOUBLE, median_hh_income:DOUBLE, FIAR_median:DOUBLE, FIAR_mean:DOUBLE, FIAR_hh_lt10k:DOUBLE, FIAR_hh_10k_15k:DOUBLE, FIAR_hh_15k_20k:DOUBLE, FIAR_hh_20k_25k:DOUBLE, FIAR_hh_25k_30k:DOUBLE, FIAR_hh_30k_35k:DOUBLE, FIAR_hh_35k_40k:DOUBLE, FIAR_hh_40k_45k:DOUBLE, FIAR_hh_45k_50k:DOUBLE, FIAR_hh_50k_60k:DOUBLE, FIAR_hh_60k_75k:DOUBLE, FIAR_hh_75k_100k:DOUBLE, FIAR_hh_100k_125k:DOUBLE, FIAR_hh_125k_150k:DOUBLE, FIAR_hh_150k_200k:DOUBLE, FIAR_hh_200k_plus:DOUBLE, hh_lt10k:DOUBLE, hh_10k_15k:DOUBLE, hh_15k_20k:DOUBLE, hh_20k_25k:DOUBLE, hh_25k_30k:DOUBLE, hh_30k_35k:DOUBLE, hh_35k_40k:DOUBLE, hh_40k_45k:DOUBLE, hh_45k_50k:DOUBLE, hh_50k_60k:DOUBLE, hh_60k_75k:DOUBLE, hh_75k_100k:DOUBLE, hh_100k_125k:DOUBLE, hh_125k_150k:DOUBLE, hh_150k_200k:DOUBLE, hh_200k_plus:DOUBLE, hh_total:DOUBLE, counting_unit:VARCHAR, income_moe:DOUBLE, income_moe_source_column:VARCHAR, income_vintage_rescued:BOOLEAN, vintage_topology:VARCHAR, income_rescue_method:VARCHAR, income_basis:VARCHAR, fiar_level_valid:BOOLEAN
+  key candidate ('fips11',): rows 25,501, distinct 25,501 -> UNIQUE
+data/processed/fiar_tract_B19013_2023.parquet
+  MEASURED now; key ('fips11',)
+  mtime 2026-09-14 19:23:51  size 5,768,457  file-sha256 918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11
+  rows 25,501  distinct keys 25,501  columns 53
+    FIAR_hh_100k_125k = 237104729447256471749909
+    FIAR_hh_10k_15k = 234758666348126069559159
+    FIAR_hh_125k_150k = 236903211644363790324637
+    FIAR_hh_150k_200k = 234752948680568371768193
+    FIAR_hh_15k_20k = 235260679623398943621880
+    FIAR_hh_200k_plus = 235128147345835523304970
+    FIAR_hh_20k_25k = 234643598894676168402568
+    FIAR_hh_25k_30k = 234832784277878649525574
+    FIAR_hh_30k_35k = 233728598087664846830249
+    FIAR_hh_35k_40k = 234852447648289066915315
+    FIAR_hh_40k_45k = 234844360417324209040667
+    FIAR_hh_45k_50k = 234502344978907522034879
+    FIAR_hh_50k_60k = 235504062177096593679701
+    FIAR_hh_60k_75k = 235120729024280679019740
+    FIAR_hh_75k_100k = 235177237217022688337013
+    FIAR_hh_lt10k = 234994437660588469341692
+    FIAR_mean = 234826133502928222262558
+    FIAR_median = 235656615978145380709295
+    analysis_year = 236000081884561190387225
+    counting_unit = 235590900662842958868356
+    fiar_level_valid = 235360063526411486118175
+    fips11 = 235829375337828313261548
+    hh_100k_125k = 235427716434930484579821
+    hh_10k_15k = 235832165580496120106077
+    hh_125k_150k = 235423225382885990639415
+    hh_150k_200k = 235658865365446210804792
+    hh_15k_20k = 234317082447068869242381
+    hh_200k_plus = 234081450466910491526629
+    hh_20k_25k = 233846291062423222228610
+    hh_25k_30k = 235621867732079536451077
+    hh_30k_35k = 236442567616052676388235
+    hh_35k_40k = 235709804710971810413986
+    hh_40k_45k = 235250393593277089144618
+    hh_45k_50k = 234209526916688804108850
+    hh_50k_60k = 235003389028298592873680
+    hh_60k_75k = 234166145216761848236026
+    hh_75k_100k = 235095848941611838533581
+    hh_lt10k = 235121887110042304737466
+    hh_total = 236194630015099220264290
+    income_basis = 236110090347335489854247
+    income_moe = 235802862949698682072406
+    income_moe_source_column = 235765828398285624011052
+    income_rescue_method = 234551799664430163260424
+    income_vintage_rescued = 236015853208519866996287
+    mean_premium = 235223113970357074694007
+    median_hh_income = 235344729715441512042652
+    median_premium = 234604251563192440892917
+    n_policies = 236138487941915910862681
+    propertyState = 235401992657852164198050
+    share_RR2 = 235654645213588922563491
+    share_with_contents = 235670522470575409586479
+    state_fips = 234172487170167010093723
+    vintage_topology = 235873567096598709040306
+
+data/processed/fiar_tract_B19013_2024.parquet
+  schema (53 columns): fips11:VARCHAR, state_fips:VARCHAR, propertyState:VARCHAR, analysis_year:INTEGER, n_policies:BIGINT, mean_premium:DOUBLE, median_premium:DOUBLE, share_with_contents:DOUBLE, share_RR2:DOUBLE, median_hh_income:DOUBLE, FIAR_median:DOUBLE, FIAR_mean:DOUBLE, FIAR_hh_lt10k:DOUBLE, FIAR_hh_10k_15k:DOUBLE, FIAR_hh_15k_20k:DOUBLE, FIAR_hh_20k_25k:DOUBLE, FIAR_hh_25k_30k:DOUBLE, FIAR_hh_30k_35k:DOUBLE, FIAR_hh_35k_40k:DOUBLE, FIAR_hh_40k_45k:DOUBLE, FIAR_hh_45k_50k:DOUBLE, FIAR_hh_50k_60k:DOUBLE, FIAR_hh_60k_75k:DOUBLE, FIAR_hh_75k_100k:DOUBLE, FIAR_hh_100k_125k:DOUBLE, FIAR_hh_125k_150k:DOUBLE, FIAR_hh_150k_200k:DOUBLE, FIAR_hh_200k_plus:DOUBLE, hh_lt10k:DOUBLE, hh_10k_15k:DOUBLE, hh_15k_20k:DOUBLE, hh_20k_25k:DOUBLE, hh_25k_30k:DOUBLE, hh_30k_35k:DOUBLE, hh_35k_40k:DOUBLE, hh_40k_45k:DOUBLE, hh_45k_50k:DOUBLE, hh_50k_60k:DOUBLE, hh_60k_75k:DOUBLE, hh_75k_100k:DOUBLE, hh_100k_125k:DOUBLE, hh_125k_150k:DOUBLE, hh_150k_200k:DOUBLE, hh_200k_plus:DOUBLE, hh_total:DOUBLE, counting_unit:VARCHAR, income_moe:DOUBLE, income_moe_source_column:VARCHAR, income_vintage_rescued:BOOLEAN, vintage_topology:VARCHAR, income_rescue_method:VARCHAR, income_basis:VARCHAR, fiar_level_valid:BOOLEAN
+  key candidate ('fips11',): rows 25,483, distinct 25,483 -> UNIQUE
+data/processed/fiar_tract_B19013_2024.parquet
+  MEASURED now; key ('fips11',)
+  mtime 2026-09-14 19:23:51  size 5,783,846  file-sha256 76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba
+  rows 25,483  distinct keys 25,483  columns 53
+    FIAR_hh_100k_125k = 234985515931291364560763
+    FIAR_hh_10k_15k = 234886671038726045592226
+    FIAR_hh_125k_150k = 235149947552324363973519
+    FIAR_hh_150k_200k = 235651793579167277575289
+    FIAR_hh_15k_20k = 234944186668549467317310
+    FIAR_hh_200k_plus = 234474731770753923035779
+    FIAR_hh_20k_25k = 233865331437070832574886
+    FIAR_hh_25k_30k = 234747049509665088896243
+    FIAR_hh_30k_35k = 235065498211021185381354
+    FIAR_hh_35k_40k = 234959646180345197702555
+    FIAR_hh_40k_45k = 234451964034507966282793
+    FIAR_hh_45k_50k = 234293453031298476812183
+    FIAR_hh_50k_60k = 236365401343577433627242
+    FIAR_hh_60k_75k = 236099634385352408500596
+    FIAR_hh_75k_100k = 235231604734573457593598
+    FIAR_hh_lt10k = 236512730254556711219524
+    FIAR_mean = 236263641392233354933368
+    FIAR_median = 235129491852619851605955
+    analysis_year = 234624939761354111477370
+    counting_unit = 236023300905930002425695
+    fiar_level_valid = 235179124597384865573930
+    fips11 = 235635986121237310699079
+    hh_100k_125k = 234963082464845977497273
+    hh_10k_15k = 234762328763396009821538
+    hh_125k_150k = 235583555719365559392371
+    hh_150k_200k = 234147280349984164542491
+    hh_15k_20k = 235780358709772983537446
+    hh_200k_plus = 234519256436703945581136
+    hh_20k_25k = 234960131824245436234667
+    hh_25k_30k = 234551702798593553999848
+    hh_30k_35k = 235179129367905032211160
+    hh_35k_40k = 236128517624384439513487
+    hh_40k_45k = 235280104077101728092491
+    hh_45k_50k = 234269696074844854757699
+    hh_50k_60k = 235155989670562325035534
+    hh_60k_75k = 233934458492371346840496
+    hh_75k_100k = 235938598345724719724606
+    hh_lt10k = 234798707649239574821355
+    hh_total = 235376403246398120174383
+    income_basis = 235902228368962115754660
+    income_moe = 233640595889680826064273
+    income_moe_source_column = 235632646767179090911152
+    income_rescue_method = 234402261223210225007987
+    income_vintage_rescued = 235890570888757480609758
+    mean_premium = 234933764034865628572634
+    median_hh_income = 236085119102349836583609
+    median_premium = 234427635667776413002132
+    n_policies = 234259808027733107866497
+    propertyState = 235263242107196242600259
+    share_RR2 = 235532350268759635504597
+    share_with_contents = 234218563298924904051753
+    state_fips = 234011560480102064391301
+    vintage_topology = 235660882725324792735592
+
+data/processed/acs_analysis_2023.parquet
+  schema (142 columns): median_hh_income:DOUBLE, median_hh_income_moe:DOUBLE, median_hh_income_ea:VARCHAR, median_hh_income_ma:VARCHAR, state_fips:VARCHAR, county_fips:VARCHAR, tract_fips:VARCHAR, fips11:VARCHAR, state_abbr:VARCHAR, analysis_year:BIGINT, acs_vintage:BIGINT, median_hh_income_flag:VARCHAR, median_hh_income_moe_flag:VARCHAR, hh_total:DOUBLE, hh_total_moe:DOUBLE, hh_lt10k:DOUBLE, hh_10k_15k:DOUBLE, hh_15k_20k:DOUBLE, hh_20k_25k:DOUBLE, hh_25k_30k:DOUBLE, hh_30k_35k:DOUBLE, hh_35k_40k:DOUBLE, hh_40k_45k:DOUBLE, hh_45k_50k:DOUBLE, hh_50k_60k:DOUBLE, hh_60k_75k:DOUBLE, hh_75k_100k:DOUBLE, hh_100k_125k:DOUBLE, hh_125k_150k:DOUBLE, hh_150k_200k:DOUBLE, hh_200k_plus:DOUBLE, hh_total_flag:INTEGER, hh_total_moe_flag:INTEGER, hh_lt10k_flag:INTEGER, hh_10k_15k_flag:INTEGER, hh_15k_20k_flag:INTEGER, hh_20k_25k_flag:INTEGER, hh_25k_30k_flag:INTEGER, hh_30k_35k_flag:INTEGER, hh_35k_40k_flag:INTEGER, hh_40k_45k_flag:INTEGER, hh_45k_50k_flag:INTEGER, hh_50k_60k_flag:INTEGER, hh_60k_75k_flag:INTEGER, hh_75k_100k_flag:INTEGER, hh_100k_125k_flag:INTEGER, hh_125k_150k_flag:INTEGER, hh_150k_200k_flag:INTEGER, hh_200k_plus_flag:INTEGER, tenure_total:DOUBLE, owner_occupied:DOUBLE, renter_occupied:DOUBLE, tenure_total_flag:INTEGER, owner_occupied_flag:INTEGER, renter_occupied_flag:INTEGER, owner_units_total:DOUBLE, with_mortgage:DOUBLE, without_mortgage:DOUBLE, owner_units_total_flag:INTEGER, with_mortgage_flag:INTEGER, without_mortgage_flag:INTEGER, poverty_total:DOUBLE, below_poverty:DOUBLE, poverty_total_flag:INTEGER, below_poverty_flag:INTEGER, median_hh_income_tenure_total:DOUBLE, median_hh_income_tenure_total_moe:DOUBLE, median_hh_income_tenure_total_ea:VARCHAR, median_hh_income_tenure_total_ma:VARCHAR, median_hh_income_owner:DOUBLE, median_hh_income_owner_moe:DOUBLE, median_hh_income_owner_ea:VARCHAR, median_hh_income_owner_ma:VARCHAR, median_hh_income_renter:DOUBLE, median_hh_income_renter_moe:DOUBLE, median_hh_income_renter_ea:VARCHAR, median_hh_income_renter_ma:VARCHAR, median_hh_income_tenure_total_flag:VARCHAR, median_hh_income_tenure_total_moe_flag:VARCHAR, median_hh_income_owner_flag:VARCHAR, median_hh_income_owner_moe_flag:VARCHAR, median_hh_income_renter_flag:VARCHAR, median_hh_income_renter_moe_flag:VARCHAR, structure_occupied_total:DOUBLE, owner_occ_structure_total:DOUBLE, owner_occ_sfh_detached:DOUBLE, owner_occ_sfh_detached_moe:DOUBLE, owner_occ_sfh_attached:DOUBLE, owner_occ_sfh_attached_moe:DOUBLE, owner_occ_2:DOUBLE, owner_occ_3_4:DOUBLE, owner_occ_5_9:DOUBLE, owner_occ_10_19:DOUBLE, owner_occ_20_49:DOUBLE, owner_occ_50plus:DOUBLE, owner_occ_mobile:DOUBLE, owner_occ_boat_rv:DOUBLE, structure_occupied_total_flag:INTEGER, owner_occ_structure_total_flag:INTEGER, owner_occ_sfh_detached_flag:INTEGER, owner_occ_sfh_detached_moe_flag:INTEGER, owner_occ_sfh_attached_flag:INTEGER, owner_occ_sfh_attached_moe_flag:INTEGER, owner_occ_2_flag:INTEGER, owner_occ_3_4_flag:INTEGER, owner_occ_5_9_flag:INTEGER, owner_occ_10_19_flag:INTEGER, owner_occ_20_49_flag:INTEGER, owner_occ_50plus_flag:INTEGER, owner_occ_mobile_flag:INTEGER, owner_occ_boat_rv_flag:INTEGER, tenure_income_total:DOUBLE, owner_hh_total:DOUBLE, owner_hh_total_moe:DOUBLE, owner_hh_lt5k:DOUBLE, owner_hh_5k_10k:DOUBLE, owner_hh_10k_15k:DOUBLE, owner_hh_15k_20k:DOUBLE, owner_hh_20k_25k:DOUBLE, owner_hh_25k_35k:DOUBLE, owner_hh_35k_50k:DOUBLE, owner_hh_50k_75k:DOUBLE, owner_hh_75k_100k:DOUBLE, owner_hh_100k_150k:DOUBLE, owner_hh_150k_plus:DOUBLE, tenure_income_total_flag:INTEGER, owner_hh_total_flag:INTEGER, owner_hh_total_moe_flag:INTEGER, owner_hh_lt5k_flag:INTEGER, owner_hh_5k_10k_flag:INTEGER, owner_hh_10k_15k_flag:INTEGER, owner_hh_15k_20k_flag:INTEGER, owner_hh_20k_25k_flag:INTEGER, owner_hh_25k_35k_flag:INTEGER, owner_hh_35k_50k_flag:INTEGER, owner_hh_50k_75k_flag:INTEGER, owner_hh_75k_100k_flag:INTEGER, owner_hh_100k_150k_flag:INTEGER, owner_hh_150k_plus_flag:INTEGER, acs_vintage_reused:BOOLEAN, acs_vintage_source:BIGINT, fiar_level_valid:BOOLEAN
+  key candidate ('fips11',): rows 82,917, distinct 82,917 -> UNIQUE
+data/processed/acs_analysis_2023.parquet
+  MEASURED now; key ('fips11',)
+  mtime 2026-09-14 19:20:31  size 9,508,481  file-sha256 0fff6da759613d7988243df8b313dc89d6ef39a8e27fc0aa10007825e07ab2c5
+  rows 82,917  distinct keys 82,917  columns 142
+    acs_vintage = 766874026042089273755418
+    acs_vintage_reused = 765689533055627071677840
+    acs_vintage_source = 766874026042089273755418
+    analysis_year = 766874026042089273755418
+    below_poverty = 766120605460245730224366
+    below_poverty_flag = 766124156536477275804595
+    county_fips = 766245531326801244122111
+    fiar_level_valid = 765903860192584707376030
+    fips11 = 763863677931726168039295
+    hh_100k_125k = 763679437942728259458397
+    hh_100k_125k_flag = 766124156536477275804595
+    hh_10k_15k = 763943102300940795304271
+    hh_10k_15k_flag = 766124156536477275804595
+    hh_125k_150k = 766134378281802985725669
+    hh_125k_150k_flag = 766124156536477275804595
+    hh_150k_200k = 766533990830314851517856
+    hh_150k_200k_flag = 766124156536477275804595
+    hh_15k_20k = 765227921321204984563946
+    hh_15k_20k_flag = 766124156536477275804595
+    hh_200k_plus = 762884781558490566771843
+    hh_200k_plus_flag = 766124156536477275804595
+    hh_20k_25k = 763892552471829150984857
+    hh_20k_25k_flag = 766124156536477275804595
+    hh_25k_30k = 765204237483065464551292
+    hh_25k_30k_flag = 766124156536477275804595
+    hh_30k_35k = 769110150145469153794477
+    hh_30k_35k_flag = 766124156536477275804595
+    hh_35k_40k = 765840965364168191410997
+    hh_35k_40k_flag = 766124156536477275804595
+    hh_40k_45k = 763960293936171942547108
+    hh_40k_45k_flag = 766124156536477275804595
+    hh_45k_50k = 762626500170690166688127
+    hh_45k_50k_flag = 766124156536477275804595
+    hh_50k_60k = 764458722543742356200436
+    hh_50k_60k_flag = 766124156536477275804595
+    hh_60k_75k = 766778876623803517898572
+    hh_60k_75k_flag = 766124156536477275804595
+    hh_75k_100k = 764600420426499766261054
+    hh_75k_100k_flag = 766124156536477275804595
+    hh_lt10k = 763491358613111052001732
+    hh_lt10k_flag = 766124156536477275804595
+    hh_total = 766719211776878193619525
+    hh_total_flag = 766124156536477275804595
+    hh_total_moe = 763631556493442704549020
+    hh_total_moe_flag = 766124156536477275804595
+    median_hh_income = 762552807844376651362663
+    median_hh_income_ea = 766172136622407580481022
+    median_hh_income_flag = 766172136622407580481022
+    median_hh_income_ma = 766103365259208120068240
+    median_hh_income_moe = 764173770613552281823776
+    median_hh_income_moe_flag = 766045739095396328984422
+    median_hh_income_owner = 766981559301596351088776
+    median_hh_income_owner_ea = 766586931399884121472804
+    median_hh_income_owner_flag = 766090347997499463573681
+    median_hh_income_owner_ma = 765779865153296894219077
+    median_hh_income_owner_moe = 764640599752435818094302
+    median_hh_income_owner_moe_flag = 765947744461501830752739
+    median_hh_income_renter = 765537653336201609871923
+    median_hh_income_renter_ea = 767161666064313175714531
+    median_hh_income_renter_flag = 766800085852349573561854
+    median_hh_income_renter_ma = 765772120559826149284192
+    median_hh_income_renter_moe = 764578778885550888349221
+    median_hh_income_renter_moe_flag = 767045091656626736708149
+    median_hh_income_tenure_total = 762552807844376651362663
+    median_hh_income_tenure_total_ea = 766172136622407580481022
+    median_hh_income_tenure_total_flag = 766172136622407580481022
+    median_hh_income_tenure_total_ma = 766103365259208120068240
+    median_hh_income_tenure_total_moe = 764173770613552281823776
+    median_hh_income_tenure_total_moe_flag = 766045739095396328984422
+    owner_hh_100k_150k = 764868554379194492096357
+    owner_hh_100k_150k_flag = 766124156536477275804595
+    owner_hh_10k_15k = 764632786239989973575380
+    owner_hh_10k_15k_flag = 766124156536477275804595
+    owner_hh_150k_plus = 766029986448106914117112
+    owner_hh_150k_plus_flag = 766124156536477275804595
+    owner_hh_15k_20k = 764244302304985528524273
+    owner_hh_15k_20k_flag = 766124156536477275804595
+    owner_hh_20k_25k = 766157942600794778199949
+    owner_hh_20k_25k_flag = 766124156536477275804595
+    owner_hh_25k_35k = 762821382183000984198819
+    owner_hh_25k_35k_flag = 766124156536477275804595
+    owner_hh_35k_50k = 765543279755950894115786
+    owner_hh_35k_50k_flag = 766124156536477275804595
+    owner_hh_50k_75k = 765974054390867558036780
+    owner_hh_50k_75k_flag = 766124156536477275804595
+    owner_hh_5k_10k = 764490227530579625585274
+    owner_hh_5k_10k_flag = 766124156536477275804595
+    owner_hh_75k_100k = 768532480076485900737488
+    owner_hh_75k_100k_flag = 766124156536477275804595
+    owner_hh_lt5k = 763772523283350717762105
+    owner_hh_lt5k_flag = 766124156536477275804595
+    owner_hh_total = 761528772367496094860985
+    owner_hh_total_flag = 766124156536477275804595
+    owner_hh_total_moe = 764228990976658994866234
+    owner_hh_total_moe_flag = 766124156536477275804595
+    owner_occ_10_19 = 764880439486265698000390
+    owner_occ_10_19_flag = 766124156536477275804595
+    owner_occ_2 = 765291673078759293357047
+    owner_occ_20_49 = 766163356520140082626651
+    owner_occ_20_49_flag = 766124156536477275804595
+    owner_occ_2_flag = 766124156536477275804595
+    owner_occ_3_4 = 764717142606631605078969
+    owner_occ_3_4_flag = 766124156536477275804595
+    owner_occ_50plus = 764804945411583771638173
+    owner_occ_50plus_flag = 766124156536477275804595
+    owner_occ_5_9 = 764205074280760420008366
+    owner_occ_5_9_flag = 766124156536477275804595
+    owner_occ_boat_rv = 764797549105574863563410
+    owner_occ_boat_rv_flag = 766124156536477275804595
+    owner_occ_mobile = 762667721223531693800337
+    owner_occ_mobile_flag = 766124156536477275804595
+    owner_occ_sfh_attached = 765618646299589479011810
+    owner_occ_sfh_attached_flag = 766124156536477275804595
+    owner_occ_sfh_attached_moe = 763784005811402662728375
+    owner_occ_sfh_attached_moe_flag = 766124156536477275804595
+    owner_occ_sfh_detached = 764159202601540167383706
+    owner_occ_sfh_detached_flag = 766124156536477275804595
+    owner_occ_sfh_detached_moe = 764715842901920943850419
+    owner_occ_sfh_detached_moe_flag = 766124156536477275804595
+    owner_occ_structure_total = 761528772367496094860985
+    owner_occ_structure_total_flag = 766124156536477275804595
+    owner_occupied = 761528772367496094860985
+    owner_occupied_flag = 766124156536477275804595
+    owner_units_total = 761528772367496094860985
+    owner_units_total_flag = 766124156536477275804595
+    poverty_total = 762520350848386926763870
+    poverty_total_flag = 766124156536477275804595
+    renter_occupied = 764549591227553628955940
+    renter_occupied_flag = 766124156536477275804595
+    state_abbr = 767257682185829662363077
+    state_fips = 764310237068549158131673
+    structure_occupied_total = 766719211776878193619525
+    structure_occupied_total_flag = 766124156536477275804595
+    tenure_income_total = 766719211776878193619525
+    tenure_income_total_flag = 766124156536477275804595
+    tenure_total = 766719211776878193619525
+    tenure_total_flag = 766124156536477275804595
+    tract_fips = 763053237822691500330465
+    with_mortgage = 763516441934611612368329
+    with_mortgage_flag = 766124156536477275804595
+    without_mortgage = 763309616560950909815098
+    without_mortgage_flag = 766124156536477275804595
+
+data/processed/acs_analysis_2024.parquet
+  schema (142 columns): median_hh_income:DOUBLE, median_hh_income_moe:DOUBLE, median_hh_income_ea:VARCHAR, median_hh_income_ma:VARCHAR, state_fips:VARCHAR, county_fips:VARCHAR, tract_fips:VARCHAR, fips11:VARCHAR, state_abbr:VARCHAR, analysis_year:BIGINT, acs_vintage:BIGINT, median_hh_income_flag:VARCHAR, median_hh_income_moe_flag:VARCHAR, hh_total:DOUBLE, hh_total_moe:DOUBLE, hh_lt10k:DOUBLE, hh_10k_15k:DOUBLE, hh_15k_20k:DOUBLE, hh_20k_25k:DOUBLE, hh_25k_30k:DOUBLE, hh_30k_35k:DOUBLE, hh_35k_40k:DOUBLE, hh_40k_45k:DOUBLE, hh_45k_50k:DOUBLE, hh_50k_60k:DOUBLE, hh_60k_75k:DOUBLE, hh_75k_100k:DOUBLE, hh_100k_125k:DOUBLE, hh_125k_150k:DOUBLE, hh_150k_200k:DOUBLE, hh_200k_plus:DOUBLE, hh_total_flag:INTEGER, hh_total_moe_flag:INTEGER, hh_lt10k_flag:INTEGER, hh_10k_15k_flag:INTEGER, hh_15k_20k_flag:INTEGER, hh_20k_25k_flag:INTEGER, hh_25k_30k_flag:INTEGER, hh_30k_35k_flag:INTEGER, hh_35k_40k_flag:INTEGER, hh_40k_45k_flag:INTEGER, hh_45k_50k_flag:INTEGER, hh_50k_60k_flag:INTEGER, hh_60k_75k_flag:INTEGER, hh_75k_100k_flag:INTEGER, hh_100k_125k_flag:INTEGER, hh_125k_150k_flag:INTEGER, hh_150k_200k_flag:INTEGER, hh_200k_plus_flag:INTEGER, tenure_total:DOUBLE, owner_occupied:DOUBLE, renter_occupied:DOUBLE, tenure_total_flag:INTEGER, owner_occupied_flag:INTEGER, renter_occupied_flag:INTEGER, owner_units_total:DOUBLE, with_mortgage:DOUBLE, without_mortgage:DOUBLE, owner_units_total_flag:INTEGER, with_mortgage_flag:INTEGER, without_mortgage_flag:INTEGER, poverty_total:DOUBLE, below_poverty:DOUBLE, poverty_total_flag:INTEGER, below_poverty_flag:INTEGER, median_hh_income_tenure_total:DOUBLE, median_hh_income_tenure_total_moe:DOUBLE, median_hh_income_tenure_total_ea:VARCHAR, median_hh_income_tenure_total_ma:VARCHAR, median_hh_income_owner:DOUBLE, median_hh_income_owner_moe:DOUBLE, median_hh_income_owner_ea:VARCHAR, median_hh_income_owner_ma:VARCHAR, median_hh_income_renter:DOUBLE, median_hh_income_renter_moe:DOUBLE, median_hh_income_renter_ea:VARCHAR, median_hh_income_renter_ma:VARCHAR, median_hh_income_tenure_total_flag:VARCHAR, median_hh_income_tenure_total_moe_flag:VARCHAR, median_hh_income_owner_flag:VARCHAR, median_hh_income_owner_moe_flag:VARCHAR, median_hh_income_renter_flag:VARCHAR, median_hh_income_renter_moe_flag:VARCHAR, structure_occupied_total:DOUBLE, owner_occ_structure_total:DOUBLE, owner_occ_sfh_detached:DOUBLE, owner_occ_sfh_detached_moe:DOUBLE, owner_occ_sfh_attached:DOUBLE, owner_occ_sfh_attached_moe:DOUBLE, owner_occ_2:DOUBLE, owner_occ_3_4:DOUBLE, owner_occ_5_9:DOUBLE, owner_occ_10_19:DOUBLE, owner_occ_20_49:DOUBLE, owner_occ_50plus:DOUBLE, owner_occ_mobile:DOUBLE, owner_occ_boat_rv:DOUBLE, structure_occupied_total_flag:INTEGER, owner_occ_structure_total_flag:INTEGER, owner_occ_sfh_detached_flag:INTEGER, owner_occ_sfh_detached_moe_flag:INTEGER, owner_occ_sfh_attached_flag:INTEGER, owner_occ_sfh_attached_moe_flag:INTEGER, owner_occ_2_flag:INTEGER, owner_occ_3_4_flag:INTEGER, owner_occ_5_9_flag:INTEGER, owner_occ_10_19_flag:INTEGER, owner_occ_20_49_flag:INTEGER, owner_occ_50plus_flag:INTEGER, owner_occ_mobile_flag:INTEGER, owner_occ_boat_rv_flag:INTEGER, tenure_income_total:DOUBLE, owner_hh_total:DOUBLE, owner_hh_total_moe:DOUBLE, owner_hh_lt5k:DOUBLE, owner_hh_5k_10k:DOUBLE, owner_hh_10k_15k:DOUBLE, owner_hh_15k_20k:DOUBLE, owner_hh_20k_25k:DOUBLE, owner_hh_25k_35k:DOUBLE, owner_hh_35k_50k:DOUBLE, owner_hh_50k_75k:DOUBLE, owner_hh_75k_100k:DOUBLE, owner_hh_100k_150k:DOUBLE, owner_hh_150k_plus:DOUBLE, tenure_income_total_flag:INTEGER, owner_hh_total_flag:INTEGER, owner_hh_total_moe_flag:INTEGER, owner_hh_lt5k_flag:INTEGER, owner_hh_5k_10k_flag:INTEGER, owner_hh_10k_15k_flag:INTEGER, owner_hh_15k_20k_flag:INTEGER, owner_hh_20k_25k_flag:INTEGER, owner_hh_25k_35k_flag:INTEGER, owner_hh_35k_50k_flag:INTEGER, owner_hh_50k_75k_flag:INTEGER, owner_hh_75k_100k_flag:INTEGER, owner_hh_100k_150k_flag:INTEGER, owner_hh_150k_plus_flag:INTEGER, acs_vintage_reused:BOOLEAN, acs_vintage_source:BIGINT, fiar_level_valid:BOOLEAN
+  key candidate ('fips11',): rows 82,913, distinct 82,913 -> UNIQUE
+data/processed/acs_analysis_2024.parquet
+  MEASURED now; key ('fips11',)
+  mtime 2026-09-14 19:20:33  size 9,457,683  file-sha256 e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3
+  rows 82,913  distinct keys 82,913  columns 142
+    acs_vintage = 764164870885385065051180
+    acs_vintage_reused = 765623286079565312298217
+    acs_vintage_source = 764164870885385065051180
+    analysis_year = 764164870885385065051180
+    below_poverty = 765585201677596566190940
+    below_poverty_flag = 766104994525818692753052
+    county_fips = 766289832163673765555000
+    fiar_level_valid = 765862193559641329238030
+    fips11 = 763838266590870335054571
+    hh_100k_125k = 764246365536822922372918
+    hh_100k_125k_flag = 766104994525818692753052
+    hh_10k_15k = 766477055984878440670116
+    hh_10k_15k_flag = 766104994525818692753052
+    hh_125k_150k = 767145334016395640037620
+    hh_125k_150k_flag = 766104994525818692753052
+    hh_150k_200k = 763361270457738112934669
+    hh_150k_200k_flag = 766104994525818692753052
+    hh_15k_20k = 767001088588562565021034
+    hh_15k_20k_flag = 766104994525818692753052
+    hh_200k_plus = 762358924829690545852104
+    hh_200k_plus_flag = 766104994525818692753052
+    hh_20k_25k = 765070427302599173363216
+    hh_20k_25k_flag = 766104994525818692753052
+    hh_25k_30k = 766207486839571629783486
+    hh_25k_30k_flag = 766104994525818692753052
+    hh_30k_35k = 762802165951872175834878
+    hh_30k_35k_flag = 766104994525818692753052
+    hh_35k_40k = 765735219062872316659998
+    hh_35k_40k_flag = 766104994525818692753052
+    hh_40k_45k = 764662670844663630081827
+    hh_40k_45k_flag = 766104994525818692753052
+    hh_45k_50k = 762690896233472381607700
+    hh_45k_50k_flag = 766104994525818692753052
+    hh_50k_60k = 765883122612600187340431
+    hh_50k_60k_flag = 766104994525818692753052
+    hh_60k_75k = 765779581660608036174343
+    hh_60k_75k_flag = 766104994525818692753052
+    hh_75k_100k = 763917298357427116011789
+    hh_75k_100k_flag = 766104994525818692753052
+    hh_lt10k = 766019262532771237477714
+    hh_lt10k_flag = 766104994525818692753052
+    hh_total = 765805959209746838226213
+    hh_total_flag = 766104994525818692753052
+    hh_total_moe = 764901852841974009559783
+    hh_total_moe_flag = 766104994525818692753052
+    median_hh_income = 767544394402996078973788
+    median_hh_income_ea = 766037773792337233578537
+    median_hh_income_flag = 766037773792337233578537
+    median_hh_income_ma = 766088211560640741770941
+    median_hh_income_moe = 762498318474343742497898
+    median_hh_income_moe_flag = 765962304934299831929379
+    median_hh_income_owner = 765339751489960643814352
+    median_hh_income_owner_ea = 766682860522692441799453
+    median_hh_income_owner_flag = 765996686452117529922063
+    median_hh_income_owner_ma = 766271059930448540068396
+    median_hh_income_owner_moe = 765237684461498710813425
+    median_hh_income_owner_moe_flag = 765696656478497539434580
+    median_hh_income_renter = 763007153020822631165854
+    median_hh_income_renter_ea = 766340139709348871787710
+    median_hh_income_renter_flag = 766423508161361619956856
+    median_hh_income_renter_ma = 765777025040907112637207
+    median_hh_income_renter_moe = 764073799281095587156512
+    median_hh_income_renter_moe_flag = 766250668858733821068855
+    median_hh_income_tenure_total = 767544394402996078973788
+    median_hh_income_tenure_total_ea = 766037773792337233578537
+    median_hh_income_tenure_total_flag = 766037773792337233578537
+    median_hh_income_tenure_total_ma = 766088211560640741770941
+    median_hh_income_tenure_total_moe = 762498318474343742497898
+    median_hh_income_tenure_total_moe_flag = 765962304934299831929379
+    owner_hh_100k_150k = 764647272165173109382219
+    owner_hh_100k_150k_flag = 766104994525818692753052
+    owner_hh_10k_15k = 764364910633825107432883
+    owner_hh_10k_15k_flag = 766104994525818692753052
+    owner_hh_150k_plus = 765370635242386725901056
+    owner_hh_150k_plus_flag = 766104994525818692753052
+    owner_hh_15k_20k = 765334178966486679845263
+    owner_hh_15k_20k_flag = 766104994525818692753052
+    owner_hh_20k_25k = 766211372376646519417126
+    owner_hh_20k_25k_flag = 766104994525818692753052
+    owner_hh_25k_35k = 764671833965889872074086
+    owner_hh_25k_35k_flag = 766104994525818692753052
+    owner_hh_35k_50k = 766019019210295155459412
+    owner_hh_35k_50k_flag = 766104994525818692753052
+    owner_hh_50k_75k = 765695207955567193854273
+    owner_hh_50k_75k_flag = 766104994525818692753052
+    owner_hh_5k_10k = 763864771980957868202811
+    owner_hh_5k_10k_flag = 766104994525818692753052
+    owner_hh_75k_100k = 765602642057691929148727
+    owner_hh_75k_100k_flag = 766104994525818692753052
+    owner_hh_lt5k = 764586964640290833793812
+    owner_hh_lt5k_flag = 766104994525818692753052
+    owner_hh_total = 764204509298378883488795
+    owner_hh_total_flag = 766104994525818692753052
+    owner_hh_total_moe = 764097489291411192363820
+    owner_hh_total_moe_flag = 766104994525818692753052
+    owner_occ_10_19 = 765318059997586415926301
+    owner_occ_10_19_flag = 766104994525818692753052
+    owner_occ_2 = 764978747572566913580049
+    owner_occ_20_49 = 764522038396883983606129
+    owner_occ_20_49_flag = 766104994525818692753052
+    owner_occ_2_flag = 766104994525818692753052
+    owner_occ_3_4 = 765575333249898234481911
+    owner_occ_3_4_flag = 766104994525818692753052
+    owner_occ_50plus = 765256656712826523034271
+    owner_occ_50plus_flag = 766104994525818692753052
+    owner_occ_5_9 = 764048697859704150209338
+    owner_occ_5_9_flag = 766104994525818692753052
+    owner_occ_boat_rv = 765124338596580705367720
+    owner_occ_boat_rv_flag = 766104994525818692753052
+    owner_occ_mobile = 764810925268113518814883
+    owner_occ_mobile_flag = 766104994525818692753052
+    owner_occ_sfh_attached = 766854739342832676864556
+    owner_occ_sfh_attached_flag = 766104994525818692753052
+    owner_occ_sfh_attached_moe = 768113587785169558400422
+    owner_occ_sfh_attached_moe_flag = 766104994525818692753052
+    owner_occ_sfh_detached = 764864783389145694448758
+    owner_occ_sfh_detached_flag = 766104994525818692753052
+    owner_occ_sfh_detached_moe = 764292740062435235156471
+    owner_occ_sfh_detached_moe_flag = 766104994525818692753052
+    owner_occ_structure_total = 764204509298378883488795
+    owner_occ_structure_total_flag = 766104994525818692753052
+    owner_occupied = 764204509298378883488795
+    owner_occupied_flag = 766104994525818692753052
+    owner_units_total = 764204509298378883488795
+    owner_units_total_flag = 766104994525818692753052
+    poverty_total = 764858268452915035959790
+    poverty_total_flag = 766104994525818692753052
+    renter_occupied = 765603174082086332947750
+    renter_occupied_flag = 766104994525818692753052
+    state_abbr = 767374563887658043668618
+    state_fips = 764221876419344103747773
+    structure_occupied_total = 765805959209746838226213
+    structure_occupied_total_flag = 766104994525818692753052
+    tenure_income_total = 765805959209746838226213
+    tenure_income_total_flag = 766104994525818692753052
+    tenure_total = 765805959209746838226213
+    tenure_total_flag = 766104994525818692753052
+    tract_fips = 763106965419019497054525
+    with_mortgage = 762185342336720018802027
+    with_mortgage_flag = 766104994525818692753052
+    without_mortgage = 765392668889613466236435
+    without_mortgage_flag = 766104994525818692753052
+
+data/processed/dyn_panel_tract.parquet
+  schema (28 columns): fips11_2020:VARCHAR, n_policies_y0:DOUBLE, n_contents_y0:DOUBLE, n_ded_b_y0:DOUBLE, n_ded_c_y0:DOUBLE, cov_sum_y0:DOUBLE, ded_b_sum_y0:DOUBLE, ded_c_sum_y0:DOUBLE, ded_k_sum_y0:DOUBLE, state_fips_y0:VARCHAR, share_contents_y0:DOUBLE, n_policies_y1:DOUBLE, n_contents_y1:DOUBLE, n_ded_b_y1:DOUBLE, n_ded_c_y1:DOUBLE, cov_sum_y1:DOUBLE, ded_b_sum_y1:DOUBLE, ded_c_sum_y1:DOUBLE, ded_k_sum_y1:DOUBLE, state_fips_y1:VARCHAR, share_contents_y1:DOUBLE, state_fips:VARCHAR, county_fips:VARCHAR, margin:VARCHAR, vintage_mode:VARCHAR, in_cer_sample:BOOLEAN, in_cdidii_sample:BOOLEAN, income_group:VARCHAR
+  key candidate ('fips11_2020',): rows 66,597, distinct 66,597 -> UNIQUE
+data/processed/dyn_panel_tract.parquet
+  MEASURED now; key ('fips11_2020',)
+  mtime 2026-09-14 20:02:26  size 4,626,276  file-sha256 c6ed9751da065fed9fdeb2dfe4d1928b257f881720b7451f80d210a5772ca161
+  rows 66,597  distinct keys 66,597  columns 28
+    county_fips = 614652397365701436958847
+    cov_sum_y0 = 614369482967939344166223
+    cov_sum_y1 = 614150704886639977616861
+    ded_b_sum_y0 = 617153989002941925492556
+    ded_b_sum_y1 = 612818760793360417396087
+    ded_c_sum_y0 = 613833783608886898870718
+    ded_c_sum_y1 = 612289201905884119771595
+    ded_k_sum_y0 = 615373474334386980042744
+    ded_k_sum_y1 = 615197964370369933823061
+    fips11_2020 = 613981260996829596448854
+    in_cdidii_sample = 614006015185054781599019
+    in_cer_sample = 614128597092256049618856
+    income_group = 614637830541896936474546
+    margin = 614797066755312879012583
+    n_contents_y0 = 615136027340956335930576
+    n_contents_y1 = 614472422778491312677350
+    n_ded_b_y0 = 613276533880499670055598
+    n_ded_b_y1 = 612280901211040896107979
+    n_ded_c_y0 = 614947081023510671332020
+    n_ded_c_y1 = 614451409572545675629543
+    n_policies_y0 = 613159024913011691152583
+    n_policies_y1 = 612163467822504820584523
+    share_contents_y0 = 614096727597650489352488
+    share_contents_y1 = 614021329497382606540434
+    state_fips = 612713681222971816781545
+    state_fips_y0 = 612799727506657095563841
+    state_fips_y1 = 612534987253969686287689
+    vintage_mode = 613616197799010746665469
+
+data/processed/dyn_panel_tract_zone.parquet
+  schema (31 columns): fips11_2020:VARCHAR, n_policies_y0:DOUBLE, n_contents_y0:DOUBLE, n_ded_b_y0:DOUBLE, n_ded_c_y0:DOUBLE, cov_sum_y0:DOUBLE, ded_b_sum_y0:DOUBLE, ded_c_sum_y0:DOUBLE, ded_k_sum_y0:DOUBLE, premium_sum_y0:DOUBLE, state_fips_y0:VARCHAR, share_contents_y0:DOUBLE, n_policies_y1:DOUBLE, n_contents_y1:DOUBLE, n_ded_b_y1:DOUBLE, n_ded_c_y1:DOUBLE, cov_sum_y1:DOUBLE, ded_b_sum_y1:DOUBLE, ded_c_sum_y1:DOUBLE, ded_k_sum_y1:DOUBLE, premium_sum_y1:DOUBLE, state_fips_y1:VARCHAR, share_contents_y1:DOUBLE, state_fips:VARCHAR, county_fips:VARCHAR, margin:VARCHAR, zone:VARCHAR, vintage_mode:VARCHAR, zone_column:VARCHAR, in_cer_sample:BOOLEAN, in_cdidii_sample:BOOLEAN
+  key candidate ('fips11_2020',): rows 102,805, distinct 66,597 -> not unique
+  key candidate ('fips11_2020', 'zone'): rows 102,805, distinct 102,805 -> UNIQUE
+data/processed/dyn_panel_tract_zone.parquet
+  MEASURED now; key ('fips11_2020', 'zone')
+  mtime 2026-09-14 20:02:26  size 7,239,129  file-sha256 bff7e9d527d3b9ac2686767d52884911407263885b0630a454d8f67bc20021de
+  rows 102,805  distinct keys 102,805  columns 31
+    county_fips = 947572798118086016962447
+    cov_sum_y0 = 947374294018346652309634
+    cov_sum_y1 = 947757749201580266289874
+    ded_b_sum_y0 = 944611281590732779597533
+    ded_b_sum_y1 = 946165000246155851947125
+    ded_c_sum_y0 = 949359709077685235246984
+    ded_c_sum_y1 = 949556685723576804107866
+    ded_k_sum_y0 = 949120092920297819982149
+    ded_k_sum_y1 = 948326842253205759904131
+    fips11_2020 = 945903662733485534692320
+    in_cdidii_sample = 951018046502907795768772
+    in_cer_sample = 951244255530547581717510
+    margin = 949677236090183326102792
+    n_contents_y0 = 948967847677292407423876
+    n_contents_y1 = 951184360159590849198635
+    n_ded_b_y0 = 948583522603222979154727
+    n_ded_b_y1 = 951360401935222409478865
+    n_ded_c_y0 = 949102936817528606268680
+    n_ded_c_y1 = 951153759909176613806260
+    n_policies_y0 = 948469514659819843960790
+    n_policies_y1 = 951790641805978140929181
+    premium_sum_y0 = 947865295343050578244036
+    premium_sum_y1 = 947601553861467285356427
+    share_contents_y0 = 950660849304664806060923
+    share_contents_y1 = 950774424456829694068004
+    state_fips = 947818851263171457724724
+    state_fips_y0 = 948361140772323953404427
+    state_fips_y1 = 948036245751978144040179
+    vintage_mode = 947333733350044114392306
+    zone = 948867568311751485274102
+    zone_column = 949366858684710975496576
+
+data/processed/dyn_income_group_national.csv
+  schema (14 columns): indicator:VARCHAR, group:VARCHAR, n_tracts:VARCHAR, n_counties:VARCHAR, income_lo:VARCHAR, income_hi:VARCHAR, county_median:VARCHAR, county_mean:VARCHAR, pooled_aggregate:VARCHAR, agg_ci_lo:VARCHAR, agg_ci_hi:VARCHAR, mwu_U:VARCHAR, mwu_p:VARCHAR, mwu_p_holm:VARCHAR
+  key candidate ('indicator', 'group'): rows 24, distinct 24 -> UNIQUE
+data/processed/dyn_income_group_national.csv
+  MEASURED now; key ('indicator', 'group')
+  mtime 2026-09-14 20:02:26  size 3,435  file-sha256 8b5b8588c368f325b6d1f00df94eff5eed06a37856b86b5264c0723c39d4dc26
+  rows 24  distinct keys 24  columns 14
+    agg_ci_hi = 207909581071358710075
+    agg_ci_lo = 228334921669457582750
+    county_mean = 209282794310927136879
+    county_median = 194844074326233536759
+    group = 181045023136166089421
+    income_hi = 207255706750983016779
+    income_lo = 226337127060284010646
+    indicator = 198922618615795774683
+    mwu_U = 161885301640925652040
+    mwu_p = 160635208575839276277
+    mwu_p_holm = 187210152769202598065
+    n_counties = 214742356248085621168
+    n_tracts = 199420478857847873568
+    pooled_aggregate = 234513313522225334872
+
+output/tables/sq3/h6a_levels/01_h6a_primary_margins_2024.csv
+  schema (91 columns): test_id:VARCHAR, outcome:VARCHAR, population:VARCHAR, n_tracts:VARCHAR, n_counties:VARCHAR, n_states:VARCHAR, model_family:VARCHAR, poverty_scale:VARCHAR, poverty_form:VARCHAR, weighting:VARCHAR, min_policy_floor:VARCHAR, observations_removed_for_influence:VARCHAR, state_fe:VARCHAR, controls:VARCHAR, control_vintage:VARCHAR, holm_family:VARCHAR, direction_expected:VARCHAR, inference:VARCHAR, confirmatory:VARCHAR, primary:VARCHAR, estimand:VARCHAR, effect:VARCHAR, effect_unit:VARCHAR, cluster_se:VARCHAR, ci_low:VARCHAR, ci_high:VARCHAR, p_raw:VARCHAR, ape_probability_per_pp_stored:VARCHAR, ape_se_probability_per_pp_stored:VARCHAR, ape_unit_stored:VARCHAR, poverty_log_odds:VARCHAR, log_odds_se_cluster:VARCHAR, brier:VARCHAR, deviance:VARCHAR, fitted_min:VARCHAR, fitted_max:VARCHAR, fitted_in_unit_interval:VARCHAR, converged:VARCHAR, n_positive_outcome:VARCHAR, share_positive_outcome:VARCHAR, design_rank:VARCHAR, k:VARCHAR, housing_control:VARCHAR, scale:VARCHAR, transform:VARCHAR, log1p_used:VARCHAR, dof_cluster:VARCHAR, poverty_coef_per_pp:VARCHAR, se_per_pp:VARCHAR, ci_lo_per_pp:VARCHAR, ci_hi_per_pp:VARCHAR, r2:VARCHAR, adj_r2:VARCHAR, mean_outcome:VARCHAR, median_outcome:VARCHAR, n_fitted_below_zero:VARCHAR, segmented_regression_fitted:VARCHAR, threshold_search_performed:VARCHAR, spline_or_polynomial_primary:VARCHAR, monotonic_claim_made:VARCHAR, interpretation_formula:VARCHAR, outcome_formula:VARCHAR, outcome_label:VARCHAR, cap_dollars:VARCHAR, n_at_cap:VARCHAR, share_at_cap:VARCHAR, cap_tracts_retained_in_primary:VARCHAR, n_fitted_above_cap:VARCHAR, ceiling_note:VARCHAR, censored_or_bounded_model_fitted:VARCHAR, reference:VARCHAR, poverty_logit_coef:VARCHAR, logit_se_cluster:VARCHAR, z:VARCHAR, ape_share_per_pp_stored:VARCHAR, ape_se_method:VARCHAR, boundary_values_retained:VARCHAR, n_at_zero:VARCHAR, share_at_zero:VARCHAR, n_at_one:VARCHAR, share_at_one:VARCHAR, fitted_always_in_unit_interval:VARCHAR, denominator_note:VARCHAR, binomial_likelihood_used:VARCHAR, counts_rounded:VARCHAR, policy_weighted:VARCHAR, denominator:VARCHAR, naive_denominator_used:VARCHAR, deductible_meaning:VARCHAR, p_holm:VARCHAR, verdict_allowed:VARCHAR
+  key candidate ('test_id',): rows 4, distinct 4 -> UNIQUE
+output/tables/sq3/h6a_levels/01_h6a_primary_margins_2024.csv
+  MEASURED now; key ('test_id',)
+  mtime 2026-09-15 07:34:44  size 8,264  file-sha256 1bc482e3d7bc799d6a49175a4023a4d29a028cca28cd005b3e325911d913a8f5
+  rows 4  distinct keys 4  columns 91
+    adj_r2 = 27369162334599438334
+    ape_probability_per_pp_stored = 43598340621533515061
+    ape_se_method = 43167674476788044394
+    ape_se_probability_per_pp_stored = 58992421849171741591
+    ape_share_per_pp_stored = 40599915990935261354
+    ape_unit_stored = 48062300539115606914
+    binomial_likelihood_used = 42501557023496167338
+    boundary_values_retained = 38774867302657905854
+    brier = 57245756477931187842
+    cap_dollars = 47029792122544727199
+    cap_tracts_retained_in_primary = 45347587683309269831
+    ceiling_note = 36275290392546945016
+    censored_or_bounded_model_fitted = 49076581072141977127
+    ci_hi_per_pp = 47166991059652184265
+    ci_high = 13216688430358391985
+    ci_lo_per_pp = 45898323310081518699
+    ci_low = 51637641003142095116
+    cluster_se = 45532793636999640434
+    confirmatory = 45905007102139561890
+    control_vintage = 39425895659383915895
+    controls = 26568906623030996739
+    converged = 56200194404845249444
+    counts_rounded = 42501557023496167338
+    deductible_meaning = 56585504262756268310
+    denominator = 53191098682113262984
+    denominator_note = 52042418436116416105
+    design_rank = 40125823920615193265
+    deviance = 55242984844482992647
+    direction_expected = 47856912651021765054
+    dof_cluster = 40050846618262428440
+    effect = 43826494127233953474
+    effect_unit = 42594161358316406194
+    estimand = 43872572245873361744
+    fitted_always_in_unit_interval = 38774867302657905854
+    fitted_in_unit_interval = 56200194404845249444
+    fitted_max = 21101925887935791831
+    fitted_min = 44747980164701643114
+    holm_family = 25524545430414584070
+    housing_control = 23742237601563010864
+    inference = 42936160787247560799
+    interpretation_formula = 43747417831075227850
+    k = 40125823920615193265
+    log1p_used = 56821483477661884457
+    log_odds_se_cluster = 57847109641176428938
+    logit_se_cluster = 40325748696937535856
+    mean_outcome = 19747425417869239421
+    median_outcome = 38843555078178284011
+    min_policy_floor = 29895032017220080120
+    model_family = 43182233024752839699
+    monotonic_claim_made = 56821483477661884457
+    n_at_cap = 40238567258737970686
+    n_at_one = 34074336114083422457
+    n_at_zero = 43422183313653202672
+    n_counties = 39636631188260268044
+    n_fitted_above_cap = 37403055880099514815
+    n_fitted_below_zero = 43052185711913058810
+    n_positive_outcome = 50070175252620622000
+    n_states = 32020282249911318911
+    n_tracts = 28729301990247755529
+    naive_denominator_used = 55686572704995741578
+    observations_removed_for_influence = 46410730661788672868
+    outcome = 33515044511041449292
+    outcome_formula = 28625075610073916157
+    outcome_label = 31851091007671264415
+    p_holm = 34705689333113212705
+    p_raw = 31820300002173283801
+    policy_weighted = 42501557023496167338
+    population = 35395726593259782376
+    poverty_coef_per_pp = 46659794903560396953
+    poverty_form = 52532260428444141449
+    poverty_log_odds = 43765720425046530039
+    poverty_logit_coef = 46208223369806858563
+    poverty_scale = 13288047872601761111
+    primary = 37658246479089495813
+    r2 = 34263675863528546177
+    reference = 40836963331945628501
+    scale = 35123722768513591466
+    se_per_pp = 51889716516870546596
+    segmented_regression_fitted = 56821483477661884457
+    share_at_cap = 34119957063789691451
+    share_at_one = 39586420214215794553
+    share_at_zero = 41127084073231677049
+    share_positive_outcome = 43672055372195511814
+    spline_or_polynomial_primary = 56821483477661884457
+    state_fe = 37658246479089495813
+    test_id = 9721588115259808241
+    threshold_search_performed = 56821483477661884457
+    transform = 39045511746773321383
+    verdict_allowed = 37658246479089495813
+    weighting = 46489969958837983626
+    z = 34408327109826994236
+
+output/tables/sq3/h6b_changes/01_h6b_primary_margins_2023_2024.csv
+  schema (55 columns): test_id:VARCHAR, outcome:VARCHAR, outcome_label:VARCHAR, outcome_formula:VARCHAR, positive_means:VARCHAR, estimand:VARCHAR, population:VARCHAR, spec:VARCHAR, control_vintage:VARCHAR, n_tracts:VARCHAR, n_counties:VARCHAR, n_states:VARCHAR, model_family:VARCHAR, poverty_scale:VARCHAR, poverty_form:VARCHAR, weighting:VARCHAR, state_fe:VARCHAR, controls:VARCHAR, inference:VARCHAR, effect:VARCHAR, effect_unit:VARCHAR, cluster_se:VARCHAR, ci_low:VARCHAR, ci_high:VARCHAR, p_raw:VARCHAR, dof_cluster:VARCHAR, coef_per_pp:VARCHAR, se_per_pp:VARCHAR, r2:VARCHAR, adj_r2:VARCHAR, k:VARCHAR, mean_outcome_pp:VARCHAR, median_outcome_pp:VARCHAR, holm_family:VARCHAR, direction_expected:VARCHAR, status:VARCHAR, control_vintage_status:VARCHAR, control_vintage_role:VARCHAR, freeze_date:VARCHAR, umbrella_verdict:VARCHAR, confirmatory:VARCHAR, period_note:VARCHAR, ecological_note:VARCHAR, metric_source:VARCHAR, sample_source:VARCHAR, interpretation_category:VARCHAR, observed_direction:VARCHAR, expectation_was_two_sided:VARCHAR, interval_excludes_zero:VARCHAR, interpretation:VARCHAR, common_sample_for_vintage_comparison:VARCHAR, primary_vintage_note:VARCHAR, future_pair_rule:VARCHAR, p_holm:VARCHAR, verdict_allowed:VARCHAR
+  key candidate ('test_id',): rows 4, distinct 4 -> UNIQUE
+output/tables/sq3/h6b_changes/01_h6b_primary_margins_2023_2024.csv
+  MEASURED now; key ('test_id',)
+  mtime 2026-09-15 07:34:44  size 12,320  file-sha256 36e7726716fe0eb6fd6bc2590f333177b01615b5d611aa1c6078590a401d43cc
+  rows 4  distinct keys 4  columns 55
+    adj_r2 = 48819001941960167632
+    ci_high = 31517840677694345047
+    ci_low = 37452451269936352053
+    cluster_se = 20222485036133754212
+    coef_per_pp = 30566291873362936686
+    common_sample_for_vintage_comparison = 29938813479856649391
+    confirmatory = 35188351944231737595
+    control_vintage = 50982724631876746537
+    control_vintage_role = 33316231497523728436
+    control_vintage_status = 44685193194016559598
+    controls = 36576944523456807134
+    direction_expected = 67658073377882970075
+    dof_cluster = 32318582381507902307
+    ecological_note = 26868402559972165561
+    effect = 42294006254036969174
+    effect_unit = 44523090505322771508
+    estimand = 25376104273010315444
+    expectation_was_two_sided = 35009002645289919372
+    freeze_date = 44712617003617401240
+    future_pair_rule = 57778782774630083040
+    holm_family = 38274798610388979025
+    inference = 35685489321430813021
+    interpretation = 42331557219870681893
+    interpretation_category = 46669305188421524631
+    interval_excludes_zero = 42321584462375056162
+    k = 36914922941921961216
+    mean_outcome_pp = 24409090618302636500
+    median_outcome_pp = 19709705442567146565
+    metric_source = 37696823314929824029
+    model_family = 20247177953581194045
+    n_counties = 26649439894609416863
+    n_states = 52186722734577910090
+    n_tracts = 52264562068384208582
+    observed_direction = 35499825262661487760
+    outcome = 43577874050263764129
+    outcome_formula = 34674484331620918173
+    outcome_label = 42934803162639921919
+    p_holm = 46231510140562515477
+    p_raw = 45775082938356575099
+    period_note = 41926672815281981205
+    population = 27154266744187110402
+    positive_means = 44245881638265524278
+    poverty_form = 31348770506744908162
+    poverty_scale = 21341187351831739147
+    primary_vintage_note = 39434720850902585682
+    r2 = 57213408645288339236
+    sample_source = 23784753187208005322
+    se_per_pp = 37449472839877381746
+    spec = 36745697831027854064
+    state_fe = 29938813479856649391
+    status = 31362608600713107540
+    test_id = 22974948235854936812
+    umbrella_verdict = 28315381540885538465
+    verdict_allowed = 35188351944231737595
+    weighting = 30191121563114931707
+
+output/tables/sq1/primary/04_h1_summary_2024.csv
+  schema (20 columns): research_question:VARCHAR, hypothesis:VARCHAR, primary_year:VARCHAR, primary_benchmark:VARCHAR, benchmark_year:VARCHAR, benchmark_data_date:VARCHAR, cbo_verdict:VARCHAR, overall_h1_verdict:VARCHAR, causal_claim_permitted:VARCHAR, main_limitation:VARCHAR, benchmark_qualitative_characterisation:VARCHAR, benchmark_qualitative_characterisation_source:VARCHAR, benchmark_qualitative_characterisation_value:VARCHAR, benchmark_qualitative_characterisation_is_normative:VARCHAR, estimate_vs_qualitative_characterisation:VARCHAR, benchmark_vs_qualitative_characterisation:VARCHAR, ci_spans_qualitative_characterisation:VARCHAR, thesis_ready_conclusion:VARCHAR, inference:VARCHAR, supplementary_appendix:VARCHAR
+  key candidate ('research_question',): rows 1, distinct 1 -> UNIQUE
+output/tables/sq1/primary/04_h1_summary_2024.csv
+  MEASURED now; key ('research_question',)
+  mtime 2026-09-14 19:25:51  size 3,435  file-sha256 560ee045274e297bf3e1b701b28d769e88c02242b1ee2e3bea714bca02cf70ab
+  rows 1  distinct keys 1  columns 20
+    benchmark_data_date = 17322349842586185322
+    benchmark_qualitative_characterisation = 3615214451322234561
+    benchmark_qualitative_characterisation_is_normative = 7612076690972064749
+    benchmark_qualitative_characterisation_source = 18154167814426383343
+    benchmark_qualitative_characterisation_value = 643285446825774971
+    benchmark_vs_qualitative_characterisation = 5740080747673761646
+    benchmark_year = 7958600961864037979
+    causal_claim_permitted = 7612076690972064749
+    cbo_verdict = 12526472436568024384
+    ci_spans_qualitative_characterisation = 10090467020616717454
+    estimate_vs_qualitative_characterisation = 2662449557652544951
+    hypothesis = 1083725146627043696
+    inference = 6922348358056848583
+    main_limitation = 15114554148865108391
+    overall_h1_verdict = 6700278181927899648
+    primary_benchmark = 8402975615289111261
+    primary_year = 18347939955307636558
+    research_question = 11122372173035701739
+    supplementary_appendix = 14091682263425086965
+    thesis_ready_conclusion = 5714500302398813537
+
+output/tables/sq2/threshold_h3_summary.csv
+  schema (102 columns): threshold_variable:VARCHAR, threshold_variable_column:VARCHAR, specification:VARCHAR, control_cols:VARCHAR, n_controls:VARCHAR, primary_specification:VARCHAR, is_thesis_primary_cell:VARCHAR, intermediates_stem:VARCHAR, outcome:VARCHAR, outcome_label:VARCHAR, sample_definition:VARCHAR, realised_estimand:VARCHAR, n_tracts:VARCHAR, n_before_completeness_filter:VARCHAR, n_full_exit_retained:VARCHAR, n_counties:VARCHAR, analysis_unit:VARCHAR, regression_weighting:VARCHAR, dependence_assumption:VARCHAR, heteroskedasticity:VARCHAR, existence_p_raw:VARCHAR, multiplicity_correction:VARCHAR, threshold_supported:VARCHAR, tau_hat:VARCHAR, tau_hat_pct:VARCHAR, tau_ci_method:VARCHAR, tau_ci_confidence_level:VARCHAR, tau_ci_ok:VARCHAR, tau_ci_failure_reason:VARCHAR, tau_ci_low:VARCHAR, tau_ci_high:VARCHAR, tau_ci_low_pct:VARCHAR, tau_ci_high_pct:VARCHAR, tau_ci_n_candidates:VARCHAR, tau_ci_n_accepted:VARCHAR, tau_ci_n_components:VARCHAR, tau_ci_components:VARCHAR, tau_ci_disconnected:VARCHAR, tau_ci_covers_full_support:VARCHAR, eta_hat_sq:VARCHAR, lr_critical_value:VARCHAR, eta_diagnostic_nonpar2_bandwidth:VARCHAR, hls_ok:VARCHAR, hls_failure_reason:VARCHAR, alpha_below:VARCHAR, beta_below:VARCHAR, alpha_above:VARCHAR, beta_above:VARCHAR, slope_hypothesis:VARCHAR, delta_beta:VARCHAR, delta_beta_se:VARCHAR, delta_beta_z:VARCHAR, slope_p_one_sided:VARCHAR, slope_increase_supported:VARCHAR, fitted_below_at_tau:VARCHAR, fitted_above_at_tau:VARCHAR, estimated_level_discontinuity:VARCHAR, level_discontinuity_inference:VARCHAR, outcome_h3_verdict:VARCHAR, pattern_label:VARCHAR, fitted_pattern_descriptive:VARCHAR, level_shift_descriptive_note:VARCHAR, level_shift_inferential_status:VARCHAR, tau_ci_is_set_not_interval:VARCHAR, tau_ci_readout:VARCHAR, n_below:VARCHAR, n_above:VARCHAR, n_grid_candidates:VARCHAR, n_grid_candidates_existence:VARCHAR, estimation_ok:VARCHAR, estimation_error:VARCHAR, weak_identification_flag:VARCHAR, weak_identification_reason:VARCHAR, beta_below_per_0p1pp_fiar:VARCHAR, beta_above_per_0p1pp_fiar:VARCHAR, delta_beta_per_0p1pp_fiar:VARCHAR, fitted_below_at_tau_pp:VARCHAR, fitted_above_at_tau_pp:VARCHAR, estimated_level_discontinuity_pp:VARCHAR, beta_above_se:VARCHAR, beta_above_z:VARCHAR, beta_above_p_one_sided:VARCHAR, beta_above_supported:VARCHAR, slope_hypothesis_components:VARCHAR, level_jump_se_jumpspec:VARCHAR, level_jump_z_jumpspec:VARCHAR, level_jump_p_one_sided_jumpspec:VARCHAR, level_jump_pp:VARCHAR, outcome_sd:VARCHAR, level_jump_note:VARCHAR, weak_identification_hard:VARCHAR, threshold_at_grid_boundary:VARCHAR, objective_profile_flat:VARCHAR, insufficient_common_support:VARCHAR, tau_ci_touches_grid_bound:VARCHAR, model_specification:VARCHAR, fiar_definition:VARCHAR, admissibility_rule:VARCHAR, existence_bootstrap_draws:VARCHAR, seed:VARCHAR, run_mode:VARCHAR, valid_for_inference:VARCHAR
+  key candidate ('threshold_variable', 'outcome', 'specification'): rows 12, distinct 12 -> UNIQUE
+output/tables/sq2/threshold_h3_summary.csv
+  MEASURED now; key ('threshold_variable', 'outcome', 'specification')
+  mtime 2026-09-16 10:48:32  size 43,976  file-sha256 2660cc79a970fa527afe3405e49cabbbbdf482886b54c4211ed3b388581402ab
+  rows 12  distinct keys 12  columns 102
+    admissibility_rule = 121966490704915063269
+    alpha_above = 60898930917267869914
+    alpha_below = 110595432045171211358
+    analysis_unit = 86754319011060649422
+    beta_above = 139024143618379718756
+    beta_above_p_one_sided = 85809212891895180252
+    beta_above_per_0p1pp_fiar = 109916634350348724842
+    beta_above_se = 110265220984932307993
+    beta_above_supported = 120314349390801148417
+    beta_above_z = 147149886608510674429
+    beta_below = 106569097820970100968
+    beta_below_per_0p1pp_fiar = 105287766927621678668
+    control_cols = 137357391965650227406
+    delta_beta = 91314586277129025839
+    delta_beta_per_0p1pp_fiar = 129855841137736634386
+    delta_beta_se = 147991749086917130200
+    delta_beta_z = 120400840586430183831
+    dependence_assumption = 119828274859058411997
+    estimated_level_discontinuity = 105301587233752032397
+    estimated_level_discontinuity_pp = 110042005398108653260
+    estimation_error = 128577111473229464164
+    estimation_ok = 95772870928429982819
+    eta_diagnostic_nonpar2_bandwidth = 97241330470674188805
+    eta_hat_sq = 125122290219760058761
+    existence_bootstrap_draws = 90638708126488575894
+    existence_p_raw = 111552317262378297589
+    fiar_definition = 74605960476897214080
+    fitted_above_at_tau = 105619616645842718299
+    fitted_above_at_tau_pp = 119722993329467678216
+    fitted_below_at_tau = 118754160949315041376
+    fitted_below_at_tau_pp = 117701755351601010114
+    fitted_pattern_descriptive = 120660205758069819252
+    heteroskedasticity = 136087759504846137623
+    hls_failure_reason = 128577111473229464164
+    hls_ok = 95772870928429982819
+    insufficient_common_support = 116826961006284305910
+    intermediates_stem = 103140423944555524092
+    is_thesis_primary_cell = 120449446839909901575
+    level_discontinuity_inference = 116845288054220004565
+    level_jump_note = 95092250298427336542
+    level_jump_p_one_sided_jumpspec = 124776123040607016501
+    level_jump_pp = 110042005398108653260
+    level_jump_se_jumpspec = 137779376226761296302
+    level_jump_z_jumpspec = 118300876817675833511
+    level_shift_descriptive_note = 117039604504066878148
+    level_shift_inferential_status = 97213184595545306548
+    lr_critical_value = 105126694553049430432
+    model_specification = 95028161891474160006
+    multiplicity_correction = 67386627807393206014
+    n_above = 91948360789379675828
+    n_before_completeness_filter = 106844712568422378708
+    n_below = 114655845909775483420
+    n_controls = 106035731445506438764
+    n_counties = 110023896062677877755
+    n_full_exit_retained = 83557469632838818585
+    n_grid_candidates = 94121314156629428524
+    n_grid_candidates_existence = 94121314156629428524
+    n_tracts = 110007854955499811680
+    objective_profile_flat = 116826961006284305910
+    outcome = 134004507944114628175
+    outcome_h3_verdict = 112711806223334883609
+    outcome_label = 120660657208965727938
+    outcome_sd = 116223218385663700868
+    pattern_label = 135419744900861751611
+    primary_specification = 117965390368479196145
+    realised_estimand = 91243917886753601997
+    regression_weighting = 81064697701070031053
+    run_mode = 95513275175620126190
+    sample_definition = 84798166948491619087
+    seed = 113427516361000535069
+    slope_hypothesis = 66596333518389499066
+    slope_hypothesis_components = 105459214796248799808
+    slope_increase_supported = 86796789075979093881
+    slope_p_one_sided = 107373538665286433168
+    specification = 116516071221787128392
+    tau_ci_components = 127199124775472073950
+    tau_ci_confidence_level = 141993753792237718800
+    tau_ci_covers_full_support = 100246531333932002129
+    tau_ci_disconnected = 119136135822183500603
+    tau_ci_failure_reason = 117209673460112547154
+    tau_ci_high = 118227795809443816692
+    tau_ci_high_pct = 102129623158305177737
+    tau_ci_is_set_not_interval = 95772870928429982819
+    tau_ci_low = 104444618153200932478
+    tau_ci_low_pct = 122462267089500719226
+    tau_ci_method = 146578678334240423567
+    tau_ci_n_accepted = 90651413002530455014
+    tau_ci_n_candidates = 94121314156629428524
+    tau_ci_n_components = 109043335736984158211
+    tau_ci_ok = 102555706149831196822
+    tau_ci_readout = 113812990905845462925
+    tau_ci_touches_grid_bound = 93394808690701371883
+    tau_hat = 83305184350413524861
+    tau_hat_pct = 91128777154189050199
+    threshold_at_grid_boundary = 116826961006284305910
+    threshold_supported = 99580172368734514485
+    threshold_variable = 100604691587623681127
+    threshold_variable_column = 131226592802702766055
+    valid_for_inference = 95772870928429982819
+    weak_identification_flag = 116826961006284305910
+    weak_identification_hard = 116826961006284305910
+    weak_identification_reason = 128577111473229464164
+
+REUSE CROSS-CHECK: no reused parquet (nothing reused)
+
+# ---- paste back: author-measured PINS block ----
+DUCKDB_AT_CAPTURE = "1.5.4"
+PINS: dict[str, _Pin] = {
+    "data/processed/nfip_sfh_analysis.parquet": _Pin(
+        key=('id',), n_rows=7699152, n_keys=7699152, n_columns=30,
+        columns_sha256="e88ca43d0f4db038d7ee104bf3bba94487f974c93f1feb1eb63ac434d5e56d28",
+        values_sha256="fb9dda1d2df8e028c4a2c59c626b4393a22b06f0fe7d763c563651eac0826e5e",
+        file_sha256_at_capture="13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
+        mtime_at_capture="2026-09-14 17:24:56"),
+    "data/processed/nfip_sfh_primary.parquet": _Pin(
+        key=('id',), n_rows=9302133, n_keys=9302133, n_columns=30,
+        columns_sha256="e88ca43d0f4db038d7ee104bf3bba94487f974c93f1feb1eb63ac434d5e56d28",
+        values_sha256="6304ccff19689ba9aace1b980aafc1730adb5a8d3eb4e4ecded4cd7d7b577a1c",
+        file_sha256_at_capture="fcb94ebb17f1d6b245969c58d46ba5f0a8a05abcea8747d879e7fc1ab574647e",
+        mtime_at_capture="2026-09-14 17:18:56"),
+    "data/processed/matched_tract_B19013_2023.parquet": _Pin(
+        key=('fips11',), n_rows=25501, n_keys=25501, n_columns=35,
+        columns_sha256="0bf96da4edb237cf48a6bdcd2f84bda4b76875124f2c7ad73774f442b2ccf646",
+        values_sha256="271827f66372e601ef12a3d58be4e9ae2114cafbf6ea6a3b07bf1d0cbdb370b0",
+        file_sha256_at_capture="92e06ce88063d1e5f40b11bc9bda7729e002abd1cf5613bfc55d64cf96161a4a",
+        mtime_at_capture="2026-09-14 19:20:57"),
+    "data/processed/matched_tract_B19013_2024.parquet": _Pin(
+        key=('fips11',), n_rows=25483, n_keys=25483, n_columns=35,
+        columns_sha256="0bf96da4edb237cf48a6bdcd2f84bda4b76875124f2c7ad73774f442b2ccf646",
+        values_sha256="7364e14324581025debfc9ff3d5488e0cf4a9274b34496d07b28c746bf458926",
+        file_sha256_at_capture="444846dfc35bf7b86faac23f03295054a384af41c7e2c0c8e52b9592f2dcaecb",
+        mtime_at_capture="2026-09-14 19:21:07"),
+    "data/processed/fiar_tract_B19013_2023.parquet": _Pin(
+        key=('fips11',), n_rows=25501, n_keys=25501, n_columns=53,
+        columns_sha256="ae036799704156243a48e5208bfdc91d115e5d738d7eadac7f55e8eaa8023052",
+        values_sha256="61a15255d5b520b424e7a21c2c209f97f81e4d96d9037499ecbe66d5d6f887e2",
+        file_sha256_at_capture="918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
+        mtime_at_capture="2026-09-14 19:23:51"),
+    "data/processed/fiar_tract_B19013_2024.parquet": _Pin(
+        key=('fips11',), n_rows=25483, n_keys=25483, n_columns=53,
+        columns_sha256="ae036799704156243a48e5208bfdc91d115e5d738d7eadac7f55e8eaa8023052",
+        values_sha256="350c9ac2a674f21d6576683dc6b7b504336ceddcb2a05a7e0016c1999956ca52",
+        file_sha256_at_capture="76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
+        mtime_at_capture="2026-09-14 19:23:51"),
+    "data/processed/acs_analysis_2023.parquet": _Pin(
+        key=('fips11',), n_rows=82917, n_keys=82917, n_columns=142,
+        columns_sha256="855a292f305d618c5999ed3f9600449790f0e72773dc4bd2c648412cfac5d7a1",
+        values_sha256="256b69bf8f268e9da87a3c7c79f7d1910220abe75f14d8cf1e8a4e010bfcc50c",
+        file_sha256_at_capture="0fff6da759613d7988243df8b313dc89d6ef39a8e27fc0aa10007825e07ab2c5",
+        mtime_at_capture="2026-09-14 19:20:31"),
+    "data/processed/acs_analysis_2024.parquet": _Pin(
+        key=('fips11',), n_rows=82913, n_keys=82913, n_columns=142,
+        columns_sha256="855a292f305d618c5999ed3f9600449790f0e72773dc4bd2c648412cfac5d7a1",
+        values_sha256="bca9302456469ac32075b4f20cc57f13e945d9716a40ce5b157f00f3577f12ca",
+        file_sha256_at_capture="e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3",
+        mtime_at_capture="2026-09-14 19:20:33"),
+    "data/processed/dyn_panel_tract.parquet": _Pin(
+        key=('fips11_2020',), n_rows=66597, n_keys=66597, n_columns=28,
+        columns_sha256="7f4915458fbcd19f657cb6ffd34002e619121034398f3ccef35c8ddc4c8a466b",
+        values_sha256="7a1793e4d252e03bc12b1f138e98e77f3b72b7f7723a85410dd71e5dbb30d939",
+        file_sha256_at_capture="c6ed9751da065fed9fdeb2dfe4d1928b257f881720b7451f80d210a5772ca161",
+        mtime_at_capture="2026-09-14 20:02:26"),
+    "data/processed/dyn_panel_tract_zone.parquet": _Pin(
+        key=('fips11_2020', 'zone'), n_rows=102805, n_keys=102805, n_columns=31,
+        columns_sha256="3629c503ea044c8b03cf169be9ccedc626ee571a84a41f2b48f005a64d2ddf35",
+        values_sha256="1cd180bad2bcfe9055933937b32bcba9337a0a0366b6f2d23b060822a1135a65",
+        file_sha256_at_capture="bff7e9d527d3b9ac2686767d52884911407263885b0630a454d8f67bc20021de",
+        mtime_at_capture="2026-09-14 20:02:26"),
+    "data/processed/dyn_income_group_national.csv": _Pin(
+        key=('indicator', 'group'), n_rows=24, n_keys=24, n_columns=14,
+        columns_sha256="f4ab03a72b29728047d9d6bd3b449eac68c0f23118507597b4f7635c6f969833",
+        values_sha256="0ebe4aed7223cc30ca03bb36602380b68de11bc984774932ac6a7739d2ddc843",
+        file_sha256_at_capture="8b5b8588c368f325b6d1f00df94eff5eed06a37856b86b5264c0723c39d4dc26",
+        mtime_at_capture="2026-09-14 20:02:26"),
+    "output/tables/sq3/h6a_levels/01_h6a_primary_margins_2024.csv": _Pin(
+        key=('test_id',), n_rows=4, n_keys=4, n_columns=91,
+        columns_sha256="12dc1bbb1cdaf755b681b53ff46a7dfda434fb2c6ffbb115a7e3e4ae6a5135b1",
+        values_sha256="5a67822d370985de471df69ace3ed502b6c320e5786459b875c0d35ddf7de091",
+        file_sha256_at_capture="1bc482e3d7bc799d6a49175a4023a4d29a028cca28cd005b3e325911d913a8f5",
+        mtime_at_capture="2026-09-15 07:34:44"),
+    "output/tables/sq3/h6b_changes/01_h6b_primary_margins_2023_2024.csv": _Pin(
+        key=('test_id',), n_rows=4, n_keys=4, n_columns=55,
+        columns_sha256="e1ddace033a02b47a2f1a248c974f82d786bb9566f614352ea69664b0cd4eb68",
+        values_sha256="e818199e932b0c0c0ad450109bc47e245fe6c99b16587ddffb1c11345fbb530d",
+        file_sha256_at_capture="36e7726716fe0eb6fd6bc2590f333177b01615b5d611aa1c6078590a401d43cc",
+        mtime_at_capture="2026-09-15 07:34:44"),
+    "output/tables/sq1/primary/04_h1_summary_2024.csv": _Pin(
+        key=('research_question',), n_rows=1, n_keys=1, n_columns=20,
+        columns_sha256="91bfbd84b1142d74f0717f27f31aea5cb03febbc4e0d6b9b1a67618fc5c655cf",
+        values_sha256="f5eaf37adc38d6708f6a1c9b0489929420c98b1ff820017b47da09fff4e42e0e",
+        file_sha256_at_capture="560ee045274e297bf3e1b701b28d769e88c02242b1ee2e3bea714bca02cf70ab",
+        mtime_at_capture="2026-09-14 19:25:51"),
+    "output/tables/sq2/threshold_h3_summary.csv": _Pin(
+        key=('threshold_variable', 'outcome', 'specification'), n_rows=12, n_keys=12, n_columns=102,
+        columns_sha256="670ac215a741cc4cea656e9c55efa1145af55601325bfacd9b8468f0d599b65f",
+        values_sha256="e32cd726d087102c1e84aed3bb30030902c5f0c453b755dfdee9c503773b3603",
+        file_sha256_at_capture="2660cc79a970fa527afe3405e49cabbbbdf482886b54c4211ed3b388581402ab",
+        mtime_at_capture="2026-09-16 10:48:32"),
+}

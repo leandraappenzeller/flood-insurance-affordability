@@ -6,3 +6,7 @@
 # content is unchanged by this file: every matched path was already LF.
 output/tables/sq2/**/*.csv          text eol=lf
 tests/baseline/sq2_current/**/*.csv text eol=lf
+# Evidence transcripts are byte-exact records: tests/test_pass_invariance.py
+# pins digests whose provenance is the transcript's exact bytes, so the index
+# must hold what was measured, not a normalised form (2026-09-25).
+docs/evidence/**                    -text
