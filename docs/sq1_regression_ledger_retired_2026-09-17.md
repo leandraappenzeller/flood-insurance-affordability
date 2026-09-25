@@ -1264,3 +1264,132 @@ RETIRED = RETIRED + _retire(
 # proven in a working tree, never committed there.
 LEDGER = ()
 ```
+
+## Retired 2026-09-25 — C23, 09's sample text and the B25119 re-run
+
+**What it declared.** The eight pinned artefacts that C23 changed, all under
+`output/tables/sq1_B25119/`. Six are tables in which only the prose column
+moved: `sample` in `01_sample_and_rr2_audit` and in the diagnostic
+`income_weighting_replication`, `sample_definition` in
+`02_fiar_distribution_2024` and in both illustrative tables, and
+`project_sample` in `03_benchmark_comparison_2024`. The seventh is the primary
+manifest, under `/sample/definition` and `/sample/vintage_rescue`, the two
+keys 09 now writes conditionally on the basis's `rescue_from_brackets` flag.
+The eighth is the robustness manifest, under the three
+`/depends_on_primary/sha256/` keys of tables 01, 02 and 03, whose digests 09b
+records at its own run time. Every entry is column-level and none carries a
+`('*',)` licence, because no row count and no number moves. The code change is
+`183a36c`; 09 re-ran there and 09b at `bfac24b`, and the two artefact commits
+are `bfac24b` and `42717bd`.
+
+**Why it is spent, and why it was never committed.** Under the compressed
+artefact pattern the entries were PROVEN LIVE in the author's tree only. A
+text substitution put `_C23` into `tests/test_sq1_regression.py` in place of
+the empty tuple, and against the baseline as it stood before the re-freeze the
+regression module and `test_environment_agreement` passed 272 of 272: every
+declared column really did differ. The capture tool agreed without reading the
+ledger at all, reporting `0 missing, 0 added, 8 changed` before the re-freeze
+and all 75 byte-identical after. With the same entries still live AFTER the
+re-freeze, the module failed in exactly one test,
+`test_ledger_entries_are_live`, and that failure named all eight artefacts
+with the columns each had declared and the words "did not change" — the
+transition had happened and the entries were spent. The substitution was then
+reversed byte for byte: the file's sha256 returned to
+`b95d72f0cd34a4047c99127b4d254cac126fd27490d2bf81a99165041a776086`, its value
+before the round, and 272 passed again. The re-capture is committed as
+`44a8734` with the test file's `LEDGER` still `()`, so no commit ever carried
+these entries and the test file is untouched by this archive commit. The eight
+declarations below, and the `_C23 = (` that encloses them, are byte for byte
+those of the proven substitution; only the line that bound `LEDGER` to it
+differs.
+
+```python
+_C23 = (
+    LedgerEntry(
+        artefact='output/tables/sq1_B25119/primary/01_sample_and_rr2_audit.csv',
+        columns=('sample',),
+        change="modified",
+        task="C23",
+        reason=("the sample text now says what the B25119_owner run does: retired 2010-vintage "
+                "tracts are excluded, not reconstructed (07 withholds the rescue for a basis "
+                "without a bracket table); only the prose column moves, no number."),
+    ),
+    LedgerEntry(
+        artefact='output/tables/sq1_B25119/primary/02_fiar_distribution_2024.csv',
+        columns=('sample_definition',),
+        change="modified",
+        task="C23",
+        reason=("the sample text now says what the B25119_owner run does: retired 2010-vintage "
+                "tracts are excluded, not reconstructed (07 withholds the rescue for a basis "
+                "without a bracket table); only the prose column moves, no number."),
+    ),
+    LedgerEntry(
+        artefact='output/tables/sq1_B25119/primary/03_benchmark_comparison_2024.csv',
+        columns=('project_sample',),
+        change="modified",
+        task="C23",
+        reason=("the sample text now says what the B25119_owner run does: retired 2010-vintage "
+                "tracts are excluded, not reconstructed (07 withholds the rescue for a basis "
+                "without a bracket table); only the prose column moves, no number."),
+    ),
+    LedgerEntry(
+        artefact='output/tables/sq1_B25119/diagnostics/income_weighting_replication.csv',
+        columns=('sample',),
+        change="modified",
+        task="C23",
+        reason=("the sample text now says what the B25119_owner run does: retired 2010-vintage "
+                "tracts are excluded, not reconstructed (07 withholds the rescue for a basis "
+                "without a bracket table); only the prose column moves, no number."),
+    ),
+    LedgerEntry(
+        artefact='output/tables/sq1_B25119/illustrative/top_fiar_tracts_2024.csv',
+        columns=('sample_definition',),
+        change="modified",
+        task="C23",
+        reason=("the sample text now says what the B25119_owner run does: retired 2010-vintage "
+                "tracts are excluded, not reconstructed (07 withholds the rescue for a basis "
+                "without a bracket table); only the prose column moves, no number."),
+    ),
+    LedgerEntry(
+        artefact='output/tables/sq1_B25119/illustrative/top_premium_tracts_2024.csv',
+        columns=('sample_definition',),
+        change="modified",
+        task="C23",
+        reason=("the sample text now says what the B25119_owner run does: retired 2010-vintage "
+                "tracts are excluded, not reconstructed (07 withholds the rescue for a basis "
+                "without a bracket table); only the prose column moves, no number."),
+    ),
+    LedgerEntry(
+        artefact='output/tables/sq1_B25119/sq1_primary_manifest.json',
+        columns=('/sample/definition', '/sample/vintage_rescue'),
+        change="modified",
+        task="C23",
+        reason=("09's /sample/definition and /sample/vintage_rescue are now conditional on "
+                "rescue_from_brackets; for B25119_owner both state the exclusion. No numeric "
+                "key moves."),
+    ),
+    LedgerEntry(
+        artefact='output/tables/sq1_B25119/sq1_robustness_manifest.json',
+        columns=(
+            '/depends_on_primary/sha256/01_sample_and_rr2_audit.csv',
+            '/depends_on_primary/sha256/02_fiar_distribution_2024.csv',
+            '/depends_on_primary/sha256/03_benchmark_comparison_2024.csv',
+        ),
+        change="modified",
+        task="C23",
+        reason=("09b records the digests of the primary tables at its run time; 01, 02 and 03 "
+                "changed in their prose column, so their recorded digests move. No robustness "
+                "number moves."),
+    ),
+)
+RETIRED = RETIRED + _retire(
+    _C23,
+    on="2026-09-25",
+    reason=("spent: C23's eight declarations were proven live in the author's tree "
+            "against the baseline as it stood before the re-freeze, and realised in "
+            "the SQ1 baseline re-captured on 2026-09-25 (commit 44a8734); the "
+            "declared columns no longer differ and nothing is licensed"),
+)
+# Nothing is live again: the test file's LEDGER returns to the empty tuple.
+LEDGER = ()
+```
