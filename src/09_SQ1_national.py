@@ -431,10 +431,15 @@ def _sample_definition(spec: core.BasisSpec) -> str:
         f"US census tracts with >= {MIN_POLICIES_PER_TRACT} in-force NFIP single-family "
         "policies (cross-year rescue: retained if the floor is cleared in any analysis "
         f"year), matched to ACS 5-year {spec.acs_table} {spec.fiar_denominator_phrase}, "
-        "with retired 2010-vintage tracts reconstructed only where the Census "
-        "2020<->2010 relationship file defines a complete exact partition into "
-        "available 2020 successors; tracts requiring geographic allocation, or "
-        "lacking complete successor data, are excluded")
+        + ("with retired 2010-vintage tracts reconstructed only where the Census "
+           "2020<->2010 relationship file defines a complete exact partition into "
+           "available 2020 successors; tracts requiring geographic allocation, or "
+           "lacking complete successor data, are excluded"
+           if spec.rescue_from_brackets else
+           "with retired 2010-vintage tracts excluded rather than reconstructed: "
+           "this basis has no bracket table that can be summed over an exact "
+           "partition, and the one other estimator, an area-weighted average of "
+           "successor medians, is withdrawn"))
     if IN_FORCE_MODE == "window":
         return base
     cancelled = ("excluding records cancelled on or before that date"
@@ -2634,6 +2639,12 @@ def write_manifest(
                 "file defines a complete exact partition into available 2020 "
                 "successors; tracts requiring geographic allocation, or lacking "
                 "complete successor data, are excluded (applied in "
+                "07_acs_nfip_match.py)"
+                if BASIS.rescue_from_brackets else
+                "this basis receives no vintage rescue: it has no bracket table that "
+                "can be summed over an exact partition, and the one other estimator, "
+                "an area-weighted average of successor medians, is withdrawn, so "
+                "retired 2010-vintage tracts are excluded (applied in "
                 "07_acs_nfip_match.py)"),
             "per_year": df_audit[[
                 "year", "n_tracts", "n_policies", "share_policies_rr2",
