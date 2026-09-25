@@ -115,9 +115,13 @@ FORCE_STALE: bool = False
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     """The analysis extract the cohort series is built from."""
     proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
+    # depends_on (C25): 03 writes the analysis extract from the prefilter
+    # (03:461-483). The prefilter only, exactly as 03b declares the same file
+    # (03b:170-173).
     return [core_io.StageInput(
         path=os.path.join(proc, NFIP_FILENAME),
-        produced_by="03_nfip_filters_applied.py")]
+        produced_by="03_nfip_filters_applied.py",
+        depends_on=(os.path.join(proc, "nfip_sfh_primary.parquet"),))]
 
 # First cohort reported. RR 2.0 applied to renewals from 1 April 2022 and
 # 03_nfip_filters_applied.py Filter 1 removes effective dates before 2022, so a

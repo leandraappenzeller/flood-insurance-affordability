@@ -409,22 +409,45 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
     raw = os.path.join(base_dir, RAW_DATA_DIR)
     nfip = os.path.join(proc, NFIP_ANALYSIS_FILENAME)
+    # depends_on (C25): what each input is DERIVED FROM, read off the code that
+    # writes it, so core_io.assert_inputs_not_stale has something to compare.
+    # 03 writes the analysis extract from the prefilter (03:461-483). The
+    # prefilter only, exactly as 03b declares the same file (03b:170-173).
     inputs = [core_io.StageInput(
-        path=nfip, produced_by="03_nfip_filters_applied.py")]
+        path=nfip, produced_by="03_nfip_filters_applied.py",
+        depends_on=(os.path.join(proc, "nfip_sfh_primary.parquet"),))]
+    # 06 builds acs_analysis_{year} from its raw ACS tables of that year. The set
+    # is 06's own declaration (its stage_inputs over ACS_TABLES), not a copy.
+    _acs06 = core_io.load_sibling("06_acs_filters_applied.py", "_acs_filters_for_07")
+    _acs06_inputs = _acs06.stage_inputs(base_dir)
     for year in YEARS:
+        _acs_raw = tuple(i.path for i in _acs06_inputs
+                         if i.path.endswith(f"_{year}.parquet"))
+        if len(_acs_raw) != len(_acs06.ACS_TABLES):
+            raise RuntimeError(
+                f"06 declares {len(_acs_raw)} raw ACS tables for {year}, expected "
+                f"{len(_acs06.ACS_TABLES)}; acs_analysis_{year} would go unchecked.")
         inputs.append(core_io.StageInput(
             path=os.path.join(proc, ACS_ANALYSIS_FILENAME_TMPL.format(year=year)),
-            produced_by="06_acs_filters_applied.py"))
+            produced_by="06_acs_filters_applied.py",
+            depends_on=_acs_raw))
+        # () by decision: 04 writes these from the Census API (04:657-661) and
+        # declares no file input (04:69-79), so nothing here can be newer.
         for spec in INCOME_DEFINITIONS.values():
             inputs.append(core_io.StageInput(
                 path=os.path.join(raw, str(spec["raw_filename"]).format(year=year)),
-                produced_by="04_acs_data_load.py"))
+                produced_by="04_acs_data_load.py",
+                depends_on=()))
+    # () by decision for both Census files: manual downloads, which nothing in
+    # src/ writes, so there is no file they could be derived from.
     inputs.append(core_io.StageInput(
         path=os.path.join(raw, CROSSWALK_FILENAME),
-        produced_by="(downloaded from the Census tract relationship files)"))
+        produced_by="(downloaded from the Census tract relationship files)",
+        depends_on=()))
     inputs.append(core_io.StageInput(
         path=os.path.join(raw, CT_RELATIONSHIP_FILENAME),
-        produced_by="(downloaded from the Census 2022 Connecticut relationship files)"))
+        produced_by="(downloaded from the Census 2022 Connecticut relationship files)",
+        depends_on=()))
     return inputs
 
 # The RAW (pre-06-filter) ACS income parquet is named per income basis in
