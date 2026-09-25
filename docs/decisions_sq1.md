@@ -2914,3 +2914,55 @@ one figure family per function, joins through core_geo, the C14 content rule in
 and those belong with it. And it makes no statement about whether the 83
 orphans may be deleted; that list is checked against the tests first, for the
 reason section 4 records.
+
+## SQ1 - the case-study re-run, and what stopped the figures (2026-09-25b)
+
+Records the 14/09c artefact round, four findings and two decisions. Measured
+against this repository at e786178 [git]; [run] is a console line from a stage
+run in the author's environment that day, [author] a decision by Leandra.
+
+### 1. The round
+
+- 969cbb5 (14) and e786178 (09c). Two artefact commits, because both stages
+  refuse a dirty tree.
+- No ledger and no re-capture. `capture_sq1_baseline.py --check` reports one
+  changed artefact, 09c's manifest, whose difference is volatile; and
+  `tests/test_sq1_regression.py` passes 159 of 159 with `LEDGER` empty [run].
+- 14's case-study tables had been computed from an older fiar_tract vintage.
+  FL's 2023 median national rank is now 54.67958173246571, exactly what 13
+  recomputes from the current parquet, against 54.76389069784473 before [run].
+  That closes the second figure stop of the same day.
+- C19 confirmed in the artefacts rather than in the code alone: after the 14
+  run the pinned fiar_response_slope_diagnostics.csv held 24 state rows in
+  place of 8 national ones, and the 09c run restored it byte-identically to
+  its pin [run].
+- 14's manifest grew by 665 lines, all in /provenance/upstream_acquisition,
+  which changed from "status: absent" with three named unrecorded acquisition
+  facts to the real record: pull timestamps, endpoints, digests, row counts and
+  schema hashes [run].
+
+### 2. Findings
+
+    F-12  The published base H6 model is estimated on 24,852 tracts where the
+          current panel supports 24,849. 13 refuses to draw
+          sq4_h6_poverty_fiar_deciles across that gap and names the remedy
+          itself: re-run 11_SQ3_equity. SQ3's, and CL-3's [run].
+    F-13  13 writes its manifest only on a complete run. Both partial runs of
+          2026-09-25 left output/figures populated while the manifest still
+          described the run of 2026-08-23, with nothing in git to say so.
+    F-14  Ten stages call assert_inputs_not_stale with no depends_on edges at
+          all: 04b, 05, 06, 10b, 11, 11b, 11c, 11d, 11e and 13. C25 named two
+          of them, which 220b7f2 closed; the other ten are undeclared.
+    F-15  Correction to the figure census of entry 2026-09-25a:
+          sq2_cap_share_diagnostic and sq2_dii_diagnostic are NOT orphans.
+          Their producers are in scripts/, which that census, scoped to src/,
+          could not see.
+
+### 3. Decisions
+
+- The two run-time skip strings at tests/test_regression_counting_unit.py:548
+  and :640 stay as records. Each carries its retirement date and its reason,
+  and the SQ1-F entry offers exactly that as one of its two options [author].
+- The figure round stops at 74 of the 86 registered figures. The twelve missing
+  are the sq4-folder equity figures, whose grouping CL-3.5 decides anyway, and
+  the one that stops them is F-12, which is not this tranche's [author].
