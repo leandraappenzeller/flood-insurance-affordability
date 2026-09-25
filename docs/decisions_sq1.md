@@ -2623,3 +2623,294 @@ batch touched, both on purpose.
   verbatim copy for the same reason again. Both stay, and so does the finding.
 
 The remainder is spread across the SQ2, SQ3 and figures files and is theirs.
+
+## SQ1 - C23 closes; the figures are re-drawn as far as they go (2026-09-25)
+
+Closes C23 of the SQ1-F finding list, records the figure round of the same day,
+corrects three statements this register and the SQ1-F entry carry about C20,
+and writes down eleven findings the round produced. Nothing here changes a
+number that any earlier entry reports.
+
+Every figure below was measured against this repository at 1477038 [git] unless
+it names another source; [msg] is the quoted commit's own message, [author] a
+decision by Leandra, and [run] a console line from a stage or script run in her
+environment on 2026-09-25.
+
+### 1. C23 closes
+
+Five commits, all pushed; origin/sq-analysis and origin/threshold-cleanup both
+stand at c83866a [git].
+
+    183a36c  fix(sq1): 09's sample text says what each basis actually does
+    bfac24b  C23 artefacts: 09 re-run for B25119_owner
+    42717bd  C23 artefacts: 09b re-run for B25119_owner
+    44a8734  C23 baseline: re-freeze the eight B25119 artefacts
+    c83866a  docs(sq1): retire C23's eight ledger entries into the record
+
+The code change makes both sample literals conditional on the basis's
+rescue_from_brackets flag, which 09 already recorded in its manifest and
+otherwise never read. The branch for a rescued basis is byte-identical to what
+stood there, proved by hash for both literals, so nothing in the B19013 tree is
+touched. The syntax tree accounts for every top-level node, 147 before and
+after, two changed and none added or removed [msg].
+
+TWO artefact commits, not one. This is a new sub-case of the compressed
+artefact pattern (4.2): 09b refuses to run on a dirty tree, and 09's outputs
+must therefore be committed before 09b can produce a manifest that corresponds
+to a commit. The pinned robustness manifest it replaces recorded
+working_tree_dirty true, allow_dirty_flag true and two dirty entries, so it
+corresponded to no commit at all; this one records /git/commit = bfac24b6bcca
+with both flags false [run].
+
+C24's volatile-key entry paid for itself here for the first time. The two
+fiar_tract parquets 09 rewrote carry new modified_utc stamps in 09b's
+/provenance/inputs; without the entry this run would have needed the timestamp
+restore that C24 retired [run].
+
+The transition was proved in three measurements before it was adopted, and the
+eight ledger entries were never committed.
+
+  - With the entries live against the baseline as it stood, the regression
+    module and test_environment_agreement passed 272 of 272: every declared
+    column really did differ [run].
+  - The capture tool, which never reads the ledger, reported 0 missing, 0
+    added, 8 changed before the re-freeze and all 75 byte-identical after
+    [run].
+  - With the same entries still live AFTER the re-freeze,
+    test_ledger_entries_are_live failed alone and named all eight artefacts
+    with the columns each had declared and the words "did not change" - which
+    is what a spent entry looks like [run].
+
+The substitution that carried them was then reversed byte for byte: the test
+file's sha256 returned to its value before the round [run]:
+
+    b95d72f0cd34a4047c99127b4d254cac126fd27490d2bf81a99165041a776086
+ The entries are retired
+verbatim in docs/sq1_regression_ledger_retired_2026-09-17.md, dated 2026-09-25.
+
+### 2. The baseline README, and two counts that were already wrong
+
+tests/baseline/sq1_current/README.md is brought in line with the directory it
+describes, because after this re-freeze the baseline is a mixture: eight
+artefacts from the runs at 183a36c and bfac24b, sixty-seven unchanged.
+
+Its production record is marked as the ORIGINAL freeze and dated 2026-07-27,
+and the command block beneath it is marked as a record rather than a recipe.
+The per-basis stage files it names did exist at d7c94f7 - git ls-tree shows
+09_SQ1_B19013.py, 09_SQ1_B25119.py and both 09b_ files there [git] - and were
+later merged behind --income-basis. One line is not even that commit's
+spelling: it reads src/09d_benchmark_appendix.py, which is today's name, while
+d7c94f7 carries src/09d_benchmarkappendix.py [git]. 09e is absent from the
+block because it did not yet exist.
+
+Two counts in that file were wrong BEFORE this re-freeze and are corrected
+rather than left standing: it put the baseline at 60 artefacts and 58 of them
+non-manifest, where the frozen set is 75 - 60 CSV, 8 parquet and 7 run
+manifests - and 68 non-manifest [run]. The capture reported no additions, so
+that growth is not this re-freeze's doing and the entry does not claim it is.
+
+### 3. C20: dated, mislabelled, and costed too low
+
+Three corrections, all to statements this register or the SQ1-F entry carries.
+
+FIRST, section 9.2 of the SQ1-F entry asks on which date C20's treatment was
+decided and where besides that entry it is recorded. The answer is
+**2026-09-22**, and the record is outside this repository, in the author's
+project notes [author]. The repository carries it only in SQ1-F 4.5, undated.
+
+SECOND, the recorded treatment is: each retired 2010 code is merged with its
+2020 successors into one unit, policies added, one row instead of several, one
+FIAR for the whole area, for the change outcomes CER, CDI and DII in 09c AND IN
+SQ2 [author]. The author's note labels that option "T2". The C20 survey of
+2026-09-25 independently enumerated four treatments and labels that same
+construction **T1**; its own T2 is a different thing (merge the later year
+only). The labels collide. Whoever implements this reads the description, not
+the label.
+
+THIRD, the cost line in the SQ1-F finding list reads "the treatment in 09c, a
+09c artefact run, a ledger, a re-capture". That is measurably too small.
+
+  - 09c reads FIAR_median rather than computing it (09c:838), so it cannot
+    form a merged unit's FIAR at all.
+  - The baseline count assertion at 09c:868-879 ties 09c's 2023 count to
+    fiar_tract's n_policies, and a merged unit's count no longer equals it.
+  - The author's own scope names SQ2.
+
+So the batch is 07, 09, 09c and SQ2, not a 09c batch.
+
+Three further measurements belong with C20.
+
+The eleven zero-count tract codes are in NO tracked file. The 9 + 2 split
+between retired 2010 codes and 2020-universe tracts exists only in the
+untracked scratchpad script c20_nri_check.py, and 09c itself reads no rescue or
+topology column - its only use of the 2020/2010 relationship file is the
+Connecticut rename through core_geo._read_ct_universes (:188-194), which reads
+the single column GEOID_TRACT_20 [git].
+
+The embargo has two wordings that do not say the same thing. The author's note
+of 2026-09-22 reads "until the treatment is DECIDED", which has been true since
+that day; SQ1-F 4.5 reads "until C20's treatment is APPLIED", which is not.
+Which governs is undecided and is recorded here as open [author].
+
+CER is computed at four independent sites: 09c:899; 10_SQ2_threshold.py:1873;
+sq3_changes_core.py:44, which defines SQ3's CER as (P_2023 - P_2024) / P_2023;
+and 10_SQ2_indicators.py:1199 [git]. The embargo names two of them. The tracked
+footprint is 5 tables from 09c including 14's two _flazil copies, 11 tables and
+3 multi-block CSVs from SQ2, and about 61 from SQ3 and the diagnostics folders.
+SQ1's primary and robustness tables carry no CER value at all.
+
+### 4. The figure set on disk, counted
+
+Before the round, output/figures held 183 PNG files. The registry of
+13_figures.py registers 86, and the figures manifest names the same 86 with no
+difference either way. The other 97 are accounted for exactly:
+
+    71  carry "sq4" in their path: 35 in sq4/, 35 in six diagnostics/sq4_*
+        subfolders, 1 in appendix/sq4/. The fifteen sq4 scripts that produced
+        them were deleted in CL-1.5.
+     9  appendix/regression_diagnostics/equity_*, retired stems that 13 still
+        names in RETIRED_EQUITY_FIGURES but no longer draws.
+     3  sq2_cap_share_diagnostic, sq2_dii_diagnostic and
+        nfip_policies_in_force_2000_2025, which no source file names.
+    14  live, from producers other than 13.
+
+Only five files in src/ call savefig: 13_figures.py with 67 calls,
+13b_SQ3_figures.py with one behind a _save helper that serves nine figures,
+15_nfip_long_run_policy_count.py, sq2_eta_diagnostics.py and
+sq2_trim_diagnostic.py, one each [git]. 11c and 14 have a _save of their own
+but no savefig, so they write no PNG.
+
+CORRECTION to that census, found by the suite: sq2_dii_diagnostic.png is NOT a
+deletable orphan. tests/test_sq2_dii_diagnostic.py asserts that the file exists
+on disk, and the test failed the moment the figure directory was moved aside
+[run]. The deletion list is checked against the tests before anything is
+deleted, not against the producer analysis alone.
+
+No figure is pinned by content anywhere. All 86 are untracked, ignored by
+.gitignore:52 output/*, named in the figures manifest by PATH only, and absent
+from tests/baseline/sq1_current/MANIFEST.sha256. The manifest that describes
+them records /executed_utc 2026-08-23T16:10:45+00:00 and /git/commit ac053cd,
+with working_tree_dirty true and " M src/13_figures.py" among its dirty
+entries [run]. Of the 21 tracked inputs it declares, none matches HEAD
+exactly; seven match in CRLF form, meaning the content is unchanged, and
+fourteen differ.
+For every one of those fourteen with a pinned copy, the pin equals HEAD - so
+the tables are current and it is the figures that are stale.
+
+### 5. Why the re-draw stopped twice
+
+The round moved output/figures aside rather than passing --force, and for a
+reason that is a finding in itself: 13's --force controls TWO guards. It is
+passed to core_io.assert_inputs_not_stale at 13:11007 and to
+_assert_outputs_absent_or_forced at 13:11009, and the module-level name is
+FORCE_STALE (13:528) [git]. Anyone who wants to redraw a figure set is forced
+to silence the staleness check as well. Moving the directory aside leaves that
+check armed.
+
+FIRST STOP, fixed in 1477038. sq2I_fig2_extensive_intensive_waterfall would
+have printed -8.4, +2.4 and -6.1: three numbers on one image that do not add
+up. The artefact is exact - extensive + intensive - total is 1.368e-13 on the
+current data [run] - so nothing in SQ2 had drifted. Each component was rounded
+on its own and the total was rounded on its own, and the extensive component
+sits at 8.449930781, a ten-thousandth of a billion below the 8.45 boundary. The
+assert was added 2026-08-03 and passed on the 23 August run, so the value moved
+across that boundary between those dates.
+
+The fix is structural, not a precision increase: each component is rounded once
+into a variable that is both printed and summed, and the net label is that sum,
+so the three numbers add up by construction. Two decimals, because at one the
+derived net would print -6.0 against an artefact of 6.0597, outside half a unit
+of the precision the label itself claims [msg].
+
+SECOND STOP, open. sq3_fl_az_il_national_distribution recomputes FL's 2023
+median national rank from the tract parquet it already has open and gets
+54.67958173246571; fiar_h4_state_rank_levels_ci.csv says 54.76389069784473,
+against a tolerance of 5e-4 [run]. The comment above the assert states its
+purpose exactly: "Checking the artefact against that recomputation is what
+stops a stale CSV from being drawn as though it described this run's data"
+(13:7890-7893) [git]. The CSV is stale, and the error immediately above names
+the remedy: re-run 14_casestudies.py. Under C19 that overwrites
+fiar_response_slope_diagnostics.csv, which MANIFEST.sha256 pins at line 38, and
+only a later 09c run restores it - so the remedy is a 14 run, a 09c run and the
+full artefact round. Deferred; the round stopped at 54 of 86 figures [author].
+
+### 6. The tolerance rule
+
+Established while fixing the first stop, and general.
+
+A tolerance is derived from the CONSTRUCTION before anyone checks whether
+today's data passes, and it is the tightest bound the construction admits. An
+addend beyond that bound is admissible only to evaluate the same bound in
+binary floating point, never to let data through.
+
+The rule has a worked case. Where a + b = t exactly, round(a,k) + round(b,k)
+equals round(t,k) precisely when the two rounding errors sum to less than half
+a unit, and differs by exactly one unit otherwise; for uniform fractional parts
+that is one case in four, at EVERY precision. A tolerance that stops such a
+check firing would therefore have to be a full unit - which is exactly the
+inconsistency the check exists to catch. Loosening is not available; the
+construction has to change.
+
+After the change the derived net is the sum of two rounded values, so its error
+against the source is the sum of two half-hundredth rounding errors: bounded by
+0.01 and attaining it. 0.01 is therefore the tightest sound bound there, and
+the further 1e-9 is present only because 0.01 has no exact binary
+representation - two components landing on a binary half-hundredth yield
+0.010000000000000009 while the real bound holds [run].
+
+A second category error is recorded so it is not repeated: the rule that a
+label showing k decimals needs a tolerance of half a unit in the k-th place is
+correct for ONE displayed value against its source, and wrong for a sum of
+displayed values against a third. Applied to the latter it points at the wrong
+sites.
+
+### 7. Findings
+
+    F-1  13 does not act on RETIRED_EQUITY_FIGURES (13:11070). The name occurs
+         twice in the file, in a comment at 9463 and in the definition; 13
+         never reads it. 09 deletes or warns about its superseded outputs;
+         13 does not, so retired figures stay on disk indefinitely.
+    F-2  The same table justifies its data form with "so a test can assert that
+         none of them is registered or produced again under the same name"
+         (13:11067-11069). No test mentions RETIRED_EQUITY_FIGURES [git]. The
+         justification is unfulfilled, not false: the form was chosen for a
+         test that was never written.
+    F-3  13's --force controls both the staleness check and the overwrite
+         guard, under the name FORCE_STALE. See section 5.
+    F-4  09c:1228-1229 states "The later 13_figures step draws the QQ / TA /
+         scale-location panels for this family from the parquet". No line of 13
+         reads fiar_response_slope_residuals.parquet or the slope diagnostics
+         [git]. A D-A defect in 09c.
+    F-5  tests/test_sq2_dii_diagnostic.py asserts the existence of an
+         untracked, gitignored PNG on disk. The test cannot pass in a fresh
+         clone.
+    F-6  Two figures print computed numbers into the image with no assert
+         covering them: the benchmark figure's estimate, benchmark and
+         difference, and the three H6 coefficients.
+    F-7  13:5279 hard-codes a minus before the net label, so a coverage RISE
+         would print "-$-0.74 bn". Pre-existing; not introduced by 1477038,
+         which left it deliberately because the remedy is a design decision
+         about the caption "net decline" and the axis convention.
+    F-8  sq2t_fig1_hansen_lr_profile drew with "RuntimeWarning: All-NaN slice
+         encountered" twice, at 13:6951 [run]. At least one LR profile contains
+         no finite value. The figure was written regardless.
+    F-9  13's docstring says "83 names" (13:365), "~92 artefacts" (13:2408) and
+         PNG + PDF output (13:347). The registry holds 86 and the code writes
+         PNG only [git].
+    F-10 The registry gives 20 figures two groupings that disagree: 11 sit in
+         the sq4 folder under a section banner reading "SQ3 - equity"
+         (13:784), and 9 more are drawn under a banner other than their
+         registry group. The docstring says the registry decides (13:405-406).
+    F-11 src/13b_SQ3_figures.py was outside the scope of the figures
+         inventory. Any rule written for 13 has to hold for it too.
+
+### 8. What this entry does not record
+
+It does not record the figure selection for the presentation, which is the
+author's and had not been made. It does not record the CL-3.5 rules the author
+settled on 2026-09-25 - five groups sq1, sq2, sq3, casestudies and diagnostics,
+one figure family per function, joins through core_geo, the C14 content rule in
+13, and a sha256 per figure in the manifest - because that tranche has not run
+and those belong with it. And it makes no statement about whether the 83
+orphans may be deleted; that list is checked against the tests first, for the
+reason section 4 records.
