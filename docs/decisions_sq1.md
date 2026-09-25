@@ -2966,3 +2966,44 @@ run in the author's environment that day, [author] a decision by Leandra.
 - The figure round stops at 74 of the 86 registered figures. The twelve missing
   are the sq4-folder equity figures, whose grouping CL-3.5 decides anyway, and
   the one that stops them is F-12, which is not this tranche's [author].
+
+## SQ1 - a cited evidence file, deleted and recovered (2026-09-25c)
+
+Measured against this repository at 8c82b43 [git]; [run] is a console line
+from the author's environment that day.
+
+### 1. What happened
+
+- A tidy-up of C:\cl1_runs deleted d3c_b5_remeasure.txt, which three tracked
+  places cite: docs/decisions_sq1.md:2177, docs/decisions_sq2.md:1768 and
+  tests/test_pass_invariance.py:105. The grep for citations was run after the
+  deletion, not before it.
+- Recovered from a Windows shadow copy and identified by content rather than
+  by name: the file carries all three pinned digests in full - columns_sha256
+  670ac215..., values_sha256 e32cd726..., file_sha256_at_capture 2660cc79...
+  [run].
+- Now tracked as docs/evidence/d3c_b5_remeasure_20260916.txt, 76,669 bytes,
+  sha256 96ea33ccc8421f33f580c4b5dad0cc54e565cb8875d74720d527713dcce1a97c.
+  core.autocrlf is true in this environment, so .gitattributes gained
+  "docs/evidence/** -text"; blob 9344da50 and the working file hash
+  identically, so the index holds the measured bytes [run].
+
+### 2. Findings
+
+    F-16  d3c_measure_pass_invariance_v2.py, sha256 7092679f..., exists
+          nowhere under C:\thesis\Code, neither tracked nor untracked. The
+          four pins in tests/test_pass_invariance.py cannot be re-derived
+          from the tool; the transcript is their only provenance [run].
+    F-17  The three citations name the former scratch path. They record where
+          the file was on 2026-09-16 and are left as they are.
+
+### 3. Method rules (2026-09-25)
+
+- Evidence that a tracked file cites belongs in the repository, not in a
+  scratch folder. docs/evidence/ is that place, with a -text rule, because an
+  evidence file's bytes are the record.
+- Nothing in C:\cl1_runs is deleted before its name has been grepped against
+  the whole repository. The grep precedes the deletion.
+- A citation in a register is a record of where a file was, not a pointer to
+  be corrected. The comment at tests/test_pass_invariance.py:105 gains the
+  repository path the next time that file is edited for another reason.
