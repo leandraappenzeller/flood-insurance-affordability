@@ -5205,16 +5205,21 @@ def _generate_figures() -> None:
     _int_sh = float(_dec["intensive_share"])
     _n_dec  = int(_dec["N"])
 
-    # ANNOTATION ASSERT (legitimacy audit, 2026-08-03). This figure prints three
-    # dollar totals onto the image and a bridge between them, and the bridge only
-    # means anything if extensive + intensive = total in the artefact itself. The
-    # bars are drawn from a running sum, so they would form a tidy bridge even for
-    # components that do not decompose the total — the picture cannot fail here,
-    # only the numbers can, which is why the numbers are what is checked. Rounded
-    # to the tenth of a billion the labels actually show.
+    # ANNOTATION ASSERT (legitimacy audit, 2026-08-03; revised 2026-09-25, FIG-1b).
+    # This figure prints three dollar totals onto the image and a bridge between
+    # them, and the bridge only means anything if extensive + intensive = total in
+    # the artefact itself. The bars are drawn from a running sum, so they would
+    # form a tidy bridge even for components that do not decompose the total —
+    # the picture cannot fail here, only the numbers can, which is why the
+    # numbers are what is checked. Checked UNROUNDED, to float noise (1e-9 bn):
+    # additivity is a property of the artefact, and nothing is rounded yet. The
+    # labels are checked separately, after they are built (see the net bar).
+    # This used to compare round(ext) + round(int) against round(total), which
+    # fails on exact data whenever the two rounding errors do not cancel — one
+    # input in four, at any number of decimals — a failure of the check, not of
+    # the artefact.
     _assert_drawn("sq2I_fig2_extensive_intensive_waterfall",
-                  "extensive + intensive (bn)", round(_ext, 1) + round(_int, 1),
-                  round(_tot, 1), tol=0.05)
+                  "extensive + intensive (bn)", _ext + _int, _tot, tol=1e-9)
 
     _C_LOSS   = "#c0392b"  # component adds to the decline
     _C_OFFSET = "#27ae60"  # component offsets the decline (negative)
@@ -5232,6 +5237,7 @@ def _generate_figures() -> None:
     ]
     _run = 0.0
     _cum = []            # cumulative level AFTER each component (connector heights)
+    _disp_parts = []     # each component exactly as its label prints it (the net sums these)
     for _i, (_lbl2, _val2, _sh2) in enumerate(_components):
         _bottom = _run if _val2 >= 0 else _run + _val2
         _height = abs(_val2)
@@ -5244,24 +5250,38 @@ def _generate_figures() -> None:
         # signed value label ("\$" so matplotlib does not read it as mathtext).
         #
         # DISPLAYED SIGNS ARE FLIPPED (2026-08-03, author's wish). The artefact's
-        # convention is "+ = coverage FELL", so extensive read +8.4 and the net
-        # read +6.0 — a plus sign on a decline. On the axis label "Change in
+        # convention is "+ = coverage FELL", so extensive and the net both read
+        # with a plus sign — a plus sign on a decline. On the axis label "Change in
         # aggregate NFIP coverage", a reader takes + to mean coverage went UP, and
         # this figure was asking them to hold the opposite. The labels now carry
-        # the sign of the CHANGE IN COVERAGE: -8.4 (extensive destroyed coverage),
-        # +2.4 (intensive added some back), -6.0 net.
+        # the sign of the CHANGE IN COVERAGE: extensive negative (it destroyed
+        # coverage), intensive positive (it added some back), net negative.
         #
         # DISPLAY ONLY. Nothing about the artefact, the bar geometry, the bridge
         # or the share annotations changes — the flip is a global multiplication by
         # -1 of the three printed numbers, which preserves additivity exactly, and
         # the assert above already fixed extensive + intensive = total against the
-        # source. (-8.4) + (+2.4) = (-6.0) reads true; had it not, the brief's
-        # instruction was to stop rather than draw arithmetic that reads false.
+        # source.
+        #
+        # ROUNDING, AND IN WHICH ORDER (FIG-1b, 2026-09-25). (1) The sign is
+        # flipped. (2) The component is rounded ONCE, to two decimals, into
+        # _disp2r; the label prints _disp2r, takes its sign from _disp2r, and
+        # _disp_parts keeps _disp2r — so sign, magnitude and the summed value are
+        # one number. (3) The net label is the SUM of the two kept numbers (after
+        # the loop), never _tot rounded on its own: independently rounded numbers
+        # fail to add up in one case in four, and this figure asks the reader to
+        # add them. The displayed arithmetic is therefore true by construction.
+        # Had it not read true, the instruction was to stop rather than draw
+        # arithmetic that reads false; that is still the rule, and it is why the
+        # net is derived rather than rounded.
         # The shares are ratios of same-signed quantities and are sign-invariant,
         # so they are left exactly as the artefact reports them.
         _disp2 = -_val2
-        _sign = "+" if _disp2 >= 0 else "−"
-        _txt2 = f"{_sign}\\${abs(_disp2):.1f} bn"
+        _disp2r = round(_disp2, 2)
+        _disp_parts.append(_disp2r)
+        # A zero component prints "+$0.00 bn" from either side: intended, one number.
+        _sign = "+" if _disp2r >= 0 else "−"
+        _txt2 = f"{_sign}\\${abs(_disp2r):.2f} bn"
         if _height >= 0.12 * _ylim_top:   # tall enough -> value inside (white)
             ax_wf2.text(_i, _bottom + _height / 2, _txt2, ha="center", va="center",
                         fontsize=11.5, color="white", fontweight="bold", zorder=5)
@@ -5276,18 +5296,39 @@ def _generate_figures() -> None:
     # net total bar
     _i_net = len(_components)
     ax_wf2.bar(_i_net, _tot, width=_W, color=_C_NET, alpha=0.9, zorder=3)
-    ax_wf2.text(_i_net, _tot + 0.6, f"−\\${_tot:.1f} bn", ha="center", va="bottom",
+    # The net LABEL is DERIVED, not rounded (FIG-1b, 2026-09-25): the sum of the
+    # two components exactly as their labels print them, so the three labels add
+    # up by construction. The checked value and the printed text both come from
+    # _disp_net, so they cannot drift apart. The hard-coded "−" and the
+    # magnitude of the decline are printed as before (display sign flip above).
+    _disp_net = _disp_parts[0] + _disp_parts[1]
+    _net_txt = f"−\\${-_disp_net:.2f} bn"
+    ax_wf2.text(_i_net, _tot + 0.6, _net_txt, ha="center", va="bottom",
                 fontsize=11.5, color=_C_NET, fontweight="bold", zorder=5)
     ax_wf2.text(_i_net, _tot / 2, "net\ndecline", ha="center", va="center",
                 fontsize=9, color="white", fontweight="bold", zorder=5)
 
-    # The displayed arithmetic, checked as displayed. The assert near the read
-    # fixed the artefact's own additivity; this one fixes what the three LABELS
-    # say, after the sign flip, so the flip cannot quietly break the bridge the
-    # reader is being asked to follow.
+    # FIDELITY of the derived net (FIG-1b, 2026-09-25). The labels' additivity
+    # holds by construction; this checks that the net they add up to still says
+    # what the artefact says, _disp_net against -_tot (display sign).
+    # THE TOLERANCE IS DERIVED FROM THE CONSTRUCTION. With d = round(x, 2) - x,
+    # |d| <= 0.005 for each component, and the derived net differs from -_tot by
+    # exactly d_ext + d_int, so |_disp_net - (-_tot)| <= 0.01. The bound is
+    # attainable (both errors at +-0.005 with the same sign), so 0.01 is the
+    # tightest sound bound for this quantity. Half a hundredth would be the
+    # bound for ONE rounded value applied to a sum of two, and it fires on one
+    # exact input in four. The artefact's own additivity is checked separately
+    # and far more strictly, at 1e-9 near the read; a net derived wrongly
+    # deviates by more than 0.01 and stops the figure here.
+    # THE BOUND IS 0.01; 1e-9 IS ADDED SOLELY SO THAT BOUND CAN BE EVALUATED IN
+    # BINARY FLOATING POINT, AND IS NEVER A TOLERANCE FOR DATA. 0.01 has no exact
+    # binary representation, so when the bound is attained the computed sum of
+    # the two rounding errors can exceed it by a few ulp: components 0.125 and
+    # 0.625, each on a binary half-hundredth and both rounding down, give
+    # 0.12 + 0.62 against 0.75, a computed deviation of 0.010000000000000009.
+    # It is the same evaluation idiom as the 1e-9 at the additivity check above.
     _assert_drawn("sq2I_fig2_extensive_intensive_waterfall",
-                  "displayed extensive + displayed intensive (bn)",
-                  round(-_ext, 1) + round(-_int, 1), round(-_tot, 1), tol=0.05)
+                  f"displayed net {_net_txt}", _disp_net, -_tot, tol=0.01 + 1e-9)
 
     # connector lines: end level of bar i -> start level of bar i+1
     _levels = [_cum[0], _cum[1]]  # after extensive, after intensive(==net)
