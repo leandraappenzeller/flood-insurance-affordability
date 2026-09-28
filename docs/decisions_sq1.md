@@ -3190,3 +3190,25 @@ changed in this batch; each is a docstring/code pair, file:line at
   names, input lists, pass-tree comments) are listed with file:line in
   docs/evidence/cl39_readthrough_20260928/ (the five reviewer notes);
   none changes a result.
+
+## CL-3.10 - segmented regression beside the Hansen threshold (2026-09-28)
+
+Stage src/sq2_segmented.py (1ee7425; piecewise-regression 1.5.0, Muggeo's
+algorithm, one breakpoint, continuous kink, classical OLS SEs, 100 bootstrap
+restarts, start at tau_hat, search 2nd-98th FIAR percentile). Robustness
+only; no verdict. Table output/tables/sq2/robustness/sq2_segmented_
+breakpoints.csv, figure output/figures/sq2/sq2r_segmented_vs_hansen.png.
+
+- CER (thesis primary cell, n 25,501): no converged breakpoint; Davies
+  p = 0.175. Consistent with the SQ2 slope-over-set result [run].
+- CDI (n 23,463): breakpoint 0.0222 (CI 0.019-0.025) at the 93.6th FIAR
+  percentile, inside Hansen's LR set; tau_hat 0.0190 just outside the CI.
+  Slope change +0.89 (Davies p 8e-7) is a fit through the top bin: CDI
+  falls linearly with FIAR up to the breakpoint, no change at tau_hat.
+  Sign opposite to Hansen's delta-beta < 0 - kink vs switching model, not
+  evidence of a threshold [run].
+- DII (n 23,463): breakpoint 0.0146 (CI 0.0073-0.0218) at the 78.6th
+  percentile, tau_hat 0.0187 inside the CI, slope change -0.50 (same sign
+  as Hansen), Davies p = 0.081; Hansen has no LR set for DII [run].
+- Reading for the talk: no kink in the bulk of any cell; the segmented
+  estimator supports the cautious SQ2 reading, not a threshold.
