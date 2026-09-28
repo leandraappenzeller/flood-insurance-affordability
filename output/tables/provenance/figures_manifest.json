@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-09-28T08:15:31+00:00",
-  "runtime_seconds": 28.82,
+  "executed_utc": "2026-09-28T13:40:15+00:00",
+  "runtime_seconds": 3.459,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "95da6a215a2bc34588a46adf36bcd4a7b02aeea6",
+    "commit": "c14cfd3b56e92b7627b2cfa404f50a276dc2c6a8",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -117,7 +117,7 @@
       "sha256": "8e835c4a5619df5e99a18c391101bc03ebc109a2b0eb0ce23c19579f88432515"
     },
     {
-      "path": "output/tables/sq1/response/fiar_response_gradient.csv",
+      "path": "output/tables/sq1/primary/response/fiar_response_gradient.csv",
       "sha256": "f617731bb059e51912d7622f29e7f75248517236d23b7e118b27b80310f60bcf"
     },
     {
@@ -169,16 +169,16 @@
       "sha256": "dc05f3101f57e83cf2f466fcc61204a594b0c91d9b66f0b8cd81a5f0cfc57a92"
     },
     {
-      "path": "output/tables/sq2/threshold_h3_summary.csv",
-      "sha256": "2660cc79a970fa527afe3405e49cabbbbdf482886b54c4211ed3b388581402ab"
+      "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
+      "sha256": "08567a09ba075b2bad04e7da40ce24d65b52e5965b841895e0ae58b1c34191bd"
     },
     {
       "path": "data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet",
       "sha256": "3205090ba91bba5df73a2a49396268f425b9585ea9e8827cccf259282aa0ced5"
     },
     {
-      "path": "output/tables/sq2/threshold_h3_robustness.csv",
-      "sha256": "b2e2032fb634bd4740f13c270706a8c9812a626e5762a8dd0bce1bb2f4af89d6"
+      "path": "output/tables/sq2/robustness/threshold_h3_robustness.csv",
+      "sha256": "5d4b699b4a000fe43848d18cafe0b51aafcaaecf720b2b01b0ca6d953b61be5a"
     },
     {
       "path": "data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet",
@@ -189,20 +189,20 @@
       "sha256": "5ed2d016ef5c671c1e34eb6defcb9d555c3346b0c377145d3d890c4f29a3b739"
     },
     {
-      "path": "output/tables/sq2/threshold_h3_hbs.csv",
-      "sha256": "f45f378a2b4d5ffced0d95507d3a9bd5ca2ed53ffd0aff91333265dffaf4e265"
+      "path": "output/tables/sq2/primary/threshold_h3_hbs.csv",
+      "sha256": "22ced955fc2e97230392dbb35681b11fb1d05f0eb42114a94f52f941e548eb8e"
     },
     {
-      "path": "output/tables/sq2/threshold_h3_hls_set.csv",
+      "path": "output/tables/sq2/primary/threshold_h3_hls_set.csv",
       "sha256": "f709831b34117b14c9bc86479550db7362ae78bd6907763131d0a555e4042081"
     },
     {
-      "path": "output/tables/sq2/threshold_h3_hls_grid.csv",
-      "sha256": "63b136f5ed2e2c5c3cd87e50c651bdc9f7762605be60fcd18f02818a36a26a85"
+      "path": "output/tables/sq2/primary/threshold_h3_hls_grid.csv",
+      "sha256": "c7d629324bc8741c31228dc3d679ab3b9d5da1934711fc2403e61eb6391297c7"
     },
     {
-      "path": "output/tables/diagnostics/sq2_hls_mandatory_points.csv",
-      "sha256": "ac34dd2953344f3a69371be08b15188bff5a65a7bd81d6ea7b82ecac04b0efe4"
+      "path": "output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
+      "sha256": "2d32e69f10b3fd718e27a217a53830ae7c78d6036fd394e8846b7f4db927f660"
     },
     {
       "path": "data/processed/threshold_h3_lr_profile_CER_FIAR_censoring_controls.parquet",
@@ -241,7 +241,7 @@
       "sha256": "2f72083f4799779d2e2f2881512ac9aae7634f159b981a83e1b2eebd837f639a"
     },
     {
-      "path": "output/tables/sq2/threshold_h3_hls_set_b999.csv",
+      "path": "output/tables/sq2/robustness/threshold_h3_hls_set_b999.csv",
       "sha256": "e5c0271c5f41ac56a7cf92e1d8ece4ffdc08902b3fb79771d37202349316348c"
     }
   ],
@@ -402,10 +402,10 @@
         "status": "read"
       },
       {
-        "path": "output/tables/sq1/response/fiar_response_gradient.csv",
+        "path": "output/tables/sq1/primary/response/fiar_response_gradient.csv",
         "sha256": "f617731bb059e51912d7622f29e7f75248517236d23b7e118b27b80310f60bcf",
         "size_bytes": 6947,
-        "modified_utc": "2026-09-25T12:17:09+00:00",
+        "modified_utc": "2026-09-28T11:23:32+00:00",
         "status": "read"
       },
       {
@@ -493,10 +493,10 @@
         "status": "read"
       },
       {
-        "path": "output/tables/sq2/threshold_h3_summary.csv",
-        "sha256": "2660cc79a970fa527afe3405e49cabbbbdf482886b54c4211ed3b388581402ab",
-        "size_bytes": 43976,
-        "modified_utc": "2026-09-16T08:48:32+00:00",
+        "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
+        "sha256": "08567a09ba075b2bad04e7da40ce24d65b52e5965b841895e0ae58b1c34191bd",
+        "size_bytes": 43963,
+        "modified_utc": "2026-09-28T11:23:33+00:00",
         "status": "read"
       },
       {
@@ -507,10 +507,10 @@
         "status": "read"
       },
       {
-        "path": "output/tables/sq2/threshold_h3_robustness.csv",
-        "sha256": "b2e2032fb634bd4740f13c270706a8c9812a626e5762a8dd0bce1bb2f4af89d6",
-        "size_bytes": 35059,
-        "modified_utc": "2026-09-16T09:17:23+00:00",
+        "path": "output/tables/sq2/robustness/threshold_h3_robustness.csv",
+        "sha256": "5d4b699b4a000fe43848d18cafe0b51aafcaaecf720b2b01b0ca6d953b61be5a",
+        "size_bytes": 35037,
+        "modified_utc": "2026-09-28T11:23:33+00:00",
         "status": "read"
       },
       {
@@ -528,31 +528,31 @@
         "status": "read"
       },
       {
-        "path": "output/tables/sq2/threshold_h3_hbs.csv",
-        "sha256": "f45f378a2b4d5ffced0d95507d3a9bd5ca2ed53ffd0aff91333265dffaf4e265",
-        "size_bytes": 5975812,
-        "modified_utc": "2026-09-16T09:04:57+00:00",
+        "path": "output/tables/sq2/primary/threshold_h3_hbs.csv",
+        "sha256": "22ced955fc2e97230392dbb35681b11fb1d05f0eb42114a94f52f941e548eb8e",
+        "size_bytes": 5950310,
+        "modified_utc": "2026-09-28T11:23:33+00:00",
         "status": "read"
       },
       {
-        "path": "output/tables/sq2/threshold_h3_hls_set.csv",
+        "path": "output/tables/sq2/primary/threshold_h3_hls_set.csv",
         "sha256": "f709831b34117b14c9bc86479550db7362ae78bd6907763131d0a555e4042081",
         "size_bytes": 5228,
-        "modified_utc": "2026-09-16T08:48:32+00:00",
+        "modified_utc": "2026-09-28T11:23:33+00:00",
         "status": "read"
       },
       {
-        "path": "output/tables/sq2/threshold_h3_hls_grid.csv",
-        "sha256": "63b136f5ed2e2c5c3cd87e50c651bdc9f7762605be60fcd18f02818a36a26a85",
-        "size_bytes": 54154,
-        "modified_utc": "2026-09-16T08:48:32+00:00",
+        "path": "output/tables/sq2/primary/threshold_h3_hls_grid.csv",
+        "sha256": "c7d629324bc8741c31228dc3d679ab3b9d5da1934711fc2403e61eb6391297c7",
+        "size_bytes": 53566,
+        "modified_utc": "2026-09-28T11:23:33+00:00",
         "status": "read"
       },
       {
-        "path": "output/tables/diagnostics/sq2_hls_mandatory_points.csv",
-        "sha256": "ac34dd2953344f3a69371be08b15188bff5a65a7bd81d6ea7b82ecac04b0efe4",
-        "size_bytes": 10695,
-        "modified_utc": "2026-09-15T06:26:55+00:00",
+        "path": "output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
+        "sha256": "2d32e69f10b3fd718e27a217a53830ae7c78d6036fd394e8846b7f4db927f660",
+        "size_bytes": 10562,
+        "modified_utc": "2026-09-28T11:23:33+00:00",
         "status": "read"
       },
       {
@@ -619,10 +619,10 @@
         "status": "read"
       },
       {
-        "path": "output/tables/sq2/threshold_h3_hls_set_b999.csv",
+        "path": "output/tables/sq2/robustness/threshold_h3_hls_set_b999.csv",
         "sha256": "e5c0271c5f41ac56a7cf92e1d8ece4ffdc08902b3fb79771d37202349316348c",
         "size_bytes": 1922,
-        "modified_utc": "2026-09-16T09:20:05+00:00",
+        "modified_utc": "2026-09-28T11:23:33+00:00",
         "status": "read"
       }
     ],
@@ -1322,65 +1322,16 @@
   "warnings": [],
   "stale_inputs_overridden": [],
   "outputs": [
-    "output/figures/diagnostics/acs_mismatch_by_state_2023.png",
-    "output/figures/diagnostics/acs_mismatch_by_state_2024.png",
-    "output/figures/diagnostics/attrition_waterfall.png",
-    "output/figures/diagnostics/free_and_clear_share_by_state_B25091.png",
-    "output/figures/diagnostics/income_distribution_national.png",
-    "output/figures/diagnostics/nfip_policies_per_tract_distribution.png",
-    "output/figures/diagnostics/owner_occupied_share_by_state_B25003.png",
-    "output/figures/diagnostics/poverty_share_by_state_B17001.png",
-    "output/figures/diagnostics/tract_corr_owner_occupied_vs_free_and_clear.png",
-    "output/figures/diagnostics/unmatched_tracts_by_cause_and_state.png",
-    "output/figures/sq1/fiar_benchmark_comparison.png",
-    "output/figures/sq1/fiar_distribution_shift_2023_2024.png",
-    "output/figures/sq1/fiar_response_CDI_CBO.png",
-    "output/figures/sq1/fiar_response_CER_CBO.png",
-    "output/figures/sq1/fiar_response_DII_CBO.png",
-    "output/figures/sq1/fiar_upper_tail_concentration.png",
-    "output/figures/sq1/h1_fiar_burden_lorenz.png",
-    "output/figures/sq1/h1_fiar_distribution_vs_benchmarks.png",
-    "output/figures/sq1/nfip_coverage_by_income_tercile.png",
-    "output/figures/sq1/nfip_coverage_by_income_tercile_2023.png",
-    "output/figures/sq1/nfip_premium_map_fl.png",
-    "output/figures/sq1/nfip_premium_map_us.png",
-    "output/figures/sq1/premium_vs_income_growth.png",
-    "output/figures/sq1/premium_vs_income_growth_2016_2024.png",
-    "output/figures/sq1/tract_corr_income_vs_fiar_choi.png",
-    "output/figures/sq1/tract_corr_income_vs_fiar_choi_by_contents.png",
-    "output/figures/sq1/tract_corr_income_vs_fiar_median.png",
-    "output/figures/sq1/tract_corr_income_vs_fiar_median_by_contents.png",
-    "output/figures/sq2/sq2I_dyn_income_levels_by_tercile.png",
-    "output/figures/sq2/sq2I_fig1_headline_indicators_forest.png",
-    "output/figures/sq2/sq2I_fig2_extensive_intensive_waterfall.png",
-    "output/figures/sq2/sq2I_fig3_indicator_ridgeline.png",
-    "output/figures/sq2/sq2I_fig4_cer_choropleth_county.png",
-    "output/figures/sq2/sq2I_fig4b_policy_net_change_tract_map.png",
-    "output/figures/sq2/sq2I_fig5_indicators_by_income_tercile.png",
-    "output/figures/sq2/sq2I_fig5b_cer_cdi_dii_by_income_tercile.png",
-    "output/figures/sq2/sq2I_fig6_spec_curve_CER.png",
-    "output/figures/sq2/sq2I_fig7_lowincome_cdi_top10_states_map.png",
-    "output/figures/sq2/sq2I_fig8_bldg_contents_concordance_matrix.png",
-    "output/figures/sq2/sq2I_national_levels_cer_cdi_dii.png",
-    "output/figures/sq2/sq2I_national_rates_cer_cdi_dii.png",
-    "output/figures/sq2/sq2t_fig1_hansen_lr_profile.png",
-    "output/figures/sq2/sq2t_fig2_cer_regime_level_shift.png",
-    "output/figures/sq2/sq2t_fig3_h3_sign_specification_artifact.png",
-    "output/figures/sq2/sq2t_fig4_margin_consistency_at_cer_break.png",
-    "output/figures/sq2/sq2t_fig5_household_burden_share_distribution.png",
-    "output/figures/sq2/sq2t_fig6_hls_set_cdi_fiar_bivariate.png",
-    "output/figures/sq2/sq2t_fig6_hls_set_cdi_fiar_censoring_controls.png",
-    "output/figures/sq2/sq2t_fig6_hls_set_cdi_poverty_bivariate.png",
-    "output/figures/sq2/sq2t_fig6_hls_set_cdi_poverty_censoring_controls.png",
-    "output/figures/sq2/sq2t_fig6_hls_set_cer_fiar_bivariate.png",
-    "output/figures/sq2/sq2t_fig6_hls_set_cer_fiar_censoring_controls.png",
-    "output/figures/sq2/sq2t_fig6_hls_set_cer_poverty_bivariate.png",
-    "output/figures/sq2/sq2t_fig6_hls_set_cer_poverty_censoring_controls.png",
-    "output/figures/sq2/sq2t_fig6_hls_set_dii_fiar_bivariate.png",
-    "output/figures/sq2/sq2t_fig6_hls_set_dii_fiar_censoring_controls.png",
-    "output/figures/sq2/sq2t_fig6_hls_set_dii_poverty_bivariate.png",
-    "output/figures/sq2/sq2t_fig6_hls_set_dii_poverty_censoring_controls.png",
-    "output/figures/sq2/sq2t_fig6b_hls_set_cdi_fiar_censoring_controls_b999.png"
+    "output/figures/data/acs_mismatch_by_state_2023.png",
+    "output/figures/data/acs_mismatch_by_state_2024.png",
+    "output/figures/data/attrition_waterfall.png",
+    "output/figures/data/free_and_clear_share_by_state_B25091.png",
+    "output/figures/data/income_distribution_national.png",
+    "output/figures/data/nfip_policies_per_tract_distribution.png",
+    "output/figures/data/owner_occupied_share_by_state_B25003.png",
+    "output/figures/data/poverty_share_by_state_B17001.png",
+    "output/figures/data/tract_corr_owner_occupied_vs_free_and_clear.png",
+    "output/figures/data/unmatched_tracts_by_cause_and_state.png"
   ],
   "declared_inputs": [
     {
@@ -1494,7 +1445,7 @@
       "status": "present"
     },
     {
-      "path": "output/tables/sq1/response/fiar_response_gradient.csv",
+      "path": "output/tables/sq1/primary/response/fiar_response_gradient.csv",
       "produced_by": "09c_FIAR_response_link.py",
       "status": "present"
     },
@@ -1559,7 +1510,7 @@
       "status": "present"
     },
     {
-      "path": "output/tables/sq2/threshold_h3_summary.csv",
+      "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
       "produced_by": "10_SQ2_threshold.py",
       "status": "present"
     },
@@ -1569,7 +1520,7 @@
       "status": "present"
     },
     {
-      "path": "output/tables/sq2/threshold_h3_robustness.csv",
+      "path": "output/tables/sq2/robustness/threshold_h3_robustness.csv",
       "produced_by": "10b_SQ2_robustness.py",
       "status": "present"
     },
@@ -1584,22 +1535,22 @@
       "status": "present"
     },
     {
-      "path": "output/tables/sq2/threshold_h3_hbs.csv",
+      "path": "output/tables/sq2/primary/threshold_h3_hbs.csv",
       "produced_by": "10_SQ2_threshold.py",
       "status": "present"
     },
     {
-      "path": "output/tables/sq2/threshold_h3_hls_set.csv",
+      "path": "output/tables/sq2/primary/threshold_h3_hls_set.csv",
       "produced_by": "10_SQ2_threshold.py",
       "status": "present"
     },
     {
-      "path": "output/tables/sq2/threshold_h3_hls_grid.csv",
+      "path": "output/tables/sq2/primary/threshold_h3_hls_grid.csv",
       "produced_by": "10_SQ2_threshold.py",
       "status": "present"
     },
     {
-      "path": "output/tables/diagnostics/sq2_hls_mandatory_points.csv",
+      "path": "output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
       "produced_by": "sq2_hls.py (Part B mandatory points)",
       "status": "present"
     },
@@ -1649,85 +1600,86 @@
       "status": "present"
     },
     {
-      "path": "output/tables/sq2/threshold_h3_hls_set_b999.csv",
+      "path": "output/tables/sq2/robustness/threshold_h3_hls_set_b999.csv",
       "produced_by": "10b_SQ2_robustness.py",
       "status": "present"
     }
   ],
   "figures_drawn": {
-    "output/figures/diagnostics/acs_mismatch_by_state_2023.png": "6982b73cd4306b9cb76f0239f72b2cad3b69ed8238d440220ebdd59f5ebe4c5c",
-    "output/figures/diagnostics/acs_mismatch_by_state_2024.png": "a6bf76247166c4baba46c4b08cb12ddaeec191fbe7f83ceef0fc6f5de7868413",
-    "output/figures/diagnostics/attrition_waterfall.png": "528cd3e4a6ee4fb1b42dd202dbb968c6fdfc1f1d24b474c9bc285a19432da6ce",
-    "output/figures/diagnostics/free_and_clear_share_by_state_B25091.png": "7f5b0b7d34674947cc026e00d050c9569d9c58ba04c3c6fd603663282d8575c8",
-    "output/figures/diagnostics/income_distribution_national.png": "17022aaabeb3f59ff1008e204f68754d44f22a4e7d56568021bca4db5e95341a",
-    "output/figures/diagnostics/nfip_policies_per_tract_distribution.png": "65bd52532e2fdfe5ef08d4e3ef373f32dbf1b5eb9e4931517db303647fe8cdb8",
-    "output/figures/diagnostics/owner_occupied_share_by_state_B25003.png": "c16c57410b1bda1a029d239349e9fb97325cc82b4cbae4888af5769fd77efa2e",
-    "output/figures/diagnostics/poverty_share_by_state_B17001.png": "63bb32d20811a47c97f3aaf2e0690179ae96a1709948461831345794b7b50e4f",
-    "output/figures/diagnostics/tract_corr_owner_occupied_vs_free_and_clear.png": "47c757b02ecec852f33636c066a4d1fc65b2c12378f4b3d50f2a5cb9191e9849",
-    "output/figures/diagnostics/unmatched_tracts_by_cause_and_state.png": "a8454b8e45aee40aac6ea32a8b47b6fafb6ceb494e3f244c4e21c1bc5f8ae9a6",
-    "output/figures/sq1/fiar_benchmark_comparison.png": "d0f900e869a98f8d3b18e397a329815951bd882aa015ec73bd31891b55b839eb",
-    "output/figures/sq1/fiar_distribution_shift_2023_2024.png": "085f8d0afaec670a87848c44247cab7a71dc352cb7045da51d12b49fb3d73111",
-    "output/figures/sq1/fiar_response_CDI_CBO.png": "308d395b1843c3811549c3c7566b62da90448c6e58576bbe3b7ab78808bb7e5f",
-    "output/figures/sq1/fiar_response_CER_CBO.png": "c6c0d119b33a1b067dfafd9e58e3bd1b775784410d5df4a4de4081154fcbb586",
-    "output/figures/sq1/fiar_response_DII_CBO.png": "9cd040272c5060c396569899011804f3294f29c317823bc0a7c0c0393b91f996",
-    "output/figures/sq1/fiar_upper_tail_concentration.png": "f37e27c59e02d670a0d1d5c792308d437e7c647c5513633018dda20b220a7d92",
-    "output/figures/sq1/h1_fiar_burden_lorenz.png": "d9303142e7389e2b0692305ce37f706db76cdecebe620061252abd856a92e40a",
-    "output/figures/sq1/h1_fiar_distribution_vs_benchmarks.png": "56515119882e70b10b91aeba58d30ab727eb226d2c9f90475f6d23a80199394f",
-    "output/figures/sq1/nfip_coverage_by_income_tercile.png": "4488bf065a475f6681eb53302700b084b080cd6b6c5eaa2501fc38d8a12cbd28",
-    "output/figures/sq1/nfip_coverage_by_income_tercile_2023.png": "df8fbfd2b04b35455f6dac8c126fb2f973a6a41bc1a69a93ddf81e14c61a0a69",
-    "output/figures/sq1/nfip_premium_map_fl.png": "77daaf4c860772d1d9ae800f058ca6c49cc5518fe6b5edfc0ea350cfbb81c5b2",
-    "output/figures/sq1/nfip_premium_map_us.png": "29a141dd6e717c71d48dac359b1a4ef517a33249be9166adf72093579b82bf1d",
-    "output/figures/sq1/premium_vs_income_growth.png": "7f7261426d2b93d53661d17d00200882125e5bab288278a0d31d4e33a583ea0c",
-    "output/figures/sq1/premium_vs_income_growth_2016_2024.png": "2c2dbfbf12d13e3a61a64bb6f2f456f524e1bc892e1de61369fe32da782548ec",
-    "output/figures/sq1/tract_corr_income_vs_fiar_choi.png": "a8a5394029d5158f8c9928d33aee6e70025fc2c413fc12194f431f9bffa9f1a2",
-    "output/figures/sq1/tract_corr_income_vs_fiar_choi_by_contents.png": "b33c2bd1aba7f86bbcc758bfc244cd463866bdd83ccab4604906b052a3f19e17",
-    "output/figures/sq1/tract_corr_income_vs_fiar_median.png": "ea5beec4ac23ea6d512acfe152756deb21c21dabe93243924318d5a52e9e239f",
-    "output/figures/sq1/tract_corr_income_vs_fiar_median_by_contents.png": "80d2c7f44935617c60621e4752a3551b6a96b3ddf760c7e3444316765311ab16",
-    "output/figures/sq2/sq2I_dyn_income_levels_by_tercile.png": "077df43c778a16f8e3a037bea30a9447d866cf65e216adcc579af16fc25eabc8",
-    "output/figures/sq2/sq2I_fig1_headline_indicators_forest.png": "55dba40fe0399340e13b7e117e75e9753fc7e46f4ce63121a70f3e2d38fb7f71",
-    "output/figures/sq2/sq2I_fig2_extensive_intensive_waterfall.png": "6de45a9ab2e473325c2572aa5d5ba33a3f1574ec5f60b3801ff878c9c2221bbb",
-    "output/figures/sq2/sq2I_fig3_indicator_ridgeline.png": "312c6cfaf635c9d425ec65be1ff97ee26e7640704d7578d1aa33fea20e7ad5b4",
-    "output/figures/sq2/sq2I_fig4_cer_choropleth_county.png": "02c47573ce432e070c9ebdd36fce6b6a67ac0a3ce230d65fb22ad02e9d779692",
-    "output/figures/sq2/sq2I_fig4b_policy_net_change_tract_map.png": "2d4dab1dbb544752876a97ed6c98c43a8bfd6913e7a1aa8ea9090af803dff890",
-    "output/figures/sq2/sq2I_fig5_indicators_by_income_tercile.png": "c07997b98a2a3db1a39f6a0ad71a707c06c8ef0a43da996b76e7b1eb26354c2c",
-    "output/figures/sq2/sq2I_fig5b_cer_cdi_dii_by_income_tercile.png": "8f0e83b5dfd9db7a85d04e6fd620d79ad55c841ffac8d7f62438a0839aebfbe7",
-    "output/figures/sq2/sq2I_fig6_spec_curve_CER.png": "c17a67c0d5d68d5d0fdb4c73eb8639c88eb3d7a4ba002dee1c2b80e09e00bf9b",
-    "output/figures/sq2/sq2I_fig7_lowincome_cdi_top10_states_map.png": "dd56105d99b3ff50fe822541b1ff11c4dc0cbb3a91d96d20d614f16e26f0597d",
-    "output/figures/sq2/sq2I_fig8_bldg_contents_concordance_matrix.png": "4cf31a56d7b7c646d4db9dac8e9f9e75690f53b4f224d11fedcbc65ecd20a8ea",
-    "output/figures/sq2/sq2I_national_levels_cer_cdi_dii.png": "ad6454d2e492f1fe73f65d6fefd36580081246664140a8836e4c5366c6743322",
-    "output/figures/sq2/sq2I_national_rates_cer_cdi_dii.png": "8142d35023c357d7d38a04863115c8d83a0a202949669bccc7bf187f9b718863",
-    "output/figures/sq2/sq2t_fig1_hansen_lr_profile.png": "74c3a9e28b66bdad16f3586df4d580d3d25d9040a1e132cc9551af7fa75423bb",
-    "output/figures/sq2/sq2t_fig2_cer_regime_level_shift.png": "443c38418d77a34389157fadbe9f5ef723ca0d520ca207b4241483843265316e",
-    "output/figures/sq2/sq2t_fig3_h3_sign_specification_artifact.png": "dbac59343efdd5cf911bc87fa657ad6eb8d33addc4ebfcfb66ca79ea66952947",
-    "output/figures/sq2/sq2t_fig4_margin_consistency_at_cer_break.png": "e0475738557f028e2a1fe294540a7c9352e2ad79cb986c510f2452d0b8f5e91c",
-    "output/figures/sq2/sq2t_fig5_household_burden_share_distribution.png": "e89fe215c5026abfc33b5dd630b434471a1b6cb9eae1988dbcea9db8ed14bfec",
-    "output/figures/sq2/sq2t_fig6_hls_set_cdi_fiar_bivariate.png": "1c202a22c220c1752874fa447eae6d071dc72d0b2bdafbe28847de30cd935bdf",
-    "output/figures/sq2/sq2t_fig6_hls_set_cdi_fiar_censoring_controls.png": "32c382f251a775e2bb9f5a5779947e1ee1d56e27fa26d25aa0a8320ab101bf2e",
-    "output/figures/sq2/sq2t_fig6_hls_set_cdi_poverty_bivariate.png": "ae5bebd2dfdf2f2d9a3a6a7ca427b40a846c10bc013a5f4b72970a78f6d3e681",
-    "output/figures/sq2/sq2t_fig6_hls_set_cdi_poverty_censoring_controls.png": "76a91fca4bd6dece91cb5ae4e52b11bdfca63128e70ef095c0322f9f482480f1",
-    "output/figures/sq2/sq2t_fig6_hls_set_cer_fiar_bivariate.png": "2a5b3a68c64bad3b67384f91be89fffdc8dbe2bc4c0ea4355bf5acc3d285f970",
-    "output/figures/sq2/sq2t_fig6_hls_set_cer_fiar_censoring_controls.png": "4b55ed77a239a2be8e5812b1146c2f7a3f8268a3b9c4a10eb939258d062ecd82",
-    "output/figures/sq2/sq2t_fig6_hls_set_cer_poverty_bivariate.png": "831350cef677f6b6e88dbfcec806e179bea32cacb26f9ac13c04d06b23279b9c",
-    "output/figures/sq2/sq2t_fig6_hls_set_cer_poverty_censoring_controls.png": "9d4ac70da78d51cdba53c3730eaffe3eb6dbc712ef7e1fd07b89334eb5333275",
-    "output/figures/sq2/sq2t_fig6_hls_set_dii_fiar_bivariate.png": "9c509f26ec1ebd53de1cc20d7b2a5393d764449dcfa43d4938d80140ee0224c2",
-    "output/figures/sq2/sq2t_fig6_hls_set_dii_fiar_censoring_controls.png": "9054b1b200464b889663161ee7dd21acdc8e0fea4c5e34c5ef8be3bd2f7177ef",
-    "output/figures/sq2/sq2t_fig6_hls_set_dii_poverty_bivariate.png": "df0a37ae5596a5ba599e165378973ccf5f1830ddf9b03b67ee9a917055e572bb",
-    "output/figures/sq2/sq2t_fig6_hls_set_dii_poverty_censoring_controls.png": "f3191496bfcd22c7a7d63db186f6b7a732ab62be3e6e0a394335ceeab971b5dc",
-    "output/figures/sq2/sq2t_fig6b_hls_set_cdi_fiar_censoring_controls_b999.png": "3f3d8330260bc6b021ee663bcdd696e59c625ceddce78314a947275732158e18"
+    "output/figures/data/acs_mismatch_by_state_2023.png": "6982b73cd4306b9cb76f0239f72b2cad3b69ed8238d440220ebdd59f5ebe4c5c",
+    "output/figures/data/acs_mismatch_by_state_2024.png": "a6bf76247166c4baba46c4b08cb12ddaeec191fbe7f83ceef0fc6f5de7868413",
+    "output/figures/data/attrition_waterfall.png": "528cd3e4a6ee4fb1b42dd202dbb968c6fdfc1f1d24b474c9bc285a19432da6ce",
+    "output/figures/data/free_and_clear_share_by_state_B25091.png": "7f5b0b7d34674947cc026e00d050c9569d9c58ba04c3c6fd603663282d8575c8",
+    "output/figures/data/income_distribution_national.png": "17022aaabeb3f59ff1008e204f68754d44f22a4e7d56568021bca4db5e95341a",
+    "output/figures/data/nfip_policies_per_tract_distribution.png": "65bd52532e2fdfe5ef08d4e3ef373f32dbf1b5eb9e4931517db303647fe8cdb8",
+    "output/figures/data/owner_occupied_share_by_state_B25003.png": "c16c57410b1bda1a029d239349e9fb97325cc82b4cbae4888af5769fd77efa2e",
+    "output/figures/data/poverty_share_by_state_B17001.png": "63bb32d20811a47c97f3aaf2e0690179ae96a1709948461831345794b7b50e4f",
+    "output/figures/data/tract_corr_owner_occupied_vs_free_and_clear.png": "47c757b02ecec852f33636c066a4d1fc65b2c12378f4b3d50f2a5cb9191e9849",
+    "output/figures/data/unmatched_tracts_by_cause_and_state.png": "a8454b8e45aee40aac6ea32a8b47b6fafb6ceb494e3f244c4e21c1bc5f8ae9a6"
   },
-  "figures_not_drawn": {},
+  "figures_not_drawn": {
+    "fiar_benchmark_comparison": "PNG exists and --force not given",
+    "fiar_distribution_shift_2023_2024": "PNG exists and --force not given",
+    "fiar_response_CDI_CBO": "PNG exists and --force not given",
+    "fiar_response_CER_CBO": "PNG exists and --force not given",
+    "fiar_response_DII_CBO": "PNG exists and --force not given",
+    "fiar_upper_tail_concentration": "PNG exists and --force not given",
+    "h1_fiar_burden_lorenz": "PNG exists and --force not given",
+    "h1_fiar_distribution_vs_benchmarks": "PNG exists and --force not given",
+    "nfip_coverage_by_income_tercile": "PNG exists and --force not given",
+    "nfip_coverage_by_income_tercile_2023": "PNG exists and --force not given",
+    "nfip_premium_map_fl": "PNG exists and --force not given",
+    "nfip_premium_map_us": "PNG exists and --force not given",
+    "premium_vs_income_growth": "PNG exists and --force not given",
+    "premium_vs_income_growth_2016_2024": "PNG exists and --force not given",
+    "sq2I_dyn_income_levels_by_tercile": "PNG exists and --force not given",
+    "sq2I_fig1_headline_indicators_forest": "PNG exists and --force not given",
+    "sq2I_fig2_extensive_intensive_waterfall": "PNG exists and --force not given",
+    "sq2I_fig3_indicator_ridgeline": "PNG exists and --force not given",
+    "sq2I_fig4_cer_choropleth_county": "PNG exists and --force not given",
+    "sq2I_fig4b_policy_net_change_tract_map": "PNG exists and --force not given",
+    "sq2I_fig5_indicators_by_income_tercile": "PNG exists and --force not given",
+    "sq2I_fig5b_cer_cdi_dii_by_income_tercile": "PNG exists and --force not given",
+    "sq2I_fig6_spec_curve_CER": "PNG exists and --force not given",
+    "sq2I_fig7_lowincome_cdi_top10_states_map": "PNG exists and --force not given",
+    "sq2I_fig8_bldg_contents_concordance_matrix": "PNG exists and --force not given",
+    "sq2I_national_levels_cer_cdi_dii": "PNG exists and --force not given",
+    "sq2I_national_rates_cer_cdi_dii": "PNG exists and --force not given",
+    "sq2t_fig1_hansen_lr_profile": "PNG exists and --force not given",
+    "sq2t_fig2_cer_regime_level_shift": "PNG exists and --force not given",
+    "sq2t_fig3_h3_sign_specification_artifact": "PNG exists and --force not given",
+    "sq2t_fig4_margin_consistency_at_cer_break": "PNG exists and --force not given",
+    "sq2t_fig5_household_burden_share_distribution": "PNG exists and --force not given",
+    "sq2t_fig6_hls_set_cdi_fiar_bivariate": "PNG exists and --force not given",
+    "sq2t_fig6_hls_set_cdi_fiar_censoring_controls": "PNG exists and --force not given",
+    "sq2t_fig6_hls_set_cdi_poverty_bivariate": "PNG exists and --force not given",
+    "sq2t_fig6_hls_set_cdi_poverty_censoring_controls": "PNG exists and --force not given",
+    "sq2t_fig6_hls_set_cer_fiar_bivariate": "PNG exists and --force not given",
+    "sq2t_fig6_hls_set_cer_fiar_censoring_controls": "PNG exists and --force not given",
+    "sq2t_fig6_hls_set_cer_poverty_bivariate": "PNG exists and --force not given",
+    "sq2t_fig6_hls_set_cer_poverty_censoring_controls": "PNG exists and --force not given",
+    "sq2t_fig6_hls_set_dii_fiar_bivariate": "PNG exists and --force not given",
+    "sq2t_fig6_hls_set_dii_fiar_censoring_controls": "PNG exists and --force not given",
+    "sq2t_fig6_hls_set_dii_poverty_bivariate": "PNG exists and --force not given",
+    "sq2t_fig6_hls_set_dii_poverty_censoring_controls": "PNG exists and --force not given",
+    "sq2t_fig6b_hls_set_cdi_fiar_censoring_controls_b999": "PNG exists and --force not given",
+    "tract_corr_income_vs_fiar_choi": "PNG exists and --force not given",
+    "tract_corr_income_vs_fiar_choi_by_contents": "PNG exists and --force not given",
+    "tract_corr_income_vs_fiar_median": "PNG exists and --force not given",
+    "tract_corr_income_vs_fiar_median_by_contents": "PNG exists and --force not given"
+  },
   "n_figures_registered": 59,
   "figure_groups": {
-    "income_distribution_national": "diagnostics",
-    "owner_occupied_share_by_state_B25003": "diagnostics",
-    "free_and_clear_share_by_state_B25091": "diagnostics",
-    "poverty_share_by_state_B17001": "diagnostics",
-    "tract_corr_owner_occupied_vs_free_and_clear": "diagnostics",
-    "nfip_policies_per_tract_distribution": "diagnostics",
-    "acs_mismatch_by_state_2023": "diagnostics",
-    "acs_mismatch_by_state_2024": "diagnostics",
-    "attrition_waterfall": "diagnostics",
-    "unmatched_tracts_by_cause_and_state": "diagnostics",
+    "income_distribution_national": "data",
+    "owner_occupied_share_by_state_B25003": "data",
+    "free_and_clear_share_by_state_B25091": "data",
+    "poverty_share_by_state_B17001": "data",
+    "tract_corr_owner_occupied_vs_free_and_clear": "data",
+    "nfip_policies_per_tract_distribution": "data",
+    "acs_mismatch_by_state_2023": "data",
+    "acs_mismatch_by_state_2024": "data",
+    "attrition_waterfall": "data",
+    "unmatched_tracts_by_cause_and_state": "data",
     "tract_corr_income_vs_fiar_median": "sq1",
     "tract_corr_income_vs_fiar_choi": "sq1",
     "tract_corr_income_vs_fiar_median_by_contents": "sq1",
