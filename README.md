@@ -170,4 +170,4 @@ python scripts/audit_reproducibility.py
 Reports which stages carry which reproducibility features, and which artefacts
 are older than the inputs they were computed from. Part A is a **text heuristic**
 and produces false negatives — treat every row as a candidate for reading, never
-as a finding. `docs/provenance_inventory.md` is the read-by-hand version.
+as a finding.

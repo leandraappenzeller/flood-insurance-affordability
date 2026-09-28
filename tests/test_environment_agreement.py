@@ -62,9 +62,8 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC_DIR = os.path.join(REPO_ROOT, "src")
 
 # output/ is where the brief asks this check to look. data/processed/ is included
-# because several stages still file their manifest with the intermediates (see
-# docs/provenance_inventory.md, table 4.4) — a manifest is a manifest wherever it
-# was written, and restricting the check to one directory would have missed the
+# because several stages still file their manifest with the intermediates — a
+# manifest is a manifest wherever it was written, and restricting the check to one directory would have missed the
 # only real disagreement in the repository.
 SEARCH_DIRS: tuple[str, ...] = (os.path.join(REPO_ROOT, "output"),
                                 os.path.join(REPO_ROOT, "data"))

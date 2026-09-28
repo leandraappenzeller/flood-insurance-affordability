@@ -12,14 +12,13 @@ READ-ONLY with respect to the pipeline.
 Writes exactly two tracked paths:
     output/tables/pipeline/snapshot_2025_feasibility/snapshot_2025_feasibility_counts.csv
     output/tables/pipeline/snapshot_2025_feasibility/manifest.json
-and (separately, by hand) docs/sq2_snapshot_2025_feasibility.md.
 
 Nothing under src/, data/ or the rest of output/ is touched. No bulk download was
 made, so data/raw/scratch_2025/ was never created; the manifest records that.
 
 Inputs it reads:
   * the temp working artefacts of this check (%TEMP%\\eq25\\*), each produced by a
-    printed run whose output is quoted in the report;
+    printed run;
   * data/processed/nfip_sfh_analysis.parquet, re-queried live for C4 so the
     load-bearing 71,338 / 68,239 reproduction is computed here and not
     transcribed;
@@ -249,8 +248,7 @@ def main() -> None:
         "written_paths": [
             "output/tables/pipeline/snapshot_2025_feasibility/"
             "snapshot_2025_feasibility_counts.csv",
-            "output/tables/pipeline/snapshot_2025_feasibility/manifest.json",
-            "docs/sq2_snapshot_2025_feasibility.md"],
+            "output/tables/pipeline/snapshot_2025_feasibility/manifest.json"],
         "downloads": [],
         "scratch_dir": {"path": "data/raw/scratch_2025/",
                         "created": os.path.isdir(SCRATCH),

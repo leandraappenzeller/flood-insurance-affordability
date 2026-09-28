@@ -4,8 +4,8 @@ RAW_INPUTS_PROVENANCE_FETCH.PY — date the small raw inputs, and prove they
 ============================================================================
 PURPOSE
 -------
-Every raw input other than the NFIP extract carries `Access date: NOT FOUND`
-(`docs/REPORT_data_methods_statusquo.md` §1.1). This script closes that for the
+Every raw input other than the NFIP extract carries `Access date: NOT FOUND`.
+This script closes that for the
 three small ones — the ACS tables, the two Census relationship files, and the
 NRI archive — by re-fetching each into a STAGING directory, comparing it on
 VALUES against the copy the frozen results were built on, and recording the
@@ -591,9 +591,7 @@ def write_markdown(records: Sequence[dict[str, Any]], path: str,
         f"Generated {generated} by `scripts/raw_inputs_provenance_fetch.py`.",
         "",
         "Every raw input other than the NFIP extract carried "
-        "`Access date: NOT FOUND` in",
-        "`docs/REPORT_data_methods_statusquo.md` §1.1. This table is the record "
-        "that closes",
+        "`Access date: NOT FOUND`. This table is the record that closes",
         "that gap. The NFIP extract's own record is written by "
         "`scripts/nfip_v2_provenance_pull.py`",
         "into `data/provenance.json` and its staging sidecar.",

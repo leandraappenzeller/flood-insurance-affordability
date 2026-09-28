@@ -1804,8 +1804,7 @@ def assemble_outcomes(
     call for that year, since BASELINE_YEAR == OUTCOME_YEARS[0]) -- not
     recomputed, but cross-checked. The numerator year (OUTCOME_YEARS[1]) is
     LEFT-JOINED so a tract entirely absent from that year's aggregate (a full
-    market exit) gets n_policies_y1=0, CER=1.0 -- not dropped (the rule is
-    docs/10_cer_exclusion_audit.md, 'The complete market-exit tracts').
+    market exit) gets n_policies_y1=0, CER=1.0 -- not dropped.
 
     Returns
     -------
@@ -1913,11 +1912,7 @@ def assemble_outcomes(
           f"highest observed.")
 
     # Logging-only call: CER needs the FULL (unfiltered) df returned below --
-    # full-exit tracts must stay in the CER sample. The rule is
-    # docs/10_cer_exclusion_audit.md, 'The complete market-exit tracts
-    # (CER = 1, zero later-year policies)'. It was previously cited as a
-    # numbered section of docs/preregistration_sq2.md, which contains no such
-    # section and never has (corrected 2026-08-20).
+    # full-exit tracts must stay in the CER sample.
     # CDI/DII are filtered later by the caller via the "intensive_margin_
     # sample" boolean column instead; this call's only purpose is to put
     # that selection into the audit-trail attrition log, so its filtered
@@ -2030,7 +2025,7 @@ def _report_control_exclusions(df: pd.DataFrame) -> dict[str, Any]:
         if join_miss and not present_but_missing:
             print(f"     -> ALL are join misses: tracts in the FIAR panel (income rescued by "
                   f"07_acs_nfip_match's crosswalk) but absent from the ACS tract universe -- a VINTAGE/"
-                  f"UNIVERSE mismatch, NOT value suppression. See docs/10_cer_exclusion_audit.md.")
+                  f"UNIVERSE mismatch, NOT value suppression.")
     return out
 
 
@@ -2572,9 +2567,7 @@ def _plus_one_bootstrap_p(diffs: np.ndarray, null_value: float = 0.0,
 # used to run CO-PRIMARY with the plus-one percentile p. Both belonged to the
 # retired county-block pairs bootstrap. The confirmatory slope test is now the
 # ANALYTIC one-sided HC0 test of Stage 4A, which has no bootstrap distribution to
-# recentre, so there is no second p-value to agree or disagree with. Its
-# calibration study (docs/10_bootstrap_p_calibration.md) describes the retired
-# design and is kept as a record of it, not as a description of this file.
+# recentre, so there is no second p-value to agree or disagree with.
 
 
 # --- THE THRESHOLD PATTERN, COMPONENT-WISE (author decision D8, 2026-08-10) ---
@@ -3160,11 +3153,7 @@ def apply_outcome_base_filters(
     what the CDI/DII floor below would otherwise have done.
 
     CER (extensive margin) keeps EVERY row, including the full-exit tracts with
-    n_policies_y1 == 0 that carry CER = 1. The rule is
-    docs/10_cer_exclusion_audit.md, 'The complete market-exit tracts (CER = 1,
-    zero later-year policies)'. It was previously cited as a numbered section
-    of docs/preregistration_sq2.md, which contains no such section
-    (corrected 2026-08-20).
+    n_policies_y1 == 0 that carry CER = 1.
 
     Every other outcome is an intensive-margin ratio of per-policy means and
     takes three conditions: a later-year policy at all (S1), at least

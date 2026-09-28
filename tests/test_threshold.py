@@ -924,7 +924,7 @@ class TestIncomeTercileSingleSource:
 
     The class was written when income_tercile_interaction() was this file's
     second consumer; that function was deleted on 2026-08-07 as unreached
-    (docs/10_dead_code_report.md) and its one test with it. The masks themselves
+    and its one test with it. The masks themselves
     are very much live -- hbs_by_income_tercile() reaches them from main(), and
     10b_SQ2_robustness sets tr._PROC_DIR to reach them directly -- so the
     boundary, NaN and quantile-engine contracts below still hold the line.

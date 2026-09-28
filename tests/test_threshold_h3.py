@@ -761,8 +761,7 @@ def _load_robustness_module(alias: str):
 # with_controls / risk_controls_only variants, and those were removed by author
 # decision (controls change the estimand rather than checking the bivariate
 # result's robustness). The behaviour is intentionally gone, so its tests go
-# with it rather than being kept green against dead code — the same treatment
-# docs/10_test_coverage_migration.md § 1 records for earlier removals.
+# with it rather than being kept green against dead code.
 
 
 # =============================================================

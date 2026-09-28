@@ -3,12 +3,6 @@ COMPARE_VALUES.PY — value-level comparison primitives for the invariance tests
 ============================================================================
 PROVENANCE
 ----------
-The same primitives exist in `scripts/equity_2022_audit/a03_compare.py`, where
-they were written for the 2022 extension audit's positive control. That copy
-stays as it is — it is part of a dated diagnostic whose outputs are cited, and
-editing it would edit the record of a run that already happened; this copy is
-the one the tests use.
-
 `53_required_future_regression_tests.md` §0 asks for exactly this: primitives
 demonstrated once against the shadow become permanent by living beside the
 tests that use them.

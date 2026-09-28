@@ -146,7 +146,7 @@ _CL1_B1_DELETED: tuple[tuple[str, str, str], ...] = (
 _CL1_B1B_DELETED_SCRIPTS: tuple[str, ...] = (
     # already unreproducible: used the deleted TRIM_FRACTION and a 4-argument
     # build_threshold_grid call; output/tables/sq2/diagnostics/sq2_residual_dependence.csv
-    # and docs/SQ2_RESIDUAL_DEPENDENCE_DIAGNOSTIC.md remain the record
+    # remains the record
     "scripts/sq2_residual_dependence_diagnostic.py",
     # no importer, no reader, no test; output/tables/sq2/diagnostics/sample_delta/
     # remains the record

@@ -11,8 +11,7 @@ The extract this repository has used until now
 (`data/raw/FimaNfipPoliciesV2.parquet`, 71,194,889 rows) carries **no recorded
 pull date anywhere** — no `data/provenance.json`, no stage-00 manifest, no
 stage-07 manifest. Its only dated fact is a filesystem mtime, which OneDrive
-rewrites. Its content stops at approximately 2025-09
-(`docs/sq2_snapshot_2025_feasibility.md`, C1), and nothing in the repository
+rewrites. Its content stops at approximately 2025-09, and nothing in the repository
 explains the gap between those two dates. This script exists so that the next
 reader is never in that position again.
 
@@ -77,8 +76,7 @@ string tried**, including the research user-agent that
 `src/15_nfip_long_run_policy_count.py` uses successfully against the *API*
 host path. The JSON API tolerates both; the bulk-download path does not. The
 same WAF is why `fema.gov/about/openfema/api` and the dataset's own data page
-answer 403 to every client, which is recorded in
-`docs/sq2_snapshot_2025_feasibility.md`. If a future run starts getting 403s,
+answer 403 to every client. If a future run starts getting 403s,
 the user-agent is the first thing to look at, not the last.
 
 THE ROUTE: A FULL-FILE PARQUET, NOT API PAGING
