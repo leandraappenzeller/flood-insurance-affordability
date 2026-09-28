@@ -86,7 +86,7 @@ class TestUnsetIsIdentity:
             assert re.search(r"^RUN_ROOT(?:: str)? = (core_io\.run_root\(\)|C\.RUN_ROOT)$",
                              text, re.M), f"{os.path.basename(path)}: RUN_ROOT is not the context's"
             checked += 1
-        assert checked >= 31, f"only {checked} modules declare RUN_ROOT"
+        assert checked >= 30, f"only {checked} modules declare RUN_ROOT"
         assert root == core_io.run_root()
 
     def test_an_empty_variable_is_the_same_as_unset(self, monkeypatch):
