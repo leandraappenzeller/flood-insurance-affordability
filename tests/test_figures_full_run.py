@@ -1,0 +1,91 @@
+"""A full run of src/13_figures.py with every draw stubbed: what it writes,
+what the manifest records, and the exit code."""
+
+import dataclasses
+import hashlib
+import importlib.util
+import json
+import os
+import sys
+
+import pandas as pd
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(ROOT, "src")
+sys.path[:0] = [SRC, ROOT]
+
+
+@pytest.fixture()
+def fig(monkeypatch):
+    spec = importlib.util.spec_from_file_location(
+        "figures_full_run_probe", os.path.join(SRC, "13_figures.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.delenv("FIA_PAIR", raising=False)
+    monkeypatch.delenv("FIA_UNIVERSE", raising=False)
+
+    def stub(inputs, out_path):
+        with open(out_path, "wb") as fh:
+            fh.write(os.path.basename(out_path).encode())
+
+    monkeypatch.setattr(module, "FIGURES", tuple(
+        dataclasses.replace(f, draw=stub) for f in module.FIGURES))
+    return module
+
+
+def _materialise_inputs(fig, base):
+    """Every declared input, with its declared columns as a header."""
+    columns: dict[str, set] = {}
+    for f in fig.FIGURES:
+        for inp in f.inputs.values():
+            columns.setdefault(inp.path, set()).update(inp.columns)
+    for rel, cols in columns.items():
+        path = os.path.join(base, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        frame = pd.DataFrame({c: [] for c in sorted(cols)})
+        if rel.endswith(".parquet"):
+            frame.to_parquet(path)
+        elif rel.endswith(".csv"):
+            frame.to_csv(path, index=False)
+        else:
+            open(path, "wb").close()
+
+
+def _manifest(fig, base):
+    with open(os.path.join(base, *fig.MANIFEST_PATH.split("/")), encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def test_every_registered_figure_is_written(fig, tmp_path):
+    _materialise_inputs(fig, str(tmp_path))
+    assert fig.run(str(tmp_path), allow_dirty=True) == 0
+    drawn = _manifest(fig, str(tmp_path))["figures_drawn"]
+    assert set(drawn) == {f.output for f in fig.FIGURES}
+    for rel, sha in drawn.items():
+        with open(os.path.join(tmp_path, *rel.split("/")), "rb") as fh:
+            assert hashlib.sha256(fh.read()).hexdigest() == sha
+
+
+def test_existing_png_without_force_is_left_and_exits_0(fig, tmp_path):
+    _materialise_inputs(fig, str(tmp_path))
+    fig.run(str(tmp_path), allow_dirty=True)
+    assert fig.run(str(tmp_path), allow_dirty=True) == 0
+    assert fig.run(str(tmp_path), allow_dirty=True, force=True) == 0
+
+
+def test_missing_input_and_failed_draw_are_recorded_and_exit_1(fig, tmp_path, monkeypatch):
+    _materialise_inputs(fig, str(tmp_path))
+    first, second = fig.FIGURES[0], fig.FIGURES[-1]
+    missing = next(iter(first.inputs.values())).path
+    os.remove(os.path.join(tmp_path, *missing.split("/")))
+
+    def boom(inputs, out_path):
+        raise ValueError("stub failure")
+
+    monkeypatch.setattr(fig, "FIGURES", fig.FIGURES[:-1] + (
+        dataclasses.replace(second, draw=boom),))
+    assert fig.run(str(tmp_path), allow_dirty=True) == 1
+    not_drawn = _manifest(fig, str(tmp_path))["figures_not_drawn"]
+    assert not_drawn[first.stem].startswith("input absent: " + missing)
+    assert not_drawn[second.stem] == "draw failed: ValueError: stub failure"

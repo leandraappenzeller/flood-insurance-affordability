@@ -555,3 +555,76 @@ def vintage_topology_of(fips11, crosswalk_path: str,
     s = pd.Series(fips11).astype(str).reset_index(drop=True)
     out = s.map(lookup["vintage_topology"])
     return out.fillna(TOPOLOGY_UNMAPPED)
+
+
+# ===========================================================================
+# GEOID KEYS AND TRACT JOINS  (added 2026-09-28, CL-3.5, register C22)
+# ===========================================================================
+# The spelling of a Census key and the joins on it, in one place. 13_figures
+# used to pad, slice and merge tract codes inline at a dozen sites; it now does
+# all of that through the functions below and nothing else.
+#
+# NOTHING HERE HARMONISES. geoids() pads a code to its width and parent_geoid()
+# cuts one to its parent level; neither renames a Connecticut tract nor maps a
+# 2010 tract to 2020. The CT rename is harmonize_ct_tracts() above, and a join
+# that needs it must call it first. successor_rescue() applies a caller's
+# ranking rule to the Census 2010->2020 relationship rows it is handed; it does
+# not classify topology (that is classify_vintage_topology's question).
+
+#: Digits in a Census GEOID at each level.
+GEOID_WIDTH: dict[str, int] = {"state": 2, "county": 5, "tract": 11}
+
+
+def geoid(value, level: str) -> str:
+    """One GEOID as a string zero-padded to the width of *level*."""
+    return str(value).zfill(GEOID_WIDTH[level])
+
+
+def geoids(values, level: str):
+    """A Series of GEOIDs zero-padded to the width of *level*.
+
+    Values already held as strings are padded as they are, so a missing value
+    stays missing; any other dtype is converted with astype(str) first.
+    """
+    import pandas as pd                                # local: see IMPORT CONTRACT
+
+    s = pd.Series(values)
+    if not pd.api.types.is_string_dtype(s):
+        s = s.astype(str)
+    return s.str.zfill(GEOID_WIDTH[level])
+
+
+def parent_geoid(values, level: str):
+    """The *level* prefix of already-padded GEOIDs: a str for a str, else a
+    Series (a tract's county is its first five digits, its state the first
+    two)."""
+    import pandas as pd                                # local: see IMPORT CONTRACT
+
+    width = GEOID_WIDTH[level]
+    if isinstance(values, str):
+        return values[:width]
+    return pd.Series(values).str[:width]
+
+
+def join_tracts(left, right, on: str, how: str = "inner"):
+    """Join two tract-level frames on their already-padded key column *on*.
+
+    Both frames must carry the key in the same vintage and the same Connecticut
+    coding; this function checks neither and changes neither.
+    """
+    return left.merge(right, on=on, how=how)
+
+
+def successor_rescue(relationship, frame, rank: str):
+    """Carry 2010-keyed rows of *frame* onto their 2020 successor tracts.
+
+    *relationship* holds padded GEOID_TRACT_10 / GEOID_TRACT_20 columns (the
+    Census 2020-to-2010 tract relationship file); *frame* is keyed by
+    GEOID_TRACT_10. Every relationship row is joined to *frame*, the result is
+    sorted by *rank* descending, and each 2020 successor keeps its first row:
+    where several 2010 tracts feed one successor, the one with the highest
+    *rank* wins.
+    """
+    return (relationship.merge(frame, on="GEOID_TRACT_10")
+            .sort_values(rank, ascending=False)
+            .drop_duplicates("GEOID_TRACT_20", keep="first"))
