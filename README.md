@@ -1,173 +1,199 @@
-# NFIP flood-insurance affordability — MSc thesis code
+# Flood insurance burden after Risk Rating 2.0 - analysis code
 
-ETH Zürich. Post-Risk-Rating-2.0 flood-insurance affordability in US census
-tracts: the burden distribution (SQ1), the burden threshold (SQ2) and the
-equity gradient (SQ3). FL/AZ/IL state contrasts are retained as appendix case
-studies. The coastal/inland contrast was retired on 2026-08-14; Equity was
-renumbered from SQ4 to SQ3 in the same change, with no statistical change.
+## 1. What this repository does
 
-**Reproducibility outranks every other criterion in this repository.** Every
-stage that writes an artefact also writes a manifest recording the commit, the
-interpreter, the package versions, and the SHA-256 of every input it read.
+This repository holds the analysis code for a thesis on the household burden
+of National Flood Insurance Program (NFIP) premiums after Risk Rating 2.0. The
+central measure is the FIAR, the Flood Insurance Affordability Ratio: the mean
+single-family premium in a census tract divided by the tract's median household
+income. Three research questions use it:
 
----
+- **SQ1** - what the post-Risk Rating 2.0 FIAR distribution across U.S. tracts
+  looks like, and how it compares with the pre-reform benchmark (CBO 2017).
+- **SQ2** - whether, above some level of burden, the relation between FIAR and
+  the erosion of coverage gets steeper (a burden threshold).
+- **SQ3** - how observed NFIP protection is distributed and changing across
+  socioeconomic and racial-ethnic lines, and what the tract-level measure hides
+  about households inside a tract.
 
-## Environment
+The primary window is 2023 and 2024 (`YEARS` in `config.py`).
 
-The environment is pinned in two files:
+## 2. Layout
 
-| File | What it is |
+| Folder | What it holds |
 |---|---|
-| `environment.yml` | the conda environment, human-readable |
-| `requirements.lock.txt` | the exact resolved package set |
+| `src/` | The pipeline stages (numbered) and their shared modules. |
+| `tests/` | The test suite, frozen baselines (`tests/baseline/`) and miniature data samples (`tests/fixtures/`). |
+| `scripts/` | Stand-alone tools outside the pipeline: data pulls with provenance, audits and two SQ2 diagnostics. |
+| `docs/` | The decision registers, the preregistrations, the SQ2 method document and `docs/evidence/` (dated measurement records cited by the registers). |
+| `data/` | `data/raw/` (downloads) and `data/processed/` (intermediate files) are not tracked. `data/reference/` holds small tracked reference tables. `data/README.md` states what may live where. |
+| `output/tables/` | Every citable result table, tracked. Seven folders: `sq1/`, `sq2/`, `sq3/`, `casestudies/`, `pipeline/`, `provenance/`, `archive/`. |
+| `output/figures/` | Rendered figures, not tracked. `13_figures.py` writes the groups `data/`, `sq1/` and `sq2/` (the group `casestudies/` is declared and holds no figure); `11_SQ3_equity.py` writes `sq3/`; stage 15 and the SQ2 diagnostics write `diagnostics/`. |
+| `output/logs/` | Run logs, not tracked. |
+| `hansen/` | Bruce Hansen's R replication code for threshold estimation and the Durlauf-Johnson data set, used to validate the SQ2 estimator. |
+| `config_template.py` | Template for the local `config.py` (paths, Census API key, analysis years, in-force definition). `config.py` is not tracked. |
 
-**These two files must be produced from the environment that produces the
-results, by the author, in her own shell:**
+## 3. Pipeline
 
-```
-conda env export --no-builds > environment.yml
-conda list --explicit > environment.lock.txt
-```
+Run times are the `runtime_seconds` of the last run recorded in each stage's
+committed manifest. A blank cell means neither the docstring nor a manifest
+states one.
 
-### Why no script generates them
+### Data build
 
-An environment file is a **measurement of the machine that ran the analysis**.
-Generated anywhere else, it is a measurement of somewhere else wearing the
-filename of a promise.
+| Stage | Reads | Writes | Last run |
+|---|---|---|---|
+| `00_nfip_data_load.py` | `data/raw/FimaNfipPoliciesV2.parquet` | `data/processed/nfip_sfh_primary.parquet` | 66 s |
+| `01_nfip_explore.py` | the raw NFIP extract | nothing (prints the evidence for the filters in 03) | |
+| `02_nfip_quality_check.py` | `nfip_sfh_primary.parquet`, the raw extract | nothing (prints quality checks) | |
+| `03_nfip_filters_applied.py` | `nfip_sfh_primary.parquet`, the raw extract | `data/processed/nfip_sfh_analysis.parquet` | 176 s |
+| `03b_counting_unit_diagnostic.py` | `nfip_sfh_analysis.parquet`, `nfip_sfh_primary.parquet` | `output/tables/pipeline/counting_unit/` | |
+| `03c_rate_generation_cohorts.py` | `nfip_sfh_analysis.parquet` | `output/tables/pipeline/rate_generation_cohorts/` | |
+| `04_acs_data_load.py` | Census API (ACS 5-year, eight tables) | `data/raw/acs_<table>_<year>.parquet` | 2,400 s |
+| `04b_acs_race_load.py` | Census API (B03002, B01001) | `data/raw/acs_B03002_*`, `acs_B01001_*`, `data/processed/acs_race_<year>.parquet` | 629 s |
+| `05_acs_quality_check.py` | the raw ACS tables | nothing (prints quality checks) | |
+| `06_acs_filters_applied.py` | the raw ACS tables | `data/processed/acs_analysis_<year>.parquet` | 3 s |
+| `07_acs_nfip_match.py` | `nfip_sfh_analysis.parquet`, `acs_analysis_<year>`, raw B19013 and B25119, the Census tract relationship files | `data/processed/matched_tract_<basis>_<year>.parquet` and the match counts | 27 s |
+| `08_NRI.py` | `data/raw/NRI_Table_CensusTracts.csv` | `data/processed/nri_flood_index_{tract,state}.parquet` | 13 s |
 
-That is not hypothetical here. A previous automated pass generated both files
-from its own sandbox and wrote `Python 3.14.6` and the sentence *"This project is
-NOT conda-managed"* into their headers. Both statements are false: the author's
-environment is **Python 3.12.13 from conda-forge, win-64**. The generator has
-been deleted and the two commands above replace it. The files themselves were
-left as they are — overwriting them from the wrong environment is what caused
-the problem, and doing it again would not be an improvement.
+### SQ1
 
-**No agent and no CI job may regenerate these files.** If they are stale, the
-author re-runs the two commands. Nothing else may write them.
+| Stage | Reads | Writes | Last run |
+|---|---|---|---|
+| `09_SQ1_national.py` | `matched_tract_<basis>_<year>`, `nfip_sfh_analysis.parquet` | `data/processed/fiar_tract_<basis>_<year>.parquet`; `output/tables/sq1/primary/` (or `sq1/owner_income_B25119/` for the owner basis) | 39 s |
+| `09b_SQ1_robustness.py` | 09's tract files and tables, 06, 07 | `output/tables/sq1/robustness/` | 52 s |
+| `09c_FIAR_response_link.py` | `fiar_tract_B19013_<year>`, `nfip_sfh_analysis.parquet` | `output/tables/sq1/primary/response/` | 156 s |
+| `09d_benchmark_appendix.py` | 09's tract files and tables, 09b's tables | `output/tables/sq1/appendix/` | 5 s |
+| `09e_income_basis_comparison.py` | `fiar_tract_` for both income bases | `output/tables/sq1/diagnostics/` | 32 s |
 
-### The check that does not depend on those files
+### SQ2
 
-`core_io.environment_info()` records the interpreter, the platform and the
-installed package versions in **every manifest, on every run**, independently of
-`environment.yml`. `tests/test_environment_agreement.py` compares that record
-against the environment actually running the tests and fails, naming the
-artefact and both versions, when an artefact was produced somewhere else.
+| Stage | Reads | Writes | Last run |
+|---|---|---|---|
+| `10_SQ2_indicators.py` | `nfip_sfh_analysis.parquet`, `acs_analysis_<year>`, `fiar_tract_B19013_2023` | `data/processed/dyn_*` (coverage-change indicators and the tract panel) | 106 s |
+| `sq2_hls.py` (run as a script) | 03, 06 and 09 files | `output/tables/sq2/diagnostics/hls_mandatory_points/` (needed by 10's Stage 2b) | 36 s |
+| `10_SQ2_threshold.py` | `nfip_sfh_analysis.parquet`, `fiar_tract_B19013_<year>`, `acs_analysis_2023` | `output/tables/sq2/primary/threshold_h3_*`; per-cell panels and profiles in `data/processed/` | 3,508 s |
+| `10b_SQ2_robustness.py` | the same inputs as 10 | `output/tables/sq2/robustness/` (including the H2 year-change test) | 417 s |
+| `10d_SQ2_regime_coefficients.py` | `threshold_h3_summary.csv` and 10's inputs | `output/tables/sq2/primary/threshold_h3_regime_coefficients.csv`, `threshold_h3_control_means.csv` | 3 s |
+| `10e_SQ2_slopes.py` | 10's summary, HLS set and grid, per-cell files | `output/tables/sq2/primary/threshold_h3_slopes_*`, `threshold_h3_second_threshold.csv` | 345 s |
+| `sq2_eta_diagnostics.py` | 10's per-cell panels and profiles | `output/tables/sq2/diagnostics/eta_bandwidth/` | 5 s |
+| `sq2_trim_diagnostic.py` | 10's panels, 10b's robustness table | `output/tables/sq2/diagnostics/trim/` | |
+| `sq2_build_durlauf_johnson.py` | `hansen/dur_john.dat` | `data/reference/dur_john_python.csv` | |
+| `sq2_validate_hansen.py` | `data/reference/dur_john_python.csv` | `output/tables/sq2/diagnostics/hansen_replication/` or `hansen_validation/` | 39 s / 3 s |
+| `sq2_hls_mc.py` | `docs/sq2_hls_grid_bootstrap_algorithm.md` | `output/tables/sq2/diagnostics/hls_mc/sq2_hls_mc_coverage.csv` (archived method evidence) | 9,916 s |
+| `sq2_hls_diagnostics.py` | the committed `hls_mc` tables | validates them; `--run` recomputes E7-E9 | "about seven hours" (docstring) |
 
-So the environment files are documentation and the manifests are evidence. When
-they disagree, the manifests are right.
+`sq2_slopes.py` is the library behind `10e_SQ2_slopes.py`.
 
----
+### SQ3, figures, case studies, long-run series
 
-## Layout
+| Stage | Reads | Writes | Last run |
+|---|---|---|---|
+| `11_SQ3_equity.py` | `acs_analysis_2024`, `acs_race_2024`, `dyn_panel_tract.parquet`, `fiar_tract_B19013_2024` | `output/tables/sq3/primary/`; figures in `output/figures/sq3/` | 9 s |
+| `13_figures.py` | tables and intermediates of 03, 04, 07, 09, 09b, 09c, 10_SQ2_indicators, 10, 10b and `sq2_hls` | 59 figures in `output/figures/<group>/`; `output/tables/provenance/figures_manifest.json` | 29 s |
+| `14_casestudies.py` | `dyn_panel_tract.parquet`, `fiar_tract_B19013_<year>`, the NRI flood index | `output/tables/casestudies/fl_az_il/` | 67 s |
+| `14b_casestudies_robustness.py` | 14's inputs and its rank summary | `output/tables/casestudies/fl_az_il/06_tsunami_robustness_*` | 1 s |
+| `15_nfip_long_run_policy_count.py` | the raw NFIP extract, the OpenFEMA v2 API | `output/tables/pipeline/nfip_long_run/`, one figure | 982 s |
 
-```
-src/            the numbered pipeline: 00 -> 13, ordered by data dependency
-  sq1_core.py   shared SQ1 library — no number, because a library has no
-                position in the ordering
-  core_io.py    the neutral provenance layer: hashes, git state, environment,
-                manifests, logs, staleness guards. Any stage may import it.
-  core_stats.py the neutral numerical layer: the weighted-quantile algorithm.
-                Any stage may import it.
-scripts/        tools that read the pipeline but are not part of it
-tests/          the test suite
-docs/           preregistration, decision records, the provenance inventory
-data/           raw and processed data (not versioned)
-output/         tables, figures, logs, manifests
-```
+### Shared modules
 
-**Layering rule.** Stages 00–13 may import `core_io` and `core_stats`. Only SQ1
-stages (09, 09b, 09c, 09d, 09e) may import `sq1_core` — an SQ2 stage importing it
-would mean SQ2 knows about SQ1's benchmarks and verdicts. The exception that used
-to exist, `14_casestudies.py` (then `11_SQ3_statecomparison.py`) reaching
-into `sq1_core` for
-`weighted_quantiles`, was closed by moving that function to `core_stats.py`.
-
-One named exception remains: `03b_counting_unit_diagnostic.py` imports the CBO
-**published-fact constants** (the minimum-policy floor and its tract and policy
-counts) and nothing else, so that comparing this project's floor against CBO's
-does not require a second copy of four numbers CBO printed. It is carried as a
-`TODO(author decision)` in `core_io.py`.
-
----
-
-## Running a stage
-
-Every stage except `10c` refuses to run against a dirty git working tree unless
-`--allow-dirty`, and a stage that writes a manifest records the flag and the tree
-state in it; where git is unavailable, the tree state is recorded as unknown and the
-stage runs. Most stages also refuse an input older than something it was derived
-from; `01`, `04`, `09`, `09b`, `09d`, `09e`, `10c`, `10d`, `10e` and `13b` do not
-check input freshness:
-
-```
-python src/09_SQ1_national.py --income-basis B19013
-python src/10_SQ2_threshold.py --mode final
-python src/11_SQ3_equity.py
-```
-
-| Flag | Effect |
+| Module | Role |
 |---|---|
-| `--allow-dirty` | run against a dirty tree; the manifest records that the outputs correspond to a commit **plus uncommitted changes** |
-| `--force` | run on a superseded input; the manifest records which input was stale and what superseded it |
+| `core_io.py` | Run context (primary pass, `FIA_PAIR`, `FIA_UNIVERSE`), the clean-tree and input guards, manifests, logs. |
+| `core_stats.py` | Shared numerical helpers (weighted quantiles, Moran's I on residuals, income tercile cuts). |
+| `core_geo.py` | Tract GEOID handling and the Connecticut planning-region mapping. |
+| `sq1_core.py` | SQ1 definitions and the per-basis output paths. |
+| `sq2_core.py` | The SQ2 outcome definitions and their tract aggregation. |
+| `nfip_universes.py` | The one definition of each NFIP universe (the SQL used by 00 and 03). |
 
-Neither flag is for routine use. An artefact produced with either one cannot be
-cited as reproducible from the recorded commit alone, and its manifest says so.
+## 4. How to run
 
-The SQ1 chain, in dependency order. `07` writes one matched set per basis in a
-single run. `09` and `09b` take `--income-basis` and are run once per basis. `09c`
-and `09d` are **B19013 only**: both write fixed paths with no basis in the name and
-assert that the tract file matches, so running them on another basis would either
-overwrite the B19013 results or fail the assertion. `09e` compares the two bases and
-therefore runs last, once both tract files exist. `03b` and `03c` are diagnostics
-that feed nothing in this chain and are not part of this order.
+**Environment.** Create the conda environment from `environment.yml`
+(Python 3.12). Copy `config_template.py` to `config.py` in the repository root
+and enter a Census API key; `config.py` is never committed. Place
+`FimaNfipPoliciesV2.parquet`, the NRI tract table, the Census relationship
+files and, for `13_figures.py`, the shapefiles and GeoJSON files it declares
+under `data/raw/`.
 
-```
-python src/07_acs_nfip_match.py
-python src/09_SQ1_national.py    --income-basis B19013
-python src/09b_SQ1_robustness.py --income-basis B19013
-python src/09_SQ1_national.py    --income-basis B25119_owner
-python src/09b_SQ1_robustness.py --income-basis B25119_owner
-python src/09c_FIAR_response_link.py
-python src/09d_benchmark_appendix.py
-python src/09e_income_basis_comparison.py
-```
+**Order.** Run the stages from the repository root, e.g.
+`python src/00_nfip_data_load.py`, in this order:
 
-Each stage is started by hand and stops on its own error; there is no runner. Every
-stage refuses to start on a dirty tree unless `--allow-dirty`; if git is unavailable,
-it records the tree state as unknown and runs. `07`, `09c`, `03b` and `03c` also
-refuse a superseded input unless `--force`. `09`, `09b`, `09d` and `09e` do not check
-whether their inputs are current, so running them out of order is not caught: keeping
-the order above is the reader's responsibility.
+1. NFIP: 00, then 03 (01 and 02 print evidence only).
+2. ACS: 04, 04b, then 06 (05 prints checks only).
+3. 07, then 08.
+4. SQ1: 09 once per income basis (`--income-basis B19013`, then
+   `--income-basis B25119_owner`), then 09b per basis, then 09c and 09d
+   (B19013 only), then 09e.
+5. SQ2: 10_SQ2_indicators, `python src/sq2_hls.py`, 10_SQ2_threshold, 10b, then
+   10d and 10e.
+6. SQ3: 11.
+7. 13, then 14 and 14b. 15 is independent of the others.
 
----
+**Shared flags.** Every numbered stage refuses to run on a dirty git working
+tree. Untracked files under `output/`, `data/`, `pairs/` and `universes/` do not
+count as dirty. `--allow-dirty` overrides the refusal; the manifest records it,
+and such a run cannot be cited as reproducible from a commit. Most stages also
+take `--force`, which runs although a declared input is older than what it was
+derived from; the manifest records which inputs were overridden. In
+`13_figures.py`, `--force` instead overwrites existing figures, and the stale-input
+override is `--allow-stale`.
 
-## Tests
+**Passes.** By default every stage runs on the primary window. Setting
+`FIA_PAIR` (`2022_2023`, `2024_2025`) or `FIA_UNIVERSE` (`mobile_home`,
+`rental_sfh`) moves `data/processed`, `output/tables` and `output/logs` under
+`pairs/<pair>/` or `universes/<universe>/`. Nine stages refuse to run outside the
+primary pass.
 
-```
-python -m pytest
-```
+**Tests.** `python -m pytest` from the repository root (`pytest.ini` sets
+`tests/`). At commit a4a38c8, in a checkout without `data/raw/` and
+`data/processed/`, the suite gives 1,720 passed, 220 skipped, 37 failed and
+2 errors; every failure and error needs a file from those two folders.
 
-Three kinds of check, deliberately kept apart:
+## 5. Where the decisions are
 
-| Suite | Question it answers |
+| File | Covers |
 |---|---|
-| `test_sq1_regression.py` | did a change move a number? Compares every artefact to a frozen baseline; a declared **change ledger** lists what each commit is allowed to move |
-| `test_environment_agreement.py` | were these artefacts produced *here*? |
-| `test_no_writes_to_data_or_output.py` | did the suite modify an artefact it should only read? |
+| `docs/decisions_sq1.md` | SQ1 decisions, and since CL-2 every new entry, including the rebuilt SQ3. |
+| `docs/decisions_sq2.md` | SQ2 threshold decisions. |
+| `docs/decisions_sq3.md` | The retired coastal/inland SQ3. |
+| `docs/decisions_sq4.md` | The equity analysis, which became today's SQ3 on 2026-08-14. |
+| `docs/sq2_parked_items.md` | Items parked for later, one row each. |
 
-The separation matters: an environment difference is not a result difference,
-and a suite that fails for both reasons at once cannot tell you which happened.
+The registers are append-only: a correction is a new dated entry, never an edit
+of an old one. The preregistrations (`docs/preregistration_sq1.md`, `_sq2.md`,
+`_sq4.md`) follow the same rule. `docs/evidence/` holds the measurement records
+that tracked files cite. `docs/sq2_hls_grid_bootstrap_algorithm.md` governs the
+SQ2 method: `sq2_hls.py` and `10_SQ2_threshold.py` cite its sections for every
+equation of the confidence set.
 
----
+## 6. Known open items
 
-## Auditing provenance
+- **C20.** The treatment of retired 2010 tract codes in CER is decided but not
+  applied in 07, 09, 09c and SQ2. Whether the embargo on CER numbers ends at
+  the decision or at the application is recorded as undecided.
+- **C22.** In the two NFIP coverage pies, Connecticut tracts are not renamed to
+  the planning-region codes.
+- **F-22.** H6b fitted values reach 455,000 USD; whether the SQ3 analysis set
+  holds only 1-4-family policies (cap 350,000 USD) is not measured.
+- **F-23.** `11_SQ3_equity.py` writes under the repository root, not under the
+  pass tree, so it is not safe to run with `FIA_PAIR` set.
+- **F-24.** Closed by CL-3.7 (commit 5d6a49b): the five scripts that imported
+  the deleted `sq3_*` modules are gone.
+- **H4e.** Community premium relief (CRS class) is not estimated.
+- **X-025.** 09 and 09b are never run with `FIA_PAIR` or `FIA_UNIVERSE` set;
+  nothing in the code enforces this.
+- **2022 and 2025 extension.** Parked (X-005 in `docs/decisions_sq4.md`); not
+  started.
 
-```
-python scripts/audit_reproducibility.py
-```
+## 7. Conventions
 
-Reports which stages carry which reproducibility features, and which artefacts
-are older than the inputs they were computed from. Part A is a **text heuristic**
-and produces false negatives — treat every row as a candidate for reading, never
-as a finding.
+- Every stage that writes results also writes a JSON manifest: its inputs
+  with sha256, its outputs, git state, environment and run time.
+  01, 02 and 05 print only and write none; `sq2_trim_diagnostic.py` writes none.
+- `output/tables/**` and `docs/evidence/**` are `-text` in `.gitattributes`: git
+  stores their bytes unchanged, so a sha256 in a manifest matches the committed
+  file.
+- Commit subjects take the form `type(scope): subject`, the scope optional,
+  e.g. `fix(sq2): ...` or `docs(output): ...`.
+- Figures are not tracked. `13_figures.py` records the sha256 of every figure
+  it draws in `output/tables/provenance/figures_manifest.json`.
