@@ -36,15 +36,10 @@ import pytest
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SRC = os.path.join(_REPO, "src")
 
-# Every stage whose module level imports sq3_equity_core, directly or through a
-# sibling library. 11d already appended the root and is kept as the control.
+# The SQ3 stage. Rebuilt 2026-09-28 on core_io alone; the five companions and
+# the sq3_* cores this list used to name were removed in the same change.
 _STAGES = (
     "11_SQ3_equity.py",
-    "11b_SQ3_robustness.py",
-    "11c_SQ3_appendix_fiar_decomposition.py",
-    "11d_SQ3_crs_context.py",
-    "11e_SQ3_appendix_mandatory_purchase.py",
-    "13b_SQ3_figures.py",
 )
 
 # Runs in the child. Mirrors `python src\<stage>.py`: sys.path[0] is the script's

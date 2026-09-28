@@ -86,7 +86,7 @@ class TestUnsetIsIdentity:
             assert re.search(r"^RUN_ROOT(?:: str)? = (core_io\.run_root\(\)|C\.RUN_ROOT)$",
                              text, re.M), f"{os.path.basename(path)}: RUN_ROOT is not the context's"
             checked += 1
-        assert checked >= 35, f"only {checked} modules declare RUN_ROOT"
+        assert checked >= 31, f"only {checked} modules declare RUN_ROOT"
         assert root == core_io.run_root()
 
     def test_an_empty_variable_is_the_same_as_unset(self, monkeypatch):
@@ -671,56 +671,6 @@ class TestSq1PrimaryYearIsPinned:
 
     def test_2024_is_in_the_primary_pair(self):
         assert 2024 in core_io.primary_years()
-
-
-class TestEquityFrameYearParameters:
-    """§6 / EQ22-005: the parameterisation must round-trip to today's values."""
-
-    @staticmethod
-    def _load(monkeypatch=None):
-        spec = importlib.util.spec_from_file_location(
-            "_sq3_core_for_test", os.path.join(SRC, "sq3_equity_core.py"))
-        mod = importlib.util.module_from_spec(spec)
-        sys.modules["_sq3_core_for_test"] = mod
-        spec.loader.exec_module(mod)
-        return mod
-
-    def test_no_pass_configured_resolves_to_the_primary_run_values(self):
-        """With no pass configured the module resolves to `YEAR = 2024`,
-        `YEAR_BASE = 2023` and `BASELINE_SUFFIX = "_2023"`: the primary run's
-        own literals."""
-        C = self._load()
-        assert (C.YEAR, C.YEAR_BASE) == (2024, 2023)
-        assert C.BASELINE_SUFFIX == "_2023"
-
-    @pytest.mark.parametrize("pair,year,base", [("2022_2023", 2023, 2022),
-                                                ("2024_2025", 2025, 2024)])
-    def test_a_pass_carries_its_own_pair(self, monkeypatch, pair, year, base):
-        monkeypatch.setenv(core_io.FIA_PAIR_ENV, pair)
-        C = self._load()
-        assert (C.YEAR, C.YEAR_BASE) == (year, base)
-
-    @pytest.mark.parametrize("pair", ["2022_2023", "2024_2025"])
-    def test_the_baseline_suffix_is_derived_not_written(self, monkeypatch, pair):
-        """A literal "_2023" would send a [2022, 2023] pass looking for 2023
-        columns in a frame whose baseline is 2022."""
-        monkeypatch.setenv(core_io.FIA_PAIR_ENV, pair)
-        C = self._load()
-        assert C.BASELINE_SUFFIX == f"_{C.YEAR_BASE}"
-
-    def test_the_race_columns_are_keyed_by_the_pairs_own_years(self,
-                                                               monkeypatch):
-        monkeypatch.setenv(core_io.FIA_PAIR_ENV, "2022_2023")
-        C = self._load()
-        assert set(C.RACE_SHARE_COLUMNS) == {"2022", "2023"}
-        assert all(c.endswith("_2022") for c in C.RACE_SHARE_COLUMNS["2022"])
-
-    def test_baseline_name_follows_the_derived_suffix(self, monkeypatch):
-        monkeypatch.setenv(core_io.FIA_PAIR_ENV, "2022_2023")
-        C = self._load()
-        assert C.baseline_name("poverty_rate") == "poverty_rate_2022"
-        # a fixed context column has no vintage to take
-        assert C.baseline_name("flood_eal") == "flood_eal"
 
 
 class TestStage03AttritionReconciles:

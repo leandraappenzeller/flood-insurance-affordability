@@ -66,12 +66,9 @@ HELPER_FILE = os.path.join("src", "core_io.py")
 HELPER_NAME = "is_text_column"
 
 #: file -> reason. Test 2 requires every entry to still match a form.
-ALLOW_LIST: dict[str, str] = {
-    os.path.join("src", "sq3_equity_core.py"): (
-        "CARRIED to CL-3: the SQ3 wording guard spells the same predicate inline "
-        "(is_object_dtype or is_string_dtype). It switches to core_io.is_text_column "
-        "in CL-3; until then it is a second copy, correct but duplicated."),
-}
+#: Empty since 2026-09-28: the one entry, sq3_equity_core.py, was removed with
+#: the SQ3 rebuild, and the new SQ3 stage carries no dtype-based text filter.
+ALLOW_LIST: dict[str, str] = {}
 
 
 def _scanned_files() -> list[str]:

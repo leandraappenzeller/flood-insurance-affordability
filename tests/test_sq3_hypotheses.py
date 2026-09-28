@@ -1,0 +1,226 @@
+"""
+tests/test_sq3_hypotheses.py - the SQ3 stage's pure functions
+==============================================================
+11_SQ3_equity.py estimates H4-H7 with standard statsmodels models. What this
+file pins is the part of that stage that is this project's own: how the
+outcomes are constructed, how the samples are selected, and how H7 counts
+households. The estimators themselves are statsmodels' and are not re-tested
+here.
+
+No file is read. Every frame is built in the test.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+
+import numpy as np
+import pandas as pd
+import pytest
+
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_SRC = os.path.join(_ROOT, "src")
+for _p in (_SRC, _ROOT):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import core_io  # noqa: E402
+
+SQ3 = core_io.load_sibling("11_SQ3_equity.py", "_sq3_under_test")
+
+
+# =============================================================
+# OUTCOME CONSTRUCTION
+# =============================================================
+
+def _panel_row(p0, p1, cov0, cov1, dedb0, dedb1, ndb0, ndb1, sc0, sc1):
+    return {"n_policies_y0": p0, "n_policies_y1": p1,
+            "cov_sum_y0": cov0, "cov_sum_y1": cov1,
+            "ded_b_sum_y0": dedb0, "ded_b_sum_y1": dedb1,
+            "n_ded_b_y0": ndb0, "n_ded_b_y1": ndb1,
+            "share_contents_y0": sc0, "share_contents_y1": sc1}
+
+
+class TestChangeMarginsAreOrientedAdverse:
+
+    def test_a_tract_that_loses_a_quarter_of_its_policies_has_cer_a_quarter(self):
+        t = SQ3.add_outcomes(pd.DataFrame([_panel_row(100, 75, 1e6, 7.5e5,
+                                                       2e5, 1.5e5, 100, 75, .4, .4)]))
+        assert t.loc[0, "CER"] == pytest.approx(0.25)
+
+    def test_a_tract_that_gains_policies_has_negative_cer(self):
+        t = SQ3.add_outcomes(pd.DataFrame([_panel_row(100, 120, 1e6, 1.2e6,
+                                                       2e5, 2.4e5, 100, 120, .4, .4)]))
+        assert t.loc[0, "CER"] < 0
+
+    def test_cdi_is_the_relative_decline_in_mean_coverage(self):
+        # mean coverage 10,000 -> 9,000 is a 10 % decline
+        t = SQ3.add_outcomes(pd.DataFrame([_panel_row(100, 100, 1e6, 9e5,
+                                                       2e5, 2e5, 100, 100, .4, .4)]))
+        assert t.loc[0, "CDI"] == pytest.approx(0.10)
+
+    def test_ctu_is_share_before_minus_share_after(self):
+        t = SQ3.add_outcomes(pd.DataFrame([_panel_row(100, 100, 1e6, 1e6,
+                                                       2e5, 2e5, 100, 100, .40, .35)]))
+        assert t.loc[0, "CTU"] == pytest.approx(0.05)
+
+    def test_dii_is_the_relative_rise_in_the_mean_building_deductible(self):
+        # mean deductible 2,000 -> 2,200 is +10 %
+        t = SQ3.add_outcomes(pd.DataFrame([_panel_row(100, 100, 1e6, 1e6,
+                                                       2e5, 2.2e5, 100, 100, .4, .4)]))
+        assert t.loc[0, "DII_building"] == pytest.approx(0.10)
+
+    def test_a_zero_base_gives_nan_not_infinity(self):
+        t = SQ3.add_outcomes(pd.DataFrame([_panel_row(0, 5, 0, 5e4,
+                                                       0, 1e4, 0, 5, np.nan, .4)]))
+        assert np.isnan(t.loc[0, "CER"])
+        assert np.isnan(t.loc[0, "CDI"])
+        assert not np.isinf(t[["CER", "CDI", "DII_building"]].to_numpy()).any()
+
+
+# =============================================================
+# SAMPLE SELECTION
+# =============================================================
+
+def _tract_table():
+    acs = pd.DataFrame({
+        "fips11": ["12086000100", "12086000200", "48201000100", "48201000200"],
+        "state_fips": ["12", "12", "48", "48"],
+        "county_fips": ["086", "086", "201", "201"],
+        "poverty_total": [1000.0, 1000.0, 1000.0, 0.0],
+        "below_poverty": [100.0, 300.0, 50.0, 0.0],
+    })
+    race = pd.DataFrame({
+        "fips11": acs["fips11"],
+        "black_nh_share": [.1, .5, .2, .3], "hispanic_share": [.2, .2, .5, .1],
+        "asian_nh_share": [.05, .05, .05, .05], "other_share": [.05, .05, .05, .05],
+    })
+    dyn = pd.DataFrame({
+        "fips11_2020": ["12086000100", "48201000100", "48201000200"],
+        "n_policies_y0": [100.0, 50.0, 3.0], "n_policies_y1": [90.0, 0.0, 6.0],
+        "cov_sum_y0": [1e6, 5e5, 3e4], "cov_sum_y1": [9e5, 0.0, 6e4],
+        "ded_b_sum_y0": [2e5, 1e5, 6e3], "ded_b_sum_y1": [1.8e5, 0.0, 1.2e4],
+        "n_ded_b_y0": [100.0, 50.0, 3.0], "n_ded_b_y1": [90.0, 0.0, 6.0],
+        "share_contents_y0": [.4, .3, .2], "share_contents_y1": [.4, np.nan, .3],
+        "in_cer_sample": [True, True, False], "in_cdidii_sample": [True, False, False],
+    })
+    analysis = ["12086000100", "48201000100", "48201000200"]
+    return SQ3.add_outcomes(SQ3.build_tract_table(acs, race, dyn, analysis))
+
+
+class TestSampleSelection:
+
+    def test_every_acs_tract_is_kept_and_poverty_is_a_rate(self):
+        t = _tract_table()
+        assert len(t) == 4
+        assert t.set_index("fips11").loc["12086000200", "poverty"] == pytest.approx(0.3)
+        assert np.isnan(t.set_index("fips11").loc["48201000200", "poverty"])
+
+    def test_county_is_the_five_digit_fips_not_the_three_digit_code(self):
+        t = _tract_table()
+        assert set(t["county"]) == {"12086", "48201"}
+
+    def test_has_policy_needs_the_analysis_set_and_a_2024_policy(self):
+        t = _tract_table().set_index("fips11")
+        assert t.loc["12086000100", "has_policy"] == 1      # in set, 90 policies
+        assert t.loc["48201000100", "has_policy"] == 0      # in set, 0 policies in y1
+        assert t.loc["12086000200", "has_policy"] == 0      # not in the analysis set
+
+    def test_the_change_samples_follow_the_pipeline_flags(self):
+        t = _tract_table()
+        assert set(SQ3.select_sample(t, "cer")["fips11"]) == {"12086000100", "48201000100"}
+        assert set(SQ3.select_sample(t, "cdidii")["fips11"]) == {"12086000100"}
+        assert len(SQ3.select_sample(t, "all")) == 4
+
+    def test_an_unknown_sample_name_raises(self):
+        with pytest.raises(ValueError):
+            SQ3.select_sample(_tract_table(), "everything")
+
+
+# =============================================================
+# H7: THE HOUSEHOLD COUNT
+# =============================================================
+
+def _fiar24_two_tracts():
+    # Tract A: median FIAR 0.015, all 100 households in one bracket whose own
+    #          FIAR is 0.030 -> tract rule says burdened at 0.02? no (0.015<0.02);
+    #          household rule says yes -> 100 missed at thr 0.02.
+    # Tract B: median FIAR 0.030, all 50 households in a bracket whose own
+    #          FIAR is 0.010 -> tract rule says burdened at 0.02, household
+    #          rule says no -> 50 wrongly flagged at thr 0.02.
+    rows = []
+    for fips, fm, hh_b, f_b, n in (("A", 0.015, "50k_60k", 0.030, 100.0),
+                                    ("B", 0.030, "150k_200k", 0.010, 50.0)):
+        r = {"fips11": fips, "FIAR_median": fm}
+        for b in SQ3.BRACKETS:
+            r[f"hh_{b}"] = n if b == hh_b else 0.0
+            r[f"FIAR_hh_{b}"] = f_b if b == hh_b else 0.001
+        rows.append(r)
+    return pd.DataFrame(rows)
+
+
+class TestH7CountsHouseholdsInBothDirections:
+
+    def test_missed_and_wrongly_flagged_are_counted_separately(self):
+        h7 = SQ3.h7_misclassification(_fiar24_two_tracts(), grid=(0.02,))
+        row = h7.iloc[0]
+        assert row["households_total"] == 150.0
+        assert row["hh_burdened_tract_rule"] == 50.0
+        assert row["hh_burdened_household_rule"] == 100.0
+        assert row["hh_missed_H7a"] == 100.0
+        assert row["hh_wrongly_flagged_H7b"] == 50.0
+        assert row["hh_net_difference"] == -50.0
+
+    def test_the_net_hides_the_disagreement(self):
+        row = SQ3.h7_misclassification(_fiar24_two_tracts(), grid=(0.02,)).iloc[0]
+        disagreement = row["hh_missed_H7a"] + row["hh_wrongly_flagged_H7b"]
+        assert abs(row["hh_net_difference"]) < disagreement
+
+    def test_shares_sum_to_the_counts(self):
+        row = SQ3.h7_misclassification(_fiar24_two_tracts(), grid=(0.02,)).iloc[0]
+        assert row["share_missed_H7a"] == pytest.approx(100 / 150)
+        assert row["share_wrongly_flagged_H7b"] == pytest.approx(50 / 150)
+
+    def test_one_row_per_threshold_in_the_grid(self):
+        h7 = SQ3.h7_misclassification(_fiar24_two_tracts())
+        assert list(h7["threshold"]) == list(SQ3.BURDEN_GRID)
+
+
+# =============================================================
+# THE MODEL TABLE
+# =============================================================
+
+class TestTheModelTable:
+
+    def test_twelve_models_four_per_family(self):
+        hyps = [m[0] for m in SQ3.MODELS]
+        assert len(hyps) == 12
+        assert sorted(h[:2] for h in hyps) == ["H4"] * 4 + ["H5"] * 4 + ["H6"] * 4
+
+    def test_the_change_margins_are_ols_and_the_shares_fractional(self):
+        by = {m[0]: m for m in SQ3.MODELS}
+        assert all(by[h][4] == "ols" for h in ("H5a", "H5b", "H5c", "H5d"))
+        assert by["H4c"][4] == "fractional" and by["H6c"][4] == "fractional"
+        assert by["H4a"][4] == "binomial" and by["H6a"][4] == "binomial"
+
+    def test_h6_uses_four_shares_with_white_nh_omitted(self):
+        for h in ("H6a", "H6b", "H6c", "H6d"):
+            xs = dict((m[0], m[3]) for m in SQ3.MODELS)[h]
+            assert len(xs) == 4 and "white_nh_share" not in xs
+
+    def test_fit_model_refuses_a_share_outside_the_unit_interval(self):
+        d = pd.DataFrame({"county": ["a"] * 200, "y": np.linspace(-0.1, 1.0, 200),
+                          "x": np.linspace(0, 1, 200)})
+        res, why = SQ3.fit_model(d, "y", ("x",), "fractional")
+        assert res is None and "outside" in why
+
+    def test_fit_model_returns_cluster_robust_results(self):
+        rng = np.random.default_rng(0)
+        d = pd.DataFrame({"county": [f"{i % 30:05d}" for i in range(600)],
+                          "x": rng.normal(size=600)})
+        d["y"] = 0.5 + 0.2 * d["x"] + rng.normal(size=600)
+        (res, frame, groups), why = SQ3.fit_model(d, "y", ("x",), "ols")
+        assert why is None
+        assert res.cov_type == "cluster"
+        assert len(frame) == 600 and len(set(groups)) == 30

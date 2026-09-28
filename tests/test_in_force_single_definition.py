@@ -119,15 +119,10 @@ WRAPPER_OWNERS: dict[str, int] = {
 WRAPPER_CONSUMERS: dict[str, int] = {
     "10_SQ2_indicators.py": 2,  # sq2_core.in_force_sql
     # 10_SQ2_indicators' two sites are the tract-level pass (aggregate_year)
-    # and the deductible-level pass (deductible_distribution). The equity
-    # stage issues no in-force SQL of its own: the contract-term pass (the
-    # strict valid-code combined deductible from the policy file) is in
-    # sq3_levels_core.py and the mandatory-purchase exposure is in the
-    # appendix stage; both borrow sq2_core.in_force_sql and neither defines a
-    # wrapper.
+    # and the deductible-level pass (deductible_distribution). The SQ3 stage
+    # issues no in-force SQL at all: since its 2026-09-28 rebuild it reads the
+    # tract panel 10 already wrote and aggregates no policy record itself.
     "11_SQ3_equity.py": 0,
-    "sq3_levels_core.py": 1,
-    "11e_SQ3_appendix_mandatory_purchase.py": 2,
 }
 
 # The one file that calls 07's predicate directly WITHOUT owning an

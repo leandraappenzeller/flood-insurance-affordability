@@ -1,0 +1,646 @@
+"""
+11_SQ3_EQUITY.PY - SQ3: the distribution of observed NFIP protection
+============================================================================
+How is observed NFIP protection distributed and changing across socioeconomic
+and racial-ethnic lines, and to what extent do tract-level affordability
+measures obscure within-tract burden?
+
+Rebuilt 2026-09-28 from the standard-model specification the author fixed on
+2026-09-27: one statsmodels call per outcome type, cluster-robust on county,
+the same six diagnostics for every model, and no estimator of this project's
+own. The previous SQ3 tree (11, 11b-11e, 13b and seven sq3_* cores, ~10,400
+lines) was removed in the commit before this one.
+
+HYPOTHESES AND MODELS
+---------------------
+    H4  2024 levels against the poverty rate
+        H4a  any observed policy            GLM Binomial (logit)     all tracts
+        H4b  mean coverage per policy       GLM Gamma (log link)     observed
+        H4c  contents coverage share        GLM Binomial on a share  observed
+                                            = fractional logit
+                                            (Papke & Wooldridge 1996)
+        H4d  mean building deductible       GLM Gamma (log link)     observed
+        H4e  community premium relief       NOT ESTIMATED HERE (see below)
+    H5  2023->2024 changes against the poverty rate, positive = adverse
+        H5a  CER   share of the 2023 base lost               OLS
+        H5b  CDI   decline in mean coverage per policy       OLS
+        H5c  CTU   decline in the contents coverage share    OLS
+        H5d  DII   change in the mean building deductible    OLS
+    H6  2024 levels against racial and ethnic composition: the same four
+        outcomes as H4a-d on four shares (Black NH, Hispanic, Asian NH,
+        other; White NH omitted), each a JOINT Wald test of the four.
+    H7  the tract-median affordability rule against the household brackets:
+        households are counted as burdened by the FIAR of their own income
+        bracket and compared, household by household, with the tract rule.
+
+Every regression uses cov_type="cluster" on the five-digit county FIPS.
+H4b-d and H6b-d are conditional on policies being observed; H4a says poverty
+predicts that selection, so the estimand is conditional by construction and
+the chapter must say so.
+
+H4e is not estimated in this stage. The CRS class is a policy-level field of
+nfip_sfh_analysis.parquet, and aggregating it to tracts needs the in-force
+predicate of 07_acs_nfip_match.py. A second implementation of that predicate
+here would be a second definition of the counting unit, which D-CU
+(docs/decisions_sq1.md) forbids. It belongs in 07 or in a stage that loads 07.
+
+DIAGNOSTICS, the same six per model
+-----------------------------------
+    fit             R2 (OLS) or deviance and Pearson dispersion (GLM)
+    concentration   share of the squared residuals in the largest 1/10/100
+    influence       Cook's D, maximum and count above 4/n, from a plain refit
+                    (influence is a property of the design, not of the
+                    standard errors)
+    link / form     Pregibon link test (GLM) or RESET on fitted^2, fitted^3
+    collinearity    VIF, where there is more than one regressor
+    calibration     observed against predicted by decile of the fitted value
+plus a four-panel figure per model.
+
+LAYERING
+--------
+Imports core_io only. No sq1_core, no sq2_core, no sibling stage.
+
+IMPORT CONTRACT
+---------------
+Importing this module reads no file, prints nothing and writes nothing. The
+pipeline runs from main(), behind the __main__ guard.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import time
+from collections.abc import Sequence
+
+import numpy as np
+import pandas as pd
+
+import core_io
+
+SCRIPT = "11_SQ3_equity.py"
+ANALYSIS_NAME = "SQ3 equity: H4-H7 with standard models"
+BASE_DIR: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# --- inputs -----------------------------------------------------------------
+IN_ACS = os.path.join("data", "processed", "acs_analysis_2024.parquet")
+IN_RACE = os.path.join("data", "processed", "acs_race_2024.parquet")
+IN_DYN = os.path.join("data", "processed", "dyn_panel_tract.parquet")
+IN_FIAR24 = os.path.join("data", "processed", "fiar_tract_B19013_2024.parquet")
+
+# --- outputs ----------------------------------------------------------------
+OUT_TABLES = os.path.join("output", "tables", "sq3")
+OUT_FIGURES = os.path.join("output", "figures", "sq3")
+OUT_LOG = os.path.join("output", "logs", "11_SQ3_equity.log")
+OUT_COEF = "sq3_coefficients.csv"
+OUT_DIAG = "sq3_diagnostics.csv"
+OUT_H7 = "sq3_h7_misclassification.csv"
+OUT_SAMPLE = "sq3_sample.csv"
+OUT_MANIFEST = "sq3_manifest.json"
+
+RACE_SHARES: tuple[str, ...] = ("black_nh_share", "hispanic_share",
+                                "asian_nh_share", "other_share")
+BURDEN_GRID: tuple[float, ...] = (0.01, 0.02, 0.03, 0.05, 0.10)
+BRACKETS: tuple[str, ...] = (
+    "lt10k", "10k_15k", "15k_20k", "20k_25k", "25k_30k", "30k_35k",
+    "35k_40k", "40k_45k", "45k_50k", "50k_60k", "60k_75k", "75k_100k",
+    "100k_125k", "125k_150k", "150k_200k", "200k_plus")
+
+# (hypothesis, label, outcome column, regressors, family, sample)
+# family: 'binomial' | 'gamma' | 'fractional' | 'ols'
+# sample: 'all' | 'observed' | 'cer' | 'cdidii'
+MODELS: tuple[tuple[str, str, str, tuple[str, ...], str, str], ...] = (
+    ("H4a", "any observed policy",       "has_policy",        ("poverty",), "binomial",   "all"),
+    ("H4b", "mean coverage per policy",  "mean_cov_y1",       ("poverty",), "gamma",      "observed"),
+    ("H4c", "contents coverage share",   "share_contents_y1", ("poverty",), "fractional", "observed"),
+    ("H4d", "mean building deductible",  "mean_dedb_y1",      ("poverty",), "gamma",      "observed"),
+    ("H5a", "policy erosion (CER)",      "CER",               ("poverty",), "ols",        "cer"),
+    ("H5b", "coverage decline (CDI)",    "CDI",               ("poverty",), "ols",        "cdidii"),
+    ("H5c", "contents take-up decline (CTU)", "CTU",          ("poverty",), "ols",        "cdidii"),
+    ("H5d", "building deductible change (DII)", "DII_building", ("poverty",), "ols",     "cdidii"),
+    ("H6a", "any observed policy",       "has_policy",        RACE_SHARES,  "binomial",   "all"),
+    ("H6b", "mean coverage per policy",  "mean_cov_y1",       RACE_SHARES,  "gamma",      "observed"),
+    ("H6c", "contents coverage share",   "share_contents_y1", RACE_SHARES,  "fractional", "observed"),
+    ("H6d", "mean building deductible",  "mean_dedb_y1",      RACE_SHARES,  "gamma",      "observed"),
+)
+
+ALLOW_DIRTY: bool = False
+FORCE_STALE: bool = False
+DYN_PRODUCER = "10_SQ2_indicators.py"
+
+
+# =============================================================
+# PURE FUNCTIONS - no file I/O, testable on small frames
+# =============================================================
+
+def safe_div(a, b) -> np.ndarray:
+    """Elementwise a/b with NaN where b is not a positive finite number."""
+    a = pd.to_numeric(pd.Series(a), errors="coerce").to_numpy(dtype=float)
+    b = pd.to_numeric(pd.Series(b), errors="coerce").to_numpy(dtype=float)
+    ok = np.isfinite(b) & (b > 0)
+    out = np.full(len(a), np.nan)
+    out[ok] = a[ok] / b[ok]
+    return out
+
+
+def county_key(state_fips, county_fips) -> pd.Series:
+    """Five-digit county FIPS. acs_analysis carries the 3-digit code within
+    the state, so county 001 in Florida and county 001 in Texas would
+    otherwise be one cluster."""
+    return (pd.Series(state_fips).astype(str).str.zfill(2)
+            + pd.Series(county_fips).astype(str).str.zfill(3))
+
+
+def build_tract_table(acs: pd.DataFrame, race: pd.DataFrame,
+                      dyn: pd.DataFrame, analysis_fips: Sequence[str]
+                      ) -> pd.DataFrame:
+    """One row per ACS tract with poverty, composition, the 2023/2024 panel
+    sums and the sample flags.
+
+    The analysis universe is *analysis_fips*, the 2024 FIAR tract set the
+    rest of the pipeline uses. dyn_panel_tract is wider than that and only
+    supplies columns, never the sample.
+    """
+    a = acs[["fips11", "state_fips", "county_fips", "poverty_total",
+             "below_poverty"]].copy()
+    a["fips11"] = a["fips11"].astype(str)
+    a["poverty"] = safe_div(a["below_poverty"], a["poverty_total"])
+    a["county"] = county_key(a["state_fips"], a["county_fips"])
+
+    r = race[["fips11", *RACE_SHARES]].copy()
+    r["fips11"] = r["fips11"].astype(str)
+
+    d = dyn.copy()
+    d["fips11"] = d["fips11_2020"].astype(str)
+    keep = ["fips11", "n_policies_y0", "n_policies_y1", "cov_sum_y0",
+            "cov_sum_y1", "ded_b_sum_y0", "ded_b_sum_y1", "n_ded_b_y0",
+            "n_ded_b_y1", "share_contents_y0", "share_contents_y1",
+            "in_cer_sample", "in_cdidii_sample"]
+    d = d[[c for c in keep if c in d.columns]].drop_duplicates("fips11")
+
+    t = a.merge(r, on="fips11", how="left").merge(d, on="fips11", how="left")
+    universe = set(str(f) for f in analysis_fips)
+    t["in_analysis"] = t["fips11"].isin(universe).astype(int)
+    t["has_policy"] = ((t["in_analysis"] == 1)
+                       & (t["n_policies_y1"].fillna(0) > 0)).astype(int)
+    for flag in ("in_cer_sample", "in_cdidii_sample"):
+        t[flag] = t[flag].fillna(False).astype(bool) if flag in t else False
+    return t
+
+
+def add_outcomes(t: pd.DataFrame) -> pd.DataFrame:
+    """Level outcomes for 2024 and the four change margins, each oriented so
+    that positive = adverse. Transparent recomputations from the panel sums."""
+    t = t.copy()
+    t["mean_cov_y1"] = safe_div(t["cov_sum_y1"], t["n_policies_y1"])
+    t["mean_cov_y0"] = safe_div(t["cov_sum_y0"], t["n_policies_y0"])
+    t["mean_dedb_y1"] = safe_div(t["ded_b_sum_y1"], t["n_ded_b_y1"])
+    t["mean_dedb_y0"] = safe_div(t["ded_b_sum_y0"], t["n_ded_b_y0"])
+    t["CER"] = safe_div(t["n_policies_y0"] - t["n_policies_y1"],
+                        t["n_policies_y0"])
+    t["CDI"] = safe_div(t["mean_cov_y0"] - t["mean_cov_y1"], t["mean_cov_y0"])
+    t["CTU"] = (pd.to_numeric(t["share_contents_y0"], errors="coerce")
+                - pd.to_numeric(t["share_contents_y1"], errors="coerce"))
+    t["DII_building"] = safe_div(t["mean_dedb_y1"] - t["mean_dedb_y0"],
+                                 t["mean_dedb_y0"])
+    return t
+
+
+def select_sample(t: pd.DataFrame, sample: str) -> pd.DataFrame:
+    if sample == "all":
+        return t
+    if sample == "observed":
+        return t[t["has_policy"] == 1]
+    if sample == "cer":
+        return t[t["in_cer_sample"]]
+    if sample == "cdidii":
+        return t[t["in_cdidii_sample"]]
+    raise ValueError(sample)
+
+
+def h7_misclassification(fiar24: pd.DataFrame,
+                         grid: Sequence[float] = BURDEN_GRID) -> pd.DataFrame:
+    """The tract-median rule against the household brackets, one row per
+    burden threshold.
+
+    A tract is burdened when FIAR_median exceeds the threshold; a household
+    when the FIAR of its own income bracket does. Weights are the sixteen
+    bracket counts. 'missed' is H7a (burdened households in tracts the rule
+    does not flag), 'wrongly_flagged' is H7b.
+    """
+    hh = fiar24[[f"hh_{b}" for b in BRACKETS]].to_numpy(dtype=float)
+    fh = fiar24[[f"FIAR_hh_{b}" for b in BRACKETS]].to_numpy(dtype=float)
+    fm = pd.to_numeric(fiar24["FIAR_median"], errors="coerce").to_numpy(dtype=float)
+    ok = np.isfinite(fm) & np.isfinite(hh).all(axis=1)
+    hh, fh, fm = hh[ok], fh[ok], fm[ok]
+    total = float(np.nansum(hh))
+    rows = []
+    for thr in grid:
+        tract_b = fm > thr
+        hh_b = np.where(np.isfinite(fh), fh > thr, False)
+        w_tract = float(np.nansum(hh[tract_b]))
+        w_hh = float(np.nansum(np.where(hh_b, hh, 0.0)))
+        fn = float(np.nansum(np.where(hh_b & ~tract_b[:, None], hh, 0.0)))
+        fp = float(np.nansum(np.where(~hh_b & tract_b[:, None], hh, 0.0)))
+        rows.append({
+            "threshold": thr,
+            "n_tracts": int(ok.sum()),
+            "households_total": total,
+            "hh_burdened_tract_rule": w_tract,
+            "hh_burdened_household_rule": w_hh,
+            "hh_missed_H7a": fn,
+            "hh_wrongly_flagged_H7b": fp,
+            "hh_net_difference": w_tract - w_hh,
+            "share_tract_rule": w_tract / total if total else np.nan,
+            "share_household_rule": w_hh / total if total else np.nan,
+            "share_missed_H7a": fn / total if total else np.nan,
+            "share_wrongly_flagged_H7b": fp / total if total else np.nan,
+            "share_net_difference": (w_tract - w_hh) / total if total else np.nan,
+        })
+    return pd.DataFrame(rows)
+
+
+# =============================================================
+# ESTIMATION AND DIAGNOSTICS
+# =============================================================
+
+def _family(name: str):
+    import statsmodels.api as sm
+    if name == "gamma":
+        return sm.families.Gamma(sm.families.links.Log())
+    return sm.families.Binomial()
+
+
+def fit_model(frame: pd.DataFrame, ycol: str, xcols: Sequence[str],
+              family: str):
+    """One statsmodels fit, cluster-robust on county. Returns
+    (results, design frame, groups) or None with a reason string."""
+    import statsmodels.api as sm
+    d = frame[["county", ycol, *xcols]].replace(
+        [np.inf, -np.inf], np.nan).dropna()
+    if len(d) < 100:
+        return None, f"only {len(d)} usable rows"
+    y = d[ycol].to_numpy(dtype=float)
+    X = sm.add_constant(d[list(xcols)].to_numpy(dtype=float))
+    g = pd.factorize(d["county"])[0]
+    if family == "fractional" and (y.min() < 0 or y.max() > 1):
+        return None, "outcome outside [0, 1]"
+    if family == "gamma" and y.min() <= 0:
+        return None, f"{int((y <= 0).sum())} non-positive outcome value(s)"
+    kw = {"cov_type": "cluster", "cov_kwds": {"groups": g}}
+    if family == "ols":
+        res = sm.OLS(y, X).fit(**kw)
+    else:
+        res = sm.GLM(y, X, family=_family(family)).fit(**kw)
+    return (res, d, g), None
+
+
+FAMILY_LABEL = {
+    "ols": "OLS",
+    "binomial": "GLM Binomial (logit)",
+    "fractional": "fractional logit (Papke-Wooldridge)",
+    "gamma": "GLM Gamma (log link)",
+}
+
+
+def coefficient_rows(hyp: str, label: str, ycol: str, xcols: Sequence[str],
+                     family: str, res, n: int, n_counties: int) -> list[dict]:
+    names = ["const", *xcols]
+    rows = []
+    for j, nm in enumerate(names):
+        rows.append({
+            "hypothesis": hyp, "outcome": ycol, "outcome_label": label,
+            "model": FAMILY_LABEL[family], "term": nm,
+            "coef": float(res.params[j]), "se": float(res.bse[j]),
+            "z": float(res.params[j] / res.bse[j]) if res.bse[j] else np.nan,
+            "p_two_sided": float(res.pvalues[j]),
+            "n": n, "n_counties": n_counties,
+        })
+    if len(xcols) > 1:
+        k = len(res.params)
+        R = np.zeros((len(xcols), k))
+        for i in range(len(xcols)):
+            R[i, i + 1] = 1.0
+        w = res.wald_test(R, scalar=True)
+        rows.append({
+            "hypothesis": hyp, "outcome": ycol, "outcome_label": label,
+            "model": FAMILY_LABEL[family], "term": "JOINT",
+            "coef": np.nan, "se": np.nan, "z": float(w.statistic),
+            "p_two_sided": float(w.pvalue), "n": n, "n_counties": n_counties,
+        })
+    return rows
+
+
+def diagnostics(res, d: pd.DataFrame, ycol: str, xcols: Sequence[str],
+                family: str, g: np.ndarray) -> tuple[dict, dict]:
+    """The six checks. Returns (numbers, arrays-for-the-figure)."""
+    import statsmodels.api as sm
+    y = d[ycol].to_numpy(dtype=float)
+    X = sm.add_constant(d[list(xcols)].to_numpy(dtype=float))
+    n = len(y)
+    out: dict[str, object] = {}
+    fitted = np.asarray(res.fittedvalues, dtype=float)
+
+    if family == "ols":
+        resid = np.asarray(res.resid, dtype=float)
+        out["r2"] = float(res.rsquared)
+        out["dispersion"] = np.nan
+        out["deviance"] = np.nan
+    else:
+        resid = np.asarray(res.resid_deviance, dtype=float)
+        out["r2"] = np.nan
+        out["deviance"] = float(res.deviance)
+        out["dispersion"] = float(res.pearson_chi2) / float(res.df_resid)
+
+    sq = resid ** 2
+    tot = float(np.nansum(sq))
+    o = np.argsort(-sq)
+    for k in (1, 10, 100):
+        out[f"resid_share_top{k}"] = (float(np.nansum(sq[o[:k]])) / tot
+                                      if tot > 0 else np.nan)
+
+    cook = None
+    try:
+        plain = (sm.OLS(y, X).fit() if family == "ols"
+                 else sm.GLM(y, X, family=_family(family)).fit())
+        cook = np.asarray(plain.get_influence().cooks_distance[0], dtype=float)
+        out["cooks_max"] = float(np.nanmax(cook))
+        out["cooks_n_above_4n"] = int(np.nansum(cook > 4.0 / n))
+    except Exception:  # noqa: BLE001
+        out["cooks_max"] = np.nan
+        out["cooks_n_above_4n"] = np.nan
+
+    try:
+        if family == "ols":
+            Z = np.column_stack([X, fitted ** 2, fitted ** 3])
+            aux = sm.OLS(y, Z).fit(cov_type="cluster", cov_kwds={"groups": g})
+            k = X.shape[1]
+            R = np.zeros((2, Z.shape[1]))
+            R[0, k] = 1.0
+            R[1, k + 1] = 1.0
+            w = aux.wald_test(R, scalar=True)
+            out["form_test"] = "RESET"
+            out["form_stat"] = float(w.statistic)
+            out["form_p"] = float(w.pvalue)
+        else:
+            eta = np.asarray(res.predict(which="linear"), dtype=float)
+            Z = sm.add_constant(np.column_stack([eta, eta ** 2]))
+            aux = sm.GLM(y, Z, family=_family(family)).fit()
+            out["form_test"] = "Pregibon link"
+            out["form_stat"] = float(aux.params[2])
+            out["form_p"] = float(aux.pvalues[2])
+    except Exception:  # noqa: BLE001
+        out["form_test"], out["form_stat"], out["form_p"] = "n/a", np.nan, np.nan
+
+    out["vif_max"] = np.nan
+    if len(xcols) > 1:
+        try:
+            from statsmodels.stats.outliers_influence import (
+                variance_inflation_factor as vif)
+            out["vif_max"] = float(max(vif(X, j + 1)
+                                       for j in range(len(xcols))))
+        except Exception:  # noqa: BLE001
+            pass
+
+    cal = None
+    try:
+        q = pd.qcut(pd.Series(fitted), 10, duplicates="drop", labels=False)
+        c = pd.DataFrame({"q": q, "obs": y, "pred": fitted})
+        cal = c.groupby("q", observed=True).agg(obs=("obs", "mean"),
+                                                pred=("pred", "mean"))
+        gap = (np.abs(cal["obs"] - cal["pred"])
+               / np.where(np.abs(cal["pred"]) > 0, np.abs(cal["pred"]), np.nan))
+        out["calibration_max_rel_gap"] = float(np.nanmax(gap))
+    except Exception:  # noqa: BLE001
+        out["calibration_max_rel_gap"] = np.nan
+
+    return out, {"fitted": fitted, "resid": resid, "cook": cook, "cal": cal,
+                 "n": n}
+
+
+def draw_diagnostics(hyp: str, label: str, arrays: dict, path: str) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import statsmodels.api as sm
+    fig, ax = plt.subplots(2, 2, figsize=(9.2, 6.6))
+    fv, rs = arrays["fitted"], arrays["resid"]
+    ax[0, 0].scatter(fv, rs, s=3, alpha=0.25, edgecolors="none")
+    ax[0, 0].axhline(0, color="0.5", lw=0.8)
+    ax[0, 0].set_xlabel("fitted")
+    ax[0, 0].set_ylabel("residual")
+    ax[0, 0].set_title("residuals vs fitted", fontsize=9)
+    sm.qqplot(rs, line="s", ax=ax[0, 1], markersize=2, alpha=0.3)
+    ax[0, 1].set_title("normal Q-Q of residuals", fontsize=9)
+    cal = arrays["cal"]
+    if cal is not None:
+        ax[1, 0].plot(cal["pred"], cal["obs"], "o-", ms=4)
+        lo = float(min(cal["pred"].min(), cal["obs"].min()))
+        hi = float(max(cal["pred"].max(), cal["obs"].max()))
+        ax[1, 0].plot([lo, hi], [lo, hi], "--", color="0.5", lw=0.9)
+        ax[1, 0].set_xlabel("mean predicted")
+        ax[1, 0].set_ylabel("mean observed")
+    ax[1, 0].set_title("calibration by decile", fontsize=9)
+    cook = arrays["cook"]
+    if cook is not None:
+        ax[1, 1].plot(np.arange(len(cook)), cook, lw=0.4)
+        ax[1, 1].axhline(4.0 / arrays["n"], color="0.5", ls="--", lw=0.9)
+        ax[1, 1].set_xlabel("observation")
+        ax[1, 1].set_ylabel("Cook's D")
+    ax[1, 1].set_title("influence (dashed = 4/n)", fontsize=9)
+    fig.suptitle(f"{hyp}  {label}  (n={arrays['n']})", fontsize=11)
+    fig.tight_layout()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+
+
+def draw_h7(h7: pd.DataFrame, path: str) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots(figsize=(7.2, 4.4))
+    x = h7["threshold"]
+    ax.plot(x, 100 * h7["share_missed_H7a"], "o-",
+            label="missed by the tract rule (H7a)")
+    ax.plot(x, 100 * h7["share_wrongly_flagged_H7b"], "s-",
+            label="wrongly flagged (H7b)")
+    ax.plot(x, 100 * h7["share_net_difference"].abs(), "^--",
+            label="net difference")
+    ax.set_xlabel("burden threshold (premium / income)")
+    ax.set_ylabel("share of households, %")
+    ax.set_title("What the tract-median rule gets wrong in both directions")
+    ax.legend(frameon=False, fontsize=8)
+    fig.tight_layout()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def draw_binscatter(t: pd.DataFrame, cols: Sequence[tuple[str, str]],
+                    title: str, path: str) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    panels = [(c, lab) for c, lab in cols if c in t.columns]
+    fig, axes = plt.subplots(1, len(panels), figsize=(4.0 * len(panels), 3.6))
+    axes = np.atleast_1d(axes)
+    for ax, (c, lab) in zip(axes, panels):
+        d = t[["poverty", c]].replace([np.inf, -np.inf], np.nan).dropna()
+        if len(d) >= 100:
+            b = pd.qcut(d["poverty"], 20, duplicates="drop")
+            gg = d.groupby(b, observed=True).agg(
+                x=("poverty", "mean"), y=(c, "mean"), n=(c, "size"),
+                s=(c, "std"))
+            ax.errorbar(gg["x"], gg["y"], yerr=gg["s"] / np.sqrt(gg["n"]),
+                        fmt="o", ms=3.5, lw=0.9, capsize=2)
+        ax.axhline(0.0, color="0.7", lw=0.8)
+        ax.set_xlabel("poverty rate")
+        ax.set_title(lab, fontsize=10)
+    fig.suptitle(title, fontsize=11)
+    fig.tight_layout()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+# =============================================================
+# THE STAGE
+# =============================================================
+
+def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
+    j = lambda p: os.path.join(base_dir, p)  # noqa: E731
+    return [
+        core_io.StageInput(j(IN_ACS), "06_acs_filters_applied.py"),
+        core_io.StageInput(j(IN_RACE), "04b_acs_race_load.py"),
+        core_io.StageInput(j(IN_DYN), DYN_PRODUCER),
+        core_io.StageInput(j(IN_FIAR24), "07_acs_nfip_match.py"),
+    ]
+
+
+def main(allow_dirty: bool = False, force: bool = False,
+         base_dir: str = BASE_DIR) -> None:
+    started = time.time()
+    label = SCRIPT
+    tables_dir = os.path.join(base_dir, OUT_TABLES)
+    figures_dir = os.path.join(base_dir, OUT_FIGURES)
+
+    git = core_io.require_clean_working_tree(base_dir, allow_dirty, label)
+    inputs = stage_inputs(base_dir)
+    declared = core_io.validate_inputs(inputs, base_dir)
+    stale = core_io.assert_inputs_not_stale(inputs, base_dir, force, label)
+
+    print(f"[{label}] {ANALYSIS_NAME}")
+    print(f"  commit {git.get('commit')}  {git.get('reproducibility_status')}")
+
+    acs = pd.read_parquet(os.path.join(base_dir, IN_ACS))
+    race = pd.read_parquet(os.path.join(base_dir, IN_RACE))
+    dyn = pd.read_parquet(os.path.join(base_dir, IN_DYN))
+    fiar24 = pd.read_parquet(os.path.join(base_dir, IN_FIAR24))
+    fiar24["fips11"] = fiar24["fips11"].astype(str)
+
+    t = add_outcomes(build_tract_table(acs, race, dyn, fiar24["fips11"]))
+
+    sample = pd.DataFrame([
+        {"set": "acs_analysis_2024 tracts", "n": len(t)},
+        {"set": "with a poverty rate", "n": int(t["poverty"].notna().sum())},
+        {"set": "in the 2024 analysis set", "n": int(t["in_analysis"].sum())},
+        {"set": "with any 2024 policy", "n": int(t["has_policy"].sum())},
+        {"set": "in_cer_sample", "n": int(t["in_cer_sample"].sum())},
+        {"set": "in_cdidii_sample", "n": int(t["in_cdidii_sample"].sum())},
+    ])
+    for _, r in sample.iterrows():
+        print(f"  {r['set']:<28} {r['n']:>7}")
+
+    written: list[str] = []
+    coef_rows: list[dict] = []
+    diag_rows: list[dict] = []
+    warnings: list[str] = []
+
+    for hyp, lab, ycol, xcols, family, samp in MODELS:
+        frame = select_sample(t, samp)
+        fitted, why = fit_model(frame, ycol, xcols, family)
+        if fitted is None:
+            warnings.append(f"{hyp} {ycol}: not estimated ({why})")
+            print(f"  {hyp}  {lab:<36} SKIPPED: {why}")
+            continue
+        res, d, g = fitted
+        n, nc = len(d), int(pd.Series(g).nunique())
+        coef_rows.extend(coefficient_rows(hyp, lab, ycol, xcols, family,
+                                          res, n, nc))
+        dg, arrays = diagnostics(res, d, ycol, xcols, family, g)
+        dg = {"hypothesis": hyp, "outcome": ycol, "model": FAMILY_LABEL[family],
+              "n": n, "n_counties": nc, **dg}
+        diag_rows.append(dg)
+        draw_diagnostics(hyp, lab, arrays,
+                         os.path.join(figures_dir, "diagnostics", f"{hyp}_{ycol}.png"))
+        last = coef_rows[-1]
+        print(f"  {hyp}  {lab:<36} n={n:>6}  "
+              f"{'JOINT p' if len(xcols) > 1 else 'p'}={last['p_two_sided']:.3g}")
+
+    coef = pd.DataFrame(coef_rows)
+    diag = pd.DataFrame(diag_rows)
+    h7 = h7_misclassification(fiar24)
+
+    core_io.write_table(coef, tables_dir, OUT_COEF, written, base_dir)
+    core_io.write_table(diag, tables_dir, OUT_DIAG, written, base_dir)
+    core_io.write_table(h7, tables_dir, OUT_H7, written, base_dir)
+    core_io.write_table(sample, tables_dir, OUT_SAMPLE, written, base_dir)
+
+    draw_h7(h7, os.path.join(figures_dir, "sq3_H7_misclassification.png"))
+    draw_binscatter(select_sample(t, "observed"),
+                    [("mean_cov_y1", "mean coverage"),
+                     ("share_contents_y1", "contents share"),
+                     ("mean_dedb_y1", "mean building deductible")],
+                    "H4: bin means against poverty",
+                    os.path.join(figures_dir, "sq3_H4_binscatter.png"))
+    draw_binscatter(select_sample(t, "cdidii"),
+                    [("CER", "CER"), ("CDI", "CDI"), ("CTU", "CTU"),
+                     ("DII_building", "DII building")],
+                    "H5: bin means against poverty",
+                    os.path.join(figures_dir, "sq3_H5_binscatter.png"))
+    print(f"  H7   tract-median rule vs household brackets  "
+          f"{len(h7)} thresholds")
+
+    manifest = core_io.stage_manifest(
+        analysis=ANALYSIS_NAME, script=SCRIPT, base_dir=base_dir,
+        input_paths=[i.path for i in inputs],
+        outputs=written, runtime_seconds=time.time() - started,
+        git=git, seed=None, warnings=warnings, stale_inputs=stale,
+        extra={
+            "declared_inputs": declared,
+            "models": [{"hypothesis": h, "outcome": y, "regressors": list(x),
+                        "family": FAMILY_LABEL[f], "sample": s}
+                       for h, _, y, x, f, s in MODELS],
+            "not_estimated": ["H4e: community premium relief - needs the "
+                              "in-force predicate of 07; see the docstring"],
+            "vcov": "cluster-robust on five-digit county FIPS",
+            "burden_grid": list(BURDEN_GRID),
+        })
+    rel = core_io.write_manifest(os.path.join(tables_dir, OUT_MANIFEST),
+                                 manifest, base_dir)
+    print(f"  {'provenance manifest':<40} {rel}")
+    print(f"[{label}] done in {time.time() - started:.1f} s")
+
+
+if __name__ == "__main__":
+    _parser = argparse.ArgumentParser(description=ANALYSIS_NAME)
+    _parser.add_argument("--allow-dirty", action="store_true",
+                         help="run even though the git working tree is dirty. "
+                              "Outputs from such a run correspond to no commit "
+                              "and must not be cited as reproducible from one.")
+    _parser.add_argument("--force", action="store_true",
+                         help="run even though a declared input is older than "
+                              "something it was derived from. The manifest "
+                              "records which.")
+    _args = _parser.parse_args()
+    ALLOW_DIRTY = _args.allow_dirty
+    FORCE_STALE = _args.force
+    _tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, OUT_LOG))
+    sys.stdout = _tee
+    try:
+        main(allow_dirty=_args.allow_dirty, force=_args.force)
+    finally:
+        sys.stdout = _tee._stream
+        _tee.close()

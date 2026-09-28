@@ -3,13 +3,12 @@ tests/test_b19001_definitions_agree.py - the B19001 bracket definitions must agr
 ===================================================================================
 The sixteen ACS B19001 household-income classes have ONE definition of their dollar
 bounds, core_stats.B19001_BOUNDS, from which core_stats derives the midpoints and the
-column order, and from which three consumers derive what they use:
+column order, and from which two consumers derive what they use:
 
   A  core_stats.B19001_BOUNDS / B19001_MIDPOINTS / B19001_COLS / B19001_OPEN_TOP_CLOSE
   B  07_acs_nfip_match.B19001_COLS                   the matched files' bracket columns
   C  07_acs_nfip_match._interpolate_median_from_b19001  the vintage rescue's edges
   D  10_SQ2_threshold.B19001_BOUNDS                  the HBS_interp variant, open top open
-  E  sq3_h7_core.B19001_LO / B19001_HI / B19001_COLS  the H7 sensitivity grid
 
 and four places name the classes on their own:
 
@@ -22,11 +21,11 @@ One definition is not a proof of its values. The published edges and the closure
 therefore stated here once more, independently, as EXPECTED_BOUNDS, and every place is
 asserted against that table: a change to the one definition is a change against this
 module, not a tautology. The open top (hh_200k_plus) is asserted AS IT STANDS: A closes
-it at B19001_OPEN_TOP_CLOSE, C and E follow that closure, A's top midpoint is the centre
+it at B19001_OPEN_TOP_CLOSE, C follows that closure, A's top midpoint is the centre
 of the closed class, and D leaves it open at infinity and never interpolates inside it -
 two conventions, both pinned, so a silent "fix" of either side fails.
 
-HOW EACH PLACE IS READ. A and E by import: core modules whose import runs no analysis.
+HOW EACH PLACE IS READ. A by import: a core module whose import runs no analysis.
 B and D by loading their stage by file path, the way tests/test_threshold.py loads 10:
 their values are derived at import and exist only at run time. C by BEHAVIOUR: 07's
 interpolator is called on synthetic distributions that place the median at the centre
@@ -55,7 +54,6 @@ for _p in (_SRC, _ROOT):
         sys.path.insert(0, _p)
 
 import core_stats  # noqa: E402
-import sq3_h7_core  # noqa: E402
 
 OPEN_CLASS = "hh_200k_plus"
 
@@ -133,13 +131,6 @@ def _place_d():
             threshold)
 
 
-def _place_e():
-    cols = list(sq3_h7_core.B19001_COLS)
-    bounds = {c: (float(lo), float(hi))
-              for c, lo, hi in zip(cols, sq3_h7_core.B19001_LO, sq3_h7_core.B19001_HI)}
-    return cols, bounds, float(sq3_h7_core.UNIVERSES["B19001"]["open_top_opens_at"])
-
-
 def _place_f() -> dict[str, float]:
     values = _assigned(_tree("tests/test_fiar.py"), "_MIDPOINTS")
     assert len(values) == 1, "test_fiar must define _MIDPOINTS exactly once"
@@ -175,7 +166,6 @@ def _place_i() -> list[str]:
 A_COLS, A_MID, A_BOUNDS, A_CLOSURE = _place_a()
 B_COLS, C_INTERPOLATE = _place_b_and_c()
 D_BOUNDS, TR = _place_d()
-E_COLS, E_BOUNDS, E_OPENS_AT = _place_e()
 F_MID = _place_f()
 G_COLS = _place_g()
 H_COLS = _place_h()
@@ -185,13 +175,12 @@ NAMED_PLACES = [
     ("core_stats", A_COLS),
     ("07 B19001_COLS", B_COLS),
     ("10 B19001_BOUNDS", list(D_BOUNDS)),
-    ("sq3_h7_core", E_COLS),
     ("tests/test_fiar", list(F_MID)),
     ("05 BIN_COLS", G_COLS),
     ("04 labels", H_COLS),
     ("13 B19001_BINS", I_COLS),
 ]
-BOUND_SOURCES = [("core_stats", A_BOUNDS), ("10", D_BOUNDS), ("sq3_h7_core", E_BOUNDS)]
+BOUND_SOURCES = [("core_stats", A_BOUNDS), ("10", D_BOUNDS)]
 
 
 def _rescue_median(counts_by_class: dict[str, float]) -> float:
@@ -223,11 +212,10 @@ class TestTheSixteenNames:
 class TestTheClosedClasses:
 
     @pytest.mark.parametrize("cls", CLOSED_CLASSES)
-    def test_bounds_match_the_table_in_core_stats_10_and_sq3_h7_core(self, cls):
+    def test_bounds_match_the_table_in_core_stats_and_10(self, cls):
         expected = EXPECTED_BOUNDS[cls]
         assert A_BOUNDS[cls] == expected, f"{cls}: core_stats {A_BOUNDS[cls]}"
         assert D_BOUNDS[cls] == expected, f"{cls}: 10 {D_BOUNDS[cls]}"
-        assert E_BOUNDS[cls] == expected, f"{cls}: sq3_h7_core {E_BOUNDS[cls]}"
 
     @pytest.mark.parametrize("source,bounds", BOUND_SOURCES, ids=[s for s, _ in BOUND_SOURCES])
     def test_classes_are_contiguous_with_no_gap_and_no_overlap(self, source, bounds):
@@ -273,17 +261,14 @@ class TestTheClosedClasses:
 class TestTheOpenTop:
 
     def test_it_opens_at_the_published_edge_everywhere(self):
-        assert A_BOUNDS[OPEN_CLASS][0] == D_BOUNDS[OPEN_CLASS][0] == E_BOUNDS[OPEN_CLASS][0] == OPEN_CLASS_OPENS_AT
-        assert E_OPENS_AT == OPEN_CLASS_OPENS_AT
+        assert A_BOUNDS[OPEN_CLASS][0] == D_BOUNDS[OPEN_CLASS][0] == OPEN_CLASS_OPENS_AT
         assert core_stats.B19001_OPEN_TOP_OPENS_AT == OPEN_CLASS_OPENS_AT
         assert core_stats.B19001_OPEN_CLASS == OPEN_CLASS
         assert A_BOUNDS[CLOSED_CLASSES[-1]][1] == OPEN_CLASS_OPENS_AT
 
-    def test_core_stats_closes_it_at_the_tables_value_and_sq3_h7_core_follows(self):
+    def test_core_stats_closes_it_at_the_tables_value(self):
         assert A_CLOSURE == EXPECTED_CLOSURE
         assert A_BOUNDS[OPEN_CLASS][1] == EXPECTED_CLOSURE
-        assert E_BOUNDS[OPEN_CLASS][1] == EXPECTED_CLOSURE, (
-            f"sq3_h7_core closes the open top at {E_BOUNDS[OPEN_CLASS][1]}, not {EXPECTED_CLOSURE}")
         assert math.isfinite(EXPECTED_CLOSURE) and EXPECTED_CLOSURE > OPEN_CLASS_OPENS_AT
 
     def test_core_stats_top_midpoint_is_the_centre_of_that_closed_class(self):
