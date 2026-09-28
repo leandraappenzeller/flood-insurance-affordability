@@ -200,6 +200,7 @@ dependencies:
       - nodeenv==1.10.0
       - pandas-stubs==3.0.3.260530
       - patsy==1.0.2
+      - piecewise-regression==1.5.0
       - pyarrow==24.0.0
       - pyright==1.1.411
       - pyshp==3.1.4
