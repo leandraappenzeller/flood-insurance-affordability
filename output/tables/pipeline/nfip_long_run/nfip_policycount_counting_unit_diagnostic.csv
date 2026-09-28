@@ -1,10 +1,8 @@
 snapshot_date,section,bucket,occupancyType,condominiumCoverageTypeCode,n_rows,sum_policyCount,min_policyCount,max_policyCount,n_null,n_zero,n_negative,n_non_integer,n_eq_1,n_gt_1
-2024-12-31,integrity,all_active_rows,,,3633372,4698874,1.0,1203.0,0.0,0.0,0.0,0.0,3560715.0,72657.0
-2024-12-31,value_distribution,3-10,,,36967,212130,,,,,,,,
-2024-12-31,value_distribution,11-100,,,19333,532152,,,,,,,,
-2024-12-31,value_distribution,>100,,,1785,364733,,,,,,,,
-2024-12-31,value_distribution,1,,,3560715,3560715,,,,,,,,
-2024-12-31,value_distribution,2,,,14572,29144,,,,,,,,
-2024-12-31,structure_of_policycount_gt1,>1,15,A,72415,1134485,,,,,,,,
-2024-12-31,structure_of_policycount_gt1,>1,15,H,139,3401,,,,,,,,
-2024-12-31,structure_of_policycount_gt1,>1,15,L,103,273,,,,,,,,
+2024-12-31,integrity,all_active_rows,,,3632185,4697854,1.0,1203.0,0.0,0.0,0.0,0.0,3559541.0,72644.0
+2024-12-31,value_distribution,1,,,3559541,3559541,,,,,,,,
+2024-12-31,value_distribution,2,,,14573,29146,,,,,,,,
+2024-12-31,value_distribution,3-10,,,36955,212064,,,,,,,,
+2024-12-31,value_distribution,11-100,,,19329,531975,,,,,,,,
+2024-12-31,value_distribution,>100,,,1787,365128,,,,,,,,
+2024-12-31,structure_of_policycount_gt1,>1,15,A,72575,1137211,,,,,,,,
