@@ -545,6 +545,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     sample = pd.DataFrame([
         {"set": "acs_analysis_2024 tracts", "n": len(t)},
         {"set": "with a poverty rate", "n": int(t["poverty"].notna().sum())},
+        {"set": "fiar_tract_2024 tracts", "n": int(fiar24["fips11"].nunique())},
         {"set": "in the 2024 analysis set", "n": int(t["in_analysis"].sum())},
         {"set": "with any 2024 policy", "n": int(t["has_policy"].sum())},
         {"set": "in_cer_sample", "n": int(t["in_cer_sample"].sum())},
