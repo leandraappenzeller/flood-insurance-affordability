@@ -3007,3 +3007,60 @@ from the author's environment that day.
 - A citation in a register is a record of where a file was, not a pointer to
   be corrected. The comment at tests/test_pass_invariance.py:105 gains the
   repository path the next time that file is edited for another reason.
+
+## SQ3 - rebuilt on standard models (2026-09-28)
+
+Measured against this repository at 3cd1536 [git]; [run] is a console line
+from the author's environment that day.
+
+### 1. Decisions
+
+- The SQ3 tree (11, 11b-11e, 13b, seven sq3_* cores, five test files; 18
+  files, 13,305 lines) was removed in eca29d0 and rebuilt in f1e95d8 as one
+  stage, src/11_SQ3_equity.py, on statsmodels only: GLM Binomial (H4a, H6a),
+  GLM Gamma log link (H4b, H4d, H6b, H6d), fractional logit as GLM Binomial
+  on the share (H4c, H6c; Papke & Wooldridge 1996), OLS for the four change
+  margins (H5a-d); every fit cov_type="cluster" on the five-digit county
+  [author, 2026-09-27].
+- Six diagnostics per model, written to sq3_diagnostics.csv and drawn as one
+  four-panel figure each; H7 compares the tract-median rule with the
+  household brackets at five thresholds.
+- H4e (community premium relief) is not estimated here; it needs 07's
+  in-force predicate and waits for the extension work.
+- Five test files lost their references to the deleted modules (hard-coded
+  stage lists), one test file was truncated at its SQ3 section, one new file
+  tests/test_sq3_hypotheses.py (20 tests). Suite 2742 passed / 8 skipped / 0
+  failed [run].
+- The five output tables in output/tables/sq3/ are tracked (f5b8463), from a
+  clean-tree run at f82dddc; the figures stay untracked like all others.
+
+### 2. Sample
+
+- SQ3 runs on 24,850 of the 25,483 FIAR-2024 tracts. The 633 others have no
+  row in either ACS 2024 file (analysis or race); 239 are in Texas and 201 in
+  Florida; their FIAR_median matches the rest (median 0.0106 vs 0.0102)
+  [run, C:/cl1_runs/check_633.py, read-only]. Dropped for missing covariates.
+- CER/CDI/DII samples are the SQ2 flags in_cer_sample (24,462) and
+  in_cdidii_sample (23,338), not recomputed.
+
+### 3. Findings
+
+    F-20  H5a (CER) is not assessable: 100 tracts carry 82% of the residual
+          sum of squares, one tract has Cook's D 0.41, R2 1.2e-5 [run]. The coefficient
+          is reported, the verdict is "not assessable", not "not supported".
+    F-21  Calibration by decile is non-monotone for H4d, H6a, H6c and H6d;
+          calibration_max_rel_gap 0.086, 0.165, 0.168, 0.137 [run]. The
+          coefficients hold on average, not across the whole range.
+    F-22  H6b fitted values reach 455,000 USD. Whether the analysis set holds
+          only 1-4-family policies (cap 350,000) is not measured yet.
+    F-23  The new stage writes under BASE_DIR, not RUN_ROOT: it is not
+          pass-safe. Same class as X-025; fix before any FIA_PAIR run.
+    F-24  Five files under scripts/ still import the deleted sq3_* cores
+          (extension scope). They do not run; census before the extension.
+
+### 4. Carried from 2026-09-25 (memory only until now)
+
+    F-18  CLOSED at 8508921: environment.yml carried a personal prefix line;
+          removed. conda env export writes it back - remove after each export.
+    F-19  OPEN: fourteen scripts in scripts/equity_2022_audit/ hold an
+          absolute Temp path (SHADOW) as a module constant. Extension scope.
