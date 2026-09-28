@@ -79,8 +79,6 @@ output/*
 # Oversized tract-level tables, excluded individually.
 # TODO(Leandra): record WHY (size? instability?) — an exception without a
 # recorded reason is the next reader's confusion.
-output/tables/diagnostics/equity_reconstruction/candidate/11_landscape_tract_measures_2024.csv
-output/tables/sq3/landscape/11_landscape_tract_measures_2024.csv
 
 # CL-1.5 (2026-09-17, author decisions). These rules sit BELOW the
 # `!output/tables/**/*.parquet` rescue on purpose: a later rule wins.
@@ -95,8 +93,6 @@ output/tables/sq1/primary/response/fiar_response_slope_residuals.parquet
 # 2.9 MB B25032 input pulls): deleted 2026-09-17 while the other 30 audit files
 # were tracked; a re-run of scripts/nfip_sfh_denominator_audit.py or
 # scripts/sfh_denominator_fetch_b25032.py writes them again, and they stay out.
-output/tables/pipeline/nfip_sfh_denominator_audit/05_denominator_uncertainty.csv
-output/tables/pipeline/nfip_sfh_denominator_audit/input/input_b25032_*.parquet
 
 # =============================================================
 # TIME PASSES AND UNIVERSES  (A3 root split, 2026-08-25)
@@ -119,6 +115,3 @@ universes/*/output/logs/
 # code. Never an input, never an artefact. Root-anchored on purpose: the
 # patterns cannot reach into src/, docs/ or tests/, and no tracked file
 # matches them (checked against `git ls-files` when the rule was added).
-/pytest_*.txt
-/d3*_out.txt
-/b4_before.txt
