@@ -3116,3 +3116,77 @@ Measured against this repository at a57e50d [git].
   deleted (required an untracked PNG on disk). Suite 2365 passed / 9
   skipped / 0 failed [run].
 - Register citations of old paths are records and were not edited.
+
+## CL-3.7 to CL-3.9 - delete what protects no result; README as status (2026-09-28)
+
+Measured against this repository at 7dfc212 [git]. Author's rule for the
+afternoon: delete everything without a living target; git keeps history.
+
+- CL-3.7 (5d6a49b): 28 docs deleted (the twelve 11_* H9/CRS audits, the
+  run-bound reports and diagnostics, sq3_baseline_hashes, sq3_results_
+  manifest, provenance_inventory); 32 scripts deleted (nine single files
+  and scripts/equity_2022_audit/, which closes F-19 and F-24). Eighteen
+  citations in code and README dropped; registers and preregistrations
+  untouched [agent].
+- CL-3.8 (efbf05c): 276 test functions deleted - wording and shape locks
+  (171), cleanup-history records (13), docstring self-checks (7), source-
+  text method locks (23) and 62 tests of logic copied into the test file;
+  test_nfip_filters.py, test_integration.py and compare_values.py deleted.
+  Kept: behaviour tests, artefact pins (175), pass safety, counting-unit
+  invariants. Suite 1981 passed / 3 skipped / 0 failed [run].
+- Stage 10c (SQ2 status report) and its test deleted (2e4b843); the
+  RUN_ROOT floor in test_pass_safety is 30.
+- archive/ removed: the July H4 threshold tree deleted, the SQ1-F census
+  reports moved to docs/evidence/sq1f_census_reports_20260921 (a4a38c8).
+  Seven .gitignore rules for deleted trees removed.
+- Files cited by the registers from C:/ scratch folders moved into the
+  repository (598c560): docs/evidence/nfip_repull_2026-08/ (universe
+  counts, old-vs-new and cancellation deltas) and docs/evidence/
+  cl1_compare_20260915.py. The scratch folders are deleted.
+- Worktrees wt_eta and wt_refreeze and branches refreeze and
+  backup-before-large-file-fix deleted; wt_eta's untracked eta^2 and CER
+  re-geocode diagnostics (never merged, no pipeline digit) are zipped
+  outside the repository, not tracked.
+- Untracked, no commit: data/diagnostic (H9-era pulls, 420 MB),
+  data/processed/smoke (100 MB), three August bootstrap parquets, the
+  September 2025 NFIP raw parquet (superseded by the 2026-08 re-pull),
+  unused state shapefiles and output/figures_pre_* deleted.
+  data/processed keeps every file a live stage writes, including the
+  {outcome}_{spec} families of 10.
+- Kept on the author's decision: stages 01, 02, 05 (quality checks),
+  14/14b (case studies), 15 (long-run series).
+- CL-3.9 (bc56bed, c14cfd3): README.md rewritten from the tree as the
+  hand-in status document; 13_figures group `diagnostics` renamed `data`
+  (ten data-and-method figures, output/figures/data/) [agent]. Figures
+  manifest re-rendered (7dfc212). Suite at 7dfc212: 1976 passed /
+  3 skipped / 0 failed [run].
+  Five other writers still write flat under output/figures/diagnostics/
+  (15, sq2_eta_diagnostics, sq2_trim_diagnostic, scripts/sq2_cap_ and
+  sq2_dii_diagnostic).
+
+Findings from the CL-3.9 read-through (code read, not run; nothing
+changed in this batch; each is a docstring/code pair, file:line at
+7dfc212):
+- F-25 14_casestudies overwrites 09c's fiar_response_slope_diagnostics.csv
+  and residual parquet in output/tables/sq1/primary/response/ (only the
+  gradient and association files are redirected, 14:1493-1496). The
+  committed CSV is national only because 09c ran after 14 on 2026-09-25.
+- F-26 10b --mode smoke writes threshold_h2_year_change.csv and its
+  manifest to output/tables/sq2/robustness/ (10b:1060-1063, 1109-1110),
+  not to the smoke mirror the comment at 10b:999-1001 names.
+- F-27 13_figures:3362 and 11_SQ3_equity:605 declare 07 as producer of
+  fiar_tract_B19013_*; 09 writes it (09:2873-2876).
+- F-28 04_acs_data_load --force is a no-op (_stale = [] at 04:752-754).
+- F-29 01's filters 18 and 23 drop NULLs (01:123, 128); 03 keeps them
+  (nfip_universes:192-195, 203-204). 03's docstring gives 01's form.
+- F-30 sq2_hls.main() writes under run_root() (sq2_hls:856) while 10
+  reads the repository root (10:4307-4311); also writes an undeclared
+  %TEMP%/hls_partB_diag.csv.
+- F-31 sq2_hls_mc --cells selects 2 or 4 cells (:603-605) and rewrites
+  the whole committed coverage CSV (:666-669); docstring says one cell.
+- scripts/nfip_sfh_denominator_audit.py:268 calls load_sample, removed
+  from stage 11 in the rebuild.
+- About 60 further stale docstring lines (record counts, deleted file
+  names, input lists, pass-tree comments) are listed with file:line in
+  docs/evidence/cl39_readthrough_20260928/ (the five reviewer notes);
+  none changes a result.
