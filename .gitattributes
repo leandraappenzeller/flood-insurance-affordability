@@ -10,3 +10,4 @@ tests/baseline/sq2_current/**/*.csv text eol=lf
 # pins digests whose provenance is the transcript's exact bytes, so the index
 # must hold what was measured, not a normalised form (2026-09-25).
 docs/evidence/**                    -text
+output/tables/** -text
