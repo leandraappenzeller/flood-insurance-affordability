@@ -619,7 +619,7 @@ class TestPairEligibilityDelta:
         monkeypatch.setenv("FIA_PAIR", "2024_2025")
         tr = _load_threshold()
         primary_results = os.path.join(core_io.repo_root(), "output",
-                                       "tables", "sq2")
+                                       "tables", "sq2", "primary")
         with pytest.raises(RuntimeError, match="primary tree"):
             tr.write_pair_eligibility_delta(
                 os.path.join(core_io.repo_root(), "data", "processed"),

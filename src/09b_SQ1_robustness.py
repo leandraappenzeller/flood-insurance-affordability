@@ -128,7 +128,7 @@ OUTPUT  (robustness directory ONLY)
       r06_robustness_summary.csv                one row per check
       r07_burden_band_robustness.csv            band coverage for primary table 07
       r08_income_denominator_precision.csv      ROB7 (a GRID; no row is the result)
-  output/tables/sq1/sq1_robustness_manifest.json
+      sq1_robustness_manifest.json
   output/logs/sq1_robustness.log
 
 RUN ORDER

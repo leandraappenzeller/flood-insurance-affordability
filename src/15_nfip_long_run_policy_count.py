@@ -33,7 +33,7 @@ which points at a directory that does not exist on this machine. Repairing that
 constant is 00_nfip_data_load.py's business, not this stage's, and doing it here
 would change a file this analysis has no reason to touch.
 
-OUTPUT  (output/tables/nfip_long_run/)
+OUTPUT  (output/tables/pipeline/nfip_long_run/)
 --------------------------------------
   nfip_policies_in_force_2009_2025.csv         the series
   nfip_policies_in_force_validation_2009_2018.csv
@@ -153,9 +153,9 @@ RUN_ROOT: str = core_io.run_root()
 ANALYSIS_NAME: str = ("national NFIP policies in force at calendar-year-end "
                       "snapshots, 2009-2025 (descriptive context)")
 LOG_PATH: str = os.path.join("output", "logs", "nfip_long_run_policy_count.log")
-OUT_MANIFEST: str = os.path.join("output", "tables", "provenance",
+OUT_MANIFEST: str = os.path.join("output", "tables", "pipeline", "nfip_long_run",
                                  "nfip_long_run_policy_count_manifest.json")
-OUT_DIR: str = os.path.join("output", "tables", "nfip_long_run")
+OUT_DIR: str = os.path.join("output", "tables", "pipeline", "nfip_long_run")
 FIG_DIR: str = os.path.join("output", "figures", "diagnostics")
 
 # Set from the CLI in __main__; read by main().
@@ -1203,8 +1203,8 @@ def main(allow_dirty: bool = False, force: bool = False,
                   f"{val.pct_difference_if_rows_were_used.mean():+.2f}% on average)")
 
     print("\n[6] reproduction of the completed feasibility diagnostic")
-    prior_csv = os.path.join(RUN_ROOT, "output", "tables", "diagnostics",
-                             "nfip_long_run",
+    prior_csv = os.path.join(RUN_ROOT, "output", "tables", "pipeline",
+                             "nfip_long_run", "feasibility_2000_2025",
                              "annual_policy_snapshot_counts_2000_2025.csv")
     repro = reproduction_table(nat_local, prior_csv)
     if "exact_match" in repro.columns:

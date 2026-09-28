@@ -66,28 +66,32 @@ ARTEFACT_PATTERNS: tuple[str, ...] = (
     "output/tables/sq1/primary/*.csv",
     "output/tables/sq1/robustness/*.csv",
     "output/tables/sq1/appendix/*.csv",
-    "output/tables/sq1/illustrative/*.csv",
+    "output/tables/sq1/appendix/illustrative/*.csv",
     "output/tables/sq1/diagnostics/*.csv",
-    "output/tables/sq1/*.json",
+    "output/tables/sq1/primary/*.json",
+    "output/tables/sq1/robustness/*.json",
+    "output/tables/sq1/diagnostics/*.json",
+    "output/tables/sq1/primary/response/sq1_response_link_manifest.json",
     "output/tables/sq1/appendix/*.json",
-    "output/tables/sq1_B25119/primary/*.csv",
-    "output/tables/sq1_B25119/robustness/*.csv",
-    "output/tables/sq1_B25119/illustrative/*.csv",
-    "output/tables/sq1_B25119/diagnostics/*.csv",
-    "output/tables/sq1_B25119/*.json",
+    "output/tables/sq1/owner_income_B25119/primary/*.csv",
+    "output/tables/sq1/owner_income_B25119/robustness/*.csv",
+    "output/tables/sq1/owner_income_B25119/appendix/illustrative/*.csv",
+    "output/tables/sq1/owner_income_B25119/diagnostics/*.csv",
+    "output/tables/sq1/owner_income_B25119/primary/*.json",
+    "output/tables/sq1/owner_income_B25119/robustness/*.json",
     "data/processed/fiar_tract_*.parquet",
     "data/processed/matched_tract_*.parquet",
     "data/processed/fiar_sample_counts_*.csv",
     "data/processed/fiar_unmatched_tracts_*.csv",
-    # 09c's two result tables live in output/tables/sq1/response/.
-    "output/tables/sq1/response/fiar_response_gradient.csv",
-    "output/tables/sq1/response/fiar_response_association.csv",
+    # 09c's two result tables live in output/tables/sq1/primary/response/.
+    "output/tables/sq1/primary/response/fiar_response_gradient.csv",
+    "output/tables/sq1/primary/response/fiar_response_association.csv",
     # 09c's third tracked result table, the W6 slope diagnostics (one row per
     # reported slope). Named explicitly, NOT as response/*.csv: the two
     # *_flazil.csv in that directory are 14_casestudies.py's, not the SQ1
     # chain's. The per-observation residual parquet is ignored by git and is
     # deliberately not captured.
-    "output/tables/sq1/response/fiar_response_slope_diagnostics.csv",
+    "output/tables/sq1/primary/response/fiar_response_slope_diagnostics.csv",
 )
 
 

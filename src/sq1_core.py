@@ -545,12 +545,12 @@ def fiar_tract_filename_tmpl(basis: str) -> str:
 # not be renamed without changing them too.
 _BASIS_TREE: dict[str, dict[str, str]] = {
     "B19013": {
-        "table_subdir":   "sq1",
+        "table_subdir":   ("sq1",),
         "primary_log":    "sq1_national.log",
         "robustness_log": "sq1_robustness.log",
     },
     "B25119_owner": {
-        "table_subdir":   "sq1_B25119",
+        "table_subdir":   ("sq1", "owner_income_B25119"),
         "primary_log":    "sq1_B25119.log",
         "robustness_log": "sq1_robustness_B25119.log",
     },
@@ -694,16 +694,19 @@ class BasisPaths:
                 f"basis_paths: no output tree defined for {basis!r}; "
                 f"known bases are {sorted(_BASIS_TREE)}")
         tree = _BASIS_TREE[basis]
-        root = os.path.join("output", "tables", tree["table_subdir"])
+        root = os.path.join("output", "tables", *tree["table_subdir"])
         self.basis = basis
         self.table_root = root
         self.primary_dir = os.path.join(root, "primary")
         self.robustness_dir = os.path.join(root, "robustness")
-        self.illustrative_dir = os.path.join(root, "illustrative")
         self.diagnostics_dir = os.path.join(root, "diagnostics")
         self.appendix_dir = os.path.join(root, "appendix")
-        self.primary_manifest = os.path.join(root, "sq1_primary_manifest.json")
-        self.robustness_manifest = os.path.join(root, "sq1_robustness_manifest.json")
+        # Illustration, not a primary result (CL-3.6).
+        self.illustrative_dir = os.path.join(self.appendix_dir, "illustrative")
+        # Each manifest sits with the tables it describes (CL-3.6).
+        self.primary_manifest = os.path.join(self.primary_dir, "sq1_primary_manifest.json")
+        self.robustness_manifest = os.path.join(self.robustness_dir,
+                                                "sq1_robustness_manifest.json")
         self.primary_log = os.path.join("output", "logs", tree["primary_log"])
         self.robustness_log = os.path.join("output", "logs", tree["robustness_log"])
 

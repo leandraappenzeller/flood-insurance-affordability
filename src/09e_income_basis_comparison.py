@@ -200,7 +200,7 @@ NOTE_SAME_SAMPLE_AS_ALL_ROW: str = (
 PATHS: core.BasisPaths = core.basis_paths(REFERENCE_BASIS)
 OUT_COMPARISON = "09e_income_basis_comparison.csv"
 OUT_EXCLUDED   = "09e_income_basis_excluded_tracts.csv"
-OUT_MANIFEST   = os.path.join(PATHS.table_root, "sq1_income_basis_manifest.json")
+OUT_MANIFEST   = os.path.join(PATHS.diagnostics_dir, "sq1_income_basis_manifest.json")
 LOG_PATH       = os.path.join("output", "logs", "sq1_income_basis_comparison.log")
 
 # The producers of the tract files this comparison joins, for a producer-input

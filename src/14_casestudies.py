@@ -108,8 +108,8 @@ OUTPUT
     output/tables/casestudies/fl_az_il/fiar_h4_state_rank_eal_corr.csv    (section 2)
     output/tables/casestudies/fl_az_il/dyn_fl_az_il.csv                   (section 3)
   Written by 09c on this stage's behalf, into 09c's own results directory:
-    output/tables/sq1/response/fiar_response_gradient_flazil.csv     (section 3)
-    output/tables/sq1/response/fiar_response_association_flazil.csv  (section 3)
+    output/tables/sq1/primary/response/fiar_response_gradient_flazil.csv     (section 3)
+    output/tables/sq1/primary/response/fiar_response_association_flazil.csv  (section 3)
 
   Organised case-study reporting layer (additional, human-oriented; see
   CASESTUDY_RESULT_SUBDIR):
@@ -2038,7 +2038,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         manifest.add("dynamic-indicator contrast (canonical)",
                      _save_csv(indicators["dyn"], res_dir, DYN_FLAZ_FILENAME))
     # The two dose-response tables are WRITTEN BY 09c, which moved them to
-    # output/tables/sq1/response/ under the D-RULE (2026-08-02). These two lines
+    # output/tables/sq1/primary/response/ under the D-RULE (2026-08-02). These two lines
     # went on recording them at data/processed/, so this stage's provenance
     # manifest has been naming two paths that hold no file since that move — the
     # same class of drift the 2026-08-03 legitimacy audit found in 13_figures'

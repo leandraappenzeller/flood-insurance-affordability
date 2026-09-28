@@ -229,7 +229,7 @@ RETIRED: tuple[LedgerEntry, ...] = _retire((
             "them. New file; dyn_panel_tract itself is untouched."),
     ),
     LedgerEntry(
-        artefact="output/tables/sq2/sq2_indicators_manifest.json",
+        artefact="output/tables/sq2/primary/sq2_indicators_manifest.json",
         columns=("/outputs/*",),
         change="added",
         task="P2 / W1+W2+W3 (SQ4 H8a, H8c) — factory final, commits 83b91b1 + d2303a9",
@@ -322,7 +322,7 @@ RETIRED: tuple[LedgerEntry, ...] = _retire((
 # brief; it was a re-freeze, not a regression.
 _DRULE_MOVES: tuple[LedgerEntry, ...] = (
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
         columns=("*",),
         change="moved",
         task="D-RULE / P1 (cleanup brief Tranche B) — boundary-rule path move",
@@ -335,7 +335,7 @@ _DRULE_MOVES: tuple[LedgerEntry, ...] = (
             "no column-level declaration can express a renamed path."),
     ),
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_hbs.csv",
+        artefact="output/tables/sq2/primary/threshold_h3_hbs.csv",
         columns=("*",),
         change="moved",
         task="D-RULE / P1 (cleanup brief Tranche B) — boundary-rule path move",
@@ -345,7 +345,7 @@ _DRULE_MOVES: tuple[LedgerEntry, ...] = (
             "after. Same whole-file reasoning as the summary table above."),
     ),
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_robustness.csv",
+        artefact="output/tables/sq2/robustness/threshold_h3_robustness.csv",
         columns=("*",),
         change="moved",
         task="D-RULE / P1 (cleanup brief Tranche B) — boundary-rule path move",
@@ -533,7 +533,7 @@ _STAGE07_GEOGRAPHY_DOWNSTREAM: tuple[LedgerEntry, ...] = (
             "with the repaired tercile cut."),
     ),
     LedgerEntry(
-        artefact="output/tables/sq2/sq2_indicators_manifest.json",
+        artefact="output/tables/sq2/primary/sq2_indicators_manifest.json",
         columns=(
             "/declared_inputs[2]/path", "/declared_inputs[2]/produced_by",
             "/declared_inputs[3]/path", "/declared_inputs[3]/produced_by",
@@ -587,7 +587,7 @@ _STAGE07_GEOGRAPHY_DOWNSTREAM: tuple[LedgerEntry, ...] = (
 # outcome's slope flag flipped. Only the EXISTENCE flag moved, and only for CER.
 _DA_NO_MULTIPLICITY: tuple[LedgerEntry, ...] = (
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h2_year_change.csv",
+        artefact="output/tables/sq2/robustness/threshold_h2_year_change.csv",
         columns=("p_holm", "holm_family_size", "multiplicity_correction"),
         change="restructured",
         task="D-A — three independent tests, no Holm (commit 1a, 2026-08-20)",
@@ -600,7 +600,7 @@ _DA_NO_MULTIPLICITY: tuple[LedgerEntry, ...] = (
             "family that no longer exists."),
     ),
     LedgerEntry(
-        artefact="output/tables/sq2/sq2_robustness_manifest.json",
+        artefact="output/tables/sq2/robustness/sq2_robustness_manifest.json",
         columns=(
             "/inputs[2]/sha256",
             "/provenance/inputs[2]/sha256",
@@ -655,7 +655,7 @@ LEDGER: tuple[LedgerEntry, ...] = (
 # honestly be named.
 _D2_BIVARIATE: tuple[LedgerEntry, ...] = (
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
         columns=("*",),
         change="restructured",
         task="D2 — bivariate fully-switching primary (2026-08-07)",
@@ -673,7 +673,7 @@ _D2_BIVARIATE: tuple[LedgerEntry, ...] = (
             "unchanged at three."),
     ),
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_robustness.csv",
+        artefact="output/tables/sq2/robustness/threshold_h3_robustness.csv",
         columns=("*",),
         change="restructured",
         task="D2 — bivariate fully-switching primary (2026-08-07)",
@@ -688,7 +688,7 @@ _D2_BIVARIATE: tuple[LedgerEntry, ...] = (
             "rows instead of the deleted no_controls rows."),
     ),
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_hbs.csv",
+        artefact="output/tables/sq2/primary/threshold_h3_hbs.csv",
         columns=("*",),
         change="modified",
         task="D2 — bivariate fully-switching primary (2026-08-07)",
@@ -700,7 +700,7 @@ _D2_BIVARIATE: tuple[LedgerEntry, ...] = (
             "column-level licence could not cover it."),
     ),
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h2_year_change.csv",
+        artefact="output/tables/sq2/robustness/threshold_h2_year_change.csv",
         columns=("*",),
         change="modified",
         task="D2 — bivariate fully-switching primary (2026-08-07)",
@@ -726,7 +726,7 @@ _D2_BIVARIATE: tuple[LedgerEntry, ...] = (
             "correlation, VIF and standard-error ratio in the file."),
     ),
     LedgerEntry(
-        artefact="output/tables/sq2/sq2_robustness_manifest.json",
+        artefact="output/tables/sq2/robustness/sq2_robustness_manifest.json",
         columns=("*",),
         change="modified",
         task="D2 — bivariate fully-switching primary (2026-08-07)",
@@ -791,7 +791,7 @@ RETIRED = RETIRED + _retire(
 #   reason instead of widening it to ("*",).
 _D3_ONE_SIDED_SLOPE: tuple[LedgerEntry, ...] = (
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
         columns=(
             # GONE — the two-sided confirmatory test and everything that served it
             "slope_change_p_raw_two_sided", "slope_change_p_holm_two_sided",
@@ -840,7 +840,7 @@ _D3_ONE_SIDED_SLOPE: tuple[LedgerEntry, ...] = (
             "bootstrap. slope_family_size is in both schemas and does not move."),
     ),
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_robustness.csv",
+        artefact="output/tables/sq2/robustness/threshold_h3_robustness.csv",
         columns=(
             "slope_change_p_raw_two_sided", "slope_change_p_holm_two_sided",
             "slope_change_supported",
@@ -914,7 +914,7 @@ _D3_ONE_SIDED_SLOPE: tuple[LedgerEntry, ...] = (
 # columns and nothing else.
 _D9_SEMANTIC_SAFEGUARD: tuple[LedgerEntry, ...] = (
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
         columns=(
             "fitted_pattern_descriptive",
             "level_shift_descriptive_note",
@@ -970,7 +970,7 @@ _D9_SEMANTIC_SAFEGUARD: tuple[LedgerEntry, ...] = (
 # frozen baseline and the live build_h3_summary() schema on 2026-08-10.
 _D4_EQUAL_TRACT: tuple[LedgerEntry, ...] = (
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
         columns=("weighting", "regression_weighting", "analysis_unit",
                  "dependence_assumption", "heteroskedasticity",
                  "counties_below", "counties_above",
@@ -1004,7 +1004,7 @@ _D4_EQUAL_TRACT: tuple[LedgerEntry, ...] = (
 
 _D6_HANSEN_LR_SET: tuple[LedgerEntry, ...] = (
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
         columns=("tau_ci_low_cluster", "tau_ci_high_cluster",
                  "tau_ci_low_pct", "tau_ci_high_pct",
                  "tau_ci_method", "tau_ci_confidence_level", "tau_ci_ok",
@@ -1040,7 +1040,7 @@ _D6_HANSEN_LR_SET: tuple[LedgerEntry, ...] = (
 
 _D7_D8_METHOD_LOCK: tuple[LedgerEntry, ...] = (
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
         columns=("shape_label", "slope_evidence",
                  # Stage 3 now reports BOTH regime intercepts beside both slopes,
                  # which is the same "show the two fitted lines" change as the
@@ -1131,7 +1131,7 @@ _FINAL_RUN_RECONCILIATION: tuple[LedgerEntry, ...] = (
 
     # ---- threshold_h3_summary.csv: the 15 the predictions missed ----------
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
         columns=("existence_p_raw", "existence_p_holm", "threshold_supported",
                  "outcome_h3_verdict", "pattern_label", "slope_family_size",
                  "beta_below_per_0p1pp_fiar", "beta_above_per_0p1pp_fiar",
@@ -1164,7 +1164,7 @@ _FINAL_RUN_RECONCILIATION: tuple[LedgerEntry, ...] = (
 
     # ---- threshold_h3_robustness.csv: row set + its own schema ------------
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_robustness.csv",
+        artefact="output/tables/sq2/robustness/threshold_h3_robustness.csv",
         columns=("*",),
         change="restructured",
         task="approved six-variant robustness cleanup + D4 + D6 + D7/D8",
@@ -1193,7 +1193,7 @@ _FINAL_RUN_RECONCILIATION: tuple[LedgerEntry, ...] = (
 
     # ---- threshold_h3_hbs.csv: row set -------------------------------------
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_hbs.csv",
+        artefact="output/tables/sq2/primary/threshold_h3_hbs.csv",
         columns=("*",),
         change="restructured",
         task="Stage-07 final geography repair, downstream (approved 2026-08-09)",
@@ -1212,7 +1212,7 @@ _FINAL_RUN_RECONCILIATION: tuple[LedgerEntry, ...] = (
 
     # ---- threshold_h2_year_change.csv --------------------------------------
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h2_year_change.csv",
+        artefact="output/tables/sq2/robustness/threshold_h2_year_change.csv",
         columns=("n_tracts", "n_counties", "total_weight", "weighting",
                  "mean_change", "mean_change_pp", "ci_low_pp", "ci_high_pp",
                  "p_two_raw", "p_one_adverse", "p_holm"),
@@ -1236,7 +1236,7 @@ _FINAL_RUN_RECONCILIATION: tuple[LedgerEntry, ...] = (
 
     # ---- sq2_robustness_manifest.json --------------------------------------
     LedgerEntry(
-        artefact="output/tables/sq2/sq2_robustness_manifest.json",
+        artefact="output/tables/sq2/robustness/sq2_robustness_manifest.json",
         columns=(
             "/config/n_variants",
             "/declared_inputs[3]/path", "/declared_inputs[3]/produced_by",
@@ -1346,7 +1346,7 @@ RETIRED = RETIRED + _retire(
 # difference. Each column below is named because each one, measurably, moved.
 _D10_ENVIRONMENT_MIGRATION: tuple[LedgerEntry, ...] = (
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
         columns=("beta_above", "beta_above_per_0p1pp_fiar",
                  "slope_p_one_sided", "slope_p_one_sided_holm"),
         change="modified",
@@ -1371,7 +1371,7 @@ _D10_ENVIRONMENT_MIGRATION: tuple[LedgerEntry, ...] = (
             "perturbation in its twelfth significant figure."),
     ),
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_robustness.csv",
+        artefact="output/tables/sq2/robustness/threshold_h3_robustness.csv",
         columns=("beta_above", "delta_beta",
                  "slope_p_one_sided", "slope_p_one_sided_holm"),
         change="modified",
@@ -1427,7 +1427,7 @@ RETIRED = RETIRED + _retire(
 # licence would assert nothing.
 _DB_REGIME_FLOOR: tuple[LedgerEntry, ...] = (
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_robustness.csv",
+        artefact="output/tables/sq2/robustness/threshold_h3_robustness.csv",
         columns=("*",),
         change="restructured",
         task="D-B — regime-size floor, trim retired (commit 1b, 2026-08-20)",
@@ -1451,7 +1451,7 @@ _DB_REGIME_FLOOR: tuple[LedgerEntry, ...] = (
             "covers the file until it is re-captured."),
     ),
     LedgerEntry(
-        artefact="output/tables/sq2/sq2_robustness_manifest.json",
+        artefact="output/tables/sq2/robustness/sq2_robustness_manifest.json",
         columns=("/config/n_variants",),
         change="modified",
         task="D-B — regime-size floor, trim retired (commit 1b, 2026-08-20)",
@@ -1466,7 +1466,7 @@ _DB_REGIME_FLOOR: tuple[LedgerEntry, ...] = (
 # ---------------------------------------------------------------
 _C2_SPECIFICATION: tuple[LedgerEntry, ...] = (
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
         columns=("*",),
         change="restructured",
         task="C2 — IUT + censoring controls + second candidate (2026-08-20)",
@@ -1501,7 +1501,7 @@ _C2_SPECIFICATION: tuple[LedgerEntry, ...] = (
             "author's own H3 wording asks for."),
     ),
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_robustness.csv",
+        artefact="output/tables/sq2/robustness/threshold_h3_robustness.csv",
         columns=("*",),
         change="restructured",
         task="C2 — IUT applied in the battery too (2026-08-20)",
@@ -1513,7 +1513,7 @@ _C2_SPECIFICATION: tuple[LedgerEntry, ...] = (
             "entry, which this supersedes and carries."),
     ),
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_candidate_comparison.csv",
+        artefact="output/tables/sq2/primary/threshold_h3_candidate_comparison.csv",
         columns=("*",),
         change="new_file",
         task="C2.4 — FIAR vs poverty_rate on the common sample (2026-08-20)",
@@ -1523,7 +1523,7 @@ _C2_SPECIFICATION: tuple[LedgerEntry, ...] = (
             "descriptively; FIAR remains the preregistered threshold variable."),
     ),
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_poverty_missing_profile.csv",
+        artefact="output/tables/sq2/primary/threshold_h3_poverty_missing_profile.csv",
         columns=("*",),
         change="new_file",
         task="C2.4 — who the 644 poverty-NaN tracts are (2026-08-20)",
@@ -1556,7 +1556,7 @@ _C2_SPECIFICATION: tuple[LedgerEntry, ...] = (
 # ---------------------------------------------------------------
 _CELL_INTERMEDIATES: tuple[LedgerEntry, ...] = (
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
         # ONLY the added column is declared. test_ledger_entries_are_live checks
         # each named column against diff_artefact's changed set, and a column
         # that is GONE never appears there -- naming `wrote_intermediates` here
@@ -1588,7 +1588,7 @@ _CELL_INTERMEDIATES: tuple[LedgerEntry, ...] = (
 # ---------------------------------------------------------------
 _PARTC_HLS_SET: tuple[LedgerEntry, ...] = (
     LedgerEntry(
-        artefact="output/tables/sq2/sq2_robustness_manifest.json",
+        artefact="output/tables/sq2/robustness/sq2_robustness_manifest.json",
         columns=("/outputs[2]", "/outputs[3]"),
         change="modified",
         task="Part C, 10b manifest declaration amendment (b5a8f902)",
@@ -1625,7 +1625,7 @@ _PARTC_HLS_SET: tuple[LedgerEntry, ...] = (
 # and not a licensable transition. That replacement is what the re-freeze is.
 _REFREEZE_2026_09: tuple[LedgerEntry, ...] = (
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
         columns=("hls_ok", "hls_failure_reason",
                  "eta_bandwidth", "eta_diagnostic_nonpar2_bandwidth"),
         change="added",
@@ -1643,7 +1643,7 @@ _REFREEZE_2026_09: tuple[LedgerEntry, ...] = (
             "logic changed, and no existing column is touched."),
     ),
     LedgerEntry(
-        artefact="output/tables/sq2/sq2_indicators_manifest.json",
+        artefact="output/tables/sq2/primary/sq2_indicators_manifest.json",
         columns=("/pair", "/universe", "/pass_role"),
         change="added",
         task="X-004a, manifest provenance (1657ca7)",
@@ -1656,7 +1656,7 @@ _REFREEZE_2026_09: tuple[LedgerEntry, ...] = (
             "build fail in a fresh clone."),
     ),
     LedgerEntry(
-        artefact="output/tables/sq2/sq2_robustness_manifest.json",
+        artefact="output/tables/sq2/robustness/sq2_robustness_manifest.json",
         columns=("/pair", "/universe", "/pass_role"),
         change="added",
         task="X-004a, manifest provenance (1657ca7)",
@@ -1707,7 +1707,7 @@ RETIRED = RETIRED + _retire(
 # tests/test_pass_invariance.py (n_columns 103 -> 102).
 _B5_2026_09: tuple[LedgerEntry, ...] = (
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
         columns=("eta_bandwidth",),
         change="removed",
         task="X-020, CL-1 B5 (2026-09-16)",
@@ -1719,7 +1719,7 @@ _B5_2026_09: tuple[LedgerEntry, ...] = (
             "changed and no other column is touched."),
     ),
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_hls_set.csv",
+        artefact="output/tables/sq2/primary/threshold_h3_hls_set.csv",
         columns=("*",),
         change="new_file",
         task="B5a with X-019, CL-1 B5 (2026-09-16)",

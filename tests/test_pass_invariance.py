@@ -4,7 +4,7 @@ TEST_PASS_INVARIANCE.PY — adding a pass cannot move a frozen 2023/2024 number
 PURPOSE
 -------
 The guarantee this file makes enforceable, in the words of
-`output/tables/diagnostics/equity_2022_extension_audit/
+`output/tables/archive/equity_2022_extension_audit/
 53_required_future_regression_tests.md`:
 
     **adding 2022 cannot move a frozen 2023/2024 number.**
@@ -190,7 +190,7 @@ PINS: dict[str, _Pin] = {
         values_sha256="f5eaf37adc38d6708f6a1c9b0489929420c98b1ff820017b47da09fff4e42e0e",
         file_sha256_at_capture="560ee045274e297bf3e1b701b28d769e88c02242b1ee2e3bea714bca02cf70ab",
         mtime_at_capture="2026-09-14 19:25:51"),
-    "output/tables/sq2/threshold_h3_summary.csv": _Pin(
+    "output/tables/sq2/primary/threshold_h3_summary.csv": _Pin(
         key=('threshold_variable', 'outcome', 'specification'), n_rows=12, n_keys=12, n_columns=102,
         columns_sha256="670ac215a741cc4cea656e9c55efa1145af55601325bfacd9b8468f0d599b65f",
         values_sha256="e32cd726d087102c1e84aed3bb30030902c5f0c453b755dfdee9c503773b3603",
@@ -403,5 +403,5 @@ class TestFrozenModelBlocks:
                  key=("research_question",))
 
     def test_the_sq2_threshold_summary_is_unchanged(self):
-        _require("output/tables/sq2/threshold_h3_summary.csv",
+        _require("output/tables/sq2/primary/threshold_h3_summary.csv",
                  key=("threshold_variable", "outcome", "specification"))

@@ -10,8 +10,8 @@ only reason it is tracked at all.
 READ-ONLY with respect to the pipeline.
 
 Writes exactly two tracked paths:
-    output/tables/diagnostics/snapshot_2025_feasibility/snapshot_2025_feasibility_counts.csv
-    output/tables/diagnostics/snapshot_2025_feasibility/manifest.json
+    output/tables/pipeline/snapshot_2025_feasibility/snapshot_2025_feasibility_counts.csv
+    output/tables/pipeline/snapshot_2025_feasibility/manifest.json
 and (separately, by hand) docs/sq2_snapshot_2025_feasibility.md.
 
 Nothing under src/, data/ or the rest of output/ is touched. No bulk download was
@@ -23,7 +23,7 @@ Inputs it reads:
   * data/processed/nfip_sfh_analysis.parquet, re-queried live for C4 so the
     load-bearing 71,338 / 68,239 reproduction is computed here and not
     transcribed;
-  * output/tables/nfip_long_run/nfip_source_completeness.csv, production's own
+  * output/tables/pipeline/nfip_long_run/nfip_source_completeness.csv, production's own
     local-vs-API completeness table at this commit.
 """
 from __future__ import annotations
@@ -42,7 +42,7 @@ import pandas as pd
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = os.path.join(os.environ.get("TEMP", ""), "eq25")
-OUTDIR = os.path.join(REPO, "output", "tables", "diagnostics",
+OUTDIR = os.path.join(REPO, "output", "tables", "pipeline",
                       "snapshot_2025_feasibility")
 RAW = os.path.join(REPO, "data", "raw", "FimaNfipPoliciesV2.parquet")
 SCRATCH = os.path.join(REPO, "data", "raw", "scratch_2025")
@@ -78,7 +78,7 @@ def main() -> None:
     add("P0", "", "raw extract row count", ext["n_rows"], "duckdb COUNT(*)", V_LOCAL)
     add("P0", "", "raw extract sha256 (from production manifest)",
         "7f7a1b27e722c8448a9628afea3f64297b64b95d4c38da82cf1ccd82c4b8857e",
-        "output/tables/provenance/nfip_long_run_policy_count_manifest.json", V_REPO)
+        "output/tables/pipeline/nfip_long_run/nfip_long_run_policy_count_manifest.json", V_REPO)
     add("P0", "", "date fields present in the file", 7,
         "duckdb DESCRIBE (81 columns total)", V_LOCAL)
     for f in ("policyEffectiveDate", "policyTerminationDate",
@@ -247,9 +247,9 @@ def main() -> None:
         "python": platform.python_version(),
         "conda_env": os.environ.get("CONDA_DEFAULT_ENV", "python_course (via PATH)"),
         "written_paths": [
-            "output/tables/diagnostics/snapshot_2025_feasibility/"
+            "output/tables/pipeline/snapshot_2025_feasibility/"
             "snapshot_2025_feasibility_counts.csv",
-            "output/tables/diagnostics/snapshot_2025_feasibility/manifest.json",
+            "output/tables/pipeline/snapshot_2025_feasibility/manifest.json",
             "docs/sq2_snapshot_2025_feasibility.md"],
         "downloads": [],
         "scratch_dir": {"path": "data/raw/scratch_2025/",
@@ -268,9 +268,9 @@ def main() -> None:
             {"path": "data/processed/acs_analysis_2023.parquet", "mode": "read"},
             {"path": "data/processed/acs_analysis_2024.parquet", "mode": "read"},
             {"path": "data/raw/tab20_tract20_tract10_natl.txt", "mode": "read"},
-            {"path": "output/tables/nfip_long_run/nfip_source_completeness.csv",
+            {"path": "output/tables/pipeline/nfip_long_run/nfip_source_completeness.csv",
              "mode": "read"},
-            {"path": "output/tables/provenance/"
+            {"path": "output/tables/pipeline/nfip_long_run/"
                      "nfip_long_run_policy_count_manifest.json", "mode": "read"}],
         "endpoints_queried": [
             "https://api.census.gov/data/2024/acs/acs5.json",
@@ -304,7 +304,7 @@ def main() -> None:
         base_dir=REPO,
         input_paths=inputs,
         outputs=[os.path.relpath(out_csv, REPO).replace(os.sep, "/"),
-                 "output/tables/diagnostics/snapshot_2025_feasibility/manifest.json"],
+                 "output/tables/pipeline/snapshot_2025_feasibility/manifest.json"],
         runtime_seconds=time.time() - _started,
         git=core_io.git_state(REPO),
         seed=None,

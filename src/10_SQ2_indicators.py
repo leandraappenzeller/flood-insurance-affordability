@@ -344,7 +344,7 @@ ANALYSIS_NAME: str = ("SQ2 dynamic coverage-erosion indicators "
 # One fixed path per artefact. The log is opened in WRITE mode, so a re-run
 # replaces it rather than adding a fifth naming convention to output/logs/.
 LOG_PATH: str = os.path.join("output", "logs", "sq2_indicators.log")
-OUT_MANIFEST: str = os.path.join("output", "tables", "sq2",
+OUT_MANIFEST: str = os.path.join("output", "tables", "sq2", "primary",
                                  "sq2_indicators_manifest.json")
 
 # Set from the CLI in __main__; read by main().

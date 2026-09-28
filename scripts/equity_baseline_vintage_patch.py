@@ -25,7 +25,7 @@ produces the numerical diff receipt.
         ... apply the patch, rerun the stages ...
     python scripts/equity_baseline_vintage_patch.py --stage post
 
-Outputs, in output/tables/diagnostics/equity_baseline_vintage_patch/:
+Outputs, in output/tables/archive/equity_baseline_vintage_patch/:
 
     01_affected_model_inventory.csv
     02_pre_patch_result_freeze.csv
@@ -55,7 +55,7 @@ import sq3_equity_core as _C     # noqa: E402
 BASELINE_SUFFIX = _C.BASELINE_SUFFIX
 
 SQ3 = os.path.join(BASE_DIR, "output", "tables", "sq3")
-OUT_DIR = os.path.join(BASE_DIR, "output", "tables", "diagnostics",
+OUT_DIR = os.path.join(BASE_DIR, "output", "tables", "archive",
                        "equity_baseline_vintage_patch")
 
 RACE_FILE = os.path.join(SQ3, "race", "03_change_extension_r1_r2.csv")

@@ -58,7 +58,7 @@ headline -- it defaults to a smaller bootstrap draw count than 10_SQ2 --mode fin
 
 OUTPUT
 ------
-  output/tables/sq2/threshold_h3_robustness.csv   one row per (variant, outcome):
+  output/tables/sq2/robustness/threshold_h3_robustness.csv   one row per (variant, outcome):
       verdict, existence and confirmatory slope p-values (raw; no correction and
       no mirror), tau_hat and its Hansen heteroskedastic LR 95% confidence set
       (outer bounds, component count and the disconnected / full-support flags),
@@ -67,13 +67,13 @@ OUTPUT
       weak-identification flags behind a downgraded verdict, where an imposed-tau
       outcome inherited its threshold support from, and -- for no_controls only --
       the tau_hat location comparison against the primary.
-  output/tables/sq2/threshold_h3_hls_set_b999.csv   one row: the HLS set of ONE
+  output/tables/sq2/robustness/threshold_h3_hls_set_b999.csv   one row: the HLS set of ONE
       cell (HLS_B_SENS_CELL) re-run at B = 999, in threshold_h3_hls_set.csv's
       schema and built by the same function, as the bootstrap-size sensitivity.
   (No variant panels and no by-regime collinearity diagnostic are written any
   more: the collinearity diagnostic was removed with the control-conditioning
   variants on 2026-08-10, and this section still listed both until CL-1 B3.)
-  output/tables/sq2/threshold_h2_year_change.csv   the H2 test. NOT a robustness
+  output/tables/sq2/robustness/threshold_h2_year_change.csv   the H2 test. NOT a robustness
       output: a PRIMARY hypothesis test, hosted here because H2 must run on
       exactly the estimation samples this file already builds. One row per
       outcome: the policy-weighted 2023->2024 mean change with a county-block
@@ -127,7 +127,7 @@ ANALYSIS_NAME: str = "SQ2 H3 robustness battery — alternative specifications"
 
 # One fixed path per artefact. Opened in WRITE mode: a re-run replaces its log.
 LOG_PATH: str = os.path.join("output", "logs", "sq2_robustness.log")
-OUT_MANIFEST: str = os.path.join("output", "tables", "sq2",
+OUT_MANIFEST: str = os.path.join("output", "tables", "sq2", "robustness",
                                  "sq2_robustness_manifest.json")
 
 # Set from the CLI in __main__; read by main().
@@ -771,7 +771,7 @@ def _print_robustness(frame: pd.DataFrame) -> None:
 # The rule is preregistered in full: docs/preregistration_sq2.md, Entry 5, fixed
 # 2026-07-29 BEFORE any test of this null had ever been computed. Nothing here
 # decides anything; it implements that entry.
-H2_DIR: str = os.path.join("output", "tables", "sq2")
+H2_DIR: str = os.path.join("output", "tables", "sq2", "robustness")
 H2_FILENAME: str = "threshold_h2_year_change.csv"
 
 # The three CONFIRMATORY outcomes, each concluded on its own raw two-sided p at
@@ -997,10 +997,13 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     tr = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_robustness")
     proc_dir = os.path.join(BASE_DIR, tr.PROCESSED_DATA_DIR)
     # D-RULE (2026-08-02): threshold_h3_robustness.csv is a canonical result
-    # table and follows the other two into output/tables/sq2/; smoke mirrors
+    # table and follows the other two into output/tables/sq2/robustness/; smoke mirrors
     # the layout under data/processed/smoke/, as everywhere else.
     out_dir = os.path.join(proc_dir, "smoke") if mode == "smoke" else proc_dir
-    results_dir = tr.resolve_out_dirs(mode, BASE_DIR)["results_dir"]
+    # 10b's tables are robustness results: the robustness folder beside 10's
+    # primary results folder, smoke mirrored the same way (CL-3.6).
+    results_dir = os.path.join(
+        os.path.dirname(tr.resolve_out_dirs(mode, BASE_DIR)["results_dir"]), "robustness")
     os.makedirs(results_dir, exist_ok=True)
     os.makedirs(out_dir, exist_ok=True)
     nfip_path = os.path.join(proc_dir, tr.NFIP_ANALYSIS_FILENAME)

@@ -53,7 +53,7 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC_DIR = os.path.join(REPO_ROOT, "src")
 
 OUTCOMES = ("CER", "CDI", "DII")
-ALLOWED_WRITE_PREFIXES = ("output/tables/diagnostics/", "output/figures/diagnostics/")
+ALLOWED_WRITE_PREFIXES = ("output/tables/sq2/diagnostics/trim/", "output/figures/diagnostics/")
 GUARDED_TREES = ("output", "data")
 
 

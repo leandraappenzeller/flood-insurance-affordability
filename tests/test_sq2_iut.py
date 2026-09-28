@@ -52,7 +52,8 @@ sys.path.insert(0, REPO_ROOT)
 
 import core_io  # noqa: E402
 
-SQ2_TABLE_DIR = os.path.join(REPO_ROOT, "output", "tables", "sq2")
+SQ2_TABLE_DIR = os.path.join(REPO_ROOT, "output", "tables", "sq2", "primary")
+SQ2_ROBUSTNESS_DIR = os.path.join(REPO_ROOT, "output", "tables", "sq2", "robustness")
 SUMMARY = os.path.join(SQ2_TABLE_DIR, "threshold_h3_summary.csv")
 
 
@@ -219,7 +220,8 @@ def test_controlled_rows_report_no_jump(summary):
 # No Holm survives either decision
 # =============================================================
 
-@pytest.mark.parametrize("path", sorted(glob.glob(os.path.join(SQ2_TABLE_DIR, "*.csv"))),
+@pytest.mark.parametrize("path", sorted(glob.glob(os.path.join(SQ2_TABLE_DIR, "*.csv"))
+                                      + glob.glob(os.path.join(SQ2_ROBUSTNESS_DIR, "*.csv"))),
                          ids=os.path.basename)
 def test_no_holm_column_survives(path: str):
     cols = pd.read_csv(path, nrows=0).columns

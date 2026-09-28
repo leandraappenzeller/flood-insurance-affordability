@@ -154,17 +154,18 @@ def artefact_list(tr) -> list[tuple[str, str]]:
     # correct either way and makes the report independent of the caller's cwd.
     proc = os.path.join(BASE_DIR,
                         getattr(tr, "PROCESSED_DATA_DIR", os.path.join("data", "processed")))
-    sq2 = os.path.join(RUN_ROOT, "output", "tables", "sq2")
-    diag = os.path.join(RUN_ROOT, "output", "tables", "diagnostics")
+    sq2 = os.path.join(RUN_ROOT, "output", "tables", "sq2", "primary")
+    rob = os.path.join(RUN_ROOT, "output", "tables", "sq2", "robustness")
+    diag = os.path.join(RUN_ROOT, "output", "tables", "sq2", "diagnostics", "eta_bandwidth")
     items = [
         ("H3 summary", os.path.join(sq2, "threshold_h3_summary.csv")),
         ("H3 HBS", os.path.join(sq2, "threshold_h3_hbs.csv")),
-        ("robustness", os.path.join(sq2, "threshold_h3_robustness.csv")),
-        ("H2 year change", os.path.join(sq2, "threshold_h2_year_change.csv")),
+        ("robustness", os.path.join(rob, "threshold_h3_robustness.csv")),
+        ("H2 year change", os.path.join(rob, "threshold_h2_year_change.csv")),
         # name reconciled 2026-08-20: 10 writes THRESHOLD_H3_MANIFEST_FILENAME =
         # "threshold_h3_manifest.json"; there is no sq2_threshold_manifest.json.
         ("10 manifest", os.path.join(sq2, "threshold_h3_manifest.json")),
-        ("10b manifest", os.path.join(sq2, "sq2_robustness_manifest.json")),
+        ("10b manifest", os.path.join(rob, "sq2_robustness_manifest.json")),
     ]
     # INTERMEDIATES ARE PER CELL, NOT PER OUTCOME (2026-08-21). 10 writes one set
     # for each of its twelve cells, stemmed {outcome}_{candidate}_{specification}.
@@ -401,7 +402,7 @@ def section_robustness(found: dict[str, str], primary: Optional[pd.DataFrame]) -
     emit("- variants discussed but NOT present (as of 2026-08-24): penetration floor, "
          "CER leave-top-k with free τ̂, controlled estimand (open).")
     emit("- the HLS bootstrap set IS present since Part C (2026-08-23): "
-         "output/tables/sq2/threshold_h3_hls_set.csv and threshold_h3_hls_grid.csv.")
+         "output/tables/sq2/primary/threshold_h3_hls_set.csv and threshold_h3_hls_grid.csv.")
 
 
 # ----------------------------------------------------------------------------
@@ -486,7 +487,7 @@ OPEN_ITEMS = [
                  "complete at 714112f. tau_ci_* remain as the Hansen comparison layer (2026-08-24)."),
     ("Second threshold", "DELIVERED 2026-08-24 as a LABELLED EXTENSION that enters no verdict: "
                          "production Stage-1 test on q > τ̂ for the three thesis primaries, in "
-                         "output/tables/sq2/threshold_h3_second_threshold.csv. None rejects at 5 %."),
+                         "output/tables/sq2/primary/threshold_h3_second_threshold.csv. None rejects at 5 %."),
     ("Δβ over accepted set", "DELIVERED 2026-08-24: the production model refitted at every γ the HLS "
                          "set accepts (158,357 rows), in threshold_h3_slopes_over_set.parquet with the "
                          "per-cell envelope in threshold_h3_slopes_summary.csv. The two shares there are "

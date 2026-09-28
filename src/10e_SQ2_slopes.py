@@ -39,21 +39,21 @@ fips11, outcome_value and q, exactly and in row order, and the refit at tau_hat
 is pinned to threshold_h3_summary.csv (< 1e-10 on nine slope columns, n_below and
 n_above exact).
 
-INPUT   output/tables/sq2/threshold_h3_summary.csv      (cells, tau_hat, the pin)
-        output/tables/sq2/threshold_h3_hls_set.csv      (xi_hat, hull, measure)
-        output/tables/sq2/threshold_h3_hls_grid.csv     (bootstrap q95 nodes)
+INPUT   output/tables/sq2/primary/threshold_h3_summary.csv      (cells, tau_hat, the pin)
+        output/tables/sq2/primary/threshold_h3_hls_set.csv      (xi_hat, hull, measure)
+        output/tables/sq2/primary/threshold_h3_hls_grid.csv     (bootstrap q95 nodes)
         data/processed/threshold_h3_lr_profile_*.parquet (full-grid SSE)
         data/processed/threshold_h3_panel_*.parquet      (the panel pin)
         data/processed/fiar_tract_B19013_2023.parquet + nfip_sfh_analysis.parquet
         (through 10's own panel builders)
 
-OUTPUT  output/tables/sq2/threshold_h3_slopes_over_set.parquet
+OUTPUT  output/tables/sq2/primary/threshold_h3_slopes_over_set.parquet
             one row per accepted gamma per cell (~158k rows)
-        output/tables/sq2/threshold_h3_slopes_summary.csv
+        output/tables/sq2/primary/threshold_h3_slopes_summary.csv
             one row per cell: values at tau_hat, envelope, the two shares
-        output/tables/sq2/threshold_h3_second_threshold.csv
+        output/tables/sq2/primary/threshold_h3_second_threshold.csv
             one row per thesis-primary cell
-        output/tables/sq2/sq2_slopes_manifest.json
+        output/tables/sq2/primary/sq2_slopes_manifest.json
 
 RUN
 ---

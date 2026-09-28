@@ -678,13 +678,13 @@ def build_hls_grid(q: np.ndarray, gamma_hat: float, gamma_tilde: float,
 #: core_io.stage_manifest, so it carries executed_utc, the environment, the git
 #: state, per-input SHA-256 and the runtime - the block a bespoke dict omits.
 MANDATORY_POINTS_MANIFEST_RELPATH: str = os.path.join(
-    "output", "tables", "diagnostics", "sq2_hls_mandatory_points_manifest.json")
+    "output", "tables", "sq2", "diagnostics", "hls_mandatory_points", "sq2_hls_mandatory_points_manifest.json")
 
 #: Written by main() below and read by the grid builder. Never hard-coded:
 #: the dated A.6 paragraph requires the points to come from each cell's OWN
 #: Stage-2 SSE profile, which only a run over the twelve cells can produce.
 MANDATORY_POINTS_RELPATH: str = os.path.join(
-    "output", "tables", "diagnostics", "sq2_hls_mandatory_points.csv")
+    "output", "tables", "sq2", "diagnostics", "hls_mandatory_points", "sq2_hls_mandatory_points.csv")
 
 #: A.6: "the ten lowest-SSE survivors are the mandatory local minima".
 N_MANDATORY_LOCAL_MINIMA: int = 10

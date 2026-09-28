@@ -45,16 +45,16 @@ definition of what was estimated, and the whole point of this stage is to
 describe the model 10 actually fitted. No bootstrap, no grid search, no
 re-estimation of tau: tau_hat is READ from threshold_h3_summary.csv.
 
-INPUT   output/tables/sq2/threshold_h3_summary.csv   (the 12 cells, for tau_hat)
+INPUT   output/tables/sq2/primary/threshold_h3_summary.csv   (the 12 cells, for tau_hat)
         data/processed/fiar_tract_B19013_2023.parquet + nfip_sfh_analysis.parquet
         (through 10's own panel builders)
 
-OUTPUT  output/tables/sq2/threshold_h3_regime_coefficients.csv
+OUTPUT  output/tables/sq2/primary/threshold_h3_regime_coefficients.csv
             one row per (cell, coefficient), plus one Wald row per cell
-        output/tables/sq2/threshold_h3_control_means.csv
+        output/tables/sq2/primary/threshold_h3_control_means.csv
             per-control regime means, the inputs a controlled regime-fit figure
             would need to be drawn at control means
-        output/tables/sq2/sq2_regime_coefficients_manifest.json
+        output/tables/sq2/primary/sq2_regime_coefficients_manifest.json
 
 RUN
 ---

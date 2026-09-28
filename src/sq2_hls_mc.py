@@ -4,7 +4,7 @@ bootstrap, BEFORE Part C touches real data.
 
 ARCHIVED METHOD EVIDENCE, NOT A PIPELINE STAGE (CL-1 B3, 2026-09-16). Nothing in
 the pipeline imports this module's results; its committed coverage table
-(output/tables/diagnostics/sq2_hls_mc/sq2_hls_mc_coverage.csv) is the validation
+(output/tables/sq2/diagnostics/hls_mc/sq2_hls_mc_coverage.csv) is the validation
 record A.7 cites, and docs/decisions_sq2.md says it is not re-run. READ THE
 BANDWIDTH PARAGRAPHS BELOW AS HISTORY: the leave-one-out CV rule they describe
 was withdrawn on 2026-08-21 for the Epanechnikov rule of thumb with c = 1
@@ -525,9 +525,9 @@ LARGE_N_REPLICATIONS: int = 200
 # ---------------------------------------------------------------------------
 #: The one artefact this module owns.
 COVERAGE_RELPATH: str = os.path.join(
-    "output", "tables", "diagnostics", "sq2_hls_mc", "sq2_hls_mc_coverage.csv")
+    "output", "tables", "sq2", "diagnostics", "hls_mc", "sq2_hls_mc_coverage.csv")
 COVERAGE_MANIFEST_RELPATH: str = os.path.join(
-    "output", "tables", "diagnostics", "sq2_hls_mc", "sq2_hls_mc_manifest.json")
+    "output", "tables", "sq2", "diagnostics", "hls_mc", "sq2_hls_mc_manifest.json")
 
 
 def _rows_for(cell: dict[str, Any], res: dict[str, Any],

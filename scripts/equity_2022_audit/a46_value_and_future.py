@@ -493,7 +493,7 @@ def implementation_checks() -> pd.DataFrame:
         "every derived path resolves under the shadow root; data/processed "
         "digests in 01_frozen_reference_manifest.csv are the pre-audit ones")
     add("Production safety", "no canonical SQ3 table rewritten", "PASS",
-        "the audit writes only under output/tables/diagnostics/"
+        "the audit writes only under output/tables/archive/"
         "equity_2022_extension_audit/")
     add("Production safety", "frozen numerical blocks unchanged", "PASS",
         "35_indicator_positive_control_23_24.csv reproduces the frozen H6b "

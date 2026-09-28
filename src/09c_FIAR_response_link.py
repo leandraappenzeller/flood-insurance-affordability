@@ -40,22 +40,22 @@ so a second basis would overwrite the first rather than sit beside it.
 
 OUTPUT
 ------
-  output/tables/sq1/response/fiar_response_gradient.csv     per-outcome
+  output/tables/sq1/primary/response/fiar_response_gradient.csv     per-outcome
                                                 FIAR-decile curves
-  output/tables/sq1/response/fiar_response_association.csv  rank / slope /
+  output/tables/sq1/primary/response/fiar_response_association.csv  rank / slope /
                                                 semi-elasticity
-  output/tables/sq1/response/fiar_response_slope_diagnostics.csv   W6: one row
+  output/tables/sq1/primary/response/fiar_response_slope_diagnostics.csv   W6: one row
                                                 per reported slope — weighted R2,
                                                 influence, bivariate RESET,
                                                 block Moran's I
-  output/tables/sq1/response/fiar_response_slope_residuals.parquet W6:
+  output/tables/sq1/primary/response/fiar_response_slope_residuals.parquet W6:
                                                 per-observation fitted / residual
                                                 / weight / leverage / Cook's D
                                                 (input of the W6 diagnostics
                                                 figures, which 13_figures.py
                                                 DEFERS: nothing reads it, and the
                                                 file is gitignored)
-  output/tables/sq1/sq1_response_link_manifest.json   the run's provenance record
+  output/tables/sq1/primary/response/sq1_response_link_manifest.json   the run's provenance record
   output/logs/sq1_response_link.log                   the run transcript
 
 RUN ORDER
@@ -294,7 +294,7 @@ CT_RELATIONSHIP_FILENAME = core_geo.CT_RELATIONSHIP_FILENAME
 
 # These are RESULTS and live where results live; 13_figures reads the gradient
 # table from here.
-RESPONSE_RESULTS_SUBDIR = os.path.join("output", "tables", "sq1", "response")
+RESPONSE_RESULTS_SUBDIR = os.path.join("output", "tables", "sq1", "primary", "response")
 GRADIENT_FILENAME = "fiar_response_gradient.csv"
 ASSOCIATION_FILENAME = "fiar_response_association.csv"
 # W6 diagnostics: slope diagnostics, one row per reported slope, and the
@@ -314,8 +314,7 @@ ANALYSIS_NAME: str = ("SQ1 dose-response link — FIAR x coverage-response "
 # Fixed paths, one per artefact. The log is opened in write mode, so a re-run
 # replaces it instead of leaving a second file behind.
 LOG_PATH: str = os.path.join("output", "logs", "sq1_response_link.log")
-OUT_MANIFEST: str = os.path.join("output", "tables", "sq1",
-                                 "sq1_response_link_manifest.json")
+OUT_MANIFEST: str = os.path.join(RESPONSE_RESULTS_SUBDIR, "sq1_response_link_manifest.json")
 
 # Set from the CLI in __main__.
 ALLOW_DIRTY: bool = False

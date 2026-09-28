@@ -65,12 +65,12 @@ INPUT
 
 OUTPUT
 ------
-  output/tables/diagnostics/03b_counting_unit_A_window_vs_snapshot.csv
-  output/tables/diagnostics/03b_counting_unit_B_cancellation.csv
-  output/tables/diagnostics/03b_counting_unit_C_consequence.csv
-  output/tables/diagnostics/03b_counting_unit_D_phantom_snapshot.csv
-  output/tables/diagnostics/03b_counting_unit_E_coverage_caps.csv
-  output/tables/diagnostics/03b_counting_unit_schema.csv
+  output/tables/pipeline/counting_unit/03b_counting_unit_A_window_vs_snapshot.csv
+  output/tables/pipeline/counting_unit/03b_counting_unit_B_cancellation.csv
+  output/tables/pipeline/counting_unit/03b_counting_unit_C_consequence.csv
+  output/tables/pipeline/counting_unit/03b_counting_unit_D_phantom_snapshot.csv
+  output/tables/pipeline/counting_unit/03b_counting_unit_E_coverage_caps.csv
+  output/tables/pipeline/counting_unit/03b_counting_unit_schema.csv
 
 RUN
 ---
@@ -125,7 +125,7 @@ from sq1_core import (                                          # noqa: E402
 # CONSTANTS
 # =============================================================
 NFIP_FILENAME = "nfip_sfh_analysis.parquet"
-OUT_DIR = os.path.join("output", "tables", "diagnostics")
+OUT_DIR = os.path.join("output", "tables", "pipeline", "counting_unit")
 
 # Point-in-time dates evaluated for every analysis year. 31 August is included
 # because CBO (2017) measured its premium distribution on policies in effect on

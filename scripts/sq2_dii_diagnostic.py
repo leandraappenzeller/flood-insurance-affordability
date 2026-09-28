@@ -15,7 +15,7 @@ Each of those is measured here. Nothing is concluded and nothing is recommended.
 
 THIS SCRIPT CHANGES NOTHING. No constant, filter or artefact of
 10_SQ2_threshold.py / 10b_SQ2_robustness.py is touched; both are imported and
-called as they stand. Writes go only to output/tables/diagnostics/sq2_dii/ and
+called as they stand. Writes go only to output/tables/sq2/diagnostics/dii/ and
 output/figures/diagnostics/.
 """
 from __future__ import annotations
@@ -36,7 +36,7 @@ SRC_DIR = os.path.join(BASE_DIR, "src")
 sys.path.insert(0, SRC_DIR)
 sys.path.insert(0, BASE_DIR)
 
-OUT_TABLES = os.path.join(BASE_DIR, "output", "tables", "diagnostics", "sq2_dii")
+OUT_TABLES = os.path.join(BASE_DIR, "output", "tables", "sq2", "diagnostics", "dii")
 OUT_FIGS = os.path.join(BASE_DIR, "output", "figures", "diagnostics")
 
 N_BOOT_DIAG = 500
@@ -645,7 +645,7 @@ def main() -> None:
     sub_cdi, _ = th.prepare_outcome_sample(df, "CDI", q_col)
     print(f"\n  DII estimation sample rebuilt: n = {len(sub_dii):,} tracts")
 
-    frozen = pd.read_csv(os.path.join(BASE_DIR, "output", "tables", "sq2",
+    frozen = pd.read_csv(os.path.join(BASE_DIR, "output", "tables", "sq2", "primary",
                                       "threshold_h3_summary.csv"))
     # WHICH DII CELL D1-D8 DESCRIBE (made explicit 2026-08-21).
     # `.iloc[0]` used to take whichever DII row came first, which since D-F's
@@ -930,7 +930,7 @@ def main() -> None:
     rows8: list[dict[str, Any]] = [{
         "variant": "PRIMARY (frozen run, FINAL_N_BOOT)", "outcome": "DII",
         "estimator": "estimate_outcome_h3 (frozen artefact)", "controls": "(none)",
-        "note": "read from output/tables/sq2/threshold_h3_summary.csv; NOT re-estimated",
+        "note": "read from output/tables/sq2/primary/threshold_h3_summary.csv; NOT re-estimated",
         **{k: fz.get(k, np.nan) for k in _BIVARIATE_KEYS},
         "tau_hat_pct": 100.0 * tau_frozen}]
     rows8[0]["slope_p_one_sided_increase"] = rows8[0].pop("slope_p_one_sided")

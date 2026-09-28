@@ -67,7 +67,7 @@ RUN_ROOT: str = core_io.run_root()
 import sq2_hls as H                # noqa: E402
 import sq2_hls_mc as M             # noqa: E402
 
-OUT_DIR = os.path.join("output", "tables", "diagnostics", "sq2_hls_mc")
+OUT_DIR = os.path.join("output", "tables", "sq2", "diagnostics", "hls_mc")
 
 #: One entry per diagnostic: the artefact, and the configuration the manifest
 #: must carry so the run can be re-materialised without reading this file.

@@ -935,7 +935,7 @@ class TestSmokeRegression:
         # definition of where a smoke run lands, so the frozen comparison cannot
         # drift onto an abandoned path again.
         assert _smoke_summary_path().endswith(
-            os.path.join("smoke", "output", "tables", "sq2", "threshold_h3_summary.csv"))
+            os.path.join("smoke", "output", "tables", "sq2", "primary", "threshold_h3_summary.csv"))
 
     def test_frozen_smoke_estimates_unchanged(self):
         """RETIRED 2026-09-15 (author decision 5.1/a of 2026-09-14, executed in
@@ -1129,7 +1129,7 @@ class TestH2OutputSchema:
     def _frame(self):
         import pandas as pd
         csv = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                           "output", "tables", "sq2", "threshold_h2_year_change.csv")
+                           "output", "tables", "sq2", "robustness", "threshold_h2_year_change.csv")
         if not os.path.exists(csv):
             pytest.skip("H2 table not built (run: python src/10b_SQ2_robustness.py --mode smoke)")
         return pd.read_csv(csv)

@@ -44,7 +44,7 @@ import sq2_core                                             # noqa: E402
 _EQ = core_io.load_sibling("11_SQ3_equity.py", "_sq3_equity_denomaudit")
 _MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_match_denomaudit")
 
-OUT_DIR = os.path.join(BASE_DIR, "output", "tables", "diagnostics",
+OUT_DIR = os.path.join(BASE_DIR, "output", "tables", "pipeline",
                        "nfip_sfh_denominator_audit")
 FIG_DIR = os.path.join(OUT_DIR, "figures")
 IN_DIR = os.path.join(OUT_DIR, "input")

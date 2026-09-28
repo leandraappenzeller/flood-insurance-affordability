@@ -14,7 +14,7 @@ columns, separately.
 
 THIS SCRIPT CHANGES NOTHING. It does not touch 10_SQ2_threshold.py or
 10b_SQ2_robustness.py, adds no filter anywhere, and writes only under
-output/tables/diagnostics/sq2_cap/ and output/figures/diagnostics/.
+output/tables/sq2/diagnostics/cap/ and output/figures/diagnostics/.
 
 Filters 6 and 7 in 03_nfip_filters_applied.py DROP over-cap policies (they do
 not truncate them), so on nfip_sfh_analysis.parquet building <= 250,000 and
@@ -38,7 +38,7 @@ SRC_DIR = os.path.join(BASE_DIR, "src")
 sys.path.insert(0, SRC_DIR)
 sys.path.insert(0, BASE_DIR)
 
-OUT_TABLES = os.path.join(BASE_DIR, "output", "tables", "diagnostics", "sq2_cap")
+OUT_TABLES = os.path.join(BASE_DIR, "output", "tables", "sq2", "diagnostics", "cap")
 OUT_FIGS = os.path.join(BASE_DIR, "output", "figures", "diagnostics")
 
 # 42 U.S.C. 4013 -- component-wise statutory maxima for a single-family dwelling.
@@ -564,7 +564,7 @@ def main() -> None:
     sub_cdi, meta_cdi = th.prepare_outcome_sample(df, "CDI", q_col)
     print(f"\n  CDI estimation sample rebuilt: n = {len(sub_cdi):,} tracts")
 
-    frozen = pd.read_csv(os.path.join(BASE_DIR, "output", "tables", "sq2",
+    frozen = pd.read_csv(os.path.join(BASE_DIR, "output", "tables", "sq2", "primary",
                                       "threshold_h3_summary.csv"))
     fz = frozen[frozen["outcome"] == "CDI"].iloc[0]
     tau_frozen = float(fz["tau_hat"])
@@ -604,7 +604,7 @@ def main() -> None:
     print("=" * 74)
     rows: list[dict[str, Any]] = [{
         "sample": "PRIMARY (frozen run, FINAL_N_BOOT)", "outcome": "CDI",
-        "note": "read from output/tables/sq2/threshold_h3_summary.csv; NOT re-estimated here",
+        "note": "read from output/tables/sq2/primary/threshold_h3_summary.csv; NOT re-estimated here",
         "estimand": VARIANT_ESTIMAND["CDI"],
         **{k: fz.get(k, np.nan) for k in _RESULT_KEYS},
         "tau_hat_pct": 100.0 * tau_frozen}]

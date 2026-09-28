@@ -51,7 +51,7 @@ sys.path.insert(0, REPO_ROOT)
 
 import core_io  # noqa: E402
 
-SQ2_TABLE_DIR = os.path.join(REPO_ROOT, "output", "tables", "sq2")
+SQ2_TABLE_DIR = os.path.join(REPO_ROOT, "output", "tables", "sq2", "primary")
 SUMMARY_PATH = os.path.join(SQ2_TABLE_DIR, "threshold_h3_summary.csv")
 COEF_PATH = os.path.join(SQ2_TABLE_DIR, "threshold_h3_regime_coefficients.csv")
 MEANS_PATH = os.path.join(SQ2_TABLE_DIR, "threshold_h3_control_means.csv")

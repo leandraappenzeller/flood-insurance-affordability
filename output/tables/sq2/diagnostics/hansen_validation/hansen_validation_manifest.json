@@ -1,0 +1,116 @@
+{
+  "analysis": "Hansen (2000) Section 5 validation of the SQ2 threshold estimator, per eta-variant, against fixed tolerances",
+  "script": "sq2_validate_hansen.py",
+  "executed_utc": "2026-08-24T12:57:39+00:00",
+  "runtime_seconds": 3.054,
+  "environment": {
+    "python_version": "3.12.13",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "packages": {
+      "numpy": "2.5.0",
+      "pandas": "3.0.3",
+      "duckdb": "1.5.4",
+      "pyarrow": "24.0.0",
+      "scipy": "1.18.0",
+      "matplotlib": "3.11.0"
+    }
+  },
+  "git": {
+    "commit": "49fd054dbef749100ff4095f3fab999531114acc",
+    "branch": "sq-analysis",
+    "working_tree_dirty": false,
+    "dirty_entries": [],
+    "untracked_artefacts_ignored": 14
+  },
+  "inputs": [
+    {
+      "path": "data/reference/dur_john_python.csv",
+      "sha256": "eb755d4a698bb45bc93f099e754fb77cb63ca63e6c134ac591c17c968509e65c"
+    },
+    {
+      "path": "hansen/dur_john.dat",
+      "sha256": "8f125c0d060ea140e5955c31b390b96832e6dab463e667f5c55ea63a1c24d87a"
+    }
+  ],
+  "provenance": {
+    "inputs": [
+      {
+        "path": "data/reference/dur_john_python.csv",
+        "sha256": "eb755d4a698bb45bc93f099e754fb77cb63ca63e6c134ac591c17c968509e65c",
+        "size_bytes": 15391,
+        "modified_utc": "2026-07-29T15:10:06+00:00",
+        "status": "read"
+      },
+      {
+        "path": "hansen/dur_john.dat",
+        "sha256": "8f125c0d060ea140e5955c31b390b96832e6dab463e667f5c55ea63a1c24d87a",
+        "size_bytes": 22867,
+        "modified_utc": "2026-06-22T09:40:27+00:00",
+        "status": "read"
+      }
+    ],
+    "environment_files": [
+      {
+        "path": "environment.yml",
+        "sha256": "a29d66a4ef02c0c563269b074a7991ddb8fa777b7e40eb5048e99b5d71af0c86",
+        "size_bytes": 4898,
+        "modified_utc": "2026-07-28T12:00:36+00:00",
+        "status": "read"
+      },
+      {
+        "path": "requirements.lock.txt",
+        "sha256": "3f3376cebeb20a4359849a86c0245e5586d99898fbe5ee88356182907cb8bfd0",
+        "size_bytes": 15968,
+        "modified_utc": "2026-07-28T12:00:52+00:00",
+        "status": "read"
+      }
+    ],
+    "upstream_acquisition": {
+      "status": "absent",
+      "path": "data/provenance.json",
+      "unrecorded_acquisition_facts": [
+        "the OpenFEMA NFIP download date and dataset version (established by 00_nfip_data_load.py, not written down)",
+        "the ACS API call date (established by 04_acs_data_load.py, not written down)",
+        "the Census 2020<->2010 tract relationship file's date and download source (a manual download)"
+      ],
+      "note": "capturing these is a change to 00 and 04, which are outside the scope of the SQ1 pass that added this block. Until then this manifest can identify the FILES its numbers came from, by digest, but not WHEN those files were obtained."
+    }
+  },
+  "seed": 42,
+  "warnings": [],
+  "stale_inputs_overridden": [],
+  "outputs": [
+    "output/tables/sq2/diagnostics/hansen_validation/hansen_validation.csv"
+  ],
+  "role": "validates the production estimator against a KNOWN EXTERNAL truth (Hansen's published Section-5 figures) rather than against a second implementation; changes no analysis result",
+  "n_sample": 96,
+  "n_boot": 1000,
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "test_trim": 0.15,
+  "estimation_trim": 0.0,
+  "tolerances": {
+    "exact_targets": "exact",
+    "existence_p": "+-0.02",
+    "fixed_by": "author, 2026-08-24, before this emitter ran"
+  },
+  "eta_variants": [
+    "quadratic (nonpar=1)",
+    "kernel (nonpar=2)"
+  ],
+  "target_provenance": {
+    "gamma_hat_863": "in-repo: hansen/growth.R prints 'Sub-Sample, Incomes over 863'",
+    "all_other_targets": "author-confirmed 2026-07-29, to be page-verified against Hansen (2000) Section 5 by the author before thesis citation"
+  },
+  "verdict_counts": {
+    "pass": 12,
+    "blocked": 5,
+    "divergence (declared)": 3,
+    "outside band (band not author-fixed)": 1
+  },
+  "legacy_artefact_untouched": "output/tables/validation/hansen_replication.csv",
+  "manifest_path": "output/tables/sq2/diagnostics/hansen_validation/hansen_validation_manifest.json"
+}

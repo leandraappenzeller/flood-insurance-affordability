@@ -39,7 +39,7 @@ sys.path.insert(0, os.path.join(REPO, "src"))
 
 import sq2_hls as H  # noqa: E402
 
-ARTEFACT = os.path.join(REPO, "output", "tables", "diagnostics",
+ARTEFACT = os.path.join(REPO, "output", "tables", "sq2", "diagnostics", "hls_mandatory_points",
                         "sq2_hls_mandatory_points.csv")
 
 

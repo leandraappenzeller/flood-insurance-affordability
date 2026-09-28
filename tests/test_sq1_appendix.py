@@ -767,7 +767,8 @@ class TestImportPurityAndReproducibility:
             "a05_choi_appendix_summary.csv",
             "sq1_choi_appendix_manifest.json",
         }
-        actual = set(os.listdir(APPENDIX_DIR))
+        actual = {n for n in os.listdir(APPENDIX_DIR)
+                  if os.path.isfile(os.path.join(APPENDIX_DIR, n))}
         assert actual == expected, f"unexpected appendix file(s): {actual ^ expected}"
 
     def test_there_is_exactly_one_appendix_script(self):

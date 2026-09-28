@@ -56,12 +56,12 @@ the weakest constraint under which every candidate split is estimable.
 OUTPUT — TWO EMITTERS, ONE REPLICATION
 --------------------------------------
 `--emit legacy` (the default, unchanged since 2026-07-29):
-  output/tables/validation/hansen_replication.csv
-  output/tables/validation/hansen_replication.manifest.json
+  output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv
+  output/tables/sq2/diagnostics/hansen_replication/hansen_replication.manifest.json
 
 `--emit validation` (author decision, 2026-08-24):
-  output/tables/diagnostics/hansen_validation/hansen_validation.csv
-  output/tables/diagnostics/hansen_validation/hansen_validation_manifest.json
+  output/tables/sq2/diagnostics/hansen_validation/hansen_validation.csv
+  output/tables/sq2/diagnostics/hansen_validation/hansen_validation_manifest.json
 
 The second emitter reshapes the SAME estimation into target / ours / diff /
 verdict form with tolerances fixed before it was first run, and writes a
@@ -103,7 +103,7 @@ RUN_ROOT: str = core_io.run_root()
 REF_CSV = os.path.join("data", "reference", "dur_john_python.csv")
 REF_MANIFEST = os.path.join("data", "reference", "dur_john_python.manifest.json")
 RAW_PATH = os.path.join("hansen", "dur_john.dat")
-OUT_DIR = os.path.join("output", "tables", "validation")
+OUT_DIR = os.path.join("output", "tables", "sq2", "diagnostics", "hansen_replication")
 OUT_CSV = "hansen_replication.csv"
 OUT_MANIFEST = "hansen_replication.manifest.json"
 
@@ -136,10 +136,10 @@ T_ALPHA: float = 0.10
 # A SECOND EMITTER, NOT A SECOND RUN. build_validation_table() below reads the
 # same estimator through the same blocks main() uses and reshapes the result into
 # the target/ours/diff/verdict form the validation brief asks for. main()'s own
-# path and schema are UNTOUCHED, so output/tables/validation/hansen_replication.csv
+# path and schema are UNTOUCHED, so output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv
 # keeps its bytes and its readers.
 
-VALIDATION_OUT_DIR = os.path.join("output", "tables", "diagnostics",
+VALIDATION_OUT_DIR = os.path.join("output", "tables", "sq2", "diagnostics",
                                   "hansen_validation")
 VALIDATION_CSV = "hansen_validation.csv"
 VALIDATION_MANIFEST = "hansen_validation_manifest.json"
@@ -676,7 +676,7 @@ def run_validation_artefact(n_boot: int | None = None,
                             seeds: tuple[int, ...] = SEEDS) -> tuple[pd.DataFrame, str]:
     """Thin runner: build the table, write it and its core_io.stage_manifest.
 
-    Writes ONLY under output/tables/diagnostics/hansen_validation/. main()'s
+    Writes ONLY under output/tables/sq2/diagnostics/hansen_validation/. main()'s
     legacy artefact is not opened, let alone rewritten.
     """
     t0 = time.perf_counter()
@@ -725,7 +725,7 @@ def run_validation_artefact(n_boot: int | None = None,
                 "all_other_targets": PROV_AUTHOR},
             "verdict_counts": {str(k): int(v) for k, v in counts.items()},
             "legacy_artefact_untouched":
-                "output/tables/validation/hansen_replication.csv",
+                "output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv",
         },
     )
     core_io.write_manifest(os.path.join(out_dir, VALIDATION_MANIFEST), manifest,
@@ -754,7 +754,7 @@ def main_validation(n_boot: int | None = None) -> None:
     print("  " + ", ".join("%s: %d" % (k, v) for k, v in sorted(counts.items())))
     print("\nSaved %s (%d rows) and %s"
           % (VALIDATION_CSV, len(frame), VALIDATION_MANIFEST))
-    print("Legacy artefact output/tables/validation/hansen_replication.csv NOT touched.")
+    print("Legacy artefact output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv NOT touched.")
 
 
 def main(mode: str = "smoke") -> None:
@@ -787,13 +787,13 @@ if __name__ == "__main__":
     parser.add_argument("--mode", choices=["smoke", "final"], default="smoke")
     # TWO EMITTERS, ONE REPLICATION. --emit legacy keeps the 2026-07-29 artefact
     # and its schema exactly as they were; --emit validation writes the
-    # target/ours/diff/verdict table under output/tables/diagnostics/. Neither
+    # target/ours/diff/verdict table under output/tables/sq2/diagnostics/. Neither
     # touches the other's file, and --emit is the ONLY switch between them.
     parser.add_argument("--emit", choices=["legacy", "validation"],
                         default="legacy",
-                        help="legacy: output/tables/validation/hansen_replication.csv "
+                        help="legacy: output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv "
                              "(unchanged); validation: the tolerance-checked "
-                             "validation artefact under output/tables/diagnostics/")
+                             "validation artefact under output/tables/sq2/diagnostics/")
     parser.add_argument("--n-boot", type=int, default=None,
                         help="validation emitter only (default FINAL_N_BOOT)")
     args = parser.parse_args()

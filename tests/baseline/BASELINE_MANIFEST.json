@@ -51,12 +51,12 @@
       "bytes": 3783
     },
     "tables/sq1/illustrative/top_fiar_tracts_2024.csv": {
-      "source": "output/tables/sq1/illustrative/top_fiar_tracts_2024.csv",
+      "source": "output/tables/sq1/appendix/illustrative/top_fiar_tracts_2024.csv",
       "sha256": "28be56a525c736c76b31d0be25cfb78b3ca7a0550bc56b4e06762e4249ab3528",
       "bytes": 4005
     },
     "tables/sq1/illustrative/top_premium_tracts_2024.csv": {
-      "source": "output/tables/sq1/illustrative/top_premium_tracts_2024.csv",
+      "source": "output/tables/sq1/appendix/illustrative/top_premium_tracts_2024.csv",
       "sha256": "47e7dbf45f27f1f80db63fde0e143d27db407098c9312e1e88ce91b10efa0b8f",
       "bytes": 4014
     },

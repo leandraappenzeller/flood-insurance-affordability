@@ -73,11 +73,11 @@ identity, asserted in the tests). So the check isolates exactly one thing --
 whether the SMOOTHER is scale-equivariant -- rather than confounding it with a
 reparameterised regression.
 
-OUTPUTS  (and it writes NOWHERE else -- no data/processed, no output/tables/sq2)
+OUTPUTS  (and it writes NOWHERE else -- no data/processed, no output/tables/sq2/primary)
 --------------------------------------------------------------------------------
-    output/tables/diagnostics/sq2_eta_bandwidth_{outcome}.csv
+    output/tables/sq2/diagnostics/eta_bandwidth/sq2_eta_bandwidth_{outcome}.csv
     output/figures/diagnostics/sq2_eta_diag_{outcome}.png
-    output/tables/diagnostics/sq2_eta_diagnostics_manifest.json
+    output/tables/sq2/diagnostics/eta_bandwidth/sq2_eta_diagnostics_manifest.json
 
 Usage:  python src/sq2_eta_diagnostics.py [--outcomes CER,CDI,DII]
 """
@@ -141,7 +141,7 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
 }
 
 OUTCOMES: tuple[str, ...] = ("CER", "CDI", "DII")
-TABLE_DIR = os.path.join("output", "tables", "diagnostics")
+TABLE_DIR = os.path.join("output", "tables", "sq2", "diagnostics", "eta_bandwidth")
 FIGURE_DIR = os.path.join("output", "figures", "diagnostics")
 MANIFEST_NAME = "sq2_eta_diagnostics_manifest.json"
 

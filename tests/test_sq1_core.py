@@ -910,7 +910,7 @@ class TestModuleHygiene:
         rob = _load("09b_SQ1_robustness.py", "_rob_paths")
         rob.assert_robustness_only([
             "output/tables/sq1/robustness/r01_income_vintage.csv",
-            "output/tables/sq1/sq1_robustness_manifest.json",
+            "output/tables/sq1/robustness/sq1_robustness_manifest.json",
         ])
         with pytest.raises(RuntimeError, match="outside the robustness directory"):
             rob.assert_robustness_only(["output/tables/sq1/primary/02_fiar_distribution_2024.csv"])
@@ -1307,7 +1307,7 @@ class TestPrimaryOutputContract:
             assert phrase not in text
 
     def test_the_manifest_is_valid_and_free_of_absolute_user_paths(self):
-        path = os.path.join(_ROOT, "output", "tables", "sq1", "sq1_primary_manifest.json")
+        path = os.path.join(_ROOT, "output", "tables", "sq1", "primary", "sq1_primary_manifest.json")
         m = json.load(io.open(path, encoding="utf-8"))
         for key in ("analysis", "research_question", "hypothesis", "executed_utc",
                     "environment", "git", "inputs", "benchmarks", "inference",
@@ -1350,12 +1350,14 @@ class TestRobustnessOutputContract:
 
     def test_robustness_outputs_live_only_in_the_robustness_directory(self):
         for name in os.listdir(ROBUSTNESS_DIR):
+            if name == "sq1_robustness_manifest.json":
+                continue                      # the manifest sits with its tables
             assert name.startswith("r0"), f"unexpected file {name} in the robustness directory"
         for name in os.listdir(PRIMARY_DIR):
             assert not name.startswith("r0"), f"robustness file {name} leaked into primary/"
 
     def test_the_robustness_manifest_records_the_primary_hashes_it_depends_on(self):
-        path = os.path.join(_ROOT, "output", "tables", "sq1", "sq1_robustness_manifest.json")
+        path = os.path.join(_ROOT, "output", "tables", "sq1", "robustness", "sq1_robustness_manifest.json")
         m = json.load(io.open(path, encoding="utf-8"))
         dep = m["depends_on_primary"]
         assert dep["sha256"] and all(len(h) == 64 for h in dep["sha256"].values())
@@ -1846,7 +1848,7 @@ class TestProducerGuardWiring:
         record = {"input": "data/processed/nfip_sfh_analysis.parquet", "status": "changed",
                   "recorded_sha256": "a" * 64, "current_sha256": "b" * 64,
                   "producer_script": "09_SQ1_national.py",
-                  "producer_manifest": "output/tables/sq1/sq1_primary_manifest.json"}
+                  "producer_manifest": "output/tables/sq1/primary/sq1_primary_manifest.json"}
         df = pd.DataFrame({"year": [2024], "row_kind": ["all_common_tracts"], "valid_draws": [3]})
         rel = mod.write_manifest(base, {}, [], 0.0, df, {"commit": "abc"}, [],
                                  producer_stale=[record])

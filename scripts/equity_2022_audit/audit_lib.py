@@ -18,7 +18,7 @@ from typing import Any, Iterable
 import pandas as pd
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-AUDIT_DIR = os.path.join(REPO_ROOT, "output", "tables", "diagnostics",
+AUDIT_DIR = os.path.join(REPO_ROOT, "output", "tables", "archive",
                          "equity_2022_extension_audit")
 FIG_DIR = os.path.join(AUDIT_DIR, "figures")
 LOG_DIR = os.path.join(AUDIT_DIR, "logs")

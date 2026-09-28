@@ -790,7 +790,7 @@ class TestCountingUnitSelfDescription:
         """The SQ1 primary manifest records the snapshot counting unit: mode,
         month-day, cancellation rule, and per year the resolved date, label and
         SQL predicate."""
-        with open(_canonical("output", "tables", "sq1", "sq1_primary_manifest.json"),
+        with open(_canonical("output", "tables", "sq1", "primary", "sq1_primary_manifest.json"),
                   encoding="utf-8") as fh:
             manifest = json.load(fh)
         block = manifest["counting_unit"]
@@ -880,7 +880,7 @@ class TestSnapshotModeDirection:
         assert "12-31" in sample
 
     def test_manifest_records_the_snapshot(self, snapshot_run: str) -> None:
-        with open(os.path.join(snapshot_run, "output", "tables", "sq1",
+        with open(os.path.join(snapshot_run, "output", "tables", "sq1", "primary",
                                "sq1_primary_manifest.json"), encoding="utf-8") as fh:
             manifest = json.load(fh)
         block = manifest["counting_unit"]

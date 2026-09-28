@@ -11,7 +11,7 @@ Warum: The redesigned Equity analysis needs an owner-occupied SINGLE-FAMILY
      here as a diagnostic parallel universe only.
 Ausnahme: DIAGNOSTIC ONLY. No production ACS loader, no data/processed file and
      no canonical output is touched. Writes only under
-     output/tables/diagnostics/nfip_sfh_denominator_audit/input/.
+     output/tables/pipeline/nfip_sfh_denominator_audit/input/.
 Buchhaltung: Agent run; provisional. Re-run by the author before citing.
 
 Variable ids are NOT assumed: every category is located by matching the OFFICIAL
@@ -33,7 +33,7 @@ sys.path.insert(0, BASE_DIR)
 
 import config  # noqa: E402
 
-OUT_DIR = os.path.join(BASE_DIR, "output", "tables", "diagnostics",
+OUT_DIR = os.path.join(BASE_DIR, "output", "tables", "pipeline",
                        "nfip_sfh_denominator_audit", "input")
 YEARS = (2023, 2024)
 

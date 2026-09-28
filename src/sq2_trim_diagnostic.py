@@ -83,16 +83,16 @@ the production summary is the wrong reference for a diagnostic about the trim
 
 OUTPUTS (the only files written)
 --------------------------------
-  output/tables/diagnostics/sq2_trim_sse_profile_{CER,CDI,DII}.parquet
-  output/tables/diagnostics/sq2_trim_local_minima.csv
-  output/tables/diagnostics/sq2_trim_sensitivity.csv
+  output/tables/sq2/diagnostics/trim/sq2_trim_sse_profile_{CER,CDI,DII}.parquet
+  output/tables/sq2/diagnostics/trim/sq2_trim_local_minima.csv
+  output/tables/sq2/diagnostics/trim/sq2_trim_sensitivity.csv
   output/figures/diagnostics/sq2_trim_lr_profile.png
 
 RUN ORDER -- THIS NOW DEPENDS ON 10b (D-B, 2026-08-20)
 ------------------------------------------------------
 Until D-B this script needed only 10_SQ2_threshold's frozen panels and summary.
 It now reads its reference eta_hat_sq and tau_hat from the `trim_0.15_legacy` row
-of output/tables/sq2/threshold_h3_robustness.csv, which only
+of output/tables/sq2/robustness/threshold_h3_robustness.csv, which only
 src/10b_SQ2_robustness.py writes. So the order is:
 
     10_SQ2_threshold.py --mode final   ->   10b_SQ2_robustness.py
@@ -134,7 +134,7 @@ import core_io                              # noqa: E402
 # while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
-TABLES_DIR = os.path.join(RUN_ROOT, "output", "tables", "diagnostics")
+TABLES_DIR = os.path.join(RUN_ROOT, "output", "tables", "sq2", "diagnostics", "trim")
 FIGURES_DIR = os.path.join(BASE_DIR, "output", "figures", "diagnostics")
 # WHICH CELL (made explicit 2026-08-21). The legacy-trim comparison is against
 # the FIAR BIVARIATE fit, which is the cell 10 used to write intermediates for
@@ -148,7 +148,7 @@ TRIM_CANDIDATE, TRIM_SPEC = "FIAR", "bivariate"
 PANEL_TMPL = os.path.join(
     RUN_ROOT, "data", "processed",
     f"threshold_h3_panel_{{outcome}}_{TRIM_CANDIDATE}_{TRIM_SPEC}.parquet")
-ROBUSTNESS_CSV = os.path.join(RUN_ROOT, "output", "tables", "sq2",
+ROBUSTNESS_CSV = os.path.join(RUN_ROOT, "output", "tables", "sq2", "robustness",
                               "threshold_h3_robustness.csv")
 
 # The 10b variant that carries the PRE-D-B primary. This diagnostic's subject

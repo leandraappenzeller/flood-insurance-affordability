@@ -97,21 +97,21 @@ HASH_SHAPE = "hash_shape"
 # baseline that quietly describes eleven of twelve artefacts would licence the
 # twelfth to drift unnoticed.
 ARTEFACTS: tuple[tuple[str, str], ...] = (
-    ("output/tables/sq2/threshold_h2_year_change.csv", COPY),
-    ("output/tables/sq2/sq2_indicators_manifest.json", COPY),
-    ("output/tables/sq2/sq2_robustness_manifest.json", COPY),
+    ("output/tables/sq2/robustness/threshold_h2_year_change.csv", COPY),
+    ("output/tables/sq2/primary/sq2_indicators_manifest.json", COPY),
+    ("output/tables/sq2/robustness/sq2_robustness_manifest.json", COPY),
     ("output/tables/sq2/diagnostics/sq2_collinearity_by_regime.csv", COPY),
     # D-RULE move (2026-08-02): the three citable threshold tables left
     # data/processed/ for output/tables/sq2/. Contents unchanged — the move
     # was verified by SHA-256 before and after — so re-freezing is a path
     # update, not a numbers update.
-    ("output/tables/sq2/threshold_h3_summary.csv", COPY),
-    ("output/tables/sq2/threshold_h3_hbs.csv", COPY),
-    ("output/tables/sq2/threshold_h3_robustness.csv", COPY),
+    ("output/tables/sq2/primary/threshold_h3_summary.csv", COPY),
+    ("output/tables/sq2/primary/threshold_h3_hbs.csv", COPY),
+    ("output/tables/sq2/robustness/threshold_h3_robustness.csv", COPY),
     # CL-1 B5a (2026-09-16): the PRIMARY Stage-2b confidence set (HLS grid
     # bootstrap, primary since 2026-08-22) joins the frozen set, captured with
     # the X-019 column mandatory_points_coincident.
-    ("output/tables/sq2/threshold_h3_hls_set.csv", COPY),
+    ("output/tables/sq2/primary/threshold_h3_hls_set.csv", COPY),
     ("data/processed/dyn_income_group_national.csv", COPY),
     ("data/processed/dyn_income_levels_national.csv", COPY),
     ("data/processed/dyn_decomposition_tercile_national.csv", COPY),

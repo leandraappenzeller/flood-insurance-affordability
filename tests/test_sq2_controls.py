@@ -51,11 +51,11 @@ import core_io  # noqa: E402
 # Run B's final artefacts (stages 00-17, --mode final, anchor 1657ca7). Was
 # "b52e8de" (the 1b-artefacts commit) until the re-freeze; see the module docstring.
 FREEZE = "05ce105"
-SUMMARY_REL = "output/tables/sq2/threshold_h3_summary.csv"
+SUMMARY_REL = "output/tables/sq2/primary/threshold_h3_summary.csv"
 SUMMARY = os.path.join(REPO_ROOT, SUMMARY_REL)
-DII_TRACT = os.path.join(REPO_ROOT, "output", "tables", "diagnostics", "sq2_dii",
+DII_TRACT = os.path.join(REPO_ROOT, "output", "tables", "sq2", "diagnostics", "dii",
                          "sq2_dii_floor_ceiling_tract_2023.parquet")
-CAP_TRACT = os.path.join(REPO_ROOT, "output", "tables", "diagnostics", "sq2_cap",
+CAP_TRACT = os.path.join(REPO_ROOT, "output", "tables", "sq2", "diagnostics", "cap",
                          "sq2_cap_shares_tract_2023.parquet")
 N_SAMPLE = 200
 SAMPLE_SEED = 20260820

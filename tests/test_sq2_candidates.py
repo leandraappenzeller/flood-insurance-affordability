@@ -39,7 +39,7 @@ sys.path.insert(0, REPO_ROOT)
 
 import core_io  # noqa: E402
 
-TABLES = os.path.join(REPO_ROOT, "output", "tables", "sq2")
+TABLES = os.path.join(REPO_ROOT, "output", "tables", "sq2", "primary")
 SUMMARY = os.path.join(TABLES, "threshold_h3_summary.csv")
 CANDIDATES = os.path.join(TABLES, "threshold_h3_candidate_comparison.csv")
 POV_MISSING = os.path.join(TABLES, "threshold_h3_poverty_missing_profile.csv")

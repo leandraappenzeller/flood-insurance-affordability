@@ -97,7 +97,7 @@ IN_DYN = os.path.join("data", "processed", "dyn_panel_tract.parquet")
 IN_FIAR24 = os.path.join("data", "processed", "fiar_tract_B19013_2024.parquet")
 
 # --- outputs ----------------------------------------------------------------
-OUT_TABLES = os.path.join("output", "tables", "sq3")
+OUT_TABLES = os.path.join("output", "tables", "sq3", "primary")
 OUT_FIGURES = os.path.join("output", "figures", "sq3")
 OUT_LOG = os.path.join("output", "logs", "11_SQ3_equity.log")
 OUT_COEF = "sq3_coefficients.csv"

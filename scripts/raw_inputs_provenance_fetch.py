@@ -35,7 +35,7 @@ instead of about the data.
 THE SIX CHECKS, AND WHY EACH ONE EXISTS
 ---------------------------------------
 The same six the 2022 extension audit ran, so the two receipts can be read side
-by side (`output/tables/diagnostics/equity_2022_extension_audit/shadow_receipts/
+by side (`output/tables/archive/equity_2022_extension_audit/shadow_receipts/
 acs_raw_2023_repull_reproducibility.csv`, 48/48 PASS):
 
   column set        a column that appeared or vanished changes what stage 05/06 read

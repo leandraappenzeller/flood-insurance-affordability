@@ -39,7 +39,7 @@ Part B is not a heuristic: modification times are facts. But a newer input
 does not always mean the artefact is wrong — an input may have been rewritten
 with identical content. Part B says "re-run to be sure", not "this is wrong".
 
-READ-ONLY. Writes one CSV per part into output/tables/diagnostics/ and nothing
+READ-ONLY. Writes one CSV per part into output/tables/pipeline/reproducibility_audit/ and nothing
 else. Touches no analysis artefact.
 
 RUN
@@ -60,7 +60,7 @@ import pandas as pd
 # CONSTANTS
 # =============================================================
 SRC_DIR = "src"
-OUT_DIR = os.path.join("output", "tables", "diagnostics")
+OUT_DIR = os.path.join("output", "tables", "pipeline", "reproducibility_audit")
 OUT_FEATURES = "audit_A_stage_features.csv"
 OUT_STALENESS = "audit_B_artefact_staleness.csv"
 

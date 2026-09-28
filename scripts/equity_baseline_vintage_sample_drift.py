@@ -23,7 +23,7 @@ Nothing here re-estimates or re-reports a coefficient. It is a sample audit.
 
     python scripts/equity_baseline_vintage_sample_drift.py
 
-Outputs, in output/tables/diagnostics/equity_baseline_vintage_patch/:
+Outputs, in output/tables/archive/equity_baseline_vintage_patch/:
 
     06_sample_drift_receipt.csv     one row per affected model
     07_sample_drift_causes.csv      why the dropped tracts drop, frame-wide
@@ -40,7 +40,7 @@ import pandas as pd
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(BASE_DIR, "src"))
 
-OUT_DIR = os.path.join(BASE_DIR, "output", "tables", "diagnostics",
+OUT_DIR = os.path.join(BASE_DIR, "output", "tables", "archive",
                        "equity_baseline_vintage_patch")
 
 import sq3_equity_core as C            # noqa: E402

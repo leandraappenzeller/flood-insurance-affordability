@@ -145,7 +145,7 @@ restated in this file.
   ---------------------------------------  ---------------------------------
   data/processed/fiar_tract_B19013_{YEAR}.parquet
                                            data/processed/fiar_tract_B25119_owner_{YEAR}.parquet
-  output/tables/sq1/                       output/tables/sq1_B25119/
+  output/tables/sq1/                       output/tables/sq1/owner_income_B25119/
   output/logs/sq1_national.log             output/logs/sq1_B25119.log
 
   <tree>/primary/
@@ -156,12 +156,12 @@ restated in this file.
       05_context_change_2023_2024.csv
       06_fiar_percentiles_by_year.csv     downstream interface (10/13 read this)
       07_burden_band_comparison_2024.csv  descriptive; NOT part of the verdict
-  <tree>/illustrative/                    top-N tract tables (illustration only)
+      sq1_primary_manifest.json
+  <tree>/appendix/illustrative/           top-N tract tables (illustration only)
   <tree>/diagnostics/                     attrition, unstable no-floor rankings,
                                           the income-denominator precision grid,
                                           and the income-weighting replication
                                           of CBO (2017), p. 2
-  <tree>/sq1_primary_manifest.json
 
 RUN ORDER
 ---------
@@ -2792,11 +2792,11 @@ def remove_stale_outputs(base_dir: str, warnings: list[str]) -> list[dict[str, s
             f"{PATHS.primary_dir}/{OUT_BENCHMARK}".replace(os.sep, "/"), this_script),
         # superseded by 09c's gradient table (owned by 09c, never deleted here)
         "fiar_cer_gradient.csv": (
-            "output/tables/sq1/response/fiar_response_gradient.csv",
+            "output/tables/sq1/primary/response/fiar_response_gradient.csv",
             "09c_FIAR_response_link.py"),
         # superseded by 09c's association table (owned by 09c, never deleted here)
         "fiar_cer_association.csv": (
-            "output/tables/sq1/response/fiar_response_association.csv",
+            "output/tables/sq1/primary/response/fiar_response_association.csv",
             "09c_FIAR_response_link.py"),
     }
 

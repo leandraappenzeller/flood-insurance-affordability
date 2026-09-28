@@ -57,8 +57,8 @@ INPUT
 
 OUTPUT
 ------
-  output/tables/diagnostics/03c_rate_generation_cohorts.csv
-  output/tables/diagnostics/03c_snapshot_cohort_composition.csv
+  output/tables/pipeline/rate_generation_cohorts/03c_rate_generation_cohorts.csv
+  output/tables/pipeline/rate_generation_cohorts/03c_snapshot_cohort_composition.csv
 
 RUN
 ---
@@ -90,7 +90,7 @@ import pandas as pd
 # CONSTANTS
 # =============================================================
 NFIP_FILENAME = "nfip_sfh_analysis.parquet"
-OUT_DIR = os.path.join("output", "tables", "diagnostics")
+OUT_DIR = os.path.join("output", "tables", "pipeline", "rate_generation_cohorts")
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or

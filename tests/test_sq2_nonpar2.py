@@ -30,7 +30,7 @@ what it does and does not prove:
      result of running this exact code: a 95% LR interval of [594, 1794] with 40
      countries inside it. `sq2_validate_hansen.py` already reproduces both from
      the vendored `dur_john.dat` through the nonpar=2 path (rows 6-7 of
-     output/tables/validation/hansen_replication.csv). That is a published
+     output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv). That is a published
      oracle, not a self-comparison, and it is the strongest available evidence
      that the transcription is faithful. The test here asserts the artefact
      records those two targets as passing.
@@ -212,7 +212,7 @@ class TestRCorrespondence:
 class TestDurlaufJohnsonOracle:
     """Route 2: Hansen's PUBLISHED result for this exact code path."""
 
-    ARTEFACT = os.path.join(_ROOT, "output", "tables", "validation",
+    ARTEFACT = os.path.join(_ROOT, "output", "tables", "sq2", "diagnostics", "hansen_replication",
                             "hansen_replication.csv")
 
     @pytest.mark.skipif(not os.path.exists(ARTEFACT), reason="replication not run")

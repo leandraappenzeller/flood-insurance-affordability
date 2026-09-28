@@ -153,7 +153,7 @@ NRI_STATE_INDEX_FILENAME = "nri_flood_index_state.parquet"
 ANALYSIS_NAME: str = ("FEMA NRI flood risk indicator (CFLD + IFLD), per tract "
                       "and per state, 50 states + DC")
 LOG_PATH: str = os.path.join("output", "logs", "nri_index.log")
-OUT_MANIFEST: str = os.path.join("output", "tables", "nri", "nri_manifest.json")
+OUT_MANIFEST: str = os.path.join("output", "tables", "pipeline", "nri", "nri_manifest.json")
 
 # Set from the CLI in __main__; read by main().
 ALLOW_DIRTY: bool = False

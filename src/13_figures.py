@@ -35,7 +35,7 @@ RUN
 
 A figure is drawn when every declared input exists and carries its declared
 columns. Every run that draws at least one figure writes the manifest
-(output/tables/figures/figures_manifest.json) with the sha256 of every PNG it
+(output/tables/provenance/figures_manifest.json) with the sha256 of every PNG it
 drew and each registered figure it did not draw, with the reason. The exit
 code is 1 when any registered figure was not drawn for a reason other than
 "PNG exists and no --force".
@@ -86,7 +86,7 @@ RUN_ROOT: str = core_io.run_root()
 YEARS: list[int] = list(core_io.run_context().years)
 
 FIGURE_ROOT = "output/figures"
-MANIFEST_PATH = "output/tables/figures/figures_manifest.json"
+MANIFEST_PATH = "output/tables/provenance/figures_manifest.json"
 GROUPS: tuple[str, ...] = ("sq1", "sq2", "casestudies", "diagnostics")
 DPI = 150
 
@@ -3371,7 +3371,7 @@ _CPI = Input("data/reference/cpi_u_reference.csv", ("year", "index_value"),
 _SQ1_CORE = Input("src/sq1_core.py", (), _CODE)
 _R05 = Input("output/tables/sq1/robustness/r05_upper_tail_concentration.csv",
              ("kind", "ratio", "year", "estimate", "ci_low", "ci_high", "p_value_holm"), _P09B)
-_GRADIENT = Input("output/tables/sq1/response/fiar_response_gradient.csv",
+_GRADIENT = Input("output/tables/sq1/primary/response/fiar_response_gradient.csv",
                   ("fiar_definition", "outcome", "scope", "fiar_pw_median", "y_pw_mean",
                    "y_pw_ci_lo", "y_pw_ci_hi"), _P09C)
 _CROSSWALK = Input("data/raw/tab20_tract20_tract10_natl.txt", (), _MANUAL)
@@ -3386,16 +3386,16 @@ _INCOME_GROUPS = Input("data/processed/dyn_income_group_national.csv",
                         "agg_ci_lo", "agg_ci_hi", "mwu_p_holm"), _P10I)
 _INCOME_LEVELS = Input("data/processed/dyn_income_levels_national.csv", (), _P10I)
 
-_SUMMARY = Input("output/tables/sq2/threshold_h3_summary.csv", (), _P10T)
-_HLS_SET = Input("output/tables/sq2/threshold_h3_hls_set.csv",
+_SUMMARY = Input("output/tables/sq2/primary/threshold_h3_summary.csv", (), _P10T)
+_HLS_SET = Input("output/tables/sq2/primary/threshold_h3_hls_set.csv",
                  ("tau_hat", "gamma_tilde", "xi_hat", "G", "B", "hls_set_low",
                   "hls_set_high", "hls_set_width_pp", "hls_n_components",
                   "hls_full_support", "hansen_set_low", "hansen_set_high",
                   "hansen_set_n_components", "hansen_set_failure_reason"), _P10T)
-_HLS_GRID = Input("output/tables/sq2/threshold_h3_hls_grid.csv",
+_HLS_GRID = Input("output/tables/sq2/primary/threshold_h3_hls_grid.csv",
                   ("gamma_j", "bootstrap_q95", "qlr_scaled"), _P10T)
-_HLS_B999 = Input("output/tables/sq2/threshold_h3_hls_set_b999.csv", (), _P10B)
-_MANDATORY = Input("output/tables/diagnostics/sq2_hls_mandatory_points.csv",
+_HLS_B999 = Input("output/tables/sq2/robustness/threshold_h3_hls_set_b999.csv", (), _P10B)
+_MANDATORY = Input("output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
                    ("gamma", "kind"), "sq2_hls.py (Part B mandatory points)")
 
 #: The regime panels of the drawn cell (FIAR x bivariate), one per outcome.
@@ -3663,7 +3663,7 @@ FIGURES: tuple[Figure, ...] = (
                                "beta_above", "tau_hat")},
            draw_cer_regime_fit),
     Figure("sq2t_fig3_h3_sign_specification_artifact", "sq2",
-           {"robustness": Input("output/tables/sq2/threshold_h3_robustness.csv",
+           {"robustness": Input("output/tables/sq2/robustness/threshold_h3_robustness.csv",
                                 ("outcome", "variant", "delta_beta", "delta_beta_se",
                                  "verdict", "slope_increase_supported"), _P10B)},
            draw_sign_specification),
@@ -3673,7 +3673,7 @@ FIGURES: tuple[Figure, ...] = (
                                    "regime_below") for o in _SQ2T_OUTCOMES}},
            draw_margin_consistency),
     Figure("sq2t_fig5_household_burden_share_distribution", "sq2",
-           {"hbs": Input("output/tables/sq2/threshold_h3_hbs.csv",
+           {"hbs": Input("output/tables/sq2/primary/threshold_h3_hbs.csv",
                          ("tau_hat", "income_tercile", "HBS", "HBS_low", "HBS_mid",
                           "HBS_high", "weight", "premium_column"), _P10T)},
            draw_household_burden_share),

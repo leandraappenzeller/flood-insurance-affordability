@@ -61,9 +61,9 @@ SRC_DIR = os.path.join(REPO_ROOT, "src")
 sys.path.insert(0, SRC_DIR)
 sys.path.insert(0, REPO_ROOT)
 
-DIAG_TABLES_REL = "output/tables/diagnostics/sq2_cap"
+DIAG_TABLES_REL = "output/tables/sq2/diagnostics/cap"
 DIAG_FIGS_REL = "output/figures/diagnostics"
-DIAG_TABLES = os.path.join(REPO_ROOT, "output", "tables", "diagnostics", "sq2_cap")
+DIAG_TABLES = os.path.join(REPO_ROOT, "output", "tables", "sq2", "diagnostics", "cap")
 NFIP_PATH = os.path.join(REPO_ROOT, "data", "processed", "nfip_sfh_analysis.parquet")
 
 BUILDING_CAP = 250_000
@@ -353,7 +353,7 @@ def test_source_writes_only_to_the_diagnostic_folders():
     from. A third one added later without a test change would fail here."""
     src = open(os.path.join(REPO_ROOT, "scripts", "sq2_cap_diagnostic.py"),
                encoding="utf-8").read()
-    assert 'OUT_TABLES = os.path.join(BASE_DIR, "output", "tables", "diagnostics", "sq2_cap")' in src
+    assert 'OUT_TABLES = os.path.join(BASE_DIR, "output", "tables", "sq2", "diagnostics", "cap")' in src
     assert 'OUT_FIGS = os.path.join(BASE_DIR, "output", "figures", "diagnostics")' in src
     # every to_csv / to_parquet / savefig target is built from OUT_TABLES or OUT_FIGS
     for line in src.splitlines():

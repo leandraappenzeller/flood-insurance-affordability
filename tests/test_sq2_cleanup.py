@@ -53,7 +53,8 @@ sys.path.insert(0, REPO_ROOT)
 import core_io  # noqa: E402  (path set above)
 
 MODULES = ("10_SQ2_threshold.py", "10b_SQ2_robustness.py")
-SQ2_TABLE_DIR = os.path.join(REPO_ROOT, "output", "tables", "sq2")
+SQ2_TABLE_DIR = os.path.join(REPO_ROOT, "output", "tables", "sq2", "primary")
+SQ2_ROBUSTNESS_DIR = os.path.join(REPO_ROOT, "output", "tables", "sq2", "robustness")
 
 
 @pytest.fixture(scope="module")
@@ -67,7 +68,8 @@ def _source(name: str) -> str:
 
 
 def _sq2_csvs() -> list[str]:
-    return sorted(glob.glob(os.path.join(SQ2_TABLE_DIR, "*.csv")))
+    return sorted(glob.glob(os.path.join(SQ2_TABLE_DIR, "*.csv"))
+                  + glob.glob(os.path.join(SQ2_ROBUSTNESS_DIR, "*.csv")))
 
 
 # =============================================================
@@ -143,10 +145,10 @@ _CL1_B1_DELETED: tuple[tuple[str, str, str], ...] = (
 # dated record; the script itself must not come back unreviewed.
 _CL1_B1B_DELETED_SCRIPTS: tuple[str, ...] = (
     # already unreproducible: used the deleted TRIM_FRACTION and a 4-argument
-    # build_threshold_grid call; output/tables/diagnostics/sq2_residual_dependence.csv
+    # build_threshold_grid call; output/tables/sq2/diagnostics/sq2_residual_dependence.csv
     # and docs/SQ2_RESIDUAL_DEPENDENCE_DIAGNOSTIC.md remain the record
     "scripts/sq2_residual_dependence_diagnostic.py",
-    # no importer, no reader, no test; output/tables/diagnostics/sq2_sample_delta/
+    # no importer, no reader, no test; output/tables/sq2/diagnostics/sample_delta/
     # remains the record
     "scripts/sq2_sample_delta_by_state.py",
 )
@@ -388,7 +390,7 @@ def test_the_floor_binds_on_the_real_samples(tr):
 # --- ANCHOR 1: the legacy row reproduces the pre-D-B primary -----------------
 
 def test_legacy_variant_row_exists():
-    p = os.path.join(SQ2_TABLE_DIR, "threshold_h3_robustness.csv")
+    p = os.path.join(SQ2_ROBUSTNESS_DIR, "threshold_h3_robustness.csv")
     if not os.path.exists(p):
         pytest.skip("robustness table absent; run 10b first")
     d = pd.read_csv(p)
@@ -403,7 +405,7 @@ def test_legacy_row_carries_full_precision_eta():
     """sq2_trim_diagnostic reads eta_hat_sq from this row. A rounded value there
     would silently perturb every LR column the diagnostic writes."""
     import csv as _csv
-    p = os.path.join(SQ2_TABLE_DIR, "threshold_h3_robustness.csv")
+    p = os.path.join(SQ2_ROBUSTNESS_DIR, "threshold_h3_robustness.csv")
     if not os.path.exists(p):
         pytest.skip("robustness table absent")
     with open(p, encoding="utf-8") as fh:

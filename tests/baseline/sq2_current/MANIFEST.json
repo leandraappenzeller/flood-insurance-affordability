@@ -44,42 +44,42 @@
     "hash_shape": "not copied; compared by SHA-256 and (rows, columns). A ledger entry for one of these can only be a whole-file licence."
   },
   "artefacts": {
-    "output/tables/sq2/threshold_h2_year_change.csv": {
+    "output/tables/sq2/robustness/threshold_h2_year_change.csv": {
       "strategy": "copy",
       "sha256": "f481f2bdb5e13df8c0a619be5ea6126b657f15f4e9d9a5786df17a48207fe755",
       "bytes": 3168
     },
-    "output/tables/sq2/sq2_indicators_manifest.json": {
+    "output/tables/sq2/primary/sq2_indicators_manifest.json": {
       "strategy": "copy",
-      "sha256": "44a6ffca9cebaeb3f014fc63dfd0a55d7941d3da3c354a1ba912080b1e61d357",
-      "bytes": 43607
+      "sha256": "1424b33f690b391e2b6039ca502bbc668eebc53519a00bda475f59dd6982ccdd",
+      "bytes": 43615
     },
-    "output/tables/sq2/sq2_robustness_manifest.json": {
+    "output/tables/sq2/robustness/sq2_robustness_manifest.json": {
       "strategy": "copy",
-      "sha256": "9f8d02ece08b926d23e785ad754da4ca5f37195d13ad3105d00d62776776e6fc",
-      "bytes": 41482
+      "sha256": "d78f12fc1dbdb01bf305eabf681265f0749d999895b25c0f782a4b7aab622d1d",
+      "bytes": 41526
     },
     "output/tables/sq2/diagnostics/sq2_collinearity_by_regime.csv": {
       "strategy": "copy",
       "sha256": "5a99c6ccd2f8c9b4a266c23daa00f8751237dbc0ed422c889a4805a744429fbf",
       "bytes": 2665
     },
-    "output/tables/sq2/threshold_h3_summary.csv": {
+    "output/tables/sq2/primary/threshold_h3_summary.csv": {
       "strategy": "copy",
       "sha256": "2660cc79a970fa527afe3405e49cabbbbdf482886b54c4211ed3b388581402ab",
       "bytes": 43976
     },
-    "output/tables/sq2/threshold_h3_hbs.csv": {
+    "output/tables/sq2/primary/threshold_h3_hbs.csv": {
       "strategy": "copy",
       "sha256": "f45f378a2b4d5ffced0d95507d3a9bd5ca2ed53ffd0aff91333265dffaf4e265",
       "bytes": 5975812
     },
-    "output/tables/sq2/threshold_h3_robustness.csv": {
+    "output/tables/sq2/robustness/threshold_h3_robustness.csv": {
       "strategy": "copy",
       "sha256": "b2e2032fb634bd4740f13c270706a8c9812a626e5762a8dd0bce1bb2f4af89d6",
       "bytes": 35059
     },
-    "output/tables/sq2/threshold_h3_hls_set.csv": {
+    "output/tables/sq2/primary/threshold_h3_hls_set.csv": {
       "strategy": "copy",
       "sha256": "f709831b34117b14c9bc86479550db7362ae78bd6907763131d0a555e4042081",
       "bytes": 5228

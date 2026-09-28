@@ -238,7 +238,7 @@ def main() -> None:
     A.write_table(pp, "19_nfip_2022_snapshot_passport.csv")
 
     # 18 — counting-unit sanity check against the frozen long-run series
-    lr = os.path.join(A.REPO_ROOT, "output", "tables", "nfip_long_run")
+    lr = os.path.join(A.REPO_ROOT, "output", "tables", "pipeline", "nfip_long_run")
     val_rows = []
     lr_file = None
     if os.path.isdir(lr):
@@ -274,7 +274,7 @@ def main() -> None:
         val_rows.append({"snapshot_date": "", "measure":
                          "national unrestricted NFIP policies in force",
                          "value": "NOT ESTABLISHED — no frozen long-run policy-count "
-                                  "table found under output/tables/nfip_long_run",
+                                  "table found under output/tables/pipeline/nfip_long_run",
                          "source": "", "comparable_to_national_unrestricted": ""})
     A.write_table(pd.DataFrame(val_rows), "18_snapshot_count_validation.csv")
 

@@ -58,7 +58,7 @@ if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
 MODULE = "15_nfip_long_run_policy_count.py"
-OUT_DIR = os.path.join(_REPO, "output", "tables", "nfip_long_run")
+OUT_DIR = os.path.join(_REPO, "output", "tables", "pipeline", "nfip_long_run")
 SERIES_CSV = os.path.join(OUT_DIR, "nfip_policies_in_force_2009_2025.csv")
 
 
@@ -442,10 +442,10 @@ def test_no_sfh_series_file_is_written(mod) -> None:
 # =============================================================
 
 def test_the_stage_writes_only_to_its_own_trees(mod) -> None:
-    assert mod.OUT_DIR == os.path.join("output", "tables", "nfip_long_run")
+    assert mod.OUT_DIR == os.path.join("output", "tables", "pipeline", "nfip_long_run")
     assert mod.FIG_DIR == os.path.join("output", "figures", "diagnostics")
     assert mod.LOG_PATH.startswith(os.path.join("output", "logs"))
-    assert mod.OUT_MANIFEST.startswith(os.path.join("output", "tables", "provenance"))
+    assert mod.OUT_MANIFEST.startswith(os.path.join("output", "tables", "pipeline", "nfip_long_run"))
 
 
 def test_the_stage_writes_nothing_under_sq1_sq2_sq3(source) -> None:

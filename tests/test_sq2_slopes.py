@@ -74,7 +74,7 @@ sys.path.insert(0, REPO_ROOT)
 import core_io  # noqa: E402
 import sq2_slopes as slopes  # noqa: E402
 
-SQ2_TABLE_DIR = os.path.join(REPO_ROOT, "output", "tables", "sq2")
+SQ2_TABLE_DIR = os.path.join(REPO_ROOT, "output", "tables", "sq2", "primary")
 PROC_DIR = os.path.join(REPO_ROOT, "data", "processed")
 
 SUMMARY_PATH = os.path.join(SQ2_TABLE_DIR, "threshold_h3_summary.csv")
@@ -443,7 +443,7 @@ def test_the_manifest_declares_all_three_artefacts():
     declared = set(man["outputs"])
     for fn in (slopes.SLOPES_OVER_SET_FILENAME, slopes.SLOPES_SUMMARY_FILENAME,
                slopes.SECOND_THRESHOLD_FILENAME):
-        assert "output/tables/sq2/%s" % fn in declared, (fn, sorted(declared))
+        assert "output/tables/sq2/primary/%s" % fn in declared, (fn, sorted(declared))
     assert len(declared) == 3
 
 
@@ -590,7 +590,7 @@ def test_none_of_the_three_artefacts_is_ledger_guarded():
     guarded = set(json.load(open(LEDGER_MANIFEST, encoding="utf-8"))["artefacts"])
     for fn in (slopes.SLOPES_OVER_SET_FILENAME, slopes.SLOPES_SUMMARY_FILENAME,
                slopes.SECOND_THRESHOLD_FILENAME):
-        assert "output/tables/sq2/%s" % fn not in guarded, fn
+        assert "output/tables/sq2/primary/%s" % fn not in guarded, fn
 
 
 # =============================================================

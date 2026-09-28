@@ -57,10 +57,10 @@ sys.path.insert(0, REPO_ROOT)
 
 import core_io  # noqa: E402
 
-SUMMARY_PATH = os.path.join(REPO_ROOT, "output", "tables", "sq2",
+SUMMARY_PATH = os.path.join(REPO_ROOT, "output", "tables", "sq2", "primary",
                             "threshold_h3_summary.csv")
-DII_RESID_PATH = os.path.join(REPO_ROOT, "output", "tables", "diagnostics",
-                              "sq2_dii", "sq2_dii_residual_structure.csv")
+DII_RESID_PATH = os.path.join(REPO_ROOT, "output", "tables", "sq2", "diagnostics",
+                              "dii", "sq2_dii_residual_structure.csv")
 
 # The four families, and the cell the FIGURES draw.
 FAMILIES = ("threshold_h3_panel", "threshold_h3_lr_profile",
