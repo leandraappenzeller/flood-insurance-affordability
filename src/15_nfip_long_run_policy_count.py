@@ -157,6 +157,10 @@ OUT_MANIFEST: str = os.path.join("output", "tables", "pipeline", "nfip_long_run"
                                  "nfip_long_run_policy_count_manifest.json")
 OUT_DIR: str = os.path.join("output", "tables", "pipeline", "nfip_long_run")
 FIG_DIR: str = os.path.join("output", "figures", "diagnostics")
+# The figure with the FEMA published series overlaid, and the same figure
+# with the reconstructed series only.
+FIG_FILES: tuple[str, ...] = ("nfip_policies_in_force_2009_2025.png",
+                              "nfip_policies_in_force_2009_2025_plain.png")
 
 # Set from the CLI in __main__; read by main().
 ALLOW_DIRTY: bool = False
@@ -903,8 +907,12 @@ def puerto_rico_table(juris: pd.DataFrame, national: pd.DataFrame) -> pd.DataFra
 # FIGURE  (diagnostic only; the frozen figure pipeline is untouched)
 # =============================================================
 
-def write_diagnostic_figure(series: pd.DataFrame, path: str) -> bool:
+def write_diagnostic_figure(series: pd.DataFrame, path: str,
+                            with_published: bool = True) -> bool:
     """A plain line chart of the series for human review.
+
+    with_published=False draws the reconstructed series only: no FEMA published
+    series and no legend, on the same axes, under the first title line only.
 
     Project plotting defaults, deliberately: this figure exists to let a person
     look at the numbers, and the thesis-facing version belongs to the figure
@@ -925,7 +933,7 @@ def write_diagnostic_figure(series: pd.DataFrame, path: str) -> bool:
     fig, ax = plt.subplots(figsize=(10, 5.5))
     ax.plot(obs.year, obs.policies_in_force / 1e6, marker="o", label="Reconstructed (OpenFEMA microdata)")
     off_years = [y for y in FEMA_PUBLISHED_PIF if y in set(series.year)]
-    if off_years:
+    if with_published and off_years:
         ax.plot(off_years, [FEMA_PUBLISHED_PIF[y] / 1e6 for y in off_years],
                 marker="s", linestyle="--", label="FEMA published (calendar year-end)")
     for _, r in missing.iterrows():
@@ -934,12 +942,15 @@ def write_diagnostic_figure(series: pd.DataFrame, path: str) -> bool:
                     ha="center", va="bottom", fontsize=8)
     ax.set_xlabel("Year")
     ax.set_ylabel("Policies in force at 31 December (millions)")
-    ax.set_title("National NFIP policies in force, calendar-year-end snapshots\n"
-                 "SUM(policyCount); all NFIP jurisdictions")
+    title = "National NFIP policies in force, calendar-year-end snapshots"
+    if with_published:
+        title += "\nSUM(policyCount); all NFIP jurisdictions"
+    ax.set_title(title)
     ax.set_xticks(list(series.year))
     ax.tick_params(axis="x", rotation=45)
     ax.grid(alpha=0.3)
-    ax.legend()
+    if with_published:
+        ax.legend()
     fig.tight_layout()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=150)
@@ -1285,9 +1296,12 @@ def main(allow_dirty: bool = False, force: bool = False,
     core_io.write_table(sfh, out_dir, "nfip_sfh_counting_unit_safety_check.csv",
                         written, base_dir)
 
-    fig_path = os.path.join(base_dir, FIG_DIR, "nfip_policies_in_force_2009_2025.png")
-    if write_diagnostic_figure(series, fig_path):
-        written.append(core_io.project_relative(fig_path, base_dir))
+    fig_written: list[str] = []
+    for fig_name, with_published in zip(FIG_FILES, (True, False)):
+        fig_path = os.path.join(base_dir, FIG_DIR, fig_name)
+        if write_diagnostic_figure(series, fig_path, with_published=with_published):
+            written.append(core_io.project_relative(fig_path, base_dir))
+            fig_written.append(fig_path)
 
     # --- manifest ---------------------------------------------------------
     cache_abs = os.path.join(base_dir, API_CACHE_RELPATH)
@@ -1391,6 +1405,9 @@ def main(allow_dirty: bool = False, force: bool = False,
                 "the thesis analytical sample and not the CER. It identifies no "
                 "causal effect of Risk Rating 2.0 or of any other reform; movements "
                 "around a reform date are description, not estimation."),
+            # Figures are untracked; their sha256 is tracked here (CL-3.5).
+            "figure_sha256": {core_io.project_relative(p, base_dir):
+                              core_io.sha256_file(p) for p in fig_written},
         },
     )
     manifest_rel = core_io.write_manifest(os.path.join(RUN_ROOT, OUT_MANIFEST),
