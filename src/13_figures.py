@@ -11,7 +11,7 @@ FIGURES, at the end of the file, is the single registry. Each entry is
 Figure(stem, group, inputs, draw):
 
     stem     the file name without extension
-    group    sq1 | sq2 | casestudies | diagnostics
+    group    sq1 | sq2 | casestudies | data
     inputs   {key: Input(repo path, declared columns, producing script)}
     draw     draw_<family>(inputs, out_path), bound to its parameters
 
@@ -87,7 +87,7 @@ YEARS: list[int] = list(core_io.run_context().years)
 
 FIGURE_ROOT = "output/figures"
 MANIFEST_PATH = "output/tables/provenance/figures_manifest.json"
-GROUPS: tuple[str, ...] = ("sq1", "sq2", "casestudies", "diagnostics")
+GROUPS: tuple[str, ...] = ("sq1", "sq2", "casestudies", "data")
 DPI = 150
 
 #: The reason recorded for a PNG left in place. The only not-drawn reason that
@@ -3448,7 +3448,7 @@ def _unmatched(*columns: str) -> dict[str, Input]:
 
 def _state_share(stem: str, table: str, total: str, part: str, xlabel: str,
                  title: str) -> Figure:
-    return Figure(stem, "diagnostics",
+    return Figure(stem, "data",
                   _per_year(table.lower(), _cols(_ACS[table], "state_abbr", total, part)),
                   functools.partial(draw_state_share_bars, table=table.lower(), total=total,
                                     part=part, xlabel=xlabel, title=title))
@@ -3461,8 +3461,8 @@ def _hls_inputs(cell: tuple[str, str, str]) -> dict[str, Input]:
 
 
 FIGURES: tuple[Figure, ...] = (
-    # ---------------- diagnostics: method and data ------------------------
-    Figure("income_distribution_national", "diagnostics",
+    # ---------------- data: data and method figures -----------------------
+    Figure("income_distribution_national", "data",
            _per_year("b19001", _cols(_ACS["B19001"], *B19001_BINS)),
            draw_income_distribution_national),
     _state_share("owner_occupied_share_by_state_B25003", "B25003", "tenure_total",
@@ -3477,24 +3477,24 @@ FIGURES: tuple[Figure, ...] = (
     _state_share("poverty_share_by_state_B17001", "B17001", "poverty_total", "below_poverty",
                  "Poverty share of population (below_poverty / poverty_total)",
                  "B17001: Poverty share of population, by state"),
-    Figure("tract_corr_owner_occupied_vs_free_and_clear", "diagnostics",
+    Figure("tract_corr_owner_occupied_vs_free_and_clear", "data",
            {**_per_year("b25003", _cols(_ACS["B25003"], "fips11", "tenure_total",
                                         "owner_occupied")),
             **_per_year("b25091", _cols(_ACS["B25091"], "fips11", "owner_units_total",
                                         "without_mortgage"))},
            draw_owner_vs_free_and_clear),
-    Figure("nfip_policies_per_tract_distribution", "diagnostics",
+    Figure("nfip_policies_per_tract_distribution", "data",
            {"nfip": _cols(_NFIP, "censusTract", "policyEffectiveDate",
                           "policyTerminationDate")},
            draw_policies_per_tract),
-    *(Figure(f"acs_mismatch_by_state_{y}", "diagnostics",
+    *(Figure(f"acs_mismatch_by_state_{y}", "data",
              _unmatched("year", "propertyState", "category", "fips11"),
              functools.partial(draw_acs_mismatch_by_state, year=y)) for y in YEARS),
-    Figure("attrition_waterfall", "diagnostics",
+    Figure("attrition_waterfall", "data",
            {"audit": _AUDIT,
             **_unmatched("fips11", "year", "category", "n_policies")},
            draw_attrition_waterfall),
-    Figure("unmatched_tracts_by_cause_and_state", "diagnostics",
+    Figure("unmatched_tracts_by_cause_and_state", "data",
            _unmatched("propertyState", "category", "fips11", "state_fips"),
            draw_unmatched_by_cause_and_state),
 
