@@ -1,0 +1,16 @@
+case,description,y_star,median_income,households,expected_mass_below,production_mass_below,h_t,expected_T,T_t,U_t,O_t,mass_matches_hand_calculation,T_matches_expectation,result,note
+A,"homogeneous: 100 hh all in $50-60k, Y* = $70,000",70000.0,55000.0,100.0,100.0,100.0,1.0,1.0,1.0,0.0,0.0,True,True,PASS,"median inside the single bracket; both rules call the tract burdened, U=O=0"
+A2,"homogeneous: 100 hh all in $50-60k, Y* = $30,000",30000.0,55000.0,100.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,True,True,PASS,"neither rule calls it burdened, U=O=0"
+B,"80 hh at $100-125k + 20 hh under $10k, Y* = $10,000",10000.0,112500.0,100.0,20.0,20.0,0.2,0.0,0.0,0.2,0.0,True,True,PASS,"tract not called burdened, U = 0.20, O = 0"
+C,"70 hh under $10k + 30 hh at $150-200k, Y* = $10,000",10000.0,5000.0,100.0,70.0,70.0,0.7,1.0,1.0,0.0,0.30000000000000004,True,True,PASS,"tract called burdened, O = 0.30, U = 0"
+D,"100 hh in $50-60k, Y* = $50,000 exactly (lower edge)",50000.0,50000.0,100.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,True,True,PASS,strict inequality: income exactly at Y* is NOT below it; median == Y* is NOT called burdened
+D2,"100 hh in $50-60k, Y* = $60,000 exactly (upper edge)",60000.0,55000.0,100.0,100.0,100.0,1.0,1.0,1.0,0.0,0.0,True,True,PASS,whole bracket lies strictly below the upper edge
+E,"100 hh in $10-15k, Y* = $0",0.0,12500.0,100.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,True,True,PASS,no mass below zero
+E2,"50 hh under $10k, Y* = $2,500 (inside the FIRST bracket)",2500.0,5000.0,50.0,12.5,12.5,0.25,0.0,0.0,0.25,0.0,True,True,PASS,"first bracket [0,10k): 2500/10000 = 25% of 50 = 12.5; the tract median ($5,000) sits ABOVE Y*, so the tract is not called burdened while 25% of it is implied burdened"
+F,"40 hh in $60-75k, Y* = $67,500 (bracket midpoint)",67500.0,67500.0,40.0,20.0,20.0,0.5,0.0,0.0,0.5,0.0,True,True,PASS,"(67500-60000)/(75000-60000) = 0.5 -> 20 of 40. Doubles as an EQUALITY test: median == Y* exactly, and the strict rule does NOT call the tract burdened"
+F2,"40 hh in $60-75k + 10 hh under $10k, Y* = $63,000",63000.0,63600.0,50.0,18.0,18.0,0.36,0.0,0.0,0.36,0.0,True,True,PASS,"(63000-60000)/15000 = 0.2 -> 8, plus the 10 fully-below households = 18; median $63,600 > Y*, so T = 0"
+G,"100 hh at $200k+, Y* = $250,000 (open top, assumed edge $300k)",250000.0,250000.0,100.0,50.0,50.0,0.5,0.0,0.0,0.5,0.0,True,True,PASS,"(250000-200000)/(300000-200000) = 0.5; depends entirely on the assumed $300,000 upper edge. Median == Y*, so T = 0 by the strict rule"
+G2,"100 hh at $200k+, Y* = $400,000 (above the assumed top edge)",400000.0,250000.0,100.0,100.0,100.0,1.0,1.0,1.0,0.0,0.0,True,True,PASS,clipped at 1: every household counted
+H,"0 hh in the cutoff bracket, 30 hh below it, Y* = $47,000",47000.0,100000.0,50.0,30.0,30.0,0.6,0.0,0.0,0.6,0.0,True,True,PASS,empty cutoff bracket contributes nothing; no division by zero
+I-homog,"100 hh in $50-60k (median ~$55k), Y* = $40,000",40000.0,55000.0,100.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,True,True,PASS,"homogeneous tract: nobody below Y*, tract not called burdened, U=0"
+I-unequal,"50 hh under $10k + 50 hh at $125-150k (median ~$55k by interpolation), Y* = $40,000",40000.0,55000.0,100.0,50.0,50.0,0.5,0.0,0.0,0.5,0.0,True,True,PASS,"SAME nominal median, U = 0.50: this is the premise of the redesigned H7 in one tract"

@@ -1,0 +1,17 @@
+item,value
+production H7a panel tracts,25486
+B25118 ACS tracts retrieved,84401
+joined directly on fips11,24853
+joined by vintage successor sum,633
+unjoined,0
+Connecticut tracts in panel,285
+CT tracts joined,285
+tracts with owner_total = 0 (dropped from B25118 grid),1
+B25118 grid analysis tracts,25485
+sample attrition vs production panel (tracts),1
+owner-occupied units represented,32258958.0
+B19001 households represented,44750910.0
+max |B25118 owner subtotal - B25003 owner_occupied|,0.0
+B25118 table title,Tenure by Household Income in the Past 12 Months (in 2024 Inflation-Adjusted Dollars)
+B25118 universe,Occupied housing units
+retrieved (UTC),2026-08-19T11:56:40+00:00

@@ -1,0 +1,116 @@
+{
+  "table": "B25118",
+  "title": "Tenure by Household Income in the Past 12 Months (in 2024 Inflation-Adjusted Dollars)",
+  "universe": "Occupied housing units",
+  "dataset": "acs/acs5 2024 (ACS 2020-2024 5-year)",
+  "inflation_basis": "2024 inflation-adjusted dollars (from the table title)",
+  "geography": "census tract (state x county x tract wildcard)",
+  "total_variable": "B25118_001E",
+  "owner_total_variable": "B25118_002E",
+  "owner_bracket_variables": [
+    "B25118_003E",
+    "B25118_004E",
+    "B25118_005E",
+    "B25118_006E",
+    "B25118_007E",
+    "B25118_008E",
+    "B25118_009E",
+    "B25118_010E",
+    "B25118_011E",
+    "B25118_012E",
+    "B25118_013E"
+  ],
+  "retrieved_utc": "2026-08-19T11:56:40+00:00",
+  "api_root": "https://api.census.gov/data/2024/acs/acs5",
+  "variable_checks": [
+    {
+      "variable": "B25118_003E",
+      "audit_name": "own_lt5k",
+      "label": "Estimate!!Total:!!Owner occupied:!!Less than $5,000",
+      "edge_lo": 0.0,
+      "edge_hi": 5000.0,
+      "label_is_owner_occupied_category": true
+    },
+    {
+      "variable": "B25118_004E",
+      "audit_name": "own_5k_10k",
+      "label": "Estimate!!Total:!!Owner occupied:!!$5,000 to $9,999",
+      "edge_lo": 5000.0,
+      "edge_hi": 10000.0,
+      "label_is_owner_occupied_category": true
+    },
+    {
+      "variable": "B25118_005E",
+      "audit_name": "own_10k_15k",
+      "label": "Estimate!!Total:!!Owner occupied:!!$10,000 to $14,999",
+      "edge_lo": 10000.0,
+      "edge_hi": 15000.0,
+      "label_is_owner_occupied_category": true
+    },
+    {
+      "variable": "B25118_006E",
+      "audit_name": "own_15k_20k",
+      "label": "Estimate!!Total:!!Owner occupied:!!$15,000 to $19,999",
+      "edge_lo": 15000.0,
+      "edge_hi": 20000.0,
+      "label_is_owner_occupied_category": true
+    },
+    {
+      "variable": "B25118_007E",
+      "audit_name": "own_20k_25k",
+      "label": "Estimate!!Total:!!Owner occupied:!!$20,000 to $24,999",
+      "edge_lo": 20000.0,
+      "edge_hi": 25000.0,
+      "label_is_owner_occupied_category": true
+    },
+    {
+      "variable": "B25118_008E",
+      "audit_name": "own_25k_35k",
+      "label": "Estimate!!Total:!!Owner occupied:!!$25,000 to $34,999",
+      "edge_lo": 25000.0,
+      "edge_hi": 35000.0,
+      "label_is_owner_occupied_category": true
+    },
+    {
+      "variable": "B25118_009E",
+      "audit_name": "own_35k_50k",
+      "label": "Estimate!!Total:!!Owner occupied:!!$35,000 to $49,999",
+      "edge_lo": 35000.0,
+      "edge_hi": 50000.0,
+      "label_is_owner_occupied_category": true
+    },
+    {
+      "variable": "B25118_010E",
+      "audit_name": "own_50k_75k",
+      "label": "Estimate!!Total:!!Owner occupied:!!$50,000 to $74,999",
+      "edge_lo": 50000.0,
+      "edge_hi": 75000.0,
+      "label_is_owner_occupied_category": true
+    },
+    {
+      "variable": "B25118_011E",
+      "audit_name": "own_75k_100k",
+      "label": "Estimate!!Total:!!Owner occupied:!!$75,000 to $99,999",
+      "edge_lo": 75000.0,
+      "edge_hi": 100000.0,
+      "label_is_owner_occupied_category": true
+    },
+    {
+      "variable": "B25118_012E",
+      "audit_name": "own_100k_150k",
+      "label": "Estimate!!Total:!!Owner occupied:!!$100,000 to $149,999",
+      "edge_lo": 100000.0,
+      "edge_hi": 150000.0,
+      "label_is_owner_occupied_category": true
+    },
+    {
+      "variable": "B25118_013E",
+      "audit_name": "own_150k_plus",
+      "label": "Estimate!!Total:!!Owner occupied:!!$150,000 or more",
+      "edge_lo": 150000.0,
+      "edge_hi": null,
+      "label_is_owner_occupied_category": true
+    }
+  ],
+  "note": "Owner-occupied households are NOT NFIP policyholders. B25118 is closer to the thesis's owner-occupied policy population than B19001 (all households) but is not identical to it, and nothing derived from it may be called policyholder income."
+}

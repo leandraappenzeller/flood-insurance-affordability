@@ -3089,3 +3089,30 @@ Measured against this repository at d7ca7ab [git].
   content batch; the 314.175 CPI note in this register is obsolete, both
   premium figures read cpi_u_reference.csv (313.689) since :384;
   output/figures_pre_20260928 holds the old folders until deleted.
+
+## CL-3.6 - one layout for output/tables (2026-09-28)
+
+Measured against this repository at a57e50d [git].
+
+- output/tables now has seven folders: sq1, sq2, sq3 (each with primary /
+  robustness / diagnostics / appendix where they apply; the B25119 income
+  variant nests as sq1/owner_income_B25119), casestudies, pipeline (03b,
+  03c, denominator audit, snapshot feasibility, nfip_long_run, nri),
+  provenance (stage manifests, figures manifest) and archive (the three
+  equity audit trees, untouched inside). Commit 7970c65: 534 renames, all
+  blob-identical, 0 deletions; 26 stage manifests had only their
+  output-path fields rewritten, nine recorded hashes followed [agent].
+- Earlier the same day, 29d49a6 removed 205 tracked tables of the deleted
+  SQ3 tree and dead audits (equity_reconstruction, h9c_utah, h9_politics,
+  nri_eal_equity_audit); no file in src/ or tests/ named any of them.
+- Decision: manifests are indexes, not only records. Their output-path
+  fields follow a move; input records and all other fields do not.
+- Decision: output/tables/** is -text in .gitattributes (e38e786), like
+  docs/evidence. Found because the E-series manifests recorded the sha256
+  of the CRLF working copy the script wrote on Windows while the index
+  held LF; fixed to the LF hash in a57e50d (F-25). The recorded
+  csv_sha256 of an artefact is the hash of the repository bytes.
+- tests/test_sq2_dii_diagnostic.py::test_every_artefact_written_is_under_the_diagnostic_folders
+  deleted (required an untracked PNG on disk). Suite 2365 passed / 9
+  skipped / 0 failed [run].
+- Register citations of old paths are records and were not edited.

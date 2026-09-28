@@ -1,0 +1,49 @@
+section,check,result,detail
+1 reproduction,published hbs / H(b_ref) reproduced,PASS,|diff| = 0.000e+00
+1 reproduction,published tract_classification_share / T(b_ref) reproduced,PASS,|diff| = 0.000e+00
+1 reproduction,published delta reproduced,PASS,|diff| = 9.433e-18
+1 reproduction,Step-E hbs reproduced,PASS,
+1 reproduction,H7b sample = tracts with FIAR_median <= b,PASS,"n = 11,616 of 25,486"
+2 synthetic,case A,PASS,"homogeneous: 100 hh all in $50-60k, Y* = $70,000"
+2 synthetic,case A2,PASS,"homogeneous: 100 hh all in $50-60k, Y* = $30,000"
+2 synthetic,case B,PASS,"80 hh at $100-125k + 20 hh under $10k, Y* = $10,000"
+2 synthetic,case C,PASS,"70 hh under $10k + 30 hh at $150-200k, Y* = $10,000"
+2 synthetic,case D,PASS,"100 hh in $50-60k, Y* = $50,000 exactly (lower edge)"
+2 synthetic,case D2,PASS,"100 hh in $50-60k, Y* = $60,000 exactly (upper edge)"
+2 synthetic,case E,PASS,"100 hh in $10-15k, Y* = $0"
+2 synthetic,case E2,PASS,"50 hh under $10k, Y* = $2,500 (inside the FIRST bracket)"
+2 synthetic,case F,PASS,"40 hh in $60-75k, Y* = $67,500 (bracket midpoint)"
+2 synthetic,case F2,PASS,"40 hh in $60-75k + 10 hh under $10k, Y* = $63,000"
+2 synthetic,case G,PASS,"100 hh at $200k+, Y* = $250,000 (open top, assumed edge $300k)"
+2 synthetic,case G2,PASS,"100 hh at $200k+, Y* = $400,000 (above the assumed top edge)"
+2 synthetic,case H,PASS,"0 hh in the cutoff bracket, 30 hh below it, Y* = $47,000"
+2 synthetic,case I-homog,PASS,"100 hh in $50-60k (median ~$55k), Y* = $40,000"
+2 synthetic,case I-unequal,PASS,"50 hh under $10k + 50 hh at $125-150k (median ~$55k by interpolation), Y* = $40,000"
+3 B19001,16 bracket variables pulled,PASS,16 variables
+3 B19001,bracket variables are B19001_002E..B19001_017E in order,PASS,
+3 B19001,label order matches core_stats.B19001_COLS,PASS,no off-by-one between ACS variable order and the audit/production column order
+3 B19001,hh_total is B19001_001E,PASS,
+3 B19001,edges are contiguous and increasing,PASS,
+3 B19001,edge vectors align with the 16 columns,PASS,
+3 B19001,core_stats midpoints equal the edge midpoints,PASS,including the open top bracket ($200k-$300k -> $250k)
+3 B19001,bracket counts sum to the published B19001 total,PASS,"max |diff| = 0.000e+00 over 25,486 tracts"
+3 B19001,no tract has hh_total <= 0,PASS,
+3 B19001,interpolated mass is monotone non-decreasing in Y*,PASS,
+3 B19001,mass at Y*=0 is 0 and at Y*>top edge is the total,PASS,
+3 B19001,"reference is on the RATIO scale, not percent",PASS,b = 0.00961738 (= 0.9617%)
+3 B19001,"grid levels are ratios (0.005..0.05), never 0.5..5",PASS,
+3 B19001,Y* = premium/b is in plausible annual USD,PASS,"Y* range $32,753 - $474,558; premium and income are both annual dollars, so no 100x or /12 error"
+3 B19001,FIAR_median == median_premium / median_hh_income,PASS,so 1{FIAR>b} is exactly 1{median income < Y*}
+3 B19001,the two tract-rule forms agree on every tract,PASS,0 disagreements
+3 B19001,confirmatory row uses median_premium (not mean),PASS,
+3 B19001,no SQ2 threshold tau* is READ or USED in the H7 block,PASS,tau* appears only in prose that records the 2026-08-09 change of reference
+3 B19001,no income-tercile weight enters the national H7a weights,PASS,terciles appear only in the illustrative decomposition
+3 B19001,reference is read from the canonical SQ1 table at run time,PASS,row year=2024 weighting=policy_count statistic=P50
+4 B25118,owner category counts sum to the owner-occupied subtotal,PASS,"max |diff| = 0.000e+00 over 84,401 ACS tracts"
+4 B25118,every production tract receives a B25118 distribution,PASS,"direct 24,853, rescued 633, unjoined 0"
+4 B25118,Connecticut joins on the harmonised 2024 geography,PASS,285 CT tracts; 3 via vintage rescue (planning-region GEOIDs join directly)
+4 B25118,B25118 owner subtotal equals B25003 owner-occupied (project's independent count),PASS,"n compared 24,853; max |diff| 0; tracts differing 0"
+4 B25118,tracts with zero owner-occupied units are identified,PASS,1 joined tracts have owner_total = 0 and drop out of the B25118 grid
+5 grid,B25118: identity H-T = U-O holds at every level,PASS,max |error| = 2.776e-17
+5 grid,B19001: identity H-T = U-O holds at every level,PASS,max |error| = 1.943e-16
+8 heterogeneity,"B25118 CV uses B25118 midpoints, not ported B19001 midpoints",PASS,"11 categories vs B19001's 16; entropy is not comparable across the two tables either, because entropy scales with the NUMBER of categories (max ln 11 = 2.398 vs ln 16 = 2.773)"
