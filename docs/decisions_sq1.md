@@ -3212,3 +3212,46 @@ breakpoints.csv, figure output/figures/sq2/sq2r_segmented_vs_hansen.png.
   as Hansen), Davies p = 0.081; Hansen has no LR set for DII [run].
 - Reading for the talk: no kink in the bulk of any cell; the segmented
   estimator supports the cautious SQ2 reading, not a threshold.
+
+## CL-3.11 - SQ3 addendum: tracts without a policy, state risk vs uptake; stage 15 re-run (2026-09-28)
+
+- Stage 15 re-run on the 2026-08 re-pull (3a0fce0, --api-all-years): every
+  cross-checked year 2009-2018 and 2024 matches OpenFEMA with residual 0;
+  the committed tables had been from the 2025-09 extract (2024 delta
+  -1,020). T-019 closed. 2019-2023 not cross-checked (API budget) [run].
+- Stage src/11b_SQ3_coverage_gaps.py (711c5ca; descriptive, statsmodels
+  logit with county clusters; count via sq2_core -> 07.in_force_predicate;
+  universe = ACS-2024 tracts with owner_occupied > 0). Tables in
+  output/tables/sq3/primary/sq3_zero_policy_*.csv, sq3_state_risk_vs_
+  uptake.csv; figures output/figures/sq3/sq3_zero_policy_profile.png,
+  sq3_state_risk_vs_uptake.png.
+- Q1 [run]: 82,386 tracts; 18,977 (23.0 %) hold no in-force SFH policy at
+  31 Dec 2024; 594 of them are 2020 successors of retired 2010 codes that
+  carry policies (excluded from profile and model). Highest shares MI 42 %,
+  NV 37 %, IL 36 %, MN 35 %, CA 35 %. Bivariate: zero-policy tracts poorer
+  (18.5 vs 11.9 % poverty), lower income (70k vs 91k USD), higher Black
+  (16 vs 12 %) and Hispanic (25 vs 16 %) shares, lower owner share (51 vs
+  70 %), smaller (1,349 vs 1,622 units). Logit (n 81,792, pseudo-R2 0.15):
+  owner share AME -0.51 and log units -0.17 dominate; log income -0.06;
+  poverty and Hispanic share n.s.; Black share negative (OR 0.46) given
+  tenure; log1p EAL per unit negative (OR 0.79). Reading: zero-policy
+  tracts are mainly small, renter-dominated urban tracts with little
+  single-family stock - absent eligible stock, not absent demand.
+  Diagnostics: Pregibon link p 6e-16, calibration max rel gap 0.33 -
+  descriptive only.
+- Q2 [run]: uptake per 1,000 owner-occupied units LA 258, FL 129, TX 70,
+  SC 62, MS 42; risk = FLOOD_EALT per owner unit highest HI, WV, CA, NM,
+  SD, AZ, KY; quadrant high-risk-low-uptake: SD, AZ, DC, MO, MT, IL, WY,
+  VT, NH, KS, AR, IA, MN. NOT shown in the talk:
+  - F-32: FLOOD_EALT includes population and agriculture loss; per owner
+    unit this inflates agricultural states. Building-only EAL needed from
+    08 before the ranking is read.
+  - F-33: FL ranks 47th on risk. To verify in the NRI technical
+    documentation: whether storm-surge loss sits under the hurricane
+    hazard rather than CFLD, which would understate Gulf/Atlantic flood
+    risk in CFLD+IFLD.
+  - F-34: the scatter's y-axis stays linear (log rule needs a 100x spread;
+    LA/MN is 97x); labels overlap. Make the uptake axis log.
+- For the talk: Q1 profile figure plus the logit reading; the 15 figure
+  output/figures/diagnostics/nfip_policies_in_force_2009_2025.png (5.58 M
+  2009 -> 4.59 M 2025) as context.
