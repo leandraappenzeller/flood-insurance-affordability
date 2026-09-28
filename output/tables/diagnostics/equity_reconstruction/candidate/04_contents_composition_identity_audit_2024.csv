@@ -1,2 +1,0 @@
-check,n_tracts,max_abs_violation,n_negative_building_only,passed
-"n_policies - n_contents == n_building_only, per tract",63992,0.0,0,True

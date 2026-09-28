@@ -1,5 +1,0 @@
-outcome,n_2023_controls,n_2024_controls,same_n,same_fips,n_only_in_2023,n_only_in_2024,n_counties_2023,n_counties_2024,same_counties,rule
-CER,24423,24423,True,True,0,0,1986,1986,True,"both vintages are fitted on the SAME frame, built from the union of every covariate either needs, so the comparison is of specifications and not of populations. Asserted on the tract SETS, not the counts."
-CDI,23305,23305,True,True,0,0,1924,1924,True,"both vintages are fitted on the SAME frame, built from the union of every covariate either needs, so the comparison is of specifications and not of populations. Asserted on the tract SETS, not the counts."
-CTU,23305,23305,True,True,0,0,1924,1924,True,"both vintages are fitted on the SAME frame, built from the union of every covariate either needs, so the comparison is of specifications and not of populations. Asserted on the tract SETS, not the counts."
-DII_building,23305,23305,True,True,0,0,1924,1924,True,"both vintages are fitted on the SAME frame, built from the union of every covariate either needs, so the comparison is of specifications and not of populations. Asserted on the tract SETS, not the counts."

@@ -1,3 +1,0 @@
-n_joined,max_abs_diff,counting_unit,source,definition,nri_version
-66198,0.0,point-in-time in-force snapshot at 31 December,10_SQ2_indicators.py via sq2_core.in_force_sql,,
-84093,0.0,,,FLOOD_EALT = CFLD_EALT + IFLD_EALT (tsunami excluded),NRI v1.20.0

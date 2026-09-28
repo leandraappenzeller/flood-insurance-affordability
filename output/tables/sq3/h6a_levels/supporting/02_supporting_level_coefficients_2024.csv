@@ -1,9 +1,0 @@
-outcome,test_id,term,coef,se,t,p,control_vintage,scale
-total_observed_coverage,supporting-total-coverage,const,5.0370606323467655,0.7461357178383528,6.750863833378399,1.765326958468321e-11,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",log dollars
-total_observed_coverage,supporting-total-coverage,poverty_pct,-0.017233393235857264,0.0017027993131214646,-10.120624963294173,1.0932504759743274e-23,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",log dollars
-total_observed_coverage,supporting-total-coverage,log_owner_occ_sfh,0.38871002260853516,0.033725207702876556,11.525800701751661,4.321251478419496e-30,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",log dollars
-total_observed_coverage,supporting-total-coverage,flood_eal,0.4985600515585702,0.06290870166277703,7.925136561093064,3.210938481257382e-15,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",log dollars
-log1p_policy_count,supporting-policy-count,const,-6.824289999784696,0.6471427268947768,-10.545262607725023,1.421924104599392e-25,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",raw dollars (no transformation)
-log1p_policy_count,supporting-policy-count,poverty_pct,-0.012853801759110661,0.0012943019511248819,-9.931068826667056,6.611397525158337e-23,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",raw dollars (no transformation)
-log1p_policy_count,supporting-policy-count,log_owner_occ_sfh,0.31323538506203796,0.020733261633876784,15.107868245401002,7.776211284883849e-50,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",raw dollars (no transformation)
-log1p_policy_count,supporting-policy-count,flood_eal,0.49620533715877,0.05050355572559679,9.82515646729558,1.84244059416536e-22,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",raw dollars (no transformation)

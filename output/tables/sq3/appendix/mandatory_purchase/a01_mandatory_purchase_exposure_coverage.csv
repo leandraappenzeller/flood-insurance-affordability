@@ -1,7 +1,0 @@
-item,value,exposure,exposure_label,status
-eligible tracts,82386.0,mandatory_share_2023,share of the tract's 2023 in-force policies with mandatoryPurchaseFlag recorded true,APPENDIX_EXPLORATORY
-tracts with a 2023 policy book (exposure defined),63671.0,mandatory_share_2023,share of the tract's 2023 in-force policies with mandatoryPurchaseFlag recorded true,APPENDIX_EXPLORATORY
-"national recorded mandatory-purchase share, 2023",0.13821064181994802,mandatory_share_2023,share of the tract's 2023 in-force policies with mandatoryPurchaseFlag recorded true,APPENDIX_EXPLORATORY
-median tract exposure,0.0,mandatory_share_2023,share of the tract's 2023 in-force policies with mandatoryPurchaseFlag recorded true,APPENDIX_EXPLORATORY
-tracts with exposure exactly 0,33902.0,mandatory_share_2023,share of the tract's 2023 in-force policies with mandatoryPurchaseFlag recorded true,APPENDIX_EXPLORATORY
-tracts with exposure exactly 1,759.0,mandatory_share_2023,share of the tract's 2023 in-force policies with mandatoryPurchaseFlag recorded true,APPENDIX_EXPLORATORY
