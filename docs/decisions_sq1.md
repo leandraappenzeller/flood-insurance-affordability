@@ -3255,3 +3255,17 @@ breakpoints.csv, figure output/figures/sq2/sq2r_segmented_vs_hansen.png.
 - For the talk: Q1 profile figure plus the logit reading; the 15 figure
   output/figures/diagnostics/nfip_policies_in_force_2009_2025.png (5.58 M
   2009 -> 4.59 M 2025) as context.
+
+## CL-3.12 - stage 15 plain figure (2026-09-28)
+
+- 15 writes a second figure output/figures/diagnostics/nfip_policies_in_
+  force_2009_2025_plain.png (reconstructed series only, for the talk;
+  the validation figure with FEMA's published series stays) and records
+  the sha256 of both figures in its manifest (8940918; re-run --offline
+  --api-all-years, cross-check 2009-2018 and 2024 from cache, residual 0).
+- F-35: 15's write_diagnostic_figure says a year without observation is
+  "never bridged"; it plots observed years only, so matplotlib joins them.
+  No gap in 2009-2025, so no effect today.
+- F-36: the value_distribution rows of nfip_policycount_counting_unit_
+  diagnostic.csv come out in a different order on each run (values
+  identical); sort the buckets.

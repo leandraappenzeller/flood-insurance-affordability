@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-09-28T15:07:29+00:00",
-  "runtime_seconds": 955.813,
+  "executed_utc": "2026-09-28T15:26:24+00:00",
+  "runtime_seconds": 9.468,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,11 +19,11 @@
     }
   },
   "git": {
-    "commit": "711c5ca4b8a4e875966084c8d37fb68d630291e0",
+    "commit": "8940918666b80ae6519cce7e12ccab0563c2bd83",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
-    "untracked_artefacts_ignored": 5,
+    "untracked_artefacts_ignored": 0,
     "allow_dirty_flag": false,
     "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
   },
@@ -750,7 +750,8 @@
     "output/tables/pipeline/nfip_long_run/nfip_puerto_rico_diagnostic.csv",
     "output/tables/pipeline/nfip_long_run/nfip_diagnostic_reproduction.csv",
     "output/tables/pipeline/nfip_long_run/nfip_sfh_counting_unit_safety_check.csv",
-    "output/figures/diagnostics/nfip_policies_in_force_2009_2025.png"
+    "output/figures/diagnostics/nfip_policies_in_force_2009_2025.png",
+    "output/figures/diagnostics/nfip_policies_in_force_2009_2025_plain.png"
   ],
   "role": "descriptive national context (stage 15); not a hypothesis test",
   "declared_inputs": [
@@ -856,12 +857,12 @@
       "endpoint": "https://www.fema.gov/api/open/v2/FimaNfipPolicies",
       "dataset": "FimaNfipPolicies",
       "dataset_version": 2,
-      "http_requests_made": 207,
-      "cache_hits": 888,
+      "http_requests_made": 0,
+      "cache_hits": 1095,
       "cache_path": "data/raw/openfema_v2_api/nfip_snapshot_partitions.json",
       "cache_sha256": "1f6b4f2c0b27e455bf524998ea0a5bd85890b401702425554099064161a266f2",
       "cache_entries": 1095,
-      "queried_utc": "2026-09-28T15:07:29.790255+00:00",
+      "queried_utc": "2026-09-28T15:26:24.691618+00:00",
       "deprecation": "v2 frozen 2026-06-01; withdrawn 2026-10-15; successor v3",
       "filter_shape": "canonical in-force rule translated to OData and asserted against 07's SQL predicate; snapshot partitioned by effective-date month, partition sum checked against an independent total",
       "lookback_months": 48,
@@ -883,11 +884,11 @@
         2018
       ],
       "cross_check_years_unavailable": {
-        "2019": "optional-phase time budget exhausted",
-        "2020": "optional-phase time budget exhausted",
-        "2021": "optional-phase time budget exhausted",
-        "2022": "optional-phase time budget exhausted",
-        "2023": "optional-phase time budget exhausted"
+        "2019": "--offline was requested but the API cache has no entry for:",
+        "2020": "--offline was requested but the API cache has no entry for:",
+        "2021": "--offline was requested but the API cache has no entry for:",
+        "2022": "--offline was requested but the API cache has no entry for:",
+        "2023": "--offline was requested but the API cache has no entry for:"
       }
     },
     "fema_published_aggregate": {
@@ -931,5 +932,9 @@
     "reason": "FEMA's published series sits closer to the all-jurisdiction total, which is evidence about what that series counts"
   },
   "interpretation_guard": "descriptive only. This is a national stock at annual snapshots, not the thesis analytical sample and not the CER. It identifies no causal effect of Risk Rating 2.0 or of any other reform; movements around a reform date are description, not estimation.",
+  "figure_sha256": {
+    "output/figures/diagnostics/nfip_policies_in_force_2009_2025.png": "2d2220eb422d58003b78f2f875d4b8f5306b60052bda85963e92b890c7fc7e11",
+    "output/figures/diagnostics/nfip_policies_in_force_2009_2025_plain.png": "2c616010eca9ddc5d9d8f854baa3c2f3f2a6d59ae1e3c106f0ee7b7b2a1bc283"
+  },
   "manifest_path": "output/tables/pipeline/nfip_long_run/provenance.json"
 }
