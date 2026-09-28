@@ -477,7 +477,8 @@ def draw_h7(h7: pd.DataFrame, path: str) -> None:
             label="net difference")
     ax.set_xlabel("burden threshold (premium / income)")
     ax.set_ylabel("share of households, %")
-    ax.set_title("What the tract-median rule gets wrong in both directions")
+    ax.set_title("Households the tract-median rule misclassifies, "
+                 "by burden threshold")
     ax.legend(frameon=False, fontsize=8)
     fig.tight_layout()
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -485,26 +486,105 @@ def draw_h7(h7: pd.DataFrame, path: str) -> None:
     plt.close(fig)
 
 
-def draw_binscatter(t: pd.DataFrame, cols: Sequence[tuple[str, str]],
-                    title: str, path: str) -> None:
+# (column) -> (panel title, multiplier, unit) for the result figures
+PANEL_UNITS: dict[str, tuple[str, float, str]] = {
+    "has_policy":        ("Tracts with any NFIP policy", 100.0, "%"),
+    "mean_cov_y1":       ("Mean coverage per policy", 1e-3, "thousand USD"),
+    "share_contents_y1": ("Policies with contents coverage", 100.0, "%"),
+    "mean_dedb_y1":      ("Mean building deductible", 1.0, "USD"),
+    "CER":               ("CER: 2023 policies lost", 100.0, "%"),
+    "CDI":               ("CDI: decline in mean coverage", 100.0, "%"),
+    "CTU":               ("CTU: decline in contents share", 100.0, "pp"),
+    "DII_building":      ("DII: change in building deductible", 100.0, "%"),
+}
+GROUP_LABEL: dict[str, str] = {
+    "black_nh_share": "Black (non-Hispanic)",
+    "hispanic_share": "Hispanic",
+    "asian_nh_share": "Asian (non-Hispanic)",
+    "other_share":    "Other",
+}
+SHARE_BINS: tuple[float, ...] = (0.0, 0.10, 0.25, 0.50, 1.0001)
+SHARE_LABELS: tuple[str, ...] = ("<10", "10-25", "25-50", ">50")
+MIN_BIN_N: int = 30   # a share class with fewer tracts is not drawn
+
+
+def _bin_means(d: pd.DataFrame, xcol: str, ycol: str, bins) -> pd.DataFrame:
+    """Mean and standard error of *ycol* within bins of *xcol*."""
+    gg = d.groupby(bins, observed=True).agg(
+        x=(xcol, "mean"), y=(ycol, "mean"), n=(ycol, "size"), s=(ycol, "std"))
+    gg["se"] = gg["s"] / np.sqrt(gg["n"])
+    return gg
+
+
+def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
+                        title: str, path: str, zero_line: bool) -> None:
+    """One panel per hypothesis: 20 poverty-quantile bin means with standard
+    errors (points) and the fitted model's mean curve (line)."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    panels = [(c, lab) for c, lab in cols if c in t.columns]
-    fig, axes = plt.subplots(1, len(panels), figsize=(4.0 * len(panels), 3.6))
+    rows = [m for m in MODELS if m[0] in hyps]
+    fig, axes = plt.subplots(1, len(rows), figsize=(3.9 * len(rows), 3.8))
     axes = np.atleast_1d(axes)
-    for ax, (c, lab) in zip(axes, panels):
-        d = t[["poverty", c]].replace([np.inf, -np.inf], np.nan).dropna()
+    for ax, (hyp, _lab, ycol, _x, _fam, samp) in zip(axes, rows):
+        name, k, unit = PANEL_UNITS[ycol]
+        d = select_sample(t, samp)[["poverty", ycol]].replace(
+            [np.inf, -np.inf], np.nan).dropna()
         if len(d) >= 100:
-            b = pd.qcut(d["poverty"], 20, duplicates="drop")
-            gg = d.groupby(b, observed=True).agg(
-                x=("poverty", "mean"), y=(c, "mean"), n=(c, "size"),
-                s=(c, "std"))
-            ax.errorbar(gg["x"], gg["y"], yerr=gg["s"] / np.sqrt(gg["n"]),
-                        fmt="o", ms=3.5, lw=0.9, capsize=2)
-        ax.axhline(0.0, color="0.7", lw=0.8)
-        ax.set_xlabel("poverty rate")
-        ax.set_title(lab, fontsize=10)
+            gg = _bin_means(d, "poverty", ycol,
+                            pd.qcut(d["poverty"], 20, duplicates="drop"))
+            ax.errorbar(100 * gg["x"], k * gg["y"], yerr=k * gg["se"],
+                        fmt="o", ms=3.5, lw=0.9, capsize=2, color="C0",
+                        label="tract means, 20 poverty bins")
+            if hyp in fits:
+                p = np.linspace(d["poverty"].quantile(0.01),
+                                d["poverty"].quantile(0.99), 100)
+                X = np.column_stack([np.ones_like(p), p])
+                ax.plot(100 * p, k * np.asarray(fits[hyp].predict(X)),
+                        color="C3", lw=1.6, label="fitted model")
+        if zero_line:
+            ax.axhline(0.0, color="0.6", lw=0.8)
+        ax.set_xlabel("poverty rate, %")
+        ax.set_ylabel(unit)
+        ax.set_title(f"{hyp}: {name}", fontsize=10)
+    axes[0].legend(frameon=False, fontsize=8, loc="best")
+    fig.suptitle(title, fontsize=11)
+    fig.tight_layout()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def draw_share_panels(t: pd.DataFrame, hyps: Sequence[str], title: str,
+                      path: str) -> None:
+    """One panel per outcome; within it, the outcome mean (with standard
+    error) by the share of each group in the tract, in four classes. This is
+    descriptive: the joint Wald tests are in the coefficient table."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    rows = [m for m in MODELS if m[0] in hyps]
+    fig, axes = plt.subplots(1, len(rows), figsize=(3.9 * len(rows), 3.8))
+    axes = np.atleast_1d(axes)
+    pos = np.arange(len(SHARE_LABELS))
+    for ax, (hyp, _lab, ycol, _x, _fam, samp) in zip(axes, rows):
+        name, k, unit = PANEL_UNITS[ycol]
+        base = select_sample(t, samp)
+        for j, share in enumerate(RACE_SHARES):
+            d = base[[share, ycol]].replace([np.inf, -np.inf], np.nan).dropna()
+            if len(d) < 100:
+                continue
+            b = pd.cut(d[share], SHARE_BINS, right=False, labels=SHARE_LABELS)
+            gg = _bin_means(d, share, ycol, b).reindex(SHARE_LABELS)
+            gg.loc[gg["n"].fillna(0) < MIN_BIN_N, ["y", "se"]] = np.nan
+            off = (j - 1.5) * 0.12
+            ax.errorbar(pos + off, k * gg["y"], yerr=k * gg["se"], fmt="o-",
+                        ms=3.5, lw=1.0, capsize=2, label=GROUP_LABEL[share])
+        ax.set_xticks(pos, SHARE_LABELS)
+        ax.set_xlabel("share of the group in the tract, %")
+        ax.set_ylabel(unit)
+        ax.set_title(f"{hyp}: {name}", fontsize=10)
+    axes[0].legend(frameon=False, fontsize=8, loc="best")
     fig.suptitle(title, fontsize=11)
     fig.tight_layout()
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -565,6 +645,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     coef_rows: list[dict] = []
     diag_rows: list[dict] = []
     warnings: list[str] = []
+    fits: dict = {}
 
     for hyp, lab, ycol, xcols, family, samp in MODELS:
         frame = select_sample(t, samp)
@@ -574,6 +655,7 @@ def main(allow_dirty: bool = False, force: bool = False,
             print(f"  {hyp}  {lab:<36} SKIPPED: {why}")
             continue
         res, d, g = fitted
+        fits[hyp] = res
         n, nc = len(d), int(pd.Series(g).nunique())
         coef_rows.extend(coefficient_rows(hyp, lab, ycol, xcols, family,
                                           res, n, nc))
@@ -597,17 +679,15 @@ def main(allow_dirty: bool = False, force: bool = False,
     core_io.write_table(sample, tables_dir, OUT_SAMPLE, written, base_dir)
 
     draw_h7(h7, os.path.join(figures_dir, "sq3_H7_misclassification.png"))
-    draw_binscatter(select_sample(t, "observed"),
-                    [("mean_cov_y1", "mean coverage"),
-                     ("share_contents_y1", "contents share"),
-                     ("mean_dedb_y1", "mean building deductible")],
-                    "H4: bin means against poverty",
-                    os.path.join(figures_dir, "sq3_H4_binscatter.png"))
-    draw_binscatter(select_sample(t, "cdidii"),
-                    [("CER", "CER"), ("CDI", "CDI"), ("CTU", "CTU"),
-                     ("DII_building", "DII building")],
-                    "H5: bin means against poverty",
-                    os.path.join(figures_dir, "sq3_H5_binscatter.png"))
+    draw_poverty_panels(t, fits, ("H4a", "H4b", "H4c", "H4d"),
+                        "H4: observed NFIP protection in 2024 against the tract poverty rate",
+                        os.path.join(figures_dir, "sq3_H4_poverty.png"), False)
+    draw_poverty_panels(t, fits, ("H5a", "H5b", "H5c", "H5d"),
+                        "H5: change 2023 to 2024 against the tract poverty rate (positive = adverse)",
+                        os.path.join(figures_dir, "sq3_H5_poverty.png"), True)
+    draw_share_panels(t, ("H6a", "H6b", "H6c", "H6d"),
+                      "H6: observed NFIP protection in 2024 by the racial and ethnic composition of the tract",
+                      os.path.join(figures_dir, "sq3_H6_shares.png"))
     print(f"  H7   tract-median rule vs household brackets  "
           f"{len(h7)} thresholds")
 
