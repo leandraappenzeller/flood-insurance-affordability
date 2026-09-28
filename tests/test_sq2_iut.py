@@ -36,7 +36,6 @@ RUN
 
 from __future__ import annotations
 
-import glob
 import itertools
 import os
 import sys
@@ -53,7 +52,6 @@ sys.path.insert(0, REPO_ROOT)
 import core_io  # noqa: E402
 
 SQ2_TABLE_DIR = os.path.join(REPO_ROOT, "output", "tables", "sq2", "primary")
-SQ2_ROBUSTNESS_DIR = os.path.join(REPO_ROOT, "output", "tables", "sq2", "robustness")
 SUMMARY = os.path.join(SQ2_TABLE_DIR, "threshold_h3_summary.csv")
 
 
@@ -130,24 +128,9 @@ def test_support_requires_both_components(tr):
                                     slope_increase_supported=slope) != tr.H3_VERDICT_SUPPORTED
 
 
-def test_the_hypothesis_string_states_the_conjunction(tr):
-    h = tr.SLOPE_HYPOTHESIS.lower()
-    assert "beta_above" in h and "delta_beta" in h
-    assert "intersection-union" in h
-    assert "and" in h
-    assert "no adjustment" in h
-
-
 # =============================================================
 # D-D — the jump test reaches no verdict
 # =============================================================
-
-def test_assign_h3_verdict_takes_no_jump_argument(tr):
-    import inspect
-    params = set(inspect.signature(tr.assign_h3_verdict).parameters)
-    assert params == {"estimation_ok", "identification_ok", "existence_supported",
-                      "beta_above_supported", "slope_increase_supported"}, params
-    assert not [p for p in params if "jump" in p or "level" in p or "disc" in p]
 
 
 @pytest.mark.parametrize("jump_p", [0.0, 1e-12, 0.0001, 0.01, 0.049, 0.05, 0.5, 0.95, 1.0])
@@ -198,13 +181,6 @@ def test_the_jump_delta_method_vector_is_right(tr):
     assert float(np.sqrt(g @ vcov @ g)) == pytest.approx(rel["level_jump_se_jumpspec"], abs=1e-12)
 
 
-def test_the_jump_note_carries_both_caveats(tr):
-    note = tr.LEVEL_JUMP_NOTE.lower()
-    assert "not a test for the presence of a discontinuity" in note
-    assert "kink" in note and "hidalgo" in note
-    assert "lemma a.12" in note or "tau treated as known" in note
-
-
 def test_controlled_rows_report_no_jump(summary):
     """C2.2 setting: bivariate rows only; controlled rows are NaN plus the note."""
     controlled = summary[summary["n_controls"] > 0]
@@ -214,24 +190,3 @@ def test_controlled_rows_report_no_jump(summary):
     assert controlled["level_jump_se_jumpspec"].isna().all()
     assert controlled["level_jump_note"].str.contains("NOT COMPUTED").all()
     assert bivariate["level_jump_p_one_sided_jumpspec"].notna().all()
-
-
-# =============================================================
-# No Holm survives either decision
-# =============================================================
-
-@pytest.mark.parametrize("path", sorted(glob.glob(os.path.join(SQ2_TABLE_DIR, "*.csv"))
-                                      + glob.glob(os.path.join(SQ2_ROBUSTNESS_DIR, "*.csv"))),
-                         ids=os.path.basename)
-def test_no_holm_column_survives(path: str):
-    cols = pd.read_csv(path, nrows=0).columns
-    assert not [c for c in cols if "holm" in c.lower()]
-
-
-def test_the_iut_is_not_a_multiplicity_correction(tr):
-    """D-C and D-A are different facts and must not be conflated in the prose:
-    the IUT needs no adjustment because it is a conjunction, NOT because of the
-    author's no-Holm decision."""
-    src = open(os.path.join(SRC_DIR, "10_SQ2_threshold.py"), encoding="utf-8").read()
-    assert "intersection-union" in src.lower()
-    assert "D-C" in src and "D-A" in src

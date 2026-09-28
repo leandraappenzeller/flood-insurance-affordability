@@ -536,17 +536,6 @@ class TestPredicateRowCounts:
         finally:
             con.close()
 
-    def test_window_counts(self) -> None:
-        """RETIRED with window mode (docs/decisions_sq1.md D-CU).
-
-        Parametrised over 2023 and 2024, it pinned the records the window predicate
-        selects. Window mode will not be used again, so a pin on its selection
-        guards nothing the thesis reads. The last measured values are kept in
-        WINDOW_RECORDS_LAST_MEASURED. The window SQL string itself is still checked
-        in TestPredicateSQL for as long as the branch exists in 07.
-        """
-        pytest.skip("retired 2026-09-15 with window mode (D-CU); last measured values "
-                    "in WINDOW_RECORDS_LAST_MEASURED")
 
     @pytest.mark.parametrize(("year", "month_day", "exclude"), [
         (2023, "12-31", False),
@@ -612,33 +601,6 @@ class TestCountingUnitSelfDescription:
     to the canonical snapshot artefacts, which is what they have to be true of.
     """
 
-    def test_window_mode_reproduction_is_retired(self) -> None:
-        """RETIRED (docs/decisions_sq1.md D-CU), kept as a record.
-
-        Retired with the window_run fixture: test_table_reproduced_exactly (the
-        18 BASELINE_TABLES, among them
-        top_fiar_tracts_2024_no_policy_floor_UNSTABLE.csv) and
-        test_fiar_tract_reproduced_exactly (the two BASELINE_PARQUETS), which
-        compared a window-mode rerun against tests/baseline/tables and
-        tests/baseline/data, frozen on the pre-re-pull extract; and
-        test_nothing_was_written_into_the_repository, which guarded that rerun's
-        isolation.
-
-        Neither method is in this file, and neither is the machinery only they
-        used: the xfail/exemption registries (CT_RESTORATION_*,
-        VINTAGE_REPAIR_*, REGENERATED_TEXT, ADDED_COLUMNS, ADDED_ROWS,
-        RESTRUCTURED_TABLES, CORRECTED_LITERATURE_CONSTANTS,
-        WITHDRAWN_COMPARISONS, SCRIPT_RENAMES) and the comparison helpers
-        (assert_frames_identical, to_frozen_attrition_schema,
-        apply_script_renames, produced_parquet_name). All of it is recoverable
-        from git history (author decision: docs/decisions_sq1.md, entry
-        "CL-2 B4", section 4; the last commit that carries it is 2b91667).
-        SUPERSEDED_TABLES stays — it drives the structure check below — and so
-        do tests/baseline/tables and tests/baseline/data, which
-        TestBaselineCrossCheck and TestSnapshotModeDirection still read.
-        """
-        pytest.skip("retired 2026-09-15 with window mode (D-CU): the window-mode "
-                    "reproduction of the pre-correction baseline is history")
 
     def test_corrected_benchmark_constants_are_the_core_constants(self) -> None:
         """The benchmark columns must carry sq1_core's constants.

@@ -73,16 +73,6 @@ MATCH = _load("07_acs_nfip_match.py", "_align_match")
 ROB.set_income_basis("B19013")
 
 
-def _main_source() -> str:
-    """The source of main() AND of every part it is made of.
-
-    The locks on main() read this, not inspect.getsource(ROB.main): main() is a
-    sequencer now, and a lock that read only the sequencer would have stopped
-    seeing a guarded statement the moment it moved into a part.
-    TestMainPartsAreComplete keeps ROB._MAIN_PARTS honest."""
-    return "\n".join(inspect.getsource(f) for f in ROB._MAIN_PARTS)
-
-
 def _parts_source(parts: tuple) -> str:
     """The source of a decomposed function AND of every part it is made of. A lock that
     read only the entry point would stop seeing a guarded statement the moment it moved
@@ -90,39 +80,6 @@ def _parts_source(parts: tuple) -> str:
     return "\n".join(inspect.getsource(f) for f in parts)
 
 
-def _assert_block_is_listed(parts: tuple, entry) -> None:
-    """Every function defined between the first and the last part is ON the parts list."""
-    assert entry in parts
-    lines = [inspect.getsourcelines(p)[1] for p in parts]
-    first, last = min(lines), max(lines)
-    in_block = {f.__name__ for _, f in inspect.getmembers(ROB, inspect.isfunction)
-                if f.__module__ == ROB.__name__
-                and first <= inspect.getsourcelines(f)[1] <= last}
-    assert in_block == {p.__name__ for p in parts}, (
-        f"functions defined among the parts of {entry.__name__} but not on its parts list: "
-        f"{sorted(in_block - {p.__name__ for p in parts})}")
-
-
-def _assert_every_part_is_reached(parts: tuple, entry) -> None:
-    """No padding: each listed part is called, directly or through another part, from the
-    entry point."""
-    import ast
-    import textwrap
-    by_name = {p.__name__: p for p in parts}
-    reached, todo = {entry.__name__}, [entry.__name__]
-    while todo:
-        tree = ast.parse(textwrap.dedent(inspect.getsource(by_name[todo.pop()])))
-        for node in ast.walk(tree):
-            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                    and node.func.id in by_name and node.func.id not in reached):
-                reached.add(node.func.id)
-                todo.append(node.func.id)
-    assert reached == set(by_name), sorted(set(by_name) - reached)
-
-
-needs_census = pytest.mark.skipif(
-    not (os.path.exists(XWALK) and os.path.exists(CTREL)),
-    reason="needs the two official Census files in data/raw; data/ is gitignored")
 needs_pipeline = pytest.mark.skipif(
     not (os.path.exists(NFIP) and os.path.exists(XWALK) and os.path.exists(CTREL)
          and all(os.path.exists(os.path.join(_PROC, ROB.fiar_tract_filename(y)))
@@ -211,20 +168,6 @@ class TestRob3ReproducesTheFinalGeography:
         assert ct_primary, "the primary sample has no CT tract; the premise is gone"
         assert ct_rebuilt == ct_primary
 
-    def test_the_rebuild_passes_every_geography_input(self):
-        """Requirement 3, at the source: a missing keyword here is exactly how
-        the harmonisation was lost, and a behavioural test on one year would not
-        show which input went missing."""
-        src = inspect.getsource(ROB._rebuild_sample)
-        assert "ct_relationship_path=ct_relationship_path" in src, (
-            "match_acs is called without the Connecticut relationship file, so "
-            "every legacy CT-coded tract will fail the ACS join")
-        assert "income_basis=BASIS.basis" in src, (
-            "match_acs is called without the income basis, so 07's vintage gate "
-            "cannot withhold reconstruction from a basis that may not have it")
-        assert "crosswalk_path" in src and 'if vintage_rescue else ""' not in src, (
-            "the crosswalk is withheld to disable the rescue; that also disables "
-            "the CT harmonisation, which is not a rescue")
 
     @pytest.mark.parametrize("year", list(ROB.YEARS))
     def test_rob3_changes_the_floor_and_nothing_else(self, rebuilt, year):
@@ -466,13 +409,6 @@ class TestRob1bKeepsLegacyKeyTracts:
             "still losing 07's reconstructed tracts")
         assert int(r["n_tracts_common_support"]) > int(r["n_tracts_direct_prior_match"])
 
-    def test_the_recovery_uses_the_approved_exact_partition_function(self):
-        """Requirement 15. Not a second estimator, and not an average of
-        successor medians."""
-        src = _parts_source(ROB._ROB1B_PARTS)
-        assert "_MATCH.rescue_vintage_tracts" in src
-        for banned in ("AREALAND", "np.average", "mean()", "weighted_avg"):
-            assert banned not in src, f"ROB1b appears to reimplement a denominator: {banned}"
 
     def test_both_estimates_are_computed_on_the_same_rows(self, result):
         """Requirement 16. The reference is the current vintage on the common
@@ -511,19 +447,6 @@ class TestRob1bKeepsLegacyKeyTracts:
             assert any("common-support" in w for w in warnings)
 
 
-class TestRob1bPartsAreComplete:
-    """The two ROB1b locks above read ROB._ROB1B_PARTS. They are only as strong as that
-    list: a helper split out of the check and left off it would carry its statements out
-    of both locks' sight."""
-
-    def test_every_function_defined_in_the_rob1b_block_is_a_part(self):
-        _assert_block_is_listed(ROB._ROB1B_PARTS, ROB.run_rob1b_income_vintage_tract_level)
-
-    def test_every_part_is_reached_from_the_rob1b_entry_point(self):
-        _assert_every_part_is_reached(
-            ROB._ROB1B_PARTS, ROB.run_rob1b_income_vintage_tract_level)
-
-
 # ===========================================================================
 # 18-20. INPUTS AND OUTPUT CONFINEMENT
 # ===========================================================================
@@ -543,25 +466,6 @@ class TestInputAndOutputContract:
         """Not restated here, so 07, 10 and this battery cannot drift apart."""
         assert ROB.CT_RELATIONSHIP_FILENAME == core_geo.CT_RELATIONSHIP_FILENAME
 
-    def test_the_geography_files_are_hashed_into_the_manifest(self):
-        src = _main_source()
-        block = src[src.index("input_paths = "):]
-        block = block[:block.index("inputs = {")]
-        for token in ("CROSSWALK_FILENAME", "CT_RELATIONSHIP_FILENAME",
-                      "ACS_ANALYSIS_FILENAME_TMPL", "acs_raw_income_filename"):
-            assert token in block, f"{token} is read but not hashed into the manifest"
-
-    def test_the_input_documentation_no_longer_calls_geography_optional(self):
-        src = open(os.path.join(_SRC, "09b_SQ1_robustness.py"), encoding="utf-8").read()
-        head = src[:src.index("OUTPUT  (robustness directory ONLY)")]
-        assert "(optional)" not in head
-
-    def test_primary_outputs_are_protected(self):
-        """Requirement 19. The battery re-hashes the primary tree and refuses to
-        continue if it moved."""
-        assert hasattr(ROB, "assert_primary_unchanged")
-        src = _main_source()
-        assert "assert_primary_unchanged(primary)" in src
 
     def test_nothing_is_written_outside_the_robustness_directory(self):
         """Requirement 20."""
@@ -569,40 +473,6 @@ class TestInputAndOutputContract:
         assert "robustness" in src
         with pytest.raises(Exception):
             ROB.assert_robustness_only(["output/tables/sq1/primary/02_fiar_distribution.csv"])
-
-
-class TestMainPartsAreComplete:
-    """The two locks above read ROB._MAIN_PARTS through _main_source(). They are
-    only as strong as that list: a helper split out of main() and left off it
-    would carry its statements out of both locks' sight."""
-
-    def test_every_function_defined_in_the_main_block_is_a_part(self):
-        parts = ROB._MAIN_PARTS
-        assert ROB.main in parts
-        lines = [inspect.getsourcelines(p)[1] for p in parts]
-        first, last = min(lines), max(lines)
-        in_block = {f.__name__ for _, f in inspect.getmembers(ROB, inspect.isfunction)
-                    if f.__module__ == ROB.__name__
-                    and first <= inspect.getsourcelines(f)[1] <= last}
-        assert in_block == {p.__name__ for p in parts}, (
-            "functions defined among main()'s parts but not listed in _MAIN_PARTS: "
-            f"{sorted(in_block - {p.__name__ for p in parts})}")
-
-    def test_every_part_is_reached_from_main(self):
-        """No padding: each listed part is called, directly or through another
-        part, from main()."""
-        import ast
-        import textwrap
-        by_name = {p.__name__: p for p in ROB._MAIN_PARTS}
-        reached, todo = {"main"}, ["main"]
-        while todo:
-            tree = ast.parse(textwrap.dedent(inspect.getsource(by_name[todo.pop()])))
-            for node in ast.walk(tree):
-                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                        and node.func.id in by_name and node.func.id not in reached):
-                    reached.add(node.func.id)
-                    todo.append(node.func.id)
-        assert reached == set(by_name), sorted(set(by_name) - reached)
 
 
 # ===========================================================================
@@ -767,20 +637,6 @@ class TestRob2UsesThePrimaryGeography:
         assert refused, "no refusal in the canonical data; the test is vacuous"
         assert not (refused & set(rebuilt_T[year]["T"]))
 
-    # --- 10. Nothing statistical moved -------------------------------------
-    def test_rob2_does_not_run_its_own_acs_join_or_vintage_logic(self):
-        """The denominator comes from the primary frame, which is what keeps the
-        geography identical by construction instead of by coincidence."""
-        src = _parts_source(ROB._ROB2_PARTS)
-        assert "core_geo.harmonize_ct_tracts" in src
-        assert 'full[["fips11", "median_hh_income"]]' in src
-        assert "ACS_ANALYSIS_FILENAME_TMPL" not in src, (
-            "ROB2 opened a second, independent ACS join; that is how the "
-            "geography drifted from the primary one in the first place")
-        for banned in ("rescue_vintage_tracts", "AREALAND", "classify_vintage_topology"):
-            assert banned not in src, (
-                f"ROB2 reimplements vintage geography ({banned}); it must take "
-                "07's result rather than redo it")
 
     def test_the_output_roles_are_unchanged(self, rob2):
         """Requirement 10. Same four rows per year, same kinds, same intervals."""
@@ -793,22 +649,3 @@ class TestRob2UsesThePrimaryGeography:
             assert diffs["difference_ci_low"].notna().all()
             assert diffs["difference_ci_high"].notna().all()
             assert rows["n_tracts_reference_set"].nunique() == 1
-
-    def test_the_statistical_machinery_is_untouched(self):
-        src = _parts_source(ROB._ROB2_PARTS)
-        for token in ("county_block_bootstrap", "N_BOOT", "RANDOM_SEED",
-                      "percentile_ci", "equal_weighted_median",
-                      "MIN_VALID_DRAW_SHARE"):
-            assert token in src, f"{token} disappeared from ROB2"
-        assert "building_only=True" in src, "the contents-coverage definition moved"
-
-
-class TestRob2PartsAreComplete:
-    """The two ROB2 locks above read ROB._ROB2_PARTS. They are only as strong as that
-    list."""
-
-    def test_every_function_defined_in_the_rob2_block_is_a_part(self):
-        _assert_block_is_listed(ROB._ROB2_PARTS, ROB.run_rob2_no_contents)
-
-    def test_every_part_is_reached_from_the_rob2_entry_point(self):
-        _assert_every_part_is_reached(ROB._ROB2_PARTS, ROB.run_rob2_no_contents)

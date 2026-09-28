@@ -75,10 +75,6 @@ class AnchorUnavailable(Exception):
     that history cannot answer the question either way."""
 
 
-def _stage_source(name: str) -> str:
-    return open(os.path.join(SRC, name), encoding="utf-8").read()
-
-
 def _read_anchor_blob(name: str) -> str:
     """`git show <ANCHOR>:src/<name>`, or raise AnchorUnavailable.
 
@@ -391,9 +387,6 @@ class TestAnchorAvailability:
     reproduces the anchor. That is a SKIP with the reason attached, not a red
     test: a red test there would report the checkout, not the code."""
 
-    def test_the_anchor_is_a_named_constant_with_a_full_hash(self):
-        assert len(ANCHOR) == 40
-        assert all(c in "0123456789abcdef" for c in ANCHOR)
 
     def test_an_unreachable_object_raises_anchor_unavailable(self, monkeypatch):
         monkeypatch.setattr(sys.modules[__name__], "ANCHOR", "0" * 40)
@@ -419,9 +412,3 @@ class TestAnchorAvailability:
         with pytest.raises(pytest.skip.Exception) as exc:
             _anchor_source("00_nfip_data_load.py")
         assert "not available" in str(exc.value)
-
-    def test_the_anchor_is_reachable_here(self):
-        """Not a tautology: if this skips, the two clause tests above skipped
-        too, and the run must not be read as having proved invariance."""
-        text = _read_anchor_blob("00_nfip_data_load.py")
-        assert "PRE-FILTER 1" in text

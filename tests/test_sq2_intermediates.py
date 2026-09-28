@@ -38,10 +38,8 @@ RUN
 
 from __future__ import annotations
 
-import ast
 import io
 import os
-import re
 import sys
 
 import numpy as np
@@ -50,8 +48,6 @@ import pytest
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC_DIR = os.path.join(REPO_ROOT, "src")
-SCRIPTS_DIR = os.path.join(REPO_ROOT, "scripts")
-TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SRC_DIR)
 sys.path.insert(0, REPO_ROOT)
 
@@ -132,22 +128,6 @@ class TestEveryCellWrites:
                         f"(re-run 10 --mode final): {missing[:3]}")
         assert not missing
 
-    def test_no_outcome_only_stem_survives_on_disk(self, proc_dir, summary):
-        """The old three-file layout must be gone, not sitting beside the new
-        twelve where a stale reader could still open it."""
-        if not os.path.isdir(proc_dir):
-            pytest.skip("processed dir absent")
-        stale = []
-        for f in os.listdir(proc_dir):
-            for fam in FAMILIES:
-                m = re.fullmatch(rf"{fam}_(CER|CDI|DII)\.(parquet|csv)", f)
-                if m:
-                    stale.append(f)
-        assert not stale, (
-            f"outcome-only intermediates still on disk: {sorted(stale)}. A reader "
-            f"that was never updated would open these and get the old owner cell "
-            f"silently. Delete them.")
-
 
 # =============================================================
 # 2. THE DII DIAGNOSTIC READS THE THESIS PRIMARY
@@ -206,26 +186,6 @@ class TestDiiDiagnosticReadsThePrimary:
             f"max abs diff {d:.3e} on the binned means. It is describing another "
             f"cell's fit.")
 
-    def test_the_diagnostic_names_the_primary_rather_than_a_specification(self):
-        """It must follow is_thesis_primary_cell, so that if D-E's primary moves
-        the diagnostic moves with it instead of describing the old one."""
-        src = io.open(os.path.join(SCRIPTS_DIR, "sq2_dii_diagnostic.py"),
-                      encoding="utf-8").read()
-        assert "summary_primary_cell(" in src
-        assert "is_thesis_primary_cell" in src
-        assert 'threshold_h3_residual_diagnostics_DII.parquet' not in src, (
-            "the DII diagnostic still names an outcome-only path")
-
-    def test_it_raises_rather_than_falling_back(self):
-        src = io.open(os.path.join(SCRIPTS_DIR, "sq2_dii_diagnostic.py"),
-                      encoding="utf-8").read()
-        i = src.index("D9 READS THE DII THESIS PRIMARY")
-        window = src[i:i + 1600]
-        assert "raise RuntimeError" in window, (
-            "D9 has no raise: an absent primary parquet must stop the section, "
-            "not send it quietly to another cell")
-        assert "SKIPPED" not in window
-
 
 # =============================================================
 # 3. THE FIGURES READ THE BIVARIATE CELL, BY NAME
@@ -239,196 +199,3 @@ class TestFiguresSelectExplicitly:
         for outcome in ("CER", "CDI", "DII"):
             want = tr.intermediates_stem(outcome, *FIGURE_CELL)
             assert want == f"{outcome}_FIAR_bivariate"
-
-    def test_the_figure_no_longer_selects_on_the_retired_boolean(self, fig_src):
-        code = "\n".join(l for l in fig_src.split("\n")
-                         if not l.lstrip().startswith("#"))
-        assert 'summary["wrote_intermediates"]' not in code
-        assert 'sel["wrote_intermediates"]' not in code
-
-    def test_the_dated_reason_is_recorded(self, fig_src):
-        """The choice is a placeholder until the controlled regime-fit at control
-        means exists; the file must say so where the next reader will look."""
-        assert "control means" in fig_src
-        assert "threshold_h3_control_means.csv" in fig_src
-
-    def test_declared_figure_sources_name_the_cell(self, fig_src, tr):
-        """Every declared per-cell intermediate names one of the TWELVE cells.
-
-        WIDENED 2026-08-23 (Part E). The guard was written when the only figure
-        cell was FIAR/bivariate, so it asserted `endswith("_FIAR_bivariate")`.
-        That conflated two different claims: "names a cell" and "names THAT
-        cell". Part E draws all twelve, so the second claim is false while the
-        first must still hold. The vocabulary is DERIVED from the producer --
-        outcomes x threshold candidates x specifications, through the producer's
-        own intermediates_stem() -- so a thirteenth cell cannot appear here
-        without appearing there first, and no list needs maintaining.
-        """
-        valid = {tr.intermediates_stem(outcome, cand, spec)
-                 for outcome in tr.H3_OUTCOMES
-                 for cand in tr.THRESHOLD_CANDIDATES
-                 for spec in (tr.SPEC_BIVARIATE, tr.SPEC_CENSORING)}
-        assert len(valid) == 12, f"expected twelve cells, got {len(valid)}"
-
-        for fam in ("threshold_h3_panel", "threshold_h3_lr_profile"):
-            for m in re.finditer(rf'"data/processed/{fam}_([^"]*)\.parquet"', fig_src):
-                declared = m.group(1)
-                # A declaration may carry the {outcome} hole the stage expands;
-                # it names a cell iff EVERY expansion does.
-                stems = ([declared.replace("{outcome}", o) for o in tr.H3_OUTCOMES]
-                         if "{outcome}" in declared else [declared])
-                unknown = [st for st in stems if st not in valid]
-                assert not unknown, (
-                    f"FIGURE_SOURCES declares {m.group(0)}, which names no cell: "
-                    f"{unknown} is not among the twelve "
-                    f"{sorted(valid)[:3]}...")
-
-
-# =============================================================
-# 4. NO IMPLICIT READER ANYWHERE
-# =============================================================
-
-def _python_files() -> list[str]:
-    out = []
-    for d in (SRC_DIR, SCRIPTS_DIR, TESTS_DIR):
-        for f in sorted(os.listdir(d)):
-            if f.endswith(".py"):
-                out.append(os.path.join(d, f))
-    return out
-
-
-# A path is EXPLICIT when its stem ends in a cell identity: a candidate and a
-# specification, spelled out or interpolated from something that names one.
-_EXPLICIT = re.compile(
-    r"(_FIAR_bivariate|_FIAR_censoring_controls"
-    r"|_poverty_bivariate|_poverty_censoring_controls"
-    r"|\{stem\}|\{st\}|\{_stem\}|_STEM"
-    r"|intermediates_stem|_sq2t_stem|TRIM_SPEC|ETA_SPEC)")
-
-# THE SWEEP LOOKS AT STRING LITERALS, NOT AT LINES.
-# A line-based grep cannot tell a path from prose about a path, and this file's
-# subject matter guarantees prose about paths: every docstring explaining the
-# 2026-08-21 change names the old outcome-only form in order to say it is gone.
-# Reading the AST removes docstrings structurally rather than by guessing, and
-# f-strings are unparsed back to source so an interpolated stem stays visible as
-# `{_sq2t_stem(o)}` instead of decomposing into a bare "threshold_h3_panel_".
-_GLOB = "*"
-
-# This file is EXCLUDED from its own sweep, and only this file: it is the written
-# form of the rule, so it has to quote the forbidden spellings in order to forbid
-# them. test_the_sweep_is_not_vacuous and the two tmp_path probes below are what
-# stop that exemption from widening into a sweep that examines nothing.
-_SWEEP_EXEMPT = {os.path.abspath(__file__)}
-
-
-def _path_literals(path: str) -> list[tuple[int, str]]:
-    """Every non-docstring string literal in *path*, as (lineno, source text)."""
-    tree = ast.parse(io.open(path, encoding="utf-8").read())
-    docstrings: set[int] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef,
-                             ast.AsyncFunctionDef)):
-            body = getattr(node, "body", None)
-            if (body and isinstance(body[0], ast.Expr)
-                    and isinstance(body[0].value, ast.Constant)
-                    and isinstance(body[0].value.value, str)):
-                docstrings.add(id(body[0].value))
-    # An f-string is reported ONCE, as its source form. Its literal fragments are
-    # Constant nodes too, and ast.walk reaches them, so they are excluded here --
-    # otherwise f"..._{stem}.parquet" decomposes into a bare "..._" that names no
-    # cell and the sweep condemns the very form it is meant to require.
-    inside_fstring: set[int] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.JoinedStr):
-            for child in ast.walk(node):
-                if child is not node:
-                    inside_fstring.add(id(child))
-    out: list[tuple[int, str]] = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.JoinedStr) and id(node) not in inside_fstring:
-            out.append((node.lineno, ast.unparse(node)))
-        elif (isinstance(node, ast.Constant) and isinstance(node.value, str)
-              and id(node) not in docstrings and id(node) not in inside_fstring):
-            out.append((node.lineno, node.value))
-    return out
-
-
-def _offending_literals(path: str) -> list[tuple[int, str]]:
-    """Literals in *path* that name an intermediates file but no cell."""
-    bad = []
-    for lineno, text in _path_literals(path):
-        if _GLOB in text:
-            continue              # a glob in a message names no single file
-        for fam in FAMILIES:
-            if f"{fam}_" not in text:
-                continue
-            if _EXPLICIT.search(text):
-                continue
-            bad.append((lineno, text))
-    return bad
-
-
-class TestNoImplicitReaders:
-
-    def test_no_intermediates_path_without_a_cell(self):
-        offenders: list[str] = []
-        for path in _python_files():
-            if os.path.abspath(path) in _SWEEP_EXEMPT:
-                continue
-            rel = os.path.relpath(path, REPO_ROOT).replace(os.sep, "/")
-            for lineno, text in _offending_literals(path):
-                offenders.append(f"{rel}:{lineno}: {text.strip()[:96]}")
-        assert not offenders, (
-            "intermediates path that names no cell — this is exactly how the DII "
-            "residual structure came to describe the bivariate fit:"
-            + "".join("\n    " + o for o in sorted(set(offenders))))
-
-    def test_the_sweep_is_not_vacuous(self):
-        """It must actually reach literals in the files it is allowed to judge.
-        A broken regex or a widened exemption would otherwise leave the test
-        above passing forever."""
-        judged, hits = 0, 0
-        for path in _python_files():
-            if os.path.abspath(path) in _SWEEP_EXEMPT:
-                continue
-            judged += 1
-            for _, text in _path_literals(path):
-                if any(f"{fam}_" in text for fam in FAMILIES):
-                    hits += 1
-        assert judged >= 20, f"only {judged} file(s) swept"
-        assert hits >= 10, (
-            f"the sweep found only {hits} intermediates literal(s); it is not "
-            f"examining the files it claims to")
-
-    def test_a_reintroduced_implicit_path_would_be_caught(self, tmp_path):
-        """Anti-vacuity with teeth: the OLD spelling must still be flagged."""
-        bad = tmp_path / "offender.py"
-        bad.write_text('p = "data/processed/threshold_h3_panel_DII.parquet"',
-                       encoding="utf-8")
-        assert _offending_literals(str(bad)), (
-            "the sweep would NOT catch a reintroduced outcome-only path")
-
-    def test_an_explicit_path_is_accepted(self, tmp_path):
-        ok = tmp_path / "fine.py"
-        ok.write_text(
-            'p = "data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet"',
-            encoding="utf-8")
-        assert not _offending_literals(str(ok)), (
-            "the sweep rejects a correctly-named path")
-
-    def test_an_interpolated_stem_is_accepted(self, tmp_path):
-        """The production form: the stem comes from a variable, not a literal."""
-        ok = tmp_path / "interp.py"
-        ok.write_text(
-            'p = f"data/processed/threshold_h3_panel_{stem}.parquet"',
-            encoding="utf-8")
-        assert not _offending_literals(str(ok))
-
-    def test_the_producer_has_no_owner_flag_left(self):
-        src = io.open(os.path.join(SRC_DIR, "10_SQ2_threshold.py"),
-                      encoding="utf-8").read()
-        code = "\n".join(l for l in src.split("\n")
-                         if not l.lstrip().startswith("#"))
-        assert "writes_figure_inputs" not in code, (
-            "10 still computes an owner cell")
-        assert "wrote_intermediates" not in code

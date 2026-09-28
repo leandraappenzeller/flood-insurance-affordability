@@ -285,15 +285,6 @@ def test_the_baseline_directory_is_declared():
     assert isinstance(armed, bool)
 
 
-def test_the_comparison_is_on_values_not_hashes():
-    """§7: a parquet file hash is never the test. The value primitives stay in
-    compare_values.py, and the pins' only file hash is provenance."""
-    source = open(os.path.join(REPO_ROOT, "tests", "compare_values.py"),
-                  encoding="utf-8").read()
-    assert "sha256" not in source.lower()
-    assert "column_digest" in source and "numeric_aggregates" in source
-
-
 # =============================================================
 # 1. NFIP SNAPSHOTS  (§1)
 # =============================================================

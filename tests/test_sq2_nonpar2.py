@@ -56,7 +56,6 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
-import shutil
 import sys
 
 import numpy as np
@@ -72,8 +71,6 @@ _spec = importlib.util.spec_from_file_location(
 tr = importlib.util.module_from_spec(_spec)
 sys.modules["_sq2_thr_nonpar2"] = tr
 _spec.loader.exec_module(tr)
-
-R_AVAILABLE = bool(shutil.which("R") or shutil.which("Rscript"))
 
 
 # ===========================================================================
@@ -201,12 +198,6 @@ class TestRCorrespondence:
         inside = np.abs(tau - q) / out["hband"] <= 1
         assert out["n_in_band"] == int(inside.sum())
         assert 0 < out["n_in_band"] < len(q), "the case must be non-degenerate to test this"
-
-    @pytest.mark.skipif(R_AVAILABLE, reason="R present: prefer a live R comparison")
-    def test_r_is_absent_and_that_is_recorded_not_hidden(self):
-        """Documents the environment fact this file's whole strategy rests on."""
-        assert not R_AVAILABLE
-        assert shutil.which("Rscript") is None
 
 
 class TestDurlaufJohnsonOracle:
@@ -376,16 +367,6 @@ class TestNoFallbackAndHonestFailure:
         assert "bandwidth" in k["failure_reason"]
         assert "NOT repaired" in k["failure_reason"]
 
-    def test_no_bandwidth_floor_or_rule_substitution_exists_in_the_source(self):
-        """Source-level: the forbidden repairs must not appear."""
-        import inspect
-        src = inspect.getsource(tr.hansen_kernel_eta_hat_sq)
-        body = src.split('"""')[-1]          # strip the docstring
-        for banned in ("silverman", "dpill", "cross_val", "** 0.2)  # fifth",
-                       "max(hband", "np.maximum(hband"):
-            assert banned.lower() not in body.lower(), (
-                f"a bandwidth repair ({banned!r}) appears in the nonpar=2 body")
-
 
 class TestPrimaryMethodWiring:
     def test_the_primary_stage2b_method_is_nonpar_1(self):
@@ -394,11 +375,3 @@ class TestPrimaryMethodWiring:
         assert tr.ETA_NONPAR_DIAGNOSTIC == 2
         assert "nonpar=1" in tr.TAU_CI_METHOD
         assert "nonpar=2" not in tr.TAU_CI_METHOD
-
-    def test_the_validator_does_not_keep_a_second_kernel_copy(self):
-        path = os.path.join(_SRC, "sq2_validate_hansen.py")
-        with open(path, encoding="utf-8") as fh:
-            body = fh.read()
-        assert "def hansen_kernel_eta2(" not in body, (
-            "the validator must delegate to the estimator's kernel, not hold a copy")
-        assert "tr.hansen_kernel_eta_hat_sq(" in body

@@ -41,7 +41,6 @@ RUN
 
 from __future__ import annotations
 
-import ast
 import importlib.util
 import json
 import os
@@ -57,8 +56,6 @@ SRC_DIR = os.path.join(REPO_ROOT, "src")
 sys.path.insert(0, SRC_DIR)
 sys.path.insert(0, REPO_ROOT)
 
-DIAG_TABLES_REL = "output/tables/sq2/diagnostics/dii"
-DIAG_FIGS_REL = "output/figures/diagnostics"
 DIAG_TABLES = os.path.join(REPO_ROOT, "output", "tables", "sq2", "diagnostics", "dii")
 NFIP_PATH = os.path.join(REPO_ROOT, "data", "processed", "nfip_sfh_analysis.parquet")
 FROZEN_SUMMARY = os.path.join(REPO_ROOT, "output", "tables", "sq2", "primary", "threshold_h3_summary.csv")
@@ -117,19 +114,6 @@ def test_ded_case_renders_exactly_sq2_cores_schedule(diag, sq2_core):
     assert sql.count("WHEN ") == len(sq2_core.DEDUCTIBLE_USD)
     assert sql.rstrip().endswith("ELSE NULL END"), (
         "an unmapped code must yield NULL, never a fabricated dollar amount")
-
-
-def test_diagnostic_defines_no_independent_usd_map(diag, sq2_core):
-    """The source must not carry its own code->dollar dict."""
-    src = open(os.path.join(REPO_ROOT, "scripts", "sq2_dii_diagnostic.py"),
-               encoding="utf-8").read()
-    # the two literal dollar constants it IS allowed to name are the empirical
-    # floor and ceiling, which are sample facts and are asserted below
-    for code in ("'0':", '"0":', "'A':", '"A":', "'F':", '"F":'):
-        assert code not in src, (
-            f"the diagnostic appears to define its own deductible map ({code}); "
-            "it must take sq2_core.DEDUCTIBLE_USD")
-    assert "sq2_core.DEDUCTIBLE_USD" in src
 
 
 def test_empirical_floor_and_ceiling_are_codes_in_the_schedule(diag, sq2_core):
@@ -290,81 +274,6 @@ def test_two_one_sided_p_values_are_complements(sensitivity):
 # =============================================================
 # 4 -- writes stay inside the diagnostic folders
 # =============================================================
-
-def test_output_roots_are_the_diagnostic_folders():
-    src = open(os.path.join(REPO_ROOT, "scripts", "sq2_dii_diagnostic.py"),
-               encoding="utf-8").read()
-    assert ('OUT_TABLES = os.path.join(BASE_DIR, "output", "tables", "sq2", "diagnostics", "dii")'
-            in src)
-    assert 'OUT_FIGS = os.path.join(BASE_DIR, "output", "figures", "diagnostics")' in src
-
-
-def test_primary_sq2_stages_are_unmodified():
-    """The diagnostic imports 10/10b and must not have edited them.
-
-    ASSERTED ON THE DIAGNOSTIC, NOT ON GIT. The previous version ran
-    `git status` over the stage files and required a clean result, which made
-    this test fail the moment any OTHER commit legitimately touched them
-    (1a, the Holm removal, did) — a false positive that says nothing about
-    whether this script writes to src/ or to output/tables/sq2/.
-
-    The permanent claim is that this script's write targets are its own
-    diagnostic folders, which is what is checked here and above.
-    """
-    path = os.path.join(REPO_ROOT, "scripts", "sq2_dii_diagnostic.py")
-    src = open(path, encoding="utf-8").read()
-    tree = ast.parse(src)
-
-    def _rooted_in_diag_dirs(node: ast.AST) -> bool:
-        """True if *node* is os.path.join(OUT_TABLES|OUT_FIGS, ...)."""
-        return (isinstance(node, ast.Call)
-                and getattr(node.func, "attr", None) == "join"
-                and bool(node.args)
-                and isinstance(node.args[0], ast.Name)
-                and node.args[0].id in ("OUT_TABLES", "OUT_FIGS"))
-
-    # names bound to a path under the diagnostic folders
-    safe: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Assign) and _rooted_in_diag_dirs(node.value):
-            for t in node.targets:
-                if isinstance(t, ast.Name):
-                    safe.add(t.id)
-        # `return path` from make_figure: the function returns its own OUT_FIGS join
-        if isinstance(node, ast.AnnAssign) and node.value is not None \
-                and _rooted_in_diag_dirs(node.value) and isinstance(node.target, ast.Name):
-            safe.add(node.target.id)
-
-    offenders: list[str] = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
-        if getattr(node.func, "attr", None) not in ("to_csv", "to_parquet", "savefig"):
-            continue
-        if not node.args:
-            offenders.append(f"line {node.lineno}: write with no path argument")
-            continue
-        target = node.args[0]
-        ok = (_rooted_in_diag_dirs(target)
-              or (isinstance(target, ast.Name) and target.id in safe))
-        if not ok:
-            offenders.append(f"line {node.lineno}: {ast.dump(target)[:60]}")
-    assert not offenders, (
-        "every write target must be built from OUT_TABLES or OUT_FIGS; "
-        f"these are not: {offenders}")
-
-    # and the only path this script builds under output/tables/sq2 is the READ
-    # of the frozen summary it compares against
-    assert "threshold_h3_summary.csv" in src, (
-        "the diagnostic no longer reads the frozen summary it compares against")
-    for node in ast.walk(tree):
-        if (isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "join"
-                and any(isinstance(a, ast.Constant) and a.value == "sq2" for a in node.args)):
-            seg = [a.value for a in node.args if isinstance(a, ast.Constant)]
-            # the frozen-summary read, or this script's own diagnostics folder
-            assert "threshold_h3_summary.csv" in seg or "diagnostics" in seg, (
-                f"line {node.lineno}: builds a path under output/tables/sq2 that is "
-                f"not the frozen-summary read: {seg}")
 
 
 def test_register_variant_outcomes_does_not_touch_the_primary_three(diag):

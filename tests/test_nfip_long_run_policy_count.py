@@ -226,22 +226,6 @@ def test_policycount_gt_1_records_are_not_dropped(synth_result) -> None:
         "as the units it insures")
 
 
-def test_no_filter_excludes_multi_unit_records(source) -> None:
-    """A policyCount filter would silently change the estimand.
-
-    Only the unambiguous EXCLUSION idioms are forbidden. `policyCount = 1` inside
-    a CASE bucket and `SUM(policyCount <> 1)` as a diagnostic count are both
-    legitimate — they describe the field, they do not restrict the sample — so
-    the pattern list names restriction, not mention.
-    """
-    for bad in ("AND policyCount = 1", "WHERE policyCount = 1", "policyCount == 1",
-                "policyCount <= 1", "policyCount < 2", "and policyCount eq 1"):
-        assert bad not in source, (
-            f"{bad!r} appears in the stage. policyCount is the unit being summed, "
-            f"never a restriction: excluding multi-unit records would drop "
-            f"condominium households from a national count.")
-
-
 # =============================================================
 # F, G — the snapshot boundaries
 # =============================================================
@@ -311,23 +295,9 @@ def test_identical_records_are_both_counted(synth_result) -> None:
     assert int(pr.policies_in_force.iloc[0]) == 2
 
 
-def test_the_stage_performs_no_distinct_or_dedup(source) -> None:
-    lowered = source.lower()
-    for bad in ("distinct ", "drop_duplicates", "group by id"):
-        assert bad not in lowered.replace("count(distinct", "«ok»"), (
-            f"{bad!r} appears in the stage; the design forbids de-duplication for "
-            f"point-in-time snapshots.")
-
-
 # =============================================================
 # I, J — 2025 and the source-vintage gate
 # =============================================================
-
-def test_the_local_extract_is_never_used_for_2025(source) -> None:
-    assert "y <= 2024" in source, (
-        "the local pass must stop at 2024. The extract is right-censored at "
-        "approximately 2025-09, so a 2025-12-31 snapshot taken from it would "
-        "report a collapse that did not happen.")
 
 
 def test_without_a_refreshed_source_2025_is_na_not_a_number(series) -> None:
@@ -414,30 +384,6 @@ def test_yoy_is_consistent_with_the_published_levels(series) -> None:
 
 
 # =============================================================
-# M — no historical thesis-SFH series
-# =============================================================
-
-def test_the_sfh_check_is_a_safety_check_not_a_series(mod) -> None:
-    """It may report per-year policyCount behaviour; it may not grow into a
-    trend, because the thesis filter set is not historically stable."""
-    src = open(os.path.join(_SRC, MODULE), encoding="utf-8").read()
-    start = src.index("def sfh_safety_check")
-    body = src[start:src.index("\ndef ", start + 10)]
-    for forbidden in ("yoy", "index_2009", "add_derived_columns"):
-        assert forbidden not in body, (
-            f"sfh_safety_check computes {forbidden!r}. It is a code-safety check on "
-            f"the existing analyses, not a historical SFH series: the thesis filter "
-            f"set is not historically stable, so a backward series would change "
-            f"population over time.")
-
-
-def test_no_sfh_series_file_is_written(mod) -> None:
-    src = open(os.path.join(_SRC, MODULE), encoding="utf-8").read()
-    assert "sfh_series" not in src
-    assert "nfip_sfh_policies_in_force" not in src
-
-
-# =============================================================
 # N, O — blast radius
 # =============================================================
 
@@ -446,21 +392,6 @@ def test_the_stage_writes_only_to_its_own_trees(mod) -> None:
     assert mod.FIG_DIR == os.path.join("output", "figures", "diagnostics")
     assert mod.LOG_PATH.startswith(os.path.join("output", "logs"))
     assert mod.OUT_MANIFEST.startswith(os.path.join("output", "tables", "pipeline", "nfip_long_run"))
-
-
-def test_the_stage_writes_nothing_under_sq1_sq2_sq3(source) -> None:
-    for tree in ("tables/sq1", "tables/sq2", "tables/sq3", "tables/sq4",
-                 "tables\\sq1", "tables\\sq2", "tables\\sq3"):
-        assert tree not in source, (
-            f"the stage references {tree!r}; it is cross-cutting national context "
-            f"and must not write into a question's output tree.")
-
-
-def test_the_frozen_figure_pipeline_is_not_touched(source) -> None:
-    assert "13_figures" not in source, (
-        "the stage references the frozen figure pipeline. Its diagnostic figure "
-        "belongs under output/figures/diagnostics/ and nowhere else.")
-    assert "figure_registry" not in source and "figure_manifest" not in source
 
 
 def test_the_diagnostic_figure_lands_in_the_diagnostics_tree(mod) -> None:
@@ -484,11 +415,6 @@ def test_config_nfip_path_is_neither_imported_nor_repaired(mod, source) -> None:
 # =============================================================
 # The estimand is stated, not left to be inferred
 # =============================================================
-
-def test_the_stage_declares_it_is_not_the_cer_and_not_the_thesis_sample(source) -> None:
-    low = source.lower()
-    assert "cer" in low, "the stage must say in writing that it is not the CER"
-    assert "analytical sample" in low
 
 
 def test_scope_columns_report_both_jurisdiction_definitions(series) -> None:

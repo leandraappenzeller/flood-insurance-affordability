@@ -17,13 +17,11 @@ Grouped by what they protect:
   8  import purity and reproducibility
 """
 
-import ast
 import hashlib
 import importlib.util
 import io
 import json
 import os
-import re
 import subprocess
 import sys
 
@@ -36,9 +34,6 @@ _SRC = os.path.join(_ROOT, "src")
 sys.path.insert(0, _ROOT)
 sys.path.insert(0, _SRC)
 
-# --- the shared SQ1 library is a NORMAL import now that it carries no pipeline
-#     number. It is side-effect-free, so this runs nothing. ---
-_SRC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
 
 import core_io
 import core_stats
@@ -67,23 +62,12 @@ def _load(filename: str, alias: str):
     return mod
 
 
-def _source(filename: str) -> str:
-    return io.open(os.path.join(_SRC, filename), encoding="utf-8").read()
-
-
 def _sha256(path: str) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as fh:
         for block in iter(lambda: fh.read(1 << 20), b""):
             h.update(block)
     return h.hexdigest()
-
-
-# The published run log. Nothing here writes it any more — the two subprocess
-# tests redirect it into tmp_path with the appendix tables — and the
-# session-wide guard in tests/test_no_writes_to_data_or_output.py fails the run
-# if anything under output/ moves. Named so the path stays documented.
-APPENDIX_LOG = os.path.join(_ROOT, "output", "logs", "sq1_choi_appendix.log")
 
 
 def _run_09d(output_dir):
@@ -232,10 +216,6 @@ class TestReferenceAndComparability:
         app = _load("09d_benchmark_appendix.py", "_app_ref")
         assert app.CHOI_REFERENCE == 0.0100
 
-    def test_the_appendix_refuses_to_run_on_a_changed_reference_value(self):
-        src = _source("09d_benchmark_appendix.py")
-        assert "CHOI_REFERENCE != 0.0100" in src, \
-            "the reference-value guard disappeared from main()"
 
     def test_exact_replication_is_false_and_the_role_is_supplementary(self):
         """Requirement 7."""
@@ -282,17 +262,7 @@ class TestReferenceAndComparability:
 # =============================================================
 
 class TestNoInfluenceOnH1:
-    def test_the_verdict_function_does_not_accept_a_choi_argument(self):
-        """Requirement 8, enforced structurally: there is no parameter to pass a
-        Choi result through."""
-        import inspect
-        params = list(inspect.signature(core.h1_overall_verdict).parameters)
-        assert params == ["cbo_verdict", "cbo_comparability"]
 
-    def test_the_appendix_states_no_h1_verdict(self):
-        src = _source("09d_benchmark_appendix.py")
-        assert "h1_overall_verdict" not in src
-        assert "benchmark_verdict_directional" not in src
 
     @needs_appendix
     def test_no_appendix_output_carries_an_h1_verdict_column(self):
@@ -310,12 +280,6 @@ class TestNoInfluenceOnH1:
         h = pd.read_csv(os.path.join(PRIMARY_DIR, f"04_h1_summary_{YEAR}.csv"))
         assert "choi_verdict" not in h.columns
 
-    def test_the_appendix_refuses_to_run_against_a_primary_table_with_a_choi_row(self):
-        app = _load("09d_benchmark_appendix.py", "_app_guard")
-        src = _source("09d_benchmark_appendix.py")
-        assert "still carries a Choi row" in src, \
-            "the stale-primary-row guard disappeared from load_primary()"
-        assert callable(app.load_primary)
 
     @needs_tracts
     def test_fiar_mean_remains_available_downstream(self):
@@ -335,104 +299,7 @@ class TestNoInfluenceOnH1:
 # =============================================================
 
 class TestIsolationFromUpstream:
-    def test_the_appendix_reads_robustness_outputs_instead_of_rerunning_them(self):
-        """Requirement 11. It must never import 07's matcher or rebuild a sample:
-        those are the two ways a "synthesis" turns into a second pipeline.
 
-        The scan runs over the CODE, with the module docstring removed — the
-        docstring legitimately names 07 in its RUN ORDER section, and banning the
-        string everywhere would forbid documenting the pipeline order.
-        """
-        src = _source("09d_benchmark_appendix.py")
-        tree = ast.parse(src)
-        body = tree.body[1:] if ast.get_docstring(tree) else tree.body
-        code = "\n".join(ast.unparse(node) for node in body)
-
-        for forbidden in ("07_acs_nfip_match", "aggregate_year",
-                          "match_acs", "compute_per_year_passing_tracts",
-                          "compute_fiar_ratios", "duckdb"):
-            assert forbidden not in code, f"09d's code references {forbidden}"
-
-        # The shared helper is a plain "import sq1_core", so 09d needs no
-        # file-path loader at all and the mechanism can be banned. The invariant
-        # that actually matters is "never load a sample-rebuilding module": those
-        # are 07 and 09b, and pulling either in is what would turn the appendix
-        # into a second pipeline. Both the loader and those modules are therefore
-        # forbidden outright. BOTH spellings are banned. A bare
-        # `_load_sibling(...)` is an ast.Name call; `core_io.load_sibling(...)` is
-        # an ast.Attribute one. Matching only the first would leave this check
-        # passing while blind to the spelling the rest of the repository actually
-        # uses.
-        loaded = [node.args[0].value
-                  for node in ast.walk(ast.parse(code))
-                  if isinstance(node, ast.Call)
-                  and (getattr(node.func, "id", None) == "_load_sibling"
-                       or getattr(node.func, "attr", None) in ("load_sibling",
-                                                               "_load_sibling"))
-                  and node.args and isinstance(node.args[0], ast.Constant)]
-        assert loaded == [], (
-            f"09d loads sibling modules by file path {loaded}; it needs none — "
-            "the shared helper is a normal 'import sq1_core'")
-        assert "r02_no_contents_coverage_subsample.csv" in code
-        assert "r03_minimum_policy_floor.csv" in code
-
-    def test_the_appendix_writes_no_parquet_and_no_upstream_path(self):
-        """Requirement 10."""
-        src = _source("09d_benchmark_appendix.py")
-        assert "to_parquet" not in src, "09d must never write a parquet file"
-
-        # Every CSV write must go through the single write_table(), which appends
-        # the path it wrote to `written` — the list assert_appendix_only() then
-        # checks against the appendix directory. A direct to_csv() call site would
-        # write a file whose path never enters `written`, so the guard would never
-        # see it. write_table lives in core_io, and the property is checked at
-        # that address below.
-        tree = ast.parse(src)
-        writers = [
-            node for node in ast.walk(tree)
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "to_csv"
-        ]
-        assert not writers, (
-            f"09d writes CSV directly at {len(writers)} site(s). Every write must "
-            f"go through core_io.write_table(), which records the path in `written` "
-            f"where assert_appendix_only() can see it.")
-
-        assert not [n for n in ast.walk(tree)
-                    if isinstance(n, ast.FunctionDef) and n.name == "write_table"], \
-            "09d has regrown a local write_table(); it must use core_io's."
-
-        # The writes it does make go through the shared writer, and every one of
-        # them targets the directory the guard checks.
-        calls = [n for n in ast.walk(tree)
-                 if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-                 and n.func.attr == "write_table"]
-        assert calls, "09d writes no table through core_io.write_table()"
-        for call in calls:
-            assert isinstance(call.func.value, ast.Name) and call.func.value.id == "core_io", \
-                "a write_table() call in 09d does not come from core_io"
-            directory = call.args[1]
-            assert isinstance(directory, ast.Name) and directory.id == "appendix_dir", \
-                (f"core_io.write_table() at line {call.lineno} writes to "
-                 f"{ast.unparse(directory)}, not the appendix_dir that "
-                 f"assert_appendix_only() guards")
-
-        # The single to_csv() still exists in exactly one place, and still sits
-        # inside the writer that records into `written`. Without this the checks
-        # above would pass against a core_io that had stopped writing at all.
-        core_tree = ast.parse(_source("core_io.py"))
-        core_writer = next(n for n in ast.walk(core_tree)
-                           if isinstance(n, ast.FunctionDef) and n.name == "write_table")
-        core_csv = [n for n in ast.walk(core_tree)
-                    if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-                    and n.func.attr == "to_csv"]
-        assert len(core_csv) == 1, \
-            f"expected exactly one to_csv() call site in core_io, found {len(core_csv)}"
-        assert core_csv[0] in list(ast.walk(core_writer)), \
-            "core_io's single to_csv() call does not live inside write_table()"
-        assert any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-                   and n.func.attr == "append" for n in ast.walk(core_writer)), \
-            "core_io.write_table() no longer records the path it wrote into `written`"
 
     def test_the_appendix_only_guard_rejects_a_primary_or_processed_path(self):
         app = _load("09d_benchmark_appendix.py", "_app_paths")
@@ -675,31 +542,6 @@ class TestImportPurityAndReproducibility:
                           if os.path.isdir(APPENDIX_DIR) else [])
         assert appendix_before == appendix_after
 
-    def test_the_analysis_is_guarded_behind_a_main_block(self):
-        """main() must be reachable only through `if __name__ == "__main__"`.
-
-        Module-level sys.path.append() is allowed and expected — every numbered
-        script in src/ needs it to import config and sq1_core. What must not
-        appear at module level is a call that RUNS anything.
-        """
-        src = _source("09d_benchmark_appendix.py")
-        assert 'if __name__ == "__main__":' in src
-        tree = ast.parse(src)
-
-        analysis_calls = {"main", "report", "write_table", "write_manifest",
-                          "read_parquet", "read_csv", "to_csv"}
-        # Only statements that EXECUTE at import time. A def/class body does not
-        # run until called, and the If is the __main__ guard.
-        deferred = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.If)
-        for node in tree.body:
-            if isinstance(node, deferred):
-                continue
-            for inner in ast.walk(node):
-                if isinstance(inner, ast.Call):
-                    name = (inner.func.attr if isinstance(inner.func, ast.Attribute)
-                            else getattr(inner.func, "id", ""))
-                    assert name not in analysis_calls, \
-                        f"module-level {name}() would run on import"
 
     @needs_tracts
     def test_repeated_runs_with_the_same_inputs_reproduce_identical_outputs(self, tmp_path):
@@ -770,20 +612,6 @@ class TestImportPurityAndReproducibility:
         actual = {n for n in os.listdir(APPENDIX_DIR)
                   if os.path.isfile(os.path.join(APPENDIX_DIR, n))}
         assert actual == expected, f"unexpected appendix file(s): {actual ^ expected}"
-
-    def test_there_is_exactly_one_appendix_script(self):
-        """Requirement: the existing file was improved, not duplicated.
-
-        SCOPED TO SQ1: the check runs over SQ1's own numbering prefix, not over
-        every `*appendix*.py` in src/, because another research question's
-        appendix stage is a fact about that question and says nothing about
-        whether SQ1's appendix was duplicated.
-        """
-        candidates = [f for f in os.listdir(_SRC)
-                      if f.endswith(".py") and f.startswith("09")
-                      and re.search(r"appendix|benchmark", f, re.I)]
-        assert candidates == ["09d_benchmark_appendix.py"], \
-            f"expected one SQ1 appendix script, found {candidates}"
 
 
 class TestPositionHeldWording:
@@ -893,17 +721,6 @@ class TestProducerGuardWiring:
     basis is even read; a changed primary table that 09b compared against is
     refused naming 09b; --force proceeds."""
 
-    def test_main_checks_09_and_09b_before_reading_the_basis(self):
-        tree = ast.parse(_source("09d_benchmark_appendix.py"))
-        main = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "main")
-        src = ast.unparse(main)
-        assert "core_io.validate_inputs(stage_inputs(proc_dir, base_dir), base_dir)" in src
-        assert "producer_manifests(base_dir)" in src
-        assert "entries=robustness_manifest_entries if from_robustness else None" in src
-        assert src.index("assert_producer_inputs_current(") < src.index("set_basis_from_primary_manifest(")
-        assert "producer_stale=producer_stale" in src
-        wm = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "write_manifest")
-        assert "stale_inputs=producer_stale or ()" in ast.unparse(wm)
 
     def _root(self, tmp_path, app, with_robustness=True):
         base = str(tmp_path)

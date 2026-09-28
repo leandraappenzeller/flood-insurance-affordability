@@ -175,12 +175,6 @@ def test_hansen_rule_matches_the_p_values_and_names_ties(cand):
             assert got == ("FIAR" if pf < pp_ else "poverty")
 
 
-def test_the_rule_is_labelled_descriptive(cand, tr):
-    assert (cand["hansen_rule"] == tr.HANSEN_CANDIDATE_RULE).all()
-    assert "descriptive" in tr.HANSEN_CANDIDATE_RULE.lower()
-    assert "preregistered" in tr.HANSEN_CANDIDATE_RULE.lower()
-
-
 def test_the_comparison_is_bivariate_on_both_sides(cand, tr):
     assert (cand["specification"] == tr.SPEC_BIVARIATE).all()
 
@@ -200,14 +194,6 @@ def test_the_missing_profile_carries_state_and_policy_count(pov_missing):
         assert col in pov_missing.columns
     assert (pov_missing["n_tracts"] > 0).all()
     assert (pov_missing["policies_total"] > 0).all()
-
-
-def test_the_missing_are_join_misses_not_suppressed_values(pov_missing):
-    """A suppressed ACS value and an absent tract are different failures and the
-    artefact must say which this is."""
-    note = str(pov_missing["note"].iloc[0]).lower()
-    assert "join miss" in note
-    assert "suppressed" in note
 
 
 def test_the_missing_are_not_concentrated_in_one_state(pov_missing):

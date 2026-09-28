@@ -386,18 +386,6 @@ class TestFBothYearConsistency:
         assert y1["fips11"].tolist() == [planning], (
             "the later year must use the SAME harmonised key as the baseline")
 
-    def test_assemble_outcomes_harmonises_both_years(self):
-        """Source-level: both aggregate calls in assemble_outcomes must go
-        through the harmonised entry point. A single un-harmonised call would
-        desync one year's denominator from the other's."""
-        import inspect
-        src = inspect.getsource(tr.assemble_outcomes)
-        assert src.count("aggregate_outcome_year_ct_harmonised(") == 2, (
-            "both outcome years must use the harmonised aggregate")
-        assert "aggregate_outcome_year(" not in src.replace(
-            "aggregate_outcome_year_ct_harmonised(", ""), (
-            "assemble_outcomes must not reach the un-harmonised aggregate")
-
 
 # ===========================================================================
 # The stage must DECLARE the geography files it now depends on

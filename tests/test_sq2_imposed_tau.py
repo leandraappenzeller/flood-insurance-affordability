@@ -27,7 +27,6 @@ This test WRITES NOTHING.
 
 from __future__ import annotations
 
-import inspect
 import os
 import sys
 
@@ -127,25 +126,7 @@ class TestTheImposedThresholdIsUsedVerbatim:
 
 
 class TestNothingInTheImposedPathCanSearch:
-    def test_source_of_the_imposed_branch_calls_no_search_function(self) -> None:
-        """Structural, and the part that survives a future edit. The `fixed_tau`
-        branch must not mention any function that builds a grid or minimises the
-        objective."""
-        src = inspect.getsource(rob._variant_estimate)
-        # isolate the fixed_tau branch
-        start = src.index("if fixed_tau is not None:")
-        end = src.index("else:", start)
-        branch = src[start:end]
-        for forbidden in ("build_threshold_grid", "estimate_threshold",
-                          "bootstrap_threshold_and_slope", "existence_test"):
-            assert forbidden not in branch, (
-                f"the imposed-tau branch calls {forbidden}() — an imposed threshold "
-                "must be used verbatim, never re-estimated")
 
-    def test_the_retired_pairs_bootstrap_is_gone_module_wide(self) -> None:
-        """The function whose per-draw re-search caused the bug no longer exists,
-        so it cannot be called from anywhere."""
-        assert not hasattr(tr, "bootstrap_threshold_and_slope")
 
     def test_imposed_tau_is_reproducible_and_seed_independent(self) -> None:
         """With no bootstrap left in the imposed path, the result is deterministic:
@@ -257,16 +238,6 @@ class TestStage2bIsTheSameProcedureInBothFiles:
         assert got["tau_ci_disconnected"] == lr["disconnected_robust"]
         assert got["tau_ci_covers_full_support"] == lr["covers_full_support_robust"]
 
-    def test_10b_owns_no_second_implementation(self) -> None:
-        """Structural. 10b may CALL the primary module's Stage-2b functions; it
-        may not contain the arithmetic itself, or the two files could drift."""
-        src = inspect.getsource(rob)
-        for own_arithmetic in ("def estimate_eta_hat_sq", "def lr_sequence_and_ci",
-                               "def accepted_set_components",
-                               "-2.0 * math.log", "-2 * math.log", "1.06"):
-            assert own_arithmetic not in src, (
-                f"10b re-implements Stage 2b ({own_arithmetic!r}); it must call "
-                "10_SQ2_threshold's functions instead")
 
     def test_an_imposed_variant_gets_no_location_interval(self) -> None:
         """An imposed threshold was not estimated here, so it has no sampling

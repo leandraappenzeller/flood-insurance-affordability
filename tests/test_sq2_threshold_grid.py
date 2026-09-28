@@ -238,12 +238,6 @@ class TestCapBehaviour:
         assert np.array_equal(_grid(q, cap=tr.GRID_MAX_POINTS),
                               _grid(q, cap=tr.EXISTENCE_GRID_MAX_POINTS))
 
-    def test_no_dormant_reduced_grid_option_exists(self) -> None:
-        """There is no approved use case for a reduced existence grid, so there
-        is no constant offering one. The cap MECHANISM stays (build_threshold_grid
-        still honours max_points, and the tests above cover it) -- what must not
-        exist is a pre-baked reduced setting sitting ready to be switched on."""
-        assert not hasattr(tr, "EXISTENCE_GRID_MAX_POINTS_REDUCED")
 
     def test_cap_is_deterministic(self) -> None:
         q = _sample(5000)

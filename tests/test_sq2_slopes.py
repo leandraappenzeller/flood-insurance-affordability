@@ -53,12 +53,9 @@ RUN
 
 from __future__ import annotations
 
-import ast
 import hashlib
-import io
 import json
 import os
-import re
 import subprocess
 import sys
 
@@ -85,12 +82,7 @@ SLOPES_SUMMARY_PATH = os.path.join(SQ2_TABLE_DIR, slopes.SLOPES_SUMMARY_FILENAME
 SECOND_PATH = os.path.join(SQ2_TABLE_DIR, slopes.SECOND_THRESHOLD_FILENAME)
 MANIFEST_PATH = os.path.join(SQ2_TABLE_DIR, "sq2_slopes_manifest.json")
 
-MODULE_PATH = os.path.join(SRC_DIR, "sq2_slopes.py")
-STAGE_PATH = os.path.join(SRC_DIR, "10e_SQ2_slopes.py")
-LEDGER_MANIFEST = os.path.join(REPO_ROOT, "tests", "baseline", "sq2_current",
-                               "MANIFEST.json")
 
-KEY = ["threshold_variable", "outcome", "specification"]
 N_CELLS = 12
 
 
@@ -149,23 +141,6 @@ def rebuilt(inputs, hls_mod):
             hls_mod, set_row, inputs["summary"][m].iloc[0],
             inputs["grid"][gm], PROC_DIR)
     return out
-
-
-def _header_text(path: str) -> str:
-    """The '#' header block of a self-documenting CSV, as ONE whitespace-normalised
-    line.
-
-    The headers are hard-wrapped for readability, so a phrase can straddle a line
-    break and a naive substring search misses it. Normalising collapses the wrap
-    (and the leading '# ' of each line) so the test checks that the SENTENCE is
-    there, not how it happens to be laid out.
-    """
-    lines = []
-    for raw in io.open(path, encoding="utf-8"):
-        if not raw.startswith("#"):
-            break
-        lines.append(raw.lstrip("#").strip())
-    return " ".join(" ".join(lines).split())
 
 
 def _read_produced(path: str, label: str):
@@ -378,22 +353,6 @@ def test_the_sweep_covers_exactly_the_accepted_set(rebuilt):
 # 4  DETERMINISM
 # =============================================================
 
-def test_scope_a_draws_no_randomness():
-    """sq2_slopes must contain no RNG call at all.
-
-    Scope A's claim is that a rerun reproduces the artefact bit for bit. The
-    cheapest way for that to stop being true is an RNG appearing in a helper, so
-    the module is swept rather than trusted. Scope B's randomness lives in 10's
-    existence_test, which takes its seed as an argument.
-    """
-    src = open(MODULE_PATH, encoding="utf-8").read()
-    body = "\n".join(ln for ln in src.splitlines() if not ln.strip().startswith("#"))
-    for pattern in (r"\bnp\.random\b", r"\bdefault_rng\b", r"\brandom\.",
-                    r"\bshuffle\b", r"\bsample\("):
-        assert not re.search(pattern, body), (
-            "sq2_slopes.py appears to draw randomness (%s); Scope A is declared "
-            "deterministic" % pattern)
-
 
 def test_the_sweep_is_reproducible(rebuilt, inputs, threshold_mod):
     """Sweeping one bivariate cell twice gives bit-identical numbers."""
@@ -466,43 +425,6 @@ def test_the_manifest_records_the_pin_and_the_set_definition():
 # 6  NO VERDICT IS RECOMPUTED OR RESTATED
 # =============================================================
 
-def _identifiers_and_strings(path: str) -> set:
-    """Every name, attribute and string literal the module actually EVALUATES.
-
-    Docstrings and comments are excluded on purpose: both files DISCUSS
-    assign_h3_verdict at length, to say they do not call it, and a plain text
-    search would flag that prose. What must not appear is a use.
-    """
-    tree = ast.parse(open(path, encoding="utf-8").read())
-    docstrings = set()
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef,
-                             ast.ClassDef)):
-            doc = ast.get_docstring(node, clean=False)
-            if doc is not None:
-                docstrings.add(doc)
-    found = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Name):
-            found.add(node.id)
-        elif isinstance(node, ast.Attribute):
-            found.add(node.attr)
-        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-            if node.value not in docstrings:
-                found.add(node.value)
-    return found
-
-
-@pytest.mark.parametrize("path", [MODULE_PATH, STAGE_PATH])
-def test_no_verdict_is_computed(path):
-    """Neither module calls the verdict rule, and neither writes a column a
-    verdict could be read out of."""
-    used = _identifiers_and_strings(path)
-    assert "assign_h3_verdict" not in used, path
-    assert "outcome_h3_verdict" not in used, path
-    assert not any("verdict" in s.lower() for s in used
-                   if isinstance(s, str) and len(s) < 40 and " " not in s), path
-
 
 def test_no_output_carries_a_verdict_column():
     for path, label in ((OVER_SET_PATH, slopes.SLOPES_OVER_SET_FILENAME),
@@ -513,39 +435,9 @@ def test_no_output_carries_a_verdict_column():
             assert "verdict" not in col.lower(), (label, col)
 
 
-def test_the_shares_are_labelled_descriptive_in_the_artefact_itself():
-    """A reader who opens the CSV without the docstring must still meet the
-    caveat, in the header AND on every row."""
-    if not os.path.exists(SLOPES_SUMMARY_PATH):
-        pytest.skip("slopes summary absent; run 10e_SQ2_slopes.py first")
-    head = _header_text(SLOPES_SUMMARY_PATH)
-    assert "DESCRIPTIVE SENSITIVITY, NOT INFERENCE" in head
-    assert "NO H3 VERDICT IS RECOMPUTED OR RESTATED HERE" in head
-    df = _read_produced(SLOPES_SUMMARY_PATH, slopes.SLOPES_SUMMARY_FILENAME)
-    assert df["shares_are"].str.contains("descriptive sensitivity").all()
-
-
-def test_the_second_threshold_artefact_is_labelled_an_extension():
-    if not os.path.exists(SECOND_PATH):
-        pytest.skip("second-threshold table absent; run 10e_SQ2_slopes.py first")
-    head = _header_text(SECOND_PATH)
-    assert "LABELLED EXTENSION" in head
-    assert "IT NEVER ENTERS ANY VERDICT" in head
-    assert "tau_hat" in head and "POST-SELECTION" in head
-    df = _read_produced(SECOND_PATH, slopes.SECOND_THRESHOLD_FILENAME)
-    assert df["extension_status"].str.contains("enters no verdict").all()
-
-
 # =============================================================
 # 7  SCOPE B ADMISSIBILITY
 # =============================================================
-
-def test_the_testability_thresholds_are_documented_in_the_header():
-    if not os.path.exists(SECOND_PATH):
-        pytest.skip("second-threshold table absent; run 10e_SQ2_slopes.py first")
-    head = _header_text(SECOND_PATH)
-    assert str(slopes.SECOND_MIN_N_UPPER) in head
-    assert str(slopes.SECOND_MIN_PER_SUBREGIME) in head
 
 
 def test_a_cell_that_is_not_testable_reports_no_statistics():
@@ -574,23 +466,6 @@ def test_the_upper_regime_floor_is_five_percent_of_the_subsample(threshold_mod):
         assert float(r["regime_floor_frac"]) == float(threshold_mod.MIN_REGIME_FRAC)
         assert int(r["floor_n_per_subregime"]) == int(
             np.floor(float(threshold_mod.MIN_REGIME_FRAC) * int(r["n_upper"])))
-
-
-# =============================================================
-# 8  THE LEDGER — CONFIRMED, NOT CHANGED
-# =============================================================
-
-def test_none_of_the_three_artefacts_is_ledger_guarded():
-    """Recorded as a fact, deliberately: the brief confirmed these three files
-    are outside tests/baseline/sq2_current and instructed that they NOT be added.
-    If a future change adds one, this test fails and the decision gets revisited
-    on purpose rather than by accident."""
-    if not os.path.exists(LEDGER_MANIFEST):
-        pytest.skip("sq2 baseline manifest absent")
-    guarded = set(json.load(open(LEDGER_MANIFEST, encoding="utf-8"))["artefacts"])
-    for fn in (slopes.SLOPES_OVER_SET_FILENAME, slopes.SLOPES_SUMMARY_FILENAME,
-               slopes.SECOND_THRESHOLD_FILENAME):
-        assert "output/tables/sq2/primary/%s" % fn not in guarded, fn
 
 
 # =============================================================

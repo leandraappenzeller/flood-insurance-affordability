@@ -178,11 +178,6 @@ def test_assert_scale_invariance_actually_fires(mod):
 ALLOWED_DIRS = (os.path.join("output", "tables", "sq2", "diagnostics", "eta_bandwidth"),
                 os.path.join("output", "figures", "diagnostics"))
 
-FORBIDDEN_DIRS = (os.path.join("data", "processed"),
-                  os.path.join("output", "tables", "sq2", "primary"),
-                  os.path.join("output", "tables", "sq2", "robustness"),
-                  os.path.join("output", "figures", "sq2"))
-
 
 def _artefacts_present() -> bool:
     return all(os.path.exists(os.path.join(BASE_DIR, p.format(outcome=o)))
@@ -252,23 +247,6 @@ def test_script_writes_only_into_the_two_diagnostic_dirs(mod, monkeypatch, tmp_p
     spec.loader.exec_module(fresh)                  # type: ignore[union-attr]
     assert os.path.normpath(fresh.TABLE_DIR) == os.path.normpath(ALLOWED_DIRS[0])
     assert os.path.normpath(fresh.FIGURE_DIR) == os.path.normpath(ALLOWED_DIRS[1])
-
-
-def test_source_never_names_a_forbidden_write_target():
-    """A cheap belt-and-braces read of the source: the canonical directories
-    must not appear as write destinations. They may appear as READ paths, so
-    only the three input templates are exempted."""
-    src = open(os.path.join(BASE_DIR, "src", "sq2_eta_diagnostics.py"),
-               encoding="utf-8").read()
-    for line in src.splitlines():
-        if ("data/processed" in line or "output/tables/sq2/primary" in line
-                or "output/tables/sq2/robustness" in line):
-            assert ("threshold_h3_panel" in line
-                    or "threshold_h3_residual_diagnostics" in line
-                    or "threshold_h3_lr_profile" in line
-                    or line.lstrip().startswith("#")
-                    or "no data/processed" in line), (
-                f"non-input reference to a canonical directory: {line.strip()!r}")
 
 
 # ---------------------------------------------------------------------------

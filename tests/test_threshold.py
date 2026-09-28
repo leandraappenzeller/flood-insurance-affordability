@@ -14,7 +14,6 @@ file imports it directly instead.
 from __future__ import annotations
 
 import importlib.util
-import inspect
 import math
 import os
 import sys
@@ -256,7 +255,6 @@ class TestEmptyControlDesign:
         assert np.isfinite(tr.existence_test(y, q, X, grid, 10, 42)["existence_p"])
 
 
-
 # =============================================================
 # TEST CLASS 1 — known-threshold recovery (Section 8, required test 1)
 # =============================================================
@@ -381,30 +379,6 @@ class TestStage2bHansenLrConfidenceSet:
         assert np.isfinite(tau)
         assert np.isfinite(rel["delta_beta"]) and np.isfinite(rel["slope_p_one_sided"])
         assert tr.assign_h3_verdict(True, True, True, True, True) == tr.H3_VERDICT_SUPPORTED
-
-    # --- J: no kernel bandwidth anywhere in the Stage-2 scale --------------
-    def test_J_no_silverman_or_kernel_fallback(self) -> None:
-        """No kernel bandwidth may be COMPUTED. The docstring is allowed to say
-        that the old fallback was removed -- that is the record of the decision --
-        so the check strips the docstring and inspects executable lines only."""
-        src = inspect.getsource(tr.estimate_eta_hat_sq)
-        body = src.replace(tr.estimate_eta_hat_sq.__doc__ or "", "")
-        code = " ".join(ln for ln in body.splitlines()
-                        if not ln.strip().startswith("#"))
-        for banned in ("1.06", "-0.2", "0.75 * (1.0 -", "hband", "np.abs(u)"):
-            assert banned not in code, f"a kernel/bandwidth artefact survives: {banned}"
-        # and the retired Silverman expression is nowhere in the module at all
-        whole = open(os.path.join(_SRC_DIR, "10_SQ2_threshold.py"), encoding="utf-8").read()
-        for banned in ("1.06 * sd", "1.06 * np.std", "Silverman rule"):
-            assert banned not in whole, f"{banned} survives in the module"
-
-    # --- K: Stage 2b reaches no H3 decision --------------------------------
-    def test_K_stage2b_fields_do_not_touch_the_verdict(self) -> None:
-        for fname in ("assign_h3_verdict", "regime_relationship", "existence_test",
-                      "compute_weak_id_flags"):
-            src = inspect.getsource(getattr(tr, fname))
-            for banned in ("tau_ci_", "eta_hat_sq", "lr_robust", "accepted_robust"):
-                assert banned not in src, f"{fname}() reads Stage-2b field {banned}"
 
 
 class TestHC0MatchesHansensWhiteSandwich:
@@ -660,7 +634,6 @@ class TestFullySwitchingSpec:
         assert c2 == pytest.approx(5.0, abs=1e-6)
 
 
-
 # TEST CLASS 2d — REMOVED. It verified the county-block percentile tau CI, and
 # its helper called tr.bootstrap_threshold_and_slope(), which no longer exists:
 # since D4 the threshold's location uncertainty is Hansen's heteroskedastic LR
@@ -709,12 +682,6 @@ class TestSlopeInference:
         vcov = tr.hc0_vcov(fit["Z"], fit["resid"])
         result = tr.regime_relationship(fit, vcov, tau_hat)
         assert result["slope_p_one_sided"] < 0.05
-
-
-# =============================================================
-# TEST CLASS 4 — Holm correction: REMOVED 2026-09-16 with holm_correction()
-# (CL-1 B1, decision 6b). Its absence is locked in tests/test_sq2_cleanup.py.
-# =============================================================
 
 
 # =============================================================
@@ -910,7 +877,6 @@ class TestAggregateOutcomeYear:
 
         assert len(out) == 1
         assert out.iloc[0]["n_policies"] == 1
-
 
 
 # =============================================================

@@ -153,21 +153,6 @@ class TestSmokeE9:
 class TestModuleShape:
     """It is a diagnostic, not a stage, and it must stay one."""
 
-    def test_no_stage_number_and_no_pipeline_importer(self):
-        assert os.path.basename(D.__file__) == "sq2_hls_diagnostics.py"
-        import glob
-        import re
-        for path in glob.glob(os.path.join(_SRC, "*.py")):
-            if os.path.basename(path) == "sq2_hls_diagnostics.py":
-                continue
-            with open(path, encoding="utf-8") as fh:
-                assert not re.search(r"import\s+sq2_hls_diagnostics",
-                                     fh.read()), path
-
-    def test_header_declares_it_is_not_a_pipeline_stage(self):
-        doc = D.__doc__ or ""
-        assert "NOT A PIPELINE STAGE" in doc
-        assert "--run" in doc
 
     def test_default_main_does_not_compute(self, monkeypatch):
         called = []

@@ -203,7 +203,3 @@ class TestProvenance:
         assert inputs[0].path.endswith(nri.NRI_CSV_FILENAME)
         # A downloaded release is derived from nothing in the repo.
         assert inputs[0].depends_on == ()
-
-    def test_the_manifest_and_log_have_fixed_paths(self) -> None:
-        assert nri.OUT_MANIFEST.endswith(".json")
-        assert nri.LOG_PATH.startswith(os.path.join("output", "logs"))

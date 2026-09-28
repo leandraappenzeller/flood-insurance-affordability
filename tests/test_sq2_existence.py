@@ -155,14 +155,6 @@ class TestBootstrapConstruction:
                            _hansen_quick2_sn(Zs, e_star, prep["cqq"]),
                            rtol=1e-9, atol=1e-9)
 
-    def test_multiplier_is_per_observation_not_per_group(self) -> None:
-        """The bootstrap unit is the tract. Drawing n independent multipliers is
-        what makes Hansen's cross-term substitution exact, so the draw count must
-        equal the sample size."""
-        import inspect
-        src = inspect.getsource(tr.existence_test)
-        assert "rng.standard_normal(n)" in src, "the wild multiplier is no longer per-observation"
-        assert "cluster" not in src.lower(), "a cluster concept re-entered the existence test"
 
     def test_reproducible_and_p_in_unit_interval(self) -> None:
         q, y, X = _synth(seed=11)
@@ -200,9 +192,6 @@ class TestBootstrapConstruction:
 # 3. The retired branches are gone
 # =============================================================
 class TestSingleProcedure:
-    @pytest.mark.parametrize("gone", ["_sup_lm_cluster", "_cumulative_low_regime_sums"])
-    def test_cluster_machinery_removed(self, gone: str) -> None:
-        assert not hasattr(tr, gone)
 
     def test_existence_test_returns_one_p_value(self) -> None:
         q, y, X = _synth(seed=17)

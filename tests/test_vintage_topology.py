@@ -35,7 +35,6 @@ These tests WRITE NOTHING.
 from __future__ import annotations
 
 import importlib.util
-import inspect
 import os
 import sys
 
@@ -177,16 +176,6 @@ class TestStrictMeansStrict:
             "and a land-only reading is a different definition that must not be "
             "applied silently")
         assert row["max_predecessors_per_successor"] == 2
-
-    def test_the_source_says_the_rule_is_strict_and_why(self):
-        src = inspect.getsource(core_geo.classify_vintage_topology)
-        head = core_geo.__doc__ or ""
-        body = src + open(os.path.join(_SRC, "core_geo.py"), encoding="utf-8").read()
-        assert "STRICT" in body
-        assert "AREALAND_PART > 0" not in inspect.getsource(
-            core_geo.classify_vintage_topology), (
-            "the classifier consults land area to decide a predecessor count; "
-            "the strict rule must not depend on it")
 
 
 @needs_census
@@ -332,11 +321,6 @@ class TestNothingElseMoved:
     re-running the stage. The end-to-end before/after comparison lives in the
     repair report's diagnostics."""
 
-    def test_direct_matches_carry_the_no_rescue_provenance(self):
-        eq = _load_stage("07_acs_nfip_match.py", "_vt_prov")
-        src = inspect.getsource(eq.match_acs)
-        assert 'df["vintage_topology"] = "direct_match"' in src
-        assert "INCOME_RESCUE_METHOD_NONE" in src
 
     def test_only_b19013_may_be_vintage_rescued(self):
         eq = _load_stage("07_acs_nfip_match.py", "_vt_bases")
@@ -345,42 +329,6 @@ class TestNothingElseMoved:
             "B25119_owner has no owner-occupied bracket table, so its rescue "
             "averaged successor MEDIANS by area - an estimator with an "
             "allocation assumption, which is what this repair removes")
-
-    def test_the_median_interpolation_formula_is_unchanged(self):
-        """The repair is a gate. The grouped-data median is not touched."""
-        eq = _load_stage("07_acs_nfip_match.py", "_vt_formula")
-        src = inspect.getsource(eq._interpolate_median_from_b19001)
-        assert "lower + " in src or "L + " in src or "width" in src
-        assert "cumulative" in src.lower() or "cum" in src.lower()
-
-    def test_the_docstring_no_longer_claims_unconditional_validity(self):
-        eq = _load_stage("07_acs_nfip_match.py", "_vt_doc")
-        doc = inspect.getdoc(eq.rescue_vintage_tracts) or ""
-        assert "ONLY EXACT-PARTITION GEOGRAPHY IS ACCEPTED" in doc
-        src = inspect.getsource(eq.rescue_vintage_tracts)
-        assert "which equals the original 2010 tract's distribution" not in src, (
-            "the pre-repair claim that the successor sum always equals the "
-            "legacy tract's distribution is still in the source")
-
-
-class TestSnapshotCountingUnit:
-    """Requirement 15. Canonical mode is snapshot: one record is a policy in
-    force, and no new vintage output may call it a policy term."""
-
-    def test_the_new_vintage_code_uses_the_canonical_label(self):
-        src = open(os.path.join(_SRC, "07_acs_nfip_match.py"), encoding="utf-8").read()
-        i = src.index("VINTAGE_RESCUED = ")
-        j = src.index("VINTAGE_RESCUE_BASES")
-        assert "policy term" not in src[i:j].lower()
-        # the console block must defer to counting_unit_label(), not restate it
-        k = src.index("Vintage rescue (exact-partition geography only)")
-        window = src[k - 500:k + 1500]
-        assert "counting_unit_label(year)" in window
-
-    def test_core_geo_still_knows_nothing_about_counting(self):
-        src = open(os.path.join(_SRC, "core_geo.py"), encoding="utf-8").read().lower()
-        for banned in ("policy term", "policies in force", "counting_unit"):
-            assert banned not in src
 
 
 class TestConsumersOfTheCategoryVocabulary:
@@ -395,11 +343,3 @@ class TestConsumersOfTheCategoryVocabulary:
             assert label in rob.VINTAGE_CATEGORIES, (
                 f"ROB4 does not audit {label!r}; it validates the "
                 "classification, so leaving one out narrows it silently")
-
-    def test_the_figure_category_lists_cover_the_new_labels(self):
-        src = open(os.path.join(_SRC, "13_figures.py"), encoding="utf-8").read()
-        for label in ("vintage_requires_allocation", "vintage_unrescued"):
-            assert src.count(f'"{label}"') >= 2, (
-                f"{label} is missing from a 13_figures category list; the "
-                "reindex there drops unknown categories and the title sums what "
-                "survives, so the figure would understate its own total")

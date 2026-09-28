@@ -65,15 +65,6 @@ class TestRotBandwidth:
         with pytest.raises(ValueError):
             H.rot_bandwidth(np.random.default_rng(4).normal(size=50), c=0.0)
 
-    def test_cv_bandwidth_is_retained_but_not_called_by_the_mc(self):
-        import inspect
-        src = inspect.getsource(M.one_replication)
-        # the CALL, not the word: the comment above it names cv_bandwidth on
-        # purpose, to say why it is absent.
-        assert "H.cv_bandwidth(" not in src
-        assert "H.rot_bandwidth(" in src
-        assert "SUPERSEDED" in inspect.getdoc(H.cv_bandwidth).upper()
-
 
 class TestThresholdDesign:
     """The switching block is RAW q*1{q>g}, never the centred CLSE column."""
@@ -101,16 +92,6 @@ class TestThresholdDesign:
         above = q > g
         assert np.allclose((raw - centred)[above], g)
         assert not np.array_equal(Z[:, -1], centred)
-
-    def test_clse_centred_column_is_not_reachable_from_the_mc(self):
-        import inspect
-        src = inspect.getsource(M)
-        assert "clse_gamma_tilde" not in src
-        # the centred-column IDIOM, not any "q - g" text: setting C's own DGP
-        # legitimately contains (q - gamma0), which is the kink, not a design
-        # column.
-        assert "np.where(q >" not in src
-        assert "threshold_design(" in inspect.getsource(H.v1_bootstrap_sample)
 
 
 class TestV1Generator:

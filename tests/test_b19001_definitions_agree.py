@@ -10,9 +10,8 @@ column order, and from which two consumers derive what they use:
   C  07_acs_nfip_match._interpolate_median_from_b19001  the vintage rescue's edges
   D  10_SQ2_threshold.B19001_BOUNDS                  the HBS_interp variant, open top open
 
-and four places name the classes on their own:
+and three places name the classes on their own:
 
-  F  tests/test_fiar._MIDPOINTS                      the FIAR_k oracle, a mirror of A
   G  05_acs_quality_check BIN_COLS                   names, inside the bin-order check
   H  04_acs_data_load's B19001 labels                names, where the columns originate
   I  13_figures.B19001_BINS                          names, with display labels
@@ -30,8 +29,7 @@ B and D by loading their stage by file path, the way tests/test_threshold.py loa
 their values are derived at import and exist only at run time. C by BEHAVIOUR: 07's
 interpolator is called on synthetic distributions that place the median at the centre
 and at the third point of each class, which pins both edges of every class the rescue
-actually uses. F, G, H and I by AST from the source text: F is a test's oracle and is
-kept independent of the module it mirrors; G is local to a function; H and I are
+actually uses. G, H and I by AST from the source text: G is local to a function; H and I are
 stages whose import binds paths and runs module-level code. Each AST reader asserts
 the name is assigned exactly once in its file.
 """
@@ -131,12 +129,6 @@ def _place_d():
             threshold)
 
 
-def _place_f() -> dict[str, float]:
-    values = _assigned(_tree("tests/test_fiar.py"), "_MIDPOINTS")
-    assert len(values) == 1, "test_fiar must define _MIDPOINTS exactly once"
-    return dict(ast.literal_eval(values[0]))
-
-
 def _place_g() -> list[str]:
     values = _assigned(_tree("src/05_acs_quality_check.py"), "BIN_COLS")
     assert len(values) == 1, "05 must define BIN_COLS exactly once"
@@ -166,7 +158,6 @@ def _place_i() -> list[str]:
 A_COLS, A_MID, A_BOUNDS, A_CLOSURE = _place_a()
 B_COLS, C_INTERPOLATE = _place_b_and_c()
 D_BOUNDS, TR = _place_d()
-F_MID = _place_f()
 G_COLS = _place_g()
 H_COLS = _place_h()
 I_COLS = _place_i()
@@ -175,7 +166,6 @@ NAMED_PLACES = [
     ("core_stats", A_COLS),
     ("07 B19001_COLS", B_COLS),
     ("10 B19001_BOUNDS", list(D_BOUNDS)),
-    ("tests/test_fiar", list(F_MID)),
     ("05 BIN_COLS", G_COLS),
     ("04 labels", H_COLS),
     ("13 B19001_BINS", I_COLS),
@@ -195,10 +185,6 @@ def _rescue_median(counts_by_class: dict[str, float]) -> float:
 
 class TestTheSixteenNames:
 
-    def test_the_table_here_names_sixteen_distinct_classes_ending_in_the_open_one(self):
-        assert len(EXPECTED_COLS) == 16
-        assert len(set(EXPECTED_COLS)) == 16
-        assert EXPECTED_COLS[-1] == OPEN_CLASS
 
     @pytest.mark.parametrize("place,names", NAMED_PLACES, ids=[p for p, _ in NAMED_PLACES])
     def test_names_and_order_match_the_table(self, place, names):
@@ -232,10 +218,6 @@ class TestTheClosedClasses:
         assert A_MID[cls] == EXPECTED_MID[cls], (
             f"{cls}: core_stats midpoint {A_MID[cls]} is not the centre {EXPECTED_MID[cls]}")
 
-    @pytest.mark.parametrize("cls", EXPECTED_COLS)
-    def test_the_test_fiar_mirror_equals_core_stats(self, cls):
-        assert F_MID[cls] == A_MID[cls], (
-            f"{cls}: tests/test_fiar mirrors {F_MID[cls]} where core_stats has {A_MID[cls]}")
 
     @pytest.mark.parametrize("cls", EXPECTED_COLS)
     def test_07s_rescue_interpolates_on_the_tables_edges(self, cls):

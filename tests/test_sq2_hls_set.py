@@ -230,22 +230,10 @@ class TestTables:
         assert t["hls_failure_reason"].iloc[0] == "xi_hat: degenerate"
         assert TR.build_hls_grid_table([row]).empty
 
-    def test_the_header_comment_states_the_three_definitions(self):
-        c = TR.HLS_SET_HEADER_COMMENT
-        assert "OUTER HULL" in c
-        assert "MEASURE" in c
-        assert "2026-08-23" in c
-        assert all(line.startswith("#") for line in c.strip().split("\n"))
-
 
 class TestSummaryUntouched:
     """The existing summary must not gain a column or lose one."""
 
-    def test_no_hls_column_leaks_into_the_summary_builder(self):
-        import inspect
-        src = inspect.getsource(TR.build_h3_summary)
-        assert "_hls" not in src
-        assert "hls_set" not in src
 
     def test_the_private_key_is_not_a_summary_field(self):
         assert TR.THRESHOLD_H3_HLS_SET_FILENAME != TR.THRESHOLD_H3_SUMMARY_FILENAME

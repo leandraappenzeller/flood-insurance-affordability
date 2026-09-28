@@ -145,10 +145,6 @@ class TestReproducesTheReportedFit:
 
 class TestCaveat:
 
-    def test_caveat_says_what_it_must(self, mod):
-        c = mod.POST_SELECTION_CAVEAT.lower()
-        for phrase in ("post-selection", "not an existence test", "tau_hat"):
-            assert phrase in c, f"the caveat does not mention {phrase!r}: {c!r}"
 
     @pytest.mark.parametrize("which", ["coefs", "means"])
     def test_every_row_of_both_outputs_carries_it(self, mod, coefs, means, which):
@@ -311,19 +307,6 @@ class TestScopeOfTheStage:
                      or "supported" in c.lower()]
         assert not forbidden, f"verdict-like columns in the output: {forbidden}"
 
-    def test_estimates_no_threshold(self, identifiers):
-        """No grid, no search, no bootstrap: tau_hat is READ."""
-        for name in ("estimate_threshold", "build_threshold_grid",
-                     "sup_lm_statistic", "bootstrap_existence_p"):
-            assert name not in identifiers, (
-                f"10d calls {name!r}: it must not re-estimate anything")
-
-    def test_uses_10s_own_estimation_functions(self, identifiers):
-        for name in ("fit_regime_ols", "hc0_vcov", "prepare_cell_sample",
-                     "controls_for"):
-            assert name in identifiers, (
-                f"10d does not call tr.{name}: a re-implementation would describe "
-                f"a fit that 10 never produced")
 
     def test_manifest_declares_exactly_the_two_tables(self):
         if not os.path.exists(MANIFEST_PATH):

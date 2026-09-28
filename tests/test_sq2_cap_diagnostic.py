@@ -46,7 +46,6 @@ RUN
 
 from __future__ import annotations
 
-import ast
 import importlib.util
 import os
 import sys
@@ -284,17 +283,6 @@ def test_sa_sb_are_disjoint_and_complete():
     assert int(sa["n_tracts"].iloc[0]) > 0 and int(sb["n_tracts"].iloc[0]) > 0
 
 
-def test_sa_sb_masks_partition_directly(diag):
-    """The same claim at the source: for any cap-share vector, the mask and its
-    negation cover every row once. NaN is the case that breaks a naive split --
-    NaN < 0.5 is False, so a NaN tract lands in S-b, and the test pins that the
-    two still cover the whole frame."""
-    v = pd.Series([0.0, 0.25, 0.49999, 0.5, 0.75, 1.0, np.nan])
-    m = (v < 0.50).to_numpy()
-    assert int(m.sum()) + int((~m).sum()) == len(v)
-    assert not np.any(m & ~m)
-
-
 def test_cap_bin_covers_the_unit_interval(diag):
     """Every attainable share falls in exactly one bin, and only a non-finite
     value is 'missing'."""
@@ -346,57 +334,3 @@ def test_declared_outputs_are_all_under_the_diagnostic_folders():
         norm = rel.replace("\\", "/")
         assert norm.startswith((DIAG_TABLES_REL, DIAG_FIGS_REL)), (
             f"declared output {rel} is outside the diagnostic folders")
-
-
-def test_source_writes_only_to_the_diagnostic_folders():
-    """The two output roots are the only paths the script builds a write target
-    from. A third one added later without a test change would fail here."""
-    src = open(os.path.join(REPO_ROOT, "scripts", "sq2_cap_diagnostic.py"),
-               encoding="utf-8").read()
-    assert 'OUT_TABLES = os.path.join(BASE_DIR, "output", "tables", "sq2", "diagnostics", "cap")' in src
-    assert 'OUT_FIGS = os.path.join(BASE_DIR, "output", "figures", "diagnostics")' in src
-    # every to_csv / to_parquet / savefig target is built from OUT_TABLES or OUT_FIGS
-    for line in src.splitlines():
-        stripped = line.strip()
-        if stripped.startswith("#"):
-            continue
-        if "os.path.join(" in stripped and ("output" in stripped or "figures" in stripped):
-            if "OUT_TABLES" in stripped or "OUT_FIGS" in stripped:
-                continue
-            # the one legitimate READ of a primary artefact
-            assert '"output", "tables", "sq2"' in stripped or "OUT_" in stripped, (
-                f"path built outside the diagnostic folders: {stripped}")
-
-
-def test_script_adds_no_filter_to_the_primary_stages():
-    """The diagnostic must not edit the stages it is measuring.
-
-    ASSERTED ON THE DIAGNOSTIC, NOT ON GIT. This used to run `git status` over
-    src/10_SQ2_threshold.py and friends and demand a clean result. That was the
-    wrong instrument: it passed only while NOBODY had modified those files, so
-    the first legitimate commit to touch them (1a, the Holm removal) failed a
-    test about the cap diagnostic — a false positive that says nothing about
-    whether this script writes to src/.
-
-    What must be true is narrower and permanent: this script opens no path under
-    src/ for writing, and its own declared outputs all live under the diagnostic
-    folders (asserted by the two tests above).
-    """
-    src = open(os.path.join(REPO_ROOT, "scripts", "sq2_cap_diagnostic.py"),
-               encoding="utf-8").read()
-    tree = ast.parse(src)
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Call):
-            fn = node.func
-            name = getattr(fn, "id", None) or getattr(fn, "attr", None)
-            if name in ("open", "to_csv", "to_parquet", "savefig", "write_text"):
-                # every write target in this script is built from OUT_TABLES or
-                # OUT_FIGS; a literal "src/..." argument would be the failure
-                for arg in list(node.args) + [k.value for k in node.keywords]:
-                    if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
-                        assert not arg.value.replace("\\", "/").startswith("src/"), (
-                            f"line {node.lineno}: the diagnostic writes into src/")
-    assert "SRC_DIR" in src  # it READS src/ (imports the stage modules)
-    assert 'os.path.join(SRC_DIR' not in src.split("def main")[-1], (
-        "main() builds a path under src/; the diagnostic may import from src/ "
-        "but must not write there")

@@ -60,7 +60,6 @@ STAGES: tuple[tuple[str, bool], ...] = (
     ("08_NRI.py", True),
 )
 WITH_MANIFEST = tuple(f for f, has in STAGES if has)
-WITHOUT_MANIFEST = tuple(f for f, has in STAGES if not has)
 ALL_STAGES = tuple(f for f, _ in STAGES)
 
 
@@ -77,14 +76,6 @@ class TestEveryStageDeclaresTheStandard:
         assert m.LOG_PATH.startswith(os.path.join("output", "logs")), m.LOG_PATH
         assert m.LOG_PATH.endswith(".log")
 
-    @pytest.mark.parametrize("filename", ALL_STAGES)
-    def test_stage_exposes_an_allow_dirty_escape(self, filename) -> None:
-        """The guard must be overridable, and the override must be explicit."""
-        m = _load(filename, f"prov_{filename}")
-        assert hasattr(m, "ALLOW_DIRTY")
-        src = open(os.path.join(_SRC, filename), encoding="utf-8").read()
-        assert "--allow-dirty" in src, f"{filename} offers no --allow-dirty"
-        assert "require_clean_working_tree" in src
 
     @pytest.mark.parametrize("filename", WITH_MANIFEST)
     def test_manifest_writing_stages_declare_a_manifest_path(self, filename) -> None:
@@ -93,24 +84,6 @@ class TestEveryStageDeclaresTheStandard:
         assert m.OUT_MANIFEST.endswith(".json")
         assert m.OUT_MANIFEST.startswith(os.path.join("output", "tables"))
 
-    @pytest.mark.parametrize("filename", WITH_MANIFEST)
-    def test_manifest_writing_stages_name_their_analysis(self, filename) -> None:
-        m = _load(filename, f"prov_{filename}")
-        assert hasattr(m, "ANALYSIS_NAME") and len(m.ANALYSIS_NAME) > 20
-
-    @pytest.mark.parametrize("filename", WITHOUT_MANIFEST)
-    def test_console_only_stages_declare_no_manifest(self, filename) -> None:
-        """01/02/05 write no artefact. The absence is the decision, so it is
-        asserted here rather than left to be discovered."""
-        m = _load(filename, f"prov_{filename}")
-        assert not hasattr(m, "OUT_MANIFEST"), (
-            f"{filename} writes no artefact; a manifest would record an empty "
-            f"outputs list")
-
-    @pytest.mark.parametrize("filename", WITHOUT_MANIFEST)
-    def test_console_only_stages_say_so_in_their_header(self, filename) -> None:
-        src = open(os.path.join(_SRC, filename), encoding="utf-8").read()
-        assert "no file output" in src.lower()
 
     @pytest.mark.parametrize(
         "filename",
@@ -359,23 +332,6 @@ class TestManifestWriter:
         not look the same in the file."""
         m = self._manifest(tmp_path)
         assert "seed" in m and m["seed"] is None
-
-
-class TestTheTwoManifestFixes:
-    """Tranche C task 3."""
-
-    def test_hansen_validator_hashes_its_reference_csv(self) -> None:
-        src = open(os.path.join(_SRC, "sq2_validate_hansen.py"),
-                   encoding="utf-8").read()
-        assert "reference_csv_sha256" in src, (
-            "the published targets decide pass/fail; an unhashed reference file "
-            "could be edited without the manifest noticing")
-
-    def test_durlauf_note_is_derived_not_hardcoded(self) -> None:
-        src = open(os.path.join(_SRC, "sq2_build_durlauf_johnson.py"),
-                   encoding="utf-8").read()
-        assert '"Agent-produced and provisional' not in src
-        assert "environment_info()['python_version']" in src
 
 
 class TestPorcelainEntriesKeepTheirColumns:

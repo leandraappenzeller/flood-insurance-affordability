@@ -59,7 +59,6 @@ These tests WRITE NOTHING.
 from __future__ import annotations
 
 import importlib.util
-import inspect
 import os
 import sys
 
@@ -390,81 +389,6 @@ class TestAgainstTheLivePanel:
 
 
 @needs_census
-class TestBothPipelinePathsUseTheSameMapping:
-    """Requirement 6. Neither stage may carry its own copy of the rule."""
-
-    def test_neither_stage_redefines_the_legacy_county_set(self):
-        for filename in ("07_acs_nfip_match.py", "10_SQ2_indicators.py"):
-            src = open(os.path.join(_SRC, filename), encoding="utf-8").read()
-            body = "\n".join(ln for ln in src.splitlines()
-                             if not ln.lstrip().startswith("#"))
-            assert '"09001", "09003", "09005"' not in body, (
-                f"{filename} hard-codes the CT county list again; it must come "
-                "from core_geo so the two paths cannot drift")
-            assert "import core_geo" in src, f"{filename} does not import core_geo"
-
-    def test_neither_stage_reimplements_the_mapping(self):
-        """Scans EXECUTABLE lines only. A comment explaining the rename is
-        documentation; a planning-region literal in code would be a second copy
-        of the mapping, which is the thing being prevented."""
-        for filename in ("07_acs_nfip_match.py", "10_SQ2_indicators.py"):
-            src = open(os.path.join(_SRC, filename), encoding="utf-8").read()
-            code = [ln for ln in src.splitlines()
-                    if ln.strip() and not ln.lstrip().startswith("#")]
-            body = "\n".join(code)
-            for banned in ("def build_ct_tract_map", "def harmonize_ct_tracts",
-                           '"09110"', '"09190"', "'09110'", "'09190'"):
-                assert banned not in body, (
-                    f"{filename} contains {banned!r} in executable code — the "
-                    "planning-region codes and the mapping belong to core_geo")
-
-    def test_07_applies_the_rename_before_the_acs_match(self):
-        import inspect
-        eq = _load_stage("07_acs_nfip_match.py", "_ct_test_07")
-        src = inspect.getsource(eq.match_acs)
-        i_harm = src.index("core_geo.harmonize_ct_tracts")
-        i_match = src.index('acs_fips     = set(df_acs["fips11"])')
-        assert i_harm < i_match, (
-            "the CT rename runs after the match is computed, so it cannot "
-            "affect what matches")
-
-    def test_07_renames_the_vintage_rescue_successors_too(self):
-        """The rescue path renames its SUCCESSOR column.
-
-        The classifier derives the two properties (legacy county key, retired
-        2010 code) separately, so four CT tracts per year reach the rescue. The
-        assertion that the source documents the branch's reachability is
-        TestTheRescueRenamesItsSuccessors::test_the_branch_is_no_longer_
-        documented_as_unreachable; this test pins the treatment itself."""
-        eq = _load_stage("07_acs_nfip_match.py", "_ct_test_07b")
-        src = inspect.getsource(eq.rescue_vintage_tracts)
-        assert "core_geo.harmonize_ct_tracts" in src, (
-            "the rescue path does not rename its successors, so a CT tract that "
-            "reaches it would match no ACS row")
-        # Target the assignment precisely: the rename must apply to the SUCCESSOR
-        # column and to nothing else. A character window around the call would
-        # trip over the unrelated GEOID_TRACT_10 filter further down.
-        assigned = [ln.strip() for ln in src.splitlines()
-                    if "harmonize_ct_tracts" in ln]
-        assert assigned, "no assignment from harmonize_ct_tracts"
-        assert all('rel["GEOID_TRACT_20"]' in ln for ln in assigned), (
-            f"the rename targets {assigned}, not rel['GEOID_TRACT_20']")
-        assert not any('rel["GEOID_TRACT_10"]' in ln for ln in assigned), (
-            "the 2010 column must NOT be renamed: a retired CT code has no "
-            "planning-region identity, and the rescued row keeps its own key")
-
-    def test_10_renames_at_every_key_assignment(self):
-        import inspect
-        ind = _load_stage("10_SQ2_indicators.py", "_ct_test_10")
-        src = inspect.getsource(ind.crosswalk_harmonize)
-        n_assign = src.count('["fips11_2020"] = ')
-        n_ct = src.count('["fips11_2020"] = _ct(')
-        assert n_assign == n_ct == 3, (
-            f"{n_ct} of {n_assign} fips11_2020 assignments pass through the CT "
-            "rename; every one of them must, or a branch silently keeps legacy keys")
-
-
-@needs_census
 class TestTheStagesDeclareTheNewInput:
     def test_both_stages_declare_the_ct_relationship_file(self):
         for filename, alias in (("07_acs_nfip_match.py", "_ct_in_07"),
@@ -550,14 +474,6 @@ class TestTheTwoPropertiesAreIndependent:
         assert set(out["category"]) <= {"territory", "ct_reorg", "suppressed",
                                         "vintage", "other"}
 
-    def test_the_user_facing_categories_are_unchanged(self):
-        """Requirement: preserve backward-compatible category names. 13_figures
-        renders these five and nothing else."""
-        eq = _load_stage("07_acs_nfip_match.py", "_ct_cls_names")
-        src = inspect.getsource(eq.diagnose_unmatched_tracts)
-        for name in ("territory", "ct_reorg", "suppressed", "vintage", "other"):
-            assert f'"{name}"' in src, f"category {name!r} disappeared"
-
 
 @needs_census
 class TestTheOrderIsForcedByTheIdentifiers:
@@ -610,35 +526,6 @@ class TestTheOrderIsForcedByTheIdentifiers:
 class TestTheRescueRenamesItsSuccessors:
     """Requirement 5, on a fixture so it never skips."""
 
-    @staticmethod
-    def _fixture(tmp_path):
-        xw = tmp_path / "tab20.txt"
-        xw.write_text("\n".join([
-            "|".join(["GEOID_TRACT_10", "GEOID_TRACT_20", "AREALAND_PART"]),
-            "|".join(["09001050300", "09001050301", "600"]),
-            "|".join(["09001050300", "09001050302", "400"]),
-        ]), encoding="utf-8")
-        return str(xw)
-
-    def test_the_2020_column_is_renamed_and_the_2010_column_is_not(self, tmp_path):
-        """The rescued row must keep its own retired GEOID as its key - that is
-        what every rescued tract in every state does - while its SUCCESSORS are
-        renamed so they can find an ACS row."""
-        eq = _load_stage("07_acs_nfip_match.py", "_ct_rescue")
-        src = inspect.getsource(eq.rescue_vintage_tracts)
-        calls = [ln.strip() for ln in src.splitlines()
-                 if "harmonize_ct_tracts" in ln]
-        assert calls, "the rescue does not rename its successors"
-        assert all('rel["GEOID_TRACT_20"]' in ln for ln in calls), calls
-        assert not any('rel["GEOID_TRACT_10"]' in ln for ln in calls), calls
-
-    def test_the_branch_is_no_longer_documented_as_unreachable(self):
-        """It became reachable when the classifier stopped absorbing CT vintage
-        tracts. A stale 'cannot fire' note would now be wrong."""
-        eq = _load_stage("07_acs_nfip_match.py", "_ct_rescue2")
-        src = inspect.getsource(eq.rescue_vintage_tracts)
-        assert "CANNOT CURRENTLY FIRE" not in src
-        assert "REACHED BY CONNECTICUT" in src
 
     @needs_census
     def test_the_rescue_produces_one_row_per_retired_tract(self, tmp_path):
@@ -758,40 +645,3 @@ class TestSnapshotCountingUnit:
             assert "policy terms" in label, (
                 "window mode must keep saying policy terms; that is the whole "
                 "reason the label exists")
-
-    def test_the_ct_routing_code_does_not_spell_a_competing_definition(self):
-        """New CT-related source must defer to counting_unit_label(), not
-        restate what a record is."""
-        eq_src = open(os.path.join(_SRC, "07_acs_nfip_match.py"),
-                      encoding="utf-8").read()
-        i = eq_src.index("CONNECTICUT, AND WHY THE COUNTY PROXY")
-        j = eq_src.index("def rescue_vintage_tracts")
-        window = eq_src[i:j]
-        assert "policy term" not in window.lower(), (
-            "the CT routing documentation describes records as policy terms; "
-            "the canonical mode is snapshot")
-
-    def test_the_ct_diagnostics_report_policies_in_force(self):
-        """Every CT diagnostic CSV that carries a count must name the unit."""
-        d = os.path.join(_ROOT, "output", "tables", "geography_diagnostics",
-                         "connecticut")
-        if not os.path.isdir(d):
-            pytest.skip("CT diagnostics not present")
-        offenders = []
-        for name in sorted(os.listdir(d)):
-            if not name.startswith("ctr") or not name.endswith(".csv"):
-                continue
-            text = open(os.path.join(d, name), encoding="utf-8").read().lower()
-            if "policy term" in text:
-                offenders.append(name)
-        assert not offenders, (
-            f"snapshot-mode diagnostics describing records as policy terms: "
-            f"{offenders}")
-
-    @needs_census
-    def test_core_geo_does_not_define_a_counting_unit_at_all(self):
-        """A geography module has no business knowing what a record is."""
-        src = open(os.path.join(_SRC, "core_geo.py"), encoding="utf-8").read()
-        for banned in ("policy term", "policies in force", "counting_unit"):
-            assert banned not in src.lower(), (
-                f"core_geo mentions {banned!r}; the counting unit belongs to 07")

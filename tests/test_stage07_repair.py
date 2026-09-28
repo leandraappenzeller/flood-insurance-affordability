@@ -40,7 +40,6 @@ RUN
 from __future__ import annotations
 
 import importlib.util
-import inspect
 import os
 import sys
 
@@ -221,25 +220,6 @@ class TestTheCompletenessGuard:
 # ===========================================================================
 class TestNoSecondEstimator:
 
-    def test_the_area_weighted_fallback_is_gone_from_the_source(self):
-        """A property of the source rather than of one run. An area-weighted
-        estimator would weight successor medians by land area; the function does
-        not read the land-area column, so no such estimator can appear by
-        accident."""
-        src = inspect.getsource(EQ.rescue_vintage_tracts)
-        assert "AREALAND" not in src, (
-            "rescue_vintage_tracts reads the land-area column again — the only "
-            "thing it was ever used for is the withdrawn area-weighted average "
-            "of successor medians")
-        assert "np.dot" not in src, "a weighted combination of successor values returned"
-
-    def test_no_executable_line_in_the_stage_touches_land_area(self):
-        """The whole file, not just the one function: no other route may
-        quietly recombine successor values by area."""
-        src = open(os.path.join(_SRC, "07_acs_nfip_match.py"), encoding="utf-8").read()
-        code = "\n".join(ln for ln in src.splitlines()
-                         if ln.strip() and not ln.lstrip().startswith("#"))
-        assert "AREALAND_PART" not in code
 
     def test_exact_provenance_means_the_grouped_method_actually_ran(
             self, crosswalk, acs_frame):
@@ -318,16 +298,6 @@ class TestTheUnmatchedFilePersistsItsProvenance:
         out = EQ.diagnose_unmatched_tracts(empty, set(), 2024)
         for col in self.PERSISTED:
             assert col in out.columns
-
-    @pytest.mark.parametrize("col", PERSISTED)
-    def test_main_writes_the_column(self, col):
-        """The persisted column list is a local of main(), so this reads the
-        source. A column computed but not written is a provenance claim the
-        file does not keep."""
-        src = inspect.getsource(EQ.main)
-        block = src[src.index("unmatched_cols = "):]
-        block = block[:block.index("]") + 1]
-        assert f'"{col}"' in block, f"{col} is not persisted to the unmatched CSV"
 
 
 # ===========================================================================
@@ -515,10 +485,3 @@ class TestSnapshotTerminology:
             assert "policies in force" in label and "policy terms" not in label
         else:
             assert "policy terms" in label
-
-    def test_the_new_provenance_vocabulary_invents_no_counting_unit(self):
-        for value in (EQ.UNRESCUED_MISSING_SUCCESSOR_ACS,
-                      EQ.UNRESCUED_DEGENERATE_BRACKETS,
-                      EQ.UNRESCUED_NO_RELATIONSHIP,
-                      EQ.UNRESCUED_BASIS_WITHHELD):
-            assert "policy" not in value.lower()

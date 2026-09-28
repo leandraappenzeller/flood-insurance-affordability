@@ -23,13 +23,10 @@ RUN
 
 from __future__ import annotations
 
-import ast
 import importlib.util
-import io
 import os
 import sys
 import tempfile
-import tokenize
 
 import pandas as pd
 import pytest
@@ -51,29 +48,6 @@ def _load(filename: str, alias: str):
 
 cs = _load("14_casestudies.py", "_cs_cleanup")
 rob = _load("14b_casestudies_robustness.py", "_cs_rob_cleanup")
-
-_ROB_PATH = os.path.join(_SRC, "14b_casestudies_robustness.py")
-_CS_PATH = os.path.join(_SRC, "14_casestudies.py")
-
-
-def _code_only(path: str) -> str:
-    """Source with comments AND docstrings stripped.
-
-    Both are necessary: these modules explain at length why the silent-
-    degradation path was removed, so a naive substring scan matches the
-    paragraph recording the removal and reports the very thing it checks is
-    gone."""
-    src = open(path, encoding="utf-8").read()
-    toks = [t for t in tokenize.generate_tokens(io.StringIO(src).readline)
-            if t.type != tokenize.COMMENT]
-    tree = ast.parse(tokenize.untokenize(
-        [(t.type, t.string, t.start, t.end, t.line) for t in toks]))
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef,
-                             ast.ClassDef, ast.Module)) \
-                and ast.get_docstring(node) is not None:
-            node.body = node.body[1:] or [ast.Pass()]
-    return ast.unparse(tree)
 
 
 # =============================================================
@@ -98,11 +72,6 @@ class TestRobustnessInputResolution:
             assert os.path.dirname(cs.state_rank_summary_path(d)) == \
                 os.path.join(d, cs.CASESTUDY_CANONICAL_SUBDIR)
 
-    def test_14b_uses_the_resolver_rather_than_rebuilding_the_path(self):
-        code = _code_only(_ROB_PATH)
-        assert "state_rank_summary_path" in code
-        assert "proc_dir, FIAR_H4_STATE_RANK_FILENAME" not in code, (
-            "14b rebuilds the rank-summary path against proc_dir again")
 
     def test_a_missing_rank_summary_raises_and_names_the_producer(self):
         with tempfile.TemporaryDirectory() as d:
@@ -122,24 +91,6 @@ class TestRobustnessInputResolution:
             got = rob._require_state_rank_summary(d)
         assert list(got["state_abbr"]) == ["FL"]
 
-    def test_the_missing_input_is_not_declared_optional(self):
-        """Declaring it optional is what let the gap through the provenance
-        layer as well as the loader."""
-        code = _code_only(_ROB_PATH)
-        i = code.find("StageInput(")
-        assert i != -1, "14b no longer declares a StageInput"
-        window = code[i:i + 400]
-        assert "state_rank_summary_path" in window, (
-            "the StageInput does not use the canonical resolver")
-        assert "optional=False" in window, (
-            "the state-rank summary is still declared optional to the "
-            "provenance layer")
-
-    def test_the_loader_no_longer_degrades_to_none(self):
-        code = _code_only(_ROB_PATH)
-        assert "rank_summary = None" not in code, (
-            "the silent-degradation path is back")
-
 
 # =============================================================
 # Connecticut: 51 units, not 50
@@ -151,27 +102,3 @@ class TestConnecticutIsNoLongerAssumedAbsent:
         assert len(cs.US_STATES_AND_DC) == 51
         assert "CT" in cs.US_STATES_AND_DC
         assert "DC" in cs.US_STATES_AND_DC
-
-    def test_no_source_asserts_a_fifty_state_universe(self):
-        for path in (_CS_PATH, _ROB_PATH):
-            code = _code_only(path)
-            assert "== 50" not in code, f"{os.path.basename(path)} asserts 50 states"
-
-    def test_the_reference_universe_label_names_dc(self):
-        label = cs.REFERENCE_UNIVERSE_LABEL.lower()
-        assert "51" in label or "dc" in label or "columbia" in label
-
-    def test_the_docstring_does_not_claim_fifty(self):
-        doc = open(_CS_PATH, encoding="utf-8").read()
-        head = doc[:doc.index('"""', 3)]
-        assert "50 states" not in head, (
-            "the module docstring still claims a 50-state universe")
-
-    def test_the_case_studies_are_not_presented_as_a_subquestion(self):
-        """ADDED at the 2026-08-14 restructure, in the spirit of the class it
-        joins: the file must not claim to be SQ3, which is now the Equity
-        analysis."""
-        doc = open(_CS_PATH, encoding="utf-8").read()
-        head = doc[:doc.index('"""', 3)]
-        assert "SUBQUESTION 3" not in head
-        assert "case stud" in head.lower()

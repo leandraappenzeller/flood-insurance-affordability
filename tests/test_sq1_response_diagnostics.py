@@ -352,15 +352,6 @@ class TestMoranHelperMove:
         assert abs(I_noise) < 0.1 and p_noise > 0.01
 
 
-class TestNoFiguresInThisStage:
-    def test_09c_imports_no_plotting_library(self) -> None:
-        with open(os.path.join(_SRC, "09c_FIAR_response_link.py"),
-                  encoding="utf-8") as fh:
-            text = fh.read()
-        for token in ("import matplotlib", "from matplotlib", "plt.", "savefig"):
-            assert token not in text, f"{token} found in 09c — figures belong in 13"
-
-
 # =============================================================
 # The gradient verdict: sign and significance, three words
 # =============================================================

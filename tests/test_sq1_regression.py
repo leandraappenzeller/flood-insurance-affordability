@@ -64,7 +64,7 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 import pytest
 
@@ -123,25 +123,6 @@ class LedgerEntry:
     reason: str
     retired_on: str = ""
     retired_reason: str = ""
-
-
-# ---------------------------------------------------------------
-# RETIRED ENTRIES — they live in the archive file named below
-# ---------------------------------------------------------------
-# Every declaration this ledger has carried so far is spent, and its complete
-# text — declarations, comments, and the record of the re-freeze — lives,
-# verbatim, in docs/sq1_regression_ledger_retired_2026-09-17.md (author
-# decision: docs/decisions_sq1.md, entry "CL-2 B4", section 4). No test reads a
-# retired entry, so none stays in this file.
-#
-# The mechanism stays. An entry that is spent is stamped with `_retire` and its
-# declaration is appended to that record file; it never stays in `LEDGER`.
-
-
-def _retire(entries: tuple[LedgerEntry, ...], on: str,
-            reason: str) -> tuple[LedgerEntry, ...]:
-    """Stamp a retirement date and reason onto spent entries."""
-    return tuple(replace(e, retired_on=on, retired_reason=reason) for e in entries)
 
 
 # ---------------------------------------------------------------

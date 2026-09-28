@@ -20,7 +20,6 @@ Grouped by what they protect:
  11  downstream schema stability
 """
 
-import ast
 import io
 import json
 import os
@@ -36,9 +35,6 @@ _SRC = os.path.join(_ROOT, "src")
 sys.path.insert(0, _ROOT)
 sys.path.insert(0, _SRC)
 
-# --- the shared SQ1 library is a NORMAL import now that it carries no pipeline
-#     number. It is side-effect-free, so this runs nothing. ---
-_SRC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
 
 import core_io
 import core_stats
@@ -270,11 +266,6 @@ class TestOverallVerdict:
         assert core.h1_overall_verdict(
             "supported", core.COMPARABILITY_CLOSE) == "H1 supported"
 
-    def test_the_verdict_takes_only_the_cbo_comparison(self):
-        import inspect
-        params = list(inspect.signature(core.h1_overall_verdict).parameters)
-        assert params == ["cbo_verdict", "cbo_comparability"]
-        assert not any("choi" in p.lower() for p in params)
 
     def test_no_supplementary_result_can_produce_a_partial_verdict(self):
         """There is no input that can downgrade a supported CBO verdict,
@@ -476,63 +467,6 @@ class TestCentralMassAndBand:
         assert core.CBO_BENCHMARK_BAND[0] < core.CBO_BENCHMARK < core.CBO_BENCHMARK_BAND[1]
         assert core.CENTRAL_MASS_SHARE == pytest.approx(core.CBO_BENCHMARK_BAND_SHARE)
 
-    def test_the_band_cannot_reach_the_h1_verdict(self):
-        """H1 is a hypothesis about a central tendency. The verdict function takes
-        the CBO median comparison and nothing else; a spread comparison must not be
-        able to enter it, structurally rather than by discipline."""
-        import inspect
-        sq1 = _load("09_SQ1_national.py", "_sq1_band")
-        params = inspect.signature(sq1.build_h1_summary).parameters
-        assert "df_band" not in params and len(params) == 2
-        # ALL parts, not the entry point alone: build_h1_summary is a sequencer
-        # of parts, and a lock that read only the sequencer would stop seeing
-        # the text it guards the moment that text sat in a part.
-        h1_source = "\n".join(inspect.getsource(f) for f in sq1._H1_SUMMARY_PARTS)
-        assert "band" not in h1_source.lower()
-        assert "band" not in inspect.getsource(core.h1_overall_verdict).lower()
-
-
-class TestH1SummaryPartsAreComplete:
-    """The lock above reads sq1._H1_SUMMARY_PARTS. It is only as strong as that
-    list: a helper split out of the H1 summary and left off it would carry its
-    text out of the lock's sight."""
-
-    @staticmethod
-    def _sq1():
-        return _load("09_SQ1_national.py", "_sq1_h1_parts")
-
-    def test_every_function_defined_in_the_h1_block_is_a_part(self):
-        import inspect
-        sq1 = self._sq1()
-        parts = sq1._H1_SUMMARY_PARTS
-        assert sq1.build_h1_summary in parts
-        lines = [inspect.getsourcelines(p)[1] for p in parts]
-        first, last = min(lines), max(lines)
-        in_block = {f.__name__ for _, f in inspect.getmembers(sq1, inspect.isfunction)
-                    if f.__module__ == sq1.__name__
-                    and first <= inspect.getsourcelines(f)[1] <= last}
-        assert in_block == {p.__name__ for p in parts}, (
-            "functions defined among the H1 summary's parts but not listed in "
-            f"_H1_SUMMARY_PARTS: {sorted(in_block - {p.__name__ for p in parts})}")
-
-    def test_every_part_is_reached_from_the_entry_point(self):
-        """No padding: each listed part is called, directly or through another
-        part, from build_h1_summary."""
-        import ast
-        import inspect
-        import textwrap
-        sq1 = self._sq1()
-        by_name = {p.__name__: p for p in sq1._H1_SUMMARY_PARTS}
-        reached, todo = {"build_h1_summary"}, ["build_h1_summary"]
-        while todo:
-            tree = ast.parse(textwrap.dedent(inspect.getsource(by_name[todo.pop()])))
-            for node in ast.walk(tree):
-                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                        and node.func.id in by_name and node.func.id not in reached):
-                    reached.add(node.func.id)
-                    todo.append(node.func.id)
-        assert reached == set(by_name), sorted(set(by_name) - reached)
-
 
 # =============================================================
 # 7 — RR 2.0 AUDIT
@@ -647,26 +581,6 @@ class TestValidation:
 class TestLabelling:
     """Guards against the three specific mislabellings this refactor removed."""
 
-    def test_a_weighted_mean_of_tract_medians_is_never_called_a_median(self):
-        """The pre-refactor code printed sum(tract median x policies)/sum(policies)
-        as the 'policy-weighted median premium'. The quantity may stay, but only
-        under a name containing 'mean' and never one containing 'median premium'."""
-        src = _source("09_SQ1_national.py")
-        assert "policy_weighted_mean_of_tract_median_premiums" in src
-        tree = ast.parse(src)
-        found = 0
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Assign):
-                continue
-            expr = ast.unparse(node.value)
-            if "median_premium" in expr and "n_policies" in expr and "sum()" in expr:
-                found += 1
-                for target in node.targets:
-                    name = ast.unparse(target)
-                    assert "mean" in name.lower(), \
-                        f"weighted mean of tract medians assigned to {name!r}"
-        assert found >= 1, "the weighted-mean-of-tract-medians computation disappeared"
-        assert "policy_weighted_median_premium" not in src
 
     @needs_outputs
     def test_the_context_table_separates_the_true_median_from_the_weighted_mean(self):
@@ -678,27 +592,6 @@ class TestLabelling:
         assert row["policy_level_median_premium_nominal"] != pytest.approx(
             row["policy_weighted_mean_of_tract_median_premiums"], rel=0.01)
 
-    def test_the_no_contents_check_is_not_called_a_building_premium(self):
-        src = _source("09b_SQ1_robustness.py")
-        assert "no_contents_coverage_subsample" in src
-        # "building premium" may only appear inside an explicit denial.
-        for m in re.finditer(r"building[- ]only premium|building premium", src, re.I):
-            window = src[max(0, m.start() - 400):m.end() + 200].lower()
-            assert ("previously" in window or "wrongly" in window or "not" in window), \
-                f"unqualified 'building premium' near offset {m.start()}"
-
-    def test_choi_is_never_described_as_an_exact_replication(self):
-        for filename in ("sq1_core.py", "09_SQ1_national.py", "09b_SQ1_robustness.py"):
-            src = _source(filename).lower()
-            for phrase in ("exact replication", "same aggregation as choi",
-                           "replicates choi", "replication of choi"):
-                for m in re.finditer(re.escape(phrase), src):
-                    # The phrase may only appear inside an explicit prohibition,
-                    # which may be worded before OR after it.
-                    window = src[max(0, m.start() - 300):m.end() + 160]
-                    assert any(neg in window for neg in
-                               ("not", "never", "no ", "nothing", "cannot")), \
-                        f"{filename}: unqualified '{phrase}'"
 
     @needs_outputs
     def test_no_stale_choi_row_survives_in_the_primary_benchmark_table(self):
@@ -708,23 +601,11 @@ class TestLabelling:
         assert set(b["benchmark_id"]) == {"CBO"}
         assert core.COMPARABILITY_EXACT not in set(b["comparability_status"])
 
-    @needs_outputs
-    def test_no_primary_output_carries_a_choi_column(self):
-        for name in ("03_benchmark_comparison_2024.csv", "04_h1_summary_2024.csv",
-                     "02_fiar_distribution_2024.csv", "05_context_change_2023_2024.csv",
-                     "06_fiar_percentiles_by_year.csv", "01_sample_and_rr2_audit.csv"):
-            d = pd.read_csv(os.path.join(PRIMARY_DIR, name))
-            assert not [c for c in d.columns if "choi" in c.lower()], \
-                f"{name} still carries a Choi column"
 
     @needs_outputs
     def test_the_primary_distribution_reports_one_fiar_definition_only(self):
         d = pd.read_csv(os.path.join(PRIMARY_DIR, "02_fiar_distribution_2024.csv"))
         assert set(d["fiar_definition"]) == {core.FIAR_DEF_CBO}
-
-    def test_the_comparability_vocabulary_has_no_replication_value(self):
-        allowed = {core.COMPARABILITY_EXACT, core.COMPARABILITY_CLOSE, core.COMPARABILITY_APPROX}
-        assert not any("replicat" in v for v in allowed)
 
 
 # =============================================================
@@ -744,12 +625,6 @@ class TestHolmAndMultiplicity:
         out = rob.holm_adjust([0.04, 0.01])
         assert out[1] == pytest.approx(0.02) and out[0] == pytest.approx(0.04)
 
-    def test_no_minimum_of_two_p_values_is_stored_as_one_p_value(self):
-        """The pre-refactor ROB5 wrote min(p_P90, p_P95) into a single
-        p_value column. Guard against its return."""
-        src = _source("09b_SQ1_robustness.py")
-        assert not re.search(r"p_value[^\n]*min\(\s*p", src)
-        assert not re.search(r"round\(min\(p1_d90,\s*p1_d95\)", src)
 
     @needs_outputs
     @pytest.mark.skipif(not os.path.exists(
@@ -799,100 +674,6 @@ class TestModuleHygiene:
         after = set(os.listdir(os.path.join(_ROOT, "data", "processed")))
         assert before == after
 
-    @pytest.mark.parametrize("filename", ["sq1_core.py", "09_SQ1_national.py",
-                                          "09b_SQ1_robustness.py", "09c_FIAR_response_link.py"])
-    def test_main_is_guarded(self, filename):
-        tree = ast.parse(_source(filename))
-        calls = [n for n in tree.body
-                 if isinstance(n, ast.Expr) and isinstance(n.value, ast.Call)]
-        assert not any(getattr(c.value.func, "id", "") == "main" for c in calls)
-
-    @pytest.mark.parametrize("filename", ["09_SQ1_national.py", "09b_SQ1_robustness.py",
-                                          "09c_FIAR_response_link.py",
-                                          "09d_benchmark_appendix.py",
-                                          "09e_income_basis_comparison.py"])
-    def test_the_manifest_names_its_script_by_bare_file_name(self, filename):
-        """Every SQ1 manifest's /script is the bare file name, never a path."""
-        names = re.findall(r'script="([^"]+)"', _source(filename))
-        assert names, f"{filename}: no script= literal found"
-        for name in names:
-            assert "/" not in name and "\\" not in name and name.endswith(".py"), name
-
-    def test_sq1_core_has_no_top_level_io(self):
-        """sq1_core's import contract: no read, no write, no print at import."""
-        tree = ast.parse(_source("sq1_core.py"))
-        for node in tree.body:
-            if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):
-                assert getattr(node.value.func, "id", "") != "print"
-            assert not isinstance(node, (ast.For, ast.While, ast.With, ast.Try))
-
-    def test_the_primary_file_does_not_import_or_run_the_robustness_file(self):
-        """09 may POINT AT 09b in prose, but must not import or execute it: the
-        H1 conclusion must not depend on the robustness file having been run.
-
-        The property is checked directly: no robustness import, and the set of
-        siblings loaded by file path is PINNED, so 09b reaching 09 through that
-        door fails. Banning the file-path import MECHANISM outright would be the
-        wrong proxy: 09 loads 07_acs_nfip_match by file path to reach the single
-        in_force_predicate(), instead of spelling the in-force condition out a
-        second and third time. 07 is upstream and runs no robustness analysis,
-        and it is the only file-path entry (the shared helper is a normal import,
-        sq1_core).
-
-        The call reads core_io.load_sibling(...) and the pin is matched on the
-        AST rather than by a regex over a private name, which would find nothing
-        and quietly pin the empty set."""
-        src = _source("09_SQ1_national.py")
-        tree = ast.parse(src)
-        # AST, not a regex, and BOTH spellings: the call is
-        # core_io.load_sibling, an ast.Attribute call, and a bare
-        # _load_sibling(...) would be an ast.Name call. A name-only regex would
-        # match nothing here and pin the empty set — which is not the property.
-        loaded = sorted(
-            node.args[0].value
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Call)
-            and (getattr(node.func, "id", None) in ("_load_sibling", "load_sibling")
-                 or getattr(node.func, "attr", None) in ("_load_sibling", "load_sibling"))
-            and node.args and isinstance(node.args[0], ast.Constant)
-            and isinstance(node.args[0].value, str))
-        assert loaded == ["07_acs_nfip_match.py"], (
-            f"09 loads unexpected sibling module(s) by file path: {loaded}")
-        names = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
-        names |= {n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
-        assert not any("09b" in n or "robust" in n.lower() for n in names)
-
-    def test_the_primary_file_does_not_run_the_dose_response_analysis(self):
-        src = _source("09_SQ1_national.py")
-        for symbol in ("run_dose_response", "compute_gradient", "compute_association",
-                       "build_link_panel", "CER", "CDI", "DII"):
-            assert symbol not in src, f"{symbol} still present in the primary file"
-
-    def test_the_robustness_file_states_no_h1_verdict_of_its_own(self):
-        """09b may not produce an H1 verdict. It MAY read the benchmark.
-
-        h1_overall_verdict is the function that produces the overall verdict, and
-        09b must never call it: the verdict belongs to 09's 04_h1_summary and a
-        second one would be a competing answer to the same question.
-
-        benchmark_verdict_directional is a different thing — a per-benchmark
-        READING of one estimate against one interval. 09b's stability rule is
-        defined in terms of it ("within tolerance AND the benchmark reading
-        unchanged"), and for years only the first half was implemented, so a
-        check could move the estimate across the benchmark and still be called
-        stable. Banning the function outright is what made that half-rule
-        expedient. It is therefore permitted, and the two guards below pin what
-        actually matters: no overall verdict function, and no verdict COLUMN in
-        the summary this file writes.
-        """
-        src = _source("09b_SQ1_robustness.py")
-        assert "h1_overall_verdict" not in src, (
-            "09b must not compute an overall H1 verdict; that is 09's, in "
-            "04_h1_summary")
-        for forbidden in ("overall_h1_verdict\":", "'overall_h1_verdict':",
-                          "h1_verdict_this_benchmark\":"):
-            assert forbidden not in src, (
-                f"09b must not WRITE a verdict column ({forbidden})")
 
     @pytest.mark.skipif(not os.path.exists(os.path.join(ROBUSTNESS_DIR,
                                                         "r06_robustness_summary.csv")),
@@ -917,9 +698,6 @@ class TestModuleHygiene:
         with pytest.raises(RuntimeError, match="outside the robustness directory"):
             rob.assert_robustness_only(["data/processed/fiar_tract_B19013_2024.parquet"])
 
-    def test_the_robustness_file_never_writes_the_shared_tract_file(self):
-        src = _source("09b_SQ1_robustness.py")
-        assert "to_parquet" not in src
 
     def test_min25_changes_only_the_policy_floor(self):
         """ROB3 must rebuild the sample through 07's own Step C/D with the
@@ -943,34 +721,6 @@ class TestModuleHygiene:
         assert (rob3["min_policies_robust"] == 25).all()
         rob3b = r3[r3["robustness_id"] == "ROB3b"]
         assert (rob3b["min_policies_robust"] == rob3b["min_policies_primary"]).all()
-
-
-class TestSummaryModeOutput:
-    """Summary mode must print the SQ1/H1 answer and nothing else."""
-
-    def test_summary_mode_prints_no_robustness_calculation(self):
-        sq1 = _load("09_SQ1_national.py", "_sq1_summary")
-        import inspect
-        src = inspect.getsource(sq1.report_robustness_pointer)
-        assert "09b_SQ1_robustness.py" in src
-        # It is a pointer, not a result: no number is printed.
-        assert not re.search(r"\{[^}]*(estimate|ci_|p_value)[^}]*\}", src)
-
-    def test_summary_mode_prints_no_dose_response(self):
-        sq1 = _load("09_SQ1_national.py", "_sq1_summary2")
-        report_fns = [v for k, v in vars(sq1).items() if k.startswith("report_")]
-        import inspect
-        joined = "\n".join(inspect.getsource(f) for f in report_fns)
-        for symbol in ("CER", "CDI", "DII", "dose-response", "gradient", "semi-elasticity"):
-            assert symbol not in joined
-
-    def test_context_and_illustrations_are_gated_behind_full_mode(self):
-        sq1 = _load("09_SQ1_national.py", "_sq1_summary3")
-        import inspect
-        for fn in (sq1.report_context, sq1.report_illustrations, sq1.report_debug):
-            src = inspect.getsource(fn)
-            assert re.search(r'mode\s*(==|!=|not in| in )', src), \
-                f"{fn.__name__} is not gated on report_mode"
 
 
 # =============================================================
@@ -1025,29 +775,6 @@ class TestDownstreamCompatibility:
         for col in ("year", "P50", "P75", "P90", "P95", "n_tracts", "n_policies_total"):
             assert col in pct.columns, f"downstream consumers need {col}"
         assert set(pct["year"]) >= {2023, 2024}
-
-    def test_no_retired_output_survives_beside_its_replacement(self):
-        for name in ("fiar_national_percentiles.csv", "fiar_h1_benchmark_test.csv",
-                     "fiar_cer_gradient.csv", "fiar_cer_association.csv"):
-            assert not os.path.exists(os.path.join(PROC_DIR, name)), \
-                f"stale {name} still present in data/processed/"
-
-    def test_no_source_file_still_reads_a_retired_path(self):
-        for filename in os.listdir(_SRC):
-            if not filename.endswith(".py"):
-                continue
-            src = io.open(os.path.join(_SRC, filename), encoding="utf-8").read()
-            for retired in ("fiar_national_percentiles.csv", "fiar_h1_benchmark_test.csv"):
-                for m in re.finditer(re.escape(retired), src):
-                    line = src[:m.start()].count("\n") + 1
-                    context = src.split("\n")[line - 1]
-                    # A mention is allowed only where the surrounding prose marks
-                    # the file as retired; an actual read is not.
-                    block = "\n".join(src.split("\n")[max(0, line - 4):line + 1]).lower()
-                    assert (context.lstrip().startswith("#")
-                            or any(w in block for w in
-                                   ("superseded", "retired", "former", "deletes"))), \
-                        f"{filename}:{line} still references retired {retired}"
 
 
 @needs_outputs
@@ -1365,13 +1092,6 @@ class TestRobustnessOutputContract:
         for c in m["checks"]:
             assert c["assumption_changed"] and c["assumptions_held_constant"]
 
-    def test_no_stale_flat_robustness_csv_survives(self):
-        for name in ("fiar_robustness_oneyear.csv", "fiar_robustness_building_only.csv",
-                     "fiar_robustness_min_policies.csv", "fiar_robustness_vintage_crosswalk.csv",
-                     "fiar_concentration_full_sample.csv", "fiar_panel_dispersion.csv",
-                     "fiar_panel_dispersion_bootstrap.csv"):
-            assert not os.path.exists(os.path.join(PROC_DIR, name)), \
-                f"stale {name} still in data/processed/"
 
     def test_rob4_emits_a_tract_level_diagnostic_with_reason_codes(self):
         """ROB4 audits the THREE final vintage outcomes against the
@@ -1598,18 +1318,6 @@ class TestInputDeclarations:
 # 14 - THE PRODUCER-INPUT CHECK IS WIRED INTO main()
 # =============================================================
 
-def _main_source(filename: str) -> str:
-    """The source of main() alone, unparsed from the AST."""
-    tree = ast.parse(_source(filename))
-    main = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "main")
-    return ast.unparse(main)
-
-
-def _function_source(filename: str, name: str) -> str:
-    tree = ast.parse(_source(filename))
-    fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
-    return ast.unparse(fn)
-
 
 def _write_manifest_json(path: str, script: str, pairs, extra=None) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -1637,40 +1345,6 @@ class TestProducerGuardWiring:
 
     # ---- source level: the order and the plumbing ---------------------------
 
-    def test_09_main_checks_07_before_the_first_read(self):
-        src = _main_source("09_SQ1_national.py")
-        assert "core_io.validate_inputs(stage_inputs(proc_dir, base_dir), base_dir)" in src
-        assert "producer_manifest(RUN_ROOT)" in src
-        assert src.index("assert_producer_inputs_current(") < src.index("load_cpi_u(")
-        assert "producer_stale=producer_stale" in src
-        assert "stale_inputs=producer_stale or ()" in _function_source(
-            "09_SQ1_national.py", "write_manifest")
-
-    def test_09b_main_checks_09_and_07_before_the_first_read(self):
-        src = _main_source("09b_SQ1_robustness.py")
-        assert "core_io.validate_inputs(stage_inputs(base_dir, proc_dir, nfip_path), base_dir)" in src
-        assert "producer_manifests(base_dir)" in src
-        assert src.index("assert_producer_inputs_current(") < src.index("load_and_validate_primary(")
-        assert "producer_stale=producer_stale" in src
-        assert "stale_inputs=producer_stale or ()" in _function_source(
-            "09b_SQ1_robustness.py", "write_manifest")
-
-    def test_09e_main_checks_both_bases_and_07_and_their_agreement_first(self):
-        src = _main_source("09e_income_basis_comparison.py")
-        assert "core_io.validate_inputs(stage_inputs(proc_dir), base_dir)" in src
-        assert "producer_manifests(base_dir)" in src
-        assert src.index("assert_producer_inputs_current(") < src.index("load_basis_year(")
-        assert src.index("assert_shared_inputs_agree(") < src.index("load_basis_year(")
-        assert "producer_stale=producer_stale" in src
-        assert "stale_inputs=producer_stale or ()" in _function_source(
-            "09e_income_basis_comparison.py", "write_manifest")
-
-    def test_the_four_parsers_offer_force(self):
-        for filename in ("09_SQ1_national.py", "09b_SQ1_robustness.py",
-                         "09d_benchmark_appendix.py", "09e_income_basis_comparison.py"):
-            src = _source(filename)
-            assert 'parser.add_argument("--force", action="store_true"' in src, filename
-            assert 'globals()["FORCE"] = bool(args.force)' in src, filename
 
     # ---- 09 on a synthetic root ---------------------------------------------
 

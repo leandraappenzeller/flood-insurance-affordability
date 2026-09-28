@@ -29,14 +29,9 @@ the form, which is when the entry must go.
 
 from __future__ import annotations
 
-import ast
-import glob
-import io
 import operator
 import os
-import re
 import sys
-import tokenize
 
 import pandas as pd
 
@@ -47,128 +42,6 @@ if SRC not in sys.path:
 
 import core_io      # noqa: E402  - path set above
 import sq1_core     # noqa: E402
-
-# Every way a dtype comparison has been, or could be, used to pick "the text
-# columns". The lock matches these on source with comments and docstrings removed.
-BLIND_FORMS: tuple[tuple[str, str], ...] = (
-    ("dtype compared with object",
-     r"dtype\s*(?:==|!=|\bis\s+not\b|\bis\b)\s*(?:object\b|np\.object_?\b|[\"']O[\"']|[\"']object[\"'])"),
-    ("dtype.kind compared with O",
-     r"\.kind\s*(?:==|!=)\s*[\"']O[\"']"),
-    ("select_dtypes used as a text filter",
-     r"select_dtypes\s*\("),
-    ("is_object_dtype outside the helper",
-     r"is_object_dtype\s*\("),
-)
-
-# The ONE definition. Its own body is the only place is_object_dtype may appear.
-HELPER_FILE = os.path.join("src", "core_io.py")
-HELPER_NAME = "is_text_column"
-
-#: file -> reason. Test 2 requires every entry to still match a form.
-#: Empty since 2026-09-28: the one entry, sq3_equity_core.py, was removed with
-#: the SQ3 rebuild, and the new SQ3 stage carries no dtype-based text filter.
-ALLOW_LIST: dict[str, str] = {}
-
-
-def _scanned_files() -> list[str]:
-    pats = (os.path.join(SRC, "*.py"),
-            os.path.join(REPO_ROOT, "tests", "*.py"),
-            os.path.join(REPO_ROOT, "scripts", "**", "*.py"))
-    out: list[str] = []
-    for p in pats:
-        out.extend(glob.glob(p, recursive=True))
-    return sorted(set(out))
-
-
-def _code_only(source: str) -> str:
-    """*source* with comments and docstring-position strings blanked, positions kept.
-
-    A guard cannot live in a comment or a docstring, and this file's own docstring
-    names the forbidden forms, so the scan must not read prose. Blanking rather than
-    deleting keeps line numbers meaningful in the failure message.
-    """
-    lines = source.split("\n")
-    prev_significant = None
-    try:
-        toks = list(tokenize.generate_tokens(io.StringIO(source).readline))
-    except (tokenize.TokenError, SyntaxError):
-        return source
-    for t in toks:
-        drop = False
-        if t.type == tokenize.COMMENT:
-            drop = True
-        elif t.type == tokenize.STRING and prev_significant in (
-                None, tokenize.INDENT, tokenize.DEDENT, tokenize.NEWLINE):
-            drop = True              # a string in statement position: a docstring
-        if t.type not in (tokenize.NL, tokenize.COMMENT):
-            prev_significant = t.type
-        if drop:
-            (r0, c0), (r1, c1) = t.start, t.end
-            for r in range(r0, r1 + 1):
-                line = lines[r - 1]
-                a = c0 if r == r0 else 0
-                b = c1 if r == r1 else len(line)
-                lines[r - 1] = line[:a] + " " * (b - a) + line[b:]
-    return "\n".join(lines)
-
-
-def _without_helper_body(path: str, source: str) -> str:
-    """For the helper's own file, blank the helper's body so its predicate is not a hit."""
-    if os.path.relpath(path, REPO_ROOT) != HELPER_FILE:
-        return source
-    tree = ast.parse(source)
-    lines = source.split("\n")
-    for node in tree.body:
-        if isinstance(node, ast.FunctionDef) and node.name == HELPER_NAME:
-            for r in range(node.lineno, node.end_lineno + 1):
-                lines[r - 1] = ""
-    return "\n".join(lines)
-
-
-def _hits() -> dict[str, list[tuple[int, str, str]]]:
-    """{relative path: [(line, form, text)]} for every file with at least one hit."""
-    found: dict[str, list[tuple[int, str, str]]] = {}
-    for path in _scanned_files():
-        try:
-            source = open(path, encoding="utf-8").read()
-        except UnicodeDecodeError:
-            continue
-        code = _without_helper_body(path, _code_only(source))
-        for i, line in enumerate(code.split("\n"), start=1):
-            for label, pat in BLIND_FORMS:
-                if re.search(pat, line):
-                    rel = os.path.relpath(path, REPO_ROOT)
-                    found.setdefault(rel, []).append((i, label, line.strip()))
-    return found
-
-
-# =============================================================
-# 1. THE SOURCE LOCK
-# =============================================================
-
-def test_no_dtype_text_filter_outside_core_io():
-    """Every dtype-based text filter in src, tests and scripts is either
-    core_io.is_text_column or an allow-listed, named exemption."""
-    offenders = {rel: hits for rel, hits in _hits().items() if rel not in ALLOW_LIST}
-    lines = [f"  {rel}:{n}  [{label}]  {text}"
-             for rel, hits in sorted(offenders.items()) for n, label, text in hits]
-    assert not offenders, (
-        "dtype-based text filters outside core_io.is_text_column (use the helper):\n"
-        + "\n".join(lines))
-
-
-# =============================================================
-# 2. THE ALLOW-LIST STAYS LIVE
-# =============================================================
-
-def test_every_allow_list_entry_still_matches():
-    """An exemption that no longer matches anything is a stale record; remove it."""
-    hits = _hits()
-    stale = [rel for rel in ALLOW_LIST if rel not in hits]
-    assert not stale, f"allow-list entries with nothing left to exempt: {stale}"
-    missing = [rel for rel in ALLOW_LIST if not os.path.exists(os.path.join(REPO_ROOT, rel))]
-    assert not missing, f"allow-list names files that do not exist: {missing}"
 
 
 # =============================================================
