@@ -1,0 +1,21 @@
+metric,old,new,delta,note
+A(2022-12-31) terms covering the date,3202208,3202176,-32,
+"B(2022-12-31) of those, cancelled on/before it",98455,98578,+123,dB = late cancellations newly known
+in-force(2022-12-31) = A - B,3103753,3103598,-155,matches the canonical predicate
+A(2023-12-31) terms covering the date,3074254,3074167,-87,
+"B(2023-12-31) of those, cancelled on/before it",61864,62036,+172,dB = late cancellations newly known
+in-force(2023-12-31) = A - B,3012390,3012131,-259,matches the canonical predicate
+A(2024-12-31) terms covering the date,3025695,3025860,+165,
+"B(2024-12-31) of those, cancelled on/before it",57499,58663,"+1,164",dB = late cancellations newly known
+in-force(2024-12-31) = A - B,2968196,2967197,-999,matches the canonical predicate
+A(2025-12-31) terms covering the date,2117044,2906517,"+789,473",
+"B(2025-12-31) of those, cancelled on/before it",24926,54789,"+29,863",dB = late cancellations newly known
+in-force(2025-12-31) = A - B,2092118,2851728,"+759,610",matches the canonical predicate
+2023-12-31 cohort rows / distinct surrogate keys (old),3074254,3059127,"-15,127",uniqueness 99.51%
+2023-12-31 cohort rows / distinct surrogate keys (new),3074167,3059170,"-14,997",uniqueness 99.51%
+2023-12-31 unique-key records matched old<->new,,2467412,,one-to-one on the surrogate key
+"2023-12-31 of those, cancelled on/before it in NEW but not OLD",,117,,"record-level late cancellations, unique-key subset only"
+2024-12-31 cohort rows / distinct surrogate keys (old),3025695,3013139,"-12,556",uniqueness 99.59%
+2024-12-31 cohort rows / distinct surrogate keys (new),3025860,3013355,"-12,505",uniqueness 99.59%
+2024-12-31 unique-key records matched old<->new,,2400546,,one-to-one on the surrogate key
+"2024-12-31 of those, cancelled on/before it in NEW but not OLD",,740,,"record-level late cancellations, unique-key subset only"

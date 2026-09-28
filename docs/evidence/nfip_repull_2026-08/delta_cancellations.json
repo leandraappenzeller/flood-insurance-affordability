@@ -1,0 +1,77 @@
+{
+ "surrogate_key": [
+  "censusTract",
+  "policyEffectiveDate",
+  "policyTerminationDate",
+  "policyCost",
+  "totalBuildingInsuranceCoverage",
+  "totalContentsInsuranceCoverage",
+  "occupancyType",
+  "buildingDeductibleCode",
+  "contentsDeductibleCode",
+  "ratedFloodZone",
+  "originalConstructionDate"
+ ],
+ "2022-12-31": {
+  "A_old": 3202208,
+  "A_new": 3202176,
+  "B_old": 98455,
+  "B_new": 98578,
+  "in_force_old": 3103753,
+  "in_force_new": 3103598,
+  "dA": -32,
+  "dB": 123,
+  "d_in_force": -155
+ },
+ "2023-12-31": {
+  "A_old": 3074254,
+  "A_new": 3074167,
+  "B_old": 61864,
+  "B_new": 62036,
+  "in_force_old": 3012390,
+  "in_force_new": 3012131,
+  "dA": -87,
+  "dB": 172,
+  "d_in_force": -259
+ },
+ "2024-12-31": {
+  "A_old": 3025695,
+  "A_new": 3025860,
+  "B_old": 57499,
+  "B_new": 58663,
+  "in_force_old": 2968196,
+  "in_force_new": 2967197,
+  "dA": 165,
+  "dB": 1164,
+  "d_in_force": -999
+ },
+ "2025-12-31": {
+  "A_old": 2117044,
+  "A_new": 2906517,
+  "B_old": 24926,
+  "B_new": 54789,
+  "in_force_old": 2092118,
+  "in_force_new": 2851728,
+  "dA": 789473,
+  "dB": 29863,
+  "d_in_force": 759610
+ },
+ "surrogate_match": {
+  "2023-12-31": {
+   "old_rows": 3074254,
+   "old_distinct": 3059127,
+   "new_rows": 3074167,
+   "new_distinct": 3059170,
+   "matched_unique": 2467412,
+   "newly_cancelled": 117
+  },
+  "2024-12-31": {
+   "old_rows": 3025695,
+   "old_distinct": 3013139,
+   "new_rows": 3025860,
+   "new_distinct": 3013355,
+   "matched_unique": 2400546,
+   "newly_cancelled": 740
+  }
+ }
+}

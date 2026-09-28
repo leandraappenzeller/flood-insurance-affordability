@@ -1,0 +1,100 @@
+section,metric,old,new,delta,note
+1 shape,row count,71194889,73601802,+2406913,
+1 shape,column count,81,81,+0,
+1 shape,columns only in old,0,,,
+1 shape,columns only in new,,0,,
+1 shape,columns whose dtype differs,0,0,+0,{}
+0 id stability,"distinct id, old",71194889,,,
+0 id stability,"distinct id, new",,73601802,,
+0 id stability,ids present in BOTH,0,0,+0,0.000% of old rows
+3 in-force,records in force at 2022-12-31,3103753,3103598,-155,
+3 in-force,distinct tracts at 2022-12-31,74639,74615,-24,
+3 in-force,records in force at 2023-12-31,3012390,3012131,-259,
+3 in-force,distinct tracts at 2023-12-31,73465,73431,-34,
+3 in-force,records in force at 2024-12-31,2968196,2967197,-999,
+3 in-force,distinct tracts at 2024-12-31,70281,70243,-38,
+3 in-force,records in force at 2025-12-31,2092118,2851728,+759610,
+3 in-force,distinct tracts at 2025-12-31,61434,65460,+4026,
+2 monthly terms,policyEffectiveDate month 2022-01,228729,228732,+3,v2 API=228732; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2022-02,242715,242716,+1,v2 API=242716; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2022-03,299087,299091,+4,v2 API=299091; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2022-04,293532,293541,+9,v2 API=293541; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2022-05,329565,329568,+3,v2 API=329568; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2022-06,402668,402671,+3,v2 API=402671; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2022-07,432719,432722,+3,v2 API=432722; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2022-08,375285,375289,+4,v2 API=375289; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2022-09,370103,370107,+4,v2 API=370107; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2022-10,358319,358322,+3,v2 API=358322; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2022-11,273801,273817,+16,v2 API=273817; new/API=100.0%; old/new=99.99%
+2 monthly terms,policyEffectiveDate month 2022-12,250319,250321,+2,v2 API=250321; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2023-01,212402,212407,+5,v2 API=212407; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2023-02,227590,227592,+2,v2 API=227592; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2023-03,280741,280746,+5,v2 API=280746; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2023-04,292539,292557,+18,v2 API=292557; new/API=100.0%; old/new=99.99%
+2 monthly terms,policyEffectiveDate month 2023-05,330947,330949,+2,v2 API=330949; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2023-06,393374,393379,+5,v2 API=393379; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2023-07,420262,420268,+6,v2 API=420268; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2023-08,368867,368872,+5,v2 API=368872; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2023-09,361863,361869,+6,v2 API=361869; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2023-10,343224,343237,+13,v2 API=343237; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2023-11,263218,263239,+21,v2 API=263239; new/API=100.0%; old/new=99.99%
+2 monthly terms,policyEffectiveDate month 2023-12,242072,242079,+7,v2 API=242079; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2024-01,205819,205824,+5,v2 API=205824; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2024-02,222098,222103,+5,v2 API=222103; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2024-03,272327,272339,+12,v2 API=272339; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2024-04,282860,282889,+29,v2 API=282889; new/API=100.0%; old/new=99.99%
+2 monthly terms,policyEffectiveDate month 2024-05,322486,322497,+11,v2 API=322497; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2024-06,388240,388260,+20,v2 API=388260; new/API=100.0%; old/new=99.99%
+2 monthly terms,policyEffectiveDate month 2024-07,412463,412483,+20,v2 API=412483; new/API=100.0%; old/new=100.0%
+2 monthly terms,policyEffectiveDate month 2024-08,362359,362388,+29,v2 API=362388; new/API=100.0%; old/new=99.99%
+2 monthly terms,policyEffectiveDate month 2024-09,362266,362304,+38,v2 API=362304; new/API=100.0%; old/new=99.99%
+2 monthly terms,policyEffectiveDate month 2024-10,345768,345868,+100,v2 API=345868; new/API=100.0%; old/new=99.97%
+2 monthly terms,policyEffectiveDate month 2024-11,273409,273511,+102,v2 API=273511; new/API=100.0%; old/new=99.96%
+2 monthly terms,policyEffectiveDate month 2024-12,250667,250778,+111,v2 API=250778; new/API=100.0%; old/new=99.96%
+2 monthly terms,policyEffectiveDate month 2025-01,209755,209845,+90,v2 API=209845; new/API=100.0%; old/new=99.96%
+2 monthly terms,policyEffectiveDate month 2025-02,220985,221204,+219,v2 API=221204; new/API=100.0%; old/new=99.9%
+2 monthly terms,policyEffectiveDate month 2025-03,269407,269580,+173,v2 API=269580; new/API=100.0%; old/new=99.94%
+2 monthly terms,policyEffectiveDate month 2025-04,278084,278396,+312,v2 API=278396; new/API=100.0%; old/new=99.89%
+2 monthly terms,policyEffectiveDate month 2025-05,314806,315194,+388,v2 API=315194; new/API=100.0%; old/new=99.88%
+2 monthly terms,policyEffectiveDate month 2025-06,373954,374404,+450,v2 API=374404; new/API=100.0%; old/new=99.88%
+2 monthly terms,policyEffectiveDate month 2025-07,396468,397256,+788,v2 API=397256; new/API=100.0%; old/new=99.8%
+2 monthly terms,policyEffectiveDate month 2025-08,337440,355463,+18023,v2 API=355463; new/API=100.0%; old/new=94.93%
+2 monthly terms,policyEffectiveDate month 2025-09,174467,348323,+173856,v2 API=348323; new/API=100.0%; old/new=50.09%
+2 monthly terms,policyEffectiveDate month 2025-10,25281,324277,+298996,v2 API=324277; new/API=100.0%; old/new=7.8%
+2 monthly terms,policyEffectiveDate month 2025-11,230,248979,+248749,v2 API=248979; new/API=100.0%; old/new=0.09%
+2 monthly terms,policyEffectiveDate month 2025-12,4,229494,+229490,v2 API=229494; new/API=100.0%; old/new=0.0%
+2 monthly terms,policyEffectiveDate month 2026-01,2,196742,+196740,v2 API=196742; new/API=100.0%; old/new=0.0%
+2 monthly terms,policyEffectiveDate month 2026-02,0,208907,+208907,v2 API=208907; new/API=100.0%; old/new=0.0%
+2 monthly terms,policyEffectiveDate month 2026-03,1,256077,+256076,v2 API=256077; new/API=100.0%; old/new=0.0%
+2 monthly terms,policyEffectiveDate month 2026-04,1,263942,+263941,v2 API=263942; new/API=100.0%; old/new=0.0%
+2 monthly terms,policyEffectiveDate month 2026-05,0,285079,+285079,v2 API=285079; new/API=100.0%; old/new=0.0%
+2 monthly terms,policyEffectiveDate month 2026-06,1,181162,+181161,v2 API=181162; new/API=100.0%; old/new=0.0%
+2 monthly terms,policyEffectiveDate month 2026-07,1,38776,+38775,v2 API=38776; new/API=100.0%; old/new=0.0%
+2 monthly terms,policyEffectiveDate month 2026-08,1,4018,+4017,v2 API=4018; new/API=100.0%; old/new=0.02%
+2 monthly terms,policyEffectiveDate month 2026-09,0,3,+3,v2 API not queried beyond 2026-08; old/new=0.0%
+2 monthly terms,policyEffectiveDate month 2026-10,0,1,+1,v2 API not queried beyond 2026-08; old/new=0.0%
+2 monthly terms,policyEffectiveDate month 2026-11,0,1,+1,v2 API not queried beyond 2026-08; old/new=0.0%
+2 monthly terms,policyEffectiveDate month 2026-12,0,12,+12,v2 API not queried beyond 2026-08; old/new=0.0%
+2 monthly terms,policyEffectiveDate month 2027-01,0,1,+1,v2 API not queried beyond 2026-08; old/new=0.0%
+2 monthly terms,policyEffectiveDate month 2027-07,0,1,+1,v2 API not queried beyond 2026-08; old/new=0.0%
+3b decomposition 2022-12-31,A(2022-12-31) terms covering the date,3202208,3202176,-32,
+3b decomposition 2022-12-31,"B(2022-12-31) of those, cancelled on/before it",98455,98578,+123,dB = late cancellations newly known
+3b decomposition 2022-12-31,in-force(2022-12-31) = A - B,3103753,3103598,-155,matches the canonical predicate
+5 late cancellations 2023,A(2023-12-31) terms covering the date,3074254,3074167,-87,
+5 late cancellations 2023,"B(2023-12-31) of those, cancelled on/before it",61864,62036,+172,dB = late cancellations newly known
+5 late cancellations 2023,in-force(2023-12-31) = A - B,3012390,3012131,-259,matches the canonical predicate
+4 late cancellations 2024,A(2024-12-31) terms covering the date,3025695,3025860,+165,
+4 late cancellations 2024,"B(2024-12-31) of those, cancelled on/before it",57499,58663,"+1,164",dB = late cancellations newly known
+4 late cancellations 2024,in-force(2024-12-31) = A - B,2968196,2967197,-999,matches the canonical predicate
+3b decomposition 2025-12-31,A(2025-12-31) terms covering the date,2117044,2906517,"+789,473",
+3b decomposition 2025-12-31,"B(2025-12-31) of those, cancelled on/before it",24926,54789,"+29,863",dB = late cancellations newly known
+3b decomposition 2025-12-31,in-force(2025-12-31) = A - B,2092118,2851728,"+759,610",matches the canonical predicate
+4/5 surrogate-key match,2023-12-31 cohort rows / distinct surrogate keys (old),3074254,3059127,"-15,127",uniqueness 99.51%
+4/5 surrogate-key match,2023-12-31 cohort rows / distinct surrogate keys (new),3074167,3059170,"-14,997",uniqueness 99.51%
+4/5 surrogate-key match,2023-12-31 unique-key records matched old<->new,,2467412,,one-to-one on the surrogate key
+4/5 surrogate-key match,"2023-12-31 of those, cancelled on/before it in NEW but not OLD",,117,,"record-level late cancellations, unique-key subset only"
+4/5 surrogate-key match,2024-12-31 cohort rows / distinct surrogate keys (old),3025695,3013139,"-12,556",uniqueness 99.59%
+4/5 surrogate-key match,2024-12-31 cohort rows / distinct surrogate keys (new),3025860,3013355,"-12,505",uniqueness 99.59%
+4/5 surrogate-key match,2024-12-31 unique-key records matched old<->new,,2400546,,one-to-one on the surrogate key
+4/5 surrogate-key match,"2024-12-31 of those, cancelled on/before it in NEW but not OLD",,740,,"record-level late cancellations, unique-key subset only"
+6 one-sided,"records present on one side only, by effective year",NOT MEASURABLE,NOT MEASURABLE,,"requires a stable record key; `id` has ZERO overlap between releases (0 of 71,194,889) — see section 0"
