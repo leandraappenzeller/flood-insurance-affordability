@@ -95,7 +95,7 @@
     "output/tables/sq2/diagnostics/hls_mc/e8_bandwidth_constant_manifest.json"
   ],
   "diagnostic": "E8",
-  "csv_sha256": "22c42395589a0d843fcccd30fe37417c6cc1900c5d4d5d3212dc429e610aca0e",
+  "csv_sha256": "d2d705c1c3ca0fae9e11603f908eddd86b3c1fba6bc9d2141fce80f6f4823a9b",
   "B_bootstrap": 399,
   "zetas": [
     0.9,

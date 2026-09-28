@@ -95,7 +95,7 @@
     "output/tables/sq2/diagnostics/hls_mc/e9_step2_multiplier_manifest.json"
   ],
   "diagnostic": "E9",
-  "csv_sha256": "d229624236ebae4849c9dffe782e48963a3c1035ce7be868505b1fa7257fc533",
+  "csv_sha256": "f31fc719b5de3157e2c0a774f56f4584e38639801402643a2e0d1de147356488",
   "B_bootstrap": 399,
   "zetas": [
     0.9,

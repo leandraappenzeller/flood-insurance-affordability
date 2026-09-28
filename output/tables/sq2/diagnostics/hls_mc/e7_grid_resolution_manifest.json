@@ -95,7 +95,7 @@
     "output/tables/sq2/diagnostics/hls_mc/e7_grid_resolution_manifest.json"
   ],
   "diagnostic": "E7",
-  "csv_sha256": "85c9e98bf05921ec3c76a30e28c37363d283f6c474bea4d9ee475557f39ff7e8",
+  "csv_sha256": "0b113448a11a78188d25c5715c4ca4dbbabf1bf8e762f0b34809d911d321c79a",
   "B_bootstrap": 399,
   "zetas": [
     0.9,
