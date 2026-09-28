@@ -3064,3 +3064,28 @@ from the author's environment that day.
           removed. conda env export writes it back - remove after each export.
     F-19  OPEN: fourteen scripts in scripts/equity_2022_audit/ hold an
           absolute Temp path (SHADOW) as a module constant. Extension scope.
+
+## CL-3.5 - 13_figures.py rebuilt on one registry (2026-09-28)
+
+Measured against this repository at d7ca7ab [git].
+
+- src/13_figures.py (about 11,000 lines, 86 stems, one drawing function)
+  deleted in 7df1f16 and rebuilt in 95da6a2 (3,826 lines): one registry
+  FIGURES deciding group, path and inputs; one function per figure family;
+  four groups sq1, sq2, casestudies, diagnostics; geography joins through
+  core_geo (+73 lines, additive); --force and --allow-stale separated;
+  manifest with one sha256 per PNG on every run (closes F-13) [agent].
+- Scope: the 59 stems of the former methods_data, sq1 and sq2 groups. The
+  27 stems of sq3, appendix/sq3 and sq4 were dropped with the old SQ3
+  analysis; SQ3 figures come from 11_SQ3_equity.py.
+- Proof of no content change: rendered from the author's data, 50 of 59
+  PNGs are byte-identical to the old file's render; the 9 others differ
+  only by dpi 150 (6) and the removed "Source:" footer (3) and become
+  identical with those reverted [agent, shadow trees].
+- Seven test files that pinned the old internals deleted; two small ones
+  added (registry integrity, full run). Suite 2381 passed / 6 skipped / 0
+  failed [run]. First render 59 of 59 at 95da6a2, manifest in d7ca7ab.
+- Still open: C22 (Connecticut rename in the two coverage pies) is its own
+  content batch; the 314.175 CPI note in this register is obsolete, both
+  premium figures read cpi_u_reference.csv (313.689) since :384;
+  output/figures_pre_20260928 holds the old folders until deleted.
