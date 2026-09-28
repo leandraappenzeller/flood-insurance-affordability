@@ -42,7 +42,7 @@ SAMPLE. SQ3 runs on the 24,850 of the 25,483 FIAR-2024 tracts that have a row
 in acs_analysis_2024. The 633 others are in neither ACS 2024 file (analysis or
 race); 239 are in Texas and 201 in Florida, and their FIAR_median distribution
 matches the rest (median 0.0106 vs 0.0102; measured 2026-09-28 with
-C:\cl1_runs\check_633.py, read-only). They are dropped for missing
+C:/cl1_runs/check_633.py, read-only). They are dropped for missing
 covariates, not for the outcome.
 
 H4e is not estimated in this stage. The CRS class is a policy-level field of
