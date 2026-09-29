@@ -229,6 +229,10 @@ class TestTheModelTable:
                                     len(set(g)), ("c",))
         assert [r["term"] for r in rows] == ["const", "x", "c", "STATE_FE"]
         assert rows[-1]["p_two_sided"] < 0.05
+        assert {r["spec"] for r in rows} == {"linear"}
+        quad = SQ3.coefficient_rows("H", "l", "y", ("x",), "ols", res, len(frame),
+                                    len(set(g)), ("c",), "quadratic")
+        assert {r["spec"] for r in quad} == {"quadratic"}
 
     def test_fit_model_returns_cluster_robust_results(self):
         rng = np.random.default_rng(0)

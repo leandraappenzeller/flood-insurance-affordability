@@ -68,8 +68,19 @@ as superseded. Analysis tracts without an NRI row drop from every fit; their
 number is printed and recorded in the manifest as n_no_nri_eal. The coefficient
 table reports const, the focal regressors and the two controls; the State
 dummies appear as one STATE_FE row, the joint Wald test of all of them. The H4
-and H5 model curves are drawn with the controls at their sample means and the
-State dummies at their sample shares.
+and H5 model curves are the average prediction over each model's fitted
+sample, with poverty set to each value and every tract keeping its own
+controls and State.
+
+POVERTY FORM, H4 (CL-3.14)
+--------------------------
+H4a-d are fitted in three poverty forms with the same controls, family and
+sample: linear (poverty; the preregistered form, preregistration_sq4.md A5,
+A8-A10, and the primary), log (log(poverty_pct + 1), poverty in percent) and
+quadratic (poverty + poverty^2). All three are in sq3_coefficients.csv under
+the column spec (H5-H7 rows carry linear); each H4 row of sq3_diagnostics.csv
+carries aic_ and deviance_ of the three and best_spec_by_aic. The six
+diagnostics are those of the linear primary.
 
 DIAGNOSTICS, the same six per model
 -----------------------------------
@@ -145,6 +156,14 @@ BRACKETS: tuple[str, ...] = (
 # State fixed effects on FE_COL. See CONTROL SET in the docstring.
 CONTROLS: tuple[str, ...] = ("log_owner_occ", "flood_eal")
 FE_COL: str = "state_fips"
+
+# H4's poverty forms: spec -> (design columns, their values at poverty rate p).
+# linear is the preregistered primary; the order is the drawing order.
+POVERTY_SPECS: dict[str, tuple[tuple[str, ...], object]] = {
+    "linear": (("poverty",), lambda p: [p]),
+    "log": (("log_poverty_pct1",), lambda p: [np.log(100.0 * p + 1.0)]),
+    "quadratic": (("poverty", "poverty_sq"), lambda p: [p, p ** 2]),
+}
 
 # family: 'binomial' | 'gamma' | 'fractional' | 'ols'
 # sample: 'all' | 'observed' | 'cer' | 'cdidii'
@@ -262,6 +281,14 @@ def add_controls(t: pd.DataFrame, acs: pd.DataFrame, nri: pd.DataFrame,
     return t, report
 
 
+def add_poverty_forms(t: pd.DataFrame) -> pd.DataFrame:
+    """The two extra poverty columns H4 is also fitted on."""
+    t = t.copy()
+    t["log_poverty_pct1"] = np.log(100.0 * t["poverty"] + 1.0)
+    t["poverty_sq"] = t["poverty"] ** 2
+    return t
+
+
 def select_sample(t: pd.DataFrame, sample: str) -> pd.DataFrame:
     if sample == "all":
         return t
@@ -377,7 +404,8 @@ FAMILY_LABEL = {
 
 def coefficient_rows(hyp: str, label: str, ycol: str, xcols: Sequence[str],
                      family: str, res, n: int, n_counties: int,
-                     controls: Sequence[str] = ()) -> list[dict]:
+                     controls: Sequence[str] = (),
+                     spec: str = "linear") -> list[dict]:
     """One row per regressor (const, focal, controls), a JOINT Wald row over
     the focal regressors when there is more than one, and a STATE_FE row, the
     joint Wald test of every fixed-effect dummy, when the fit has any."""
@@ -385,7 +413,7 @@ def coefficient_rows(hyp: str, label: str, ycol: str, xcols: Sequence[str],
     rows = []
     for j, nm in enumerate(names):
         rows.append({
-            "hypothesis": hyp, "outcome": ycol, "outcome_label": label,
+            "hypothesis": hyp, "spec": spec, "outcome": ycol, "outcome_label": label,
             "model": FAMILY_LABEL[family], "term": nm,
             "coef": float(res.params[j]), "se": float(res.bse[j]),
             "z": float(res.params[j] / res.bse[j]) if res.bse[j] else np.nan,
@@ -399,7 +427,7 @@ def coefficient_rows(hyp: str, label: str, ycol: str, xcols: Sequence[str],
             R[i, i + 1] = 1.0
         w = res.wald_test(R, scalar=True)
         rows.append({
-            "hypothesis": hyp, "outcome": ycol, "outcome_label": label,
+            "hypothesis": hyp, "spec": spec, "outcome": ycol, "outcome_label": label,
             "model": FAMILY_LABEL[family], "term": "JOINT",
             "coef": np.nan, "se": np.nan, "z": float(w.statistic),
             "p_two_sided": float(w.pvalue), "n": n, "n_counties": n_counties,
@@ -412,7 +440,7 @@ def coefficient_rows(hyp: str, label: str, ycol: str, xcols: Sequence[str],
             R[i, first_fe + i] = 1.0
         w = res.wald_test(R, scalar=True)
         rows.append({
-            "hypothesis": hyp, "outcome": ycol, "outcome_label": label,
+            "hypothesis": hyp, "spec": spec, "outcome": ycol, "outcome_label": label,
             "model": FAMILY_LABEL[family], "term": "STATE_FE",
             "coef": np.nan, "se": np.nan, "z": float(w.statistic),
             "p_two_sided": float(w.pvalue), "n": n, "n_counties": n_counties,
@@ -602,11 +630,14 @@ def _bin_means(d: pd.DataFrame, xcol: str, ycol: str, bins) -> pd.DataFrame:
 
 
 def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
-                        title: str, path: str, zero_line: bool) -> None:
+                        title: str, path: str, zero_line: bool,
+                        best: dict | None = None) -> None:
     """One panel per hypothesis: 20 poverty-quantile bin means with standard
-    errors (points) and the fitted model's curve (line): the prediction with
-    the controls at their sample means and the State dummies at their sample
-    shares (average linear predictor, then the inverse link)."""
+    errors (points) and the fitted model's curve (line): at each poverty value,
+    poverty is set to that value for every tract in the fitted sample, each
+    tract keeps its own controls and State, the model predicts on the response
+    scale and the predictions are averaged (the construction of an average
+    partial effect; for OLS it equals the prediction at the means)."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -626,10 +657,20 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
             if hyp in fits:
                 p = np.linspace(d["poverty"].quantile(0.01),
                                 d["poverty"].quantile(0.99), 100)
-                Xg = np.tile(fits[hyp]["xbar"], (len(p), 1))
-                Xg[:, 1] = p
-                ax.plot(100 * p, k * np.asarray(fits[hyp]["res"].predict(Xg)),
-                        color="C3", lw=1.6, label="model curve")
+                for spec, fit in fits[hyp].items():
+                    cols, values = POVERTY_SPECS[spec]
+                    colour, style, name_ = CURVE_STYLE[spec]
+                    curve = []
+                    for pv in p:
+                        Xp = fit["X"].copy()
+                        # the poverty columns follow const (design order)
+                        Xp[:, 1:1 + len(cols)] = values(pv)
+                        curve.append(float(np.mean(fit["res"].predict(Xp))))
+                    ax.plot(100 * p, k * np.asarray(curve), color=colour,
+                            linestyle=style, lw=1.6, label=name_)
+                if best and hyp in best:
+                    ax.text(0.02, 0.02, f"best by AIC: {best[hyp]}",
+                            transform=ax.transAxes, fontsize=7, va="bottom")
         if zero_line:
             ax.axhline(0.0, color="0.6", lw=0.8)
         ax.set_xlabel("poverty rate, %")
@@ -637,12 +678,24 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
         ax.set_title(f"{hyp}: {name}", fontsize=10)
     axes[0].legend(frameon=False, fontsize=8, loc="best")
     fig.suptitle(title, fontsize=11)
-    fig.text(0.5, 0.01, "Model curve: controls at their sample means, State "
-             "dummies at their sample shares.", ha="center", fontsize=8)
+    note = ("Model curve: average prediction over the fitted sample with poverty "
+            "set to each value; each tract keeps its own controls and State.")
+    if best:
+        note += (" Linear is the preregistered primary; the best specification "
+                 "by AIC is named in each panel.")
+    fig.text(0.5, 0.01, note, ha="center", fontsize=8)
     fig.tight_layout(rect=(0, 0.05, 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=150)
     plt.close(fig)
+
+
+# spec -> (colour, line style, legend label)
+CURVE_STYLE: dict[str, tuple[str, str, str]] = {
+    "linear": ("C3", "-", "model curve, linear (primary)"),
+    "log": ("C2", "--", "log(poverty % + 1)"),
+    "quadratic": ("C1", ":", "quadratic"),
+}
 
 
 def draw_share_panels(t: pd.DataFrame, hyps: Sequence[str], title: str,
@@ -726,6 +779,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     nri = pd.read_parquet(os.path.join(base_dir, IN_NRI), columns=["fips11", "FLOOD_EALT"])
     t, ct_report = add_controls(t, acs, nri, os.path.join(base_dir, IN_CROSSWALK),
                                 os.path.join(base_dir, IN_CT_REL))
+    t = add_poverty_forms(t)
     n_no_nri_eal = int(((t["in_analysis"] == 1) & t["FLOOD_EALT"].isna()).sum())
 
     sample = pd.DataFrame([
@@ -747,6 +801,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     diag_rows: list[dict] = []
     warnings: list[str] = []
     fits: dict = {}
+    best_by_aic: dict = {}
 
     for hyp, lab, ycol, xcols, family, samp, ctl in MODELS:
         controls = CONTROLS if ctl else ()
@@ -758,8 +813,8 @@ def main(allow_dirty: bool = False, force: bool = False,
             print(f"  {hyp}  {lab:<36} SKIPPED: {why}")
             continue
         res, d, g = fitted
-        fits[hyp] = {"res": res,
-                     "xbar": design(d, xcols, controls, fe_col)[0].mean(axis=0)}
+        fits[hyp] = {"linear": {"res": res,
+                                "X": design(d, xcols, controls, fe_col)[0]}}
         n, nc = len(d), int(pd.Series(g).nunique())
         rows = coefficient_rows(hyp, lab, ycol, xcols, family, res, n, nc,
                                 controls)
@@ -767,6 +822,27 @@ def main(allow_dirty: bool = False, force: bool = False,
         dg, arrays = diagnostics(res, d, ycol, xcols, family, g, controls, fe_col)
         dg = {"hypothesis": hyp, "outcome": ycol, "model": FAMILY_LABEL[family],
               "n": n, "n_counties": nc, **dg}
+        if hyp.startswith("H4"):
+            aic = {"linear": float(res.aic)}
+            dev = {"linear": float(res.deviance)}
+            for spec in ("log", "quadratic"):
+                xs = POVERTY_SPECS[spec][0]
+                alt, why_alt = fit_model(frame, ycol, xs, family, controls, fe_col)
+                if alt is None:
+                    warnings.append(f"{hyp} {spec}: not estimated ({why_alt})")
+                    continue
+                r_alt, d_alt, g_alt = alt
+                fits[hyp][spec] = {"res": r_alt,
+                                   "X": design(d_alt, xs, controls, fe_col)[0]}
+                coef_rows.extend(coefficient_rows(
+                    hyp, lab, ycol, xs, family, r_alt, len(d_alt),
+                    int(pd.Series(g_alt).nunique()), controls, spec))
+                aic[spec] = float(r_alt.aic)
+                dev[spec] = float(r_alt.deviance)
+            for spec in ("linear", "log", "quadratic"):
+                dg[f"aic_{spec}"] = aic.get(spec, np.nan)
+                dg[f"deviance_{spec}"] = dev.get(spec, np.nan)
+            dg["best_spec_by_aic"] = best_by_aic[hyp] = min(aic, key=aic.get)
         diag_rows.append(dg)
         draw_diagnostics(hyp, lab, arrays,
                          os.path.join(figures_dir, "diagnostics", f"{hyp}_{ycol}.png"))
@@ -787,7 +863,8 @@ def main(allow_dirty: bool = False, force: bool = False,
     draw_h7(h7, os.path.join(figures_dir, "sq3_H7_misclassification.png"))
     draw_poverty_panels(t, fits, ("H4a", "H4b", "H4c", "H4d"),
                         "H4: observed NFIP protection in 2024 against the tract poverty rate",
-                        os.path.join(figures_dir, "sq3_H4_poverty.png"), False)
+                        os.path.join(figures_dir, "sq3_H4_poverty.png"), False,
+                        best_by_aic)
     draw_poverty_panels(t, fits, ("H5a", "H5b", "H5c", "H5d"),
                         "H5: change 2023 to 2024 against the tract poverty rate (positive = adverse)",
                         os.path.join(figures_dir, "sq3_H5_poverty.png"), True)
