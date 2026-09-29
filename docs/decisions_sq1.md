@@ -3269,3 +3269,33 @@ breakpoints.csv, figure output/figures/sq2/sq2r_segmented_vs_hansen.png.
 - F-36: the value_distribution rows of nfip_policycount_counting_unit_
   diagnostic.csv come out in a different order on each run (values
   identical); sort the buckets.
+
+## CL-3.13 - SQ3: control set restored (2026-09-29)
+
+- The 2026-09-28 rebuild fitted every SQ3 model on poverty or the race
+  shares alone. The records specify D1's B1 set - log_owner_occ =
+  log1p(owner_occupied, B25003_002E), flood_eal = log1p(FLOOD_EALT,
+  CFLD+IFLD from 08), State fixed effects, county clusters - for H4a-d
+  (preregistration_sq4.md A5, A8-A10; decisions_sq4.md:825-826, 1135,
+  1338). Author decision 2026-09-29 (option B): B1 in all twelve models;
+  for H5a-d and H6a-d the controls are new, not preregistered. R1
+  (decisions_sq4.md:209-211) concerns a retired premium model and touches
+  no current model. Stage 6180f00; the 2026-09-28 numbers are superseded.
+- Results with controls [run, n_no_nri_eal = 0]: H4a poverty -1.44 (was
+  -2.88; owner stock +0.54 and flood EAL +1.05 absorb half), H4b -0.89,
+  H4c -3.03, H4d +0.42; STATE_FE joint p < 1e-200 in every level model.
+  H5b -0.044 (p 1e-28, sign unchanged); H5c no longer significant
+  (p 0.049 -> 0.136); H5a, H5d n.s. H6: Black share lower presence
+  (-0.42, p 0.03), lower coverage (-0.14), lower deductible (-0.11);
+  Hispanic lower presence, coverage, contents (-0.85); Asian lower
+  presence (-1.79), higher coverage and contents. Figure curves drawn at
+  sample-mean controls and sample-share State dummies.
+- F-37: H4b and H4d fit GLM Gamma (log link) where the records approve
+  raw-dollar OLS (D-CPP decisions_sq4.md:1092; D-BD :1518, :1774).
+- F-38: H4a and H4c report coefficients where the records make the
+  average partial effect the headline (D1 :548, :646, :693; D-CCS :1338).
+- F-39: 11's header says SQ3 runs on the 24,850 FIAR-2024 tracts; H4a
+  and H6a run on all 82,913 ACS tracts (sample "all", 11:265-267), tracts
+  outside the FIAR set entering as has_policy = 0; the recorded models
+  ran on n = 63,955/63,956 (decisions_sq4.md:1527, :1778). Header to fix;
+  universe difference to explain.

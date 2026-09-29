@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-09-28T09:53:07+00:00",
-  "runtime_seconds": 8.691,
+  "executed_utc": "2026-09-29T06:16:52+00:00",
+  "runtime_seconds": 15.993,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "c517cf92a744aecdc7ef989abef55f094b78907d",
+    "commit": "6180f00c0ff2a477a499c33cf8a47b3f00255327",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -43,6 +43,18 @@
     {
       "path": "data/processed/fiar_tract_B19013_2024.parquet",
       "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba"
+    },
+    {
+      "path": "data/processed/nri_flood_index_tract.parquet",
+      "sha256": "df8dd93518f9726663df6072f36bc1374bd9efbd36ac28187a334c8328aecac2"
+    },
+    {
+      "path": "data/raw/tab20_tract20_tract10_natl.txt",
+      "sha256": "3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17"
+    },
+    {
+      "path": "data/raw/acs22_cousub22_tract22_st09.txt",
+      "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591"
     }
   ],
   "provenance": {
@@ -74,21 +86,42 @@
         "size_bytes": 5783846,
         "modified_utc": "2026-09-14T17:23:51+00:00",
         "status": "read"
+      },
+      {
+        "path": "data/processed/nri_flood_index_tract.parquet",
+        "sha256": "df8dd93518f9726663df6072f36bc1374bd9efbd36ac28187a334c8328aecac2",
+        "size_bytes": 5054745,
+        "modified_utc": "2026-09-14T17:22:29+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/tab20_tract20_tract10_natl.txt",
+        "sha256": "3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17",
+        "size_bytes": 18686287,
+        "modified_utc": "2026-06-19T11:31:32+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/acs22_cousub22_tract22_st09.txt",
+        "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591",
+        "size_bytes": 136368,
+        "modified_utc": "2026-08-08T16:45:10+00:00",
+        "status": "read"
       }
     ],
     "environment_files": [
       {
         "path": "environment.yml",
-        "sha256": "7620b85e1a794018b70bd2433a517b8a79467d2b0d1805b7931b965ba2169556",
-        "size_bytes": 4831,
-        "modified_utc": "2026-09-25T13:29:37+00:00",
+        "sha256": "f5278813c6f2dbd9062bcc7e68476bedbdde283c101228e0412db6ecd2e828e6",
+        "size_bytes": 4868,
+        "modified_utc": "2026-09-28T14:10:43+00:00",
         "status": "read"
       },
       {
         "path": "requirements.lock.txt",
-        "sha256": "3f3376cebeb20a4359849a86c0245e5586d99898fbe5ee88356182907cb8bfd0",
-        "size_bytes": 15968,
-        "modified_utc": "2026-07-28T12:00:52+00:00",
+        "sha256": "9bf268bad3d184810d1cff939a11897b13c3efa5bbfb34def2dca3a4eceae957",
+        "size_bytes": 16044,
+        "modified_utc": "2026-09-28T14:10:43+00:00",
         "status": "read"
       }
     ],
@@ -797,6 +830,21 @@
       "path": "data/processed/fiar_tract_B19013_2024.parquet",
       "produced_by": "07_acs_nfip_match.py",
       "status": "present"
+    },
+    {
+      "path": "data/processed/nri_flood_index_tract.parquet",
+      "produced_by": "08_NRI.py",
+      "status": "present"
+    },
+    {
+      "path": "data/raw/tab20_tract20_tract10_natl.txt",
+      "produced_by": "(downloaded from the Census tract relationship files)",
+      "status": "present"
+    },
+    {
+      "path": "data/raw/acs22_cousub22_tract22_st09.txt",
+      "produced_by": "(downloaded from the Census 2022 Connecticut relationship files)",
+      "status": "present"
     }
   ],
   "models": [
@@ -806,6 +854,11 @@
       "regressors": [
         "poverty"
       ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal"
+      ],
+      "state_fixed_effects": true,
       "family": "GLM Binomial (logit)",
       "sample": "all"
     },
@@ -815,6 +868,11 @@
       "regressors": [
         "poverty"
       ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal"
+      ],
+      "state_fixed_effects": true,
       "family": "GLM Gamma (log link)",
       "sample": "observed"
     },
@@ -824,6 +882,11 @@
       "regressors": [
         "poverty"
       ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal"
+      ],
+      "state_fixed_effects": true,
       "family": "fractional logit (Papke-Wooldridge)",
       "sample": "observed"
     },
@@ -833,6 +896,11 @@
       "regressors": [
         "poverty"
       ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal"
+      ],
+      "state_fixed_effects": true,
       "family": "GLM Gamma (log link)",
       "sample": "observed"
     },
@@ -842,6 +910,11 @@
       "regressors": [
         "poverty"
       ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal"
+      ],
+      "state_fixed_effects": true,
       "family": "OLS",
       "sample": "cer"
     },
@@ -851,6 +924,11 @@
       "regressors": [
         "poverty"
       ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal"
+      ],
+      "state_fixed_effects": true,
       "family": "OLS",
       "sample": "cdidii"
     },
@@ -860,6 +938,11 @@
       "regressors": [
         "poverty"
       ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal"
+      ],
+      "state_fixed_effects": true,
       "family": "OLS",
       "sample": "cdidii"
     },
@@ -869,6 +952,11 @@
       "regressors": [
         "poverty"
       ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal"
+      ],
+      "state_fixed_effects": true,
       "family": "OLS",
       "sample": "cdidii"
     },
@@ -881,6 +969,11 @@
         "asian_nh_share",
         "other_share"
       ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal"
+      ],
+      "state_fixed_effects": true,
       "family": "GLM Binomial (logit)",
       "sample": "all"
     },
@@ -893,6 +986,11 @@
         "asian_nh_share",
         "other_share"
       ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal"
+      ],
+      "state_fixed_effects": true,
       "family": "GLM Gamma (log link)",
       "sample": "observed"
     },
@@ -905,6 +1003,11 @@
         "asian_nh_share",
         "other_share"
       ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal"
+      ],
+      "state_fixed_effects": true,
       "family": "fractional logit (Papke-Wooldridge)",
       "sample": "observed"
     },
@@ -917,10 +1020,34 @@
         "asian_nh_share",
         "other_share"
       ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal"
+      ],
+      "state_fixed_effects": true,
       "family": "GLM Gamma (log link)",
       "sample": "observed"
     }
   ],
+  "control_set": {
+    "controls": [
+      "log_owner_occ",
+      "flood_eal"
+    ],
+    "fixed_effects": "state_fips",
+    "h4a_d": "restores D1 B1 (preregistration_sq4.md A5, A8-A10; decisions_sq4.md:825-826, 1135, 1338)",
+    "h5a_d_h6a_d": "new in CL-3.13, author decision 2026-09-29, not preregistered",
+    "r1": "decisions_sq4.md:209-211 applies to no current model"
+  },
+  "n_no_nri_eal": 0,
+  "ct_harmonisation_nri": {
+    "n_input": 84093,
+    "n_ct_legacy": 0,
+    "n_ct_mapped": 0,
+    "n_ct_unmapped": 0,
+    "n_non_ct": 84093,
+    "method": "Connecticut legacy-county to planning-region tract GEOID rename, forced bijection over the official Census 2020 and 2022 tract universes (tab20_tract20_tract10_natl.txt x acs22_cousub22_tract22_st09.txt); no allocation, no weighting, no imputation"
+  },
   "not_estimated": [
     "H4e: community premium relief - needs the in-force predicate of 07; see the docstring"
   ],
