@@ -3299,3 +3299,27 @@ breakpoints.csv, figure output/figures/sq2/sq2r_segmented_vs_hansen.png.
   outside the FIAR set entering as has_policy = 0; the recorded models
   ran on n = 63,955/63,956 (decisions_sq4.md:1527, :1778). Header to fix;
   universe difference to explain.
+
+## CL-3.14 - SQ3 figure curves; poverty form of H4 as a declared sensitivity (2026-09-29)
+
+- Model curves in sq3_H4_poverty / sq3_H5_poverty are now the average
+  prediction over the fitted sample with poverty set to each value (each
+  tract keeps its own controls and State); the CL-3.13 rule "controls at
+  sample means" was a representative-tract curve and sat 13 points below
+  the H4a bins (Jensen, nonlinear link). Superseded. Stage ff512bf.
+- H4a-d fitted in three poverty forms with the same controls, family and
+  sample: linear (preregistered primary), log(poverty % + 1), quadratic.
+  All in sq3_coefficients.csv (column spec); AIC per form in
+  sq3_diagnostics.csv. Best by AIC [run]: H4a log (dAIC 28 vs linear),
+  H4b quadratic (467), H4c log (140), H4d quadratic (480). The linear form
+  is best nowhere; F-21 explained. The quadratic turning points (H4c up
+  from 30 %, H4d down after 25 %) rest on the two thin bins above 25 %
+  poverty. H4c's AIC is quasi-likelihood (fractional logit), valid only
+  within H4c. Six diagnostics stay on the linear primary.
+- Reading: the gap between raw bins and the adjusted curve in H4a is the
+  share of the raw poverty gradient carried by owner stock, flood EAL and
+  State (coefficient -2.88 -> -1.44); in H4b-d the curves sit on the bins.
+- Author decision 2026-09-29: the H4 figure shows the log curve only
+  (CL-3.15); linear stays the preregistered primary in the tables,
+  quadratic stays as a check. The functional form goes to the SfS
+  statistical consulting in writing before the text is settled.
