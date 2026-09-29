@@ -195,3 +195,5 @@ equation of the confidence set.
   e.g. `fix(sq2): ...` or `docs(output): ...`.
 - Figures are not tracked. `13_figures.py` records the sha256 of every figure
   it draws in `output/tables/provenance/figures_manifest.json`.
+- `src/labels.py` is the single source of labels: every axis label, legend
+  entry, title, footnote and `*_label` column reads its wording from it.

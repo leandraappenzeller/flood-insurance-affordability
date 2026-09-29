@@ -3381,3 +3381,101 @@ Two corrections to entries above:
   panels; the logit keeps two shares, all four would be collinear with the
   constant); 9390957 is its artefact run (18,977 zero-policy tracts and 594
   rescue successors unchanged, logit unchanged) [msg].
+
+## CL-4.3 - one label per concept; 95 % confidence intervals everywhere (2026-09-29)
+
+Measured against this repository at 50f1169 [git]; module and callers in
+316ec62. Glossary approved by the author item by item on 2026-09-29, with
+the rulings of the same day on units, DII variants, the arrow and the
+abbreviation rule [author].
+
+### 1. The glossary
+
+src/labels.py is the one source of every human-readable label in 13_figures,
+11_SQ3_equity, 11b_SQ3_coverage_gaps, 15, sq2_segmented, sq2_eta_diagnostics,
+sq2_trim_diagnostic and sq2_core.INDICATOR_META (read by 10_SQ2_indicators'
+console tables). label(key) is the canonical string below; label(key, False)
+drops the unit; a name ending in ")" takes its unit inside the parenthesis.
+
+| key | canonical label | definition |
+|---|---|---|
+| poverty | poverty share (%) | persons below the poverty line |
+| income | median household income (USD) | ACS B19013 median household income of the tract |
+| owner_occupancy | share of households owning their home (%) | owner-occupied over occupied housing units (ACS B25003) |
+| flood_eal | expected annual flood loss (FEMA NRI, USD per year) | FEMA National Risk Index, coastal plus riverine flooding (CFLD + IFLD) |
+| flood_eal_short | flood EAL (USD per year) | expected annual flood loss, FEMA NRI (CFLD + IFLD) |
+| CER | net policy loss rate (CER, %) | + = policies lost, net of new policies |
+| CDI | coverage change rate (CDI, %) | + = mean coverage per policy fell |
+| DII | deductible change rate (DII, %) | + = mean deductible rose |
+| DII_building | deductible change rate (DII, building, %) | + = mean building deductible rose |
+| DII_contents | deductible change rate (DII, contents, %) | + = mean contents deductible rose |
+| DII_combined | deductible change rate (DII, combined, %) | + = mean combined deductible rose |
+| CTU | contents take-up change (CTU, pp) | + = share with contents cover fell |
+| FIAR | flood insurance affordability ratio (FIAR, % of household income) | annual NFIP premium divided by the median household income of the tract |
+| FIAR_axis | FIAR (% of income) | flood insurance affordability ratio, short axis form |
+| premium | median annual premium (USD) | annual NFIP single-family premium; the weighting is stated in the caption where it matters |
+| coverage | coverage per policy (USD) | building plus contents coverage, mean per policy |
+| coverage_total | total coverage (USD billion) | building plus contents coverage summed over policies in force |
+| contents | share of policies with contents cover (%) | policies carrying contents coverage over policies in force |
+| deductible_building | building deductible (USD) | building deductible per policy, mean |
+| deductible_contents | contents deductible (USD) | contents deductible per policy with contents cover, mean |
+| deductible_combined | combined deductible (USD) | building plus contents deductible per policy, mean |
+| presence | tracts with at least one policy (%) | share of tracts with at least one NFIP policy in force at year end |
+| presence_none | no policy | tract with no NFIP policy in force at year end |
+| presence_any | at least one policy | tract with at least one NFIP policy in force at year end |
+| policies_in_force | policies in force | NFIP single-family policies in force at 31 December |
+| tercile_low | low income tercile | bottom third of tracts by median household income |
+| tercile_middle | middle income tercile | middle third of tracts by median household income |
+| tercile_high | high income tercile | top third of tracts by median household income |
+| black_nh | Black, non-Hispanic share of population (%) | share of population (ACS B03002) |
+| hispanic | Hispanic share of population (%) | share of population (ACS B03002) |
+| asian_nh | Asian, non-Hispanic share of population (%) | share of population (ACS B03002) |
+| white_nh | White, non-Hispanic share of population (%) | share of population (ACS B03002) |
+| other | other share of population (%) | share of population in all other groups (ACS B03002) |
+| tau_hat | τ̂ | estimated threshold (Hansen 2000) |
+| gamma | candidate threshold γ | a grid point at which the threshold is evaluated |
+
+Rules the strings follow: an abbreviation appears in parentheses at its first
+mention in a figure or table, then alone; shares are "%", differences of
+shares "pp", money "USD" / "USD thousand" / "USD billion" written out, no
+"$...B" and no "pts"; change windows as "2023→2024", never Y0/Y1 in a figure;
+τ̂ in figures, tau_hat only as a column name; titles state the subject or the
+finding, never a hypothesis code or a question (codes go to the footnote).
+
+### 2. The 95 % rule
+
+Every error bar or whisker is a 95 % confidence interval and says so, with its
+construction, in the legend or footnote (labels.CI):
+
+| key | text |
+|---|---|
+| bin_mean | 95 % CI of the bin mean (mean ± 1.96 × standard error) |
+| mean | 95 % CI of the mean (mean ± 1.96 × standard error) |
+| county_bootstrap | 95 % county-clustered bootstrap CI (percentile, 2,000 county resamples) |
+| county_bootstrap_grid | 95 % county-clustered bootstrap CI (percentile, 500 county resamples) |
+| county_block_bootstrap | 95 % county-block bootstrap CI (percentile) |
+| hc0 | 95 % CI (± 1.96 × HC0 standard error) |
+| hls_set | 95 % grid-bootstrap confidence set (Hidalgo, Lee & Seo 2019) |
+| lr_set | 95 % likelihood-ratio confidence set (Hansen 2000) |
+
+Changed in 316ec62: 11_SQ3_equity's poverty-bin and race-share-class whiskers
+were +/- 1 standard error and are now +/- 1.96 x se; the 13 FIAR-response
+gradient (09c) and the CER specification curve (10's 500-resample grid) drew
+unlabelled intervals and now name them. 11b already used 1.96 x se; 13's
+other intervals already were 95 % and now use the glossary text.
+sq2_segmented draws no interval. No number in output/tables changes; the
+*_label columns of sq3_coefficients, sq3_zero_policy_profile (+3 rows for
+other_share, author ruling 5), sq3_zero_policy_logit and
+sq2_segmented_breakpoints are rewritten at the author's next runs.
+
+### 3. Not yet on the glossary
+
+Not yet on the glossary; relabelling needs an SQ1/SQ2 baseline re-capture
+[author, ruling 6]: 10_SQ2_threshold H3_OUTCOME_LABEL and pattern_label
+(threshold_h3_summary, threshold_h3_robustness), 09 and 09d benchmark_label,
+09b and 09d robustness_label (r06), 09c's outcome texts, and the '#' header
+comments that 10, 10b, 10e and sq2_slopes write. Parked in
+docs/sq2_parked_items.md.
+
+Suite at 316ec62: 37 failed / 1655 passed / 220 skipped / 2 errors, the same
+data-bound set as at 50f1169 [run]; tests/test_labels.py adds one id.
