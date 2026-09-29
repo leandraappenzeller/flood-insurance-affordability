@@ -51,6 +51,26 @@ predicate of 07_acs_nfip_match.py. A second implementation of that predicate
 here would be a second definition of the counting unit, which D-CU
 (docs/decisions_sq1.md) forbids. It belongs in 07 or in a stage that loads 07.
 
+CONTROL SET (CL-3.13, 2026-09-29)
+---------------------------------
+Every model conditions on D1's B1 set: log_owner_occ = log1p(owner_occupied,
+B25003_002E) and flood_eal = log1p(FLOOD_EALT), FLOOD_EALT = CFLD_EALT +
+IFLD_EALT from 08's data/processed/nri_flood_index_tract.parquet (Connecticut
+tract codes renamed through core_geo before the join), plus State fixed effects
+(one dummy per State, the first dropped); standard errors stay cluster-robust on
+county. For H4a-d this restores the recorded specification (D1 B1;
+preregistration_sq4.md A5, A8-A10; decisions_sq4.md:825-826, 1135, 1338). For
+H5a-d and H6a-d the controls are new in CL-3.13, an author decision of
+2026-09-29, not preregistered. R1 (decisions_sq4.md:209-211) concerns the old
+H6 premium mechanism block and applies to no current model. The 2026-09-28
+rebuild ran without controls; the register entry records its bivariate numbers
+as superseded. Analysis tracts without an NRI row drop from every fit; their
+number is printed and recorded in the manifest as n_no_nri_eal. The coefficient
+table reports const, the focal regressors and the two controls; the State
+dummies appear as one STATE_FE row, the joint Wald test of all of them. The H4
+and H5 model curves are drawn with the controls at their sample means and the
+State dummies at their sample shares.
+
 DIAGNOSTICS, the same six per model
 -----------------------------------
     fit             R2 (OLS) or deviance and Pearson dispersion (GLM)
@@ -65,7 +85,8 @@ plus a four-panel figure per model.
 
 LAYERING
 --------
-Imports core_io only. No sq1_core, no sq2_core, no sibling stage.
+Imports core_io and core_geo (the Connecticut tract rename for the flood-risk
+join). No sq1_core, no sq2_core, no sibling stage.
 
 IMPORT CONTRACT
 ---------------
@@ -84,6 +105,7 @@ from collections.abc import Sequence
 import numpy as np
 import pandas as pd
 
+import core_geo
 import core_io
 
 SCRIPT = "11_SQ3_equity.py"
@@ -95,6 +117,10 @@ IN_ACS = os.path.join("data", "processed", "acs_analysis_2024.parquet")
 IN_RACE = os.path.join("data", "processed", "acs_race_2024.parquet")
 IN_DYN = os.path.join("data", "processed", "dyn_panel_tract.parquet")
 IN_FIAR24 = os.path.join("data", "processed", "fiar_tract_B19013_2024.parquet")
+IN_NRI = os.path.join("data", "processed", "nri_flood_index_tract.parquet")
+# The two Census files 07 reads, for the Connecticut rename of the NRI codes.
+IN_CROSSWALK = os.path.join("data", "raw", "tab20_tract20_tract10_natl.txt")
+IN_CT_REL = os.path.join("data", "raw", core_geo.CT_RELATIONSHIP_FILENAME)
 
 # --- outputs ----------------------------------------------------------------
 OUT_TABLES = os.path.join("output", "tables", "sq3", "primary")
@@ -115,21 +141,27 @@ BRACKETS: tuple[str, ...] = (
     "100k_125k", "125k_150k", "150k_200k", "200k_plus")
 
 # (hypothesis, label, outcome column, regressors, family, sample)
+# D1's B1 control set (docs/decisions_sq4.md:825-826): the two controls and
+# State fixed effects on FE_COL. See CONTROL SET in the docstring.
+CONTROLS: tuple[str, ...] = ("log_owner_occ", "flood_eal")
+FE_COL: str = "state_fips"
+
 # family: 'binomial' | 'gamma' | 'fractional' | 'ols'
 # sample: 'all' | 'observed' | 'cer' | 'cdidii'
-MODELS: tuple[tuple[str, str, str, tuple[str, ...], str, str], ...] = (
-    ("H4a", "any observed policy",       "has_policy",        ("poverty",), "binomial",   "all"),
-    ("H4b", "mean coverage per policy",  "mean_cov_y1",       ("poverty",), "gamma",      "observed"),
-    ("H4c", "contents coverage share",   "share_contents_y1", ("poverty",), "fractional", "observed"),
-    ("H4d", "mean building deductible",  "mean_dedb_y1",      ("poverty",), "gamma",      "observed"),
-    ("H5a", "policy erosion (CER)",      "CER",               ("poverty",), "ols",        "cer"),
-    ("H5b", "coverage decline (CDI)",    "CDI",               ("poverty",), "ols",        "cdidii"),
-    ("H5c", "contents take-up decline (CTU)", "CTU",          ("poverty",), "ols",        "cdidii"),
-    ("H5d", "building deductible change (DII)", "DII_building", ("poverty",), "ols",     "cdidii"),
-    ("H6a", "any observed policy",       "has_policy",        RACE_SHARES,  "binomial",   "all"),
-    ("H6b", "mean coverage per policy",  "mean_cov_y1",       RACE_SHARES,  "gamma",      "observed"),
-    ("H6c", "contents coverage share",   "share_contents_y1", RACE_SHARES,  "fractional", "observed"),
-    ("H6d", "mean building deductible",  "mean_dedb_y1",      RACE_SHARES,  "gamma",      "observed"),
+# controls: True = CONTROLS plus State fixed effects
+MODELS: tuple[tuple[str, str, str, tuple[str, ...], str, str, bool], ...] = (
+    ("H4a", "any observed policy",       "has_policy",        ("poverty",), "binomial",   "all",      True),
+    ("H4b", "mean coverage per policy",  "mean_cov_y1",       ("poverty",), "gamma",      "observed", True),
+    ("H4c", "contents coverage share",   "share_contents_y1", ("poverty",), "fractional", "observed", True),
+    ("H4d", "mean building deductible",  "mean_dedb_y1",      ("poverty",), "gamma",      "observed", True),
+    ("H5a", "policy erosion (CER)",      "CER",               ("poverty",), "ols",        "cer",      True),
+    ("H5b", "coverage decline (CDI)",    "CDI",               ("poverty",), "ols",        "cdidii",   True),
+    ("H5c", "contents take-up decline (CTU)", "CTU",          ("poverty",), "ols",        "cdidii",   True),
+    ("H5d", "building deductible change (DII)", "DII_building", ("poverty",), "ols",     "cdidii",   True),
+    ("H6a", "any observed policy",       "has_policy",        RACE_SHARES,  "binomial",   "all",      True),
+    ("H6b", "mean coverage per policy",  "mean_cov_y1",       RACE_SHARES,  "gamma",      "observed", True),
+    ("H6c", "contents coverage share",   "share_contents_y1", RACE_SHARES,  "fractional", "observed", True),
+    ("H6d", "mean building deductible",  "mean_dedb_y1",      RACE_SHARES,  "gamma",      "observed", True),
 )
 
 ALLOW_DIRTY: bool = False
@@ -214,6 +246,22 @@ def add_outcomes(t: pd.DataFrame) -> pd.DataFrame:
     return t
 
 
+def add_controls(t: pd.DataFrame, acs: pd.DataFrame, nri: pd.DataFrame,
+                 crosswalk: str, ct_relationship: str) -> tuple[pd.DataFrame, dict]:
+    """D1's B1 controls onto the tract table: log_owner_occ from ACS
+    B25003_002E and flood_eal from 08's tract flood index, whose Connecticut
+    codes are renamed first (the join 11b_SQ3_coverage_gaps.py makes)."""
+    o = acs[["fips11", "owner_occupied"]].copy()
+    o["fips11"] = o["fips11"].astype(str)
+    e = nri[["fips11", "FLOOD_EALT"]].copy()
+    e["fips11"], report = core_geo.harmonize_ct_tracts(
+        e["fips11"].astype(str), crosswalk, ct_relationship)
+    t = t.merge(o, on="fips11", how="left").merge(e, on="fips11", how="left")
+    t["log_owner_occ"] = np.log1p(t["owner_occupied"])
+    t["flood_eal"] = np.log1p(t["FLOOD_EALT"])
+    return t, report
+
+
 def select_sample(t: pd.DataFrame, sample: str) -> pd.DataFrame:
     if sample == "all":
         return t
@@ -279,17 +327,33 @@ def _family(name: str):
     return sm.families.Binomial()
 
 
-def fit_model(frame: pd.DataFrame, ycol: str, xcols: Sequence[str],
-              family: str):
-    """One statsmodels fit, cluster-robust on county. Returns
-    (results, design frame, groups) or None with a reason string."""
+def design(d: pd.DataFrame, xcols: Sequence[str], controls: Sequence[str] = (),
+           fe_col: str | None = None) -> tuple[np.ndarray, list[str]]:
+    """The design matrix and its column names: const, the focal regressors,
+    the controls, then one dummy per value of *fe_col* with the first dropped."""
     import statsmodels.api as sm
-    d = frame[["county", ycol, *xcols]].replace(
-        [np.inf, -np.inf], np.nan).dropna()
+    Xdf = d[[*xcols, *controls]].astype(float)
+    if fe_col is not None:
+        fe = pd.get_dummies(d[fe_col].astype(str), prefix="fe", drop_first=True,
+                            dtype=float)
+        Xdf = pd.concat([Xdf, fe], axis=1)
+    X = sm.add_constant(Xdf.to_numpy(dtype=float), has_constant="add")
+    return X, ["const", *Xdf.columns]
+
+
+def fit_model(frame: pd.DataFrame, ycol: str, xcols: Sequence[str],
+              family: str, controls: Sequence[str] = (),
+              fe_col: str | None = None):
+    """One statsmodels fit, cluster-robust on county, on the focal regressors,
+    the *controls* and fixed effects on *fe_col*. Returns (results, design
+    frame, groups) or None with a reason string."""
+    import statsmodels.api as sm
+    cols = ["county", ycol, *xcols, *controls, *([fe_col] if fe_col else [])]
+    d = frame[cols].replace([np.inf, -np.inf], np.nan).dropna()
     if len(d) < 100:
         return None, f"only {len(d)} usable rows"
     y = d[ycol].to_numpy(dtype=float)
-    X = sm.add_constant(d[list(xcols)].to_numpy(dtype=float))
+    X, _ = design(d, xcols, controls, fe_col)
     g = pd.factorize(d["county"])[0]
     if family == "fractional" and (y.min() < 0 or y.max() > 1):
         return None, "outcome outside [0, 1]"
@@ -312,8 +376,12 @@ FAMILY_LABEL = {
 
 
 def coefficient_rows(hyp: str, label: str, ycol: str, xcols: Sequence[str],
-                     family: str, res, n: int, n_counties: int) -> list[dict]:
-    names = ["const", *xcols]
+                     family: str, res, n: int, n_counties: int,
+                     controls: Sequence[str] = ()) -> list[dict]:
+    """One row per regressor (const, focal, controls), a JOINT Wald row over
+    the focal regressors when there is more than one, and a STATE_FE row, the
+    joint Wald test of every fixed-effect dummy, when the fit has any."""
+    names = ["const", *xcols, *controls]
     rows = []
     for j, nm in enumerate(names):
         rows.append({
@@ -336,15 +404,31 @@ def coefficient_rows(hyp: str, label: str, ycol: str, xcols: Sequence[str],
             "coef": np.nan, "se": np.nan, "z": float(w.statistic),
             "p_two_sided": float(w.pvalue), "n": n, "n_counties": n_counties,
         })
+    k = len(res.params)
+    first_fe = 1 + len(xcols) + len(controls)
+    if k > first_fe:
+        R = np.zeros((k - first_fe, k))
+        for i in range(k - first_fe):
+            R[i, first_fe + i] = 1.0
+        w = res.wald_test(R, scalar=True)
+        rows.append({
+            "hypothesis": hyp, "outcome": ycol, "outcome_label": label,
+            "model": FAMILY_LABEL[family], "term": "STATE_FE",
+            "coef": np.nan, "se": np.nan, "z": float(w.statistic),
+            "p_two_sided": float(w.pvalue), "n": n, "n_counties": n_counties,
+        })
     return rows
 
 
 def diagnostics(res, d: pd.DataFrame, ycol: str, xcols: Sequence[str],
-                family: str, g: np.ndarray) -> tuple[dict, dict]:
-    """The six checks. Returns (numbers, arrays-for-the-figure)."""
+                family: str, g: np.ndarray, controls: Sequence[str] = (),
+                fe_col: str | None = None) -> tuple[dict, dict]:
+    """The six checks, on the full design the model was fitted on. VIF covers
+    the focal regressors and the controls, not the fixed-effect dummies.
+    Returns (numbers, arrays-for-the-figure)."""
     import statsmodels.api as sm
     y = d[ycol].to_numpy(dtype=float)
-    X = sm.add_constant(d[list(xcols)].to_numpy(dtype=float))
+    X, _ = design(d, xcols, controls, fe_col)
     n = len(y)
     out: dict[str, object] = {}
     fitted = np.asarray(res.fittedvalues, dtype=float)
@@ -401,12 +485,13 @@ def diagnostics(res, d: pd.DataFrame, ycol: str, xcols: Sequence[str],
         out["form_test"], out["form_stat"], out["form_p"] = "n/a", np.nan, np.nan
 
     out["vif_max"] = np.nan
-    if len(xcols) > 1:
+    n_reg = len(xcols) + len(controls)
+    if n_reg > 1:
         try:
             from statsmodels.stats.outliers_influence import (
                 variance_inflation_factor as vif)
             out["vif_max"] = float(max(vif(X, j + 1)
-                                       for j in range(len(xcols))))
+                                       for j in range(n_reg)))
         except Exception:  # noqa: BLE001
             pass
 
@@ -519,14 +604,16 @@ def _bin_means(d: pd.DataFrame, xcol: str, ycol: str, bins) -> pd.DataFrame:
 def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
                         title: str, path: str, zero_line: bool) -> None:
     """One panel per hypothesis: 20 poverty-quantile bin means with standard
-    errors (points) and the fitted model's mean curve (line)."""
+    errors (points) and the fitted model's curve (line): the prediction with
+    the controls at their sample means and the State dummies at their sample
+    shares (average linear predictor, then the inverse link)."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     rows = [m for m in MODELS if m[0] in hyps]
     fig, axes = plt.subplots(1, len(rows), figsize=(3.9 * len(rows), 3.8))
     axes = np.atleast_1d(axes)
-    for ax, (hyp, _lab, ycol, _x, _fam, samp) in zip(axes, rows):
+    for ax, (hyp, _lab, ycol, _x, _fam, samp, _ctl) in zip(axes, rows):
         name, k, unit = PANEL_UNITS[ycol]
         d = select_sample(t, samp)[["poverty", ycol]].replace(
             [np.inf, -np.inf], np.nan).dropna()
@@ -539,9 +626,10 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
             if hyp in fits:
                 p = np.linspace(d["poverty"].quantile(0.01),
                                 d["poverty"].quantile(0.99), 100)
-                X = np.column_stack([np.ones_like(p), p])
-                ax.plot(100 * p, k * np.asarray(fits[hyp].predict(X)),
-                        color="C3", lw=1.6, label="fitted model")
+                Xg = np.tile(fits[hyp]["xbar"], (len(p), 1))
+                Xg[:, 1] = p
+                ax.plot(100 * p, k * np.asarray(fits[hyp]["res"].predict(Xg)),
+                        color="C3", lw=1.6, label="model curve")
         if zero_line:
             ax.axhline(0.0, color="0.6", lw=0.8)
         ax.set_xlabel("poverty rate, %")
@@ -549,7 +637,9 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
         ax.set_title(f"{hyp}: {name}", fontsize=10)
     axes[0].legend(frameon=False, fontsize=8, loc="best")
     fig.suptitle(title, fontsize=11)
-    fig.tight_layout()
+    fig.text(0.5, 0.01, "Model curve: controls at their sample means, State "
+             "dummies at their sample shares.", ha="center", fontsize=8)
+    fig.tight_layout(rect=(0, 0.05, 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=150)
     plt.close(fig)
@@ -567,7 +657,7 @@ def draw_share_panels(t: pd.DataFrame, hyps: Sequence[str], title: str,
     fig, axes = plt.subplots(1, len(rows), figsize=(3.9 * len(rows), 3.8))
     axes = np.atleast_1d(axes)
     pos = np.arange(len(SHARE_LABELS))
-    for ax, (hyp, _lab, ycol, _x, _fam, samp) in zip(axes, rows):
+    for ax, (hyp, _lab, ycol, _x, _fam, samp, _ctl) in zip(axes, rows):
         name, k, unit = PANEL_UNITS[ycol]
         base = select_sample(t, samp)
         for j, share in enumerate(RACE_SHARES):
@@ -603,6 +693,11 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
         core_io.StageInput(j(IN_RACE), "04b_acs_race_load.py"),
         core_io.StageInput(j(IN_DYN), DYN_PRODUCER),
         core_io.StageInput(j(IN_FIAR24), "07_acs_nfip_match.py"),
+        core_io.StageInput(j(IN_NRI), "08_NRI.py"),
+        core_io.StageInput(j(IN_CROSSWALK),
+                           "(downloaded from the Census tract relationship files)"),
+        core_io.StageInput(j(IN_CT_REL),
+                           "(downloaded from the Census 2022 Connecticut relationship files)"),
     ]
 
 
@@ -628,6 +723,10 @@ def main(allow_dirty: bool = False, force: bool = False,
     fiar24["fips11"] = fiar24["fips11"].astype(str)
 
     t = add_outcomes(build_tract_table(acs, race, dyn, fiar24["fips11"]))
+    nri = pd.read_parquet(os.path.join(base_dir, IN_NRI), columns=["fips11", "FLOOD_EALT"])
+    t, ct_report = add_controls(t, acs, nri, os.path.join(base_dir, IN_CROSSWALK),
+                                os.path.join(base_dir, IN_CT_REL))
+    n_no_nri_eal = int(((t["in_analysis"] == 1) & t["FLOOD_EALT"].isna()).sum())
 
     sample = pd.DataFrame([
         {"set": "acs_analysis_2024 tracts", "n": len(t)},
@@ -640,6 +739,8 @@ def main(allow_dirty: bool = False, force: bool = False,
     ])
     for _, r in sample.iterrows():
         print(f"  {r['set']:<28} {r['n']:>7}")
+    print(f"  analysis tracts without an NRI row (drop from every fit): "
+          f"{n_no_nri_eal}")
 
     written: list[str] = []
     coef_rows: list[dict] = []
@@ -647,27 +748,32 @@ def main(allow_dirty: bool = False, force: bool = False,
     warnings: list[str] = []
     fits: dict = {}
 
-    for hyp, lab, ycol, xcols, family, samp in MODELS:
+    for hyp, lab, ycol, xcols, family, samp, ctl in MODELS:
+        controls = CONTROLS if ctl else ()
+        fe_col = FE_COL if ctl else None
         frame = select_sample(t, samp)
-        fitted, why = fit_model(frame, ycol, xcols, family)
+        fitted, why = fit_model(frame, ycol, xcols, family, controls, fe_col)
         if fitted is None:
             warnings.append(f"{hyp} {ycol}: not estimated ({why})")
             print(f"  {hyp}  {lab:<36} SKIPPED: {why}")
             continue
         res, d, g = fitted
-        fits[hyp] = res
+        fits[hyp] = {"res": res,
+                     "xbar": design(d, xcols, controls, fe_col)[0].mean(axis=0)}
         n, nc = len(d), int(pd.Series(g).nunique())
-        coef_rows.extend(coefficient_rows(hyp, lab, ycol, xcols, family,
-                                          res, n, nc))
-        dg, arrays = diagnostics(res, d, ycol, xcols, family, g)
+        rows = coefficient_rows(hyp, lab, ycol, xcols, family, res, n, nc,
+                                controls)
+        coef_rows.extend(rows)
+        dg, arrays = diagnostics(res, d, ycol, xcols, family, g, controls, fe_col)
         dg = {"hypothesis": hyp, "outcome": ycol, "model": FAMILY_LABEL[family],
               "n": n, "n_counties": nc, **dg}
         diag_rows.append(dg)
         draw_diagnostics(hyp, lab, arrays,
                          os.path.join(figures_dir, "diagnostics", f"{hyp}_{ycol}.png"))
-        last = coef_rows[-1]
+        focal = next(r for r in rows
+                     if r["term"] == ("JOINT" if len(xcols) > 1 else xcols[0]))
         print(f"  {hyp}  {lab:<36} n={n:>6}  "
-              f"{'JOINT p' if len(xcols) > 1 else 'p'}={last['p_two_sided']:.3g}")
+              f"{'JOINT p' if len(xcols) > 1 else 'p'}={focal['p_two_sided']:.3g}")
 
     coef = pd.DataFrame(coef_rows)
     diag = pd.DataFrame(diag_rows)
@@ -699,8 +805,20 @@ def main(allow_dirty: bool = False, force: bool = False,
         extra={
             "declared_inputs": declared,
             "models": [{"hypothesis": h, "outcome": y, "regressors": list(x),
+                        "controls": list(CONTROLS) if c else [],
+                        "state_fixed_effects": bool(c),
                         "family": FAMILY_LABEL[f], "sample": s}
-                       for h, _, y, x, f, s in MODELS],
+                       for h, _, y, x, f, s, c in MODELS],
+            "control_set": {
+                "controls": list(CONTROLS), "fixed_effects": FE_COL,
+                "h4a_d": "restores D1 B1 (preregistration_sq4.md A5, A8-A10; "
+                         "decisions_sq4.md:825-826, 1135, 1338)",
+                "h5a_d_h6a_d": "new in CL-3.13, author decision 2026-09-29, "
+                               "not preregistered",
+                "r1": "decisions_sq4.md:209-211 applies to no current model"},
+            "n_no_nri_eal": n_no_nri_eal,
+            "ct_harmonisation_nri": {k: v for k, v in ct_report.items()
+                                     if k != "unmapped_geoids"},
             "not_estimated": ["H4e: community premium relief - needs the "
                               "in-force predicate of 07; see the docstring"],
             "vcov": "cluster-robust on five-digit county FIPS",

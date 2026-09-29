@@ -215,6 +215,21 @@ class TestTheModelTable:
         res, why = SQ3.fit_model(d, "y", ("x",), "fractional")
         assert res is None and "outside" in why
 
+    def test_state_fixed_effects_are_one_joint_row(self):
+        rng = np.random.default_rng(1)
+        n = 900
+        d = pd.DataFrame({"county": [f"{i % 60:05d}" for i in range(n)],
+                          "state": [f"{i % 6:02d}" for i in range(n)],
+                          "x": rng.normal(size=n), "c": rng.normal(size=n)})
+        d["y"] = 1.0 + 0.3 * d["x"] + 0.2 * d["c"] + d["state"].astype(int) \
+            + rng.normal(size=n)
+        (res, frame, g), why = SQ3.fit_model(d, "y", ("x",), "ols", ("c",), "state")
+        assert why is None
+        rows = SQ3.coefficient_rows("H", "l", "y", ("x",), "ols", res, len(frame),
+                                    len(set(g)), ("c",))
+        assert [r["term"] for r in rows] == ["const", "x", "c", "STATE_FE"]
+        assert rows[-1]["p_two_sided"] < 0.05
+
     def test_fit_model_returns_cluster_robust_results(self):
         rng = np.random.default_rng(0)
         d = pd.DataFrame({"county": [f"{i % 30:05d}" for i in range(600)],
