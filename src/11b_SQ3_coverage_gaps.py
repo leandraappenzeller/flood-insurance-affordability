@@ -353,15 +353,16 @@ def draw_profile(profile: pd.DataFrame, n_zero: int, n_pos: int, n_succ: int,
         ax.set_xticklabels([g[1] for g in groups], fontsize=9)
         ax.set_xlim(-0.6, 1.6)
         ax.set_ylabel(ylab, fontsize=9)
-        ax.set_title(label, fontsize=10)
+        ax.set_title(GL.cap(label), fontsize=10)
     fig.suptitle("Census tracts with and without an NFIP policy in force, "
                  "31 December 2024")
-    fig.text(0.5, 0.01,
-             f"Points: mean; whiskers: {GL.ci('mean')}. "
-             f"n = {n_zero:,} tracts with {GL.label('presence_none')}, {n_pos:,} with "
-             f"{GL.label('presence_any')}; excluded as successors of retired 2010 codes "
-             f"that carry policies: {n_succ:,}. Descriptive.", ha="center", fontsize=9)
-    fig.tight_layout(rect=(0, 0.03, 1, 0.96))
+    foot = GL.wrap(f"Points: mean; whiskers: {GL.ci('mean')}. "
+                   f"n = {n_zero:,} tracts with {GL.label('presence_none')}, {n_pos:,} with "
+                   f"{GL.label('presence_any')}; excluded as successors of retired 2010 "
+                   f"codes that carry policies: {n_succ:,}. Descriptive.",
+                   fig.get_figwidth(), 9)
+    fig.text(0.5, 0.01, foot, ha="center", va="bottom", fontsize=9)
+    fig.tight_layout(rect=(0, 0.02 + GL.text_height(foot, fig.get_figheight(), 9), 1, 0.96))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=150)
     plt.close(fig)
@@ -399,7 +400,7 @@ def draw_states(states: pd.DataFrame, path: str) -> None:
                   f"(FEMA NRI, {GL.UNIT['flood_eal']})")
     ax.set_ylabel(f"NFIP {GL.label('policies_in_force')} per 1,000 owner-occupied "
                   f"units, 31 December 2024")
-    ax.set_title(f"{GL.abbr('flood_eal')} and NFIP uptake by State")
+    ax.set_title(f"{GL.title('flood_eal')} and NFIP uptake by State")
     ax.legend(loc="lower left", fontsize=9)
     fig.tight_layout()
     os.makedirs(os.path.dirname(path), exist_ok=True)

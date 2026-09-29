@@ -19,6 +19,11 @@ abbr(key)                the abbreviation ("CER"), or the name when there is non
 period(y0, y1)           "2023→2024"; never Y0 / Y1 in a figure
 tercile(key, lo, hi)     a tercile with its cut points, for legends
 ci(key)                  the 95 % interval and how it is built
+cap(text) / title(key)   a title's first character upper-case
+name(key)                the name without its abbreviation ("net policy loss rate")
+tick(key)                a category tick: name, then the abbreviation on a second line
+sign_note(keys)          the footnote sentence on the sign of the drawn indicators
+wrap(text, width_in, fontsize)  a footnote wrapped to the figure width
 
 The rules the strings follow: an abbreviation appears in parentheses at its first
 mention in a figure or table, then alone; shares are "%", differences of shares
@@ -31,6 +36,9 @@ layer beside core_io and core_stats, so any stage or family core may import it.
 """
 
 from __future__ import annotations
+
+import re
+import textwrap
 
 # ---------------------------------------------------------------------------
 # UNITS
@@ -206,3 +214,65 @@ def tercile(key: str, lo: float, hi: float) -> str:
 def ci(key: str) -> str:
     """The legend or footnote text of a 95 % interval built as *key*."""
     return CI[key]
+
+
+def cap(text: str) -> str:
+    """*text* with its first character upper-case (a title built from a label)."""
+    return text[:1].upper() + text[1:]
+
+
+def title(key: str, unit: bool = False) -> str:
+    """label(key, unit) as a title: the first character upper-case."""
+    return cap(label(key, unit))
+
+
+def name(key: str) -> str:
+    """The name without its abbreviation: "net policy loss rate" for CER."""
+    base = LABEL[key]
+    if key in ABBR and base.endswith(")"):
+        return re.sub(r"\s*\([^()]*\)$", "", base)
+    return base
+
+
+def tick(key: str) -> str:
+    """A category tick: the full name, the abbreviation on a second line."""
+    return f"{name(key)}\n({ABBR[key]})" if key in ABBR else LABEL[key]
+
+
+#: What a positive value of each change indicator means (the adverse direction).
+_ADVERSE: dict[str, str] = {
+    "CER": "policies lost", "CDI": "coverage fell", "DII": "deductible rose",
+    "DII_building": "deductible rose", "DII_contents": "deductible rose",
+    "DII_combined": "deductible rose", "CTU": "contents take-up fell",
+}
+
+
+def sign_note(keys) -> str:
+    """The footnote on the sign convention of the indicators drawn, and the
+    unit note for CTU when CTU is drawn beside the % indicators. Empty when no
+    change indicator is drawn."""
+    keys = [k for k in keys if k in _ADVERSE]
+    if not keys:
+        return ""
+    parts = list(dict.fromkeys(_ADVERSE[k] for k in keys))
+    note = f"Positive = adverse: {', '.join(parts)}."
+    if "CTU" in keys and any(k != "CTU" for k in keys):
+        note += f" {ABBR['CTU']} in {PP}."
+    return note
+
+
+def wrap(text: str, width_in: float, fontsize: float = 8.0) -> str:
+    """*text* wrapped to a figure *width_in* inches wide at *fontsize* points.
+
+    A character budget, not a measurement: an average glyph is taken as half the
+    font size wide, and 5 % of the width is left as margin. Existing line breaks
+    are kept."""
+    budget = max(20, int(0.95 * width_in * 72.0 / (0.5 * fontsize)))
+    return "\n".join(textwrap.fill(line, budget) if line else line
+                     for line in text.split("\n"))
+
+
+def text_height(text: str, height_in: float, fontsize: float = 8.0) -> float:
+    """The height of *text* (already wrapped) as a fraction of a figure
+    *height_in* inches high, for a tight_layout rect."""
+    return (text.count("\n") + 1) * fontsize * 1.3 / 72.0 / height_in

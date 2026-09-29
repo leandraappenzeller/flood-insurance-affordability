@@ -109,7 +109,7 @@ SE_TYPE: str = "classical OLS"
 # The figure.
 N_BINS: int = 20
 FIGURE_REL = os.path.join("output", "figures", "sq2", "sq2r_segmented_vs_hansen.png")
-X_LABEL = GL.label("FIAR")
+X_LABEL = GL.label("FIAR_axis")
 
 CSV_NAME = "sq2_segmented_breakpoints.csv"
 MANIFEST_NAME = "sq2_segmented_manifest.json"
@@ -287,34 +287,40 @@ def build_table(proc_dir: str, summary: pd.DataFrame, seed: int,
 # THE FIGURE
 # ===========================================================================
 def make_figure(figure_data: dict[str, dict[str, Any]], path: str) -> None:
-    """Three panels: 20 equal-count FIAR bins, the two-piece line, both marks."""
+    """Three panels: 20 equal-count FIAR bins, the two-piece line, both marks.
+
+    FIAR and the outcome are fractions in the panel and the table; the figure
+    draws both in percent (x 100), as its axis labels say."""
+    y0, y1 = (min(core_io.run_context().years), max(core_io.run_context().years))
     fig, axes = plt.subplots(1, len(OUTCOMES), figsize=(15, 4.8))
     for ax, outcome in zip(axes, OUTCOMES):
         d = figure_data[outcome]
         panel, fit, row = d["panel"], d["fit"], d["row"]
         bins = pd.qcut(panel["fiar"], N_BINS, duplicates="drop")
         means = panel.groupby(bins, observed=True)[["fiar", "outcome_value"]].mean()
-        ax.scatter(means["fiar"], means["outcome_value"], s=22, color="0.35",
+        ax.scatter(100 * means["fiar"], 100 * means["outcome_value"], s=22, color="0.35",
                    label=f"Mean of {N_BINS} equal-count {GL.abbr('FIAR')} bins", zorder=3)
         if row["converged"]:
             xs = np.linspace(means["fiar"].min(), means["fiar"].max(), 200)
-            ax.plot(xs, fit["_fit"].predict(xs), color="tab:blue",
+            ax.plot(100 * xs, 100 * np.asarray(fit["_fit"].predict(xs)), color="tab:blue",
                     label="Segmented fit (two pieces)")
-            ax.axvline(row["breakpoint"], color="tab:blue", linestyle="-",
+            ax.axvline(100 * row["breakpoint"], color="tab:blue", linestyle="-",
                        label="Segmented breakpoint")
         else:
             ax.text(0.02, 0.95, "segmented fit did not converge",
                     transform=ax.transAxes, va="top", fontsize=9)
-        ax.axvline(row["hansen_tau_hat"], color="tab:red", linestyle="--",
+        ax.axvline(100 * row["hansen_tau_hat"], color="tab:red", linestyle="--",
                    label=f"Hansen threshold {GL.TAU_HAT}")
-        ax.set_title(outcome)
+        ax.set_title(GL.title(outcome))
         ax.set_xlabel(X_LABEL)
-        ax.set_ylabel(GL.label(row["outcome"]))
+        ax.set_ylabel(f"change {GL.period(y0, y1)} ({GL.UNIT[outcome]})")
     axes[0].legend(fontsize=8, loc="best")
-    fig.suptitle("Segmented regression and Hansen threshold, FIAR bivariate cells")
-    fig.text(0.5, 0.005, "Continuous kink, classical OLS; descriptive only.",
-             ha="center", fontsize=9)
-    fig.tight_layout(rect=(0, 0.03, 1, 0.95))
+    fig.suptitle(f"Segmented regression and Hansen threshold, "
+                 f"{GL.label('FIAR', False)}, bivariate cells")
+    foot = GL.wrap(f"Continuous kink, classical OLS; descriptive only. "
+                   f"{GL.sign_note(OUTCOMES)}", fig.get_figwidth(), 9)
+    fig.text(0.5, 0.005, foot, ha="center", va="bottom", fontsize=9)
+    fig.tight_layout(rect=(0, 0.01 + GL.text_height(foot, fig.get_figheight(), 9), 1, 0.95))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=150)
     plt.close(fig)

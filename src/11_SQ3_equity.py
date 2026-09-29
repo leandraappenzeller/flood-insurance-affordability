@@ -576,9 +576,10 @@ def draw_diagnostics(hyp: str, label: str, arrays: dict, path: str) -> None:
         ax[1, 1].set_xlabel("observation")
         ax[1, 1].set_ylabel("Cook's D")
     ax[1, 1].set_title("influence (dashed = 4/n)", fontsize=9)
-    fig.suptitle(f"{label}  (n={arrays['n']})", fontsize=11)
-    fig.text(0.5, 0.005, f"Model {hyp}.", ha="center", fontsize=8)
-    fig.tight_layout(rect=(0, 0.03, 1, 1))
+    fig.suptitle(f"{GL.cap(label)}  (n={arrays['n']})", fontsize=11)
+    foot = GL.wrap(f"Model {hyp}.", fig.get_figwidth(), 8)
+    fig.text(0.5, 0.005, foot, ha="center", va="bottom", fontsize=8)
+    fig.tight_layout(rect=(0, 0.01 + GL.text_height(foot, fig.get_figheight(), 8), 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=130)
     plt.close(fig)
@@ -601,9 +602,10 @@ def draw_h7(h7: pd.DataFrame, path: str) -> None:
     ax.set_title("Households the tract-median rule misclassifies, "
                  "by burden threshold")
     ax.legend(frameon=False, fontsize=8)
-    fig.text(0.5, 0.005, "Missed by the tract rule: H7a; wrongly flagged: H7b.",
-             ha="center", fontsize=8)
-    fig.tight_layout(rect=(0, 0.04, 1, 1))
+    foot = GL.wrap("Missed by the tract rule: H7a; wrongly flagged: H7b.",
+                   fig.get_figwidth(), 8)
+    fig.text(0.5, 0.005, foot, ha="center", va="bottom", fontsize=8)
+    fig.tight_layout(rect=(0, 0.01 + GL.text_height(foot, fig.get_figheight(), 8), 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=150)
     plt.close(fig)
@@ -695,13 +697,17 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
         if zero_line:
             ax.axhline(0.0, color="0.6", lw=0.8)
         ax.set_xlabel(GL.label("poverty"))
-        ax.set_ylabel(unit)
-        ax.set_title(name, fontsize=10)
+        # a change panel (H5) names its quantity on the axis: one quantity, one unit
+        ax.set_ylabel(f"change {GL.period(2023, 2024)} ({unit})" if zero_line else unit)
+        ax.set_title(GL.cap(name), fontsize=10)
     axes[0].legend(frameon=False, fontsize=8, loc="best")
     fig.suptitle(title, fontsize=11)
-    fig.text(0.5, 0.01, f"{note} Panels, left to right: models "
-                        f"{', '.join(m[0] for m in rows)}.", ha="center", fontsize=8)
-    fig.tight_layout(rect=(0, 0.05, 1, 1))
+    sign = GL.sign_note([m[2] for m in rows]) if zero_line else ""
+    foot = GL.wrap(f"{note} {sign} Panels, left to right: models "
+                   f"{', '.join(m[0] for m in rows)}.".replace("  ", " "),
+                   fig.get_figwidth(), 8)
+    fig.text(0.5, 0.01, foot, ha="center", va="bottom", fontsize=8)
+    fig.tight_layout(rect=(0, 0.02 + GL.text_height(foot, fig.get_figheight(), 8), 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=150)
     plt.close(fig)
@@ -746,13 +752,13 @@ def draw_share_panels(t: pd.DataFrame, hyps: Sequence[str], title: str,
         ax.set_xticks(pos, SHARE_LABELS)
         ax.set_xlabel(f"share of population ({GL.PCT}), class")
         ax.set_ylabel(unit)
-        ax.set_title(name, fontsize=10)
+        ax.set_title(GL.cap(name), fontsize=10)
     axes[0].legend(frameon=False, fontsize=8, loc="best")
     fig.suptitle(title, fontsize=11)
-    fig.text(0.5, 0.01, f"Whiskers: {GL.ci('bin_mean')}. Panels, left to right: "
-                        f"models {', '.join(m[0] for m in rows)}.",
-             ha="center", fontsize=8)
-    fig.tight_layout(rect=(0, 0.05, 1, 1))
+    foot = GL.wrap(f"Whiskers: {GL.ci('bin_mean')}. Panels, left to right: "
+                   f"models {', '.join(m[0] for m in rows)}.", fig.get_figwidth(), 8)
+    fig.text(0.5, 0.01, foot, ha="center", va="bottom", fontsize=8)
+    fig.tight_layout(rect=(0, 0.02 + GL.text_height(foot, fig.get_figheight(), 8), 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=150)
     plt.close(fig)
@@ -893,7 +899,7 @@ def main(allow_dirty: bool = False, force: bool = False,
                         specs=("log",), note=H4_CURVE_NOTE)
     draw_poverty_panels(t, fits, ("H5a", "H5b", "H5c", "H5d"),
                         f"Change {GL.period(2023, 2024)} by "
-                        f"{GL.label('poverty', False)} (+ = adverse)",
+                        f"{GL.label('poverty', False)}",
                         os.path.join(figures_dir, "sq3_H5_poverty.png"), True)
     draw_share_panels(t, ("H6a", "H6b", "H6c", "H6d"),
                       "Observed NFIP protection in 2024 by the racial and ethnic "
