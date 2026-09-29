@@ -103,9 +103,9 @@ sys.path.append(os.path.join(BASE_DIR, "src"))
 # It also carries load_sibling(), the digit-prefixed-stage importer this file
 # used to keep its own copy of (one of nine in the repo).
 import core_io
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
-# FIA_UNIVERSE is set, in which case this stage's data/processed,
-# output/tables and output/logs move under the pass or universe tree
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
+# set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass tree
 # while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 

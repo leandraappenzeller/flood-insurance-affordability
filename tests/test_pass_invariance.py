@@ -3,15 +3,13 @@ TEST_PASS_INVARIANCE.PY — adding a pass cannot move a frozen 2023/2024 number
 ============================================================================
 PURPOSE
 -------
-The guarantee this file makes enforceable, in the words of
-`output/tables/archive/equity_2022_extension_audit/
-53_required_future_regression_tests.md`:
+The guarantee this file makes enforceable:
 
-    **adding 2022 cannot move a frozen 2023/2024 number.**
+    **adding a pass cannot move a frozen 2023/2024 number.**
 
-The audit executed every one of these once against its shadow. Here they become
-permanent, as properties of artefacts, so they fail on a run rather than on a
-reading.
+The 2022 extension audit (removed in CL-4.1) executed every one of these once
+against its shadow. Here they become permanent, as properties of artefacts, so
+they fail on a run rather than on a reading.
 
 ARMED BY THE RE-FREEZE — PINNED IN THIS FILE (C4-R)
 ---------------------------------------------------

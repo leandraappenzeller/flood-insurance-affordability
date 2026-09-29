@@ -96,30 +96,27 @@ except (ValueError, TypeError) as _exc:
 MIN_POLICIES_PER_TRACT = 10
 
 # =============================================================
-# TIME PASSES AND UNIVERSES  (environment, not config)
+# TIME PASS  (environment, not config)
 # =============================================================
-# Two OPTIONAL environment variables select an alternative run. Neither belongs
-# in this file: a pass spans a dozen stages, each its own process, so the choice
-# has to be set once for the sequence rather than edited into a config that a
-# later run would silently inherit.
+# One OPTIONAL environment variable selects the alternative run. It does not
+# belong in this file: a pass spans a dozen stages, each its own process, so the
+# choice has to be set once for the sequence rather than edited into a config
+# that a later run would silently inherit.
 #
-#   FIA_PAIR      primary | 2022_2023 | 2024_2025      (default: primary)
-#   FIA_UNIVERSE  owner_sfh | mobile_home | rental_sfh (default: owner_sfh)
+#   FIA_PAIR      primary | 2024_2025      (default: primary)
 #
-# With both UNSET everything behaves exactly as it did before they existed:
+# UNSET, everything behaves exactly as it did before the variable existed:
 # core_io.run_root() == core_io.repo_root(), YEARS below governs, and every path
 # is character-identical to the primary tree.
 #
-# When one is set, `data/processed`, `output/tables` and `output/logs` move under
-#   <repo>/pairs/<pair>/...        or      <repo>/universes/<universe>/...
+# When it is set, `data/processed`, `output/tables` and `output/logs` move under
+#   <repo>/pairs/<pair>/...
 # while `data/raw`, `data/reference` and `output/figures` stay shared, and
-# `YEARS` for a pass comes from core_io.PAIR_YEARS rather than from the value
-# below. A universe may only be combined with the primary pair
-# (docs/decisions_sq1.md, D-K item K6).
+# `YEARS` for the pass comes from core_io.PAIR_YEARS rather than from the value
+# below. FIA_UNIVERSE was removed in CL-4.1; a run that sets it is refused.
 #
 # Nine stages are defined for the primary run only and refuse to start under
-# either variable — see core_io.PRIMARY_ONLY_STAGES and
-# docs/decisions_sq4.md D-J.
+# a pass — see core_io.PRIMARY_ONLY_STAGES and docs/decisions_sq4.md D-J.
 #
-#   Windows:  set FIA_PAIR=2022_2023   ...   set FIA_PAIR=
-#   POSIX:    FIA_PAIR=2022_2023 python src/11_SQ3_equity.py
+#   Windows:  set FIA_PAIR=2024_2025   ...   set FIA_PAIR=
+#   POSIX:    FIA_PAIR=2024_2025 python src/10_SQ2_indicators.py

@@ -1,85 +1,24 @@
 """
-NFIP_UNIVERSES.PY — the one definition of what each universe is
+NFIP_UNIVERSES.PY — the one definition of the owner-occupied SFH sample
 ============================================================================
-Three universes are analysed (docs/decisions_sq1.md, D-K). They differ in two
-places and nowhere else: the stage-00 occupancy selector, and a handful of the
-26 stage-03 filters. Everything else — the in-force rule, the quality filters,
-the ACS match, the FIAR construction — is identical, and that is what makes the
-three comparable at all.
+The analysis runs on one universe, `owner_sfh`: owner-occupied single-family
+homes. It is defined in two places of the pipeline and nowhere else: the
+stage-00 occupancy selector and filters 13-26 of stage 03. The mobile_home and
+rental_sfh universes of D-K were removed in CL-4.1 (docs/decisions_sq1.md).
 
 WHY THIS FILE EXISTS
 --------------------
-The alternative is an `if universe == ...` in stage 00 and another in stage 03,
-which is two places that must agree about what `mobile_home` means. They would
-not stay in agreement: stage 00's selector and stage 03's filter 18 are opposite
-statements about the SAME field (`numberOfFloorsInInsuredBuilding = 5`), so an
-edit to one that forgets the other produces an empty universe or a silently
-wrong one. Here they are written next to each other and cannot drift.
+Stage 00's selector and stage 03's filter 18 are opposite statements about the
+SAME field (`numberOfFloorsInInsuredBuilding = 5`, the legacy mobile-home
+proxy), so an edit to one that forgets the other produces a silently wrong
+sample. Here they are written next to each other and cannot drift.
 
-D-K K5 requires the rule set to be recorded in the run manifest. `rule_set()`
-returns it, so what the manifest records is the object the run used, not a
-description of it.
-
-WHAT THE UNIVERSES ARE
-----------------------
-  owner_sfh     the primary universe. IDENTICAL to the pipeline's own
-                selection: every predicate below is transcribed from
-                load_and_filter() in 00_nfip_data_load.py and
-                apply_explore_filters() in 03_nfip_filters_applied.py, and
-                `tests/test_universe_filters.py` checks that transcription
-                against the stages themselves.
-  mobile_home   occupancyType 14, plus the legacy proxy (occupancyType 1 with
-                the mobile-home floor code). FEMA's own wording for that floor
-                code is "manufactured (mobile) home or travel trailer on
-                foundation", so the universe INCLUDES travel trailers on a
-                foundation and is labelled that way wherever it appears
-                (docs/decisions_sq1.md, D-K K1).
-  rental_sfh    the same structures as owner_sfh, let to a tenant: the OWNER's
-                policy on a rented single-family home.
-
-THE THREE FILTERS THAT MOVE, AND WHY EACH ONE MOVES
----------------------------------------------------
-filter 18 (`numberOfFloorsInInsuredBuilding != 5`)
-    NOT APPLIED under mobile_home. It is the exact negation of half the
-    universe's own selector: applying it would delete every legacy-coded mobile
-    home and leave only the RR2.0 ones, still called `mobile_home`. The brief's
-    draft said "retained (defines the universe)", which is true of the FIELD and
-    false of the FILTER (docs/decisions_sq1.md, D-K K5).
-
-filter 20 (`primaryResidenceIndicator = true`)
-    NOT APPLIED under rental_sfh. The dictionary is explicit that this is the
-    primary residence OF THE INSURED; a let property is not the owner-insured's
-    primary residence, so the filter would empty the universe rather than clean
-    it (author decision O3).
-
-filter 24 (`rentalPropertyIndicator = false`)
-    INVERTED under rental_sfh: it is what defines that universe.
-
-filter 25 (`tenantIndicator = false`) stays applied everywhere, including
-    rental_sfh, and that is not redundant beside 24: 24 is about the PROPERTY
-    (is it let), 25 is about the POLICYHOLDER (is the insured the tenant rather
-    than the owner). A tenant's own contents policy is D-K K4's national
-    descriptive line and belongs to no universe (author decision O5).
-
-filter 23 (`buildingDescriptionCode`)
-    admits 18 and 19 additionally under mobile_home, so that the filter agrees
-    with the stage-00 selector instead of cutting a second, narrower universe
-    out of it.
-
-    MEASURED, and worth citing: inside the mobile_home structural universe in
-    force at 2024-12-31 on the 2026-08-25 extract (n = 55,192), the code is
-    **NULL for 50.27 % (27,747) and 1 = "Main House" for 49.33 % (27,227)**;
-    exactly **2** records carry 18 (Manufactured Home) and **0** carry 19
-    (Travel Trailer). So `buildingDescriptionCode` neither confirms nor
-    contradicts the mobile-home identification: the dictionary defines it as
-    "the description of the USE of the insured building", and a lived-in
-    manufactured home is coded by its use as the main house. **The universe
-    rests on `occupancyType` and the floor code alone.** Admitting 18 and 19
-    therefore changes nothing today (the universe holds the same 54,976
-    records either way); it is there so that an extract in which FEMA does
-    populate the field is not silently cut. What filter 23 does remove from
-    this universe is 216 records (0.39 %) carrying codes 8, 2, 13, 12, 5, 11
-    and 6.
+WHAT owner_sfh IS
+-----------------
+Every predicate below is transcribed from load_and_filter() in
+00_nfip_data_load.py and apply_explore_filters() in 03_nfip_filters_applied.py
+as of the frozen anchor, and `tests/test_universe_filters.py` checks that
+transcription against the stages themselves.
 
 TWO CONVENTIONS THE ATTRITION TABLE DEPENDS ON
 ----------------------------------------------
@@ -90,9 +29,7 @@ written separately once, and both ways they could disagree bit.
 **Absent, not zero.** A filter a universe does not apply is OMITTED from the
 clause list rather than present with a vacuously true predicate. A filter that
 appears in an attrition table with `removed = 0` says "applied, removed
-nothing"; a filter that never ran must not make that claim. So `mobile_home`
-reports thirteen filters and no row for 18, and `rental_sfh` reports thirteen
-and no row for 20.
+nothing"; a filter that never ran must not make that claim.
 
 **NULL is a removal.** `failure_flag_sql()` marks a row removed with
 `NOT COALESCE(<clause>, FALSE)`, not with `NOT <clause>`. In SQL a row survives
@@ -105,7 +42,7 @@ asserts that the breakdown and the applied conjunction end at the same row count
 
 THE UNDOCUMENTED ZERO
 ---------------------
-Every universe admits `buildingDescriptionCode = 0`, which the production filter
+owner_sfh admits `buildingDescriptionCode = 0`, which the production filter
 accepts and the OpenFEMA dictionary does not list (its values run 01..20). It is
 kept because removing it would move `owner_sfh`, and `owner_sfh` must not move.
 Parked for measurement before the results chapter
@@ -120,12 +57,9 @@ from typing import Any
 #: the dictionary: "Manufactured (mobile) home or travel trailer on foundation".
 MOBILE_HOME_FLOOR_CODE: int = 5
 
-#: `buildingDescriptionCode` values filter 23 admits in every universe.
+#: `buildingDescriptionCode` values filter 23 admits.
 #: 1 = Main House, 20 = Townhouse/Rowhouse, 0 = undocumented (see the docstring).
 BASE_BUILDING_DESCRIPTION_CODES: tuple[int, ...] = (1, 20, 0)
-#: Additionally admitted under mobile_home. 18 = Manufactured (Mobile) Home,
-#: 19 = Travel Trailer — the two halves of what the floor code names.
-MOBILE_HOME_BUILDING_DESCRIPTION_CODES: tuple[int, ...] = (18, 19)
 
 PRIMARY_UNIVERSE: str = "owner_sfh"
 
@@ -140,17 +74,10 @@ def _occupancy_sql(universe: str) -> str:
              f"{MOBILE_HOME_FLOOR_CODE})")
     if universe == "owner_sfh":
         return f"occupancyType IN (1, 11)\n      AND NOT {proxy}"
-    if universe == "mobile_home":
-        return f"occupancyType = 14 OR {proxy}"
-    if universe == "rental_sfh":
-        # same structures as owner_sfh; the tenure difference is filter 24
-        return f"occupancyType IN (1, 11)\n      AND NOT {proxy}"
     raise ValueError(f"unknown universe {universe!r}")
 
 
 def _building_description_codes(universe: str) -> tuple[int, ...]:
-    if universe == "mobile_home":
-        return BASE_BUILDING_DESCRIPTION_CODES + MOBILE_HOME_BUILDING_DESCRIPTION_CODES
     return BASE_BUILDING_DESCRIPTION_CODES
 
 
@@ -165,15 +92,10 @@ def explore_filter_clauses(universe: str,
 
     The clause list is the primitive, and both consumers are built from it: the
     WHERE of the join (`explore_filter_sql`) and stage 03's per-filter attrition
-    breakdown. That is deliberate. When the two were written separately, the
-    breakdown enumerated `owner_sfh`'s filters whatever universe was running,
-    and — the EQ22-004 finding — it treated a NULL flag as "not removed" while
+    breakdown. That is deliberate. When the two were written separately — the
+    EQ22-004 finding — the breakdown treated a NULL flag as "not removed" while
     the applied conjunction removes it, so the per-filter numbers did not add up
     to the number of rows the filter actually kept.
-
-    A filter that a universe does not apply is ABSENT from the list rather than
-    present-and-true, so a caller cannot accidentally report attrition for a
-    filter that never ran.
     """
     if universe not in UNIVERSES:
         raise ValueError(f"unknown universe {universe!r}")
@@ -187,24 +109,19 @@ def explore_filter_clauses(universe: str,
         ("16", f"{p}houseOfWorshipIndicator = false"),
         ("17", f"{p}nonProfitIndicator = false"),
     ]
-    # 18 — the negation of half of mobile_home's own selector
-    if universe != "mobile_home":
-        out.append(("18",
-                    f"({p}numberOfFloorsInInsuredBuilding != "
-                    f"{MOBILE_HOME_FLOOR_CODE}"
-                    f" OR {p}numberOfFloorsInInsuredBuilding IS NULL)"))
+    # 18 — excludes the legacy mobile-home proxy
+    out.append(("18",
+                f"({p}numberOfFloorsInInsuredBuilding != "
+                f"{MOBILE_HOME_FLOOR_CODE}"
+                f" OR {p}numberOfFloorsInInsuredBuilding IS NULL)"))
     out.append(("19", f"{p}policyTermIndicator = 1"))
-    # 20 — "primary residence OF THE INSURED"; a let property is not one
-    if universe != "rental_sfh":
-        out.append(("20", f"{p}primaryResidenceIndicator = true"))
+    out.append(("20", f"{p}primaryResidenceIndicator = true"))
     out += [
         ("21", f"{p}regularEmergencyProgramIndicator = 'R'"),
         ("22", f"{p}smallBusinessIndicatorBuilding = false"),
         ("23", f"({p}buildingDescriptionCode IN ({codes})"
                f" OR {p}buildingDescriptionCode IS NULL)"),
-        # 24 — what defines rental_sfh
-        ("24", f"{p}rentalPropertyIndicator = "
-               f"{'true' if universe == 'rental_sfh' else 'false'}"),
+        ("24", f"{p}rentalPropertyIndicator = false"),
         ("25", f"{p}tenantIndicator = false"),
         ("26", f"{p}stateOwnedIndicator = false"),
     ]
@@ -255,38 +172,19 @@ def rule_set(universe: str) -> dict[str, Any]:
     }
 
 
-UNIVERSES: tuple[str, ...] = ("owner_sfh", "mobile_home", "rental_sfh")
+UNIVERSES: tuple[str, ...] = ("owner_sfh",)
 
-#: What each universe is called wherever it appears. `mobile_home` names the
-#: travel-trailer inclusion because the stage-00 selector admits them and a
-#: reader must not have to find that out from the code (author decision O4(b)).
+#: What the universe is called wherever it appears.
 UNIVERSE_LABELS: dict[str, str] = {
     "owner_sfh": "owner-occupied single-family homes",
-    "mobile_home": ("manufactured homes, including travel trailers on a "
-                    "foundation"),
-    "rental_sfh": "rented single-family homes (the owner's policy)",
 }
 
 #: Filters the universe does NOT apply, with the reason, for the manifest.
 FILTERS_NOT_APPLIED: dict[str, dict[str, str]] = {
     "owner_sfh": {},
-    "mobile_home": {
-        "18": ("numberOfFloorsInInsuredBuilding != 5 is the negation of half of "
-               "this universe's own selector; applying it would delete every "
-               "legacy-coded mobile home"),
-    },
-    "rental_sfh": {
-        "20": ("primaryResidenceIndicator is the primary residence OF THE "
-               "INSURED; a let property is not the owner-insured's primary "
-               "residence, so the filter would empty the universe"),
-    },
 }
 
 #: Filters the universe applies with the opposite sense.
 FILTERS_INVERTED: dict[str, dict[str, str]] = {
     "owner_sfh": {},
-    "mobile_home": {},
-    "rental_sfh": {
-        "24": "rentalPropertyIndicator = true is what defines this universe",
-    },
 }

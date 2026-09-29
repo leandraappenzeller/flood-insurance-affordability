@@ -1,11 +1,11 @@
 """
-TEST_UNIVERSE_FILTERS.PY — the universes differ only where they are meant to
+TEST_UNIVERSE_FILTERS.PY — owner_sfh reproduces the pipeline's own predicates
 ============================================================================
 PURPOSE
 -------
-`src/nfip_universes.py` is the single definition of what each of the three
-universes is (docs/decisions_sq1.md, D-K). It has one obligation that outranks
-every other:
+`src/nfip_universes.py` is the single definition of the owner-occupied SFH
+sample (the mobile_home and rental_sfh universes were removed in CL-4.1). It has
+one obligation that outranks every other:
 
     under `owner_sfh` it must produce EXACTLY the predicates the pipeline
     already applies — not equivalent ones, not tidier ones.
@@ -19,14 +19,6 @@ So the owner_sfh clauses are compared **against the stage sources themselves**,
 parsed out of `03_nfip_filters_applied.py` and `00_nfip_data_load.py`, rather
 than against a copy pasted into this file. A copy would drift with the thing it
 is supposed to be pinning.
-
-WHAT THE OTHER TWO ARE HELD TO
-------------------------------
-Exactly three filters move (18, 20, 24) plus the code list of 23. The tests
-below assert that set is exactly right — nothing else differs — because "the
-universes differ only in their defining filters" is the property that makes the
-three comparable at all, and it is not visible by reading three long SQL strings
-side by side.
 """
 
 from __future__ import annotations
@@ -164,52 +156,13 @@ class TestOwnerSfhIsUnchanged:
     def test_owner_sfh_is_declared_the_primary_universe(self):
         assert U.PRIMARY_UNIVERSE == "owner_sfh"
         assert U.rule_set("owner_sfh")["is_primary_universe"] is True
-        assert U.rule_set("mobile_home")["is_primary_universe"] is False
 
 
 # =============================================================
-# 2. EXACTLY THE INTENDED FILTERS MOVE
+# 2. THE FILTERS THAT MUST BE PRESENT
 # =============================================================
 
 class TestOnlyTheDefiningFiltersDiffer:
-
-    @pytest.mark.parametrize("universe", ["mobile_home", "rental_sfh"])
-    def test_the_difference_is_confined_to_the_declared_filters(self, universe):
-        base = set(_clauses(U.explore_filter_sql("owner_sfh")))
-        other = set(_clauses(U.explore_filter_sql(universe)))
-        moved = (base ^ other)
-        fields = {
-            "mobile_home": {"numberOfFloorsInInsuredBuilding",
-                            "buildingDescriptionCode"},
-            "rental_sfh": {"primaryResidenceIndicator",
-                           "rentalPropertyIndicator"},
-        }[universe]
-        for clause in moved:
-            assert any(f in clause for f in fields), (
-                f"{universe} differs from owner_sfh in a clause that is not one "
-                f"of its defining filters: {clause}")
-
-    def test_mobile_home_does_not_apply_filter_18(self):
-        """Filter 18 is the negation of half this universe's own selector."""
-        sql = U.explore_filter_sql("mobile_home")
-        assert "numberOfFloorsInInsuredBuilding" not in sql
-        assert "18" in U.FILTERS_NOT_APPLIED["mobile_home"]
-        # and the selector is what puts floors = 5 IN
-        assert f"numberOfFloorsInInsuredBuilding = {U.MOBILE_HOME_FLOOR_CODE}" \
-            in U.occupancy_predicate("mobile_home")
-
-    def test_the_other_two_universes_do_apply_filter_18(self):
-        for universe in ("owner_sfh", "rental_sfh"):
-            sql = U.explore_filter_sql(universe)
-            assert (f"numberOfFloorsInInsuredBuilding != "
-                    f"{U.MOBILE_HOME_FLOOR_CODE}") in sql
-
-    def test_rental_sfh_inverts_filter_24_and_drops_filter_20(self):
-        sql = U.explore_filter_sql("rental_sfh")
-        assert "rentalPropertyIndicator = true" in sql
-        assert "primaryResidenceIndicator" not in sql
-        assert "20" in U.FILTERS_NOT_APPLIED["rental_sfh"]
-        assert "24" in U.FILTERS_INVERTED["rental_sfh"]
 
     @pytest.mark.parametrize("universe", U.UNIVERSES)
     def test_filter_25_is_applied_everywhere(self, universe):
@@ -237,13 +190,7 @@ class TestOnlyTheDefiningFiltersDiffer:
 
 class TestBuildingDescriptionCodes:
 
-    def test_mobile_home_admits_18_and_19(self):
-        """O4(b): the filter agrees with the stage-00 selector, which names
-        'manufactured (mobile) home or travel trailer on foundation'."""
-        codes = U._building_description_codes("mobile_home")
-        assert 18 in codes and 19 in codes
-
-    @pytest.mark.parametrize("universe", ["owner_sfh", "rental_sfh"])
+    @pytest.mark.parametrize("universe", ["owner_sfh"])
     def test_the_other_universes_do_not_admit_18_or_19(self, universe):
         codes = U._building_description_codes(universe)
         assert 18 not in codes and 19 not in codes
@@ -273,12 +220,6 @@ class TestRuleSet:
         assert rs["explore_filters_13_26"] == U.explore_filter_sql(universe)
         assert rs["decision"] == "docs/decisions_sq1.md, D-K"
 
-    def test_the_mobile_home_label_names_the_travel_trailer_inclusion(self):
-        """A reader must not have to find that out from the code."""
-        label = U.UNIVERSE_LABELS["mobile_home"]
-        assert "travel trailer" in label
-        assert U.rule_set("mobile_home")["label"] == label
-
     @pytest.mark.parametrize("universe", U.UNIVERSES)
     def test_every_universe_has_a_label(self, universe):
         assert U.UNIVERSE_LABELS[universe].strip()
@@ -288,12 +229,6 @@ class TestRuleSet:
             with pytest.raises(ValueError, match="unknown universe"):
                 fn("condo")
 
-    def test_the_universe_list_matches_the_run_context(self):
-        """One list of universes, not two."""
-        import core_io
-        assert tuple(U.UNIVERSES) == tuple(core_io.UNIVERSES)
-
-
 # =============================================================
 # 4b. THE CLAUSE LIST AND THE FAILURE FLAG  (EQ22-004)
 # =============================================================
@@ -301,10 +236,9 @@ class TestRuleSet:
 class TestClauseList:
     """The WHERE and the per-filter breakdown are built from one list.
 
-    Written separately, the two can disagree in two ways: a breakdown
-    enumerating owner_sfh's filters under every universe, and a NULL flag
-    counted as "not removed" while the conjunction removes it. Both are
-    properties of this list.
+    Written separately, the two can disagree: a NULL flag counted as "not
+    removed" while the conjunction removes it. That is a property of this
+    list.
     """
 
     def test_the_sql_is_exactly_the_clauses_joined(self):
@@ -316,14 +250,6 @@ class TestClauseList:
     def test_owner_sfh_lists_all_fourteen(self):
         ids = [f for f, _ in U.explore_filter_clauses("owner_sfh")]
         assert ids == [str(n) for n in range(13, 27)]
-
-    def test_a_filter_a_universe_does_not_apply_is_absent_not_true(self):
-        """Absent, so a caller cannot report attrition for a filter that never
-        ran — a zero would look like 'applied, removed nothing'."""
-        assert "18" not in [f for f, _ in U.explore_filter_clauses("mobile_home")]
-        assert "20" not in [f for f, _ in U.explore_filter_clauses("rental_sfh")]
-        assert len(U.explore_filter_clauses("mobile_home")) == 13
-        assert len(U.explore_filter_clauses("rental_sfh")) == 13
 
     def test_the_ids_are_unique_and_ordered(self):
         for universe in U.UNIVERSES:

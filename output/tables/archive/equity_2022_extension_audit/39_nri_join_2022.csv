@@ -1,4 +1,0 @@
-snapshot_year,n_tracts_in_sq2_panel,n_matched_to_nri,n_unmatched,pct_matched,n_nfip_positive_tracts,n_nfip_positive_matched,policies_in_unmatched_tracts,measure,vintage_note
-2022,67596,67591,5,99.9926,66607,66603,5,FLOOD_EALT = CFLD_EALT + IFLD_EALT,ONE FIXED modelled expected-loss quantity. It is NOT re-vintaged per year and no EAL_2022 / EAL_2023 variant is created; the same value is joined to every snapshot.
-2023,67596,67591,5,99.9926,65700,65695,6,FLOOD_EALT = CFLD_EALT + IFLD_EALT,ONE FIXED modelled expected-loss quantity. It is NOT re-vintaged per year and no EAL_2022 / EAL_2023 variant is created; the same value is joined to every snapshot.
-2024,66616,66611,5,99.9925,64323,64320,3,FLOOD_EALT = CFLD_EALT + IFLD_EALT,ONE FIXED modelled expected-loss quantity. It is NOT re-vintaged per year and no EAL_2022 / EAL_2023 variant is created; the same value is joined to every snapshot.

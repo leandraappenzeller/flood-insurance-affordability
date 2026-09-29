@@ -1,5 +1,0 @@
-snapshot_date,measure,value,source,comparable_to_national_unrestricted
-2022-12-31,filtered thesis owner-occupied SFH policies in force,2574051,"shadow stage 03 + canonical snapshot predicate, 50 states + DC",NO — different population by design
-2023-12-31,filtered thesis owner-occupied SFH policies in force,2495113,"shadow stage 03 + canonical snapshot predicate, 50 states + DC",NO — different population by design
-2024-12-31,filtered thesis owner-occupied SFH policies in force,2459950,"shadow stage 03 + canonical snapshot predicate, 50 states + DC",NO — different population by design
-(see file),national unrestricted NFIP policies in force,see output\tables\nfip_long_run\nfip_policies_in_force_2009_2025.csv,15_nfip_long_run_policy_count.py (frozen),"this IS the unrestricted series; columns: year, snapshot_date, policies_in_force, active_rows, policies_per_active_row, yoy_absolute_change, yoy_pct_change, index_2009_100"

@@ -65,7 +65,7 @@ output/*
 #     skip its parquet artefacts;
 # (2) a parquet under output/tables/ is a citable result table like any CSV
 #     there (D-RULE). Both rescues are anchored to the primary tree, so bulk
-#     under pairs/ and universes/ stays excluded.
+#     under pairs/ stays excluded.
 # (3) test fixtures are deliberately tracked miniature samples
 #     (per-table×year, with sample_manifest.txt).
 !tests/baseline/**/*.parquet
@@ -95,18 +95,15 @@ output/tables/sq1/primary/response/fiar_response_slope_residuals.parquet
 # scripts/sfh_denominator_fetch_b25032.py writes them again, and they stay out.
 
 # =============================================================
-# TIME PASSES AND UNIVERSES  (A3 root split, 2026-08-25)
+# TIME PASSES  (A3 root split, 2026-08-25)
 # =============================================================
-# A pass or universe run writes its whole tree under one root:
+# A pass run writes its whole tree under one root:
 #   pairs/<pair>/{data/processed,output/tables,output/logs}
-#   universes/<universe>/{...}
 # The rules mirror the primary tree: derived data and logs out, result tables
 # in. `*.log` and `*.parquet` above apply here too, and the "!" parquet
 # rescues do NOT (they are anchored), so bulk stays out of pass result trees.
 pairs/*/data/
-universes/*/data/
 pairs/*/output/logs/
-universes/*/output/logs/
 
 # =============================================================
 # SESSION TRANSCRIPTS IN THE REPO ROOT (CL-1 B6, 2026-09-16)

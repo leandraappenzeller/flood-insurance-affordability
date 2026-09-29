@@ -99,12 +99,12 @@ states one.
 
 | Module | Role |
 |---|---|
-| `core_io.py` | Run context (primary pass, `FIA_PAIR`, `FIA_UNIVERSE`), the clean-tree and input guards, manifests, logs. |
+| `core_io.py` | Run context (primary pass, `FIA_PAIR`), the clean-tree and input guards, manifests, logs. |
 | `core_stats.py` | Shared numerical helpers (weighted quantiles, Moran's I on residuals, income tercile cuts). |
 | `core_geo.py` | Tract GEOID handling and the Connecticut planning-region mapping. |
 | `sq1_core.py` | SQ1 definitions and the per-basis output paths. |
 | `sq2_core.py` | The SQ2 outcome definitions and their tract aggregation. |
-| `nfip_universes.py` | The one definition of each NFIP universe (the SQL used by 00 and 03). |
+| `nfip_universes.py` | The one definition of the owner-occupied SFH sample (the SQL used by 00 and 03). |
 
 ## 4. How to run
 
@@ -130,8 +130,8 @@ under `data/raw/`.
 7. 13, then 14 and 14b. 15 is independent of the others.
 
 **Shared flags.** Every numbered stage refuses to run on a dirty git working
-tree. Untracked files under `output/`, `data/`, `pairs/` and `universes/` do not
-count as dirty. `--allow-dirty` overrides the refusal; the manifest records it,
+tree. Untracked files under `output/`, `data/` and `pairs/` do not count as
+dirty. `--allow-dirty` overrides the refusal; the manifest records it,
 and such a run cannot be cited as reproducible from a commit. Most stages also
 take `--force`, which runs although a declared input is older than what it was
 derived from; the manifest records which inputs were overridden. In
@@ -139,10 +139,9 @@ derived from; the manifest records which inputs were overridden. In
 override is `--allow-stale`.
 
 **Passes.** By default every stage runs on the primary window. Setting
-`FIA_PAIR` (`2022_2023`, `2024_2025`) or `FIA_UNIVERSE` (`mobile_home`,
-`rental_sfh`) moves `data/processed`, `output/tables` and `output/logs` under
-`pairs/<pair>/` or `universes/<universe>/`. Nine stages refuse to run outside the
-primary pass.
+`FIA_PAIR=2024_2025` moves `data/processed`, `output/tables` and `output/logs`
+under `pairs/2024_2025/`. Nine stages refuse to run outside the primary pass.
+`FIA_UNIVERSE` was removed in CL-4.1; a run that sets it is refused.
 
 **Tests.** `python -m pytest` from the repository root (`pytest.ini` sets
 `tests/`). At commit a4a38c8, in a checkout without `data/raw/` and
@@ -180,10 +179,11 @@ equation of the confidence set.
 - **F-24.** Closed by CL-3.7 (commit 5d6a49b): the five scripts that imported
   the deleted `sq3_*` modules are gone.
 - **H4e.** Community premium relief (CRS class) is not estimated.
-- **X-025.** 09 and 09b are never run with `FIA_PAIR` or `FIA_UNIVERSE` set;
+- **X-025.** 09 and 09b are never run with `FIA_PAIR` set;
   nothing in the code enforces this.
-- **2022 and 2025 extension.** Parked (X-005 in `docs/decisions_sq4.md`); not
-  started.
+- **2024→2025 pass** (reference year 2024). Parked (X-005 in
+  `docs/decisions_sq4.md`); not started. The 2022 pair and the mobile-home
+  universe were dropped in CL-4.1.
 
 ## 7. Conventions
 

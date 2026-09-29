@@ -141,9 +141,9 @@ import core_io
 _MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_longrun_match")
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
-# FIA_UNIVERSE is set, in which case this stage's data/processed,
-# output/tables and output/logs move under the pass or universe tree
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
+# set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass tree
 # while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 

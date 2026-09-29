@@ -1,13 +1,13 @@
 # pass_invariance — where the frozen values for `tests/test_pass_invariance.py` are
 
 **No byte copies live here, by decision (C4-R, 2026-09-15, S4 = a).** The 15
-artefacts `tests/test_pass_invariance.py` checks — so that a `[2022, 2023]` or
+artefacts `tests/test_pass_invariance.py` checks — so that the
 `[2024, 2025]` pass can be shown not to move a single primary-tree number — are
 frozen as **pins inside the test file** (`PINS`): shape plus a SHA-256 over
 values, measured by the author on the re-freeze artefacts. Two of the fifteen are
 the NFIP analysis parquets (~270 MB and ~330 MB), which a byte-copy baseline would
-commit at every re-freeze. Required by
-`output/tables/diagnostics/equity_2022_extension_audit/53_required_future_regression_tests.md`
+commit at every re-freeze. Required by the 2022 extension audit's list of
+future regression tests (removed in CL-4.1)
 (§1 NFIP snapshots, §2 tract aggregates, §3 ACS, §4 indicators, §5 frozen model
 blocks); §7 (never assert a file hash) is kept — see the test module's docstring.
 

@@ -200,9 +200,9 @@ import core_io
 # pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
 # list type — so the primary run is unchanged (core_io.PAIR_YEARS).
 YEARS = list(core_io.run_context().years)
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
-# FIA_UNIVERSE is set, in which case this stage's data/processed,
-# output/tables and output/logs move under the pass or universe tree
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
+# set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass tree
 # while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 import core_stats
@@ -225,8 +225,7 @@ ANALYSIS_NAME: str = "SQ1 robustness — stability of the national FIAR results"
 # (docs/preregistration_sq1.md), not a consequence of whatever YEARS happens to
 # hold. It is a literal on purpose: `max(YEARS)` would silently re-point H1 to
 # 2025 under the [2024, 2025] pass — a different hypothesis wearing the same
-# name. A pass never re-points H1; a universe keeps 2024 as its descriptive year
-# (docs/decisions_sq1.md, D-K).
+# name. A pass never re-points H1.
 PRIMARY_YEAR: int = 2024
 
 _ctx = core_io.run_context()
@@ -3020,7 +3019,7 @@ def _resolve_run_dirs() -> tuple[str, str, str, str, str]:
     """Every root and directory main() works with, resolved in ONE place.
 
     The base_dir join for rob_dir is the subject of the register entry X-025 in
-    docs/decisions_sq1.md: under a pass or universe it keeps addressing the repository tree
+    docs/decisions_sq1.md: under a pass it keeps addressing the repository tree
     (raw_dir from base_dir is correct: data/raw is repository-level). That fix is parked by
     author decision and is NOT made here; when it is made, this function is where it goes,
     together with load_and_validate_primary, assert_primary_manifest_basis,

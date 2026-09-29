@@ -47,9 +47,9 @@ import glob
 import pandas as pd
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
-# FIA_UNIVERSE is set, in which case this stage's data/processed,
-# output/tables and output/logs move under the pass or universe tree
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
+# set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass tree
 # while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
@@ -102,7 +102,6 @@ SENTINEL_MAP = {
 # Maps each analysis year to the corresponding ACS 5-year estimate vintage.
 # ACS 5-year estimates are named by their final year (e.g. "2023" = 2019–2023).
 ACS_VINTAGE: dict[int, int] = {
-    2022: 2022,   # ACS 2018–2022   (for the [2022, 2023] pass)
     2023: 2023,   # ACS 2019–2023
     2024: 2024,   # ACS 2020–2024
 }

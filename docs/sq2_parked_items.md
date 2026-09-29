@@ -94,3 +94,14 @@ written and are not edited.
 |---|---|---|---|
 | 2026-08-25 | `buildingDescriptionCode = 0` is accepted by filter 23 (`src/03_nfip_filters_applied.py:334-335`, `IN (1, 20, 0) OR IS NULL`) but is **not a legal value** in the OpenFEMA v2 dictionary, whose list runs `01 … 20`. Pre-existing; affects `owner_sfh`, so it was left unchanged for invariance and the same convention was carried into the universe predicates. To be measured and decided before the results chapter. | Task 5 gate of the passes-and-universes brief; dictionary read from `DataSetFields`, v2 | results-chapter preparation |
 
+
+---
+
+## Closures, 2026-09-29 (CL-4.1)
+
+Per the protocol above: new rows, the original rows untouched.
+
+| date | item | origin | target brief |
+|---|---|---|---|
+| 2026-09-29 | ABANDONED — 2026-08-21 "Brief-4 additions from Card, Mas & Rothstein (2008)": every part rests on 2022 (the 22→23 and 22→24 cohorts, FIAR 2022, set overlap 2022 vs 2023), and the 2022 pair was dropped by author decision. | CL-4.1 entry, docs/decisions_sq1.md | none |
+| 2026-09-29 | PARTLY SUPERSEDED — 2026-08-25 "`buildingDescriptionCode = 0` is accepted by filter 23": the universe predicates it was carried into no longer exist (mobile_home and rental_sfh removed); the owner_sfh half stays open as written. | CL-4.1 entry, docs/decisions_sq1.md | as before |

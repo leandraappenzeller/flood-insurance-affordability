@@ -3323,3 +3323,61 @@ breakpoints.csv, figure output/figures/sq2/sq2r_segmented_vs_hansen.png.
   (CL-3.15); linear stays the preregistered primary in the tables,
   quadratic stays as a check. The functional form goes to the SfS
   statistical consulting in writing before the text is settled.
+
+## CL-4.1 - scope reduction: no mobile-home universe, no 2022 pair (2026-09-29)
+
+Measured against this repository at 9390957 [git]. Author decisions of
+2026-09-29, on supervisor feedback [author]:
+
+- The mobile-home analysis is dropped. The universe passes go with it: the
+  rental_sfh universe had no route other than FIA_UNIVERSE either.
+- The extension is reduced to the 2024_2025 pair, 2024 the reference year.
+  FIA_PAIR and the 2024_2025 pass stay exactly as they were.
+
+Removed:
+- core_io: the universe selector (UNIVERSES, PASS_ROLE_BY_UNIVERSE, the
+  universes/ root, the D-K K6 crossing check), "universes/" in
+  ARTEFACT_TREES, and the 2022_2023 entries of PAIR_YEARS and
+  PASS_ROLE_BY_PAIR. FIA_UNIVERSE set to anything non-blank now aborts with
+  a message naming this entry [author, U2].
+- nfip_universes: the mobile_home and rental_sfh definitions (occupancy
+  selectors, building codes 18/19, the filter-18 and filter-20 omissions,
+  the filter-24 inversion, their labels and manifest records).
+- 04: ACS_VINTAGE[2022].
+- output/tables/archive/equity_2022_extension_audit/ (111 files, the 2022
+  audit incl. its 12 shadow-receipt manifests), and every citation of it
+  in code, tests, the pass_invariance README, config_template and README.
+- The FIA_UNIVERSE wording in 31 stage headers, config_template, README
+  and .gitignore (the universes/ rules).
+- Tests: 31 ids in test_pass_safety.py, 24 in test_universe_filters.py
+  (the two universes as passes), and 24 in test_environment_agreement.py
+  that disappear with the archive manifests. Added: one refusal test for a
+  set FIA_UNIVERSE, one "2022_2023" case in test_an_unknown_pair_raises.
+  Suite ids 1,991 -> 1,914.
+
+Kept, and why:
+- The owner-occupied SFH sample itself: the stage 00-03 exclusion filters
+  (the mobile-home floor-code proxy included), nfip_universes as its one
+  definition, the B25032 ACS columns and the denominator audit. That is the
+  sample, not a universe pass. owner_sfh's occupancy predicate, filter
+  clauses and rule_set are byte-identical before and after [run].
+- The manifest pass block keeps "universe": "owner_sfh" as a constant, so
+  the 36 committed manifests that record it reproduce [author, U1]; 00 and
+  03 read nfip_universes.PRIMARY_UNIVERSE.
+- nfip_universes.rule_set() and the owner_sfh label: no production reader,
+  kept [author, U4].
+- The income-tercile cuts of the 2024_2025 pass stay on the primary 2023
+  panel and X-005 stays as recorded; "reference year 2024" changes no code
+  [author, U10].
+- D-H, X-005, X-025, the CPI 2022 row in data/reference, and every register
+  citation of the removed paths (records, not pointers).
+
+Two corrections to entries above:
+- The F-25 of the CL-3.7 to CL-3.9 entry (14_casestudies overwrites 09c's
+  slope diagnostics) collides with the F-25 of CL-3.6 (the CRLF hash). It is
+  F-25b from here on.
+- CL-3.16 has no entry of its own: c26213b adds white_nh_share and
+  asian_nh_share to the zero-policy profile table and figure of 11b (nine
+  panels; the logit keeps two shares, all four would be collinear with the
+  constant); 9390957 is its artefact run (18,977 zero-policy tracts and 594
+  rescue successors unchanged, logit unchanged) [msg].

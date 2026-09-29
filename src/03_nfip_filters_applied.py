@@ -66,9 +66,9 @@ YEARS = list(core_io.run_context().years)
 import duckdb
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
-# FIA_UNIVERSE is set, in which case this stage's data/processed,
-# output/tables and output/logs move under the pass or universe tree
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
+# set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass tree
 # while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
@@ -98,8 +98,8 @@ import pandas as pd
 # module, so the occupancy selector and filter 18 cannot drift apart.
 import nfip_universes
 
-# Which universe this run analyses. owner_sfh unless FIA_UNIVERSE is set.
-UNIVERSE: str = core_io.run_context().universe
+# The one universe (owner-occupied SFH); FIA_UNIVERSE was removed in CL-4.1.
+UNIVERSE: str = nfip_universes.PRIMARY_UNIVERSE
 
 # =============================================================
 # CONSTANTS
@@ -336,8 +336,6 @@ def apply_explore_filters(
     # spelled out here. Under owner_sfh the clauses are exactly the ones that
     # stood in this query, which tests/test_universe_filters.py checks by
     # parsing THIS FILE — a copy in the test would drift with what it pins.
-    # The universes differ in filters 18, 20, 23 and 24 and nowhere else
-    # (docs/decisions_sq1.md, D-K K5).
     _explore_sql = nfip_universes.explore_filter_sql(UNIVERSE, alias="r")
 
     filtered_df = con.execute(f"""

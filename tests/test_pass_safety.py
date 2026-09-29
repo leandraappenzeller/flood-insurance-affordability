@@ -1,5 +1,5 @@
 """
-TEST_PASS_SAFETY.PY — the pass/universe mechanism cannot damage the primary run
+TEST_PASS_SAFETY.PY — the pass mechanism cannot damage the primary run
 ============================================================================
 PURPOSE
 -------
@@ -136,13 +136,13 @@ class TestPassCannotWritePrimaryTree:
                                       ("output", "tables"),
                                       ("output", "logs")])
     def test_pass_cannot_write_primary_tree(self, monkeypatch, tree):
-        monkeypatch.setenv(core_io.FIA_PAIR_ENV, "2022_2023")
+        monkeypatch.setenv(core_io.FIA_PAIR_ENV, "2024_2025")
         primary = os.path.join(core_io.repo_root(), *tree, "x.csv")
         with pytest.raises(RuntimeError, match="primary tree"):
             core_io.assert_not_primary_tree(primary)
 
     def test_a_pass_may_write_its_own_tree(self, monkeypatch):
-        monkeypatch.setenv(core_io.FIA_PAIR_ENV, "2022_2023")
+        monkeypatch.setenv(core_io.FIA_PAIR_ENV, "2024_2025")
         ctx = core_io.run_context()
         own = os.path.join(ctx.tables_dir, "sq3", "x.csv")
         assert core_io.assert_not_primary_tree(own) == own
@@ -173,28 +173,19 @@ class TestPassCannotWritePrimaryTree:
 
 class TestConfiguration:
 
-    def test_universe_requires_primary_pair(self, monkeypatch):
-        """D-K K6: universes run on [2023, 2024] only."""
-        monkeypatch.setenv(core_io.FIA_PAIR_ENV, "2022_2023")
-        monkeypatch.setenv(core_io.FIA_UNIVERSE_ENV, "mobile_home")
-        with pytest.raises(ValueError, match="primary pair"):
-            core_io.run_context()
-
-    @pytest.mark.parametrize("pair", ["2021_2022", "primary_2", "2022-2023", "all"])
+    @pytest.mark.parametrize("pair", ["2021_2022", "primary_2", "2022-2023", "all",
+                                      "2022_2023"])
     def test_an_unknown_pair_raises(self, monkeypatch, pair):
         monkeypatch.setenv(core_io.FIA_PAIR_ENV, pair)
         with pytest.raises(ValueError, match="not a configured pair"):
             core_io.run_context()
 
-    @pytest.mark.parametrize("universe", ["tenant_policy", "condo", "sfh"])
-    def test_an_unknown_universe_raises(self, monkeypatch, universe):
-        monkeypatch.setenv(core_io.FIA_UNIVERSE_ENV, universe)
-        with pytest.raises(ValueError, match="not a configured universe"):
+    def test_a_set_universe_variable_is_refused(self, monkeypatch):
+        """CL-4.1 removed the universe passes. A shell that still sets the
+        variable must not run silently as the primary pass."""
+        monkeypatch.setenv(core_io.FIA_UNIVERSE_ENV, "mobile_home")
+        with pytest.raises(ValueError, match="universe passes were removed"):
             core_io.run_context()
-
-    def test_tenant_policy_is_not_a_universe(self, monkeypatch):
-        """D-K K4: one national descriptive line, deliberately NOT a universe."""
-        assert "tenant_policy" not in core_io.UNIVERSES
 
     def test_no_three_year_years_configuration(self, monkeypatch):
         """The 60 min/max(YEARS) sites are not refactored; three years is refused."""
@@ -203,8 +194,7 @@ class TestConfiguration:
         with pytest.raises(ValueError, match="exactly two"):
             _ = core_io.run_context().years
 
-    @pytest.mark.parametrize("pair,expected", [("2022_2023", (2022, 2023)),
-                                               ("2024_2025", (2024, 2025))])
+    @pytest.mark.parametrize("pair,expected", [("2024_2025", (2024, 2025))])
     def test_a_pass_carries_its_own_years(self, monkeypatch, pair, expected):
         """A pass must not change when config.YEARS changes."""
         monkeypatch.setenv(core_io.FIA_PAIR_ENV, pair)
@@ -213,9 +203,6 @@ class TestConfiguration:
     def test_every_pair_and_universe_has_a_pass_role(self):
         for pair in core_io.PAIR_YEARS:
             assert pair in core_io.PASS_ROLE_BY_PAIR
-        for universe in core_io.UNIVERSES:
-            if universe != "owner_sfh":
-                assert universe in core_io.PASS_ROLE_BY_UNIVERSE
 
     def test_the_manifest_block_carries_the_three_provenance_fields(self,
                                                                    monkeypatch):
@@ -286,9 +273,7 @@ class TestPrimaryOnlyStages:
         assert missing == [], f"stages not calling the guard: {missing}"
 
     @pytest.mark.parametrize("name", core_io.PRIMARY_ONLY_STAGES)
-    @pytest.mark.parametrize("var,value", [("FIA_PAIR", "2022_2023"),
-                                           ("FIA_PAIR", "2024_2025"),
-                                           ("FIA_UNIVERSE", "mobile_home")])
+    @pytest.mark.parametrize("var,value", [("FIA_PAIR", "2024_2025")])
     def test_the_guard_aborts_with_the_specified_message(self, monkeypatch,
                                                          name, var, value):
         monkeypatch.setenv(var, value)
@@ -296,8 +281,8 @@ class TestPrimaryOnlyStages:
             core_io.require_primary_run(name)
         msg = str(exc.value)
         assert msg == (
-            f"stage {name} is not defined for pass/universe {value}; see "
-            f"docs/decisions_sq4.md D-J and docs/decisions_sq1.md D-K")
+            f"stage {name} is not defined for pass {value}; see "
+            f"docs/decisions_sq4.md D-J")
 
     @pytest.mark.parametrize("name", core_io.PRIMARY_ONLY_STAGES)
     def test_the_guard_is_silent_on_the_primary_run(self, name):
@@ -309,7 +294,7 @@ class TestPrimaryOnlyStages:
 # =============================================================
 
 class TestArtefactTrees:
-    """A pass writes its whole tree under `pairs/` or `universes/`.
+    """A pass writes its whole tree under `pairs/`.
 
     If the clean-tree guard did not excuse untracked files there, the FIRST
     stage of a pass would leave the tree dirty and the SECOND would refuse to
@@ -320,15 +305,13 @@ class TestArtefactTrees:
 
     def test_the_pass_roots_are_excused(self):
         assert "pairs/" in core_io.ARTEFACT_TREES
-        assert "universes/" in core_io.ARTEFACT_TREES
 
     def test_the_original_two_are_still_excused(self):
         assert "output/" in core_io.ARTEFACT_TREES
         assert "data/" in core_io.ARTEFACT_TREES
 
     def test_nothing_else_is_excused(self):
-        assert set(core_io.ARTEFACT_TREES) == {"output/", "data/",
-                                               "pairs/", "universes/"}
+        assert set(core_io.ARTEFACT_TREES) == {"output/", "data/", "pairs/"}
 
     @staticmethod
     def _repo(tmp_path):
@@ -346,9 +329,8 @@ class TestArtefactTrees:
         return tmp_path
 
     @pytest.mark.parametrize("rel", [
-        "pairs/2022_2023/output/tables/sq3/result.csv",
+        "pairs/2024_2025/output/tables/sq3/result.csv",
         "pairs/2024_2025/data/processed/x.parquet",
-        "universes/mobile_home/output/tables/z.csv",
         "output/tables/sq1/primary/x.csv",
         "data/processed/y.parquet",
     ])
@@ -383,7 +365,7 @@ class TestArtefactTrees:
         exactly what the guard exists to catch."""
         import subprocess
         repo = self._repo(tmp_path)
-        f = repo / "pairs" / "2022_2023" / "output" / "tables" / "r.csv"
+        f = repo / "pairs" / "2024_2025" / "output" / "tables" / "r.csv"
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text("a\n", encoding="utf-8")
         subprocess.run(["git", "add", "-f", str(f)], cwd=repo, check=True,
@@ -487,14 +469,6 @@ def test_an_unregistered_year_raises_rather_than_defaulting():
 def test_stage_04_does_not_download_a_reuse_year():
     acs = _load_acs_registry()
     assert acs.acs_download_years([2024, 2025]) == [2024]
-    assert acs.acs_download_years([2022, 2023]) == [2022, 2023]
-
-
-def test_2022_is_registered_for_the_extension_pass():
-    """D-J item 2: H6a levels 2022 need a 2022 vintage of their own."""
-    acs = _load_acs_registry()
-    assert acs.ACS_VINTAGE[2022] == 2022
-    assert acs.acs_level_is_valid(2022) is True
 
 
 # =============================================================
@@ -513,7 +487,7 @@ def _load_threshold():
 class TestTercileCutsAreNationalPrimary:
     """A tract's income band must not depend on which pass looked at it.
 
-    The three intervals are reported side by side (D-J item 3). If each pass cut
+    The two intervals are reported side by side (D-J item 3). If each pass cut
     its own terciles, the same tract could be "low" in one block and "medium" in
     another purely because the cut points moved — and side-by-side bands that do
     not mean the same thing are worse than no bands at all.
@@ -529,10 +503,7 @@ class TestTercileCutsAreNationalPrimary:
         assert rec["pass_role"] == "primary"
 
     @pytest.mark.parametrize("var,value,role", [
-        ("FIA_PAIR", "2022_2023", "extension_2022_2023"),
         ("FIA_PAIR", "2024_2025", "replication_2024_2025"),
-        ("FIA_UNIVERSE", "mobile_home", "universe_mobile_home"),
-        ("FIA_UNIVERSE", "rental_sfh", "universe_rental_sfh"),
     ])
     def test_a_pass_reads_the_primary_trees_cuts(self, monkeypatch, var,
                                                  value, role):
@@ -550,15 +521,15 @@ class TestTercileCutsAreNationalPrimary:
         assert "does not depend on which pass" in rec["income_tercile_cuts_note"]
 
     def test_the_pass_baseline_is_not_what_is_read(self, monkeypatch):
-        """The point of the rule, stated as its own test: the [2022, 2023] pass
-        has BASELINE_YEAR 2022 and still cuts on 2023."""
-        monkeypatch.setenv("FIA_PAIR", "2022_2023")
+        """The point of the rule, stated as its own test: the [2024, 2025] pass
+        has BASELINE_YEAR 2024 and still cuts on 2023."""
+        monkeypatch.setenv("FIA_PAIR", "2024_2025")
         tr = _load_threshold()
-        assert tr.BASELINE_YEAR == 2022
+        assert tr.BASELINE_YEAR == 2024
         path, _ = tr.tercile_cut_source(
             os.path.join(core_io.run_context().run_root, "data", "processed"))
         assert "_2023." in os.path.basename(path)
-        assert "_2022." not in os.path.basename(path)
+        assert "_2024." not in os.path.basename(path)
 
     def test_the_manifest_block_records_the_file_not_a_claim(self):
         tr = _load_threshold()
@@ -629,14 +600,15 @@ class TestPairEligibilityDelta:
 # =============================================================
 # 9. THE REMAINING §6 PAIR-SAFETY TESTS
 # =============================================================
-# `53_required_future_regression_tests.md` §6 names four tests as NEW. Two are
-# above (three-year configuration, universe/pair crossing); these are the rest.
+# The 2022 extension audit's list of future regression tests (removed in
+# CL-4.1), §6, named four tests as NEW. One is above (three-year
+# configuration); these are the rest.
 
 
 class TestSq1PrimaryYearIsPinned:
     """§6: "once `09_SQ1_national.PRIMARY_YEAR` stops being `max(YEARS)`,
-    assert it equals 2024 regardless of configuration, so a [2022, 2023] pass
-    cannot re-point the frozen H1 benchmark"."""
+    assert it equals 2024 regardless of configuration, so a pass cannot
+    re-point the frozen H1 benchmark"."""
 
     @staticmethod
     def _primary_year(path: str) -> int:
@@ -651,8 +623,8 @@ class TestSq1PrimaryYearIsPinned:
     def test_it_is_a_literal_not_max_years(self, stage):
         src = open(os.path.join(SRC, stage), encoding="utf-8").read()
         assert "PRIMARY_YEAR: int = max(YEARS)" not in src, (
-            f"{stage} still derives PRIMARY_YEAR from YEARS; a [2022, 2023] "
-            f"pass would re-point H1 to 2023 — a different hypothesis under the "
+            f"{stage} still derives PRIMARY_YEAR from YEARS; a [2024, 2025] "
+            f"pass would re-point H1 to 2025 — a different hypothesis under the "
             f"same name")
         assert self._primary_year(stage) == 2024
 
@@ -684,8 +656,7 @@ class TestStage03AttritionReconciles:
         assert "does not reconcile with the applied filter" in src
         assert "raise AssertionError" in src
 
-    @pytest.mark.parametrize("universe", ["owner_sfh", "mobile_home",
-                                          "rental_sfh"])
+    @pytest.mark.parametrize("universe", ["owner_sfh"])
     def test_the_flags_reconcile_with_the_conjunction(self, universe):
         """The property itself, on a synthetic table with NULLs in every
         filtered column — the case in which a flag and the conjunction

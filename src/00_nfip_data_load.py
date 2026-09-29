@@ -34,8 +34,8 @@ import core_io
 # module for filters 13-26.
 import nfip_universes
 
-# Which universe this run analyses. owner_sfh unless FIA_UNIVERSE is set.
-UNIVERSE: str = core_io.run_context().universe
+# The one universe (owner-occupied SFH); FIA_UNIVERSE was removed in CL-4.1.
+UNIVERSE: str = nfip_universes.PRIMARY_UNIVERSE
 # YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
 # pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
 # list type — so the primary run is unchanged (core_io.PAIR_YEARS).
@@ -53,9 +53,9 @@ ANALYSIS_YEAR_MAX = max(YEARS)
 OCCUPANCY_TYPE_SQL = ", ".join(str(code) for code in OCCUPANCY_TYPE)
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
-# FIA_UNIVERSE is set, in which case this stage's data/processed,
-# output/tables and output/logs move under the pass or universe tree
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
+# set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass tree
 # while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
@@ -164,12 +164,11 @@ def load_and_filter(nfip_path: str, output_path: str) -> int:
     -- filters 13-26, so the selector and filter 18 — which are opposite
     -- statements about numberOfFloorsInInsuredBuilding — cannot drift apart.
     --
-    -- owner_sfh (the default, and what stood here before):
+    -- owner_sfh:
     --   occupancyType = 1  pre-RR2.0 SFH code (also covers mobile homes under
     --                      the old coding, which the proxy below removes)
     --   occupancyType = 11 post-RR2.0 explicit SFH code, mobile homes excluded
     --                      by FEMA's own definition
-    -- mobile_home / rental_sfh: see docs/decisions_sq1.md, D-K.
     WHERE {_occupancy_sql}
 
     -- PRE-FILTER 2: Policies in force during {ANALYSIS_YEAR_MIN} and/or {ANALYSIS_YEAR_MAX}.

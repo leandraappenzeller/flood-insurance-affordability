@@ -109,9 +109,9 @@ import core_io  # noqa: E402
 
 SCRIPT = "11b_SQ3_coverage_gaps.py"
 BASE_DIR: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
-# FIA_UNIVERSE is set, in which case data/processed, output/tables and
-# output/logs move under the pass or universe tree (core_io.run_root).
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
+# set, in which case data/processed, output/tables and
+# output/logs move under the pass tree (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
 # 11's model, sample and diagnostics code, so both stages fit the same way.

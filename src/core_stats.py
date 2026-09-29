@@ -270,13 +270,12 @@ def national_income_tercile_cuts(fiar_tract_path: str) -> tuple[float, float]:
     thesis.
 
     THE SAME INDEPENDENCE HOLDS ACROSS TIME PASSES. The bands are cut on the
-    PRIMARY [2023, 2024] pass's 2023 panel in EVERY run: the [2022, 2023] and
-    [2024, 2025] passes and the mobile_home and rental_sfh universes all read
-    that one file instead of re-cutting on their own baseline. Otherwise a
-    tract could be "low income" in one interval's tables and "medium" in
-    another's purely because the cut points moved — and the three intervals are
-    published side by side (docs/decisions_sq4.md, D-J item 3), where bands
-    that do not mean the same thing are worse than no bands. The path is
+    PRIMARY [2023, 2024] pass's 2023 panel in EVERY run: the [2024, 2025]
+    pass reads that one file instead of re-cutting on its own baseline.
+    Otherwise a tract could be "low income" in one interval's tables and
+    "medium" in another's purely because the cut points moved — and the two
+    intervals are published side by side (docs/decisions_sq4.md, D-J item 3),
+    where bands that do not mean the same thing are worse than no bands. The path is
     resolved by `10_SQ2_threshold.tercile_cut_source()`, which also returns the
     manifest block recording WHICH file a run's bands came from.
 

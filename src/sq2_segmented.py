@@ -90,9 +90,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import core_io  # noqa: E402
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
-# FIA_UNIVERSE is set, in which case this stage's data/processed and
-# output/tables move under the pass or universe tree (core_io.run_root).
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
+# set, in which case this stage's data/processed and
+# output/tables move under the pass tree (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
 # The three cells this check reads: FIAR as threshold variable, bivariate.

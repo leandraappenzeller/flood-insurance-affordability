@@ -69,9 +69,9 @@ import pandas as pd
 import duckdb
 from scipy import stats
 import core_io
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
-# FIA_UNIVERSE is set, in which case this stage's data/processed,
-# output/tables and output/logs move under the pass or universe tree
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
+# set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass tree
 # while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 import core_stats
@@ -2080,16 +2080,16 @@ def _national_income_tercile_cuts(proc_dir: str) -> Tuple[float, float]:
 def tercile_cut_source(proc_dir: str) -> Tuple[str, dict]:
     """The ONE file the income terciles are cut on, and the record of why.
 
-    THE CUTS ARE NATIONAL-PRIMARY IN EVERY PASS AND EVERY UNIVERSE.
+    THE CUTS ARE NATIONAL-PRIMARY IN EVERY PASS.
 
     Under the primary pass this resolves exactly as it always did:
     `proc_dir/fiar_tract_B19013_<BASELINE_YEAR>.parquet`, with `proc_dir` the
-    primary tree and the baseline 2023. Under a pass or a universe it resolves
+    primary tree and the baseline 2023. Under a pass it resolves
     to the PRIMARY tree's file for the PRIMARY baseline year — not this run's.
 
     That is the point of the exercise. If each pass cut its own terciles, the
     same tract could be "low income" in the [2023, 2024] block and "medium" in
-    the [2022, 2023] block purely because the cut points moved. The three
+    the [2024, 2025] block purely because the cut points moved. The two
     intervals are reported side by side (docs/decisions_sq4.md, D-J item 3), and
     side-by-side bands that do not mean the same thing are worse than no bands.
 
@@ -2106,7 +2106,7 @@ def tercile_cut_source(proc_dir: str) -> Tuple[str, dict]:
         path = os.path.join(
             ctx.repo_root, "data", "processed",
             FIAR_TRACT_FILENAME_TMPL.format(year=primary_base))
-        note = (f"pass/universe run ({ctx.pass_role}): the income-tercile cuts "
+        note = (f"pass run ({ctx.pass_role}): the income-tercile cuts "
                 f"are read from the PRIMARY tree's {primary_base} baseline, so "
                 f"a tract's income band does not depend on which pass looked "
                 f"at it")
