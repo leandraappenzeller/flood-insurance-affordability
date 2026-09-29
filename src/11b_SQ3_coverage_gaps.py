@@ -57,6 +57,11 @@ fit_model and diagnostics, so the six diagnostics come out in its format.
 FLOOD_EALT has an exact-zero mass (tracts with no modelled flood exposure), so
 the risk regressor is log1p_eal_per_owner_unit = log(1 + EAL per owner-occupied
 unit); zero-EAL tracts stay in, and n_eal_zero on the model row counts them.
+The profile carries four race/ethnicity shares from acs_race_2024
+(white_nh_share, black_nh_share, hispanic_share, asian_nh_share); the logit
+keeps black_nh_share and hispanic_share only. With other_share the shares sum
+to one, so adding every share would make the design collinear with the
+constant.
 
 Q2. Per state: in-force policies (the Q1 count summed by the first two digits
 of the tract code, including policies in tracts outside the ACS universe),
@@ -138,8 +143,10 @@ LOG_AXIS_RATIO: float = 100.0      # an axis goes logarithmic above this max/min
 PROFILE_VARS: tuple[tuple[str, str], ...] = (
     ("poverty_rate", "Poverty rate (share of persons)"),
     ("median_hh_income", "Median household income (USD)"),
+    ("white_nh_share", "White non-Hispanic share of population"),
     ("black_nh_share", "Black non-Hispanic share of population"),
     ("hispanic_share", "Hispanic share of population"),
+    ("asian_nh_share", "Asian non-Hispanic share of population"),
     ("eal_per_owner_unit", "Flood EAL per owner-occupied unit (USD per year)"),
     ("owner_share", "Owner-occupied share of occupied units"),
     ("occupied_units", "Occupied housing units"),
@@ -194,7 +201,8 @@ def build_tract_frame(acs: pd.DataFrame, race: pd.DataFrame, nri: pd.DataFrame,
                  "median_hh_income"]].copy()
     a["fips11"] = a["fips11"].astype(str)
     a["county"] = E11.county_key(a["state_fips"], a["county_fips"]).to_numpy()
-    r = race[["fips11", "black_nh_share", "hispanic_share"]].copy()
+    r = race[["fips11", "white_nh_share", "black_nh_share", "hispanic_share",
+              "asian_nh_share"]].copy()
     r["fips11"] = r["fips11"].astype(str)
     e = nri[["fips11", "FLOOD_EALT"]].copy()
     e["fips11"] = e["fips11"].astype(str)
@@ -317,7 +325,7 @@ def state_table(counts: pd.DataFrame, acs: pd.DataFrame,
 # ===========================================================================
 def draw_profile(profile: pd.DataFrame, n_zero: int, n_pos: int, n_succ: int,
                  path: str) -> None:
-    fig, axes = plt.subplots(2, 4, figsize=(16, 7.5))
+    fig, axes = plt.subplots(3, 3, figsize=(13, 11))
     groups = (("zero", "No policy"), ("positive", "At least one policy"))
     for ax, (var, label) in zip(axes.flat, PROFILE_VARS):
         for i, (grp, glab) in enumerate(groups):
@@ -330,14 +338,13 @@ def draw_profile(profile: pd.DataFrame, n_zero: int, n_pos: int, n_succ: int,
         ax.set_xlim(-0.6, 1.6)
         ax.set_ylabel(label, fontsize=9)
         ax.set_title(label, fontsize=10)
-    axes.flat[-1].axis("off")
     fig.suptitle("Census tracts with and without an NFIP policy in force, "
                  "31 Dec 2024 (mean and 95 % CI)")
     fig.text(0.5, 0.01,
              f"n = {n_zero:,} tracts without a policy, {n_pos:,} with at least one; "
              f"excluded as successors of retired 2010 codes that carry policies: "
              f"{n_succ:,}. Descriptive.", ha="center", fontsize=9)
-    fig.tight_layout(rect=(0, 0.04, 1, 0.95))
+    fig.tight_layout(rect=(0, 0.03, 1, 0.96))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=150)
     plt.close(fig)

@@ -28,8 +28,10 @@ def _synthetic(n: int = 400, seed: int = 0):
         "tenure_total": rng.integers(900, 1500, n),
         "below_poverty": rng.integers(0, 400, n), "poverty_total": 2000,
         "median_hh_income": rng.uniform(20_000, 150_000, n)})
-    race = pd.DataFrame({"fips11": fips, "black_nh_share": rng.uniform(0, 0.6, n),
-                         "hispanic_share": rng.uniform(0, 0.6, n)})
+    race = pd.DataFrame({"fips11": fips, "white_nh_share": rng.uniform(0, 0.6, n),
+                         "black_nh_share": rng.uniform(0, 0.6, n),
+                         "hispanic_share": rng.uniform(0, 0.6, n),
+                         "asian_nh_share": rng.uniform(0, 0.2, n)})
     nri = pd.DataFrame({"fips11": fips,
                         "FLOOD_EALT": np.where(rng.uniform(size=n) < 0.2, 0.0,
                                                rng.uniform(1e3, 1e6, n))})
@@ -78,7 +80,11 @@ def test_the_tables_carry_their_declared_columns():
     acs, race, nri, counts = _synthetic(n=600, seed=1)
     t = G.build_tract_frame(acs, race, nri, counts, set())
     assert list(G.counts_table(t).columns) == list(G.COUNTS_COLUMNS)
-    assert list(G.profile_table(t).columns) == list(G.PROFILE_COLUMNS)
+    prof = G.profile_table(t)
+    assert list(prof.columns) == list(G.PROFILE_COLUMNS)
+    assert list(dict.fromkeys(prof["variable"])) == [v for v, _ in G.PROFILE_VARS]
+    assert {"white_nh_share", "black_nh_share", "hispanic_share",
+            "asian_nh_share"} <= set(prof["variable"])
     logit, why = G.logit_table(t)
     assert why is None
     assert list(logit.columns) == list(G.LOGIT_COLUMNS)
