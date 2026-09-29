@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-09-29T13:51:12+00:00",
-  "runtime_seconds": 104.866,
+  "executed_utc": "2026-09-29T15:30:36+00:00",
+  "runtime_seconds": 144.084,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "5417d95c6e35abf96fe7af2b7ebb0a2622471552",
+    "commit": "7a5079a613fcdbe1fd5be57aac4ac7f4d0174596",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -819,7 +819,7 @@
   "n_boot": 100,
   "min_distance_to_edge": 0.02,
   "start_values": "Hansen tau_hat of the cell",
-  "figure_sha256": "1b2df50e7dc5a0e1115aa974e3c2cfdf6b5ad85d1a5c3809eaa67cdbb2c109b8",
+  "figure_sha256": "cfe7d5de8772d8cac2cecacf4885b2f5a0a13b6b1fb64db25c53fa799b4247e5",
   "enters_verdict": false,
   "manifest_path": "output/tables/sq2/robustness/sq2_segmented_manifest.json"
 }
