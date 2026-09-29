@@ -80,7 +80,8 @@ A8-A10, and the primary), log (log(poverty_pct + 1), poverty in percent) and
 quadratic (poverty + poverty^2). All three are in sq3_coefficients.csv under
 the column spec (H5-H7 rows carry linear); each H4 row of sq3_diagnostics.csv
 carries aic_ and deviance_ of the three and best_spec_by_aic. The six
-diagnostics are those of the linear primary.
+diagnostics are those of the linear primary. The H4 figure shows the log form
+only (author decision 2026-09-29).
 
 DIAGNOSTICS, the same six per model
 -----------------------------------
@@ -629,9 +630,20 @@ def _bin_means(d: pd.DataFrame, xcol: str, ycol: str, bins) -> pd.DataFrame:
     return gg
 
 
+CURVE_NOTE: str = ("Model curve: average prediction over the fitted sample with "
+                   "poverty set to each value; each tract keeps its own controls "
+                   "and State.")
+H4_CURVE_NOTE: str = ("Model curve: log form, average prediction over the fitted "
+                      "sample with poverty set to each value; each tract keeps its "
+                      "own controls and State. The preregistered linear form and the "
+                      "quadratic form are in sq3_coefficients.csv and "
+                      "sq3_diagnostics.csv (AIC per form).")
+
+
 def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
                         title: str, path: str, zero_line: bool,
-                        best: dict | None = None) -> None:
+                        specs: Sequence[str] = ("linear",),
+                        note: str = CURVE_NOTE) -> None:
     """One panel per hypothesis: 20 poverty-quantile bin means with standard
     errors (points) and the fitted model's curve (line): at each poverty value,
     poverty is set to that value for every tract in the fitted sample, each
@@ -658,6 +670,8 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
                 p = np.linspace(d["poverty"].quantile(0.01),
                                 d["poverty"].quantile(0.99), 100)
                 for spec, fit in fits[hyp].items():
+                    if spec not in specs:
+                        continue
                     cols, values = POVERTY_SPECS[spec]
                     colour, style, name_ = CURVE_STYLE[spec]
                     curve = []
@@ -668,9 +682,6 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
                         curve.append(float(np.mean(fit["res"].predict(Xp))))
                     ax.plot(100 * p, k * np.asarray(curve), color=colour,
                             linestyle=style, lw=1.6, label=name_)
-                if best and hyp in best:
-                    ax.text(0.02, 0.02, f"best by AIC: {best[hyp]}",
-                            transform=ax.transAxes, fontsize=7, va="bottom")
         if zero_line:
             ax.axhline(0.0, color="0.6", lw=0.8)
         ax.set_xlabel("poverty rate, %")
@@ -678,11 +689,6 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
         ax.set_title(f"{hyp}: {name}", fontsize=10)
     axes[0].legend(frameon=False, fontsize=8, loc="best")
     fig.suptitle(title, fontsize=11)
-    note = ("Model curve: average prediction over the fitted sample with poverty "
-            "set to each value; each tract keeps its own controls and State.")
-    if best:
-        note += (" Linear is the preregistered primary; the best specification "
-                 "by AIC is named in each panel.")
     fig.text(0.5, 0.01, note, ha="center", fontsize=8)
     fig.tight_layout(rect=(0, 0.05, 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -693,7 +699,7 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
 # spec -> (colour, line style, legend label)
 CURVE_STYLE: dict[str, tuple[str, str, str]] = {
     "linear": ("C3", "-", "model curve, linear (primary)"),
-    "log": ("C2", "--", "log(poverty % + 1)"),
+    "log": ("C3", "-", "model curve, log(poverty % + 1)"),
     "quadratic": ("C1", ":", "quadratic"),
 }
 
@@ -864,7 +870,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     draw_poverty_panels(t, fits, ("H4a", "H4b", "H4c", "H4d"),
                         "H4: observed NFIP protection in 2024 against the tract poverty rate",
                         os.path.join(figures_dir, "sq3_H4_poverty.png"), False,
-                        best_by_aic)
+                        specs=("log",), note=H4_CURVE_NOTE)
     draw_poverty_panels(t, fits, ("H5a", "H5b", "H5c", "H5d"),
                         "H5: change 2023 to 2024 against the tract poverty rate (positive = adverse)",
                         os.path.join(figures_dir, "sq3_H5_poverty.png"), True)
