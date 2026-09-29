@@ -129,6 +129,8 @@ from config import IN_FORCE_MODE
 # The neutral provenance layer, for load_sibling only. core_io knows about files,
 # hashes, git and the console and nothing about any question family.
 import core_io
+# The glossary (core layer): the indicator names below are read from it.
+import labels as GL
 
 # The neutral geography layer. core_geo declares itself "the CORE layer, beside
 # core_io and core_stats: importable by anything, importing nothing from the
@@ -470,17 +472,13 @@ DII_SIGN: float = +1
 # rather than owning a second copy of the outer-join and floor logic.
 ZONE_KEY_SEP: str = "|"
 
-# The six coverage-erosion indicators — the SINGLE source for their order, full
-# names and plain-English meaning. Every console table reads its labels from here,
-# so the printed output explains itself. Convention (LOCKED): for ALL six a
-# POSITIVE value is adverse, i.e. coverage erosion. (name, one-line meaning.)
+# The six coverage-erosion indicators — the SINGLE source for their order. Their
+# names and one-line meanings come from the glossary (src/labels.py), so a console
+# table and a figure call an indicator the same thing. Convention (LOCKED): for ALL
+# six a POSITIVE value is adverse, i.e. coverage erosion. (name, one-line meaning.)
 INDICATOR_META: dict[str, tuple[str, str]] = {
-    "CER":          ("Coverage Erosion Rate",          "share of policies lost Y0->Y1"),
-    "CDI":          ("Coverage Decline Index",         "drop in mean $ coverage per policy"),
-    "DII_building": ("Deductible Increase (building)", "rise in mean building deductible"),
-    "DII_contents": ("Deductible Increase (contents)", "rise in mean contents deductible"),
-    "DII_combined": ("Deductible Increase (combined)", "rise in mean total deductible"),
-    "CTU":          ("Contents Take-Up fall",          "drop in share buying contents cover"),
+    code: (GL.label(code), GL.definition(code))
+    for code in ("CER", "CDI", "DII_building", "DII_contents", "DII_combined", "CTU")
 }
 # Canonical indicator order, derived from INDICATOR_META so the two never drift.
 INDICATORS: list[str] = list(INDICATOR_META)

@@ -98,6 +98,7 @@ import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import core_io  # noqa: E402
+import labels as GL  # noqa: E402
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
@@ -492,9 +493,9 @@ def make_figure(data: dict[str, Any], frame: pd.DataFrame, path: str) -> None:
                       color=colours[c], lw=1.7, label=f"NW, c = {c:g}")
         axis.plot(xs, _quadratic_curve(q, v, xs), color="#C44E52", lw=1.7,
                   ls="--", label="quadratic (nonpar=1)")
-        axis.axvline(tau, color="k", ls=":", lw=1.4, label=r"$\hat{\tau}$")
+        axis.axvline(tau, color="k", ls=":", lw=1.4, label=GL.TAU_HAT)
         axis.set_xlim(lo, hi)
-        axis.set_xlabel("FIAR (q)")
+        axis.set_xlabel(f"{GL.label('FIAR_axis')}, q")
         axis.set_ylabel(f"${name}$")
         axis.legend(fontsize=8, framealpha=0.9)
 
@@ -548,7 +549,7 @@ def make_figure(data: dict[str, Any], frame: pd.DataFrame, path: str) -> None:
     d4.plot(frame["c"], frame["lr_accepted_width"], "o-", ms=3.5, color="#55A868")
     d4.set_xscale("log")
     d4.set_xlabel("bandwidth multiplier c")
-    d4.set_ylabel("width of accepted set (FIAR units)")
+    d4.set_ylabel(f"width of accepted set ({GL.abbr('FIAR')} units)")
     crit = frame["lr_critical_value"].iloc[0]
     d4.set_title(rf"D. accepted LR set $\{{\Delta SSE/\hat{{\eta}}^2 \leq "
                  rf"{crit:.4f}\}}$", loc="left")

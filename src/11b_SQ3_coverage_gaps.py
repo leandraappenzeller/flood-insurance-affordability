@@ -57,11 +57,10 @@ fit_model and diagnostics, so the six diagnostics come out in its format.
 FLOOD_EALT has an exact-zero mass (tracts with no modelled flood exposure), so
 the risk regressor is log1p_eal_per_owner_unit = log(1 + EAL per owner-occupied
 unit); zero-EAL tracts stay in, and n_eal_zero on the model row counts them.
-The profile carries four race/ethnicity shares from acs_race_2024
-(white_nh_share, black_nh_share, hispanic_share, asian_nh_share); the logit
-keeps black_nh_share and hispanic_share only. With other_share the shares sum
-to one, so adding every share would make the design collinear with the
-constant.
+The profile carries all five race/ethnicity shares from acs_race_2024
+(white_nh_share, black_nh_share, hispanic_share, asian_nh_share, other_share);
+the logit keeps black_nh_share and hispanic_share only. The five shares sum to
+one, so adding every share would make the design collinear with the constant.
 
 Q2. Per state: in-force policies (the Q1 count summed by the first two digits
 of the tract code, including policies in tracts outside the ACS universe),
@@ -106,6 +105,7 @@ import pandas as pd  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import core_geo  # noqa: E402
 import core_io  # noqa: E402
+import labels as GL  # noqa: E402
 
 SCRIPT = "11b_SQ3_coverage_gaps.py"
 BASE_DIR: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -140,17 +140,28 @@ Z95: float = 1.959963984540054
 LOW_POLICY_MAX: int = 9
 LOG_AXIS_RATIO: float = 100.0      # an axis goes logarithmic above this max/min
 
+#: (column, variable_label). The labels come from the glossary; the table keeps
+#: the values as they are computed (shares as fractions), so the table label
+#: carries no unit and the figure scales and labels via PROFILE_FIGURE.
+_EAL_PER_UNIT: str = f"{GL.label('flood_eal_short', False)} per owner-occupied unit"
 PROFILE_VARS: tuple[tuple[str, str], ...] = (
-    ("poverty_rate", "Poverty rate (share of persons)"),
-    ("median_hh_income", "Median household income (USD)"),
-    ("white_nh_share", "White non-Hispanic share of population"),
-    ("black_nh_share", "Black non-Hispanic share of population"),
-    ("hispanic_share", "Hispanic share of population"),
-    ("asian_nh_share", "Asian non-Hispanic share of population"),
-    ("eal_per_owner_unit", "Flood EAL per owner-occupied unit (USD per year)"),
-    ("owner_share", "Owner-occupied share of occupied units"),
+    ("poverty_rate", GL.label("poverty", False)),
+    ("median_hh_income", GL.label("income", False)),
+    *((GL.RACE_COLUMN[k], GL.label(k, False) + " share of population")
+      for k in GL.RACE_KEYS),
+    ("eal_per_owner_unit", _EAL_PER_UNIT),
+    ("owner_share", GL.label("owner_occupancy", False)),
     ("occupied_units", "Occupied housing units"),
 )
+#: column -> (multiplier, axis label) for the profile figure.
+PROFILE_FIGURE: dict[str, tuple[float, str]] = {
+    "poverty_rate": (100.0, GL.label("poverty")),
+    "median_hh_income": (1.0, GL.label("income")),
+    **{GL.RACE_COLUMN[k]: (100.0, GL.label(k)) for k in GL.RACE_KEYS},
+    "eal_per_owner_unit": (1.0, f"{_EAL_PER_UNIT} ({GL.UNIT['flood_eal_short']})"),
+    "owner_share": (100.0, GL.label("owner_occupancy")),
+    "occupied_units": (1.0, "Occupied housing units"),
+}
 LOGIT_X: tuple[str, ...] = ("poverty_rate", "log_income", "black_nh_share",
                             "hispanic_share", "log1p_eal_per_owner_unit",
                             "owner_share", "log_occupied_units")
@@ -201,8 +212,7 @@ def build_tract_frame(acs: pd.DataFrame, race: pd.DataFrame, nri: pd.DataFrame,
                  "median_hh_income"]].copy()
     a["fips11"] = a["fips11"].astype(str)
     a["county"] = E11.county_key(a["state_fips"], a["county_fips"]).to_numpy()
-    r = race[["fips11", "white_nh_share", "black_nh_share", "hispanic_share",
-              "asian_nh_share"]].copy()
+    r = race[["fips11", *(GL.RACE_COLUMN[k] for k in GL.RACE_KEYS)]].copy()
     r["fips11"] = r["fips11"].astype(str)
     e = nri[["fips11", "FLOOD_EALT"]].copy()
     e["fips11"] = e["fips11"].astype(str)
@@ -272,7 +282,7 @@ def logit_table(t: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
         return pd.DataFrame(columns=list(LOGIT_COLUMNS)), why
     res, d, g = fitted
     n, nc = len(d), int(pd.Series(g).nunique())
-    label = "no in-force policy at 31 Dec 2024"
+    label = f"{GL.label('presence_none')} in force at 31 December 2024"
     terms = E11.coefficient_rows("Q1", label, "zero_policy", LOGIT_X, "binomial",
                                  res, n, nc)
     p = np.asarray(res.fittedvalues, dtype=float)
@@ -325,25 +335,32 @@ def state_table(counts: pd.DataFrame, acs: pd.DataFrame,
 # ===========================================================================
 def draw_profile(profile: pd.DataFrame, n_zero: int, n_pos: int, n_succ: int,
                  path: str) -> None:
-    fig, axes = plt.subplots(3, 3, figsize=(13, 11))
-    groups = (("zero", "No policy"), ("positive", "At least one policy"))
+    nrow = -(-len(PROFILE_VARS) // 3)
+    fig, axes = plt.subplots(nrow, 3, figsize=(13, 3.7 * nrow))
+    groups = (("zero", GL.label("presence_none")),
+              ("positive", GL.label("presence_any")))
+    for ax in axes.flat[len(PROFILE_VARS):]:
+        ax.set_visible(False)
     for ax, (var, label) in zip(axes.flat, PROFILE_VARS):
+        mult, ylab = PROFILE_FIGURE[var]
         for i, (grp, glab) in enumerate(groups):
             r = profile[(profile["variable"] == var) & (profile["group"] == grp)].iloc[0]
-            ax.errorbar([i], [r["mean"]], yerr=[[r["mean"] - r["ci_low"]],
-                                                [r["ci_high"] - r["mean"]]],
+            ax.errorbar([i], [mult * r["mean"]],
+                        yerr=[[mult * (r["mean"] - r["ci_low"])],
+                              [mult * (r["ci_high"] - r["mean"])]],
                         fmt="o", capsize=5, color=("tab:red", "tab:blue")[i])
         ax.set_xticks([0, 1])
         ax.set_xticklabels([g[1] for g in groups], fontsize=9)
         ax.set_xlim(-0.6, 1.6)
-        ax.set_ylabel(label, fontsize=9)
+        ax.set_ylabel(ylab, fontsize=9)
         ax.set_title(label, fontsize=10)
     fig.suptitle("Census tracts with and without an NFIP policy in force, "
-                 "31 Dec 2024 (mean and 95 % CI)")
+                 "31 December 2024")
     fig.text(0.5, 0.01,
-             f"n = {n_zero:,} tracts without a policy, {n_pos:,} with at least one; "
-             f"excluded as successors of retired 2010 codes that carry policies: "
-             f"{n_succ:,}. Descriptive.", ha="center", fontsize=9)
+             f"Points: mean; whiskers: {GL.ci('mean')}. "
+             f"n = {n_zero:,} tracts with {GL.label('presence_none')}, {n_pos:,} with "
+             f"{GL.label('presence_any')}; excluded as successors of retired 2010 codes "
+             f"that carry policies: {n_succ:,}. Descriptive.", ha="center", fontsize=9)
     fig.tight_layout(rect=(0, 0.03, 1, 0.96))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=150)
@@ -374,12 +391,15 @@ def draw_states(states: pd.DataFrame, path: str) -> None:
     x0, x1 = ax.get_xlim()
     y0, y1 = ax.get_ylim()
     ax.fill_between([mx, x1], y0, my, color="tab:red", alpha=0.08, zorder=0,
-                    label="Risk above and uptake below the national median")
+                    label=f"{GL.abbr('flood_eal')} above and uptake below the "
+                          f"national median")
     ax.set_xlim(x0, x1)
     ax.set_ylim(y0, y1)
-    ax.set_xlabel("Flood expected annual loss per owner-occupied unit (USD per year)")
-    ax.set_ylabel("NFIP policies in force per 1,000 owner-occupied units (31 Dec 2024)")
-    ax.set_title("Flood risk and NFIP uptake by state")
+    ax.set_xlabel(f"{GL.label('flood_eal', False)} per owner-occupied unit "
+                  f"(FEMA NRI, {GL.UNIT['flood_eal']})")
+    ax.set_ylabel(f"NFIP {GL.label('policies_in_force')} per 1,000 owner-occupied "
+                  f"units, 31 December 2024")
+    ax.set_title(f"{GL.abbr('flood_eal')} and NFIP uptake by State")
     ax.legend(loc="lower left", fontsize=9)
     fig.tight_layout()
     os.makedirs(os.path.dirname(path), exist_ok=True)

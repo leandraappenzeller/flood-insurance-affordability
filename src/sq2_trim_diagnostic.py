@@ -128,6 +128,7 @@ if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
 import core_io                              # noqa: E402
+import labels as GL                         # noqa: E402
 # The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
 # set, in which case this stage's data/processed,
 # output/tables and output/logs move under the pass tree
@@ -477,7 +478,7 @@ def make_figure(tr, profiles: dict[str, pd.DataFrame], minima: pd.DataFrame,
         lr_primary = float(m["lr_at_tau_hat_trim_0.15"].iloc[0])
         tau_global = float(m[m["rank"] == 1]["gamma"].iloc[0])
         ax.axvline(tau_primary, color="tab:blue", lw=1.2, zorder=3,
-                   label=f"primary tau-hat (trim 0.15) = {tau_primary:.4f}")
+                   label=f"primary {GL.TAU_HAT} (trim 0.15) = {tau_primary:.4f}")
         ax.axvline(tau_global, color="tab:orange", lw=1.2, ls=":", zorder=3,
                    label=f"global argmin, 1 % support = {tau_global:.4f}")
         ax.scatter([tau_primary], [lr_primary], s=54, marker="o",
@@ -497,8 +498,8 @@ def make_figure(tr, profiles: dict[str, pd.DataFrame], minima: pd.DataFrame,
         ax.grid(alpha=0.25, lw=0.5)
         ax.legend(fontsize=7.5, loc="upper right", framealpha=0.9)
 
-    np.atleast_1d(axes)[-1].set_xlabel("FIAR (γ, ratio)")
-    fig.suptitle("SQ2 diagnostic — does the 15 % trim exclude a deeper minimum of SSE(γ)?",
+    np.atleast_1d(axes)[-1].set_xlabel(f"{GL.label('gamma')}, {GL.abbr('FIAR')} (ratio)")
+    fig.suptitle("SSE(γ) over the 1 % support and the 15 % trim window",
                  fontsize=12.5)
     fig.tight_layout(rect=(0, 0, 1, 0.98))
     fig.savefig(path, dpi=150)

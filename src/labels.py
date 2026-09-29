@@ -1,0 +1,208 @@
+"""
+LABELS.PY — the one source of every human-readable label
+============================================================================
+Axis labels, legend entries, panel titles, footnotes and the *_label columns of
+the result tables read their wording from here, so a concept is called the same
+thing in every figure and every table. The glossary was approved item by item by
+the author on 2026-09-29 (docs/decisions_sq1.md, CL-4.3).
+
+LABEL[key]       the canonical name, without its unit
+UNIT[key]        the unit, written out ("%", "pp", "USD", "USD thousand", ...), or
+                 NO_UNIT ("none") where the label carries none
+DEFINITION[key]  one short line: what the quantity is, and for the change
+                 indicators which sign is adverse
+ABBR[key]        the abbreviation used after its first mention, where one exists
+
+label(key)               the name with its unit, e.g. "poverty share (%)"
+label(key, unit=False)   the name alone
+abbr(key)                the abbreviation ("CER"), or the name when there is none
+period(y0, y1)           "2023→2024"; never Y0 / Y1 in a figure
+tercile(key, lo, hi)     a tercile with its cut points, for legends
+ci(key)                  the 95 % interval and how it is built
+
+The rules the strings follow: an abbreviation appears in parentheses at its first
+mention in a figure or table, then alone; shares are "%", differences of shares
+"pp", money "USD" / "USD thousand" / "USD billion" written out; titles state the
+subject or the finding, never a hypothesis code or a question (codes go into the
+caption); every error bar is a 95 % confidence interval and says how it was built.
+
+Pure data and pure functions: no I/O, no project imports. It sits in the core
+layer beside core_io and core_stats, so any stage or family core may import it.
+"""
+
+from __future__ import annotations
+
+# ---------------------------------------------------------------------------
+# UNITS
+# ---------------------------------------------------------------------------
+PCT: str = "%"
+PP: str = "pp"
+USD: str = "USD"
+USD_THOUSAND: str = "USD thousand"
+USD_BILLION: str = "USD billion"
+#: A declared "no unit": label() then shows the name alone.
+NO_UNIT: str = "none"
+TAU_HAT: str = "τ̂"
+ARROW: str = "→"
+
+# ---------------------------------------------------------------------------
+# THE GLOSSARY:  key -> (name, unit, definition)
+# ---------------------------------------------------------------------------
+_GLOSSARY: dict[str, tuple[str, str, str]] = {
+    # SQ3 regressors and tract descriptives
+    "poverty": ("poverty share", PCT, "persons below the poverty line"),
+    "income": ("median household income", USD,
+               "ACS B19013 median household income of the tract"),
+    "owner_occupancy": ("share of households owning their home", PCT,
+                        "owner-occupied over occupied housing units (ACS B25003)"),
+    "flood_eal": ("expected annual flood loss", "USD per year",
+                  "FEMA National Risk Index, coastal plus riverine flooding "
+                  "(CFLD + IFLD)"),
+    "flood_eal_short": ("flood EAL", "USD per year",
+                        "expected annual flood loss, FEMA NRI (CFLD + IFLD)"),
+    # the four change indicators; + is adverse for every one
+    "CER": ("net policy loss rate (CER)", PCT,
+            "+ = policies lost, net of new policies"),
+    "CDI": ("coverage change rate (CDI)", PCT,
+            "+ = mean coverage per policy fell"),
+    "DII": ("deductible change rate (DII)", PCT,
+            "+ = mean deductible rose"),
+    "DII_building": ("deductible change rate (DII, building)", PCT,
+                     "+ = mean building deductible rose"),
+    "DII_contents": ("deductible change rate (DII, contents)", PCT,
+                     "+ = mean contents deductible rose"),
+    "DII_combined": ("deductible change rate (DII, combined)", PCT,
+                     "+ = mean combined deductible rose"),
+    "CTU": ("contents take-up change (CTU)", PP,
+            "+ = share with contents cover fell"),
+    # burden
+    "FIAR": ("flood insurance affordability ratio (FIAR)", "% of household income",
+             "annual NFIP premium divided by the median household income of the tract"),
+    "FIAR_axis": ("FIAR", "% of income",
+                  "flood insurance affordability ratio, short axis form"),
+    "premium": ("median annual premium", USD,
+                "annual NFIP single-family premium; the weighting is stated in the "
+                "caption where it matters"),
+    # policy contract terms
+    "coverage": ("coverage per policy", USD,
+                 "building plus contents coverage, mean per policy"),
+    "coverage_total": ("total coverage", USD_BILLION,
+                       "building plus contents coverage summed over policies in force"),
+    "contents": ("share of policies with contents cover", PCT,
+                 "policies carrying contents coverage over policies in force"),
+    "deductible_building": ("building deductible", USD,
+                            "building deductible per policy, mean"),
+    "deductible_contents": ("contents deductible", USD,
+                            "contents deductible per policy with contents cover, mean"),
+    "deductible_combined": ("combined deductible", USD,
+                            "building plus contents deductible per policy, mean"),
+    # presence and stock
+    "presence": ("tracts with at least one policy", PCT,
+                 "share of tracts with at least one NFIP policy in force at year end"),
+    "presence_none": ("no policy", NO_UNIT,
+                      "tract with no NFIP policy in force at year end"),
+    "presence_any": ("at least one policy", NO_UNIT,
+                     "tract with at least one NFIP policy in force at year end"),
+    "policies_in_force": ("policies in force", NO_UNIT,
+                          "NFIP single-family policies in force at 31 December"),
+    # income terciles (national cut points, core_stats)
+    "tercile_low": ("low income tercile", NO_UNIT,
+                    "bottom third of tracts by median household income"),
+    "tercile_middle": ("middle income tercile", NO_UNIT,
+                       "middle third of tracts by median household income"),
+    "tercile_high": ("high income tercile", NO_UNIT,
+                     "top third of tracts by median household income"),
+    # race and ethnicity, always as a share of the tract population
+    "black_nh": ("Black, non-Hispanic", PCT, "share of population (ACS B03002)"),
+    "hispanic": ("Hispanic", PCT, "share of population (ACS B03002)"),
+    "asian_nh": ("Asian, non-Hispanic", PCT, "share of population (ACS B03002)"),
+    "white_nh": ("White, non-Hispanic", PCT, "share of population (ACS B03002)"),
+    "other": ("other", PCT,
+              "share of population in all other groups (ACS B03002)"),
+    # threshold
+    "tau_hat": (TAU_HAT, NO_UNIT, "estimated threshold (Hansen 2000)"),
+    "gamma": ("candidate threshold γ", NO_UNIT, "a grid point at which the threshold is "
+              "evaluated"),
+}
+
+LABEL: dict[str, str] = {k: v[0] for k, v in _GLOSSARY.items()}
+UNIT: dict[str, str] = {k: v[1] for k, v in _GLOSSARY.items()}
+DEFINITION: dict[str, str] = {k: v[2] for k, v in _GLOSSARY.items()}
+
+#: The abbreviation used after the first mention in a figure or table.
+ABBR: dict[str, str] = {
+    "CER": "CER", "CDI": "CDI", "DII": "DII",
+    "DII_building": "DII, building", "DII_contents": "DII, contents",
+    "DII_combined": "DII, combined", "CTU": "CTU",
+    "FIAR": "FIAR", "FIAR_axis": "FIAR", "flood_eal": "flood EAL",
+    "flood_eal_short": "flood EAL", "tau_hat": TAU_HAT,
+}
+
+#: The race/ethnicity keys in display order, and the column each reads.
+RACE_KEYS: tuple[str, ...] = ("white_nh", "black_nh", "hispanic", "asian_nh", "other")
+RACE_COLUMN: dict[str, str] = {"white_nh": "white_nh_share", "black_nh": "black_nh_share",
+                               "hispanic": "hispanic_share", "asian_nh": "asian_nh_share",
+                               "other": "other_share"}
+
+#: How a unit is attached. Default "{name} ({unit})"; a name that already ends in
+#: a parenthesis takes the unit inside it, after a comma: "(CER, %)".
+_FORMAT: dict[str, str] = {
+    "flood_eal": "{name} (FEMA NRI, {unit})",
+    **{k: "{name} share of population ({unit})" for k in RACE_KEYS},
+}
+
+#: The 95 % intervals drawn in the project, by construction.
+CI: dict[str, str] = {
+    "bin_mean": "95 % CI of the bin mean (mean ± 1.96 × standard error)",
+    "mean": "95 % CI of the mean (mean ± 1.96 × standard error)",
+    "county_bootstrap": "95 % county-clustered bootstrap CI (percentile, 2,000 county "
+                        "resamples)",
+    "county_bootstrap_grid": "95 % county-clustered bootstrap CI (percentile, 500 county "
+                             "resamples)",
+    "county_block_bootstrap": "95 % county-block bootstrap CI (percentile)",
+    "hc0": "95 % CI (± 1.96 × HC0 standard error)",
+    "hls_set": "95 % grid-bootstrap confidence set (Hidalgo, Lee & Seo 2019)",
+    "lr_set": "95 % likelihood-ratio confidence set (Hansen 2000)",
+}
+
+
+def label(key: str, unit: bool = True) -> str:
+    """The canonical label of *key*, with its unit unless *unit* is False."""
+    name, u = LABEL[key], UNIT[key]
+    if not unit or u == NO_UNIT:
+        return name
+    if key in _FORMAT:
+        return _FORMAT[key].format(name=name, unit=u)
+    if name.endswith(")"):
+        return f"{name[:-1]}, {u})"
+    return f"{name} ({u})"
+
+
+def abbr(key: str) -> str:
+    """The short form after the first mention; the name when there is none."""
+    return ABBR.get(key, LABEL[key])
+
+
+def definition(key: str) -> str:
+    """The one-line definition of *key*."""
+    return DEFINITION[key]
+
+
+def period(y0: int, y1: int) -> str:
+    """A change window, written as "2023→2024"."""
+    return f"{y0}{ARROW}{y1}"
+
+
+def tercile(key: str, lo: float, hi: float) -> str:
+    """A tercile with its national cut points (USD), for a legend."""
+    def k(v: float) -> str:
+        return f"{v / 1000:,.0f}"
+    cut = {"tercile_low": f"up to {USD} {k(lo)} thousand",
+           "tercile_middle": f"{USD} {k(lo)}-{k(hi)} thousand",
+           "tercile_high": f"above {USD} {k(hi)} thousand"}[key]
+    return f"{LABEL[key]} ({cut})"
+
+
+def ci(key: str) -> str:
+    """The legend or footnote text of a 95 % interval built as *key*."""
+    return CI[key]

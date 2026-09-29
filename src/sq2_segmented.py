@@ -88,6 +88,7 @@ import piecewise_regression  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import core_io  # noqa: E402
+import labels as GL  # noqa: E402
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
@@ -108,7 +109,7 @@ SE_TYPE: str = "classical OLS"
 # The figure.
 N_BINS: int = 20
 FIGURE_REL = os.path.join("output", "figures", "sq2", "sq2r_segmented_vs_hansen.png")
-X_LABEL = "Flood insurance affordability ratio (FIAR)"
+X_LABEL = GL.label("FIAR")
 
 CSV_NAME = "sq2_segmented_breakpoints.csv"
 MANIFEST_NAME = "sq2_segmented_manifest.json"
@@ -234,7 +235,7 @@ def analyse_cell(panel: pd.DataFrame, profile: pd.DataFrame, summary_row: pd.Ser
 
     row = {
         "outcome": summary_row["outcome"],
-        "outcome_label": summary_row["outcome_label"],
+        "outcome_label": GL.label(summary_row["outcome"], False),
         "threshold_variable": CANDIDATE, "specification": SPECIFICATION,
         "intermediates_stem": summary_row["intermediates_stem"],
         "is_thesis_primary_cell": bool(summary_row["is_thesis_primary_cell"]),
@@ -294,7 +295,7 @@ def make_figure(figure_data: dict[str, dict[str, Any]], path: str) -> None:
         bins = pd.qcut(panel["fiar"], N_BINS, duplicates="drop")
         means = panel.groupby(bins, observed=True)[["fiar", "outcome_value"]].mean()
         ax.scatter(means["fiar"], means["outcome_value"], s=22, color="0.35",
-                   label=f"Mean of {N_BINS} equal-count FIAR bins", zorder=3)
+                   label=f"Mean of {N_BINS} equal-count {GL.abbr('FIAR')} bins", zorder=3)
         if row["converged"]:
             xs = np.linspace(means["fiar"].min(), means["fiar"].max(), 200)
             ax.plot(xs, fit["_fit"].predict(xs), color="tab:blue",
@@ -305,10 +306,10 @@ def make_figure(figure_data: dict[str, dict[str, Any]], path: str) -> None:
             ax.text(0.02, 0.95, "segmented fit did not converge",
                     transform=ax.transAxes, va="top", fontsize=9)
         ax.axvline(row["hansen_tau_hat"], color="tab:red", linestyle="--",
-                   label="Hansen threshold (tau_hat)")
+                   label=f"Hansen threshold {GL.TAU_HAT}")
         ax.set_title(outcome)
         ax.set_xlabel(X_LABEL)
-        ax.set_ylabel(row["outcome_label"])
+        ax.set_ylabel(GL.label(row["outcome"]))
     axes[0].legend(fontsize=8, loc="best")
     fig.suptitle("Segmented regression and Hansen threshold, FIAR bivariate cells")
     fig.text(0.5, 0.005, "Continuous kink, classical OLS; descriptive only.",

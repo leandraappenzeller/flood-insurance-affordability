@@ -76,6 +76,7 @@ from scipy import stats
 
 import core_geo
 import core_io
+import labels as GL
 
 SCRIPT = "13_figures.py"
 ANALYSIS_NAME = "Figures - methods and data, SQ1 and SQ2"
@@ -345,12 +346,13 @@ _SQ2T_VARIANT_ORDER: tuple[str, ...] = (
 
 _SQ2T_VARIANT_LABEL: dict[str, str] = {
     "primary":            "primary  ★\n(bivariate, equal-tract, CBO)",
-    "choi_fiar":          "Choi FIAR\n(mean premium / income)",
+    "choi_fiar":          f"Choi {GL.abbr('FIAR')}\n(mean premium / income)",
     "regime_floor_0.025": "floor 2.5%\n(looser grid)",
     "regime_floor_0.10":  "floor 10%\n(tighter grid)",
     "trim_0.15_legacy":   "trim 15% (retired)\n(pre-D-B rule)",
-    "imposed_cer_tau":    "CER's τ̂ imposed\n(no own break)",
-    "building_only":      "building only\n(CDI/DII on building cover)",
+    "imposed_cer_tau":    f"{GL.abbr('CER')}'s {GL.TAU_HAT} imposed\n(no own break)",
+    "building_only":      f"building only\n({GL.abbr('CDI')}/{GL.abbr('DII')} on "
+                          f"building cover)",
 }
 
 _SQ2T_OUTCOMES: tuple[str, ...] = ("CER", "CDI", "DII")
@@ -363,13 +365,11 @@ _SQ2T_OUTCOMES: tuple[str, ...] = ("CER", "CDI", "DII")
 _SQ2T_FIG_CANDIDATE = "FIAR"
 _SQ2T_FIG_SPEC = "bivariate"
 
-_SQ2T_MARGIN: dict[str, str] = {
-    "CER": "extensive margin — policies lost",
-    "CDI": "intensive margin — coverage per policy",
-    "DII": "intensive margin — deductible per policy",
-}
-_SQ2T_TERCILE_LABEL: dict[str, str] = {"low": "Low income", "medium": "Mid income",
-                                       "high": "High income"}
+#: outcome -> its glossary name (the abbreviation in parentheses: first mention).
+_SQ2T_MARGIN: dict[str, str] = {o: GL.label(o, False) for o in ("CER", "CDI", "DII")}
+_SQ2T_TERCILE_LABEL: dict[str, str] = {"low": GL.label("tercile_low"),
+                                       "medium": GL.label("tercile_middle"),
+                                       "high": GL.label("tercile_high")}
 
 SQ2T_FIG2_SUMMARY_COLUMNS: tuple[str, ...] = (
     "outcome", "intermediates_stem", "tau_hat", "outcome_h3_verdict",
@@ -384,26 +384,26 @@ SQ2T_FIG2_SUMMARY_COLUMNS: tuple[str, ...] = (
     "model_specification", "fiar_definition", "n_tracts",
 )
 SQ2T_FIG3_SUBTITLE: str = (
-    "β₂ − β₁ under every variant of the 10b robustness battery, each with a "
-    "±1.96 × HC0 normal-theory interval on the same contrast the one-sided test "
-    "uses. ★ = the pre-registered primary, fixed before estimation; every other "
-    "row is disclosure, not a candidate headline.")
+    f"β₂ − β₁ under every variant of the 10b robustness battery; whiskers: "
+    f"{GL.ci('hc0')}, on the same contrast the one-sided test uses. ★ = the "
+    f"pre-registered primary, fixed before estimation; every other row is "
+    f"disclosure, not a candidate headline. Hypothesis tested: H3.")
 SQ2T_FIG4_SUMMARY_COLUMNS: tuple[str, ...] = (
     "outcome", "intermediates_stem", "tau_hat", "outcome_h3_verdict",
     "threshold_supported", "pattern_label",
     "beta_below_per_0p1pp_fiar", "beta_above_per_0p1pp_fiar",
 )
 SQ2T_FIG4_STRIP_XLABEL: str = (
-    "Estimated threshold τ̂ — point estimate, no interval drawn  —  "
-    "FIAR (% of household income)")
+    f"Estimated threshold {GL.TAU_HAT} — point estimate, no interval drawn  —  "
+    f"{GL.label('FIAR')}")
 SQ2T_FIG4_STRIP_TITLE: str = (
-    "Three point estimates read against CER's τ̂ (dash-dot); proximity is "
-    "descriptive, not a test of a common break")
+    f"Three point estimates read against {GL.abbr('CER')}'s {GL.TAU_HAT} (dash-dot); "
+    f"proximity is descriptive, not a test of a common break")
 
 #: The six indicators as (artefact column, display label).
 _SQ2I_ALL_INDICATORS: tuple[tuple[str, str], ...] = (
-    ("CER", "CER"), ("CDI", "CDI"), ("DII_building", "DII (bldg)"),
-    ("DII_contents", "DII (cont)"), ("DII_combined", "DII (comb)"), ("CTU", "CTU"))
+    *((k, GL.abbr(k)) for k in ("CER", "CDI", "DII_building", "DII_contents",
+                                 "DII_combined", "CTU")),)
 _SQ2I_CORE_KEYS: tuple[str, ...] = ("CER", "CDI", "DII_combined")
 _SQ2I_CORE_INDICATORS: tuple[tuple[str, str], ...] = tuple(
     next(p for p in _SQ2I_ALL_INDICATORS if p[0] == key) for key in _SQ2I_CORE_KEYS)
@@ -524,6 +524,8 @@ def draw_state_share_bars(inputs: dict, out_path: str, *, table: str,
     ax.set_yticks(list(y))
     ax.set_yticklabels(ratio_df.index.tolist())
     ax.set_xlim(0, 1)
+    # the ratio is a share; its ticks read in percent, as the labels say
+    ax.xaxis.set_major_formatter(mticker.PercentFormatter(xmax=1.0, decimals=0))
     ax.set_xlabel(xlabel)
     ax.set_ylabel("State")
     ax.set_title(title)
@@ -560,12 +562,13 @@ def draw_owner_vs_free_and_clear(inputs: dict, out_path: str) -> None:
                 label=f"OLS  r = {corr:.2f}")
         ax.set_xlim(0, 1)
         ax.set_ylim(0, 1)
-        ax.set_xlabel("Owner-occupied rate")
+        ax.set_xlabel(GL.label("owner_occupancy"))
         ax.set_title(f"ACS {year}")
         ax.legend(loc="upper left")
 
     axes[0].set_ylabel("Free-and-clear rate")
-    fig.suptitle("Tract-level correlation: owner-occupied rate vs. free-and-clear rate\n"
+    fig.suptitle(f"Tract-level correlation: {GL.label('owner_occupancy', False)} vs. "
+                 f"free-and-clear rate\n"
                  "(B25003 × B25091, one dot = one Census tract)", y=1.02)
     fig.tight_layout()
     _save(fig, out_path)
@@ -621,7 +624,7 @@ def draw_policies_per_tract(inputs: dict, out_path: str) -> None:
         ax.set_xticks([0, 4, 9, 14, 19, 20, 21])
         ax.set_xticklabels(["1", "5", "10", "15", "20", "21–50", "51+"],
                            rotation=30, ha="right")
-        ax.set_xlabel("In-force NFIP policies per tract")
+        ax.set_xlabel(f"NFIP {GL.label('policies_in_force')} per tract")
         ax.set_title(f"{year} — {len(n):,} tracts, {int(n.sum()):,} policies")
 
     axes[0].set_ylabel("Number of tracts")
@@ -969,11 +972,11 @@ def draw_income_vs_fiar(inputs: dict, out_path: str, *, fiar_col: str, color: st
         ax.plot(x_range, m * x_range + b, color="red", linewidth=1.5,
                 label=f"OLS  r = {r:.2f}, {p_label}")
 
-        ax.set_xlabel("Median household income (USD thousands)")
+        ax.set_xlabel(f"{GL.label('income', False)} ({GL.USD_THOUSAND})")
         title_kw = {} if panel_title_size is None else {"fontsize": panel_title_size}
         ax.set_title(f"ACS {year}  —  n = {len(fiar):,} tracts", **title_kw)
         ax.legend(loc="upper right", fontsize=legend_size)
-        ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"${v:.0f}k"))
+        ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}"))
         ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.1f}%"))
         if pin_origin:
             # Both data sets start just above zero, so without this neither
@@ -992,8 +995,8 @@ def draw_income_vs_fiar_by_contents(inputs: dict, out_path: str, *, fiar_col: st
     """As draw_income_vs_fiar, split into building-only tracts and tracts with
     any contents coverage, each with its own OLS line."""
     palette = {
-        "has_contents": ("Has contents coverage (share > 0)", "#e07b39", 0.05),
-        "no_contents":  ("Building-only (share = 0)",         "steelblue", 0.45),
+        "has_contents": (f"{GL.label('contents', False)} > 0", "#e07b39", 0.05),
+        "no_contents":  (f"{GL.label('contents', False)} = 0", "steelblue", 0.45),
     }
     fig, axes = plt.subplots(1, len(YEARS), figsize=(7 * len(YEARS), 6), sharey=True)
     if len(YEARS) == 1:
@@ -1022,10 +1025,10 @@ def draw_income_vs_fiar_by_contents(inputs: dict, out_path: str, *, fiar_col: st
             ax.plot(x_range, m * x_range + b, color=color, linewidth=1.8,
                     label=f"{label}  (n={len(sub):,}, r={r:.2f}, {p_label})")
 
-        ax.set_xlabel("Median household income (USD thousands)")
+        ax.set_xlabel(f"{GL.label('income', False)} ({GL.USD_THOUSAND})")
         ax.set_title(f"NFIP/ACS {year}  —  n = {len(fiar):,} tracts")
         ax.legend(loc="upper right", fontsize=8.5, framealpha=0.85)
-        ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"${v:.0f}k"))
+        ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}"))
         ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.1f}%"))
 
     axes[0].set_ylabel(ylabel)
@@ -1083,9 +1086,9 @@ def draw_premium_vs_income_growth(inputs: dict, out_path: str) -> None:
     ax.fill_between(xs, iv, pv, alpha=0.13, color="#c0392b", zorder=0)
     ax.axhline(100, color="gray", lw=0.75, ls="--", alpha=0.55, zorder=1)
     ax.plot(xs, pv, "o-", color="#c0392b", lw=2.2, ms=7, zorder=3,
-            label="Policy-wtd median premium")
+            label=GL.label("premium", False))
     ax.plot(xs, iv, "s-", color="#2166ac", lw=2.2, ms=7, zorder=3,
-            label="Policy-wtd median household income")
+            label=GL.label("income", False))
 
     x_right = yr1 + 0.06 * (yr1 - yr0 + 1)
     ax.text(x_right, pv[-1], f"{pv[-1]:.1f}", va="center", ha="left", fontsize=8.5,
@@ -1098,14 +1101,14 @@ def draw_premium_vs_income_growth(inputs: dict, out_path: str) -> None:
         gap_size = pv[-1] - iv[-1]
         ax.annotate("", xy=(xs[-1], iv[-1]), xytext=(xs[-1], pv[-1]),
                     arrowprops=dict(arrowstyle="<->", color="#c0392b", lw=1.1))
-        ax.text(xs[-1] - 0.05 * (yr1 - yr0 + 1), gap_mid, f"gap\n+{gap_size:.1f} pts",
+        ax.text(xs[-1] - 0.05 * (yr1 - yr0 + 1), gap_mid, f"gap\n+{gap_size:.1f} index points",
                 va="center", ha="right", fontsize=7.5, color="#c0392b", style="italic")
 
     if np.isfinite(real_chg):
         sign = "+" if real_chg >= 0 else ""
         ax.text(0.04, 0.97,
-                f"{sign}{real_chg:.1f}% real-premium change\n"
-                f"({yr0}→{yr1}, CPI-U deflated)",
+                f"{sign}{real_chg:.1f}% real change in the "
+                f"{GL.label('premium', False)}\n({GL.period(yr0, yr1)}, CPI-U deflated)",
                 transform=ax.transAxes, ha="left", va="top", fontsize=8, color="#c0392b",
                 bbox=dict(boxstyle="round,pad=0.35", facecolor="white",
                           edgecolor="#c0392b", alpha=0.88, lw=0.9))
@@ -1113,9 +1116,10 @@ def draw_premium_vs_income_growth(inputs: dict, out_path: str) -> None:
     ax.set_xlim(yr0 - 0.35, yr1 + 0.45)
     ax.set_xticks(YEARS)
     ax.set_xticklabels([str(y) for y in YEARS], fontsize=10)
-    ax.set_ylabel("Index  (first year = 100)", fontsize=9)
-    ax.set_title("NFIP median premium vs. median household income growth\n"
-                 "(policy-weighted medians, indexed to first analysis year)",
+    ax.set_ylabel(f"Index  ({yr0} = 100)", fontsize=9)
+    ax.set_title(f"NFIP {GL.label('premium', False)} and "
+                 f"{GL.label('income', False)}, {GL.period(yr0, yr1)}\n"
+                 f"(policy-weighted medians, indexed to {yr0} = 100)",
                  fontsize=STYLE_TITLE, pad=6)
     ax.legend(fontsize=8, loc="lower right", framealpha=0.92)
     ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}"))
@@ -1155,9 +1159,10 @@ def draw_premium_vs_income_growth_2016(inputs: dict, out_path: str) -> None:
     fig, ax = plt.subplots(figsize=(5.5, 4.2))
     ax.fill_between(xs, iv, pv, alpha=0.13, color="#c0392b", zorder=0)
     ax.axhline(100, color="gray", lw=0.75, ls="--", alpha=0.55, zorder=1)
-    ax.plot(xs, pv, "o-", color="#c0392b", lw=2.2, ms=7, zorder=3, label="Median premium")
+    ax.plot(xs, pv, "o-", color="#c0392b", lw=2.2, ms=7, zorder=3,
+            label=GL.label("premium", False))
     ax.plot(xs, iv, "s-", color="#2166ac", lw=2.2, ms=7, zorder=3,
-            label="Median household income")
+            label=GL.label("income", False))
 
     x_right = yr1 + 0.06 * (yr1 - y16 + 1)
     ax.text(x_right, pv[-1], f"{pv[-1]:.1f}", va="center", ha="left", fontsize=8.5,
@@ -1168,11 +1173,11 @@ def draw_premium_vs_income_growth_2016(inputs: dict, out_path: str) -> None:
     gap = pv[-1] - iv[-1]
     ax.annotate("", xy=(yr1, iv[-1]), xytext=(yr1, pv[-1]),
                 arrowprops=dict(arrowstyle="<->", color="#c0392b", lw=1.1))
-    ax.text(yr1 - 0.05 * (yr1 - y16 + 1), 0.5 * (pv[-1] + iv[-1]), f"gap\n+{gap:.0f} pts",
+    ax.text(yr1 - 0.05 * (yr1 - y16 + 1), 0.5 * (pv[-1] + iv[-1]), f"gap\n+{gap:.0f} index points",
             va="center", ha="right", fontsize=7.5, color="#c0392b", style="italic")
     ax.text(0.04, 0.97,
-            f"{'+' if real_chg >= 0 else ''}{real_chg:.1f}% real-premium change\n"
-            f"({y16}→{yr1}, CPI-U deflated)",
+            f"{'+' if real_chg >= 0 else ''}{real_chg:.1f}% real change in the "
+            f"{GL.label('premium', False)}\n({GL.period(y16, yr1)}, CPI-U deflated)",
             transform=ax.transAxes, ha="left", va="top", fontsize=8, color="#c0392b",
             bbox=dict(boxstyle="round,pad=0.35", facecolor="white",
                       edgecolor="#c0392b", alpha=0.88, lw=0.9))
@@ -1181,7 +1186,8 @@ def draw_premium_vs_income_growth_2016(inputs: dict, out_path: str) -> None:
     ax.set_xticks(xs)
     ax.set_xticklabels([str(y) for y in xs], fontsize=10)
     ax.set_ylabel(f"Index  ({y16} = 100)", fontsize=STYLE_AXIS_LABEL)
-    ax.set_title(f"NFIP median premium vs median household income growth, {y16}→{yr1}",
+    ax.set_title(f"NFIP {GL.label('premium', False)} and {GL.label('income', False)}, "
+                 f"{GL.period(y16, yr1)}",
                  fontsize=STYLE_TITLE, pad=6)
     ax.legend(fontsize=STYLE_LEGEND, loc="lower right", framealpha=0.92)
     ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}"))
@@ -1257,10 +1263,11 @@ def draw_h1_distribution(inputs: dict, out_path: str) -> None:
 
     ax.set_ylim(0, ym * 1.30)
     ax.set_xlim(0.0, 6.0)
-    ax.set_xlabel("FIAR", fontsize=STYLE_AXIS_LABEL)
+    ax.set_xlabel(GL.label("FIAR_axis"), fontsize=STYLE_AXIS_LABEL)
     # Density units are not a quantity a reader uses; the shape is the message.
     ax.set_ylabel("Density", fontsize=STYLE_AXIS_LABEL)
-    ax.set_title(f"Policy-weighted FIAR distribution vs CBO benchmark ({yr})",
+    ax.set_title(f"Policy-weighted {GL.label('FIAR', False)} distribution vs the CBO "
+                 f"benchmark ({yr})",
                  fontsize=STYLE_TITLE, pad=6)
     ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
     ax.xaxis.set_major_locator(mticker.MultipleLocator(1.0))
@@ -1309,19 +1316,19 @@ def draw_benchmark_comparison(inputs: dict, out_path: str) -> None:
     ax.set_yticks([ypos[b] for b in bc["benchmark_id"]])
     ax.set_yticklabels([labels.get(str(b), str(b)) for b in bc["benchmark_id"]], fontsize=8)
     ax.set_ylim(-0.55, len(bc) - 1 + 0.95)
-    ax.set_xlabel("Flood-insurance affordability ratio (% of household income)", fontsize=9)
+    ax.set_xlabel(GL.label("FIAR"), fontsize=9)
     ax.grid(axis="x", color="#e8e8e8", lw=0.6, zorder=0)
     ax.spines[["top", "right", "left"]].set_visible(False)
     ax.legend(handles=[
         Line2D([0], [0], marker="o", color="w", markerfacecolor=est_col, ms=8,
-               label=f"{max(YEARS)} project analog (95% county-block CI)"),
+               label=f"{max(YEARS)} project analog; {GL.ci('county_block_bootstrap')}"),
         Line2D([0], [0], marker="D", color="w", markerfacecolor=bench_col, ms=8,
                label="published benchmark (fixed; no reported uncertainty)"),
     ], fontsize=7.5, loc="upper left", framealpha=0.9, edgecolor="none")
     # "equally weighted" because 09 aggregates the analog as the equal-tract
     # median; the title follows the artefact, not the other way round.
-    fig.suptitle(f"{max(YEARS)} tract-median FIAR vs the pre-reform CBO benchmark "
-                 f"(equally weighted)", fontsize=STYLE_TITLE, y=1.05)
+    fig.suptitle(f"{max(YEARS)} tract-median {GL.abbr('FIAR')} vs the pre-reform CBO "
+                 f"benchmark (equally weighted)", fontsize=STYLE_TITLE, y=1.05)
     _save(fig, out_path)
     for _, r in bc.iterrows():
         print(f"  {r['benchmark_id']:<5} est={100 * float(r['estimate']):.3f}% "
@@ -1378,7 +1385,7 @@ def draw_upper_tail(inputs: dict, out_path: str) -> None:
     ax_l.set_yticks(pos)
     ax_l.set_yticklabels(lab, fontsize=8)
     ax_l.set_xlabel("Concentration ratio (level, policy-weighted)", fontsize=9)
-    ax_r.set_xlabel(f"Paired change {YEARS[0]} -> {YEARS[-1]}", fontsize=9)
+    ax_r.set_xlabel(f"Paired change {GL.period(YEARS[0], YEARS[-1])}", fontsize=9)
     ax_r.tick_params(axis="y", labelleft=False, length=0)
     for ax in (ax_l, ax_r):
         ax.spines[["top", "right", "left"]].set_visible(False)
@@ -1389,9 +1396,12 @@ def draw_upper_tail(inputs: dict, out_path: str) -> None:
         Line2D([0], [0], marker="s", color="w", markerfacecolor="#c0392b", ms=7,
                label="Balanced panel (composition fixed)"),
     ], fontsize=7.5, loc="lower right", framealpha=0.9, edgecolor="none")
-    fig.suptitle("APPENDIX (robustness, ROB5) - upper-tail concentration of the FIAR distribution\n"
-                 "P90/P50 and P95/P50 reported separately; each interval is a 95% county-block "
-                 "bootstrap CI. Not part of H1.", fontsize=STYLE_TITLE, y=1.04)
+    fig.suptitle(f"Upper-tail concentration of the {GL.label('FIAR', False)} "
+                 f"distribution (appendix, robustness)", fontsize=STYLE_TITLE, y=1.04)
+    fig.text(0.5, -0.04, f"P90/P50 and P95/P50 reported separately; intervals: "
+                         f"{GL.ci('county_block_bootstrap')}. Robustness check ROB5; "
+                         f"not part of H1.", ha="center", va="top", fontsize=7.5,
+             color="#555555")
     _save(fig, out_path)
     for _, s in r05[r05["kind"] == "paired_change"].iterrows():
         print(f"  paired {s['ratio']}: {float(s['estimate']):+.4f} "
@@ -1456,9 +1466,11 @@ def draw_distribution_shift(inputs: dict, out_path: str) -> None:
 
     ax.set_xlim(0.0, 5.5)
     ax.set_ylim(0, 100)
-    ax.set_xlabel("FIAR", fontsize=STYLE_AXIS_LABEL)
-    ax.set_ylabel("Share of policies below FIAR value", fontsize=STYLE_AXIS_LABEL)
-    ax.set_title(f"Policy-weighted FIAR distribution, {yr0} vs. {yr1}",
+    ax.set_xlabel(GL.label("FIAR_axis"), fontsize=STYLE_AXIS_LABEL)
+    ax.set_ylabel(f"Share of policies below the {GL.abbr('FIAR')} value ({GL.PCT})",
+                  fontsize=STYLE_AXIS_LABEL)
+    ax.set_title(f"Policy-weighted {GL.label('FIAR', False)} distribution, "
+                 f"{yr0} and {yr1}",
                  fontsize=STYLE_TITLE, pad=6)
     ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
     ax.xaxis.set_major_locator(mticker.MultipleLocator(1.0))
@@ -1503,7 +1515,7 @@ def draw_lorenz(inputs: dict, out_path: str) -> None:
     fig, ax = plt.subplots(figsize=(6.6, 6.4))
     ax.set_aspect("equal")
     ax.plot([0, 1], [0, 1], color="#8a8a8a", lw=1.3, ls="--", zorder=2)
-    ax.text(0.50, 0.535, "line of equal burden  (every policy identical FIAR)",
+    ax.text(0.50, 0.535, f"line of equal burden  (every policy identical {GL.abbr('FIAR')})",
             rotation=45, rotation_mode="anchor", ha="center", va="center",
             fontsize=7.5, color="#8a8a8a", style="italic")
     ax.fill_between(x, y, x, color="#1d4e89", alpha=0.13, zorder=1)
@@ -1531,9 +1543,12 @@ def draw_lorenz(inputs: dict, out_path: str) -> None:
 
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
-    ax.set_xlabel("Cumulative share of NFIP policies\n(least- to most-burdened)", fontsize=9.5)
-    ax.set_ylabel("Cumulative share of total FIAR burden", fontsize=9.5)
-    ax.set_title("Policy-weighted Lorenz curve of FIAR median", fontsize=STYLE_TITLE, pad=6)
+    ax.set_xlabel(f"Cumulative share of NFIP policies ({GL.PCT})\n(least- to most-burdened)",
+                  fontsize=9.5)
+    ax.set_ylabel(f"Cumulative share of total {GL.abbr('FIAR')} burden ({GL.PCT})",
+                  fontsize=9.5)
+    ax.set_title(f"Policy-weighted Lorenz curve of the tract-median "
+                 f"{GL.label('FIAR', False)}", fontsize=STYLE_TITLE, pad=6)
     ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v*100:.0f}%"))
     ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v*100:.0f}%"))
     ax.xaxis.set_major_locator(mticker.MultipleLocator(0.25))
@@ -1554,8 +1569,10 @@ def draw_coverage_by_income_tercile(inputs: dict, out_path: str, *, year: int) -
     planning-region-coded; the join below does not harmonise them (register
     C22, a content batch of its own).
     """
-    order = ["No policies", "1-10 policies", ">10 policies"]
-    colors = {"No policies": "#bdbdbd", "1-10 policies": "#9ecae1", ">10 policies": "#08519c"}
+    none = GL.label("presence_none")
+    order = [none, "1-10 policies", ">10 policies"]
+    colors = {none: "#bdbdbd", "1-10 policies": "#9ecae1", ">10 policies": "#08519c"}
+    tercile_key = {"Low": "tercile_low", "Medium": "tercile_middle", "High": "tercile_high"}
 
     inc = pd.read_parquet(inputs["b19013"], columns=["fips11", "median_hh_income"])
     inc = inc.dropna(subset=["fips11", "median_hh_income"])
@@ -1579,7 +1596,7 @@ def draw_coverage_by_income_tercile(inputs: dict, out_path: str, *, year: int) -
     # Equal tract counts; rank first so tied incomes never collapse a bin.
     pie["income_tercile"] = pd.qcut(pie["median_hh_income"].rank(method="first"), 3,
                                     labels=["Low", "Medium", "High"])
-    pie["coverage"] = np.where(pie["n_policies"] == 0, "No policies",
+    pie["coverage"] = np.where(pie["n_policies"] == 0, none,
                                np.where(pie["n_policies"] <= 10, "1-10 policies",
                                         ">10 policies"))
 
@@ -1594,7 +1611,7 @@ def draw_coverage_by_income_tercile(inputs: dict, out_path: str, *, year: int) -
                wedgeprops=dict(edgecolor="white", linewidth=1.2),
                textprops=dict(fontsize=10, color="#111111", weight="bold"))
         # The wedges encode coverage, so the tercile is carried by the title word.
-        ax.set_title(f"{terc} income\n{total:,} tracts", fontsize=STYLE_PANEL,
+        ax.set_title(f"{GL.label(tercile_key[terc])}\n{total:,} tracts", fontsize=STYLE_PANEL,
                      color=TERCILE_COLORS[terc.lower()], fontweight="bold")
         ax.set_aspect("equal")
 
@@ -1605,7 +1622,8 @@ def draw_coverage_by_income_tercile(inputs: dict, out_path: str, *, year: int) -
                         for c in order],
                loc="lower center", ncol=3, frameon=False, fontsize=9,
                bbox_to_anchor=(0.5, -0.02))
-    fig.suptitle(f"NFIP coverage of census tracts within income terciles ({year})",
+    fig.suptitle(f"Census tracts by NFIP {GL.label('policies_in_force')}, per income "
+                 f"tercile, {year}",
                  fontsize=STYLE_TITLE, y=1.02)
     fig.tight_layout(rect=[0, 0.03, 1, 0.97])
     _save(fig, out_path)
@@ -1694,15 +1712,16 @@ def draw_premium_map(inputs: dict, out_path: str, *, scope_label: str, figsize,
     ax.axis("off")
     cb = fig.colorbar(pc, ax=ax, orientation="vertical", fraction=0.024, pad=0.01,
                       shrink=0.6, extend="both")
-    cb.set_label("Median NFIP premium per tract (USD, per year)", fontsize=10)
-    cb.ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"\\${v:,.0f}"))
+    cb.set_label(f"{GL.label('premium')} per tract", fontsize=10)
+    cb.ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
     ax.set_title(f"{scope_label} — geographic distribution of NFIP flood-insurance premiums\n"
                  f"median policyCost per census tract  ·  {nd + nr:,} tracts "
                  f"({nd:,} direct + {nr:,} vintage-rescued)  ·  "
-                 f"colour clipped to \\${vmin:,.0f}–\\${vmax:,.0f} (P2–P98)",
+                 f"colour clipped to {GL.USD} {vmin:,.0f}–{vmax:,.0f} (P2–P98)",
                  fontsize=STYLE_TITLE, pad=10)
-    fig.text(0.5, 0.035, "Grey = no NFIP single-family policies.  Green = low premium, "
-             "dark red = highest.", ha="center", va="bottom", fontsize=8, color="#555")
+    fig.text(0.5, 0.035, f"Grey = {GL.label('presence_none')} (NFIP single-family).  "
+             f"Green = low {GL.label('premium', False)}, dark red = highest.",
+             ha="center", va="bottom", fontsize=8, color="#555")
     fig.tight_layout(rect=[0, 0.055, 1, 1])
     _save(fig, out_path)
     print(f"  {nd:,} direct + {nr:,} vintage-rescued tracts")
@@ -1732,15 +1751,18 @@ def draw_fiar_response(inputs: dict, out_path: str, *, outcome: str,
                     color=_FIAR_RESPONSE_COLORS.get(scope), label=scope,
                     markersize=5, linewidth=1.6, alpha=0.9)
     ax.axhline(0.0, color="grey", linewidth=0.8, linestyle="--", alpha=0.7)
-    ax.set_xlabel("FIAR (%)")
+    # 09c's DII is the building deductible (its adverse text: building deductible rose).
+    key = {"CER": "CER", "CDI": "CDI", "DII": "DII_building"}[outcome]
+    ax.set_xlabel(GL.label("FIAR_axis"))
     # All three outcomes are signed so that higher = more erosion.
-    ax.set_ylabel(f"Mean {outcome} across tracts in bin (policy-weighted)\n"
-                  f"higher values = greater coverage erosion")
-    ax.set_title(f"FIAR × {outcome} affordability-response gradient "
-                 f"({min(YEARS)}→{max(YEARS)})")
+    ax.set_ylabel(f"{GL.label(key)}, bin mean (policy-weighted)\n{GL.definition(key)}")
+    ax.set_title(f"{GL.label(key, False)} against the "
+                 f"{GL.label('FIAR', False)}, {GL.period(min(YEARS), max(YEARS))}")
     ax.legend(title="Scope", frameon=False)
     ax.grid(True, alpha=0.25)
-    fig.tight_layout()
+    fig.text(0.5, 0.005, f"Whiskers: {GL.ci('county_bootstrap')}.", ha="center",
+             fontsize=8, color="#555555")
+    fig.tight_layout(rect=(0, 0.03, 1, 1))
     _save(fig, out_path)
 
 
@@ -1760,15 +1782,8 @@ def draw_headline_forest(inputs: dict, out_path: str) -> None:
     """The six national aggregate indicators with their 95% county-clustered
     bootstrap CIs."""
     ind_row, n_tracts = _indicator_headline(inputs["indicators"])
-    rows = [
-        ("CER",          "CER",        "Coverage Erosion Rate — share of policies lost"),
-        ("CDI",          "CDI",        "Coverage Decline Index — drop in mean $ coverage/policy"),
-        ("DII_building", "DII (bldg)", "Deductible Increase — mean building deductible"),
-        ("DII_contents", "DII (cont)", "Deductible Increase — mean contents deductible"),
-        ("DII_combined", "DII (comb)", "Deductible Increase — mean total deductible"),
-        ("CTU",          "CTU",        "Contents coverage share — decline in"
-                                       " the share carrying contents coverage"),
-    ]
+    rows = [(k, GL.abbr(k), f"{GL.label(k, False)} — {GL.definition(k)}")
+            for k in ("CER", "CDI", "DII_building", "DII_contents", "DII_combined", "CTU")]
     c_sig, c_ns, c_zero = "#2166ac", "#9aa7b4", "#c0392b"
 
     fig, ax = plt.subplots(figsize=(9, 5.0))
@@ -1801,20 +1816,22 @@ def draw_headline_forest(inputs: dict, out_path: str) -> None:
         ax.annotate(desc, xy=(0.0, yy), xycoords=("axes fraction", "data"),
                     xytext=(0, -11), textcoords="offset points", ha="right", va="center",
                     fontsize=7.0, color="#6b7680", style="italic")
-    ax.set_xlabel("Signed change Y0→Y1 (percentage points, national ratio-of-sums aggregate)",
+    ax.set_xlabel(f"Signed change {GL.period(min(YEARS), max(YEARS))} "
+                  f"({GL.PCT}; {GL.abbr('CTU')} in {GL.PP}), national ratio-of-sums aggregate",
                   fontsize=9.5)
     ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:+.0f}"))
     ax.tick_params(labelsize=9)
     ax.spines[["top", "right", "left"]].set_visible(False)
     ax.tick_params(axis="y", length=0)
-    ax.set_title("Headline erosion indicators, national aggregate\n"
-                 r"$\it{Point}$ = county-clustered bootstrap estimate  ·  "
-                 r"$\it{whiskers}$ = 95% CI (2,000 county resamples)  ·  "
-                 f"{n_tracts:,} tracts", fontsize=STYLE_TITLE, pad=8)
-    ax.legend(handles=[mpatches.Patch(color=c_sig, label="95% CI excludes zero"),
-                       mpatches.Patch(color=c_ns, label="95% CI spans zero")],
+    ax.set_title(f"Headline erosion indicators, national aggregate  ·  {n_tracts:,} tracts",
+                 fontsize=STYLE_TITLE, pad=8)
+    ax.legend(handles=[mpatches.Patch(color=c_sig, label="95 % CI excludes zero"),
+                       mpatches.Patch(color=c_ns, label="95 % CI spans zero")],
               loc="upper left", fontsize=8, frameon=False)
-    fig.tight_layout()
+    fig.text(0.5, 0.005, f"Point: county-clustered bootstrap estimate; whiskers: "
+                         f"{GL.ci('county_bootstrap')}.", ha="center", fontsize=8,
+             color="#555555")
+    fig.tight_layout(rect=(0, 0.03, 1, 1))
     _save(fig, out_path)
 
 
@@ -1839,8 +1856,8 @@ def draw_extensive_intensive_waterfall(inputs: dict, out_path: str) -> None:
     w = 0.62
     ylim_top = max(ext, tot) * 1.18
 
-    components = [("Extensive\n(fewer policies)", ext, ext_sh),
-                  ("Intensive\n(thinner policies)", intv, int_sh)]
+    components = [(f"Extensive\n(net policy loss)", ext, ext_sh),
+                  (f"Intensive\n({GL.label('coverage', False)})", intv, int_sh)]
     run = 0.0
     cum = []
     disp_parts = []
@@ -1856,7 +1873,7 @@ def draw_extensive_intensive_waterfall(inputs: dict, out_path: str) -> None:
         disp_r = round(-val, 2)
         disp_parts.append(disp_r)
         sign = "+" if disp_r >= 0 else "−"
-        txt = f"{sign}\\${abs(disp_r):.2f} bn"
+        txt = f"{sign}{abs(disp_r):.2f}"
         if height >= 0.12 * ylim_top:
             ax.text(i, bottom + height / 2, txt, ha="center", va="center", fontsize=11.5,
                     color="white", fontweight="bold", zorder=5)
@@ -1872,7 +1889,7 @@ def draw_extensive_intensive_waterfall(inputs: dict, out_path: str) -> None:
     ax.bar(i_net, tot, width=w, color=c_net, alpha=0.9, zorder=3)
     disp_net = disp_parts[0] + disp_parts[1]
     net_sign = "+" if disp_net >= 0 else "−"
-    net_txt = f"{net_sign}\\${abs(disp_net):.2f} bn"
+    net_txt = f"{net_sign}{abs(disp_net):.2f}"
     ax.text(i_net, tot + 0.6, net_txt, ha="center", va="bottom", fontsize=11.5,
             color=c_net, fontweight="bold", zorder=5)
     ax.text(i_net, tot / 2, "net\ndecline", ha="center", va="center", fontsize=9,
@@ -1891,12 +1908,14 @@ def draw_extensive_intensive_waterfall(inputs: dict, out_path: str) -> None:
     ax.set_xticklabels([components[0][0], components[1][0], "Net\ncoverage change"],
                        fontsize=9.5)
     ax.set_ylim(0, ylim_top)
-    ax.set_ylabel("Change in aggregate NFIP coverage (USD billions)", fontsize=9.5)
-    ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"\\${v:.0f}"))
+    ax.set_ylabel(f"Change in {GL.label('coverage_total', False)} of the NFIP "
+                  f"({GL.USD_BILLION})", fontsize=9.5)
+    ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}"))
     ax.tick_params(labelsize=9)
     ax.spines[["top", "right"]].set_visible(False)
-    ax.set_title(f"Extensive–intensive decomposition of the \\${tot:.1f} bn "
-                 f"national coverage decline", fontsize=STYLE_TITLE, pad=10)
+    ax.set_title(f"Extensive–intensive decomposition of the national decline in "
+                 f"{GL.label('coverage_total', False)}: {GL.USD} {tot:.1f} billion",
+                 fontsize=STYLE_TITLE, pad=10)
     fig.tight_layout()
     _save(fig, out_path)
 
@@ -1905,12 +1924,8 @@ def draw_indicator_ridgeline(inputs: dict, out_path: str) -> None:
     """Per-tract density of each of the six indicators, split at zero; the
     eroding share is computed on all non-null values, the density on the
     display window only."""
-    rows = [("CER", "CER", "policies lost"),
-            ("CDI", "CDI", "coverage $ fell"),
-            ("DII_building", "DII (bldg)", "bldg deductible rose"),
-            ("DII_contents", "DII (cont)", "cont deductible rose"),
-            ("DII_combined", "DII (comb)", "total deductible rose"),
-            ("CTU", "CTU", "contents coverage share fell")]
+    rows = [(k, GL.abbr(k), GL.definition(k))
+            for k in ("CER", "CDI", "DII_building", "DII_contents", "DII_combined", "CTU")]
     d = pd.read_csv(inputs["indicators"], usecols=[c for c, _, _ in rows])
 
     xlo, xhi = -0.40, 0.40
@@ -1951,8 +1966,8 @@ def draw_indicator_ridgeline(inputs: dict, out_path: str) -> None:
     ax.set_xlim(xlo, xhi)
     ax.set_ylim(-0.15, (nrow - 1) * spacing + scale + 0.15)
     ax.set_yticks([])
-    ax.set_xlabel("Per-tract indicator value  ·  right of zero = eroding  "
-                  "(all six signed so + = erosion)", fontsize=9.5)
+    ax.set_xlabel(f"Per-tract indicator value ({GL.PCT}; {GL.abbr('CTU')} in {GL.PP})  ·  "
+                  f"right of zero = eroding (all six signed so + = adverse)", fontsize=9.5)
     ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v*100:+.0f}%"))
     ax.xaxis.set_major_locator(mticker.MultipleLocator(0.1))
     ax.tick_params(labelsize=9)
@@ -2010,10 +2025,11 @@ def draw_cer_county_map(inputs: dict, out_path: str) -> None:
 
     cb = fig.colorbar(pc, ax=ax, orientation="vertical", fraction=0.028, pad=0.01,
                       extend="both", shrink=0.72)
-    cb.set_label("County CER — net share of policies lost, Y0→Y1\n(+ = erosion)", fontsize=9)
+    cb.set_label(f"County {GL.abbr('CER')}, {GL.period(min(YEARS), max(YEARS))} "
+                 f"({GL.PCT})\n({GL.definition('CER')})", fontsize=9)
     cb.set_ticks([-lim, -lim / 2, 0, lim / 2, lim])
     cb.ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v*100:+.0f}%"))
-    ax.set_title("Geographic distribution of county-level Coverage Erosion Rate (CER)",
+    ax.set_title(f"Geographic distribution of the county-level {GL.label('CER', False)}",
                  fontsize=STYLE_TITLE, pad=10)
     ax.text(0.5, -0.02, "Grey = no NFIP single-family sample in county.  "
             "Red counties shed policies; blue counties grew.",
@@ -2064,12 +2080,14 @@ def draw_policy_change_tract_map(inputs: dict, out_path: str) -> None:
     ax.set_ylim(*_CONUS_LAT)
     ax.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_CONUS_LAT))))
     ax.axis("off")
-    ax.set_title(f"Net policy count change by census tract ({min(YEARS)}→{max(YEARS)})",
+    ax.set_title(f"Net policy count change by census tract, "
+                 f"{GL.period(min(YEARS), max(YEARS))}",
                  fontsize=STYLE_TITLE, pad=12)
     cb = fig.colorbar(pc, ax=ax, fraction=0.026, pad=0.01,
                       extend="both" if finite_chg.size and
                       (finite_chg.max() > lim or finite_chg.min() < -lim) else "neither")
-    cb.set_label("Net policy-count change, 2023 → 2024  (green = growth, red = decline)",
+    cb.set_label(f"Net policy-count change, {GL.period(min(YEARS), max(YEARS))}  "
+                 f"(green = growth, red = decline)",
                  fontsize=10)
     cb.set_ticks([-lim, -lim / 2, 0, lim / 2, lim])
     cb.ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:+.0f}"))
@@ -2088,9 +2106,9 @@ def draw_indicators_by_tercile(inputs: dict, out_path: str, *, indicators, figsi
     cut_lo = float(ig.loc[ig["group"] == "medium", "income_lo"].iloc[0])
     cut_hi = float(ig.loc[ig["group"] == "high", "income_lo"].iloc[0])
     groups = [
-        ("low",    f"Low income  (≤ ${cut_lo/1000:,.0f}k)",                TERCILE_COLORS["low"]),
-        ("medium", f"Medium  (${cut_lo/1000:,.0f}–{cut_hi/1000:,.0f}k)",   TERCILE_COLORS["medium"]),
-        ("high",   f"High  (> ${cut_hi/1000:,.0f}k)",                      TERCILE_COLORS["high"]),
+        ("low",    GL.tercile("tercile_low", cut_lo, cut_hi),    TERCILE_COLORS["low"]),
+        ("medium", GL.tercile("tercile_middle", cut_lo, cut_hi), TERCILE_COLORS["medium"]),
+        ("high",   GL.tercile("tercile_high", cut_lo, cut_hi),   TERCILE_COLORS["high"]),
     ]
 
     def stars(p):
@@ -2133,18 +2151,18 @@ def draw_indicators_by_tercile(inputs: dict, out_path: str, *, indicators, figsi
         if abs(gtop) >= abs(gbot):
             ax.text(xi, gtop + 0.22, s, ha="center", va="bottom", fontsize=13,
                     color="#b2182b", fontweight="bold")
-            ax.text(xi, gtop + 0.78, "low vs high", ha="center", va="bottom",
+            ax.text(xi, gtop + 0.78, "low vs high tercile", ha="center", va="bottom",
                     fontsize=6.8, color="#8a8f96")
         else:
             ax.text(xi, gbot - 0.22, s, ha="center", va="top", fontsize=13,
                     color="#b2182b", fontweight="bold")
-            ax.text(xi, gbot - 0.78, "low vs high", ha="center", va="top",
+            ax.text(xi, gbot - 0.78, "low vs high tercile", ha="center", va="top",
                     fontsize=6.8, color="#8a8f96")
 
     ax.set_xticks(xc)
     ax.set_xticklabels([lbl for _, lbl in indicators], fontsize=10, fontweight="bold")
-    ax.set_ylabel("Group aggregate indicator (percentage points, Y0→Y1)\n+ = erosion",
-                  fontsize=9.5)
+    ax.set_ylabel(f"Group aggregate indicator, {GL.period(min(YEARS), max(YEARS))} "
+                  f"({GL.PCT}; {GL.abbr('CTU')} in {GL.PP})\n+ = adverse", fontsize=9.5)
     ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:+.0f}%"))
     ax.set_ylim(data_lo - 1.3, data_hi + 0.7)
     ax.grid(axis="y", color="#e6e9ec", lw=0.7, zorder=0)
@@ -2156,7 +2174,7 @@ def draw_indicators_by_tercile(inputs: dict, out_path: str, *, indicators, figsi
     # Two geographies: the grouping is per tract, the inference per county.
     fig.text(0.5, 0.005,
              "Terciles are assigned per CENSUS TRACT (ACS B19013 median household income, "
-             "canonical national cut points).  Whiskers = 95% county-cluster bootstrap CI; "
+             f"canonical national cut points).  Whiskers: {GL.ci('county_bootstrap')}; "
              "***/**/* = low-vs-high Mann-Whitney with the COUNTY as unit of observation "
              "(Holm-adjusted across the six indicators of the full panel, whether or not "
              "all six are drawn here).",
@@ -2169,9 +2187,10 @@ def draw_national_rates(inputs: dict, out_path: str) -> None:
     """CER, CDI and DII (combined) as national bars with their 95% CIs; a bar
     whose CI covers zero is drawn hollow."""
     ind_row, _n_tracts = _indicator_headline(inputs["indicators"])
-    nr_ind = [("CER", "CER", "CER", "extensive margin\npolicies lost"),
-              ("CDI", "CDI", "CDI", "intensive margin\ncoverage per policy"),
-              ("DII_combined", "DII", "DII (comb)", "intensive margin\ndeductible per policy")]
+    nr_ind = [("CER", "CER", GL.abbr("CER"), f"extensive margin\n{GL.definition('CER')}"),
+              ("CDI", "CDI", GL.abbr("CDI"), f"intensive margin\n{GL.definition('CDI')}"),
+              ("DII_combined", "DII", GL.abbr("DII_combined"),
+               f"intensive margin\n{GL.definition('DII_combined')}")]
 
     fig, ax = plt.subplots(figsize=(8.6, 6.0))
     for xi, (col, short, _lbl, _mean) in enumerate(nr_ind):
@@ -2191,7 +2210,7 @@ def draw_national_rates(inputs: dict, out_path: str) -> None:
                 ha="center", va=("bottom" if up else "top"), fontsize=STYLE_ANNOT,
                 fontweight="bold", linespacing=1.3, color=MARGIN_COLORS[short])
         if spans0:
-            ax.text(xi, (lo - 0.10) if up else (hi + 0.10), "CI spans 0", ha="center",
+            ax.text(xi, (lo - 0.10) if up else (hi + 0.10), "95 % CI spans 0", ha="center",
                     va=("top" if up else "bottom"), fontsize=STYLE_ANNOT - 0.8,
                     style="italic", color="#8a8f96")
     ax.axhline(0.0, color="#333333", lw=1.0, zorder=2)
@@ -2208,18 +2227,18 @@ def draw_national_rates(inputs: dict, out_path: str) -> None:
         ax.text(xi, -0.075, mean, transform=ax.get_xaxis_transform(), ha="center", va="top",
                 fontsize=STYLE_ANNOT - 0.5, color="#8a8f96", linespacing=1.3)
     ax.set_xlim(-0.7, len(nr_ind) - 0.3)
-    ax.set_ylabel("National aggregate indicator (percentage points, Y0→Y1)\n+ = erosion",
-                  fontsize=STYLE_AXIS_LABEL)
+    ax.set_ylabel(f"National aggregate indicator, {GL.period(min(YEARS), max(YEARS))} "
+                  f"({GL.PCT})\n+ = adverse", fontsize=STYLE_AXIS_LABEL)
     ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:+.0f}%"))
     ax.grid(axis="y", color="#e6e9ec", lw=0.7, zorder=0)
     ax.spines[["top", "right"]].set_visible(False)
     ax.tick_params(axis="y", labelsize=STYLE_TICK)
     fig.suptitle("National coverage erosion indicators", fontsize=STYLE_TITLE, y=0.985)
-    fig.text(0.5, 0.932, "Ratio-of-sums aggregates over census tracts  ·  "
-             "whiskers = 95% county-clustered bootstrap CI",
+    fig.text(0.5, 0.932, f"Ratio-of-sums aggregates over census tracts  ·  "
+             f"whiskers: {GL.ci('county_bootstrap')}",
              ha="center", va="top", fontsize=STYLE_SUBTITLE, color="#6b7178")
     fig.text(0.5, 0.012,
-             "Hollow bar = CI covers zero. Income-tercile split of these same three margins: "
+             "Hollow bar = 95 % CI covers zero. Income-tercile split of these same three margins: "
              "sq2I_fig5b_cer_cdi_dii_by_income_tercile "
              "(all six indicators: sq2I_fig5_indicators_by_income_tercile).",
              ha="center", va="bottom", fontsize=STYLE_ANNOT - 0.5, color="#6b7178", wrap=True)
@@ -2235,12 +2254,18 @@ def draw_income_levels_by_tercile(inputs: dict, out_path: str) -> None:
     year_cols = {"y0": year_color(y0), "y1": year_color(y1)}
     groups = ["low", "medium", "high"]
     panels = [
-        ("n_policies",     "Policies in force",           1e6,  "millions",     "{:.2f}M"),
-        ("total_coverage", "Total coverage",              1e9,  "USD billions", "${:.0f}B"),
-        ("building_ded",   "Building deductible (total)", 1e9,  "USD billions", "${:.2f}B"),
-        ("contents_ded",   "Contents deductible (total)", 1e9,  "USD billions", "${:.2f}B"),
-        ("combined_ded",   "Combined deductible (total)", 1e9,  "USD billions", "${:.2f}B"),
-        ("share_contents", "Contents coverage share",     0.01, "%",            "{:.1f}%"),
+        ("n_policies",     GL.label("policies_in_force").capitalize(), 1e6,
+         "million", "{:.2f}"),
+        ("total_coverage", GL.label("coverage_total", False).capitalize(), 1e9,
+         GL.USD_BILLION, "{:.0f}"),
+        ("building_ded",   f"{GL.label('deductible_building', False).capitalize()} (total)",
+         1e9, GL.USD_BILLION, "{:.2f}"),
+        ("contents_ded",   f"{GL.label('deductible_contents', False).capitalize()} (total)",
+         1e9, GL.USD_BILLION, "{:.2f}"),
+        ("combined_ded",   f"{GL.label('deductible_combined', False).capitalize()} (total)",
+         1e9, GL.USD_BILLION, "{:.2f}"),
+        ("share_contents", GL.label("contents", False).capitalize(), 0.01,
+         GL.UNIT["contents"], "{:.1f}%"),
     ]
 
     fig, axes = plt.subplots(2, 3, figsize=(15, 8.5))
@@ -2263,7 +2288,9 @@ def draw_income_levels_by_tercile(inputs: dict, out_path: str) -> None:
                         fontweight="bold", color="#333333", transform=ax.transData)
         ax.set_title(title, fontsize=STYLE_PANEL)
         ax.set_xticks(x)
-        ax.set_xticklabels([g.capitalize() for g in groups])
+        ax.set_xticklabels([GL.label({"low": "tercile_low", "medium": "tercile_middle",
+                                      "high": "tercile_high"}[g]).replace(" income tercile", "")
+                            for g in groups])
         for tick, g in zip(ax.get_xticklabels(), groups):
             tick.set_color(TERCILE_COLORS[g])
             tick.set_fontweight("bold")
@@ -2274,7 +2301,7 @@ def draw_income_levels_by_tercile(inputs: dict, out_path: str) -> None:
     handles, labels = axes.flat[0].get_legend_handles_labels()
     fig.legend(handles, labels, title="Analysis year", loc="upper right",
                bbox_to_anchor=(0.995, 0.995), frameon=True)
-    fig.suptitle(f"Cumulated coverage & deductible levels by income tercile, {y0} vs {y1}",
+    fig.suptitle(f"Cumulated coverage and deductible levels by income tercile, {y0} and {y1}",
                  y=1.0)
     fig.tight_layout(rect=[0, 0.02, 1, 0.97])
     _save(fig, out_path)
@@ -2288,12 +2315,13 @@ def draw_national_levels(inputs: dict, out_path: str) -> None:
     nl_ind = pd.read_csv(inputs["indicators"], nrows=1).iloc[0]
     y0, y1 = min(YEARS), max(YEARS)
     panels = [
-        ("n_policies",     "CER_agg",          "Policies in force",
-         1e6, "millions of policies", "{:.2f}M",  "CER"),
-        ("total_coverage", "CDI_agg",          "Total insured coverage",
-         1e9, "USD billions",         "${:.1f}B", "CDI"),
-        ("combined_ded",   "DII_combined_agg", "Total combined deductible",
-         1e9, "USD billions",         "${:.2f}B", "DII (comb)"),
+        ("n_policies",     "CER_agg",          GL.label("policies_in_force").capitalize(),
+         1e6, "million policies", "{:.2f}", GL.abbr("CER")),
+        ("total_coverage", "CDI_agg",          GL.label("coverage_total", False).capitalize(),
+         1e9, GL.USD_BILLION, "{:.1f}", GL.abbr("CDI")),
+        ("combined_ded",   "DII_combined_agg",
+         f"Total {GL.label('deductible_combined', False)}",
+         1e9, GL.USD_BILLION, "{:.2f}", GL.abbr("DII_combined")),
     ]
 
     fig, axes = plt.subplots(1, 3, figsize=(13.5, 5.6))
@@ -2342,7 +2370,8 @@ def draw_national_levels(inputs: dict, out_path: str) -> None:
                 ha="center", va="top", fontsize=STYLE_ANNOT - 1.2, color="#9aa0a6",
                 style="italic")
 
-    fig.suptitle(f"Cumulated national levels behind CER, CDI and DII, {y0} vs {y1}",
+    fig.suptitle(f"Cumulated national levels behind {GL.abbr('CER')}, {GL.abbr('CDI')} and "
+                 f"{GL.abbr('DII')}, {y0} and {y1}",
                  fontsize=STYLE_TITLE, y=0.995)
     fig.text(0.5, 0.925, "Bars are group TOTALS; the boxed indicator is the per-policy "
              "change the SQ2 chapter reports.",
@@ -2431,7 +2460,7 @@ def draw_spec_curve_cer(inputs: dict, out_path: str) -> None:
                       fontsize=7.5, ha="left", va="bottom", color="#7a2f2f")
     ax_u.set_ylim(ylo, yhi)
     ax_u.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v*100:+.0f}%"))
-    ax_u.set_ylabel(f"{focal}  estimate\n(+ = erosion)", fontsize=10)
+    ax_u.set_ylabel(f"{GL.label(focal)} estimate\n({GL.definition(focal)})", fontsize=10)
     ax_u.tick_params(labelbottom=False, labelsize=9)
     ax_u.spines[["top", "right"]].set_visible(False)
     ax_u.margins(x=0.01)
@@ -2470,6 +2499,9 @@ def draw_spec_curve_cer(inputs: dict, out_path: str) -> None:
     ax_l.tick_params(labelsize=9)
     ax_l.spines[["top", "right", "left"]].set_visible(False)
     ax_l.margins(x=0.01)
+    fig.text(0.5, 0.005, f"Grey whiskers and the shaded band (primary specification): "
+                         f"{GL.ci('county_bootstrap_grid')}.", ha="center", fontsize=8,
+             color="#555555")
     _save(fig, out_path)
 
 
@@ -2528,14 +2560,17 @@ def draw_lowincome_cdi_map(inputs: dict, out_path: str) -> None:
     ax.axis("off")
 
     cb = fig.colorbar(pc, ax=ax, orientation="vertical", fraction=0.026, pad=0.01, shrink=0.66)
-    cb.set_label("Pooled low-income CDI  (− = coverage grew)", fontsize=9)
+    cb.set_label(f"Pooled {GL.abbr('CDI')}, {GL.label('tercile_low')} (share; "
+                 f"− = coverage grew)", fontsize=9)
     cb.ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:+.3f}"))
     cb.ax.invert_yaxis()
-    ax.set_title("Ten states with the most negative pooled low-income CDI",
+    ax.set_title(f"Ten States with the most negative pooled {GL.label('CDI', False)} "
+                 f"in the {GL.label('tercile_low')}",
                  fontsize=STYLE_TITLE, pad=10)
-    key = ("Grey = not in the top-10.  Darker green = faster growth.  "
-           "CDI < 0 means mean $-coverage-per-policy rose Y0→Y1 for "
-           "low-income (bottom census-tract income-tercile) tracts.")
+    key = (f"Grey = not in the top-10.  Darker green = faster growth.  "
+           f"{GL.abbr('CDI')} < 0 means the mean {GL.label('coverage', False)} rose "
+           f"{GL.period(min(YEARS), max(YEARS))} in the tracts of the "
+           f"{GL.label('tercile_low')} (census-tract terciles).")
     if off_window:
         key += (f"  {' and '.join(off_window)} rank in the top-10 but fall "
                 f"outside this contiguous-US window.")
@@ -2579,8 +2614,11 @@ def draw_bldg_contents_concordance(inputs: dict, out_path: str) -> None:
     ax.set_xticklabels(dirs, fontsize=10)
     ax.set_yticks(range(3))
     ax.set_yticklabels(dirs, fontsize=10)
-    ax.set_xlabel("Contents coverage per policy, Y0→Y1", fontsize=STYLE_AXIS_LABEL)
-    ax.set_ylabel("Building coverage per policy, Y0→Y1", fontsize=STYLE_AXIS_LABEL)
+    _period = GL.period(min(YEARS), max(YEARS))
+    ax.set_xlabel(f"Contents {GL.label('coverage', False)}, {_period}",
+                  fontsize=STYLE_AXIS_LABEL)
+    ax.set_ylabel(f"Building {GL.label('coverage', False)}, {_period}",
+                  fontsize=STYLE_AXIS_LABEL)
     ax.tick_params(length=0)
     for sp in ax.spines.values():
         sp.set_visible(False)
@@ -2602,7 +2640,8 @@ def draw_bldg_contents_concordance(inputs: dict, out_path: str) -> None:
             style="italic", zorder=4)
     ax.set_xlim(-0.5, 3.0)
     ax.set_ylim(2.5, -0.95)
-    fig.suptitle("Building vs. contents coverage per policy", fontsize=STYLE_TITLE, y=0.98)
+    fig.suptitle(f"Building vs. contents {GL.label('coverage', False)}", fontsize=STYLE_TITLE,
+                 y=0.98)
     fig.text(0.5, 0.925, f"Building GREW while contents THINNED in {bg_ct:,} tracts (outlined); "
              f"the reverse in only {bt_cg:,}", ha="center", va="top",
              fontsize=STYLE_SUBTITLE, color="#4a545d")
@@ -2774,14 +2813,14 @@ def draw_hansen_lr_profile(inputs: dict, out_path: str) -> None:
         primary = o == "CER"
         ax.plot(g, lrv, color=MARGIN_COLORS[o], lw=(2.8 if primary else 1.5),
                 alpha=(1.0 if primary else 0.55), zorder=(5 if primary else 3),
-                label=f"{o} — {_SQ2T_MARGIN[o]}")
+                label=_SQ2T_MARGIN[o])
         tau = float(d["tau_hat"].iloc[0]) * 100.0
         ax.axvline(tau, color=MARGIN_COLORS[o], ls="--", lw=(1.5 if primary else 0.9),
                    alpha=(0.9 if primary else 0.45), zorder=2)
         # LR*(tau_hat) = 0 by construction: the marker is a read-the-curve key.
         ax.plot([tau], [0.0], marker="v", ms=8, color=MARGIN_COLORS[o],
                 markeredgecolor="white", markeredgewidth=1.0, zorder=8, clip_on=False)
-        ax.annotate(f"τ̂ {o} = {tau:.2f}%", xy=(tau, 0.055),
+        ax.annotate(f"{GL.TAU_HAT} {GL.abbr(o)} = {tau:.2f}%", xy=(tau, 0.055),
                     xycoords=("data", "axes fraction"), xytext=(4, 0),
                     textcoords="offset points", rotation=90, ha="left", va="bottom",
                     fontsize=7.8, color=MARGIN_COLORS[o],
@@ -2798,19 +2837,19 @@ def draw_hansen_lr_profile(inputs: dict, out_path: str) -> None:
     ax.set_ylim(0.0, ymax)
     ax.axhline(crit, color="0.35", ls=":", lw=1.4, zorder=1)
     ax.annotate(f"Hansen (2000) Table I  c = {crit:.2f}   "
-                f"(95% inversion threshold: LR*(γ) at or below this line is accepted)",
+                f"(95 % inversion threshold: LR*(γ) at or below this line is accepted)",
                 xy=(0.995, crit), xycoords=("axes fraction", "data"), xytext=(0, 4),
                 textcoords="offset points", ha="right", va="bottom", fontsize=8,
                 color="0.35", zorder=6)
-    ax.set_xlabel("Candidate threshold γ  —  FIAR (% of household income)")
-    ax.set_ylabel("LR*ₙ(γ)  —  heteroskedasticity-robust likelihood ratio\n"
-                  "(0 at τ̂; higher = the data prefer τ̂ over γ)")
+    ax.set_xlabel(f"{GL.label('gamma').capitalize()}  —  {GL.label('FIAR')}")
+    ax.set_ylabel(f"LR*ₙ(γ)  —  heteroskedasticity-robust likelihood ratio\n"
+                  f"(0 at {GL.TAU_HAT}; higher = the data prefer {GL.TAU_HAT} over γ)")
     ax.grid(True, alpha=0.22, zorder=0)
     ax.legend(loc="upper right", fontsize=8.0, framealpha=0.93)
     fig.suptitle("Hansen profile across the three erosion indicators",
                  fontsize=STYLE_TITLE, fontweight="bold", y=0.98)
     ax.set_title("Concentrated objective over the trimmed grid, bivariate fully-switching model, "
-                 "equal-tract, CBO FIAR"
+                 f"equal-tract, CBO {GL.abbr('FIAR')}"
                  + (f" · y-axis windowed on the trough (peak LR*ₙ = {lr_peak:.0f})"
                     if lr_clipped else ""),
                  fontsize=STYLE_SUBTITLE, color="0.35")
@@ -2836,29 +2875,33 @@ def draw_cer_regime_fit(inputs: dict, out_path: str) -> None:
     fig, ax = plt.subplots(figsize=(10.0, 6.0))
     ax.axhline(0.0, color="0.82", lw=0.9, zorder=0)
     ax.axvline(tau, color="black", ls="--", lw=1.4, zorder=3,
-               label=f"τ̂ = {tau:.2f}% of income  (point estimate)")
+               label=f"{GL.TAU_HAT} = {tau:.2f}% of income  (point estimate)")
     if bw.size:
         ax.scatter(bx, by, s=25 + 200 * (bw / bw.max()), color="#5B8FB9", alpha=0.75,
                    edgecolor="white", linewidth=0.5, zorder=4,
-                   label="equal-tract binned CER  (marker ∝ tracts in bin)")
+                   label=f"equal-tract binned {GL.abbr('CER')}  (marker ∝ tracts in bin)")
     g_lo = np.linspace(min(xlo, bx.min() if bx.size else xlo), tau, 100)
     g_hi = np.linspace(tau, max(xhi, bx.max() if bx.size else xhi), 100)
     s_lo = float(r2.get("beta_below_per_0p1pp_fiar", b1 * 0.1))
     s_hi = float(r2.get("beta_above_per_0p1pp_fiar", b2 * 0.1))
     ax.plot(g_lo, line_lo(g_lo), color="#2166ac", lw=2.8, zorder=5,
-            label=f"below τ̂:  {s_lo:+.3f} pp CER per 0.1pp FIAR")
+            label=f"below {GL.TAU_HAT}:  {s_lo:+.3f} pp {GL.abbr('CER')} per 0.1 pp "
+                  f"{GL.abbr('FIAR')}")
     ax.plot(g_hi, line_hi(g_hi), color="#c0392b", lw=2.8, zorder=5,
-            label=f"above τ̂:  {s_hi:+.3f} pp CER per 0.1pp FIAR")
+            label=f"above {GL.TAU_HAT}:  {s_hi:+.3f} pp {GL.abbr('CER')} per 0.1 pp "
+                  f"{GL.abbr('FIAR')}")
 
     # Descriptive: the two fitted values and their difference, no CI (D9).
     y_lo = float(r2.get("fitted_below_at_tau_pp", line_lo(tau)))
     y_hi = float(r2.get("fitted_above_at_tau_pp", line_hi(tau)))
     ax.scatter([tau, tau], [y_lo, y_hi], s=66, zorder=7, facecolor="white",
-               edgecolor="black", linewidth=1.6, label="fitted value on each side at τ̂")
+               edgecolor="black", linewidth=1.6,
+               label=f"fitted value on each side at {GL.TAU_HAT}")
     ax.annotate("", xy=(tau, y_hi), xytext=(tau, y_lo),
                 arrowprops=dict(arrowstyle="<->", color="black", lw=1.7), zorder=6)
     gap = float(r2.get("estimated_level_discontinuity_pp", y_hi - y_lo))
-    ax.annotate(f"fitted above τ̂ = {y_hi:+.2f} pp\nfitted below τ̂ = {y_lo:+.2f} pp\n"
+    ax.annotate(f"fitted above {GL.TAU_HAT} = {y_hi:+.2f}%\n"
+                f"fitted below {GL.TAU_HAT} = {y_lo:+.2f}%\n"
                 f"estimated difference = {gap:+.2f} pp",
                 xy=(tau, (y_lo + y_hi) / 2), xytext=(14, 0), textcoords="offset points",
                 va="center", fontsize=9, zorder=7)
@@ -2866,9 +2909,9 @@ def draw_cer_regime_fit(inputs: dict, out_path: str) -> None:
             transform=ax.transAxes, ha="right", va="bottom", fontsize=8.0,
             bbox=dict(boxstyle="round", fc="white", ec="0.72", alpha=0.93), zorder=8)
 
-    ax.set_xlabel("FIAR  —  median premium as % of median household income")
-    ax.set_ylabel("CER  —  net policy erosion 2023→2024  (percentage points;\n"
-                  "100 = every policy in the tract gone)")
+    ax.set_xlabel(GL.label("FIAR"))
+    ax.set_ylabel(f"{GL.label('CER')}, {GL.period(min(YEARS), max(YEARS))}\n"
+                  f"(100 = every policy in the tract gone)")
     ax.grid(True, alpha=0.24, zorder=0)
     ax.legend(loc="upper left", fontsize=8.3, framealpha=0.93)
     # The title states what the existence test found.
@@ -2878,8 +2921,9 @@ def draw_cer_regime_fit(inputs: dict, out_path: str) -> None:
                       "— existence NOT supported",
                  fontsize=STYLE_TITLE, fontweight="bold", y=0.98)
     ax.set_title(f"Hansen (2000) two-regime fit · {r2.get('model_specification', '')} · "
-                 f"equal-tract · {r2.get('fiar_definition', '')} FIAR · "
-                 f"τ̂ = {tau:.2f}% of income · n = {int(r2.get('n_tracts', 0)):,} tracts",
+                 f"equal-tract · {r2.get('fiar_definition', '')} {GL.abbr('FIAR')} · "
+                 f"{GL.TAU_HAT} = {tau:.2f}% of income · "
+                 f"n = {int(r2.get('n_tracts', 0)):,} tracts",
                  fontsize=STYLE_SUBTITLE, color="0.35")
     fig.tight_layout()
     _save(fig, out_path)
@@ -2941,16 +2985,17 @@ def draw_sign_specification(inputs: dict, out_path: str) -> None:
                         markeredgecolor=("black" if primary else "none"),
                         markeredgewidth=(1.1 if primary else 0))
         if not drawn:
-            ax.set_title(f"{o} — no estimated variants", fontsize=STYLE_PANEL)
+            ax.set_title(f"{_SQ2T_MARGIN[o]} — no estimated variants", fontsize=STYLE_PANEL)
             continue
         ax.axvline(0.0, color="black", lw=1.1, ls="--", zorder=2)
         ax.grid(True, axis="x", alpha=0.24, zorder=0)
         pos = sum(1 for bd in counted if bd > 0)
         n_pos_neg[o] = (pos, len(counted) - pos, len(counted))
-        ax.set_title(f"{o} — {_SQ2T_MARGIN[o]}\n"
-                     f"H3-favourable sign in {pos} of {len(counted)} specifications",
+        ax.set_title(f"{_SQ2T_MARGIN[o]}\n"
+                     f"slope steeper above {GL.TAU_HAT} in {pos} of {len(counted)} "
+                     f"specifications",
                      fontsize=STYLE_PANEL, color=MARGIN_COLORS[o])
-        ax.set_xlabel("β₂ − β₁   (> 0 ⇒ steeper above τ̂, as H3 predicts)")
+        ax.set_xlabel(f"β₂ − β₁   (> 0 ⇒ steeper above {GL.TAU_HAT})")
     axes[0].set_yticks(ys)
     axes[0].set_yticklabels([_SQ2T_VARIANT_LABEL.get(v, v) for v in _SQ2T_VARIANT_ORDER],
                             fontsize=7.4)
@@ -2959,7 +3004,8 @@ def draw_sign_specification(inputs: dict, out_path: str) -> None:
         x0, x1 = ax.get_xlim()
         if x1 > 0:
             ax.axvspan(0, x1, color="#c0392b", alpha=0.045, zorder=0)
-    fig.suptitle("The H3-favourable slope sign is a specification artefact, not a result",
+    fig.suptitle(f"A steeper slope above {GL.TAU_HAT} is a specification artefact, "
+                 f"not a result",
                  fontsize=STYLE_TITLE, fontweight="bold", y=0.99)
     fig.text(0.5, 0.925, SQ2T_FIG3_SUBTITLE, ha="center", va="top", fontsize=8.4,
              color="#4a545d")
@@ -2990,7 +3036,7 @@ def draw_margin_consistency(inputs: dict, out_path: str) -> None:
     for ax, o in zip(axes, _SQ2T_OUTCOMES):
         r = _sq2t_summary_row(summary, o)
         if r is None:
-            ax.set_title(f"{o} — estimation failed", fontsize=STYLE_PANEL)
+            ax.set_title(f"{_SQ2T_MARGIN[o]} — estimation failed", fontsize=STYLE_PANEL)
             ax.axis("off")
             continue
         p = panels[o]
@@ -3005,12 +3051,12 @@ def draw_margin_consistency(inputs: dict, out_path: str) -> None:
             sl = float(r.get("beta_below_per_0p1pp_fiar", float("nan")))
             sh = float(r.get("beta_above_per_0p1pp_fiar", float("nan")))
             ax.plot(xs_lo, lo_f(xs_lo), color="#2166ac", lw=2.4, zorder=4,
-                    label=f"below τ̂ ({sl:+.3f} pp / 0.1pp)")
+                    label=f"below {GL.TAU_HAT} ({sl:+.3f} pp / 0.1 pp)")
             ax.plot(xs_hi, hi_f(xs_hi), color="#c0392b", lw=2.4, zorder=4,
-                    label=f"above τ̂ ({sh:+.3f} pp / 0.1pp)")
+                    label=f"above {GL.TAU_HAT} ({sh:+.3f} pp / 0.1 pp)")
             tau_rows.append((o, tau, True))
             ax.axvline(tau, color="#111111", lw=1.4, ls="--", zorder=3,
-                       label=f"τ̂ = {tau:.2f}% (point estimate)")
+                       label=f"{GL.TAU_HAT} = {tau:.2f}% (point estimate)")
             status = str(r.get("pattern_label", ""))
         else:
             fiar = p["fiar"].to_numpy(dtype=float) * 100.0
@@ -3026,11 +3072,12 @@ def draw_margin_consistency(inputs: dict, out_path: str) -> None:
             status = ""
         if np.isfinite(cer_tau) and o != "CER":
             ax.axvline(cer_tau, color="#8a6d3b", lw=1.3, ls="-.", alpha=0.85, zorder=3,
-                       label=f"CER's τ̂ = {cer_tau:.2f}% (reference)")
-        ax.set_title(f"{o} — {r['outcome_h3_verdict']}" + (f"\n{status}" if status else ""),
+                       label=f"{GL.abbr('CER')}'s {GL.TAU_HAT} = {cer_tau:.2f}% (reference)")
+        ax.set_title(f"{_SQ2T_MARGIN[o]} — {r['outcome_h3_verdict']}"
+                     + (f"\n{status}" if status else ""),
                      fontsize=STYLE_PANEL)
-        ax.set_xlabel("FIAR (% of household income)")
-        ax.set_ylabel(f"{o} (percentage points)")
+        ax.set_xlabel(GL.label("FIAR_axis"))
+        ax.set_ylabel(GL.label(o))
         ax.grid(True, alpha=0.2, zorder=0)
         ax.legend(fontsize=6.3, loc="best", framealpha=0.9)
 
@@ -3051,7 +3098,8 @@ def draw_margin_consistency(inputs: dict, out_path: str) -> None:
         ax_strip.grid(True, axis="x", alpha=0.25, zorder=0)
         ax_strip.set_xlabel(SQ2T_FIG4_STRIP_XLABEL)
         ax_strip.set_title(SQ2T_FIG4_STRIP_TITLE, fontsize=STYLE_SUBTITLE, color="0.35")
-    fig.suptitle("Do the three coverage-erosion margins break at the same burden level?",
+    fig.suptitle(f"Estimated thresholds {GL.TAU_HAT} of {GL.abbr('CER')}, {GL.abbr('CDI')} "
+                 f"and {GL.abbr('DII')} on one {GL.abbr('FIAR')} axis",
                  fontsize=STYLE_TITLE, fontweight="bold", y=0.985)
     _save(fig, out_path)
 
@@ -3088,9 +3136,9 @@ def draw_household_burden_share(inputs: dict, out_path: str) -> None:
     ax_a.set_ylim(0, 1)
     ax_a.xaxis.set_major_formatter(mticker.PercentFormatter(xmax=1.0, decimals=0))
     ax_a.yaxis.set_major_formatter(mticker.PercentFormatter(xmax=1.0, decimals=0))
-    ax_a.set_xlabel("HBS(τ̂)  —  share of the tract's households whose premium\n"
-                    "would reach τ̂ of their income")
-    ax_a.set_ylabel("cumulative share of policies")
+    ax_a.set_xlabel(f"HBS({GL.TAU_HAT})  —  share of the tract's households whose "
+                    f"{GL.label('premium', False)}\nwould reach {GL.TAU_HAT} of their income")
+    ax_a.set_ylabel(f"cumulative share of policies ({GL.PCT})")
     ax_a.grid(True, alpha=0.24, zorder=0)
     if legend:
         ax_a.legend(handles=legend, loc="lower right", fontsize=8.2, framealpha=0.93)
@@ -3099,9 +3147,9 @@ def draw_household_burden_share(inputs: dict, out_path: str) -> None:
 
     # The household-bracket palette is one purple hue, outside TERCILE_COLORS:
     # the two panels cut two different variables.
-    brackets = [("HBS_low", r"< \$35k", "#4A1486"),
-                ("HBS_mid", r"\$35k – \$100k", "#807DBA"),
-                ("HBS_high", r"≥ \$100k", "#BCBDDC")]
+    brackets = [("HBS_low", f"under {GL.USD} 35 thousand", "#4A1486"),
+                ("HBS_mid", f"{GL.USD} 35-100 thousand", "#807DBA"),
+                ("HBS_high", f"{GL.USD} 100 thousand or more", "#BCBDDC")]
     groups = [g for g in ("low", "medium", "high")
               if not hbs[hbs["income_tercile"] == g].empty]
     xs = np.arange(len(groups))
@@ -3133,14 +3181,14 @@ def draw_household_burden_share(inputs: dict, out_path: str) -> None:
         tick.set_color(TERCILE_COLORS[g])
         tick.set_fontweight("bold")
     ax_b.set_ylim(0, max(float(totals.max()) * 1.20, 0.1) if totals.size else 1.0)
-    ax_b.set_ylabel("policy-weighted mean HBS(τ̂)")
+    ax_b.set_ylabel(f"policy-weighted mean HBS({GL.TAU_HAT})")
     ax_b.grid(True, axis="y", alpha=0.24, zorder=0)
     ax_b.legend(loc="upper right", fontsize=8.2, framealpha=0.93)
     ax_b.set_title("Which households make up that burden, by their OWN income\n"
                    "(additive B19001 split; segments sum to the bar)", fontsize=STYLE_PANEL)
 
-    fig.suptitle(f"Who sits above the affordability threshold? "
-                 f"Household burden share at τ̂ = {tau:.2f}% of income",
+    fig.suptitle(f"Household burden share above {GL.TAU_HAT} = {tau:.2f}% of income, "
+                 f"by neighbourhood and own income",
                  fontsize=STYLE_TITLE, fontweight="bold", y=0.99)
     fig.text(0.5, 0.905,
              "Left and right use DIFFERENT cuts: left groups whole tracts by neighbourhood "
@@ -3234,9 +3282,9 @@ def draw_hls_set(inputs: dict, out_path: str, *, cell: tuple[str, str, str]) -> 
     ax.plot(gsub["gamma_j"], gsub["bootstrap_q95"], "o", ms=4.0, color="#c44e52", zorder=5,
             label=f"bootstrap grid points (G = {int(row.G)}, B = {int(row.B)})")
     ax.fill_between(gam, 0, np.nanmax(qlr), where=acc, step=None, color=col, alpha=0.16,
-                    zorder=1, label="accepted set (95 %)")
+                    zorder=1, label=GL.ci("hls_set"))
     ax.axvline(float(row.tau_hat), color="0.15", lw=1.4, zorder=6,
-               label=f"τ̂ = {float(row.tau_hat):.5g}")
+               label=f"{GL.TAU_HAT} = {float(row.tau_hat):.5g}")
     ax.axvline(float(row.gamma_tilde), color="0.45", lw=1.1, ls=":", zorder=6,
                label=f"γ̃ (CLSE) = {float(row.gamma_tilde):.5g}")
     mlocal = _cell_rows(mand, cell)
@@ -3262,11 +3310,11 @@ def draw_hls_set(inputs: dict, out_path: str, *, cell: tuple[str, str, str]) -> 
                     va="center", fontsize=7.6, color="0.35", clip_on=False, zorder=8)
     ax.set_ylim(bar_y - 0.02 * (yhi - ylo), yhi)
 
-    ax.set_xlabel(f"Candidate threshold γ  —  {cell[1]}")
-    ax.set_ylabel("QLRₙ(γ) / ξ̂   (0 at τ̂)")
+    ax.set_xlabel(f"{GL.label('gamma').capitalize()}  —  {cell[1]}")
+    ax.set_ylabel(f"QLRₙ(γ) / ξ̂   (0 at {GL.TAU_HAT})")
     ax.grid(True, alpha=0.22, zorder=0)
     ax.legend(loc="upper right", fontsize=7.6, framealpha=0.93)
-    fig.suptitle(f"HLS grid-bootstrap 95 % set — {cell[0]}, {cell[1]}, {cell[2]}",
+    fig.suptitle(f"{GL.ci('hls_set')} — {cell[0]}, {cell[1]}, {cell[2]}",
                  fontsize=STYLE_TITLE, fontweight="bold", y=0.98)
     ax.set_title(f"hull [{float(row.hls_set_low):.5g}, {float(row.hls_set_high):.5g}] · "
                  f"measure {float(row.hls_set_width_pp):.4g} pp · "
@@ -3311,9 +3359,9 @@ def draw_hls_set_b999(inputs: dict, out_path: str, *, cell: tuple[str, str, str]
                    (float(b999r.hls_set_high), None)):
         ax.axvline(x, color="#8172b2", lw=1.6, ls="-.", zorder=6, label=lab)
     ax.axvline(float(crow.tau_hat), color="0.15", lw=1.4, zorder=6,
-               label=f"τ̂ = {float(crow.tau_hat):.5g}")
-    ax.set_xlabel(f"Candidate threshold γ  —  {cell[1]}")
-    ax.set_ylabel("QLRₙ(γ) / ξ̂   (0 at τ̂)")
+               label=f"{GL.TAU_HAT} = {float(crow.tau_hat):.5g}")
+    ax.set_xlabel(f"{GL.label('gamma').capitalize()}  —  {cell[1]}")
+    ax.set_ylabel(f"QLRₙ(γ) / ξ̂   (0 at {GL.TAU_HAT})")
     ax.grid(True, alpha=0.22, zorder=0)
     ax.legend(loc="upper right", fontsize=7.6, framealpha=0.93)
     fig.suptitle(f"B sensitivity — {cell[0]}, {cell[1]}, {cell[2]}",
@@ -3467,16 +3515,15 @@ FIGURES: tuple[Figure, ...] = (
            draw_income_distribution_national),
     _state_share("owner_occupied_share_by_state_B25003", "B25003", "tenure_total",
                  "owner_occupied",
-                 "Owner-occupied share of housing units (owner_occupied / tenure_total)",
-                 "B25003: Owner-occupied share of housing units, by state"),
+                 GL.label("owner_occupancy").capitalize(),
+                 f"{GL.label('owner_occupancy', False).capitalize()} by State (ACS B25003)"),
     _state_share("free_and_clear_share_by_state_B25091", "B25091", "owner_units_total",
                  "without_mortgage",
-                 "Free-and-clear share of owner-occupied units "
-                 "(without_mortgage / owner_units_total)",
+                 "Free-and-clear share of owner-occupied units (%)",
                  "B25091: Free-and-clear share of owner-occupied units, by state"),
     _state_share("poverty_share_by_state_B17001", "B17001", "poverty_total", "below_poverty",
-                 "Poverty share of population (below_poverty / poverty_total)",
-                 "B17001: Poverty share of population, by state"),
+                 GL.label("poverty").capitalize(),
+                 f"{GL.label('poverty', False).capitalize()} by State (ACS B17001)"),
     Figure("tract_corr_owner_occupied_vs_free_and_clear", "data",
            {**_per_year("b25003", _cols(_ACS["B25003"], "fips11", "tenure_total",
                                         "owner_occupied")),
@@ -3503,29 +3550,33 @@ FIGURES: tuple[Figure, ...] = (
            _per_year("fiar", _cols(_FIAR, "fips11", "median_hh_income", "FIAR_median")),
            functools.partial(draw_income_vs_fiar, fiar_col="FIAR_median", color="steelblue",
                              pin_origin=True, panel_title_size=STYLE_PANEL,
-                             legend_size=STYLE_LEGEND, ylabel="FIAR",
-                             title="Tract-level correlation: Median household income vs FIAR")),
+                             legend_size=STYLE_LEGEND, ylabel=GL.label("FIAR_axis"),
+                             title=f"Tract-level correlation: "
+                                   f"{GL.label('income', False)} vs the "
+                                   f"{GL.label('FIAR', False)}")),
     Figure("tract_corr_income_vs_fiar_choi", "sq1",
            _per_year("fiar", _cols(_FIAR, "fips11", "median_hh_income", "FIAR_mean")),
            functools.partial(draw_income_vs_fiar, fiar_col="FIAR_mean", color="darkorange",
                              pin_origin=False, panel_title_size=None, legend_size=9,
-                             ylabel="FIAR_mean (mean premium / median household income)",
-                             title="Tract-level correlation: median household income vs. "
-                                   "FIAR_mean\n(B19013 × NFIP, one dot = one Census tract)")),
+                             ylabel=f"{GL.label('FIAR_axis')}, mean premium (FIAR_mean)",
+                             title=f"Tract-level correlation: {GL.label('income', False)} "
+                                   f"vs the {GL.label('FIAR', False)}, mean premium\n"
+                                   f"(B19013 × NFIP, one dot = one Census tract)")),
     Figure("tract_corr_income_vs_fiar_median_by_contents", "sq1",
            _per_year("fiar", _cols(_FIAR, "fips11", "median_hh_income", "FIAR_median",
                                    "share_with_contents")),
            functools.partial(draw_income_vs_fiar_by_contents, fiar_col="FIAR_median",
-                             ylabel="FIAR_median (annual premium / median household income)",
-                             title="Tract-level correlation: median household income vs. "
-                                   "FIAR_median, by contents coverage")),
+                             ylabel=f"{GL.label('FIAR_axis')}, median premium (FIAR_median)",
+                             title=f"Tract-level correlation: {GL.label('income', False)} "
+                                   f"vs the {GL.label('FIAR', False)}, by contents cover")),
     Figure("tract_corr_income_vs_fiar_choi_by_contents", "sq1",
            _per_year("fiar", _cols(_FIAR, "fips11", "median_hh_income", "FIAR_mean",
                                    "share_with_contents")),
            functools.partial(draw_income_vs_fiar_by_contents, fiar_col="FIAR_mean",
-                             ylabel="FIAR_mean (mean premium / median household income)",
-                             title="Tract-level correlation: median household income vs. "
-                                   "FIAR_mean, by contents coverage")),
+                             ylabel=f"{GL.label('FIAR_axis')}, mean premium (FIAR_mean)",
+                             title=f"Tract-level correlation: {GL.label('income', False)} "
+                                   f"vs the {GL.label('FIAR', False)} (mean premium), by "
+                                   f"contents cover")),
     Figure("premium_vs_income_growth", "sq1",
            {**_per_year("fiar", _cols(_FIAR, "n_policies", "median_premium",
                                       "median_hh_income")),
@@ -3609,8 +3660,9 @@ FIGURES: tuple[Figure, ...] = (
            {"income_groups": _INCOME_GROUPS},
            functools.partial(draw_indicators_by_tercile, indicators=_SQ2I_CORE_INDICATORS,
                              figsize=(8.6, 6.2),
-                             title="NFIP change indicators by income tercile — "
-                                   "CER, CDI and DII")),
+                             title=f"NFIP change indicators by income tercile — "
+                                   f"{GL.abbr('CER')}, {GL.abbr('CDI')} and "
+                                   f"{GL.abbr('DII_combined')}")),
     Figure("sq2I_national_rates_cer_cdi_dii", "sq2",
            {"indicators": _cols(_IND, "geo_key", *(f"{k}_{s}" for k in _SQ2I_CORE_KEYS
                                                    for s in ("agg", "ci_lo", "ci_hi")))},

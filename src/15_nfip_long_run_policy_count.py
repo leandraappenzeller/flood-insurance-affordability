@@ -135,6 +135,7 @@ import duckdb
 import pandas as pd
 
 import core_io
+import labels as GL
 
 # The project's single in-force definition. Reached through the wrapper below,
 # never called anywhere else in this file.
@@ -941,8 +942,8 @@ def write_diagnostic_figure(series: pd.DataFrame, path: str,
         ax.annotate("no\nobservation", (r.year, ax.get_ylim()[0]),
                     ha="center", va="bottom", fontsize=8)
     ax.set_xlabel("Year")
-    ax.set_ylabel("Policies in force at 31 December (millions)")
-    title = "National NFIP policies in force, calendar-year-end snapshots"
+    ax.set_ylabel(f"{GL.label('policies_in_force').capitalize()} at 31 December (million)")
+    title = f"National NFIP {GL.label('policies_in_force')}, 31 December of each year"
     if with_published:
         title += "\nSUM(policyCount); all NFIP jurisdictions"
     ax.set_title(title)

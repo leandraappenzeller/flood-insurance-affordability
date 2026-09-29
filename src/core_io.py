@@ -13,7 +13,8 @@ it meant importing SQ1.
 
 LAYERING RULE
 -------------
-    core layer   (core_io, core_stats)   the bottom; may be imported by anything
+    core layer   (core_io, core_stats,   the bottom; may be imported by anything
+                  core_geo, labels)
     family cores (sq1_core, sq2_core)    sit above it
     stages       (00-13)                 sit above both
 

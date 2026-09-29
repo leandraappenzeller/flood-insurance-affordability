@@ -119,6 +119,7 @@ import pandas as pd
 
 import core_geo
 import core_io
+import labels as GL
 
 SCRIPT = "11_SQ3_equity.py"
 ANALYSIS_NAME = "SQ3 equity: H4-H7 with standard models"
@@ -146,6 +147,8 @@ OUT_MANIFEST = "sq3_manifest.json"
 
 RACE_SHARES: tuple[str, ...] = ("black_nh_share", "hispanic_share",
                                 "asian_nh_share", "other_share")
+#: Shown wherever shares are shown, never modelled (the H6 reference group).
+DISPLAY_ONLY_SHARES: tuple[str, ...] = ("white_nh_share",)
 BURDEN_GRID: tuple[float, ...] = (0.01, 0.02, 0.03, 0.05, 0.10)
 BRACKETS: tuple[str, ...] = (
     "lt10k", "10k_15k", "15k_20k", "20k_25k", "25k_30k", "30k_35k",
@@ -170,18 +173,18 @@ POVERTY_SPECS: dict[str, tuple[tuple[str, ...], object]] = {
 # sample: 'all' | 'observed' | 'cer' | 'cdidii'
 # controls: True = CONTROLS plus State fixed effects
 MODELS: tuple[tuple[str, str, str, tuple[str, ...], str, str, bool], ...] = (
-    ("H4a", "any observed policy",       "has_policy",        ("poverty",), "binomial",   "all",      True),
-    ("H4b", "mean coverage per policy",  "mean_cov_y1",       ("poverty",), "gamma",      "observed", True),
-    ("H4c", "contents coverage share",   "share_contents_y1", ("poverty",), "fractional", "observed", True),
-    ("H4d", "mean building deductible",  "mean_dedb_y1",      ("poverty",), "gamma",      "observed", True),
-    ("H5a", "policy erosion (CER)",      "CER",               ("poverty",), "ols",        "cer",      True),
-    ("H5b", "coverage decline (CDI)",    "CDI",               ("poverty",), "ols",        "cdidii",   True),
-    ("H5c", "contents take-up decline (CTU)", "CTU",          ("poverty",), "ols",        "cdidii",   True),
-    ("H5d", "building deductible change (DII)", "DII_building", ("poverty",), "ols",     "cdidii",   True),
-    ("H6a", "any observed policy",       "has_policy",        RACE_SHARES,  "binomial",   "all",      True),
-    ("H6b", "mean coverage per policy",  "mean_cov_y1",       RACE_SHARES,  "gamma",      "observed", True),
-    ("H6c", "contents coverage share",   "share_contents_y1", RACE_SHARES,  "fractional", "observed", True),
-    ("H6d", "mean building deductible",  "mean_dedb_y1",      RACE_SHARES,  "gamma",      "observed", True),
+    ("H4a", GL.label("presence", False),            "has_policy",        ("poverty",), "binomial",   "all",      True),
+    ("H4b", GL.label("coverage", False),            "mean_cov_y1",       ("poverty",), "gamma",      "observed", True),
+    ("H4c", GL.label("contents", False),            "share_contents_y1", ("poverty",), "fractional", "observed", True),
+    ("H4d", GL.label("deductible_building", False), "mean_dedb_y1",      ("poverty",), "gamma",      "observed", True),
+    ("H5a", GL.label("CER", False),                 "CER",               ("poverty",), "ols",        "cer",      True),
+    ("H5b", GL.label("CDI", False),                 "CDI",               ("poverty",), "ols",        "cdidii",   True),
+    ("H5c", GL.label("CTU", False),                 "CTU",               ("poverty",), "ols",        "cdidii",   True),
+    ("H5d", GL.label("DII_building", False),        "DII_building",      ("poverty",), "ols",        "cdidii",   True),
+    ("H6a", GL.label("presence", False),            "has_policy",        RACE_SHARES,  "binomial",   "all",      True),
+    ("H6b", GL.label("coverage", False),            "mean_cov_y1",       RACE_SHARES,  "gamma",      "observed", True),
+    ("H6c", GL.label("contents", False),            "share_contents_y1", RACE_SHARES,  "fractional", "observed", True),
+    ("H6d", GL.label("deductible_building", False), "mean_dedb_y1",      RACE_SHARES,  "gamma",      "observed", True),
 )
 
 ALLOW_DIRTY: bool = False
@@ -227,7 +230,10 @@ def build_tract_table(acs: pd.DataFrame, race: pd.DataFrame,
     a["poverty"] = safe_div(a["below_poverty"], a["poverty_total"])
     a["county"] = county_key(a["state_fips"], a["county_fips"])
 
-    r = race[["fips11", *RACE_SHARES]].copy()
+    # white_nh_share is drawn in the share panels (the reference group of the H6
+    # models, never a regressor); it is carried only when the race file has it.
+    r = race[["fips11", *RACE_SHARES,
+              *[c for c in DISPLAY_ONLY_SHARES if c in race.columns]]].copy()
     r["fips11"] = r["fips11"].astype(str)
 
     d = dyn.copy()
@@ -570,8 +576,9 @@ def draw_diagnostics(hyp: str, label: str, arrays: dict, path: str) -> None:
         ax[1, 1].set_xlabel("observation")
         ax[1, 1].set_ylabel("Cook's D")
     ax[1, 1].set_title("influence (dashed = 4/n)", fontsize=9)
-    fig.suptitle(f"{hyp}  {label}  (n={arrays['n']})", fontsize=11)
-    fig.tight_layout()
+    fig.suptitle(f"{label}  (n={arrays['n']})", fontsize=11)
+    fig.text(0.5, 0.005, f"Model {hyp}.", ha="center", fontsize=8)
+    fig.tight_layout(rect=(0, 0.03, 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=130)
     plt.close(fig)
@@ -584,17 +591,19 @@ def draw_h7(h7: pd.DataFrame, path: str) -> None:
     fig, ax = plt.subplots(figsize=(7.2, 4.4))
     x = h7["threshold"]
     ax.plot(x, 100 * h7["share_missed_H7a"], "o-",
-            label="missed by the tract rule (H7a)")
+            label="missed by the tract rule")
     ax.plot(x, 100 * h7["share_wrongly_flagged_H7b"], "s-",
-            label="wrongly flagged (H7b)")
+            label="wrongly flagged")
     ax.plot(x, 100 * h7["share_net_difference"].abs(), "^--",
             label="net difference")
-    ax.set_xlabel("burden threshold (premium / income)")
-    ax.set_ylabel("share of households, %")
+    ax.set_xlabel(f"burden threshold, {GL.abbr('FIAR')} (premium / income)")
+    ax.set_ylabel(f"share of households ({GL.PCT})")
     ax.set_title("Households the tract-median rule misclassifies, "
                  "by burden threshold")
     ax.legend(frameon=False, fontsize=8)
-    fig.tight_layout()
+    fig.text(0.5, 0.005, "Missed by the tract rule: H7a; wrongly flagged: H7b.",
+             ha="center", fontsize=8)
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=150)
     plt.close(fig)
@@ -602,24 +611,23 @@ def draw_h7(h7: pd.DataFrame, path: str) -> None:
 
 # (column) -> (panel title, multiplier, unit) for the result figures
 PANEL_UNITS: dict[str, tuple[str, float, str]] = {
-    "has_policy":        ("Tracts with any NFIP policy", 100.0, "%"),
-    "mean_cov_y1":       ("Mean coverage per policy", 1e-3, "thousand USD"),
-    "share_contents_y1": ("Policies with contents coverage", 100.0, "%"),
-    "mean_dedb_y1":      ("Mean building deductible", 1.0, "USD"),
-    "CER":               ("CER: 2023 policies lost", 100.0, "%"),
-    "CDI":               ("CDI: decline in mean coverage", 100.0, "%"),
-    "CTU":               ("CTU: decline in contents share", 100.0, "pp"),
-    "DII_building":      ("DII: change in building deductible", 100.0, "%"),
+    "has_policy":        (GL.label("presence", False), 100.0, GL.UNIT["presence"]),
+    "mean_cov_y1":       (GL.label("coverage", False), 1e-3, GL.USD_THOUSAND),
+    "share_contents_y1": (GL.label("contents", False), 100.0, GL.UNIT["contents"]),
+    "mean_dedb_y1":      (GL.label("deductible_building", False), 1.0,
+                          GL.UNIT["deductible_building"]),
+    "CER":               (GL.label("CER", False), 100.0, GL.UNIT["CER"]),
+    "CDI":               (GL.label("CDI", False), 100.0, GL.UNIT["CDI"]),
+    "CTU":               (GL.label("CTU", False), 100.0, GL.UNIT["CTU"]),
+    "DII_building":      (GL.label("DII_building", False), 100.0,
+                          GL.UNIT["DII_building"]),
 }
-GROUP_LABEL: dict[str, str] = {
-    "black_nh_share": "Black (non-Hispanic)",
-    "hispanic_share": "Hispanic",
-    "asian_nh_share": "Asian (non-Hispanic)",
-    "other_share":    "Other",
-}
+#: share column -> legend label, in display order (White first; never modelled).
+GROUP_LABEL: dict[str, str] = {GL.RACE_COLUMN[k]: GL.abbr(k) for k in GL.RACE_KEYS}
 SHARE_BINS: tuple[float, ...] = (0.0, 0.10, 0.25, 0.50, 1.0001)
 SHARE_LABELS: tuple[str, ...] = ("<10", "10-25", "25-50", ">50")
 MIN_BIN_N: int = 30   # a share class with fewer tracts is not drawn
+Z95: float = 1.96     # every whisker is a 95 % confidence interval
 
 
 def _bin_means(d: pd.DataFrame, xcol: str, ycol: str, bins) -> pd.DataFrame:
@@ -630,22 +638,23 @@ def _bin_means(d: pd.DataFrame, xcol: str, ycol: str, bins) -> pd.DataFrame:
     return gg
 
 
-CURVE_NOTE: str = ("Model curve: average prediction over the fitted sample with "
-                   "poverty set to each value; each tract keeps its own controls "
-                   "and State.")
-H4_CURVE_NOTE: str = ("Model curve: log form, average prediction over the fitted "
-                      "sample with poverty set to each value; each tract keeps its "
-                      "own controls and State. The preregistered linear form and the "
-                      "quadratic form are in sq3_coefficients.csv and "
-                      "sq3_diagnostics.csv (AIC per form).")
+CURVE_NOTE: str = (f"Model curve: average prediction over the fitted sample with "
+                   f"the {GL.label('poverty', False)} set to each value; each tract "
+                   f"keeps its own controls and State. Whiskers: {GL.ci('bin_mean')}.")
+H4_CURVE_NOTE: str = (f"Model curve: log form, average prediction over the fitted "
+                      f"sample with the {GL.label('poverty', False)} set to each value; "
+                      f"each tract keeps its own controls and State. The preregistered "
+                      f"linear form and the quadratic form are in sq3_coefficients.csv "
+                      f"and sq3_diagnostics.csv (AIC per form). Whiskers: "
+                      f"{GL.ci('bin_mean')}.")
 
 
 def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
                         title: str, path: str, zero_line: bool,
                         specs: Sequence[str] = ("linear",),
                         note: str = CURVE_NOTE) -> None:
-    """One panel per hypothesis: 20 poverty-quantile bin means with standard
-    errors (points) and the fitted model's curve (line): at each poverty value,
+    """One panel per hypothesis: 20 poverty-quantile bin means with their 95 %
+    confidence intervals (points) and the fitted model's curve (line): at each poverty value,
     poverty is set to that value for every tract in the fitted sample, each
     tract keeps its own controls and State, the model predicts on the response
     scale and the predictions are averaged (the construction of an average
@@ -663,9 +672,10 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
         if len(d) >= 100:
             gg = _bin_means(d, "poverty", ycol,
                             pd.qcut(d["poverty"], 20, duplicates="drop"))
-            ax.errorbar(100 * gg["x"], k * gg["y"], yerr=k * gg["se"],
+            ax.errorbar(100 * gg["x"], k * gg["y"], yerr=k * Z95 * gg["se"],
                         fmt="o", ms=3.5, lw=0.9, capsize=2, color="C0",
-                        label="tract means, 20 poverty bins")
+                        label=f"bin mean, 20 {GL.label('poverty', False)} bins "
+                              f"(95 % CI)")
             if hyp in fits:
                 p = np.linspace(d["poverty"].quantile(0.01),
                                 d["poverty"].quantile(0.99), 100)
@@ -684,12 +694,13 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
                             linestyle=style, lw=1.6, label=name_)
         if zero_line:
             ax.axhline(0.0, color="0.6", lw=0.8)
-        ax.set_xlabel("poverty rate, %")
+        ax.set_xlabel(GL.label("poverty"))
         ax.set_ylabel(unit)
-        ax.set_title(f"{hyp}: {name}", fontsize=10)
+        ax.set_title(name, fontsize=10)
     axes[0].legend(frameon=False, fontsize=8, loc="best")
     fig.suptitle(title, fontsize=11)
-    fig.text(0.5, 0.01, note, ha="center", fontsize=8)
+    fig.text(0.5, 0.01, f"{note} Panels, left to right: models "
+                        f"{', '.join(m[0] for m in rows)}.", ha="center", fontsize=8)
     fig.tight_layout(rect=(0, 0.05, 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=150)
@@ -698,17 +709,19 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
 
 # spec -> (colour, line style, legend label)
 CURVE_STYLE: dict[str, tuple[str, str, str]] = {
-    "linear": ("C3", "-", "model curve, linear (primary)"),
-    "log": ("C3", "-", "model curve, log(poverty % + 1)"),
-    "quadratic": ("C1", ":", "quadratic"),
+    "linear": ("C3", "-", "model curve, linear (preregistered)"),
+    "log": ("C3", "-", f"model curve, log({GL.label('poverty', False)} + 1)"),
+    "quadratic": ("C1", ":", "model curve, quadratic"),
 }
 
 
 def draw_share_panels(t: pd.DataFrame, hyps: Sequence[str], title: str,
                       path: str) -> None:
-    """One panel per outcome; within it, the outcome mean (with standard
-    error) by the share of each group in the tract, in four classes. This is
-    descriptive: the joint Wald tests are in the coefficient table."""
+    """One panel per outcome; within it, the outcome mean (with its 95 %
+    confidence interval) by the share of each group in the tract, in four classes.
+    White, non-Hispanic is drawn although it is the models' reference group and
+    never a regressor. This is descriptive: the joint Wald tests are in the
+    coefficient table."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -719,23 +732,27 @@ def draw_share_panels(t: pd.DataFrame, hyps: Sequence[str], title: str,
     for ax, (hyp, _lab, ycol, _x, _fam, samp, _ctl) in zip(axes, rows):
         name, k, unit = PANEL_UNITS[ycol]
         base = select_sample(t, samp)
-        for j, share in enumerate(RACE_SHARES):
+        shown = [s for s in GROUP_LABEL if s in base.columns]
+        for j, share in enumerate(shown):
             d = base[[share, ycol]].replace([np.inf, -np.inf], np.nan).dropna()
             if len(d) < 100:
                 continue
             b = pd.cut(d[share], SHARE_BINS, right=False, labels=SHARE_LABELS)
             gg = _bin_means(d, share, ycol, b).reindex(SHARE_LABELS)
             gg.loc[gg["n"].fillna(0) < MIN_BIN_N, ["y", "se"]] = np.nan
-            off = (j - 1.5) * 0.12
-            ax.errorbar(pos + off, k * gg["y"], yerr=k * gg["se"], fmt="o-",
+            off = (j - (len(shown) - 1) / 2) * 0.12
+            ax.errorbar(pos + off, k * gg["y"], yerr=k * Z95 * gg["se"], fmt="o-",
                         ms=3.5, lw=1.0, capsize=2, label=GROUP_LABEL[share])
         ax.set_xticks(pos, SHARE_LABELS)
-        ax.set_xlabel("share of the group in the tract, %")
+        ax.set_xlabel(f"share of population ({GL.PCT}), class")
         ax.set_ylabel(unit)
-        ax.set_title(f"{hyp}: {name}", fontsize=10)
+        ax.set_title(name, fontsize=10)
     axes[0].legend(frameon=False, fontsize=8, loc="best")
     fig.suptitle(title, fontsize=11)
-    fig.tight_layout()
+    fig.text(0.5, 0.01, f"Whiskers: {GL.ci('bin_mean')}. Panels, left to right: "
+                        f"models {', '.join(m[0] for m in rows)}.",
+             ha="center", fontsize=8)
+    fig.tight_layout(rect=(0, 0.05, 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=150)
     plt.close(fig)
@@ -790,10 +807,12 @@ def main(allow_dirty: bool = False, force: bool = False,
 
     sample = pd.DataFrame([
         {"set": "acs_analysis_2024 tracts", "n": len(t)},
-        {"set": "with a poverty rate", "n": int(t["poverty"].notna().sum())},
+        {"set": f"with a {GL.label('poverty', False)}",
+         "n": int(t["poverty"].notna().sum())},
         {"set": "fiar_tract_2024 tracts", "n": int(fiar24["fips11"].nunique())},
         {"set": "in the 2024 analysis set", "n": int(t["in_analysis"].sum())},
-        {"set": "with any 2024 policy", "n": int(t["has_policy"].sum())},
+        {"set": f"with {GL.label('presence_any')} in 2024",
+         "n": int(t["has_policy"].sum())},
         {"set": "in_cer_sample", "n": int(t["in_cer_sample"].sum())},
         {"set": "in_cdidii_sample", "n": int(t["in_cdidii_sample"].sum())},
     ])
@@ -868,14 +887,17 @@ def main(allow_dirty: bool = False, force: bool = False,
 
     draw_h7(h7, os.path.join(figures_dir, "sq3_H7_misclassification.png"))
     draw_poverty_panels(t, fits, ("H4a", "H4b", "H4c", "H4d"),
-                        "H4: observed NFIP protection in 2024 against the tract poverty rate",
+                        f"Observed NFIP protection in 2024 by "
+                        f"{GL.label('poverty', False)}",
                         os.path.join(figures_dir, "sq3_H4_poverty.png"), False,
                         specs=("log",), note=H4_CURVE_NOTE)
     draw_poverty_panels(t, fits, ("H5a", "H5b", "H5c", "H5d"),
-                        "H5: change 2023 to 2024 against the tract poverty rate (positive = adverse)",
+                        f"Change {GL.period(2023, 2024)} by "
+                        f"{GL.label('poverty', False)} (+ = adverse)",
                         os.path.join(figures_dir, "sq3_H5_poverty.png"), True)
     draw_share_panels(t, ("H6a", "H6b", "H6c", "H6d"),
-                      "H6: observed NFIP protection in 2024 by the racial and ethnic composition of the tract",
+                      "Observed NFIP protection in 2024 by the racial and ethnic "
+                      "composition of the tract",
                       os.path.join(figures_dir, "sq3_H6_shares.png"))
     print(f"  H7   tract-median rule vs household brackets  "
           f"{len(h7)} thresholds")

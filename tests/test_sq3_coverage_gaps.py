@@ -31,7 +31,8 @@ def _synthetic(n: int = 400, seed: int = 0):
     race = pd.DataFrame({"fips11": fips, "white_nh_share": rng.uniform(0, 0.6, n),
                          "black_nh_share": rng.uniform(0, 0.6, n),
                          "hispanic_share": rng.uniform(0, 0.6, n),
-                         "asian_nh_share": rng.uniform(0, 0.2, n)})
+                         "asian_nh_share": rng.uniform(0, 0.2, n),
+                         "other_share": rng.uniform(0, 0.1, n)})
     nri = pd.DataFrame({"fips11": fips,
                         "FLOOD_EALT": np.where(rng.uniform(size=n) < 0.2, 0.0,
                                                rng.uniform(1e3, 1e6, n))})
