@@ -176,8 +176,6 @@ equation of the confidence set.
   holds only 1-4-family policies (cap 350,000 USD) is not measured.
 - **F-23.** `11_SQ3_equity.py` writes under the repository root, not under the
   pass tree, so it is not safe to run with `FIA_PAIR` set.
-- **F-24.** Closed by CL-3.7 (commit 5d6a49b): the five scripts that imported
-  the deleted `sq3_*` modules are gone.
 - **H4e.** Community premium relief (CRS class) is not estimated.
 - **X-025.** 09 and 09b are never run with `FIA_PAIR` set;
   nothing in the code enforces this.

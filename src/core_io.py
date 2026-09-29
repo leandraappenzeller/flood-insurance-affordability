@@ -45,9 +45,9 @@ ONE NAMED EXCEPTION:
     from sq1_core (CBO_FLOOR_MIN_POLICIES, CBO_N_TRACTS, CBO_N_TRACTS_ANY_POLICY,
     CBO_FLOOR_POLICY_LOSS_SHARE and their source string) — and nothing else.
 
-TODO(author decision): whether to keep this exception, or to move the CBO
-published-fact constants into a layer 03b may import without one. The trade was
-between two bad options and neither is obviously right. 03b's part C now
+The exception stands, as implemented (docs/preregistration_sq1.md, A8.5). The
+alternative was to move the CBO published-fact constants into a layer 03b may
+import without one; the trade was between two bad options. 03b's part C
 measures what this project's minimum-policy floor costs in POLICIES, and sets
 the floor-25 row against the same quantity CBO reports for its own floor of 25
 (Box 3, p. 20). Retyping those four published numbers into 03b would create a

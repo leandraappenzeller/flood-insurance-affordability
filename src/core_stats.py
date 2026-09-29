@@ -44,10 +44,10 @@ sq2_core.py is the second half of that problem: the SQ2 indicator machinery is
 public there, so an SQ3 stage does not reach into 10_SQ2_indicators.py or
 10_SQ2_threshold.py for it — the sideways case the last line above names.
 
-One exception to the rule is open and is not this file's:
+One exception to the rule stands and is not this file's:
 03b_counting_unit_diagnostic.py may import the CBO published-fact constants from
-sq1_core, and nothing else. core_io.py's module docstring records it with its
-own TODO(author decision) on whether it stays; read it there.
+sq1_core, and nothing else (docs/preregistration_sq1.md, A8.5). core_io.py's
+module docstring records why; read it there.
 
 WHAT LIVES HERE, AND WHAT DELIBERATELY DOES NOT
 ------------------------------------------------

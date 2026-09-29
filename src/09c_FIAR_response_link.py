@@ -1224,8 +1224,7 @@ def _write_slope_diagnostics(
 ) -> None:
     """The W6 slope diagnostics and the per-observation residual export."""
     # ---- W6 slope diagnostics (NEW files; the two CSVs above are untouched) ----
-    # The later 13_figures step draws the QQ / TA / scale-location panels for this
-    # family from the parquet; NO figure is produced in this stage.
+    # No figure reads this family; NO figure is produced in this stage.
     df_diag = pd.DataFrame(all_diag_rows)
     df_diag_obs = (pd.concat(all_diag_obs, ignore_index=True) if all_diag_obs
                    else pd.DataFrame())

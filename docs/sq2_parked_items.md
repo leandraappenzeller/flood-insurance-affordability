@@ -105,3 +105,8 @@ Per the protocol above: new rows, the original rows untouched.
 |---|---|---|---|
 | 2026-09-29 | ABANDONED — 2026-08-21 "Brief-4 additions from Card, Mas & Rothstein (2008)": every part rests on 2022 (the 22→23 and 22→24 cohorts, FIAR 2022, set overlap 2022 vs 2023), and the 2022 pair was dropped by author decision. | CL-4.1 entry, docs/decisions_sq1.md | none |
 | 2026-09-29 | PARTLY SUPERSEDED — 2026-08-25 "`buildingDescriptionCode = 0` is accepted by filter 23": the universe predicates it was carried into no longer exist (mobile_home and rental_sfh removed); the owner_sfh half stays open as written. | CL-4.1 entry, docs/decisions_sq1.md | as before |
+| 2026-09-29 | CLOSED — 2026-08-21 "Re-freeze of the SQ1 regression baseline and the SQ2 smoke guards as ONE dated declaration": done by the re-freeze accepted 2026-09-15. | docs/decisions_sq2.md, "Re-freeze accepted (2026-09-15)" | none |
+| 2026-09-29 | CLOSED — 2026-08-21 "LEDGER double-assignment pattern": checked, no silent override. | docs/decisions_sq1.md, CL-2 B1 (2026-09-17), "Closed on evidence" | none |
+| 2026-09-29 | CLOSED — 2026-08-21 "`output/tables/sq4/` folder name is stale": the folder was retired by CL-1.5 Decision 1. | docs/decisions_sq2.md, CL-1.5 (2026-09-17) | none |
+| 2026-09-29 | SUPERSEDED — 2026-08-21 "41 pre-existing suite failures": the inventory predates the re-freeze of 2026-09-15 (0 failed); today's failures are the data-bound set in README section 4. | docs/decisions_sq2.md, "Re-freeze accepted (2026-09-15)" | none |
+| 2026-09-29 | CLOSED — 2026-08-21 "Regime coefficient table for the thesis primaries exists (10d); cite only after the HLS sets are in": the HLS sets are in. | docs/decisions_sq2.md, "HLS Part D closed, 2026-08-22" | none |

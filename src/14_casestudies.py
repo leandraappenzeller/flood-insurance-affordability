@@ -49,7 +49,6 @@ SUBSTANTIVE ORDER (console, result files, and final summary all follow it)
      so the correlation that used to run on 50 units runs on 51. Because the
      denominator is read out of the data, no code changed when that happened;
      this paragraph is what was stale (D-E4, marked SUPERSEDED 2026-08-11).
-     Migrated from the old 07_fiar.py.
   3. COVERAGE-RESPONSE INDICATORS — the dynamic coverage-erosion indicators
      (CER/CDI/DII/CTU) in two cuts: (3.2) the direct FL-vs-AZ contrast of the
      indicators themselves (county-as-unit test, reusing 10_SQ2_indicators.py's
@@ -1598,7 +1597,7 @@ def run_flaz_dose_response(proc_dir: str, verbose: bool = False) -> None:
       fiar_response_gradient_flazil.csv     dose-response curves per state
       fiar_response_association_flazil.csv  rank/slope/semi-elasticity per state
     """
-    _SQ1.RESPONSE_SCOPES = list(COMPARED_STATES)           # the two states the case studies contrast
+    _SQ1.RESPONSE_SCOPES = list(COMPARED_STATES)           # the case state and every partner
     for attr, flaz_name in _FLAZ_DOSE_REDIRECTS.items():
         setattr(_SQ1, attr, flaz_name)
     log.info("section 3.3 dose-response re-run at scopes %s (verbose=%s)", COMPARED_STATES, verbose)

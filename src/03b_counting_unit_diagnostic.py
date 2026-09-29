@@ -5,7 +5,8 @@ PURPOSE
 -------
 Measure, rather than assume, what `n_policies` counts.
 
-07_acs_nfip_match.py aggregates with
+Until package A (2026-07-28, docs/decisions_sq1.md) 07_acs_nfip_match.py
+aggregated with the annual window
 
     COUNT(*) WHERE policyEffectiveDate  <= 'Y-12-31'
                AND policyTerminationDate >= 'Y-01-01'

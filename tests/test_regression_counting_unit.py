@@ -24,9 +24,8 @@ TEST 3  DIRECTION OF CHANGE
         With config.IN_FORCE_MODE = "snapshot", only DIRECTIONAL expectations
         are asserted (roughly half the records; RR 2.0 share at least 0.999; the
         tract median premium rises). Exact snapshot-mode SQ1 values are
-        deliberately NOT asserted anywhere in this file: they are the results the
-        thesis author has not yet seen, and a test that pinned them would turn a
-        finding into a fixture.
+        deliberately NOT asserted anywhere in this file: a test that pinned them
+        would turn a finding into a fixture.
 
 ISOLATION
 ---------
