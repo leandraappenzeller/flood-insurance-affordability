@@ -108,3 +108,62 @@ def test_successor_rescue_keeps_the_highest_rank():
     frame = pd.DataFrame({"GEOID_TRACT_10": ["A", "B"], "n": [3, 9], "med": [100.0, 200.0]})
     out = core_geo.successor_rescue(rel, frame, rank="n")
     assert dict(zip(out["GEOID_TRACT_20"], out["med"])) == {"X": 200.0}
+
+
+
+def test_raw_relationship_draws_bins_clipping_and_tau(fig, tmp_path):
+    """CL-4.8: on synthetic per-cell panels, sq2_raw_by_fiar draws 20 bins,
+    counts the points outside the 1st-99th percentile of y, draws the tau_hat
+    line at the summary's value and shades a band only where the LR set does
+    not cover the full support."""
+    rng = np.random.default_rng(7)
+    n = 800
+    uid = [f"u{i:04d}" for i in range(n)]
+    x = rng.uniform(0.002, 0.05, n)
+    inputs = {}
+    ys = {}
+    for o in fig._SQ2T_OUTCOMES:
+        y = 0.5 * x + rng.normal(0.0, 0.02, n)
+        y[:5] = 3.0                                   # far outliers
+        ys[o] = y
+        path = tmp_path / f"threshold_h3_panel_{o}_FIAR_bivariate.parquet"
+        pd.DataFrame({"unit_id": uid, "fiar": x, "outcome_value": y,
+                      "threshold_variable": "FIAR"}).to_parquet(path, index=False)
+        inputs[f"panel_{o}"] = str(path)
+    summary = pd.DataFrame([
+        {"outcome": o, "threshold_variable": "FIAR", "specification": "bivariate",
+         "sample_definition": f"{o} sample rule; more text", "tau_hat": 0.02,
+         "tau_ci_low": 0.01, "tau_ci_high": 0.03,
+         "tau_ci_covers_full_support": o == "CER",
+         "tau_ci_n_components": 1 if o == "CER" else 4}
+        for o in fig._SQ2T_OUTCOMES])
+    inputs["summary"] = str(tmp_path / "summary.csv")
+    summary.to_csv(inputs["summary"], index=False)
+    inputs["units"] = str(tmp_path / "units.parquet")
+    pd.DataFrame({"unit_id": uid, "county": [f"c{i % 40:02d}" for i in range(n)],
+                  "is_merged": [i % 10 == 0 for i in range(n)]}).to_parquet(
+        inputs["units"], index=False)
+
+    out = tmp_path / "sq2_raw_by_fiar.png"
+    drawn = fig.draw_raw_relationship(inputs, str(out), variable="FIAR")
+    assert out.exists()
+    for o in fig._SQ2T_OUTCOMES:
+        d = drawn[o]
+        assert len(d["bins"]) == fig.RAW_N_BINS
+        assert d["bins"]["se"].notna().all()
+        y = 100.0 * ys[o]
+        lo, hi = np.percentile(y, [1, 99])
+        assert d["n_outside"] == int(((y < lo) | (y > hi)).sum()) >= 5
+        assert d["tau_line_x"] == pytest.approx(2.0)
+        assert (d["band"] is None) == (o == "CER")
+        assert d["n_merged"] == 80
+        assert d["sample"] == f"{o} sample rule"
+
+
+def test_cluster_mean_ci_is_cr1_and_needs_two_counties(fig):
+    mean, se, g = fig.cluster_mean_ci([1.0, 2.0, 3.0], ["a", "a", "a"])
+    assert (mean, g) == (2.0, 1) and np.isnan(se)
+    y, c = np.array([1.0, 2.0, 4.0, 5.0]), ["a", "a", "b", "b"]
+    mean, se, g = fig.cluster_mean_ci(y, c)
+    sums = np.array([(1 - 3) + (2 - 3), (4 - 3) + (5 - 3)])
+    assert se == pytest.approx(np.sqrt(2 / 1) * np.sqrt((sums ** 2).sum()) / 4)

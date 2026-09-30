@@ -110,7 +110,7 @@ EXISTS_NO_FORCE = "PNG exists and --force not given"
 #: PASS-1 (R3/R4): what a pass draws - the change-outcome figures only. Every
 #: other figure is a level or SQ1 figure of the primary run; a pass records it
 #: as not drawn with PASS_SKIPPED, which does not make the exit code 1.
-PASS_FIGURE_PREFIXES: tuple[str, ...] = ("fiar_response_", "sq2I_", "sq2t_")
+PASS_FIGURE_PREFIXES: tuple[str, ...] = ("fiar_response_", "sq2I_", "sq2t_", "sq2_raw_")
 PASS_SKIPPED = "PASS-1: a primary-run figure, not drawn in a pass"
 #: Inputs a pass reads from the primary tree, never from its own root: the raw
 #: and reference downloads, the source files, and fiar_tract (09 is primary-only).
@@ -3443,6 +3443,202 @@ def draw_hls_set_b999(inputs: dict, out_path: str, *, cell: tuple[str, str, str]
 
 
 # =============================================================
+# SQ2 RAW RELATIONSHIPS  (CL-4.8)
+# =============================================================
+# CER, CDI and DII against the threshold variable of the bivariate H3 cell,
+# per tract unit, before any model: every unit, 20 quantile-bin means with a
+# county-clustered 95 % CI, a LOWESS curve and the cell's tau_hat.
+
+#: Threshold variable of the per-cell panel -> the labels key of its axis.
+RAW_VARIABLES: dict[str, str] = {"FIAR": "FIAR_axis", "poverty": "poverty"}
+RAW_N_BINS: int = 20
+RAW_LOWESS_FRAC: float = 0.3
+RAW_Z95: float = 1.96
+
+
+def cluster_mean_ci(y, cluster) -> "tuple[float, float, int]":
+    """The mean of *y*, its CR1 county-clustered standard error and the number
+    of clusters G: SE = sqrt(G/(G-1)) * sqrt(sum_g (sum_{i in g} (y_i - mean))^2) / n.
+    Unweighted, as 10 weights (one unit = one observation). SE is NaN when G < 2."""
+    y = np.asarray(y, dtype=float)
+    g = pd.Series(np.asarray(cluster)).astype(str).to_numpy()
+    mean = float(y.mean())
+    sums = pd.Series(y - mean).groupby(g).sum().to_numpy()
+    n_g = len(sums)
+    if n_g < 2:
+        return mean, float("nan"), n_g
+    return mean, float(np.sqrt(n_g / (n_g - 1)) * np.sqrt(np.sum(sums ** 2)) / len(y)), n_g
+
+
+def raw_bins(x, y, cluster, n_bins: int = RAW_N_BINS) -> pd.DataFrame:
+    """*n_bins* x-quantile bins: bin, x_mean, y_mean, se (CR1), n, n_counties."""
+    d = pd.DataFrame({"x": np.asarray(x, dtype=float), "y": np.asarray(y, dtype=float),
+                      "c": np.asarray(cluster)})
+    d["bin"] = pd.qcut(d["x"], n_bins, labels=False, duplicates="drop")
+    rows = []
+    for b, g in d.groupby("bin", sort=True):
+        mean, se, n_g = cluster_mean_ci(g["y"], g["c"])
+        rows.append({"bin": int(b), "x_mean": float(g["x"].mean()), "y_mean": mean,
+                     "se": se, "n": len(g), "n_counties": n_g})
+    return pd.DataFrame(rows)
+
+
+def _raw_summary_row(summary: pd.DataFrame, outcome: str, variable: str):
+    """The one bivariate summary row of the (outcome, variable) cell."""
+    sel = summary[(summary["outcome"] == outcome)
+                  & (summary["threshold_variable"] == variable)
+                  & (summary["specification"] == "bivariate")]
+    if len(sel) != 1:
+        raise ValueError(f"{outcome} x {variable}: {len(sel)} bivariate summary rows, "
+                         "expected exactly one")
+    return sel.iloc[0]
+
+
+def draw_raw_relationship(inputs: dict, out_path: str, *, variable: str) -> dict:
+    """Three panels (CER, CDI, DII) against *variable* ("FIAR" or "poverty").
+
+    Returns what each panel drew (bins, points clipped, the tau_hat line), so a
+    test can check the figure without reading pixels; run() ignores it."""
+    from statsmodels.nonparametric.smoothers_lowess import lowess
+
+    key = RAW_VARIABLES[variable]
+    per = GL.period(min(YEARS), max(YEARS))
+    summary = pd.read_csv(inputs["summary"])
+    units = (pd.read_parquet(inputs["units"], columns=["unit_id", "county", "is_merged"])
+             .drop_duplicates("unit_id"))
+    units = units.set_index(units["unit_id"].astype(str))
+
+    fig, axes = plt.subplots(1, len(_SQ2T_OUTCOMES), figsize=(15.0, 5.4))
+    drawn: dict[str, dict] = {}
+    for ax, o in zip(axes, _SQ2T_OUTCOMES):
+        path = inputs[f"panel_{o}"]
+        _check_cell_file(path, f"threshold_h3_panel_{o}_{variable}_bivariate.parquet")
+        p = pd.read_parquet(path, columns=["unit_id", "fiar", "outcome_value",
+                                           "threshold_variable"])
+        # the column is named fiar in every cell; it holds the cell's variable
+        found = set(p["threshold_variable"].astype(str))
+        if found != {variable}:
+            raise ValueError(f"{os.path.basename(path)}: threshold_variable {found}, "
+                             f"expected {variable!r}")
+        if p["unit_id"].duplicated().any():
+            raise ValueError(f"{os.path.basename(path)}: unit_id is not unique")
+        uid = p["unit_id"].astype(str)
+        p["county"] = uid.map(units["county"])
+        p["is_merged"] = uid.map(units["is_merged"])
+        if p["county"].isna().any():
+            raise ValueError(f"{o}: {int(p['county'].isna().sum())} units have no county "
+                             "in the unit map")
+        x = 100.0 * p["fiar"].to_numpy(dtype=float)
+        y = 100.0 * p["outcome_value"].to_numpy(dtype=float)
+        ok = np.isfinite(x) & np.isfinite(y)
+        x, y, county = x[ok], y[ok], p["county"].to_numpy()[ok]
+        row = _raw_summary_row(summary, o, variable)
+
+        y_lo, y_hi = np.percentile(y, [1, 99])
+        inside = (y >= y_lo) & (y <= y_hi)
+        ax.scatter(x[inside], y[inside], s=3, alpha=0.15, color="0.45", linewidths=0,
+                   rasterized=True, zorder=1, label=GL.label("tract_unit_plural", False))
+        bins = raw_bins(x, y, county)
+        whisk = bins["se"].notna()
+        ax.errorbar(bins.loc[whisk, "x_mean"], bins.loc[whisk, "y_mean"],
+                    yerr=RAW_Z95 * bins.loc[whisk, "se"], fmt="o", ms=4.5, lw=1.1,
+                    capsize=2, color="#0072B2", zorder=4,
+                    label=f"mean of {RAW_N_BINS} quantile bins, "
+                          f"{GL.ci('mean_county_cluster')}")
+        if (~whisk).any():
+            ax.plot(bins.loc[~whisk, "x_mean"], bins.loc[~whisk, "y_mean"], "o", ms=4.5,
+                    color="#0072B2", zorder=4)
+        x_lo, x_hi = np.percentile(x, [1, 99])
+        core = (x >= x_lo) & (x <= x_hi)
+        curve = lowess(y[core], x[core], frac=RAW_LOWESS_FRAC, it=0, return_sorted=True)
+        ax.plot(curve[:, 0], curve[:, 1], color="#D55E00", lw=1.8, zorder=5, label="LOWESS")
+
+        tau = 100.0 * float(row["tau_hat"])
+        full = bool(row["tau_ci_covers_full_support"])
+        band = None
+        if not full and np.isfinite(float(row["tau_ci_low"])) \
+                and np.isfinite(float(row["tau_ci_high"])):
+            band = (100.0 * float(row["tau_ci_low"]), 100.0 * float(row["tau_ci_high"]))
+            ax.axvspan(*band, color="0.80", alpha=0.5, lw=0, zorder=0,
+                       label="outer bounds of the 95 % LR set")
+        tau_line = ax.axvline(tau, color="black", ls="--", lw=1.3, zorder=6,
+                              label=f"{GL.TAU_HAT}, bivariate cell")
+        ax.text(tau, 0.985, f" {GL.TAU_HAT} = {tau:.2f} {GL.PCT}",
+                transform=ax.get_xaxis_transform(), ha="left", va="top", fontsize=8.5,
+                zorder=7, bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none",
+                                    alpha=0.85))
+        ax.axhline(0.0, color="0.55", lw=0.8, zorder=2)
+        pad = 0.03 * (y_hi - y_lo)
+        ax.set_ylim(y_lo - pad, y_hi + pad)
+        ax.set_xlabel(GL.label(key))
+        ax.set_ylabel(f"change {per} ({GL.PCT})")
+        ax.set_title(f"{GL.cap(GL.label(o, False))} against {GL.label(key, False)}, {per}",
+                     fontsize=STYLE_PANEL)
+        ax.grid(True, alpha=0.24, zorder=0)
+        n_comp = row.get("tau_ci_n_components", np.nan)
+        drawn[o] = {"bins": bins, "n": int(ok.sum()),
+                    "n_merged": int(p.loc[ok, "is_merged"].fillna(False).astype(bool).sum()),
+                    "n_outside": int((~inside).sum()), "tau_hat_pct": tau,
+                    "tau_line_x": float(tau_line.get_xdata()[0]), "band": band,
+                    "covers_full_support": full,
+                    "n_components": int(n_comp) if pd.notna(n_comp) else None,
+                    "n_bins_no_whisker": int((~whisk).sum()),
+                    "sample": str(row["sample_definition"]).split(";")[0].strip()}
+    # One legend for the three panels: a band appears only in some of them.
+    entries: dict[str, object] = {}
+    for ax in axes:
+        for handle, text in zip(*ax.get_legend_handles_labels()):
+            entries.setdefault(text, handle)
+
+    # --- footnote ----------------------------------------------------------
+    by_rule: dict[str, list[str]] = {}
+    for o, d in drawn.items():
+        by_rule.setdefault(d["sample"], []).append(GL.abbr(o))
+    sets = []
+    for o, d in drawn.items():
+        if d["covers_full_support"]:
+            sets.append(f"{GL.abbr(o)}: LR set covers the full support")
+        else:
+            txt = f"{GL.abbr(o)}: band = outer bounds of the 95 % LR set"
+            if (d["n_components"] or 0) > 1:
+                txt += f"; the set is disconnected ({d['n_components']} components)"
+            sets.append(txt)
+    no_whisk = [f"{GL.abbr(o)} {d['n_bins_no_whisker']}" for o, d in drawn.items()
+                if d["n_bins_no_whisker"]]
+    xname = GL.label(key, False)
+    note = " ".join([
+        "Points: every tract unit of the cell's estimation sample ("
+        + "; ".join(f"{GL.abbr(o)} n = {d['n']:,}, of which {d['n_merged']:,} merged"
+                    for o, d in drawn.items()) + ").",
+        "Samples: " + "; ".join(f"{', '.join(os_)}: {rule}" for rule, os_ in by_rule.items())
+        + ".",
+        f"Dots: means of {RAW_N_BINS} {xname}-quantile bins at the bin's mean {xname}; "
+        f"whiskers: {GL.ci('mean_county_cluster')} (CR1)."
+        + (" Bins spanning fewer than 2 counties have no whisker ("
+           + ", ".join(no_whisk) + ")." if no_whisk else ""),
+        f"Line: LOWESS (frac {RAW_LOWESS_FRAC}, no robustness iterations) over the "
+        f"1st-99th percentile of {xname}.",
+        f"Dashed line: {GL.TAU_HAT} of the bivariate cell of each outcome against "
+        f"{xname} (threshold_h3_summary). " + "; ".join(sets) + ".",
+        "y clipped to the 1st-99th percentile of each outcome; points outside not shown: "
+        + ", ".join(f"{GL.abbr(o)} {d['n_outside']:,}" for o, d in drawn.items())
+        + ". Bin means and LOWESS use every unit.",
+        GL.sign_note(list(_SQ2T_OUTCOMES)),
+    ])
+    h = _footnote(fig, note, y=0.005, fontsize=8.0, color="#444444")
+    leg = fig.legend(list(entries.values()), list(entries.keys()), loc="lower center",
+                     bbox_to_anchor=(0.5, h + 0.01), ncol=len(entries), fontsize=8.5,
+                     frameon=False)
+    for handle in leg.legend_handles:          # the faint unit dots, legible
+        if hasattr(handle, "set_sizes"):
+            handle.set_sizes([18])
+            handle.set_alpha(0.8)
+    fig.tight_layout(rect=(0, h + 0.08, 1, 1))
+    _save(fig, out_path, tight=False)
+    return drawn
+
+
+# =============================================================
 # THE REGISTRY
 # =============================================================
 # Every path this stage reads is spelled in this section and nowhere else.
@@ -3789,6 +3985,18 @@ FIGURES: tuple[Figure, ...] = (
             **{f"panel_{o}": _cols(_PANEL[o], "fiar", "fitted", "outcome_value",
                                    "regime_below") for o in _SQ2T_OUTCOMES}},
            draw_margin_consistency),
+    # ---------------- sq2: raw relationships (CL-4.8) ----------------------
+    *(Figure(f"sq2_raw_by_{v.lower()}", "sq2",
+             {**{f"panel_{o}": Input(
+                     f"data/processed/threshold_h3_panel_{o}_{v}_bivariate.parquet",
+                     ("unit_id", "fiar", "outcome_value", "threshold_variable"), _P10T)
+                 for o in _SQ2T_OUTCOMES},
+              "summary": _cols(_SUMMARY, "outcome", "threshold_variable", "specification",
+                               "sample_definition", "tau_hat", "tau_ci_low", "tau_ci_high",
+                               "tau_ci_covers_full_support", "tau_ci_n_components"),
+              "units": _cols(_UNITS, "unit_id", "county", "is_merged")},
+             functools.partial(draw_raw_relationship, variable=v))
+      for v in RAW_VARIABLES),
     Figure("sq2t_fig5_household_burden_share_distribution", "sq2",
            {"hbs": Input("output/tables/sq2/primary/threshold_h3_hbs.csv",
                          ("tau_hat", "income_tercile", "HBS", "HBS_low", "HBS_mid",

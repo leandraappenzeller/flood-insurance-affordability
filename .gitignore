@@ -101,12 +101,15 @@ output/tables/sq1/primary/response/fiar_response_slope_residuals_flazil.parquet
 # TIME PASSES  (A3 root split, 2026-08-25)
 # =============================================================
 # A pass run writes its whole tree under one root:
-#   pairs/<pair>/{data/processed,output/tables,output/logs}
+#   pairs/<pair>/{data/processed,output/tables,output/logs,output/figures}
 # The rules mirror the primary tree: derived data and logs out, result tables
 # in. `*.log` and `*.parquet` above apply here too, and the "!" parquet
 # rescues do NOT (they are anchored), so bulk stays out of pass result trees.
 pairs/*/data/
 pairs/*/output/logs/
+# Pass figures are regenerated like the primary ones and pinned by the pass
+# figures manifest (CL-4.8).
+pairs/*/output/figures/
 
 # =============================================================
 # SESSION TRANSCRIPTS IN THE REPO ROOT (CL-1 B6, 2026-09-16)
