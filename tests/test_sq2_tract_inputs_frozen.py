@@ -15,7 +15,7 @@ estimator is touched, and this file is deliberately blind to every estimated
 quantity — no tau_hat, no p-value, no coefficient. Those are SUPPOSED to move.
 
 WHAT IS PINNED. Per outcome: the tract count, a SHA-256 over the sorted
-(fips11, fiar, outcome_value) triples, and the sum/min/max of FIAR and of the
+(unit_id, fiar, outcome_value) triples (fips11 before C20), and the sum/min/max of FIAR and of the
 outcome. The digest is the real check; the moments exist so that a failure says
 WHICH direction the data moved instead of only "the hash differs".
 
@@ -43,6 +43,19 @@ claim that "smoke and final differ only in bootstrap draw count, never in the
 panel" proved false in practice (the two panels differed by 4 and 1 tracts), so
 the freeze watches `--mode final` and nothing else.
 
+C20 - TREATMENT A (95b925a; CL-4.7, 2026-09-30)
+===============================================
+The H3 observation is a TRACT UNIT since C20 (07b_tract_units.py: a retired 2010
+code carrying policies merged with its 2020 successors; every other tract its own
+unit). What C20 made false here, and only that, is changed: the key is unit_id
+(not fips11), the counts are 21,013 / 19,607 / 19,607 units, and the digest and
+moments describe the unit panel. What the file proves is unchanged: the
+estimation input is frozen, one row per key, CDI and DII share one sample, CER's
+sample contains the survivors. The FROZEN block below is TO BE RE-PINNED (C20)
+from the author's run of scripts/c20_measure_pins.py, which reproduces _panel_path,
+_load and _digest of this file by importing them; until then the size, digest and
+moment tests fail on the pre-C20 values, correctly.
+
 This test WRITES NOTHING and skips loudly when the panel has not been built.
 """
 
@@ -66,12 +79,12 @@ _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # The three columns that define the estimation input. `weight` is excluded on
 # purpose — see the module docstring.
-_PINNED_COLUMNS = ["fips11", "fiar", "outcome_value"]
+_PINNED_COLUMNS = ["unit_id", "fiar", "outcome_value"]     # C20: unit_id, not fips11
 
 
 @dataclass(frozen=True)
 class _Frozen:
-    n_tracts: int
+    n_units: int
     sha256: str
     fiar_sum: float
     outcome_sum: float
@@ -82,25 +95,25 @@ class _Frozen:
 
 
 # ===================================================================
-# AUTHOR-MEASURED 2026-09-15 (d3_measure_tract_inputs.py, HEAD 1d99e59; final-mode
-# panels of run B, manifest git 1657ca7). Pasted verbatim. See "SOURCE OF THE
-# FROZEN VALUES" above.
+# TO BE RE-PINNED (C20). The values below are the PRE-C20 tract pins
+# (d3_measure_tract_inputs.py, HEAD 1d99e59, 2026-09-15), kept verbatim until the
+# author pastes the output of scripts/c20_measure_pins.py over this block.
 # ===================================================================
 FROZEN: dict[str, _Frozen] = {
     "CER": _Frozen(
-        n_tracts=25501,
+        n_units=25501,
         sha256="c68fe73fa4b90a03a50ce29de0d6d7c7093992377240a9fe0fd7bb0272329bd5",
         fiar_sum=283.82170844175795, outcome_sum=-137.92052965987185,
         fiar_min=0.001365994536021856, fiar_max=0.08954628362973097,
         outcome_min=-41.0, outcome_max=1.0),
     "CDI": _Frozen(
-        n_tracts=23463,
+        n_units=23463,
         sha256="646c6537d8e7ddcf9f3afb17db5d43e90f7ac0bd417e5e9b87e90065712eb1fd",
         fiar_sum=262.45049229264106, outcome_sum=-248.37459720233787,
         fiar_min=0.001365994536021856, fiar_max=0.08954628362973097,
         outcome_min=-0.6682667358588479, outcome_max=0.3621716751470881),
     "DII": _Frozen(
-        n_tracts=23463,
+        n_units=23463,
         sha256="3180b9b0a0421a4a63a2564a835fd485e8083a53d9b1e0334e1ffabe51fbd2db",
         fiar_sum=262.45049229264106, outcome_sum=258.4273669972644,
         fiar_min=0.001365994536021856, fiar_max=0.08954628362973097,
@@ -147,7 +160,7 @@ def _load(outcome: str) -> pd.DataFrame:
         f"{os.path.basename(path)} lost the pinned column(s) {missing}. The panel "
         "may gain and lose columns freely, but these three ARE the estimation "
         "input and a consumer that drops one has changed what was estimated.")
-    return df[_PINNED_COLUMNS].sort_values("fips11").reset_index(drop=True)
+    return df[_PINNED_COLUMNS].sort_values("unit_id").reset_index(drop=True)
 
 
 def _digest(df: pd.DataFrame) -> str:
@@ -165,18 +178,18 @@ def _digest(df: pd.DataFrame) -> str:
 @pytest.mark.parametrize("outcome", sorted(FROZEN))
 class TestTractLevelInputFrozen:
     def test_one_row_per_unique_tract(self, outcome: str) -> None:
-        """n_rows == n_unique(fips11), asserted INDEPENDENTLY for CER, CDI and
+        """n_rows == n_unique(unit_id) (C20), asserted INDEPENDENTLY for CER, CDI and
         DII. CDI and DII currently share one estimation sample, so a single
         check would cover both by accident; guarding each outcome on its own
         means the day that stops being true, the guard still holds."""
         df = _load(outcome)
-        assert len(df) == df["fips11"].nunique(), (
-            f"{outcome}: {len(df) - df['fips11'].nunique():,} duplicated tract "
-            "key(s) — the H3 sample must carry exactly one row per tract")
+        assert len(df) == df["unit_id"].nunique(), (
+            f"{outcome}: {len(df) - df['unit_id'].nunique():,} duplicated unit "
+            "key(s) — the H3 sample must carry exactly one row per unit")
 
     def test_tract_count_unchanged(self, outcome: str) -> None:
         frozen = FROZEN[outcome]
-        assert len(_load(outcome)) == frozen.n_tracts, (
+        assert len(_load(outcome)) == frozen.n_units, (
             f"{outcome}: the estimation sample changed size. Removing the "
             "regression weight must not move the sample — see docs/decisions_sq2.md "
             "entry D4, which states the samples are preserved.")
@@ -184,7 +197,7 @@ class TestTractLevelInputFrozen:
     def test_tract_level_values_unchanged(self, outcome: str) -> None:
         frozen = FROZEN[outcome]
         assert _digest(_load(outcome)) == frozen.sha256, (
-            f"{outcome}: the tract-level (fips11, fiar, outcome_value) input moved. "
+            f"{outcome}: the unit-level (unit_id, fiar, outcome_value) input moved. "
             "Either the indicator construction changed — which the D4 refactor "
             "forbids — or the sample did. Check the per-outcome moments in the "
             "other tests in this class to see which way it moved.")
@@ -210,7 +223,7 @@ def test_cdi_and_dii_share_one_sample() -> None:
     moved and the D4 refactor is not the innocent party it claims to be."""
     cdi, dii = _load("CDI"), _load("DII")
     assert len(cdi) == len(dii)
-    assert cdi["fips11"].tolist() == dii["fips11"].tolist()
+    assert cdi["unit_id"].tolist() == dii["unit_id"].tolist()
     assert cdi["fiar"].tolist() == dii["fiar"].tolist()
 
 
@@ -218,7 +231,7 @@ def test_cer_sample_is_a_superset_of_the_survivor_sample() -> None:
     """CER additionally carries complete exits, so its tract set must CONTAIN the
     CDI/DII one. A refactor that quietly swapped one sample rule for the other
     would break this before it broke any estimate."""
-    cer = set(_load("CER")["fips11"])
-    survivors = set(_load("CDI")["fips11"])
+    cer = set(_load("CER")["unit_id"])
+    survivors = set(_load("CDI")["unit_id"])
     assert survivors <= cer, (
-        f"{len(survivors - cer):,} survivor tract(s) are absent from the CER sample")
+        f"{len(survivors - cer):,} survivor unit(s) are absent from the CER sample")

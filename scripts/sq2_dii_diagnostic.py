@@ -13,6 +13,13 @@ show one. It is built from
 
 Each of those is measured here. Nothing is concluded and nothing is recommended.
 
+C20 (95b925a; CL-4.7). The threshold panel is keyed by 07b's unit_id, so every
+per-tract aggregate below is grouped by UNIT: the policy rows are joined to 07b's
+tract_units map (sq2_cap_diagnostic.register_unit_map; Connecticut's legacy
+aliases are rows of the map) before GROUP BY, as 07b builds its unit panel. The
+mortgage share is the ratio of ACS counts summed over a unit's 2020 member
+tracts. Output files keep their names; their key column is unit_id.
+
 THIS SCRIPT CHANGES NOTHING. No constant, filter or artefact of
 10_SQ2_threshold.py / 10b_SQ2_robustness.py is touched; both are imported and
 called as they stand. Writes go only to output/tables/sq2/diagnostics/dii/ and
@@ -101,6 +108,22 @@ def _ded_case(code_col: str, ded_usd: dict[str, float]) -> str:
                                for c, v in ded_usd.items()) + " ELSE NULL END")
 
 
+#: Deductible columns 07b's unit panel also carries (C20), replaced by this
+#: script's computation in build_panel.
+UNIT_PANEL_TWINS: tuple[str, ...] = ("n_ded_b", "n_ded_c", "share_at_min_deductible",
+                                     "share_at_max_deductible", "share_below_mode")
+
+
+def _capmod() -> Any:
+    """scripts/sq2_cap_diagnostic.py, for the C20 unit map (register_unit_map,
+    unit_join_sql, UNIT_MAP_VIEW): one definition of the unit join for both
+    diagnostics."""
+    if "_cap_diag_for_units" not in sys.modules:
+        _load_numeric_module("_cap_diag_for_units", "sq2_cap_diagnostic.py",
+                             directory=os.path.dirname(os.path.abspath(__file__)))
+    return sys.modules["_cap_diag_for_units"]
+
+
 def code_distribution(con: duckdb.DuckDBPyConnection, nfip_path: str, year: int,
                       sq2_core: Any) -> pd.DataFrame:
     """D1: policy-level code distribution for both code columns, one year."""
@@ -150,7 +173,7 @@ def deductible_tract_aggregate(con: duckdb.DuckDBPyConnection, nfip_path: str, y
              f"THEN COALESCE({ccase}, 0) ELSE 0 END")
     q = f"""
     SELECT
-        censusTract AS fips11,
+        m.unit_id AS unit_id,
         COUNT(*)                                            AS n_policies,
         SUM(CASE WHEN ({bcase}) IS NOT NULL THEN 1 ELSE 0 END)  AS n_ded_b,
         SUM(CASE WHEN totalContentsInsuranceCoverage > 0
@@ -179,15 +202,10 @@ def deductible_tract_aggregate(con: duckdb.DuckDBPyConnection, nfip_path: str, y
         MAX({bcase})                                        AS max_ded_building,
         COUNT(DISTINCT {bcase})                             AS n_distinct_ded_building,
         LIST(DISTINCT {bcase})                              AS distinct_ded_building
-    FROM read_parquet('{p}') WHERE {where_sql} GROUP BY 1
+    FROM {_capmod().unit_join_sql(p)} WHERE {where_sql} GROUP BY m.unit_id
     """
     df = con.execute(q).df()
-    df["fips11"] = df["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
-    xw, ctrel = th._geo_paths(None, None)
-    harmonised, _ = core_geo.harmonize_ct_tracts(df["fips11"], xw, ctrel)
-    df["fips11"] = pd.Series(harmonised.to_numpy(), index=df.index).astype(df["fips11"].dtype)
-    if bool(df["fips11"].duplicated().any()):
-        raise AssertionError("CT harmonisation produced duplicate keys in the deductible aggregate")
+    df["unit_id"] = df["unit_id"].astype(str)
 
     # DETERMINISTIC ROW ORDER. DuckDB's GROUP BY returns rows in whatever order
     # the hash aggregate finishes them, and under SET threads=2 that order is
@@ -196,7 +214,7 @@ def deductible_tract_aggregate(con: duckdb.DuckDBPyConnection, nfip_path: str, y
     # sha256 moved between consecutive runs while its order-independent content
     # hash did not). The DATA was never at risk; the ARTEFACT's reproducibility
     # was. Sorting here makes the written file a function of its contents alone.
-    df = df.sort_values("fips11").reset_index(drop=True)
+    df = df.sort_values("unit_id").reset_index(drop=True)
 
     df["year"] = year
     return df
@@ -358,6 +376,7 @@ def build_panel(th: Any, core_geo: Any, sq2_core: Any, capmod: Any,
 
         codes = pd.concat([code_distribution(con, nfip_path, y, sq2_core) for y in (y0, y1)],
                           ignore_index=True)
+        tu = capmod.register_unit_map(con, proc_dir, (y0, y1))      # C20: group by unit
         ded = {y: deductible_tract_aggregate(con, nfip_path, y, th, core_geo, sq2_core)
                for y in (y0, y1)}
         caps = {y0: capmod.cap_aggregate_year(con, nfip_path, y0, th, core_geo, sq2_core)}
@@ -374,14 +393,21 @@ def build_panel(th: Any, core_geo: Any, sq2_core: Any, capmod: Any,
                 "share_interior", "share_below_mode", "min_ded_building",
                 "max_ded_building", "n_distinct_ded_building", "distinct_ded_building"]
     for year, tag in ((y0, "y0"), (y1, "y1")):
-        s = ded[year][["fips11"] + ded_cols].rename(
+        s = ded[year][["unit_id"] + ded_cols].rename(
             columns={c: f"{c}_{tag}" for c in ded_cols})
-        clash = sorted((set(s.columns) & set(df.columns)) - {"fips11"})
+        # C20: 07b's unit panel already carries these five as pooled sums over the
+        # same unit's policies; this script's own computation replaces them, by
+        # name, so the collision guard below still catches anything else.
+        twins = [f"{c}_{tag}" for c in UNIT_PANEL_TWINS]
+        df = df.drop(columns=[c for c in twins if c in df.columns])
+        clash = sorted((set(s.columns) & set(df.columns)) - {"unit_id"})
         if clash:
             raise AssertionError(f"deductible columns collide with the panel: {clash}")
-        df = df.merge(s, on="fips11", how="left")
+        df = df.merge(s, on="unit_id", how="left")
 
-    # The controls D8 conditions on are BASELINE-year composition.
+    # The controls D8 conditions on are BASELINE-year composition. C20: the panel
+    # already carries them (07b); they are replaced by this script's own
+    # computation, which is the same count over the same unit's policies.
     df["share_at_min_deductible_2023"] = df["share_at_min_deductible_y0"]
     df["share_at_max_deductible_2023"] = df["share_at_max_deductible_y0"]
 
@@ -393,23 +419,30 @@ def build_panel(th: Any, core_geo: Any, sq2_core: Any, capmod: Any,
         (df["mean_ded_contents_y1"] - df["mean_ded_contents_y0"]) / df["mean_ded_contents_y0"])
 
     # --- cap share (D8 R-1, for symmetry with the CDI diagnostic) ---------
-    cap0 = caps[y0][["fips11", "share_at_building_cap"]].rename(
+    cap0 = caps[y0][["unit_id", "share_at_building_cap"]].rename(
         columns={"share_at_building_cap": "share_at_building_cap_2023"})
-    df = df.merge(cap0, on="fips11", how="left")
+    df = df.drop(columns=["share_at_building_cap_2023"], errors="ignore").merge(
+        cap0, on="unit_id", how="left")
 
     # --- mortgage share (D7) ---------------------------------------------
+    # C20: the ratio of the two ACS counts SUMMED over the unit's 2020 member
+    # tracts (07b's covariate rule), never an average of tract shares.
     acs = pd.read_parquet(
         os.path.join(proc_dir, th.ACS_ANALYSIS_FILENAME_TMPL.format(year=y0)),
         columns=["fips11", "owner_units_total", "with_mortgage"])
-    acs["mortgage_share"] = np.where(
-        acs["owner_units_total"].to_numpy(dtype=float) > 0,
-        acs["with_mortgage"].to_numpy(dtype=float) / acs["owner_units_total"].to_numpy(dtype=float),
-        np.nan)
-    df = df.merge(acs[["fips11", "mortgage_share"]], on="fips11", how="left")
+    acs["fips11"] = acs["fips11"].astype(str)
+    members = tu[(tu["code_side"] != "2010") & (tu["nfip_code"] == tu["code"])][
+        ["unit_id", "code"]]
+    mu = (members.merge(acs, left_on="code", right_on="fips11", how="inner")
+          .groupby("unit_id")[["owner_units_total", "with_mortgage"]].sum(min_count=1))
+    den = mu["owner_units_total"].to_numpy(dtype=float)
+    mu["mortgage_share"] = np.where(den > 0, mu["with_mortgage"].to_numpy(dtype=float)
+                                    / np.where(den > 0, den, 1.0), np.nan)
+    df = df.merge(mu[["mortgage_share"]].reset_index(), on="unit_id", how="left")
 
     # --- new business share (D6) -----------------------------------------
     if newbiz is not None:
-        df = df.merge(newbiz, on="fips11", how="left")
+        df = df.merge(newbiz, on="unit_id", how="left")
         df["DII_renewal"] = sq2_core.DII_SIGN * (
             (df["mean_ded_combined_renewal_y1"] - df["mean_ded_combined_y0"])
             / df["mean_ded_combined_y0"])
@@ -449,7 +482,7 @@ def new_business_aggregate(con: duckdb.DuckDBPyConnection, nfip_path: str, year:
         SELECT id, originalNBDate FROM read_parquet('{r}')
     )
     SELECT
-        a.censusTract AS fips11,
+        m.unit_id AS unit_id,
         COUNT(*) AS n_policies_y1_nb,
         AVG(CASE WHEN nb.originalNBDate IS NULL THEN NULL
                  WHEN nb.originalNBDate >= a.policyEffectiveDate THEN 1.0
@@ -460,21 +493,18 @@ def new_business_aggregate(con: duckdb.DuckDBPyConnection, nfip_path: str, year:
         AVG(CASE WHEN nb.originalNBDate <  a.policyEffectiveDate
                  THEN {kcase} ELSE NULL END)              AS mean_ded_combined_renewal_y1
     FROM read_parquet('{a}') a
+    JOIN {_capmod().UNIT_MAP_VIEW} m
+      ON m.nfip_code = lpad(split_part(CAST(a.censusTract AS VARCHAR), '.', 1), 11, '0')
     LEFT JOIN nb ON nb.id = a.id
     WHERE {where_sql}
-    GROUP BY 1
+    GROUP BY m.unit_id
     """
     try:
         df = con.execute(q).df()
     except Exception as exc:  # noqa: BLE001 - reported, not swallowed
         print(f"  D6: new-business aggregate failed ({type(exc).__name__}: {exc})")
         return None
-    df["fips11"] = df["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
-    xw, ctrel = th._geo_paths(None, None)
-    harmonised, _ = core_geo.harmonize_ct_tracts(df["fips11"], xw, ctrel)
-    df["fips11"] = pd.Series(harmonised.to_numpy(), index=df.index).astype(df["fips11"].dtype)
-    if bool(df["fips11"].duplicated().any()):
-        raise AssertionError("CT harmonisation produced duplicate keys in the new-business aggregate")
+    df["unit_id"] = df["unit_id"].astype(str)
 
     # DETERMINISTIC ROW ORDER, for the same reason as the three aggregates above
     # (DuckDB's GROUP BY order is thread-scheduling dependent under threads=2).
@@ -484,7 +514,7 @@ def new_business_aggregate(con: duckdb.DuckDBPyConnection, nfip_path: str, year:
     # the day someone writes this aggregate out, it is reproducible by
     # construction rather than by luck. Verified no-effect: every artefact hash
     # is unchanged by this edit (commit 1a).
-    df = df.sort_values("fips11").reset_index(drop=True)
+    df = df.sort_values("unit_id").reset_index(drop=True)
     return df
 
 
@@ -697,15 +727,15 @@ def main() -> None:
     # against an independently computed one at abs diff 0. This file is that
     # independent computation.
     #
-    # Same in-force predicate (2023, via sq2_core.in_force_sql), same Connecticut
-    # harmonisation, same DEDUCTIBLE_USD schedule, and sorted by fips11 so the
+    # Same in-force predicate (2023, via sq2_core.in_force_sql), the same 07b unit
+    # map (C20), same DEDUCTIBLE_USD schedule, and sorted by unit_id so the
     # artefact is a function of its contents rather than of DuckDB's group-by
     # order (the defect fixed for the cap parquets on 2026-08-20).
-    ded_tract = built["ded"][y0].sort_values("fips11").reset_index(drop=True)
+    ded_tract = built["ded"][y0].sort_values("unit_id").reset_index(drop=True)
     p_tract = os.path.join(OUT_TABLES, f"sq2_dii_floor_ceiling_tract_{y0}.parquet")
     ded_tract.drop(columns=["distinct_ded_building"], errors="ignore").to_parquet(
         p_tract, index=False)
-    print(f"  per-tract export: {len(ded_tract):,} tracts, sorted by fips11 "
+    print(f"  per-unit export: {len(ded_tract):,} units, sorted by unit_id "
           f"-> {os.path.relpath(p_tract, BASE_DIR)}")
 
     d2 = by_fiar_table(sub_dii, q_col, tau_frozen, [
@@ -809,8 +839,8 @@ def main() -> None:
     print("\n" + "=" * 76)
     print("D5 -- substitution with CDI")
     print("=" * 76)
-    both = sub_dii.merge(sub_cdi[["fips11", "CDI"]].rename(columns={"CDI": "CDI_panel"}),
-                         on="fips11", how="inner")
+    both = sub_dii.merge(sub_cdi[["unit_id", "CDI"]].rename(columns={"CDI": "CDI_panel"}),
+                         on="unit_id", how="inner")
     a = both["DII"].to_numpy(dtype=float)
     b = both["CDI_panel"].to_numpy(dtype=float)
     ok = np.isfinite(a) & np.isfinite(b)

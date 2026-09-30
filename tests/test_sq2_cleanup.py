@@ -105,9 +105,16 @@ def test_alpha_comparison_uses_the_raw_p(tr):
             f"{outcome}: slope_increase_supported disagrees with slope_p < alpha")
 
 
+@pytest.mark.xfail(strict=True, reason=(
+    "C20 (95b925a, CL-4.7): on tract units CER's primary existence p is 0.006497, "
+    "below alpha and below alpha/3 (was 0.018991 on tracts), so the D-A distinction "
+    "is no longer observable on the primary cells. The only straddling cell of the "
+    "twelve is poverty/DII/censoring_controls (p 0.022), which is not primary. "
+    "strict: should CER straddle again, this XPASSes and fails, and the marker goes."))
 def test_cer_is_the_case_that_separates_the_two_rules():
     """If CER's existence p ever stops straddling alpha/2alpha, the test above
-    stops discriminating and someone should know."""
+    stops discriminating and someone should know. It did stop, with C20: see the
+    xfail reason (author ruling CL-4.7 item 4b: keep CER, mark, do not retarget)."""
     p = os.path.join(SQ2_TABLE_DIR, "threshold_h3_summary.csv")
     if not os.path.exists(p):
         pytest.skip("threshold_h3_summary.csv absent")

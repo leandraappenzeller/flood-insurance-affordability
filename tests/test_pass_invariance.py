@@ -52,6 +52,18 @@ cells, keyed by threshold_variable, outcome and specification);
 dyn_income_group_national.csv is keyed by (indicator, group), not fips11; the
 dyn panels have no fips11 either (fips11_2020, and fips11_2020 x zone); and CSV
 artefacts are read as CSV (all text), not through read_parquet.
+
+C20 - A DECLARED MOVE (95b925a; CL-4.7, 2026-09-30)
+--------------------------------------------------
+Treatment A (07b tract units) legitimately moved two pinned artefacts: the
+national income-group table and the SQ2 threshold summary are now computed on
+tract units. Their pins are TO BE RE-PINNED (C20) from the author's run of
+scripts/c20_measure_pins.py, which calls this file's fingerprint(). The zone
+panel is no longer dyn_panel_tract_zone.parquet (not written since C20) but
+dyn_panel_unit_zone.parquet, keyed (unit_id, zone); its pin arrives with the same
+measurement and the test skips with its reason until then. Every other pin is
+untouched: the level artefacts (dyn_panel_tract, fiar_tract, acs, nfip) must not
+move, and C20 does not move them.
 """
 
 from __future__ import annotations
@@ -158,12 +170,7 @@ PINS: dict[str, _Pin] = {
         values_sha256="7a1793e4d252e03bc12b1f138e98e77f3b72b7f7723a85410dd71e5dbb30d939",
         file_sha256_at_capture="c6ed9751da065fed9fdeb2dfe4d1928b257f881720b7451f80d210a5772ca161",
         mtime_at_capture="2026-09-14 20:02:26"),
-    "data/processed/dyn_panel_tract_zone.parquet": _Pin(
-        key=('fips11_2020', 'zone'), n_rows=102805, n_keys=102805, n_columns=31,
-        columns_sha256="3629c503ea044c8b03cf169be9ccedc626ee571a84a41f2b48f005a64d2ddf35",
-        values_sha256="1cd180bad2bcfe9055933937b32bcba9337a0a0366b6f2d23b060822a1135a65",
-        file_sha256_at_capture="bff7e9d527d3b9ac2686767d52884911407263885b0630a454d8f67bc20021de",
-        mtime_at_capture="2026-09-14 20:02:26"),
+    # TO BE RE-PINNED (C20): pre-C20 value, moved by treatment A (95b925a).
     "data/processed/dyn_income_group_national.csv": _Pin(
         key=('indicator', 'group'), n_rows=24, n_keys=24, n_columns=14,
         columns_sha256="f4ab03a72b29728047d9d6bd3b449eac68c0f23118507597b4f7635c6f969833",
@@ -188,6 +195,7 @@ PINS: dict[str, _Pin] = {
         values_sha256="f5eaf37adc38d6708f6a1c9b0489929420c98b1ff820017b47da09fff4e42e0e",
         file_sha256_at_capture="560ee045274e297bf3e1b701b28d769e88c02242b1ee2e3bea714bca02cf70ab",
         mtime_at_capture="2026-09-14 19:25:51"),
+    # TO BE RE-PINNED (C20): pre-C20 value, moved by treatment A (95b925a).
     "output/tables/sq2/primary/threshold_h3_summary.csv": _Pin(
         key=('threshold_variable', 'outcome', 'specification'), n_rows=12, n_keys=12, n_columns=102,
         columns_sha256="670ac215a741cc4cea656e9c55efa1145af55601325bfacd9b8468f0d599b65f",
@@ -357,14 +365,15 @@ class TestIndicators:
 
     # Keys MEASURED on the run-B files (d3c v2): neither panel has a `fips11`
     # column. dyn_panel_tract is one row per fips11_2020 (66,597 rows, 66,597
-    # distinct); the zone panel is tract x zone (102,805 rows, 66,597 distinct
-    # fips11_2020, 102,805 distinct (fips11_2020, zone)).
+    # distinct). C20 (95b925a): the zone panel is now the UNIT x zone panel,
+    # dyn_panel_unit_zone.parquet, keyed (unit_id, zone); the tract zone panel
+    # is no longer written.
     def test_the_dynamic_panel_is_unchanged(self):
         _require("data/processed/dyn_panel_tract.parquet", key=("fips11_2020",))
 
     def test_the_zone_panel_is_unchanged(self):
-        _require("data/processed/dyn_panel_tract_zone.parquet",
-                 key=("fips11_2020", "zone"))
+        _require("data/processed/dyn_panel_unit_zone.parquet",
+                 key=("unit_id", "zone"))
 
     def test_the_national_income_groups_are_unchanged(self):
         """The tercile cut points: if these move, every band in the thesis

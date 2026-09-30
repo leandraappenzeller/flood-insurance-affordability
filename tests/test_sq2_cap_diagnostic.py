@@ -39,6 +39,12 @@ sum-at-350k policies and the count of building-at-250k policies are therefore
 different numbers, and the test asserts they are different rather than trusting
 that nobody will conflate them.
 
+C20 (95b925a; CL-4.7). scripts/sq2_cap_diagnostic.py groups by 07b's unit_id
+since C20 (policy rows joined to the tract_units map before GROUP BY), so the
+reconstruction below maps each sampled policy to its unit through the same map
+and aggregates by unit. What is proved is unchanged: the unit shares follow from
+the policy-level flags, exactly.
+
 RUN
 ---
   python -m pytest tests/test_sq2_cap_diagnostic.py -v
@@ -110,7 +116,12 @@ def policies_2023(cap_2023: pd.DataFrame) -> pd.DataFrame:
         pytest.skip("nfip_sfh_analysis.parquet absent")
     import sq2_core
 
-    tracts = sorted(cap_2023["fips11"].tolist())[:N_TRACT_SAMPLE]
+    units = sorted(cap_2023["unit_id"].astype(str).tolist())[:N_TRACT_SAMPLE]
+    import core_io
+    tu, _up = core_io.load_sibling(
+        "07b_tract_units.py", "_units_for_cap_test").read_unit_files(
+        os.path.join(REPO_ROOT, "data", "processed"), (2023, 2024))
+    code_unit = tu.drop_duplicates("nfip_code").set_index("nfip_code")["unit_id"]
     con = duckdb.connect()
     try:
         where_sql = sq2_core.in_force_sql(2023)
@@ -125,13 +136,14 @@ def policies_2023(cap_2023: pd.DataFrame) -> pd.DataFrame:
         df = con.execute(q).df()
     finally:
         con.close()
-    df["fips11"] = df["fips11_raw"].astype(str).str.split(".").str[0].str.zfill(11)
+    df["unit_id"] = (df["fips11_raw"].astype(str).str.split(".").str[0].str.zfill(11)
+                     .map(code_unit))
     # Connecticut's key is harmonised in the artefact; restricting the sample to
-    # non-CT tracts keeps this reconstruction a test of the CAP ARITHMETIC rather
+    # non-CT units keeps this reconstruction a test of the CAP ARITHMETIC rather
     # than a second test of the CT rename (which tests/test_sq2_ct_harmonisation
     # already owns).
-    keep = set(t for t in tracts if not t.startswith("09"))
-    return df[df["fips11"].isin(keep)].reset_index(drop=True)
+    keep = set(u for u in units if not u.startswith("09"))
+    return df[df["unit_id"].isin(keep)].reset_index(drop=True)
 
 
 # =============================================================
@@ -207,7 +219,7 @@ def test_tract_shares_reproduce_from_policy_level_flags(cap_2023, policies_2023)
     p["at_contents_cap"] = (p["cont"].to_numpy(dtype=float) == CONTENTS_CAP)
     p["cont0"] = cont0
 
-    g = p.groupby("fips11")
+    g = p.groupby("unit_id")
     rebuilt = pd.DataFrame({
         "n_policies": g.size(),
         "share_at_building_cap": g["at_building_cap"].mean(),
@@ -216,8 +228,9 @@ def test_tract_shares_reproduce_from_policy_level_flags(cap_2023, policies_2023)
         "mean_contents_cov": g["cont0"].mean(),
     }).reset_index()
 
-    merged = rebuilt.merge(cap_2023, on="fips11", how="inner", suffixes=("_test", "_art"))
-    assert len(merged) == len(rebuilt), "a sampled tract is missing from the artefact"
+    art = cap_2023.assign(unit_id=cap_2023["unit_id"].astype(str))
+    merged = rebuilt.merge(art, on="unit_id", how="inner", suffixes=("_test", "_art"))
+    assert len(merged) == len(rebuilt), "a sampled unit is missing from the artefact"
     assert len(merged) > 50, "sample too small to be a meaningful check"
 
     for col in ("n_policies", "share_at_building_cap", "share_with_contents",
@@ -232,9 +245,10 @@ def test_contents_cap_share_reproduces_among_holders(cap_2023, policies_2023):
     cont = p["cont"].to_numpy(dtype=float)
     holders = p[np.nan_to_num(cont, nan=0.0) > 0].copy()
     holders["at_cap"] = holders["cont"].to_numpy(dtype=float) == CONTENTS_CAP
-    rebuilt = holders.groupby("fips11")["at_cap"].mean().rename("test").reset_index()
+    rebuilt = holders.groupby("unit_id")["at_cap"].mean().rename("test").reset_index()
+    art = cap_2023.assign(unit_id=cap_2023["unit_id"].astype(str))
     merged = rebuilt.merge(
-        cap_2023[["fips11", "share_at_contents_cap_among_contents"]], on="fips11")
+        art[["unit_id", "share_at_contents_cap_among_contents"]], on="unit_id")
     a = merged["test"].to_numpy(dtype=float)
     b = merged["share_at_contents_cap_among_contents"].to_numpy(dtype=float)
     assert np.allclose(a, b, rtol=0, atol=1e-9)

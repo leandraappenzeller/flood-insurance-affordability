@@ -42,6 +42,13 @@ two SQ2 run manifests, the collinearity diagnostic, the three threshold tables,
 the dynamic-indicator panel and its two national CSVs, and the two B19013 tract
 files the SQ2 stages read.
 
+C20 (CL-4.7, after 95b925a). The CHANGE outcomes run on 07b's tract units, so
+the set follows them: dyn_panel_tract_zone.parquet is gone (10_SQ2_indicators no
+longer writes it), dyn_panel_unit.parquet and dyn_panel_unit_zone.parquet are
+frozen as hash_shape like the tract panel, and 07b's tract_units_manifest.json is
+copied so the unit rule's counts are part of the frozen record.
+dyn_panel_tract.parquet stays: it is the unchanged LEVEL input.
+
 Run logs are deliberately NOT captured: they embed wall-clock runtimes, so they
 can never be byte-identical between two runs and would make the ledger useless.
 
@@ -117,7 +124,13 @@ ARTEFACTS: tuple[tuple[str, str], ...] = (
     ("data/processed/dyn_decomposition_tercile_national.csv", COPY),
     ("data/processed/dyn_zone_contrast_national.csv", COPY),
     ("data/processed/dyn_panel_tract.parquet", HASH_SHAPE),
-    ("data/processed/dyn_panel_tract_zone.parquet", HASH_SHAPE),
+    # C20 treatment A (95b925a, CL-4.7): the change side is on tract units.
+    # dyn_panel_tract_zone.parquet is no longer written; its successor is the
+    # unit x zone panel. The unit panel joins it, and 07b's manifest records the
+    # unit rule's own numbers (n units, merged, sizes, cross-state).
+    ("data/processed/dyn_panel_unit.parquet", HASH_SHAPE),
+    ("data/processed/dyn_panel_unit_zone.parquet", HASH_SHAPE),
+    ("output/tables/provenance/tract_units_manifest.json", COPY),
     ("data/processed/fiar_tract_B19013_2023.parquet", HASH_SHAPE),
     ("data/processed/fiar_tract_B19013_2024.parquet", HASH_SHAPE),
 )

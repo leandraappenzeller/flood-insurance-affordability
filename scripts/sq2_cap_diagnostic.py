@@ -107,25 +107,52 @@ def register_variant_outcomes(th: Any) -> None:
 
 
 # =============================================================
-# TASK 1 -- policy-level cap flags rolled up to tract x year
+# C20 -- the unit map (CL-4.7)
+# =============================================================
+# Since C20 (95b925a) the threshold panel is keyed by 07b's unit_id, so every
+# per-tract aggregate here is grouped by UNIT: the policy rows are joined to
+# 07b's tract_units map (nfip_code -> unit_id; Connecticut's legacy aliases are
+# rows of the map, so no separate CT rename is needed) BEFORE GROUP BY, exactly
+# as 07b builds its unit panel. Output files keep their names; their key column
+# is unit_id.
+UNIT_MAP_VIEW = "_c20_tract_units"
+
+
+def register_unit_map(con: duckdb.DuckDBPyConnection, proc_dir: str,
+                      years) -> pd.DataFrame:
+    """Register 07b's tract_units map for the pair on *con* as UNIT_MAP_VIEW and
+    return it (the DII diagnostic also needs its 2020 members)."""
+    units = _load_numeric_module("_tract_units_for_cap_diag", "07b_tract_units.py")
+    tu, _up = units.read_unit_files(proc_dir, tuple(years))
+    con.register(UNIT_MAP_VIEW, tu[["nfip_code", "unit_id"]].drop_duplicates("nfip_code"))
+    return tu
+
+
+def unit_join_sql(nfip_path_sql: str) -> str:
+    """FROM clause: the policy rows joined to the registered unit map."""
+    return (f"read_parquet('{nfip_path_sql}') n JOIN {UNIT_MAP_VIEW} m "
+            "ON m.nfip_code = lpad(split_part(CAST(n.censusTract AS VARCHAR), '.', 1), 11, '0')")
+
+
+# =============================================================
+# TASK 1 -- policy-level cap flags rolled up to unit x year
 # =============================================================
 
 def cap_aggregate_year(con: duckdb.DuckDBPyConnection, nfip_path: str, year: int,
                        th: Any, core_geo: Any, sq2_core: Any) -> pd.DataFrame:
-    """Tract-level cap shares for *year*, on the SAME in-force population the
-    CER/CDI/DII panels use.
+    """Unit-level cap shares for *year* (C20: grouped by 07b's unit_id through
+    the registered unit map, see register_unit_map), on the SAME in-force
+    population the CER/CDI/DII panels use.
 
     The predicate is not restated here: it comes from sq2_core.in_force_sql(),
     which is 07_acs_nfip_match.in_force_predicate, the project's single
-    definition of "in force in year Y". The tract key goes through the SAME
-    Connecticut harmonisation assemble_outcomes() applies, so these shares join
-    the threshold panel on the identifier vintage that panel actually carries.
+    definition of "in force in year Y".
     """
     where_sql = sq2_core.in_force_sql(year)
     nfip_path_sql = nfip_path.replace("'", "''")
     q = f"""
     SELECT
-        censusTract AS fips11,
+        m.unit_id AS unit_id,
         COUNT(*) AS n_policies,
         AVG(CASE WHEN totalBuildingInsuranceCoverage = {BUILDING_CAP}
                  THEN 1.0 ELSE 0.0 END)                       AS share_at_building_cap,
@@ -156,21 +183,13 @@ def cap_aggregate_year(con: duckdb.DuckDBPyConnection, nfip_path: str, year: int
         SUM(CASE WHEN totalBuildingInsuranceCoverage = {BUILDING_CAP}
                       AND buildingReplacementCost > 0
                  THEN 1 ELSE 0 END)                           AS n_at_cap_with_replacement_cost
-    FROM read_parquet('{nfip_path_sql}')
+    FROM {unit_join_sql(nfip_path_sql)}
     WHERE {where_sql}
-    GROUP BY censusTract
+    GROUP BY m.unit_id
     """
     df = con.execute(q).df()
-    df["fips11"] = df["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
-
-    xw, ctrel = th._geo_paths(None, None)
-    harmonised, report = core_geo.harmonize_ct_tracts(df["fips11"], xw, ctrel)
-    df["fips11"] = pd.Series(harmonised.to_numpy(), index=df.index).astype(df["fips11"].dtype)
-    if bool(df["fips11"].duplicated().any()):
-        raise AssertionError(
-            "Connecticut harmonisation produced duplicate tract keys in the cap "
-            "aggregate; the mapping is a bijection, so this means the relationship "
-            "files changed shape")
+    df["unit_id"] = df["unit_id"].astype(str)
+    report = {"note": "C20: Connecticut aliases are rows of 07b's unit map"}
 
     # DETERMINISTIC ROW ORDER. DuckDB's GROUP BY returns rows in whatever order
     # the hash aggregate finishes them, and under SET threads=2 that order is
@@ -179,7 +198,7 @@ def cap_aggregate_year(con: duckdb.DuckDBPyConnection, nfip_path: str, year: int
     # sha256 moved between consecutive runs while its order-independent content
     # hash did not). The DATA was never at risk; the ARTEFACT's reproducibility
     # was. Sorting here makes the written file a function of its contents alone.
-    df = df.sort_values("fips11").reset_index(drop=True)
+    df = df.sort_values("unit_id").reset_index(drop=True)
 
     df["year"] = year
     df["counting_unit"] = where_sql
@@ -193,7 +212,8 @@ def cap_aggregate_year(con: duckdb.DuckDBPyConnection, nfip_path: str, year: int
 
 def scoped_coverage_means(con: duckdb.DuckDBPyConnection, nfip_path: str, year: int,
                           th: Any, core_geo: Any, sq2_core: Any) -> pd.DataFrame:
-    """Tract mean coverage for *year* under two extra scopes, same population/key.
+    """Unit mean coverage for *year* under two extra scopes, same population/key
+    (C20: grouped by unit_id through the registered unit map).
 
       mean_cov_belowcap  mean TOTAL (building + contents-as-0) coverage over
                          policies STRICTLY BELOW the building cap, with the count
@@ -206,7 +226,7 @@ def scoped_coverage_means(con: duckdb.DuckDBPyConnection, nfip_path: str, year: 
     nfip_path_sql = nfip_path.replace("'", "''")
     q = f"""
     SELECT
-        censusTract AS fips11,
+        m.unit_id AS unit_id,
         AVG(CASE WHEN totalBuildingInsuranceCoverage < {BUILDING_CAP}
                  THEN totalBuildingInsuranceCoverage
                       + COALESCE(totalContentsInsuranceCoverage, 0)
@@ -214,17 +234,12 @@ def scoped_coverage_means(con: duckdb.DuckDBPyConnection, nfip_path: str, year: 
         SUM(CASE WHEN totalBuildingInsuranceCoverage < {BUILDING_CAP}
                  THEN 1 ELSE 0 END)                      AS n_belowcap,
         AVG(COALESCE(totalContentsInsuranceCoverage, 0)) AS mean_cov_contents
-    FROM read_parquet('{nfip_path_sql}')
+    FROM {unit_join_sql(nfip_path_sql)}
     WHERE {where_sql}
-    GROUP BY censusTract
+    GROUP BY m.unit_id
     """
     df = con.execute(q).df()
-    df["fips11"] = df["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
-    xw, ctrel = th._geo_paths(None, None)
-    harmonised, _ = core_geo.harmonize_ct_tracts(df["fips11"], xw, ctrel)
-    df["fips11"] = pd.Series(harmonised.to_numpy(), index=df.index).astype(df["fips11"].dtype)
-    if bool(df["fips11"].duplicated().any()):
-        raise AssertionError("CT harmonisation produced duplicate keys in the scoped aggregate")
+    df["unit_id"] = df["unit_id"].astype(str)
 
     # DETERMINISTIC ROW ORDER. DuckDB's GROUP BY returns rows in whatever order
     # the hash aggregate finishes them, and under SET threads=2 that order is
@@ -233,7 +248,7 @@ def scoped_coverage_means(con: duckdb.DuckDBPyConnection, nfip_path: str, year: 
     # sha256 moved between consecutive runs while its order-independent content
     # hash did not). The DATA was never at risk; the ARTEFACT's reproducibility
     # was. Sorting here makes the written file a function of its contents alone.
-    df = df.sort_values("fips11").reset_index(drop=True)
+    df = df.sort_values("unit_id").reset_index(drop=True)
     return df
 
 
@@ -443,6 +458,7 @@ def build_panel_with_cap_columns(th: Any, core_geo: Any, sq2_core: Any,
         df, _ = th.assemble_outcomes(df_base, con, nfip_path)
         df = th.build_controls(df, proc_dir)
 
+        register_unit_map(con, proc_dir, (y0, y1))          # C20: group by unit
         caps = {y: cap_aggregate_year(con, nfip_path, y, th, core_geo, sq2_core)
                 for y in (y0, y1)}
         scoped = {y: scoped_coverage_means(con, nfip_path, y, th, core_geo, sq2_core)
@@ -464,27 +480,28 @@ def build_panel_with_cap_columns(th: Any, core_geo: Any, sq2_core: Any,
                 "share_at_contents_cap_among_contents", "mean_building_cov",
                 "mean_contents_cov", "share_capped_below_replacement",
                 "n_at_building_cap"]
-    cap0 = caps[y0][["fips11"] + cap_cols].rename(
+    cap0 = caps[y0][["unit_id"] + cap_cols].rename(
         columns={c: f"cap2023_{c}" for c in cap_cols})
-    clash = sorted(set(cap0.columns) & set(df.columns) - {"fips11"})
+    clash = sorted(set(cap0.columns) & set(df.columns) - {"unit_id"})
     if clash:
         raise AssertionError(f"cap columns would collide with the panel: {clash}")
-    df = df.merge(cap0, on="fips11", how="left")
+    df = df.merge(cap0, on="unit_id", how="left")
 
-    # Cross-check against the contents share 07_acs_nfip_match already put on the
-    # FIAR panel. Same quantity, same year, computed independently upstream: if
-    # these disagree, the two sides are not counting the same in-force population
-    # and nothing below is comparable to the primary run.
-    if "share_with_contents" in df.columns:
-        a = df["share_with_contents"].to_numpy(dtype=float)
+    # Cross-check against the contents share 07b already put on the unit panel
+    # (share_contents, its baseline snapshot; C20). Same quantity, same year,
+    # computed independently upstream: if these disagree, the two sides are not
+    # counting the same in-force population and nothing below is comparable to
+    # the primary run.
+    if "share_contents" in df.columns:
+        a = df["share_contents"].to_numpy(dtype=float)
         b = df["cap2023_share_with_contents"].to_numpy(dtype=float)
         ok = np.isfinite(a) & np.isfinite(b)
         worst = float(np.max(np.abs(a[ok] - b[ok]))) if ok.any() else 0.0
-        print(f"  cross-check vs 07's share_with_contents on the FIAR panel: "
-              f"max |diff| = {worst:.3e} over {int(ok.sum()):,} tracts")
+        print(f"  cross-check vs 07b's share_contents on the unit panel: "
+              f"max |diff| = {worst:.3e} over {int(ok.sum()):,} units")
         if worst > 1e-9:
             raise AssertionError(
-                f"contents share disagrees with 07_acs_nfip_match's by {worst:.3e}; "
+                f"contents share disagrees with 07b's unit panel by {worst:.3e}; "
                 "the cap aggregate is not on the same in-force population as the panel")
     df["cap_bin"] = [cap_bin(v) for v in df["cap2023_share_at_building_cap"].to_numpy(dtype=float)]
 
@@ -493,8 +510,8 @@ def build_panel_with_cap_columns(th: Any, core_geo: Any, sq2_core: Any,
             "mean_cov_belowcap": f"mean_cov_belowcap_{tag}",
             "n_belowcap": f"n_belowcap_{tag}",
             "mean_cov_contents": f"mean_cov_contents_{tag}"})
-        df = df.merge(s, on="fips11", how="left")
-    # A tract absent from the later year is a full exit: zero below-cap policies
+        df = df.merge(s, on="unit_id", how="left")
+    # A unit absent from the later year is a full exit: zero below-cap policies
     # there, not a missing value. The baseline leg is never filled -- a tract
     # missing from the baseline aggregate is not in the panel at all.
     df["n_belowcap_y1"] = df["n_belowcap_y1"].fillna(0.0)

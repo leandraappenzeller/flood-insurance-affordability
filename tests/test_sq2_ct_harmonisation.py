@@ -248,14 +248,25 @@ class TestCNonConnecticutPassThrough:
 @needs_census
 class TestDDenominatorAgreement:
     """The case that used to raise must now pass, and the guard must still be
-    capable of raising."""
+    capable of raising.
+
+    C20 (95b925a, CL-4.7): the guard compares a UNIT's n_policies (07b's unit
+    panel) with this stage's per-code aggregate summed per unit through 07b's
+    tract_units map (10_SQ2_threshold._unit_basecheck). What these tests prove is
+    unchanged: the Connecticut rename is what makes the two sides meet, and a
+    genuine count mismatch still stops the run. Here every code is its own unit,
+    keyed by its planning-region (or Florida) code, as 07b writes it."""
 
     def _base(self, keys: list[str], counts: list[int]) -> pd.DataFrame:
         return pd.DataFrame({
-            "fips11": keys,
+            "unit_id": keys,
             "n_policies": [float(c) for c in counts],
             "county5": [k[:5] for k in keys],
         })
+
+    @staticmethod
+    def _units(keys: list[str]) -> pd.DataFrame:
+        return pd.DataFrame({"code": keys, "unit_id": keys})
 
     def test_connecticut_now_agrees(self, tmp_path):
         legacy, planning = _one_real_ct_pair()
@@ -266,13 +277,12 @@ class TestDDenominatorAgreement:
                 con, path, 2023, True, XWALK, CTREL)
         finally:
             con.close()
-        # df_base carries the PLANNING-REGION key, exactly as 07 writes it.
-        df_base = self._base([planning, "12086010200"], [2, 2])
-        merged = df_base.merge(agg, on="fips11", how="left",
-                               suffixes=("", "_basecheck"))
-        assert merged["n_policies_basecheck"].notna().all(), (
-            "the CT row must find its aggregate after harmonisation")
-        tr._assert_cer_denominator_agrees(merged, 2023, "test")   # must not raise
+        keys = [planning, "12086010200"]
+        df = self._base(keys, [2, 2])
+        df["n_policies_basecheck"] = tr._unit_basecheck(df, agg, self._units(keys))
+        assert df["n_policies_basecheck"].notna().all(), (
+            "the CT unit must find its per-code count after harmonisation")
+        tr._assert_cer_denominator_agrees(df, 2023, "test")   # must not raise
 
     def test_without_harmonisation_the_same_case_still_raises(self, tmp_path):
         """Anti-vacuity: proves the test above measures the FIX, not a
@@ -284,15 +294,15 @@ class TestDDenominatorAgreement:
             agg_raw = sq2_core.aggregate_outcome_year(con, path, 2023, True)
         finally:
             con.close()
-        df_base = self._base([planning, "12086010200"], [2, 2])
-        merged = df_base.merge(agg_raw, on="fips11", how="left",
-                               suffixes=("", "_basecheck"))
+        keys = [planning, "12086010200"]
+        df = self._base(keys, [2, 2])
+        df["n_policies_basecheck"] = tr._unit_basecheck(df, agg_raw, self._units(keys))
         with pytest.raises(RuntimeError, match="CER denominator divergence"):
-            tr._assert_cer_denominator_agrees(merged, 2023, "test")
+            tr._assert_cer_denominator_agrees(df, 2023, "test")
 
     def test_the_guard_still_catches_a_genuine_count_mismatch(self, tmp_path):
         """The repair must not have blunted the guard: a real disagreement
-        between the panel count and the fresh aggregate must still raise."""
+        between the unit count and the per-code sum must still raise."""
         legacy, planning = _one_real_ct_pair()
         path = _nfip_parquet(tmp_path, [legacy, "12086010200"], per_tract=2)
         con = duckdb.connect()
@@ -301,11 +311,11 @@ class TestDDenominatorAgreement:
                 con, path, 2023, True, XWALK, CTREL)
         finally:
             con.close()
-        df_base = self._base([planning, "12086010200"], [99, 2])   # 99 != 2
-        merged = df_base.merge(agg, on="fips11", how="left",
-                               suffixes=("", "_basecheck"))
+        keys = [planning, "12086010200"]
+        df = self._base(keys, [99, 2])   # 99 != 2
+        df["n_policies_basecheck"] = tr._unit_basecheck(df, agg, self._units(keys))
         with pytest.raises(RuntimeError, match="CER denominator divergence"):
-            tr._assert_cer_denominator_agrees(merged, 2023, "test")
+            tr._assert_cer_denominator_agrees(df, 2023, "test")
 
 
 # ===========================================================================

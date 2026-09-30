@@ -18,6 +18,19 @@ comparison table therefore uses the COMMON sample, while the primary rows keep
 their own full samples -- and this file pins that the two tables really are
 built that way, because the difference is invisible in the numbers themselves.
 
+C20 - WHAT TREATMENT A CHANGED HERE (95b925a; CL-4.7, 2026-09-30)
+----------------------------------------------------------------
+The trap above was real on tracts and is gone on units. Since C20 the panel is
+07b's tract units, and a unit's poverty_rate is recomputed from the SUMMED ACS
+counts of its 2020 member tracts, so no unit lacks one: the poverty candidate
+runs on the same 21,013 / 19,607 / 19,607 units as FIAR, the common sample IS the
+full sample (0 dropped), and threshold_h3_poverty_missing_profile.csv has its
+header and no rows. The tests below assert exactly that; the two tables are
+still built as described (common sample for the comparison, own sample for the
+primary rows), they now coincide. Should a unit ever lack a poverty rate again,
+the equality tests fail and the profile is no longer empty, which is the signal
+the old tests gave.
+
 RUN
 ---
   conda run -n python_course python -m pytest tests/test_sq2_candidates.py -v
@@ -110,15 +123,16 @@ def test_each_candidate_column_matches_its_declared_source(summary, tr):
         assert (rows["threshold_variable_column"] == col).all()
 
 
-def test_the_poverty_candidate_runs_on_fewer_tracts(summary):
-    """The 644 ACS join misses have to show up as a smaller n, or the candidate
-    is not being estimated on the tracts it can actually use."""
+def test_the_poverty_candidate_runs_on_the_same_units(summary):
+    """C20: every unit has a poverty rate (summed counts), so the poverty
+    candidate is estimated on exactly FIAR's units. Before C20 this asserted the
+    644 ACS join misses as a smaller n."""
     f = summary[(summary["threshold_variable"] == "FIAR")
                 & (summary["specification"] == "bivariate")].set_index("outcome")
     p = summary[(summary["threshold_variable"] == "poverty")
                 & (summary["specification"] == "bivariate")].set_index("outcome")
     for outcome in ("CER", "CDI", "DII"):
-        assert p.loc[outcome, "n_tracts"] < f.loc[outcome, "n_tracts"]
+        assert p.loc[outcome, "n_tracts"] == f.loc[outcome, "n_tracts"]
 
 
 # =============================================================
@@ -131,23 +145,24 @@ def test_comparison_has_one_row_per_outcome(cand):
 
 
 def test_the_comparison_uses_the_common_sample(cand, summary):
-    """Both candidates on one sample -- and that sample is SMALLER than FIAR's
-    own, which is the whole reason the table exists."""
+    """Both candidates on one sample. C20: that sample now equals FIAR's own,
+    0 units dropped (before C20 it was smaller, by the 644 join misses)."""
     f = summary[(summary["threshold_variable"] == "FIAR")
                 & (summary["specification"] == "bivariate")].set_index("outcome")
     for _, r in cand.iterrows():
         assert r["n_common_sample"] == r["n_fiar_full_sample"] - r["n_dropped_for_common"]
-        assert r["n_common_sample"] < f.loc[r["outcome"], "n_tracts"]
         assert r["n_fiar_full_sample"] == f.loc[r["outcome"], "n_tracts"]
-        assert r["n_dropped_for_common"] > 0
+        assert r["n_dropped_for_common"] == 0
+        assert r["n_common_sample"] == f.loc[r["outcome"], "n_tracts"]
 
 
-def test_the_primary_rows_are_not_restricted_to_the_common_sample(cand, summary):
-    """The two tables answer different questions; neither corrects the other."""
+def test_the_primary_rows_equal_the_common_sample(cand, summary):
+    """The two tables still answer different questions and are still built on
+    their own samples; C20 makes the samples coincide (was: primary larger)."""
     f = summary[(summary["threshold_variable"] == "FIAR")
                 & (summary["specification"] == "bivariate")].set_index("outcome")
     for _, r in cand.iterrows():
-        assert f.loc[r["outcome"], "n_tracts"] > r["n_common_sample"]
+        assert f.loc[r["outcome"], "n_tracts"] == r["n_common_sample"]
 
 
 def test_the_overlap_arithmetic_is_consistent(cand):
@@ -180,13 +195,16 @@ def test_the_comparison_is_bivariate_on_both_sides(cand, tr):
 
 
 # =============================================================
-# Who the 644 are
+# Who lacks a poverty rate (C20: no unit)
 # =============================================================
 
-def test_the_missing_profile_accounts_for_every_dropped_tract(pov_missing):
-    assert pov_missing["n_tracts"].sum() == 644, (
-        f"profile covers {int(pov_missing['n_tracts'].sum())} tracts, expected 644")
-    assert pov_missing["share_of_all_missing"].sum() == pytest.approx(1.0, abs=1e-9)
+def test_the_missing_profile_accounts_for_every_dropped_unit(pov_missing, cand):
+    """The profile covers exactly the units the comparison dropped. C20: none,
+    so the profile is empty (was: the 644 tracts, shares summing to 1)."""
+    assert int(cand["n_dropped_for_common"].max()) == 0
+    assert len(pov_missing) == 0, (
+        f"the poverty-missing profile has {len(pov_missing)} rows; since C20 no "
+        "unit lacks a poverty rate, so a row here means one does again")
 
 
 def test_the_missing_profile_carries_state_and_policy_count(pov_missing):
@@ -198,6 +216,10 @@ def test_the_missing_profile_carries_state_and_policy_count(pov_missing):
 
 def test_the_missing_are_not_concentrated_in_one_state(pov_missing):
     """If they were, the poverty candidate would be estimated on a geographically
-    different country and the comparison would be about geography."""
+    different country and the comparison would be about geography. C20: the
+    profile is empty, which satisfies this vacuously and is asserted as such
+    (was: more than 5 states, none above 60 %)."""
+    if len(pov_missing) == 0:
+        return
     assert len(pov_missing) > 5
     assert float(pov_missing["share_of_all_missing"].max()) < 0.60

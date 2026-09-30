@@ -26,6 +26,11 @@ longer re-proves the pre-controls equivalence (that is history), it guards the
 run-B bivariate rows against drift. Still read out of git rather than off disk,
 so a later edit cannot move both together.
 
+C20 (95b925a; CL-4.7). Section 2 compares 10's censoring shares, which since C20
+come from 07b's unit panel, with the two diagnostics' exports, which group by the
+same units since CL-4.7; the key is unit_id. The per-tract censoring_shares_year
+(no longer called by 10) keeps its own sort/uniqueness test.
+
 RUN
 ---
   conda run -n python_course python -m pytest tests/test_sq2_controls.py -v
@@ -151,12 +156,32 @@ def shares(tr) -> pd.DataFrame:
     return _panel_shares(tr)
 
 
-def test_cap_share_reproduces_the_cap_diagnostic(shares):
-    """abs diff 0 on 200 sampled tracts, against the committed cap artefact."""
+@pytest.fixture(scope="module")
+def unit_shares(tr) -> pd.DataFrame:
+    """C20 (95b925a; CL-4.7): the censoring shares 10 ACTUALLY estimates with,
+    i.e. 07b's unit panel (pooled over each unit's baseline policies, renamed to
+    the _{baseline} names by 10's build_base_panel), keyed unit_id. The two
+    diagnostics group by the same units since CL-4.7, so abs diff 0 still holds."""
+    proc_dir = os.path.join(REPO_ROOT, tr.PROCESSED_DATA_DIR)
+    y0 = tr.OUTCOME_YEARS[0]
+    try:
+        _tu, up = tr._UNITS.read_unit_files(proc_dir, tr.OUTCOME_YEARS)
+    except FileNotFoundError:
+        pytest.skip("07b unit panel absent; run src/07b_tract_units.py")
+    cols = ("share_at_building_cap", "share_at_min_deductible", "share_at_max_deductible")
+    out = up[["unit_id", *(f"{c}_y0" for c in cols)]].rename(
+        columns={f"{c}_y0": f"{c}_{y0}" for c in cols})
+    out["unit_id"] = out["unit_id"].astype(str)
+    return out
+
+
+def test_cap_share_reproduces_the_cap_diagnostic(unit_shares):
+    """abs diff 0 on 200 sampled units (C20), against the committed cap artefact."""
     if not os.path.exists(CAP_TRACT):
         pytest.skip("cap diagnostic artefact absent")
-    diag = pd.read_parquet(CAP_TRACT)[["fips11", "share_at_building_cap"]]
-    m = shares.merge(diag, on="fips11", how="inner")
+    diag = pd.read_parquet(CAP_TRACT)[["unit_id", "share_at_building_cap"]]
+    diag["unit_id"] = diag["unit_id"].astype(str)
+    m = unit_shares.merge(diag, on="unit_id", how="inner")
     assert len(m) > 1000
     rng = np.random.default_rng(SAMPLE_SEED)
     take = rng.choice(len(m), size=min(N_SAMPLE, len(m)), replace=False)
@@ -167,14 +192,15 @@ def test_cap_share_reproduces_the_cap_diagnostic(shares):
     assert worst == 0.0, f"cap share differs from the diagnostic by up to {worst:.3e}"
 
 
-def test_deductible_shares_reproduce_the_dii_diagnostic(shares):
-    """abs diff 0 on 200 sampled tracts, against the committed DII per-tract
+def test_deductible_shares_reproduce_the_dii_diagnostic(unit_shares):
+    """abs diff 0 on 200 sampled units (C20), against the committed DII per-unit
     export -- the artefact added for exactly this comparison."""
     if not os.path.exists(DII_TRACT):
         pytest.skip("DII per-tract export absent; run scripts/sq2_dii_diagnostic.py")
     diag = pd.read_parquet(DII_TRACT)[
-        ["fips11", "share_at_min_deductible", "share_at_max_deductible"]]
-    m = shares.merge(diag, on="fips11", how="inner")
+        ["unit_id", "share_at_min_deductible", "share_at_max_deductible"]]
+    diag["unit_id"] = diag["unit_id"].astype(str)
+    m = unit_shares.merge(diag, on="unit_id", how="inner")
     assert len(m) > 1000
     rng = np.random.default_rng(SAMPLE_SEED)
     take = rng.choice(len(m), size=min(N_SAMPLE, len(m)), replace=False)

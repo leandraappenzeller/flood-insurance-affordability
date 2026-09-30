@@ -34,6 +34,14 @@ frozen run used FINAL_N_BOOT draws, the diagnostic uses 500. The test therefore
 bounds the difference by Monte-Carlo error at the smaller B rather than
 demanding equality, and reports both values so the comparison is visible.
 
+C20 (95b925a; CL-4.7). The DII panel is keyed by 07b's unit_id, so the
+reproduction below samples UNITS and rebuilds each unit's combined-deductible
+mean from its policy rows joined to 07b's tract_units map before GROUP BY: the
+same arithmetic on the same rows, now including merged units. The R-0 tests read
+the frozen tau, slopes and n from threshold_h3_summary.csv, not from constants;
+after C20 they pass once scripts/sq2_dii_diagnostic.py (moved to unit_id in the
+same commit) has been re-run on the C20 panel.
+
 RUN
 ---
   python -m pytest tests/test_sq2_dii_diagnostic.py -v
@@ -139,9 +147,9 @@ def test_manifest_records_that_the_manual_is_absent():
 
 @pytest.fixture(scope="module")
 def reproduction() -> pd.DataFrame:
-    """Re-derive the combined deductible mean for a random 50 tracts, both years,
-    straight from the policy rows, and pair it with the frozen regime panel's
-    own DII for those tracts."""
+    """Re-derive the combined deductible mean for a random 50 UNITS (C20), both
+    years, straight from the policy rows, and pair it with the frozen regime
+    panel's own DII for those units."""
     panel_path = os.path.join(REPO_ROOT, "data", "processed",
                               "threshold_h3_panel_DII_FIAR_bivariate.parquet")
     if not (os.path.exists(NFIP_PATH) and os.path.exists(panel_path)):
@@ -153,11 +161,14 @@ def reproduction() -> pd.DataFrame:
     # Connecticut's tract key is harmonised in the pipeline; excluding it keeps
     # this a test of the DEDUCTIBLE ARITHMETIC rather than a second test of the
     # CT rename, which tests/test_sq2_ct_harmonisation.py owns.
-    pool = panel[~panel["fips11"].astype(str).str.startswith("09")]
+    pool = panel[~panel["unit_id"].astype(str).str.startswith("09")]
     rng = np.random.default_rng(SAMPLE_SEED)
     take = rng.choice(len(pool), size=min(N_TRACT_SAMPLE, len(pool)), replace=False)
-    picked = pool.iloc[np.sort(take)][["fips11", ycol]].rename(columns={ycol: "DII_panel"})
-    tracts = "', '".join(picked["fips11"].astype(str).tolist())
+    picked = pool.iloc[np.sort(take)][["unit_id", ycol]].rename(columns={ycol: "DII_panel"})
+    units_sql = "', '".join(picked["unit_id"].astype(str).tolist())
+    import core_io
+    tu, _up = core_io.load_sibling("07b_tract_units.py", "_units_for_dii_repro").read_unit_files(
+        os.path.dirname(panel_path), (2023, 2024))
 
     diag_mod = _load("_dii_diag_for_repro",
                      os.path.join(REPO_ROOT, "scripts", "sq2_dii_diagnostic.py"))
@@ -168,21 +179,23 @@ def reproduction() -> pd.DataFrame:
 
     con = duckdb.connect()
     try:
+        con.register("_units", tu[["nfip_code", "unit_id"]].drop_duplicates("nfip_code"))
         out = {}
         for year, tag in ((2023, "y0"), (2024, "y1")):
             q = f"""
-            SELECT lpad(split_part(CAST(censusTract AS VARCHAR), '.', 1), 11, '0') AS fips11,
-                   AVG({kcase}) AS mean_k
-            FROM read_parquet('{NFIP_PATH.replace("'", "''")}')
+            SELECT u.unit_id AS unit_id, AVG({kcase}) AS mean_k
+            FROM read_parquet('{NFIP_PATH.replace("'", "''")}') n
+            JOIN _units u
+              ON u.nfip_code = lpad(split_part(CAST(n.censusTract AS VARCHAR), '.', 1), 11, '0')
             WHERE {sq2_core.in_force_sql(year)}
-            GROUP BY 1
-            HAVING fips11 IN ('{tracts}')
+            GROUP BY u.unit_id
+            HAVING u.unit_id IN ('{units_sql}')
             """
             out[tag] = con.execute(q).df().rename(columns={"mean_k": f"mean_k_{tag}"})
     finally:
         con.close()
 
-    m = picked.merge(out["y0"], on="fips11").merge(out["y1"], on="fips11")
+    m = picked.merge(out["y0"], on="unit_id").merge(out["y1"], on="unit_id")
     m["DII_rebuilt"] = sq2_core.DII_SIGN * (
         (m["mean_k_y1"] - m["mean_k_y0"]) / m["mean_k_y0"])
     return m
