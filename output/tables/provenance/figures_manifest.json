@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-09-29T15:31:22+00:00",
-  "runtime_seconds": 42.19,
+  "executed_utc": "2026-09-30T10:09:07+00:00",
+  "runtime_seconds": 28.409,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "551f0c37b3dc55cd5e999dec56e81eb1af6187ba",
+    "commit": "39a7f7bc460f819e6189bfbe53de1e970f35248b",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -118,15 +118,19 @@
     },
     {
       "path": "output/tables/sq1/primary/response/fiar_response_gradient.csv",
-      "sha256": "f617731bb059e51912d7622f29e7f75248517236d23b7e118b27b80310f60bcf"
+      "sha256": "a7c9caff3bd76a038d660e2b482caaa411786e32123dbaa8b2b811395be99f26"
     },
     {
       "path": "data/processed/dyn_indicators_tract_national.csv",
-      "sha256": "7f952ec4c66c25f3c61762b402b67803c0370cc5003da62b393baa9de88ceb57"
+      "sha256": "a616d4327a10c2eab5862e6ffbb5a454f68a386bb1397a6e7e509ac4dce3a1ea"
+    },
+    {
+      "path": "data/processed/tract_units_2023_2024.parquet",
+      "sha256": "7250aae5b7319fec807ad969b72c9d187bc100d2e400994e9d4d2121bacd7080"
     },
     {
       "path": "data/processed/dyn_distribution_tract_national.csv",
-      "sha256": "251edbc4d3fe775a225d58d37e2822377ee6e6f482e8a5096326c5b62ddc29ca"
+      "sha256": "7cd2ddcec8c722c27b040d7cbc0248806369de595aec78e663f14bdb7ea5431e"
     },
     {
       "path": "data/raw/geojson-counties-fips.json",
@@ -138,7 +142,7 @@
     },
     {
       "path": "data/processed/dyn_income_group_national.csv",
-      "sha256": "8b5b8588c368f325b6d1f00df94eff5eed06a37856b86b5264c0723c39d4dc26"
+      "sha256": "e18857ca185ca29095f5b767576b694b7d87a74428788c46dd81e031d9d95478"
     },
     {
       "path": "data/processed/dyn_income_levels_national.csv",
@@ -146,103 +150,103 @@
     },
     {
       "path": "data/processed/dyn_robustness_grid_national.csv",
-      "sha256": "1e81f1944df99736a41a73550e7a119430dc9868c26c85ed47d4768729ffe9e8"
+      "sha256": "771d7c80a038ec527ccf5e56dc331aff43dd701f6cfea76bee5d5f0765b36403"
     },
     {
       "path": "data/processed/dyn_lowinc_cdi_states_national.csv",
-      "sha256": "ea9bb4b1d73d30820c009e6580d49e3ae55e01c5129d11fdc63a47ccce77c4a4"
+      "sha256": "14f570a0c43aaa16770f6ded2d7d42eba15c9c6ed31ae705899dc6a353840133"
     },
     {
       "path": "data/processed/dyn_lowinc_cdi_summary_national.csv",
-      "sha256": "82a06c155b33cd9e4c6c88cd1add8c40314e3e4ff5537e809cf00ac92a0d4240"
+      "sha256": "5a68e2ec2f5dd4f5303203205a7945573b7c4f17e6081fef97c6164a6b32bb70"
     },
     {
       "path": "data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet",
-      "sha256": "55d9a24c20571861eebeaf889a01918619d11625a0ba3d27bb353fbaa8b6c2d7"
+      "sha256": "03b9db9266822ed1fced091d46424d894732b638aaed202e2259b6a5e72ade65"
     },
     {
       "path": "data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet",
-      "sha256": "b2ed8f22fa17274699082c2be9b78938c636e11135cbb45ba1b6242eb7fc2c45"
+      "sha256": "9157e074d1a05db7f25673c51e0a357660a5c228992b50cb2f07134f4227c233"
     },
     {
       "path": "data/processed/threshold_h3_lr_profile_DII_FIAR_bivariate.parquet",
-      "sha256": "dc05f3101f57e83cf2f466fcc61204a594b0c91d9b66f0b8cd81a5f0cfc57a92"
+      "sha256": "df8ea30dbb6b4da6ecbd341de1c94c3040e568f806f1098422f4cab50ec6679b"
     },
     {
       "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
-      "sha256": "08567a09ba075b2bad04e7da40ce24d65b52e5965b841895e0ae58b1c34191bd"
+      "sha256": "98192d71958bb293847c5e75c1bfed00fa0f43bf403604b63901c3e7a2fae17d"
     },
     {
       "path": "data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet",
-      "sha256": "3205090ba91bba5df73a2a49396268f425b9585ea9e8827cccf259282aa0ced5"
+      "sha256": "6be695bf6fd76673d00213b5f134317583e63221ce4aea58e7b14b46113c4bec"
     },
     {
       "path": "output/tables/sq2/robustness/threshold_h3_robustness.csv",
-      "sha256": "5d4b699b4a000fe43848d18cafe0b51aafcaaecf720b2b01b0ca6d953b61be5a"
+      "sha256": "18d00e977b36542b205afcc6b5039e5ba848e0ff58e25a19c65bc1075445a217"
     },
     {
       "path": "data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet",
-      "sha256": "2d6861e3e0da9beab31f25941542ba4b9d7e39d1df593ed007e0683ca6dcf81d"
+      "sha256": "439ac2744f62cccd2887e7dc3ce9146907921aa5428c00723f136d8997f702b6"
     },
     {
       "path": "data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet",
-      "sha256": "5ed2d016ef5c671c1e34eb6defcb9d555c3346b0c377145d3d890c4f29a3b739"
+      "sha256": "b226f8d9a593eec0612fe5c3a9b1d2845c415d8ba11b246b8020aa806b2baf31"
     },
     {
       "path": "output/tables/sq2/primary/threshold_h3_hbs.csv",
-      "sha256": "22ced955fc2e97230392dbb35681b11fb1d05f0eb42114a94f52f941e548eb8e"
+      "sha256": "77f380be00ba5f77a1c8824fde27bd61cc471672ba1231d3f6e719730d83f59d"
     },
     {
       "path": "output/tables/sq2/primary/threshold_h3_hls_set.csv",
-      "sha256": "f709831b34117b14c9bc86479550db7362ae78bd6907763131d0a555e4042081"
+      "sha256": "2bf6021f52a3d377ba007b4bff0e492a27d069798b2a3b5e376741e632fa9463"
     },
     {
       "path": "output/tables/sq2/primary/threshold_h3_hls_grid.csv",
-      "sha256": "c7d629324bc8741c31228dc3d679ab3b9d5da1934711fc2403e61eb6391297c7"
+      "sha256": "852b924063c9989cab90c6f2a8dabd8eea6417aee286733d2183ed3f234c9f15"
     },
     {
       "path": "output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
-      "sha256": "2d32e69f10b3fd718e27a217a53830ae7c78d6036fd394e8846b7f4db927f660"
+      "sha256": "5188d4ebb94df34127ab0c1fd78d1e7b885c6f55971d1d8d6c0e17228200fd95"
     },
     {
       "path": "data/processed/threshold_h3_lr_profile_CER_FIAR_censoring_controls.parquet",
-      "sha256": "3f944d27ab2b6cf374d0a85d5ae9f3c632dbac0788770b7f5d306e87d19dbe40"
+      "sha256": "add8199a79f773a026d96b9ad335403380defddfcc89f36c3d379ca0c4b576a5"
     },
     {
       "path": "data/processed/threshold_h3_lr_profile_CDI_FIAR_censoring_controls.parquet",
-      "sha256": "df9e1968ad397ae3a5a1d18d1c5f794ace579830dc4b017a2ea6750c62e20dcb"
+      "sha256": "d88a8a70173f42f0565d904329b884fd0ae2e0a0444166f37dcb3bf986af9464"
     },
     {
       "path": "data/processed/threshold_h3_lr_profile_DII_FIAR_censoring_controls.parquet",
-      "sha256": "9a6b344e41fc5c238b22697d07be9554e4feaccb561708e902a5d66861b3b0e7"
+      "sha256": "9fd80f917198ebd2e143f9a972fa3fd3800f08c8ebe7e6e11c9b0e9d1b3aa9e9"
     },
     {
       "path": "data/processed/threshold_h3_lr_profile_CER_poverty_bivariate.parquet",
-      "sha256": "3af1bd0839f9e2fb20109ba0d124dce707289ef6adad9fb9fd07b14f7939bc24"
+      "sha256": "b172e46eb520ad8c0c726fcfc693f6298f0f12c79b14cc003142bc718159a859"
     },
     {
       "path": "data/processed/threshold_h3_lr_profile_CER_poverty_censoring_controls.parquet",
-      "sha256": "279ea5e4fa455200f9e4a4b1ba5529464811674f1c492cb55348ad38fbcbe0ff"
+      "sha256": "36c8ed4414064c3284afd1257d1c502f19bee042de909fa3acac8efb7bbd3d8f"
     },
     {
       "path": "data/processed/threshold_h3_lr_profile_CDI_poverty_bivariate.parquet",
-      "sha256": "51861946b03bb78e1bc9b89a447defc2b5c99c2377dd8059fce584806639f33c"
+      "sha256": "29d630e865afc26fb117f42c9f3d8cd20692b6cb7385259d51842e22e675c731"
     },
     {
       "path": "data/processed/threshold_h3_lr_profile_CDI_poverty_censoring_controls.parquet",
-      "sha256": "4916fb7a7f6b5825f4dbeb5fba0f0b739151675bb01f08f4c00d27ec60ceecec"
+      "sha256": "72c6f0ef4b6debb86ed8ca04ee4c9df9c40d7ce2735bf952c378234deec3db87"
     },
     {
       "path": "data/processed/threshold_h3_lr_profile_DII_poverty_bivariate.parquet",
-      "sha256": "1c3eb73cba7e03bf8ad72f64831b0afa1d5cc45b28de7da7cbc65bc599469140"
+      "sha256": "0000b78ab2bf75dd1c1db74d32eaef84e2d18d4370c7dda7dbfc517cf45232ab"
     },
     {
       "path": "data/processed/threshold_h3_lr_profile_DII_poverty_censoring_controls.parquet",
-      "sha256": "2f72083f4799779d2e2f2881512ac9aae7634f159b981a83e1b2eebd837f639a"
+      "sha256": "c6b8ce06d518deaf1c018bd43a0d863bf50910d7ccd04047c2de811b1ab65e0b"
     },
     {
       "path": "output/tables/sq2/robustness/threshold_h3_hls_set_b999.csv",
-      "sha256": "e5c0271c5f41ac56a7cf92e1d8ece4ffdc08902b3fb79771d37202349316348c"
+      "sha256": "5239fe0140f6410ae66a2bf3467f8710faef33978c151bc21d5636989149456e"
     }
   ],
   "provenance": {
@@ -403,23 +407,30 @@
       },
       {
         "path": "output/tables/sq1/primary/response/fiar_response_gradient.csv",
-        "sha256": "f617731bb059e51912d7622f29e7f75248517236d23b7e118b27b80310f60bcf",
-        "size_bytes": 6947,
-        "modified_utc": "2026-09-28T11:23:32+00:00",
+        "sha256": "a7c9caff3bd76a038d660e2b482caaa411786e32123dbaa8b2b811395be99f26",
+        "size_bytes": 7096,
+        "modified_utc": "2026-09-30T08:17:20+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/dyn_indicators_tract_national.csv",
-        "sha256": "7f952ec4c66c25f3c61762b402b67803c0370cc5003da62b393baa9de88ceb57",
-        "size_bytes": 13595249,
-        "modified_utc": "2026-09-14T18:02:26+00:00",
+        "sha256": "a616d4327a10c2eab5862e6ffbb5a454f68a386bb1397a6e7e509ac4dce3a1ea",
+        "size_bytes": 11187734,
+        "modified_utc": "2026-09-30T08:20:45+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/tract_units_2023_2024.parquet",
+        "sha256": "7250aae5b7319fec807ad969b72c9d187bc100d2e400994e9d4d2121bacd7080",
+        "size_bytes": 1743081,
+        "modified_utc": "2026-09-30T08:13:28+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/dyn_distribution_tract_national.csv",
-        "sha256": "251edbc4d3fe775a225d58d37e2822377ee6e6f482e8a5096326c5b62ddc29ca",
-        "size_bytes": 1917,
-        "modified_utc": "2026-09-14T18:02:26+00:00",
+        "sha256": "7cd2ddcec8c722c27b040d7cbc0248806369de595aec78e663f14bdb7ea5431e",
+        "size_bytes": 1900,
+        "modified_utc": "2026-09-30T08:20:45+00:00",
         "status": "read"
       },
       {
@@ -438,191 +449,191 @@
       },
       {
         "path": "data/processed/dyn_income_group_national.csv",
-        "sha256": "8b5b8588c368f325b6d1f00df94eff5eed06a37856b86b5264c0723c39d4dc26",
-        "size_bytes": 3435,
-        "modified_utc": "2026-09-14T18:02:26+00:00",
+        "sha256": "e18857ca185ca29095f5b767576b694b7d87a74428788c46dd81e031d9d95478",
+        "size_bytes": 3430,
+        "modified_utc": "2026-09-30T08:20:45+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/dyn_income_levels_national.csv",
         "sha256": "6cf556eec27880e8b8734be0fab120e848a82146701da45e3e66a0c76bf38c5c",
         "size_bytes": 1744,
-        "modified_utc": "2026-09-14T18:02:26+00:00",
+        "modified_utc": "2026-09-30T08:20:45+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/dyn_robustness_grid_national.csv",
-        "sha256": "1e81f1944df99736a41a73550e7a119430dc9868c26c85ed47d4768729ffe9e8",
-        "size_bytes": 109498,
-        "modified_utc": "2026-09-14T18:02:26+00:00",
+        "sha256": "771d7c80a038ec527ccf5e56dc331aff43dd701f6cfea76bee5d5f0765b36403",
+        "size_bytes": 109327,
+        "modified_utc": "2026-09-30T08:20:45+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/dyn_lowinc_cdi_states_national.csv",
-        "sha256": "ea9bb4b1d73d30820c009e6580d49e3ae55e01c5129d11fdc63a47ccce77c4a4",
-        "size_bytes": 2593,
-        "modified_utc": "2026-09-14T18:02:26+00:00",
+        "sha256": "14f570a0c43aaa16770f6ded2d7d42eba15c9c6ed31ae705899dc6a353840133",
+        "size_bytes": 2037,
+        "modified_utc": "2026-09-30T08:20:45+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/dyn_lowinc_cdi_summary_national.csv",
-        "sha256": "82a06c155b33cd9e4c6c88cd1add8c40314e3e4ff5537e809cf00ac92a0d4240",
-        "size_bytes": 1004,
-        "modified_utc": "2026-09-14T18:02:26+00:00",
+        "sha256": "5a68e2ec2f5dd4f5303203205a7945573b7c4f17e6081fef97c6164a6b32bb70",
+        "size_bytes": 990,
+        "modified_utc": "2026-09-30T08:20:45+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet",
-        "sha256": "55d9a24c20571861eebeaf889a01918619d11625a0ba3d27bb353fbaa8b6c2d7",
-        "size_bytes": 895136,
-        "modified_utc": "2026-09-16T08:09:37+00:00",
+        "sha256": "03b9db9266822ed1fced091d46424d894732b638aaed202e2259b6a5e72ade65",
+        "size_bytes": 742137,
+        "modified_utc": "2026-09-30T08:25:48+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet",
-        "sha256": "b2ed8f22fa17274699082c2be9b78938c636e11135cbb45ba1b6242eb7fc2c45",
-        "size_bytes": 831532,
-        "modified_utc": "2026-09-16T08:16:59+00:00",
+        "sha256": "9157e074d1a05db7f25673c51e0a357660a5c228992b50cb2f07134f4227c233",
+        "size_bytes": 707285,
+        "modified_utc": "2026-09-30T08:31:54+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_lr_profile_DII_FIAR_bivariate.parquet",
-        "sha256": "dc05f3101f57e83cf2f466fcc61204a594b0c91d9b66f0b8cd81a5f0cfc57a92",
-        "size_bytes": 407042,
-        "modified_utc": "2026-09-16T08:23:54+00:00",
+        "sha256": "df8ea30dbb6b4da6ecbd341de1c94c3040e568f806f1098422f4cab50ec6679b",
+        "size_bytes": 693539,
+        "modified_utc": "2026-09-30T08:38:01+00:00",
         "status": "read"
       },
       {
         "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
-        "sha256": "08567a09ba075b2bad04e7da40ce24d65b52e5965b841895e0ae58b1c34191bd",
-        "size_bytes": 43963,
-        "modified_utc": "2026-09-28T11:23:33+00:00",
+        "sha256": "98192d71958bb293847c5e75c1bfed00fa0f43bf403604b63901c3e7a2fae17d",
+        "size_bytes": 45058,
+        "modified_utc": "2026-09-30T09:01:39+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet",
-        "sha256": "3205090ba91bba5df73a2a49396268f425b9585ea9e8827cccf259282aa0ced5",
-        "size_bytes": 759219,
-        "modified_utc": "2026-09-16T08:09:37+00:00",
+        "sha256": "6be695bf6fd76673d00213b5f134317583e63221ce4aea58e7b14b46113c4bec",
+        "size_bytes": 627667,
+        "modified_utc": "2026-09-30T08:25:48+00:00",
         "status": "read"
       },
       {
         "path": "output/tables/sq2/robustness/threshold_h3_robustness.csv",
-        "sha256": "5d4b699b4a000fe43848d18cafe0b51aafcaaecf720b2b01b0ca6d953b61be5a",
-        "size_bytes": 35037,
-        "modified_utc": "2026-09-28T11:23:33+00:00",
+        "sha256": "18d00e977b36542b205afcc6b5039e5ba848e0ff58e25a19c65bc1075445a217",
+        "size_bytes": 36001,
+        "modified_utc": "2026-09-30T09:22:58+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet",
-        "sha256": "2d6861e3e0da9beab31f25941542ba4b9d7e39d1df593ed007e0683ca6dcf81d",
-        "size_bytes": 859633,
-        "modified_utc": "2026-09-16T08:16:59+00:00",
+        "sha256": "439ac2744f62cccd2887e7dc3ce9146907921aa5428c00723f136d8997f702b6",
+        "size_bytes": 720849,
+        "modified_utc": "2026-09-30T08:31:54+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet",
-        "sha256": "5ed2d016ef5c671c1e34eb6defcb9d555c3346b0c377145d3d890c4f29a3b739",
-        "size_bytes": 846746,
-        "modified_utc": "2026-09-16T08:23:54+00:00",
+        "sha256": "b226f8d9a593eec0612fe5c3a9b1d2845c415d8ba11b246b8020aa806b2baf31",
+        "size_bytes": 712874,
+        "modified_utc": "2026-09-30T08:38:01+00:00",
         "status": "read"
       },
       {
         "path": "output/tables/sq2/primary/threshold_h3_hbs.csv",
-        "sha256": "22ced955fc2e97230392dbb35681b11fb1d05f0eb42114a94f52f941e548eb8e",
-        "size_bytes": 5950310,
-        "modified_utc": "2026-09-28T11:23:33+00:00",
+        "sha256": "77f380be00ba5f77a1c8824fde27bd61cc471672ba1231d3f6e719730d83f59d",
+        "size_bytes": 4967019,
+        "modified_utc": "2026-09-30T09:17:28+00:00",
         "status": "read"
       },
       {
         "path": "output/tables/sq2/primary/threshold_h3_hls_set.csv",
-        "sha256": "f709831b34117b14c9bc86479550db7362ae78bd6907763131d0a555e4042081",
-        "size_bytes": 5228,
-        "modified_utc": "2026-09-28T11:23:33+00:00",
+        "sha256": "2bf6021f52a3d377ba007b4bff0e492a27d069798b2a3b5e376741e632fa9463",
+        "size_bytes": 5208,
+        "modified_utc": "2026-09-30T09:01:39+00:00",
         "status": "read"
       },
       {
         "path": "output/tables/sq2/primary/threshold_h3_hls_grid.csv",
-        "sha256": "c7d629324bc8741c31228dc3d679ab3b9d5da1934711fc2403e61eb6391297c7",
-        "size_bytes": 53566,
-        "modified_utc": "2026-09-28T11:23:33+00:00",
+        "sha256": "852b924063c9989cab90c6f2a8dabd8eea6417aee286733d2183ed3f234c9f15",
+        "size_bytes": 54189,
+        "modified_utc": "2026-09-30T09:01:39+00:00",
         "status": "read"
       },
       {
         "path": "output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
-        "sha256": "2d32e69f10b3fd718e27a217a53830ae7c78d6036fd394e8846b7f4db927f660",
-        "size_bytes": 10562,
-        "modified_utc": "2026-09-28T11:23:33+00:00",
+        "sha256": "5188d4ebb94df34127ab0c1fd78d1e7b885c6f55971d1d8d6c0e17228200fd95",
+        "size_bytes": 10758,
+        "modified_utc": "2026-09-30T08:22:16+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_lr_profile_CER_FIAR_censoring_controls.parquet",
-        "sha256": "3f944d27ab2b6cf374d0a85d5ae9f3c632dbac0788770b7f5d306e87d19dbe40",
-        "size_bytes": 895696,
-        "modified_utc": "2026-09-16T08:14:13+00:00",
+        "sha256": "add8199a79f773a026d96b9ad335403380defddfcc89f36c3d379ca0c4b576a5",
+        "size_bytes": 744119,
+        "modified_utc": "2026-09-30T08:29:29+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_lr_profile_CDI_FIAR_censoring_controls.parquet",
-        "sha256": "df9e1968ad397ae3a5a1d18d1c5f794ace579830dc4b017a2ea6750c62e20dcb",
-        "size_bytes": 427108,
-        "modified_utc": "2026-09-16T08:21:01+00:00",
+        "sha256": "d88a8a70173f42f0565d904329b884fd0ae2e0a0444166f37dcb3bf986af9464",
+        "size_bytes": 357609,
+        "modified_utc": "2026-09-30T08:35:29+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_lr_profile_DII_FIAR_censoring_controls.parquet",
-        "sha256": "9a6b344e41fc5c238b22697d07be9554e4feaccb561708e902a5d66861b3b0e7",
-        "size_bytes": 411827,
-        "modified_utc": "2026-09-16T08:28:03+00:00",
+        "sha256": "9fd80f917198ebd2e143f9a972fa3fd3800f08c8ebe7e6e11c9b0e9d1b3aa9e9",
+        "size_bytes": 700772,
+        "modified_utc": "2026-09-30T08:42:11+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_lr_profile_CER_poverty_bivariate.parquet",
-        "sha256": "3af1bd0839f9e2fb20109ba0d124dce707289ef6adad9fb9fd07b14f7939bc24",
-        "size_bytes": 862218,
-        "modified_utc": "2026-09-16T08:31:12+00:00",
+        "sha256": "b172e46eb520ad8c0c726fcfc693f6298f0f12c79b14cc003142bc718159a859",
+        "size_bytes": 735356,
+        "modified_utc": "2026-09-30T08:44:57+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_lr_profile_CER_poverty_censoring_controls.parquet",
-        "sha256": "279ea5e4fa455200f9e4a4b1ba5529464811674f1c492cb55348ad38fbcbe0ff",
-        "size_bytes": 863725,
-        "modified_utc": "2026-09-16T08:35:32+00:00",
+        "sha256": "36c8ed4414064c3284afd1257d1c502f19bee042de909fa3acac8efb7bbd3d8f",
+        "size_bytes": 735840,
+        "modified_utc": "2026-09-30T08:48:50+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_lr_profile_CDI_poverty_bivariate.parquet",
-        "sha256": "51861946b03bb78e1bc9b89a447defc2b5c99c2377dd8059fce584806639f33c",
-        "size_bytes": 806422,
-        "modified_utc": "2026-09-16T08:37:28+00:00",
+        "sha256": "29d630e865afc26fb117f42c9f3d8cd20692b6cb7385259d51842e22e675c731",
+        "size_bytes": 695859,
+        "modified_utc": "2026-09-30T08:51:22+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_lr_profile_CDI_poverty_censoring_controls.parquet",
-        "sha256": "4916fb7a7f6b5825f4dbeb5fba0f0b739151675bb01f08f4c00d27ec60ceecec",
-        "size_bytes": 809217,
-        "modified_utc": "2026-09-16T08:41:21+00:00",
+        "sha256": "72c6f0ef4b6debb86ed8ca04ee4c9df9c40d7ce2735bf952c378234deec3db87",
+        "size_bytes": 693216,
+        "modified_utc": "2026-09-30T08:54:59+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_lr_profile_DII_poverty_bivariate.parquet",
-        "sha256": "1c3eb73cba7e03bf8ad72f64831b0afa1d5cc45b28de7da7cbc65bc599469140",
-        "size_bytes": 398306,
-        "modified_utc": "2026-09-16T08:44:04+00:00",
+        "sha256": "0000b78ab2bf75dd1c1db74d32eaef84e2d18d4370c7dda7dbfc517cf45232ab",
+        "size_bytes": 686997,
+        "modified_utc": "2026-09-30T08:57:31+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_lr_profile_DII_poverty_censoring_controls.parquet",
-        "sha256": "2f72083f4799779d2e2f2881512ac9aae7634f159b981a83e1b2eebd837f639a",
-        "size_bytes": 811436,
-        "modified_utc": "2026-09-16T08:48:32+00:00",
+        "sha256": "c6b8ce06d518deaf1c018bd43a0d863bf50910d7ccd04047c2de811b1ab65e0b",
+        "size_bytes": 691137,
+        "modified_utc": "2026-09-30T09:01:39+00:00",
         "status": "read"
       },
       {
         "path": "output/tables/sq2/robustness/threshold_h3_hls_set_b999.csv",
-        "sha256": "e5c0271c5f41ac56a7cf92e1d8ece4ffdc08902b3fb79771d37202349316348c",
+        "sha256": "5239fe0140f6410ae66a2bf3467f8710faef33978c151bc21d5636989149456e",
         "size_bytes": 1922,
-        "modified_utc": "2026-09-28T11:23:33+00:00",
+        "modified_utc": "2026-09-30T09:25:19+00:00",
         "status": "read"
       }
     ],
@@ -1504,6 +1515,11 @@
       "status": "present"
     },
     {
+      "path": "data/processed/tract_units_2023_2024.parquet",
+      "produced_by": "07b_tract_units.py",
+      "status": "present"
+    },
+    {
       "path": "data/processed/dyn_distribution_tract_national.csv",
       "produced_by": "10_SQ2_indicators.py",
       "status": "present"
@@ -1667,9 +1683,9 @@
     "output/figures/data/unmatched_tracts_by_cause_and_state.png": "a8454b8e45aee40aac6ea32a8b47b6fafb6ceb494e3f244c4e21c1bc5f8ae9a6",
     "output/figures/sq1/fiar_benchmark_comparison.png": "d4575e145f85b14a47ed828cb08d1f4a79f7e2b2c54c1bfe5c0569136175ab42",
     "output/figures/sq1/fiar_distribution_shift_2023_2024.png": "d3fefdfad21df2ce10feaa47ff6e1c30bdac9ebaf13925b1963b9dfe9fc9dacc",
-    "output/figures/sq1/fiar_response_CDI_CBO.png": "fb14ae18673c19e2d48cb289b34a39fe5e0bafae66085874e5fd76c07cdb3229",
-    "output/figures/sq1/fiar_response_CER_CBO.png": "f2a888b50c3f5e59987a915a6e0f6e0f4f6509ca5971c611fc2a824c7efcc2e7",
-    "output/figures/sq1/fiar_response_DII_CBO.png": "b320d8c896d394c0017ace219c10a6db488d0301ce175670221a0c2132d3f908",
+    "output/figures/sq1/fiar_response_CDI_CBO.png": "b20bab435bac451204ef1d42c8073e91342ee66c7036f6fd219d181efaec693f",
+    "output/figures/sq1/fiar_response_CER_CBO.png": "ae9641583320716d592dc01b0b2660bc76767e72ef2a3212b8ce4cacc1521e45",
+    "output/figures/sq1/fiar_response_DII_CBO.png": "e94364cc8db2599b44bb890c526f9865dc17fad1f7dfd3f3ed91fada9ebd2a78",
     "output/figures/sq1/fiar_upper_tail_concentration.png": "3b29546596d8fe92c0fafb3212c7cc1210b666517cd2158789015aded8f4605a",
     "output/figures/sq1/h1_fiar_burden_lorenz.png": "db75cfbf96986fb31541e66ca4cc36fa2ffc8bf9dc7bacdc9548a8f105aa65d7",
     "output/figures/sq1/h1_fiar_distribution_vs_benchmarks.png": "f1ca2828b92488c0eae636461afe8775ccb553f2c92cefbbfc464d68b6f431cd",
@@ -1684,36 +1700,36 @@
     "output/figures/sq1/tract_corr_income_vs_fiar_median.png": "f4569839333be38893fcde07937c80173e0ff5cac41d0cb0cd7d9809baf437c7",
     "output/figures/sq1/tract_corr_income_vs_fiar_median_by_contents.png": "c391707e9ebfbb4fae9bd6b3f7d0e2b5dd27dda6cef7e6e26311c4c25de08e8f",
     "output/figures/sq2/sq2I_dyn_income_levels_by_tercile.png": "08fe8b40dc8abc7390e7ab40714ce1d5130b784923bd0bc901a91161fa6a20a4",
-    "output/figures/sq2/sq2I_fig1_headline_indicators_forest.png": "3076c14484a577862d81dd8a21267d535d5829be6820ef2d760f60f2613563ae",
-    "output/figures/sq2/sq2I_fig2_extensive_intensive_waterfall.png": "9d81a1148794d718bb3d1751d3756ddacd39d2b380a74fc6a41b512ba7f51b9c",
-    "output/figures/sq2/sq2I_fig3_indicator_ridgeline.png": "797c83bca63ff931e598f6944a1a03ccb318a4754785092d4d65045ef208eec6",
-    "output/figures/sq2/sq2I_fig4_cer_choropleth_county.png": "6c89f08d54a2546e001694d7f0d2313b48905c8d014d09be078d1c900e30e7be",
-    "output/figures/sq2/sq2I_fig4b_policy_net_change_tract_map.png": "12d900387514e0c98fa3b973c910166d88601949203ad2a1d1a414ec763b358e",
-    "output/figures/sq2/sq2I_fig5_indicators_by_income_tercile.png": "8867bb2acfde95a50f0e460a8d1ae11def149b8413027505cd8d6a6dad63002e",
-    "output/figures/sq2/sq2I_fig5b_cer_cdi_dii_by_income_tercile.png": "e1de4c8c07456958e0ebcd7fb208c1ebd08f4e9910267484d0d28bd4f07e820f",
-    "output/figures/sq2/sq2I_fig6_spec_curve_CER.png": "8232942bf40972cf3156cdd471fe28ce2ccaa7de1e9c99fcef5257cf3ed4a5d4",
-    "output/figures/sq2/sq2I_fig7_lowincome_cdi_top10_states_map.png": "1441fbfe364f2e1d82a66b67585b7c729f63eb356310d97f5873be4c7d1ed0ca",
-    "output/figures/sq2/sq2I_fig8_bldg_contents_concordance_matrix.png": "7e2b0a02d5823e8ec5d2675645f6f03217f6c8dc6e0d1cc6b85737c6fc7c4677",
-    "output/figures/sq2/sq2I_national_levels_cer_cdi_dii.png": "562915aa8a9367fbead1eeb47dd2164a0d4d6da890c4f71c2ed00cbc588073a7",
-    "output/figures/sq2/sq2I_national_rates_cer_cdi_dii.png": "ca4afb0cff3a67b3a4bdee93e35f9b7478e2ac6190025400c8dc457dd87f439f",
-    "output/figures/sq2/sq2t_fig1_hansen_lr_profile.png": "90cf01f21a76883c7c1814ff187a4088ecc2954c3c215a2a889e6711c1f2a115",
-    "output/figures/sq2/sq2t_fig2_cer_regime_level_shift.png": "bdc86b4d7ad2bb5701a5e728155eff1cb160934081f2863a7c7a6f8fa65479c0",
-    "output/figures/sq2/sq2t_fig3_h3_sign_specification_artifact.png": "7fe92719eda56e1f24e7b15dfc537025dc03b370f497470fcd30ecf314d7bc0f",
-    "output/figures/sq2/sq2t_fig4_margin_consistency_at_cer_break.png": "5adb929d227a7ca7123005e0e65787e2aa77bbe63880335be7145f6fef9c7987",
-    "output/figures/sq2/sq2t_fig5_household_burden_share_distribution.png": "0590bad69206a807ec1df251285f29ffcd632abc2de11d3a0bc1bd0cb8636699",
-    "output/figures/sq2/sq2t_fig6_hls_set_cdi_fiar_bivariate.png": "7973f93aa9295b5eb3283060dbc46fac779041a44a10a9faa409c63f6c144a17",
-    "output/figures/sq2/sq2t_fig6_hls_set_cdi_fiar_censoring_controls.png": "e1ead22ca8a660ebc246aeb9e24acc1d432e7c92a8d5ce3e893ecdfb4a0f3e35",
-    "output/figures/sq2/sq2t_fig6_hls_set_cdi_poverty_bivariate.png": "270381bf1e9c9dbc9399d7bc4687a7b9e27b55a9e5ea7116eb8fca626d886436",
-    "output/figures/sq2/sq2t_fig6_hls_set_cdi_poverty_censoring_controls.png": "e1720c5cf0e2d8992b52cafe8c01e7c67ce54a922372d13fcd70bb7825d25565",
-    "output/figures/sq2/sq2t_fig6_hls_set_cer_fiar_bivariate.png": "ec58c77e27233185f5aa39295d7a1a78c579fdcb574416d4711cc3c8822a3d2d",
-    "output/figures/sq2/sq2t_fig6_hls_set_cer_fiar_censoring_controls.png": "592191ef329c6fe248c6f7f92d2d57054b19be2a9adcc8203976c2c579f12c2a",
-    "output/figures/sq2/sq2t_fig6_hls_set_cer_poverty_bivariate.png": "df99d09cf27555a570b9174d9b9e71afd17707bc440c2873f1cbd3cd3449186d",
-    "output/figures/sq2/sq2t_fig6_hls_set_cer_poverty_censoring_controls.png": "a6fa2f1cc5c0519c035966fe0bfcc2cafbcaf3df667881833b8abd9c1c5d9a61",
-    "output/figures/sq2/sq2t_fig6_hls_set_dii_fiar_bivariate.png": "e3beb2d13b9fa11acbb30a341c22f3d0975825f3947fb2bf920e0513227240d3",
-    "output/figures/sq2/sq2t_fig6_hls_set_dii_fiar_censoring_controls.png": "9e4a5e81d51066f65ff3a760866df0874b3d8ddbc832668a2fc41589427b8b51",
-    "output/figures/sq2/sq2t_fig6_hls_set_dii_poverty_bivariate.png": "97562e7c39a22a1a8f7cb6a83db96f078a3d28ff649a2310e7812a9d8675f2a9",
-    "output/figures/sq2/sq2t_fig6_hls_set_dii_poverty_censoring_controls.png": "afe95ebdb772cd3a614694fd0f9da014cbb516d687bdda9b8408da1dc5dfc85e",
-    "output/figures/sq2/sq2t_fig6b_hls_set_cdi_fiar_censoring_controls_b999.png": "27c0426f196603202460ba4e7fd98ae55275e9083326a609a70f48386934c4db"
+    "output/figures/sq2/sq2I_fig1_headline_indicators_forest.png": "5160f29d4ea0cc70d785512d43acd2a5c44f62568719e0345181508276b234c8",
+    "output/figures/sq2/sq2I_fig2_extensive_intensive_waterfall.png": "1ab75bab2e2940a21b3b1be17c5cf18c29ce304dc8a6ac43732e0fe0ce2c4acc",
+    "output/figures/sq2/sq2I_fig3_indicator_ridgeline.png": "9e6f9eceeb2692a38ed58b03db6c24e120b2a606df94acf9d70df6579b31bb9f",
+    "output/figures/sq2/sq2I_fig4_cer_choropleth_county.png": "c502e5bdfa48e7a3cc64703552ccfc7d184a658c6b9d683e0d1c0840165309a0",
+    "output/figures/sq2/sq2I_fig4b_policy_net_change_tract_map.png": "678da9485092ca926784acfd7ecde32ecbb9f25327033184627362e926ea7847",
+    "output/figures/sq2/sq2I_fig5_indicators_by_income_tercile.png": "14bfb0b677ad1738799e2e3df5c6629104964539f1cf93f3846a8d4a7e402ae7",
+    "output/figures/sq2/sq2I_fig5b_cer_cdi_dii_by_income_tercile.png": "031d39152d388b2c790cc55ed8cd2672d6099889216fe577afdea6aaa54e71a4",
+    "output/figures/sq2/sq2I_fig6_spec_curve_CER.png": "f3c246322e5bca3f8667d4036d825309ab7d22f6b659c081fb21d2b22b1bea7b",
+    "output/figures/sq2/sq2I_fig7_lowincome_cdi_top10_states_map.png": "d659446fdc4975d02cb4b7170b182616b259ce2c4ad9e489e79f26731c5581f3",
+    "output/figures/sq2/sq2I_fig8_bldg_contents_concordance_matrix.png": "37b54db2f41e71317ed30141394e5c3d813cb599db4be08815b1acece06f86a5",
+    "output/figures/sq2/sq2I_national_levels_cer_cdi_dii.png": "c44d50528f6509e313674febc1ae5c5c798e8a9d83ca87da79666e08edf13b48",
+    "output/figures/sq2/sq2I_national_rates_cer_cdi_dii.png": "6ad8009329137a3a7ea80c35f1aad0e7f4eee08419817c22219c6c3e5afc2572",
+    "output/figures/sq2/sq2t_fig1_hansen_lr_profile.png": "70911b051208c03816bdea032f847bc52442acecc32af2d3031a4029f271ba3d",
+    "output/figures/sq2/sq2t_fig2_cer_regime_level_shift.png": "3f1aba72a65026a9ae46730886802a3992c0055f43cf1569d3179cd3297514d4",
+    "output/figures/sq2/sq2t_fig3_h3_sign_specification_artifact.png": "3c62b5a00717eb6bc4badc1f1002d7a9c61774de49b252d7852ea8b534fdee5e",
+    "output/figures/sq2/sq2t_fig4_margin_consistency_at_cer_break.png": "54c8014b320502dd9861d8484c0e3398b8ec2b6e09563f8c18b0d8823d6851c1",
+    "output/figures/sq2/sq2t_fig5_household_burden_share_distribution.png": "e564f5edce42f17f867cff11f72b875e3c36b205009a874e80774053aa55ba50",
+    "output/figures/sq2/sq2t_fig6_hls_set_cdi_fiar_bivariate.png": "0bf66313ee524d9fc325fe4666c43821a6391720bb2ebd8323555316b526ea15",
+    "output/figures/sq2/sq2t_fig6_hls_set_cdi_fiar_censoring_controls.png": "eacf02ac75247ba0736968038e7b1fb8a3cba13bb35e244650c0d2a886c9bf7c",
+    "output/figures/sq2/sq2t_fig6_hls_set_cdi_poverty_bivariate.png": "8b9762256bab4fad66ae8a02e4494ec082ba1aa98170e25f0f55c637ade5d037",
+    "output/figures/sq2/sq2t_fig6_hls_set_cdi_poverty_censoring_controls.png": "5ff4914110d02b702bdad95ab6d5eb86ceebecf04cbd623c729e2d16425fbf82",
+    "output/figures/sq2/sq2t_fig6_hls_set_cer_fiar_bivariate.png": "6e3dae2602bf8562009057d8435806d87b7a140c1d2714db015a8ca5aeba106e",
+    "output/figures/sq2/sq2t_fig6_hls_set_cer_fiar_censoring_controls.png": "5109eab3df9bc2816a298b19c98d6caccf94fe40c19c3e08eac869c28928a537",
+    "output/figures/sq2/sq2t_fig6_hls_set_cer_poverty_bivariate.png": "fa62efeba81e786ce3d80ece7bc271d7575ac040c0c364b45a3dd90b98947107",
+    "output/figures/sq2/sq2t_fig6_hls_set_cer_poverty_censoring_controls.png": "787268f701dc6b5ddccb215bf50f67e9f64002251d23470d7c62f9957ce25881",
+    "output/figures/sq2/sq2t_fig6_hls_set_dii_fiar_bivariate.png": "7fd15db6f07c1a0a515cf508b2776861f36b95d737ca331752884000847a6f4d",
+    "output/figures/sq2/sq2t_fig6_hls_set_dii_fiar_censoring_controls.png": "9410b0c584fab45abeb47beeee52c562cc94b2d180348a4f3e5b9901030a52a3",
+    "output/figures/sq2/sq2t_fig6_hls_set_dii_poverty_bivariate.png": "2a79813f0251581c64009d1aa3f8f416dac54155e23e2266441598f942cfb7a0",
+    "output/figures/sq2/sq2t_fig6_hls_set_dii_poverty_censoring_controls.png": "bbd1c112b14b410fdf6587a2da67a444d9d5f258154da1466d1c7df2561ff98e",
+    "output/figures/sq2/sq2t_fig6b_hls_set_cdi_fiar_censoring_controls_b999.png": "45abd7e13fe325c2ee2bbb8ebc8e27f7e217b25db1bbcd027dba424fe45e9ac0"
   },
   "figures_not_drawn": {},
   "n_figures_registered": 59,
