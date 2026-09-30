@@ -4,8 +4,8 @@
   "pair": "2024_2025",
   "universe": "owner_sfh",
   "pass_role": "replication_2024_2025",
-  "executed_utc": "2026-09-30T14:29:10+00:00",
-  "runtime_seconds": 14.954,
+  "executed_utc": "2026-09-30T15:06:57+00:00",
+  "runtime_seconds": 27.723,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,11 +19,11 @@
     }
   },
   "git": {
-    "commit": "6f3361cab8a76c3ca352652ced0378e08fba3a8c",
+    "commit": "8dcc2b9e5aea7c9ecd3b109962af26da20a813a0",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
-    "untracked_artefacts_ignored": 1,
+    "untracked_artefacts_ignored": 0,
     "allow_dirty_flag": false,
     "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
   },
@@ -107,6 +107,18 @@
     {
       "path": "data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet",
       "sha256": "16f8eff2f2230967da5e2ffdf8b63e5c953773e04e551ac884cb5db64b827a9d"
+    },
+    {
+      "path": "data/processed/threshold_h3_panel_CER_poverty_bivariate.parquet",
+      "sha256": "e0b10a4840d44ae70307bbaa8ebfe3794930047496b02e3cf6449b8a6327f9af"
+    },
+    {
+      "path": "data/processed/threshold_h3_panel_CDI_poverty_bivariate.parquet",
+      "sha256": "b3e5127c69716191440cdc1cd00f1c111721b1dd2b2f6a794a91265dd779f42b"
+    },
+    {
+      "path": "data/processed/threshold_h3_panel_DII_poverty_bivariate.parquet",
+      "sha256": "b814037be9b963007d489350c6b33445b2ffc505bab750e0f6b6138bbec4f32d"
     },
     {
       "path": "output/tables/sq2/primary/threshold_h3_hbs.csv",
@@ -308,6 +320,27 @@
         "status": "read"
       },
       {
+        "path": "data/processed/threshold_h3_panel_CER_poverty_bivariate.parquet",
+        "sha256": "e0b10a4840d44ae70307bbaa8ebfe3794930047496b02e3cf6449b8a6327f9af",
+        "size_bytes": 623078,
+        "modified_utc": "2026-09-30T13:40:59+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/threshold_h3_panel_CDI_poverty_bivariate.parquet",
+        "sha256": "b3e5127c69716191440cdc1cd00f1c111721b1dd2b2f6a794a91265dd779f42b",
+        "size_bytes": 716842,
+        "modified_utc": "2026-09-30T13:47:12+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/threshold_h3_panel_DII_poverty_bivariate.parquet",
+        "sha256": "b814037be9b963007d489350c6b33445b2ffc505bab750e0f6b6138bbec4f32d",
+        "size_bytes": 706987,
+        "modified_utc": "2026-09-30T13:53:12+00:00",
+        "status": "read"
+      },
+      {
         "path": "output/tables/sq2/primary/threshold_h3_hbs.csv",
         "sha256": "76a12fee36bc531d4deadf92d6798d91b21cf31b0f0c3bf5686af5e68fae7ac3",
         "size_bytes": 5110245,
@@ -449,6 +482,8 @@
     "output/figures/sq2/sq2I_fig8_bldg_contents_concordance_matrix.png",
     "output/figures/sq2/sq2I_national_levels_cer_cdi_dii.png",
     "output/figures/sq2/sq2I_national_rates_cer_cdi_dii.png",
+    "output/figures/sq2/sq2_raw_by_fiar.png",
+    "output/figures/sq2/sq2_raw_by_poverty.png",
     "output/figures/sq2/sq2t_fig1_hansen_lr_profile.png",
     "output/figures/sq2/sq2t_fig2_cer_regime_level_shift.png",
     "output/figures/sq2/sq2t_fig3_h3_sign_specification_artifact.png",
@@ -570,6 +605,21 @@
       "status": "present"
     },
     {
+      "path": "data/processed/threshold_h3_panel_CER_poverty_bivariate.parquet",
+      "produced_by": "10_SQ2_threshold.py",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/threshold_h3_panel_CDI_poverty_bivariate.parquet",
+      "produced_by": "10_SQ2_threshold.py",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/threshold_h3_panel_DII_poverty_bivariate.parquet",
+      "produced_by": "10_SQ2_threshold.py",
+      "status": "present"
+    },
+    {
       "path": "output/tables/sq2/primary/threshold_h3_hbs.csv",
       "produced_by": "10_SQ2_threshold.py",
       "status": "present"
@@ -680,6 +730,8 @@
     "output/figures/sq2/sq2I_fig8_bldg_contents_concordance_matrix.png": "34f2e617b4b0bc5318b977a3988525a4ca1d8043fcca91951a8c8107f4fa7df0",
     "output/figures/sq2/sq2I_national_levels_cer_cdi_dii.png": "8a7274a071019a0d0bdcdc79b6a04711d78692a2d49cff0f3f0543e5fd988b04",
     "output/figures/sq2/sq2I_national_rates_cer_cdi_dii.png": "6b6990a255e0dd5d96a5e4fb7007fe1439f431a124afdb50a990b85d3f47e8f8",
+    "output/figures/sq2/sq2_raw_by_fiar.png": "1d456bd4902b39f642cc11d9e04491195fac76a9c78e69f4f20cc8f3731b83a0",
+    "output/figures/sq2/sq2_raw_by_poverty.png": "eb6ed1a99b36bcc1a1e054c0f2d714dbf61b00b17e062628300c9eb3c98ac43b",
     "output/figures/sq2/sq2t_fig1_hansen_lr_profile.png": "14c8adb5732b98860c47ee2aec9555d9b381d3cf672d1bc21cd90f41b2b1f225",
     "output/figures/sq2/sq2t_fig2_cer_regime_level_shift.png": "50840e7b336c973d88d23d63d83f71329ccc837b74e24a4abe0b83c1b055e821",
     "output/figures/sq2/sq2t_fig3_h3_sign_specification_artifact.png": "29bf3670247ea40fec039d637b316635dd561bacb1badfea21d2251ae27610b1",
@@ -726,7 +778,7 @@
     "tract_corr_owner_occupied_vs_free_and_clear": "PASS-1: a primary-run figure, not drawn in a pass",
     "unmatched_tracts_by_cause_and_state": "PASS-1: a primary-run figure, not drawn in a pass"
   },
-  "n_figures_registered": 59,
+  "n_figures_registered": 61,
   "figure_groups": {
     "income_distribution_national": "data",
     "owner_occupied_share_by_state_B25003": "data",
@@ -773,6 +825,8 @@
     "sq2t_fig2_cer_regime_level_shift": "sq2",
     "sq2t_fig3_h3_sign_specification_artifact": "sq2",
     "sq2t_fig4_margin_consistency_at_cer_break": "sq2",
+    "sq2_raw_by_fiar": "sq2",
+    "sq2_raw_by_poverty": "sq2",
     "sq2t_fig5_household_burden_share_distribution": "sq2",
     "sq2t_fig6_hls_set_cer_fiar_bivariate": "sq2",
     "sq2t_fig6_hls_set_cer_fiar_censoring_controls": "sq2",
@@ -789,7 +843,7 @@
     "sq2t_fig6b_hls_set_cdi_fiar_censoring_controls_b999": "sq2"
   },
   "flags": {
-    "force": false,
+    "force": true,
     "allow_stale": false,
     "allow_dirty": false
   },
