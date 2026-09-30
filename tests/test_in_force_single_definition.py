@@ -101,6 +101,8 @@ DIRECT_07_CALL = re.compile(r"_MATCH\.in_force_predicate\(")
 # new aggregate cannot satisfy this file by having one routed query and one
 # re-typed one.
 WRAPPER_OWNERS: dict[str, int] = {
+    # C20 treatment A: the per-code count and the per-unit aggregate.
+    "07b_tract_units.py": 2,
     "09c_FIAR_response_link.py": 1,
     "13_figures.py": 2,
     # The national long-run stock series. Four sites: the single-pass local

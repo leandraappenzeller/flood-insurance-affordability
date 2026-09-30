@@ -1,0 +1,612 @@
+"""
+07B_TRACT_UNITS.PY - merged tract units for the change outcomes (C20, treatment A)
+==================================================================================
+WHY THIS EXISTS (C20)
+---------------------
+NFIP policies carry the census-tract code FEMA geocoded them to, and some of
+those codes are RETIRED 2010 tracts ("rescue codes": a GEOID_TRACT_10 that is not
+a GEOID_TRACT_20 after the Connecticut rename). Between two snapshots FEMA moves
+many of them to 2020 codes, which per code reads as an exit at the old code and
+a gain at its successors (scripts/c20_rescue_code_diagnostic.py measured it:
+109,204 -> 27,824 policies under rescue codes, 2023 -> 2024). Treatment A (author
+decision 2026-09-30) replaces the tract by a UNIT for every CHANGE outcome.
+
+THE RULE
+--------
+  graph      bipartite: 2010 codes on one side, 2020 codes on the other; an edge
+             is a row of data/raw/tab20_tract20_tract10_natl.txt (07's
+             CROSSWALK_FILENAME; GEOID_TRACT_20 Connecticut-renamed) whose 2010
+             code is a rescue code carrying >= 1 in-force policy at either
+             snapshot of the pair
+  unit       a connected component of that graph (union-find below); every 2020
+             tract in no component is its own unit. No size cap.
+  unit_id    the smallest 2010 code of the component, otherwise the tract code
+  location   state_fips / county5 / propertyState of the 2020 member tract with
+             the most policies at the first snapshot (ties: smallest code);
+             n_states and cross_state record a component spanning states (the
+             relationship file carries cross-state boundary-correction rows)
+Codes in neither vintage (unmatched) belong to no unit and are dropped, as
+10_SQ2_indicators drops them.
+
+WHAT IS BUILT, ONCE, FOR EVERY READER
+-------------------------------------
+Policies per snapshot are grouped by unit_id in one DuckDB query through
+07_acs_nfip_match.in_force_predicate (via the checked wrapper _in_force_sql).
+Every mean a change outcome uses is carried as a SUM and its NON-NULL COUNT, so a
+unit mean is the mean over the unit's pooled policies, never an average of
+tract means. The per-unit median premium is a SQL MEDIAN over the pooled
+policies. The deductible schedule is sq2_core.DEDUCTIBLE_USD; the censoring
+constants are 10_SQ2_threshold's own (CENSORING_*), read from that module.
+
+Unit income (ACS year = the first snapshot's): an unmerged unit keeps its tract's
+published B19013 median from acs_analysis, so its FIAR equals fiar_tract's; a
+merged unit sums the B19001 brackets of its 2020 members that have an
+acs_analysis row (at least one with hh_total > 0 is required) and interpolates
+the median with 07's _interpolate_median_from_b19001. income_method and
+n_member_acs_missing record which. FIAR_median, FIAR_mean and FIAR_k come from
+sq1_core.compute_fiar_ratios, the function 09's build_fiar_tract applies.
+
+Covariates are SUMS of counts over the 2020 members with a row, per ACS year of
+the pair (suffix _acs{year}): below_poverty, poverty_total, owner_occupied,
+tenure_total; the rates are recomputed from the sums. FLOOD_EALT (08, Connecticut
+codes renamed) is summed the same way. A unit with no member row keeps NaN.
+
+in_fiar_panel = at least MIN_POLICIES_PER_TRACT policies at either snapshot (07's
+threshold with its cross-year retention) AND a finite FIAR_median. The run
+checks that the unmerged units reproduce the tract membership of 07's
+matched_tract_B19013_{first year} (the rows 09 turns into fiar_tract) and
+records every difference in the manifest.
+
+LEVEL OUTCOMES ARE UNTOUCHED. Nothing here is read by 09's FIAR levels, 11's
+H4/H6, 11b or 13's level figures; only the change outcomes read these files.
+
+OUTPUT (pair = the two analysis years, e.g. 2023_2024; under RUN_ROOT)
+  data/processed/tract_units_{pair}.parquet  one row per NFIP code form: code,
+      nfip_code (the raw censusTract form; Connecticut legacy aliases get their
+      own row), code_side, unit_id, is_merged, n_codes_2010, n_tracts_2020,
+      n_states, cross_state, state_fips, county
+  data/processed/unit_panel_{pair}.parquet   one row per unit with >= 1 policy
+      at either snapshot (columns: UNIT_PANEL_COLUMNS docstring below)
+  output/tables/provenance/tract_units_manifest.json
+  output/logs/tract_units.log
+
+RUN   python src/07b_tract_units.py [--allow-dirty] [--force]
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import time
+
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+
+from config import (  # noqa: E402
+    PROCESSED_DATA_DIR,
+    RAW_DATA_DIR,
+    MIN_POLICIES_PER_TRACT,
+    IN_FORCE_MODE,
+)
+
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+
+import core_geo  # noqa: E402
+import core_io  # noqa: E402
+import core_stats  # noqa: E402
+
+SCRIPT = "07b_tract_units.py"
+ANALYSIS_NAME = "C20 treatment A: merged tract units for the change outcomes"
+BASE_DIR: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RUN_ROOT: str = core_io.run_root()
+
+# 07, for its in-force predicate, snapshot date, income interpolation and the
+# names of the files it reads and writes. Import-side-effect free.
+_MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_acsnfip_match_for_units")
+
+NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"
+ACS_ANALYSIS_TMPL = "acs_analysis_{year}.parquet"
+NRI_TRACT_FILENAME = "nri_flood_index_tract.parquet"
+MATCHED_TRACT_TMPL = "matched_tract_B19013_{year}.parquet"
+CROSSWALK_FILENAME = _MATCH.CROSSWALK_FILENAME
+CT_RELATIONSHIP_FILENAME = core_geo.CT_RELATIONSHIP_FILENAME
+
+TRACT_UNITS_TMPL = "tract_units_{pair}.parquet"
+UNIT_PANEL_TMPL = "unit_panel_{pair}.parquet"
+OUT_MANIFEST = os.path.join("output", "tables", "provenance", "tract_units_manifest.json")
+LOG_PATH = os.path.join("output", "logs", "tract_units.log")
+
+B19001_COLS: list[str] = list(core_stats.B19001_COLS)
+ACS_COUNT_COLS: tuple[str, ...] = ("below_poverty", "poverty_total",
+                                   "owner_occupied", "tenure_total")
+SIZE_CLASSES = (("1", 1, 1), ("2", 2, 2), ("3-5", 3, 5), ("6-10", 6, 10),
+                ("11-50", 11, 50), (">50", 51, 10 ** 9))
+INCOME_TRACT = "tract_B19013"
+INCOME_UNIT = "unit_B19001_interpolated"
+INCOME_NONE = "none"
+
+
+def pair_label(years) -> str:
+    """'2023_2024' for years (2023, 2024)."""
+    y0, y1 = sorted(years)[:2]
+    return f"{y0}_{y1}"
+
+
+def tract_units_path(run_root: str, years) -> str:
+    return os.path.join(run_root, PROCESSED_DATA_DIR,
+                        TRACT_UNITS_TMPL.format(pair=pair_label(years)))
+
+
+def unit_panel_path(run_root: str, years) -> str:
+    return os.path.join(run_root, PROCESSED_DATA_DIR,
+                        UNIT_PANEL_TMPL.format(pair=pair_label(years)))
+
+
+def _in_force_sql(year: int) -> str:
+    """07's in-force predicate for *year*, checked against config before use
+    (the form of 09c._in_force_sql). The condition is never written here."""
+    predicate = _MATCH.in_force_predicate(year)
+    window_bound = f">= '{year}-01-01'"
+    if IN_FORCE_MODE == "snapshot":
+        required, forbidden = f"DATE '{_MATCH.in_force_snapshot_date(year)}'", window_bound
+    else:
+        required, forbidden = window_bound, "DATE '"
+    if required not in predicate or forbidden in predicate:
+        raise RuntimeError(
+            f"in-force predicate disagrees with config.IN_FORCE_MODE = "
+            f"{IN_FORCE_MODE!r}: expected {required!r} and not {forbidden!r}.\n"
+            f"    predicate: {predicate}")
+    return predicate
+
+
+# =============================================================
+# PURE FUNCTIONS (tested in tests/test_tract_units.py)
+# =============================================================
+
+def normalise_codes(values) -> pd.Series:
+    """The NFIP tract key as 09c and 10 normalise it: text, decimal suffix
+    dropped, zero-padded to 11 digits."""
+    return pd.Series(values).astype(str).str.split(".").str[0].str.zfill(11)
+
+
+def build_units(rel: pd.DataFrame, codes_with_policies: set[str]) -> pd.DataFrame:
+    """One row per member code: code, code_side, unit_id and the unit's counts.
+
+    *rel* carries GEOID_TRACT_10 and GEOID_TRACT_20 (the latter CT-renamed);
+    *codes_with_policies* are the (CT-renamed) codes with >= 1 in-force policy at
+    either snapshot. Rescue codes = 2010 codes not among the 2020 codes; only
+    those carrying policies spawn edges. Union-find over ("10", c) / ("20", c)."""
+    codes20 = set(rel["GEOID_TRACT_20"].dropna())
+    codes10 = set(rel["GEOID_TRACT_10"].dropna())
+    carrying = (codes10 - codes20) & set(codes_with_policies)
+    edges = rel[rel["GEOID_TRACT_10"].isin(carrying)]
+
+    parent: dict[tuple[str, str], tuple[str, str]] = {}
+
+    def find(x):
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for a, b in zip(edges["GEOID_TRACT_10"], edges["GEOID_TRACT_20"]):
+        ra, rb = find(("10", a)), find(("20", b))
+        if ra != rb:
+            parent[max(ra, rb)] = min(ra, rb)
+    groups: dict[tuple[str, str], list[tuple[str, str]]] = {}
+    for node in list(parent):
+        groups.setdefault(find(node), []).append(node)
+
+    rows = []
+    in_component: set[str] = set()
+    for nodes in groups.values():
+        c10 = sorted(c for side, c in nodes if side == "10")
+        c20 = sorted(c for side, c in nodes if side == "20")
+        uid = c10[0]
+        for c in c10:
+            rows.append((c, "2010", uid, len(c10), len(c20), True))
+        for c in c20:
+            rows.append((c, "2020", uid, len(c10), len(c20), True))
+        in_component.update(c20)
+    for c in sorted(codes20 - in_component):
+        rows.append((c, "2020", c, 0, 1, False))
+    out = pd.DataFrame(rows, columns=["code", "code_side", "unit_id", "n_codes_2010",
+                                      "n_tracts_2020", "is_merged"])
+    both = out["code_side"].eq("2020") & out["code"].isin(codes10)
+    out.loc[both, "code_side"] = "both"
+    return out
+
+
+def locate_units(units: pd.DataFrame, n0: pd.Series) -> pd.DataFrame:
+    """Per unit: state_fips / county of the 2020 member with the most policies
+    at the first snapshot (*n0*: code -> count; ties go to the smallest code),
+    n_states over all member codes and the cross_state flag."""
+    m = units[units["code_side"] != "2010"].copy()
+    m["_n0"] = m["code"].map(n0).fillna(0.0)
+    m = m.sort_values(["unit_id", "_n0", "code"], ascending=[True, False, True])
+    lead = m.drop_duplicates("unit_id").set_index("unit_id")["code"]
+    states = units.assign(_st=units["code"].str[:2]).groupby("unit_id")["_st"].nunique()
+    loc = pd.DataFrame({"state_fips": lead.str[:2], "county": lead.str[:5]})
+    loc["n_states"] = states.reindex(loc.index).astype(int)
+    loc["cross_state"] = loc["n_states"] > 1
+    return loc
+
+
+def unit_income(members: pd.DataFrame, acs: pd.DataFrame) -> pd.DataFrame:
+    """Per unit: B19001 sums, hh_total, median_hh_income, income_method and
+    n_member_acs_missing. *members* holds unit_id, code, is_merged for the 2020
+    member codes; *acs* is acs_analysis of the income year (fips11,
+    median_hh_income, B19001 columns, hh_total)."""
+    a = acs.set_index(acs["fips11"].astype(str))
+    rows = []
+    for uid, g in members.groupby("unit_id", sort=True):
+        present = [c for c in g["code"] if c in a.index]
+        missing = int(len(g) - len(present))
+        sub = a.loc[present]
+        sums = {c: float(sub[c].sum()) if c in sub else np.nan for c in B19001_COLS}
+        hh = float(sub["hh_total"].sum()) if len(sub) else np.nan
+        merged = bool(g["is_merged"].iloc[0])
+        if not merged:
+            med = float(sub["median_hh_income"].iloc[0]) if len(sub) else np.nan
+            method = INCOME_TRACT if np.isfinite(med) else INCOME_NONE
+        elif len(sub) and bool((sub["hh_total"] > 0).any()):
+            med = _MATCH._interpolate_median_from_b19001(sums)
+            method = INCOME_UNIT if np.isfinite(med) and med > 0 else INCOME_NONE
+        else:
+            med, method = np.nan, INCOME_NONE
+        if method == INCOME_NONE:
+            med = np.nan
+        rows.append({"unit_id": uid, **sums, "hh_total": hh, "median_hh_income": med,
+                     "income_method": method, "n_member_acs_missing": missing})
+    return pd.DataFrame(rows)
+
+
+def sum_covariates(members: pd.DataFrame, frame: pd.DataFrame, cols,
+                   suffix: str) -> pd.DataFrame:
+    """Per unit: *cols* of *frame* (keyed fips11) summed over the member codes
+    that have a row; NaN when none has. Columns renamed with *suffix*."""
+    f = frame[["fips11", *cols]].copy()
+    f["fips11"] = f["fips11"].astype(str)
+    j = members[["unit_id", "code"]].merge(f, left_on="code", right_on="fips11",
+                                           how="left")
+    out = j.groupby("unit_id")[list(cols)].sum(min_count=1)
+    return out.rename(columns={c: f"{c}{suffix}" for c in cols})
+
+
+def size_distribution(tu: pd.DataFrame) -> pd.DataFrame:
+    """Units by n 2020 tracts in the SIZE_CLASSES, merged units only."""
+    u = tu[tu["is_merged"]].drop_duplicates("unit_id")
+    rows = []
+    for lab, lo, hi in SIZE_CLASSES:
+        s = u[(u["n_tracts_2020"] >= lo) & (u["n_tracts_2020"] <= hi)]
+        rows.append({"size_class": lab, "n_units": int(len(s)),
+                     "n_tracts_2020": int(s["n_tracts_2020"].sum())})
+    return pd.DataFrame(rows)
+
+
+# =============================================================
+# DATA STEPS
+# =============================================================
+
+def _ded_case(code_col: str) -> str:
+    import sq2_core
+    return ("CASE " + " ".join(f"WHEN {code_col} = '{c}' THEN {float(v)}"
+                               for c, v in sq2_core.DEDUCTIBLE_USD.items())
+            + " ELSE NULL END")
+
+
+def code_counts(con, nfip_path: str, years) -> pd.DataFrame:
+    """In-force policies per raw censusTract code and snapshot: nfip_code,
+    year, n. The key is normalised as 09c and 10 normalise it."""
+    p = nfip_path.replace("'", "''")
+    frames = []
+    for y in years:
+        d = con.execute(f"""
+            SELECT censusTract AS nfip_code, COUNT(*) AS n
+            FROM read_parquet('{p}') WHERE {_in_force_sql(y)}
+            GROUP BY censusTract""").df()
+        d["nfip_code"] = normalise_codes(d["nfip_code"]).to_numpy()
+        d = d.groupby("nfip_code", as_index=False)["n"].sum()
+        d["year"] = y
+        frames.append(d)
+    return pd.concat(frames, ignore_index=True)
+
+
+def unit_aggregates(con, nfip_path: str, code_map: pd.DataFrame, year: int,
+                    caps: dict[str, float]) -> pd.DataFrame:
+    """Per unit and snapshot: every sum and non-null count a change outcome
+    needs, plus the unit's median and mean premium. *code_map* maps nfip_code
+    to unit_id."""
+    con.register("_c20_code_map", code_map[["nfip_code", "unit_id"]])
+    p = nfip_path.replace("'", "''")
+    db, dc = _ded_case("buildingDeductibleCode"), _ded_case("contentsDeductibleCode")
+    has_c = "(totalContentsInsuranceCoverage > 0)"
+    q = f"""
+    WITH pol AS (
+        SELECT m.unit_id,
+               totalBuildingInsuranceCoverage AS bldg,
+               totalContentsInsuranceCoverage AS cont,
+               buildingReplacementCost AS rc,
+               ratedFloodZone AS zone, postFIRMConstructionIndicator AS postfirm,
+               policyCost AS cost,
+               {db} AS ded_b, {dc} AS ded_c, {has_c} AS has_c
+        FROM read_parquet('{p}') n
+        JOIN _c20_code_map m
+          ON m.nfip_code = lpad(split_part(CAST(n.censusTract AS VARCHAR), '.', 1), 11, '0')
+        WHERE {_in_force_sql(year)}
+    )
+    SELECT unit_id,
+        COUNT(*)                                                    AS n_policies,
+        SUM(CASE WHEN has_c THEN 1 ELSE 0 END)                      AS n_contents,
+        SUM(bldg + COALESCE(cont, 0))                               AS cov_sum,
+        SUM(bldg)                                                   AS cov_b_sum,
+        COUNT(bldg)                                                 AS n_cov,
+        SUM(CASE WHEN rc > 0 THEN bldg * 1.0 / rc END)              AS ratio_sum,
+        COUNT(CASE WHEN rc > 0 THEN bldg * 1.0 / rc END)            AS n_ratio,
+        SUM(ded_b)                                                  AS ded_b_sum,
+        COUNT(ded_b)                                                AS n_ded_b,
+        SUM(CASE WHEN has_c THEN ded_c END)                         AS ded_c_sum,
+        SUM(CASE WHEN has_c AND ded_c IS NOT NULL THEN 1 ELSE 0 END) AS n_ded_c,
+        SUM(ded_b + CASE WHEN has_c THEN COALESCE(ded_c, 0) ELSE 0 END) AS ded_k_sum,
+        SUM(CASE WHEN zone LIKE 'A%' OR zone LIKE 'V%' THEN 1 ELSE 0 END) AS n_sfha,
+        SUM(CASE WHEN postfirm THEN 0 ELSE 1 END)                   AS n_prefirm,
+        SUM(CASE WHEN bldg = {caps['building_cap']} THEN 1 ELSE 0 END) AS n_at_building_cap,
+        SUM(CASE WHEN ded_b = {caps['ded_floor']} THEN 1 ELSE 0 END) AS n_at_min_ded,
+        SUM(CASE WHEN ded_b = {caps['ded_ceiling']} THEN 1 ELSE 0 END) AS n_at_max_ded,
+        SUM(CASE WHEN ded_b < {caps['ded_floor']} THEN 1 ELSE 0 END) AS n_below_mode,
+        SUM(cost)                                                   AS premium_sum,
+        COUNT(cost)                                                 AS n_premium,
+        MEDIAN(cost)                                                AS median_premium
+    FROM pol GROUP BY unit_id
+    """
+    out = con.execute(q).df()
+    con.unregister("_c20_code_map")
+    return out
+
+
+def add_means(p: pd.DataFrame, sfx: str) -> pd.DataFrame:
+    """The consumer-named means of one snapshot, each a ratio of the pooled sums
+    (the AVG the per-code queries of 09c and 10 compute, over the unit)."""
+    def r(a, b):
+        num = p[f"{a}{sfx}"].astype(float)
+        den = p[f"{b}{sfx}"].astype(float)
+        return np.where(den > 0, num / den.where(den > 0), np.nan)
+    p[f"mean_coverage{sfx}"] = r("cov_sum", "n_cov")
+    p[f"mean_coverage_building{sfx}"] = r("cov_b_sum", "n_cov")
+    p[f"mean_coverage_ratio{sfx}"] = r("ratio_sum", "n_ratio")
+    p[f"mean_deductible_building{sfx}"] = r("ded_b_sum", "n_ded_b")
+    p[f"mean_deductible_combined{sfx}"] = r("ded_k_sum", "n_ded_b")
+    p[f"share_contents{sfx}"] = r("n_contents", "n_policies")
+    p[f"sfha_share{sfx}"] = r("n_sfha", "n_policies")
+    p[f"prefirm_share{sfx}"] = r("n_prefirm", "n_policies")
+    p[f"share_at_building_cap{sfx}"] = r("n_at_building_cap", "n_policies")
+    p[f"share_at_min_deductible{sfx}"] = r("n_at_min_ded", "n_ded_b")
+    p[f"share_at_max_deductible{sfx}"] = r("n_at_max_ded", "n_ded_b")
+    p[f"share_below_mode{sfx}"] = r("n_below_mode", "n_ded_b")
+    p[f"mean_premium{sfx}"] = r("premium_sum", "n_premium")
+    return p
+
+
+def stage_inputs(base_dir: str, years) -> list[core_io.StageInput]:
+    proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
+    raw = os.path.join(base_dir, RAW_DATA_DIR)
+    inputs = [core_io.StageInput(os.path.join(proc, NFIP_ANALYSIS_FILENAME),
+                                 "03_nfip_filters_applied.py")]
+    for y in years:
+        inputs.append(core_io.StageInput(os.path.join(proc, ACS_ANALYSIS_TMPL.format(year=y)),
+                                         "06_acs_filters_applied.py"))
+    inputs.append(core_io.StageInput(os.path.join(proc, MATCHED_TRACT_TMPL.format(
+        year=min(years))), "07_acs_nfip_match.py"))
+    inputs.append(core_io.StageInput(os.path.join(proc, NRI_TRACT_FILENAME), "08_NRI.py"))
+    inputs.append(core_io.StageInput(
+        os.path.join(raw, CROSSWALK_FILENAME),
+        "(downloaded from the Census tract relationship files)"))
+    inputs.append(core_io.StageInput(
+        os.path.join(raw, CT_RELATIONSHIP_FILENAME),
+        "(downloaded from the Census 2022 Connecticut relationship files)"))
+    return inputs
+
+
+def main(allow_dirty: bool = False, force: bool = False) -> None:
+    import duckdb
+    import sq1_core
+
+    started = time.time()
+    years = tuple(sorted(core_io.run_context().years))
+    y0, y1 = years
+    proc = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
+    raw = os.path.join(BASE_DIR, RAW_DATA_DIR)
+    git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty, SCRIPT)
+    inputs = stage_inputs(BASE_DIR, years)
+    declared = core_io.validate_inputs(inputs, BASE_DIR)
+    stale = core_io.assert_inputs_not_stale(inputs, BASE_DIR, force, SCRIPT)
+    print(f"[{SCRIPT}] {ANALYSIS_NAME}; pair {pair_label(years)}")
+    print(f"  commit {git.get('commit')}  {git.get('reproducibility_status')}")
+
+    # 10's censoring constants, read from 10 (lazily: 10 reads this stage's files).
+    th = core_io.load_sibling("10_SQ2_threshold.py", "_threshold_for_units")
+    caps = {"building_cap": float(th.CENSORING_BUILDING_CAP_USD),
+            "ded_floor": float(th.CENSORING_DED_FLOOR_USD),
+            "ded_ceiling": float(th.CENSORING_DED_CEILING_USD)}
+
+    xw = os.path.join(raw, CROSSWALK_FILENAME)
+    ctrel = os.path.join(raw, CT_RELATIONSHIP_FILENAME)
+    nfip = os.path.join(proc, NFIP_ANALYSIS_FILENAME)
+
+    # --- the graph -----------------------------------------------------------
+    rel = core_geo._load_relationship(xw)[["GEOID_TRACT_10", "GEOID_TRACT_20"]].copy()
+    rel["GEOID_TRACT_20"], _ = core_geo.harmonize_ct_tracts(rel["GEOID_TRACT_20"], xw, ctrel)
+    con = duckdb.connect()
+    try:
+        cc = code_counts(con, nfip, years)
+        cc["code"], ct_report = core_geo.harmonize_ct_tracts(cc["nfip_code"], xw, ctrel)
+        cc["code"] = cc["code"].to_numpy()
+        with_pol = set(cc.loc[cc["n"] > 0, "code"])
+        units = build_units(rel, with_pol)
+        n0 = cc[cc["year"] == y0].groupby("code")["n"].sum()
+        loc = locate_units(units, n0)
+        per_unit = (units.groupby("unit_id")
+                    .agg(n_codes_2010=("n_codes_2010", "first"),
+                         n_tracts_2020=("n_tracts_2020", "first"),
+                         is_merged=("is_merged", "first")))
+        per_unit = per_unit.join(loc)
+
+        # nfip_code: the raw censusTract form; a Connecticut code also answers
+        # to its legacy alias, so the SQL join can happen before GROUP BY.
+        legacy = {new: old for old, new in core_geo.ct_tract_map(xw, ctrel).items()}
+        tu = units.copy()
+        tu["nfip_code"] = tu["code"]
+        alias = tu[tu["code"].isin(legacy)].copy()
+        alias["nfip_code"] = alias["code"].map(legacy)
+        tu = pd.concat([tu, alias], ignore_index=True)
+        tu = tu.drop(columns=["n_codes_2010", "n_tracts_2020", "is_merged"]).merge(
+            per_unit[["n_codes_2010", "n_tracts_2020", "is_merged", "n_states",
+                      "cross_state", "state_fips", "county"]],
+            left_on="unit_id", right_index=True, how="left")
+        tu = tu[["code", "nfip_code", "code_side", "unit_id", "is_merged", "n_codes_2010",
+                 "n_tracts_2020", "n_states", "cross_state", "state_fips", "county"]]
+        if tu["nfip_code"].duplicated().any():
+            raise AssertionError("an NFIP code maps to more than one unit")
+
+        # --- per-unit aggregates, both snapshots ----------------------------
+        panel = None
+        for y, sfx in ((y0, "_y0"), (y1, "_y1")):
+            a = unit_aggregates(con, nfip, tu, y, caps).set_index("unit_id")
+            a = a.add_suffix(sfx)
+            panel = a if panel is None else panel.join(a, how="outer")
+    finally:
+        con.close()
+    sums = [c for c in panel.columns if c != "median_premium_y0" and c != "median_premium_y1"]
+    panel[sums] = panel[sums].fillna(0.0)
+    panel = panel[(panel["n_policies_y0"] > 0) | (panel["n_policies_y1"] > 0)]
+    for sfx in ("_y0", "_y1"):
+        panel = add_means(panel, sfx)
+    panel = panel.join(per_unit, how="left")
+    panel["county5"] = panel["county"]
+    panel["propertyState"] = panel["state_fips"].map(_MATCH.FIPS_TO_STATE_ABBR)
+
+    # --- income (ACS y0), FIAR, covariates -----------------------------------
+    members20 = tu[(tu["code_side"] != "2010") & (tu["nfip_code"] == tu["code"])][
+        ["unit_id", "code", "is_merged"]]
+    members20 = members20[members20["unit_id"].isin(panel.index)]
+    acs = {y: pd.read_parquet(os.path.join(proc, ACS_ANALYSIS_TMPL.format(year=y)))
+           for y in years}
+    inc = unit_income(members20, acs[y0]).set_index("unit_id")
+    panel = panel.join(inc, how="left")
+    fiar_in = pd.DataFrame({"median_premium": panel["median_premium_y0"],
+                            "mean_premium": panel["mean_premium_y0"],
+                            "median_hh_income": panel["median_hh_income"]},
+                           index=panel.index)
+    fiar = sq1_core.compute_fiar_ratios(fiar_in, core_stats.B19001_MIDPOINTS)
+    for c in fiar.columns:
+        if c.startswith("FIAR_"):
+            panel[c] = fiar[c]
+    for y in years:
+        cov = sum_covariates(members20, acs[y], ACS_COUNT_COLS, f"_acs{y}")
+        panel = panel.join(cov, how="left")
+        panel[f"poverty_rate_acs{y}"] = (panel[f"below_poverty_acs{y}"]
+                                         / panel[f"poverty_total_acs{y}"].where(
+                                             panel[f"poverty_total_acs{y}"] > 0))
+        panel[f"homeownership_rate_acs{y}"] = (panel[f"owner_occupied_acs{y}"]
+                                               / panel[f"tenure_total_acs{y}"].where(
+                                                   panel[f"tenure_total_acs{y}"] > 0))
+    nri = pd.read_parquet(os.path.join(proc, NRI_TRACT_FILENAME), columns=["fips11", "FLOOD_EALT"])
+    nri["fips11"], _ = core_geo.harmonize_ct_tracts(nri["fips11"].astype(str), xw, ctrel)
+    nri["fips11"] = nri["fips11"].to_numpy()
+    panel = panel.join(sum_covariates(members20, nri, ("FLOOD_EALT",), ""), how="left")
+    panel = panel.copy()          # one block after the column-by-column joins
+    n_min = MIN_POLICIES_PER_TRACT
+    panel["in_fiar_panel"] = (((panel["n_policies_y0"] >= n_min)
+                               | (panel["n_policies_y1"] >= n_min))
+                              & np.isfinite(panel["FIAR_median"].astype(float)))
+    panel = panel.reset_index().rename(columns={"index": "unit_id"})
+
+    # --- the membership check against 07's matched set -----------------------
+    matched = pd.read_parquet(os.path.join(proc, MATCHED_TRACT_TMPL.format(year=y0)),
+                              columns=["fips11", "n_policies"])
+    matched["fips11"] = matched["fips11"].astype(str)
+    unmerged_codes = set(tu.loc[~tu["is_merged"], "code"])
+    m_unmerged = set(matched["fips11"]) & unmerged_codes
+    p_unmerged = set(panel.loc[panel["in_fiar_panel"] & ~panel["is_merged"], "unit_id"])
+    only_panel = sorted(p_unmerged - m_unmerged)
+    only_matched = sorted(m_unmerged - p_unmerged)
+    both = sorted(p_unmerged & m_unmerged)
+    mp = matched.set_index("fips11")["n_policies"]
+    pp = panel.set_index("unit_id")["n_policies_y0"]
+    n_diff = int(sum(float(mp[c]) != float(pp[c]) for c in both))
+    check = {"matched_file": MATCHED_TRACT_TMPL.format(year=y0),
+             "n_unmerged_in_both": len(both),
+             "n_only_in_unit_panel": len(only_panel), "only_in_unit_panel": only_panel[:50],
+             "n_only_in_matched": len(only_matched), "only_in_matched": only_matched[:50],
+             "n_policy_count_differences": n_diff,
+             "n_matched_codes_now_merged": int(len(set(matched["fips11"]) - unmerged_codes))}
+    print(f"  membership check (unmerged units vs {check['matched_file']}): "
+          f"{len(both):,} in both, {len(only_panel):,} only in the unit panel, "
+          f"{len(only_matched):,} only in 07's set, {n_diff} policy-count differences")
+
+    # --- write ---------------------------------------------------------------
+    written: list[str] = []
+    for df, path in ((tu, tract_units_path(RUN_ROOT, years)),
+                     (panel, unit_panel_path(RUN_ROOT, years))):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        df.to_parquet(path, index=False)
+        written.append(core_io.project_relative(path, BASE_DIR))
+
+    merged = panel[panel["is_merged"]]
+    sizes = size_distribution(tu)
+    top = (tu[tu["is_merged"]].drop_duplicates("unit_id")
+           .merge(panel[["unit_id", "n_policies_y0", "n_policies_y1"]], on="unit_id", how="left")
+           .sort_values(["n_tracts_2020", "n_policies_y0", "unit_id"],
+                        ascending=[False, False, True]).head(10))
+    summary = {
+        "pair": pair_label(years),
+        "n_units_with_policies": int(len(panel)),
+        "n_merged_units_with_policies": int(len(merged)),
+        "n_units_in_fiar_panel": int(panel["in_fiar_panel"].sum()),
+        "n_merged_units_in_fiar_panel": int((panel["in_fiar_panel"] & panel["is_merged"]).sum()),
+        "n_tracts_2020_merged": int(tu.loc[tu["is_merged"] & (tu["code_side"] != "2010")
+                                           & (tu["nfip_code"] == tu["code"]), "code"].nunique()),
+        "n_rescue_codes_merged": int((tu["code_side"] == "2010").sum()),
+        "size_distribution": sizes.to_dict("records"),
+        "n_cross_state_units": int(per_unit.loc[per_unit["is_merged"], "cross_state"].sum()),
+        "top10_by_size": top[["unit_id", "state_fips", "n_tracts_2020", "n_codes_2010",
+                              "n_policies_y0", "n_policies_y1"]].to_dict("records"),
+        "income_method_counts": panel["income_method"].value_counts().to_dict(),
+    }
+    for k, v in summary.items():
+        if not isinstance(v, (list, dict)):
+            print(f"  {k:<36} {v}")
+    manifest = core_io.stage_manifest(
+        analysis=ANALYSIS_NAME, script=SCRIPT, base_dir=BASE_DIR,
+        input_paths=[i.path for i in inputs], outputs=written,
+        runtime_seconds=time.time() - started, git=git, seed=None,
+        stale_inputs=stale,
+        extra={"declared_inputs": declared, "rule": "C20 treatment A; see the header",
+               "in_force_definition": "07_acs_nfip_match.in_force_predicate",
+               "counting_unit": {str(y): _MATCH.counting_unit_label(y) for y in years},
+               "censoring_constants": caps, "min_policies": n_min,
+               "ct_harmonisation_codes": {k: v for k, v in ct_report.items()
+                                          if k != "unmapped_geoids"},
+               "summary": summary, "membership_check": check})
+    rel_m = core_io.write_manifest(os.path.join(RUN_ROOT, OUT_MANIFEST), manifest, BASE_DIR)
+    print(f"  manifest {rel_m}")
+    print(f"[{SCRIPT}] done in {time.time() - started:.1f} s")
+
+
+if __name__ == "__main__":
+    _p = argparse.ArgumentParser(description=ANALYSIS_NAME)
+    _p.add_argument("--allow-dirty", action="store_true",
+                    help="run on a dirty tree; outputs then match no commit")
+    _p.add_argument("--force", action="store_true",
+                    help="run although a declared input is stale; the manifest records it")
+    _a = _p.parse_args()
+    _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
+    _orig = sys.stdout
+    sys.stdout = _tee
+    try:
+        main(allow_dirty=_a.allow_dirty, force=_a.force)
+    finally:
+        sys.stdout = _orig
+        _tee.close()
