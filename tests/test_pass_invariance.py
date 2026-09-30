@@ -57,13 +57,13 @@ C20 - A DECLARED MOVE (95b925a; CL-4.7, 2026-09-30)
 --------------------------------------------------
 Treatment A (07b tract units) legitimately moved two pinned artefacts: the
 national income-group table and the SQ2 threshold summary are now computed on
-tract units. Their pins are TO BE RE-PINNED (C20) from the author's run of
-scripts/c20_measure_pins.py, which calls this file's fingerprint(). The zone
-panel is no longer dyn_panel_tract_zone.parquet (not written since C20) but
-dyn_panel_unit_zone.parquet, keyed (unit_id, zone); its pin arrives with the same
-measurement and the test skips with its reason until then. Every other pin is
-untouched: the level artefacts (dyn_panel_tract, fiar_tract, acs, nfip) must not
-move, and C20 does not move them.
+tract units. Their pins were RE-PINNED (C20) from the author's run of
+scripts/c20_measure_pins.py (2026-09-30T11:20:29Z, HEAD ff291c3, duckdb 1.5.4),
+which calls this file's fingerprint(); pasted verbatim. The zone panel is no
+longer dyn_panel_tract_zone.parquet (not written since C20) but
+dyn_panel_unit_zone.parquet, keyed (unit_id, zone), pinned by the same
+measurement. Every other pin is untouched: the level artefacts (dyn_panel_tract,
+fiar_tract, acs, nfip) must not move, and C20 does not move them.
 """
 
 from __future__ import annotations
@@ -170,13 +170,21 @@ PINS: dict[str, _Pin] = {
         values_sha256="7a1793e4d252e03bc12b1f138e98e77f3b72b7f7723a85410dd71e5dbb30d939",
         file_sha256_at_capture="c6ed9751da065fed9fdeb2dfe4d1928b257f881720b7451f80d210a5772ca161",
         mtime_at_capture="2026-09-14 20:02:26"),
-    # TO BE RE-PINNED (C20): pre-C20 value, moved by treatment A (95b925a).
+    # RE-PINNED (C20, CL-4.7): c20_measure_pins.py at ff291c3, pasted verbatim.
+    # Superseded pre-C20 values_sha256 0ebe4aed..., file 8b5b8588....
     "data/processed/dyn_income_group_national.csv": _Pin(
         key=('indicator', 'group'), n_rows=24, n_keys=24, n_columns=14,
         columns_sha256="f4ab03a72b29728047d9d6bd3b449eac68c0f23118507597b4f7635c6f969833",
-        values_sha256="0ebe4aed7223cc30ca03bb36602380b68de11bc984774932ac6a7739d2ddc843",
-        file_sha256_at_capture="8b5b8588c368f325b6d1f00df94eff5eed06a37856b86b5264c0723c39d4dc26",
-        mtime_at_capture="2026-09-14 20:02:26"),
+        values_sha256="dc6dac9f1e5208beed2fea5dd96afab78a21918a85479dca1dc3908d3e5ade99",
+        file_sha256_at_capture="e18857ca185ca29095f5b767576b694b7d87a74428788c46dd81e031d9d95478",
+        mtime_at_capture="2026-09-30 10:20:45"),
+    # NEW (C20, CL-4.7): the unit x zone panel replaces dyn_panel_tract_zone.
+    "data/processed/dyn_panel_unit_zone.parquet": _Pin(
+        key=('unit_id', 'zone'), n_rows=82598, n_keys=82598, n_columns=31,
+        columns_sha256="79293a900e8a32e57f6f5144acb940458f6585eeb63fc48a2bc5f9fa61419358",
+        values_sha256="ef7161d00e36cf5acdfd7291f8534da15d29171aa8d67cff2ace7653673b5c7c",
+        file_sha256_at_capture="c185c1e4a39fb8c7e75212b57a59b2651d0d5baf6a2be67e988a52b64fbe9abf",
+        mtime_at_capture="2026-09-30 10:20:45"),
     "output/tables/sq3/h6a_levels/01_h6a_primary_margins_2024.csv": _Pin(
         key=('test_id',), n_rows=4, n_keys=4, n_columns=91,
         columns_sha256="12dc1bbb1cdaf755b681b53ff46a7dfda434fb2c6ffbb115a7e3e4ae6a5135b1",
@@ -195,13 +203,14 @@ PINS: dict[str, _Pin] = {
         values_sha256="f5eaf37adc38d6708f6a1c9b0489929420c98b1ff820017b47da09fff4e42e0e",
         file_sha256_at_capture="560ee045274e297bf3e1b701b28d769e88c02242b1ee2e3bea714bca02cf70ab",
         mtime_at_capture="2026-09-14 19:25:51"),
-    # TO BE RE-PINNED (C20): pre-C20 value, moved by treatment A (95b925a).
+    # RE-PINNED (C20, CL-4.7): c20_measure_pins.py at ff291c3, pasted verbatim.
+    # Superseded pre-C20 values_sha256 e32cd726..., file 2660cc79....
     "output/tables/sq2/primary/threshold_h3_summary.csv": _Pin(
         key=('threshold_variable', 'outcome', 'specification'), n_rows=12, n_keys=12, n_columns=102,
         columns_sha256="670ac215a741cc4cea656e9c55efa1145af55601325bfacd9b8468f0d599b65f",
-        values_sha256="e32cd726d087102c1e84aed3bb30030902c5f0c453b755dfdee9c503773b3603",
-        file_sha256_at_capture="2660cc79a970fa527afe3405e49cabbbbdf482886b54c4211ed3b388581402ab",
-        mtime_at_capture="2026-09-16 10:48:32"),
+        values_sha256="54f3aeb4ceb84bc30d1f9da11d3f836678bb2ce8bb6d96972b6dab238d772c9e",
+        file_sha256_at_capture="98192d71958bb293847c5e75c1bfed00fa0f43bf403604b63901c3e7a2fae17d",
+        mtime_at_capture="2026-09-30 11:01:39"),
 }# ------------------------------------------------------------------------------
 
 

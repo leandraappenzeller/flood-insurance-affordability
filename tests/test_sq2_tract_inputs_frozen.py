@@ -51,10 +51,10 @@ unit). What C20 made false here, and only that, is changed: the key is unit_id
 (not fips11), the counts are 21,013 / 19,607 / 19,607 units, and the digest and
 moments describe the unit panel. What the file proves is unchanged: the
 estimation input is frozen, one row per key, CDI and DII share one sample, CER's
-sample contains the survivors. The FROZEN block below is TO BE RE-PINNED (C20)
-from the author's run of scripts/c20_measure_pins.py, which reproduces _panel_path,
-_load and _digest of this file by importing them; until then the size, digest and
-moment tests fail on the pre-C20 values, correctly.
+sample contains the survivors. The FROZEN block below was RE-PINNED (C20) from
+the author's run of scripts/c20_measure_pins.py (2026-09-30, HEAD ff291c3), which
+reproduces _panel_path, _load and _digest of this file by importing them; it is
+pasted verbatim.
 
 This test WRITES NOTHING and skips loudly when the panel has not been built.
 """
@@ -95,29 +95,35 @@ class _Frozen:
 
 
 # ===================================================================
-# TO BE RE-PINNED (C20). The values below are the PRE-C20 tract pins
-# (d3_measure_tract_inputs.py, HEAD 1d99e59, 2026-09-15), kept verbatim until the
-# author pastes the output of scripts/c20_measure_pins.py over this block.
+# AUTHOR-MEASURED 2026-09-30T11:20:29Z (scripts/c20_measure_pins.py, HEAD
+# ff291c3; duckdb 1.5.4, python 3.12.13; final-mode unit panels of the C20
+# chain). Pasted verbatim. Panel file SHA-256 (provenance only):
+#   CDI threshold_h3_panel_CDI_FIAR_bivariate.parquet  439ac2744f62cccd2887e7dc3ce9146907921aa5428c00723f136d8997f702b6
+#   CER threshold_h3_panel_CER_FIAR_bivariate.parquet  6be695bf6fd76673d00213b5f134317583e63221ce4aea58e7b14b46113c4bec
+#   DII threshold_h3_panel_DII_FIAR_bivariate.parquet  b226f8d9a593eec0612fe5c3a9b1d2845c415d8ba11b246b8020aa806b2baf31
+# Superseded (pre-C20 tract pins, d3_measure_tract_inputs.py, HEAD 1d99e59,
+# 2026-09-15): 25,501 / 23,463 / 23,463 tracts, CER sha256 c68fe73f...,
+# CDI 646c6537..., DII 3180b9b0....
 # ===================================================================
 FROZEN: dict[str, _Frozen] = {
-    "CER": _Frozen(
-        n_units=25501,
-        sha256="c68fe73fa4b90a03a50ce29de0d6d7c7093992377240a9fe0fd7bb0272329bd5",
-        fiar_sum=283.82170844175795, outcome_sum=-137.92052965987185,
-        fiar_min=0.001365994536021856, fiar_max=0.08954628362973097,
-        outcome_min=-41.0, outcome_max=1.0),
     "CDI": _Frozen(
-        n_units=23463,
-        sha256="646c6537d8e7ddcf9f3afb17db5d43e90f7ac0bd417e5e9b87e90065712eb1fd",
-        fiar_sum=262.45049229264106, outcome_sum=-248.37459720233787,
+        n_units=19607,
+        sha256="e0619a476891046e4b3361b5e58bd6d8172c6825ea5025d2ec0b4f222940142e",
+        fiar_sum=221.5713087429766, outcome_sum=-232.72541789494352,
         fiar_min=0.001365994536021856, fiar_max=0.08954628362973097,
         outcome_min=-0.6682667358588479, outcome_max=0.3621716751470881),
-    "DII": _Frozen(
-        n_units=23463,
-        sha256="3180b9b0a0421a4a63a2564a835fd485e8083a53d9b1e0334e1ffabe51fbd2db",
-        fiar_sum=262.45049229264106, outcome_sum=258.4273669972644,
+    "CER": _Frozen(
+        n_units=21013,
+        sha256="0f7e6f3704b6a4ad8c1d86b4293d2f7cca9dbe168391bb53989ccf60308f3318",
+        fiar_sum=236.00765080433303, outcome_sum=271.5814501382311,
         fiar_min=0.001365994536021856, fiar_max=0.08954628362973097,
-        outcome_min=-0.4827586206896552, outcome_max=1.0612397311426438),
+        outcome_min=-20.666666666666668, outcome_max=1.0),
+    "DII": _Frozen(
+        n_units=19607,
+        sha256="b3e66ce55c7db512fbbe5efd0fd2877952139ed14006246122958a99180db9b6",
+        fiar_sum=221.5713087429766, outcome_sum=218.47551443071845,
+        fiar_min=0.001365994536021856, fiar_max=0.08954628362973097,
+        outcome_min=-0.4827586206896552, outcome_max=1.0037593984962407),
 }
 
 
@@ -185,7 +191,7 @@ class TestTractLevelInputFrozen:
         df = _load(outcome)
         assert len(df) == df["unit_id"].nunique(), (
             f"{outcome}: {len(df) - df['unit_id'].nunique():,} duplicated unit "
-            "key(s) — the H3 sample must carry exactly one row per unit")
+            "key(s) - the H3 sample must carry exactly one row per unit")
 
     def test_tract_count_unchanged(self, outcome: str) -> None:
         frozen = FROZEN[outcome]
