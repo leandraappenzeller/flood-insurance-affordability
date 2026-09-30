@@ -876,11 +876,13 @@ def main() -> None:
     # baseline ACS file and the two Census geography files. If 10 renames any of
     # them this list follows rather than going stale.
     xw, ctrel = tr._geo_paths(None, None)
-    inputs = [os.path.join(proc_dir, tr.FIAR_TRACT_FILENAME_TMPL.format(year=y))
+    # PASS-1: fiar_tract and acs through tr.shared_input (the primary tree's in
+    # a pass); a pass has no fiar_tract of its later year, recorded as absent.
+    inputs = [tr.shared_input(proc_dir, tr.FIAR_TRACT_FILENAME_TMPL.format(year=y))
               for y in tr.OUTCOME_YEARS]
     inputs += [nfip_path,
-               os.path.join(proc_dir,
-                            tr.ACS_ANALYSIS_FILENAME_TMPL.format(year=tr.BASELINE_YEAR)),
+               tr.shared_input(proc_dir,
+                               tr.ACS_ANALYSIS_FILENAME_TMPL.format(year=tr.BASELINE_YEAR)),
                xw, ctrel]
     manifest = core_io.stage_manifest(
         analysis=("HLS grid bootstrap, Part B: mandatory points per cell "
@@ -896,6 +898,7 @@ def main() -> None:
         git=core_io.git_state(base_dir),
         seed=None,                        # this stage draws no randomness
         extra={
+            **core_io.primary_reads_extra(inputs),   # PASS-1, ruling 2
             "reference_file": "docs/sq2_hls_grid_bootstrap_algorithm.md",
             "governing_paragraph": ("A.6, dated paragraph of 2026-08-21 (grid vs "
                                     "admissible support), and the Source of "

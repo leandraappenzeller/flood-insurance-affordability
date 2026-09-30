@@ -2070,6 +2070,16 @@ def _national_income_tercile_cuts(proc_dir: str) -> Tuple[float, float]:
     return core_stats.national_income_tercile_cuts(path)
 
 
+def shared_input(proc_dir: str, name: str) -> str:
+    """A processed file a pass shares with the primary run (fiar_tract and
+    acs_analysis of the baseline year): under *proc_dir* on the primary pass;
+    in a pass (PASS-1, ruling 2) the PRIMARY tree's copy, read-only through
+    core_io.primary_input. sq2_hls resolves its inputs through this too."""
+    if core_io.run_context().is_primary:
+        return os.path.join(proc_dir, name)
+    return core_io.primary_input(PROCESSED_DATA_DIR + name)
+
+
 def tercile_cut_source(proc_dir: str) -> Tuple[str, dict]:
     """The ONE file the income terciles are cut on, and the record of why.
 
@@ -2408,10 +2418,12 @@ SPEC_CENSORING: str = "censoring_controls"
 # CONTROL_COLS (homeownership, poverty, SFHA, pre-FIRM) stays OUT of the
 # estimation, unchanged by this decision: those change the estimand rather
 # than removing a mechanical bound (author decision 2026-08-10).
+# PASS-1: the baseline year of the run (2023 primary, 2024 in the pass).
 CENSORING_CONTROLS: dict[str, List[str]] = {
     "CER": [],
-    "CDI": ["share_at_building_cap_2023"],
-    "DII": ["share_at_min_deductible_2023", "share_at_max_deductible_2023"],
+    "CDI": [f"share_at_building_cap_{BASELINE_YEAR}"],
+    "DII": [f"share_at_min_deductible_{BASELINE_YEAR}",
+            f"share_at_max_deductible_{BASELINE_YEAR}"],
 }
 
 # The COMPARISON control set: what each outcome gets when the question is
@@ -2419,9 +2431,9 @@ CENSORING_CONTROLS: dict[str, List[str]] = {
 # CER takes the cap share so the one outcome with no censoring control of its
 # own is still shown against one; DII takes it for the same reason CDI does.
 COMPARISON_CONTROLS: dict[str, List[str]] = {
-    "CER": ["share_at_building_cap_2023"],
+    "CER": [f"share_at_building_cap_{BASELINE_YEAR}"],
     "CDI": [],
-    "DII": ["share_at_building_cap_2023"],
+    "DII": [f"share_at_building_cap_{BASELINE_YEAR}"],
 }
 
 # Which specification the THESIS reports as primary, per outcome. Recorded as
@@ -2958,30 +2970,24 @@ def resolve_out_dirs(mode: str, base_dir: str) -> dict[str, str]:
 PAIR_ELIGIBILITY_DELTA_FILENAME = "pair_eligibility_delta.csv"
 
 
-def write_pair_eligibility_delta(proc_dir: str, results_dir: str) -> str | None:
-    """How this pass's eligible tract set differs from the primary's, per year.
+def write_pair_eligibility_delta(proc_dir: str, results_dir: str,
+                                 primary_panel: "str | None" = None) -> str | None:
+    """How this pass's eligible UNIT set differs from the primary's (PASS-1, R2).
 
-    NEVER WIRED INTO main() (CL-1 B3, author decision 2026-09-16). Nothing in the
-    pipeline calls this function, so the D-H-deciding table has never been
-    written; only tests/test_pass_safety.py exercises it. Wiring it is the
-    extension tranche. Kept, not deleted, for that reason.
+    RULED (author, 2026-09-30; was D-H). Eligibility is PASS-SPECIFIC: a unit
+    is in a pair's panel when it holds >= MIN_POLICIES_PER_TRACT policies in y0
+    or y1 of THAT pair and has a finite unit FIAR (07b's in_fiar_panel). So the
+    [2024, 2025] pass's set need not equal the primary [2023, 2024] set even
+    where both describe 2024. This table sizes the difference instead of
+    arguing it: units in the primary panel, in the pass panel, in both, in one
+    only, compared on unit_id (ruling 5), nationally and per state. The policy
+    columns count the one year the two pairs share, from each panel's own
+    column for that year, so a one-side-only count has a size.
 
-    D-H IS OPEN, AND THIS TABLE IS WHAT SHOULD DECIDE IT.
-
-    Stage 07 retains a tract only if it matches ACS in the years the run asks
-    for, so the [2024, 2025] pass's 2024 tract set need not equal the primary
-    run's 2024 tract set even though both describe 2024: the pass's retention
-    also depends on 2025, the primary's on 2023. The two candidate rules are
-
-      (a) PASS-SPECIFIC eligibility — each pass uses its own set. Implemented
-          here as the default (2022 audit, A15): it keeps every pass internally
-          consistent, which is what a within-pass change model needs.
-      (b) RESTRICT to the primary's 2024 set — comparable across passes, at the
-          cost of dropping tracts the pass legitimately observes.
-
-    Neither is obviously right and the choice is the author's. Rather than argue
-    it, this writes down HOW MUCH it costs: the tracts and policies that are in
-    one set and not the other, per shared year. Under the primary run there is
+    The two panels are 07b's unit_panel files: the primary one from the
+    primary tree (read-only; *primary_panel* overrides the path, for tests),
+    the pass's from *proc_dir*. A missing file is a
+    NOT COMPARABLE row, never an absent table. Under the primary run there is
     nothing to compare and the function returns None.
 
     Returns the path written, or None.
@@ -2992,54 +2998,66 @@ def write_pair_eligibility_delta(proc_dir: str, results_dir: str) -> str | None:
 
     import pandas as pd                                  # local: see 10's header
 
-    primary_proc = os.path.join(ctx.repo_root, "data", "processed")
-    rows: list[dict[str, object]] = []
-    for year in sorted(set(OUTCOME_YEARS) & set(core_io.primary_years())):
-        name = FIAR_TRACT_FILENAME_TMPL.format(year=year)
-        here, there = os.path.join(proc_dir, name), os.path.join(primary_proc, name)
-        if not (os.path.exists(here) and os.path.exists(there)):
-            rows.append({"year": year, "status": "NOT COMPARABLE",
-                         "reason": ("this pass has no such file" if not
-                                    os.path.exists(here) else
-                                    "the primary tree has no such file"),
-                         "pass_tracts": None, "primary_tracts": None,
-                         "pass_only_tracts": None, "primary_only_tracts": None,
-                         "pass_policies": None, "primary_policies": None,
-                         "pass_only_policies": None,
-                         "primary_only_policies": None})
-            continue
-        cols = ["fips11", "n_policies"]
-        a = pd.read_parquet(here, columns=cols)
-        b = pd.read_parquet(there, columns=cols)
-        a["fips11"] = a["fips11"].astype(str)
-        b["fips11"] = b["fips11"].astype(str)
-        sa, sb = set(a["fips11"]), set(b["fips11"])
-        # Both SET SIZES sit beside the one-side-only counts, for tracts and
-        # for policies, so the delta reads as a share without opening the
-        # panels: a one-side-only count with no denominator is a number nobody
-        # can size.
-        rows.append({
-            "year": year,
-            "status": "COMPARED",
-            "reason": "",
-            "pass_tracts": len(sa),
-            "primary_tracts": len(sb),
-            "pass_only_tracts": len(sa - sb),
-            "primary_only_tracts": len(sb - sa),
-            "pass_policies": int(a["n_policies"].sum()),
-            "primary_policies": int(b["n_policies"].sum()),
-            "pass_only_policies":
-                int(a.loc[a["fips11"].isin(sa - sb), "n_policies"].sum()),
-            "primary_only_policies":
-                int(b.loc[b["fips11"].isin(sb - sa), "n_policies"].sum()),
+    primary_years = tuple(sorted(core_io.primary_years()))
+    pass_years = tuple(sorted(OUTCOME_YEARS))
+    shared = sorted(set(pass_years) & set(primary_years))
+    here = os.path.join(proc_dir, _UNITS.UNIT_PANEL_TMPL.format(
+        pair=_UNITS.pair_label(pass_years)))
+    there = primary_panel or _UNITS.unit_panel_path(ctx.repo_root, primary_years)
+
+    def _load(path: str, years: tuple) -> "pd.DataFrame":
+        cols = ["unit_id", "state_fips", "is_merged", "in_fiar_panel"]
+        pol = {y: f"n_policies_y{i}" for i, y in enumerate(years)}
+        df = pd.read_parquet(path, columns=cols + [pol[y] for y in shared])
+        df = df[df["in_fiar_panel"].astype(bool)].copy()
+        df["unit_id"] = df["unit_id"].astype(str)
+        df["state_fips"] = df["state_fips"].astype(str).str.zfill(2)
+        df["is_merged"] = df["is_merged"].astype(bool)
+        df["_pol"] = sum(df[pol[y]].fillna(0) for y in shared) if shared else 0
+        return df.set_index("unit_id")
+
+    def _row(scope: str, state: str, a: "pd.DataFrame | None",
+             b: "pd.DataFrame | None", reason: str = "") -> dict[str, object]:
+        row: dict[str, object] = {"scope": scope, "state_fips": state,
+                                  "status": "NOT COMPARABLE" if reason else "COMPARED",
+                                  "reason": reason}
+        if a is None or b is None:
+            return row
+        sa, sb = set(a.index), set(b.index)
+        both, p_only, q_only = sa & sb, sb - sa, sa - sb
+        row.update({
+            "n_primary": len(sb), "n_pass": len(sa), "n_both": len(both),
+            "n_primary_only": len(p_only), "n_pass_only": len(q_only),
+            "n_merged_primary": int(b["is_merged"].sum()),
+            "n_merged_pass": int(a["is_merged"].sum()),
+            "shared_year": ",".join(str(y) for y in shared),
+            "policies_primary": int(b["_pol"].sum()),
+            "policies_pass": int(a["_pol"].sum()),
+            "policies_primary_only": int(b.loc[sorted(p_only), "_pol"].sum()),
+            "policies_pass_only": int(a.loc[sorted(q_only), "_pol"].sum()),
         })
+        return row
+
+    missing = [(p, who) for p, who in ((here, "this pass"), (there, "the primary tree"))
+               if not os.path.exists(p)]
+    if missing:
+        rows = [_row("national", "", None, None,
+                     "; ".join(f"{who} has no such file: {os.path.basename(p)}"
+                               for p, who in missing))]
+    else:
+        a, b = _load(here, pass_years), _load(there, primary_years)
+        rows = [_row("national", "", a, b)]
+        for st in sorted(set(a["state_fips"]) | set(b["state_fips"])):
+            rows.append(_row("state", st, a[a["state_fips"] == st],
+                             b[b["state_fips"] == st]))
 
     df = pd.DataFrame(rows)
     df.insert(0, "pass_role", ctx.pass_role)
     df.insert(1, "pair", ctx.pair)
+    df["compared_on"] = "unit_id"
     df["eligibility_rule"] = "pass_specific"
-    df["decision_status"] = "D-H OPEN: (a) pass-specific [implemented default], "\
-                            "(b) restrict to the primary set"
+    df["decision_status"] = ("RULED (PASS-1 R2, 2026-09-30): pass-specific eligibility, "
+                             ">=10 policies in y0 or y1 and a finite unit FIAR")
     os.makedirs(results_dir, exist_ok=True)
     path = os.path.join(results_dir, PAIR_ELIGIBILITY_DELTA_FILENAME)
     core_io.assert_not_primary_tree(path, ctx)
@@ -4967,26 +4985,39 @@ def write_run_manifest(
         extra={
             "role": "SQ2 primary H3 threshold analysis",
             "declared_inputs": declared,
+            **core_io.primary_reads_extra(
+                [p for p in inputs.values() if os.path.exists(p)]),   # PASS-1
             "config": config,
         },
     )
     core_io.write_manifest(manifest_path, manifest, base_dir)
 
 
-def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
+def stage_inputs(base_dir: str, run_root: "str | None" = None) -> list[core_io.StageInput]:
     """Every file this stage declares it reads, the script that produces it, and
-    the files it is derived FROM (which the staleness guard compares against)."""
-    proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
+    the files it is derived FROM (which the staleness guard compares against).
+
+    PASS-1: the NFIP file is the run's own (*run_root*, *base_dir* when
+    omitted). In a pass fiar_tract and acs_analysis of the baseline year and
+    the income-tercile cut file are the primary tree's (shared_input), declared
+    without depends_on: the pass neither rebuilds them nor dates them against
+    its own NFIP extract."""
+    proc = os.path.join(run_root or base_dir, PROCESSED_DATA_DIR)
     raw = os.path.join(base_dir, RAW_DATA_DIR)
     nfip = os.path.join(proc, NFIP_ANALYSIS_FILENAME)
+    primary = core_io.run_context().is_primary
+    cut = ([] if primary else [core_io.StageInput(
+        path=tercile_cut_source(proc)[0],
+        produced_by="09_SQ1_national.py --income-basis B19013 (primary tree)")])
     return [
         core_io.StageInput(path=nfip, produced_by="03_nfip_filters_applied.py"),
         core_io.StageInput(
-            path=os.path.join(proc, FIAR_TRACT_FILENAME_TMPL.format(year=BASELINE_YEAR)),
+            path=shared_input(proc, FIAR_TRACT_FILENAME_TMPL.format(year=BASELINE_YEAR)),
             produced_by="09_SQ1_national.py --income-basis B19013",
-            depends_on=(nfip,)),
+            depends_on=(nfip,) if primary else ()),
+        *cut,
         core_io.StageInput(
-            path=os.path.join(proc, ACS_ANALYSIS_FILENAME_TMPL.format(year=BASELINE_YEAR)),
+            path=shared_input(proc, ACS_ANALYSIS_FILENAME_TMPL.format(year=BASELINE_YEAR)),
             produced_by="06_acs_filters_applied.py"),
         # The two Census files core_geo needs to build the Connecticut mapping the
         # outcome aggregates are harmonised through. Declared NON-OPTIONAL and for
@@ -5075,7 +5106,7 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     # numbers about a sample that no longer exists. Both checked before any work.
     git = core_io.require_clean_working_tree(base_dir, allow_dirty,
                                              "10_SQ2_threshold.py")
-    _stage_inputs = stage_inputs(base_dir)
+    _stage_inputs = stage_inputs(base_dir, RUN_ROOT)
     declared = core_io.validate_inputs(_stage_inputs, base_dir)
     stale = core_io.assert_inputs_not_stale(_stage_inputs, base_dir, force,
                                             "10_SQ2_threshold.py")
@@ -5176,10 +5207,19 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
         "grid_max_points": GRID_MAX_POINTS, "controls": [], "alpha": H3_ALPHA,
     }
     inputs = {
-        "fiar_tract": os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=BASELINE_YEAR)),
+        "fiar_tract": shared_input(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=BASELINE_YEAR)),
         "nfip": nfip_path,
-        "acs": os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=BASELINE_YEAR)),
+        "acs": shared_input(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=BASELINE_YEAR)),
     }
+    # PASS-1 (R2): the pass's eligibility against the primary's, per unit_id.
+    # None, and nothing written, on the primary run.
+    if not core_io.run_context().is_primary:
+        inputs["income_tercile_cuts"] = tercile_cut_source(proc_dir)[0]
+        delta_path = write_pair_eligibility_delta(proc_dir, results_dir)
+        if delta_path:
+            outputs.append(delta_path)
+            print(f"Saved {PAIR_ELIGIBILITY_DELTA_FILENAME} to "
+                  f"{os.path.relpath(delta_path, base_dir)}")
     warnings = [f"{o}: {results[o].get('estimation_error', '')}"
                 for o in H3_OUTCOMES if not results[o]["estimation_ok"]]
     manifest_path = os.path.join(results_dir, THRESHOLD_H3_MANIFEST_FILENAME)

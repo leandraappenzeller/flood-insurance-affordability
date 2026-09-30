@@ -367,6 +367,7 @@ def main(argv: list[str] | None = None) -> int:
         input_paths=inputs, outputs=written,
         runtime_seconds=time.time() - started, git=git, seed=seed,
         extra={
+            **core_io.primary_reads_extra(inputs),   # PASS-1, ruling 2
             "package": "piecewise-regression "
                        + importlib.metadata.version("piecewise-regression"),
             "model": "continuous kink, one breakpoint (no jump)",

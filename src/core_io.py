@@ -391,6 +391,35 @@ PRIMARY_ONLY_STAGES: tuple[str, ...] = (
 )
 
 
+def primary_input(relpath: str) -> str:
+    """The PRIMARY tree's copy of a shared input, for any run (PASS-1, ruling 2).
+
+    A pass rebuilds only the change-outcome chain; the inputs it shares with the
+    primary run (acs_analysis of the reference year, the NRI tract index,
+    fiar_tract of the reference year, matched_tract) exist only in the primary
+    tree and are READ there, never rebuilt or copied. On the primary pass this
+    is exactly the path run_root() would give. Read-only: every write still goes
+    through run_root() and assert_not_primary_tree. A stage records what it read
+    this way with primary_reads_extra().
+    """
+    return os.path.join(repo_root(), *str(relpath).replace("\\", "/").split("/"))
+
+
+def primary_reads_extra(paths: Sequence[str]) -> dict[str, object]:
+    """The manifest block of primary-tree reads (PASS-1, ruling 2), to splat
+    into a stage manifest's ``extra``. Empty on the primary pass, whose manifest
+    is unchanged. In a pass: one file_provenance record (path relative to the
+    repository root, sha256, size, mtime) per declared input that lies OUTSIDE
+    the pass's run root - the files the pass reads from the primary tree."""
+    ctx = run_context()
+    if ctx.is_primary:
+        return {}
+    own = os.path.normcase(os.path.normpath(ctx.run_root)) + os.sep
+    shared = [p for p in paths
+              if not os.path.normcase(os.path.normpath(p)).startswith(own)]
+    return {"primary_tree_reads": [file_provenance(p, repo_root()) for p in shared]}
+
+
 def require_primary_run(stage_name: str, ctx: "RunContext | None" = None) -> None:
     """Abort *stage_name* when a pass is configured.
 

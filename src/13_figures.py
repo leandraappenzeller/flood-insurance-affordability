@@ -107,6 +107,18 @@ DPI = 150
 #: does not make the exit code 1.
 EXISTS_NO_FORCE = "PNG exists and --force not given"
 
+#: PASS-1 (R3/R4): what a pass draws - the change-outcome figures only. Every
+#: other figure is a level or SQ1 figure of the primary run; a pass records it
+#: as not drawn with PASS_SKIPPED, which does not make the exit code 1.
+PASS_FIGURE_PREFIXES: tuple[str, ...] = ("fiar_response_", "sq2I_", "sq2t_")
+PASS_SKIPPED = "PASS-1: a primary-run figure, not drawn in a pass"
+#: Inputs a pass reads from the primary tree, never from its own root: the raw
+#: and reference downloads, the source files, and fiar_tract (09 is primary-only).
+SHARED_INPUT_PREFIXES: tuple[str, ...] = ("data/raw/", "data/reference/", "src/",
+                                          "data/processed/fiar_tract_")
+#: The not-drawn reasons that leave the exit code 0.
+BENIGN_NOT_DRAWN: tuple[str, ...] = (EXISTS_NO_FORCE, PASS_SKIPPED)
+
 
 # =============================================================
 # STYLE
@@ -120,8 +132,9 @@ STYLE_LEGEND: float = 9.0
 STYLE_ANNOT: float = 8.0
 
 # Okabe-Ito blue and orange: distinguishable under the common colour-vision
-# deficiencies and in greyscale.
-YEAR_COLORS: dict[int, str] = {2023: "#0072B2", 2024: "#E69F00"}
+# deficiencies and in greyscale. 2025 (the PASS-1 pass's later year) takes the
+# Okabe-Ito bluish green, so 2024 keeps its orange in both runs.
+YEAR_COLORS: dict[int, str] = {2023: "#0072B2", 2024: "#E69F00", 2025: "#009E73"}
 
 # Red -> amber -> green, low to high. The tercile is always also written out in
 # words, so hue is never the only channel.
@@ -3796,7 +3809,17 @@ FIGURES: tuple[Figure, ...] = (
 # =============================================================
 
 def _abs(base_dir: str, rel: str) -> str:
+    """*rel* under *base_dir*; in a pass, a shared input (SHARED_INPUT_PREFIXES)
+    under the repository root instead (PASS-1)."""
+    if rel.startswith(SHARED_INPUT_PREFIXES) and not core_io.run_context().is_primary:
+        base_dir = BASE_DIR
     return os.path.join(base_dir, *rel.split("/"))
+
+
+def in_this_run(fig: "Figure") -> bool:
+    """Every figure on the primary pass; PASS_FIGURE_PREFIXES in a pass."""
+    return (core_io.run_context().is_primary
+            or fig.stem.startswith(PASS_FIGURE_PREFIXES))
 
 
 def stage_inputs(base_dir: str = RUN_ROOT) -> list[core_io.StageInput]:
@@ -3804,7 +3827,7 @@ def stage_inputs(base_dir: str = RUN_ROOT) -> list[core_io.StageInput]:
     stops only the figures that declare it, and they are recorded as not drawn.
     Source files (.py) are code, recorded by git, and excluded."""
     seen: dict[str, Input] = {}
-    for fig in FIGURES:
+    for fig in filter(in_this_run, FIGURES):
         for inp in fig.inputs.values():
             if not inp.path.endswith(".py") and inp.path not in seen:
                 seen[inp.path] = inp
@@ -3853,6 +3876,9 @@ def run(base_dir: str = RUN_ROOT, *, force: bool = False, allow_stale: bool = Fa
     not_drawn: dict[str, str] = {}
     schemas: dict = {}
     for fig in FIGURES:
+        if not in_this_run(fig):
+            not_drawn[fig.stem] = PASS_SKIPPED
+            continue
         out = _abs(base_dir, fig.output)
         if os.path.exists(out) and not force:
             not_drawn[fig.stem] = EXISTS_NO_FORCE
@@ -3884,6 +3910,8 @@ def run(base_dir: str = RUN_ROOT, *, force: bool = False, allow_stale: bool = Fa
             stale_inputs=stale,
             extra={
                 "declared_inputs": declared,
+                **core_io.primary_reads_extra([i.path for i in inputs
+                                               if os.path.exists(i.path)]),   # PASS-1
                 "figures_drawn": {p: drawn[p] for p in sorted(drawn)},
                 "figures_not_drawn": {s: not_drawn[s] for s in sorted(not_drawn)},
                 "n_figures_registered": len(FIGURES),
@@ -3898,7 +3926,7 @@ def run(base_dir: str = RUN_ROOT, *, force: bool = False, allow_stale: bool = Fa
     for stem in sorted(not_drawn):
         print(f"    {stem}: {not_drawn[stem]}")
     print(f"  manifest: {manifest_rel or 'not written (no figure drawn)'}")
-    failed = [s for s, r in not_drawn.items() if r != EXISTS_NO_FORCE]
+    failed = [s for s, r in not_drawn.items() if r not in BENIGN_NOT_DRAWN]
     return 1 if failed else 0
 
 

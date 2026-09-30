@@ -168,9 +168,24 @@ IN_ACS = os.path.join("data", "processed", "acs_analysis_2024.parquet")
 IN_RACE = os.path.join("data", "processed", "acs_race_2024.parquet")
 IN_DYN = os.path.join("data", "processed", "dyn_panel_tract.parquet")
 # C20: the change side. dyn_panel_unit is 10_SQ2_indicators' unit panel; the unit
-# covariates come from 07b's unit panel of the pair 2023_2024 (07b UNIT_PANEL_TMPL).
+# covariates come from 07b's unit panel of the run's pair (unit_panel_relpath).
 IN_DYN_UNIT = os.path.join("data", "processed", "dyn_panel_unit.parquet")
-IN_UNIT_PANEL = os.path.join("data", "processed", "unit_panel_2023_2024.parquet")
+
+
+def run_years() -> tuple[int, ...]:
+    """PASS-1: the run's pair - (2023, 2024) on the primary pass, (2024, 2025)
+    in the pass. A function, not a constant: resolving the years reads config,
+    which a clean-interpreter import of this module must not need."""
+    return tuple(sorted(core_io.run_context().years))
+
+
+def unit_panel_relpath() -> str:
+    """07b's unit panel of the run's pair (07b UNIT_PANEL_TMPL)."""
+    y = run_years()
+    return os.path.join("data", "processed", f"unit_panel_{y[0]}_{y[-1]}.parquet")
+
+
+#: ACS 2024 in every run (R4): y1 of the primary pair, y0 of the 2024->2025 pass.
 UNIT_ACS_YEAR: int = 2024
 #: The samples fitted on the unit table (the change models H5a-d).
 UNIT_SAMPLES: tuple[str, ...] = ("cer", "cdidii")
@@ -245,6 +260,12 @@ MODELS: tuple[tuple[str, str, str, tuple[str, ...], str, str, bool], ...] = (
     ("H6c", GL.label("contents", False),            "share_contents_y1", RACE_SHARES,  "fractional", "observed", True),
     ("H6d", GL.label("deductible_building", False), "mean_dedb_y1",      RACE_SHARES,  "gamma",      "observed", True),
 )
+
+#: PASS-1 (R4): a pass fits the change models only. The SQ3 levels (H4, H6)
+#: and H7 stay the primary run's 2024; the pass's manifest says so.
+PASS_MODELS = tuple(m for m in MODELS if m[5] in UNIT_SAMPLES)
+PASS_SKIPPED_NOTE = ("H4, H6 and H7 skipped (PASS-1 R4): the SQ3 levels stay the "
+                     "primary run's 2024; a pass fits the change models H5a-d only")
 
 ALLOW_DIRTY: bool = False
 FORCE_STALE: bool = False
@@ -394,9 +415,9 @@ def build_unit_table(dyn_unit: pd.DataFrame, unit_panel: pd.DataFrame) -> pd.Dat
 
 
 def load_unit_table(base_dir: str) -> pd.DataFrame:
-    """build_unit_table on the two files IN_DYN_UNIT and IN_UNIT_PANEL."""
+    """build_unit_table on IN_DYN_UNIT and the run's unit panel."""
     return build_unit_table(pd.read_parquet(os.path.join(base_dir, IN_DYN_UNIT)),
-                            pd.read_parquet(os.path.join(base_dir, IN_UNIT_PANEL)))
+                            pd.read_parquet(os.path.join(base_dir, unit_panel_relpath())))
 
 
 def units_note(frame: pd.DataFrame) -> str:
@@ -807,7 +828,7 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
             ax.axhline(0.0, color="0.6", lw=0.8)
         ax.set_xlabel(GL.label("poverty"))
         # a change panel (H5) names its quantity on the axis: one quantity, one unit
-        ax.set_ylabel(f"change {GL.period(2023, 2024)} ({unit})" if zero_line else unit)
+        ax.set_ylabel(f"change {GL.period(*run_years())} ({unit})" if zero_line else unit)
         ax.set_title(GL.cap(name), fontsize=10)
     axes[0].legend(frameon=False, fontsize=8, loc="best")
     fig.suptitle(title, fontsize=11)
@@ -910,7 +931,14 @@ def n_rescue_successors_without_policy(t: pd.DataFrame, counts: pd.DataFrame,
     return int(((h4a["has_policy"] == 0) & h4a["fips11"].isin(succ)).sum())
 
 
-def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
+def stage_inputs(base_dir: str, run_root: "str | None" = None
+                 ) -> list[core_io.StageInput]:
+    """PASS-1: in a pass only the two change-model files, under *run_root*
+    (R4: the level inputs belong to the primary run's H4/H6/H7)."""
+    if not core_io.run_context().is_primary:
+        r = lambda p: os.path.join(run_root or base_dir, p)  # noqa: E731
+        return [core_io.StageInput(r(IN_DYN_UNIT), DYN_PRODUCER),
+                core_io.StageInput(r(unit_panel_relpath()), "07b_tract_units.py")]
     j = lambda p: os.path.join(base_dir, p)  # noqa: E731
     return [
         core_io.StageInput(j(IN_NFIP), "03_nfip_filters_applied.py"),
@@ -918,7 +946,7 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
         core_io.StageInput(j(IN_RACE), "04b_acs_race_load.py"),
         core_io.StageInput(j(IN_DYN), DYN_PRODUCER),
         core_io.StageInput(j(IN_DYN_UNIT), DYN_PRODUCER),
-        core_io.StageInput(j(IN_UNIT_PANEL), "07b_tract_units.py"),
+        core_io.StageInput(j(unit_panel_relpath()), "07b_tract_units.py"),
         core_io.StageInput(j(IN_FIAR24), "07_acs_nfip_match.py"),
         core_io.StageInput(j(IN_NRI), "08_NRI.py"),
         core_io.StageInput(j(IN_CROSSWALK),
@@ -937,42 +965,51 @@ def main(allow_dirty: bool = False, force: bool = False,
     figures_dir = os.path.join(run_root, OUT_FIGURES)
 
     git = core_io.require_clean_working_tree(base_dir, allow_dirty, label)
-    inputs = stage_inputs(base_dir)
+    inputs = stage_inputs(base_dir, run_root)
     declared = core_io.validate_inputs(inputs, base_dir)
     stale = core_io.assert_inputs_not_stale(inputs, base_dir, force, label)
+    # PASS-1 (R4): levels on the primary run only; a pass runs the same loop
+    # over PASS_MODELS.
+    level = core_io.run_context().is_primary
+    models = MODELS if level else PASS_MODELS
 
     print(f"[{label}] {ANALYSIS_NAME}")
     print(f"  commit {git.get('commit')}  {git.get('reproducibility_status')}")
 
-    acs = pd.read_parquet(os.path.join(base_dir, IN_ACS))
-    race = pd.read_parquet(os.path.join(base_dir, IN_RACE))
-    dyn = pd.read_parquet(os.path.join(base_dir, IN_DYN))
-    fiar24 = pd.read_parquet(os.path.join(base_dir, IN_FIAR24))
-    fiar24["fips11"] = fiar24["fips11"].astype(str)
-
-    counts24, ct_report_counts = policy_counts_2024(base_dir)
-    t = add_outcomes(build_tract_table(acs, race, dyn, fiar24["fips11"], counts24))
-    nri = pd.read_parquet(os.path.join(base_dir, IN_NRI), columns=["fips11", "FLOOD_EALT"])
-    t, ct_report = add_controls(t, acs, nri, os.path.join(base_dir, IN_CROSSWALK),
-                                os.path.join(base_dir, IN_CT_REL))
-    t = add_poverty_forms(t)
     tu_t = load_unit_table(run_root)          # C20: the change models' frame
-    n_no_nri_eal = int(((t["in_analysis"] == 1) & t["FLOOD_EALT"].isna()).sum())
-    h4a_universe = select_sample(t, "owner_units")
-    n_owner_dropped = int(len(t) - len(h4a_universe))
-    n_rescue_zero = n_rescue_successors_without_policy(t, counts24, base_dir)
+    t = None
+    level_rows: list[dict] = []
+    if level:
+        acs = pd.read_parquet(os.path.join(base_dir, IN_ACS))
+        race = pd.read_parquet(os.path.join(base_dir, IN_RACE))
+        dyn = pd.read_parquet(os.path.join(base_dir, IN_DYN))
+        fiar24 = pd.read_parquet(os.path.join(base_dir, IN_FIAR24))
+        fiar24["fips11"] = fiar24["fips11"].astype(str)
 
-    sample = pd.DataFrame([
-        {"set": "acs_analysis_2024 tracts", "n": len(t)},
-        {"set": f"with a {GL.label('poverty', False)}",
-         "n": int(t["poverty"].notna().sum())},
-        {"set": f"{SAMPLE_NAME['owner_units']} (H4a, H6a)", "n": len(h4a_universe)},
-        {"set": f"of those, with {GL.label('presence_any')} in {POLICY_YEAR}",
-         "n": int(h4a_universe["has_policy"].sum())},
-        {"set": "fiar_tract_2024 tracts", "n": int(fiar24["fips11"].nunique())},
-        {"set": "in the 2024 analysis set", "n": int(t["in_analysis"].sum())},
-        {"set": f"{SAMPLE_NAME['observed']} (H4b-d, H6b-d)",
-         "n": int(t["in_fiar_sample"].sum())},
+        counts24, ct_report_counts = policy_counts_2024(base_dir)
+        t = add_outcomes(build_tract_table(acs, race, dyn, fiar24["fips11"], counts24))
+        nri = pd.read_parquet(os.path.join(base_dir, IN_NRI), columns=["fips11", "FLOOD_EALT"])
+        t, ct_report = add_controls(t, acs, nri, os.path.join(base_dir, IN_CROSSWALK),
+                                    os.path.join(base_dir, IN_CT_REL))
+        t = add_poverty_forms(t)
+        n_no_nri_eal = int(((t["in_analysis"] == 1) & t["FLOOD_EALT"].isna()).sum())
+        h4a_universe = select_sample(t, "owner_units")
+        n_owner_dropped = int(len(t) - len(h4a_universe))
+        n_rescue_zero = n_rescue_successors_without_policy(t, counts24, base_dir)
+        level_rows = [
+            {"set": "acs_analysis_2024 tracts", "n": len(t)},
+            {"set": f"with a {GL.label('poverty', False)}",
+             "n": int(t["poverty"].notna().sum())},
+            {"set": f"{SAMPLE_NAME['owner_units']} (H4a, H6a)", "n": len(h4a_universe)},
+            {"set": f"of those, with {GL.label('presence_any')} in {POLICY_YEAR}",
+             "n": int(h4a_universe["has_policy"].sum())},
+            {"set": "fiar_tract_2024 tracts", "n": int(fiar24["fips11"].nunique())},
+            {"set": "in the 2024 analysis set", "n": int(t["in_analysis"].sum())},
+            {"set": f"{SAMPLE_NAME['observed']} (H4b-d, H6b-d)",
+             "n": int(t["in_fiar_sample"].sum())},
+        ]
+
+    sample = pd.DataFrame(level_rows + [
         {"set": f"{SAMPLE_NAME['cer']} (H5a; "
                 f"{int(tu_t.loc[tu_t['in_cer_sample'], 'is_merged'].sum()):,} merged)",
          "n": int(tu_t["in_cer_sample"].sum())},
@@ -980,13 +1017,17 @@ def main(allow_dirty: bool = False, force: bool = False,
                 f"{int(tu_t.loc[tu_t['in_cdidii_sample'], 'is_merged'].sum()):,} merged)",
          "n": int(tu_t["in_cdidii_sample"].sum())},
     ])
-    print(f"  tracts without owner-occupied units (outside H4a/H6a): {n_owner_dropped}")
-    print(f"  H4a tracts with no policy that succeed a retired 2010 code "
-          f"carrying policies (kept): {n_rescue_zero}")
+    if level:
+        print(f"  tracts without owner-occupied units (outside H4a/H6a): {n_owner_dropped}")
+        print(f"  H4a tracts with no policy that succeed a retired 2010 code "
+              f"carrying policies (kept): {n_rescue_zero}")
+    else:
+        print(f"  {PASS_SKIPPED_NOTE}")
     for _, r in sample.iterrows():
         print(f"  {r['set']:<28} {r['n']:>7}")
-    print(f"  analysis tracts without an NRI row (drop from every fit): "
-          f"{n_no_nri_eal}")
+    if level:
+        print(f"  analysis tracts without an NRI row (drop from every fit): "
+              f"{n_no_nri_eal}")
 
     written: list[str] = []
     coef_rows: list[dict] = []
@@ -995,7 +1036,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     fits: dict = {}
     best_by_aic: dict = {}
 
-    for hyp, lab, ycol, xcols, family, samp, ctl in MODELS:
+    for hyp, lab, ycol, xcols, family, samp, ctl in models:
         controls = CONTROLS if ctl else ()
         fe_col = FE_COL if ctl else None
         frame = select_sample(tu_t if samp in UNIT_SAMPLES else t, samp)
@@ -1045,21 +1086,22 @@ def main(allow_dirty: bool = False, force: bool = False,
 
     coef = pd.DataFrame(coef_rows)
     diag = pd.DataFrame(diag_rows)
-    h7 = h7_misclassification(fiar24)
-
     core_io.write_table(coef, tables_dir, OUT_COEF, written, base_dir)
     core_io.write_table(diag, tables_dir, OUT_DIAG, written, base_dir)
-    core_io.write_table(h7, tables_dir, OUT_H7, written, base_dir)
+    if level:
+        h7 = h7_misclassification(fiar24)
+        core_io.write_table(h7, tables_dir, OUT_H7, written, base_dir)
     core_io.write_table(sample, tables_dir, OUT_SAMPLE, written, base_dir)
 
-    draw_h7(h7, os.path.join(figures_dir, "sq3_H7_misclassification.png"))
-    draw_poverty_panels(t, fits, ("H4a", "H4b", "H4c", "H4d"),
-                        f"Observed NFIP protection in 2024 by "
-                        f"{GL.label('poverty', False)}",
-                        os.path.join(figures_dir, "sq3_H4_poverty.png"), False,
-                        specs=("log",), note=H4_CURVE_NOTE)
+    if level:
+        draw_h7(h7, os.path.join(figures_dir, "sq3_H7_misclassification.png"))
+        draw_poverty_panels(t, fits, ("H4a", "H4b", "H4c", "H4d"),
+                            f"Observed NFIP protection in 2024 by "
+                            f"{GL.label('poverty', False)}",
+                            os.path.join(figures_dir, "sq3_H4_poverty.png"), False,
+                            specs=("log",), note=H4_CURVE_NOTE)
     draw_poverty_panels(tu_t, fits, ("H5a", "H5b", "H5c", "H5d"),
-                        f"Change {GL.period(2023, 2024)} by "
+                        f"Change {GL.period(*run_years())} by "
                         f"{GL.label('poverty', False)}",
                         os.path.join(figures_dir, "sq3_H5_poverty.png"), True,
                         note=(f"{CURVE_NOTE} Observations: "
@@ -1067,13 +1109,36 @@ def main(allow_dirty: bool = False, force: bool = False,
                               f"{GL.abbr('CER')} {units_note(select_sample(tu_t, 'cer'))}; "
                               f"{GL.abbr('CDI')}/{GL.abbr('DII')} "
                               f"{units_note(select_sample(tu_t, 'cdidii'))}."))
-    draw_share_panels(t, ("H6a", "H6b", "H6c", "H6d"),
-                      "Observed NFIP protection in 2024 by the racial and ethnic "
-                      "composition of the tract",
-                      os.path.join(figures_dir, "sq3_H6_shares.png"))
-    print(f"  H7   tract-median rule vs household brackets  "
-          f"{len(h7)} thresholds")
+    if level:
+        draw_share_panels(t, ("H6a", "H6b", "H6c", "H6d"),
+                          "Observed NFIP protection in 2024 by the racial and ethnic "
+                          "composition of the tract",
+                          os.path.join(figures_dir, "sq3_H6_shares.png"))
+        print(f"  H7   tract-median rule vs household brackets  "
+              f"{len(h7)} thresholds")
 
+    level_extra = {} if not level else {
+        "n_no_nri_eal": n_no_nri_eal,
+        "presence_count": {
+            "function": "sq2_core.aggregate_outcome_year_ct_harmonised "
+                        "(n_policies = COUNT(*), 07 in_force_predicate)",
+            "year": POLICY_YEAR,
+            "rule": "has_policy = n_policies >= 1, independent of the FIAR set",
+            "n_owner_units": int(len(h4a_universe)),
+            "n_dropped_no_owner_units": n_owner_dropped,
+            "n_has_policy_in_owner_units": int(h4a_universe["has_policy"].sum()),
+            "n_in_fiar_sample": int(t["in_fiar_sample"].sum()),
+            "n_rescue_successors_without_policy_kept": n_rescue_zero,
+            "ct_harmonisation": {k: v for k, v in ct_report_counts.items()
+                                 if k != "unmapped_geoids"}},
+        "ct_harmonisation_nri": {k: v for k, v in ct_report.items()
+                                 if k != "unmapped_geoids"},
+    }
+    pass_extra = {} if level else {
+        "pass_scope": PASS_SKIPPED_NOTE,
+        "unit_acs_year": UNIT_ACS_YEAR,
+        **core_io.primary_reads_extra([i.path for i in inputs]),
+    }
     manifest = core_io.stage_manifest(
         analysis=ANALYSIS_NAME, script=SCRIPT, base_dir=base_dir,
         input_paths=[i.path for i in inputs],
@@ -1085,7 +1150,7 @@ def main(allow_dirty: bool = False, force: bool = False,
                         "controls": list(CONTROLS) if c else [],
                         "state_fixed_effects": bool(c),
                         "family": FAMILY_LABEL[f], "sample": s}
-                       for h, _, y, x, f, s, c in MODELS],
+                       for h, _, y, x, f, s, c in models],
             "control_set": {
                 "controls": list(CONTROLS), "fixed_effects": FE_COL,
                 "h4a_d": "restores D1 B1 (preregistration_sq4.md A5, A8-A10; "
@@ -1093,23 +1158,11 @@ def main(allow_dirty: bool = False, force: bool = False,
                 "h5a_d_h6a_d": "new in CL-3.13, author decision 2026-09-29, "
                                "not preregistered",
                 "r1": "decisions_sq4.md:209-211 applies to no current model"},
-            "n_no_nri_eal": n_no_nri_eal,
-            "samples": {k: {"name": v, "hypotheses": [m[0] for m in MODELS if m[5] == k]}
+            **({"n_no_nri_eal": level_extra.pop("n_no_nri_eal")} if level else {}),
+            "samples": {k: {"name": v, "hypotheses": [m[0] for m in models if m[5] == k]}
                         for k, v in SAMPLE_NAME.items()},
-            "presence_count": {
-                "function": "sq2_core.aggregate_outcome_year_ct_harmonised "
-                            "(n_policies = COUNT(*), 07 in_force_predicate)",
-                "year": POLICY_YEAR,
-                "rule": "has_policy = n_policies >= 1, independent of the FIAR set",
-                "n_owner_units": int(len(h4a_universe)),
-                "n_dropped_no_owner_units": n_owner_dropped,
-                "n_has_policy_in_owner_units": int(h4a_universe["has_policy"].sum()),
-                "n_in_fiar_sample": int(t["in_fiar_sample"].sum()),
-                "n_rescue_successors_without_policy_kept": n_rescue_zero,
-                "ct_harmonisation": {k: v for k, v in ct_report_counts.items()
-                                     if k != "unmapped_geoids"}},
-            "ct_harmonisation_nri": {k: v for k, v in ct_report.items()
-                                     if k != "unmapped_geoids"},
+            **level_extra,
+            **pass_extra,
             "not_estimated": ["H4e: community premium relief - needs the "
                               "in-force predicate of 07; see the docstring"],
             "vcov": "cluster-robust on five-digit county FIPS",

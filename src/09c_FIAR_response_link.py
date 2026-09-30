@@ -338,7 +338,17 @@ ALLOW_DIRTY: bool = False
 FORCE_STALE: bool = False
 
 
-def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
+def _baseline_fiar_path(proc_dir: str) -> str:
+    """fiar_tract_{BASELINE_YEAR}: under *proc_dir* on the primary pass; in a pass
+    (PASS-1, ruling 2) the PRIMARY tree's copy, read through core_io.primary_input
+    - 09 is primary-only (X-025), so a pass has no fiar_tract of its own."""
+    name = FIAR_TRACT_FILENAME_TMPL.format(year=BASELINE_YEAR)
+    if core_io.run_context().is_primary:
+        return os.path.join(proc_dir, name)
+    return core_io.primary_input(PROCESSED_DATA_DIR + name)
+
+
+def stage_inputs(base_dir: str, run_root: "str | None" = None) -> list[core_io.StageInput]:
     """Every file this stage declares it reads, with the script that produces it
     and the files it is derived FROM.
 
@@ -352,8 +362,13 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     10_SQ2_threshold.py declares them: without the rename every Connecticut
     join in build_link_panel misses, and the staleness guard must see a file
     this stage's outcomes depend on.
+
+    PASS-1: the NFIP file and the unit files are the run's own (*run_root*,
+    *base_dir* when omitted). A pass declares only the baseline-year fiar_tract,
+    the primary tree's, with no depends_on: its producers are primary-tree files
+    the pass neither rebuilds nor dates against its own NFIP extract.
     """
-    proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
+    proc = os.path.join(run_root or base_dir, PROCESSED_DATA_DIR)
     nfip = os.path.join(proc, NFIP_ANALYSIS_FILENAME)
     matched = [os.path.join(proc, _core.MATCHED_TRACT_FILENAME_TMPL.format(
         basis=ANALYSIS_INCOME_BASIS, year=y)) for y in YEARS]
@@ -362,11 +377,16 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
         path=nfip,
         produced_by="03_nfip_filters_applied.py",
         depends_on=())]
-    for year in YEARS:
+    if core_io.run_context().is_primary:
+        for year in YEARS:
+            inputs.append(core_io.StageInput(
+                path=os.path.join(proc, FIAR_TRACT_FILENAME_TMPL.format(year=year)),
+                produced_by="09_SQ1_national.py --income-basis " + ANALYSIS_INCOME_BASIS,
+                depends_on=tuple(matched) + (nfip,)))
+    else:
         inputs.append(core_io.StageInput(
-            path=os.path.join(proc, FIAR_TRACT_FILENAME_TMPL.format(year=year)),
-            produced_by="09_SQ1_national.py --income-basis " + ANALYSIS_INCOME_BASIS,
-            depends_on=tuple(matched) + (nfip,)))
+            path=_baseline_fiar_path(proc),
+            produced_by="09_SQ1_national.py (primary tree; read-only in a pass)"))
     # The two Census files core_geo builds the Connecticut mapping from. Declared
     # NON-OPTIONAL, as 10_SQ2_threshold.py declares them: without the rename every
     # Connecticut join in build_link_panel misses, and the staleness guard must
@@ -859,7 +879,7 @@ def build_link_panel(proc_dir: str, crosswalk_path: "str | None" = None,
     if y0 != BASELINE_YEAR:
         raise ValueError("OUTCOME_YEARS[0] must equal BASELINE_YEAR for this response construction")
 
-    fiar_path = os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=BASELINE_YEAR))
+    fiar_path = _baseline_fiar_path(proc_dir)
     nfip_path = os.path.join(proc_dir, NFIP_ANALYSIS_FILENAME)
     if not os.path.exists(fiar_path):
         raise FileNotFoundError(f"{fiar_path} not found — 09_SQ1_national.py writes it.")
@@ -1410,6 +1430,7 @@ def write_manifest(base_dir: str, inputs: list[core_io.StageInput],
             "scope": RESPONSE_SCOPES,
             "income_basis": ANALYSIS_INCOME_BASIS,
             "declared_inputs": declared,
+            **core_io.primary_reads_extra([i.path for i in inputs]),   # PASS-1
             # What ONE counted record is. Every SQ1 manifest carries this:
             # n_policies keeps its name across the counting-unit correction, so a
             # manifest without this block cannot tell a reader whether its counts
@@ -1460,7 +1481,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # Every declared input must exist, and none may be superseded by something it
     # was derived from. Both checked before any work is done, and both name the
     # script to re-run rather than only the offending path.
-    inputs = stage_inputs(base_dir)
+    inputs = stage_inputs(base_dir, RUN_ROOT)
     declared = core_io.validate_inputs(inputs, base_dir)
     stale = core_io.assert_inputs_not_stale(inputs, base_dir, force,
                                             "09c_FIAR_response_link.py")

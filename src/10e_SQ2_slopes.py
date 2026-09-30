@@ -328,6 +328,8 @@ def _write_manifest(inputs: Dict[str, Any], nfip_path: str, proc_dir: str,
         git=git,
         seed=seed,
         extra={
+            **core_io.primary_reads_extra(
+                [p for p in input_paths if os.path.exists(p)]),   # PASS-1, ruling 2
             "role": ("Scope A: the production slopes refitted at every gamma the "
                      "HLS confidence set accepts, with the envelope and two "
                      "DESCRIPTIVE shares. Scope B: a LABELLED EXTENSION testing "

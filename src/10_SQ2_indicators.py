@@ -374,7 +374,21 @@ ALLOW_DIRTY: bool = False
 FORCE_STALE: bool = False
 
 
-def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
+def _shared_input(proc_dir: str, name: str) -> str:
+    """A file this stage shares with the primary run (fiar_tract, acs_analysis):
+    under *proc_dir* on the primary pass; in a pass (PASS-1, ruling 2) the
+    PRIMARY tree's copy, read-only through core_io.primary_input."""
+    if core_io.run_context().is_primary:
+        return os.path.join(proc_dir, name)
+    return core_io.primary_input(PROCESSED_DATA_DIR + name)
+
+
+#: The canonical income-tercile cut file: the PRIMARY run's baseline year in
+#: every run (a pass included), so every run cuts on the same dollar bands.
+CUT_FILE: str = f"fiar_tract_B19013_{min(core_io.primary_years())}.parquet"
+
+
+def stage_inputs(base_dir: str, run_root: "str | None" = None) -> list[core_io.StageInput]:
     """Every file this stage declares it reads, the script that produces it, and
     the files it is derived FROM.
 
@@ -382,9 +396,15 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     fiar_tract file older than the NFIP analysis parquet it was built from
     describes a sample that no longer exists, and this stage would compute every
     indicator on it without raising.
+
+    PASS-1: the NFIP file and the unit files are the run's own (*run_root*,
+    *base_dir* when omitted); fiar_tract and acs_analysis are the primary
+    tree's in a pass (_shared_input), declared without depends_on, and only the
+    reference year's ACS is declared (the pass has no ACS for its later year).
     """
-    proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
+    proc = os.path.join(run_root or base_dir, PROCESSED_DATA_DIR)
     raw = os.path.join(base_dir, RAW_DATA_DIR)
+    primary = core_io.run_context().is_primary
     nfip = os.path.join(proc, NFIP_ANALYSIS_FILENAME)
 
     inputs = [
@@ -405,14 +425,17 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     # core_stats.national_income_tercile_cuts. Optional: Step I3 falls
     # back to a local cut with a loud warning when it is absent, so a missing
     # file must not stop the run — but it must be recorded when it IS read.
-    inputs.append(core_io.StageInput(
-        path=os.path.join(proc, f"fiar_tract_B19013_{Y0}.parquet"),
-        produced_by="09_SQ1_national.py --income-basis B19013",
-        depends_on=(nfip,),
-        optional=True))
-    for year in YEARS:
+    # In a pass the cut file (the primary baseline year) and the reference-year
+    # fiar_tract differ; both are declared.
+    for name in dict.fromkeys((CUT_FILE, f"fiar_tract_B19013_{Y0}.parquet")):
         inputs.append(core_io.StageInput(
-            path=os.path.join(proc, f"acs_analysis_{year}.parquet"),
+            path=_shared_input(proc, name),
+            produced_by="09_SQ1_national.py --income-basis B19013",
+            depends_on=(nfip,) if primary else (),
+            optional=True))
+    for year in (YEARS if primary else [Y0]):
+        inputs.append(core_io.StageInput(
+            path=_shared_input(proc, f"acs_analysis_{year}.parquet"),
             produced_by="06_acs_filters_applied.py",
             optional=True))
     # C20: the unit map and unit panel 07b writes (treatment A). Not optional:
@@ -2429,7 +2452,8 @@ def _canonical_income_cuts(proc_dir: str) -> "tuple[float, float] | None":
     parquet is absent (09 not run yet) — the caller then falls back to the local
     reference-sample cut, clearly labelled as NON-canonical.
     """
-    fiar_path = os.path.join(proc_dir, f"fiar_tract_B19013_{Y0}.parquet")
+    # PASS-1: CUT_FILE is the primary baseline year's, the primary tree's in a pass.
+    fiar_path = _shared_input(proc_dir, CUT_FILE)
     if not os.path.exists(fiar_path):
         print(f"    WARNING: {os.path.basename(fiar_path)} not found (run 09_SQ1_national.py "
               f"first) — falling back to the LOCAL reference-sample income cut. The groups "
@@ -2588,7 +2612,7 @@ def _spearman_rho(x: np.ndarray, y: np.ndarray) -> tuple[float, int]:
 
 def _load_state_abbr(proc_dir: str) -> dict[str, str]:
     """state_fips (zero-padded 2-digit) -> USPS abbreviation, from the Y0 ACS file."""
-    p = os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=Y0))
+    p = _shared_input(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=Y0))
     df = pd.read_parquet(p, columns=["state_fips", "state_abbr"]).dropna().drop_duplicates()
     df["state_fips"] = df["state_fips"].astype(str).str.zfill(2)
     return dict(zip(df["state_fips"], df["state_abbr"]))
@@ -2596,7 +2620,7 @@ def _load_state_abbr(proc_dir: str) -> dict[str, str]:
 
 def _load_tract_fiar(proc_dir: str) -> pd.DataFrame:
     """Tract FIAR (affordability burden) from the Y0 FIAR file, keyed fips11 -> fips11_2020."""
-    p = os.path.join(proc_dir, f"fiar_tract_B19013_{Y0}.parquet")
+    p = _shared_input(proc_dir, f"fiar_tract_B19013_{Y0}.parquet")
     df = pd.read_parquet(p, columns=["fips11", "FIAR_median"])
     df["fips11_2020"] = df["fips11"].astype(str).str.zfill(11)
     return df[["fips11_2020", "FIAR_median"]].drop_duplicates("fips11_2020")
@@ -2604,7 +2628,7 @@ def _load_tract_fiar(proc_dir: str) -> pd.DataFrame:
 
 def _load_tract_poverty(proc_dir: str) -> pd.DataFrame:
     """Tract below-poverty SHARE (below_poverty / poverty_total) from the Y0 ACS file."""
-    p = os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=Y0))
+    p = _shared_input(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=Y0))
     df = pd.read_parquet(p, columns=["fips11", "below_poverty", "poverty_total"])
     df["fips11_2020"] = df["fips11"].astype(str).str.zfill(11)
     denom = df["poverty_total"].where(df["poverty_total"] > 0)
@@ -3173,7 +3197,7 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
            "CDI/DII need stable both-year means.")
 
     # ---- Step 3: assign income terciles (feeds Steps 4 & 8; needs the ACS file) (brief I3) ----
-    acs_path = os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=Y0))
+    acs_path = _shared_input(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=Y0))
     income_groups = income_info = income_df = income_groups_t = None
     if not os.path.exists(acs_path):
         _skip("3", "assign income terciles", f"ACS analysis file not found: {acs_path}")
@@ -3639,6 +3663,8 @@ def write_run_manifest(base_dir: str, inputs: list[core_io.StageInput],
             "role": "SQ2 descriptive indicators",
             "states_hypothesis_verdict": False,
             "declared_inputs": declared,
+            **core_io.primary_reads_extra(
+                [i.path for i in inputs if os.path.exists(i.path)]),   # PASS-1
             "config": {
                 "geo_level": GEO_LEVEL,
                 "weighting": WEIGHTING,
@@ -3669,7 +3695,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # numbers about a sample that no longer exists. Both checked before any work.
     git = core_io.require_clean_working_tree(base_dir, allow_dirty,
                                              "10_SQ2_indicators.py")
-    inputs = stage_inputs(base_dir)
+    inputs = stage_inputs(base_dir, RUN_ROOT)
     declared = core_io.validate_inputs(inputs, base_dir)
     stale = core_io.assert_inputs_not_stale(inputs, base_dir, force,
                                             "10_SQ2_indicators.py")

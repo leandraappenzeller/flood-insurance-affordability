@@ -952,7 +952,8 @@ def h2_year_change(
 
 def _print_h2(frame: pd.DataFrame) -> None:
     """Console block for H2. Reporting only."""
-    print(f"\n{'=' * 78}\nH2 -- do the coverage outcomes change 2023 -> 2024?\n{'=' * 78}")
+    y0, y1 = sorted(core_io.run_context().years)          # PASS-1: the run's pair
+    print(f"\n{'=' * 78}\nH2 -- do the coverage outcomes change {y0} -> {y1}?\n{'=' * 78}")
     if frame.empty:
         print("  No outcome column present on the panel; nothing tested.")
         return
@@ -1028,7 +1029,7 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     # actually describing.
     git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty,
                                              "10b_SQ2_robustness.py")
-    inputs = tr.stage_inputs(BASE_DIR)
+    inputs = tr.stage_inputs(BASE_DIR, RUN_ROOT)
     declared = core_io.validate_inputs(inputs, BASE_DIR)
     stale = core_io.assert_inputs_not_stale(inputs, BASE_DIR, force,
                                             "10b_SQ2_robustness.py")
@@ -1097,6 +1098,8 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
                   for _, r in changed.iterrows()],
         stale_inputs=stale,
         extra={
+            **core_io.primary_reads_extra(
+                [i.path for i in inputs if os.path.exists(i.path)]),   # PASS-1, ruling 2
             # This stage stopped being robustness-only when the H2 test was added:
             # H2 verdicts are as confirmatory as H3's, so a manifest still saying
             # "states_hypothesis_verdict: False" would be a false claim of the

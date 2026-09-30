@@ -57,6 +57,16 @@ checks that the unmerged units reproduce the tract membership of 07's
 matched_tract_B19013_{first year} (the rows 09 turns into fiar_tract) and
 records every difference in the manifest.
 
+IN A PASS (FIA_PAIR set; PASS-1, author rulings 2026-09-30). The NFIP file is
+the pass's own (00 and 03 run in the pass). The shared inputs are the PRIMARY
+tree's, read through core_io.primary_input and recorded as primary-tree reads:
+acs_analysis of the pass's reference year y0 (there is no ACS for y1, whose
+covariates are recorded as absent), the NRI tract index, and
+fiar_tract_B19013_{y0}. R1: every unmerged unit's FIAR_median and n_policies
+must EQUAL that file's values exactly, or the run stops; FIAR y0 is read, never
+recomputed. Ruling 1: the pass file's in-force count at y0 must equal the
+primary file's exactly (both in the manifest), or the run stops.
+
 LEVEL OUTCOMES ARE UNTOUCHED. Nothing here is read by 09's FIAR levels, 11's
 H4/H6, 11b or 13's level figures; only the change outcomes read these files.
 
@@ -109,6 +119,7 @@ NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"
 ACS_ANALYSIS_TMPL = "acs_analysis_{year}.parquet"
 NRI_TRACT_FILENAME = "nri_flood_index_tract.parquet"
 MATCHED_TRACT_TMPL = "matched_tract_B19013_{year}.parquet"
+FIAR_TRACT_TMPL = "fiar_tract_B19013_{year}.parquet"     # R1 (PASS-1)
 CROSSWALK_FILENAME = _MATCH.CROSSWALK_FILENAME
 CT_RELATIONSHIP_FILENAME = core_geo.CT_RELATIONSHIP_FILENAME
 
@@ -477,17 +488,29 @@ def build_unit_sums(nfip_path: str, rel: pd.DataFrame, years, caps: dict[str, fl
     return tu, panel, per_unit, ct_report
 
 
-def stage_inputs(base_dir: str, years) -> list[core_io.StageInput]:
-    proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
+def _acs_years(years) -> tuple[int, ...]:
+    """The ACS years this run reads: both on the primary pass, the reference
+    year y0 only in a pass (there is no ACS for y1 of the 2024->2025 pass)."""
+    return tuple(years) if core_io.run_context().is_primary else (min(years),)
+
+
+def stage_inputs(base_dir: str, years, run_root: "str | None" = None
+                 ) -> list[core_io.StageInput]:
+    """Every file this stage reads. The NFIP file is the run's own (*run_root*,
+    *base_dir* when omitted); the shared inputs are the primary tree's
+    (core_io.primary_input), which on the primary pass is the same path."""
+    proc = os.path.join(run_root or base_dir, PROCESSED_DATA_DIR)
     raw = os.path.join(base_dir, RAW_DATA_DIR)
     inputs = [core_io.StageInput(os.path.join(proc, NFIP_ANALYSIS_FILENAME),
                                  "03_nfip_filters_applied.py")]
-    for y in years:
-        inputs.append(core_io.StageInput(os.path.join(proc, ACS_ANALYSIS_TMPL.format(year=y)),
-                                         "06_acs_filters_applied.py"))
-    inputs.append(core_io.StageInput(os.path.join(proc, MATCHED_TRACT_TMPL.format(
-        year=min(years))), "07_acs_nfip_match.py"))
-    inputs.append(core_io.StageInput(os.path.join(proc, NRI_TRACT_FILENAME), "08_NRI.py"))
+    for y in _acs_years(years):
+        inputs.append(core_io.StageInput(
+            core_io.primary_input(PROCESSED_DATA_DIR + ACS_ANALYSIS_TMPL.format(year=y)),
+            "06_acs_filters_applied.py"))
+    inputs.append(core_io.StageInput(core_io.primary_input(
+        PROCESSED_DATA_DIR + _membership_file(years)), _membership_producer()))
+    inputs.append(core_io.StageInput(
+        core_io.primary_input(PROCESSED_DATA_DIR + NRI_TRACT_FILENAME), "08_NRI.py"))
     inputs.append(core_io.StageInput(
         os.path.join(raw, CROSSWALK_FILENAME),
         "(downloaded from the Census tract relationship files)"))
@@ -495,6 +518,31 @@ def stage_inputs(base_dir: str, years) -> list[core_io.StageInput]:
         os.path.join(raw, CT_RELATIONSHIP_FILENAME),
         "(downloaded from the Census 2022 Connecticut relationship files)"))
     return inputs
+
+
+def _membership_file(years) -> str:
+    """The tract file the unmerged units are checked against: 07's matched set
+    of y0 on the primary pass; in a pass (R1) fiar_tract_B19013_{y0}, whose
+    FIAR is read, never recomputed."""
+    y0 = min(years)
+    if core_io.run_context().is_primary:
+        return MATCHED_TRACT_TMPL.format(year=y0)
+    return FIAR_TRACT_TMPL.format(year=y0)
+
+
+def _pass_record(inputs, years, pass_checks: dict) -> dict:
+    """The manifest block a pass adds (PASS-1 rulings 1 and 2): the primary-tree
+    reads with their sha256, the ACS years read and absent, and the in-force
+    check. The primary manifest carries none of it."""
+    return {**core_io.primary_reads_extra([i.path for i in inputs]),
+            "acs_years_read": list(_acs_years(years)),
+            "acs_years_absent": [y for y in years if y not in _acs_years(years)],
+            "pass_checks": pass_checks}
+
+
+def _membership_producer() -> str:
+    return ("07_acs_nfip_match.py" if core_io.run_context().is_primary
+            else "09_SQ1_national.py (primary tree)")
 
 
 def main(allow_dirty: bool = False, force: bool = False) -> None:
@@ -506,8 +554,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     proc = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
     raw = os.path.join(BASE_DIR, RAW_DATA_DIR)
     git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty, SCRIPT)
-    inputs = stage_inputs(BASE_DIR, years)
+    inputs = stage_inputs(BASE_DIR, years, RUN_ROOT)
     declared = core_io.validate_inputs(inputs, BASE_DIR)
+    ctx = core_io.run_context()
     stale = core_io.assert_inputs_not_stale(inputs, BASE_DIR, force, SCRIPT)
     print(f"[{SCRIPT}] {ANALYSIS_NAME}; pair {pair_label(years)}")
     print(f"  commit {git.get('commit')}  {git.get('reproducibility_status')}")
@@ -523,8 +572,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     members20 = tu[(tu["code_side"] != "2010") & (tu["nfip_code"] == tu["code"])][
         ["unit_id", "code", "is_merged"]]
     members20 = members20[members20["unit_id"].isin(panel.index)]
-    acs = {y: pd.read_parquet(os.path.join(proc, ACS_ANALYSIS_TMPL.format(year=y)))
-           for y in years}
+    acs = {y: pd.read_parquet(core_io.primary_input(
+               PROCESSED_DATA_DIR + ACS_ANALYSIS_TMPL.format(year=y)))
+           for y in _acs_years(years)}
     inc = unit_income(members20, acs[y0]).set_index("unit_id")
     panel = panel.join(inc, how="left")
     fiar_in = pd.DataFrame({"median_premium": panel["median_premium_y0"],
@@ -535,7 +585,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     for c in fiar.columns:
         if c.startswith("FIAR_"):
             panel[c] = fiar[c]
-    for y in years:
+    for y in _acs_years(years):
         cov = sum_covariates(members20, acs[y], ACS_COUNT_COLS, f"_acs{y}")
         panel = panel.join(cov, how="left")
         panel[f"poverty_rate_acs{y}"] = (panel[f"below_poverty_acs{y}"]
@@ -544,7 +594,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         panel[f"homeownership_rate_acs{y}"] = (panel[f"owner_occupied_acs{y}"]
                                                / panel[f"tenure_total_acs{y}"].where(
                                                    panel[f"tenure_total_acs{y}"] > 0))
-    nri = pd.read_parquet(os.path.join(proc, NRI_TRACT_FILENAME), columns=["fips11", "FLOOD_EALT"])
+    nri = pd.read_parquet(core_io.primary_input(PROCESSED_DATA_DIR + NRI_TRACT_FILENAME),
+                          columns=["fips11", "FLOOD_EALT"])
     nri["fips11"], _ = core_geo.harmonize_ct_tracts(nri["fips11"].astype(str), xw, ctrel)
     nri["fips11"] = nri["fips11"].to_numpy()
     panel = panel.join(sum_covariates(members20, nri, ("FLOOD_EALT",), ""), how="left")
@@ -555,9 +606,11 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                               & np.isfinite(panel["FIAR_median"].astype(float)))
     panel = panel.reset_index().rename(columns={"index": "unit_id"})
 
-    # --- the membership check against 07's matched set -----------------------
-    matched = pd.read_parquet(os.path.join(proc, MATCHED_TRACT_TMPL.format(year=y0)),
-                              columns=["fips11", "n_policies"])
+    # --- the membership check: 07's matched set (primary) or, in a pass,
+    #     fiar_tract_B19013_{y0} of the primary tree with the R1 equality ------
+    member_path = core_io.primary_input(PROCESSED_DATA_DIR + _membership_file(years))
+    member_cols = ["fips11", "n_policies"] + ([] if ctx.is_primary else ["FIAR_median"])
+    matched = pd.read_parquet(member_path, columns=member_cols)
     matched["fips11"] = matched["fips11"].astype(str)
     unmerged_codes = set(tu.loc[~tu["is_merged"], "code"])
     m_unmerged = set(matched["fips11"]) & unmerged_codes
@@ -568,7 +621,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     mp = matched.set_index("fips11")["n_policies"]
     pp = panel.set_index("unit_id")["n_policies_y0"]
     n_diff = int(sum(float(mp[c]) != float(pp[c]) for c in both))
-    check = {"matched_file": MATCHED_TRACT_TMPL.format(year=y0),
+    check = {"matched_file": _membership_file(years),
              "n_unmerged_in_both": len(both),
              "n_only_in_unit_panel": len(only_panel), "only_in_unit_panel": only_panel[:50],
              "n_only_in_matched": len(only_matched), "only_in_matched": only_matched[:50],
@@ -577,6 +630,39 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     print(f"  membership check (unmerged units vs {check['matched_file']}): "
           f"{len(both):,} in both, {len(only_panel):,} only in the unit panel, "
           f"{len(only_matched):,} only in 07's set, {n_diff} policy-count differences")
+    pass_checks: dict = {}
+    if not ctx.is_primary:
+        # R1: FIAR y0 is READ; an unmerged unit is the tract, so its count and
+        # its FIAR must be the file's, exactly.
+        mf = matched.set_index("fips11")["FIAR_median"]
+        pf = panel.set_index("unit_id")["FIAR_median"]
+        n_fiar_diff = int(sum(float(mf[c]) != float(pf[c]) for c in both))
+        check.update(n_fiar_median_differences=n_fiar_diff,
+                     r1_rule="unmerged units: n_policies and FIAR_median == fiar_tract, exactly")
+        if n_diff or n_fiar_diff:
+            raise RuntimeError(
+                f"R1 failed: {n_diff} policy-count and {n_fiar_diff} FIAR_median "
+                f"differences between unmerged units and {check['matched_file']} "
+                "(primary tree); FIAR y0 must be read, never recomputed.")
+        # Ruling 1: the pass shares y0 with the primary run, so its NFIP file
+        # must count exactly the primary file's in-force policies at y0.
+        import duckdb
+        con = duckdb.connect()
+        try:
+            n_pass = int(code_counts(con, nfip, (y0,))["n"].sum())
+            n_prim = int(code_counts(con, core_io.primary_input(
+                PROCESSED_DATA_DIR + NFIP_ANALYSIS_FILENAME), (y0,))["n"].sum())
+        finally:
+            con.close()
+        pass_checks = {"in_force_y0_pass_file": n_pass, "in_force_y0_primary_file": n_prim,
+                       "snapshot": _MATCH.in_force_snapshot_date(y0)}
+        print(f"  in force at {pass_checks['snapshot']}: pass file {n_pass:,}, "
+              f"primary file {n_prim:,}")
+        if n_pass != n_prim:
+            raise RuntimeError(
+                f"the pass NFIP file counts {n_pass:,} policies in force at "
+                f"{pass_checks['snapshot']}, the primary file {n_prim:,}; the two runs "
+                "must share y0 exactly (PASS-1 ruling 1). Re-run 00 and 03 in the pass.")
 
     # --- write ---------------------------------------------------------------
     written: list[str] = []
@@ -621,7 +707,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                "censoring_constants": caps, "min_policies": n_min,
                "ct_harmonisation_codes": {k: v for k, v in ct_report.items()
                                           if k != "unmapped_geoids"},
-               "summary": summary, "membership_check": check})
+               "summary": summary, "membership_check": check,
+               **({} if ctx.is_primary else _pass_record(inputs, years, pass_checks))})
     rel_m = core_io.write_manifest(os.path.join(RUN_ROOT, OUT_MANIFEST), manifest, BASE_DIR)
     print(f"  manifest {rel_m}")
     print(f"[{SCRIPT}] done in {time.time() - started:.1f} s")

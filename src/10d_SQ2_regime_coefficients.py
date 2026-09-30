@@ -309,6 +309,8 @@ def main(allow_dirty: bool = False) -> None:
         git=git,
         seed=None,
         extra={
+            **core_io.primary_reads_extra(
+                [p for p in (summary_path, nfip_path) if os.path.exists(p)]),   # PASS-1, ruling 2
             "role": ("descriptive per-coefficient decomposition of the fitted "
                      "switching model at tau_hat; estimates nothing new"),
             "caveat": POST_SELECTION_CAVEAT,

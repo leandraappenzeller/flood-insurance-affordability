@@ -547,7 +547,8 @@ class TestTercileCutsAreNationalPrimary:
 
 
 class TestPairEligibilityDelta:
-    """D-H is open; this table is what should decide it."""
+    """PASS-1 R2 (was D-H): pass-specific eligibility, and this table sizes it
+    on unit_id, nationally and per state."""
 
     def test_the_primary_run_writes_nothing(self):
         tr = _load_threshold()
@@ -567,18 +568,65 @@ class TestPairEligibilityDelta:
         text = open(path, encoding="utf-8").read()
         assert "replication_2024_2025" in text
         assert "pass_specific" in text
-        assert "D-H OPEN" in text
+        assert "RULED (PASS-1 R2" in text
 
-    def test_the_shared_year_is_what_is_compared(self, monkeypatch, tmp_path):
-        """2024 is in both the pass's pair and the primary's; 2025 is not."""
+    def test_primary_reads_are_recorded_only_in_a_pass(self, monkeypatch):
+        """PASS-1 ruling 2: the primary manifest gains nothing; a pass records
+        every input outside its own root, and none under it."""
+        shared = core_io.primary_input("data/processed/fiar_tract_B19013_2024.parquet")
+        assert core_io.primary_reads_extra([shared]) == {}
+        monkeypatch.setenv("FIA_PAIR", "2024_2025")
+        own = os.path.join(core_io.run_root(), "data", "processed", "unit_panel_2024_2025.parquet")
+        rec = core_io.primary_reads_extra([shared, own])
+        assert [r["path"] for r in rec["primary_tree_reads"]] == [
+            "data/processed/fiar_tract_B19013_2024.parquet"]
+
+    def test_synthetic_panels_on_unit_id(self, monkeypatch, tmp_path):
+        """Two hand-made unit panels: eligibility is in_fiar_panel; units are
+        matched on unit_id; the national row and one row per state count
+        both / one-only; the policy columns count 2024, the shared year, from
+        n_policies_y1 of the primary pair and n_policies_y0 of the pass."""
+        import pandas as pd
         monkeypatch.setenv("FIA_PAIR", "2024_2025")
         tr = _load_threshold()
-        ctx = core_io.run_context()
-        path = tr.write_pair_eligibility_delta(
-            os.path.join(ctx.run_root, "data", "processed"), str(tmp_path))
-        rows = open(path, encoding="utf-8").read().splitlines()[1:]
-        years = {r.split(",")[2] for r in rows if r.strip()}
-        assert years == {"2024"}
+        proc = tmp_path / "proc"
+        proc.mkdir()
+        cols = ["unit_id", "state_fips", "is_merged", "in_fiar_panel",
+                "n_policies_y0", "n_policies_y1"]
+        primary = pd.DataFrame([
+            ("A", "12", False, True, 99, 10),     # both
+            ("B", "12", True, True, 99, 20),      # primary only
+            ("C", "48", False, True, 99, 30),     # both
+            ("X", "48", False, False, 99, 5),     # not eligible: not counted
+        ], columns=cols)
+        pass_ = pd.DataFrame([
+            ("A", "12", False, True, 11, 0),
+            ("C", "48", False, True, 31, 0),
+            ("D", "48", True, True, 40, 0),       # pass only
+            ("X", "48", False, True, 6, 12),      # eligible in the pass only
+        ], columns=cols)
+        primary_path = tmp_path / "unit_panel_2023_2024.parquet"
+        primary.to_parquet(primary_path, index=False)
+        pass_.to_parquet(proc / "unit_panel_2024_2025.parquet", index=False)
+
+        path = tr.write_pair_eligibility_delta(str(proc), str(tmp_path / "out"),
+                                               primary_panel=str(primary_path))
+        out = pd.read_csv(path, dtype={"state_fips": str}).fillna({"state_fips": ""})
+        assert set(out["compared_on"]) == {"unit_id"}
+        nat = out[out["scope"] == "national"].iloc[0]
+        assert nat["status"] == "COMPARED"
+        assert (nat["n_primary"], nat["n_pass"], nat["n_both"],
+                nat["n_primary_only"], nat["n_pass_only"]) == (3, 4, 2, 1, 2)
+        assert (nat["n_merged_primary"], nat["n_merged_pass"]) == (1, 1)
+        assert str(nat["shared_year"]) == "2024"
+        assert (nat["policies_primary"], nat["policies_pass"]) == (60, 88)
+        assert (nat["policies_primary_only"], nat["policies_pass_only"]) == (20, 46)
+        by_state = out[out["scope"] == "state"].set_index("state_fips")
+        assert list(by_state.index) == ["12", "48"]
+        assert (by_state.loc["12", "n_both"], by_state.loc["12", "n_primary_only"],
+                by_state.loc["12", "n_pass_only"]) == (1, 1, 0)
+        assert (by_state.loc["48", "n_both"], by_state.loc["48", "n_primary_only"],
+                by_state.loc["48", "n_pass_only"]) == (1, 0, 2)
 
     def test_a_missing_file_is_reported_not_skipped(self, monkeypatch, tmp_path):
         """No run has happened yet, so the pass has no tract file. That is a
