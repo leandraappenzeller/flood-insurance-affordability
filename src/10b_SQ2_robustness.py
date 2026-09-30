@@ -989,6 +989,12 @@ def _print_h2(frame: pd.DataFrame) -> None:
         print(f"      NO outcome can be 'supported' at this draw count. The verdict column above is")
         print(f"      uninformative about the data; the effect sizes and intervals are not.")
     print(f"\n  {H2_CAVEAT}")
+    # CL-4.6: the caveat's ranges are Entry 5's preregistered wording and stay
+    # verbatim (they are also the CSV's caveat column); the realised n per
+    # outcome is printed beside it, from the table above.
+    print("  Realised: " + "; ".join(
+        f"{r['outcome']} {int(r['n_tracts']):,} units / {int(r['n_counties']):,} counties"
+        for _, r in frame.iterrows()) + ".")
 
 
 def main(mode: str = "final", n_boot: Optional[int] = None,

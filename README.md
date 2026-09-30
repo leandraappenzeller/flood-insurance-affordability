@@ -167,21 +167,30 @@ equation of the confidence set.
 
 ## 6. Known open items
 
-- **C20.** The treatment of retired 2010 tract codes in CER is decided but not
-  applied in 07, 09, 09c and SQ2. Whether the embargo on CER numbers ends at
-  the decision or at the application is recorded as undecided.
-- **C22.** In the two NFIP coverage pies, Connecticut tracts are not renamed to
-  the planning-region codes.
-- **F-22.** H6b fitted values reach 455,000 USD; whether the SQ3 analysis set
-  holds only 1-4-family policies (cap 350,000 USD) is not measured.
-- **F-23.** `11_SQ3_equity.py` writes under the repository root, not under the
-  pass tree, so it is not safe to run with `FIA_PAIR` set.
-- **H4e.** Community premium relief (CRS class) is not estimated.
-- **X-025.** 09 and 09b are never run with `FIA_PAIR` set;
-  nothing in the code enforces this.
-- **2024→2025 pass** (reference year 2024). Parked (X-005 in
-  `docs/decisions_sq4.md`); not started. The 2022 pair and the mobile-home
-  universe were dropped in CL-4.1.
+- 2024->2025 pass (reference year 2024): not started; rulings recorded 30.09.
+  (X-005 as recorded, pass-specific eligibility with the delta table, chain
+  07b -> 09c -> 10i -> 10 -> 10b -> sq2_hls -> sq2_segmented -> 11 H5 -> 13;
+  SQ3 levels stay 2024). Needs F-23 and F-30 fixed first.
+- X-025: 09 and 09b are never run with FIA_PAIR set; nothing enforces it.
+- F-26 to F-31, F-35, F-36 (register CL-3.9 and CL-3.12): docstring/path
+  defects, none changes a result.
+- F-32 to F-34: state risk-vs-uptake figure withheld until the EAL definition
+  is verified.
+- F-37/F-38: Gamma vs raw-dollar OLS and coefficients vs average partial
+  effects in SQ3 (SfS question pending).
+- Functional form of poverty in H4 (linear preregistered, log shown, quadratic
+  sensitivity): SfS question pending.
+- H4e (CRS premium relief) not estimated; H5e (presence exit, tract goes from
+  >= 1 to 0 policies) not built; minimum-policy floor sensitivity for CER not
+  run.
+- Symbol rename CER/CDI/DII/CTU in code; label writers outside labels.py (10
+  H3_OUTCOME_LABEL, 09/09b/09d benchmark and robustness labels, 09c texts, CSV
+  header comments) need a baseline re-capture.
+- CL-4 source rebuild (10_SQ2_threshold 5,226 lines), ruff, CL-1 labels,
+  sq2_parked_items.md rows 29-53, C5c, C6, C15, C26, C29.
+- F-45: baseline CSVs carry CRLF on Windows; comparisons use LF bytes.
+- Idea, not pursued: national FIAR series 2009-2025 with a pre-RR2.0 snapshot
+  (30.09.2021).
 
 ## 7. Conventions
 

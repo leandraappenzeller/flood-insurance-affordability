@@ -178,8 +178,8 @@ _FORMAT: dict[str, str] = {
 
 #: The 95 % intervals drawn in the project, by construction.
 CI: dict[str, str] = {
-    "bin_mean": "95 % CI of the bin mean (mean ± 1.96 × standard error)",
-    "mean": "95 % CI of the mean (mean ± 1.96 × standard error)",
+    "bin_mean": "95 % CI of the bin mean (mean ± 1.96 × standard error, not clustered)",
+    "mean": "95 % CI of the mean (mean ± 1.96 × standard error, not clustered)",
     "mean_county_cluster": "95 % CI: mean +/- 1.96 * SE, county-clustered",
     "county_bootstrap": "95 % county-clustered bootstrap CI (percentile, 2,000 county "
                         "resamples)",

@@ -2201,15 +2201,18 @@ def draw_indicators_by_tercile(inputs: dict, out_path: str, *, indicators, figsi
     ax.grid(axis="y", color="#e6e9ec", lw=0.7, zorder=0)
     ax.spines[["top", "right"]].set_visible(False)
     ax.tick_params(labelsize=9)
-    ax.legend(title="Census tract income tercile", fontsize=8.5, title_fontsize=9,
+    ax.legend(title="Tract-unit income tercile", fontsize=8.5, title_fontsize=9,
               loc="upper right", frameon=True, framealpha=0.9)
     ax.set_title(title, fontsize=STYLE_TITLE, pad=10)
-    # Two geographies: the grouping is per tract, the inference per county.
+    # Two geographies: the grouping is per tract unit (C20), the inference per
+    # county. Lower case, as the glossary writes them (CL-4.6).
     h = _footnote(fig,
-                  "Group ratio-of-sums aggregates. Terciles are assigned per CENSUS TRACT "
-                  "(ACS B19013 median household income, canonical national cut points).  "
+                  "Group ratio-of-sums aggregates. Terciles are assigned per tract "
+                  "unit (unit median "
+                  "household income: ACS B19013, or interpolated from summed B19001 "
+                  "brackets for a merged unit; canonical national cut points).  "
                   f"Whiskers: {GL.ci('county_bootstrap')}; "
-                  "***/**/* = low-vs-high Mann-Whitney with the COUNTY as unit of observation "
+                  "***/**/* = low-vs-high Mann-Whitney with the county as unit of observation "
                   "(Holm-adjusted across the six indicators of the full panel, whether or not "
                   f"all six are drawn here). {GL.sign_note([c for c, _ in indicators])}",
                   fontsize=STYLE_ANNOT - 0.5, color="#6b7178")

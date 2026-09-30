@@ -77,6 +77,8 @@ WHAT IT WRITES
   output/tables/sq3/primary/sq3_state_risk_vs_uptake.csv
   output/tables/sq3/primary/sq3_coverage_gaps_manifest.json
   output/figures/sq3/sq3_zero_policy_profile.png
+  output/figures/sq3/sq3_zero_policy_profile_common.png   the same profile with
+      one common 0-to-bound y-axis for every percentage panel (CL-4.6)
   output/figures/sq3/sq3_state_risk_vs_uptake.png
 Tables and manifest under the run root, figures under the repository's
 output/figures/ (the sq2_eta_diagnostics split).
@@ -134,6 +136,7 @@ OUT_LOGIT = "sq3_zero_policy_logit.csv"
 OUT_STATE = "sq3_state_risk_vs_uptake.csv"
 OUT_MANIFEST = "sq3_coverage_gaps_manifest.json"
 FIG_PROFILE = "sq3_zero_policy_profile.png"
+FIG_PROFILE_COMMON = "sq3_zero_policy_profile_common.png"
 FIG_STATE = "sq3_state_risk_vs_uptake.png"
 
 Z95: float = 1.959963984540054
@@ -162,6 +165,8 @@ PROFILE_FIGURE: dict[str, tuple[float, str]] = {
     "owner_share": (100.0, GL.label("owner_occupancy")),
     "occupied_units": (1.0, "Occupied housing units"),
 }
+#: The profile groups the figure draws, in drawing order.
+PROFILE_DRAWN_GROUPS: tuple[str, ...] = ("zero", "positive")
 LOGIT_X: tuple[str, ...] = ("poverty_rate", "log_income", "black_nh_share",
                             "hispanic_share", "log1p_eal_per_owner_unit",
                             "owner_share", "log_occupied_units")
@@ -333,12 +338,36 @@ def state_table(counts: pd.DataFrame, acs: pd.DataFrame,
 # ===========================================================================
 # FIGURES
 # ===========================================================================
+def _common_axes(profile: pd.DataFrame) -> dict[str, tuple[float, float]]:
+    """CL-4.6: the y-range of every panel in the common-axis figure. Every
+    percentage panel (multiplier 100) shares 0 to the largest upper CI bound
+    among them, rounded up to the next 10; each USD or count panel starts at 0
+    with its own upper bound (its largest upper CI bound, 5 % headroom)."""
+    profile = profile[profile["group"].isin(PROFILE_DRAWN_GROUPS)]   # the drawn points
+    pct = [v for v, _ in PROFILE_VARS if PROFILE_FIGURE[v][0] == 100.0]
+    top = float(np.nanmax([100.0 * profile.loc[profile["variable"] == v, "ci_high"].max()
+                           for v in pct]))
+    common = (0.0, float(np.ceil(top / 10.0) * 10.0))
+    out: dict[str, tuple[float, float]] = {}
+    for var, _lab in PROFILE_VARS:
+        mult = PROFILE_FIGURE[var][0]
+        if var in pct:
+            out[var] = common
+        else:
+            hi = float(mult * profile.loc[profile["variable"] == var, "ci_high"].max())
+            out[var] = (0.0, 1.05 * hi)
+    return out
+
+
 def draw_profile(profile: pd.DataFrame, n_zero: int, n_pos: int, n_succ: int,
-                 path: str) -> None:
+                 path: str, common_axis: bool = False) -> None:
+    """The zero-policy profile. *common_axis* (CL-4.6) draws the second version:
+    see _common_axes; everything else is identical."""
+    ylims = _common_axes(profile) if common_axis else {}
     nrow = -(-len(PROFILE_VARS) // 3)
     fig, axes = plt.subplots(nrow, 3, figsize=(13, 3.7 * nrow))
-    groups = (("zero", GL.label("presence_none")),
-              ("positive", GL.label("presence_any")))
+    groups = tuple(zip(PROFILE_DRAWN_GROUPS,
+                       (GL.label("presence_none"), GL.label("presence_any"))))
     for ax in axes.flat[len(PROFILE_VARS):]:
         ax.set_visible(False)
     for ax, (var, label) in zip(axes.flat, PROFILE_VARS):
@@ -354,12 +383,16 @@ def draw_profile(profile: pd.DataFrame, n_zero: int, n_pos: int, n_succ: int,
         ax.set_xlim(-0.6, 1.6)
         ax.set_ylabel(ylab, fontsize=9)
         ax.set_title(GL.cap(label), fontsize=10)
+        if var in ylims:
+            ax.set_ylim(*ylims[var])
     fig.suptitle("Census tracts with and without an NFIP policy in force, "
                  "31 December 2024")
     foot = GL.wrap(f"Points: mean; whiskers: {GL.ci('mean')}. "
                    f"n = {n_zero:,} tracts with {GL.label('presence_none')}, {n_pos:,} with "
                    f"{GL.label('presence_any')}; excluded as successors of retired 2010 "
-                   f"codes that carry policies: {n_succ:,}. Descriptive.",
+                   f"codes that carry policies: {n_succ:,}. Descriptive."
+                   + (" All percentage panels share one axis so that differences "
+                      "are comparable across panels." if common_axis else ""),
                    fig.get_figwidth(), 9)
     fig.text(0.5, 0.01, foot, ha="center", va="bottom", fontsize=9)
     fig.tight_layout(rect=(0, 0.02 + GL.text_height(foot, fig.get_figheight(), 9), 1, 0.96))
@@ -467,10 +500,13 @@ def main(allow_dirty: bool = False) -> int:
     for frame, name in ((cnt, OUT_COUNTS), (prof, OUT_PROFILE), (logit, OUT_LOGIT),
                         (states, OUT_STATE)):
         core_io.write_table(frame, tables_dir, name, written, BASE_DIR)
-    fig_paths = [os.path.join(figures_dir, FIG_PROFILE), os.path.join(figures_dir, FIG_STATE)]
+    fig_paths = [os.path.join(figures_dir, FIG_PROFILE), os.path.join(figures_dir, FIG_STATE),
+                 os.path.join(figures_dir, FIG_PROFILE_COMMON)]
     draw_profile(prof, int(us["n_zero_excl_successor"]), n_pos,
                  int(us["n_rescue_successor"]), fig_paths[0])
     draw_states(states, fig_paths[1])
+    draw_profile(prof, int(us["n_zero_excl_successor"]), n_pos,
+                 int(us["n_rescue_successor"]), fig_paths[2], common_axis=True)
     written += [core_io.project_relative(p, BASE_DIR) for p in fig_paths]
 
     manifest = core_io.stage_manifest(

@@ -118,6 +118,11 @@ OUTPUT
   Written by 09c on this stage's behalf, into 09c's own results directory:
     output/tables/sq1/primary/response/fiar_response_gradient_flazil.csv     (section 3)
     output/tables/sq1/primary/response/fiar_response_association_flazil.csv  (section 3)
+    output/tables/sq1/primary/response/fiar_response_slope_diagnostics_flazil.csv
+    output/tables/sq1/primary/response/fiar_response_slope_residuals_flazil.parquet
+        (section 3; CL-4.6: redirected so 09c's national slope diagnostics and
+        residual export are no longer overwritten; the parquet is git-ignored
+        like its national twin)
 
   Organised case-study reporting layer (additional, human-oriented; see
   CASESTUDY_RESULT_SUBDIR):
@@ -1502,6 +1507,11 @@ def _fiar_key_result(gap: pd.DataFrame, corr: pd.DataFrame) -> str:
 _FLAZ_DOSE_REDIRECTS: dict[str, str] = {
     "GRADIENT_FILENAME":    f"fiar_response_gradient_{_PAIR_SLUG}.csv",
     "ASSOCIATION_FILENAME": f"fiar_response_association_{_PAIR_SLUG}.csv",
+    # CL-4.6 (F-25b / C19): 09c also writes the W6 slope diagnostics and the
+    # residual export on every run_dose_response; without these two entries the
+    # state-scope re-run overwrote 09c's NATIONAL files of the same name.
+    "SLOPE_DIAGNOSTICS_FILENAME": f"fiar_response_slope_diagnostics_{_PAIR_SLUG}.csv",
+    "SLOPE_RESIDUALS_FILENAME":   f"fiar_response_slope_residuals_{_PAIR_SLUG}.parquet",
 }
 
 # The primary dose-response statistic is the linear slope per FIAR percentage point
@@ -1605,6 +1615,8 @@ def run_flaz_dose_response(proc_dir: str, verbose: bool = False) -> None:
     Writes (names carry the comparison slug — see _FLAZ_DOSE_REDIRECTS):
       fiar_response_gradient_flazil.csv     dose-response curves per state
       fiar_response_association_flazil.csv  rank/slope/semi-elasticity per state
+      fiar_response_slope_diagnostics_flazil.csv, fiar_response_slope_residuals_
+      flazil.parquet  the W6 slope diagnostics of the same run (CL-4.6)
     """
     _SQ1.RESPONSE_SCOPES = list(COMPARED_STATES)           # the case state and every partner
     for attr, flaz_name in _FLAZ_DOSE_REDIRECTS.items():
@@ -2061,6 +2073,10 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                  os.path.join(_resp_dir, _FLAZ_DOSE_REDIRECTS["GRADIENT_FILENAME"]))
     manifest.add("dose-response association (canonical)",
                  os.path.join(_resp_dir, _FLAZ_DOSE_REDIRECTS["ASSOCIATION_FILENAME"]))
+    manifest.add("dose-response slope diagnostics",
+                 os.path.join(_resp_dir, _FLAZ_DOSE_REDIRECTS["SLOPE_DIAGNOSTICS_FILENAME"]))
+    manifest.add("dose-response slope residuals (git-ignored)",
+                 os.path.join(_resp_dir, _FLAZ_DOSE_REDIRECTS["SLOPE_RESIDUALS_FILENAME"]))
 
     # Organised case-study reporting layer.
     _write_sq3_result_dir(sq3_dir, proc_dir, flood, fiar, indicators, manifest)

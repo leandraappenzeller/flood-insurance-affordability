@@ -856,7 +856,7 @@ def draw_share_panels(t: pd.DataFrame, hyps: Sequence[str], title: str,
                         ms=3.5, lw=1.0, capsize=2, label=GROUP_LABEL[share])
         ax.set_xticks(pos, SHARE_LABELS)
         ax.set_xlabel(f"share of population ({GL.PCT}), class")
-        ax.set_ylabel(unit)
+        ax.set_ylabel(f"{GL.cap(name)} ({unit})")      # quantity + unit (CL-4.6)
         ax.set_title(GL.cap(name), fontsize=10)
     axes[0].legend(frameon=False, fontsize=8, loc="best")
     fig.suptitle(title, fontsize=11)
