@@ -1159,16 +1159,18 @@ def _response_results_dir(base_dir: str) -> str:
     return d
 
 
-def declared_outputs(base_dir: str) -> list[str]:
+def declared_outputs(base_dir: str, run_root: "str | None" = None) -> list[str]:
     """Every file a run of this stage writes, project-relative, in write order: the
     gradient and association tables, the run log, then the slope-diagnostics table
     and the per-observation residual export (git-ignored, written on every run).
     The manifest's /outputs is this list, so the record and the write sites cannot
-    drift apart."""
-    res_dir = _response_results_dir(base_dir)
+    drift apart. *run_root* is where they are written (PASS-1; *base_dir* when
+    omitted, which is the primary pass); paths stay relative to *base_dir*."""
+    root = run_root or base_dir
+    res_dir = _response_results_dir(root)
     outputs = [core_io.project_relative(os.path.join(res_dir, f), base_dir)
                for f in (GRADIENT_FILENAME, ASSOCIATION_FILENAME)]
-    outputs.append(LOG_PATH.replace(os.sep, "/"))
+    outputs.append(core_io.project_relative(os.path.join(root, LOG_PATH), base_dir))
     outputs += [core_io.project_relative(os.path.join(res_dir, f), base_dir)
                 for f in (SLOPE_DIAGNOSTICS_FILENAME, SLOPE_RESIDUALS_FILENAME)]
     return outputs
@@ -1255,8 +1257,8 @@ def _write_response_tables(df_gradient: pd.DataFrame, df_assoc: pd.DataFrame, sa
     call time, never captured in a default argument or bound at import."""
     # D-RULE: results under output/tables/, not beside the intermediates they
     # were built from. proc_dir stays the READ root; only the writes move.
-    res_dir = _response_results_dir(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    # PASS-1: under RUN_ROOT, which is the repository root on the primary pass.
+    res_dir = _response_results_dir(RUN_ROOT)
     df_gradient.to_csv(os.path.join(res_dir, GRADIENT_FILENAME), index=False)
     df_assoc.to_csv(os.path.join(res_dir, ASSOCIATION_FILENAME), index=False)
     say(f"\n  Wrote {GRADIENT_FILENAME} ({len(df_gradient)} rows) and "
@@ -1385,11 +1387,13 @@ def write_manifest(base_dir: str, inputs: list[core_io.StageInput],
                    outputs: list[str], runtime_s: float,
                    git: dict[str, object],
                    stale: list[dict[str, object]],
-                   declared: list[dict[str, object]]) -> str:
+                   declared: list[dict[str, object]],
+                   run_root: "str | None" = None) -> str:
     """This run's provenance record. Built by core_io.stage_manifest, so the
     fixed part — environment, git, per-input SHA-256, outputs, seed — has the
-    same shape here as in every other stage's manifest."""
-    path = os.path.join(base_dir, OUT_MANIFEST)
+    same shape here as in every other stage's manifest. Written under
+    *run_root* (PASS-1; *base_dir* when omitted)."""
+    path = os.path.join(run_root or base_dir, OUT_MANIFEST)
     manifest = core_io.stage_manifest(
         analysis=ANALYSIS_NAME,
         script="09c_FIAR_response_link.py",
@@ -1442,10 +1446,8 @@ def write_manifest(base_dir: str, inputs: list[core_io.StageInput],
 def main(allow_dirty: bool = False, force: bool = False) -> None:
     """Build the FIAR x response link panel and write the gradient and
     association tables. Orchestration only."""
-    # This stage is defined for the primary pass on the primary universe
-    # only. Its paths would resolve under a pass, which is exactly why the
-    # refusal is explicit — a resolvable path is not a specified design.
-    core_io.require_primary_run("09c_FIAR_response_link")
+    # PASS-1 (R3, 2026-09-30): this stage is in the 2024->2025 pass chain; it
+    # writes under RUN_ROOT (the primary tree on the primary pass).
     started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
@@ -1469,9 +1471,10 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # The result tables live under RESPONSE_RESULTS_SUBDIR, not beside the
     # intermediates; declared_outputs lists every written file from the same
     # constants the write sites use, so the manifest cannot drift from them.
-    outputs = declared_outputs(base_dir)
+    outputs = declared_outputs(base_dir, RUN_ROOT)
     manifest_rel = write_manifest(base_dir, inputs, outputs,
-                                  time.time() - started, git, stale, declared)
+                                  time.time() - started, git, stale, declared,
+                                  run_root=RUN_ROOT)
     print(f"\n  Manifest: {manifest_rel}")
     print(f"  Log:      {LOG_PATH.replace(os.sep, '/')}")
     print("\nScript finished.")

@@ -92,8 +92,9 @@ import labels as GL
 SCRIPT = "13_figures.py"
 ANALYSIS_NAME = "Figures - methods and data, SQ1 and SQ2"
 BASE_DIR: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The data and output root. Equal to BASE_DIR on the primary pass, the only
-# pass this stage runs on (core_io.require_primary_run).
+# The data and output root. Equal to BASE_DIR on the primary pass; under the
+# 2024->2025 pass (PASS-1, R3) pairs/2024_2025, where the pass's figures and
+# figures manifest are written.
 RUN_ROOT: str = core_io.run_root()
 YEARS: list[int] = list(core_io.run_context().years)
 
@@ -3838,9 +3839,9 @@ def unmet_inputs(fig: Figure, base_dir: str, schemas: dict) -> "str | None":
 def run(base_dir: str = RUN_ROOT, *, force: bool = False, allow_stale: bool = False,
         allow_dirty: bool = False) -> int:
     """Draw every registered figure that can be drawn; return the exit code."""
-    core_io.require_primary_run("13_figures")
     started = time.time()
-    git = core_io.require_clean_working_tree(base_dir, allow_dirty, SCRIPT)
+    # git lives at the repository root, not under a pass root (PASS-1).
+    git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty, SCRIPT)
     inputs = stage_inputs(base_dir)
     declared = core_io.validate_inputs(inputs, base_dir)
     stale = core_io.assert_inputs_not_stale(inputs, base_dir, allow_stale, SCRIPT)

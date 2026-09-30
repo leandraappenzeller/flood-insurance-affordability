@@ -158,6 +158,10 @@ import labels as GL
 SCRIPT = "11_SQ3_equity.py"
 ANALYSIS_NAME = "SQ3 equity: H4-H7 with standard models"
 BASE_DIR: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# F-23 (PASS-1): the data/output root. Identical to BASE_DIR on the primary pass;
+# pairs/<pair> under a pass, where this stage's tables, figures, log and the
+# change-model inputs live. The level inputs are the primary tree's (BASE_DIR).
+RUN_ROOT: str = core_io.run_root()
 
 # --- inputs -----------------------------------------------------------------
 IN_ACS = os.path.join("data", "processed", "acs_analysis_2024.parquet")
@@ -925,11 +929,12 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
 
 
 def main(allow_dirty: bool = False, force: bool = False,
-         base_dir: str = BASE_DIR) -> None:
+         base_dir: str = BASE_DIR, run_root: str = RUN_ROOT) -> None:
     started = time.time()
     label = SCRIPT
-    tables_dir = os.path.join(base_dir, OUT_TABLES)
-    figures_dir = os.path.join(base_dir, OUT_FIGURES)
+    # F-23: outputs under run_root (== base_dir on the primary pass).
+    tables_dir = os.path.join(run_root, OUT_TABLES)
+    figures_dir = os.path.join(run_root, OUT_FIGURES)
 
     git = core_io.require_clean_working_tree(base_dir, allow_dirty, label)
     inputs = stage_inputs(base_dir)
@@ -951,7 +956,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     t, ct_report = add_controls(t, acs, nri, os.path.join(base_dir, IN_CROSSWALK),
                                 os.path.join(base_dir, IN_CT_REL))
     t = add_poverty_forms(t)
-    tu_t = load_unit_table(base_dir)          # C20: the change models' frame
+    tu_t = load_unit_table(run_root)          # C20: the change models' frame
     n_no_nri_eal = int(((t["in_analysis"] == 1) & t["FLOOD_EALT"].isna()).sum())
     h4a_universe = select_sample(t, "owner_units")
     n_owner_dropped = int(len(t) - len(h4a_universe))
@@ -1129,7 +1134,7 @@ if __name__ == "__main__":
     _args = _parser.parse_args()
     ALLOW_DIRTY = _args.allow_dirty
     FORCE_STALE = _args.force
-    _tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, OUT_LOG))
+    _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, OUT_LOG))   # F-23
     sys.stdout = _tee
     try:
         main(allow_dirty=_args.allow_dirty, force=_args.force)

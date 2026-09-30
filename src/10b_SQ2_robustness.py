@@ -1001,7 +1001,9 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
          allow_dirty: bool = False, force: bool = False) -> None:
     started = time.time()
     tr = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_robustness")
-    proc_dir = os.path.join(BASE_DIR, tr.PROCESSED_DATA_DIR)
+    # PASS-1: results and intermediates under RUN_ROOT (the repository root on
+    # the primary pass, pairs/<pair> under a pass).
+    proc_dir = os.path.join(RUN_ROOT, tr.PROCESSED_DATA_DIR)
     # D-RULE (2026-08-02): threshold_h3_robustness.csv is a canonical result
     # table and follows the other two into output/tables/sq2/robustness/; smoke mirrors
     # the layout under data/processed/smoke/, as everywhere else.
@@ -1009,7 +1011,7 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     # 10b's tables are robustness results: the robustness folder beside 10's
     # primary results folder, smoke mirrored the same way (CL-3.6).
     results_dir = os.path.join(
-        os.path.dirname(tr.resolve_out_dirs(mode, BASE_DIR)["results_dir"]), "robustness")
+        os.path.dirname(tr.resolve_out_dirs(mode, RUN_ROOT)["results_dir"]), "robustness")
     os.makedirs(results_dir, exist_ok=True)
     os.makedirs(out_dir, exist_ok=True)
     nfip_path = os.path.join(proc_dir, tr.NFIP_ANALYSIS_FILENAME)

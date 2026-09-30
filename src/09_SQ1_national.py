@@ -3098,6 +3098,9 @@ def _print_report(
 
 
 def main(report_mode: str = "summary") -> None:
+    # X-025 / PASS-1 (R3): defined for the primary pass only; raises before
+    # anything is read or any log is opened.
+    core_io.require_primary_run("09_SQ1_national")
     started = time.time()
     base_dir, proc_dir, primary_dir, illus_dir, diag_dir, nfip_path = _resolve_run_dirs()
 
@@ -3160,6 +3163,8 @@ def main(report_mode: str = "summary") -> None:
 
 
 if __name__ == "__main__":
+    # Before the log Tee below opens (and truncates) the primary log.
+    core_io.require_primary_run("09_SQ1_national")
     parser = argparse.ArgumentParser(description=ANALYSIS_NAME)
     parser.add_argument("--report-mode", choices=REPORT_MODES, default="summary",
                         help="summary (default): the SQ1/H1 answer only. "

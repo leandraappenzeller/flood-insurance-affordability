@@ -597,6 +597,8 @@ def lowess_note(samples: dict, hyps: Sequence[str], clips: dict, ends: dict) -> 
 
 def main(allow_dirty: bool = False, force: bool = False,
          base_dir: str = BASE_DIR, run_root: str = RUN_ROOT) -> None:
+    # PASS-1 (R3): outside the 2024->2025 pass.
+    core_io.require_primary_run("11c_SQ3_group_means")
     started = time.time()
     label = SCRIPT
     tables_dir = os.path.join(run_root, OUT_TABLES)

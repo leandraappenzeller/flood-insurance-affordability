@@ -244,7 +244,9 @@ def main(allow_dirty: bool = False) -> None:
     # The output location is 10's own, resolved by 10's own function: a second
     # spelling of "output/tables/sq2" here could drift away from the stage whose
     # fits this file describes.
-    dirs = tr.resolve_out_dirs("final", BASE_DIR)
+    # PASS-1: results and intermediates under RUN_ROOT (the repository root on
+    # the primary pass, pairs/<pair> under a pass).
+    dirs = tr.resolve_out_dirs("final", RUN_ROOT)
     proc_dir, results_dir = dirs["proc_dir"], dirs["results_dir"]
     nfip_path = os.path.join(proc_dir, tr.NFIP_ANALYSIS_FILENAME)
     summary_path = os.path.join(results_dir, SUMMARY_FILENAME)

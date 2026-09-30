@@ -372,13 +372,19 @@ ARTEFACT_TREES: tuple[str, ...] = ("output/", "data/", "pairs/")
 #: and a stage whose paths merely RESOLVE is not the same as a stage
 #: whose design has been specified for that cell. They abort at start rather
 #: than quietly producing an artefact nobody has agreed the meaning of.
+#:
+#: PASS-1 (author rulings 2026-09-30, R3): 09c and 13 are in the 2024->2025 pass
+#: chain and come off; 09 and 09b (X-025, now enforced) and 11b and 11c (outside
+#: the pass) go on.
 PRIMARY_ONLY_STAGES: tuple[str, ...] = (
     "03b_counting_unit_diagnostic",
     "03c_rate_generation_cohorts",
-    "09c_FIAR_response_link",
+    "09_SQ1_national",
+    "09b_SQ1_robustness",
     "09d_benchmark_appendix",
     "09e_income_basis_comparison",
-    "13_figures",
+    "11b_SQ3_coverage_gaps",
+    "11c_SQ3_group_means",
     "14_casestudies",
     "14b_casestudies_robustness",
     "15_nfip_long_run_policy_count",

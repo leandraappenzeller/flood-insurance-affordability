@@ -4297,11 +4297,11 @@ def _hls_set_for_cell(
     points are READ from the Part B artefact, so a missing artefact is a loud
     failure here rather than a silently rebuilt grid.
     """
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    # F-30 (PASS-1): the points are read where sq2_hls.main writes them.
     cell_seed = _hls_cell_seed(threshold_variable, outcome, specification, seed)
     try:
         mandatory = sq2_hls.load_mandatory_points(
-            base_dir, threshold_variable, outcome, specification)
+            RUN_ROOT, threshold_variable, outcome, specification)
         out = sq2_hls.hls_confidence_set(
             y, q, X, grid, sse_seq, tau_hat, mandatory, MIN_REGIME_FRAC,
             seed=cell_seed, b=b)
@@ -5061,7 +5061,9 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     # D-RULE: results and intermediates go to different places (see
     # resolve_out_dirs). out_dir is the directory the per-outcome INTERMEDIATES
     # land in.
-    _dirs = resolve_out_dirs(mode, base_dir)
+    # PASS-1: results and intermediates under RUN_ROOT (the repository root on
+    # the primary pass, pairs/<pair> under a pass).
+    _dirs = resolve_out_dirs(mode, RUN_ROOT)
     out_dir, results_dir = _dirs["proc_dir"], _dirs["results_dir"]
     os.makedirs(out_dir, exist_ok=True)
     os.makedirs(results_dir, exist_ok=True)

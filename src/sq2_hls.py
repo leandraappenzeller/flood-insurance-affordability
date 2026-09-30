@@ -779,6 +779,10 @@ def cell_mandatory_points(tr, df, threshold_variable: str, q_col: str,
     }
 
 
+#: F-30 (PASS-1): the per-cell Part B diagnostic, a run transcript (was %TEMP%).
+HLS_PART_B_DIAG_RELPATH = os.path.join("output", "logs", "hls_partB_diag.csv")
+
+
 def main() -> None:
     """Write sq2_hls_mandatory_points.csv for all twelve cells.
 
@@ -799,7 +803,10 @@ def main() -> None:
     import core_io
     tr = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_hls")
 
-    dirs = tr.resolve_out_dirs("final", base_dir)
+    # F-30 (PASS-1): reads, writes and 10's read of the points all on
+    # core_io.run_root() -- the repository root on the primary pass.
+    run_root = core_io.run_root()
+    dirs = tr.resolve_out_dirs("final", run_root)
     proc_dir = dirs["proc_dir"]
     nfip_path = os.path.join(proc_dir, tr.NFIP_ANALYSIS_FILENAME)
 
@@ -853,12 +860,15 @@ def main() -> None:
     # Deterministic order: the file must be byte-identical between two runs.
     out = out.sort_values(["threshold_variable", "outcome", "specification",
                            "kind", "rank", "gamma"], kind="mergesort")
-    path = os.path.join(core_io.run_root(), MANDATORY_POINTS_RELPATH)
+    path = os.path.join(run_root, MANDATORY_POINTS_RELPATH)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     out.to_csv(path, index=False)
     print(f"\nwrote {MANDATORY_POINTS_RELPATH}  ({len(out)} rows)")
-    pd.DataFrame(diag).to_csv(
-        os.path.join(os.environ.get("TEMP", "."), "hls_partB_diag.csv"), index=False)
+    # F-30: the per-cell diagnostic used to go to %TEMP%, undeclared. It is a
+    # run transcript, so it goes to the run's log folder and into the manifest.
+    diag_path = os.path.join(run_root, HLS_PART_B_DIAG_RELPATH)
+    os.makedirs(os.path.dirname(diag_path), exist_ok=True)
+    pd.DataFrame(diag).to_csv(diag_path, index=False)
 
     # --- provenance ------------------------------------------------------
     # The input list is DERIVED from 10's own constants, never retyped: the
@@ -879,8 +889,9 @@ def main() -> None:
         script="src/sq2_hls.py",
         base_dir=base_dir,
         input_paths=inputs,
-        outputs=[MANDATORY_POINTS_RELPATH.replace(os.sep, "/"),
-                 MANDATORY_POINTS_MANIFEST_RELPATH.replace(os.sep, "/")],
+        outputs=[core_io.project_relative(os.path.join(run_root, p), base_dir)
+                 for p in (MANDATORY_POINTS_RELPATH, MANDATORY_POINTS_MANIFEST_RELPATH,
+                           HLS_PART_B_DIAG_RELPATH)],
         runtime_seconds=time.time() - _started,
         git=core_io.git_state(base_dir),
         seed=None,                        # this stage draws no randomness
@@ -903,7 +914,7 @@ def main() -> None:
         },
     )
     core_io.write_manifest(
-        os.path.join(core_io.run_root(), MANDATORY_POINTS_MANIFEST_RELPATH), manifest, base_dir)
+        os.path.join(run_root, MANDATORY_POINTS_MANIFEST_RELPATH), manifest, base_dir)
     print("wrote " + MANDATORY_POINTS_MANIFEST_RELPATH)
 
 

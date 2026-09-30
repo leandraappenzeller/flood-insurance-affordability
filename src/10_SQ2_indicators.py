@@ -3623,7 +3623,8 @@ def write_run_manifest(base_dir: str, inputs: list[core_io.StageInput],
                        declared: list[dict[str, object]]) -> str:
     """This run's provenance record. The fixed part comes from
     core_io.stage_manifest, so it has the same shape as every other stage's."""
-    path = os.path.join(base_dir, OUT_MANIFEST)
+    # PASS-1 (F-30 class): under RUN_ROOT, the repository root on the primary pass.
+    path = os.path.join(RUN_ROOT, OUT_MANIFEST)
     manifest = core_io.stage_manifest(
         analysis=ANALYSIS_NAME,
         script="10_SQ2_indicators.py",

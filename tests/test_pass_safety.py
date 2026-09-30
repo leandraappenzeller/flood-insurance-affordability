@@ -248,13 +248,18 @@ class TestConfiguration:
 
 class TestPrimaryOnlyStages:
     """A stage whose paths merely RESOLVE under a pass is not a stage whose
-    design has been specified for that pass. These nine abort instead."""
+    design has been specified for that pass. These eleven abort instead.
+
+    PASS-1 (author rulings 2026-09-30, R3): 09c and 13 are in the pass chain
+    and come off the list; 09 and 09b (X-025, now enforced) and 11b and 11c
+    (outside the pass) go on."""
 
     def test_the_list_matches_the_authors_enumeration(self):
         expected = {
             "03b_counting_unit_diagnostic", "03c_rate_generation_cohorts",
-            "09c_FIAR_response_link", "09d_benchmark_appendix",
-            "09e_income_basis_comparison", "13_figures", "14_casestudies",
+            "09_SQ1_national", "09b_SQ1_robustness",
+            "09d_benchmark_appendix", "09e_income_basis_comparison",
+            "11b_SQ3_coverage_gaps", "11c_SQ3_group_means", "14_casestudies",
             "14b_casestudies_robustness", "15_nfip_long_run_policy_count",
         }
         assert set(core_io.PRIMARY_ONLY_STAGES) == expected
@@ -738,3 +743,91 @@ class TestSq1RefusesAnInvalidLevelYear:
                    encoding="utf-8").read()
         assert 'df_matched["fiar_level_valid"]' in src
         assert '"fiar_level_valid": _acs.acs_level_is_valid(year)' in src
+
+
+# =============================================================
+# PASS-1 (a) - the 2024->2025 change chain writes under RUN_ROOT
+# =============================================================
+# Author rulings 2026-09-30 (R3): 07b -> 09c -> 10_SQ2_indicators -> sq2_hls ->
+# 10_SQ2_threshold -> 10b -> 10d -> 10e -> sq2_segmented -> 11 (H5) -> 13 run
+# in the pass. Each root below was a site the PASS-1 census found building a
+# pass output (or a pass read) from the repository root. Text-level, like the
+# grep in section 2: the failure is a path spelled from the wrong root.
+
+def _src(name: str) -> str:
+    return open(os.path.join(SRC, name), encoding="utf-8").read()
+
+
+class TestPassChainRoots:
+
+    @pytest.mark.parametrize("name", ["07b_tract_units.py", "11_SQ3_equity.py"])
+    def test_the_stage_declares_the_contexts_run_root(self, name):
+        assert re.search(r"^RUN_ROOT(?:: str)? = core_io\.run_root\(\)$", _src(name), re.M)
+
+    @pytest.mark.parametrize("name", ["10_SQ2_threshold.py", "10b_SQ2_robustness.py",
+                                      "10d_SQ2_regime_coefficients.py",
+                                      "10e_SQ2_slopes.py"])
+    def test_outputs_resolve_under_run_root(self, name):
+        text = _src(name)
+        assert "resolve_out_dirs(mode, RUN_ROOT)" in text or \
+            'resolve_out_dirs("final", RUN_ROOT)' in text
+        assert not re.search(r"resolve_out_dirs\([^)]*(BASE_DIR|base_dir)\)", text), (
+            f"{name} still resolves an output directory from the repository root")
+
+    def test_sq2_hls_reads_and_writes_on_run_root(self):
+        """F-30: the points are written where 10 reads them, and the Part B
+        diagnostic is a declared file under the run's logs, not in %TEMP%."""
+        text = _src("sq2_hls.py")
+        assert 'resolve_out_dirs("final", run_root)' in text
+        assert 'os.environ.get("TEMP"' not in text
+        assert "HLS_PART_B_DIAG_RELPATH" in text
+        assert "load_mandatory_points(\n            RUN_ROOT," in _src("10_SQ2_threshold.py")
+
+    def test_11_writes_under_run_root(self):
+        """F-23: tables, figures and the log under RUN_ROOT."""
+        text = _src("11_SQ3_equity.py")
+        assert "tables_dir = os.path.join(run_root, OUT_TABLES)" in text
+        assert "figures_dir = os.path.join(run_root, OUT_FIGURES)" in text
+        assert "core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, OUT_LOG))" in text
+
+    def test_the_indicators_manifest_and_09c_results_are_under_run_root(self):
+        assert "path = os.path.join(RUN_ROOT, OUT_MANIFEST)" in _src("10_SQ2_indicators.py")
+        text = _src("09c_FIAR_response_link.py")
+        assert "res_dir = _response_results_dir(RUN_ROOT)" in text
+        assert "run_root=RUN_ROOT" in text
+
+    def test_sq2_segmented_figure_is_under_run_root(self):
+        assert "figure_path = os.path.join(RUN_ROOT, FIGURE_REL)" in _src("sq2_segmented.py")
+
+    def test_13_checks_git_at_the_repository_root(self):
+        assert "require_clean_working_tree(BASE_DIR, allow_dirty, SCRIPT)" in _src("13_figures.py")
+
+
+class TestX025StageNineRefusesAPass:
+    """X-025, enforced (PASS-1): 09 raises when FIA_PAIR is set, before it reads
+    anything - the input validation is the first file access in main()."""
+
+    def test_09_raises_before_reading(self, monkeypatch):
+        monkeypatch.setenv("FIA_PAIR", "2024_2025")
+        spec = importlib.util.spec_from_file_location(
+            "_sq1_national_x025", os.path.join(SRC, "09_SQ1_national.py"))
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["_sq1_national_x025"] = mod
+        spec.loader.exec_module(mod)
+
+        def _no_read(*_a, **_k):
+            raise AssertionError("09 read an input under a pass")
+        monkeypatch.setattr(mod.core_io, "validate_inputs", _no_read)
+        monkeypatch.setattr(mod, "_resolve_run_dirs", _no_read)
+        with pytest.raises(SystemExit, match="not defined for pass 2024_2025"):
+            mod.main()
+
+    def test_the_guard_also_precedes_the_log(self):
+        """The __main__ block opens the primary log in write mode; the guard
+        comes first there too."""
+        for name, stage in (("09_SQ1_national.py", "09_SQ1_national"),
+                            ("09b_SQ1_robustness.py", "09b_SQ1_robustness")):
+            text = _src(name)
+            main_block = text[text.index('if __name__ == "__main__":'):]
+            assert main_block.index(f'core_io.require_primary_run("{stage}")') < \
+                main_block.index("_tee = ")

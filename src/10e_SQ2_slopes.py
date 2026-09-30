@@ -120,7 +120,9 @@ def main(allow_dirty: bool = False, n_boot: int | None = None) -> None:
     tr = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_10e")
     hls_mod = core_io.load_sibling("sq2_hls.py", "_sq2_hls_for_10e")
 
-    dirs = tr.resolve_out_dirs("final", BASE_DIR)
+    # PASS-1: results and intermediates under RUN_ROOT (the repository root on
+    # the primary pass, pairs/<pair> under a pass).
+    dirs = tr.resolve_out_dirs("final", RUN_ROOT)
     proc_dir, results_dir = dirs["proc_dir"], dirs["results_dir"]
     nfip_path = os.path.join(proc_dir, tr.NFIP_ANALYSIS_FILENAME)
 

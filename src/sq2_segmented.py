@@ -350,7 +350,9 @@ def main(argv: list[str] | None = None) -> int:
 
     written: list[str] = []
     core_io.write_table(frame, robustness_dir, CSV_NAME, written, BASE_DIR)
-    figure_path = os.path.join(BASE_DIR, FIGURE_REL)
+    # PASS-1: the figure under RUN_ROOT like the table beside it (the
+    # repository root on the primary pass, pairs/<pair> under a pass).
+    figure_path = os.path.join(RUN_ROOT, FIGURE_REL)
     make_figure(figure_data, figure_path)
     written.append(core_io.project_relative(figure_path, BASE_DIR))
 

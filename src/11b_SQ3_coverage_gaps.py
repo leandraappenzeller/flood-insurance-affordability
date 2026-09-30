@@ -454,6 +454,8 @@ def _read_relationship(path: str, ct_relationship_path: str) -> pd.DataFrame:
 
 
 def main(allow_dirty: bool = False) -> int:
+    # PASS-1 (R3): outside the 2024->2025 pass.
+    core_io.require_primary_run("11b_SQ3_coverage_gaps")
     import duckdb
     import sq2_core
 

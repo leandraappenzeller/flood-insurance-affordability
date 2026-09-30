@@ -3137,6 +3137,9 @@ def _print_report(
 
 
 def main(report_mode: str = "summary") -> None:
+    # X-025 / PASS-1 (R3): defined for the primary pass only; raises before
+    # anything is read or any log is opened.
+    core_io.require_primary_run("09b_SQ1_robustness")
     started = time.time()
     base_dir, proc_dir, raw_dir, rob_dir, nfip_path = _resolve_run_dirs()
 
@@ -3203,6 +3206,8 @@ _MAIN_PARTS: tuple = (
 
 
 if __name__ == "__main__":
+    # Before the log Tee below opens (and truncates) the primary log.
+    core_io.require_primary_run("09b_SQ1_robustness")
     parser = argparse.ArgumentParser(description=ANALYSIS_NAME)
     parser.add_argument("--report-mode", choices=REPORT_MODES, default="summary")
     parser.add_argument("--income-basis", choices=INCOME_BASIS_CHOICES,
