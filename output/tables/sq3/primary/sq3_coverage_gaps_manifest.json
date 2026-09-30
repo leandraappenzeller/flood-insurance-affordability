@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "acs_analysis_2024 tracts with owner_occupied > 0",
   "pass_role": "primary",
-  "executed_utc": "2026-09-29T15:28:07+00:00",
-  "runtime_seconds": 6.019,
+  "executed_utc": "2026-09-30T12:00:51+00:00",
+  "runtime_seconds": 4.273,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "a31ae001e7c1933ce8107ea97b8d714a08772109",
+    "commit": "888f6ab636fcad351e0a455596ccba060d04b935",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -810,7 +810,8 @@
     "output/tables/sq3/primary/sq3_zero_policy_logit.csv",
     "output/tables/sq3/primary/sq3_state_risk_vs_uptake.csv",
     "output/figures/sq3/sq3_zero_policy_profile.png",
-    "output/figures/sq3/sq3_state_risk_vs_uptake.png"
+    "output/figures/sq3/sq3_state_risk_vs_uptake.png",
+    "output/figures/sq3/sq3_zero_policy_profile_common.png"
   ],
   "descriptive_only": true,
   "snapshot_year": 2024,
@@ -829,8 +830,9 @@
   },
   "logit_not_estimated": null,
   "figure_sha256": {
-    "output/figures/sq3/sq3_zero_policy_profile.png": "d7daeecd0fded2695b187097c40579fe3d7533b5861b58bf6ac57a3af2d0377f",
-    "output/figures/sq3/sq3_state_risk_vs_uptake.png": "ede5b0e6bcc10b5e529537387a4a4c4d59bfcf5f9afa1707960d900f0a96cc15"
+    "output/figures/sq3/sq3_zero_policy_profile.png": "562a02c3ec97ad4be71c2bbd6322a4972ffd77c839cf88ab63d139da2624a8c9",
+    "output/figures/sq3/sq3_state_risk_vs_uptake.png": "ede5b0e6bcc10b5e529537387a4a4c4d59bfcf5f9afa1707960d900f0a96cc15",
+    "output/figures/sq3/sq3_zero_policy_profile_common.png": "2c367af3ac2592e184b6b4c36f523eb89c72f947d52e419980b6ac9692b20662"
   },
   "manifest_path": "output/tables/sq3/primary/sq3_coverage_gaps_manifest.json"
 }
