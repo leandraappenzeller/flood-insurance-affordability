@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-09-30T10:09:07+00:00",
-  "runtime_seconds": 28.409,
+  "executed_utc": "2026-09-30T12:04:45+00:00",
+  "runtime_seconds": 28.027,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "39a7f7bc460f819e6189bfbe53de1e970f35248b",
+    "commit": "60677957bd5cf505e3deb193b0f2290b9ca03c7b",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -409,7 +409,7 @@
         "path": "output/tables/sq1/primary/response/fiar_response_gradient.csv",
         "sha256": "a7c9caff3bd76a038d660e2b482caaa411786e32123dbaa8b2b811395be99f26",
         "size_bytes": 7096,
-        "modified_utc": "2026-09-30T08:17:20+00:00",
+        "modified_utc": "2026-09-30T11:58:25+00:00",
         "status": "read"
       },
       {
@@ -1705,8 +1705,8 @@
     "output/figures/sq2/sq2I_fig3_indicator_ridgeline.png": "9e6f9eceeb2692a38ed58b03db6c24e120b2a606df94acf9d70df6579b31bb9f",
     "output/figures/sq2/sq2I_fig4_cer_choropleth_county.png": "c502e5bdfa48e7a3cc64703552ccfc7d184a658c6b9d683e0d1c0840165309a0",
     "output/figures/sq2/sq2I_fig4b_policy_net_change_tract_map.png": "678da9485092ca926784acfd7ecde32ecbb9f25327033184627362e926ea7847",
-    "output/figures/sq2/sq2I_fig5_indicators_by_income_tercile.png": "14bfb0b677ad1738799e2e3df5c6629104964539f1cf93f3846a8d4a7e402ae7",
-    "output/figures/sq2/sq2I_fig5b_cer_cdi_dii_by_income_tercile.png": "031d39152d388b2c790cc55ed8cd2672d6099889216fe577afdea6aaa54e71a4",
+    "output/figures/sq2/sq2I_fig5_indicators_by_income_tercile.png": "0a07fb6ebcdbdce4aadd9b023e4198fe7a3f9d7c7ab62756baa936cbc7373242",
+    "output/figures/sq2/sq2I_fig5b_cer_cdi_dii_by_income_tercile.png": "c378845fe2064b78dafdfa90b2505197a352631254c18605ad94ce9dd151abf2",
     "output/figures/sq2/sq2I_fig6_spec_curve_CER.png": "f3c246322e5bca3f8667d4036d825309ab7d22f6b659c081fb21d2b22b1bea7b",
     "output/figures/sq2/sq2I_fig7_lowincome_cdi_top10_states_map.png": "d659446fdc4975d02cb4b7170b182616b259ce2c4ad9e489e79f26731c5581f3",
     "output/figures/sq2/sq2I_fig8_bldg_contents_concordance_matrix.png": "37b54db2f41e71317ed30141394e5c3d813cb599db4be08815b1acece06f86a5",
