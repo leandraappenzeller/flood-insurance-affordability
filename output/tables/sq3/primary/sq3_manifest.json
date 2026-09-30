@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-09-29T15:27:58+00:00",
-  "runtime_seconds": 44.041,
+  "executed_utc": "2026-09-30T10:04:03+00:00",
+  "runtime_seconds": 24.377,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "5242aa2103723cc2a73aeda76b8b4a89c4302e56",
+    "commit": "11a06317fcb2d5ba9e51c0ccefd531d16c7bdf8e",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -28,6 +28,10 @@
     "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
   },
   "inputs": [
+    {
+      "path": "data/processed/nfip_sfh_analysis.parquet",
+      "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a"
+    },
     {
       "path": "data/processed/acs_analysis_2024.parquet",
       "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3"
@@ -39,6 +43,14 @@
     {
       "path": "data/processed/dyn_panel_tract.parquet",
       "sha256": "c6ed9751da065fed9fdeb2dfe4d1928b257f881720b7451f80d210a5772ca161"
+    },
+    {
+      "path": "data/processed/dyn_panel_unit.parquet",
+      "sha256": "7952d93374f43854db771002b2f473652e24aa3ff8c026ea43128e738e2050af"
+    },
+    {
+      "path": "data/processed/unit_panel_2023_2024.parquet",
+      "sha256": "844e65bbfd0c3f72ec840188a8add9a7347fb18930ebb9188019e0f410272668"
     },
     {
       "path": "data/processed/fiar_tract_B19013_2024.parquet",
@@ -60,6 +72,13 @@
   "provenance": {
     "inputs": [
       {
+        "path": "data/processed/nfip_sfh_analysis.parquet",
+        "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
+        "size_bytes": 271887983,
+        "modified_utc": "2026-09-14T15:24:56+00:00",
+        "status": "read"
+      },
+      {
         "path": "data/processed/acs_analysis_2024.parquet",
         "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3",
         "size_bytes": 9457683,
@@ -77,7 +96,21 @@
         "path": "data/processed/dyn_panel_tract.parquet",
         "sha256": "c6ed9751da065fed9fdeb2dfe4d1928b257f881720b7451f80d210a5772ca161",
         "size_bytes": 4626276,
-        "modified_utc": "2026-09-14T18:02:26+00:00",
+        "modified_utc": "2026-09-30T08:20:45+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/dyn_panel_unit.parquet",
+        "sha256": "7952d93374f43854db771002b2f473652e24aa3ff8c026ea43128e738e2050af",
+        "size_bytes": 2115515,
+        "modified_utc": "2026-09-30T08:20:45+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/unit_panel_2023_2024.parquet",
+        "sha256": "844e65bbfd0c3f72ec840188a8add9a7347fb18930ebb9188019e0f410272668",
+        "size_bytes": 20669954,
+        "modified_utc": "2026-09-30T08:13:28+00:00",
         "status": "read"
       },
       {
@@ -812,6 +845,11 @@
   ],
   "declared_inputs": [
     {
+      "path": "data/processed/nfip_sfh_analysis.parquet",
+      "produced_by": "03_nfip_filters_applied.py",
+      "status": "present"
+    },
+    {
       "path": "data/processed/acs_analysis_2024.parquet",
       "produced_by": "06_acs_filters_applied.py",
       "status": "present"
@@ -824,6 +862,16 @@
     {
       "path": "data/processed/dyn_panel_tract.parquet",
       "produced_by": "10_SQ2_indicators.py",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/dyn_panel_unit.parquet",
+      "produced_by": "10_SQ2_indicators.py",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/unit_panel_2023_2024.parquet",
+      "produced_by": "07b_tract_units.py",
       "status": "present"
     },
     {
@@ -860,7 +908,7 @@
       ],
       "state_fixed_effects": true,
       "family": "GLM Binomial (logit)",
-      "sample": "all"
+      "sample": "owner_units"
     },
     {
       "hypothesis": "H4b",
@@ -975,7 +1023,7 @@
       ],
       "state_fixed_effects": true,
       "family": "GLM Binomial (logit)",
-      "sample": "all"
+      "sample": "owner_units"
     },
     {
       "hypothesis": "H6b",
@@ -1040,6 +1088,58 @@
     "r1": "decisions_sq4.md:209-211 applies to no current model"
   },
   "n_no_nri_eal": 0,
+  "samples": {
+    "owner_units": {
+      "name": "ACS tracts with owner-occupied units",
+      "hypotheses": [
+        "H4a",
+        "H6a"
+      ]
+    },
+    "observed": {
+      "name": "tracts with at least 10 in-force policies in 2023 or 2024 (the FIAR-2024 set)",
+      "hypotheses": [
+        "H4b",
+        "H4c",
+        "H4d",
+        "H6b",
+        "H6c",
+        "H6d"
+      ]
+    },
+    "cer": {
+      "name": "CER sample of tract units",
+      "hypotheses": [
+        "H5a"
+      ]
+    },
+    "cdidii": {
+      "name": "CDI/DII sample of tract units",
+      "hypotheses": [
+        "H5b",
+        "H5c",
+        "H5d"
+      ]
+    }
+  },
+  "presence_count": {
+    "function": "sq2_core.aggregate_outcome_year_ct_harmonised (n_policies = COUNT(*), 07 in_force_predicate)",
+    "year": 2024,
+    "rule": "has_policy = n_policies >= 1, independent of the FIAR set",
+    "n_owner_units": 82386,
+    "n_dropped_no_owner_units": 527,
+    "n_has_policy_in_owner_units": 63409,
+    "n_in_fiar_sample": 24850,
+    "n_rescue_successors_without_policy_kept": 594,
+    "ct_harmonisation": {
+      "n_input": 68203,
+      "n_ct_legacy": 719,
+      "n_ct_mapped": 704,
+      "n_ct_unmapped": 15,
+      "n_non_ct": 67484,
+      "method": "Connecticut legacy-county to planning-region tract GEOID rename, forced bijection over the official Census 2020 and 2022 tract universes (tab20_tract20_tract10_natl.txt x acs22_cousub22_tract22_st09.txt); no allocation, no weighting, no imputation"
+    }
+  },
   "ct_harmonisation_nri": {
     "n_input": 84093,
     "n_ct_legacy": 0,
