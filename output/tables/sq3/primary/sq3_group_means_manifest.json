@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-09-30T06:08:14+00:00",
-  "runtime_seconds": 6.186,
+  "executed_utc": "2026-09-30T06:24:23+00:00",
+  "runtime_seconds": 5.759,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "554df3aab2c496035855a95474620221c5a8e680",
+    "commit": "148866af577eac267cc3761feb72eafb5aca4ea0",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -859,13 +859,13 @@
     "output/tables/sq3/primary/sq3_group_means_majority.csv": "93331a1c3ad9fd2c58cab8bbb03caa4231206308b994396e30ede5906523bb7b",
     "output/tables/sq3/primary/sq3_raw_bins.csv": "bee5a2d53df0034cc526282d200bea131b030aa2cbca9845e167e11f81d3bd58",
     "output/tables/sq3/primary/sq3_raw_lowess.csv": "a69ba44e26f9ef440e26c24d90bac57f15d89c2aefbd8fdc1c73620ee55765f5",
-    "output/figures/sq3/sq3_H4_terciles.png": "a9c25be37756d4299ff6c461e5d9483df62a6889c48f6b0580890edcbae6fd99",
-    "output/figures/sq3/sq3_H5_terciles.png": "1c6fc5a9def8beedad79d87efc216131771bbf1aaeeac430dbcae1ee4ee9701b",
-    "output/figures/sq3/sq3_H6_majority.png": "e42233204f8845b8e6e8a0cbc8aa775e261deedff4ec7ec50677748dd56e0220",
-    "output/figures/sq3/sq3_H4_raw_bins.png": "263ae3d8069a8c6195c72d9442cfdab0e83e5b83cd15ea36060a1c079f2ddf4f",
-    "output/figures/sq3/sq3_H5_raw_bins.png": "d6aafc539624bfe3b582f8cb8397ad583ee0297d7fb44130b362f74f40a4cccc",
-    "output/figures/sq3/sq3_H4_raw_lowess.png": "5c35a77bb1c0220ccc74a85b3627a4d3645b9229b0cac3d302ec57852c2e3b21",
-    "output/figures/sq3/sq3_H5_raw_lowess.png": "23cb0da258614826eae8a01965a94080c45be07bcad1370e4ecd653d3bbee426"
+    "output/figures/sq3/sq3_H4_terciles.png": "533f7e3caf4d285ef3fb33250ce624b16c6b5d2764127f47e2e1426d04c9c119",
+    "output/figures/sq3/sq3_H5_terciles.png": "105ab0415d981a985ac685db6a491d8c2dec0d5c6ff01c07bb92a5f4aa176d6e",
+    "output/figures/sq3/sq3_H6_majority.png": "52379224685dd3efac90005d1fead2811e8386d54b12c5e66889eb4d3d74b43b",
+    "output/figures/sq3/sq3_H4_raw_bins.png": "d85eb1a28435e2f821818d65d05df9ad8903e552c5027c35ef0b2a5506c1b7d2",
+    "output/figures/sq3/sq3_H5_raw_bins.png": "c96de247735ee19dfbeff07b7c931b71618f86b58d2956a10f1311ebc6ee9e7a",
+    "output/figures/sq3/sq3_H4_raw_lowess.png": "bf22998327b2b269edb8759f6eb64b92a58f694bb50b0edbfe0fc66966fa70b7",
+    "output/figures/sq3/sq3_H5_raw_lowess.png": "2426d6b016592fb9104b1fa19150a13d70a52568ae696023d531be6a081ddd3e"
   },
   "sample_source": "11_SQ3_equity: build_tract_table, add_outcomes, add_controls, add_poverty_forms, select_sample; the complete-case rule of fit_model (11:385-386) restated in estimation_sample",
   "samples": {
