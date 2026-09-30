@@ -1,0 +1,111 @@
+"""
+TEST_C20_RESCUE_CODE_DIAGNOSTIC.PY - rescue classification and unit totals
+==========================================================================
+scripts/c20_rescue_code_diagnostic.py measures how policies move from retired
+2010 tract codes to their 2020 successors. Two things decide every number it
+writes, and each is checked here on synthetic inputs in tmp_path:
+
+  1. which codes are rescue codes (a 2010 code that is not also a 2020 code),
+     read from a relationship file in the Census layout;
+  2. the unit totals: a code's loss against its successors' gain, the +/-5 %
+     match, full exit, and the T1 pooling of CDI/DII means by non-null counts.
+
+RUN
+---
+  python -m pytest tests/test_c20_rescue_code_diagnostic.py -v
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+import sys
+
+import numpy as np
+import pandas as pd
+import pytest
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(REPO_ROOT, "src"))
+
+import core_geo  # noqa: E402
+
+
+def _load():
+    path = os.path.join(REPO_ROOT, "scripts", "c20_rescue_code_diagnostic.py")
+    spec = importlib.util.spec_from_file_location("_c20_diag_test", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+C20 = _load()
+
+# 2010 A splits into 2020 B and C (A retired); D keeps its code; E is renamed F.
+A, B, C, D, E, F, Z = ("01001000100", "01001000201", "01001000202",
+                       "01001000300", "01001000400", "01001000401", "01001999999")
+
+
+def test_rescue_classification_from_a_relationship_file(tmp_path):
+    rel_rows = [  # GEOID_TRACT_20, GEOID_TRACT_10, AREALAND_TRACT_10, AREALAND_PART
+        (B, A, 100, 60), (C, A, 100, 40), (D, D, 50, 50), (F, E, 70, 70)]
+    path = tmp_path / "rel.txt"
+    path.write_text(
+        "GEOID_TRACT_20|GEOID_TRACT_10|AREALAND_TRACT_10|AREALAND_PART\n"
+        + "".join(f"{a}|{b}|{c}|{d}\n" for a, b, c, d in rel_rows), encoding="utf-8")
+
+    rel = core_geo._load_relationship(str(path))
+    codes20, rescue = C20.code_sets(rel)
+    assert rescue == {A, E}
+
+    classes = C20.classify_codes([D, B, A, E, Z], codes20, rescue)
+    assert classes.tolist() == [C20.CLASS_VALID, C20.CLASS_VALID, C20.CLASS_RESCUE,
+                                C20.CLASS_RESCUE, C20.CLASS_UNMATCHED]
+
+    topo = core_geo.classify_vintage_topology(str(path))
+    succ = C20.successor_lists(topo)
+    assert succ[A] == [B, C] and succ[E] == [F]
+    look = topo.set_index("legacy_fips11")["vintage_topology"]
+    assert look[A] == core_geo.TOPOLOGY_PURE_SPLIT
+    assert look[E] == core_geo.TOPOLOGY_ONE_TO_ONE
+
+
+def test_unit_totals_match_rule_and_pooled_means():
+    succ = {A: [B, C], E: [F]}
+    n0 = pd.Series({A: 10.0, C: 5.0, E: 20.0, F: 0.0})
+    n1 = pd.Series({B: 6.0, C: 9.0, E: 18.0, F: 0.0})
+    t = C20.rescue_unit_table({A, E}, succ, n0, n1).set_index("rescue_fips11")
+
+    # A: loses all 10, successors gain 10 -> matched, full exit, unit unchanged.
+    a = t.loc[A]
+    assert (a["loss_at_code"], a["gain_at_successors"]) == (10.0, 10.0)
+    assert (a["n_unit_2023"], a["n_unit_2024"]) == (15.0, 15.0)
+    assert bool(a["loss_matched_pm5"]) and bool(a["full_exit"])
+    assert a["cer_code"] == 1.0 and a["cer_unit"] == 0.0
+    # E: loses 2, successor gains 0 -> |0 - 2| = 2 > 0.05 * 20 = 1, not matched.
+    e = t.loc[E]
+    assert not bool(e["loss_matched_pm5"]) and not bool(e["full_exit"])
+    assert e["cer_code"] == pytest.approx(0.1)
+
+    # Pooled means weight by NON-NULL counts: B has 4 policies but only 2 mapped
+    # deductibles, so its deductible mean counts twice, not four times.
+    agg0 = pd.DataFrame({"n_policies": [10.0, 5.0], "mean_coverage": [100.0, 200.0],
+                         "mean_deductible": [1000.0, 2000.0],
+                         "n_coverage_nonnull": [10, 5], "n_deductible_nonnull": [10, 5]},
+                        index=[A, C])
+    agg1 = pd.DataFrame({"n_policies": [4.0, 11.0], "mean_coverage": [150.0, 150.0],
+                         "mean_deductible": [4000.0, 1000.0],
+                         "n_coverage_nonnull": [4, 11], "n_deductible_nonnull": [2, 11]},
+                        index=[B, C])
+    p0 = C20.pool_unit(agg0, [A, B, C])
+    p1 = C20.pool_unit(agg1, [A, B, C])
+    assert p0["n"] == 15.0 and p1["n"] == 15.0
+    assert p0["cov"] == pytest.approx((10 * 100 + 5 * 200) / 15)
+    assert p1["ded"] == pytest.approx((2 * 4000 + 11 * 1000) / 13)
+    out = C20.unit_outcomes(p0, p1)
+    assert out["CER"] == 0.0
+    assert out["CDI"] == pytest.approx((p0["cov"] - 150.0) / p0["cov"])
+    assert out["DII"] == pytest.approx((p1["ded"] - p0["ded"]) / p0["ded"])
+    # A unit with no policy left has CER 1 and no intensive-margin value.
+    gone = C20.unit_outcomes(p0, {"n": 0.0, "cov": np.nan, "ded": np.nan})
+    assert gone["CER"] == 1.0 and np.isnan(gone["CDI"]) and np.isnan(gone["DII"])
