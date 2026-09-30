@@ -47,10 +47,13 @@ CI. Every whisker: mean +/- 1.96 * SE, SE from statsmodels OLS of the outcome
 on a constant with cov_type='cluster' on county (labels.ci('mean_county_cluster')).
 
 LOWESS. statsmodels.nonparametric.smoothers_lowess.lowess, frac=0.3, it=0,
-evaluated on 200 poverty-share values from 0 to the sample maximum; no
-confidence band. H4a (binary) draws the curve without the points. The dollar
-panels clip the y-axis to the 1st-99th percentile of the outcome; the curve is
-fitted on every point.
+evaluated on 200 poverty-share values from 0 to the sample maximum (the table);
+the figure draws that stored curve only up to the 99th percentile of the
+panel's poverty share (a LOWESS value at x does not depend on the other grid
+points, so the drawn curve is what an evaluation to the 99th percentile would
+give). No confidence band. H4a (binary) draws the curve without the points.
+The H4 dollar panels and every H5 panel clip the y-axis to the 1st-99th
+percentile of the outcome; the curve is fitted on every point.
 
 Tables keep the computed scale (shares as fractions, USD); figures scale to the
 glossary unit. Labels, units, CI wording, period and sign convention come from
@@ -372,22 +375,26 @@ def _bars(ax, rows: list[dict], ticks: Sequence[str], ycol: str,
     if zero_line:
         ax.axhline(0.0, color="0.6", lw=0.8)
     ax.set_xticks(pos, ticks, fontsize=7)
-    _axis_unit(ax, unit)
+    _axis_label(ax, ycol, zero_line)
     ax.set_title(name, fontsize=10)
 
 
-def _axis_unit(ax, unit: str) -> None:
-    """The y label, and thousands separators on a dollar axis."""
-    ax.set_ylabel(unit)
+def _axis_label(ax, ycol: str, change: bool) -> None:
+    """One quantity and its unit on the y axis: the glossary label for a level
+    (H4), "change 2023->2024 (unit)" for a change indicator (H5), the wording
+    of 11's sq3_H5_poverty; thousands separators on a dollar axis."""
+    key = OUTCOME[ycol][0]
+    unit = GL.UNIT[key]
+    ax.set_ylabel(f"change {GL.period(Y0, Y1)} ({unit})" if change else GL.label(key))
     if unit in DOLLAR_UNITS:
         from matplotlib.ticker import FuncFormatter
         ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _p: f"{v:,.0f}"))
 
 
-def _tick(text: str, width: int = 14) -> str:
-    """A category tick wrapped to *width* characters."""
-    import textwrap
-    return "\n".join(textwrap.wrap(text, width))
+def _tick(text: str) -> str:
+    """A category tick on at most three lines, broken only after the first
+    ", " and before the first " (", never inside a word."""
+    return text.replace(", ", ",\n", 1).replace(" (", "\n(", 1)
 
 
 def draw_terciles(rows: list[dict], samples: dict, hyps: Sequence[str], title: str,
@@ -395,7 +402,7 @@ def draw_terciles(rows: list[dict], samples: dict, hyps: Sequence[str], title: s
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    fig, axes = plt.subplots(1, len(hyps), figsize=(3.9 * len(hyps), 4.4))
+    fig, axes = plt.subplots(1, len(hyps), figsize=(4.6 * len(hyps), 4.4))
     ticks = [_tick(GL.tercile(key, lo, hi)) for key in TERCILE_KEYS]
     for ax, hyp in zip(np.atleast_1d(axes), hyps):
         _bars(ax, [r for r in rows if r["panel"] == hyp], ticks, MODEL[hyp][2], zero_line)
@@ -417,11 +424,20 @@ def draw_majority(rows: list[dict], hyps: Sequence[str], title: str, foot: str,
     top.axis("off")
     names = [group_name(g) for g in MAJORITY_ORDER]
     head = {r["group"]: r for r in rows if r["panel"] == hyps[0]}
-    lines = [f"{nm}:  {head[g]['n_tracts']:,} tracts,  population {head[g]['population']:,.0f}"
+    cells = [[nm, f"{head[g]['n_tracts']:,}", f"{head[g]['population']:,.0f}"]
              for nm, g in zip(names, MAJORITY_ORDER)]
-    top.text(0.5, 0.5, "\n".join(lines), ha="center", va="center", fontsize=9,
-             family="monospace")
-    ticks = [_tick(nm, 10) for nm in names]
+    tab = top.table(cellText=cells, colLabels=["group", "tracts", "population"],
+                    cellLoc="right", colLoc="right", edges="horizontal",
+                    bbox=(0.0, 0.0, 0.42, 1.0))
+    tab.auto_set_font_size(False)
+    tab.set_fontsize(9)
+    for (r, c), cell in tab.get_celld().items():
+        if c == 0:
+            cell.get_text().set_horizontalalignment("left")
+            cell.PAD = 0.02
+        if r == 0:
+            cell.get_text().set_fontweight("bold")
+    ticks = [_tick(nm) for nm in names]
     for j, hyp in enumerate(hyps):
         ax = fig.add_subplot(gs[1, j])
         _bars(ax, [r for r in rows if r["panel"] == hyp], ticks, MODEL[hyp][2], False)
@@ -449,7 +465,7 @@ def draw_bins(rows: list[dict], hyps: Sequence[str], title: str, foot: str,
         if zero_line:
             ax.axhline(0.0, color="0.6", lw=0.8)
         ax.set_xlabel(GL.label("poverty"))
-        _axis_unit(ax, unit)
+        _axis_label(ax, MODEL[hyp][2], zero_line)
         ax.set_title(name, fontsize=10)
     fig.suptitle(title, fontsize=11)
     bottom = _foot(fig, foot)
@@ -465,8 +481,15 @@ def clip_limits(y) -> tuple[float, float, int]:
     return float(lo), float(hi), int(((y < lo) | (y > hi)).sum())
 
 
+def curve_end(poverty) -> float:
+    """The 99th percentile of the panel's poverty share: the stored LOWESS
+    curve is drawn up to here, not over the thin tail beyond it."""
+    return float(np.quantile(np.asarray(poverty, dtype=float), 0.99))
+
+
 def draw_lowess(rows: list[dict], samples: dict, hyps: Sequence[str], title: str,
-                foot: str, path: str, zero_line: bool, clips: dict) -> None:
+                foot: str, path: str, zero_line: bool, clips: dict,
+                ends: dict) -> None:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -478,7 +501,7 @@ def draw_lowess(rows: list[dict], samples: dict, hyps: Sequence[str], title: str
         if ycol != "has_policy":
             ax.scatter(100 * d["poverty"], k * d[ycol], s=2, alpha=0.08,
                        edgecolors="none", color="C0", rasterized=True)
-        rr = [r for r in rows if r["panel"] == hyp]
+        rr = [r for r in rows if r["panel"] == hyp and r["poverty_share"] <= ends[hyp]]
         ax.plot(100 * np.array([r["poverty_share"] for r in rr]),
                 k * np.array([r["lowess"] for r in rr]), color="C3", lw=1.8)
         if hyp in clips:
@@ -486,7 +509,7 @@ def draw_lowess(rows: list[dict], samples: dict, hyps: Sequence[str], title: str
         if zero_line:
             ax.axhline(0.0, color="0.6", lw=0.8)
         ax.set_xlabel(GL.label("poverty"))
-        _axis_unit(ax, unit)
+        _axis_label(ax, ycol, zero_line)
         ax.set_title(name, fontsize=10)
     fig.suptitle(title, fontsize=11)
     bottom = _foot(fig, foot)
@@ -548,9 +571,12 @@ def bins_note(rows: list[dict], merges: dict, hyps: Sequence[str]) -> str:
             f"{min(ns):,} to {max(ns):,}.")
 
 
-def lowess_note(samples: dict, hyps: Sequence[str], clips: dict) -> str:
+def lowess_note(samples: dict, hyps: Sequence[str], clips: dict, ends: dict) -> str:
     parts = [f"LOWESS (frac = {LOWESS_FRAC}, it = {LOWESS_IT}), no confidence band, "
-             f"no model, unadjusted; every tract is one point, no jitter."]
+             f"no model, unadjusted; every tract is one point, no jitter.",
+             f"LOWESS drawn from 0 to the 99th percentile of the "
+             f"{GL.label('poverty', False)}: "
+             + ", ".join(f"{h} {_pct(ends[h])}" for h in hyps) + "."]
     if "H4a" in hyps:
         parts.append("H4a is binary: the curve only, no points.")
     for h, (lo, hi, n_out) in clips.items():
@@ -665,16 +691,18 @@ def main(allow_dirty: bool = False, force: bool = False,
               fig(FIG_H5_BINS), True)
     clips4 = {h: clip_limits(samples[h][MODEL[h][2]]) for h in H4
               if GL.UNIT[OUTCOME[MODEL[h][2]][0]] in DOLLAR_UNITS}
-    clips5 = {h: clip_limits(samples[h][MODEL[h][2]]) for h in H5
-              if GL.UNIT[OUTCOME[MODEL[h][2]][0]] in DOLLAR_UNITS}
+    # every H5 panel is clipped: single tracts reach several hundred per cent
+    clips5 = {h: clip_limits(samples[h][MODEL[h][2]]) for h in H5}
+    ends = {h: curve_end(samples[h]["poverty"]) for h in (*H4, *H5)}
     draw_lowess(lw4, samples, H4, f"Observed NFIP protection in {Y1} by {pov}, "
-                f"every tract", " ".join([period_note(H4), lowess_note(samples, H4, clips4),
+                f"every tract", " ".join([period_note(H4),
+                                          lowess_note(samples, H4, clips4, ends),
                                           panels_note(H4)]),
-                fig(FIG_H4_LOWESS), False, clips4)
+                fig(FIG_H4_LOWESS), False, clips4, ends)
     draw_lowess(lw5, samples, H5, f"Change {GL.period(Y0, Y1)} by {pov}, every tract",
-                " ".join([period_note(H5), lowess_note(samples, H5, clips5), sign(H5),
-                          panels_note(H5)]),
-                fig(FIG_H5_LOWESS), True, clips5)
+                " ".join([period_note(H5), lowess_note(samples, H5, clips5, ends),
+                          sign(H5), panels_note(H5)]),
+                fig(FIG_H5_LOWESS), True, clips5, ends)
     produced = [os.path.join(tables_dir, f) for f in
                 (OUT_TERCILES, OUT_MAJORITY, OUT_BINS, OUT_LOWESS)]
     for stem in (FIG_H4_TERCILES, FIG_H5_TERCILES, FIG_H6_MAJORITY, FIG_H4_BINS,
