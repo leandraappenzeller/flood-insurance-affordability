@@ -1,12 +1,13 @@
 """
 00_NFIP_DATA_LOAD.PY — Filter and store NFIP data
 ==================================================
-INPUT:  FimaNfipPoliciesV2.parquet (raw NFIP dataset, 71,194,889 records)
+INPUT:  FimaNfipPoliciesV2.parquet (raw NFIP dataset, 73,601,802 records, 2026-08 re-pull)
 OUTPUT: nfip_sfh_primary.parquet (pre-filtered dataset, ~9.3M records)
 
 Applies two structural pre-filters before the iterative quality checks
 in 01_nfip_explore.py and 02_nfip_quality_check.py:
-  (1) occupancyType IN (1, 11): single-family residences only
+  (1) the owner single-family selector of nfip_universes: occupancyType IN
+      (1, 11) without the occupancyType-1 floor-5 mobile-home proxy
   (2) Policies in force during 2023 and/or 2024
 
 All further filters — motivated by findings in 01_nfip_explore.py and

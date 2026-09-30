@@ -1644,9 +1644,10 @@ def flag_regeocoding_risk(
 # parquet, selected by the same predicate: 07_acs_nfip_match.in_force_predicate
 # built the n_policies column on df_base, and aggregate_outcome_year() reaches
 # the SAME function through sq2_core.in_force_sql(). There is no rounding step, no
-# weighting and no re-keying between them -- fips11 is normalised identically on
-# both sides -- so no legitimate difference of any size exists. Measured on the
-# 2023 panel (2026-07-29): 0 of 26,309 tracts differ, and 0 fail to join.
+# weighting and no re-keying beyond the one both sides share -- the per-code
+# counts are summed per unit through 07b's tract_units -- so no legitimate
+# difference of any size exists. (Measured on the pre-C20 2023 tract panel,
+# 2026-07-29: 0 of 26,309 tracts differed, and 0 failed to join.)
 #
 # A nonzero value here would mean the two sides are no longer counting the same
 # thing, which is exactly the failure this check exists to catch.
@@ -2177,8 +2178,8 @@ def hbs_by_income_tercile(
     tract-mean HBS (same convention as the printed "Overall"), and the policy-weighted mean
     HBS (the 10_SQ2_indicators-consistent statistic).
 
-    Returns (summary DataFrame low/medium/high; per-tract tercile-label array aligned to the
-    inputs, "" for income-unmatched tracts; lo_cut, hi_cut).
+    Returns (summary DataFrame low/medium/high; per-unit tercile-label array aligned to the
+    inputs, "" for income-unmatched units; lo_cut, hi_cut).
     """
     # PROVENANCE: no Hansen analogue — own addition (HBS by income tercile).
     masks, lo_cut, hi_cut = _income_tercile_masks(inc, w)
@@ -2222,7 +2223,7 @@ def build_hbs_table(
     This is a TRANSLATION of an estimate, not an estimate: it re-runs no
     regression, re-searches no threshold, and enters no verdict.
 
-    Returns (per-tract frame, income-tercile summary), or None when CER did not
+    Returns (per-unit frame, income-tercile summary), or None when CER did not
     estimate.
     """
     cer = results.get("CER")
@@ -3089,7 +3090,7 @@ def intermediates_stem(outcome: str, threshold_variable: str,
     return f"{outcome}_{threshold_variable}_{specification}"
 
 
-# Household-level translation of the CER threshold (per-tract HBS(tau_hat)).
+# Household-level translation of the CER threshold (per-unit HBS(tau_hat)).
 THRESHOLD_H3_HBS_FILENAME = "threshold_h3_hbs.csv"
 
 SMOKE_N_BOOT: int = 100      # smoke mode: enough to wire/validate, NOT valid for inference
@@ -4986,8 +4987,9 @@ def build_analysis_frame(proc_dir: str, nfip_path: str,
     the three outcomes and the censoring controls, plus the `weight` and
     `cluster` columns the estimators read.
 
-    ONE definition (CL-1 B4, 2026-09-16). main() and 10e_SQ2_slopes.py each
-    carried their own copy of this block; 10e's Scope A pins its refits against
+    ONE definition (CL-1 B4, 2026-09-16) for main() and 10e_SQ2_slopes.py, which
+    each carried their own copy of this block (10b and 10d still build the panel
+    from build_base_panel/assemble_outcomes directly); 10e's Scope A pins its refits against
     10's committed panels, so the two copies had to stay identical by hand.
     *announce* prints the three section banners main() has always printed; 10e
     prints its own single banner and passes False.
@@ -5018,11 +5020,12 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     """
     Primary H3 analysis entry point. Loads/builds the panel once (Steps A-C),
     then runs the three-step own-threshold pipeline for CER/CDI/DII (national,
-    CBO FIAR), writes threshold_h3_summary.csv + one regime panel, one bootstrap
-    distribution and one LR profile per outcome + the household-burden
+    CBO FIAR), writes threshold_h3_summary.csv + a regime panel and an LR profile
+    per cell (outcome x threshold variable x specification) + the household-burden
     translation + a reproducibility manifest, and prints the H3 report.
 
-    mode="final"  -> FINAL_N_BOOT draws, canonical outputs under data/processed.
+    mode="final"  -> FINAL_N_BOOT draws, results under output/tables/sq2/primary,
+                     intermediates under data/processed.
     mode="smoke"  -> SMOKE_N_BOOT draws, outputs under data/processed/smoke,
                      flagged NOT valid for inference (cannot overwrite canonical).
     """

@@ -34,9 +34,9 @@ things:
      income imputed from their 2020 successors. For B19013 that imputation
      interpolates the combined B19001 bracket distribution, which estimates the
      all-household median and nothing else. No owner-occupied income bracket
-     table is pulled, so B25119_owner instead falls back to an AREA-WEIGHTED
-     AVERAGE of its successors' medians — a biased estimator, because the median
-     is not linear. 07_acs_nfip_match.py says so in its own docstring.
+     table is pulled, so B25119_owner gets NO rescue: the area-weighted average
+     of successor medians was withdrawn (biased, because the median is not
+     linear), and 07_acs_nfip_match.py rescues B19013 alone (VINTAGE_RESCUE_BASES).
 
 The asymmetry is retained deliberately (the alternative is to drop the rescued
 tracts from the analysis entirely, which costs sample). It is handled here by

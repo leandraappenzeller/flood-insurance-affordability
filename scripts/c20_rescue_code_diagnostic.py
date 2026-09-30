@@ -39,7 +39,7 @@ INPUTS
                                                   (09c, committed) n_tracts and
                                                   n_policies of the CER rows: the
                                                   rebuilt panel must match them
-  data/processed/threshold_h3_panel_{stem}.parquet (10) fips11, 12 cells
+  data/processed/threshold_h3_panel_{stem}.parquet (10) unit_id, 12 cells
 
 DEFINITIONS, none of them new
   rescue code   a GEOID_TRACT_10 not in the set of GEOID_TRACT_20 after the

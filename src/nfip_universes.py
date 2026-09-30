@@ -151,7 +151,8 @@ def failure_flag_sql(clause: str) -> str:
 
 
 def rule_set(universe: str) -> dict[str, Any]:
-    """The universe's rule set, for the run manifest (D-K K5).
+    """The universe's rule set as data (D-K K5); no stage writes it into a
+    run manifest yet.
 
     Returned as data rather than prose so the manifest records what the run
     actually used.

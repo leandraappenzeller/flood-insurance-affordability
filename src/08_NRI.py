@@ -48,8 +48,8 @@ TSUNAMI-ROBUSTNESS VARIANT
 --------------------------
     NRI Flood Risk Indicator Tsunami Robustness  (column FLOOD_EALT_tsun_robust)
         = CFLD_EALT + IFLD_EALT + TSUN_EALT
-This is the ONLY place tsunami enters the flood measure. It exists so the SQ3
-robustness report (11b_SQ3_robustness.py) can confirm that adding tsunami does
+This is the ONLY place tsunami enters the flood measure. It exists so the case-study
+robustness report (14b_casestudies_robustness.py) can confirm that adding tsunami does
 not move the headline national ranking — it is never the primary indicator.
 
 EAL is additive, so a NULL hazard EAL means "no such exposure" and is COALESCEd
@@ -82,7 +82,7 @@ CONSUMERS (later steps)
   * 14_casestudies.py — its load_fema_nri_state_eal READS the state
     rollup below and selects FLOOD_EALT; its coastal helpers read the tract file's
     CFLD_EALT. It re-derives nothing from the raw CSV.
-  * 11b_SQ3_robustness.py — reuses that loader with the tsunami-robust margins
+  * 14b_casestudies_robustness.py — reuses that loader with the tsunami-robust margins
     (CFLD+IFLD+TSUN) for the "NRI Flood Risk Indicator Tsunami Robustness" check,
     which reads FLOOD_EALT_tsun_robust below.
   * 11_SQ3_equity.py — uses CFLD+IFLD (the canonical indicator margins).

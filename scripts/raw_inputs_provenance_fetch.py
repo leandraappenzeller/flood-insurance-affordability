@@ -114,8 +114,8 @@ NRI_ZIP_URL: str = ("https://hazards.fema.gov/nri/Content/StaticDocuments/"
                     "DataDownload//NRI_Table_CensusTracts/"
                     "NRI_Table_CensusTracts.zip")
 NRI_CSV_NAME: str = "NRI_Table_CensusTracts.csv"
-# The edition the frozen results were built on. Declared in
-# src/sq3_equity_core.py:133, NOT in src/08_NRI.py — see inconsistency #7 of the
+# The edition the frozen results were built on. Declared in the since-deleted
+# src/sq3_equity_core.py (was :133), NOT in src/08_NRI.py — see inconsistency #7 of the
 # status-quo report.
 NRI_EXPECTED_VERSION: str = "NRI v1.20.0"
 NRI_MANIFEST_SHA256: str = \

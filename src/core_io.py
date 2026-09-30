@@ -16,11 +16,11 @@ LAYERING RULE
     core layer   (core_io, core_stats,   the bottom; may be imported by anything
                   core_geo, labels)
     family cores (sq1_core, sq2_core)    sit above it
-    stages       (00-13)                 sit above both
+    stages       (00-15)                 sit above both
 
-    stages 00-13 may import core_io and core_stats.
-    ONLY SQ1 stages (09, 09b, 09c, 09d, 09e) may import sq1_core.
-    ONLY SQ2/SQ3/SQ4 stages (10, 10b, 11, 11b, 12, 12b) may import sq2_core.
+    stages 00-15 may import core_io and core_stats.
+    ONLY these stages import sq1_core: 03b, 07b, 09, 09b, 09c, 09d, 09e, 13.
+    ONLY these stages import sq2_core: 07b, 10, 10_SQ2_indicators, 11, 11b, 14.
     Stages never import each other's private symbols.
 
 An SQ2/SQ3/SQ4 stage that imports sq1_core is asserting that SQ2 knows about

@@ -92,13 +92,13 @@ ROBUSTNESS CHECKS
 INPUT
 -----
   output/tables/sq1/primary/*.csv               (09_SQ1_national.py)
-  data/processed/fiar_tract_B19013_{YEAR}.parquet      (09_SQ1_national.py)
+  data/processed/fiar_tract_{BASIS}_{YEAR}.parquet     (09_SQ1_national.py)
   data/processed/nfip_sfh_analysis.parquet      (03_nfip_filters_applied.py)
   data/processed/acs_analysis_{YEAR}.parquet    (06_acs_filters_applied.py)
   data/raw/acs_B19013_{YEAR}.parquet            (04_acs_data_load.py) the raw
                                                 per-basis income extract 07's
                                                 Step D reads
-  data/processed/fiar_unmatched_tracts_B19013.csv      (07_acs_nfip_match.py)
+  data/processed/fiar_unmatched_tracts_{BASIS}.csv     (07_acs_nfip_match.py)
   data/reference/acs_income_reference.csv       version-controlled ACS values
   data/reference/cpi_u_reference.csv            CPI-U, for ROB1b's dollar year
   data/raw/tab20_tract20_tract10_natl.txt       Census 2020<->2010 tract
@@ -115,8 +115,8 @@ INPUT
   reproduce the primary geography, so the run stops instead of quietly
   producing a robustness claim about a different sample.
 
-OUTPUT  (robustness directory ONLY)
------------------------------------
+OUTPUT  (robustness directory; it also removes superseded files from data/processed)
+------------------------------------------------------------------------------------
   output/tables/sq1/robustness/
       r01_income_vintage.csv                    ROB1  (aggregate; see below)
       r01b_income_vintage_tract_level.csv       ROB1b (tract level)
@@ -136,7 +136,7 @@ RUN ORDER
   python src/09_SQ1_national.py    --income-basis B19013   (must succeed first)
   python src/09b_SQ1_robustness.py --income-basis B19013
                                    [--report-mode summary|full|debug]
-                                   [--allow-dirty]
+                                   [--allow-dirty] [--force]
 
 --income-basis must match the basis the primary tree was produced on. The run
 refuses to start otherwise, checked against BOTH the income_basis column of every

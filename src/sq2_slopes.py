@@ -61,7 +61,7 @@ FLOAT PRECISION IS NOT OPTIONAL HERE
 Every CSV this module reads is read with float_precision="round_trip". pandas'
 default parser lands up to 1 ulp off the written value; the Part E asserts
 against threshold_h3_hls_set.csv fail in ALL TWELVE cells on the default parser
-and pass in all twelve on round-trip. See the note at 13_figures.py:6545.
+and pass in all twelve on round-trip. See the note at 13_figures._read_exact.
 """
 from __future__ import annotations
 
@@ -179,7 +179,7 @@ def read_exact(path: str, **kwargs: Any) -> pd.DataFrame:
     pandas' default CSV float parser is fast but not round-trip exact. That is
     invisible in a plot and fatal in an `==` assert: the Part E checks against
     threshold_h3_hls_set.csv fail in all twelve cells under the default parser
-    and pass in all twelve under round-trip (13_figures.py:6545). Every read in
+    and pass in all twelve under round-trip (13_figures._read_exact). Every read in
     this module goes through here so no call site can forget.
     """
     return pd.read_csv(path, float_precision="round_trip", **kwargs)

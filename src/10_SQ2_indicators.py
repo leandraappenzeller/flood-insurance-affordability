@@ -102,7 +102,7 @@ INPUT
 
 OUTPUT  (national-only; {geo} = GEO_LEVEL, {scope} = "national")
 ------
-All fifteen files the writer produces are listed. Each carries its READ STATUS —
+All sixteen data files the writer produces are listed. Each carries its READ STATUS —
 who consumes it — because an artefact with no reader is a maintenance cost that
 should be visible rather than discovered. "currently no reader in src/" is a
 statement of fact, NOT a deletion proposal: these are analysis products the
@@ -110,7 +110,7 @@ author may cite directly, and nothing here is retired on that basis.
 
   dyn_indicators_{geo}_{scope}.csv       CER, CDI, DII_building, DII_contents,
                                          DII_combined, CTU + county-bootstrap CI
-                                         [read by 11_SQ3_equity, 13_figures]
+                                         [read by 13_figures]
   dyn_distribution_{geo}_{scope}.csv     Step F indicator distributions + margin
                                          decomposition
                                          [read by 13_figures]
@@ -124,7 +124,7 @@ author may cite directly, and nothing here is retired on that basis.
                                          per indicator x group pooled aggregate + county-
                                          cluster CI, county median, and low-vs-high MWU
                                          (only when the ACS income file is present)
-                                         [read by 11_SQ3_equity, 13_figures, core_stats]
+                                         [read by 13_figures; core_stats names it]
   dyn_lowinc_cdi_states_{scope}.csv      Step I4 low-income CDI concentration, per state
                                          [read by 13_figures]
   dyn_lowinc_cdi_summary_{scope}.csv     Step I4 the same concentration, summarised
@@ -141,7 +141,7 @@ author may cite directly, and nothing here is retired on that basis.
                                          extensive_share(low) - extensive_share(high) and
                                          the two post-hoc rate gaps
                                          — the SQ4 H8a input (descriptive)
-                                         [read by 11_SQ3_equity]
+                                         [currently no reader in src/]
   dyn_income_levels_{scope}.csv          Step I3b absolute LEVELS per income tercile (+ ALL):
                                          policy count, cumulated total coverage $ and
                                          cumulated building/contents/combined deductible $,
@@ -155,20 +155,21 @@ author may cite directly, and nothing here is retired on that basis.
                                          Step 5.4 W5 extension rows beneath it
                                          (row_kind zone_tercile / composition /
                                          premium_drift; EXPLORATORY)
-                                         [read by 11_SQ3_equity]
-  dyn_panel_tract_zone.parquet           Step 5.3 tract x zone primitives: the same
-                                         counts/sums as dyn_panel_tract, split by zone,
+                                         [currently no reader in src/]
+  dyn_panel_unit_zone.parquet            Step 5.3 unit x zone primitives: the same
+                                         counts/sums as dyn_panel_unit, split by zone,
                                          PLUS premium_sum_y0/y1 (W5/E3), with
                                          cell-level in_cer/in_cdidii sample flags
-                                         [read by 11_SQ3_equity]
-  dyn_panel_tract.parquet                outer panel: counts/sums both years, margin
+                                         [currently no reader in src/]
+  dyn_panel_tract.parquet                the area-allocated TRACT panel, kept for the
+                                         level outputs: counts/sums both years, margin
                                          class, vintage flag, in_cer/in_cdidii sample
-                                         flags, income_group — feeds 13_figures.py, the
-                                         FL/AZ contrast in 14_casestudies.py (PART 1C);
-                                         the coastal contrast was retired 2026-08-14
-                                         (PART 2C), and the later FIAR x CER work
-                                         [read by 14_casestudies,
-                                         11_SQ3_equity, 13_figures]
+                                         flags, income_group
+                                         [read by 11_SQ3_equity (H4b-d, H6b-d levels)]
+  dyn_panel_unit.parquet                 the CHANGE panel on 07b's units (C20): the same
+                                         columns keyed unit_id
+                                         [read by 11_SQ3_equity (H5), 11c_SQ3_group_means,
+                                         14_casestudies]
 
 INDICATORS  (per unit; baseline Y0 = min(YEARS), comparison Y1 = max(YEARS))
 ----------
@@ -3473,8 +3474,8 @@ def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> list[str]:
     panel_save["vintage_mode"] = VINTAGE_MODE
     panel_save["in_cer_sample"] = res["mask_cer_t"].to_numpy()
     panel_save["in_cdidii_sample"] = res["mask_cdidii_t"].to_numpy()
-    # income_group (low/medium/high tract terciles) travels with the panel so 13_figures.py
-    # and downstream can stratify without recomputing the cut points; "unknown" if Step I3
+    # income_group (low/medium/high tract terciles) travels with the panel so a reader
+    # can stratify without recomputing the cut points; "unknown" if Step I3
     # was skipped or a tract had no ACS income match.
     panel_save["income_group"] = (income_groups_t.to_numpy() if income_groups_t is not None
                                   else "unknown")

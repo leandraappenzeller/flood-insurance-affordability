@@ -74,7 +74,7 @@ is now 0.05.
 NOTHING IS REFITTED FROM RAW DATA
 ---------------------------------
 Every number starts from the FROZEN panels data/processed/threshold_h3_panel_
-{CER,CDI,DII}.parquet -- the exact (fiar, outcome_value) pairs the production
+{CER,CDI,DII}_FIAR_bivariate.parquet -- the exact (fiar, outcome_value) pairs the production
 run used -- and eta_hat_sq is READ from the trim_0.15_legacy row of
 threshold_h3_robustness.csv, never re-estimated. That row is the PRE-D-B
 primary: since D-B (2026-08-20) production no longer uses a trim at all, so

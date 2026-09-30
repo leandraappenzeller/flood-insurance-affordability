@@ -21,11 +21,11 @@ LAYERING RULE
 -------------
     core layer   (core_io, core_stats)   the bottom; may be imported by anything
     family cores (sq1_core, sq2_core)    sit above it
-    stages       (00-13)                 sit above both
+    stages       (00-15)                 sit above both
 
-    stages 00-13 may import core_io and core_stats.
-    ONLY SQ1 stages (09, 09b, 09c, 09d, 09e) may import sq1_core.
-    ONLY SQ2/SQ3/SQ4 stages (10, 10b, 11, 11b, 12, 12b) may import sq2_core.
+    stages 00-15 may import core_io and core_stats.
+    ONLY these stages import sq1_core: 03b, 07b, 09, 09b, 09c, 09d, 09e, 13.
+    ONLY these stages import sq2_core: 07b, 10, 10_SQ2_indicators, 11, 11b, 14.
     Stages never import each other's private symbols.
 
 An SQ2/SQ3/SQ4 stage that imports sq1_core is asserting that SQ2 knows about
@@ -94,9 +94,9 @@ call it. One caller is not a shared layer.
 
 WHY morans_i_block_residuals SATISFIES THAT RULE
 -----------------------------------------------
-Three stages in three question-families call it — 09c (SQ1), the threshold
-family (SQ2) and 11b_SQ3_robustness (SQ3) — so the choice is the familiar one
-between a shared layer and three copies of one formula.
+Stages in two question-families call it — 09c (SQ1) and the SQ2 stages
+10_SQ2_indicators and 10_SQ2_threshold — so the choice is the familiar one
+between a shared layer and copies of one formula.
 
 It carries no domain concept: it is Moran's I of an arbitrary vector under block
 co-membership weights, and knows nothing about counties, tracts, residuals or
@@ -203,10 +203,10 @@ def weighted_quantiles(
 # B19001_COLS from here; B19001_COLS is the key order of B19001_BOUNDS, which
 # B19001_MIDPOINTS shares, and that order is what fixes the FIAR_k column order
 # of the shared fiar_tract file.
-# 07_acs_nfip_match.py, sq3_h7_core.py and 10_SQ2_threshold.py spell no B19001
-# table of their own: 07 takes its column list from B19001_COLS and its rescue
-# interpolator's bounds from B19001_BOUNDS, sq3_h7_core its edge arrays and 10
-# its bounds (top class reopened, as noted below) from B19001_BOUNDS.
+# 07_acs_nfip_match.py and 10_SQ2_threshold.py spell no B19001 table of their
+# own: 07 takes its column list from B19001_COLS and its rescue interpolator's
+# bounds from B19001_BOUNDS, and 10 its bounds (top class reopened, as noted
+# below) from B19001_BOUNDS.
 # 04_acs_data_load.py, 05_acs_quality_check.py and 13_figures.py still spell
 # the sixteen names for their own purposes (column labels, raw bin order and
 # display labels); tests/test_b19001_definitions_agree.py holds the deriving
@@ -224,8 +224,8 @@ B19001_OPEN_TOP_OPENS_AT: float = 200_000.0
 B19001_OPEN_TOP_CLOSE: float = 300_000.0
 
 #: (lower, upper) USD bounds of the sixteen classes, in the published order. This is
-#: THE definition: the midpoints below, 07's rescue interpolator, sq3_h7_core's edge
-#: arrays and 10's bounds all derive from it.
+#: THE definition: the midpoints below, 07's rescue interpolator and 10's bounds
+#: all derive from it.
 B19001_BOUNDS: dict[str, tuple[float, float]] = {
     "hh_lt10k":     (0.0,        10_000.0),
     "hh_10k_15k":   (10_000.0,   15_000.0),
@@ -281,7 +281,7 @@ def national_income_tercile_cuts(fiar_tract_path: str) -> tuple[float, float]:
 
     Consumers: 10_SQ2_threshold.py (tercile extensions), 10_SQ2_indicators.py
     (Step I3 assign_income_groups, whose dyn_income_group_national.csv carries
-    the two figures onward to 11_SQ3_equity.py), 14_casestudies.py.
+    the two figures onward to 13_figures.py).
 
     Membership is settled by the CALLER, which must use the same rule
     everywhere: inc <= lo_cut is low, lo_cut < inc <= hi_cut is medium,

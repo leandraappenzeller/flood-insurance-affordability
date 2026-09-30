@@ -3,7 +3,7 @@
 ==========================================================================
 ILLUSTRATIVE CASE STUDIES (appendix; NOT a core subquestion)
 -----------------------------------------------------------
-RENAMED 2026-08-14, from 14_casestudies.py. The thesis's SQ3 is now the
+RENAMED 2026-08-14, from 11_SQ3_statecomparison.py. The thesis's SQ3 is now the
 EQUITY analysis (src/11_SQ3_equity.py). This FL vs AZ/IL comparison is retained
 as APPENDIX / ILLUSTRATIVE CASE STUDIES: it is not a core subquestion, it
 supplies no primary hypothesis evidence, and it is not the retired
@@ -30,8 +30,7 @@ one survives, as an appendix case study:
   * 11_SQ3_coastal_inland.py (retired 2026-08-14) — the COASTAL vs INLAND cut, RETIRED and deleted
     on 2026-08-14. It used to import THIS module
     and reuses its shared infrastructure (constants, loaders, the coastal helpers,
-    the SQ1/SQ2 primitives), so the two files never duplicate machinery. Run it
-    separately when the coastal/inland results are needed.
+    the SQ1/SQ2 primitives), so the two files never duplicated machinery.
 
 SUBSTANTIVE ORDER (console, result files, and final summary all follow it)
 --------------------------------------------------------------------------
@@ -52,7 +51,7 @@ SUBSTANTIVE ORDER (console, result files, and final summary all follow it)
   3. COVERAGE-RESPONSE INDICATORS — the dynamic coverage-erosion indicators
      (CER/CDI/DII/CTU) in two cuts: (3.2) the direct FL-vs-AZ contrast of the
      indicators themselves (county-as-unit test, reusing 10_SQ2_indicators.py's
-     primitives), then (3.3) the FIAR dose-response gradient (09_SQ1_national.py's
+     primitives), then (3.3) the FIAR dose-response gradient (09c_FIAR_response_link.py's
      FIAR x coverage-response link) run on the FL and AZ subsamples.
 
 Section 2 reads the SHARED FIAR tract file written by 09_SQ1_national.py and is
@@ -84,9 +83,8 @@ functions render them. Visible console verbosity is controlled by REPORT_MODE
 ("summary" | "full" | "debug"); full technical detail always goes to a detailed log
 file and to the machine-readable CSVs. The reused SQ1/SQ2 modules never inject their
 own standalone reports into the case-study console: the dose-response reuse is silenced via
-09_SQ1_national.run_dose_response(verbose=...), and the heavier SQ2 threshold pipeline
-(10_SQ2_threshold.main(), ~3,300 lines with no compute-only entry point) has its
-console output redirected into the detailed log file.
+09c_FIAR_response_link.run_dose_response(verbose=...). No SQ2 threshold pipeline runs
+here (there is no per-state Hansen arm, author decision D-E3).
 
 INPUT
 -----
@@ -198,7 +196,7 @@ import core_stats
 policy_weighted_quantiles = core_stats.weighted_quantiles
 
 # 10_SQ2_indicators.py computes the national dynamic coverage-erosion indicators and writes
-# the harmonised tract panel (dyn_panel_tract.parquet). The FL-vs-AZ CONTRAST of those
+# the unit panel (dyn_panel_unit.parquet, C20). The FL-vs-AZ CONTRAST of those
 # indicators (section 3.2) is a comparison, so it lives here (SQ2 is national-only);
 # the coastal-vs-inland contrast was in the retired 11_SQ3_coastal_inland.py.
 # We reuse SQ2's own rollup /
@@ -329,12 +327,9 @@ _NRI_MARGIN_COLUMN: dict[frozenset, str] = {
 # as extra rows/columns within the SAME output files, so those file names never
 # change.
 #
-# The physical output filenames keep the fixed "*_flaz" / "sq3_flaz" stems. They
-# were NOT renamed at the 2026-08-14 move: the tree they sit in
-# (output/tables/casestudies/) states the family, and renaming files that had
-# just been git-mv'd would cost their history for cosmetics. They keep
-# run-order/figure wiring
-# stable); only their CONTENTS follow the states configured here.
+# The physical output filenames carry the fixed comparison slug ("flazil" /
+# "fl_az_il"; the OUTPUT list in the header names them), so run-order and
+# figure wiring stay stable; only their CONTENTS follow the states configured here.
 CASE_STATE: str = "FL"                              # the state that motivated the pairing
 PARTNER_STATES: list[str] = ["AZ", "IL"]            # partner state(s); [0] is primary
 PRIMARY_PARTNER_STATE: str = PARTNER_STATES[0]      # primary partner (defines the slug)
@@ -397,7 +392,7 @@ FORCE_STALE: bool = False
 
 # D-RULE + D-SQ3-A (2026-08-02): the separate output/sq3/ reporting layer was
 # DISSOLVED, and these tables joined every other family's under output/tables/.
-# RENAMED 2026-08-14: the tree moved from output/tables/casestudies/ to
+# RENAMED 2026-08-14: the tree moved from output/tables/sq3/ to
 # output/tables/casestudies/, because `sq3/` now belongs to the Equity analysis.
 # The boundary rule is unchanged; only the family name is.
 CASESTUDY_RESULT_SUBDIR: str = os.path.join("output", "tables", "casestudies",
@@ -1873,10 +1868,9 @@ def load_fiar_by_year(proc_dir: str, years: list[int]) -> dict[int, pd.DataFrame
 def _load_dyn_panel(proc_dir: str) -> "pd.DataFrame | None":
     """
     Load the dynamic coverage-erosion panel on C20 units (dyn_panel_unit.parquet,
-    written by 10_SQ2_indicators.py) once. Used by section 3.2 here and by the
-    coastal cut in 11_SQ3_coastal_inland.py (retired 2026-08-14) (both re-slice the same panel by
-    geography). Returns None (with a logged note) if the panel is missing, so each
-    contrast can be skipped gracefully when 10_SQ2_indicators.py has not been run.
+    written by 10_SQ2_indicators.py) once, for section 3.2. The panel is a
+    required input (stage_inputs), so the None return for a missing panel is a
+    defensive fallback that validate_inputs() normally pre-empts.
     """
     panel_path = os.path.join(proc_dir, DYN_PANEL_FILENAME)
     if not os.path.exists(panel_path):
@@ -1982,8 +1976,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     by a final summary and an output-file manifest. National FIAR
     (09_SQ1_national.py) and the dynamic panel (10_SQ2_indicators.py) must already
     exist; 10_SQ2_threshold.py is NOT required (there is no per-state Hansen arm —
-    author decision D-E3). The COASTAL vs INLAND cut is a separate file — run
-    11_SQ3_coastal_inland.py (retired 2026-08-14).
+    author decision D-E3). The COASTAL vs INLAND cut was retired and deleted on
+    2026-08-14.
     """
     # Author decision 3, 2026-08-25: this stage is defined for the primary
     # pass on the primary universe only. Its paths would resolve under a
@@ -2033,8 +2027,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
 
     # ------------------------------------------------------------------
     # COMPUTE all four sections (each returns structured results, prints nothing).
-    # The reused SQ1 dose-response and SQ2 threshold pipelines run here; their
-    # console output is captured to the detailed log, never the case-study console.
+    # The reused SQ1 dose-response pipeline runs here; its console output is
+    # captured to the detailed log, never the case-study console.
     # ------------------------------------------------------------------
     flood      = compute_flood_risk_results(df_nri, COMPARED_STATES, coastal_states)
     res_dir = os.path.join(base_dir, CASESTUDY_CANONICAL_SUBDIR)

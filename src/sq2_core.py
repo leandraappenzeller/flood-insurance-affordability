@@ -42,12 +42,12 @@ LAYERING RULE
 -------------
     core layer   (core_io, core_stats)   may be imported by anything
     family cores (sq1_core, sq2_core)    sit above it
-    stages       (00-13)                 sit above both
+    stages       (00-15)                 sit above both
 
-    stages 00-13 may import core_io and core_stats.
-    ONLY SQ1 stages (09, 09b, 09c, 09d, 09e) may import sq1_core.
-    ONLY SQ2 / SQ3 stages (10, 10b, 11, 11b, 11c, 11e, 14) and the sq3_* cores may
-    import sq2_core. (SQ4 is retired; there is no stage 12.)
+    stages 00-15 may import core_io and core_stats.
+    ONLY these stages import sq1_core: 03b, 07b, 09, 09b, 09c, 09d, 09e, 13.
+    ONLY these stages import sq2_core: 07b, 10, 10_SQ2_indicators, 11, 11b, 14
+    (10b, 10d and 10e reach it through 10). (SQ4 is retired; there is no stage 12.)
     Stages never import each other's private symbols.
 
 A family core may import the core layer. It may NOT import the other family
@@ -94,10 +94,10 @@ used by
 
   10_SQ2_indicators.py       SQ2 national dynamic indicators (the origin)
   10_SQ2_threshold.py        SQ2 primary H3 burden threshold
-  14_casestudies.py  SQ3 FL/AZ contrast (PART 1C)
-  11_SQ3_coastal_inland.py (retired 2026-08-14)   SQ3 coastal/inland contrast (PART 2C)
-  11_SQ3_equity.py           SQ3 equity models (the outcome aggregation),
-                             reached through the sq3_* cores
+  14_casestudies.py          appendix case studies, FL/AZ contrast
+  11_SQ3_equity.py           SQ3 equity models (the 2024 policy count,
+                             policy_counts_2024)
+  11b_SQ3_coverage_gaps.py   the same policy count
   tests/test_pure_helpers.py, tests/test_mwu_normal_approx.py
 
 WHY THIS FILE CARRIES NO PIPELINE NUMBER
@@ -166,7 +166,8 @@ def in_force_sql(year: int, alias: str = "") -> str:
     with aggregate_outcome_year, its only caller inside the SQ2 family core.
     The equity stage (then 12_SQ4_equity, now 11_SQ3_equity) reached it as
     10_SQ2_threshold._in_force_sql — one stage calling another's private symbol
-    — and now reaches it here by its public name, through the sq3_* cores. tests/test_in_force_single_definition.py counts the definition at THIS
+    — and now reaches it here by its public name, through
+    aggregate_outcome_year_ct_harmonised. tests/test_in_force_single_definition.py counts the definition at THIS
     address and fails if a second one appears at any other.
     """
     predicate = _MATCH.in_force_predicate(year, alias=alias)
@@ -388,16 +389,19 @@ def aggregate_outcome_year_ct_harmonised(
     WHO OPTS IN
     -----------
     * 10_SQ2_threshold.assemble_outcomes — both outcome years (2026-08-10).
-    * sq3_equity_compat._h6_risk_controls (then 12_SQ4_equity._h6_risk_controls)
+    * 11_SQ3_equity.policy_counts_2024 and 11b_SQ3_coverage_gaps (the 2024
+      presence count).
+    * formerly sq3_equity_compat._h6_risk_controls (then 12_SQ4_equity._h6_risk_controls),
+      deleted with the SQ3 rebuild
       — AUTHOR-APPROVED 2026-08-11 (D-SQ4-CT in docs/decisions_sq4.md, now the
       decision archive). That caller left-merges sfha_share/prefirm_share
       onto the FIAR panel and was losing the same 282 Connecticut tracts —
       silently, as NaN, rather than by raising — which removed the whole of
       Connecticut from every risk-controlled H6 specification and from H8b. The
       author ruled the loss a GEOID-convention mismatch rather than a sample
-      criterion, and authorised the opt-in. The opt-in is now exercised by
-      sq3_equity_compat._h6_risk_controls; the SQ4 stage itself is retired and
-      docs/decisions_sq4.md is its archive.
+      criterion, and authorised the opt-in. That caller was deleted with the SQ3
+      rebuild; the SQ4 stage itself is retired and docs/decisions_sq4.md is its
+      archive.
 
     aggregate_outcome_year() itself remains UNHARMONISED and is the right thing
     to call wherever the raw NFIP tract key is the intended key.
@@ -751,8 +755,8 @@ def mwu_normal_approx(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     The dynamic-indicator comparisons need that, because an indicator is NaN
     wherever its denominator was zero.
 
-    This is the project's ONLY Mann-Whitney implementation: both 11er files
-    (state comparison and coastal/inland, PARTS 2B and 2C alike) call it here.
+    This is the project's ONLY Mann-Whitney implementation: 14_casestudies.py
+    (the FL-vs-AZ contrasts) calls it here.
     13_figures.py only consumes the p-values from the CSVs and computes no MWU
     of its own.
     """

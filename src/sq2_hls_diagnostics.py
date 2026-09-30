@@ -2,7 +2,8 @@
 SQ2_HLS_DIAGNOSTICS.PY — the E-series behind the HLS validation decisions.
 
 A ONE-OFF DIAGNOSTIC, NOT A PIPELINE STAGE. It carries no stage number, no
-other module imports it, and nothing downstream reads what it writes. ARCHIVED
+pipeline module imports it (tests/test_sq2_hls_diagnostics.py does), and nothing
+downstream reads what it writes. ARCHIVED
 METHOD EVIDENCE (CL-1 B3, 2026-09-16): its committed CSVs are the record the
 algorithm document and docs/decisions_sq2.md cite. It exists
 because the dated A.3, A.5, A.6, A.7 and A.10 paragraphs of

@@ -11,7 +11,7 @@ The production estimator is NOT adapted to pass. It is imported through
 setting below is passed as an ARGUMENT to functions that already take it.
 
 NO PIPELINE DIGIT in the filename, deliberately: this script has no position in
-the data-dependency order (it reads only `data/reference/`), and a digit prefix
+the data-dependency order (it reads `data/reference/` and hansen/dur_john.dat), and a digit prefix
 would force an importlib shim in the test that imports it. The `sq2_` prefix
 marks the question family, as `sq1_core.py` does.
 

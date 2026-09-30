@@ -28,7 +28,7 @@ Three mechanisms can inflate the count, and they need different fixes:
                                     the whole year
 
 This script decides which of the three are present and how large they are. It
-answers three questions:
+answers five questions (A-E):
 
   A  How many records satisfy the annual window, versus a point-in-time
      snapshot on 30 June, 31 August (the CBO snapshot date) and 31 December?

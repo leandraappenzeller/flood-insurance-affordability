@@ -1365,17 +1365,17 @@ def run_dose_response(proc_dir: str, verbose: bool = True) -> None:
     """
     Part 2 driver: build the FIAR x response link panel, then for each outcome x
     FIAR definition x scope compute the dose-response gradient (Step 6) and the
-    rank/slope/semi-elasticity association (Step 7), write the two CSVs, and print
+    rank/slope/semi-elasticity association (Step 7), write the four result files, and print
     the SQ1 dose-response summary. The per-outcome dose-response FIGURES are drawn
     separately by 13_figures.py from fiar_response_gradient.csv.
     National only (RESPONSE_SCOPES); any state-level cut belongs to the
     appendix case studies (14_casestudies.py).
 
-    *verbose* controls console output ONLY: the computation, the two CSV writes and
-    the return value are identical either way. When False (used by SQ3, which reuses
+    *verbose* controls console output ONLY: the computation, the four file writes and
+    the return value are identical either way. When False (used by 14_casestudies.py, which reuses
     this estimator on its own state-level subsamples and renders its own compact
     summary from the written CSVs) every progress/summary line is suppressed so the
-    reused machinery does not inject a second standalone SQ1 report into SQ3's output.
+    reused machinery does not inject a second standalone SQ1 report into the case-study output.
     """
     def say(*args: object, **kwargs: object) -> None:
         """print() gated on *verbose*; keeps the estimator itself untouched."""

@@ -6,7 +6,7 @@ OUTPUT: data/raw/acs_B03002_{YEAR}.parquet        raw pull, one row per tract
         data/raw/acs_B01001_{YEAR}.parquet        denominator cross-check only
         data/processed/acs_race_{YEAR}.parquet    counts + validated shares
 
-WHY THIS IS A SEPARATE STAGE RATHER THAN A SIXTH TABLE IN 04_acs_data_load.py
+WHY THIS IS A SEPARATE STAGE RATHER THAN A NINTH TABLE IN 04_acs_data_load.py
 -----------------------------------------------------------------------------
 Adding B03002 to 04's TABLE_DEFINITIONS would be the tidier-looking change, but
 04 is consumed by 06_acs_filters_applied.py, which produces
@@ -31,8 +31,8 @@ RACE CODE ASSIGNMENT — read this before editing the variable list
 
 B03002_005 is AIAN and B03002_006 is Asian. An earlier research-design brief in
 this project transposed the two; the labels below are taken from the Census
-variable metadata, and tests/test_h9_crs_equity.py asserts them so the error
-cannot be reintroduced silently.
+variable metadata. (tests/test_h9_crs_equity.py, which asserted them, was
+removed; no test holds them now.)
 
 `Other` is a RESIDUAL, not a group: total minus White, Black, Hispanic, Asian.
 It contains AIAN, NHPI, Some-other-race and Two-or-more-races populations. It

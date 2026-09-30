@@ -2,7 +2,8 @@
 02_NFIP_QUALITY_CHECK.PY — Quality checks on pre-filtered NFIP dataset
 =======================================================================
 INPUT:  nfip_sfh_primary.parquet (pre-filtered, ~9.3M records,
-        from 00_nfip_data_load.py)
+        from 00_nfip_data_load.py); check_policy_cost also re-reads the raw
+        extract (config.NFIP_PATH)
 OUTPUT: no file output — results printed to console
 
 Performs variable-by-variable quality checks on the variables loaded in

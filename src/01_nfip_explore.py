@@ -15,12 +15,12 @@ rather than being deleted as dead weight, and why it is not part of the SQ1
 chain: that chain exists to keep artefacts in dependency order, and this
 stage produces no artefact and has no place in that order.
 
-INPUT:  FimaNfipPoliciesV2.parquet (raw NFIP dataset, 71,194,889 records)
+INPUT:  FimaNfipPoliciesV2.parquet (raw NFIP dataset, 73,601,802 records, 2026-08 re-pull)
 OUTPUT: no file output — results printed to console
 
 Examines variables that are NOT loaded into the analytical dataset
 in 00_nfip_data_load.py. Checks motivate additional filters applied
-directly in the WHERE clause of 03_filters_applied.py, since these
+directly in the WHERE clause of 03_nfip_filters_applied.py, since these
 variables are not available in nfip_sfh_primary.parquet.
 
 Filters are applied cumulatively in the order in which exclusion
@@ -53,8 +53,10 @@ In 03_nfip_filters_applied.py, these same filters are renumbered Filter
 the analysis-ready dataset combines both scripts' findings into a single
 sequence. The "FILTER n" labels in CUMULATIVE_FILTERS and the "Generates:"
 comments below already use the 03_nfip_filters_applied.py numbering (13-26).
+Filters 18 and 23 differ in one respect: this script drops NULLs, 03 keeps
+them (the OR ... IS NULL clauses of nfip_universes).
 
-Please make sure to run 00_nfip_data_load.py before this script.
+Reads only the raw extract; 00_nfip_data_load.py need not have run.
 """
 
 # =============================================================
@@ -135,7 +137,8 @@ CUMULATIVE_FILTERS: list[tuple[str, str]] = [
 def build_base_filter() -> str:
     """
     Construct the cumulative base WHERE clause shared across all exploratory checks.
-    Uses module-level constants so the filter mirrors 00_nfip_data_load.py exactly.
+    Uses module-level constants; the SQL restates the owner single-family selector
+    that 00_nfip_data_load.py takes from nfip_universes.
     """
     return f"""
     WHERE occupancyType IN (1, 11)

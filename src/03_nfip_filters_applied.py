@@ -15,32 +15,32 @@ nfip_sfh_primary.parquet.
 Each filter block documents the source script and finding that motivated it.
 
 Filter history:
-  Filter  1: policyEffectiveDate — entries before 2022 — source: 02_quality_check.py
-  Filter  2: policyTerminationDate — policies longer than 366 days — source: 02_quality_check.py
-  Filter  3: censusTract — missing values — source: 02_quality_check.py
-  Filter  4: nfipRatedCommunityNumber — missing values — source: 02_quality_check.py
-  Filter  5: policyCost — zero or negative values — source: 02_quality_check.py
-  Filter  6: totalBuildingInsuranceCoverage — above NFIP maximum of $250,000 — source: 02_quality_check.py
-  Filter  7: totalContentsInsuranceCoverage — above NFIP maximum of $100,000 — source: 02_quality_check.py
-  Filter  8: buildingDeductibleCode — code H — source: 02_quality_check.py
-  Filter  9: ratedFloodZone — null entries without floodZoneCurrent fallback — source: 02_quality_check.py
-  Filter 10: subsidizedRateType — emergency program entries (code E) — source: 02_quality_check.py
-  Filter 11: rateMethod — deprecated code I — source: 02_quality_check.py
-  Filter 12: disasterAssistanceCoverageRequiredCode — undefined code 3 (28 entries) — source: 02_quality_check.py
-  Filter 13: agricultureStructureIndicator = false — source: 01_explore.py
-  Filter 14: condominiumCoverageTypeCode = 'N' — source: 01_explore.py
-  Filter 15: construction = false — source: 01_explore.py
-  Filter 16: houseOfWorshipIndicator = false — source: 01_explore.py
-  Filter 17: nonProfitIndicator = false — source: 01_explore.py
-  Filter 18: numberOfFloorsInInsuredBuilding NOT IN (5) — source: 01_explore.py
-  Filter 19: policyTermIndicator = 1 — source: 01_explore.py
-  Filter 20: primaryResidenceIndicator = true — source: 01_explore.py
-  Filter 21: regularEmergencyProgramIndicator = 'R' — source: 01_explore.py
-  Filter 22: smallBusinessIndicatorBuilding = false — source: 01_explore.py
-  Filter 23: buildingDescriptionCode IN (1, 20, 0) — source: 01_explore.py
-  Filter 24: rentalPropertyIndicator = false — source: 01_explore.py
-  Filter 25: tenantIndicator = false — source: 01_explore.py
-  Filter 26: stateOwnedIndicator = false — source: 01_explore.py
+  Filter  1: policyEffectiveDate — entries before min(YEARS) - 1 (2022 on the primary run) — source: 02_nfip_quality_check.py
+  Filter  2: policyTerminationDate — policies longer than 366 days — source: 02_nfip_quality_check.py
+  Filter  3: censusTract — missing values — source: 02_nfip_quality_check.py
+  Filter  4: nfipRatedCommunityNumber — missing values — source: 02_nfip_quality_check.py
+  Filter  5: policyCost — zero or negative values — source: 02_nfip_quality_check.py
+  Filter  6: totalBuildingInsuranceCoverage — above NFIP maximum of $250,000 — source: 02_nfip_quality_check.py
+  Filter  7: totalContentsInsuranceCoverage — above NFIP maximum of $100,000 — source: 02_nfip_quality_check.py
+  Filter  8: buildingDeductibleCode — code H — source: 02_nfip_quality_check.py
+  Filter  9: ratedFloodZone — null entries without floodZoneCurrent fallback — source: 02_nfip_quality_check.py
+  Filter 10: subsidizedRateType — emergency program entries (code E) — source: 02_nfip_quality_check.py
+  Filter 11: rateMethod — deprecated code I — source: 02_nfip_quality_check.py
+  Filter 12: disasterAssistanceCoverageRequiredCode — undefined code 3 (28 entries) — source: 02_nfip_quality_check.py
+  Filter 13: agricultureStructureIndicator = false — source: 01_nfip_explore.py
+  Filter 14: condominiumCoverageTypeCode = 'N' — source: 01_nfip_explore.py
+  Filter 15: construction = false — source: 01_nfip_explore.py
+  Filter 16: houseOfWorshipIndicator = false — source: 01_nfip_explore.py
+  Filter 17: nonProfitIndicator = false — source: 01_nfip_explore.py
+  Filter 18: numberOfFloorsInInsuredBuilding NOT IN (5) — source: 01_nfip_explore.py
+  Filter 19: policyTermIndicator = 1 — source: 01_nfip_explore.py
+  Filter 20: primaryResidenceIndicator = true — source: 01_nfip_explore.py
+  Filter 21: regularEmergencyProgramIndicator = 'R' — source: 01_nfip_explore.py
+  Filter 22: smallBusinessIndicatorBuilding = false — source: 01_nfip_explore.py
+  Filter 23: buildingDescriptionCode IN (1, 20, 0) — source: 01_nfip_explore.py
+  Filter 24: rentalPropertyIndicator = false — source: 01_nfip_explore.py
+  Filter 25: tenantIndicator = false — source: 01_nfip_explore.py
+  Filter 26: stateOwnedIndicator = false — source: 01_nfip_explore.py
 """
 
 # =============================================================
@@ -86,7 +86,7 @@ FORCE_STALE: bool = False
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
-    """The pre-filtered extract, plus the raw file some checks re-read."""
+    """The pre-filtered extract."""
     proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
     return [core_io.StageInput(
         path=os.path.join(proc, "nfip_sfh_primary.parquet"),

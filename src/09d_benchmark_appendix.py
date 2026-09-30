@@ -1,5 +1,5 @@
 """
-09D_BENCHMARKAPPENDIX.PY — SQ1 appendix: supplementary Choi et al. (2024)
+09D_BENCHMARK_APPENDIX.PY — SQ1 appendix: supplementary Choi et al. (2024)
                            mean-premium comparison
 ============================================================================
 ROLE
@@ -73,6 +73,7 @@ WHAT THIS FILE DOES NOT DO
 INPUT
 -----
   data/processed/fiar_tract_B19013_{YEAR}.parquet              REQUIRED (09)
+  output/tables/sq1/primary/sq1_primary_manifest.json   REQUIRED (09) — income basis
   output/tables/sq1/primary/01_sample_and_rr2_audit.csv REQUIRED (09) — reconciliation
   output/tables/sq1/primary/03_benchmark_comparison_{Y}.csv
                                                         REQUIRED (09) — reconciliation

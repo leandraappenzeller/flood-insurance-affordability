@@ -366,7 +366,7 @@ TABLE_DEFINITIONS: dict[str, dict[str, Any]] = {
 }
 
 # All 50 states + DC, using the `us` library for FIPS codes.
-# us.states.STATES includes DC but excludes territories (Puerto Rico etc.)
+# us.states.STATES excludes DC and the territories (Puerto Rico etc.); DC is appended
 ALL_STATES = us.states.STATES + [us.states.DC]
 
 # Columns that must remain as strings (not converted to float)

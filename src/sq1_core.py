@@ -40,6 +40,7 @@ used by
   09c_FIAR_response_link.py  FIAR x coverage-response link
   09d_benchmark_appendix.py   supplementary appendix comparison (mean premium)
   09e_income_basis_comparison.py  income-basis diagnostic
+  03b_counting_unit_diagnostic.py, 07b_tract_units.py, 13_figures.py
   tests/test_regression_counting_unit.py  (for the literature constants only)
 
 WHY THIS FILE CARRIES NO PIPELINE NUMBER

@@ -27,6 +27,10 @@ INPUT
                                            2026-06-01, used for the years the
                                            local extract cannot support and for
                                            the source-vintage bridge
+  output/tables/pipeline/nfip_long_run/feasibility_2000_2025/
+    annual_policy_snapshot_counts_2000_2025.csv
+                                           the completed feasibility diagnostic
+                                           this stage reproduces (section [6])
 
 The local extract's path is resolved HERE rather than from config.NFIP_PATH,
 which points at a directory that does not exist on this machine. Repairing that
@@ -46,7 +50,10 @@ OUTPUT  (output/tables/pipeline/nfip_long_run/)
   nfip_puerto_rico_diagnostic.csv              the 2013-2015 break
   nfip_diagnostic_reproduction.csv             this stage vs the prior diagnostic
   nfip_sfh_counting_unit_safety_check.csv      why SQ1-SQ4 are unaffected
-  provenance.json                              the run manifest
+  provenance.json                              the run manifest (a copy of
+                                               nfip_long_run_policy_count_manifest.json)
+  output/figures/diagnostics/nfip_policies_in_force_2009_2025.png
+  output/figures/diagnostics/nfip_policies_in_force_2009_2025_plain.png
 
 WHY THE SERIES BEGINS IN 2009
 ------------------------------

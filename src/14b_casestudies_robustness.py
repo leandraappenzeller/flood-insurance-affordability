@@ -41,6 +41,8 @@ INPUT
                                                   FLOOD_EALT_tsun_robust (+tsunami)
   data/processed/nri_flood_index_tract.parquet    (08_NRI.py) CFLD_EALT, for the
                                                   coastal flag on the profile rows
+  plus every input of 14_casestudies.py           (declared through its
+                                                  stage_inputs; all required)
 
 OUTPUT
 ------
@@ -53,7 +55,7 @@ OUTPUT
   (The transcript and the rendered summary are LOGS, not tables — P2, 2026-08-02
   — which is why they sit under output/logs/ and not beside the CSVs.)
 
-Run order: 07 → 09 → 10_SQ2_indicators → 11_SQ3_statecomparison → 11b_SQ3_robustness.
+Run order: 08 → 14_casestudies (and its inputs) → 14b_casestudies_robustness.
 """
 
 # =============================================================
@@ -122,7 +124,7 @@ NRI_FLOOD_PRIMARY_PREFIXES       = _CS.NRI_FLOOD_HAZARD_PREFIXES         # CFLD+
 NRI_FLOOD_TSUN_ROBUST_PREFIXES   = _CS.NRI_FLOOD_TSUN_ROBUST_PREFIXES    # CFLD+IFLD+TSUN (robustness variant)
 FIAR_H4_STATE_RANK_FILENAME      = _CS.FIAR_H4_STATE_RANK_FILENAME
 # The canonical resolver, not a locally-rebuilt path — see the docstring on
-# 11_SQ3_statecomparison.state_rank_summary_path for why this file in particular
+# 14_casestudies.state_rank_summary_path for why this file in particular
 # is not allowed to spell that path for itself.
 state_rank_summary_path          = _CS.state_rank_summary_path
 load_fema_nri_state_eal          = _CS.load_fema_nri_state_eal
@@ -200,9 +202,9 @@ def compute_tsunami_robustness(proc_dir: str, base_dir: str) -> "dict | None":
     describe_state_flood_risk_profile (for the compared states' ranks) and
     test_state_rank_eal_correlation (for the FIAR-risk rho under both).
 
-    Returns None (with a logged note) if 08_NRI.py's artefacts are absent — that
-    stage is genuinely optional here, because without it there is no ranking to
-    check at all and nothing partial is produced. The state-rank summary is NOT
+    Returns None (with a logged note) if 08_NRI.py's state index is absent. The
+    NRI files are required inputs of 14_casestudies.py, whose stage_inputs this
+    stage validates first, so this is a defensive fallback. The state-rank summary is NOT
     optional and RAISES; see _require_state_rank_summary.
     """
     if not os.path.exists(os.path.join(proc_dir, _CS.NRI_STATE_INDEX_FILENAME)):
@@ -248,7 +250,7 @@ def compute_tsunami_robustness(proc_dir: str, base_dir: str) -> "dict | None":
 
     # FIAR-vs-flood-risk correlation under both indicator definitions (reuses the
     # exact case-study Spearman machinery). Only the median FIAR ranks come from
-    # rank summary; BOTH flood-EAL margins are recomputed here from the raw NRI so
+    # rank summary; BOTH flood-EAL margins are read here from 08_NRI.py's state rollup so
     # the comparison never depends on which definition happened to be in the CSV.
     # rank_summary is guaranteed present — _require_state_rank_summary raised
     # otherwise — so this section is no longer conditional and cannot be skipped.
@@ -347,8 +349,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     14_casestudies.py (for the FIAR-risk correlation) and 08_NRI.py's
     prepared state rollup (for both flood-EAL margins).
 
-    A missing 08_NRI.py artefact skips the whole section, which produces nothing and
-    says so. A missing state-rank summary RAISES MissingUpstreamArtefact — it would
+    The 08_NRI.py artefacts are validated as required inputs first; the skip of a
+    missing one is a defensive fallback. A missing state-rank summary RAISES MissingUpstreamArtefact — it would
     otherwise produce a report that silently omits half of itself.
     """
     # Author decision 3, 2026-08-25: this stage is defined for the primary
@@ -365,8 +367,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # Artefacts that correspond to no commit cannot support a reproducibility
     # claim; an input superseded by something it was derived from produces
     # numbers about a sample that no longer exists. Both checked before any work.
-    # This report READS 11's output, so that is its real input and is declared as
-    # such — derived from the tract and panel files 11 itself consumed. This is
+    # This report READS 14's output, so that is its real input and is declared as
+    # such — derived from the tract and panel files 14 itself consumed. This is
     # the case the staleness guard exists for: a rank summary on disk that
     # predates the counting-unit correction would render into a robustness table
     # without error, reporting on a sample that no longer exists.

@@ -154,7 +154,7 @@ restated in this file.
       03_benchmark_comparison_2024.csv
       04_h1_summary_2024.csv
       05_context_change_2023_2024.csv
-      06_fiar_percentiles_by_year.csv     downstream interface (10/13 read this)
+      06_fiar_percentiles_by_year.csv     downstream interface (09b and 13 read this)
       07_burden_band_comparison_2024.csv  descriptive; NOT part of the verdict
       sq1_primary_manifest.json
   <tree>/appendix/illustrative/           top-N tract tables (illustration only)

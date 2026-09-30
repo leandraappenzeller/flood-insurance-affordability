@@ -23,13 +23,13 @@ Variables checked:
            retrieved (not requested in 04_acs_data_load.py) and are
            therefore out of scope here.
   B25119 — Median Household Income by Tenure (3 medians/tract)
-  B25032 — Tenure by Units in Structure (owner-occupied SFH stock)
-  B25118 — Tenure by Household Income (owner-occupied income brackets)
            Median household income for all occupied units, for owner-occupied
            units and for renter-occupied units. LOADED AND QUALITY-CHECKED
            ONLY: B19013's median_hh_income remains the FIAR denominator and
            the sole basis of the analysis sample. Whether B25119 is used
            downstream is not decided here.
+  B25032 — Tenure by Units in Structure (owner-occupied SFH stock)
+  B25118 — Tenure by Household Income (owner-occupied income brackets)
   B17001 — Poverty Status (2 values/tract)
            Poverty ratio per tract (below_poverty / poverty_total), used as
            a tract-level poverty indicator. IMPORTANT: B17001's universe is
@@ -39,7 +39,7 @@ Variables checked:
            by construction and are not compared via exact equality here -
            the goal is a stand-alone poverty indicator, not an ID match.
 
-General checks applied to all four variables:
+General checks applied to every table:
   (a) Suppression and missing values  — tracts excluded from FIAR by design
   (b) Structural integrity            — flag consistency, negative values
   (c) Empirical distribution          — range documentation, no filtering
@@ -87,7 +87,7 @@ Variable-specific checks:
                                      tracts, testing the expected subset
                                      relationship
 
-Each check is run once for the 2023 vintage and once for the 2024 vintage.
+Each check is run once per analysis year (the run context's YEARS).
 
 Unlike the NFIP dataset, ACS data are pre-processed by the Census Bureau
 and do not require filtering for invalid codes or structural inconsistencies
@@ -157,7 +157,7 @@ ALLOW_DIRTY: bool = False
 FORCE_STALE: bool = False
 
 
-# The six ACS tables this stage checks, in the order the checks below run them.
+# The eight ACS tables this stage checks, in the order the checks below run them.
 # Listed here rather than imported: 05 is a per-table quality report, and each
 # block names its own table in its own f-string, so this is the one place that
 # has to agree with them.

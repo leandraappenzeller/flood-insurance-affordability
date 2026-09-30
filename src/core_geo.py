@@ -54,8 +54,9 @@ one correspondence. There is no successor to select and no prefix rule to assume
 Both conditions are ASSERTED in build_ct_tract_map() on every build, so the day
 an input file changes shape this raises instead of quietly mapping fewer tracts.
 
-The evidence, including the geometric corroboration, is in
-output/tables/geography_diagnostics/connecticut/.
+The diagnostic that produced the evidence, including the geometric
+corroboration, wrote to output/tables/geography_diagnostics/connecticut/;
+that directory was never committed and does not exist in the repository.
 
 WHAT THIS DELIBERATELY DOES NOT DO
 -----------------------------------
@@ -177,9 +178,8 @@ def _read_ct_universes(crosswalk_path: str, ct_relationship_path: str):
     ONLY THE GEOID COLUMN IS READ from each file. The mapping is established
     from the two code sets and their uniqueness (see build_ct_tract_map), so the
     TIGER area attributes are not an input to it: they were the diagnostic's
-    independent CORROBORATION, and that evidence belongs in
-    output/tables/geography_diagnostics/connecticut/, not in a column this
-    function would read and never use. Reading less also means a caller can hand
+    independent CORROBORATION (a diagnostic whose output directory was never
+    committed), not a column this function would read and never use. Reading less also means a caller can hand
     in any file carrying the GEOID column -- which is what the crosswalk unit
     tests do.
     """
