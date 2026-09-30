@@ -19,19 +19,19 @@
   "in_force_predicate_y0": "policyEffectiveDate  <= DATE '2023-12-31'\n      AND policyTerminationDate  > DATE '2023-12-31'\n      AND (cancellationDateOfFloodPolicy IS NULL\n           OR cancellationDateOfFloodPolicy > DATE '2023-12-31')",
   "in_force_predicate_y1": "policyEffectiveDate  <= DATE '2024-12-31'\n      AND policyTerminationDate  > DATE '2024-12-31'\n      AND (cancellationDateOfFloodPolicy IS NULL\n           OR cancellationDateOfFloodPolicy > DATE '2024-12-31')",
   "cdi_definition": "CDI = -(cov_mean_y1 - cov_mean_y0)/cov_mean_y0 with cov_mean = mean(totalBuildingInsuranceCoverage + COALESCE(totalContentsInsuranceCoverage,0)) per in-force policy",
-  "frozen_cdi_tau_hat": 0.018954668036471,
+  "frozen_cdi_tau_hat": 0.0189862216624685,
   "frozen_cdi_lr_envelope_pct": [
-    0.51776326270511,
-    2.38729005521978
+    0.5008987517337,
+    2.3841465009810303
   ],
   "n_boot_diagnostic": 500,
-  "n_cdi_panel": 23463,
+  "n_cdi_panel": 19607,
   "outputs": [
-    "output/tables/sq2/diagnostics/cap/sq2_cap_shares_tract_2023.parquet",
-    "output/tables/sq2/diagnostics/cap/sq2_cap_shares_tract_2024.parquet",
-    "output/tables/sq2/diagnostics/cap/sq2_cap_share_by_fiar.csv",
-    "output/tables/sq2/diagnostics/cap/sq2_cdi_by_cap_bin.csv",
-    "output/tables/sq2/diagnostics/cap/sq2_cap_sensitivity.csv",
+    "output\\tables\\sq2\\diagnostics\\cap\\sq2_cap_shares_tract_2023.parquet",
+    "output\\tables\\sq2\\diagnostics\\cap\\sq2_cap_shares_tract_2024.parquet",
+    "output\\tables\\sq2\\diagnostics\\cap\\sq2_cap_share_by_fiar.csv",
+    "output\\tables\\sq2\\diagnostics\\cap\\sq2_cdi_by_cap_bin.csv",
+    "output\\tables\\sq2\\diagnostics\\cap\\sq2_cap_sensitivity.csv",
     "output\\figures\\diagnostics\\sq2_cap_share_diagnostic.png"
   ]
 }
