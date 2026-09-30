@@ -598,8 +598,8 @@ def _geo_key(panel: pd.DataFrame, geo_level: str) -> pd.Series:
     grouping asks rollup_geo for a level rather than building a key itself.
     """
     if geo_level == "zone":
-        # Only valid on a zone panel (build_zone_panel), whose rows are tract x zone
-        # cells. Lets the zone contrast reuse rollup_geo and therefore the canonical
+        # Only valid on a zone panel (10's _unit_panel_for(by_zone=True)), whose rows
+        # are unit x zone cells. Lets the zone contrast reuse rollup_geo and therefore the canonical
         # indicator formulas, instead of a second roll-up implementation.
         return panel["zone"]
     if geo_level == "zone_tercile":

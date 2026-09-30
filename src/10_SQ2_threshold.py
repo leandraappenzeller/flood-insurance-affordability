@@ -89,10 +89,6 @@ RUN_ROOT: str = core_io.run_root()
 import core_stats
 from core_stats import B19001_MIDPOINTS, B19001_COLS
 from sq2_core import aggregate_outcome_year_ct_harmonised
-# The censoring-share aggregate (C2.3) needs the shared in-force predicate and
-# the shared deductible schedule BY NAME, so it takes the module rather than
-# re-importing two symbols that already live together.
-import sq2_core
 import core_geo
 # 07b, the C20 unit stage: its unit panel is this stage's analysis universe
 # (treatment A). Import-side-effect free; 07b reads this module's censoring
@@ -1730,10 +1726,11 @@ def _geo_paths(crosswalk_path: Optional[str],
 # baseline-year share that sits there is what stops the threshold picking up the
 # composition of the book rather than a response to burden.
 #
-# The three columns are built HERE, from the policy-level source under the SAME
-# in-force predicate the outcome aggregates use, so they cannot come from a
-# different population than the outcome they control for. Their definitions are
-# the two censoring diagnostics', not new ones:
+# Since C20 the three columns are built by 07b (censoring_caps() reads the three
+# constants below), per unit from the policy-level source under the SAME in-force
+# predicate the outcome aggregates use, so they cannot come from a different
+# population than the outcome they control for. Their definitions are the two
+# censoring diagnostics', not new ones:
 #
 #   share_at_building_cap_2023      exact equality at $250,000
 #                                   (scripts/sq2_cap_diagnostic.py; caps are
@@ -1753,58 +1750,6 @@ def _geo_paths(crosswalk_path: Optional[str],
 CENSORING_BUILDING_CAP_USD: int = 250_000
 CENSORING_DED_FLOOR_USD: float = 1_250.0      # empirical mode, NOT a statutory minimum
 CENSORING_DED_CEILING_USD: float = 10_000.0   # highest observed, NOT a statutory maximum
-
-
-def censoring_shares_year(
-    con: duckdb.DuckDBPyConnection, nfip_path: str, year: int,
-    crosswalk_path: str, ct_relationship_path: str,
-) -> pd.DataFrame:
-    """Per-tract censoring shares for *year*, on the outcome aggregates' own
-    in-force population and tract-key vintage.
-
-    The predicate is not restated: it comes from sq2_core.in_force_sql(), and the
-    key goes through the SAME Connecticut harmonisation aggregate_outcome_year_
-    ct_harmonised applies -- otherwise every Connecticut row would join NaN and
-    the controls would silently drop a state.
-
-    Sorted by fips11 so the frame is a function of its contents rather than of
-    DuckDB's group-by order.
-    """
-    where_sql = sq2_core.in_force_sql(year)
-    nfip_path_sql = nfip_path.replace("'", "''")
-    ded_case = "CASE " + " ".join(
-        f"WHEN buildingDeductibleCode = '{c}' THEN {v}"
-        for c, v in sq2_core.DEDUCTIBLE_USD.items()) + " ELSE NULL END"
-    query = f"""
-    SELECT
-        censusTract AS fips11,
-        AVG(CASE WHEN totalBuildingInsuranceCoverage = {CENSORING_BUILDING_CAP_USD}
-                 THEN 1.0 ELSE 0.0 END)                         AS share_at_building_cap_{year},
-        AVG(CASE WHEN ({ded_case}) IS NULL THEN NULL
-                 WHEN ({ded_case}) = {CENSORING_DED_FLOOR_USD} THEN 1.0
-                 ELSE 0.0 END)                                  AS share_at_min_deductible_{year},
-        AVG(CASE WHEN ({ded_case}) IS NULL THEN NULL
-                 WHEN ({ded_case}) = {CENSORING_DED_CEILING_USD} THEN 1.0
-                 ELSE 0.0 END)                                  AS share_at_max_deductible_{year},
-        AVG(CASE WHEN ({ded_case}) IS NULL THEN NULL
-                 WHEN ({ded_case}) < {CENSORING_DED_FLOOR_USD} THEN 1.0
-                 ELSE 0.0 END)                                  AS share_below_mode_{year}
-    FROM read_parquet('{nfip_path_sql}')
-    WHERE {where_sql}
-    GROUP BY censusTract
-    """
-    df = con.execute(query).df()
-    df["fips11"] = df["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
-    harmonised, _report = core_geo.harmonize_ct_tracts(
-        df["fips11"], crosswalk_path, ct_relationship_path)
-    df["fips11"] = pd.Series(harmonised.to_numpy(), index=df.index).astype(
-        df["fips11"].dtype)
-    if bool(df["fips11"].duplicated().any()):
-        raise AssertionError(
-            "Connecticut harmonisation produced duplicate tract keys in the "
-            "censoring-share aggregate; the mapping is a bijection, so this means "
-            "the relationship files changed shape")
-    return df.sort_values("fips11").reset_index(drop=True)
 
 
 def assemble_outcomes(

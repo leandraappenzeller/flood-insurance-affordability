@@ -79,7 +79,7 @@ def _zone_year_frame(*rows: dict) -> pd.DataFrame:
 
     Mirrors _year_frame; the extra column is the W5/E3 premium the zone path
     allocates alongside the coverage dollars. A `zone` key in a row is folded into
-    the composite panel key exactly as _harmonized_year_by_zone does it.
+    the composite panel key exactly as _unit_panel_for(by_zone=True) does it.
     """
     cols = (["fips11_2020", "state_fips", "year", "share_contents"]
             + dyn.ZONE_SUM_COLS)
@@ -104,7 +104,7 @@ def _zone_year_frame(*rows: dict) -> pd.DataFrame:
 
 def _zone_panel(y0_rows: list[dict], y1_rows: list[dict]) -> pd.DataFrame:
     """
-    A tract x zone panel, built the way build_zone_panel builds one: the composite
+    A zone panel, built the way _unit_panel_for(by_zone=True) builds one: the composite
     "<tract>|<zone>" key through build_panel, then split back into fips11_2020 and
     zone. Uses the real build_panel (with sum_cols=ZONE_SUM_COLS) rather than
     hand-assembling a frame, so the fixture exercises the code path under test.

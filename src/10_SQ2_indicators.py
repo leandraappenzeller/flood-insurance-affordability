@@ -564,46 +564,6 @@ def apply_filter(
     return df
 
 
-def print_attrition_report(
-    attrition_log: AttritionLog,
-    n_start: int | None = None,
-    n_final: int | None = None,
-    unit: str = "units",
-) -> None:
-    """
-    Print the full attrition report table to stdout. When *n_start*/*n_final* are
-    omitted they are derived from the log itself -- the first entry's pre-filter count
-    (removed + remaining) and the last entry's remaining -- so the table is internally
-    consistent by construction. Pass them explicitly only for a log whose true
-    start/end lie outside it (e.g. one spanning different row bases).
-    """
-    if n_start is None:
-        n_start = (attrition_log[0][2] + attrition_log[0][3]) if attrition_log else 0
-    if n_final is None:
-        n_final = attrition_log[-1][3] if attrition_log else n_start
-    w = 104
-    print(f"\n{'=' * w}")
-    print(f"{'ATTRITION REPORT':^{w}}")
-    print(f"{'=' * w}")
-    print(f"  Starting sample: {n_start:,} {unit}")
-    print(f"{'=' * w}")
-    print(f"  {'Filter':<12} {'Description':<50} {'Removed':>10} "
-          f"{'% Start':>9} {'Remaining':>11} {'% Start':>9}")
-    print(f"  {'-' * (w - 2)}")
-    for fid, desc, removed, remaining in attrition_log:
-        pct_removed   = 100 * removed   / n_start if n_start else 0.0
-        pct_remaining = 100 * remaining / n_start if n_start else 0.0
-        removed_str = f"{removed:+,}" if removed < 0 else f"{removed:,}"
-        print(f"  {fid:<12} {desc:<50} {removed_str:>10} "
-              f"{pct_removed:>8.2f}% {remaining:>11,} {pct_remaining:>8.2f}%")
-    print(f"  {'-' * (w - 2)}")
-    total_removed = n_start - n_final
-    print(f"  {'Total':<12} {'':<50} {total_removed:>10,} "
-          f"{100 * total_removed / n_start if n_start else 0:>8.2f}% "
-          f"{n_final:>11,} {100 * n_final / n_start if n_start else 0:>8.2f}%")
-    print(f"{'=' * w}")
-
-
 # =============================================================
 # CONSOLE FORMATTING
 # =============================================================
@@ -1721,79 +1681,11 @@ def decomposition_gap_bootstrap(panel: pd.DataFrame, group: pd.Series,
 # H8c asks whether the adjustment CHANNEL differs by choice set: where the mandatory
 # purchase requirement can bind (SFHA) the decline should run through deductibles
 # rather than exit; where cover is voluntary (non-SFHA) it should run through exit.
-# Answering it needs the same primitives the tract pipeline already computes, split
+# Answering it needs the same primitives the unit pipeline already computes, split
 # by zone — so everything below reuses the existing machinery rather than restating
-# it: aggregate_year(by_zone=True) for the primitives, crosswalk_harmonize and
-# _collapse_to_2020_key for the 2020 harmonisation, build_panel for the outer join
-# and margin classification, sample_mask for the floors, and rollup_geo (hence
-# indicators_from_component_sums) for the indicators.
-
-def _harmonized_year_by_zone(con: duckdb.DuckDBPyConnection, nfip_path: str, year: int,
-                             cov_scope: str, xwalk_path: str,
-                             vintage_mode: str) -> pd.DataFrame:
-    """
-    Step A (zone-split) + territory drop + Step B crosswalk, per zone, collapsed to
-    one row per (2020 tract, zone).
-
-    The crosswalk is applied to each zone's frame SEPARATELY and the results are
-    concatenated. That is exact, not an approximation: the split allocation
-    multiplies every SUM_COL by a per-successor weight, which is linear, so
-    allocating SFHA and non-SFHA separately and summing gives what allocating their
-    total would have given. Doing it this way reuses crosswalk_harmonize unchanged
-    instead of teaching it a second grouping key.
-
-    ZONE_SUM_COLS (= SUM_COLS + premium_sum) is what travels here, so the W5/E3
-    premium dollars are allocated by the identical area weights as the coverage
-    dollars beside them.
-    """
-    df = aggregate_year(con, nfip_path, year, cov_scope, CONTENTS_CAP, by_zone=True)
-    df = df[~df["state_fips"].isin(TERRITORY_STATE_FIPS)]
-    frames = []
-    for zone in ZONES:
-        part = df[df["zone"] == zone].drop(columns=["zone"])
-        if not len(part):
-            continue
-        harm, _ = crosswalk_harmonize(part, xwalk_path, XWALK_WEIGHT, vintage_mode,
-                                      sum_cols=ZONE_SUM_COLS)
-        collapsed = _collapse_to_2020_key(harm, sum_cols=ZONE_SUM_COLS)
-        collapsed["zone"] = zone
-        frames.append(collapsed)
-    out = pd.concat(frames, ignore_index=True)
-    # Composite key: tract first, so county_fips/state_fips slicing still works.
-    out["fips11_2020"] = out["fips11_2020"] + ZONE_KEY_SEP + out["zone"]
-    return out.drop(columns=["zone"])
-
-
-def build_zone_panel(con: duckdb.DuckDBPyConnection, nfip_path: str, cov_scope: str,
-                     xwalk_path: str, vintage_mode: str) -> pd.DataFrame:
-    """
-    The two-year outer panel at (tract, zone) level, with the zone recovered as its
-    own column.
-
-    build_panel is called UNCHANGED on the composite key, so the outer join, the
-    zero-fill and the exit/entry/stable margin classification are the identical
-    logic the tract panel uses — a zone cell that loses all its policies is an
-    "exit" by exactly the same rule.
-
-    SUMMING THIS PANEL BACK TO TRACT LEVEL REPRODUCES dyn_panel_tract TO WITHIN ONE
-    ULP, NOT BIT-EXACTLY. Verified against the frozen tract panel on 2026-07-30
-    (66,616 tracts, identical tract set): worst RELATIVE difference 2.525e-16 =
-    1.14x float64 epsilon, every column identical once rounded to two decimals.
-    The residual is confined to crosswalk-SPLIT tracts (~2-3% of rows; the rest are
-    bit-identical) and its cause is the one aggregate_year's ORDER BY already
-    documents — fractional allocation makes float summation order matter, and
-    grouping by (tract, zone) sums in a different order than grouping by tract.
-    It is arithmetic noise, not a difference in definition. No existing artefact is
-    affected: the zone outputs are new files and dyn_panel_tract is untouched.
-    """
-    y0 = _harmonized_year_by_zone(con, nfip_path, Y0, cov_scope, xwalk_path, vintage_mode)
-    y1 = _harmonized_year_by_zone(con, nfip_path, Y1, cov_scope, xwalk_path, vintage_mode)
-    panel = build_panel(y0, y1, sum_cols=ZONE_SUM_COLS)
-    key = panel["fips11_2020"].str.split(ZONE_KEY_SEP, n=1, expand=True)
-    panel["fips11_2020"] = key[0]
-    panel["zone"] = key[1]
-    return panel
-
+# it: _unit_panel_for(by_zone=True) builds the unit x zone panel (aggregate_year per
+# zone, unit_harmonize, build_panel on the composite key), sample_mask sets the
+# floors, and rollup_geo (hence indicators_from_component_sums) gives the indicators.
 
 def _zone_rollup(zpanel: pd.DataFrame, mask_cer: pd.Series,
                  mask_cdidii: pd.Series, geo_level: str) -> pd.DataFrame:
@@ -3042,37 +2934,15 @@ def _run_header() -> None:
     print("=" * CONSOLE_W)
 
 
-def _harmonized_year(con: duckdb.DuckDBPyConnection, nfip_path: str, year: int,
-                     cov_scope: str, xwalk_path: str, vintage_mode: str,
-                     attrition_log: AttritionLog) -> pd.DataFrame:
-    """Step A + territory drop + Step B crosswalk + collapse to one row per 2020 tract
-    (national: all 50 states + DC, territories excluded)."""
-    df = aggregate_year(con, nfip_path, year, cov_scope, CONTENTS_CAP)
-    # Territory drop (no analysis geography) — mirrors 07_acs_nfip_match.py.
-    df = apply_filter(df, ~df["state_fips"].isin(TERRITORY_STATE_FIPS),
-                      f"terr-{year}", "US territory tracts", attrition_log)
-    harm, _ = crosswalk_harmonize(df, xwalk_path, XWALK_WEIGHT, vintage_mode)
-    return _collapse_to_2020_key(harm)
-
-
-def _build_panel_for(con: duckdb.DuckDBPyConnection, nfip_path: str, cov_scope: str,
-                     xwalk_path: str, vintage_mode: str,
-                     attrition_log: AttritionLog | None = None) -> pd.DataFrame:
-    log: AttritionLog = attrition_log if attrition_log is not None else []
-    y0 = _harmonized_year(con, nfip_path, Y0, cov_scope, xwalk_path, vintage_mode, log)
-    y1 = _harmonized_year(con, nfip_path, Y1, cov_scope, xwalk_path, vintage_mode, log)
-    return build_panel(y0, y1)
-
-
 def _build_headline_panel(con: duckdb.DuckDBPyConnection, nfip_path: str, cov_scope: str,
                           xwalk_path: str, vintage_mode: str,
                           ) -> tuple[pd.DataFrame, list[dict[str, int]]]:
     """
-    Same Step A-C build as _build_panel_for, but it CAPTURES the per-year numbers and
-    returns them instead of printing the raw internal log — so Step A-C can render one
-    clean aligned table (via _print_build_summary) rather than the jumble of
-    Year.../Filter.../Crosswalk... lines. Only used for the headline panel; the repeat
-    builds (E2/G) still use the quiet _build_panel_for.
+    The Step A-C build of the area-allocated TRACT panel (the level outputs
+    dyn_panel_tract and dyn_income_levels; every change output runs on units). It
+    CAPTURES the per-year numbers and returns them instead of printing the raw
+    internal log, so Step A-C renders one clean aligned table (via
+    _print_build_summary).
     """
     harmonized, summary = [], []
     for year in (Y0, Y1):

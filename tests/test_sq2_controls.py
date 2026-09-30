@@ -29,7 +29,7 @@ so a later edit cannot move both together.
 C20 (95b925a; CL-4.7). Section 2 compares 10's censoring shares, which since C20
 come from 07b's unit panel, with the two diagnostics' exports, which group by the
 same units since CL-4.7; the key is unit_id. The per-tract censoring_shares_year
-(no longer called by 10) keeps its own sort/uniqueness test.
+(no longer called by 10) and its sort/uniqueness test were deleted in D1.
 
 RUN
 ---
@@ -134,28 +134,6 @@ def test_cer_still_gets_a_real_comparison_cell(tr):
 # 2 -- the share columns reproduce the diagnostics, abs diff 0
 # =============================================================
 
-def _panel_shares(tr) -> pd.DataFrame:
-    """Rebuild the panel far enough to carry the three share columns."""
-    import duckdb
-    proc_dir = os.path.join(REPO_ROOT, tr.PROCESSED_DATA_DIR)
-    nfip = os.path.join(proc_dir, tr.NFIP_ANALYSIS_FILENAME)
-    if not os.path.exists(nfip):
-        pytest.skip("nfip_sfh_analysis.parquet absent")
-    xw, ctrel = tr._geo_paths(None, None)
-    con = duckdb.connect()
-    try:
-        con.execute("SET memory_limit='3GB'")
-        con.execute("SET threads=2")
-        return tr.censoring_shares_year(con, nfip, tr.OUTCOME_YEARS[0], xw, ctrel)
-    finally:
-        con.close()
-
-
-@pytest.fixture(scope="module")
-def shares(tr) -> pd.DataFrame:
-    return _panel_shares(tr)
-
-
 @pytest.fixture(scope="module")
 def unit_shares(tr) -> pd.DataFrame:
     """C20 (95b925a; CL-4.7): the censoring shares 10 ACTUALLY estimates with,
@@ -212,11 +190,6 @@ def test_deductible_shares_reproduce_the_dii_diagnostic(unit_shares):
         ok = np.isfinite(a) & np.isfinite(b)
         worst = float(np.max(np.abs(a[ok] - b[ok]))) if ok.any() else 0.0
         assert worst == 0.0, f"{panel_col} differs by up to {worst:.3e}"
-
-
-def test_the_shares_are_sorted_and_unique(shares):
-    assert shares["fips11"].is_monotonic_increasing
-    assert not shares["fips11"].duplicated().any()
 
 
 def test_the_floor_is_documented_as_a_mode_not_a_bound(tr):
