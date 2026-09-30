@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-09-30T06:24:23+00:00",
-  "runtime_seconds": 5.759,
+  "executed_utc": "2026-09-30T10:05:17+00:00",
+  "runtime_seconds": 6.113,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "148866af577eac267cc3761feb72eafb5aca4ea0",
+    "commit": "90472d590f3ff1b7c0e09203fc25be635d18a0b3",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -28,6 +28,10 @@
     "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
   },
   "inputs": [
+    {
+      "path": "data/processed/nfip_sfh_analysis.parquet",
+      "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a"
+    },
     {
       "path": "data/processed/acs_analysis_2024.parquet",
       "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3"
@@ -39,6 +43,14 @@
     {
       "path": "data/processed/dyn_panel_tract.parquet",
       "sha256": "c6ed9751da065fed9fdeb2dfe4d1928b257f881720b7451f80d210a5772ca161"
+    },
+    {
+      "path": "data/processed/dyn_panel_unit.parquet",
+      "sha256": "7952d93374f43854db771002b2f473652e24aa3ff8c026ea43128e738e2050af"
+    },
+    {
+      "path": "data/processed/unit_panel_2023_2024.parquet",
+      "sha256": "844e65bbfd0c3f72ec840188a8add9a7347fb18930ebb9188019e0f410272668"
     },
     {
       "path": "data/processed/fiar_tract_B19013_2024.parquet",
@@ -60,6 +72,13 @@
   "provenance": {
     "inputs": [
       {
+        "path": "data/processed/nfip_sfh_analysis.parquet",
+        "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
+        "size_bytes": 271887983,
+        "modified_utc": "2026-09-14T15:24:56+00:00",
+        "status": "read"
+      },
+      {
         "path": "data/processed/acs_analysis_2024.parquet",
         "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3",
         "size_bytes": 9457683,
@@ -77,7 +96,21 @@
         "path": "data/processed/dyn_panel_tract.parquet",
         "sha256": "c6ed9751da065fed9fdeb2dfe4d1928b257f881720b7451f80d210a5772ca161",
         "size_bytes": 4626276,
-        "modified_utc": "2026-09-14T18:02:26+00:00",
+        "modified_utc": "2026-09-30T08:20:45+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/dyn_panel_unit.parquet",
+        "sha256": "7952d93374f43854db771002b2f473652e24aa3ff8c026ea43128e738e2050af",
+        "size_bytes": 2115515,
+        "modified_utc": "2026-09-30T08:20:45+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/unit_panel_2023_2024.parquet",
+        "sha256": "844e65bbfd0c3f72ec840188a8add9a7347fb18930ebb9188019e0f410272668",
+        "size_bytes": 20669954,
+        "modified_utc": "2026-09-30T08:13:28+00:00",
         "status": "read"
       },
       {
@@ -819,6 +852,11 @@
   ],
   "declared_inputs": [
     {
+      "path": "data/processed/nfip_sfh_analysis.parquet",
+      "produced_by": "03_nfip_filters_applied.py",
+      "status": "present"
+    },
+    {
       "path": "data/processed/acs_analysis_2024.parquet",
       "produced_by": "06_acs_filters_applied.py",
       "status": "present"
@@ -831,6 +869,16 @@
     {
       "path": "data/processed/dyn_panel_tract.parquet",
       "produced_by": "10_SQ2_indicators.py",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/dyn_panel_unit.parquet",
+      "produced_by": "10_SQ2_indicators.py",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/unit_panel_2023_2024.parquet",
+      "produced_by": "07b_tract_units.py",
       "status": "present"
     },
     {
@@ -855,24 +903,24 @@
     }
   ],
   "output_sha256": {
-    "output/tables/sq3/primary/sq3_group_means_terciles.csv": "c8c64ba9724bc3987ccb3e91778627f2cefca2bdb7ad96971a558d5391ae64c4",
-    "output/tables/sq3/primary/sq3_group_means_majority.csv": "93331a1c3ad9fd2c58cab8bbb03caa4231206308b994396e30ede5906523bb7b",
-    "output/tables/sq3/primary/sq3_raw_bins.csv": "bee5a2d53df0034cc526282d200bea131b030aa2cbca9845e167e11f81d3bd58",
-    "output/tables/sq3/primary/sq3_raw_lowess.csv": "a69ba44e26f9ef440e26c24d90bac57f15d89c2aefbd8fdc1c73620ee55765f5",
-    "output/figures/sq3/sq3_H4_terciles.png": "533f7e3caf4d285ef3fb33250ce624b16c6b5d2764127f47e2e1426d04c9c119",
-    "output/figures/sq3/sq3_H5_terciles.png": "105ab0415d981a985ac685db6a491d8c2dec0d5c6ff01c07bb92a5f4aa176d6e",
-    "output/figures/sq3/sq3_H6_majority.png": "52379224685dd3efac90005d1fead2811e8386d54b12c5e66889eb4d3d74b43b",
-    "output/figures/sq3/sq3_H4_raw_bins.png": "d85eb1a28435e2f821818d65d05df9ad8903e552c5027c35ef0b2a5506c1b7d2",
-    "output/figures/sq3/sq3_H5_raw_bins.png": "c96de247735ee19dfbeff07b7c931b71618f86b58d2956a10f1311ebc6ee9e7a",
-    "output/figures/sq3/sq3_H4_raw_lowess.png": "bf22998327b2b269edb8759f6eb64b92a58f694bb50b0edbfe0fc66966fa70b7",
-    "output/figures/sq3/sq3_H5_raw_lowess.png": "2426d6b016592fb9104b1fa19150a13d70a52568ae696023d531be6a081ddd3e"
+    "output/tables/sq3/primary/sq3_group_means_terciles.csv": "1d45e76efe422501ba3908eb5c180fb00623945ad2d16b74c47cc654c4f70936",
+    "output/tables/sq3/primary/sq3_group_means_majority.csv": "db661821c76639c761fda43cc63c927cd4635189f436df9535d8d02f5cdb1d2d",
+    "output/tables/sq3/primary/sq3_raw_bins.csv": "35a480abea820be485b6ccb710a034375fe155d6930bcefbb8b8ceab5cb8afb4",
+    "output/tables/sq3/primary/sq3_raw_lowess.csv": "17983c866c523f7d5b6eec021edfa935325d58559e131d1b6bfa6cfc58011e0e",
+    "output/figures/sq3/sq3_H4_terciles.png": "73453694285ca881bd862f0d7ebd0d91ad14d5e16526a10363810fb97c434a1d",
+    "output/figures/sq3/sq3_H5_terciles.png": "c1940eb04257e099d02ef86d5cb9458dbf51eea50fd4dbc8f767a67dde50cead",
+    "output/figures/sq3/sq3_H6_majority.png": "5617af1df03cd921318bf3024b3e7cb02ab24e4c7f81dc85f1f32bec3b037c83",
+    "output/figures/sq3/sq3_H4_raw_bins.png": "58d439d847fbb1041e9be82be168412be9ea3087f230febbe5f8d701aecbf6bd",
+    "output/figures/sq3/sq3_H5_raw_bins.png": "83b2bc2d1350121a0fa4fb8e5ec2b52e5570d7912d809d50df441bba728d7556",
+    "output/figures/sq3/sq3_H4_raw_lowess.png": "5cea9495d194f4e0db6162d52cdee1cc78ac78bfe03c6cb3469c22945d04d9ac",
+    "output/figures/sq3/sq3_H5_raw_lowess.png": "5c1b72375fd8b8679ccb2da3107d362eb94737c966ee1bcb2c16a9edc4f06d6d"
   },
   "sample_source": "11_SQ3_equity: build_tract_table, add_outcomes, add_controls, add_poverty_forms, select_sample; the complete-case rule of fit_model (11:385-386) restated in estimation_sample",
   "samples": {
     "H4a": {
-      "sample": "all",
+      "sample": "owner_units",
       "outcome": "has_policy",
-      "n": 82913
+      "n": 82386
     },
     "H4b": {
       "sample": "observed",
@@ -892,29 +940,29 @@
     "H5a": {
       "sample": "cer",
       "outcome": "CER",
-      "n": 24462
+      "n": 20514
     },
     "H5b": {
       "sample": "cdidii",
       "outcome": "CDI",
-      "n": 23338
+      "n": 19599
     },
     "H5c": {
       "sample": "cdidii",
       "outcome": "CTU",
-      "n": 23338
+      "n": 19599
     },
     "H5d": {
       "sample": "cdidii",
       "outcome": "DII_building",
-      "n": 23338
+      "n": 19599
     }
   },
   "tercile_cut": {
     "on": "H4a estimation sample",
-    "n": 82913,
-    "cut_lo": 0.07248612121496116,
-    "cut_hi": 0.14884188900840375
+    "n": 82386,
+    "cut_lo": 0.0723397029441837,
+    "cut_hi": 0.14811902216587985
   },
   "majority_rule": "share of race_total > 0.5 in one of ['white_nh', 'black_nh', 'hispanic', 'asian_nh'], else none",
   "bins": {
@@ -926,10 +974,30 @@
       "H4b": [],
       "H4c": [],
       "H4d": [],
-      "H5a": [],
-      "H5b": [],
-      "H5c": [],
-      "H5d": []
+      "H5a": [
+        [
+          0.36,
+          0.4
+        ]
+      ],
+      "H5b": [
+        [
+          0.36,
+          0.4
+        ]
+      ],
+      "H5c": [
+        [
+          0.36,
+          0.4
+        ]
+      ],
+      "H5d": [
+        [
+          0.36,
+          0.4
+        ]
+      ]
     }
   },
   "lowess": {
