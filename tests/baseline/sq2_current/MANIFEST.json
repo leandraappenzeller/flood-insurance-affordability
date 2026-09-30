@@ -1,28 +1,17 @@
 {
   "baseline": "sq2_current",
   "purpose": "frozen SQ2 final artefacts; the change ledger that reads them is tests/test_sq2_regression.py",
-  "captured_utc": "2026-09-16T13:02:39+00:00",
+  "captured_utc": "2026-09-30T11:39:57+00:00",
   "git": {
-    "commit": "b960e7a247878c032540dfb6450bbe15d8d4e919",
+    "commit": "a0f5b23b9e65fc60bea9f04c65631284faaa75ce",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      "?? output/tables/diagnostics/crs_2024_vintage/",
-      "?? output/tables/diagnostics/crs_mapping/",
-      "?? output/tables/diagnostics/h8_mandatory_purchase/",
-      "?? output/tables/diagnostics/h9_politics/",
-      "?? output/tables/diagnostics/h9c_snapshot_alignment/",
-      "?? output/tables/diagnostics/h9c_utah/",
-      "?? output/tables/diagnostics/mlp_hotspots/",
-      "?? output/tables/diagnostics/nfip_community_status_2024/",
-      "?? output/tables/diagnostics/nfip_sfh_denominator_audit/",
-      "?? output/tables/diagnostics/nri_eal_equity_audit/",
-      "?? output/tables/diagnostics/sq2_trim_sse_profile_CDI.parquet",
-      "?? output/tables/diagnostics/sq2_trim_sse_profile_CER.parquet",
-      "?? output/tables/diagnostics/sq2_trim_sse_profile_DII.parquet",
-      "?? output/tables/sq1/response/fiar_response_slope_residuals.parquet",
-      "?? output/tables/sq3/diagnostics/",
-      "?? output/tables/sq4/"
+      "M tests/baseline/sq1_current/MANIFEST.sha256",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/primary/response/fiar_response_association.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/primary/response/fiar_response_gradient.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/primary/response/fiar_response_slope_diagnostics.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/primary/response/sq1_response_link_manifest.json"
     ],
     "excluded_from_dirty_check": "tests/baseline/sq2_current"
   },
@@ -46,18 +35,18 @@
   "artefacts": {
     "output/tables/sq2/robustness/threshold_h2_year_change.csv": {
       "strategy": "copy",
-      "sha256": "f481f2bdb5e13df8c0a619be5ea6126b657f15f4e9d9a5786df17a48207fe755",
+      "sha256": "3e108f0914538e8b89e0a7578a2e0f23e7a0421b5adb2a4633f4d4eb230f6324",
       "bytes": 3168
     },
     "output/tables/sq2/primary/sq2_indicators_manifest.json": {
       "strategy": "copy",
-      "sha256": "1424b33f690b391e2b6039ca502bbc668eebc53519a00bda475f59dd6982ccdd",
-      "bytes": 43615
+      "sha256": "ef5f555d5831e06d622ce5378a6b526641f350cf5e7d4ee3c8ac6cf85ece738e",
+      "bytes": 43749
     },
     "output/tables/sq2/robustness/sq2_robustness_manifest.json": {
       "strategy": "copy",
-      "sha256": "d78f12fc1dbdb01bf305eabf681265f0749d999895b25c0f782a4b7aab622d1d",
-      "bytes": 41526
+      "sha256": "77f74c4c45f4afe8ea374af6dcd49727322b19577a3076b1a03480e1c32604a3",
+      "bytes": 41253
     },
     "output/tables/sq2/diagnostics/sq2_collinearity_by_regime.csv": {
       "strategy": "copy",
@@ -66,28 +55,28 @@
     },
     "output/tables/sq2/primary/threshold_h3_summary.csv": {
       "strategy": "copy",
-      "sha256": "2660cc79a970fa527afe3405e49cabbbbdf482886b54c4211ed3b388581402ab",
-      "bytes": 43976
+      "sha256": "98192d71958bb293847c5e75c1bfed00fa0f43bf403604b63901c3e7a2fae17d",
+      "bytes": 45058
     },
     "output/tables/sq2/primary/threshold_h3_hbs.csv": {
       "strategy": "copy",
-      "sha256": "f45f378a2b4d5ffced0d95507d3a9bd5ca2ed53ffd0aff91333265dffaf4e265",
-      "bytes": 5975812
+      "sha256": "77f380be00ba5f77a1c8824fde27bd61cc471672ba1231d3f6e719730d83f59d",
+      "bytes": 4967019
     },
     "output/tables/sq2/robustness/threshold_h3_robustness.csv": {
       "strategy": "copy",
-      "sha256": "b2e2032fb634bd4740f13c270706a8c9812a626e5762a8dd0bce1bb2f4af89d6",
-      "bytes": 35059
+      "sha256": "18d00e977b36542b205afcc6b5039e5ba848e0ff58e25a19c65bc1075445a217",
+      "bytes": 36001
     },
     "output/tables/sq2/primary/threshold_h3_hls_set.csv": {
       "strategy": "copy",
-      "sha256": "f709831b34117b14c9bc86479550db7362ae78bd6907763131d0a555e4042081",
-      "bytes": 5228
+      "sha256": "2bf6021f52a3d377ba007b4bff0e492a27d069798b2a3b5e376741e632fa9463",
+      "bytes": 5208
     },
     "data/processed/dyn_income_group_national.csv": {
       "strategy": "copy",
-      "sha256": "8b5b8588c368f325b6d1f00df94eff5eed06a37856b86b5264c0723c39d4dc26",
-      "bytes": 3435
+      "sha256": "e18857ca185ca29095f5b767576b694b7d87a74428788c46dd81e031d9d95478",
+      "bytes": 3430
     },
     "data/processed/dyn_income_levels_national.csv": {
       "strategy": "copy",
@@ -96,13 +85,13 @@
     },
     "data/processed/dyn_decomposition_tercile_national.csv": {
       "strategy": "copy",
-      "sha256": "134f7274975feee09c5e93cfd4835c1a663645863c23da5561676940a5b01524",
-      "bytes": 2234
+      "sha256": "e43af8f6696630523cc4f0cd1b81c85bcb8e83883d8ce74907c5d14285fcd470",
+      "bytes": 2187
     },
     "data/processed/dyn_zone_contrast_national.csv": {
       "strategy": "copy",
-      "sha256": "03409822aa3ad186a90f31c295e17abb89bed2197517cb88907df93463d1ea11",
-      "bytes": 26624
+      "sha256": "f71e38f37289ece430b79f1406ce76565a941e219bec85b9197c45305a6bde56",
+      "bytes": 24206
     },
     "data/processed/dyn_panel_tract.parquet": {
       "strategy": "hash_shape",
@@ -140,13 +129,49 @@
         "income_group"
       ]
     },
-    "data/processed/dyn_panel_tract_zone.parquet": {
+    "data/processed/dyn_panel_unit.parquet": {
       "strategy": "hash_shape",
-      "sha256": "bff7e9d527d3b9ac2686767d52884911407263885b0630a454d8f67bc20021de",
-      "n_rows": 102805,
+      "sha256": "7952d93374f43854db771002b2f473652e24aa3ff8c026ea43128e738e2050af",
+      "n_rows": 54281,
+      "n_columns": 28,
+      "columns": [
+        "unit_id",
+        "n_policies_y0",
+        "n_contents_y0",
+        "n_ded_b_y0",
+        "n_ded_c_y0",
+        "cov_sum_y0",
+        "ded_b_sum_y0",
+        "ded_c_sum_y0",
+        "ded_k_sum_y0",
+        "state_fips_y0",
+        "share_contents_y0",
+        "n_policies_y1",
+        "n_contents_y1",
+        "n_ded_b_y1",
+        "n_ded_c_y1",
+        "cov_sum_y1",
+        "ded_b_sum_y1",
+        "ded_c_sum_y1",
+        "ded_k_sum_y1",
+        "state_fips_y1",
+        "share_contents_y1",
+        "state_fips",
+        "county_fips",
+        "margin",
+        "vintage_mode",
+        "in_cer_sample",
+        "in_cdidii_sample",
+        "income_group"
+      ]
+    },
+    "data/processed/dyn_panel_unit_zone.parquet": {
+      "strategy": "hash_shape",
+      "sha256": "c185c1e4a39fb8c7e75212b57a59b2651d0d5baf6a2be67e988a52b64fbe9abf",
+      "n_rows": 82598,
       "n_columns": 31,
       "columns": [
-        "fips11_2020",
+        "unit_id",
         "n_policies_y0",
         "n_contents_y0",
         "n_ded_b_y0",
@@ -178,6 +203,11 @@
         "in_cer_sample",
         "in_cdidii_sample"
       ]
+    },
+    "output/tables/provenance/tract_units_manifest.json": {
+      "strategy": "copy",
+      "sha256": "fcbced83cf161cd750eb6bf3bdeae709464220cee6f8be60f53967657bdd0261",
+      "bytes": 46167
     },
     "data/processed/fiar_tract_B19013_2023.parquet": {
       "strategy": "hash_shape",
