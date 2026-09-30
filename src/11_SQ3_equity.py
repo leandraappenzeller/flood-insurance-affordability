@@ -158,6 +158,10 @@ import labels as GL
 SCRIPT = "11_SQ3_equity.py"
 ANALYSIS_NAME = "SQ3 equity: H4-H7 with standard models"
 BASE_DIR: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The repo root on sys.path, as every other stage has it: run_years() reads
+# config lazily, and `python src	_SQ3_equity.py` puts only src/ on the path.
+if BASE_DIR not in sys.path:
+    sys.path.append(BASE_DIR)
 # F-23 (PASS-1): the data/output root. Identical to BASE_DIR on the primary pass;
 # pairs/<pair> under a pass, where this stage's tables, figures, log and the
 # change-model inputs live. The level inputs are the primary tree's (BASE_DIR).
