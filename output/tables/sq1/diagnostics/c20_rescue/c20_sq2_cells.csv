@@ -1,0 +1,13 @@
+outcome,threshold_variable,specification,file_present,n_rows,n_rescue_found,n_successor_found
+CER,FIAR,bivariate,True,25501,644,1324
+CER,FIAR,censoring_controls,True,25501,644,1324
+CER,poverty,bivariate,True,24857,0,1324
+CER,poverty,censoring_controls,True,24857,0,1324
+CDI,FIAR,bivariate,True,23463,303,1313
+CDI,FIAR,censoring_controls,True,23463,303,1313
+CDI,poverty,bivariate,True,23160,0,1313
+CDI,poverty,censoring_controls,True,23160,0,1313
+DII,FIAR,bivariate,True,23463,303,1313
+DII,FIAR,censoring_controls,True,23463,303,1313
+DII,poverty,bivariate,True,23160,0,1313
+DII,poverty,censoring_controls,True,23160,0,1313
