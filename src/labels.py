@@ -120,6 +120,14 @@ _GLOSSARY: dict[str, tuple[str, str, str]] = {
                        "middle third of tracts by median household income"),
     "tercile_high": ("high income tercile", NO_UNIT,
                      "top third of tracts by median household income"),
+    # poverty terciles (one common cut, 11c_SQ3_group_means); the unit is that
+    # of the cut points
+    "poverty_tercile_low": ("low poverty tercile", PCT,
+                            "bottom third of tracts by poverty share"),
+    "poverty_tercile_middle": ("middle poverty tercile", PCT,
+                               "middle third of tracts by poverty share"),
+    "poverty_tercile_high": ("high poverty tercile", PCT,
+                             "top third of tracts by poverty share"),
     # race and ethnicity, always as a share of the tract population
     "black_nh": ("Black, non-Hispanic", PCT, "share of population (ACS B03002)"),
     "hispanic": ("Hispanic", PCT, "share of population (ACS B03002)"),
@@ -163,6 +171,7 @@ _FORMAT: dict[str, str] = {
 CI: dict[str, str] = {
     "bin_mean": "95 % CI of the bin mean (mean ± 1.96 × standard error)",
     "mean": "95 % CI of the mean (mean ± 1.96 × standard error)",
+    "mean_county_cluster": "95 % CI: mean +/- 1.96 * SE, county-clustered",
     "county_bootstrap": "95 % county-clustered bootstrap CI (percentile, 2,000 county "
                         "resamples)",
     "county_bootstrap_grid": "95 % county-clustered bootstrap CI (percentile, 500 county "
@@ -202,12 +211,22 @@ def period(y0: int, y1: int) -> str:
 
 
 def tercile(key: str, lo: float, hi: float) -> str:
-    """A tercile with its national cut points (USD), for a legend."""
-    def k(v: float) -> str:
-        return f"{v / 1000:,.0f}"
-    cut = {"tercile_low": f"up to {USD} {k(lo)} thousand",
-           "tercile_middle": f"{USD} {k(lo)}-{k(hi)} thousand",
-           "tercile_high": f"above {USD} {k(hi)} thousand"}[key]
+    """A tercile with its cut points, for a legend, formatted by the key's unit:
+    a % key takes *lo* and *hi* as shares and prints them in %; the income
+    terciles print their national cut points in USD thousand."""
+    pos = key.rsplit("_", 1)[1]
+    if UNIT[key] == PCT:
+        def k(v: float) -> str:
+            return f"{100 * v:.1f}"
+        cut = {"low": f"up to {k(lo)} {PCT}",
+               "middle": f"{k(lo)}-{k(hi)} {PCT}",
+               "high": f"above {k(hi)} {PCT}"}[pos]
+    else:
+        def k(v: float) -> str:
+            return f"{v / 1000:,.0f}"
+        cut = {"low": f"up to {USD} {k(lo)} thousand",
+               "middle": f"{USD} {k(lo)}-{k(hi)} thousand",
+               "high": f"above {USD} {k(hi)} thousand"}[pos]
     return f"{LABEL[key]} ({cut})"
 
 

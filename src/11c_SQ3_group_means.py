@@ -1,0 +1,734 @@
+"""
+11C_SQ3_GROUP_MEANS.PY - SQ3 descriptive figures: poverty terciles, majority
+group, raw bins and LOWESS
+============================================================================
+Unadjusted group and bin means of the H4a-d and H5a-d outcomes, for the talk of
+7 October. No controls, no State fixed effects, no model: every number
+describes the sample and none is an effect. The models are in 11_SQ3_equity.py,
+which this stage does not change.
+
+SAMPLES
+-------
+The estimation samples of 11_SQ3_equity, reached through core_io.load_sibling
+and built by 11's own functions in main()'s order (11:801-811):
+build_tract_table -> add_outcomes -> add_controls -> add_poverty_forms, then
+select_sample(t, sample) per model of 11.MODELS. The complete-case rule of
+11.fit_model (11:385-386, the dropna over county, the outcome, the focal
+regressors, 11.CONTROLS and 11.FE_COL) is not callable on its own and is the
+ONE line stated again here, in estimation_sample(), with the column list built
+from 11's constants (author ruling S1, CL-4.4). Samples per panel:
+    H4a        every ACS tract                         ('all')
+    H4b-d      tracts with at least one policy in 2024  ('observed')
+    H5a        in_cer_sample of dyn_panel_tract         ('cer')
+    H5b-d      in_cdidii_sample of dyn_panel_tract      ('cdidii')
+The H5 samples are 11's, not the FIAR-2024 tracts: the CER sample keeps exits.
+H4d and H5d are the building deductible, as 11 fits them. Poverty share is
+11's column `poverty` (below_poverty / poverty_total); the cluster is 11's
+`county` (five-digit FIPS).
+
+COMMON CUT. Terciles of `poverty` cut once, at the 1/3 and 2/3 quantiles of the
+H4a estimation sample; n and the two cut points are printed and go into the
+manifest. Every panel uses them, the FIAR-2024 and change panels included.
+A tract at a cut point belongs to the lower tercile.
+
+MAJORITY GROUP. The group with more than 50 % of the tract population
+(race_total, B03002) in acs_race_2024: white_nh_share, black_nh_share,
+hispanic_share, asian_nh_share. Every other tract - other-majority, no
+majority, or no population - is "none of these". The counts and population
+of the text panel are on the H4a estimation sample.
+
+BINS. Poverty-share bins of 2 pp from 0 to 40 %, one open bin at 40 % and
+above, left-closed. A bin with fewer than 100 tracts merges into its left
+neighbour (the first bin into its right), repeated until none is left; per
+panel, since the samples differ. The dot sits at the mean poverty share of its
+bin. Resulting edges are in sq3_raw_bins.csv.
+
+CI. Every whisker: mean +/- 1.96 * SE, SE from statsmodels OLS of the outcome
+on a constant with cov_type='cluster' on county (labels.ci('mean_county_cluster')).
+
+LOWESS. statsmodels.nonparametric.smoothers_lowess.lowess, frac=0.3, it=0,
+evaluated on 200 poverty-share values from 0 to the sample maximum; no
+confidence band. H4a (binary) draws the curve without the points. The dollar
+panels clip the y-axis to the 1st-99th percentile of the outcome; the curve is
+fitted on every point.
+
+Tables keep the computed scale (shares as fractions, USD); figures scale to the
+glossary unit. Labels, units, CI wording, period and sign convention come from
+labels.py; titles and footnote sentence frames are written here, as in 11
+(author ruling C4).
+
+IMPORT CONTRACT
+---------------
+Importing this module reads no file, prints nothing and writes nothing (loading
+11 is side-effect free, 11's import contract). The pipeline runs from main().
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import time
+from collections.abc import Sequence
+
+import numpy as np
+import pandas as pd
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import core_io  # noqa: E402
+import labels as GL  # noqa: E402
+
+SCRIPT = "11c_SQ3_group_means.py"
+ANALYSIS_NAME = "SQ3 descriptive group means: poverty terciles, majority group, raw bins"
+BASE_DIR: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The DATA/OUTPUT root for tables and the log (core_io.run_root); figures stay
+# under BASE_DIR, as in 11.
+RUN_ROOT: str = core_io.run_root()
+
+# 11's sample code, so both stages describe the same tracts.
+E11 = core_io.load_sibling("11_SQ3_equity.py", "_sq3_equity_for_group_means")
+
+Y0, Y1 = 2023, 2024
+
+# --- outputs ----------------------------------------------------------------
+OUT_TABLES = os.path.join("output", "tables", "sq3", "primary")
+OUT_FIGURES = os.path.join("output", "figures", "sq3")
+OUT_LOG = os.path.join("output", "logs", "11c_SQ3_group_means.log")
+OUT_TERCILES = "sq3_group_means_terciles.csv"
+OUT_MAJORITY = "sq3_group_means_majority.csv"
+OUT_BINS = "sq3_raw_bins.csv"
+OUT_LOWESS = "sq3_raw_lowess.csv"
+OUT_MANIFEST = "sq3_group_means_manifest.json"
+FIG_H4_TERCILES = "sq3_H4_terciles"
+FIG_H5_TERCILES = "sq3_H5_terciles"
+FIG_H6_MAJORITY = "sq3_H6_majority"
+FIG_H4_BINS = "sq3_H4_raw_bins"
+FIG_H5_BINS = "sq3_H5_raw_bins"
+FIG_H4_LOWESS = "sq3_H4_raw_lowess"
+FIG_H5_LOWESS = "sq3_H5_raw_lowess"
+
+H4: tuple[str, ...] = ("H4a", "H4b", "H4c", "H4d")
+H5: tuple[str, ...] = ("H5a", "H5b", "H5c", "H5d")
+MODEL: dict[str, tuple] = {m[0]: m for m in E11.MODELS}
+
+# outcome column -> (glossary key, multiplier to the glossary unit)
+OUTCOME: dict[str, tuple[str, float]] = {
+    "has_policy": ("presence", 100.0),
+    "mean_cov_y1": ("coverage", 1.0),
+    "share_contents_y1": ("contents", 100.0),
+    "mean_dedb_y1": ("deductible_building", 1.0),
+    "CER": ("CER", 100.0),
+    "CDI": ("CDI", 100.0),
+    "CTU": ("CTU", 100.0),
+    "DII_building": ("DII_building", 100.0),
+}
+DOLLAR_UNITS: tuple[str, ...] = (GL.USD,)
+
+TERCILE_KEYS: tuple[str, ...] = ("poverty_tercile_low", "poverty_tercile_middle",
+                                 "poverty_tercile_high")
+TERCILES: tuple[str, ...] = ("low", "middle", "high")
+
+MAJORITY_KEYS: tuple[str, ...] = ("white_nh", "black_nh", "hispanic", "asian_nh")
+NONE_GROUP: str = "none"
+MAJORITY_ORDER: tuple[str, ...] = (*MAJORITY_KEYS, NONE_GROUP)
+MAJORITY_SHARE: float = 0.5
+POP_COL: str = "race_total"
+
+BIN_WIDTH: float = 0.02
+BIN_TOP: float = 0.40
+MIN_BIN_N: int = 100
+
+LOWESS_FRAC: float = 0.3
+LOWESS_IT: int = 0
+LOWESS_GRID: int = 200
+
+Z95: float = 1.96
+CI_KEY: str = "mean_county_cluster"
+
+
+# =============================================================
+# PURE FUNCTIONS - no file I/O, testable on small frames
+# =============================================================
+
+def estimation_sample(t: pd.DataFrame, hyp: str) -> pd.DataFrame:
+    """The rows of *t* that 11 fits model *hyp* on: select_sample, then the
+    complete-case rule of 11.fit_model (11:385-386) over the same columns.
+    All columns of *t* are kept."""
+    _h, _lab, ycol, xcols, _fam, samp, ctl = MODEL[hyp]
+    frame = E11.select_sample(t, samp)
+    controls = E11.CONTROLS if ctl else ()
+    fe = [E11.FE_COL] if ctl else []
+    cols = ["county", ycol, *xcols, *controls, *fe]
+    ok = frame[cols].replace([np.inf, -np.inf], np.nan).notna().all(axis=1)
+    return frame[ok]
+
+
+def cluster_mean(y, groups) -> tuple[int, float, float]:
+    """(n, mean, SE): OLS of *y* on a constant, cluster-robust on *groups*."""
+    import statsmodels.api as sm
+    y = np.asarray(y, dtype=float)
+    n = len(y)
+    if n == 0:
+        return 0, np.nan, np.nan
+    if n == 1 or pd.Series(groups).nunique() < 2:
+        return n, float(y.mean()), np.nan
+    g = pd.factorize(pd.Series(groups))[0]
+    res = sm.OLS(y, np.ones((n, 1))).fit(cov_type="cluster", cov_kwds={"groups": g})
+    return n, float(res.params[0]), float(res.bse[0])
+
+
+def mean_row(d: pd.DataFrame, ycol: str) -> dict:
+    """n, mean, se and the 95 % CI of *ycol* in *d*, clustered on county."""
+    n, m, se = cluster_mean(d[ycol], d["county"])
+    return {"n": n, "mean": m, "se": se, "ci_lo": m - Z95 * se, "ci_hi": m + Z95 * se}
+
+
+def tercile_cuts(poverty) -> tuple[float, float]:
+    """The 1/3 and 2/3 quantiles of *poverty*."""
+    lo, hi = np.quantile(np.asarray(poverty, dtype=float), [1 / 3, 2 / 3])
+    return float(lo), float(hi)
+
+
+def assign_tercile(poverty, lo: float, hi: float) -> pd.Series:
+    """'low' / 'middle' / 'high' by the cut points; a tract at a cut point
+    belongs to the lower tercile."""
+    return pd.cut(pd.Series(poverty, dtype=float), [-np.inf, lo, hi, np.inf],
+                  right=True, labels=list(TERCILES)).astype(str)
+
+
+def majority_group(shares: pd.DataFrame) -> pd.Series:
+    """The group with a share above one half of the tract population, else
+    NONE_GROUP (other-majority, no majority, missing shares)."""
+    out = pd.Series(NONE_GROUP, index=shares.index, dtype=object)
+    for k in MAJORITY_KEYS:
+        s = pd.to_numeric(shares[GL.RACE_COLUMN[k]], errors="coerce")
+        out[(s > MAJORITY_SHARE).fillna(False).to_numpy()] = k
+    return out
+
+
+def initial_edges() -> list[float]:
+    """0, 2, ..., 40 % and an open top."""
+    n = int(round(BIN_TOP / BIN_WIDTH))
+    return [round(i * BIN_WIDTH, 10) for i in range(n + 1)] + [np.inf]
+
+
+def bin_counts(x, edges: Sequence[float]) -> np.ndarray:
+    """Tracts per left-closed bin [edges[i], edges[i+1])."""
+    x = np.asarray(x, dtype=float)
+    return np.array([int(((x >= lo) & (x < hi)).sum())
+                     for lo, hi in zip(edges[:-1], edges[1:])])
+
+
+def merge_bins(x, edges: Sequence[float] | None = None,
+               min_n: int = MIN_BIN_N) -> tuple[list[float], list[tuple[float, float]]]:
+    """Merge every bin with fewer than *min_n* tracts into its left neighbour
+    (the first bin into its right) until none is left. Returns the resulting
+    edges and the merged bins (lo, hi) that are wider than one step."""
+    edges = list(initial_edges() if edges is None else edges)
+    i = 0
+    while len(edges) > 2 and i < len(edges) - 1:
+        c = bin_counts(x, edges)
+        if c[i] >= min_n:
+            i += 1
+            continue
+        if i == 0:
+            del edges[1]          # first bin into its right neighbour
+        else:
+            del edges[i]          # bin i into its left neighbour
+            i -= 1
+    merged = [(lo, hi) for lo, hi in zip(edges[:-1], edges[1:])
+              if np.isfinite(hi) and hi - lo > BIN_WIDTH + 1e-9
+              or not np.isfinite(hi) and lo < BIN_TOP - 1e-9]
+    return edges, merged
+
+
+def lowess_curve(x, y, grid) -> np.ndarray:
+    """statsmodels LOWESS (frac, it as the module constants) evaluated on *grid*."""
+    from statsmodels.nonparametric.smoothers_lowess import lowess
+    return np.asarray(lowess(np.asarray(y, dtype=float), np.asarray(x, dtype=float),
+                             frac=LOWESS_FRAC, it=LOWESS_IT, xvals=np.asarray(grid)),
+                      dtype=float)
+
+
+# =============================================================
+# TABLE BUILDERS
+# =============================================================
+
+def universe_name(samp: str) -> str:
+    return {"all": "all ACS tracts",
+            "observed": f"tracts with {GL.label('presence_any')} in {Y1}",
+            "cer": f"{GL.abbr('CER')} sample",
+            "cdidii": f"{GL.abbr('CDI')}/{GL.abbr('DII')} sample"}[samp]
+
+
+def tercile_rows(samples: dict, hyps: Sequence[str], figure: str,
+                 lo: float, hi: float) -> list[dict]:
+    rows = []
+    for hyp in hyps:
+        ycol = MODEL[hyp][2]
+        d = samples[hyp].assign(_terc=assign_tercile(samples[hyp]["poverty"], lo, hi).to_numpy())
+        for terc in TERCILES:
+            rows.append({"figure": figure, "panel": hyp, "tercile": terc,
+                         "cut_lo": lo, "cut_hi": hi,
+                         **mean_row(d[d["_terc"] == terc], ycol)})
+    return rows
+
+
+def majority_rows(samples: dict, hyps: Sequence[str]) -> list[dict]:
+    base = samples[hyps[0]]
+    head = {g: (int((base["_major"] == g).sum()),
+                float(pd.to_numeric(base.loc[base["_major"] == g, POP_COL],
+                                    errors="coerce").sum()))
+            for g in MAJORITY_ORDER}
+    rows = []
+    for hyp in hyps:
+        d, ycol = samples[hyp], MODEL[hyp][2]
+        for g in MAJORITY_ORDER:
+            rows.append({"group": g, "n_tracts": head[g][0], "population": head[g][1],
+                         "panel": hyp, **mean_row(d[d["_major"] == g], ycol)})
+    return rows
+
+
+def bin_rows(samples: dict, hyps: Sequence[str], figure: str) -> tuple[list[dict], dict]:
+    rows, merges = [], {}
+    for hyp in hyps:
+        d, ycol = samples[hyp], MODEL[hyp][2]
+        edges, merged = merge_bins(d["poverty"])
+        merges[hyp] = merged
+        for lo, hi in zip(edges[:-1], edges[1:]):
+            sub = d[(d["poverty"] >= lo) & (d["poverty"] < hi)]
+            rows.append({"figure": figure, "panel": hyp, "bin_lo": lo, "bin_hi": hi,
+                         **mean_row(sub, ycol), "_x": float(sub["poverty"].mean())})
+    return rows, merges
+
+
+def lowess_rows(samples: dict, hyps: Sequence[str], figure: str) -> list[dict]:
+    rows = []
+    for hyp in hyps:
+        d, ycol = samples[hyp], MODEL[hyp][2]
+        grid = np.linspace(0.0, float(d["poverty"].max()), LOWESS_GRID)
+        curve = lowess_curve(d["poverty"], d[ycol], grid)
+        rows.extend({"figure": figure, "panel": hyp, "poverty_share": float(p),
+                     "lowess": float(v), "n": len(d), "frac": LOWESS_FRAC}
+                    for p, v in zip(grid, curve))
+    return rows
+
+
+# =============================================================
+# FIGURES
+# =============================================================
+
+def _fmt(v: float, unit: str) -> str:
+    if not np.isfinite(v):
+        return "n/a"
+    if unit in DOLLAR_UNITS:
+        return f"{v:,.0f} {unit}"
+    return f"{v:.2f} {unit}" if unit == GL.PP else f"{v:.1f} {unit}"
+
+
+def _panel(ycol: str) -> tuple[str, float, str]:
+    key, k = OUTCOME[ycol]
+    return GL.cap(GL.label(key, False)), k, GL.UNIT[key]
+
+
+def _foot(fig, text: str) -> float:
+    foot = GL.wrap(text, fig.get_figwidth(), 8)
+    fig.text(0.5, 0.01, foot, ha="center", va="bottom", fontsize=8)
+    return 0.02 + GL.text_height(foot, fig.get_figheight(), 8)
+
+
+def _save(fig, path: str) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fig.savefig(path, dpi=150)
+
+
+def _universes(samples: dict, hyps: Sequence[str]) -> str:
+    return "; ".join(f"{h} {universe_name(MODEL[h][5])} (n = {len(samples[h]):,})"
+                     for h in hyps)
+
+
+def _bars(ax, rows: list[dict], ticks: Sequence[str], ycol: str,
+          zero_line: bool) -> None:
+    """Bars with 95 % CI whiskers, the mean and n written on each bar."""
+    name, k, unit = _panel(ycol)
+    pos = np.arange(len(rows))
+    m = np.array([r["mean"] for r in rows]) * k
+    lo = np.array([r["ci_lo"] for r in rows]) * k
+    hi = np.array([r["ci_hi"] for r in rows]) * k
+    err = np.vstack([np.nan_to_num(m - lo), np.nan_to_num(hi - m)])
+    ax.bar(pos, m, color=[f"C{j}" for j in range(len(rows))], alpha=0.75, width=0.7)
+    ax.errorbar(pos, m, yerr=err, fmt="none", ecolor="0.2", lw=1.0, capsize=3)
+    span = np.nanmax(np.abs(np.r_[lo, hi, m])) if len(rows) else 1.0
+    for x, r, mv, l_, h_ in zip(pos, rows, m, lo, hi):
+        up = not (mv < 0)
+        yv = (h_ if np.isfinite(h_) else mv) if up else (l_ if np.isfinite(l_) else mv)
+        ax.text(x, yv + (0.03 if up else -0.03) * span,
+                f"{_fmt(mv, unit)}\nn = {r['n']:,}", ha="center",
+                va="bottom" if up else "top", fontsize=7)
+    bot = np.nanmin(np.r_[lo, m, 0.0])
+    top = np.nanmax(np.r_[hi, m, 0.0])
+    ax.set_ylim(bot - 0.25 * span if bot < 0 else 0.0,
+                top + 0.25 * span if top > 0 else 0.0)
+    if zero_line:
+        ax.axhline(0.0, color="0.6", lw=0.8)
+    ax.set_xticks(pos, ticks, fontsize=7)
+    _axis_unit(ax, unit)
+    ax.set_title(name, fontsize=10)
+
+
+def _axis_unit(ax, unit: str) -> None:
+    """The y label, and thousands separators on a dollar axis."""
+    ax.set_ylabel(unit)
+    if unit in DOLLAR_UNITS:
+        from matplotlib.ticker import FuncFormatter
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _p: f"{v:,.0f}"))
+
+
+def _tick(text: str, width: int = 14) -> str:
+    """A category tick wrapped to *width* characters."""
+    import textwrap
+    return "\n".join(textwrap.wrap(text, width))
+
+
+def draw_terciles(rows: list[dict], samples: dict, hyps: Sequence[str], title: str,
+                  foot: str, path: str, lo: float, hi: float, zero_line: bool) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig, axes = plt.subplots(1, len(hyps), figsize=(3.9 * len(hyps), 4.4))
+    ticks = [_tick(GL.tercile(key, lo, hi)) for key in TERCILE_KEYS]
+    for ax, hyp in zip(np.atleast_1d(axes), hyps):
+        _bars(ax, [r for r in rows if r["panel"] == hyp], ticks, MODEL[hyp][2], zero_line)
+    fig.suptitle(title, fontsize=11)
+    bottom = _foot(fig, foot)
+    fig.tight_layout(rect=(0, bottom, 1, 1))
+    _save(fig, path)
+    plt.close(fig)
+
+
+def draw_majority(rows: list[dict], hyps: Sequence[str], title: str, foot: str,
+                  path: str) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig = plt.figure(figsize=(4.8 * len(hyps), 6.4))
+    gs = fig.add_gridspec(2, len(hyps), height_ratios=(1, 3.2))
+    top = fig.add_subplot(gs[0, :])
+    top.axis("off")
+    names = [group_name(g) for g in MAJORITY_ORDER]
+    head = {r["group"]: r for r in rows if r["panel"] == hyps[0]}
+    lines = [f"{nm}:  {head[g]['n_tracts']:,} tracts,  population {head[g]['population']:,.0f}"
+             for nm, g in zip(names, MAJORITY_ORDER)]
+    top.text(0.5, 0.5, "\n".join(lines), ha="center", va="center", fontsize=9,
+             family="monospace")
+    ticks = [_tick(nm, 10) for nm in names]
+    for j, hyp in enumerate(hyps):
+        ax = fig.add_subplot(gs[1, j])
+        _bars(ax, [r for r in rows if r["panel"] == hyp], ticks, MODEL[hyp][2], False)
+    fig.suptitle(title, fontsize=11)
+    bottom = _foot(fig, foot)
+    fig.tight_layout(rect=(0, bottom, 1, 1))
+    _save(fig, path)
+    plt.close(fig)
+
+
+def draw_bins(rows: list[dict], hyps: Sequence[str], title: str, foot: str,
+              path: str, zero_line: bool) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig, axes = plt.subplots(1, len(hyps), figsize=(3.9 * len(hyps), 3.9))
+    for ax, hyp in zip(np.atleast_1d(axes), hyps):
+        name, k, unit = _panel(MODEL[hyp][2])
+        rr = [r for r in rows if r["panel"] == hyp]
+        x = 100 * np.array([r["_x"] for r in rr])
+        m = k * np.array([r["mean"] for r in rr])
+        se = k * np.array([r["se"] for r in rr])
+        ax.errorbar(x, m, yerr=Z95 * np.nan_to_num(se), fmt="o", ms=3.5, lw=0.9,
+                    capsize=2, color="C0")
+        if zero_line:
+            ax.axhline(0.0, color="0.6", lw=0.8)
+        ax.set_xlabel(GL.label("poverty"))
+        _axis_unit(ax, unit)
+        ax.set_title(name, fontsize=10)
+    fig.suptitle(title, fontsize=11)
+    bottom = _foot(fig, foot)
+    fig.tight_layout(rect=(0, bottom, 1, 1))
+    _save(fig, path)
+    plt.close(fig)
+
+
+def clip_limits(y) -> tuple[float, float, int]:
+    """The 1st and 99th percentile of *y* and the number of values outside."""
+    y = np.asarray(y, dtype=float)
+    lo, hi = np.quantile(y, [0.01, 0.99])
+    return float(lo), float(hi), int(((y < lo) | (y > hi)).sum())
+
+
+def draw_lowess(rows: list[dict], samples: dict, hyps: Sequence[str], title: str,
+                foot: str, path: str, zero_line: bool, clips: dict) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig, axes = plt.subplots(1, len(hyps), figsize=(3.9 * len(hyps), 3.9))
+    for ax, hyp in zip(np.atleast_1d(axes), hyps):
+        ycol = MODEL[hyp][2]
+        name, k, unit = _panel(ycol)
+        d = samples[hyp]
+        if ycol != "has_policy":
+            ax.scatter(100 * d["poverty"], k * d[ycol], s=2, alpha=0.08,
+                       edgecolors="none", color="C0", rasterized=True)
+        rr = [r for r in rows if r["panel"] == hyp]
+        ax.plot(100 * np.array([r["poverty_share"] for r in rr]),
+                k * np.array([r["lowess"] for r in rr]), color="C3", lw=1.8)
+        if hyp in clips:
+            ax.set_ylim(k * clips[hyp][0], k * clips[hyp][1])
+        if zero_line:
+            ax.axhline(0.0, color="0.6", lw=0.8)
+        ax.set_xlabel(GL.label("poverty"))
+        _axis_unit(ax, unit)
+        ax.set_title(name, fontsize=10)
+    fig.suptitle(title, fontsize=11)
+    bottom = _foot(fig, foot)
+    fig.tight_layout(rect=(0, bottom, 1, 1))
+    _save(fig, path)
+    plt.close(fig)
+
+
+def group_name(g: str) -> str:
+    return "none of these" if g == NONE_GROUP else GL.label(g, False)
+
+
+# =============================================================
+# FOOTNOTES
+# =============================================================
+
+UNADJUSTED: str = ("Unadjusted means: no controls, no State fixed effects; they "
+                   "describe the sample, not an effect.")
+
+
+def _pct(v: float) -> str:
+    return f"{100 * v:.1f} {GL.PCT}"
+
+
+def cut_note(lo: float, hi: float, n: int) -> str:
+    return (f"Terciles of the {GL.label('poverty', False)} cut once on the H4a "
+            f"estimation sample (n = {n:,}) at {_pct(lo)} and {_pct(hi)}, and used "
+            f"in every panel.")
+
+
+def ci_note() -> str:
+    return f"Whiskers: {GL.ci(CI_KEY)}."
+
+
+def panels_note(hyps: Sequence[str]) -> str:
+    return f"Panels, left to right: models {', '.join(hyps)}."
+
+
+def period_note(hyps: Sequence[str]) -> str:
+    return (f"Period {GL.period(Y0, Y1)}." if hyps[0].startswith("H5")
+            else f"Period {Y1}.")
+
+
+def sign(hyps: Sequence[str]) -> str:
+    return GL.sign_note([MODEL[h][2] for h in hyps])
+
+
+def bins_note(rows: list[dict], merges: dict, hyps: Sequence[str]) -> str:
+    ns = [r["n"] for r in rows]
+    merged = "; ".join(
+        f"{h}: " + ", ".join(f"{_pct(lo)}-{_pct(hi)}" if np.isfinite(hi)
+                             else f"{_pct(lo)} and above" for lo, hi in merges[h])
+        for h in hyps if merges[h])
+    return (f"Bins of {100 * BIN_WIDTH:.0f} {GL.PP} from 0 to {_pct(BIN_TOP)}, one open "
+            f"bin at {_pct(BIN_TOP)} and above; a bin with fewer than {MIN_BIN_N} "
+            f"tracts is merged into its left neighbour "
+            f"({'merged bins: ' + merged if merged else 'no bin merged'}). "
+            f"Dot at the mean {GL.label('poverty', False)} of its bin. Bin n from "
+            f"{min(ns):,} to {max(ns):,}.")
+
+
+def lowess_note(samples: dict, hyps: Sequence[str], clips: dict) -> str:
+    parts = [f"LOWESS (frac = {LOWESS_FRAC}, it = {LOWESS_IT}), no confidence band, "
+             f"no model, unadjusted; every tract is one point, no jitter."]
+    if "H4a" in hyps:
+        parts.append("H4a is binary: the curve only, no points.")
+    for h, (lo, hi, n_out) in clips.items():
+        k = OUTCOME[MODEL[h][2]][1]
+        unit = GL.UNIT[OUTCOME[MODEL[h][2]][0]]
+        parts.append(f"{h}: y-axis clipped to the 1st-99th percentile "
+                     f"({_fmt(k * lo, unit)} to {_fmt(k * hi, unit)}); {n_out:,} "
+                     f"points outside.")
+    parts.append("n: " + ", ".join(f"{h} {len(samples[h]):,}" for h in hyps) + ".")
+    return " ".join(parts)
+
+
+# =============================================================
+# THE STAGE
+# =============================================================
+
+def main(allow_dirty: bool = False, force: bool = False,
+         base_dir: str = BASE_DIR, run_root: str = RUN_ROOT) -> None:
+    started = time.time()
+    label = SCRIPT
+    tables_dir = os.path.join(run_root, OUT_TABLES)
+    figures_dir = os.path.join(base_dir, OUT_FIGURES)
+
+    git = core_io.require_clean_working_tree(base_dir, allow_dirty, label)
+    inputs = E11.stage_inputs(base_dir)
+    declared = core_io.validate_inputs(inputs, base_dir)
+    stale = core_io.assert_inputs_not_stale(inputs, base_dir, force, label)
+
+    print(f"[{label}] {ANALYSIS_NAME}")
+    print(f"  commit {git.get('commit')}  {git.get('reproducibility_status')}")
+
+    # 11's sample path, in main()'s order (11:801-811).
+    acs = pd.read_parquet(os.path.join(base_dir, E11.IN_ACS))
+    race = pd.read_parquet(os.path.join(base_dir, E11.IN_RACE))
+    dyn = pd.read_parquet(os.path.join(base_dir, E11.IN_DYN))
+    fiar24 = pd.read_parquet(os.path.join(base_dir, E11.IN_FIAR24))
+    fiar24["fips11"] = fiar24["fips11"].astype(str)
+    t = E11.add_outcomes(E11.build_tract_table(acs, race, dyn, fiar24["fips11"]))
+    nri = pd.read_parquet(os.path.join(base_dir, E11.IN_NRI),
+                          columns=["fips11", "FLOOD_EALT"])
+    t, _ct = E11.add_controls(t, acs, nri, os.path.join(base_dir, E11.IN_CROSSWALK),
+                              os.path.join(base_dir, E11.IN_CT_REL))
+    t = E11.add_poverty_forms(t)
+
+    missing = [c for c in (POP_COL, GL.RACE_COLUMN["white_nh"]) if c not in race.columns
+               and c not in t.columns]
+    if missing:
+        raise SystemExit(f"[{label}] {E11.IN_RACE} lacks {missing}")
+    pop = race[["fips11", POP_COL]].copy()
+    pop["fips11"] = pop["fips11"].astype(str)
+    t = t.merge(pop, on="fips11", how="left", validate="many_to_one")
+    t["_major"] = majority_group(t).to_numpy()
+
+    samples = {h: estimation_sample(t, h) for h in (*H4, *H5)}
+    warnings: list[str] = []
+    for h, d in samples.items():
+        print(f"  {h}  {universe_name(MODEL[h][5]):<44} n={len(d):>7}")
+        if len(d) < 100:
+            warnings.append(f"{h}: only {len(d)} rows; 11 does not estimate it")
+
+    lo, hi = tercile_cuts(samples["H4a"]["poverty"])
+    n_cut = len(samples["H4a"])
+    print(f"  common tercile cut on H4a (n={n_cut}): {lo:.4f}, {hi:.4f}")
+
+    terc = (tercile_rows(samples, H4, FIG_H4_TERCILES, lo, hi)
+            + tercile_rows(samples, H5, FIG_H5_TERCILES, lo, hi))
+    major = majority_rows(samples, H4)
+    b4, m4 = bin_rows(samples, H4, FIG_H4_BINS)
+    b5, m5 = bin_rows(samples, H5, FIG_H5_BINS)
+    lw4 = lowess_rows(samples, H4, FIG_H4_LOWESS)
+    lw5 = lowess_rows(samples, H5, FIG_H5_LOWESS)
+
+    written: list[str] = []
+    core_io.write_table(pd.DataFrame(terc), tables_dir, OUT_TERCILES, written, base_dir)
+    core_io.write_table(pd.DataFrame(major), tables_dir, OUT_MAJORITY, written, base_dir)
+    core_io.write_table(pd.DataFrame(b4 + b5).drop(columns="_x"), tables_dir, OUT_BINS,
+                        written, base_dir)
+    core_io.write_table(pd.DataFrame(lw4 + lw5), tables_dir, OUT_LOWESS, written, base_dir)
+
+    pov = GL.label("poverty", False)
+    cut = cut_note(lo, hi, n_cut)
+    fig = lambda stem: os.path.join(figures_dir, f"{stem}.png")  # noqa: E731
+
+    draw_terciles(terc, samples, H4,
+                  f"Observed NFIP protection in {Y1} by {pov} tercile",
+                  " ".join([period_note(H4), f"Universe: {_universes(samples, H4)}.",
+                            cut, UNADJUSTED, ci_note(), panels_note(H4)]),
+                  fig(FIG_H4_TERCILES), lo, hi, False)
+    draw_terciles(terc, samples, H5,
+                  f"Change {GL.period(Y0, Y1)} by {pov} tercile",
+                  " ".join([period_note(H5), f"Universe: {_universes(samples, H5)}.",
+                            cut, UNADJUSTED, sign(H5), ci_note(), panels_note(H5)]),
+                  fig(FIG_H5_TERCILES), lo, hi, True)
+    draw_majority(major, H4,
+                  f"Observed NFIP protection in {Y1} by the majority group of the tract",
+                  " ".join([period_note(H4),
+                            f"Majority group: a group with more than "
+                            f"{100 * MAJORITY_SHARE:.0f} {GL.PCT} of the tract "
+                            f"population (ACS B03002); 'none of these' covers "
+                            f"other-majority and no-majority tracts. Tract counts "
+                            f"and population on the H4a sample.",
+                            f"Universe: {_universes(samples, H4)}.",
+                            UNADJUSTED, ci_note(), panels_note(H4)]),
+                  fig(FIG_H6_MAJORITY))
+    draw_bins(b4, H4, f"Observed NFIP protection in {Y1} by {pov}, raw bins",
+              " ".join([period_note(H4), bins_note(b4, m4, H4), UNADJUSTED,
+                        ci_note(), panels_note(H4)]),
+              fig(FIG_H4_BINS), False)
+    draw_bins(b5, H5, f"Change {GL.period(Y0, Y1)} by {pov}, raw bins",
+              " ".join([period_note(H5), bins_note(b5, m5, H5), UNADJUSTED,
+                        sign(H5), ci_note(), panels_note(H5)]),
+              fig(FIG_H5_BINS), True)
+    clips4 = {h: clip_limits(samples[h][MODEL[h][2]]) for h in H4
+              if GL.UNIT[OUTCOME[MODEL[h][2]][0]] in DOLLAR_UNITS}
+    clips5 = {h: clip_limits(samples[h][MODEL[h][2]]) for h in H5
+              if GL.UNIT[OUTCOME[MODEL[h][2]][0]] in DOLLAR_UNITS}
+    draw_lowess(lw4, samples, H4, f"Observed NFIP protection in {Y1} by {pov}, "
+                f"every tract", " ".join([period_note(H4), lowess_note(samples, H4, clips4),
+                                          panels_note(H4)]),
+                fig(FIG_H4_LOWESS), False, clips4)
+    draw_lowess(lw5, samples, H5, f"Change {GL.period(Y0, Y1)} by {pov}, every tract",
+                " ".join([period_note(H5), lowess_note(samples, H5, clips5), sign(H5),
+                          panels_note(H5)]),
+                fig(FIG_H5_LOWESS), True, clips5)
+    produced = [os.path.join(tables_dir, f) for f in
+                (OUT_TERCILES, OUT_MAJORITY, OUT_BINS, OUT_LOWESS)]
+    for stem in (FIG_H4_TERCILES, FIG_H5_TERCILES, FIG_H6_MAJORITY, FIG_H4_BINS,
+                 FIG_H5_BINS, FIG_H4_LOWESS, FIG_H5_LOWESS):
+        written.append(core_io.project_relative(fig(stem), base_dir))
+        produced.append(fig(stem))
+
+    sha = {core_io.project_relative(p, base_dir): core_io.sha256_file(p)
+           for p in produced}
+    manifest = core_io.stage_manifest(
+        analysis=ANALYSIS_NAME, script=SCRIPT, base_dir=base_dir,
+        input_paths=[i.path for i in inputs],
+        outputs=written, runtime_seconds=time.time() - started,
+        git=git, seed=None, warnings=warnings, stale_inputs=stale,
+        extra={
+            "declared_inputs": declared,
+            "output_sha256": sha,
+            "sample_source": "11_SQ3_equity: build_tract_table, add_outcomes, "
+                             "add_controls, add_poverty_forms, select_sample; the "
+                             "complete-case rule of fit_model (11:385-386) restated "
+                             "in estimation_sample",
+            "samples": {h: {"sample": MODEL[h][5], "outcome": MODEL[h][2],
+                            "n": len(samples[h])} for h in samples},
+            "tercile_cut": {"on": "H4a estimation sample", "n": n_cut,
+                            "cut_lo": lo, "cut_hi": hi},
+            "majority_rule": f"share of {POP_COL} > {MAJORITY_SHARE} in one of "
+                             f"{list(MAJORITY_KEYS)}, else {NONE_GROUP}",
+            "bins": {"width": BIN_WIDTH, "top": BIN_TOP, "min_n": MIN_BIN_N,
+                     "merged": {h: [[a, b if np.isfinite(b) else None] for a, b in m]
+                                for h, m in {**m4, **m5}.items()}},
+            "lowess": {"frac": LOWESS_FRAC, "it": LOWESS_IT, "grid": LOWESS_GRID},
+            "ci": GL.ci(CI_KEY),
+            "adjustment": "none: unadjusted means, no controls, no State FE",
+        })
+    rel = core_io.write_manifest(os.path.join(tables_dir, OUT_MANIFEST), manifest, base_dir)
+    print(f"  {'provenance manifest':<40} {rel}")
+    print(f"[{label}] done in {time.time() - started:.1f} s")
+
+
+if __name__ == "__main__":
+    _parser = argparse.ArgumentParser(description=ANALYSIS_NAME)
+    _parser.add_argument("--allow-dirty", action="store_true",
+                         help="run even though the git working tree is dirty. "
+                              "Outputs from such a run correspond to no commit "
+                              "and must not be cited as reproducible from one.")
+    _parser.add_argument("--force", action="store_true",
+                         help="run even though a declared input is older than "
+                              "something it was derived from. The manifest "
+                              "records which.")
+    _args = _parser.parse_args()
+    _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, OUT_LOG))
+    sys.stdout = _tee
+    try:
+        main(allow_dirty=_args.allow_dirty, force=_args.force)
+    finally:
+        sys.stdout = _tee._stream
+        _tee.close()
