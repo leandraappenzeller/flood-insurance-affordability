@@ -1,11 +1,11 @@
 {
-  "analysis": "C20 step 1: rescue-code diagnostic (measurement only)",
+  "analysis": "C20 steps 1 and 1b: rescue-code diagnostic (measurement only)",
   "script": "scripts/c20_rescue_code_diagnostic.py",
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-09-30T06:14:40+00:00",
-  "runtime_seconds": 8.139,
+  "executed_utc": "2026-09-30T07:17:11+00:00",
+  "runtime_seconds": 25.678,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "0a8a4e40758a65062fa130bdfa37c192e3e6ebc8",
+    "commit": "db051b14b0e9471c74b60761f50a4ce33d1b7e17",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -921,6 +921,11 @@
     "output/tables/sq1/diagnostics/c20_rescue/c20_outcome_effect.csv",
     "output/tables/sq1/diagnostics/c20_rescue/c20_by_state.csv",
     "output/tables/sq1/diagnostics/c20_rescue/c20_sq2_cells.csv",
+    "output/tables/sq1/diagnostics/c20_rescue/c20_panel_tract_flags.csv",
+    "output/tables/sq1/diagnostics/c20_rescue/c20_successor_flags.csv",
+    "output/tables/sq1/diagnostics/c20_rescue/c20_components.csv",
+    "output/tables/sq1/diagnostics/c20_rescue/c20_component_sizes.csv",
+    "output/tables/sq1/diagnostics/c20_rescue/c20_outcome_effect_ext.csv",
     "output/figures/diagnostics/c20_rescue_units.png"
   ],
   "status": "DIAGNOSTIC - nothing here changes a result",
@@ -1002,5 +1007,131 @@
     "CDI": 0.0,
     "DII": 0.0
   },
+  "ad_sha256_before": {
+    "c20_code_population.csv": "310134a5f65780facc01d63db7126c8f9bd46d4524892350b7500c8c9d7c4e18",
+    "c20_rescue_units.csv": "df247766c0f233b6855b6380eca75125a81f9edec2e088197dce0679d6c90dd3",
+    "c20_full_exit_codes.csv": "3e9f89c0c82e742ddf3294883b80ac05755d57d76802180dcac8bd02d7281668",
+    "c20_outcome_effect.csv": "83ee03a34eb86782021a77442f80a3f8f55597e4e3e7e9d5f0dd6bac022b5547",
+    "c20_by_state.csv": "5faff7cc2a098f2ed7a689a7b9c8db0e00a2967ecd3841df33b6fbe7fb48dee6",
+    "c20_sq2_cells.csv": "3b528a6c795f39a8f0b72b6cf04cf54ae580ce27e1692075b1de3950bc528e5c"
+  },
+  "ad_sha256_after": {
+    "c20_code_population.csv": "310134a5f65780facc01d63db7126c8f9bd46d4524892350b7500c8c9d7c4e18",
+    "c20_rescue_units.csv": "df247766c0f233b6855b6380eca75125a81f9edec2e088197dce0679d6c90dd3",
+    "c20_full_exit_codes.csv": "3e9f89c0c82e742ddf3294883b80ac05755d57d76802180dcac8bd02d7281668",
+    "c20_outcome_effect.csv": "83ee03a34eb86782021a77442f80a3f8f55597e4e3e7e9d5f0dd6bac022b5547",
+    "c20_by_state.csv": "5faff7cc2a098f2ed7a689a7b9c8db0e00a2967ecd3841df33b6fbe7fb48dee6",
+    "c20_sq2_cells.csv": "3b528a6c795f39a8f0b72b6cf04cf54ae580ce27e1692075b1de3950bc528e5c"
+  },
+  "part_e": {
+    "n_nonpanel_rescue_with_policies_2023": 6270,
+    "n_nonpanel_rescue_with_policies_either_year": 6270,
+    "n_panel_tracts_by_flag": {
+      "p644_only": 1324,
+      "nonpanel_only": 6890,
+      "both": 0,
+      "neither": 17287
+    }
+  },
+  "part_f": {
+    "component_method": "union-find in this script (networkx not installed)",
+    "n_edges": 92562,
+    "n_components": 34428,
+    "t1_all_components_n_units": 14183,
+    "n_panel_tracts_in_no_component": 424,
+    "n_cross_state_components": 77
+  },
+  "components_top10": [
+    {
+      "size_rank": 1,
+      "component_id": "08045952100",
+      "state_fips": "08",
+      "n_tracts_2020": 547,
+      "n_panel_tracts": 139,
+      "policies_2023": 4864.0,
+      "policies_2024": 4403.0
+    },
+    {
+      "size_rank": 2,
+      "component_id": "06015000102",
+      "state_fips": "06",
+      "n_tracts_2020": 397,
+      "n_panel_tracts": 187,
+      "policies_2023": 7178.0,
+      "policies_2024": 6921.0
+    },
+    {
+      "size_rank": 3,
+      "component_id": "25009252201",
+      "state_fips": "25",
+      "n_tracts_2020": 307,
+      "n_panel_tracts": 98,
+      "policies_2023": 2976.0,
+      "policies_2024": 2934.0
+    },
+    {
+      "size_rank": 4,
+      "component_id": "34013019800",
+      "state_fips": "34",
+      "n_tracts_2020": 253,
+      "n_panel_tracts": 120,
+      "policies_2023": 4586.0,
+      "policies_2024": 4488.0
+    },
+    {
+      "size_rank": 5,
+      "component_id": "34001010101",
+      "state_fips": "34",
+      "n_tracts_2020": 241,
+      "n_panel_tracts": 139,
+      "policies_2023": 11173.0,
+      "policies_2024": 10970.0
+    },
+    {
+      "size_rank": 6,
+      "component_id": "05001480100",
+      "state_fips": "05",
+      "n_tracts_2020": 220,
+      "n_panel_tracts": 77,
+      "policies_2023": 2795.0,
+      "policies_2024": 2625.0
+    },
+    {
+      "size_rank": 7,
+      "component_id": "04005000100",
+      "state_fips": "04",
+      "n_tracts_2020": 210,
+      "n_panel_tracts": 79,
+      "policies_2023": 4716.0,
+      "policies_2024": 4436.0
+    },
+    {
+      "size_rank": 8,
+      "component_id": "35001000112",
+      "state_fips": "35",
+      "n_tracts_2020": 121,
+      "n_panel_tracts": 42,
+      "policies_2023": 1160.0,
+      "policies_2024": 1934.0
+    },
+    {
+      "size_rank": 9,
+      "component_id": "25005632100",
+      "state_fips": "25",
+      "n_tracts_2020": 103,
+      "n_panel_tracts": 32,
+      "policies_2023": 1663.0,
+      "policies_2024": 1657.0
+    },
+    {
+      "size_rank": 10,
+      "component_id": "05007021301",
+      "state_fips": "05",
+      "n_tracts_2020": 96,
+      "n_panel_tracts": 16,
+      "policies_2023": 528.0,
+      "policies_2024": 499.0
+    }
+  ],
   "manifest_path": "output/tables/sq1/diagnostics/c20_rescue/c20_rescue_manifest.json"
 }
