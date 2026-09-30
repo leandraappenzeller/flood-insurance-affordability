@@ -1,0 +1,9 @@
+# threshold_h3_hls_set.csv - Hidalgo, Lee & Seo (2019) grid-bootstrap 95 % confidence set for the threshold, one row per cell.
+# Definitions (author decision 2026-08-23):
+#   hls_set_low / hls_set_high  OUTER HULL: min and max of the accepted gamma, the Hansen LR convention already used by tau_ci_low/high. When hls_n_components > 1 some gamma between them was REJECTED.
+#   hls_set_width_pp            MEASURE of the accepted region: the sum of the component widths, NOT hls_set_high - hls_set_low. The two differ on a disconnected set and the measure is the honest one.
+#   hls_n_components            number of connected components; the components themselves are derivable from threshold_h3_hls_grid.csv.
+#   mandatory_points_coincident survivors that coincide with a reference-grid point (or with each other) and are counted once in the union, so that G = n_reference + n_survivors - mandatory_points_coincident exactly (X-019).
+# Set = {gamma on the full Stage-2 grid : QLR_n(gamma)/xi_hat <= interpolated F*_n(0.95|gamma)}; xi_hat once at tau_hat (A.4 READING); STEP 2 = V1 (A.5 DEVIATION); bandwidth = 2.344 s_q n^(-1/5) (A.3).
+threshold_variable,outcome,specification,primary_specification,tau_hat,gamma_tilde,gamma_tilde_in_support,sse_ratio_tilde_over_hat,bandwidth_a,xi_hat,G,B,hls_set_low,hls_set_high,hls_set_width_pp,hls_n_components,hls_full_support,hls_touches_floor_low,hls_touches_floor_high,mandatory_points_dropped,mandatory_points_merged,mandatory_points_coincident,hansen_set_low,hansen_set_high,hansen_set_n_components,hansen_set_failure_reason,hls_ok,hls_failure_reason,seed
+FIAR,CDI,censoring_controls,censoring_controls,0.014759212991880075,0.015953873116018227,True,1.0005947836369307,0.0024197853371702572,2.3343550314830424,49,999,0.008952727272727272,0.01659088581669227,0.006859372990400084,20,False,False,False,,0,0,,,0,quadratic nuisance-scale estimate invalid (g1 <= 0),True,,2934288796
