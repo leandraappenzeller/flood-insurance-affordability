@@ -3479,3 +3479,170 @@ docs/sq2_parked_items.md.
 
 Suite at 316ec62: 37 failed / 1655 passed / 220 skipped / 2 errors, the same
 data-bound set as at 50f1169 [run]; tests/test_labels.py adds one id.
+
+## CL-4.4 to CL-4.7 and C20 - descriptive SQ3 figures; presence rule; merged tract units (2026-09-30)
+
+Measured against this repository at e8159be [git]. Suite at e8159be:
+1934 passed / 3 skipped / 1 xfailed / 0 failed [run]. All pushed to
+sq-analysis and threshold-cleanup.
+
+### CL-4.4 / CL-4.4b - descriptive SQ3 figures (554df3a, bdf8f9c, 148866a, 8dc51d3)
+
+- New stage src/11c_SQ3_group_means.py (agent, 554df3a): seven figures
+  under output/figures/sq3/ - sq3_H4_terciles, sq3_H5_terciles (outcome by
+  poverty-share tercile, common cut on the H4a sample), sq3_H6_majority
+  (tracts by majority group > 50 % of population, "none of these" for
+  other-majority and no-majority), sq3_H4_raw_bins, sq3_H5_raw_bins (2 pp
+  bins 0-40 %, open bin above), sq3_H4_raw_lowess, sq3_H5_raw_lowess
+  (statsmodels lowess frac 0.3, drawn to the 99th percentile, no band).
+  Samples reused from 11 (build_tract_table -> select_sample -> the
+  complete-case rule of fit_model; option S1). Every CI: mean +/- 1.96 x
+  SE, county-clustered (labels.ci key mean_county_cluster). Tables
+  sq3_group_means_terciles/majority, sq3_raw_bins, sq3_raw_lowess and a
+  manifest with the figure sha256. labels.py: poverty_tercile_* keys and
+  tercile() formatting by unit; nothing else.
+- Rulings [author]: building deductible (as 11 fits it), H5 samples exactly
+  as 11, titles and footnote frames literal in the stage, LOWESS table
+  unchanged and the figure cut at p99 (option b), CER bar floor stays
+  because one CI bound is negative.
+- Figures are untracked (.gitignore output/*); the manifest pins them.
+
+### C20 step 1 and 1b - rescue-code diagnostic (0a8a4e4, 9529f7e, d0c68da, db051b1, 86029eb)
+
+scripts/c20_rescue_code_diagnostic.py, read-only, tables under
+output/tables/sq1/diagnostics/c20_rescue/ (12 files + manifest). The 09c
+panel is rebuilt with 09c.build_link_panel and checked against the committed
+gradient table: 25,501 tracts / 2,281,315 policies both ways; the unit
+pooling reproduces 09c's CER/CDI/DII with max |diff| 0.0 [run].
+- 6,914 retired 2010 codes carry policies: 109,204 (4.4 % of all policies)
+  at 2023-12-31 -> 27,824 (1.1 %) at 2024-12-31; 2,879 of them go to zero.
+  Only 644 (exact-partition, income rescued by 07) are in the 09c panel.
+- In the panel: the 644 rescue codes have CER mean 0.74 (median 0.74);
+  their 1,324 successors CER -0.10; 6,890 further panel tracts succeed
+  NON-panel rescue codes (Part E) with CER -0.09; the 17,287 unaffected
+  tracts have CER +0.036 (median +0.029). 8,214 of 25,501 panel tracts
+  (32 %) carried a phantom gain or loss. CDI/DII differ only in noise.
+- Geography: TX 244 + 508 successors (20 % of TX panel tracts), FL 203 +
+  422, LA 63 + 129, MS 21 + 43.
+- Full exits: 9 rescue codes + 2 2020 codes = the "11" of the 22.09. note.
+- Part F (components over ALL codes with policies) is superseded: it
+  included unchanged tracts and produced 34,428 components; kept as a
+  documented failed attempt.
+- Cross-state relationship rows exist (77 components; boundary
+  corrections); the file has no relation-type flag, the type comes from
+  core_geo.classify_vintage_topology.
+
+Decision [author, 30.09.]: treatment A - merge, not drop (drop would
+remove 35 % of the panel, concentrated in the Gulf states). The 10-policy
+floor stays for every rate; it never applied to presence (CL-4.5).
+
+### CL-4.5 - presence outcome miscoded (f52497d)
+
+- 11_SQ3_equity coded has_policy = in the FIAR-2024 set AND n_policies > 0
+  (11:250-251 at 86029eb), i.e. at least 10 policies (cross-year
+  retention, 07:1858-1866), while the glossary and 11b say "at least one
+  policy". 11b found 77 % of tracts with a policy, 11 found 30 %.
+- Fix: has_policy = >= 1 in-force policy at the 2024 snapshot, counted with
+  the same function 11b uses (sq2_core.aggregate_outcome_year_ct_harmonised
+  -> 07.in_force_predicate). Universe for H4a/H6a: ACS tracts with
+  owner-occupied units (82,913 - 527 = 82,386). H4b-d/H6b-d unchanged on the
+  FIAR set, now named "tracts with at least 10 in-force policies in 2023 or
+  2024 (the FIAR-2024 set)" (F-39 closed). 594 successors of rescue codes
+  stay in H4a as "no policy" and are recorded in the manifest.
+- Result: 63,409 of 82,386 (77.0 %) with a policy; H4a poverty (linear)
+  -1.44 -> -2.75 (SE 0.22), log -0.20 -> -0.51; H6a Black -0.42 -> -0.58,
+  Hispanic -0.60 -> -2.07, Asian -1.79 -> -1.62, other -0.49 -> -1.93.
+  H4b-d and H6b-d identical to the fourth decimal [run].
+
+### C20 step 2 - treatment A: merged tract units (a561336, 95b925a; run chain a5dd4b0 .. 0b0b01c)
+
+- New stage src/07b_tract_units.py: a unit is a connected component of the
+  relationship-file graph restricted to rescue codes with >= 1 in-force
+  policy at either snapshot and their 2020 successors; every other tract
+  is its own unit; unit_id = smallest 2010 code; no size cap. Writes
+  data/processed/tract_units_{pair}.parquet and unit_panel_{pair}.parquet
+  (pooled policy sums per snapshot, SQL median premium, unit income from
+  the summed B19001 brackets via 07._interpolate_median_from_b19001, unit
+  FIAR via sq1_core.compute_fiar_ratios, covariate sums for both ACS years,
+  state/county of the member tract with most y0 policies).
+- Run (a5dd4b0): 5,451 merged units from 6,914 rescue codes and 17,818
+  2020 tracts; FIAR panel 21,013 units (4,370 merged, 8,858 former panel
+  tracts merged, 16,643 unmerged with 0 policy-count differences against
+  matched_tract_B19013_2023); sizes 1: 129, 2: 2,791, 3-5: 2,002, 6-10: 406,
+  11-50: 121, > 50: 2 (max 56); 34 cross-state; 686 units without income.
+- The unit replaces the tract for the CHANGE outcomes only: 09c, 10_SQ2_
+  threshold, 10_SQ2_indicators (which had area-allocated rescue codes by
+  land share, crosswalk_harmonize; now exact), 11's H5, 11c's H5 panels,
+  13 (county from tract_units; tract map gives members the unit value), 14
+  (contrast on dyn_panel_unit). Level outputs untouched: 09/09b/09d/09e,
+  dyn_panel_tract, dyn_income_levels, 11 H4/H6, 11b, 11c H4 panels.
+  Panel key fips11 -> unit_id in every per-cell file and reader.
+  VINTAGE_MODE "stable" = unmerged units only, "all" = all units.
+  09c's baseline assertion replaced by two checks (unit counts vs 07b;
+  unmerged units vs fiar_tract). Glossary key "merged tract unit".
+- Results (each stage committed after its run):
+  09c (68ba663): CER pw mean -0.0106 -> +0.0131; rho 0.071 -> 0.054; slope
+    per pp 0.0142 [0.005, 0.026] -> 0.0073 [-0.001, 0.020] - the SQ1 CER
+    gradient is no longer clearly supported; CDI rho -0.113 -> -0.120,
+    DII 0.043 -> 0.050; full exits 11 -> 2; policies 2,281,315 ->
+    2,384,773 (units include successors outside the old panel).
+  10_SQ2_indicators (d286300): 54,281 units; CER +0.0137 [-0.013, 0.031],
+    CDI -0.0043 *, DII_building +0.0157 *, CTU +0.0111 *; floor >= 10 vs
+    >= 0 identical to the third decimal.
+  10_SQ2_threshold (6844f53, runtime 3,251 s): all 12 H3 verdicts
+    unchanged (not supported). tau_hat FIAR/CER 0.98 % identical,
+    CDI 1.90 / 1.29 % identical, DII bivariate 1.87 -> 0.84 %; poverty
+    cells now on the same 21,013 units. CER beta_above -1.54 -> +0.27
+    (p 0.145), delta_beta 3.71 (p 0.019); CER LR set covers the full
+    support. 10b: all 21 variant cells not supported, 2 change category.
+    H2: CER +1.31 pp [-1.39, 2.96] not supported; CDI contradicted;
+    DII supported; CTU descriptive. 10e: tau_hat pin 0, no second
+    threshold. sq2_segmented: CER and DII no convergence (Davies 0.65),
+    CDI 2.26 % (p 7e-10).
+  11 (90472d5): H5a -0.0095 (p 0.61, n 20,514), H5b -0.052 (p 3e-29,
+    n 19,599), H5c/H5d n.s.
+  14 (39a7f7b): FL CER -0.040 vs AZ +0.061 / IL +0.043. 14 overwrote 09c's
+    slope_diagnostics again (F-25b confirmed); restored from 68ba663.
+  13 (0b0b01c): 59/59.
+- Reading for the talk [author's storyline]: the apparent link
+  affordability -> policy loss was in good part a geocoding artefact;
+  SQ2 "sought, not found" survives the correction.
+
+### CL-4.7 - suite aligned with units (ff291c3, a0f5b23, 071b088, e8159be)
+
+- 41 failures after the chain: 14 artefact pins (author re-captured, 75
+  SQ1 + 18 SQ2 artefacts), 27 tests whose assumptions moved
+  (tract_inputs_frozen re-pinned from scripts/c20_measure_pins.py, pass
+  invariance re-pinned, candidates now on equal samples, CT guard on
+  unit_id, dii/cap diagnostics joined on unit_id and re-run). CER
+  sentinel test_cer_is_the_case_that_separates_the_two_rules xfail
+  (strict): CER existence p 0.019 -> 0.0065, no primary cell straddles the
+  raw/Holm boundary any more.
+
+### Findings
+
+- F-40 has_policy in 11 was the FIAR-set flag (closed by CL-4.5).
+- F-41 three treatments of rescue codes coexisted: none (09c, 10), area
+  allocation (10_SQ2_indicators), income rescue (07). Closed by 07b.
+- F-42 relationship file has cross-state rows; 34 units span states.
+- F-43 10b's H2 note hardcodes "~22,900-24,600 tracts per outcome" (stale;
+  CL-4.6).
+- F-44 sq3_H6_shares y-axes are bare units; 11b footnote CI wording lacks
+  the construction (CL-4.6).
+- F-45 git add on the baseline CSVs warns CRLF -> LF; the suite compares
+  LF bytes (csv_sha256 convention), so no effect; noted.
+- F-25b confirmed in this run (14 overwrites 09c's slope diagnostics).
+
+### Author decisions recorded today
+
+- Bresch feedback 29.09.: story first; mobile homes dropped (CL-4.1);
+  extension only 2024->2025 with 2024 as reference year.
+- 2024->2025 pass rulings: (1) FIAR 2024 read from the primary run (X-005
+  as recorded), (2) pass-specific eligibility, D-H closed with the delta
+  table wired in, (3) pass chain 07b -> 09c -> 10i -> 10 -> 10b -> sq2_hls
+  -> sq2_segmented -> 11 (H5 only, F-23 fixed) -> 13 change figures; 09/09b/
+  11b/11c outside the pass, (4) SQ3 levels stay 2024.
+- Not pursued: national FIAR series 2009-2025 with a pre-RR2.0 snapshot
+  30.09.2021 (idea, after hand-in); presence-exit outcome H5e (after
+  hand-in); lowering the 10-policy floor (rejected: rates need a
+  denominator; the floor is preregistered).
