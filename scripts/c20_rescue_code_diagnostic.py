@@ -52,8 +52,50 @@ DEFINITIONS, none of them new
   loss matched  |gain at the successors - loss at the code| <= 5 % of the
                 code's 2023 count
 
-WRITES output/tables/sq1/diagnostics/c20_rescue/ (six CSV + one manifest) and
-output/figures/diagnostics/c20_rescue_units.png. Reads nothing it writes.
+PARTS A-D ARE UNCHANGED (C20 step 1b). Their six CSVs are first written to a
+temporary folder and hashed; a run stops before writing anything under output/
+if any of them would differ in bytes from the file on disk. The manifest
+records the sha256 of the six before and after (ad_sha256_before/_after).
+
+PART E - panel tracts that succeed non-panel rescue codes
+  panel         the tracts of 09c.build_link_panel
+  P644          the exact-partition panel rescue codes of Part C
+  NP            rescue codes NOT in the panel with >= 1 in-force policy in
+                2023 (count reported; the first run's 6,270 counted codes with
+                policies in EITHER year, so NP may be smaller)
+  successor     a GEOID_TRACT_20 listed for the code by
+                core_geo.classify_vintage_topology (CT-renamed); shared
+                (merge / many_to_many) successors count for every code
+  flag          (i) p644_only, (ii) nonpanel_only, (iii) both, (iv) neither,
+                from whether a panel tract succeeds >= 1 P644 code and/or
+                >= 1 NP code
+  pred loss     sum over a tract's NP predecessors of (2023 - 2024) policies
+                at the predecessor. Per flag, each predecessor is counted ONCE
+                even when several of its successors are panel tracts in that
+                flag; a predecessor whose successors fall in two flags counts
+                once in each flag. Per tract (c20_panel_tract_flags.csv) a
+                predecessor appears in the row of every successor.
+
+PART F - connected components
+  graph         bipartite: 2010 codes on one side, 2020 codes on the other; an
+                edge is a relationship row (GEOID_TRACT_20 CT-renamed) whose
+                2010 code has >= 1 in-force policy in 2023 or 2024, any class
+  components    union-find in this script (networkx is not installed in the
+                environment); a component's id is its smallest 2010 code
+  policies      summed over the DISTINCT code strings of the component, so a
+                code that is both a 2010 and a 2020 code (an unchanged tract)
+                counts once
+  topology      dominant = most frequent classify_vintage_topology class among
+                its 2010 codes; ties go to the later entry of
+                core_geo.VINTAGE_TOPOLOGIES (the more complex relation)
+  T1 extended   every component with >= 1 panel member code becomes one unit,
+                pooled exactly as the T1 unit (pool_unit / unit_outcomes); a
+                panel tract in no component stays as it is. A component's FIAR
+                is LEFT OPEN, like the unit FIAR.
+
+WRITES output/tables/sq1/diagnostics/c20_rescue/ (eleven CSV + one manifest)
+and output/figures/diagnostics/c20_rescue_units.png. Reads nothing it writes
+except the six Part A-D CSVs, which it only hashes.
 
 RUN   python scripts/c20_rescue_code_diagnostic.py [--allow-dirty]
 """
@@ -83,6 +125,17 @@ GRADIENT_PATH = os.path.join(BASE_DIR, "output", "tables", "sq1", "primary", "re
 MATCH_TOLERANCE = 0.05
 CLASS_VALID, CLASS_RESCUE, CLASS_UNMATCHED = "valid_2020", "rescue_2010", "unmatched"
 OUTCOMES = ("CER", "CDI", "DII")
+
+# The six Part A-D tables, in write order; step 1b must leave them byte-identical.
+AD_TABLES = ("c20_code_population.csv", "c20_rescue_units.csv",
+             "c20_full_exit_codes.csv", "c20_outcome_effect.csv",
+             "c20_by_state.csv", "c20_sq2_cells.csv")
+FLAG_P644, FLAG_NONPANEL, FLAG_BOTH, FLAG_NEITHER = (
+    "p644_only", "nonpanel_only", "both", "neither")
+FLAGS = (FLAG_P644, FLAG_NONPANEL, FLAG_BOTH, FLAG_NEITHER)
+# Component size classes by n 2020 tracts: (label, lower, upper), inclusive.
+SIZE_CLASSES = (("1", 1, 1), ("2", 2, 2), ("3-5", 3, 5), ("6-10", 6, 10),
+                ("11-50", 11, 50), (">50", 51, 10 ** 9))
 
 
 # =============================================================
@@ -177,6 +230,101 @@ def distribution(values, weights) -> dict[str, float]:
     return {"n": int(len(v)), "mean": float(v.mean()), "median": float(np.median(v)),
             "p10": float(np.percentile(v, 10)), "p90": float(np.percentile(v, 90)),
             "mean_policy_weighted": float((v * w).sum() / w.sum()) if w.sum() > 0 else np.nan}
+
+
+def successor_flags(panel_codes, p644, nonpanel, succ: dict[str, list[str]],
+                    loss: pd.Series) -> pd.DataFrame:
+    """Part E per panel tract: how many P644 and NP codes it succeeds, its flag,
+    and the summed 2023->2024 loss of its NP predecessors (*loss*: code -> n0 - n1)."""
+    preds_p: dict[str, set[str]] = {}
+    preds_n: dict[str, set[str]] = {}
+    for codes, target in ((p644, preds_p), (nonpanel, preds_n)):
+        for c in codes:
+            for s in succ.get(c, []):
+                target.setdefault(s, set()).add(c)
+    rows = []
+    for t in sorted(panel_codes):
+        p, n = preds_p.get(t, set()), preds_n.get(t, set())
+        flag = (FLAG_BOTH if p and n else FLAG_P644 if p
+                else FLAG_NONPANEL if n else FLAG_NEITHER)
+        rows.append({"fips11": t, "flag": flag, "n_pred_panel_rescue": len(p),
+                     "n_pred_nonpanel_rescue": len(n),
+                     "pred_loss_nonpanel": float(sum(loss.get(c, 0.0) for c in n)),
+                     "_nonpanel_preds": ";".join(sorted(n))})
+    return pd.DataFrame(rows)
+
+
+def connected_components(edges: pd.DataFrame) -> dict[str, list[list[str]]]:
+    """Union-find over (GEOID_TRACT_10, GEOID_TRACT_20) edges. Nodes are
+    ("10", code) and ("20", code), so a code on both sides is two nodes linked
+    only through its own relationship row. Returns component id (smallest 2010
+    code) -> [2010 codes, 2020 codes], each sorted."""
+    parent: dict[tuple[str, str], tuple[str, str]] = {}
+
+    def find(x):
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for a, b in zip(edges["GEOID_TRACT_10"], edges["GEOID_TRACT_20"]):
+        ra, rb = find(("10", a)), find(("20", b))
+        if ra != rb:
+            parent[max(ra, rb)] = min(ra, rb)
+    groups: dict[tuple[str, str], list[tuple[str, str]]] = {}
+    for node in list(parent):
+        groups.setdefault(find(node), []).append(node)
+    out = {}
+    for nodes in groups.values():
+        c10 = sorted(c for side, c in nodes if side == "10")
+        c20 = sorted(c for side, c in nodes if side == "20")
+        out[c10[0]] = [c10, c20]
+    return out
+
+
+def component_table(comps: dict[str, list[list[str]]], n0: pd.Series, n1: pd.Series,
+                    topo_of: pd.Series, panel_codes: set[str],
+                    panel_rescue: set[str]) -> pd.DataFrame:
+    """Part F: one row per component; policies over DISTINCT member code strings."""
+    order = {t: i for i, t in enumerate(_topologies())}
+    rows = []
+    for cid, (c10, c20) in comps.items():
+        codes = set(c10) | set(c20)
+        p0 = float(sum(n0.get(c, 0.0) for c in codes))
+        p1 = float(sum(n1.get(c, 0.0) for c in codes))
+        states = {c[:2] for c in codes}
+        if len(states) != 1:
+            raise RuntimeError(f"component {cid} spans states {sorted(states)}")
+        counts = pd.Series([topo_of.get(c, "unmapped") for c in c10]).value_counts()
+        top = counts[counts == counts.max()].index
+        n20 = len(c20)
+        rows.append({
+            "component_id": cid, "state_fips": states.pop(),
+            "n_codes_2010": len(c10), "n_tracts_2020": n20,
+            "n_panel_tracts": int(sum(c in panel_codes for c in c20)),
+            "n_panel_rescue_codes": int(sum(c in panel_rescue for c in c10)),
+            "policies_2023": p0, "policies_2024": p1,
+            "cer": (p0 - p1) / p0 if p0 > 0 else np.nan,
+            "dominant_topology": max(top, key=lambda t: order.get(t, -1)),
+            "size_class": next(lab for lab, lo, hi in SIZE_CLASSES if lo <= n20 <= hi),
+            "codes_2010": ";".join(c10), "codes_2020": ";".join(c20)})
+    df = pd.DataFrame(rows)
+    if df.empty:
+        return df
+    df = df.sort_values(["n_tracts_2020", "policies_2023", "component_id"],
+                        ascending=[False, False, True]).reset_index(drop=True)
+    df["size_rank"] = np.arange(1, len(df) + 1)
+    cols = ["component_id", "state_fips", "n_codes_2010", "n_tracts_2020",
+            "n_panel_tracts", "n_panel_rescue_codes", "policies_2023",
+            "policies_2024", "cer", "dominant_topology", "size_class", "size_rank",
+            "codes_2010", "codes_2020"]
+    return df[cols]
+
+
+def _topologies() -> tuple[str, ...]:
+    import core_geo
+    return core_geo.VINTAGE_TOPOLOGIES
 
 
 # =============================================================
@@ -457,11 +605,103 @@ def main(allow_dirty: bool = False) -> None:
                 rows_q.append(row)
     tab_q = pd.DataFrame(rows_q)
 
+    # --- E: panel tracts that succeed non-panel rescue codes --------------
+    all_codes = n0.index.union(n1.index)
+    loss = (n0.reindex(all_codes, fill_value=0.0)
+            - n1.reindex(all_codes, fill_value=0.0))
+    np_codes = sorted(c for c in rescue - panel_codes if n0.get(c, 0.0) > 0)
+    n_np_either = len((rescue - panel_codes) & carrying)
+    tab_pf = successor_flags(panel_codes, c_codes, np_codes, succ, loss)
+    pf = panel.merge(tab_pf, on="fips11", how="left", validate="one_to_one")
+    rows_e = []
+    for flag in FLAGS:
+        fr = pf[pf["flag"] == flag]
+        preds = {c for s in fr["_nonpanel_preds"] for c in s.split(";") if c}
+        extra_e = {"policies_2023": float(fr["n_policies"].sum()),
+                   "policies_2024": float(fr["n_policies_y1"].sum()),
+                   "n_nonpanel_predecessors": len(preds),
+                   "pred_loss_nonpanel": float(sum(loss.get(c, 0.0) for c in preds))}
+        for k in OUTCOMES:
+            rows_e.append({"flag": flag, "outcome": k, "n_tracts_flag": int(len(fr)),
+                           **distribution(fr[k], fr["n_policies"]), **extra_e})
+    tab_e = pd.DataFrame(rows_e)
+    tab_pf = tab_pf.drop(columns=["_nonpanel_preds"])
+
+    # --- F: connected components ------------------------------------------
+    carrying_any = set(n0.index[n0 > 0]) | set(n1.index[n1 > 0])
+    edges = rel[rel["GEOID_TRACT_10"].isin(carrying_any)]
+    comps = connected_components(edges)
+    panel_rescue = set(panel["fips11"]) & rescue
+    tab_k = component_table(comps, n0, n1, tlook["vintage_topology"], panel_codes,
+                            panel_rescue)
+    rows_s = []
+    for lab, _lo, _hi in SIZE_CLASSES:
+        fr = tab_k[tab_k["size_class"] == lab]
+        rows_s.append({"size_class": lab, "n_components": int(len(fr)),
+                       "n_tracts_2020": int(fr["n_tracts_2020"].sum()),
+                       "n_panel_tracts": int(fr["n_panel_tracts"].sum()),
+                       "policies_2023": float(fr["policies_2023"].sum()),
+                       "policies_2024": float(fr["policies_2024"].sum())})
+    tab_s = pd.DataFrame(rows_s)
+    top10 = tab_k.head(10)[["size_rank", "component_id", "state_fips", "n_tracts_2020",
+                            "n_panel_tracts", "policies_2023",
+                            "policies_2024"]].to_dict("records")
+
+    comp_rows, in_comp = [], set()
+    for cid, (c10, c20) in comps.items():
+        codes = sorted(set(c10) | set(c20))
+        if not any(c in panel_codes for c in codes):
+            continue
+        in_comp.update(codes)
+        p0, p1 = pool_unit(agg[y0], codes), pool_unit(agg[y1], codes)
+        comp_rows.append({"n_2023": p0["n"], **unit_outcomes(p0, p1)})
+    kunits = pd.DataFrame(comp_rows)
+    krest = panel[~panel["fips11"].isin(in_comp)]
+    rows_x = []
+    for k in OUTCOMES:
+        for g_name, v, w in (("unit", kunits[k], kunits["n_2023"]),
+                             ("other", krest[k], krest["n_policies"]),
+                             ("all", pd.concat([kunits[k], krest[k]]),
+                              pd.concat([kunits["n_2023"], krest["n_policies"]]))):
+            rows_x.append({"outcome": k, "panel": "T1_all_components", "group": g_name,
+                           **distribution(v, w)})
+    tab_x = pd.DataFrame(rows_x)
+    print(f"Part E: NP codes with policies in {y0} {len(np_codes):,} "
+          f"(non-panel rescue codes with policies in either year {n_np_either:,})")
+    print(f"Part F: {len(comps):,} components; {len(kunits):,} contain a panel code; "
+          f"{len(krest):,} panel tracts in no component")
+    for r in top10:
+        print(f"  top {r['size_rank']:>2}: {r['component_id']} state {r['state_fips']} "
+              f"{r['n_tracts_2020']:,} tracts, {r['policies_2023']:,.0f} -> "
+              f"{r['policies_2024']:,.0f} policies")
+
+    # --- the Part A-D byte check, before anything under output/ is written --
+    import tempfile
+    ad_frames = (tab_a, tab_b, tab_fe, tab_c, tab_d, tab_q)
+    ad_before = {n: (core_io.sha256_file(os.path.join(OUT_TABLES, n))
+                     if os.path.exists(os.path.join(OUT_TABLES, n)) else None)
+                 for n in AD_TABLES}
+    with tempfile.TemporaryDirectory(prefix="c20_ad_") as tmp:
+        scratch: list[str] = []
+        for df, name in zip(ad_frames, AD_TABLES):
+            core_io.write_table(df, tmp, name, scratch, tmp)
+        ad_new = {n: core_io.sha256_file(os.path.join(tmp, n)) for n in AD_TABLES}
+    diff = {n: (ad_before[n], ad_new[n]) for n in AD_TABLES if ad_before[n] != ad_new[n]}
+    if diff:
+        raise SystemExit("STOP: Parts A-D would change; nothing written. "
+                         + "; ".join(f"{n}: on disk {a}, new {b}" for n, (a, b) in diff.items()))
+
     # --- write --------------------------------------------------------------
     written: list[str] = []
-    for df, name in ((tab_a, "c20_code_population.csv"), (tab_b, "c20_rescue_units.csv"),
-                     (tab_fe, "c20_full_exit_codes.csv"), (tab_c, "c20_outcome_effect.csv"),
-                     (tab_d, "c20_by_state.csv"), (tab_q, "c20_sq2_cells.csv")):
+    for df, name in zip(ad_frames, AD_TABLES):
+        core_io.write_table(df, OUT_TABLES, name, written, BASE_DIR)
+    ad_after = {n: core_io.sha256_file(os.path.join(OUT_TABLES, n)) for n in AD_TABLES}
+    if ad_after != ad_before:
+        raise SystemExit(f"STOP: Part A-D bytes changed on write: {ad_before} -> {ad_after}")
+    for df, name in ((tab_pf, "c20_panel_tract_flags.csv"),
+                     (tab_e, "c20_successor_flags.csv"),
+                     (tab_k, "c20_components.csv"), (tab_s, "c20_component_sizes.csv"),
+                     (tab_x, "c20_outcome_effect_ext.csv")):
         core_io.write_table(df, OUT_TABLES, name, written, BASE_DIR)
     fig_path = os.path.join(OUT_FIGS, FIG_NAME)
     _figure(tab_b, fig_path, y0, y1)
@@ -470,7 +710,7 @@ def main(allow_dirty: bool = False) -> None:
     flag_n = int(panel["income_vintage_rescued"].fillna(False).astype(bool).sum()) \
         if "income_vintage_rescued" in panel else None
     manifest = core_io.stage_manifest(
-        analysis="C20 step 1: rescue-code diagnostic (measurement only)",
+        analysis="C20 steps 1 and 1b: rescue-code diagnostic (measurement only)",
         script=SCRIPT, base_dir=BASE_DIR, input_paths=inputs + sq2_inputs,
         outputs=written, runtime_seconds=time.time() - started, git=git,
         extra={
@@ -496,6 +736,17 @@ def main(allow_dirty: bool = False) -> None:
                                    "unit FIAR left open"),
             "t1_n_units": len(c_codes),
             "t1_self_check_max_abs_diff": self_check,
+            "ad_sha256_before": ad_before,
+            "ad_sha256_after": ad_after,
+            "part_e": {"n_nonpanel_rescue_with_policies_2023": len(np_codes),
+                       "n_nonpanel_rescue_with_policies_either_year": n_np_either,
+                       "n_panel_tracts_by_flag": {
+                           f: int((tab_pf["flag"] == f).sum()) for f in FLAGS}},
+            "part_f": {"component_method": "union-find in this script (networkx not installed)",
+                       "n_edges": int(len(edges)), "n_components": len(comps),
+                       "t1_all_components_n_units": int(len(kunits)),
+                       "n_panel_tracts_in_no_component": int(len(krest))},
+            "components_top10": top10,
         })
     core_io.write_manifest(os.path.join(OUT_TABLES, MANIFEST_NAME), manifest, BASE_DIR)
     print(f"Rescue units: {summary_b['all']}")
