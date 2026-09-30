@@ -937,7 +937,6 @@ class TestW6RegimeResidualDiagnostics:
     # ---- influence ----
 
     def test_leverages_sum_to_the_number_of_parameters(self) -> None:
-        import numpy as _np
         fit, _q, _X, w, below, _tau = self._fit()
         d = tr.regime_residual_diagnostics(fit, below)
         assert d["leverage"].sum() == pytest.approx(fit["Z"].shape[1], rel=1e-9)
@@ -967,7 +966,6 @@ class TestW6RegimeResidualDiagnostics:
         assert _np.array_equal(ind == 1, q <= tau)
 
     def test_studentised_residuals_average_about_zero_in_each_regime(self) -> None:
-        import numpy as _np
         fit, _q, _X, w, below, _tau = self._fit(n=4_000, seed=104)
         sr = tr.regime_residual_diagnostics(fit, below)["std_resid"]
         assert abs(float(sr[below].mean())) < 0.05

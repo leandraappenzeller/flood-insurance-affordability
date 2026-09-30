@@ -59,7 +59,6 @@ import core_io
 # list type — so the primary run is unchanged (core_io.PAIR_YEARS).
 YEARS = list(core_io.run_context().years)
 
-import numpy as np
 import pandas as pd
 from census import Census  # type: ignore[import-untyped]
 

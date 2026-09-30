@@ -1962,9 +1962,9 @@ def _report_control_exclusions(df: pd.DataFrame) -> dict[str, Any]:
               f"tenure/poverty extract), {present_but_missing:,} are present-but-suppressed / "
               f"zero-denominator.")
         if join_miss and not present_but_missing:
-            print(f"     -> ALL are join misses: tracts in the FIAR panel (income rescued by "
-                  f"07_acs_nfip_match's crosswalk) but absent from the ACS tract universe -- a VINTAGE/"
-                  f"UNIVERSE mismatch, NOT value suppression.")
+            print("     -> ALL are join misses: tracts in the FIAR panel (income rescued by "
+                  "07_acs_nfip_match's crosswalk) but absent from the ACS tract universe -- a VINTAGE/"
+                  "UNIVERSE mismatch, NOT value suppression.")
     return out
 
 
@@ -4682,8 +4682,8 @@ def print_cell_matrix(summary: pd.DataFrame) -> None:
 
     # The jump test, reported apart from the verdict table so it cannot be read
     # as one of its inputs.
-    print(f"\n  Stage 4B -- level jump J(tau_hat), BIVARIATE ROWS ONLY, "
-          f"DESCRIPTIVE + one-sided delta-method p:")
+    print("\n  Stage 4B -- level jump J(tau_hat), BIVARIATE ROWS ONLY, "
+          "DESCRIPTIVE + one-sided delta-method p:")
     print(f"  {'cand':<8} {'outc':<5} {'specification':<19} {'J (pp)':>10} "
           f"{'SE':>10} {'z':>7} {'p':>9}")
     print("  " + "-" * 76)
@@ -4717,8 +4717,8 @@ def print_candidate_comparison(cand: pd.DataFrame, pov_missing: pd.DataFrame) ->
               f"{r['hansen_smaller_p_candidate']}")
     print("  " + "-" * 92)
     print(f"  {HANSEN_CANDIDATE_RULE}")
-    print(f"  Common sample per outcome; the primary rows above are on each "
-          f"candidate's own full sample.")
+    print("  Common sample per outcome; the primary rows above are on each "
+          "candidate's own full sample.")
     n_missing = int(pov_missing["n_tracts"].sum())
     print(f"\n  poverty_rate is missing for {n_missing:,} panel tracts (all ACS "
           f"join misses). Top states:")
@@ -4798,8 +4798,8 @@ def _report_h3_stage2(results: dict[str, dict[str, Any]]) -> None:
     """Section 2: tau_hat and the Hansen LR comparison layer."""
     pct = _report_pct
     print("\n2. STAGE 2 -- Where is the threshold, and how well is it located?")
-    print(f"   2a  point estimate: tau_hat = argmin SSE(gamma) over the admissible "
-          f"observed-value grid")
+    print("   2a  point estimate: tau_hat = argmin SSE(gamma) over the admissible "
+          "observed-value grid")
     print(f"   2b  uncertainty    : {TAU_CI_METHOD}")
     print(f"       confidence level {TAU_CI_CONFIDENCE_LEVEL:.2f}, "
           f"critical value c = {LR_CRITICAL_VALUE:.6f}")

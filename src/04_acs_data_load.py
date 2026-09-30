@@ -462,7 +462,7 @@ def print_annotation_values(df: pd.DataFrame) -> None:
     if not annot_cols:
         return
 
-    print(f"  Annotation values (_ea / _ma), distinct non-null:")
+    print("  Annotation values (_ea / _ma), distinct non-null:")
     for acol in annot_cols:
         counts = df[acol].value_counts(dropna=True)
         if counts.empty:
@@ -522,7 +522,7 @@ def compare_tract_coverage(out_dir: str) -> None:
             print(f"    {fips}  (state FIPS: {fips[:2]})")
 
     if not only_y1 and not only_y2:
-        print(f"\n  Tract coverage is identical across both vintages.")
+        print("\n  Tract coverage is identical across both vintages.")
     # Known difference: FIPS 36111954401 appears only in 2024.
 
 

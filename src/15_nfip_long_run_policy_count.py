@@ -125,7 +125,6 @@ is withdrawn.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import sys
@@ -564,7 +563,7 @@ def local_series(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
         parts.append(
             f"COUNT(*) FILTER (WHERE {pred}) AS rows_{y}, "
             f"SUM(policyCount) FILTER (WHERE {pred}) AS pc_{y}")
-    sql = (f"SELECT COALESCE(propertyState, '(null)') AS propertyState, "
+    sql = ("SELECT COALESCE(propertyState, '(null)') AS propertyState, "
            + ", ".join(parts)
            + f" FROM read_parquet('{raw_sql_path}') GROUP BY 1")
     wide = con.execute(sql).df()

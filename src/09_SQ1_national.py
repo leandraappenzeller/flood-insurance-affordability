@@ -1168,7 +1168,7 @@ def _h1_qualitative_position(cbo: pd.Series) -> tuple[str, str, bool, str]:
     ci_spans = (float(cbo["ci_low"]) < core.CBO_QUALITATIVE_SUMMARY_VALUE
                 < float(cbo["ci_high"]))
     ci_clause = (
-        f"and its 95% interval spans that one-percent mark"
+        "and its 95% interval spans that one-percent mark"
         if ci_spans else
         f"and its whole 95% interval lies {est_pos} it")
     qualitative = (
@@ -2290,12 +2290,12 @@ def report_distribution(df_dist: pd.DataFrame, year: int, mode: str) -> None:
 
 def report_benchmarks(df_bench: pd.DataFrame, mode: str) -> None:
     print(f"\n{'-' * 70}\n3. Comparison with the pre-reform benchmark\n{'-' * 70}")
-    print(f"  Aggregation: equally-weighted median across retained tracts.")
+    print("  Aggregation: equally-weighted median across retained tracts.")
     print(f"  {core.CBO_AGGREGATION_JUSTIFICATION}.")
     print(f"  Inference  : 95% percentile CI, {BOOTSTRAP_UNIT} bootstrap, "
           f"{int(df_bench['bootstrap_draws'].iloc[0]):,} draws.")
-    print(f"  The benchmark is FIXED: the source publishes no sampling uncertainty,")
-    print(f"  so the interval covers only this study's estimate.")
+    print("  The benchmark is FIXED: the source publishes no sampling uncertainty,")
+    print("  so the interval covers only this study's estimate.")
 
     print(f"\n  {'Bench':<6} {'Role':<10} {'Estimate':>9} {'95% CI':>17} {'Bench':>7} "
           f"{'Diff pp':>8} {'Rel %':>7}  Reading")
@@ -2339,11 +2339,11 @@ def report_premium_and_coverage_benchmarks(df_bench: pd.DataFrame) -> None:
     r = df_bench.iloc[0]
     print(f"\n{'-' * 70}\n3a. Premium and coverage against CBO (no income denominator)"
           f"\n{'-' * 70}")
-    print(f"  These comparisons do not use the income denominator, so they are free of")
-    print(f"  the gap that keeps the ratio comparison a close analog rather than a")
-    print(f"  replication: CBO's denominator population.")
+    print("  These comparisons do not use the income denominator, so they are free of")
+    print("  the gap that keeps the ratio comparison a close analog rather than a")
+    print("  replication: CBO's denominator population.")
 
-    print(f"\n  PREMIUM — policy-level median annual premium")
+    print("\n  PREMIUM — policy-level median annual premium")
     print(f"    CBO benchmark : ${float(r['cbo_premium_benchmark_usd']):,.0f} nominal "
           f"({r['cbo_premium_benchmark_data_date']}), "
           f"${float(r['cbo_premium_benchmark_real_usd']):,.0f} in "
@@ -2378,7 +2378,7 @@ def report_premium_and_coverage_benchmarks(df_bench: pd.DataFrame) -> None:
     print(f"\n    {r['premium_comparison_snapshot_note']}.")
     print(f"    Limitations: {r['premium_comparison_limitations']}.")
 
-    print(f"\n  COVERAGE — median structure + contents, NOMINAL ONLY")
+    print("\n  COVERAGE — median structure + contents, NOMINAL ONLY")
     print(f"    CBO benchmark : ${float(r['cbo_coverage_benchmark_usd']):,.0f}")
     print(f"    this project  : ${float(r['project_median_total_coverage_usd']):,.0f} "
           f"({float(r['coverage_difference_nominal_percent']):+.1f}%)")
@@ -2394,9 +2394,9 @@ def report_band(df_band: pd.DataFrame, mode: str) -> None:
     print(f"  CBO reports about {100 * float(r0['reference_band_share']):.0f}% of {unit} "
           f"between {ref_lo:.1f}% and {ref_hi:.1f}% of income.")
     print(f"  The unit is {unit.upper()}: CBO's two thirds is two thirds of the RATIOS, and a")
-    print(f"  ratio is one tract's median premium over that tract's median income.")
-    print(f"  This is a comparison of SPREAD and does NOT enter the H1 verdict, which")
-    print(f"  is decided by the median comparison in section 3 alone.")
+    print("  ratio is one tract's median premium over that tract's median income.")
+    print("  This is a comparison of SPREAD and does NOT enter the H1 verdict, which")
+    print("  is decided by the median comparison in section 3 alone.")
 
     comparable = df_band[df_band["comparable_to_reference"].astype(bool)]
     other      = df_band[~df_band["comparable_to_reference"].astype(bool)]
@@ -2425,10 +2425,10 @@ def report_band(df_band: pd.DataFrame, mode: str) -> None:
         _row(r)
 
     if len(other):
-        print(f"\n  NOT COMPARABLE TO THE CBO REFERENCE SHARE — reported for this")
-        print(f"  project's own distribution only. These rows measure a share of POLICIES;")
+        print("\n  NOT COMPARABLE TO THE CBO REFERENCE SHARE — reported for this")
+        print("  project's own distribution only. These rows measure a share of POLICIES;")
         print(f"  CBO's two thirds is a share of {unit}. The two are different estimands, so")
-        print(f"  the 'vs CBO' cell is n/a by construction and not by absence of data.")
+        print("  the 'vs CBO' cell is n/a by construction and not by absence of data.")
         print(header)
         for _, r in other.iterrows():
             _row(r)
@@ -2436,10 +2436,10 @@ def report_band(df_band: pd.DataFrame, mode: str) -> None:
     print(f"\n  'vs CBO' is percentage points against CBO's ~"
           f"{100 * float(r0['reference_band_share']):.0f}% of {unit}; 'Width' is the "
           f"central-two-thirds")
-    print(f"  span relative to the CBO range; 'Overlap' is the shared span as a share of the")
-    print(f"  combined span. The central-two-thirds interval IS comparable under both")
-    print(f"  weightings: it is a property of this project's own distribution.")
-    print(f"  The CBO range is FIXED: the source publishes no uncertainty for it.")
+    print("  span relative to the CBO range; 'Overlap' is the shared span as a share of the")
+    print("  combined span. The central-two-thirds interval IS comparable under both")
+    print("  weightings: it is a property of this project's own distribution.")
+    print("  The CBO range is FIXED: the source publishes no uncertainty for it.")
 
     for _, r in df_band.iterrows():
         label = "Tract (equal)" if r["weighting"] == core.WEIGHT_EQUAL else "Policy"
@@ -2554,7 +2554,7 @@ def report_debug(df_attrition: pd.DataFrame, input_hashes: dict[str, str], mode:
         return
     print(f"\n{'-' * 70}\n[debug] Sample attrition and reconciliation\n{'-' * 70}")
     print(df_attrition.to_string(index=False))
-    print(f"\n[debug] Input SHA-256:")
+    print("\n[debug] Input SHA-256:")
     for path, digest in input_hashes.items():
         print(f"  {digest[:16]}...  {path}")
 

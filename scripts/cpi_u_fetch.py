@@ -60,7 +60,6 @@ from __future__ import annotations
 import argparse
 import csv
 import os
-import sys
 import urllib.request
 from datetime import datetime, timezone
 from typing import Iterable, Sequence

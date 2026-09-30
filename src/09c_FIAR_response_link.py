@@ -1356,8 +1356,8 @@ def _print_dose_response_summary(df_assoc: pd.DataFrame, say) -> None:
                     f"slope/pp={r['slope_per_pp_fiar']:+.4f} (CI excludes 0: "
                     f"{'yes' if r['slope_ci_lo'] > 0 or r['slope_ci_hi'] < 0 else 'no'}) "
                     f"-> positive gradient: {verdict}.")
-    say(f"\n  Associational only (FIAR embeds income, which affects coverage decisions directly). "
-        f"Confounder-adjusted slopes and the burden-THRESHOLD (kink) test: 10_SQ2_threshold.py.")
+    say("\n  Associational only (FIAR embeds income, which affects coverage decisions directly). "
+        "Confounder-adjusted slopes and the burden-THRESHOLD (kink) test: 10_SQ2_threshold.py.")
     say(f"{'=' * 78}")
 
 

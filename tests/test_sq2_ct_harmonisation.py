@@ -41,7 +41,6 @@ from __future__ import annotations
 import importlib.util
 import os
 import sys
-from typing import Any
 
 import duckdb
 import numpy as np

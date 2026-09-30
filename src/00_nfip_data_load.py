@@ -198,7 +198,7 @@ def load_and_filter(nfip_path: str, output_path: str) -> int:
         raise RuntimeError("COUNT(*) query returned no rows — check nfip_path.")
     total: int = row[0]
     filtered = len(df)
-    print(f"\nRecord count summary:")
+    print("\nRecord count summary:")
     print(f"  Total raw records:     {total:>15,}")
     print(f"  After pre-filters:     {filtered:>15,}")
     print(f"  Removed:               {total - filtered:>15,} "

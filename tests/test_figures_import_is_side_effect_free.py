@@ -89,9 +89,9 @@ def test_importing_the_figure_stage_writes_no_figure() -> None:
         f"output/figures/:\n"
         + "\n".join(f"    {c}" for c in created[:20])
         + ("\n    ..." if len(created) > 20 else "")
-        + f"\n\n  A stage loaded by core_io.load_sibling must guard its pipeline "
-          f"behind `if __name__ == \"__main__\":`. Move the drawing code into "
-          f"main().")
+        + "\n\n  A stage loaded by core_io.load_sibling must guard its pipeline "
+          "behind `if __name__ == \"__main__\":`. Move the drawing code into "
+          "main().")
     assert not (before - after), (
         f"Importing src/{FIGURES_MODULE} DELETED files under output/figures/: "
         f"{sorted(before - after)[:20]}")

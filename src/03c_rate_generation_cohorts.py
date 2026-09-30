@@ -244,7 +244,7 @@ def report(df_cohorts: pd.DataFrame, df_comp: pd.DataFrame) -> None:
     print("=" * 78)
 
     print(f"\nA. Renewal cohorts from {COHORT_START[:7]} to the end of the data")
-    print(f"  cohort = month of policyEffectiveDate; one row per month.")
+    print("  cohort = month of policyEffectiveDate; one row per month.")
     print(f"\n  {'Cohort':<9}{'Records':>11}{'Median':>9}{'Mean':>9}{'P25':>8}"
           f"{'P75':>9}{'MoM %':>9}{'Med bldg cover':>16}{'RR2.0':>9}")
     for _, r in df_cohorts.iterrows():
@@ -310,7 +310,6 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     _inputs = stage_inputs(_base)
     _declared = core_io.validate_inputs(_inputs, _base)
     _stale = core_io.assert_inputs_not_stale(_inputs, _base, force, "03c_rate_generation_cohorts.py")
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     nfip_path = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, NFIP_FILENAME)
     if not os.path.exists(nfip_path):
         raise FileNotFoundError(

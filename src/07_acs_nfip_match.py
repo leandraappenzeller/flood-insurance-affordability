@@ -1099,18 +1099,18 @@ def verify_vintage_orphan_hypothesis(df_unmatched_all: pd.DataFrame) -> None:
         if not cond3:
             print(f"    NOTE: {len(only_y1):,} tracts appear in {y1} that were absent in {y0} "
                   f"(observation 3 ✗).")
-            print(f"    Entrants are not expected under simple progressive re-geocoding — inspect only_y1.")
-        print(f"    The pattern is consistent with FEMA re-geocoding 2010-GEOID policies onto 2020 "
-              f"boundaries; it does not establish that mechanism.")
+            print("    Entrants are not expected under simple progressive re-geocoding — inspect only_y1.")
+        print("    The pattern is consistent with FEMA re-geocoding 2010-GEOID policies onto 2020 "
+              "boundaries; it does not establish that mechanism.")
         n_rescued_shown = int((df_unmatched_all["category"] == "vintage_rescued").sum())
         if n_rescued_shown:
             print(f"    Vintage reconstruction (Step D) already applied: {n_rescued_shown:,} vintage "
                   f"tract-year observations reconstructed via the 2020<->2010 Census Tract "
                   f"Relationship File.")
         else:
-            print(f"    No reconstruction applied for this basis; retired-2010 tracts leave at Step D.")
+            print("    No reconstruction applied for this basis; retired-2010 tracts leave at Step D.")
     else:
-        print(f"\n  RESULT: the two observations do not jointly support the re-geocoding hypothesis.")
+        print("\n  RESULT: the two observations do not jointly support the re-geocoding hypothesis.")
         print(f"    Stable overlap: {len(overlap):,}/{len(tracts_y0):,} (obs 1 {'✓' if cond1 else '✗'}),  "
               f"change in policies in force={pct_change:+.1f}% (obs 2 {'✓' if cond2 else '✗'}),  "
               f"entrants in {y1}={len(only_y1):,} (obs 3 {'✓' if cond3 else '✗'})")
@@ -1870,7 +1870,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print(f"    Cross-year retention ({year}): {len(df_rescued):,} of the tracts just kept have")
             print(f"      < {MIN_POLICIES_PER_TRACT} policies in force in {year} alone "
                   f"({int(df_rescued['n_policies'].sum()):,} in total) — retained only")
-            print(f"      because they passed the threshold in another analysis year.")
+            print("      because they passed the threshold in another analysis year.")
 
         # ------------------------------------------------------------------
         # Step D: ACS match, ONCE PER INCOME BASIS. Steps A-C are
@@ -1996,7 +1996,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
 
     # Cross-basis summary: what the choice of denominator costs in sample size.
     print(f"\n{'=' * 70}")
-    print(f"RETAINED SAMPLE BY INCOME BASIS")
+    print("RETAINED SAMPLE BY INCOME BASIS")
     print(f"{'=' * 70}")
     print(f"  {'Basis':<16} {'Year':>6} {'Tracts':>10} {'Policies':>14} "
           f"{'vs. ' + PRIMARY_INCOME_BASIS:>18}")
@@ -2029,11 +2029,11 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         print(f"    Final analysis sample: {fin0:>10,} -> {fin1:>10,}  "
               f"({fin_delta:+,}, {100 * fin_delta / fin0:+.2f}%)")
         if (raw_delta > 0) != (fin_delta > 0):
-            print(f"    NOTE: the sign flips between the raw and the final sample, so the change")
-            print(f"    is a Step C/D effect rather than a change in underlying flood-insurance")
-            print(f"    uptake. See the per-year Step D breakdown above: retired-2010 tracts")
+            print("    NOTE: the sign flips between the raw and the final sample, so the change")
+            print("    is a Step C/D effect rather than a change in underlying flood-insurance")
+            print("    uptake. See the per-year Step D breakdown above: retired-2010 tracts")
             print(f"    carry far fewer policies in force in {y1} than in {y0}, and those not")
-            print(f"    reconstructed leave the sample at Step D.")
+            print("    reconstructed leave the sample at Step D.")
 
     print("\nScript finished.")
 

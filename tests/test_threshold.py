@@ -624,7 +624,6 @@ class TestFullySwitchingSpec:
         # control's coefficient is 1.0 in regime 1, 5.0 in regime 2 -- only
         # detectable if the design actually lets it switch.
         y = d * (1.0 * x_ctrl[:, 0]) + (1 - d) * (5.0 * x_ctrl[:, 0])
-        w = np.ones(n)
         fit = tr.fit_regime_ols(y, q, x_ctrl, gamma)
         names_1 = [nm for nm in fit["names"] if nm.endswith("_1")][0]
         names_2 = [nm for nm in fit["names"] if nm.endswith("_2")][0]
@@ -653,14 +652,12 @@ class TestSlopeInference:
         rng = np.random.default_rng(11)
         q = rng.uniform(0.001, 0.03, n)
         X = np.empty((n, 0))
-        w = np.ones(n)
         gamma = 0.01
         d = (q <= gamma).astype(float)
         alpha1, alpha2, beta1, beta2 = 0.0, 1.0, 2.0, 5.0
         y = d * (alpha1 + beta1 * q) + (1 - d) * (alpha2 + beta2 * q)  # exact, no noise
 
         fit = tr.fit_regime_ols(y, q, X, gamma)
-        cluster_ids = np.array([f"c{i % 20}" for i in range(n)])
         vcov = tr.hc0_vcov(fit["Z"], fit["resid"])
         result = tr.regime_relationship(fit, vcov, gamma)
 

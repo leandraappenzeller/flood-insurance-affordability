@@ -986,8 +986,8 @@ def _print_h2(frame: pd.DataFrame) -> None:
     if p_floor >= alpha:
         print(f"\n  *** RESOLUTION FLOOR: with {n_boot} draws the smallest attainable two-sided p is")
         print(f"      {p_floor:.4f} >= alpha={alpha}.")
-        print(f"      NO outcome can be 'supported' at this draw count. The verdict column above is")
-        print(f"      uninformative about the data; the effect sizes and intervals are not.")
+        print("      NO outcome can be 'supported' at this draw count. The verdict column above is")
+        print("      uninformative about the data; the effect sizes and intervals are not.")
     print(f"\n  {H2_CAVEAT}")
     # CL-4.6: the caveat's ranges are Entry 5's preregistered wording and stay
     # verbatim (they are also the CSV's caveat column); the realised n per

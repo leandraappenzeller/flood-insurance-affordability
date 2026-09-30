@@ -2407,7 +2407,7 @@ def assign_income_groups(panel: pd.DataFrame, income_df: pd.DataFrame,
     }
     print(f"  Income terciles ({cut_source}): "
           f"low <= ${lo_cut:,.0f} < medium <= ${hi_cut:,.0f} < high")
-    print(f"    reference tracts per group: " +
+    print("    reference tracts per group: " +
           "  ".join(f"{g}={info[f'n_tracts_{g}']:,}" for g in INCOME_GROUPS) +
           f"  (income-unmatched: {info['n_unmatched_in_ref']:,})")
     return group_s, info
@@ -2585,7 +2585,7 @@ def low_income_cdi_focus(panel: pd.DataFrame, mask_cdidii: pd.Series,
     st["state"] = st["state_fips"].map(abbr).fillna(st["state_fips"])
     st = st.sort_values("CDI").reset_index(drop=True)
     states_out = st[["state", "state_fips", "CDI", "P_y0", "n_tracts"]]
-    print(f"\n    states with the most-NEGATIVE (fastest coverage GROWTH) low-income CDI, pooled:")
+    print("\n    states with the most-NEGATIVE (fastest coverage GROWTH) low-income CDI, pooled:")
     # P_y0 is rounded to whole policies FOR DISPLAY ONLY (the CSV keeps full precision); the
     # raw value is fractional because 2010->2020 crosswalk harmonisation splits a tract's
     # policies across target tracts by area/population weight.
@@ -2603,14 +2603,14 @@ def low_income_cdi_focus(panel: pd.DataFrame, mask_cdidii: pd.Series,
     tt["state"] = tt["fips11_2020"].str[:2].map(abbr).fillna(tt["fips11_2020"].str[:2])
     tt = tt.sort_values("CDI").reset_index(drop=True)
     tracts_out = tt[["fips11_2020", "state", "CDI", "P_y0", "FIAR_median", "poverty_share"]]
-    print(f"\n    tracts with the most-NEGATIVE low-income CDI (smallest tracts move most -> see P_y0):")
+    print("\n    tracts with the most-NEGATIVE low-income CDI (smallest tracts move most -> see P_y0):")
     _print_df(_round_p_y0(tracts_out.head(top_n)),
               ["fips11_2020", "state", "CDI", "P_y0", "FIAR_median", "poverty_share"])
     print("      (P_y0 = baseline in-force policies, rounded to whole policies for display)")
 
     # 4) distribution of the CDI changes across low-income tracts
     qs = np.percentile(cdi, [10, 25, 50, 75, 90])
-    print(f"\n    low-income CDI distribution (per tract, + = thinned / - = grew):")
+    print("\n    low-income CDI distribution (per tract, + = thinned / - = grew):")
     print(f"      mean={cdi.mean():+.4f}  sd={cdi.std(ddof=1):.4f}   "
           f"P10={qs[0]:+.4f}  P25={qs[1]:+.4f}  median={qs[2]:+.4f}  P75={qs[3]:+.4f}  P90={qs[4]:+.4f}")
     print(f"      min={cdi.min():+.4f}  max={cdi.max():+.4f}")
@@ -2618,7 +2618,7 @@ def low_income_cdi_focus(panel: pd.DataFrame, mask_cdidii: pd.Series,
     # 5) rank correlations with FIAR (affordability burden) and below-poverty share
     rho_f, n_f = _spearman_rho(tt["CDI"].to_numpy(dtype=float), tt["FIAR_median"].to_numpy(dtype=float))
     rho_p, n_p = _spearman_rho(tt["CDI"].to_numpy(dtype=float), tt["poverty_share"].to_numpy(dtype=float))
-    print(f"\n    rank correlations (Spearman, per low-income tract; + = more burden goes with more THINNING):")
+    print("\n    rank correlations (Spearman, per low-income tract; + = more burden goes with more THINNING):")
     print(f"      CDI vs FIAR_median    rho = {rho_f:+.3f}  (n={n_f:,})")
     print(f"      CDI vs poverty share  rho = {rho_p:+.3f}  (n={n_p:,})")
 
@@ -2662,10 +2662,10 @@ def low_income_cdi_focus(panel: pd.DataFrame, mask_cdidii: pd.Series,
         cb, cc = cb[keep], cc[keep]
         nbc = len(bc)
         bldg_cont_out = bc[["fips11_2020", "P_y0", "CDI_building", "CDI_contents"]]
-        print(f"\n    building-only vs contents-only coverage change, low-income tracts (Step 6, adapted):")
+        print("\n    building-only vs contents-only coverage change, low-income tracts (Step 6, adapted):")
         print(f"      pooled CDI on BUILDING only = {agg_b:>+9.4f}   (contents excluded)")
         print(f"      pooled CDI on CONTENTS only = {agg_c:>+9.4f}   (building excluded)")
-        print(f"      sign: CDI < 0 = coverage per policy GREW;  CDI > 0 = THINNED")
+        print("      sign: CDI < 0 = coverage per policy GREW;  CDI > 0 = THINNED")
         if nbc:
             bdir, cdir = _dir3(cb), _dir3(cc)
             cell = {(b, c): int(((bdir == b) & (cdir == c)).sum()) for b in _DIRS for c in _DIRS}
@@ -3027,7 +3027,7 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
 
     # ---- Step 1: build the two-year tract panel (brief A-C; COVERAGE_SCOPE, VINTAGE_MODE) ----
     _step("1", "Build the two-year tract panel",
-          f"aggregate policies to tracts each year -> crosswalk to 2020 geography -> outer-join the years",
+          "aggregate policies to tracts each year -> crosswalk to 2020 geography -> outer-join the years",
           f"scope='{scope}', vintage='{VINTAGE_MODE}', coverage='{COVERAGE_SCOPE}'")
     # The TRACT panel (area allocation) is kept for the LEVEL outputs only:
     # dyn_panel_tract.parquet and dyn_income_levels (Step 4). See STEP B'.

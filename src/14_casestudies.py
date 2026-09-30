@@ -1381,8 +1381,8 @@ def print_fiar_section(results: dict[str, pd.DataFrame]) -> None:
 
     # -- 2.2 national distribution position --
     print_subsection("2.2", "National FIAR distribution position")
-    print(f"  Percentile position (0-100) of each state's median tract/policy within the")
-    print(f"  national policy-weighted FIAR distribution — NOT a state rank of 1..51.")
+    print("  Percentile position (0-100) of each state's median tract/policy within the")
+    print("  national policy-weighted FIAR distribution — NOT a state rank of 1..51.")
     gap = results["gap"]
     rows = []
     for _, r in gap.iterrows():

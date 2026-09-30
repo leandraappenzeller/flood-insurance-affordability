@@ -853,7 +853,7 @@ def check_cancellation_voidance_reason_code(df: pd.DataFrame) -> None:
     affordability_codes = ['05', '30']
     aff = df[df['cancellationVoidanceReasonCode'].isin(affordability_codes)]
     non_null_total = df['cancellationVoidanceReasonCode'].notnull().sum()
-    print(f"\nAffordability-relevant cancellations (05, 30):")
+    print("\nAffordability-relevant cancellations (05, 30):")
     print(aff['cancellationVoidanceReasonCode'].value_counts().sort_index())
     print(f"Total: {len(aff):,} ({100 * len(aff) / non_null_total:.2f}% of non-null entries)")
     # Codes 05 and 30 account for 2.6% of non-null entries.

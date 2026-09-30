@@ -457,7 +457,6 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     _inputs = stage_inputs(_base)
     _declared = core_io.validate_inputs(_inputs, _base)
     _stale = core_io.assert_inputs_not_stale(_inputs, _base, force, "03_nfip_filters_applied.py")
-    base_dir      = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     filtered_path = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, "nfip_sfh_primary.parquet")
     output_path   = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, "nfip_sfh_analysis.parquet")
 

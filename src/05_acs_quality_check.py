@@ -104,7 +104,6 @@ applied to both products. This script therefore applies its own CV check.
 # =============================================================
 import sys
 import os
-import time
 import argparse
 from typing import cast
 
@@ -234,7 +233,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # numeric columns must be float64 after sentinel replacement.
         # Any unexpected dtype indicates a processing error in 04.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 1: DataFrame structure ---")
+        print("\n--- CHECK 1: DataFrame structure ---")
         expected = {
             "median_hh_income":         "float64",
             "median_hh_income_moe":     "float64",
@@ -288,25 +287,25 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         nan_e   = df["median_hh_income"].isna().sum()
         nan_moe = df["median_hh_income_moe"].isna().sum()
 
-        print(f"\n--- CHECK 2: Suppression and missing values ---")
+        print("\n--- CHECK 2: Suppression and missing values ---")
         print(f"  NaN in E (excluded from FIAR): {nan_e:>8,}  ({nan_e / len(df) * 100:.2f}%)")
         print(f"  NaN in MOE:                    {nan_moe:>8,}  ({nan_moe / len(df) * 100:.2f}%)")
 
-        print(f"\n  E-value flag breakdown:")
+        print("\n  E-value flag breakdown:")
         flag_counts = df["median_hh_income_flag"].value_counts(dropna=True)
         if not flag_counts.empty:
             for reason, n in flag_counts.items():
                 print(f"    {reason:<45} {n:>6,}  ({n / len(df) * 100:.2f}%)")
         else:
-            print(f"    No flags set.")
+            print("    No flags set.")
 
-        print(f"\n  MOE flag breakdown:")
+        print("\n  MOE flag breakdown:")
         moe_flag_counts = df["median_hh_income_moe_flag"].value_counts(dropna=True)
         if not moe_flag_counts.empty:
             for reason, n in moe_flag_counts.items():
                 print(f"    {reason:<45} {n:>6,}  ({n / len(df) * 100:.2f}%)")
         else:
-            print(f"    No flags set.")
+            print("    No flags set.")
 
         # RESULT: The two open-ended-interval EA codes (2,500- and 250,000+) are
         # both summarised under a single MOE flag, "moe_open_ended_interval"
@@ -326,7 +325,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         valid_with_flag = (~nan_e_mask & has_flag).sum()
         nan_without_flag = (nan_e_mask & ~has_flag).sum()
 
-        print(f"\n--- CHECK 2b: Flag consistency ---")
+        print("\n--- CHECK 2b: Flag consistency ---")
         print(f"  NaN in E without flag (should be 0):      {nan_without_flag:>6,}")
         print(f"  Valid E with flag (only boundary allowed): {valid_with_flag:>6,}")
 
@@ -347,8 +346,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         e_valid_moe_nan = (~nan_e_mask & df["median_hh_income_moe"].isna()).sum()
         print(f"\n  E NaN but MOE valid (should be 0):        {e_nan_moe_valid:>6,}")
         print(f"  E valid but MOE NaN (boundary tracts):    {e_valid_moe_nan:>6,}")
-        print(f"  NOTE: E-valid/MOE-NaN tracts are the boundary-value tracts from CHECK 3.")
-        print(f"        They are excluded from the CV calculation in CHECK 6.")
+        print("  NOTE: E-valid/MOE-NaN tracts are the boundary-value tracts from CHECK 3.")
+        print("        They are excluded from the CV calculation in CHECK 6.")
 
         # RESULT: Whenever E is NaN, MOE is NaN too — the only "E valid but MOE NaN"
         # cases are the open-ended-interval (boundary) tracts (488 in 2023 / 558 in
@@ -369,12 +368,12 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # Both are flagged in median_hh_income_flag via the EA annotation.
         # ----------------------------------------------------------
         if "median_hh_income_ea" not in df.columns:
-            print(f"\n--- CHECK 3: Skipped - EA column absent. Re-run 04_acs_data_load.py. ---")
+            print("\n--- CHECK 3: Skipped - EA column absent. Re-run 04_acs_data_load.py. ---")
         else:
             n_minus = (df["median_hh_income_ea"] == EA_BOUNDARY_MINUS).sum()
             n_plus  = (df["median_hh_income_ea"] == EA_BOUNDARY_PLUS).sum()
 
-            print(f"\n--- CHECK 3: Open-ended boundary values ---")
+            print("\n--- CHECK 3: Open-ended boundary values ---")
             print(f"  median- (EA = '{EA_BOUNDARY_MINUS}', E = $2,499):    {n_minus:>6,}  "
                   f"({n_minus / len(df) * 100:.3f}%)")
             print(f"  median+ (EA = '{EA_BOUNDARY_PLUS}', E = $250,001): {n_plus:>6,}  "
@@ -383,14 +382,14 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             if n_minus > 0:
                 states = df[df["median_hh_income_ea"] == EA_BOUNDARY_MINUS]["state_abbr"] \
                            .value_counts().head(5)
-                print(f"  Top states (median-):")
+                print("  Top states (median-):")
                 for st, n in states.items():
                     print(f"    {st}: {n:,}")
 
             if n_plus > 0:
                 states = df[df["median_hh_income_ea"] == EA_BOUNDARY_PLUS]["state_abbr"] \
                            .value_counts().head(5)
-                print(f"  Top states (median+):")
+                print("  Top states (median+):")
                 for st, n in states.items():
                     print(f"    {st}: {n:,}")
 
@@ -446,10 +445,10 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # ----------------------------------------------------------
         neg_count = (df["median_hh_income"] < 0).sum()
 
-        print(f"\n--- CHECK 4: Negative values ---")
+        print("\n--- CHECK 4: Negative values ---")
         print(f"  Negative values (should be 0): {neg_count:>6,}")
         if neg_count > 0:
-            print(f"  ERROR — affected tracts:")
+            print("  ERROR — affected tracts:")
             print(df[df["median_hh_income"] < 0][
                 ["fips11", "state_abbr", "median_hh_income", "median_hh_income_flag"]
             ].to_string(index=False))
@@ -467,7 +466,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # ----------------------------------------------------------
         valid = df["median_hh_income"].dropna()
 
-        print(f"\n--- CHECK 5: Empirical distribution ---")
+        print("\n--- CHECK 5: Empirical distribution ---")
         print(f"  Valid observations:        {len(valid):>10,}")
         print(f"  Minimum:                   {valid.min():>10,.0f} USD")
         print(f"  P1:                        {valid.quantile(0.01):>10,.0f} USD")
@@ -476,9 +475,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         print(f"  Maximum:                   {valid.max():>10,.0f} USD")
 
         if valid.min() == 2499:
-            print(f"  NOTE: Minimum = $2,499 - equals median- boundary value.")
+            print("  NOTE: Minimum = $2,499 - equals median- boundary value.")
         if valid.max() == 250001:
-            print(f"  NOTE: Maximum = $250,001 - equals median+ boundary value.")
+            print("  NOTE: Maximum = $250,001 - equals median+ boundary value.")
 
         # RESULT: The minimum and maximum equal the open-interval boundary codes
         # ($2,499 / $250,001), as expected from CHECK 3. The tract-level P50 is
@@ -515,7 +514,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         n_above = (df_cv["cv"] > CV_THRESHOLD).sum()
         n_above_61 = (df_cv["cv"] > 61).sum()
 
-        print(f"\n--- CHECK 6: CV distribution ---")
+        print("\n--- CHECK 6: CV distribution ---")
         print(f"  Tracts with computable CV: {len(df_cv):>10,}")
         print(f"  Median CV:                 {df_cv['cv'].median():>10.1f}%")
         print(f"  P90 CV:                    {df_cv['cv'].quantile(0.90):>10.1f}%")
@@ -534,7 +533,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             .head(10)
         )
         state_cv.columns = ["High-CV tracts", "Total tracts", "% High-CV"]
-        print(f"\n  Top 10 states by share of high-CV tracts:")
+        print("\n  Top 10 states by share of high-CV tracts:")
         print(state_cv.to_string())
 
         # RESULT: Tracts with CV > 30% fall mostly in the 30-61% range, well below
@@ -557,7 +556,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # ----------------------------------------------------------
         n_excluded = len(df) - len(df_cv)
 
-        print(f"\n--- CHECK 6b: MOE distribution (CV bins, 0-61%) ---")
+        print("\n--- CHECK 6b: MOE distribution (CV bins, 0-61%) ---")
         print(f"  Tracts with computable CV: {len(df_cv):>8,}")
         print(f"  Tracts excluded:           {n_excluded:>8,}  "
               f"(NaN in E or MOE, E = 0, or flagged MOE)")
@@ -599,7 +598,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # This check re-runs the orphan test as a regression guard.
         # If any assertion fails, the annotation columns must NOT be dropped.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 7: EA/MA annotation redundancy ---")
+        print("\n--- CHECK 7: EA/MA annotation redundancy ---")
 
         if "median_hh_income_ea" in df.columns:
             # EA: every non-null EA value should be covered by _flag, and vice versa.
@@ -616,7 +615,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print(f"  flag non-null, EA null (flag orphans): {flag_orphan:>6,}  (should be 0)")
             print(f"  EA <-> flag perfectly synchronous:     {sync_ea}")
         else:
-            print(f"  EA column absent — skipping EA redundancy check.")
+            print("  EA column absent — skipping EA redundancy check.")
 
         if "median_hh_income_ma" in df.columns:
             ma_notnull   = df["median_hh_income_ma"].notna()
@@ -626,10 +625,10 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print(f"  MA non-null, moe_flag null (MA orphans): {ma_orphan:>5,}  (should be 0)")
             print(f"  MA <-> moe_flag perfectly synchronous:   {sync}")
             if not sync or ma_orphan > 0:
-                print(f"  WARNING: MA and moe_flag are out of sync — "
-                      f"do not treat MA as redundant.")
+                print("  WARNING: MA and moe_flag are out of sync — "
+                      "do not treat MA as redundant.")
         else:
-            print(f"  MA column absent — skipping MA redundancy check.")
+            print("  MA column absent — skipping MA redundancy check.")
 
         # RESULT: EA/MA annotations and the corresponding _flag columns are perfectly
         # synchronous in both vintages (0 orphans). MA is therefore fully redundant
@@ -711,7 +710,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # and that the join keys are present. Any missing column or
         # unexpected dtype indicates a processing error in 04.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 1: DataFrame structure ---")
+        print("\n--- CHECK 1: DataFrame structure ---")
         expected_numeric = ["hh_total", "hh_total_moe"] + BIN_COLS
         expected_other = {
             "fips11":     "str",
@@ -756,7 +755,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # confirms whether B19001 — unlike B19013's median — is published
         # without tract-level suppression.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 2: Suppression and missing values ---")
+        print("\n--- CHECK 2: Suppression and missing values ---")
         any_flags = False
         for col in ["hh_total", "hh_total_moe"] + BIN_COLS:
             flag_counts = df[f"{col}_flag"].value_counts(dropna=True)
@@ -766,8 +765,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 print(f"  {col:<14} NaN: {nan_count:>6,}   flags: {dict(flag_counts)}")
 
         if not any_flags:
-            print(f"  No suppression flags and no NaN values in hh_total, hh_total_moe, "
-                  f"or any of the 16 bins.")
+            print("  No suppression flags and no NaN values in hh_total, hh_total_moe, "
+                  "or any of the 16 bins.")
 
         # RESULT: 0 flags and 0 NaN across hh_total, hh_total_moe and all 16 bins,
         # in both vintages. Unlike B19013's median (which can be undefined for
@@ -788,13 +787,13 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         diff = bin_sum - df["hh_total"]
         n_mismatch = (diff != 0).sum()
 
-        print(f"\n--- CHECK 3: Bin additivity (sum of 16 bins == hh_total) ---")
+        print("\n--- CHECK 3: Bin additivity (sum of 16 bins == hh_total) ---")
         print(f"  Tracts checked:                 {len(df):>10,}")
         print(f"  Mismatches (should be 0):       {n_mismatch:>10,}")
         print(f"  Max absolute difference:        {diff.abs().max():>10.0f}")
 
         if n_mismatch > 0:
-            print(f"  ERROR — affected tracts:")
+            print("  ERROR — affected tracts:")
             mism = df.loc[diff != 0, ["fips11", "state_abbr", "hh_total"]].copy()
             mism["bin_sum"] = bin_sum[diff != 0]
             mism["diff"] = diff[diff != 0]
@@ -812,7 +811,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # replacement (CHECK 2 found none to replace), no negative values
         # should remain in hh_total, hh_total_moe, or any of the 16 bins.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 4: Negative values ---")
+        print("\n--- CHECK 4: Negative values ---")
         neg_total = 0
         for col in ["hh_total", "hh_total_moe"] + BIN_COLS:
             neg_count = (df[col] < 0).sum()
@@ -820,7 +819,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 neg_total += neg_count
                 print(f"  ERROR: {col} has {neg_count:,} negative values")
         if neg_total == 0:
-            print(f"  Negative values across hh_total, hh_total_moe and all 16 bins: 0")
+            print("  Negative values across hh_total, hh_total_moe and all 16 bins: 0")
 
         # RESULT: No negative values in either vintage, as expected for count data.
 
@@ -838,13 +837,13 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         n_zero = zero_mask.sum()
         bins_also_zero = (df.loc[zero_mask, BIN_COLS].sum(axis=1) == 0).all()
 
-        print(f"\n--- CHECK 5: Zero-population tracts (hh_total == 0) ---")
+        print("\n--- CHECK 5: Zero-population tracts (hh_total == 0) ---")
         print(f"  Tracts with hh_total == 0:      {n_zero:>10,}  ({n_zero / len(df) * 100:.2f}%)")
         print(f"  All 16 bins also 0 (consistent): {bins_also_zero}")
 
         states = df.loc[zero_mask, "state_abbr"].value_counts().head(5)
         if n_zero > 0:
-            print(f"  Top states (zero-population tracts):")
+            print("  Top states (zero-population tracts):")
             for st, n in states.items():
                 print(f"    {st}: {n:,}")
 
@@ -889,7 +888,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # two tract sets are identical, which would imply a single,
         # consistent exclusion set for FIAR across both variables.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 5c: hh_total == 0 vs. B19013 suppressed tracts ---")
+        print("\n--- CHECK 5c: hh_total == 0 vs. B19013 suppressed tracts ---")
         b19013_path = os.path.join(RAW_DIR, f"acs_B19013_{year}.parquet")
         if not os.path.exists(b19013_path):
             print(f"  SKIPPED - {os.path.basename(b19013_path)} not found.")
@@ -911,12 +910,12 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print(f"  Sets identical:                     {zero_fips == suppressed_fips}")
 
             if zero_only:
-                print(f"\n  Example fips11 only in hh_total == 0 (max 5):")
+                print("\n  Example fips11 only in hh_total == 0 (max 5):")
                 for f in sorted(zero_only)[:5]:
                     print(f"    {f}")
 
             if suppressed_only:
-                print(f"\n  Example fips11 only in B19013-suppressed (max 5):")
+                print("\n  Example fips11 only in B19013-suppressed (max 5):")
                 for f in sorted(suppressed_only)[:5]:
                     print(f"    {f}")
 
@@ -941,7 +940,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # ----------------------------------------------------------
         valid = df["hh_total"]
 
-        print(f"\n--- CHECK 6: Empirical distribution (hh_total) ---")
+        print("\n--- CHECK 6: Empirical distribution (hh_total) ---")
         print(f"  Tracts:                     {len(valid):>10,}")
         print(f"  Minimum:                    {valid.min():>10,.0f} households")
         print(f"  P1:                         {valid.quantile(0.01):>10,.0f} households")
@@ -977,7 +976,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
 
         n_above = (df_cv["cv"] > CV_THRESHOLD).sum()
 
-        print(f"\n--- CHECK 7: CV distribution (hh_total) ---")
+        print("\n--- CHECK 7: CV distribution (hh_total) ---")
         print(f"  Tracts with computable CV: {len(df_cv):>10,}")
         print(f"  Median CV:                 {df_cv['cv'].median():>10.1f}%")
         print(f"  P90 CV:                    {df_cv['cv'].quantile(0.90):>10.1f}%")
@@ -1002,7 +1001,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         national = df[BIN_COLS].sum()
         national_pct = national / national.sum() * 100
 
-        print(f"\n--- CHECK 8: National income-bin distribution ---")
+        print("\n--- CHECK 8: National income-bin distribution ---")
         print(f"  {'Bin':<14} {'Households':>14}  {'% of total':>10}")
         for col in BIN_COLS:
             print(f"  {col:<14} {national[col]:>14,.0f}  {national_pct[col]:>9.2f}%")
@@ -1061,7 +1060,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # that the join keys are present. Any missing column or unexpected
         # dtype indicates a processing error in 04.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 1: DataFrame structure ---")
+        print("\n--- CHECK 1: DataFrame structure ---")
         TENURE_COLS = ["tenure_total", "owner_occupied", "renter_occupied"]
 
         for col in TENURE_COLS:
@@ -1096,7 +1095,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # whether B25003 - like B19001's counts - is published without
         # tract-level suppression.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 2: Suppression and missing values ---")
+        print("\n--- CHECK 2: Suppression and missing values ---")
         any_flags = False
         for col in TENURE_COLS:
             flag_counts = df[f"{col}_flag"].value_counts(dropna=True)
@@ -1106,8 +1105,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 print(f"  {col:<16} NaN: {nan_count:>6,}   flags: {dict(flag_counts)}")
 
         if not any_flags:
-            print(f"  No suppression flags and no NaN values in tenure_total, "
-                  f"owner_occupied, or renter_occupied.")
+            print("  No suppression flags and no NaN values in tenure_total, "
+                  "owner_occupied, or renter_occupied.")
 
         # RESULT: 0 flags and 0 NaN across all three columns, in both vintages -
         # like B19001, B25003 reports occupied-housing-unit counts without
@@ -1125,13 +1124,13 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         diff = occ_sum - df["tenure_total"]
         n_mismatch = (diff != 0).sum()
 
-        print(f"\n--- CHECK 3: Additivity (owner + renter == tenure_total) ---")
+        print("\n--- CHECK 3: Additivity (owner + renter == tenure_total) ---")
         print(f"  Tracts checked:                 {len(df):>10,}")
         print(f"  Mismatches (should be 0):       {n_mismatch:>10,}")
         print(f"  Max absolute difference:        {diff.abs().max():>10.0f}")
 
         if n_mismatch > 0:
-            print(f"  ERROR — affected tracts:")
+            print("  ERROR — affected tracts:")
             mism = df.loc[diff != 0, ["fips11", "state_abbr", "tenure_total",
                                        "owner_occupied", "renter_occupied"]].copy()
             mism["diff"] = diff[diff != 0]
@@ -1148,7 +1147,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # replacement, no negative values should remain in tenure_total,
         # owner_occupied or renter_occupied.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 4: Negative values ---")
+        print("\n--- CHECK 4: Negative values ---")
         neg_total = 0
         for col in TENURE_COLS:
             neg_count = (df[col] < 0).sum()
@@ -1156,8 +1155,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 neg_total += neg_count
                 print(f"  ERROR: {col} has {neg_count:,} negative values")
         if neg_total == 0:
-            print(f"  Negative values across tenure_total, owner_occupied and "
-                  f"renter_occupied: 0")
+            print("  Negative values across tenure_total, owner_occupied and "
+                  "renter_occupied: 0")
 
         # RESULT: No negative values in either vintage, as expected for count data.
 
@@ -1177,13 +1176,13 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             (df.loc[zero_mask, "renter_occupied"] == 0)
         ).all()
 
-        print(f"\n--- CHECK 5: Zero-occupancy tracts (tenure_total == 0) ---")
+        print("\n--- CHECK 5: Zero-occupancy tracts (tenure_total == 0) ---")
         print(f"  Tracts with tenure_total == 0:   {n_zero:>10,}  ({n_zero / len(df) * 100:.2f}%)")
         print(f"  owner + renter also 0 (consistent): {components_also_zero}")
 
         if n_zero > 0:
             states = df.loc[zero_mask, "state_abbr"].value_counts().head(5)
-            print(f"  Top states (zero-occupancy tracts):")
+            print("  Top states (zero-occupancy tracts):")
             for st, n in states.items():
                 print(f"    {st}: {n:,}")
 
@@ -1202,7 +1201,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # i.e. whether filtering on B19013's suppression flag for FIAR already
         # excludes all B25003 zero-occupancy tracts.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 5a: tenure_total == 0 vs. B19013 suppressed tracts ---")
+        print("\n--- CHECK 5a: tenure_total == 0 vs. B19013 suppressed tracts ---")
         b19013_path = os.path.join(RAW_DIR, f"acs_B19013_{year}.parquet")
         if not os.path.exists(b19013_path):
             print(f"  SKIPPED - {os.path.basename(b19013_path)} not found.")
@@ -1224,7 +1223,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print(f"  tenure_total == 0 is subset of suppressed: {zero_only == set()}")
 
             if zero_only:
-                print(f"\n  Example fips11 only in tenure_total == 0 (max 5):")
+                print("\n  Example fips11 only in tenure_total == 0 (max 5):")
                 for f in sorted(zero_only)[:5]:
                     print(f"    {f}")
 
@@ -1241,7 +1240,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         df_ratio["owner_ratio"] = df_ratio["owner_occupied"] / df_ratio["tenure_total"]
         ratio = df_ratio["owner_ratio"]
 
-        print(f"\n--- CHECK 6: Empirical distribution (owner_occupied / tenure_total) ---")
+        print("\n--- CHECK 6: Empirical distribution (owner_occupied / tenure_total) ---")
         print(f"  Tracts with defined ratio:  {len(ratio):>10,}")
         print(f"  Minimum:                    {ratio.min():>10.3f}")
         print(f"  P1:                         {ratio.quantile(0.01):>10.3f}")
@@ -1348,7 +1347,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # after sentinel replacement. Any unexpected dtype indicates a
         # processing error in 04.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 1: DataFrame structure ---")
+        print("\n--- CHECK 1: DataFrame structure ---")
         for est in B25119_ESTIMATES:
             expected = {
                 est:                 "float64",
@@ -1405,7 +1404,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         #   -333333333 -> moe_open_ended_interval        (MOE column only)
         #   -555555555 -> moe_not_applicable_controlled  (MOE column only)
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 2: Suppression and missing values ---")
+        print("\n--- CHECK 2: Suppression and missing values ---")
         for est in B25119_ESTIMATES:
             nan_e   = df[est].isna().sum()
             nan_moe = df[f"{est}_moe"].isna().sum()
@@ -1413,21 +1412,21 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print(f"    NaN in E:   {nan_e:>8,}  ({nan_e / len(df) * 100:.2f}%)")
             print(f"    NaN in MOE: {nan_moe:>8,}  ({nan_moe / len(df) * 100:.2f}%)")
 
-            print(f"    E-value flag breakdown:")
+            print("    E-value flag breakdown:")
             flag_counts = df[f"{est}_flag"].value_counts(dropna=True)
             if not flag_counts.empty:
                 for reason, n in flag_counts.items():
                     print(f"      {reason:<45} {n:>6,}  ({n / len(df) * 100:.2f}%)")
             else:
-                print(f"      No flags set.")
+                print("      No flags set.")
 
-            print(f"    MOE flag breakdown:")
+            print("    MOE flag breakdown:")
             moe_flag_counts = df[f"{est}_moe_flag"].value_counts(dropna=True)
             if not moe_flag_counts.empty:
                 for reason, n in moe_flag_counts.items():
                     print(f"      {reason:<45} {n:>6,}  ({n / len(df) * 100:.2f}%)")
             else:
-                print(f"      No flags set.")
+                print("      No flags set.")
 
         # RESULT: Only ONE E-side sentinel category occurs for any of the three
         # estimates, in both vintages: suppressed_insufficient_obs (-666666666).
@@ -1454,7 +1453,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # vocabulary. Failure here indicates a processing error in
         # handle_sentinels() in 04_acs_data_load.py.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 2b: Flag consistency ---")
+        print("\n--- CHECK 2b: Flag consistency ---")
         for est in B25119_ESTIMATES:
             nan_e_mask       = df[est].isna()
             has_flag         = df[f"{est}_flag"].notna()
@@ -1475,16 +1474,16 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 print(f"    ERROR: {len(bad):,} valid E values carry a SENTINEL-derived flag:")
                 print(bad[["fips11", "state_abbr", est, f"{est}_flag"]].to_string(index=False))
             else:
-                print(f"    Valid E values carrying a sentinel-derived flag "
-                      f"(should be 0):        0")
+                print("    Valid E values carrying a sentinel-derived flag "
+                      "(should be 0):        0")
 
             e_nan_moe_valid = (nan_e_mask & df[f"{est}_moe"].notna()).sum()
             e_valid_moe_nan = (~nan_e_mask & df[f"{est}_moe"].isna()).sum()
             print(f"    E NaN but MOE valid (should be 0):          {e_nan_moe_valid:>6,}")
             print(f"    E valid but MOE NaN (boundary tracts):      {e_valid_moe_nan:>6,}")
 
-        print(f"\n  NOTE: E-valid/MOE-NaN tracts are the boundary-value tracts from "
-              f"CHECK 3.\n        They are excluded from the CV calculation in CHECK 6.")
+        print("\n  NOTE: E-valid/MOE-NaN tracts are the boundary-value tracts from "
+              "CHECK 3.\n        They are excluded from the CV calculation in CHECK 6.")
 
         # RESULT: All four tests pass for all three estimates in both vintages:
         # 0 NaN-without-flag, 0 valid estimates carrying a sentinel-derived flag,
@@ -1513,14 +1512,14 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # data. Whether B25119 uses the same jam strings as B19013 ("2,500-" /
         # "250,000+") is a finding of this check, not an input to it.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 3: Open-ended boundary values ---")
+        print("\n--- CHECK 3: Open-ended boundary values ---")
         for est in B25119_ESTIMATES:
             ea_col = f"{est}_ea"
             boundary = df[df[est].notna() & df[ea_col].notna()]
             print(f"\n  {est}: {len(boundary):,} boundary tracts "
                   f"({len(boundary) / len(df) * 100:.3f}% of all tracts)")
             if boundary.empty:
-                print(f"    No valid estimate carries an EA annotation.")
+                print("    No valid estimate carries an EA annotation.")
                 continue
             per_value = boundary.groupby(ea_col)[est].agg(["count", "min", "max"])
             for ea_value, row in per_value.iterrows():
@@ -1528,7 +1527,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                       f"E range: {row['min']:>10,.0f} - {row['max']:>10,.0f} USD")
                 states = boundary.loc[boundary[ea_col] == ea_value,
                                       "state_abbr"].value_counts().head(5)
-                print(f"      Top states: "
+                print("      Top states: "
                       + ", ".join(f"{st} ({n:,})" for st, n in states.items()))
 
         # RESULT: B25119 uses the SAME annotation vocabulary as B19013 - measured
@@ -1601,7 +1600,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # estimates. A negative value indicates an unhandled sentinel or a
         # processing error in 04_acs_data_load.py.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 4: Negative values ---")
+        print("\n--- CHECK 4: Negative values ---")
         neg_total = 0
         for est in B25119_ESTIMATES:
             neg_count = (df[est] < 0).sum()
@@ -1612,7 +1611,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                     ["fips11", "state_abbr", est, f"{est}_flag"]
                 ].to_string(index=False))
         if neg_total == 0:
-            print(f"  Negative values across all three estimates: 0")
+            print("  Negative values across all three estimates: 0")
 
         # RESULT: No negative values in any of the three estimates in either vintage,
         # as expected - Census interpolates these medians from non-negative income
@@ -1626,7 +1625,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # characterise the tails without imposing arbitrary cutoffs. No filtering
         # is applied based on these values.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 5: Empirical distribution ---")
+        print("\n--- CHECK 5: Empirical distribution ---")
         print(f"  {'Estimate':<32} {'N valid':>9} {'Min':>10} {'P1':>10} "
               f"{'P50':>10} {'P99':>10} {'Max':>10}")
         for est in B25119_ESTIMATES:
@@ -1663,7 +1662,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         #   — tracts with a flagged MOE, which is what excludes the
         #     boundary-value tracts of CHECK 3
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 6: CV distribution ---")
+        print("\n--- CHECK 6: CV distribution ---")
         b25119_cv_frames = {}
         for est in B25119_ESTIMATES:
             cv_mask = (
@@ -1678,7 +1677,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
 
             print(f"\n  {est}:")
             if df_cv.empty:
-                print(f"    No tract has a computable CV.")
+                print("    No tract has a computable CV.")
                 continue
             n_above    = (df_cv["cv"] > CV_THRESHOLD).sum()
             n_above_61 = (df_cv["cv"] > 61).sum()
@@ -1700,7 +1699,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 .head(10)
             )
             state_cv.columns = ["High-CV tracts", "Total tracts", "% High-CV"]
-            print(f"    Top 10 states by share of high-CV tracts:")
+            print("    Top 10 states by share of high-CV tracts:")
             print(state_cv.to_string())
 
         # RESULT: Reliability degrades monotonically as the universe narrows, in both
@@ -1727,7 +1726,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         print(f"  Tracts excluded:           {n_excluded:>8,}  "
               f"(NaN in E or MOE, E = 0, or flagged MOE)")
         if df_cv.empty:
-            print(f"  No tract has a computable CV — no distribution to bin.")
+            print("  No tract has a computable CV — no distribution to bin.")
         else:
             print(f"\n  {'CV bin':<20} {'N':>8}  {'%':>7}  {'cumul. %':>9}")
             print(f"  {'-'*48}")
@@ -1763,7 +1762,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # the flag columns do not already have. If any orphan appears, the
         # annotation columns must NOT be treated as redundant.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 7: EA/MA annotation redundancy ---")
+        print("\n--- CHECK 7: EA/MA annotation redundancy ---")
         for est in B25119_ESTIMATES:
             print(f"\n  {est}:")
             ea_notnull   = df[f"{est}_ea"].notna()
@@ -1782,8 +1781,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print(f"    MA non-null, moe_flag null (MA orphans): {ma_orphan:>5,}  (should be 0)")
             print(f"    MA <-> moe_flag perfectly synchronous:   {sync_ma}")
             if not sync_ma or ma_orphan > 0:
-                print(f"    WARNING: MA and moe_flag are out of sync — "
-                      f"do not treat MA as redundant.")
+                print("    WARNING: MA and moe_flag are out of sync — "
+                      "do not treat MA as redundant.")
 
         # RESULT: 0 orphans in every direction, for all three estimates and both
         # vintages; EA <-> flag and MA <-> moe_flag are perfectly synchronous. The
@@ -1804,7 +1803,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # something interestingly different. Both are reported to the whole dollar,
         # so the rounding unit against which "differ" is judged is 1 USD.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 8: median_hh_income_tenure_total vs. B19013 median_hh_income ---")
+        print("\n--- CHECK 8: median_hh_income_tenure_total vs. B19013 median_hh_income ---")
         b19013_path = os.path.join(RAW_DIR, f"acs_B19013_{year}.parquet")
         if not os.path.exists(b19013_path):
             print(f"  SKIPPED - {os.path.basename(b19013_path)} not found.")
@@ -1823,11 +1822,11 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print(f"  B19013 non-null, B25119_001 NaN:     "
                   f"{int((merged['median_hh_income'].notna() & merged['median_hh_income_tenure_total'].isna()).sum()):>10,}")
             if both.empty:
-                print(f"  No tract has both estimates — no difference to describe.")
+                print("  No tract has both estimates — no difference to describe.")
             else:
                 n_exact = int((diff == 0).sum())
                 n_gt_1  = int((diff.abs() > 1).sum())
-                print(f"  Difference (B25119_001 - B19013_001), USD:")
+                print("  Difference (B25119_001 - B19013_001), USD:")
                 print(f"    Exactly equal:                     {n_exact:>10,}  "
                       f"({n_exact / len(both) * 100:.4f}%)")
                 print(f"    |difference| > 1 (rounding unit):  {n_gt_1:>10,}  "
@@ -1842,7 +1841,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                     worst = both.assign(diff=diff).reindex(
                         diff.abs().sort_values(ascending=False).index
                     ).head(10)
-                    print(f"  10 largest absolute differences:")
+                    print("  10 largest absolute differences:")
                     print(worst.to_string(index=False))
 
         # RESULT: B25119_001 reproduces B19013_001 EXACTLY. All 82,917 (2023) and
@@ -1872,7 +1871,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         print(f"\n--- CHECK 9: {B25119_OWNER} coverage within the Filter-1 sample ---")
         b25003_path = os.path.join(RAW_DIR, f"acs_B25003_{year}.parquet")
         if not os.path.exists(b19013_path) or not os.path.exists(b25003_path):
-            print(f"  SKIPPED - B19013 and/or B25003 parquet not found.")
+            print("  SKIPPED - B19013 and/or B25003 parquet not found.")
         else:
             df_b19013 = pd.read_parquet(b19013_path, columns=["fips11", "median_hh_income"])
             df_b25003 = pd.read_parquet(
@@ -1896,8 +1895,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 absent = in_sample.loc[in_sample[B25119_OWNER].isna(), ["fips11", "state_abbr"]]
                 absent = absent.merge(df_b25003, on="fips11", how="left")
                 top = absent.sort_values("owner_occupied", ascending=False).head(10)
-                print(f"\n  10 largest tracts with a suppressed owner median, "
-                      f"by owner_occupied (B25003):")
+                print("\n  10 largest tracts with a suppressed owner median, "
+                      "by owner_occupied (B25003):")
                 print(top.to_string(index=False))
                 print(f"\n  owner_occupied among these {n_absent:,} tracts: "
                       f"min {absent['owner_occupied'].min():,.0f} | "
@@ -1954,11 +1953,11 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                   f"{owner_suppressed == b19013_suppressed}")
 
             if owner_only:
-                print(f"\n  Example fips11 only owner-median suppressed (max 5):")
+                print("\n  Example fips11 only owner-median suppressed (max 5):")
                 for f in sorted(owner_only)[:5]:
                     print(f"    {f}")
             if b19013_only:
-                print(f"\n  Example fips11 only B19013 suppressed (max 5):")
+                print("\n  Example fips11 only B19013 suppressed (max 5):")
                 for f in sorted(b19013_only)[:5]:
                     print(f"    {f}")
 
@@ -1993,7 +1992,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # direction is therefore reported as a COUNT, explicitly not as a
         # violation. The same pair of tests is run for renter.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 11: consistency with B25003 tenure counts ---")
+        print("\n--- CHECK 11: consistency with B25003 tenure counts ---")
         if not os.path.exists(b25003_path):
             print(f"  SKIPPED - {os.path.basename(b25003_path)} not found.")
         else:
@@ -2014,7 +2013,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 print(f"    VIOLATIONS (count 0 but median defined, should be 0): "
                       f"{len(violations):>6,}")
                 if not violations.empty:
-                    print(f"    ERROR — affected tracts (max 10):")
+                    print("    ERROR — affected tracts (max 10):")
                     print(violations[["fips11", "state_abbr", count_col, est]]
                           .head(10).to_string(index=False))
 
@@ -2080,10 +2079,10 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print(f"  Paired (both computable):           {len(paired):>10,}")
 
             if paired.empty:
-                print(f"  No paired tract — no comparison possible.")
+                print("  No paired tract — no comparison possible.")
             else:
                 d = paired["cv_owner"] - paired["cv_b19013"]
-                print(f"\n  CV difference (owner - B19013), percentage points:")
+                print("\n  CV difference (owner - B19013), percentage points:")
                 print(f"    Min:    {d.min():>10.2f}")
                 print(f"    P1:     {d.quantile(0.01):>10.2f}")
                 print(f"    P25:    {d.quantile(0.25):>10.2f}")
@@ -2163,9 +2162,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         print(f"B25091 - Mortgage Status (owner-occupied units) | Analysis Year {year}")
         print(f"{'='*60}")
         print(f"Total tracts loaded:       {len(df):>10,}")
-        print(f"NOTE: No MOE variables were requested for B25091 (unlike B19013/B19001), "
-              f"so no CV / statistical-reliability check is possible for this table "
-              f"(see B25003, same limitation).")
+        print("NOTE: No MOE variables were requested for B25091 (unlike B19013/B19001), "
+              "so no CV / statistical-reliability check is possible for this table "
+              "(see B25003, same limitation).")
 
         # ----------------------------------------------------------
         # CHECK 1: DataFrame structure
@@ -2175,7 +2174,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # and that the join keys are present. Any missing column or unexpected
         # dtype indicates a processing error in 04.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 1: DataFrame structure ---")
+        print("\n--- CHECK 1: DataFrame structure ---")
         MORTGAGE_COLS = ["owner_units_total", "with_mortgage", "without_mortgage"]
 
         for col in MORTGAGE_COLS:
@@ -2208,7 +2207,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # with_mortgage and without_mortgage and would record any
         # sentinel-coded (suppressed) value there.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 2: Suppression and missing values ---")
+        print("\n--- CHECK 2: Suppression and missing values ---")
         any_flags = False
         for col in MORTGAGE_COLS:
             flag_counts = df[f"{col}_flag"].value_counts(dropna=True)
@@ -2218,8 +2217,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 print(f"  {col:<18} NaN: {nan_count:>6,}   flags: {dict(flag_counts)}")
 
         if not any_flags:
-            print(f"  No suppression flags and no NaN values in owner_units_total, "
-                  f"with_mortgage, or without_mortgage.")
+            print("  No suppression flags and no NaN values in owner_units_total, "
+                  "with_mortgage, or without_mortgage.")
 
         # RESULT: 0 flags and 0 NaN across all three columns, in both vintages -
         # like B25003, B25091 reports owner-occupied-unit counts without
@@ -2237,13 +2236,13 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         diff = mortgage_sum - df["owner_units_total"]
         n_mismatch = (diff != 0).sum()
 
-        print(f"\n--- CHECK 3: Additivity (with_mortgage + without_mortgage == owner_units_total) ---")
+        print("\n--- CHECK 3: Additivity (with_mortgage + without_mortgage == owner_units_total) ---")
         print(f"  Tracts checked:                 {len(df):>10,}")
         print(f"  Mismatches (should be 0):       {n_mismatch:>10,}")
         print(f"  Max absolute difference:        {diff.abs().max():>10.0f}")
 
         if n_mismatch > 0:
-            print(f"  ERROR — affected tracts:")
+            print("  ERROR — affected tracts:")
             mism = df.loc[diff != 0, ["fips11", "state_abbr", "owner_units_total",
                                        "with_mortgage", "without_mortgage"]].copy()
             mism["diff"] = diff[diff != 0]
@@ -2263,7 +2262,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # replacement, no negative values should remain in owner_units_total,
         # with_mortgage or without_mortgage.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 4: Negative values ---")
+        print("\n--- CHECK 4: Negative values ---")
         neg_total = 0
         for col in MORTGAGE_COLS:
             neg_count = (df[col] < 0).sum()
@@ -2271,8 +2270,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 neg_total += neg_count
                 print(f"  ERROR: {col} has {neg_count:,} negative values")
         if neg_total == 0:
-            print(f"  Negative values across owner_units_total, with_mortgage and "
-                  f"without_mortgage: 0")
+            print("  Negative values across owner_units_total, with_mortgage and "
+                  "without_mortgage: 0")
 
         # RESULT: No negative values in either vintage, as expected for count data.
 
@@ -2293,13 +2292,13 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             (df.loc[zero_mask, "without_mortgage"] == 0)
         ).all()
 
-        print(f"\n--- CHECK 5: Zero-owner tracts (owner_units_total == 0) ---")
+        print("\n--- CHECK 5: Zero-owner tracts (owner_units_total == 0) ---")
         print(f"  Tracts with owner_units_total == 0: {n_zero:>10,}  ({n_zero / len(df) * 100:.2f}%)")
         print(f"  with + without mortgage also 0 (consistent): {components_also_zero}")
 
         if n_zero > 0:
             states = df.loc[zero_mask, "state_abbr"].value_counts().head(5)
-            print(f"  Top states (zero-owner tracts):")
+            print("  Top states (zero-owner tracts):")
             for st, n in states.items():
                 print(f"    {st}: {n:,}")
 
@@ -2320,7 +2319,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # This check tests whether the B25091 zero-owner set is a superset of
         # the B25003 zero-occupancy set, which would confirm this interpretation.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 5b: owner_units_total == 0 vs. B25003 zero-occupancy tracts ---")
+        print("\n--- CHECK 5b: owner_units_total == 0 vs. B25003 zero-occupancy tracts ---")
         b25003_path = os.path.join(RAW_DIR, f"acs_B25003_{year}.parquet")
         if not os.path.exists(b25003_path):
             print(f"  SKIPPED - {os.path.basename(b25003_path)} not found.")
@@ -2359,7 +2358,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # CHECK 5b above compares only the zero-valued subsets; this check
         # compares all tracts.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 5c: owner_units_total == B25003.owner_occupied (all tracts) ---")
+        print("\n--- CHECK 5c: owner_units_total == B25003.owner_occupied (all tracts) ---")
         if df_b25003 is None:
             print(f"  SKIPPED - {os.path.basename(b25003_path)} not found.")
         else:
@@ -2376,7 +2375,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
 
             if n_mismatch > 0:
                 print(f"  Max absolute difference:         {diff.abs().max():>10.0f}")
-                print(f"  ERROR — affected tracts (max 10):")
+                print("  ERROR — affected tracts (max 10):")
                 mism = merged.loc[diff != 0].copy()
                 mism["diff"] = diff[diff != 0]
                 print(mism.head(10).to_string(index=False))
@@ -2402,7 +2401,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         df_ratio["free_and_clear_ratio"] = df_ratio["without_mortgage"] / df_ratio["owner_units_total"]
         ratio = df_ratio["free_and_clear_ratio"]
 
-        print(f"\n--- CHECK 6: Empirical distribution (without_mortgage / owner_units_total) ---")
+        print("\n--- CHECK 6: Empirical distribution (without_mortgage / owner_units_total) ---")
         print(f"  Tracts with defined ratio:  {len(ratio):>10,}")
         print(f"  Minimum:                    {ratio.min():>10.3f}")
         print(f"  P1:                         {ratio.quantile(0.01):>10.3f}")
@@ -2467,9 +2466,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         print(f"B17001 - Poverty Status | Analysis Year {year}")
         print(f"{'='*60}")
         print(f"Total tracts loaded:       {len(df):>10,}")
-        print(f"NOTE: No MOE variables were requested for B17001 (as for B25003/"
-              f"B25091), so no CV / statistical-reliability check is possible "
-              f"for this table.")
+        print("NOTE: No MOE variables were requested for B17001 (as for B25003/"
+              "B25091), so no CV / statistical-reliability check is possible "
+              "for this table.")
 
         # ----------------------------------------------------------
         # CHECK 1: DataFrame structure
@@ -2479,7 +2478,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # the join keys are present. Any missing column or unexpected
         # dtype indicates a processing error in 04.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 1: DataFrame structure ---")
+        print("\n--- CHECK 1: DataFrame structure ---")
         POVERTY_COLS = ["poverty_total", "below_poverty"]
 
         for col in POVERTY_COLS:
@@ -2512,7 +2511,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # below_poverty and would record any sentinel-coded (suppressed)
         # value there.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 2: Suppression and missing values ---")
+        print("\n--- CHECK 2: Suppression and missing values ---")
         any_flags = False
         for col in POVERTY_COLS:
             flag_counts = df[f"{col}_flag"].value_counts(dropna=True)
@@ -2522,8 +2521,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 print(f"  {col:<16} NaN: {nan_count:>6,}   flags: {dict(flag_counts)}")
 
         if not any_flags:
-            print(f"  No suppression flags and no NaN values in poverty_total "
-                  f"or below_poverty.")
+            print("  No suppression flags and no NaN values in poverty_total "
+                  "or below_poverty.")
 
         # RESULT: 0 flags and 0 NaN across both columns, in both vintages -
         # like B25003/B25091, B17001 reports population counts without
@@ -2541,13 +2540,13 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         diff = df["below_poverty"] - df["poverty_total"]
         n_violation = (diff > 0).sum()
 
-        print(f"\n--- CHECK 3: Bound check (below_poverty <= poverty_total) ---")
+        print("\n--- CHECK 3: Bound check (below_poverty <= poverty_total) ---")
         print(f"  Tracts checked:                 {len(df):>10,}")
         print(f"  Violations (should be 0):       {n_violation:>10,}")
         print(f"  Max (below_poverty - poverty_total): {diff.max():>10.0f}")
 
         if n_violation > 0:
-            print(f"  ERROR — affected tracts:")
+            print("  ERROR — affected tracts:")
             viol = df.loc[diff > 0, ["fips11", "state_abbr", "poverty_total", "below_poverty"]].copy()
             viol["diff"] = diff[diff > 0]
             print(viol.to_string(index=False))
@@ -2562,7 +2561,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # replacement, no negative values should remain in poverty_total
         # or below_poverty.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 4: Negative values ---")
+        print("\n--- CHECK 4: Negative values ---")
         neg_total = 0
         for col in POVERTY_COLS:
             neg_count = (df[col] < 0).sum()
@@ -2570,7 +2569,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 neg_total += neg_count
                 print(f"  ERROR: {col} has {neg_count:,} negative values")
         if neg_total == 0:
-            print(f"  Negative values across poverty_total and below_poverty: 0")
+            print("  Negative values across poverty_total and below_poverty: 0")
 
         # RESULT: No negative values in either vintage, as expected for count data.
 
@@ -2586,13 +2585,13 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         n_zero = zero_mask.sum()
         below_also_zero = (df.loc[zero_mask, "below_poverty"] == 0).all()
 
-        print(f"\n--- CHECK 5: Zero-population tracts (poverty_total == 0) ---")
+        print("\n--- CHECK 5: Zero-population tracts (poverty_total == 0) ---")
         print(f"  Tracts with poverty_total == 0:  {n_zero:>10,}  ({n_zero / len(df) * 100:.2f}%)")
         print(f"  below_poverty also 0 (consistent): {below_also_zero}")
 
         if n_zero > 0:
             states = df.loc[zero_mask, "state_abbr"].value_counts().head(5)
-            print(f"  Top states (zero-population tracts):")
+            print("  Top states (zero-population tracts):")
             for st, n in states.items():
                 print(f"    {st}: {n:,}")
 
@@ -2615,7 +2614,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         df_ratio["poverty_ratio"] = df_ratio["below_poverty"] / df_ratio["poverty_total"]
         ratio = df_ratio["poverty_ratio"]
 
-        print(f"\n--- CHECK 6: Empirical distribution (below_poverty / poverty_total) ---")
+        print("\n--- CHECK 6: Empirical distribution (below_poverty / poverty_total) ---")
         print(f"  Tracts with defined ratio:  {len(ratio):>10,}")
         print(f"  Minimum:                    {ratio.min():>10.3f}")
         print(f"  P1:                         {ratio.quantile(0.01):>10.3f}")
@@ -2642,7 +2641,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # (households) per tract, as context for interpreting the poverty
         # indicator alongside the income-based indicators.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 7: Universe comparison (poverty_total vs. B19001 hh_total) ---")
+        print("\n--- CHECK 7: Universe comparison (poverty_total vs. B19001 hh_total) ---")
         b19001_path = os.path.join(RAW_DIR, f"acs_B19001_{year}.parquet")
         if not os.path.exists(b19001_path):
             print(f"  SKIPPED - {os.path.basename(b19001_path)} not found.")
@@ -2655,7 +2654,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             merged["persons_per_hh"] = merged["poverty_total"] / merged["hh_total"]
 
             print(f"  Tracts compared (inner join, hh_total > 0): {len(merged):>10,}")
-            print(f"  poverty_total / hh_total (persons per household):")
+            print("  poverty_total / hh_total (persons per household):")
             print(f"    P1:     {merged['persons_per_hh'].quantile(0.01):>8.2f}")
             print(f"    P50:    {merged['persons_per_hh'].quantile(0.50):>8.2f}")
             print(f"    P99:    {merged['persons_per_hh'].quantile(0.99):>8.2f}")
@@ -2685,11 +2684,11 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # B19013's suppressed tracts), and reports the same relationship
         # against B19013's suppressed (median_hh_income == NaN) tracts.
         # ----------------------------------------------------------
-        print(f"\n--- CHECK 8: poverty_total == 0 vs. B19001 hh_total == 0 / B19013 suppressed ---")
+        print("\n--- CHECK 8: poverty_total == 0 vs. B19001 hh_total == 0 / B19013 suppressed ---")
         b19001_path = os.path.join(RAW_DIR, f"acs_B19001_{year}.parquet")
         b19013_path = os.path.join(RAW_DIR, f"acs_B19013_{year}.parquet")
         if not os.path.exists(b19001_path) or not os.path.exists(b19013_path):
-            print(f"  SKIPPED - B19001 and/or B19013 parquet not found.")
+            print("  SKIPPED - B19001 and/or B19013 parquet not found.")
         else:
             df_b19001_hh = pd.read_parquet(b19001_path, columns=["fips11", "hh_total"])
             df_b19013_med = pd.read_parquet(b19013_path, columns=["fips11", "median_hh_income"])
@@ -2706,7 +2705,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
 
             only_poverty_zero = poverty_zero_fips - hh_zero_fips
             if only_poverty_zero:
-                print(f"\n  Example fips11 with poverty_total == 0 but hh_total > 0 (max 5):")
+                print("\n  Example fips11 with poverty_total == 0 but hh_total > 0 (max 5):")
                 for f in sorted(only_poverty_zero)[:5]:
                     print(f"    {f}")
 
