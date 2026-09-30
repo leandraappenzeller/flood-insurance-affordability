@@ -3646,3 +3646,52 @@ floor stays for every rate; it never applied to presence (CL-4.5).
   30.09.2021 (idea, after hand-in); presence-exit outcome H5e (after
   hand-in); lowering the 10-policy floor (rejected: rates need a
   denominator; the floor is preregistered).
+
+## PASS-1 - the 2024->2025 pass, reference year 2024 (2026-09-30)
+
+Code: 7c2e0dd (a: pass-safety roots and guards, F-23, F-30, X-025
+enforced, PRIMARY_ONLY_STAGES = 09, 09b, 11b, 11c), 78e0bdf (b: pass
+semantics), b0f0477 (11 sys.path regression, caught by the primary
+check). Primary run after (a)/(b): 10e and 11 byte-identical, manifests
+only (703a7f6, 6f3361c). Suite 1953 / 3 / 1 xfailed / 0 failed [run].
+Pass tables: 839dbd3 under pairs/2024_2025/output/tables/ (35 files);
+pairs/*/data and logs ignored; pass figures untracked, pinned by their
+manifest.
+
+Rulings applied [author, 30.09.]: R1 X-005 amended for units - 07b reads
+the primary fiar_tract_B19013_2024 and asserts every unmerged unit's
+n_policies and FIAR_median equal it exactly (17,649 units, 0
+differences); merged units pool as in the primary. R2 pass-specific
+eligibility (>= 10 policies in 2024 or 2025, finite unit FIAR); D-H
+closed on pair_eligibility_delta.csv: 21,013 primary vs 20,960 pass
+units, 18,703 in both, 2,310 primary-only, 2,257 pass-only. R3 chain 00
+-> 03 -> 07b -> 09c -> 10i -> sq2_hls -> 10 -> 10b -> 10d -> 10e ->
+sq2_segmented -> 11 (H5 only) -> 13 (34 change figures). R4 SQ3 levels
+stay 2024; H5 covariates from ACS 2024 = y0.
+
+Finding F-46: the primary NFIP file holds no 2025 policies (00's load
+window keeps terms touching 2023 or 2024), so 00 and 03 run in the
+pass; the pass file's in-force count at 2024-12-31 equals the primary's
+(2,463,842 both) [run].
+
+Pass results (20,960 units, 2,960 merged; 4,035 rescue codes still
+carry policies in 2024/2025):
+- H2: CER +3.98 pp [2.94, 5.14], p 0.004, supported (primary pair +1.31,
+  not supported); CDI -0.41 contradicted; DII +0.85 supported; CTU +0.87.
+- H3 FIAR/CER bivariate (thesis-primary cell): SUPPORTED - tau_hat
+  0.50 %, existence p 0.001, beta_above 0.57 (SE 0.17, p 0.0003),
+  delta_beta 12.7 (SE 5.8). Caveats recorded with it: LR set covers the
+  full support (location not identified); censoring_controls cell
+  delta_beta -4.3 (not supported); 10b: choi_fiar and trim_0.15_legacy
+  not supported, floors / imposed tau / building_only supported;
+  segmented breakpoint 1.84 % [1.39, ...]. Reading: suggestive, not
+  robust to the censoring control or the estimator.
+- H3 CDI, DII and all six poverty cells: not supported.
+- 09c: CER rho 0.061 [0.031, 0.093], slope per pp 0.0033 [-0.002, 0.009].
+- 11 H5: H5b -0.050 (p < 1e-4); H5a/c/d n.s.
+
+Process note: the run batch file lacked setlocal, so FIA_PAIR stayed
+set in the author's shell and the first suite run after the pass ran
+in pass mode (31 failed / 58 skipped). Cleared with set FIA_PAIR=; suite
+green. Rule reaffirmed: set FIA_ before every suite; batch files use
+setlocal.
