@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-09-29T15:30:36+00:00",
-  "runtime_seconds": 144.084,
+  "executed_utc": "2026-09-30T10:03:08+00:00",
+  "runtime_seconds": 71.091,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "7a5079a613fcdbe1fd5be57aac4ac7f4d0174596",
+    "commit": "eb454ccdd9cc51af3ea57be70b30cb7c8af753a0",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -30,82 +30,82 @@
   "inputs": [
     {
       "path": "data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet",
-      "sha256": "3205090ba91bba5df73a2a49396268f425b9585ea9e8827cccf259282aa0ced5"
+      "sha256": "6be695bf6fd76673d00213b5f134317583e63221ce4aea58e7b14b46113c4bec"
     },
     {
       "path": "data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet",
-      "sha256": "55d9a24c20571861eebeaf889a01918619d11625a0ba3d27bb353fbaa8b6c2d7"
+      "sha256": "03b9db9266822ed1fced091d46424d894732b638aaed202e2259b6a5e72ade65"
     },
     {
       "path": "data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet",
-      "sha256": "2d6861e3e0da9beab31f25941542ba4b9d7e39d1df593ed007e0683ca6dcf81d"
+      "sha256": "439ac2744f62cccd2887e7dc3ce9146907921aa5428c00723f136d8997f702b6"
     },
     {
       "path": "data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet",
-      "sha256": "b2ed8f22fa17274699082c2be9b78938c636e11135cbb45ba1b6242eb7fc2c45"
+      "sha256": "9157e074d1a05db7f25673c51e0a357660a5c228992b50cb2f07134f4227c233"
     },
     {
       "path": "data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet",
-      "sha256": "5ed2d016ef5c671c1e34eb6defcb9d555c3346b0c377145d3d890c4f29a3b739"
+      "sha256": "b226f8d9a593eec0612fe5c3a9b1d2845c415d8ba11b246b8020aa806b2baf31"
     },
     {
       "path": "data/processed/threshold_h3_lr_profile_DII_FIAR_bivariate.parquet",
-      "sha256": "dc05f3101f57e83cf2f466fcc61204a594b0c91d9b66f0b8cd81a5f0cfc57a92"
+      "sha256": "df8ea30dbb6b4da6ecbd341de1c94c3040e568f806f1098422f4cab50ec6679b"
     },
     {
       "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
-      "sha256": "08567a09ba075b2bad04e7da40ce24d65b52e5965b841895e0ae58b1c34191bd"
+      "sha256": "98192d71958bb293847c5e75c1bfed00fa0f43bf403604b63901c3e7a2fae17d"
     }
   ],
   "provenance": {
     "inputs": [
       {
         "path": "data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet",
-        "sha256": "3205090ba91bba5df73a2a49396268f425b9585ea9e8827cccf259282aa0ced5",
-        "size_bytes": 759219,
-        "modified_utc": "2026-09-16T08:09:37+00:00",
+        "sha256": "6be695bf6fd76673d00213b5f134317583e63221ce4aea58e7b14b46113c4bec",
+        "size_bytes": 627667,
+        "modified_utc": "2026-09-30T08:25:48+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet",
-        "sha256": "55d9a24c20571861eebeaf889a01918619d11625a0ba3d27bb353fbaa8b6c2d7",
-        "size_bytes": 895136,
-        "modified_utc": "2026-09-16T08:09:37+00:00",
+        "sha256": "03b9db9266822ed1fced091d46424d894732b638aaed202e2259b6a5e72ade65",
+        "size_bytes": 742137,
+        "modified_utc": "2026-09-30T08:25:48+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet",
-        "sha256": "2d6861e3e0da9beab31f25941542ba4b9d7e39d1df593ed007e0683ca6dcf81d",
-        "size_bytes": 859633,
-        "modified_utc": "2026-09-16T08:16:59+00:00",
+        "sha256": "439ac2744f62cccd2887e7dc3ce9146907921aa5428c00723f136d8997f702b6",
+        "size_bytes": 720849,
+        "modified_utc": "2026-09-30T08:31:54+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet",
-        "sha256": "b2ed8f22fa17274699082c2be9b78938c636e11135cbb45ba1b6242eb7fc2c45",
-        "size_bytes": 831532,
-        "modified_utc": "2026-09-16T08:16:59+00:00",
+        "sha256": "9157e074d1a05db7f25673c51e0a357660a5c228992b50cb2f07134f4227c233",
+        "size_bytes": 707285,
+        "modified_utc": "2026-09-30T08:31:54+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet",
-        "sha256": "5ed2d016ef5c671c1e34eb6defcb9d555c3346b0c377145d3d890c4f29a3b739",
-        "size_bytes": 846746,
-        "modified_utc": "2026-09-16T08:23:54+00:00",
+        "sha256": "b226f8d9a593eec0612fe5c3a9b1d2845c415d8ba11b246b8020aa806b2baf31",
+        "size_bytes": 712874,
+        "modified_utc": "2026-09-30T08:38:01+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_lr_profile_DII_FIAR_bivariate.parquet",
-        "sha256": "dc05f3101f57e83cf2f466fcc61204a594b0c91d9b66f0b8cd81a5f0cfc57a92",
-        "size_bytes": 407042,
-        "modified_utc": "2026-09-16T08:23:54+00:00",
+        "sha256": "df8ea30dbb6b4da6ecbd341de1c94c3040e568f806f1098422f4cab50ec6679b",
+        "size_bytes": 693539,
+        "modified_utc": "2026-09-30T08:38:01+00:00",
         "status": "read"
       },
       {
         "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
-        "sha256": "08567a09ba075b2bad04e7da40ce24d65b52e5965b841895e0ae58b1c34191bd",
-        "size_bytes": 43963,
-        "modified_utc": "2026-09-28T11:23:33+00:00",
+        "sha256": "98192d71958bb293847c5e75c1bfed00fa0f43bf403604b63901c3e7a2fae17d",
+        "size_bytes": 45058,
+        "modified_utc": "2026-09-30T09:01:39+00:00",
         "status": "read"
       }
     ],
@@ -819,7 +819,7 @@
   "n_boot": 100,
   "min_distance_to_edge": 0.02,
   "start_values": "Hansen tau_hat of the cell",
-  "figure_sha256": "cfe7d5de8772d8cac2cecacf4885b2f5a0a13b6b1fb64db25c53fa799b4247e5",
+  "figure_sha256": "2e7c58d289610762f0b6e2edc3de50b89a2b0f7ba33d247df39c9dc5b8e980f3",
   "enters_verdict": false,
   "manifest_path": "output/tables/sq2/robustness/sq2_segmented_manifest.json"
 }
