@@ -56,9 +56,18 @@ SUBSTANTIVE ORDER (console, result files, and final summary all follow it)
      FIAR x coverage-response link) run on the FL and AZ subsamples.
 
 Section 2 reads the SHARED FIAR tract file written by 09_SQ1_national.py and is
-purely a re-slicing of it by geography. Section 3 re-slices the harmonised
-dynamic-indicator panel (dyn_panel_tract.parquet from 10_SQ2_indicators.py) and,
-for the dose-response cut, reuses the SQ1 estimator.
+purely a re-slicing of it by geography. Section 3 re-slices the dynamic-indicator
+UNIT panel (dyn_panel_unit.parquet from 10_SQ2_indicators.py) and, for the
+dose-response cut, reuses the SQ1 estimator.
+
+C20 - TREATMENT A (merged tract units, 2026-09-30). Section 3 is CHANGE-based and
+runs on 07b_tract_units.py's units: a retired 2010 tract code carrying policies
+is merged with its 2020 successors, because FEMA's re-geocoding between the
+snapshots otherwise reads as exit at the old code and gain at the new ones. 3.2
+reads dyn_panel_unit.parquet (unit sums, flags, State and county of the unit's
+largest 2020 member); 3.3 runs 09c's link panel, which is 07b's unit panel.
+Sections 1 and 2 (flood profile, FIAR levels and ranks) are LEVEL outputs and
+are untouched.
 
 There is NO per-state Hansen threshold arm. It was struck by author decision
 D-E3 (2026-07-30): AZ carries ~540 tracts across <=15 counties, so a
@@ -84,8 +93,8 @@ INPUT
   data/processed/fiar_tract_B19013_{YEAR}.parquet      (09_SQ1_national.py) — the SHARED
                                                 per-tract FIAR file (propertyState,
                                                 FIAR_median, n_policies, ...)
-  data/processed/dyn_panel_tract.parquet        (10_SQ2_indicators.py) — the
-                                                harmonised dynamic-indicator panel
+  data/processed/dyn_panel_unit.parquet         (10_SQ2_indicators.py) — the
+                                                dynamic-indicator panel on C20 units
   data/processed/nri_flood_index_tract.parquet  (08_NRI.py) — the canonical NRI
   data/processed/nri_flood_index_state.parquet  Flood Risk Indicator, per tract and
                                                 rolled up per state. The case studies do NOT
@@ -363,7 +372,7 @@ FIAR_H4_CORR_FILENAME = "fiar_h4_state_rank_eal_corr.csv"
 FIAR_H4_RANK_LEVELS_CI_FILENAME = "fiar_h4_state_rank_levels_ci.csv"
 # Dynamic coverage-erosion indicator contrast (section 3.2). The harmonised panel is
 # written by 10_SQ2_indicators.py; the contrast re-slices it by geography.
-DYN_PANEL_FILENAME = "dyn_panel_tract.parquet"
+DYN_PANEL_FILENAME = "dyn_panel_unit.parquet"   # C20: the change panel on units
 DYN_FLAZ_FILENAME  = f"dyn_{_PAIR_SLUG_US}.csv"   # pair-slugged (see _PAIR_SLUG_US)
 
 # Organised, human-oriented case-study reporting layer (additional to the canonical
@@ -1851,7 +1860,7 @@ def load_fiar_by_year(proc_dir: str, years: list[int]) -> dict[int, pd.DataFrame
 
 def _load_dyn_panel(proc_dir: str) -> "pd.DataFrame | None":
     """
-    Load the harmonised dynamic coverage-erosion panel (dyn_panel_tract.parquet,
+    Load the dynamic coverage-erosion panel on C20 units (dyn_panel_unit.parquet,
     written by 10_SQ2_indicators.py) once. Used by section 3.2 here and by the
     coastal cut in 11_SQ3_coastal_inland.py (retired 2026-08-14) (both re-slice the same panel by
     geography). Returns None (with a logged note) if the panel is missing, so each

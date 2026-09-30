@@ -5,7 +5,8 @@ WHAT THIS PROVES. That the H3 threshold regression consumes exactly
 
     q_i = sub["FIAR_median"][i]        y_i = sub[outcome][i]
 
-with one row per unique `fips11`, and that no NATIONAL pooled quantity — the
+with one row per unique `unit_id` (C20: the tract unit, one row per unmerged
+tract or merged unit), and that no NATIONAL pooled quantity — the
 ratio-of-sums roll-up that `10_SQ2_indicators.py` computes — can reach the
 estimator.
 
@@ -64,7 +65,7 @@ def _frame(n: int = 400, seed: int = 7) -> pd.DataFrame:
     # a genuine break at 0.02 so the estimator has something to find
     y = np.where(fiar <= 0.02, 0.1 + 0.5 * fiar, -0.2 + 15.0 * fiar) + rng.normal(0, 0.01, n)
     return pd.DataFrame({
-        "fips11": [f"{i:011d}" for i in range(n)],
+        "unit_id": [f"{i:011d}" for i in range(n)],
         "FIAR_median": fiar,
         "CER": y,
         # present so the frame is accepted; the refactor removes the estimator's
@@ -85,7 +86,7 @@ class TestOneRowPerTract:
         assert res["estimation_ok"], res.get("estimation_error")
         panel = res["_panel"]
         assert len(panel) == len(df)
-        assert panel["fips11"].nunique() == len(panel), "the estimator saw a duplicated tract"
+        assert panel["unit_id"].nunique() == len(panel), "the estimator saw a duplicated unit"
 
 
 # =============================================================
@@ -98,7 +99,7 @@ class TestRegressionVectorsAreTheTractColumns:
         panel = res["_panel"]
         # _panel records exactly what the estimator was handed: fiar and
         # outcome_value beside the tract key it came from.
-        merged = panel.merge(df[["fips11", "FIAR_median", "CER"]], on="fips11",
+        merged = panel.merge(df[["unit_id", "FIAR_median", "CER"]], on="unit_id",
                              how="left", validate="one_to_one")
         assert np.array_equal(merged["fiar"].to_numpy(), merged["FIAR_median"].to_numpy()), \
             "q is not sub['FIAR_median'] — something re-derived the threshold variable"

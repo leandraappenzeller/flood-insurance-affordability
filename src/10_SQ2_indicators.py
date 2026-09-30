@@ -4,6 +4,25 @@
 Level-2 dynamic indicators (extensive + intensive margin), a companion to the
 static FIAR (09_SQ1_national.py).
 
+C20 - TREATMENT A (merged tract units, 2026-09-30)
+--------------------------------------------------
+Every CHANGE output of this stage (the six indicators, their distributions,
+bootstrap, spatial check, income split, margin decomposition, zone contrast,
+low-income deep-dive and robustness grid) is computed on 07b_tract_units.py's
+UNITS: a retired 2010 tract code carrying policies is merged with its 2020
+successors (connected components of the Census relationship file), because
+FEMA's re-geocoding between the snapshots otherwise reads as exit at the old
+code and gain at the new ones. The per-code sums are summed per unit through
+data/processed/tract_units_{pair}.parquet (STEP B'); unit income, FIAR and
+poverty come from unit_panel_{pair}.parquet. The unit panel is written as
+dyn_panel_unit.parquet (and dyn_panel_unit_zone.parquet), keyed unit_id.
+VINTAGE_MODE on units: "crosswalk" (headline) and "all" = all units, "stable" =
+unmerged units only. LEVEL inputs are untouched: dyn_panel_tract.parquet and
+dyn_income_levels_national.csv are still built on the area-allocated tract
+panel (STEP B) exactly as before, for 11_SQ3_equity's H4b-d/H6b-d levels and
+13's level figures. Where the text below says "tract" for a change output, read
+"unit".
+
 RESEARCH QUESTION (SQ2)
 -----------------------
 "Along which margins has NFIP protection eroded since the reform, and does
@@ -250,6 +269,9 @@ import core_stats
 # stage are the two paths that finalise a tract key, and they call the SAME
 # mapping from here rather than each carrying a copy of the CT rule.
 import core_geo
+# 07b, the C20 unit stage: its tract_units map and unit panel carry every
+# CHANGE output of this stage (treatment A; see STEP B'). Import-side-effect free.
+_UNITS = core_io.load_sibling("07b_tract_units.py", "_tract_units_for_indicators")
 # The SQ2 family core: the indicator vocabulary, the ratio-of-sums roll-up, the
 # cluster bootstrap and the rank statistics. Every object below was a private
 # symbol of THIS file until 2026-08-02, and 14_casestudies.py,
@@ -393,6 +415,13 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
             path=os.path.join(proc, f"acs_analysis_{year}.parquet"),
             produced_by="06_acs_filters_applied.py",
             optional=True))
+    # C20: the unit map and unit panel 07b writes (treatment A). Not optional:
+    # every change output of this stage is built on the units.
+    pair = _UNITS.pair_label(YEARS)
+    for tmpl in (_UNITS.TRACT_UNITS_TMPL, _UNITS.UNIT_PANEL_TMPL):
+        inputs.append(core_io.StageInput(
+            path=os.path.join(proc, tmpl.format(pair=pair)),
+            produced_by="07b_tract_units.py", depends_on=(nfip,)))
     return inputs
 
 
@@ -1182,6 +1211,96 @@ def _collapse_to_2020_key(df_harm: pd.DataFrame,
     g["state_fips"] = g["fips11_2020"].str[:2]
     g["share_contents"] = np.where(g["n_policies"] > 0, g["n_contents"] / g["n_policies"], np.nan)
     return g
+
+
+# =============================================================
+# STEP B' (C20 treatment A) — the unit path for every CHANGE output
+# =============================================================
+# The area allocation above (crosswalk_harmonize) is kept for ONE purpose: the
+# LEVEL inputs dyn_panel_tract.parquet and dyn_income_levels_national.csv, which
+# 11_SQ3_equity's H4b-d/H6b-d levels and 13's level figures read. Every change
+# output of this stage is built on 07b's units instead: the per-code sums of
+# aggregate_year are mapped to unit_id through tract_units.nfip_code (which
+# carries Connecticut's legacy aliases, so the CT rename needs no step here) and
+# summed. For additive sums that is the same number a join before GROUP BY gives.
+# Codes in no unit (unmatched, as before) are dropped.
+#
+# VINTAGE MODES, redefined on units (author ruling C20 step 2):
+#   "crosswalk"  the headline label, kept: all units
+#   "all"        all units (identical to the headline by construction; kept so
+#                the robustness grid keeps its rows)
+#   "stable"     unmerged units only (tracts no retired code touches)
+# Inside this stage the unit key travels in the column fips11_2020 so the shared
+# roll-up (sq2_core.rollup_geo, tract level) and every join below run unchanged;
+# every file written from the unit path names that column unit_id.
+
+def unit_harmonize(df: pd.DataFrame, tu: pd.DataFrame, vintage_mode: str,
+                   sum_cols: list[str] | None = None) -> pd.DataFrame:
+    """Per-code sums of one year (aggregate_year, territories dropped) summed per
+    07b unit; the key column is fips11_2020 = unit_id (see STEP B')."""
+    cols = SUM_COLS if sum_cols is None else sum_cols
+    code_unit = tu.drop_duplicates("nfip_code").set_index("nfip_code")["unit_id"]
+    per_unit = tu.drop_duplicates("unit_id").set_index("unit_id")
+    d = df.copy()
+    d["unit_id"] = d["fips11"].astype(str).map(code_unit)
+    d = d[d["unit_id"].notna()]
+    if vintage_mode == "stable":
+        d = d[~d["unit_id"].map(per_unit["is_merged"]).astype(bool)]
+    g = d.groupby("unit_id", as_index=False)[cols].sum().rename(
+        columns={"unit_id": "fips11_2020"})
+    g["state_fips"] = g["fips11_2020"].map(per_unit["state_fips"])
+    g["share_contents"] = np.where(g["n_policies"] > 0, g["n_contents"] / g["n_policies"],
+                                   np.nan)
+    return g
+
+
+def _unit_panel_for(con: duckdb.DuckDBPyConnection, nfip_path: str, cov_scope: str,
+                    tu: pd.DataFrame, vintage_mode: str,
+                    by_zone: bool = False) -> pd.DataFrame:
+    """The two-year outer panel on units (build_panel unchanged), with each unit's
+    state_fips and county_fips taken from 07b (the 2020 member with the most
+    baseline policies). *by_zone* gives the unit x zone panel."""
+    sum_cols = ZONE_SUM_COLS if by_zone else SUM_COLS
+    years = []
+    for year in (Y0, Y1):
+        with _quiet():
+            df = aggregate_year(con, nfip_path, year, cov_scope, CONTENTS_CAP, by_zone=by_zone)
+        df = df[~df["state_fips"].isin(TERRITORY_STATE_FIPS)]
+        if not by_zone:
+            years.append(unit_harmonize(df, tu, vintage_mode))
+            continue
+        frames = []
+        for zone in ZONES:
+            part = df[df["zone"] == zone].drop(columns=["zone"])
+            if not len(part):
+                continue
+            u = unit_harmonize(part, tu, vintage_mode, sum_cols=ZONE_SUM_COLS)
+            u["fips11_2020"] = u["fips11_2020"] + ZONE_KEY_SEP + zone
+            frames.append(u)
+        years.append(pd.concat(frames, ignore_index=True))
+    with _quiet():
+        panel = build_panel(years[0], years[1], sum_cols=sum_cols)
+    if by_zone:
+        key = panel["fips11_2020"].str.split(ZONE_KEY_SEP, n=1, expand=True)
+        panel["fips11_2020"] = key[0]
+        panel["zone"] = key[1]
+    loc = tu.drop_duplicates("unit_id").set_index("unit_id")
+    panel["state_fips"] = panel["fips11_2020"].map(loc["state_fips"])
+    panel["county_fips"] = panel["fips11_2020"].map(loc["county"])
+    return panel
+
+
+def _unit_covariates(up: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """The unit-level frames the income split and the Step 8.2 deep-dive join,
+    keyed fips11_2020 = unit_id: median_hh_income (07b's unit income),
+    FIAR_median (07b's unit FIAR) and poverty_share (ACS {Y0} sums)."""
+    u = up.rename(columns={"unit_id": "fips11_2020"})
+    income = u[["fips11_2020", "median_hh_income"]].dropna(subset=["median_hh_income"])
+    fiar = u[["fips11_2020", "FIAR_median"]]
+    den = u[f"poverty_total_acs{Y0}"].where(u[f"poverty_total_acs{Y0}"] > 0)
+    pov = pd.DataFrame({"fips11_2020": u["fips11_2020"],
+                        "poverty_share": u[f"below_poverty_acs{Y0}"] / den})
+    return {"income": income.reset_index(drop=True), "fiar": fiar, "poverty": pov}
 
 
 # =============================================================
@@ -2497,7 +2616,10 @@ def low_income_cdi_focus(panel: pd.DataFrame, mask_cdidii: pd.Series,
                          income_groups: pd.Series, proc_dir: str,
                          panel_bldg: pd.DataFrame | None = None,
                          panel_cont: pd.DataFrame | None = None,
-                         top_n: int = 10) -> dict[str, pd.DataFrame] | None:
+                         top_n: int = 10,
+                         fiar_df: pd.DataFrame | None = None,
+                         pov_df: pd.DataFrame | None = None,
+                         ) -> dict[str, pd.DataFrame] | None:
     """
     Step 8.2 deep-dive on the CDI inside the LOW-income tercile. Per-tract on the balanced
     CDI/DII sample intersected with income_group == 'low'. Prints (and RETURNS, for the CSV
@@ -2555,8 +2677,9 @@ def low_income_cdi_focus(panel: pd.DataFrame, mask_cdidii: pd.Series,
 
     # 3) tracts with the most-negative CDI (attach state, FIAR, poverty). Tiny tracts swing
     #    hardest, so P_y0 (baseline policy count) is shown beside every extreme.
-    fiar = _load_tract_fiar(proc_dir)
-    pov = _load_tract_poverty(proc_dir)
+    # C20: on the unit panel the caller hands in the unit FIAR and poverty.
+    fiar = _load_tract_fiar(proc_dir) if fiar_df is None else fiar_df
+    pov = _load_tract_poverty(proc_dir) if pov_df is None else pov_df
     tt = (t.rename(columns={"geo_key": "fips11_2020"})
             .merge(fiar, on="fips11_2020", how="left")
             .merge(pov, on="fips11_2020", how="left"))
@@ -3011,10 +3134,20 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
     _step("1", "Build the two-year tract panel",
           f"aggregate policies to tracts each year -> crosswalk to 2020 geography -> outer-join the years",
           f"scope='{scope}', vintage='{VINTAGE_MODE}', coverage='{COVERAGE_SCOPE}'")
-    panel, build_summary = _build_headline_panel(con, nfip_path, COVERAGE_SCOPE, xwalk_path,
-                                                 VINTAGE_MODE)
+    # The TRACT panel (area allocation) is kept for the LEVEL outputs only:
+    # dyn_panel_tract.parquet and dyn_income_levels (Step 4). See STEP B'.
+    panel_tract, build_summary = _build_headline_panel(con, nfip_path, COVERAGE_SCOPE,
+                                                       xwalk_path, VINTAGE_MODE)
     print()
     _print_build_summary(build_summary)
+    # C20 treatment A: every CHANGE output below runs on 07b's units.
+    tu, up = _UNITS.read_unit_files(proc_dir, (Y0, Y1))
+    panel = _unit_panel_for(con, nfip_path, COVERAGE_SCOPE, tu, VINTAGE_MODE)
+    unit_cov = _unit_covariates(up)
+    n_merged = int(panel["fips11_2020"].map(
+        tu.drop_duplicates("unit_id").set_index("unit_id")["is_merged"]).fillna(False).sum())
+    print(f"    C20 unit panel: {len(panel):,} units ({n_merged:,} merged tract units) "
+          f"from {len(panel_tract):,} area-allocated tracts; the change outputs use the units.")
     print()
     print(f"    Outer panel: {len(panel):,} tracts   "
           f"stable={int((panel['margin'] == 'stable').sum()):,}   "
@@ -3026,12 +3159,14 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
     _step("2", "Define the two analysis samples (which tracts count)")
     mask_cer    = sample_mask(panel, PANEL_CER,    MIN_POLICIES)
     mask_cdidii = sample_mask(panel, PANEL_CDIDII, MIN_POLICIES)
+    mask_cer_t    = sample_mask(panel_tract, PANEL_CER,    MIN_POLICIES)   # level path
+    mask_cdidii_t = sample_mask(panel_tract, PANEL_CDIDII, MIN_POLICIES)   # level path
     n_panel   = len(panel)
     n_cer     = int(mask_cer.sum())
     n_cdidii  = int(mask_cdidii.sum())
     cer_desc  = f">= {MIN_POLICIES} policies in {Y0} (exits kept)"
     cdi_desc  = f">= {MIN_POLICIES} policies in BOTH {Y0} & {Y1}"
-    print(f"    from {n_panel:,} harmonised tracts, keep:")
+    print(f"    from {n_panel:,} units, keep:")
     print(f"      {'CER sample':<16}{cer_desc:<42}{n_cer:>8,} tracts  ({n_cer / n_panel:5.1%})")
     print(f"      {'CDI/DII sample':<16}{cdi_desc:<42}{n_cdidii:>8,} tracts  ({n_cdidii / n_panel:5.1%})")
     print( "    why two: CER measures extensive erosion (exits retained); "
@@ -3039,7 +3174,7 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
 
     # ---- Step 3: assign income terciles (feeds Steps 4 & 8; needs the ACS file) (brief I3) ----
     acs_path = os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=Y0))
-    income_groups = income_info = income_df = None
+    income_groups = income_info = income_df = income_groups_t = None
     if not os.path.exists(acs_path):
         _skip("3", "assign income terciles", f"ACS analysis file not found: {acs_path}")
     else:
@@ -3047,15 +3182,19 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
               "tracts cut by the CANONICAL national terciles of tract median household income "
               "(core_stats.national_income_tercile_cuts — same cut as SQ2/SQ3)")
         income_df = _load_tract_income(acs_path)
+        # Level path (Step 4, dyn_panel_tract): the tract incomes on the tract panel.
+        income_groups_t, _info_t = assign_income_groups(
+            panel_tract, income_df, mask_cer_t, cuts=_canonical_income_cuts(proc_dir))
+        # Change path: the unit incomes (07b) on the unit panel, same canonical cuts.
         income_groups, income_info = assign_income_groups(
-            panel, income_df, mask_cer, cuts=_canonical_income_cuts(proc_dir))
+            panel, unit_cov["income"], mask_cer, cuts=_canonical_income_cuts(proc_dir))
 
     # ---- Step 4: absolute LEVELS per income tercile (raw magnitudes) (brief I3b) ----
     income_levels = None
     if income_groups is not None:
         _step("4", f"Absolute levels per income tercile, {Y0} & {Y1}  (CER/baseline sample)",
               "raw magnitudes + Y0->Y1 change (the normalised income-split indicators are Step 8)")
-        income_levels = income_group_levels(panel, income_groups, mask_cer)
+        income_levels = income_group_levels(panel_tract, income_groups_t, mask_cer_t)
         print()
         _print_income_levels(income_levels)
     else:
@@ -3142,7 +3281,8 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
           "descriptive; where the purchase requirement can bind, decline should run "
           "through deductibles rather than exit")
     with _quiet():   # same Step A-C log as Step 1, per zone and year — hidden
-        zpanel = build_zone_panel(con, nfip_path, COVERAGE_SCOPE, xwalk_path, VINTAGE_MODE)
+        zpanel = _unit_panel_for(con, nfip_path, COVERAGE_SCOPE, tu, VINTAGE_MODE,
+                                 by_zone=True)
     zmask_cer    = sample_mask(zpanel, PANEL_CER,    MIN_POLICIES)
     zmask_cdidii = sample_mask(zpanel, PANEL_CDIDII, MIN_POLICIES)
     zcontrast = zone_contrast(zpanel, zmask_cer, zmask_cdidii)
@@ -3174,7 +3314,8 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
               f"cell floors: {FLOOR_PIPELINE} (>= {MIN_POLICIES}, primary) and "
               f"{FLOOR_ONE} (>= {MIN_POLICIES_FLOOR_ONE}, sensitivity); tercile cuts: "
               f"{TERCILE_BASIS_CANONICAL} (primary) and {TERCILE_BASIS_ZONE_INTERNAL}")
-        zone_ext = zone_extensions(zpanel, income_df, _canonical_income_cuts(proc_dir))
+        zone_ext = zone_extensions(zpanel, unit_cov["income"],
+                                   _canonical_income_cuts(proc_dir))
         rows_w5 = zone_ext["rows"]
         print(f"    {len(rows_w5):,} extension rows: " + ", ".join(
             f"{k} {int(v):,}" for k, v in rows_w5["row_kind"].value_counts().items()))
@@ -3201,8 +3342,8 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
     # ---- Step 6: contents take-up + building-only CDI for the interpretive link (brief E2) ----
     _step("6", "Is the coverage decline (CDI) about building cover, or contents take-up?")
     with _quiet():   # rebuild the panel on building-only, then contents-only coverage (same log as Step 1, hidden)
-        panel_bldg = _build_panel_for(con, nfip_path, "building", xwalk_path, VINTAGE_MODE)
-        panel_cont = _build_panel_for(con, nfip_path, "contents", xwalk_path, VINTAGE_MODE)
+        panel_bldg = _unit_panel_for(con, nfip_path, "building", tu, VINTAGE_MODE)
+        panel_cont = _unit_panel_for(con, nfip_path, "contents", tu, VINTAGE_MODE)
     m_cdi_b = sample_mask(panel_bldg, PANEL_CDIDII, MIN_POLICIES)
     m_cdi_c = sample_mask(panel_cont, PANEL_CDIDII, MIN_POLICIES)
     cdi_building = aggregate_indicators(panel_bldg, sample_mask(panel_bldg, PANEL_CER, MIN_POLICIES), m_cdi_b)["CDI"]
@@ -3255,7 +3396,9 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
               "per-tract CDI on the balanced CDI/DII sample, low-income tercile only",
               "sign: CDI > 0 = coverage-per-policy thinned (adverse);  CDI < 0 = coverage grew")
         lowinc_cdi = low_income_cdi_focus(panel, mask_cdidii, income_groups, proc_dir,
-                                          panel_bldg=panel_bldg, panel_cont=panel_cont)
+                                          panel_bldg=panel_bldg, panel_cont=panel_cont,
+                                          fiar_df=unit_cov["fiar"],
+                                          pov_df=unit_cov["poverty"])
 
     # ---- Step 9: county-cluster bootstrap + Moran's I (brief H) ----
     _step("9", "County-clustered bootstrap 95% CIs + spatial-dependence check",
@@ -3285,13 +3428,15 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
     # sets. "all" keeps raw GEOIDs with NO 2010->2020 crosswalk, so a re-coded tract shows
     # up as a false exit + false entry -- the UPPER BOUND on how much harmonisation moves
     # the indicators. Both rebuild the panel with the same (hidden) Step 1 log as above.
+    # C20: both extra vintages are unit panels (STEP B'): "stable" = unmerged
+    # units only, "all" = all units.
     with _quiet():
         if VINTAGE_MODE != "stable":
-            panel_by_scope[("stable", "total")] = _build_panel_for(
-                con, nfip_path, "total", xwalk_path, "stable")
+            panel_by_scope[("stable", "total")] = _unit_panel_for(
+                con, nfip_path, "total", tu, "stable")
         if VINTAGE_MODE != "all":
-            panel_by_scope[("all", "total")] = _build_panel_for(
-                con, nfip_path, "total", xwalk_path, "all")
+            panel_by_scope[("all", "total")] = _unit_panel_for(
+                con, nfip_path, "total", tu, "all")
     grid = robustness_grid(panel_by_scope, RANDOM_SEED)
     print(f"    grid rows: {len(grid):,}")
 
@@ -3320,6 +3465,8 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
     return {
         "geo": geo, "scope": scope,
         "panel": panel, "mask_cer": mask_cer, "mask_cdidii": mask_cdidii,
+        "panel_tract": panel_tract, "mask_cer_t": mask_cer_t,
+        "mask_cdidii_t": mask_cdidii_t, "income_groups_t": income_groups_t,
         "ind_geo": ind_geo, "agg": agg, "decomp": decomp, "cdi_building": cdi_building,
         "dist": dist, "ded_dist": ded_dist, "grid": grid,
         "boot": boot, "eff": eff, "moran": moran,
@@ -3365,8 +3512,9 @@ def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> list[str]:
     lic_bldgcont_out = os.path.join(proc_dir, f"dyn_lowinc_cdi_bldgcont_{scope}.csv")
     decomp_terc_out = os.path.join(proc_dir, f"dyn_decomposition_tercile_{scope}.csv")
     zone_contrast_out = os.path.join(proc_dir, f"dyn_zone_contrast_{scope}.csv")
-    zone_panel_out = os.path.join(proc_dir, "dyn_panel_tract_zone.parquet")
+    zone_panel_out = os.path.join(proc_dir, "dyn_panel_unit_zone.parquet")
     panel_out = os.path.join(proc_dir, "dyn_panel_tract.parquet")
+    unit_panel_out = os.path.join(proc_dir, "dyn_panel_unit.parquet")
 
     # dyn_indicators: per-geo indicators merged with the aggregate bootstrap CIs.
     boot_ci = boot.set_index("indicator")
@@ -3405,6 +3553,7 @@ def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> list[str]:
     zpanel_save["zone_column"] = ZONE_COL
     zpanel_save["in_cer_sample"] = res["zmask_cer"].to_numpy()
     zpanel_save["in_cdidii_sample"] = res["zmask_cdidii"].to_numpy()
+    zpanel_save = zpanel_save.rename(columns={"fips11_2020": "unit_id"})
     zpanel_save.to_parquet(zone_panel_out, index=False)
     # The H8c zone rows FIRST and unchanged, then the W5 extension rows beneath
     # them (Step 5.4). One file, distinguished by row_kind — the same shape
@@ -3417,20 +3566,36 @@ def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> list[str]:
 
     if lowinc_cdi is not None:   # Step 8.2 low-income CDI deep-dive (frames)
         lowinc_cdi["states"].to_csv(lic_states_out, index=False)
-        lowinc_cdi["tracts"].to_csv(lic_tracts_out, index=False)
+        lowinc_cdi["tracts"].rename(columns={"fips11_2020": "unit_id"}).to_csv(
+            lic_tracts_out, index=False)
         lowinc_cdi["summary"].to_csv(lic_summary_out, index=False)
-        lowinc_cdi["bldg_cont"].to_csv(lic_bldgcont_out, index=False)
+        lowinc_cdi["bldg_cont"].rename(columns={"fips11_2020": "unit_id"}).to_csv(
+            lic_bldgcont_out, index=False)
 
-    # dyn_panel_tract: the outer panel with margin + vintage flag for downstream use.
-    panel_save = panel.copy()
+    # dyn_panel_tract: the LEVEL input (C20: the area-allocated tract panel, built
+    # exactly as before) with margin + vintage flag for downstream use.
+    income_groups_t = res["income_groups_t"]
+    panel_save = res["panel_tract"].copy()
     panel_save["vintage_mode"] = VINTAGE_MODE
-    panel_save["in_cer_sample"] = mask_cer.to_numpy()
-    panel_save["in_cdidii_sample"] = mask_cdidii.to_numpy()
+    panel_save["in_cer_sample"] = res["mask_cer_t"].to_numpy()
+    panel_save["in_cdidii_sample"] = res["mask_cdidii_t"].to_numpy()
     # income_group (low/medium/high tract terciles) travels with the panel so 13_figures.py
     # and downstream can stratify without recomputing the cut points; "unknown" if Step I3
     # was skipped or a tract had no ACS income match.
-    panel_save["income_group"] = income_groups.to_numpy() if income_groups is not None else "unknown"
+    panel_save["income_group"] = (income_groups_t.to_numpy() if income_groups_t is not None
+                                  else "unknown")
     panel_save.to_parquet(panel_out, index=False)
+
+    # dyn_panel_unit: the CHANGE input (C20 treatment A), one row per 07b unit,
+    # with the same flags, keyed unit_id.
+    unit_save = panel.copy()
+    unit_save["vintage_mode"] = VINTAGE_MODE
+    unit_save["in_cer_sample"] = mask_cer.to_numpy()
+    unit_save["in_cdidii_sample"] = mask_cdidii.to_numpy()
+    unit_save["income_group"] = (income_groups.to_numpy() if income_groups is not None
+                                 else "unknown")
+    unit_save = unit_save.rename(columns={"fips11_2020": "unit_id"})
+    unit_save.to_parquet(unit_panel_out, index=False)
 
     written = [ind_out, dist_out, ded_out, grid_out, spat_out]
     if income_tests is not None:
@@ -3442,7 +3607,7 @@ def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> list[str]:
     if decomp_tercile is not None:
         written.append(decomp_terc_out)
     written += [zone_contrast_out, zone_panel_out]
-    written.append(panel_out)
+    written += [panel_out, unit_panel_out]
     for pth in written:
         print(f"    wrote {os.path.basename(pth)}")
     print()

@@ -122,10 +122,10 @@ ETA_CANDIDATE, ETA_SPEC = "FIAR", "bivariate"
 _STEM = "{outcome}_" + f"{ETA_CANDIDATE}_{ETA_SPEC}"
 
 PANEL_SRC = (f"data/processed/threshold_h3_panel_{_STEM}.parquet",
-             ("fips11", "fiar", "outcome_value", "fitted", "tau_hat",
+             ("unit_id", "fiar", "outcome_value", "fitted", "tau_hat",
               "alpha_below", "alpha_above", "beta_below", "beta_above"))
 RESID_SRC = (f"data/processed/threshold_h3_residual_diagnostics_{_STEM}.parquet",
-             ("fips11", "cooks_d"))
+             ("unit_id", "cooks_d"))
 LRPROF_SRC = (f"data/processed/threshold_h3_lr_profile_{_STEM}.parquet",
               ("gamma", "sse", "lr_critical_value"))
 
@@ -279,14 +279,14 @@ def load_outcome(outcome: str, tr: Any, base_dir: str = BASE_DIR) -> dict[str, A
     r1 = tr._regime_difference(q, X, coef) ** 2
     r2 = r1 * (resid ** 2)
 
-    if not (diag["fips11"].to_numpy() == panel["fips11"].to_numpy()).all():
+    if not (diag["unit_id"].to_numpy() == panel["unit_id"].to_numpy()).all():
         raise RuntimeError(f"{outcome}: residual-diagnostics and panel artefacts "
-                           f"are not in the same fips11 row order.")
+                           f"are not in the same unit_id row order (C20 key).")
 
     return {"outcome": outcome, "q": q, "r1": r1, "r2": r2, "resid": resid,
             "coef": coef, "X": X, "tau_hat": tau_hat, "n": n,
             "cooks_d": diag["cooks_d"].to_numpy(dtype=float),
-            "fips11": panel["fips11"].to_numpy(),
+            "unit_id": panel["unit_id"].to_numpy(),
             "gamma": prof["gamma"].to_numpy(dtype=float),
             "sse": prof["sse"].to_numpy(dtype=float),
             "lr_critical_value": float(prof["lr_critical_value"].iloc[0])}

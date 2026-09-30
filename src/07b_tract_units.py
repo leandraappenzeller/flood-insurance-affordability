@@ -143,6 +143,22 @@ def unit_panel_path(run_root: str, years) -> str:
                         UNIT_PANEL_TMPL.format(pair=pair_label(years)))
 
 
+def read_unit_files(proc_dir: str, years) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(tract_units, unit_panel) of the pair, from *proc_dir*: the one reader
+    every change-outcome consumer uses. Raises, naming this stage, when absent."""
+    pair = pair_label(years)
+    paths = [os.path.join(proc_dir, t.format(pair=pair))
+             for t in (TRACT_UNITS_TMPL, UNIT_PANEL_TMPL)]
+    for p in paths:
+        if not os.path.exists(p):
+            raise FileNotFoundError(f"{p} not found - run src/{SCRIPT} first (C20).")
+    tu, up = (pd.read_parquet(p) for p in paths)
+    for f in (tu, up):
+        f["unit_id"] = f["unit_id"].astype(str)
+    tu["code"] = tu["code"].astype(str)
+    return tu, up
+
+
 def _in_force_sql(year: int) -> str:
     """07's in-force predicate for *year*, checked against config before use
     (the form of 09c._in_force_sql). The condition is never written here."""
@@ -389,6 +405,78 @@ def add_means(p: pd.DataFrame, sfx: str) -> pd.DataFrame:
     return p
 
 
+def censoring_caps() -> dict[str, float]:
+    """10's censoring constants, read from 10 itself (lazily: 10 reads this
+    stage's files, so a module-level load would be circular)."""
+    th = core_io.load_sibling("10_SQ2_threshold.py", "_threshold_for_units")
+    return {"building_cap": float(th.CENSORING_BUILDING_CAP_USD),
+            "ded_floor": float(th.CENSORING_DED_FLOOR_USD),
+            "ded_ceiling": float(th.CENSORING_DED_CEILING_USD)}
+
+
+def build_unit_sums(nfip_path: str, rel: pd.DataFrame, years, caps: dict[str, float],
+                    xw: str, ctrel: str):
+    """The unit map and the per-unit pooled sums of both snapshots.
+
+    *rel* carries GEOID_TRACT_10 / GEOID_TRACT_20 as read from the relationship
+    file; GEOID_TRACT_20 is Connecticut-renamed here. Returns (tract_units frame,
+    per-unit panel of sums and means indexed by unit_id, per-unit location frame,
+    the CT report of the policy codes). No income, FIAR or covariate yet."""
+    import duckdb
+    y0, y1 = sorted(years)[:2]
+    rel = rel[["GEOID_TRACT_10", "GEOID_TRACT_20"]].copy()
+    rel["GEOID_TRACT_20"], _ = core_geo.harmonize_ct_tracts(rel["GEOID_TRACT_20"], xw, ctrel)
+    rel["GEOID_TRACT_20"] = rel["GEOID_TRACT_20"].to_numpy()
+    con = duckdb.connect()
+    try:
+        cc = code_counts(con, nfip_path, (y0, y1))
+        cc["code"], ct_report = core_geo.harmonize_ct_tracts(cc["nfip_code"], xw, ctrel)
+        cc["code"] = cc["code"].to_numpy()
+        with_pol = set(cc.loc[cc["n"] > 0, "code"])
+        units = build_units(rel, with_pol)
+        n0 = cc[cc["year"] == y0].groupby("code")["n"].sum()
+        per_unit = (units.groupby("unit_id")
+                    .agg(n_codes_2010=("n_codes_2010", "first"),
+                         n_tracts_2020=("n_tracts_2020", "first"),
+                         is_merged=("is_merged", "first")))
+        per_unit = per_unit.join(locate_units(units, n0))
+
+        # nfip_code: the raw censusTract form; a Connecticut code also answers
+        # to its legacy alias, so the SQL join can happen before GROUP BY.
+        legacy = {new: old for old, new in core_geo.ct_tract_map(xw, ctrel).items()}
+        tu = units.copy()
+        tu["nfip_code"] = tu["code"]
+        alias = tu[tu["code"].isin(legacy)].copy()
+        alias["nfip_code"] = alias["code"].map(legacy)
+        tu = pd.concat([tu, alias], ignore_index=True)
+        tu = tu.drop(columns=["n_codes_2010", "n_tracts_2020", "is_merged"]).merge(
+            per_unit[["n_codes_2010", "n_tracts_2020", "is_merged", "n_states",
+                      "cross_state", "state_fips", "county"]],
+            left_on="unit_id", right_index=True, how="left")
+        tu = tu[["code", "nfip_code", "code_side", "unit_id", "is_merged", "n_codes_2010",
+                 "n_tracts_2020", "n_states", "cross_state", "state_fips", "county"]]
+        if tu["nfip_code"].duplicated().any():
+            raise AssertionError("an NFIP code maps to more than one unit")
+
+        panel = None
+        for y, sfx in ((y0, "_y0"), (y1, "_y1")):
+            a = unit_aggregates(con, nfip_path, tu, y, caps).set_index("unit_id")
+            a = a.add_suffix(sfx)
+            panel = a if panel is None else panel.join(a, how="outer")
+    finally:
+        con.close()
+    sums = [c for c in panel.columns if c not in ("median_premium_y0", "median_premium_y1")]
+    panel[sums] = panel[sums].fillna(0.0)
+    panel = panel[(panel["n_policies_y0"] > 0) | (panel["n_policies_y1"] > 0)].copy()
+    for sfx in ("_y0", "_y1"):
+        panel = add_means(panel, sfx)
+    panel = panel.join(per_unit, how="left")
+    panel["county5"] = panel["county"]
+    panel["propertyState"] = panel["state_fips"].map(_MATCH.FIPS_TO_STATE_ABBR)
+    panel.index.name = "unit_id"
+    return tu, panel, per_unit, ct_report
+
+
 def stage_inputs(base_dir: str, years) -> list[core_io.StageInput]:
     proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
     raw = os.path.join(base_dir, RAW_DATA_DIR)
@@ -410,7 +498,6 @@ def stage_inputs(base_dir: str, years) -> list[core_io.StageInput]:
 
 
 def main(allow_dirty: bool = False, force: bool = False) -> None:
-    import duckdb
     import sq1_core
 
     started = time.time()
@@ -425,67 +512,12 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     print(f"[{SCRIPT}] {ANALYSIS_NAME}; pair {pair_label(years)}")
     print(f"  commit {git.get('commit')}  {git.get('reproducibility_status')}")
 
-    # 10's censoring constants, read from 10 (lazily: 10 reads this stage's files).
-    th = core_io.load_sibling("10_SQ2_threshold.py", "_threshold_for_units")
-    caps = {"building_cap": float(th.CENSORING_BUILDING_CAP_USD),
-            "ded_floor": float(th.CENSORING_DED_FLOOR_USD),
-            "ded_ceiling": float(th.CENSORING_DED_CEILING_USD)}
-
     xw = os.path.join(raw, CROSSWALK_FILENAME)
     ctrel = os.path.join(raw, CT_RELATIONSHIP_FILENAME)
     nfip = os.path.join(proc, NFIP_ANALYSIS_FILENAME)
-
-    # --- the graph -----------------------------------------------------------
-    rel = core_geo._load_relationship(xw)[["GEOID_TRACT_10", "GEOID_TRACT_20"]].copy()
-    rel["GEOID_TRACT_20"], _ = core_geo.harmonize_ct_tracts(rel["GEOID_TRACT_20"], xw, ctrel)
-    con = duckdb.connect()
-    try:
-        cc = code_counts(con, nfip, years)
-        cc["code"], ct_report = core_geo.harmonize_ct_tracts(cc["nfip_code"], xw, ctrel)
-        cc["code"] = cc["code"].to_numpy()
-        with_pol = set(cc.loc[cc["n"] > 0, "code"])
-        units = build_units(rel, with_pol)
-        n0 = cc[cc["year"] == y0].groupby("code")["n"].sum()
-        loc = locate_units(units, n0)
-        per_unit = (units.groupby("unit_id")
-                    .agg(n_codes_2010=("n_codes_2010", "first"),
-                         n_tracts_2020=("n_tracts_2020", "first"),
-                         is_merged=("is_merged", "first")))
-        per_unit = per_unit.join(loc)
-
-        # nfip_code: the raw censusTract form; a Connecticut code also answers
-        # to its legacy alias, so the SQL join can happen before GROUP BY.
-        legacy = {new: old for old, new in core_geo.ct_tract_map(xw, ctrel).items()}
-        tu = units.copy()
-        tu["nfip_code"] = tu["code"]
-        alias = tu[tu["code"].isin(legacy)].copy()
-        alias["nfip_code"] = alias["code"].map(legacy)
-        tu = pd.concat([tu, alias], ignore_index=True)
-        tu = tu.drop(columns=["n_codes_2010", "n_tracts_2020", "is_merged"]).merge(
-            per_unit[["n_codes_2010", "n_tracts_2020", "is_merged", "n_states",
-                      "cross_state", "state_fips", "county"]],
-            left_on="unit_id", right_index=True, how="left")
-        tu = tu[["code", "nfip_code", "code_side", "unit_id", "is_merged", "n_codes_2010",
-                 "n_tracts_2020", "n_states", "cross_state", "state_fips", "county"]]
-        if tu["nfip_code"].duplicated().any():
-            raise AssertionError("an NFIP code maps to more than one unit")
-
-        # --- per-unit aggregates, both snapshots ----------------------------
-        panel = None
-        for y, sfx in ((y0, "_y0"), (y1, "_y1")):
-            a = unit_aggregates(con, nfip, tu, y, caps).set_index("unit_id")
-            a = a.add_suffix(sfx)
-            panel = a if panel is None else panel.join(a, how="outer")
-    finally:
-        con.close()
-    sums = [c for c in panel.columns if c != "median_premium_y0" and c != "median_premium_y1"]
-    panel[sums] = panel[sums].fillna(0.0)
-    panel = panel[(panel["n_policies_y0"] > 0) | (panel["n_policies_y1"] > 0)]
-    for sfx in ("_y0", "_y1"):
-        panel = add_means(panel, sfx)
-    panel = panel.join(per_unit, how="left")
-    panel["county5"] = panel["county"]
-    panel["propertyState"] = panel["state_fips"].map(_MATCH.FIPS_TO_STATE_ABBR)
+    caps = censoring_caps()
+    rel = core_geo._load_relationship(xw)[["GEOID_TRACT_10", "GEOID_TRACT_20"]]
+    tu, panel, per_unit, ct_report = build_unit_sums(nfip, rel, years, caps, xw, ctrel)
 
     # --- income (ACS y0), FIAR, covariates -----------------------------------
     members20 = tu[(tu["code_side"] != "2010") & (tu["nfip_code"] == tu["code"])][

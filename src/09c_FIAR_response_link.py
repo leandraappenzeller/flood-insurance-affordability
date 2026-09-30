@@ -21,8 +21,21 @@ lived in 09_SQ1_national.py, so 13_figures.py and 14_casestudies.py
 (which reuses run_dose_response for its own state-level analysis) keep working
 untouched.
 
+C20 - TREATMENT A (merged tract units, 2026-09-30)
+--------------------------------------------------
+The link panel is one row per UNIT, not per tract code: 07b_tract_units.py
+merges every retired 2010 tract code carrying policies with its 2020 successors
+(connected components of the Census relationship file), because FEMA's
+re-geocoding between the snapshots otherwise reads as exit at the old code and
+gain at the new ones. The panel, the change outcomes CER/CDI/DII/CTU and the
+unit FIAR come from data/processed/unit_panel_{pair}.parquet; an unmerged unit
+is the tract it always was, and its FIAR level is checked against fiar_tract.
+Level outcomes (09's FIAR distribution and benchmark) are untouched.
+
 INPUT
 -----
+  data/processed/unit_panel_{Y0}_{Y1}.parquet, tract_units_{Y0}_{Y1}.parquet
+                                            (07b_tract_units.py; the panel)
   data/processed/fiar_tract_B19013_{YEAR}.parquet   (09_SQ1_national.py)
   data/processed/nfip_sfh_analysis.parquet   (03_nfip_filters_applied.py)
   data/raw/tab20_tract20_tract10_natl.txt    Census 2020<->2010 tract relationship
@@ -137,6 +150,10 @@ import sq1_core as _core
 #     nothing — and this file still builds no sample of its own (see THIS FILE
 #     MAY NEVER, above). ---
 _MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_acsnfip_match")
+
+# 07b, the C20 unit stage: its unit panel is this stage's panel (treatment A),
+# read through its one reader, read_unit_files.
+_UNITS = core_io.load_sibling("07b_tract_units.py", "_tract_units_for_09c")
 
 
 def _in_force_sql(year: int, alias: str = "") -> str:
@@ -354,6 +371,12 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     # NON-OPTIONAL, as 10_SQ2_threshold.py declares them: without the rename every
     # Connecticut join in build_link_panel misses, and the staleness guard must
     # see a file this stage's outcomes depend on.
+    # C20: the unit files 07b writes, derived from the NFIP extract.
+    pair = _UNITS.pair_label(YEARS)
+    for tmpl in (_UNITS.TRACT_UNITS_TMPL, _UNITS.UNIT_PANEL_TMPL):
+        inputs.append(core_io.StageInput(
+            path=os.path.join(proc, tmpl.format(pair=pair)),
+            produced_by="07b_tract_units.py", depends_on=(nfip,)))
     raw = os.path.join(base_dir, RAW_DATA_DIR)
     inputs.append(core_io.StageInput(
         path=os.path.join(raw, CROSSWALK_FILENAME),
@@ -629,7 +652,7 @@ def slope_diagnostics(df: pd.DataFrame, x: np.ndarray, y: np.ndarray,
     }
     per_obs = pd.DataFrame({
         **{k: v for k, v in labels.items()},
-        "fips11": df["fips11"].to_numpy()[fit["valid"]] if "fips11" in df else np.nan,
+        "unit_id": df["unit_id"].to_numpy()[fit["valid"]] if "unit_id" in df else np.nan,
         "county5": cty,
         "x": fit["x"], "y": fit["y"], "weight": fit["w"],
         "fitted": fit["fitted"], "resid": fit["resid"],
@@ -798,24 +821,39 @@ def _harmonise_ct_key(agg: pd.DataFrame, year: int, crosswalk_path: str,
     return out
 
 
+def _code_to_unit_counts(agg: pd.DataFrame, code_unit: pd.Series) -> pd.Series:
+    """This stage's own per-code counts (aggregate_year_outcomes, CT-renamed)
+    summed per unit through the 07b map; codes in no unit are left out."""
+    u = agg["fips11"].map(code_unit)
+    return agg.loc[u.notna(), "n_policies"].groupby(u[u.notna()]).sum()
+
+
 def build_link_panel(proc_dir: str, crosswalk_path: "str | None" = None,
                      ct_relationship_path: "str | None" = None,
                      ) -> tuple[pd.DataFrame, AttritionLog]:
     """
-    Step 5: load the baseline-year fiar_tract panel (this script's FIAR calc,
-    written above) and attach every outcome built on the SAME raw censusTract key
-    (see 10_SQ2_threshold.py's outcome assembly for why the raw-code basis — not
-    08's 2010->2020 area allocation — keeps the response denominators equal to the
-    FIAR weight), with Connecticut's legacy keys renamed onto the panel's
-    planning-region keys in both years (_harmonise_ct_key). n_Y0 is the fiar_tract
-    n_policies, asserted equal to a fresh aggregate: a tract whose fresh count is
-    missing or different stops the run; later-year components are LEFT-JOINED so
-    full exits get CER = 1.0 (and NaN CDI/DII/CTU, i.e. they fall out of the
-    intensive-margin sample).
+    Step 5: the FIAR x response link panel, one row per C20 UNIT (07b).
 
-    Returns (panel, attrition_log). panel columns include: fips11, county5,
-    propertyState, FIAR_median, FIAR_mean, n_policies, n_policies_y1, CER, CDI,
-    DII, CTU, regeocode_flag, survivor.
+    The panel is 07b's unit_panel_{pair}.parquet restricted to in_fiar_panel
+    (at least MIN_POLICIES_PER_TRACT policies at either snapshot and a finite
+    unit FIAR_median). Every outcome is built from the unit's pooled policies:
+    n_policies at both snapshots, mean coverage (building + contents), mean
+    building deductible and the contents share, each a pooled sum over its
+    non-null count. A unmerged unit is a tract and reads exactly as before.
+
+    TWO CROSS-CHECKS, both raise:
+      unit counts   this stage's own per-code aggregate (aggregate_year_outcomes,
+                    CT-renamed) summed per unit through 07b's map must equal the
+                    unit panel's n_policies at BOTH snapshots, for every panel
+                    unit ("unit count divergence");
+      fiar_tract    every unmerged unit that is a fiar_tract_{baseline} tract has
+                    that tract's n_policies and FIAR_median, so the SQ1 FIAR
+                    level of a tract untouched by C20 is the one 09 reports
+                    ("fiar_tract divergence").
+
+    Returns (panel, attrition_log). panel columns include: unit_id, is_merged,
+    n_tracts_2020, county5, propertyState, FIAR_median, FIAR_mean, n_policies,
+    n_policies_y1, CER, CDI, DII, CTU, regeocode_flag, survivor.
     """
     y0, y1 = OUTCOME_YEARS
     if y0 != BASELINE_YEAR:
@@ -824,22 +862,41 @@ def build_link_panel(proc_dir: str, crosswalk_path: "str | None" = None,
     fiar_path = os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=BASELINE_YEAR))
     nfip_path = os.path.join(proc_dir, NFIP_ANALYSIS_FILENAME)
     if not os.path.exists(fiar_path):
-        raise FileNotFoundError(f"{fiar_path} not found — the FIAR calculation above writes it.")
+        raise FileNotFoundError(f"{fiar_path} not found — 09_SQ1_national.py writes it.")
     if not os.path.exists(nfip_path):
         raise FileNotFoundError(f"{nfip_path} not found — run 03_nfip_filters_applied.py first.")
 
-    # WHICH DENOMINATOR the file actually carries, asserted rather than assumed.
-    # A prose assumption in a docstring is not a guard: this analysis is one
-    # renamed file away from computing its whole dose-response on the wrong
-    # income basis, and nothing in the numbers would look wrong.
+    # WHICH DENOMINATOR the tract file carries, asserted rather than assumed: the
+    # unmerged units' FIAR is checked against it below.
     _assert_income_basis(fiar_path)
+    tract = pd.read_parquet(fiar_path, columns=["fips11", "n_policies", "FIAR_median"])
+    tract["fips11"] = tract["fips11"].astype(str).str.zfill(11)
 
-    keep = ["fips11", "propertyState", "FIAR_median", "FIAR_mean", "n_policies"]
-    panel = pd.read_parquet(fiar_path, columns=keep).copy()
-    panel["fips11"] = panel["fips11"].astype(str).str.zfill(11)
+    tu, up = _UNITS.read_unit_files(proc_dir, (y0, y1))
+    up = up[up["in_fiar_panel"].astype(bool)]
+    panel = pd.DataFrame({
+        "unit_id": up["unit_id"].to_numpy(),
+        "is_merged": up["is_merged"].astype(bool).to_numpy(),
+        "n_tracts_2020": up["n_tracts_2020"].to_numpy(),
+        "county5": up["county5"].astype(str).to_numpy(),
+        "propertyState": up["propertyState"].to_numpy(),
+        "FIAR_median": up["FIAR_median"].to_numpy(dtype=float),
+        "FIAR_mean": up["FIAR_mean"].to_numpy(dtype=float),
+        "n_policies": up["n_policies_y0"].to_numpy(dtype=float),
+        "n_policies_y1": up["n_policies_y1"].to_numpy(dtype=float),
+        "mean_coverage_y0": up["mean_coverage_y0"].to_numpy(dtype=float),
+        "mean_coverage_y1": up["mean_coverage_y1"].to_numpy(dtype=float),
+        "mean_deductible_y0": up["mean_deductible_building_y0"].to_numpy(dtype=float),
+        "mean_deductible_y1": up["mean_deductible_building_y1"].to_numpy(dtype=float),
+        "share_contents_y0": up["share_contents_y0"].to_numpy(dtype=float),
+        "share_contents_y1": up["share_contents_y1"].to_numpy(dtype=float),
+    })
     n_start = len(panel)
-    print(f"  Loaded fiar_tract_{BASELINE_YEAR}: {n_start:,} tracts (the SQ1 analysis universe)")
+    print(f"  Loaded {_UNITS.UNIT_PANEL_TMPL.format(pair=_UNITS.pair_label((y0, y1)))}: "
+          f"{n_start:,} units in the FIAR panel "
+          f"({int(panel['is_merged'].sum()):,} merged; C20 treatment A)")
 
+    # --- cross-check 1: the unit counts against this stage's own aggregate ----
     xw, ctrel = _geo_paths(crosswalk_path, ct_relationship_path)
     con = duckdb.connect()
     try:
@@ -849,69 +906,57 @@ def build_link_panel(proc_dir: str, crosswalk_path: "str | None" = None,
             aggregate_year_outcomes(con, nfip_path, y1), y1, xw, ctrel)
     finally:
         con.close()
+    code_unit = tu.drop_duplicates("code").set_index("code")["unit_id"]
+    for year, agg, col in ((y0, agg_base, "n_policies"), (y1, agg_later, "n_policies_y1")):
+        fresh = panel["unit_id"].map(_code_to_unit_counts(agg, code_unit)).fillna(0.0)
+        bad = (panel[col] - fresh).abs() > 0
+        if bad.any():
+            ex = panel.loc[bad].iloc[0]
+            raise RuntimeError(
+                f"unit count divergence ({year}): {int(bad.sum()):,} of {len(panel):,} "
+                f"units have n_policies in the 07b unit panel != this stage's per-code "
+                f"aggregate summed per unit.\n    example: unit {ex['unit_id']}  "
+                f"unit panel={ex[col]}  per-code sum={fresh[bad].iloc[0]}")
 
-    # Baseline components: bring mean_coverage/mean_deductible/share_contents (as _y0)
-    # plus a fresh n_policies for the cross-check against the fiar_tract weight.
-    base = agg_base.rename(columns={
-        "n_policies": "n_policies_fresh",
-        "mean_coverage": "mean_coverage_y0",
-        "mean_deductible": "mean_deductible_y0",
-        "share_contents": "share_contents_y0",
-    })
-    panel = panel.merge(base, on="fips11", how="left")
-    # The denominator must be the same number whichever side computes it. A
-    # tract present in fiar_tract but absent from the fresh aggregate joins
-    # to NaN, which no comparison catches: it counts as a mismatch. The form
-    # is 10_SQ2_threshold._assert_cer_denominator_agrees's, and it raises:
-    # a printed warning in this stage's console is not a safeguard.
-    diff = (panel["n_policies"] - panel["n_policies_fresh"]).abs()
-    mismatch = (diff > 0) | panel["n_policies_fresh"].isna()
-    if mismatch.any():
-        ex = panel.loc[mismatch].iloc[0]
+    # --- cross-check 2: unmerged units are the fiar_tract tracts ---------------
+    t = tract.set_index("fips11")
+    unm = panel[~panel["is_merged"] & panel["unit_id"].isin(t.index)]
+    d_n = (unm["n_policies"].to_numpy() != t.loc[unm["unit_id"], "n_policies"].to_numpy())
+    d_f = ~np.isclose(unm["FIAR_median"].to_numpy(),
+                      t.loc[unm["unit_id"], "FIAR_median"].to_numpy(dtype=float),
+                      rtol=1e-12, atol=0.0)
+    if (d_n | d_f).any():
+        ex = unm.loc[d_n | d_f].iloc[0]
         raise RuntimeError(
-            f"CER denominator divergence: {int(mismatch.sum()):,} of {len(panel):,} "
-            f"tracts have n_policies (from "
-            f"{FIAR_TRACT_FILENAME_TMPL.format(year=BASELINE_YEAR)}, built by "
-            f"07_acs_nfip_match.py) != a fresh {y0} in-force aggregate of "
-            f"{NFIP_ANALYSIS_FILENAME}.\n"
-            f"    example: tract {ex['fips11']}  fiar_tract={ex['n_policies']}  "
-            f"fresh aggregate={ex['n_policies_fresh']}")
-    panel = panel.drop(columns=["n_policies_fresh"])
+            f"fiar_tract divergence: {int((d_n | d_f).sum()):,} of {len(unm):,} unmerged "
+            f"units differ from {os.path.basename(fiar_path)} in n_policies or "
+            f"FIAR_median.\n    example: unit {ex['unit_id']}  unit n={ex['n_policies']}  "
+            f"FIAR={ex['FIAR_median']}")
 
-    # Later-year components (LEFT join; exits are absent -> NaN, count filled to 0).
-    later = agg_later.rename(columns={
-        "n_policies": "n_policies_y1",
-        "mean_coverage": "mean_coverage_y1",
-        "mean_deductible": "mean_deductible_y1",
-        "share_contents": "share_contents_y1",
-    })
-    panel = panel.merge(later, on="fips11", how="left")
-    panel["n_policies_y1"] = panel["n_policies_y1"].fillna(0.0)
-
-    panel["county5"] = panel["fips11"].str[:5]
     panel["survivor"] = panel["n_policies_y1"] > 0
-
     # --- Outcomes (each oriented so positive = adverse; see OUTCOME_META) ---
     # CER on the full sample (exits retained at 1.0); the intensive/contents margins
-    # on survivors only — their _y1 components are NaN for exits, so the ratios are
-    # NaN and those tracts drop out naturally when the caller filters on a finite outcome.
+    # on survivors only — their _y1 means are NaN for exits.
     panel["CER"] = (panel["n_policies"] - panel["n_policies_y1"]) / panel["n_policies"]
     panel["CDI"] = (panel["mean_coverage_y0"] - panel["mean_coverage_y1"]) / panel["mean_coverage_y0"]
     panel["DII"] = (panel["mean_deductible_y1"] - panel["mean_deductible_y0"]) / panel["mean_deductible_y0"]
     panel["CTU"] = panel["share_contents_y0"] - panel["share_contents_y1"]
+    exits = ~panel["survivor"]
+    panel.loc[exits, ["CDI", "DII", "CTU"]] = np.nan
 
     panel["regeocode_flag"] = flag_regeocoding_risk(panel)
 
-    attrition_log: AttritionLog = [("A", f"fiar_tract_{BASELINE_YEAR} x responses link built", 0, len(panel))]
+    attrition_log: AttritionLog = [("A", f"unit_panel {y0}_{y1} (in_fiar_panel) x responses link built",
+                                    0, len(panel))]
 
-    n_exit = int((panel["n_policies_y1"] == 0).sum())
+    n_exit = int(exits.sum())
     n_surv = int(panel["survivor"].sum())
     n_flag = int(panel["regeocode_flag"].sum())
     below_min = int((panel["n_policies"] < MIN_POLICIES).sum())
     if below_min:
-        print(f"  NOTE: {below_min:,} tracts carry n_policies < {MIN_POLICIES} (cross-year rescue) -- kept, as upstream.")
-    print(f"  Outcomes built: CER retains {n_exit:,} full-exit tracts (CER=1.0); "
-          f"CDI/DII/CTU defined on {n_surv:,} survivor tracts (>=1 in-force policy in {y1}); "
+        print(f"  NOTE: {below_min:,} units carry n_policies < {MIN_POLICIES} (cross-year retention) -- kept, as upstream.")
+    print(f"  Outcomes built: CER retains {n_exit:,} full-exit units (CER=1.0); "
+          f"CDI/DII/CTU defined on {n_surv:,} survivor units (>=1 in-force policy in {y1}); "
           f"{n_flag:,} re-geocoding-flagged (Section 3.5, CER only).")
     return panel, attrition_log
 

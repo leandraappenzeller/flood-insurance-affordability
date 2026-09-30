@@ -113,6 +113,15 @@ _GLOSSARY: dict[str, tuple[str, str, str]] = {
                      "tract with at least one NFIP policy in force at year end"),
     "policies_in_force": ("policies in force", NO_UNIT,
                           "NFIP single-family policies in force at 31 December"),
+    # C20 treatment A: the observation of every change outcome
+    "tract_unit": ("merged tract unit", NO_UNIT,
+                   "a retired 2010 census-tract code carrying NFIP policies together "
+                   "with its 2020 successor tracts: a connected component of the "
+                   "Census 2020-2010 tract relationship file (C20)"),
+    "tract_unit_plural": ("tract units", NO_UNIT,
+                          "the observations of every change outcome (CER, CDI, DII, "
+                          "CTU): each merged tract unit, and every other tract as a "
+                          "unit of its own (C20)"),
     # income terciles (national cut points, core_stats)
     "tercile_low": ("low income tercile", NO_UNIT,
                     "bottom third of tracts by median household income"),

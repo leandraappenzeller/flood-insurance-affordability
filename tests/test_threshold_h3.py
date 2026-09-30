@@ -692,7 +692,7 @@ class TestOutcomeBaseFilters:
         # Task 9: the CER denominator cross-check must STOP the run, not print.
         import pandas as pd
         df = pd.DataFrame({
-            "fips11": ["01001000100", "01001000200", "01001000300"],
+            "unit_id": ["01001000100", "01001000200", "01001000300"],
             "n_policies": [10.0, 20.0, 30.0],
             "n_policies_basecheck": [10.0, 21.0, 30.0],     # one tract disagrees
         })
@@ -704,7 +704,7 @@ class TestOutcomeBaseFilters:
         # magnitude comparison catches -- but the denominator is then missing.
         import pandas as pd
         df = pd.DataFrame({
-            "fips11": ["01001000100", "01001000200"],
+            "unit_id": ["01001000100", "01001000200"],
             "n_policies": [10.0, 20.0],
             "n_policies_basecheck": [10.0, float("nan")],
         })
@@ -714,7 +714,7 @@ class TestOutcomeBaseFilters:
     def test_cer_denominator_agreement_passes(self):
         import pandas as pd
         df = pd.DataFrame({
-            "fips11": ["01001000100", "01001000200"],
+            "unit_id": ["01001000100", "01001000200"],
             "n_policies": [10.0, 20.0],
             "n_policies_basecheck": [10.0, 20.0],
         })

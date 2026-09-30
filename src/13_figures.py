@@ -22,6 +22,17 @@ names a path. Appendix placement is a manuscript decision and is not a folder.
 
 Geography: every GEOID is padded, cut and joined through core_geo.
 
+C20 - TREATMENT A (merged tract units, 2026-09-30). The CHANGE figures (09c's
+gradient, the SQ2 indicator and threshold figures) now draw 07b_tract_units.py's
+UNITS: a retired 2010 tract code carrying policies merged with its 2020
+successors, because FEMA's re-geocoding between the snapshots otherwise reads as
+exit at the old code and gain at the new ones. They read their tables as before;
+two need the unit map data/processed/tract_units_{pair}.parquet: the county
+choropleth takes each unit's county from it, and the tract map draws every 2020
+member tract of a unit with the unit's value. Where a change figure states a
+count it states units (of which k merged). The LEVEL figures (FIAR, ACS, SQ3
+H4/H6) are untouched.
+
 RUN
 ---
     python src/13_figures.py [--force] [--allow-stale] [--allow-dirty]
@@ -1778,17 +1789,26 @@ def draw_fiar_response(inputs: dict, out_path: str, *, outcome: str,
 # =============================================================
 
 def _indicator_headline(path: str) -> tuple[pd.Series, int]:
-    """The national *_agg / *_ci_lo / *_ci_hi row (constant across the tract
-    rows of 10_SQ2_indicators' indicator file) and the file's tract count."""
+    """The national *_agg / *_ci_lo / *_ci_hi row (constant across the unit
+    rows of 10_SQ2_indicators' indicator file) and the file's unit count."""
     row = pd.read_csv(path, nrows=1).iloc[0]
     n_tracts = len(pd.read_csv(path, usecols=["geo_key"]))
     return row, n_tracts
+
+
+def _units_merged(units_path: str, geo_keys) -> int:
+    """How many of *geo_keys* (07b unit ids) are merged tract units (C20)."""
+    u = (pd.read_parquet(units_path, columns=["unit_id", "is_merged"])
+         .drop_duplicates("unit_id").set_index("unit_id")["is_merged"])
+    return int(pd.Series(list(geo_keys), dtype=str).map(u).fillna(False).astype(bool).sum())
 
 
 def draw_headline_forest(inputs: dict, out_path: str) -> None:
     """The six national aggregate indicators with their 95% county-clustered
     bootstrap CIs."""
     ind_row, n_tracts = _indicator_headline(inputs["indicators"])
+    n_merged = _units_merged(inputs["units"], pd.read_csv(
+        inputs["indicators"], usecols=["geo_key"], dtype={"geo_key": str})["geo_key"])
     rows = [(k, GL.tick(k), "")
             for k in ("CER", "CDI", "DII_building", "DII_contents", "DII_combined", "CTU")]
     c_sig, c_ns, c_zero = "#2166ac", "#9aa7b4", "#c0392b"
@@ -1824,7 +1844,8 @@ def draw_headline_forest(inputs: dict, out_path: str) -> None:
     ax.tick_params(labelsize=9)
     ax.spines[["top", "right", "left"]].set_visible(False)
     ax.tick_params(axis="y", length=0)
-    ax.set_title(f"Headline erosion indicators, national aggregate  ·  {n_tracts:,} tracts",
+    ax.set_title(f"Headline erosion indicators, national aggregate  ·  {n_tracts:,} "
+                 f"{GL.label('tract_unit_plural', False)} (of which {n_merged:,} merged)",
                  fontsize=STYLE_TITLE, pad=8)
     ax.legend(handles=[mpatches.Patch(color=c_sig, label="95 % CI excludes zero"),
                        mpatches.Patch(color=c_ns, label="95 % CI spans zero")],
@@ -1987,7 +2008,11 @@ def draw_cer_county_map(inputs: dict, out_path: str) -> None:
     dm = pd.read_csv(inputs["indicators"], usecols=["geo_key", "P_y0", "P_y1"],
                      dtype={"geo_key": str})
     dm["geo_key"] = core_geo.geoids(dm["geo_key"], "tract")
-    dm["cty"] = core_geo.parent_geoid(dm["geo_key"], "county")
+    # C20: a row is a tract unit; its county is 07b's (the county of its 2020
+    # member with the most baseline policies), not the prefix of its id.
+    county = (pd.read_parquet(inputs["units"], columns=["unit_id", "county"])
+              .drop_duplicates("unit_id").set_index("unit_id")["county"])
+    dm["cty"] = dm["geo_key"].map(county)
     gc = dm.groupby("cty").agg(P0=("P_y0", "sum"), P1=("P_y1", "sum"))
     gc = gc[gc["P0"] > 0]
     cer_map = ((gc["P0"] - gc["P1"]) / gc["P0"]).to_dict()
@@ -2046,7 +2071,14 @@ def draw_policy_change_tract_map(inputs: dict, out_path: str) -> None:
                       dtype={"geo_key": str})
     dpc["geo_key"] = core_geo.geoids(dpc["geo_key"], "tract")
     dpc["net_change"] = dpc["P_y1"] - dpc["P_y0"]
-    chg_map = dict(zip(dpc["geo_key"], dpc["net_change"]))
+    # C20: a row is a tract unit. Every 2020 member tract of a unit is drawn with
+    # the UNIT's net change (author ruling); an unmerged unit is its own tract.
+    tu = pd.read_parquet(inputs["units"],
+                         columns=["unit_id", "code", "nfip_code", "code_side"])
+    members = tu[(tu["code_side"] != "2010") & (tu["nfip_code"] == tu["code"])]
+    unit_chg = dict(zip(dpc["geo_key"], dpc["net_change"]))
+    chg_map = {c: unit_chg[u] for c, u in zip(members["code"], members["unit_id"])
+               if u in unit_chg}
     nat_net = float(dpc["P_y1"].sum()) - float(dpc["P_y0"].sum())
 
     _bbox, shapes = _read_tract_shapes(inputs["shp"])
@@ -2235,7 +2267,7 @@ def draw_national_rates(inputs: dict, out_path: str) -> None:
     ax.spines[["top", "right"]].set_visible(False)
     ax.tick_params(axis="y", labelsize=STYLE_TICK)
     fig.suptitle("National coverage erosion indicators", fontsize=STYLE_TITLE, y=0.985)
-    _footnote(fig, f"Ratio-of-sums aggregates over census tracts  ·  "
+    _footnote(fig, f"Ratio-of-sums aggregates over {GL.label('tract_unit_plural', False)} (C20)  ·  "
                    f"whiskers: {GL.ci('county_bootstrap')}",
               y=0.932, va="top", fontsize=STYLE_SUBTITLE, color="#6b7178")
     h = _footnote(fig, "Hollow bar = 95 % CI covers zero. Income-tercile split of these same "
@@ -2572,7 +2604,7 @@ def draw_lowincome_cdi_map(inputs: dict, out_path: str) -> None:
                  fontsize=STYLE_TITLE, pad=10)
     key = (f"Grey = not in the top-10.  Darker green = faster growth.  "
            f"{GL.abbr('CDI')} < 0 means the mean {GL.label('coverage', False)} rose "
-           f"{GL.period(min(YEARS), max(YEARS))} in the tracts of the "
+           f"{GL.period(min(YEARS), max(YEARS))} in the {GL.label('tract_unit_plural', False)} of the "
            f"{GL.label('tercile_low')} (census-tract terciles).")
     if off_window:
         key += (f"  {' and '.join(off_window)} rank in the top-10 but fall "
@@ -2645,13 +2677,13 @@ def draw_bldg_contents_concordance(inputs: dict, out_path: str) -> None:
     ax.set_ylim(2.5, -0.95)
     fig.suptitle(f"Building vs. contents {GL.label('coverage', False)}", fontsize=STYLE_TITLE,
                  y=0.98)
-    _footnote(fig, f"Building GREW while contents THINNED in {bg_ct:,} tracts (outlined); "
+    _footnote(fig, f"Building GREW while contents THINNED in {bg_ct:,} {GL.label('tract_unit_plural', False)} (outlined); "
                    f"the reverse in only {bt_cg:,}", y=0.925, va="top",
               fontsize=STYLE_SUBTITLE, color="#4a545d")
     fig.subplots_adjust(left=0.13, right=0.93, top=0.86, bottom=0.10)
     _save(fig, out_path)
     print(f"  concordant (both margins same direction): {int(concord):,} of "
-          f"{n_cm:,} tracts ({concord / n_cm:.1%});  asymmetry "
+          f"{n_cm:,} {GL.label('tract_unit_plural', False)} ({concord / n_cm:.1%});  asymmetry "
           f"{bg_ct:,} bldg-grew/cont-thinned vs {bt_cg:,} reverse")
 
 
@@ -2868,6 +2900,7 @@ def draw_cer_regime_fit(inputs: dict, out_path: str) -> None:
     summary = pd.read_csv(inputs["summary"])
     panel = pd.read_parquet(inputs["panel_CER"])
     r2 = _sq2t_summary_row(summary, "CER")
+    n_merged = _units_merged(inputs["units"], panel["unit_id"])      # C20
     if r2 is None:
         raise ValueError("CER has no estimated threshold to draw")
 
@@ -2928,7 +2961,8 @@ def draw_cer_regime_fit(inputs: dict, out_path: str) -> None:
     ax.set_title(f"Hansen (2000) two-regime fit · {r2.get('model_specification', '')} · "
                  f"equal-tract · {r2.get('fiar_definition', '')} {GL.label('FIAR', False)} · "
                  f"{GL.TAU_HAT} = {tau:.2f}% of income · "
-                 f"n = {int(r2.get('n_tracts', 0)):,} tracts",
+                 f"n = {int(r2.get('n_tracts', 0)):,} "
+                 f"{GL.label('tract_unit_plural', False)} (of which {n_merged:,} merged)",
                  fontsize=STYLE_SUBTITLE, color="0.35")
     fig.tight_layout()
     _save(fig, out_path)
@@ -3401,6 +3435,7 @@ def draw_hls_set_b999(inputs: dict, out_path: str, *, cell: tuple[str, str, str]
 _P03 = "03_nfip_filters_applied.py"
 _P04 = "04_acs_data_load.py"
 _P07 = "07_acs_nfip_match.py"
+_P07B = "07b_tract_units.py"
 _P09 = "09_SQ1_national.py"
 _P09B = "09b_SQ1_robustness.py"
 _P09C = "09c_FIAR_response_link.py"
@@ -3437,6 +3472,10 @@ _COUNTY_GJ = Input("data/raw/geojson-counties-fips.json", (), _MANUAL)
 _STATE_GJ = Input("data/raw/us-states.geojson", (), _MANUAL)
 
 _IND = Input("data/processed/dyn_indicators_tract_national.csv", (), _P10I)
+# C20: since treatment A the rows of _IND are 07b tract UNITS (geo_key = unit_id).
+# The unit map gives each unit its county and its member 2020 tracts.
+_UNITS = Input(f"data/processed/tract_units_{min(YEARS)}_{max(YEARS)}.parquet",
+               ("unit_id", "code", "nfip_code", "code_side", "is_merged", "county"), _P07B)
 _INCOME_GROUPS = Input("data/processed/dyn_income_group_national.csv",
                        ("indicator", "group", "income_lo", "income_hi", "pooled_aggregate",
                         "agg_ci_lo", "agg_ci_hi", "mwu_p_holm"), _P10I)
@@ -3638,7 +3677,8 @@ FIGURES: tuple[Figure, ...] = (
     # ---------------- sq2: indicators --------------------------------------
     Figure("sq2I_fig1_headline_indicators_forest", "sq2",
            {"indicators": _cols(_IND, "geo_key", *(f"{k}_{s}" for k, _ in _SQ2I_ALL_INDICATORS
-                                                   for s in ("agg", "ci_lo", "ci_hi")))},
+                                                   for s in ("agg", "ci_lo", "ci_hi"))),
+            "units": _UNITS},
            draw_headline_forest),
     Figure("sq2I_fig2_extensive_intensive_waterfall", "sq2",
            {"distribution": Input("data/processed/dyn_distribution_tract_national.csv",
@@ -3652,11 +3692,11 @@ FIGURES: tuple[Figure, ...] = (
            draw_indicator_ridgeline),
     Figure("sq2I_fig4_cer_choropleth_county", "sq2",
            {"indicators": _cols(_IND, "geo_key", "P_y0", "P_y1"), "counties": _COUNTY_GJ,
-            "states": _STATE_GJ},
+            "states": _STATE_GJ, "units": _UNITS},
            draw_cer_county_map),
     Figure("sq2I_fig4b_policy_net_change_tract_map", "sq2",
            {"indicators": _cols(_IND, "geo_key", "P_y0", "P_y1"), "shp": _US_TRACTS,
-            "states": _STATE_GJ},
+            "states": _STATE_GJ, "units": _UNITS},
            draw_policy_change_tract_map),
     Figure("sq2I_fig5_indicators_by_income_tercile", "sq2",
            {"income_groups": _INCOME_GROUPS},
@@ -3717,9 +3757,10 @@ FIGURES: tuple[Figure, ...] = (
            draw_hansen_lr_profile),
     Figure("sq2t_fig2_cer_regime_level_shift", "sq2",
            {"summary": _cols(_SUMMARY, *SQ2T_FIG2_SUMMARY_COLUMNS),
-            "panel_CER": _cols(_PANEL["CER"], "fiar", "fitted", "outcome_value",
+            "panel_CER": _cols(_PANEL["CER"], "unit_id", "fiar", "fitted", "outcome_value",
                                "regime_below", "alpha_below", "alpha_above", "beta_below",
-                               "beta_above", "tau_hat")},
+                               "beta_above", "tau_hat"),
+            "units": _UNITS},
            draw_cer_regime_fit),
     Figure("sq2t_fig3_h3_sign_specification_artifact", "sq2",
            {"robustness": Input("output/tables/sq2/robustness/threshold_h3_robustness.csv",

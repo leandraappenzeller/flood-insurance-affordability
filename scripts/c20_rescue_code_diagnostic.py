@@ -7,6 +7,13 @@ snapshots, and how much that moves 09c's change outcomes CER, CDI and DII.
 No constant, filter or artefact of any stage is touched; 09c and 10 are
 imported and called as they stand, and no stage's main() runs.
 
+PRE-TREATMENT RECORD (C20 step 2). The committed tables under
+output/tables/sq1/diagnostics/c20_rescue/ describe the state BEFORE treatment A
+(tract codes). Since C20 step 2, 09c's panel and 10's per-cell files are keyed
+by 07b's unit_id; this script reads that key under its old name fips11 (an
+unmerged unit's id is its tract code), so a re-run measures the units, not the
+pre-treatment tracts, and must not be compared with the committed tables.
+
 SNAPSHOTS. 2023-12-31 and 2024-12-31 (09c.OUTCOME_YEARS at
 config.IN_FORCE_SNAPSHOT_MONTH_DAY). "In force" is
 07_acs_nfip_match.in_force_predicate and nothing else: this script reaches it
@@ -437,6 +444,7 @@ def main(allow_dirty: bool = False) -> None:
     finally:
         con.close()
     panel, _ = c09.build_link_panel(proc, xw, ctrel)
+    panel = panel.rename(columns={"unit_id": "fips11"})    # C20 key; see the header
 
     grad = pd.read_csv(GRADIENT_PATH)
     g = grad[(grad["outcome"] == "CER") & (grad["scope"] == "NATIONAL")
@@ -605,7 +613,7 @@ def main(allow_dirty: bool = False) -> None:
                        "n_successor_found": np.nan}
                 if row["file_present"]:
                     sq2_inputs.append(path)
-                    f = pd.read_parquet(path, columns=["fips11"])["fips11"].astype(str).str.zfill(11)
+                    f = pd.read_parquet(path, columns=["unit_id"])["unit_id"].astype(str).str.zfill(11)
                     row.update(n_rows=int(len(f)), n_rescue_found=int(f.isin(c_codes).sum()),
                                n_successor_found=int(f.isin(c_succ).sum()))
                 rows_q.append(row)

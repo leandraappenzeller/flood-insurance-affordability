@@ -400,8 +400,8 @@ def assert_matches_committed_panel(design: Dict[str, Any], summary_row: Any,
     """STOP-assert (author decision D2, 2026-08-24): the rebuilt sample IS the
     committed one.
 
-    The per-cell panel parquet carries fips11, the outcome value and q for every
-    tract the production run fit -- but NOT the controls, which 10 computes in
+    The per-cell panel parquet carries unit_id (the C20 unit key), the outcome
+    value and q for every unit the production run fit -- but NOT the controls, which 10 computes in
     flight. So the sample has to be rebuilt to get a design at all, and the
     rebuild has to be proved identical to what was committed. Compared exactly,
     in row order: same tracts, same order, same y, same q.
@@ -409,7 +409,7 @@ def assert_matches_committed_panel(design: Dict[str, Any], summary_row: Any,
     stem = intermediates_stem(summary_row)
     panel = pd.read_parquet(
         os.path.join(proc_dir, PANEL_TMPL.format(stem=stem)),
-        columns=["fips11", "outcome_value", "fiar"])
+        columns=["unit_id", "outcome_value", "fiar"])
     sub = design["sub"]
     key = cell_key(summary_row)
 
@@ -422,12 +422,12 @@ def assert_matches_committed_panel(design: Dict[str, Any], summary_row: Any,
             "%s: rebuilt sample has %d tracts, threshold_h3_summary.csv says %d"
             % (key, len(sub), int(summary_row["n_tracts"])))
 
-    got_fips = sub["fips11"].to_numpy()
-    want_fips = panel["fips11"].to_numpy()
+    got_fips = sub["unit_id"].to_numpy()
+    want_fips = panel["unit_id"].to_numpy()
     if not np.array_equal(got_fips, want_fips):
         n_diff = int((got_fips != want_fips).sum())
         raise AssertionError(
-            "%s: rebuilt sample disagrees with the committed panel on fips11 in "
+            "%s: rebuilt sample disagrees with the committed panel on unit_id in "
             "%d row(s) (same length, so this is order or membership)"
             % (key, n_diff))
     for label, got, want in (

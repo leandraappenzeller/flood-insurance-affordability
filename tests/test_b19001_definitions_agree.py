@@ -269,7 +269,7 @@ class TestTheOpenTop:
         no upper edge to interpolate towards. Were the class closed, the variant would
         count a fraction and differ from the step rule."""
         row = {col: 0.0 for col in TR.B19001_COLS}
-        row.update({OPEN_CLASS: 40.0, "hh_total": 40.0, "fips11": "12086010200",
+        row.update({OPEN_CLASS: 40.0, "hh_total": 40.0, "unit_id": "12086010200",
                     "propertyState": "FL", "median_premium": 1_000.0})
         y_star = OPEN_CLASS_OPENS_AT + 60_000.0            # inside the open class under either convention
         out = TR.compute_hbs(pd.DataFrame([row]), 1_000.0 / y_star)

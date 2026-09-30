@@ -19,8 +19,9 @@ ONE line stated again here, in estimation_sample(), with the column list built
 from 11's constants (author ruling S1, CL-4.4). Samples per panel:
     H4a        ACS tracts with owner-occupied units     ('owner_units')
     H4b-d      at least 10 in-force policies in 2023 or 2024 ('observed')
-    H5a        in_cer_sample of dyn_panel_tract         ('cer')
-    H5b-d      in_cdidii_sample of dyn_panel_tract      ('cdidii')
+    H5a        in_cer_sample of dyn_panel_unit          ('cer')
+    H5b-d      in_cdidii_sample of dyn_panel_unit       ('cdidii')
+    (C20: H5 runs on 11's unit table, E11.load_unit_table; one row per unit)
 The H5 samples are 11's, not the FIAR-2024 tracts: the CER sample keeps exits.
 H4d and H5d are the building deductible, as 11 fits them. Poverty share is
 11's column `poverty` (below_poverty / poverty_total); the cluster is 11's
@@ -343,8 +344,12 @@ def _save(fig, path: str) -> None:
 
 
 def _universes(samples: dict, hyps: Sequence[str]) -> str:
-    return "; ".join(f"{h} {universe_name(MODEL[h][5])} (n = {len(samples[h]):,})"
-                     for h in hyps)
+    def n_of(h):
+        d = samples[h]
+        if "is_merged" in d:        # C20: a unit sample says how many are merged
+            return f"n = {len(d):,}, of which {int(d['is_merged'].sum()):,} merged"
+        return f"n = {len(d):,}"
+    return "; ".join(f"{h} {universe_name(MODEL[h][5])} ({n_of(h)})" for h in hyps)
 
 
 def _bars(ax, rows: list[dict], ticks: Sequence[str], ycol: str,
@@ -629,7 +634,10 @@ def main(allow_dirty: bool = False, force: bool = False,
     t = t.merge(pop, on="fips11", how="left", validate="many_to_one")
     t["_major"] = majority_group(t).to_numpy()
 
-    samples = {h: estimation_sample(t, h) for h in (*H4, *H5)}
+    samples = {h: estimation_sample(t, h) for h in H4}
+    # C20: the change panels use 11's unit table, as 11 fits H5a-d on it.
+    t_units = E11.load_unit_table(base_dir)
+    samples.update({h: estimation_sample(t_units, h) for h in H5})
     warnings: list[str] = []
     for h, d in samples.items():
         print(f"  {h}  {universe_name(MODEL[h][5]):<44} n={len(d):>7}")

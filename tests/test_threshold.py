@@ -744,7 +744,7 @@ class TestComputeHBS:
         row = {col: 0.0 for col in tr.B19001_COLS}
         row.update({"hh_lt10k": 20.0, "hh_10k_15k": 30.0, "hh_15k_20k": 50.0})
         row.update({
-            "fips11": "12086010200", "propertyState": "FL",
+            "unit_id": "12086010200", "propertyState": "FL",
             "median_premium": 1000.0, "hh_total": 100.0,
         })
         return pd.DataFrame([row])

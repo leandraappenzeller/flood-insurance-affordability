@@ -48,6 +48,15 @@ _spec.loader.exec_module(fr)
 
 # core_geo resolves because 09c's own import above put src/ on sys.path.
 import core_geo  # noqa: E402
+import core_io  # noqa: E402
+
+# C20: 09c's panel is 07b's unit panel. The fixtures write it with 07b's own
+# builder from their synthetic policies, one relationship row per code (so every
+# tract is its own unit), and carry the fiar_tract FIAR onto the unmerged units,
+# as 07b does. The fixtures' tracts hold 2-3 policies, below 07b's minimum, so
+# in_fiar_panel is set to fiar_tract membership, which is what it reproduces.
+_UNITS = core_io.load_sibling("07b_tract_units.py", "_tract_units_for_fiar_response_test")
+_CAPS = {"building_cap": 250_000.0, "ded_floor": 1_250.0, "ded_ceiling": 10_000.0}
 
 
 # =============================================================
@@ -80,6 +89,11 @@ def _policy(tract: str, window: dict, building: float, contents: float, ded_code
         # to exist: a frame without it is one DuckDB cannot bind, and one the
         # real pipeline cannot produce. NaT = never cancelled.
         "cancellationDateOfFloodPolicy": pd.NaT,
+        # Read only by 07b's unit aggregate (C20), which the fixtures run too;
+        # neutral values that no asserted outcome depends on.
+        "buildingReplacementCost": np.nan, "ratedFloodZone": "X",
+        "postFIRMConstructionIndicator": True, "policyCost": 1_000.0,
+        "contentsDeductibleCode": None,
         **window,
     }
 
@@ -130,11 +144,33 @@ def proc_dir(tmp_path) -> str:
         os.path.join(tmp_path, fr.FIAR_TRACT_FILENAME_TMPL.format(year=fr.BASELINE_YEAR)),
         index=False,
     )
+    _write_unit_files(str(tmp_path))
     return str(tmp_path)
 
 
-def _row(panel: pd.DataFrame, fips: str) -> pd.Series:
-    return panel[panel["fips11"] == fips].iloc[0]
+def _write_unit_files(proc_dir: str) -> None:
+    """07b's tract_units / unit_panel for the fixture's policies (see _UNITS)."""
+    nfip_path = os.path.join(proc_dir, fr.NFIP_ANALYSIS_FILENAME)
+    codes = sorted(_UNITS.normalise_codes(
+        pd.read_parquet(nfip_path)["censusTract"]).unique())
+    rel = pd.DataFrame({"GEOID_TRACT_10": codes, "GEOID_TRACT_20": codes})
+    xw, ctrel = fr._geo_paths()
+    tu, panel, _loc, _rep = _UNITS.build_unit_sums(nfip_path, rel, (_Y0, _Y1), _CAPS,
+                                                   xw, ctrel)
+    fiar = pd.read_parquet(os.path.join(
+        proc_dir, fr.FIAR_TRACT_FILENAME_TMPL.format(year=fr.BASELINE_YEAR))).set_index("fips11")
+    panel = panel.reset_index()
+    for col in ("FIAR_median", "FIAR_mean"):
+        panel[col] = panel["unit_id"].map(fiar[col])
+    panel["in_fiar_panel"] = panel["unit_id"].isin(fiar.index)
+    pair = _UNITS.pair_label((_Y0, _Y1))
+    tu.to_parquet(os.path.join(proc_dir, _UNITS.TRACT_UNITS_TMPL.format(pair=pair)), index=False)
+    panel.to_parquet(os.path.join(proc_dir, _UNITS.UNIT_PANEL_TMPL.format(pair=pair)),
+                     index=False)
+
+
+def _row(panel: pd.DataFrame, unit: str) -> pd.Series:
+    return panel[panel["unit_id"] == unit].iloc[0]
 
 
 # =============================================================
@@ -384,6 +420,7 @@ def _with_ct_tract(proc_dir: str, out_dir, legacy: str, planning: str) -> str:
     ])], ignore_index=True)
     nfip.to_parquet(os.path.join(out_dir, nfip_name), index=False)
     fiar.to_parquet(os.path.join(out_dir, fiar_name), index=False)
+    _write_unit_files(str(out_dir))
     return str(out_dir)
 
 
@@ -415,14 +452,14 @@ class TestConnecticutHarmonisation:
         fiar = pd.read_parquet(os.path.join(
             ct_proc_dir, fr.FIAR_TRACT_FILENAME_TMPL.format(year=fr.BASELINE_YEAR)))
         assert len(panel) == len(fiar)
-        assert set(panel["fips11"]) == set(fiar["fips11"])
+        assert set(panel["unit_id"]) == set(fiar["fips11"])
 
     def test_without_the_rename_the_missing_fresh_count_raises(
             self, ct_proc_dir: str, monkeypatch) -> None:
-        """Anti-vacuity: with no rename the Connecticut row finds no fresh
-        baseline count, and a missing count is a mismatch, not a match."""
+        """Anti-vacuity: with no rename the Connecticut unit finds no fresh
+        per-code count, and a missing count is a mismatch, not a match."""
         monkeypatch.setattr(core_geo, "ct_tract_map", lambda *a, **k: {})
-        with pytest.raises(RuntimeError, match="CER denominator divergence"):
+        with pytest.raises(RuntimeError, match="unit count divergence"):
             fr.build_link_panel(ct_proc_dir)
 
     def test_a_baseline_count_mismatch_raises(self, proc_dir: str) -> None:
@@ -431,7 +468,7 @@ class TestConnecticutHarmonisation:
         fiar = pd.read_parquet(fiar_path)
         fiar.loc[fiar["fips11"] == "12086010200", "n_policies"] = 99   # the fresh count is 2
         fiar.to_parquet(fiar_path, index=False)
-        with pytest.raises(RuntimeError, match="CER denominator divergence: 1 of 2 tracts"):
+        with pytest.raises(RuntimeError, match="fiar_tract divergence: 1 of 2 unmerged"):
             fr.build_link_panel(proc_dir)
 
     def test_non_ct_rows_are_bit_identical(self, proc_dir: str, ct_proc_dir: str) -> None:

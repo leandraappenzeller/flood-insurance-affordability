@@ -31,11 +31,11 @@ The logic lives in src/sq2_slopes.py and this file only drives it.
 
 THE SAMPLE IS REBUILT AND THEN PROVED IDENTICAL
 -----------------------------------------------
-The per-cell panel parquets carry fips11, the outcome and q -- but NOT the
+The per-cell panel parquets carry unit_id, the outcome and q -- but NOT the
 controls, which 10 computes in flight from the NFIP extract. Six of the twelve
 cells are controlled, so the sample must be rebuilt through 10's builders to get
 a design at all. Every cell is then STOP-asserted against its committed panel on
-fips11, outcome_value and q, exactly and in row order, and the refit at tau_hat
+unit_id, outcome_value and q, exactly and in row order, and the refit at tau_hat
 is pinned to threshold_h3_summary.csv (< 1e-10 on nine slope columns, n_below and
 n_above exact).
 

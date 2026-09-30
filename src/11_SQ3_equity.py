@@ -59,7 +59,19 @@ SAMPLES (CL-4.5, 2026-09-30). SAMPLE_NAME holds the wording every reader uses.
                read-only). They are dropped for missing covariates, not for the
                outcome.
   cer, cdidii  H5a, H5b-d: the in_cer_sample / in_cdidii_sample flags of
-               dyn_panel_tract.
+               dyn_panel_unit (C20, below): one row per tract UNIT.
+
+C20 - TREATMENT A (merged tract units, 2026-09-30). The four CHANGE models
+H5a-d are fitted on 07b_tract_units.py's UNITS, not on tracts: a retired 2010
+tract code carrying policies is merged with its 2020 successors, because FEMA's
+re-geocoding between the snapshots otherwise reads as exit at the old code and
+gain at the new ones. build_unit_table reads the unit sums and sample flags of
+data/processed/dyn_panel_unit.parquet (10_SQ2_indicators) and the unit
+covariates of data/processed/unit_panel_2023_2024.parquet (07b): poverty from the
+summed ACS 2024 counts (below_poverty / poverty_total), log_owner_occ from the
+summed owner-occupied units, flood_eal from the summed FLOOD_EALT, State and
+county of the unit's largest 2020 member. The LEVEL models H4 and H6 are
+untouched and stay on the tract table.
 A tract whose policies still carry a retired 2010 code reads as holding none
 under has_policy; those rescue successors (11b.rescue_successors) stay in H4a
 and H6a, and their number is recorded in the manifest.
@@ -151,6 +163,13 @@ BASE_DIR: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IN_ACS = os.path.join("data", "processed", "acs_analysis_2024.parquet")
 IN_RACE = os.path.join("data", "processed", "acs_race_2024.parquet")
 IN_DYN = os.path.join("data", "processed", "dyn_panel_tract.parquet")
+# C20: the change side. dyn_panel_unit is 10_SQ2_indicators' unit panel; the unit
+# covariates come from 07b's unit panel of the pair 2023_2024 (07b UNIT_PANEL_TMPL).
+IN_DYN_UNIT = os.path.join("data", "processed", "dyn_panel_unit.parquet")
+IN_UNIT_PANEL = os.path.join("data", "processed", "unit_panel_2023_2024.parquet")
+UNIT_ACS_YEAR: int = 2024
+#: The samples fitted on the unit table (the change models H5a-d).
+UNIT_SAMPLES: tuple[str, ...] = ("cer", "cdidii")
 IN_FIAR24 = os.path.join("data", "processed", "fiar_tract_B19013_2024.parquet")
 IN_NRI = os.path.join("data", "processed", "nri_flood_index_tract.parquet")
 # The policy table 03 writes, for the 2024 presence count (policy_counts_2024).
@@ -200,8 +219,9 @@ SAMPLE_NAME: dict[str, str] = {
     "owner_units": "ACS tracts with owner-occupied units",
     "observed": ("tracts with at least 10 in-force policies in 2023 or 2024 "
                  "(the FIAR-2024 set)"),
-    "cer": f"{GL.abbr('CER')} sample",
-    "cdidii": f"{GL.abbr('CDI')}/{GL.abbr('DII')} sample",
+    "cer": f"{GL.abbr('CER')} sample of {GL.label('tract_unit_plural', False)}",
+    "cdidii": (f"{GL.abbr('CDI')}/{GL.abbr('DII')} sample of "
+               f"{GL.label('tract_unit_plural', False)}"),
 }
 
 # family: 'binomial' | 'gamma' | 'fractional' | 'ols'
@@ -334,6 +354,51 @@ def add_poverty_forms(t: pd.DataFrame) -> pd.DataFrame:
     t["log_poverty_pct1"] = np.log(100.0 * t["poverty"] + 1.0)
     t["poverty_sq"] = t["poverty"] ** 2
     return t
+
+
+def build_unit_table(dyn_unit: pd.DataFrame, unit_panel: pd.DataFrame) -> pd.DataFrame:
+    """C20: one row per tract unit for the change models H5a-d.
+
+    *dyn_unit* (dyn_panel_unit) supplies the pooled sums of both snapshots and the
+    in_cer_sample / in_cdidii_sample flags; *unit_panel* (07b) supplies the
+    covariates as sums of counts over the unit's 2020 member tracts (ACS
+    UNIT_ACS_YEAR) and the unit's State and county. Rates are recomputed from the
+    sums. The outcome formulas and control transforms are this file's own
+    (add_outcomes, the log1p of add_controls, add_poverty_forms)."""
+    keep = ["unit_id", "n_policies_y0", "n_policies_y1", "cov_sum_y0", "cov_sum_y1",
+            "ded_b_sum_y0", "ded_b_sum_y1", "n_ded_b_y0", "n_ded_b_y1",
+            "share_contents_y0", "share_contents_y1", "in_cer_sample", "in_cdidii_sample"]
+    d = dyn_unit[keep].copy()
+    d["unit_id"] = d["unit_id"].astype(str)
+    y = UNIT_ACS_YEAR
+    u = unit_panel[["unit_id", "is_merged", "n_tracts_2020", "state_fips", "county",
+                    f"below_poverty_acs{y}", f"poverty_total_acs{y}",
+                    f"owner_occupied_acs{y}", "FLOOD_EALT"]].copy()
+    u["unit_id"] = u["unit_id"].astype(str)
+    t = d.merge(u, on="unit_id", how="left", validate="one_to_one")
+    t["poverty"] = safe_div(t[f"below_poverty_acs{y}"], t[f"poverty_total_acs{y}"])
+    t["owner_occupied"] = t[f"owner_occupied_acs{y}"]
+    t["county"] = t["county"].astype(str)
+    t["state_fips"] = t["state_fips"].astype(str)
+    t["is_merged"] = t["is_merged"].fillna(False).astype(bool)
+    for flag in ("in_cer_sample", "in_cdidii_sample"):
+        t[flag] = t[flag].fillna(False).astype(bool)
+    t = add_outcomes(t)
+    t["log_owner_occ"] = np.log1p(t["owner_occupied"])
+    t["flood_eal"] = np.log1p(t["FLOOD_EALT"])
+    return add_poverty_forms(t)
+
+
+def load_unit_table(base_dir: str) -> pd.DataFrame:
+    """build_unit_table on the two files IN_DYN_UNIT and IN_UNIT_PANEL."""
+    return build_unit_table(pd.read_parquet(os.path.join(base_dir, IN_DYN_UNIT)),
+                            pd.read_parquet(os.path.join(base_dir, IN_UNIT_PANEL)))
+
+
+def units_note(frame: pd.DataFrame) -> str:
+    """'n units (of which k merged)' for a change-model sample."""
+    return (f"n = {len(frame):,} {GL.label('tract_unit_plural', False)} (of which "
+            f"{int(frame['is_merged'].sum()):,} merged)")
 
 
 def select_sample(t: pd.DataFrame, sample: str) -> pd.DataFrame:
@@ -848,6 +913,8 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
         core_io.StageInput(j(IN_ACS), "06_acs_filters_applied.py"),
         core_io.StageInput(j(IN_RACE), "04b_acs_race_load.py"),
         core_io.StageInput(j(IN_DYN), DYN_PRODUCER),
+        core_io.StageInput(j(IN_DYN_UNIT), DYN_PRODUCER),
+        core_io.StageInput(j(IN_UNIT_PANEL), "07b_tract_units.py"),
         core_io.StageInput(j(IN_FIAR24), "07_acs_nfip_match.py"),
         core_io.StageInput(j(IN_NRI), "08_NRI.py"),
         core_io.StageInput(j(IN_CROSSWALK),
@@ -884,6 +951,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     t, ct_report = add_controls(t, acs, nri, os.path.join(base_dir, IN_CROSSWALK),
                                 os.path.join(base_dir, IN_CT_REL))
     t = add_poverty_forms(t)
+    tu_t = load_unit_table(base_dir)          # C20: the change models' frame
     n_no_nri_eal = int(((t["in_analysis"] == 1) & t["FLOOD_EALT"].isna()).sum())
     h4a_universe = select_sample(t, "owner_units")
     n_owner_dropped = int(len(t) - len(h4a_universe))
@@ -900,8 +968,12 @@ def main(allow_dirty: bool = False, force: bool = False,
         {"set": "in the 2024 analysis set", "n": int(t["in_analysis"].sum())},
         {"set": f"{SAMPLE_NAME['observed']} (H4b-d, H6b-d)",
          "n": int(t["in_fiar_sample"].sum())},
-        {"set": "in_cer_sample", "n": int(t["in_cer_sample"].sum())},
-        {"set": "in_cdidii_sample", "n": int(t["in_cdidii_sample"].sum())},
+        {"set": f"{SAMPLE_NAME['cer']} (H5a; "
+                f"{int(tu_t.loc[tu_t['in_cer_sample'], 'is_merged'].sum()):,} merged)",
+         "n": int(tu_t["in_cer_sample"].sum())},
+        {"set": f"{SAMPLE_NAME['cdidii']} (H5b-d; "
+                f"{int(tu_t.loc[tu_t['in_cdidii_sample'], 'is_merged'].sum()):,} merged)",
+         "n": int(tu_t["in_cdidii_sample"].sum())},
     ])
     print(f"  tracts without owner-occupied units (outside H4a/H6a): {n_owner_dropped}")
     print(f"  H4a tracts with no policy that succeed a retired 2010 code "
@@ -921,7 +993,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     for hyp, lab, ycol, xcols, family, samp, ctl in MODELS:
         controls = CONTROLS if ctl else ()
         fe_col = FE_COL if ctl else None
-        frame = select_sample(t, samp)
+        frame = select_sample(tu_t if samp in UNIT_SAMPLES else t, samp)
         fitted, why = fit_model(frame, ycol, xcols, family, controls, fe_col)
         if fitted is None:
             warnings.append(f"{hyp} {ycol}: not estimated ({why})")
@@ -981,10 +1053,15 @@ def main(allow_dirty: bool = False, force: bool = False,
                         f"{GL.label('poverty', False)}",
                         os.path.join(figures_dir, "sq3_H4_poverty.png"), False,
                         specs=("log",), note=H4_CURVE_NOTE)
-    draw_poverty_panels(t, fits, ("H5a", "H5b", "H5c", "H5d"),
+    draw_poverty_panels(tu_t, fits, ("H5a", "H5b", "H5c", "H5d"),
                         f"Change {GL.period(2023, 2024)} by "
                         f"{GL.label('poverty', False)}",
-                        os.path.join(figures_dir, "sq3_H5_poverty.png"), True)
+                        os.path.join(figures_dir, "sq3_H5_poverty.png"), True,
+                        note=(f"{CURVE_NOTE} Observations: "
+                              f"{GL.label('tract_unit_plural', False)} (C20); "
+                              f"{GL.abbr('CER')} {units_note(select_sample(tu_t, 'cer'))}; "
+                              f"{GL.abbr('CDI')}/{GL.abbr('DII')} "
+                              f"{units_note(select_sample(tu_t, 'cdidii'))}."))
     draw_share_panels(t, ("H6a", "H6b", "H6c", "H6d"),
                       "Observed NFIP protection in 2024 by the racial and ethnic "
                       "composition of the tract",
