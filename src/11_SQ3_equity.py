@@ -14,7 +14,7 @@ lines) was removed in the commit before this one.
 HYPOTHESES AND MODELS
 ---------------------
     H4  2024 levels against the poverty rate
-        H4a  any observed policy            GLM Binomial (logit)     all tracts
+        H4a  any observed policy            GLM Binomial (logit)     owner units
         H4b  mean coverage per policy       GLM Gamma (log link)     observed
         H4c  contents coverage share        GLM Binomial on a share  observed
                                             = fractional logit
@@ -38,12 +38,31 @@ H4b-d and H6b-d are conditional on policies being observed; H4a says poverty
 predicts that selection, so the estimand is conditional by construction and
 the chapter must say so.
 
-SAMPLE. SQ3 runs on the 24,850 of the 25,483 FIAR-2024 tracts that have a row
-in acs_analysis_2024. The 633 others are in neither ACS 2024 file (analysis or
-race); 239 are in Texas and 201 in Florida, and their FIAR_median distribution
-matches the rest (median 0.0106 vs 0.0102; measured 2026-09-28 with
-C:/cl1_runs/check_633.py, read-only). They are dropped for missing
-covariates, not for the outcome.
+SAMPLES (CL-4.5, 2026-09-30). SAMPLE_NAME holds the wording every reader uses.
+  owner_units  H4a, H6a: every tract of acs_analysis_2024 with owner-occupied
+               housing units (owner_occupied = B25003_002E > 0). The outcome
+               has_policy is 1 when at least one in-force policy carries the
+               tract's code at the 31 December 2024 snapshot, counted by
+               sq2_core.aggregate_outcome_year_ct_harmonised (n_policies =
+               COUNT(*), through 07_acs_nfip_match.in_force_predicate), the count
+               11b_SQ3_coverage_gaps uses. The FIAR set plays no part in it.
+               Until CL-4.5 has_policy also required FIAR-2024 membership, so
+               tracts with 1-9 policies were coded as holding none.
+  observed     H4b-d, H6b-d: at least 10 in-force policies in 2023 or 2024 (the
+               FIAR-2024 set: 07's minimum-policies threshold with cross-year
+               retention), with a row in acs_analysis_2024 and at least one
+               2024 policy in dyn_panel_tract (in_fiar_sample, 24,850 tracts).
+               The 633 other FIAR-2024 tracts are in neither ACS 2024 file
+               (analysis or race); 239 are in Texas and 201 in Florida, and their
+               FIAR_median distribution matches the rest (median 0.0106 vs
+               0.0102; measured 2026-09-28 with C:/cl1_runs/check_633.py,
+               read-only). They are dropped for missing covariates, not for the
+               outcome.
+  cer, cdidii  H5a, H5b-d: the in_cer_sample / in_cdidii_sample flags of
+               dyn_panel_tract.
+A tract whose policies still carry a retired 2010 code reads as holding none
+under has_policy; those rescue successors (11b.rescue_successors) stay in H4a
+and H6a, and their number is recorded in the manifest.
 
 H4e is not estimated in this stage. The CRS class is a policy-level field of
 nfip_sfh_analysis.parquet, and aggregating it to tracts needs the in-force
@@ -98,12 +117,15 @@ plus a four-panel figure per model.
 LAYERING
 --------
 Imports core_io and core_geo (the Connecticut tract rename for the flood-risk
-join). No sq1_core, no sq2_core, no sibling stage.
+join). No sq1_core. Inside main() only (policy_counts_2024 and the rescue
+successor count): sq2_core, for the one 2024 policy count 11b also uses, and
+11b_SQ3_coverage_gaps through core_io.load_sibling, for rescue_successors.
 
 IMPORT CONTRACT
 ---------------
 Importing this module reads no file, prints nothing and writes nothing. The
-pipeline runs from main(), behind the __main__ guard.
+pipeline runs from main(), behind the __main__ guard; sq2_core (which loads 07
+when imported) and 11b are imported inside functions called from main().
 """
 
 from __future__ import annotations
@@ -131,6 +153,9 @@ IN_RACE = os.path.join("data", "processed", "acs_race_2024.parquet")
 IN_DYN = os.path.join("data", "processed", "dyn_panel_tract.parquet")
 IN_FIAR24 = os.path.join("data", "processed", "fiar_tract_B19013_2024.parquet")
 IN_NRI = os.path.join("data", "processed", "nri_flood_index_tract.parquet")
+# The policy table 03 writes, for the 2024 presence count (policy_counts_2024).
+IN_NFIP = os.path.join("data", "processed", "nfip_sfh_analysis.parquet")
+POLICY_YEAR: int = 2024
 # The two Census files 07 reads, for the Connecticut rename of the NRI codes.
 IN_CROSSWALK = os.path.join("data", "raw", "tab20_tract20_tract10_natl.txt")
 IN_CT_REL = os.path.join("data", "raw", core_geo.CT_RELATIONSHIP_FILENAME)
@@ -169,11 +194,21 @@ POVERTY_SPECS: dict[str, tuple[tuple[str, ...], object]] = {
     "quadratic": (("poverty", "poverty_sq"), lambda p: [p, p ** 2]),
 }
 
+# sample -> the words for it, for every table, footnote and console line (11c
+# reads this too). See SAMPLES in the docstring.
+SAMPLE_NAME: dict[str, str] = {
+    "owner_units": "ACS tracts with owner-occupied units",
+    "observed": ("tracts with at least 10 in-force policies in 2023 or 2024 "
+                 "(the FIAR-2024 set)"),
+    "cer": f"{GL.abbr('CER')} sample",
+    "cdidii": f"{GL.abbr('CDI')}/{GL.abbr('DII')} sample",
+}
+
 # family: 'binomial' | 'gamma' | 'fractional' | 'ols'
-# sample: 'all' | 'observed' | 'cer' | 'cdidii'
+# sample: 'owner_units' | 'observed' | 'cer' | 'cdidii'
 # controls: True = CONTROLS plus State fixed effects
 MODELS: tuple[tuple[str, str, str, tuple[str, ...], str, str, bool], ...] = (
-    ("H4a", GL.label("presence", False),            "has_policy",        ("poverty",), "binomial",   "all",      True),
+    ("H4a", GL.label("presence", False),            "has_policy",        ("poverty",), "binomial",   "owner_units", True),
     ("H4b", GL.label("coverage", False),            "mean_cov_y1",       ("poverty",), "gamma",      "observed", True),
     ("H4c", GL.label("contents", False),            "share_contents_y1", ("poverty",), "fractional", "observed", True),
     ("H4d", GL.label("deductible_building", False), "mean_dedb_y1",      ("poverty",), "gamma",      "observed", True),
@@ -181,7 +216,7 @@ MODELS: tuple[tuple[str, str, str, tuple[str, ...], str, str, bool], ...] = (
     ("H5b", GL.label("CDI", False),                 "CDI",               ("poverty",), "ols",        "cdidii",   True),
     ("H5c", GL.label("CTU", False),                 "CTU",               ("poverty",), "ols",        "cdidii",   True),
     ("H5d", GL.label("DII_building", False),        "DII_building",      ("poverty",), "ols",        "cdidii",   True),
-    ("H6a", GL.label("presence", False),            "has_policy",        RACE_SHARES,  "binomial",   "all",      True),
+    ("H6a", GL.label("presence", False),            "has_policy",        RACE_SHARES,  "binomial",   "owner_units", True),
     ("H6b", GL.label("coverage", False),            "mean_cov_y1",       RACE_SHARES,  "gamma",      "observed", True),
     ("H6c", GL.label("contents", False),            "share_contents_y1", RACE_SHARES,  "fractional", "observed", True),
     ("H6d", GL.label("deductible_building", False), "mean_dedb_y1",      RACE_SHARES,  "gamma",      "observed", True),
@@ -215,14 +250,16 @@ def county_key(state_fips, county_fips) -> pd.Series:
 
 
 def build_tract_table(acs: pd.DataFrame, race: pd.DataFrame,
-                      dyn: pd.DataFrame, analysis_fips: Sequence[str]
-                      ) -> pd.DataFrame:
+                      dyn: pd.DataFrame, analysis_fips: Sequence[str],
+                      policy_counts: pd.DataFrame) -> pd.DataFrame:
     """One row per ACS tract with poverty, composition, the 2023/2024 panel
     sums and the sample flags.
 
-    The analysis universe is *analysis_fips*, the 2024 FIAR tract set the
-    rest of the pipeline uses. dyn_panel_tract is wider than that and only
-    supplies columns, never the sample.
+    *policy_counts* (fips11, n_policies; policy_counts_2024) decides
+    has_policy: at least one in-force 2024 policy, whatever the FIAR set.
+    *analysis_fips*, the 2024 FIAR tract set, decides in_fiar_sample, the
+    H4b-d / H6b-d sample. dyn_panel_tract is wider than that and only supplies
+    columns, never the sample.
     """
     a = acs[["fips11", "state_fips", "county_fips", "poverty_total",
              "below_poverty"]].copy()
@@ -247,8 +284,11 @@ def build_tract_table(acs: pd.DataFrame, race: pd.DataFrame,
     t = a.merge(r, on="fips11", how="left").merge(d, on="fips11", how="left")
     universe = set(str(f) for f in analysis_fips)
     t["in_analysis"] = t["fips11"].isin(universe).astype(int)
-    t["has_policy"] = ((t["in_analysis"] == 1)
-                       & (t["n_policies_y1"].fillna(0) > 0)).astype(int)
+    t["in_fiar_sample"] = ((t["in_analysis"] == 1)
+                           & (t["n_policies_y1"].fillna(0) > 0))
+    n24 = (policy_counts.assign(fips11=policy_counts["fips11"].astype(str))
+           .set_index("fips11")["n_policies"])
+    t["has_policy"] = (t["fips11"].map(n24).fillna(0) >= 1).astype(int)
     for flag in ("in_cer_sample", "in_cdidii_sample"):
         t[flag] = t[flag].fillna(False).astype(bool) if flag in t else False
     return t
@@ -297,10 +337,10 @@ def add_poverty_forms(t: pd.DataFrame) -> pd.DataFrame:
 
 
 def select_sample(t: pd.DataFrame, sample: str) -> pd.DataFrame:
-    if sample == "all":
-        return t
+    if sample == "owner_units":
+        return t[t["owner_occupied"] > 0]
     if sample == "observed":
-        return t[t["has_policy"] == 1]
+        return t[t["in_fiar_sample"]]
     if sample == "cer":
         return t[t["in_cer_sample"]]
     if sample == "cdidii":
@@ -768,9 +808,43 @@ def draw_share_panels(t: pd.DataFrame, hyps: Sequence[str], title: str,
 # THE STAGE
 # =============================================================
 
+def policy_counts_2024(base_dir: str, context: str = SCRIPT
+                       ) -> tuple[pd.DataFrame, dict]:
+    """In-force policies per tract code at the POLICY_YEAR snapshot, Connecticut
+    codes renamed: sq2_core.aggregate_outcome_year_ct_harmonised, the call
+    11b_SQ3_coverage_gaps makes. Returns (fips11 + n_policies, the CT report)."""
+    import duckdb
+    import sq2_core
+    con = duckdb.connect()
+    try:
+        counts, report = sq2_core.aggregate_outcome_year_ct_harmonised(
+            con, os.path.join(base_dir, IN_NFIP), POLICY_YEAR, False,
+            os.path.join(base_dir, IN_CROSSWALK), os.path.join(base_dir, IN_CT_REL),
+            context=context)
+    finally:
+        con.close()
+    counts = counts[["fips11", "n_policies"]].copy()
+    counts["fips11"] = counts["fips11"].astype(str)
+    return counts, report
+
+
+def n_rescue_successors_without_policy(t: pd.DataFrame, counts: pd.DataFrame,
+                                       base_dir: str) -> int:
+    """H4a tracts coded has_policy = 0 that succeed a retired 2010 code carrying
+    policies, by 11b_SQ3_coverage_gaps's own rescue_successors and relationship
+    reader. Recorded, not excluded (CL-4.5 ruling 3)."""
+    m11b = core_io.load_sibling("11b_SQ3_coverage_gaps.py", "_coverage_gaps_for_sq3")
+    rel = m11b._read_relationship(os.path.join(base_dir, IN_CROSSWALK),
+                                  os.path.join(base_dir, IN_CT_REL))
+    succ = m11b.rescue_successors(rel, set(counts.loc[counts["n_policies"] > 0, "fips11"]))
+    h4a = select_sample(t, "owner_units")
+    return int(((h4a["has_policy"] == 0) & h4a["fips11"].isin(succ)).sum())
+
+
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     j = lambda p: os.path.join(base_dir, p)  # noqa: E731
     return [
+        core_io.StageInput(j(IN_NFIP), "03_nfip_filters_applied.py"),
         core_io.StageInput(j(IN_ACS), "06_acs_filters_applied.py"),
         core_io.StageInput(j(IN_RACE), "04b_acs_race_load.py"),
         core_io.StageInput(j(IN_DYN), DYN_PRODUCER),
@@ -804,24 +878,34 @@ def main(allow_dirty: bool = False, force: bool = False,
     fiar24 = pd.read_parquet(os.path.join(base_dir, IN_FIAR24))
     fiar24["fips11"] = fiar24["fips11"].astype(str)
 
-    t = add_outcomes(build_tract_table(acs, race, dyn, fiar24["fips11"]))
+    counts24, ct_report_counts = policy_counts_2024(base_dir)
+    t = add_outcomes(build_tract_table(acs, race, dyn, fiar24["fips11"], counts24))
     nri = pd.read_parquet(os.path.join(base_dir, IN_NRI), columns=["fips11", "FLOOD_EALT"])
     t, ct_report = add_controls(t, acs, nri, os.path.join(base_dir, IN_CROSSWALK),
                                 os.path.join(base_dir, IN_CT_REL))
     t = add_poverty_forms(t)
     n_no_nri_eal = int(((t["in_analysis"] == 1) & t["FLOOD_EALT"].isna()).sum())
+    h4a_universe = select_sample(t, "owner_units")
+    n_owner_dropped = int(len(t) - len(h4a_universe))
+    n_rescue_zero = n_rescue_successors_without_policy(t, counts24, base_dir)
 
     sample = pd.DataFrame([
         {"set": "acs_analysis_2024 tracts", "n": len(t)},
         {"set": f"with a {GL.label('poverty', False)}",
          "n": int(t["poverty"].notna().sum())},
+        {"set": f"{SAMPLE_NAME['owner_units']} (H4a, H6a)", "n": len(h4a_universe)},
+        {"set": f"of those, with {GL.label('presence_any')} in {POLICY_YEAR}",
+         "n": int(h4a_universe["has_policy"].sum())},
         {"set": "fiar_tract_2024 tracts", "n": int(fiar24["fips11"].nunique())},
         {"set": "in the 2024 analysis set", "n": int(t["in_analysis"].sum())},
-        {"set": f"with {GL.label('presence_any')} in 2024",
-         "n": int(t["has_policy"].sum())},
+        {"set": f"{SAMPLE_NAME['observed']} (H4b-d, H6b-d)",
+         "n": int(t["in_fiar_sample"].sum())},
         {"set": "in_cer_sample", "n": int(t["in_cer_sample"].sum())},
         {"set": "in_cdidii_sample", "n": int(t["in_cdidii_sample"].sum())},
     ])
+    print(f"  tracts without owner-occupied units (outside H4a/H6a): {n_owner_dropped}")
+    print(f"  H4a tracts with no policy that succeed a retired 2010 code "
+          f"carrying policies (kept): {n_rescue_zero}")
     for _, r in sample.iterrows():
         print(f"  {r['set']:<28} {r['n']:>7}")
     print(f"  analysis tracts without an NRI row (drop from every fit): "
@@ -928,6 +1012,20 @@ def main(allow_dirty: bool = False, force: bool = False,
                                "not preregistered",
                 "r1": "decisions_sq4.md:209-211 applies to no current model"},
             "n_no_nri_eal": n_no_nri_eal,
+            "samples": {k: {"name": v, "hypotheses": [m[0] for m in MODELS if m[5] == k]}
+                        for k, v in SAMPLE_NAME.items()},
+            "presence_count": {
+                "function": "sq2_core.aggregate_outcome_year_ct_harmonised "
+                            "(n_policies = COUNT(*), 07 in_force_predicate)",
+                "year": POLICY_YEAR,
+                "rule": "has_policy = n_policies >= 1, independent of the FIAR set",
+                "n_owner_units": int(len(h4a_universe)),
+                "n_dropped_no_owner_units": n_owner_dropped,
+                "n_has_policy_in_owner_units": int(h4a_universe["has_policy"].sum()),
+                "n_in_fiar_sample": int(t["in_fiar_sample"].sum()),
+                "n_rescue_successors_without_policy_kept": n_rescue_zero,
+                "ct_harmonisation": {k: v for k, v in ct_report_counts.items()
+                                     if k != "unmapped_geoids"}},
             "ct_harmonisation_nri": {k: v for k, v in ct_report.items()
                                      if k != "unmapped_geoids"},
             "not_estimated": ["H4e: community premium relief - needs the "

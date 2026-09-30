@@ -17,8 +17,8 @@ select_sample(t, sample) per model of 11.MODELS. The complete-case rule of
 regressors, 11.CONTROLS and 11.FE_COL) is not callable on its own and is the
 ONE line stated again here, in estimation_sample(), with the column list built
 from 11's constants (author ruling S1, CL-4.4). Samples per panel:
-    H4a        every ACS tract                         ('all')
-    H4b-d      tracts with at least one policy in 2024  ('observed')
+    H4a        ACS tracts with owner-occupied units     ('owner_units')
+    H4b-d      at least 10 in-force policies in 2023 or 2024 ('observed')
     H5a        in_cer_sample of dyn_panel_tract         ('cer')
     H5b-d      in_cdidii_sample of dyn_panel_tract      ('cdidii')
 The H5 samples are 11's, not the FIAR-2024 tracts: the CER sample keeps exits.
@@ -258,10 +258,7 @@ def lowess_curve(x, y, grid) -> np.ndarray:
 # =============================================================
 
 def universe_name(samp: str) -> str:
-    return {"all": "all ACS tracts",
-            "observed": f"tracts with {GL.label('presence_any')} in {Y1}",
-            "cer": f"{GL.abbr('CER')} sample",
-            "cdidii": f"{GL.abbr('CDI')}/{GL.abbr('DII')} sample"}[samp]
+    return E11.SAMPLE_NAME[samp]
 
 
 def tercile_rows(samples: dict, hyps: Sequence[str], figure: str,
@@ -614,7 +611,9 @@ def main(allow_dirty: bool = False, force: bool = False,
     dyn = pd.read_parquet(os.path.join(base_dir, E11.IN_DYN))
     fiar24 = pd.read_parquet(os.path.join(base_dir, E11.IN_FIAR24))
     fiar24["fips11"] = fiar24["fips11"].astype(str)
-    t = E11.add_outcomes(E11.build_tract_table(acs, race, dyn, fiar24["fips11"]))
+    counts24, _ct_counts = E11.policy_counts_2024(base_dir, label)
+    t = E11.add_outcomes(E11.build_tract_table(acs, race, dyn, fiar24["fips11"],
+                                               counts24))
     nri = pd.read_parquet(os.path.join(base_dir, E11.IN_NRI),
                           columns=["fips11", "FLOOD_EALT"])
     t, _ct = E11.add_controls(t, acs, nri, os.path.join(base_dir, E11.IN_CROSSWALK),

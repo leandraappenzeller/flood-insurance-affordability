@@ -106,7 +106,13 @@ def _tract_table():
         "in_cer_sample": [True, True, False], "in_cdidii_sample": [True, False, False],
     })
     analysis = ["12086000100", "48201000100", "48201000200"]
-    return SQ3.add_outcomes(SQ3.build_tract_table(acs, race, dyn, analysis))
+    # 2024 in-force counts per code (policy_counts_2024): 12086000200 holds 3
+    # policies and is outside the FIAR set; 48201000100 holds none.
+    counts = pd.DataFrame({"fips11": ["12086000100", "12086000200", "48201000200"],
+                           "n_policies": [90, 3, 6]})
+    t = SQ3.add_outcomes(SQ3.build_tract_table(acs, race, dyn, analysis, counts))
+    t["owner_occupied"] = [400.0, 250.0, 300.0, 0.0]
+    return t
 
 
 class TestSampleSelection:
@@ -121,17 +127,32 @@ class TestSampleSelection:
         t = _tract_table()
         assert set(t["county"]) == {"12086", "48201"}
 
-    def test_has_policy_needs_the_analysis_set_and_a_2024_policy(self):
+    def test_has_policy_is_any_2024_policy_and_the_fiar_sample_keeps_its_rule(self):
         t = _tract_table().set_index("fips11")
-        assert t.loc["12086000100", "has_policy"] == 1      # in set, 90 policies
-        assert t.loc["48201000100", "has_policy"] == 0      # in set, 0 policies in y1
-        assert t.loc["12086000200", "has_policy"] == 0      # not in the analysis set
+        assert t.loc["12086000100", "has_policy"] == 1      # 90 policies
+        assert t.loc["48201000100", "has_policy"] == 0      # no 2024 policy
+        assert t.loc["12086000200", "has_policy"] == 1      # 3 policies, not in the set
+        # in_fiar_sample: in the FIAR set AND a 2024 policy in dyn_panel_tract
+        assert bool(t.loc["12086000100", "in_fiar_sample"])
+        assert not bool(t.loc["48201000100", "in_fiar_sample"])
+        assert not bool(t.loc["12086000200", "in_fiar_sample"])
+        assert bool(t.loc["48201000200", "in_fiar_sample"])
+
+    def test_a_tract_with_three_policies_is_insured_but_outside_the_fiar_sample(self):
+        t = _tract_table()
+        h4a = SQ3.select_sample(t, "owner_units").set_index("fips11")
+        observed = set(SQ3.select_sample(t, "observed")["fips11"])
+        assert h4a.loc["12086000200", "has_policy"] == 1
+        assert "12086000200" not in observed
+        # owner_occupied = 0 puts a tract outside H4a / H6a, though it is observed
+        assert "48201000200" not in h4a.index and "48201000200" in observed
+        assert observed == {"12086000100", "48201000200"}
 
     def test_the_change_samples_follow_the_pipeline_flags(self):
         t = _tract_table()
         assert set(SQ3.select_sample(t, "cer")["fips11"]) == {"12086000100", "48201000100"}
         assert set(SQ3.select_sample(t, "cdidii")["fips11"]) == {"12086000100"}
-        assert len(SQ3.select_sample(t, "all")) == 4
+        assert len(SQ3.select_sample(t, "owner_units")) == 3
 
     def test_an_unknown_sample_name_raises(self):
         with pytest.raises(ValueError):
