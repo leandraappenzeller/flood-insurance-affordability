@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-09-15T05:20:22+00:00",
-  "runtime_seconds": 2.567,
+  "executed_utc": "2026-09-30T09:54:25+00:00",
+  "runtime_seconds": 1.737,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,43 +19,18 @@
     }
   },
   "git": {
-    "commit": "1657ca7309f80a5771b53dd7fff1b742af6bbccf",
+    "commit": "3c1645d0517906581991eda9ec3e6c64900c9395",
     "branch": "sq-analysis",
-    "working_tree_dirty": true,
-    "dirty_entries": [
-      "M output/tables/diagnostics/sq2_hls_mandatory_points.csv",
-      " M output/tables/diagnostics/sq2_hls_mandatory_points_manifest.json",
-      " M output/tables/nri/nri_manifest.json",
-      " M output/tables/provenance/acs_data_load_manifest.json",
-      " M output/tables/provenance/acs_filters_applied_manifest.json",
-      " M output/tables/provenance/acs_nfip_match_manifest.json",
-      " M output/tables/provenance/acs_race_load_manifest.json",
-      " M output/tables/provenance/nfip_data_load_manifest.json",
-      " M output/tables/provenance/nfip_filters_applied_manifest.json",
-      " M output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
-      " M output/tables/sq1/diagnostics/09e_income_basis_comparison.csv",
-      " M output/tables/sq1/diagnostics/09e_income_basis_excluded_tracts.csv",
-      " M output/tables/sq1/sq1_income_basis_manifest.json",
-      " M output/tables/sq1/sq1_primary_manifest.json",
-      " M output/tables/sq1/sq1_response_link_manifest.json",
-      " M output/tables/sq1/sq1_robustness_manifest.json",
-      " M output/tables/sq1_B25119/sq1_primary_manifest.json",
-      " M output/tables/sq2/sq2_indicators_manifest.json",
-      " M output/tables/sq2/sq2_robustness_manifest.json",
-      " M output/tables/sq2/threshold_h3_hls_grid.csv",
-      " M output/tables/sq2/threshold_h3_hls_set.csv",
-      " M output/tables/sq2/threshold_h3_hls_set_b999.csv",
-      " M output/tables/sq2/threshold_h3_manifest.json",
-      " M output/tables/sq2/threshold_h3_summary.csv"
-    ],
-    "untracked_artefacts_ignored": 12,
-    "allow_dirty_flag": true,
-    "reproducibility_status": "DIRTY working tree, permitted by --allow-dirty: the outputs correspond to the recorded commit PLUS uncommitted changes and must not be cited as reproducible from that commit"
+    "working_tree_dirty": false,
+    "dirty_entries": [],
+    "untracked_artefacts_ignored": 0,
+    "allow_dirty_flag": false,
+    "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
   },
   "inputs": [
     {
-      "path": "output/tables/sq2/threshold_h3_summary.csv",
-      "sha256": "bf4b2a9f95c51ff59179b8717944addb7006e4661de1fc89d916a256c9769912"
+      "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
+      "sha256": "98192d71958bb293847c5e75c1bfed00fa0f43bf403604b63901c3e7a2fae17d"
     },
     {
       "path": "data/processed/nfip_sfh_analysis.parquet",
@@ -65,10 +40,10 @@
   "provenance": {
     "inputs": [
       {
-        "path": "output/tables/sq2/threshold_h3_summary.csv",
-        "sha256": "bf4b2a9f95c51ff59179b8717944addb7006e4661de1fc89d916a256c9769912",
-        "size_bytes": 44002,
-        "modified_utc": "2026-09-14T19:01:20+00:00",
+        "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
+        "sha256": "98192d71958bb293847c5e75c1bfed00fa0f43bf403604b63901c3e7a2fae17d",
+        "size_bytes": 45058,
+        "modified_utc": "2026-09-30T09:01:39+00:00",
         "status": "read"
       },
       {
@@ -82,16 +57,16 @@
     "environment_files": [
       {
         "path": "environment.yml",
-        "sha256": "a29d66a4ef02c0c563269b074a7991ddb8fa777b7e40eb5048e99b5d71af0c86",
-        "size_bytes": 4898,
-        "modified_utc": "2026-07-28T12:00:36+00:00",
+        "sha256": "f5278813c6f2dbd9062bcc7e68476bedbdde283c101228e0412db6ecd2e828e6",
+        "size_bytes": 4868,
+        "modified_utc": "2026-09-28T14:10:43+00:00",
         "status": "read"
       },
       {
         "path": "requirements.lock.txt",
-        "sha256": "3f3376cebeb20a4359849a86c0245e5586d99898fbe5ee88356182907cb8bfd0",
-        "size_bytes": 15968,
-        "modified_utc": "2026-07-28T12:00:52+00:00",
+        "sha256": "9bf268bad3d184810d1cff939a11897b13c3efa5bbfb34def2dca3a4eceae957",
+        "size_bytes": 16044,
+        "modified_utc": "2026-09-28T14:10:43+00:00",
         "status": "read"
       }
     ],
