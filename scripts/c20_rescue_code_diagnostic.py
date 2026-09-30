@@ -82,6 +82,11 @@ PART F - connected components
                 2010 code has >= 1 in-force policy in 2023 or 2024, any class
   components    union-find in this script (networkx is not installed in the
                 environment); a component's id is its smallest 2010 code
+  state         state_fips = the state of that smallest 2010 code; the
+                relationship file carries cross-state rows (boundary
+                corrections), so n_states and states list every state a
+                component's codes fall in, and cross-state components are
+                counted in the console and the manifest
   policies      summed over the DISTINCT code strings of the component, so a
                 code that is both a 2010 and a 2020 code (an unchanged tract)
                 counts once
@@ -293,14 +298,15 @@ def component_table(comps: dict[str, list[list[str]]], n0: pd.Series, n1: pd.Ser
         codes = set(c10) | set(c20)
         p0 = float(sum(n0.get(c, 0.0) for c in codes))
         p1 = float(sum(n1.get(c, 0.0) for c in codes))
-        states = {c[:2] for c in codes}
-        if len(states) != 1:
-            raise RuntimeError(f"component {cid} spans states {sorted(states)}")
+        # The relationship file carries cross-state rows (boundary corrections),
+        # so a component may span states; it is kept whole and labelled.
+        states = sorted({c[:2] for c in codes})
         counts = pd.Series([topo_of.get(c, "unmapped") for c in c10]).value_counts()
         top = counts[counts == counts.max()].index
         n20 = len(c20)
         rows.append({
-            "component_id": cid, "state_fips": states.pop(),
+            "component_id": cid, "state_fips": cid[:2],
+            "n_states": len(states), "states": ";".join(states),
             "n_codes_2010": len(c10), "n_tracts_2020": n20,
             "n_panel_tracts": int(sum(c in panel_codes for c in c20)),
             "n_panel_rescue_codes": int(sum(c in panel_rescue for c in c10)),
@@ -315,8 +321,8 @@ def component_table(comps: dict[str, list[list[str]]], n0: pd.Series, n1: pd.Ser
     df = df.sort_values(["n_tracts_2020", "policies_2023", "component_id"],
                         ascending=[False, False, True]).reset_index(drop=True)
     df["size_rank"] = np.arange(1, len(df) + 1)
-    cols = ["component_id", "state_fips", "n_codes_2010", "n_tracts_2020",
-            "n_panel_tracts", "n_panel_rescue_codes", "policies_2023",
+    cols = ["component_id", "state_fips", "n_states", "states", "n_codes_2010",
+            "n_tracts_2020", "n_panel_tracts", "n_panel_rescue_codes", "policies_2023",
             "policies_2024", "cer", "dominant_topology", "size_class", "size_rank",
             "codes_2010", "codes_2020"]
     return df[cols]
@@ -668,8 +674,10 @@ def main(allow_dirty: bool = False) -> None:
     tab_x = pd.DataFrame(rows_x)
     print(f"Part E: NP codes with policies in {y0} {len(np_codes):,} "
           f"(non-panel rescue codes with policies in either year {n_np_either:,})")
+    n_cross = int((tab_k["n_states"] > 1).sum()) if len(tab_k) else 0
     print(f"Part F: {len(comps):,} components; {len(kunits):,} contain a panel code; "
-          f"{len(krest):,} panel tracts in no component")
+          f"{len(krest):,} panel tracts in no component; {n_cross:,} span more than "
+          f"one state")
     for r in top10:
         print(f"  top {r['size_rank']:>2}: {r['component_id']} state {r['state_fips']} "
               f"{r['n_tracts_2020']:,} tracts, {r['policies_2023']:,.0f} -> "
@@ -745,7 +753,8 @@ def main(allow_dirty: bool = False) -> None:
             "part_f": {"component_method": "union-find in this script (networkx not installed)",
                        "n_edges": int(len(edges)), "n_components": len(comps),
                        "t1_all_components_n_units": int(len(kunits)),
-                       "n_panel_tracts_in_no_component": int(len(krest))},
+                       "n_panel_tracts_in_no_component": int(len(krest)),
+                       "n_cross_state_components": n_cross},
             "components_top10": top10,
         })
     core_io.write_manifest(os.path.join(OUT_TABLES, MANIFEST_NAME), manifest, BASE_DIR)

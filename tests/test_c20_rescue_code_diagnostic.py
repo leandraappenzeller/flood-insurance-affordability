@@ -138,6 +138,25 @@ def test_components_and_successor_flags(tmp_path):
     assert kp["dominant_topology"] == core_geo.TOPOLOGY_MERGE
     assert kp["codes_2010"] == f"{P};{Q}"
     assert k.loc[S, "policies_2023"] == 5.0      # a code on both sides counts once
+    assert (kp["state_fips"], kp["n_states"], kp["states"]) == ("02", 1, "02")
+
+    # A boundary-correction row links a 2010 code in state 47 to a 2020 tract in
+    # state 01: the chain stays one component, labelled with both states.
+    V, W, Z = "01083020101", "47103000100", "01083020102"
+    path2 = tmp_path / "rel2.txt"
+    path2.write_text(
+        "GEOID_TRACT_20|GEOID_TRACT_10|AREALAND_TRACT_10|AREALAND_PART\n"
+        f"{Z}|{V}|10|10\n{Z}|{W}|20|1\n", encoding="utf-8")
+    rel2 = core_geo._load_relationship(str(path2))
+    comps2 = C20.connected_components(rel2)
+    assert comps2 == {V: [[V, W], [Z]]}
+    topo2 = core_geo.classify_vintage_topology(str(path2)).set_index("legacy_fips11")
+    k2 = C20.component_table(comps2, pd.Series({V: 3.0, W: 2.0}), pd.Series({Z: 4.0}),
+                             topo2["vintage_topology"], panel_codes={Z},
+                             panel_rescue=set()).set_index("component_id")
+    assert (k2.loc[V, "state_fips"], k2.loc[V, "n_states"], k2.loc[V, "states"]) == (
+        "01", 2, "01;47")
+    assert (k2.loc[V, "policies_2023"], k2.loc[V, "policies_2024"]) == (5.0, 4.0)
 
     # Y's only predecessor R is a non-panel rescue code -> flag (ii).
     _, rescue = C20.code_sets(rel)
