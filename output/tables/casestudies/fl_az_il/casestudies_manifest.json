@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-09-25T12:08:43+00:00",
-  "runtime_seconds": 66.817,
+  "executed_utc": "2026-09-30T10:07:03+00:00",
+  "runtime_seconds": 67.357,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "220b7f28db634efa09dbdfbf7ba0f527793f2a56",
+    "commit": "0722dd003dba987ce21117d6ca5171fda6e422f9",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -29,8 +29,8 @@
   },
   "inputs": [
     {
-      "path": "data/processed/dyn_panel_tract.parquet",
-      "sha256": "c6ed9751da065fed9fdeb2dfe4d1928b257f881720b7451f80d210a5772ca161"
+      "path": "data/processed/dyn_panel_unit.parquet",
+      "sha256": "7952d93374f43854db771002b2f473652e24aa3ff8c026ea43128e738e2050af"
     },
     {
       "path": "data/processed/fiar_tract_B19013_2023.parquet",
@@ -52,10 +52,10 @@
   "provenance": {
     "inputs": [
       {
-        "path": "data/processed/dyn_panel_tract.parquet",
-        "sha256": "c6ed9751da065fed9fdeb2dfe4d1928b257f881720b7451f80d210a5772ca161",
-        "size_bytes": 4626276,
-        "modified_utc": "2026-09-14T18:02:26+00:00",
+        "path": "data/processed/dyn_panel_unit.parquet",
+        "sha256": "7952d93374f43854db771002b2f473652e24aa3ff8c026ea43128e738e2050af",
+        "size_bytes": 2115515,
+        "modified_utc": "2026-09-30T08:20:45+00:00",
         "status": "read"
       },
       {
@@ -90,16 +90,16 @@
     "environment_files": [
       {
         "path": "environment.yml",
-        "sha256": "a29d66a4ef02c0c563269b074a7991ddb8fa777b7e40eb5048e99b5d71af0c86",
-        "size_bytes": 4898,
-        "modified_utc": "2026-07-28T12:00:36+00:00",
+        "sha256": "f5278813c6f2dbd9062bcc7e68476bedbdde283c101228e0412db6ecd2e828e6",
+        "size_bytes": 4868,
+        "modified_utc": "2026-09-28T14:10:43+00:00",
         "status": "read"
       },
       {
         "path": "requirements.lock.txt",
-        "sha256": "3f3376cebeb20a4359849a86c0245e5586d99898fbe5ee88356182907cb8bfd0",
-        "size_bytes": 15968,
-        "modified_utc": "2026-07-28T12:00:52+00:00",
+        "sha256": "9bf268bad3d184810d1cff939a11897b13c3efa5bbfb34def2dca3a4eceae957",
+        "size_bytes": 16044,
+        "modified_utc": "2026-09-28T14:10:43+00:00",
         "status": "read"
       }
     ],
@@ -803,7 +803,7 @@
   "role": "appendix case studies \u2014 state comparison",
   "declared_inputs": [
     {
-      "path": "data/processed/dyn_panel_tract.parquet",
+      "path": "data/processed/dyn_panel_unit.parquet",
       "produced_by": "10_SQ2_indicators.py",
       "status": "present"
     },
