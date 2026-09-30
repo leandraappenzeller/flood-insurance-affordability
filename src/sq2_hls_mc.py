@@ -573,8 +573,12 @@ def main(argv: "list[str] | None" = None) -> None:
     """Run the A.7 cells plus the large-n check and write the coverage table.
 
     `--trim` exists because 10 % per side is a READING of A.7 (see
-    TRIM_PER_SIDE); `--r` and `--cells` exist so a single cell can be rerun from
-    its own recorded seed without rerunning the other twenty-nine.
+    TRIM_PER_SIDE); `--r` sets the replications.
+
+    `--cells` and `--no-large-n` are REFUSED (F-31, D1): the table is written
+    whole, so a partial run would replace the committed coverage CSV with a
+    subset. (`--cells A100` named every phi/gamma0 cell of design A at n = 100,
+    2 or 4 cells, not one.) A cell is rerun by rerunning the table.
     """
     import pandas as pd
 
@@ -587,6 +591,10 @@ def main(argv: "list[str] | None" = None) -> None:
     r_req = _opt("--r", int, R_REPLICATIONS)
     only = _opt("--cells", str, "")
     skip_large = "--no-large-n" in argv
+    if only or skip_large:
+        raise SystemExit("sq2_hls_mc: --cells / --no-large-n are refused: the "
+                         "coverage table is written whole, and a partial run "
+                         "would replace the committed CSV with a subset (F-31).")
 
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     sys.path.insert(0, os.path.join(base_dir, "src"))

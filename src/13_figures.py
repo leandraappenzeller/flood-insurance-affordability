@@ -3663,7 +3663,7 @@ _ACS = {t: Input(f"data/raw/acs_{t}_{{year}}.parquet", (), _P04)
         for t in ("B19001", "B19013", "B25003", "B25091", "B17001")}
 _NFIP = Input("data/processed/nfip_sfh_analysis.parquet", (), _P03)
 _UNMATCHED = Input("data/processed/fiar_unmatched_tracts_B19013.csv", (), _P07)
-_FIAR = Input("data/processed/fiar_tract_B19013_{year}.parquet", (), _P07)
+_FIAR = Input("data/processed/fiar_tract_B19013_{year}.parquet", (), _P09)
 _FIAR_MAX = replace(_FIAR, path=_FIAR.path.format(year=_MAX_YEAR))
 _AUDIT = Input("output/tables/sq1/primary/01_sample_and_rr2_audit.csv",
                ("year", "n_tracts_in_force_raw", "n_tracts"), _P09)

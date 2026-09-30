@@ -232,3 +232,12 @@ class TestDeterminism:
         assert res["production_structure"] is False
         assert res["share_at_c_grid_edge"] == 0.0     # no c-grid any more
         assert res["median_n_a3"] > 1.0              # K4, unlike the CV rule
+
+
+
+@pytest.mark.parametrize("argv", [["--cells", "A100"], ["--no-large-n"]])
+def test_a_partial_run_is_refused(argv):
+    """F-31 (D1): the coverage table is written whole, so a partial run would
+    replace the committed CSV with a subset. main() refuses before any work."""
+    with pytest.raises(SystemExit, match="refused"):
+        M.main(argv)

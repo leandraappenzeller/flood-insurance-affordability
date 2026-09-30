@@ -747,9 +747,10 @@ def main(allow_dirty: bool = False, force: bool = False,
     _git = core_io.require_clean_working_tree(_base, allow_dirty, "04_acs_data_load.py")
     _inputs = stage_inputs(_base)
     _declared = core_io.validate_inputs(_inputs, _base)
-    # No staleness check: every declared input is a downloaded release,
-    # derived from nothing in this repository, so nothing can supersede it.
-    _stale: list = []
+    # The same staleness guard as every stage. This stage declares no file
+    # inputs, so it always returns [] and --force changes nothing (F-28).
+    _stale = core_io.assert_inputs_not_stale(_inputs, _base, force,
+                                             "04_acs_data_load.py")
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     out_dir  = os.path.join(base_dir, RAW_DATA_DIR)
     os.makedirs(out_dir, exist_ok=True)
@@ -795,8 +796,9 @@ if __name__ == "__main__":
                               "from such a run correspond to no commit and must not be "
                               "cited as reproducible from one.")
     _parser.add_argument("--force", action="store_true",
-                         help="run even though a declared input is older than something "
-                              "it was derived from. The manifest records which.")
+                         help="accepted for a uniform command line; this stage declares "
+                              "no file inputs, so no input can be stale and the flag "
+                              "changes nothing.")
     _parser.add_argument("--tables", default=None,
                          help="comma-separated ACS table ids to download (default: all). "
                               "Use this when ADDING a table: the raw files of the tables "

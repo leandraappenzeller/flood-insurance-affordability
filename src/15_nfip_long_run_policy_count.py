@@ -634,7 +634,9 @@ def counting_unit_diagnostic(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
                NULL::VARCHAR AS condominiumCoverageTypeCode,
                COUNT(*) AS n_rows, SUM(policyCount)::BIGINT AS sum_policyCount
         FROM read_parquet('{raw_sql_path}') WHERE {pred}
-        GROUP BY 1, 2""").df()
+        GROUP BY 1, 2
+        ORDER BY CASE bucket WHEN '1' THEN 1 WHEN '2' THEN 2 WHEN '3-10' THEN 3
+                             WHEN '11-100' THEN 4 ELSE 5 END""").df()
     struct = con.execute(f"""
         SELECT 'structure_of_policycount_gt1' AS section, '>1' AS bucket,
                occupancyType, condominiumCoverageTypeCode,
@@ -924,8 +926,8 @@ def write_diagnostic_figure(series: pd.DataFrame, path: str,
 
     Project plotting defaults, deliberately: this figure exists to let a person
     look at the numbers, and the thesis-facing version belongs to the figure
-    refactor, not here. A year with no observation is drawn as a gap, never
-    bridged by a line that would imply a measurement.
+    refactor, not here. A year with no observation is shaded and annotated;
+    the line itself joins the observed years (no year of 2009-2025 is missing).
     """
     try:
         import matplotlib

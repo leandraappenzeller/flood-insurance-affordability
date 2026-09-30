@@ -32,12 +32,14 @@ Filter history:
   Filter 15: construction = false — source: 01_nfip_explore.py
   Filter 16: houseOfWorshipIndicator = false — source: 01_nfip_explore.py
   Filter 17: nonProfitIndicator = false — source: 01_nfip_explore.py
-  Filter 18: numberOfFloorsInInsuredBuilding NOT IN (5) — source: 01_nfip_explore.py
+  Filter 18: numberOfFloorsInInsuredBuilding != 5 OR IS NULL — source: 01_nfip_explore.py
+             (NULL kept here; 01 drops it)
   Filter 19: policyTermIndicator = 1 — source: 01_nfip_explore.py
   Filter 20: primaryResidenceIndicator = true — source: 01_nfip_explore.py
   Filter 21: regularEmergencyProgramIndicator = 'R' — source: 01_nfip_explore.py
   Filter 22: smallBusinessIndicatorBuilding = false — source: 01_nfip_explore.py
-  Filter 23: buildingDescriptionCode IN (1, 20, 0) — source: 01_nfip_explore.py
+  Filter 23: buildingDescriptionCode IN (1, 20, 0) OR IS NULL — source: 01_nfip_explore.py
+             (NULL kept here; 01 drops it)
   Filter 24: rentalPropertyIndicator = false — source: 01_nfip_explore.py
   Filter 25: tenantIndicator = false — source: 01_nfip_explore.py
   Filter 26: stateOwnedIndicator = false — source: 01_nfip_explore.py

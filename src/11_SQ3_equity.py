@@ -951,7 +951,7 @@ def stage_inputs(base_dir: str, run_root: "str | None" = None
         core_io.StageInput(j(IN_DYN), DYN_PRODUCER),
         core_io.StageInput(j(IN_DYN_UNIT), DYN_PRODUCER),
         core_io.StageInput(j(unit_panel_relpath()), "07b_tract_units.py"),
-        core_io.StageInput(j(IN_FIAR24), "07_acs_nfip_match.py"),
+        core_io.StageInput(j(IN_FIAR24), "09_SQ1_national.py"),
         core_io.StageInput(j(IN_NRI), "08_NRI.py"),
         core_io.StageInput(j(IN_CROSSWALK),
                            "(downloaded from the Census tract relationship files)"),

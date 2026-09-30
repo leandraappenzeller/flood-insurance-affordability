@@ -771,7 +771,6 @@ def _print_robustness(frame: pd.DataFrame) -> None:
 # The rule is preregistered in full: docs/preregistration_sq2.md, Entry 5, fixed
 # 2026-07-29 BEFORE any test of this null had ever been computed. Nothing here
 # decides anything; it implements that entry.
-H2_DIR: str = os.path.join("output", "tables", "sq2", "robustness")
 H2_FILENAME: str = "threshold_h2_year_change.csv"
 
 # The three CONFIRMATORY outcomes, each concluded on its own raw two-sided p at
@@ -1066,9 +1065,9 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     # than declaring its own: one draw count per run, recorded in the CSV.
     h2 = h2_year_change(tr, df, tr.FIAR_DEFINITION_COLS["CBO"][0], n_boot,
                         tr.RANDOM_SEED, mode)
-    h2_dir = os.path.join(RUN_ROOT, H2_DIR)
-    os.makedirs(h2_dir, exist_ok=True)
-    h2_path = os.path.join(h2_dir, H2_FILENAME)
+    # F-26 (D1): results_dir, so --mode smoke writes to the smoke mirror; under
+    # --mode final it is output/tables/sq2/robustness as before.
+    h2_path = os.path.join(results_dir, H2_FILENAME)
     h2.to_csv(h2_path, index=False)
     print(f"\nSaved {H2_FILENAME} ({len(h2)} rows) to {os.path.relpath(h2_path, BASE_DIR)}")
     _print_h2(h2)
@@ -1118,7 +1117,7 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
         },
     )
     manifest_rel = core_io.write_manifest(
-        os.path.join(RUN_ROOT, OUT_MANIFEST), manifest, BASE_DIR)
+        os.path.join(results_dir, os.path.basename(OUT_MANIFEST)), manifest, BASE_DIR)
     print(f"  Manifest: {manifest_rel}")
     print(f"  Log:      {LOG_PATH.replace(os.sep, '/')}")
     print("\n10b robustness finished.")
