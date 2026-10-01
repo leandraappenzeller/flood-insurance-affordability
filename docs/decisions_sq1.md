@@ -3770,3 +3770,61 @@ Suite 1962 / 3 / 1 xfailed / 0 [run].
 Open: F-47 (2025 dollar sums in 15 end in 000 - agent's read-only check
 pending). D2 (labels), D3 (split 10_SQ2_threshold), D4 (symbol rename)
 not started.
+
+## D2 - labels onto the glossary, text-only re-capture (2026-10-01)
+
+Code (cf2bf0a labels + tests + staged SQ2 ledger; e08d07c stage 15
+censoring text; afbbe84 docstrings; 3352e66 scripts/d2_label_diff.py):
+55 label sites in src/ brought onto src/labels.py - H3_OUTCOME_LABEL and
+pattern_label in 10/10b, benchmark_label and robustness_label in
+09/09b/09d (one key per robustness check, shared by 09b and 09d), the
+09c diagnostic notes, 13 titles and axis texts, 11b/09e/03b strings;
+36 new glossary entries (rulings [author, 01.10.]: margin words dropped
+from outcome_label; county_block_bootstrap carries the draw count as a
+placeholder filled by the caller; scripts/sq2_cap_diagnostic.py and
+sq2_dii_diagnostic.py out of scope; producer-less tables and
+output/tables/archive/** left as records; #30 unit "share of household
+income" and #44 CDI colourbar unchanged; verdict constants shared by
+10/10b/13 reworded to "the threshold variable" because the poverty
+cells use them too). Stage 15: "right-censored at approx 2025-09" was
+false since the 2026-08 re-pull (nfip_source_completeness.csv matches
+the API 100 % through 2025-12); ten text sites corrected, the rule
+"2025 from the API only" kept (test lock), computing 2025 locally is an
+open author decision. The six poverty-cell rows of
+threshold_h3_summary now say "missing outcome or poverty share".
+
+Proof [run]: 24 stages re-run (primary: 09 x2 bases, 09b x2, 09d, 09e,
+09c, 14, 10, 10b, 10d, 10e, sq2_segmented, 11b, 03b, 15, 13; pass
+2024_2025: 09c, 10, 10b, 10d, 10e, sq2_segmented, 13), each followed by
+scripts/d2_label_diff.py against HEAD (exit 0 every time: rows,
+columns and every numeric cell equal, only text cells differ) and a
+commit. SQ2 ledger _D2_2026_10 verified LIVE, SQ2 baseline re-captured
+at e833d9b (d54c0cf), entries retired; SQ1 baseline re-captured, 42
+artefacts with text changes (e247f27); test_pass_invariance pins for
+04_h1_summary_2024 and threshold_h3_summary re-measured, columns_sha256
+unchanged (bfcea0d). Suite 1964 / 3 / 1 xfailed / 0 failed [run].
+
+Side finding, not D2: the 03b counting-unit tables (last produced
+2026-07-28, moved 7970c65) predated the 2026-08 NFIP re-pull; the D2
+guard stopped on them (2023 +1,632 records, 2024 +2,447; cancellations
+2024 128,211 -> 134,169). Diagnostic only, no analysis stage reads
+them; re-run and committed separately (799c5b6) with the first tracked
+03b manifest. That commit carries a Co-Authored-By trailer by mistake
+(author commit); left as is.
+
+F-48: 09/09b print glossary strings (arrow, tau-hat) to the console;
+with stdout redirected on a cp1252 console the run crashed after the
+tables were written (09b B19013, UnicodeEncodeError). 10/10b have
+sys.stdout.reconfigure(errors="backslashreplace") since D2; 09/09b/09d
+do not. Worked around with PYTHONIOENCODING=utf-8 in the run batch;
+fix pending.
+F-49: output/tables/** is -text since e38e786, so a re-run commits the
+CRLF bytes pandas writes on Windows: 75 of 421 tracked CSVs were CRLF
+before D2, 66 more after (e.g. r04_vintage_crosswalk_tract_diagnostic:
+3,446 lines rewritten, 0 content differences). Whole-file diff noise,
+no numeric effect. Proposal: eol=lf for output/tables/**/*.csv as SQ2
+already has, in one normalisation commit - author decision.
+
+Open: F-47 (15's 2025 dollar sums end in 000), F-48, F-49; D3 (split
+10_SQ2_threshold), D4 (symbol rename, recommended not to do before the
+hand-in).
