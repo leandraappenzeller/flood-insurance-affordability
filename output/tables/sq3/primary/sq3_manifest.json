@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-01T07:16:42+00:00",
-  "runtime_seconds": 28.788,
+  "executed_utc": "2026-10-01T07:49:58+00:00",
+  "runtime_seconds": 36.457,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "e20b6b4ad638b2bdfe925d9e1268a711a45e7a7e",
+    "commit": "5ccf29db1204f351e5e0aab39d44efffb89d01ed",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -840,6 +840,7 @@
   "outputs": [
     "output/tables/sq3/primary/sq3_coefficients.csv",
     "output/tables/sq3/primary/sq3_diagnostics.csv",
+    "output/tables/sq3/primary/sq3_h6_poverty.csv",
     "output/tables/sq3/primary/sq3_h7_misclassification.csv",
     "output/tables/sq3/primary/sq3_sample.csv"
   ],
@@ -898,8 +899,12 @@
   "models": [
     {
       "hypothesis": "H4a",
+      "role": "primary",
       "outcome": "has_policy",
       "regressors": [
+        "poverty"
+      ],
+      "joint_terms": [
         "poverty"
       ],
       "controls": [
@@ -908,12 +913,34 @@
       ],
       "state_fixed_effects": true,
       "family": "GLM Binomial (logit)",
-      "sample": "owner_units"
+      "sample": "owner_units_excl"
     },
     {
       "hypothesis": "H4b",
+      "role": "primary",
+      "outcome": "max_share_y1",
+      "regressors": [
+        "poverty"
+      ],
+      "joint_terms": [
+        "poverty"
+      ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal"
+      ],
+      "state_fixed_effects": true,
+      "family": "fractional logit (Papke-Wooldridge)",
+      "sample": "observed"
+    },
+    {
+      "hypothesis": "H4b-USD",
+      "role": "sensitivity",
       "outcome": "mean_cov_y1",
       "regressors": [
+        "poverty"
+      ],
+      "joint_terms": [
         "poverty"
       ],
       "controls": [
@@ -926,8 +953,12 @@
     },
     {
       "hypothesis": "H4c",
+      "role": "primary",
       "outcome": "share_contents_y1",
       "regressors": [
+        "poverty"
+      ],
+      "joint_terms": [
         "poverty"
       ],
       "controls": [
@@ -940,8 +971,12 @@
     },
     {
       "hypothesis": "H4d",
+      "role": "primary",
       "outcome": "mean_dedb_y1",
       "regressors": [
+        "poverty"
+      ],
+      "joint_terms": [
         "poverty"
       ],
       "controls": [
@@ -954,8 +989,12 @@
     },
     {
       "hypothesis": "H5a",
+      "role": "primary",
       "outcome": "CER",
       "regressors": [
+        "poverty"
+      ],
+      "joint_terms": [
         "poverty"
       ],
       "controls": [
@@ -968,8 +1007,30 @@
     },
     {
       "hypothesis": "H5b",
+      "role": "primary",
       "outcome": "CDI",
       "regressors": [
+        "poverty"
+      ],
+      "joint_terms": [
+        "poverty"
+      ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal"
+      ],
+      "state_fixed_effects": true,
+      "family": "OLS",
+      "sample": "cdidii"
+    },
+    {
+      "hypothesis": "H5b-MAX",
+      "role": "sensitivity",
+      "outcome": "max_share_decline",
+      "regressors": [
+        "poverty"
+      ],
+      "joint_terms": [
         "poverty"
       ],
       "controls": [
@@ -982,8 +1043,12 @@
     },
     {
       "hypothesis": "H5c",
+      "role": "primary",
       "outcome": "CTU",
       "regressors": [
+        "poverty"
+      ],
+      "joint_terms": [
         "poverty"
       ],
       "controls": [
@@ -996,8 +1061,12 @@
     },
     {
       "hypothesis": "H5d",
+      "role": "primary",
       "outcome": "DII_building",
       "regressors": [
+        "poverty"
+      ],
+      "joint_terms": [
         "poverty"
       ],
       "controls": [
@@ -1010,8 +1079,15 @@
     },
     {
       "hypothesis": "H6a",
+      "role": "primary",
       "outcome": "has_policy",
       "regressors": [
+        "black_nh_share",
+        "hispanic_share",
+        "asian_nh_share",
+        "other_share"
+      ],
+      "joint_terms": [
         "black_nh_share",
         "hispanic_share",
         "asian_nh_share",
@@ -1023,12 +1099,43 @@
       ],
       "state_fixed_effects": true,
       "family": "GLM Binomial (logit)",
-      "sample": "owner_units"
+      "sample": "owner_units_excl"
     },
     {
       "hypothesis": "H6b",
+      "role": "primary",
+      "outcome": "max_share_y1",
+      "regressors": [
+        "black_nh_share",
+        "hispanic_share",
+        "asian_nh_share",
+        "other_share"
+      ],
+      "joint_terms": [
+        "black_nh_share",
+        "hispanic_share",
+        "asian_nh_share",
+        "other_share"
+      ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal"
+      ],
+      "state_fixed_effects": true,
+      "family": "fractional logit (Papke-Wooldridge)",
+      "sample": "observed"
+    },
+    {
+      "hypothesis": "H6b-USD",
+      "role": "sensitivity",
       "outcome": "mean_cov_y1",
       "regressors": [
+        "black_nh_share",
+        "hispanic_share",
+        "asian_nh_share",
+        "other_share"
+      ],
+      "joint_terms": [
         "black_nh_share",
         "hispanic_share",
         "asian_nh_share",
@@ -1044,8 +1151,15 @@
     },
     {
       "hypothesis": "H6c",
+      "role": "primary",
       "outcome": "share_contents_y1",
       "regressors": [
+        "black_nh_share",
+        "hispanic_share",
+        "asian_nh_share",
+        "other_share"
+      ],
+      "joint_terms": [
         "black_nh_share",
         "hispanic_share",
         "asian_nh_share",
@@ -1061,8 +1175,115 @@
     },
     {
       "hypothesis": "H6d",
+      "role": "primary",
       "outcome": "mean_dedb_y1",
       "regressors": [
+        "black_nh_share",
+        "hispanic_share",
+        "asian_nh_share",
+        "other_share"
+      ],
+      "joint_terms": [
+        "black_nh_share",
+        "hispanic_share",
+        "asian_nh_share",
+        "other_share"
+      ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal"
+      ],
+      "state_fixed_effects": true,
+      "family": "GLM Gamma (log link)",
+      "sample": "observed"
+    },
+    {
+      "hypothesis": "H6a-P",
+      "role": "poverty control",
+      "outcome": "has_policy",
+      "regressors": [
+        "black_nh_share",
+        "hispanic_share",
+        "asian_nh_share",
+        "other_share",
+        "poverty"
+      ],
+      "joint_terms": [
+        "black_nh_share",
+        "hispanic_share",
+        "asian_nh_share",
+        "other_share"
+      ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal"
+      ],
+      "state_fixed_effects": true,
+      "family": "GLM Binomial (logit)",
+      "sample": "owner_units_excl"
+    },
+    {
+      "hypothesis": "H6b-P",
+      "role": "poverty control",
+      "outcome": "max_share_y1",
+      "regressors": [
+        "black_nh_share",
+        "hispanic_share",
+        "asian_nh_share",
+        "other_share",
+        "poverty"
+      ],
+      "joint_terms": [
+        "black_nh_share",
+        "hispanic_share",
+        "asian_nh_share",
+        "other_share"
+      ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal"
+      ],
+      "state_fixed_effects": true,
+      "family": "fractional logit (Papke-Wooldridge)",
+      "sample": "observed"
+    },
+    {
+      "hypothesis": "H6c-P",
+      "role": "poverty control",
+      "outcome": "share_contents_y1",
+      "regressors": [
+        "black_nh_share",
+        "hispanic_share",
+        "asian_nh_share",
+        "other_share",
+        "poverty"
+      ],
+      "joint_terms": [
+        "black_nh_share",
+        "hispanic_share",
+        "asian_nh_share",
+        "other_share"
+      ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal"
+      ],
+      "state_fixed_effects": true,
+      "family": "fractional logit (Papke-Wooldridge)",
+      "sample": "observed"
+    },
+    {
+      "hypothesis": "H6d-P",
+      "role": "poverty control",
+      "outcome": "mean_dedb_y1",
+      "regressors": [
+        "black_nh_share",
+        "hispanic_share",
+        "asian_nh_share",
+        "other_share",
+        "poverty"
+      ],
+      "joint_terms": [
         "black_nh_share",
         "hispanic_share",
         "asian_nh_share",
@@ -1077,6 +1298,20 @@
       "sample": "observed"
     }
   ],
+  "max_coverage_share": {
+    "formula": "cov_sum / (BLDG_MAX_USD * n_policies + CONT_MAX_USD * n_contents)",
+    "bldg_max_usd": 250000.0,
+    "cont_max_usd": 100000.0,
+    "source": "44 CFR 61.6 (Regular Program limits, 1-4 family residential)",
+    "tolerance": 1e-12,
+    "n_above_1_clipped": {
+      "tracts_y0": 308,
+      "tracts_y1": 137,
+      "observed_sample_y1": 15,
+      "units_y0": 0,
+      "units_y1": 0
+    }
+  },
   "control_set": {
     "controls": [
       "log_owner_occ",
@@ -1091,20 +1326,30 @@
   "samples": {
     "owner_units": {
       "name": "ACS tracts with owner-occupied units",
+      "hypotheses": []
+    },
+    "owner_units_excl": {
+      "name": "ACS tracts with owner-occupied units, rescue successors excluded",
       "hypotheses": [
         "H4a",
-        "H6a"
+        "H6a",
+        "H6a-P"
       ]
     },
     "observed": {
       "name": "tracts with at least 10 in-force policies in 2023 or 2024 (the FIAR-2024 set)",
       "hypotheses": [
         "H4b",
+        "H4b-USD",
         "H4c",
         "H4d",
         "H6b",
+        "H6b-USD",
         "H6c",
-        "H6d"
+        "H6d",
+        "H6b-P",
+        "H6c-P",
+        "H6d-P"
       ]
     },
     "cer": {
@@ -1117,6 +1362,7 @@
       "name": "CDI/DII sample of tract units",
       "hypotheses": [
         "H5b",
+        "H5b-MAX",
         "H5c",
         "H5d"
       ]
@@ -1128,9 +1374,11 @@
     "rule": "has_policy = n_policies >= 1, independent of the FIAR set",
     "n_owner_units": 82386,
     "n_dropped_no_owner_units": 527,
-    "n_has_policy_in_owner_units": 63409,
+    "n_rescue_successors_excluded": 594,
+    "rescue_successor_rule": "has_policy = 0 and a successor of a retired 2010 code carrying 2024 policies (11b_SQ3_coverage_gaps.rescue_successors)",
+    "n_owner_units_excl": 81792,
+    "n_has_policy_in_owner_units_excl": 63409,
     "n_in_fiar_sample": 24850,
-    "n_rescue_successors_without_policy_kept": 594,
     "ct_harmonisation": {
       "n_input": 68203,
       "n_ct_legacy": 719,
@@ -1147,6 +1395,10 @@
     "n_ct_unmapped": 0,
     "n_non_ct": 84093,
     "method": "Connecticut legacy-county to planning-region tract GEOID rename, forced bijection over the official Census 2020 and 2022 tract universes (tab20_tract20_tract10_natl.txt x acs22_cousub22_tract22_st09.txt); no allocation, no weighting, no imputation"
+  },
+  "h7": {
+    "household_fiar": "median_premium / B19001 bracket midpoint (core_stats.B19001_MIDPOINTS; preregistration_sq4.md G1)",
+    "inference": "descriptive; the pre-registered confirmatory test is not implemented"
   },
   "not_estimated": [
     "H4e: community premium relief - needs the in-force predicate of 07; see the docstring"
