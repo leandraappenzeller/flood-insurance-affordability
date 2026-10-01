@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-09-18T12:56:53+00:00",
-  "runtime_seconds": 51.62,
+  "executed_utc": "2026-10-01T08:53:36+00:00",
+  "runtime_seconds": 50.325,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,12 +19,12 @@
     }
   },
   "git": {
-    "commit": "0370e9d14f4a08cdb64f055f98d0502a4d340dfc",
+    "commit": "7b4507840509a1376846d121c4df6a2dd1138f11",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
     "untracked_artefacts_ignored": 0,
-    "allow_dirty_flag": true,
+    "allow_dirty_flag": false,
     "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
   },
   "inputs": [
@@ -125,14 +125,14 @@
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
         "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
         "size_bytes": 5768457,
-        "modified_utc": "2026-09-14T17:23:51+00:00",
+        "modified_utc": "2026-10-01T08:46:36+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
         "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
         "size_bytes": 5783846,
-        "modified_utc": "2026-09-14T17:23:51+00:00",
+        "modified_utc": "2026-10-01T08:46:36+00:00",
         "status": "read"
       },
       {
@@ -167,16 +167,16 @@
     "environment_files": [
       {
         "path": "environment.yml",
-        "sha256": "a29d66a4ef02c0c563269b074a7991ddb8fa777b7e40eb5048e99b5d71af0c86",
-        "size_bytes": 4898,
-        "modified_utc": "2026-07-28T12:00:36+00:00",
+        "sha256": "f5278813c6f2dbd9062bcc7e68476bedbdde283c101228e0412db6ecd2e828e6",
+        "size_bytes": 4868,
+        "modified_utc": "2026-09-28T14:10:43+00:00",
         "status": "read"
       },
       {
         "path": "requirements.lock.txt",
-        "sha256": "3f3376cebeb20a4359849a86c0245e5586d99898fbe5ee88356182907cb8bfd0",
-        "size_bytes": 15968,
-        "modified_utc": "2026-07-28T12:00:52+00:00",
+        "sha256": "9bf268bad3d184810d1cff939a11897b13c3efa5bbfb34def2dca3a4eceae957",
+        "size_bytes": 16044,
+        "modified_utc": "2026-09-28T14:10:43+00:00",
         "status": "read"
       }
     ],
@@ -890,13 +890,13 @@
   "depends_on_primary": {
     "directory": "output/tables/sq1/primary",
     "sha256": {
-      "01_sample_and_rr2_audit.csv": "a9f73743f0012c490904197015948ae2a985578f552125eda31e451f91f01cc0",
-      "02_fiar_distribution_2024.csv": "e4cd5470b68e66e330e66f4cc9be8bfcf89cd051ea76c1057e65181e5623b63c",
-      "03_benchmark_comparison_2024.csv": "499e61f20de73254752fd890690ac53c1c3074155b505cf8b695d151e05073b1",
-      "04_h1_summary_2024.csv": "560ee045274e297bf3e1b701b28d769e88c02242b1ee2e3bea714bca02cf70ab",
+      "01_sample_and_rr2_audit.csv": "60aeb760d1b54557045d6f1a8f51df158862d3dbead98d68edac45d2287649ad",
+      "02_fiar_distribution_2024.csv": "ad01592359efc3af023a616c19b5a03bdb7d34da6aeb4db05833c02605addb29",
+      "03_benchmark_comparison_2024.csv": "e4d1d6fbc9467e8fd66090136d8c0858b31b5426d3970fb35b3e13faeb70eecc",
+      "04_h1_summary_2024.csv": "58230d6e0f3107300aa8e98191101c7bd19d1cee7d2ce17d8a86c05677c71000",
       "05_context_change_2023_2024.csv": "42cac3cce8014bb5b458962cf37bde41f292f123fcdfd7de6f497b9bb7265572",
       "06_fiar_percentiles_by_year.csv": "ad55631463c6dd4de9fc6d91efeec8c473258207583801e9919ef434adb1ffa1",
-      "07_burden_band_comparison_2024.csv": "4aad0cd980cdbf9b69d233428b46abde64045319ac3a0e8f5e738b7e040773a4"
+      "07_burden_band_comparison_2024.csv": "2962fd1bf97902d98621ab94c38375ae080541fe4b3a7fbab3b8453a99fe56be"
     },
     "primary_h1_verdict": "H1 supported",
     "note": "read-only. This run states no H1 verdict of its own and writes no primary output."
@@ -917,8 +917,8 @@
     "defined_in": "07_acs_nfip_match.in_force_predicate"
   },
   "fiar_definitions": {
-    "FIAR_median": "FIAR_median = tract median premium / tract median household income",
-    "FIAR_mean": "FIAR_mean = tract mean premium / tract median household income"
+    "FIAR_median": "FIAR_median = tract median annual premium / tract median household income",
+    "FIAR_mean": "FIAR_mean = tract mean annual premium / tract median household income"
   },
   "weighting_definitions": {
     "equal_tract": "each retained tract counts once; describes the burden of the typical retained insured census tract",
@@ -990,11 +990,11 @@
   "checks": [
     {
       "robustness_id": "ROB1",
-      "label": "ACS 1-year income denominator",
+      "label": "ACS 1-year income denominator (instead of ACS 5-year)",
       "row_kind": "estimate",
       "comparison_target": "internal reference within check",
       "assumption_changed": "income denominator: ACS 5-year -> ACS 1-year",
-      "assumptions_held_constant": "sample, premium definition, policy floor, rescue rules, FIAR formulas",
+      "assumptions_held_constant": "sample, premium definition, policy floor, rescue rules, flood insurance affordability ratio (FIAR) formulas",
       "primary_estimate": 0.013681450934841653,
       "robustness_estimate": 0.013535589674201093,
       "conclusion_stable": true,
@@ -1004,7 +1004,7 @@
       "reading_unchanged": null,
       "audit_metric": null,
       "audit_value": null,
-      "limitation": "ACS 1-year publishes no tract-level estimates (65,000+ population geographies only), so the tract-level FIAR distribution cannot be reproduced on a 1-year denominator"
+      "limitation": "ACS 1-year publishes no tract-level estimates (65,000+ population geographies only), so the tract-level flood insurance affordability ratio (FIAR) distribution cannot be reproduced on a 1-year denominator"
     },
     {
       "robustness_id": "ROB1b",
@@ -1026,7 +1026,7 @@
     },
     {
       "robustness_id": "ROB2a",
-      "label": "No-contents policies, on the fixed tract set T",
+      "label": "Policies without contents coverage, on the fixed tract set T",
       "row_kind": "estimate",
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "policies: no-contents only, on the fixed tract set T",
@@ -1188,7 +1188,7 @@
     },
     {
       "robustness_id": "ROB3-band",
-      "label": "Burden band, share inside the CBO 0.5%-1.5% range (equal_tract)",
+      "label": "Burden band, share inside the CBO 0.5%-1.5% range (tracts equally weighted)",
       "row_kind": "estimate",
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: stricter minimum-policy floor",
@@ -1206,7 +1206,7 @@
     },
     {
       "robustness_id": "ROB3-band",
-      "label": "Burden band, lower edge of the central two thirds (equal_tract)",
+      "label": "Burden band, lower edge of the central two thirds (tracts equally weighted)",
       "row_kind": "estimate",
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: stricter minimum-policy floor",
@@ -1224,7 +1224,7 @@
     },
     {
       "robustness_id": "ROB3-band",
-      "label": "Burden band, upper edge of the central two thirds (equal_tract)",
+      "label": "Burden band, upper edge of the central two thirds (tracts equally weighted)",
       "row_kind": "estimate",
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: stricter minimum-policy floor",
@@ -1242,7 +1242,7 @@
     },
     {
       "robustness_id": "ROB3-band",
-      "label": "Burden band, share inside the CBO 0.5%-1.5% range (policy_count)",
+      "label": "Burden band, share inside the CBO 0.5%-1.5% range (policy-weighted)",
       "row_kind": "estimate",
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: stricter minimum-policy floor",
@@ -1260,7 +1260,7 @@
     },
     {
       "robustness_id": "ROB3-band",
-      "label": "Burden band, lower edge of the central two thirds (policy_count)",
+      "label": "Burden band, lower edge of the central two thirds (policy-weighted)",
       "row_kind": "estimate",
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: stricter minimum-policy floor",
@@ -1278,7 +1278,7 @@
     },
     {
       "robustness_id": "ROB3-band",
-      "label": "Burden band, upper edge of the central two thirds (policy_count)",
+      "label": "Burden band, upper edge of the central two thirds (policy-weighted)",
       "row_kind": "estimate",
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: stricter minimum-policy floor",
@@ -1296,7 +1296,7 @@
     },
     {
       "robustness_id": "ROB3b-band",
-      "label": "Burden band, share inside the CBO 0.5%-1.5% range (equal_tract)",
+      "label": "Burden band, share inside the CBO 0.5%-1.5% range (tracts equally weighted)",
       "row_kind": "estimate",
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: no cross-year and no vintage rescue",
@@ -1314,7 +1314,7 @@
     },
     {
       "robustness_id": "ROB3b-band",
-      "label": "Burden band, lower edge of the central two thirds (equal_tract)",
+      "label": "Burden band, lower edge of the central two thirds (tracts equally weighted)",
       "row_kind": "estimate",
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: no cross-year and no vintage rescue",
@@ -1332,7 +1332,7 @@
     },
     {
       "robustness_id": "ROB3b-band",
-      "label": "Burden band, upper edge of the central two thirds (equal_tract)",
+      "label": "Burden band, upper edge of the central two thirds (tracts equally weighted)",
       "row_kind": "estimate",
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: no cross-year and no vintage rescue",
@@ -1350,7 +1350,7 @@
     },
     {
       "robustness_id": "ROB3b-band",
-      "label": "Burden band, share inside the CBO 0.5%-1.5% range (policy_count)",
+      "label": "Burden band, share inside the CBO 0.5%-1.5% range (policy-weighted)",
       "row_kind": "estimate",
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: no cross-year and no vintage rescue",
@@ -1368,7 +1368,7 @@
     },
     {
       "robustness_id": "ROB3b-band",
-      "label": "Burden band, lower edge of the central two thirds (policy_count)",
+      "label": "Burden band, lower edge of the central two thirds (policy-weighted)",
       "row_kind": "estimate",
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: no cross-year and no vintage rescue",
@@ -1386,7 +1386,7 @@
     },
     {
       "robustness_id": "ROB3b-band",
-      "label": "Burden band, upper edge of the central two thirds (policy_count)",
+      "label": "Burden band, upper edge of the central two thirds (policy-weighted)",
       "row_kind": "estimate",
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: no cross-year and no vintage rescue",
