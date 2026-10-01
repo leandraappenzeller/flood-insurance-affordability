@@ -4,8 +4,8 @@
   "pair": "2024_2025",
   "universe": "owner_sfh",
   "pass_role": "replication_2024_2025",
-  "executed_utc": "2026-09-30T13:17:08+00:00",
-  "runtime_seconds": 166.505,
+  "executed_utc": "2026-10-01T12:10:43+00:00",
+  "runtime_seconds": 125.813,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,11 +19,11 @@
     }
   },
   "git": {
-    "commit": "6f3361cab8a76c3ca352652ced0378e08fba3a8c",
+    "commit": "2f5c6af350697015102e49a9ad8f9063c16dcca8",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
-    "untracked_artefacts_ignored": 1,
+    "untracked_artefacts_ignored": 0,
     "allow_dirty_flag": false,
     "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
   },
@@ -66,7 +66,7 @@
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
         "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
         "size_bytes": 5783846,
-        "modified_utc": "2026-09-14T17:23:51+00:00",
+        "modified_utc": "2026-10-01T08:46:36+00:00",
         "status": "read"
       },
       {
@@ -843,7 +843,7 @@
       "path": "data/processed/fiar_tract_B19013_2024.parquet",
       "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
       "size_bytes": 5783846,
-      "modified_utc": "2026-09-14T17:23:51+00:00",
+      "modified_utc": "2026-10-01T08:46:36+00:00",
       "status": "read"
     },
     {
