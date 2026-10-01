@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-09-25T06:44:31+00:00",
-  "runtime_seconds": 39.076,
+  "executed_utc": "2026-10-01T08:47:58+00:00",
+  "runtime_seconds": 37.673,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "183a36cd81952c043737e3b5be064f51ee5806d1",
+    "commit": "b4bfd64eb5c73228aee162fa2206a2449361d041",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -101,16 +101,16 @@
     "environment_files": [
       {
         "path": "environment.yml",
-        "sha256": "a29d66a4ef02c0c563269b074a7991ddb8fa777b7e40eb5048e99b5d71af0c86",
-        "size_bytes": 4898,
-        "modified_utc": "2026-07-28T12:00:36+00:00",
+        "sha256": "f5278813c6f2dbd9062bcc7e68476bedbdde283c101228e0412db6ecd2e828e6",
+        "size_bytes": 4868,
+        "modified_utc": "2026-09-28T14:10:43+00:00",
         "status": "read"
       },
       {
         "path": "requirements.lock.txt",
-        "sha256": "3f3376cebeb20a4359849a86c0245e5586d99898fbe5ee88356182907cb8bfd0",
-        "size_bytes": 15968,
-        "modified_utc": "2026-07-28T12:00:52+00:00",
+        "sha256": "9bf268bad3d184810d1cff939a11897b13c3efa5bbfb34def2dca3a4eceae957",
+        "size_bytes": 16044,
+        "modified_utc": "2026-09-28T14:10:43+00:00",
         "status": "read"
       }
     ],
@@ -813,7 +813,7 @@
     "output/tables/sq1/owner_income_B25119/diagnostics/income_weighting_replication.csv"
   ],
   "role": "primary",
-  "research_question": "What is the post-RR 2.0 distribution of household flood-insurance burden across U.S. census tracts under fully implemented risk-based pricing, and how does it compare to pre-reform benchmarks?",
+  "research_question": "What is the post-RR 2.0 distribution of household flood-insurance burden, the flood insurance affordability ratio (FIAR), across U.S. census tracts under fully implemented risk-based pricing, and how does it compare to pre-reform benchmarks?",
   "hypothesis": "H1 (directional): fully implemented risk-based pricing is associated with a FIAR above the pre-reform literature benchmark (CBO 2017).",
   "hypothesis_direction": "one-sided (above benchmark), approved 2026-07-27",
   "years": {
@@ -853,8 +853,8 @@
     "note": "window mode counts policy TERMS, not policies, and exists only to reproduce pre-correction results; it must not be used for thesis outputs"
   },
   "fiar_definitions": {
-    "FIAR_median": "FIAR_median = tract median premium / tract median household income of owner-occupied units (B25119_002E)",
-    "FIAR_mean": "FIAR_mean = tract mean premium / tract median household income of owner-occupied units (B25119_002E)"
+    "FIAR_median": "FIAR_median = tract median annual premium / tract median household income of owner-occupied units (B25119_002E)",
+    "FIAR_mean": "FIAR_mean = tract mean annual premium / tract median household income of owner-occupied units (B25119_002E)"
   },
   "weighting_definitions": {
     "equal_tract": "each retained tract counts once; describes the burden of the typical retained insured census tract",
