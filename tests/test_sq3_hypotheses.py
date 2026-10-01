@@ -36,6 +36,8 @@ SQ3 = core_io.load_sibling("11_SQ3_equity.py", "_sq3_under_test")
 
 def _panel_row(p0, p1, cov0, cov1, dedb0, dedb1, ndb0, ndb1, sc0, sc1):
     return {"n_policies_y0": p0, "n_policies_y1": p1,
+            "n_contents_y0": sc0 * p0 if sc0 == sc0 else 0.0,
+            "n_contents_y1": sc1 * p1 if sc1 == sc1 else 0.0,
             "cov_sum_y0": cov0, "cov_sum_y1": cov1,
             "ded_b_sum_y0": dedb0, "ded_b_sum_y1": dedb1,
             "n_ded_b_y0": ndb0, "n_ded_b_y1": ndb1,
@@ -99,6 +101,7 @@ def _tract_table():
     dyn = pd.DataFrame({
         "fips11_2020": ["12086000100", "48201000100", "48201000200"],
         "n_policies_y0": [100.0, 50.0, 3.0], "n_policies_y1": [90.0, 0.0, 6.0],
+        "n_contents_y0": [40.0, 15.0, 0.6], "n_contents_y1": [36.0, 0.0, 1.8],
         "cov_sum_y0": [1e6, 5e5, 3e4], "cov_sum_y1": [9e5, 0.0, 6e4],
         "ded_b_sum_y0": [2e5, 1e5, 6e3], "ded_b_sum_y1": [1.8e5, 0.0, 1.2e4],
         "n_ded_b_y0": [100.0, 50.0, 3.0], "n_ded_b_y1": [90.0, 0.0, 6.0],
@@ -171,12 +174,14 @@ def _fiar24_two_tracts():
     #          FIAR is 0.010 -> tract rule says burdened at 0.02, household
     #          rule says no -> 50 wrongly flagged at thr 0.02.
     rows = []
-    for fips, fm, hh_b, f_b, n in (("A", 0.015, "50k_60k", 0.030, 100.0),
-                                    ("B", 0.030, "150k_200k", 0.010, 50.0)):
-        r = {"fips11": fips, "FIAR_median": fm}
+    # The household FIAR is median_premium / bracket midpoint (G1): a median
+    # premium of 1,650 over the 50k-60k midpoint of 55,000 is 0.030; 1,750 over
+    # the 150k-200k midpoint of 175,000 is 0.010.
+    for fips, fm, hh_b, mp, n in (("A", 0.015, "50k_60k", 1650.0, 100.0),
+                                  ("B", 0.030, "150k_200k", 1750.0, 50.0)):
+        r = {"fips11": fips, "FIAR_median": fm, "median_premium": mp}
         for b in SQ3.BRACKETS:
             r[f"hh_{b}"] = n if b == hh_b else 0.0
-            r[f"FIAR_hh_{b}"] = f_b if b == hh_b else 0.001
         rows.append(r)
     return pd.DataFrame(rows)
 
@@ -214,10 +219,11 @@ class TestH7CountsHouseholdsInBothDirections:
 
 class TestTheModelTable:
 
-    def test_twelve_models_four_per_family(self):
-        hyps = [m[0] for m in SQ3.MODELS]
+    def test_twelve_primary_models_four_per_family(self):
+        hyps = [m[0] for m in SQ3.MODELS if SQ3.role(m[0]) == "primary"]
         assert len(hyps) == 12
         assert sorted(h[:2] for h in hyps) == ["H4"] * 4 + ["H5"] * 4 + ["H6"] * 4
+        assert len({m[0] for m in SQ3.MODELS}) == len(SQ3.MODELS)
 
     def test_the_change_margins_are_ols_and_the_shares_fractional(self):
         by = {m[0]: m for m in SQ3.MODELS}
@@ -264,3 +270,60 @@ class TestTheModelTable:
         assert why is None
         assert res.cov_type == "cluster"
         assert len(frame) == 600 and len(set(groups)) == 30
+
+
+# =============================================================
+# CL-4.9: MAX-COVERAGE SHARE, RESCUE EXCLUSION, H7 G1
+# =============================================================
+
+class TestMaxCoverageShare:
+
+    def test_the_share_is_coverage_over_the_regular_program_maximum(self):
+        # two policies, one with contents: 250,000 * 2 + 100,000 * 1 = 600,000
+        got = SQ3.max_coverage_share([300_000.0], [2.0], [1.0])
+        assert got[0] == pytest.approx(0.5)
+        assert SQ3.BLDG_MAX_USD == 250_000.0 and SQ3.CONT_MAX_USD == 100_000.0
+
+    def test_a_share_above_one_stops_and_a_float_excess_is_clipped(self):
+        with pytest.raises(ValueError, match="above 1"):
+            SQ3.max_coverage_share([250_000.0 * (1 + 1e-9)], [1.0], [0.0])
+        ulp = np.nextafter(250_000.0, np.inf)
+        got = SQ3.max_coverage_share([ulp], [1.0], [0.0])
+        assert got[0] == 1.0
+        assert SQ3.n_share_above_one(pd.DataFrame(
+            {"cov_sum_y1": [ulp], "n_policies_y1": [1.0], "n_contents_y1": [0.0]}),
+            "y1") == 1
+
+    def test_the_change_is_positive_when_the_share_falls(self):
+        t = SQ3.add_outcomes(pd.DataFrame([_panel_row(100, 100, 1e6, 5e5,
+                                                       2e5, 2e5, 100, 100, .4, .4)]))
+        assert t.loc[0, "max_share_y0"] > t.loc[0, "max_share_y1"]
+        assert t.loc[0, "max_share_decline"] == pytest.approx(
+            t.loc[0, "max_share_y0"] - t.loc[0, "max_share_y1"])
+        assert t.loc[0, "max_share_decline"] > 0
+
+
+class TestRescueSuccessorsLeaveH4a:
+
+    def test_only_zero_policy_successors_are_dropped(self):
+        t = SQ3.flag_rescue_successors(_tract_table(), {"48201000100", "12086000100"})
+        h4a = set(SQ3.select_sample(t, "owner_units_excl")["fips11"])
+        # 48201000100 has no policy and succeeds a carrying code: excluded;
+        # 12086000100 holds 90 policies: kept although it is a successor
+        assert h4a == {"12086000100", "12086000200"}
+        assert len(SQ3.select_sample(t, "owner_units")) == 3
+
+
+class TestH7HouseholdFiarIsMedianConsistent:
+
+    def test_household_fiar_is_median_premium_over_the_bracket_midpoint(self):
+        f = _fiar24_two_tracts().assign(mean_premium=99_999.0)
+        for b in SQ3.BRACKETS:
+            f[f"FIAR_hh_{b}"] = 9.9        # 09's mean-based column is not read
+        fh = SQ3.household_fiar(f)
+        j = list(SQ3.BRACKETS).index("50k_60k")
+        assert fh.shape == (2, len(SQ3.BRACKETS))
+        assert fh[0, j] == pytest.approx(1650.0 / 55_000.0)
+        assert fh[1, list(SQ3.BRACKETS).index("150k_200k")] == pytest.approx(0.010)
+        row = SQ3.h7_misclassification(f, grid=(0.02,)).iloc[0]
+        assert row["hh_missed_H7a"] == 100.0

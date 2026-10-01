@@ -17,12 +17,16 @@ select_sample(t, sample) per model of 11.MODELS. The complete-case rule of
 regressors, 11.CONTROLS and 11.FE_COL) is not callable on its own and is the
 ONE line stated again here, in estimation_sample(), with the column list built
 from 11's constants (author ruling S1, CL-4.4). Samples per panel:
-    H4a        ACS tracts with owner-occupied units     ('owner_units')
-    H4b-d      at least 10 in-force policies in 2023 or 2024 ('observed')
+    H4a        ACS tracts with owner-occupied units, rescue successors
+               excluded                                 ('owner_units_excl')
+    H4b-USD, H4c, H4d  at least 10 in-force policies in 2023 or 2024 ('observed')
     H5a        in_cer_sample of dyn_panel_unit          ('cer')
     H5b-d      in_cdidii_sample of dyn_panel_unit       ('cdidii')
     (C20: H5 runs on 11's unit table, E11.load_unit_table; one row per unit)
 The H5 samples are 11's, not the FIAR-2024 tracts: the CER sample keeps exits.
+The coverage panel is 11's H4b-USD (mean coverage per policy in USD; since
+CL-4.9 11's H4b is the max-coverage share). The rescue successors are flagged
+with 11's flag_rescue_successors and rescue_successor_set, as 11's main() does.
 H4d and H5d are the building deductible, as 11 fits them. Poverty share is
 11's column `poverty` (below_poverty / poverty_total); the cluster is 11's
 `county` (five-digit FIPS).
@@ -111,7 +115,7 @@ FIG_H5_BINS = "sq3_H5_raw_bins"
 FIG_H4_LOWESS = "sq3_H4_raw_lowess"
 FIG_H5_LOWESS = "sq3_H5_raw_lowess"
 
-H4: tuple[str, ...] = ("H4a", "H4b", "H4c", "H4d")
+H4: tuple[str, ...] = ("H4a", "H4b-USD", "H4c", "H4d")
 H5: tuple[str, ...] = ("H5a", "H5b", "H5c", "H5d")
 MODEL: dict[str, tuple] = {m[0]: m for m in E11.MODELS}
 
@@ -626,6 +630,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     t, _ct = E11.add_controls(t, acs, nri, os.path.join(base_dir, E11.IN_CROSSWALK),
                               os.path.join(base_dir, E11.IN_CT_REL))
     t = E11.add_poverty_forms(t)
+    t = E11.flag_rescue_successors(t, E11.rescue_successor_set(counts24, base_dir))
 
     missing = [c for c in (POP_COL, GL.RACE_COLUMN["white_nh"]) if c not in race.columns
                and c not in t.columns]

@@ -14,24 +14,48 @@ lines) was removed in the commit before this one.
 HYPOTHESES AND MODELS
 ---------------------
     H4  2024 levels against the poverty rate
-        H4a  any observed policy            GLM Binomial (logit)     owner units
-        H4b  mean coverage per policy       GLM Gamma (log link)     observed
-        H4c  contents coverage share        GLM Binomial on a share  observed
+        H4a  any observed policy            GLM Binomial (logit)     owner units,
+                                                                     excl. rescue
+        H4b  max-coverage share             GLM Binomial on a share  observed
                                             = fractional logit
                                             (Papke & Wooldridge 1996)
+        H4b-USD  mean coverage per policy   GLM Gamma (log link)     observed
+                 (sensitivity: the dollar form H4b had until CL-4.9)
+        H4c  contents coverage share        fractional logit         observed
         H4d  mean building deductible       GLM Gamma (log link)     observed
         H4e  community premium relief       NOT ESTIMATED HERE (see below)
     H5  2023->2024 changes against the poverty rate, positive = adverse
         H5a  CER   share of the 2023 base lost               OLS
         H5b  CDI   decline in mean coverage per policy       OLS
+        H5b-MAX    decline in the max-coverage share         OLS (sensitivity)
         H5c  CTU   decline in the contents coverage share    OLS
         H5d  DII   change in the mean building deductible    OLS
-    H6  2024 levels against racial and ethnic composition: the same four
-        outcomes as H4a-d on four shares (Black NH, Hispanic, Asian NH,
+    H6  2024 levels against racial and ethnic composition: the same outcomes
+        as H4a-d (and H4b-USD) on four shares (Black NH, Hispanic, Asian NH,
         other; White NH omitted), each a JOINT Wald test of the four.
+        H6a-P..H6d-P add the poverty share (linear, as in H4) as a control;
+        the JOINT test stays over the four shares. sq3_h6_poverty.csv puts
+        both specifications side by side.
     H7  the tract-median affordability rule against the household brackets:
-        households are counted as burdened by the FIAR of their own income
-        bracket and compared, household by household, with the tract rule.
+        a household is burdened when the FIAR of its own income bracket,
+        median_premium / bracket midpoint (preregistration_sq4.md G1: the
+        median premium on both sides), exceeds the threshold; it is compared,
+        household by household, with the tract rule FIAR_median. Until CL-4.9
+        the bracket FIAR was 09's FIAR_hh_* (mean_premium / midpoint). H7 is
+        DESCRIPTIVE (table and figure): the pre-registered confirmatory test
+        is not implemented.
+
+MAX-COVERAGE SHARE (CL-4.9). cov_sum / (BLDG_MAX_USD * n_policies + CONT_MAX_USD
+* n_contents): the tract's building plus contents coverage in force over the
+Regular Program maximum its policies could carry (44 CFR 61.6, 1-4 family
+residential). cov_sum, n_policies and n_contents are the panel sums of
+10_SQ2_indicators (cov_sum from _coverage_expr, n_contents = policies with
+contents coverage > 0). A share above 1 + SHARE_TOL stops the run; the float
+excess below it (apportioned tract counts, at most one ulp) is clipped to 1 and
+counted in the manifest.
+
+ROLE. Every model row carries role: primary, sensitivity (H4b-USD, H6b-USD,
+H5b-MAX) or poverty control (H6a-P..H6d-P).
 
 Every regression uses cov_type="cluster" on the five-digit county FIPS.
 H4b-d and H6b-d are conditional on policies being observed; H4a says poverty
@@ -39,7 +63,9 @@ predicts that selection, so the estimand is conditional by construction and
 the chapter must say so.
 
 SAMPLES (CL-4.5, 2026-09-30). SAMPLE_NAME holds the wording every reader uses.
-  owner_units  H4a, H6a: every tract of acs_analysis_2024 with owner-occupied
+  owner_units_excl  H4a, H6a (CL-4.9): owner_units without the rescue
+               successors (below).
+  owner_units  every tract of acs_analysis_2024 with owner-occupied
                housing units (owner_occupied = B25003_002E > 0). The outcome
                has_policy is 1 when at least one in-force policy carries the
                tract's code at the 31 December 2024 snapshot, counted by
@@ -73,8 +99,11 @@ summed owner-occupied units, flood_eal from the summed FLOOD_EALT, State and
 county of the unit's largest 2020 member. The LEVEL models H4 and H6 are
 untouched and stay on the tract table.
 A tract whose policies still carry a retired 2010 code reads as holding none
-under has_policy; those rescue successors (11b.rescue_successors) stay in H4a
-and H6a, and their number is recorded in the manifest.
+under has_policy. Those rescue successors - has_policy = 0 and a successor of a
+retired 2010 code carrying 2024 policies, by 11b_SQ3_coverage_gaps's own
+rescue_successors, the set 11b excludes - are excluded from H4a and H6a since
+CL-4.9 (sample owner_units_excl); their number and the resulting n are in the
+manifest.
 
 H4e is not estimated in this stage. The CRS class is a policy-level field of
 nfip_sfh_analysis.parquet, and aggregating it to tracts needs the in-force
@@ -111,8 +140,15 @@ A8-A10, and the primary), log (log(poverty_pct + 1), poverty in percent) and
 quadratic (poverty + poverty^2). All three are in sq3_coefficients.csv under
 the column spec (H5-H7 rows carry linear); each H4 row of sq3_diagnostics.csv
 carries aic_ and deviance_ of the three and best_spec_by_aic. The six
-diagnostics are those of the linear primary. The H4 figure shows the log form
-only (author decision 2026-09-29).
+diagnostics are those of the linear primary. The H4 figure draws, per panel,
+the form with the lowest AIC, read from the best_spec_by_aic column of the
+sq3_diagnostics.csv this run writes (CL-4.9; until then the log form only).
+
+FIGURES (CL-4.9). Bin means carry a county-clustered 95 % CI (11c's
+cluster_mean, loaded lazily; labels.ci('mean_county_cluster')). Model curves
+run from the 5th to the 95th percentile of the panel's poverty share. The
+diagnostic figures of the dollar outcomes plot fitted and calibration values in
+USD thousand.
 
 DIAGNOSTICS, the same six per model
 -----------------------------------
@@ -128,21 +164,24 @@ plus a four-panel figure per model.
 
 LAYERING
 --------
-Imports core_io and core_geo (the Connecticut tract rename for the flood-risk
-join). No sq1_core. Inside main() only (policy_counts_2024 and the rescue
-successor count): sq2_core, for the one 2024 policy count 11b also uses, and
-11b_SQ3_coverage_gaps through core_io.load_sibling, for rescue_successors.
+Imports core_io, core_geo (the Connecticut tract rename for the flood-risk
+join) and core_stats (the B19001 midpoints of H7). No sq1_core. Inside
+functions called from main() only: sq2_core, for the one 2024 policy count 11b
+also uses; 11b_SQ3_coverage_gaps through core_io.load_sibling, for
+rescue_successors; 11c_SQ3_group_means through core_io.load_sibling, for
+cluster_mean (the bin-mean CI of the figures).
 
 IMPORT CONTRACT
 ---------------
 Importing this module reads no file, prints nothing and writes nothing. The
 pipeline runs from main(), behind the __main__ guard; sq2_core (which loads 07
-when imported) and 11b are imported inside functions called from main().
+when imported), 11b and 11c are imported inside functions called from main().
 """
 
 from __future__ import annotations
 
 import argparse
+import functools
 import os
 import sys
 import time
@@ -153,6 +192,7 @@ import pandas as pd
 
 import core_geo
 import core_io
+import core_stats
 import labels as GL
 
 SCRIPT = "11_SQ3_equity.py"
@@ -209,6 +249,7 @@ OUT_LOG = os.path.join("output", "logs", "11_SQ3_equity.log")
 OUT_COEF = "sq3_coefficients.csv"
 OUT_DIAG = "sq3_diagnostics.csv"
 OUT_H7 = "sq3_h7_misclassification.csv"
+OUT_H6_POVERTY = "sq3_h6_poverty.csv"
 OUT_SAMPLE = "sq3_sample.csv"
 OUT_MANIFEST = "sq3_manifest.json"
 
@@ -221,6 +262,17 @@ BRACKETS: tuple[str, ...] = (
     "lt10k", "10k_15k", "15k_20k", "20k_25k", "25k_30k", "30k_35k",
     "35k_40k", "40k_45k", "45k_50k", "50k_60k", "60k_75k", "75k_100k",
     "100k_125k", "125k_150k", "150k_200k", "200k_plus")
+
+# The NFIP Regular Program coverage limits for a 1-4 family residential building,
+# the denominator of the max-coverage share. Source: 44 CFR 61.6 (Regular
+# Program limits, 1-4 family residential): USD 250,000 building.
+BLDG_MAX_USD: float = 250_000.0
+# Source: 44 CFR 61.6 (Regular Program limits, 1-4 family residential):
+# USD 100,000 contents.
+CONT_MAX_USD: float = 100_000.0
+#: A max-coverage share above 1 + SHARE_TOL is a data defect and stops the run;
+#: the float excess below it is clipped to 1 and counted.
+SHARE_TOL: float = 1e-12
 
 # (hypothesis, label, outcome column, regressors, family, sample)
 # D1's B1 control set (docs/decisions_sq4.md:825-826): the two controls and
@@ -240,6 +292,8 @@ POVERTY_SPECS: dict[str, tuple[tuple[str, ...], object]] = {
 # reads this too). See SAMPLES in the docstring.
 SAMPLE_NAME: dict[str, str] = {
     "owner_units": "ACS tracts with owner-occupied units",
+    "owner_units_excl": ("ACS tracts with owner-occupied units, rescue successors "
+                         "excluded"),
     "observed": ("tracts with at least 10 in-force policies in 2023 or 2024 "
                  "(the FIAR-2024 set)"),
     "cer": f"{GL.abbr('CER')} sample of {GL.label('tract_unit_plural', False)}",
@@ -248,22 +302,43 @@ SAMPLE_NAME: dict[str, str] = {
 }
 
 # family: 'binomial' | 'gamma' | 'fractional' | 'ols'
-# sample: 'owner_units' | 'observed' | 'cer' | 'cdidii'
+# sample: 'owner_units_excl' | 'observed' | 'cer' | 'cdidii'
 # controls: True = CONTROLS plus State fixed effects
+RACE_POV: tuple[str, ...] = (*RACE_SHARES, "poverty")
 MODELS: tuple[tuple[str, str, str, tuple[str, ...], str, str, bool], ...] = (
-    ("H4a", GL.label("presence", False),            "has_policy",        ("poverty",), "binomial",   "owner_units", True),
-    ("H4b", GL.label("coverage", False),            "mean_cov_y1",       ("poverty",), "gamma",      "observed", True),
+    ("H4a", GL.label("presence", False),            "has_policy",        ("poverty",), "binomial",   "owner_units_excl", True),
+    ("H4b", GL.label("coverage_max_share", False),  "max_share_y1",      ("poverty",), "fractional", "observed", True),
+    ("H4b-USD", GL.label("coverage", False),        "mean_cov_y1",       ("poverty",), "gamma",      "observed", True),
     ("H4c", GL.label("contents", False),            "share_contents_y1", ("poverty",), "fractional", "observed", True),
     ("H4d", GL.label("deductible_building", False), "mean_dedb_y1",      ("poverty",), "gamma",      "observed", True),
     ("H5a", GL.label("CER", False),                 "CER",               ("poverty",), "ols",        "cer",      True),
     ("H5b", GL.label("CDI", False),                 "CDI",               ("poverty",), "ols",        "cdidii",   True),
+    ("H5b-MAX", GL.label("max_share_change", False), "max_share_decline", ("poverty",), "ols",     "cdidii",   True),
     ("H5c", GL.label("CTU", False),                 "CTU",               ("poverty",), "ols",        "cdidii",   True),
     ("H5d", GL.label("DII_building", False),        "DII_building",      ("poverty",), "ols",        "cdidii",   True),
-    ("H6a", GL.label("presence", False),            "has_policy",        RACE_SHARES,  "binomial",   "owner_units", True),
-    ("H6b", GL.label("coverage", False),            "mean_cov_y1",       RACE_SHARES,  "gamma",      "observed", True),
+    ("H6a", GL.label("presence", False),            "has_policy",        RACE_SHARES,  "binomial",   "owner_units_excl", True),
+    ("H6b", GL.label("coverage_max_share", False),  "max_share_y1",      RACE_SHARES,  "fractional", "observed", True),
+    ("H6b-USD", GL.label("coverage", False),        "mean_cov_y1",       RACE_SHARES,  "gamma",      "observed", True),
     ("H6c", GL.label("contents", False),            "share_contents_y1", RACE_SHARES,  "fractional", "observed", True),
     ("H6d", GL.label("deductible_building", False), "mean_dedb_y1",      RACE_SHARES,  "gamma",      "observed", True),
+    ("H6a-P", GL.label("presence", False),          "has_policy",        RACE_POV,     "binomial",   "owner_units_excl", True),
+    ("H6b-P", GL.label("coverage_max_share", False), "max_share_y1",     RACE_POV,     "fractional", "observed", True),
+    ("H6c-P", GL.label("contents", False),          "share_contents_y1", RACE_POV,     "fractional", "observed", True),
+    ("H6d-P", GL.label("deductible_building", False), "mean_dedb_y1",    RACE_POV,     "gamma",      "observed", True),
 )
+
+#: hypothesis -> role of its rows; every model not listed is "primary".
+ROLE: dict[str, str] = {
+    "H4b-USD": "sensitivity", "H6b-USD": "sensitivity", "H5b-MAX": "sensitivity",
+    **{f"H6{x}-P": "poverty control" for x in "abcd"},
+}
+#: The regressors the JOINT Wald row of a model tests: the four shares, also
+#: when poverty is a control (H6a-P..H6d-P). Default: all focal regressors.
+JOINT_TERMS: dict[str, tuple[str, ...]] = {f"H6{x}-P": RACE_SHARES for x in "abcd"}
+
+
+def role(hyp: str) -> str:
+    return ROLE.get(hyp, "primary")
 
 #: PASS-1 (R4): a pass fits the change models only. The SQ3 levels (H4, H6)
 #: and H7 stay the primary run's 2024; the pass's manifest says so.
@@ -324,7 +399,8 @@ def build_tract_table(acs: pd.DataFrame, race: pd.DataFrame,
 
     d = dyn.copy()
     d["fips11"] = d["fips11_2020"].astype(str)
-    keep = ["fips11", "n_policies_y0", "n_policies_y1", "cov_sum_y0",
+    keep = ["fips11", "n_policies_y0", "n_policies_y1", "n_contents_y0",
+            "n_contents_y1", "cov_sum_y0",
             "cov_sum_y1", "ded_b_sum_y0", "ded_b_sum_y1", "n_ded_b_y0",
             "n_ded_b_y1", "share_contents_y0", "share_contents_y1",
             "in_cer_sample", "in_cdidii_sample"]
@@ -343,10 +419,38 @@ def build_tract_table(acs: pd.DataFrame, race: pd.DataFrame,
     return t
 
 
+def max_coverage_share(cov_sum, n_policies, n_contents) -> np.ndarray:
+    """cov_sum / (BLDG_MAX_USD * n_policies + CONT_MAX_USD * n_contents), NaN
+    where the denominator is not positive. Raises ValueError when a share
+    exceeds 1 + SHARE_TOL (coverage above the 44 CFR 61.6 limits is a data
+    defect, not rounding); the float excess below that is clipped to 1."""
+    den = (BLDG_MAX_USD * pd.to_numeric(pd.Series(n_policies), errors="coerce")
+           + CONT_MAX_USD * pd.to_numeric(pd.Series(n_contents), errors="coerce"))
+    share = safe_div(cov_sum, den)
+    bad = share > 1.0 + SHARE_TOL
+    if bad.any():
+        raise ValueError(f"max-coverage share above 1 + {SHARE_TOL:g} in "
+                         f"{int(bad.sum())} row(s); max {np.nanmax(share):.6g}")
+    return np.minimum(share, 1.0)
+
+
+def n_share_above_one(t: pd.DataFrame, sfx: str) -> int:
+    """Rows whose max-coverage share of snapshot *sfx* exceeds 1 before the
+    clip (all within SHARE_TOL, or max_coverage_share has stopped the run)."""
+    den = (BLDG_MAX_USD * pd.to_numeric(t[f"n_policies_{sfx}"], errors="coerce")
+           + CONT_MAX_USD * pd.to_numeric(t[f"n_contents_{sfx}"], errors="coerce"))
+    return int((safe_div(t[f"cov_sum_{sfx}"], den) > 1.0).sum())
+
+
 def add_outcomes(t: pd.DataFrame) -> pd.DataFrame:
-    """Level outcomes for 2024 and the four change margins, each oriented so
-    that positive = adverse. Transparent recomputations from the panel sums."""
+    """Level outcomes for 2024 and the change margins, each oriented so that
+    positive = adverse. Transparent recomputations from the panel sums."""
     t = t.copy()
+    for sfx in ("y0", "y1"):
+        t[f"max_share_{sfx}"] = max_coverage_share(
+            t[f"cov_sum_{sfx}"], t[f"n_policies_{sfx}"], t[f"n_contents_{sfx}"])
+    # H5b-MAX: positive = adverse, the share fell
+    t["max_share_decline"] = -(t["max_share_y1"] - t["max_share_y0"])
     t["mean_cov_y1"] = safe_div(t["cov_sum_y1"], t["n_policies_y1"])
     t["mean_cov_y0"] = safe_div(t["cov_sum_y0"], t["n_policies_y0"])
     t["mean_dedb_y1"] = safe_div(t["ded_b_sum_y1"], t["n_ded_b_y1"])
@@ -394,7 +498,8 @@ def build_unit_table(dyn_unit: pd.DataFrame, unit_panel: pd.DataFrame) -> pd.Dat
     UNIT_ACS_YEAR) and the unit's State and county. Rates are recomputed from the
     sums. The outcome formulas and control transforms are this file's own
     (add_outcomes, the log1p of add_controls, add_poverty_forms)."""
-    keep = ["unit_id", "n_policies_y0", "n_policies_y1", "cov_sum_y0", "cov_sum_y1",
+    keep = ["unit_id", "n_policies_y0", "n_policies_y1", "n_contents_y0",
+            "n_contents_y1", "cov_sum_y0", "cov_sum_y1",
             "ded_b_sum_y0", "ded_b_sum_y1", "n_ded_b_y0", "n_ded_b_y1",
             "share_contents_y0", "share_contents_y1", "in_cer_sample", "in_cdidii_sample"]
     d = dyn_unit[keep].copy()
@@ -424,15 +529,33 @@ def load_unit_table(base_dir: str) -> pd.DataFrame:
                             pd.read_parquet(os.path.join(base_dir, unit_panel_relpath())))
 
 
-def units_note(frame: pd.DataFrame) -> str:
-    """'n units (of which k merged)' for a change-model sample."""
-    return (f"n = {len(frame):,} {GL.label('tract_unit_plural', False)} (of which "
-            f"{int(frame['is_merged'].sum()):,} merged)")
+def model_n_note(fits: dict, hyps: Sequence[str]) -> str:
+    """The model n of each change panel - the rows the fit used, read from the
+    fitted results - and how many of them are merged units."""
+    parts = []
+    for h in hyps:
+        f = fits.get(h, {}).get("linear")
+        parts.append(f"{h} not estimated" if f is None else
+                     f"{h} {int(f['res'].nobs):,} (of which {f['n_merged']:,} merged)")
+    return (f"Model n, {GL.label('tract_unit_plural', False)}: "
+            f"{'; '.join(parts)}.")
+
+
+def flag_rescue_successors(t: pd.DataFrame, successors) -> pd.DataFrame:
+    """rescue_successor: has_policy = 0 and the tract succeeds a retired 2010
+    code carrying 2024 policies (*successors*, 11b's rescue_successors) - the
+    tracts 11b excludes, and owner_units_excl drops."""
+    t = t.copy()
+    t["rescue_successor"] = ((t["has_policy"] == 0)
+                             & t["fips11"].astype(str).isin(set(successors)))
+    return t
 
 
 def select_sample(t: pd.DataFrame, sample: str) -> pd.DataFrame:
     if sample == "owner_units":
         return t[t["owner_occupied"] > 0]
+    if sample == "owner_units_excl":
+        return t[(t["owner_occupied"] > 0) & ~t["rescue_successor"].astype(bool)]
     if sample == "observed":
         return t[t["in_fiar_sample"]]
     if sample == "cer":
@@ -442,18 +565,28 @@ def select_sample(t: pd.DataFrame, sample: str) -> pd.DataFrame:
     raise ValueError(sample)
 
 
+def household_fiar(fiar24: pd.DataFrame) -> np.ndarray:
+    """The household FIAR per tract and bracket (rows x BRACKETS): the tract's
+    median_premium over the bracket's midpoint (core_stats.B19001_MIDPOINTS),
+    preregistration_sq4.md G1 - the median premium on both sides of H7."""
+    mp = pd.to_numeric(fiar24["median_premium"], errors="coerce").to_numpy(dtype=float)
+    mid = np.array([core_stats.B19001_MIDPOINTS[f"hh_{b}"] for b in BRACKETS])
+    return mp[:, None] / mid[None, :]
+
+
 def h7_misclassification(fiar24: pd.DataFrame,
                          grid: Sequence[float] = BURDEN_GRID) -> pd.DataFrame:
     """The tract-median rule against the household brackets, one row per
     burden threshold.
 
     A tract is burdened when FIAR_median exceeds the threshold; a household
-    when the FIAR of its own income bracket does. Weights are the sixteen
-    bracket counts. 'missed' is H7a (burdened households in tracts the rule
-    does not flag), 'wrongly_flagged' is H7b.
+    when the FIAR of its own income bracket does (household_fiar, G1). Weights
+    are the sixteen bracket counts. 'missed' is H7a (burdened households in
+    tracts the rule does not flag), 'wrongly_flagged' is H7b. Descriptive: no
+    test.
     """
     hh = fiar24[[f"hh_{b}" for b in BRACKETS]].to_numpy(dtype=float)
-    fh = fiar24[[f"FIAR_hh_{b}" for b in BRACKETS]].to_numpy(dtype=float)
+    fh = household_fiar(fiar24)
     fm = pd.to_numeric(fiar24["FIAR_median"], errors="coerce").to_numpy(dtype=float)
     ok = np.isfinite(fm) & np.isfinite(hh).all(axis=1)
     hh, fh, fm = hh[ok], fh[ok], fm[ok]
@@ -546,10 +679,12 @@ FAMILY_LABEL = {
 def coefficient_rows(hyp: str, label: str, ycol: str, xcols: Sequence[str],
                      family: str, res, n: int, n_counties: int,
                      controls: Sequence[str] = (),
-                     spec: str = "linear") -> list[dict]:
+                     spec: str = "linear",
+                     joint_terms: Sequence[str] | None = None) -> list[dict]:
     """One row per regressor (const, focal, controls), a JOINT Wald row over
-    the focal regressors when there is more than one, and a STATE_FE row, the
-    joint Wald test of every fixed-effect dummy, when the fit has any."""
+    *joint_terms* (default: the focal regressors) when they are more than one,
+    and a STATE_FE row, the joint Wald test of every fixed-effect dummy, when
+    the fit has any."""
     names = ["const", *xcols, *controls]
     rows = []
     for j, nm in enumerate(names):
@@ -561,11 +696,12 @@ def coefficient_rows(hyp: str, label: str, ycol: str, xcols: Sequence[str],
             "p_two_sided": float(res.pvalues[j]),
             "n": n, "n_counties": n_counties,
         })
-    if len(xcols) > 1:
+    joint = list(xcols if joint_terms is None else joint_terms)
+    if len(joint) > 1:
         k = len(res.params)
-        R = np.zeros((len(xcols), k))
-        for i in range(len(xcols)):
-            R[i, i + 1] = 1.0
+        R = np.zeros((len(joint), k))
+        for i, term in enumerate(joint):
+            R[i, 1 + list(xcols).index(term)] = 1.0
         w = res.wald_test(R, scalar=True)
         rows.append({
             "hypothesis": hyp, "spec": spec, "outcome": ycol, "outcome_label": label,
@@ -591,10 +727,12 @@ def coefficient_rows(hyp: str, label: str, ycol: str, xcols: Sequence[str],
 
 def diagnostics(res, d: pd.DataFrame, ycol: str, xcols: Sequence[str],
                 family: str, g: np.ndarray, controls: Sequence[str] = (),
-                fe_col: str | None = None) -> tuple[dict, dict]:
+                fe_col: str | None = None,
+                vif_each: bool = False) -> tuple[dict, dict]:
     """The six checks, on the full design the model was fitted on. VIF covers
-    the focal regressors and the controls, not the fixed-effect dummies.
-    Returns (numbers, arrays-for-the-figure)."""
+    the focal regressors and the controls, not the fixed-effect dummies;
+    *vif_each* adds one vif_<regressor> per focal regressor. Returns
+    (numbers, arrays-for-the-figure)."""
     import statsmodels.api as sm
     y = d[ycol].to_numpy(dtype=float)
     X, _ = design(d, xcols, controls, fe_col)
@@ -661,6 +799,9 @@ def diagnostics(res, d: pd.DataFrame, ycol: str, xcols: Sequence[str],
                 variance_inflation_factor as vif)
             out["vif_max"] = float(max(vif(X, j + 1)
                                        for j in range(n_reg)))
+            if vif_each:
+                for j, nm in enumerate(xcols):
+                    out[f"vif_{nm}"] = float(vif(X, j + 1))
         except Exception:  # noqa: BLE001
             pass
 
@@ -680,28 +821,39 @@ def diagnostics(res, d: pd.DataFrame, ycol: str, xcols: Sequence[str],
                  "n": n}
 
 
-def draw_diagnostics(hyp: str, label: str, arrays: dict, path: str) -> None:
+#: Outcomes in USD whose diagnostic figures plot fitted and calibration values
+#: in USD thousand: column -> (multiplier, unit).
+DIAG_SCALE: dict[str, tuple[float, str]] = {
+    "mean_cov_y1": (1e-3, GL.USD_THOUSAND),
+    "mean_dedb_y1": (1e-3, GL.USD_THOUSAND),
+}
+
+
+def draw_diagnostics(hyp: str, label: str, arrays: dict, path: str,
+                     ycol: str | None = None) -> None:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     import statsmodels.api as sm
+    k, unit = DIAG_SCALE.get(ycol, (1.0, None))
+    suffix = f" ({unit})" if unit else ""
     fig, ax = plt.subplots(2, 2, figsize=(9.2, 6.6))
     fv, rs = arrays["fitted"], arrays["resid"]
-    ax[0, 0].scatter(fv, rs, s=3, alpha=0.25, edgecolors="none")
+    ax[0, 0].scatter(k * fv, rs, s=3, alpha=0.25, edgecolors="none")
     ax[0, 0].axhline(0, color="0.5", lw=0.8)
-    ax[0, 0].set_xlabel("fitted")
+    ax[0, 0].set_xlabel(f"fitted{suffix}")
     ax[0, 0].set_ylabel("residual")
     ax[0, 0].set_title("residuals vs fitted", fontsize=9)
     sm.qqplot(rs, line="s", ax=ax[0, 1], markersize=2, alpha=0.3)
     ax[0, 1].set_title("normal Q-Q of residuals", fontsize=9)
     cal = arrays["cal"]
     if cal is not None:
-        ax[1, 0].plot(cal["pred"], cal["obs"], "o-", ms=4)
-        lo = float(min(cal["pred"].min(), cal["obs"].min()))
-        hi = float(max(cal["pred"].max(), cal["obs"].max()))
+        ax[1, 0].plot(k * cal["pred"], k * cal["obs"], "o-", ms=4)
+        lo = k * float(min(cal["pred"].min(), cal["obs"].min()))
+        hi = k * float(max(cal["pred"].max(), cal["obs"].max()))
         ax[1, 0].plot([lo, hi], [lo, hi], "--", color="0.5", lw=0.9)
-        ax[1, 0].set_xlabel("mean predicted")
-        ax[1, 0].set_ylabel("mean observed")
+        ax[1, 0].set_xlabel(f"mean predicted{suffix}")
+        ax[1, 0].set_ylabel(f"mean observed{suffix}")
     ax[1, 0].set_title("calibration by decile", fontsize=9)
     cook = arrays["cook"]
     if cook is not None:
@@ -736,8 +888,9 @@ def draw_h7(h7: pd.DataFrame, path: str) -> None:
     ax.set_title("Households the tract-median rule misclassifies, "
                  "by burden threshold")
     ax.legend(frameon=False, fontsize=8)
-    foot = GL.wrap("Missed by the tract rule: H7a; wrongly flagged: H7b.",
-                   fig.get_figwidth(), 8)
+    foot = GL.wrap("Missed by the tract rule: H7a; wrongly flagged: H7b. Household "
+                   f"{GL.abbr('FIAR')}: tract median premium / income-bracket "
+                   "midpoint (B19001). Descriptive.", fig.get_figwidth(), 8)
     fig.text(0.5, 0.005, foot, ha="center", va="bottom", fontsize=8)
     fig.tight_layout(rect=(0, 0.01 + GL.text_height(foot, fig.get_figheight(), 8), 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -748,6 +901,8 @@ def draw_h7(h7: pd.DataFrame, path: str) -> None:
 # (column) -> (panel title, multiplier, unit) for the result figures
 PANEL_UNITS: dict[str, tuple[str, float, str]] = {
     "has_policy":        (GL.label("presence", False), 100.0, GL.UNIT["presence"]),
+    "max_share_y1":      (GL.label("coverage_max_share", False), 100.0,
+                          GL.UNIT["coverage_max_share"]),
     "mean_cov_y1":       (GL.label("coverage", False), 1e-3, GL.USD_THOUSAND),
     "share_contents_y1": (GL.label("contents", False), 100.0, GL.UNIT["contents"]),
     "mean_dedb_y1":      (GL.label("deductible_building", False), 1.0,
@@ -764,37 +919,68 @@ SHARE_BINS: tuple[float, ...] = (0.0, 0.10, 0.25, 0.50, 1.0001)
 SHARE_LABELS: tuple[str, ...] = ("<10", "10-25", "25-50", ">50")
 MIN_BIN_N: int = 30   # a share class with fewer tracts is not drawn
 Z95: float = 1.96     # every whisker is a 95 % confidence interval
+#: The bin-mean CI of every result figure (CL-4.9).
+CI_KEY: str = "mean_county_cluster"
+#: Model curves run between these quantiles of the panel's poverty share.
+CURVE_QUANTILES: tuple[float, float] = (0.05, 0.95)
+
+
+@functools.lru_cache(maxsize=1)
+def _cluster_mean():
+    """11c's cluster_mean (OLS on a constant, cluster-robust on county): the one
+    county-clustered mean of SQ3, loaded lazily - 11c loads this module."""
+    return core_io.load_sibling("11c_SQ3_group_means.py",
+                                "_group_means_for_sq3_equity").cluster_mean
 
 
 def _bin_means(d: pd.DataFrame, xcol: str, ycol: str, bins) -> pd.DataFrame:
-    """Mean and standard error of *ycol* within bins of *xcol*."""
-    gg = d.groupby(bins, observed=True).agg(
-        x=(xcol, "mean"), y=(ycol, "mean"), n=(ycol, "size"), s=(ycol, "std"))
-    gg["se"] = gg["s"] / np.sqrt(gg["n"])
-    return gg
+    """Mean of *xcol* and *ycol* within *bins*, n, and the county-clustered
+    standard error of the *ycol* mean (11c.cluster_mean on d['county'])."""
+    cm = _cluster_mean()
+    rows = {}
+    for key, g in d.groupby(bins, observed=True):
+        n, m, se = cm(g[ycol], g["county"])
+        rows[key] = {"x": float(g[xcol].mean()), "y": m, "n": n, "se": se}
+    return pd.DataFrame.from_dict(rows, orient="index", columns=["x", "y", "n", "se"])
+
+
+def _curve_range_note() -> str:
+    lo, hi = (int(round(100 * q)) for q in CURVE_QUANTILES)
+    return (f"drawn from the {lo}th to the {hi}th percentile of the "
+            f"{GL.label('poverty', False)}")
 
 
 CURVE_NOTE: str = (f"Model curve: average prediction over the fitted sample with "
                    f"the {GL.label('poverty', False)} set to each value; each tract "
-                   f"keeps its own controls and State. Whiskers: {GL.ci('bin_mean')}.")
-H4_CURVE_NOTE: str = (f"Model curve: log form, average prediction over the fitted "
-                      f"sample with the {GL.label('poverty', False)} set to each value; "
-                      f"each tract keeps its own controls and State. The preregistered "
-                      f"linear form and the quadratic form are in sq3_coefficients.csv "
-                      f"and sq3_diagnostics.csv (AIC per form). Whiskers: "
-                      f"{GL.ci('bin_mean')}.")
+                   f"keeps its own controls and State; {_curve_range_note()}. "
+                   f"Whiskers: {GL.ci(CI_KEY)}.")
+
+
+def h4_curve_note(best: dict) -> str:
+    """The H4 footnote: the form drawn in each panel and the AIC rule."""
+    forms = ", ".join(f"{h} {best.get(h, 'none')}" for h in sorted(best))
+    return (f"Model curve per panel: the {GL.label('poverty', False)} form (linear, "
+            f"log, quadratic) with the lowest AIC, read from best_spec_by_aic in "
+            f"sq3_diagnostics.csv ({forms}); the preregistered form is linear, all "
+            f"three are in sq3_coefficients.csv. Average prediction over the fitted "
+            f"sample with the {GL.label('poverty', False)} set to each value; each "
+            f"tract keeps its own controls and State; {_curve_range_note()}. "
+            f"Whiskers: {GL.ci(CI_KEY)}.")
 
 
 def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
                         title: str, path: str, zero_line: bool,
                         specs: Sequence[str] = ("linear",),
-                        note: str = CURVE_NOTE) -> None:
+                        note: str = CURVE_NOTE,
+                        best: dict | None = None) -> None:
     """One panel per hypothesis: 20 poverty-quantile bin means with their 95 %
-    confidence intervals (points) and the fitted model's curve (line): at each poverty value,
+    county-clustered confidence intervals (points) and the fitted model's curve
+    (line): at each poverty value,
     poverty is set to that value for every tract in the fitted sample, each
     tract keeps its own controls and State, the model predicts on the response
     scale and the predictions are averaged (the construction of an average
-    partial effect; for OLS it equals the prediction at the means)."""
+    partial effect; for OLS it equals the prediction at the means). *best*
+    (hypothesis -> form) overrides *specs* per panel."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -803,7 +989,7 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
     axes = np.atleast_1d(axes)
     for ax, (hyp, _lab, ycol, _x, _fam, samp, _ctl) in zip(axes, rows):
         name, k, unit = PANEL_UNITS[ycol]
-        d = select_sample(t, samp)[["poverty", ycol]].replace(
+        d = select_sample(t, samp)[["poverty", "county", ycol]].replace(
             [np.inf, -np.inf], np.nan).dropna()
         if len(d) >= 100:
             gg = _bin_means(d, "poverty", ycol,
@@ -813,10 +999,11 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
                         label=f"bin mean, 20 {GL.label('poverty', False)} bins "
                               f"(95 % CI)")
             if hyp in fits:
-                p = np.linspace(d["poverty"].quantile(0.01),
-                                d["poverty"].quantile(0.99), 100)
+                p = np.linspace(d["poverty"].quantile(CURVE_QUANTILES[0]),
+                                d["poverty"].quantile(CURVE_QUANTILES[1]), 100)
+                drawn = (best[hyp],) if best and hyp in best else specs
                 for spec, fit in fits[hyp].items():
-                    if spec not in specs:
+                    if spec not in drawn:
                         continue
                     cols, values = POVERTY_SPECS[spec]
                     colour, style, name_ = CURVE_STYLE[spec]
@@ -858,7 +1045,8 @@ CURVE_STYLE: dict[str, tuple[str, str, str]] = {
 def draw_share_panels(t: pd.DataFrame, hyps: Sequence[str], title: str,
                       path: str) -> None:
     """One panel per outcome; within it, the outcome mean (with its 95 %
-    confidence interval) by the share of each group in the tract, in four classes.
+    county-clustered confidence interval) by the share of each group in the
+    tract, in four classes.
     White, non-Hispanic is drawn although it is the models' reference group and
     never a regressor. This is descriptive: the joint Wald tests are in the
     coefficient table."""
@@ -874,7 +1062,7 @@ def draw_share_panels(t: pd.DataFrame, hyps: Sequence[str], title: str,
         base = select_sample(t, samp)
         shown = [s for s in GROUP_LABEL if s in base.columns]
         for j, share in enumerate(shown):
-            d = base[[share, ycol]].replace([np.inf, -np.inf], np.nan).dropna()
+            d = base[[share, "county", ycol]].replace([np.inf, -np.inf], np.nan).dropna()
             if len(d) < 100:
                 continue
             b = pd.cut(d[share], SHARE_BINS, right=False, labels=SHARE_LABELS)
@@ -889,13 +1077,35 @@ def draw_share_panels(t: pd.DataFrame, hyps: Sequence[str], title: str,
         ax.set_title(GL.cap(name), fontsize=10)
     axes[0].legend(frameon=False, fontsize=8, loc="best")
     fig.suptitle(title, fontsize=11)
-    foot = GL.wrap(f"Whiskers: {GL.ci('bin_mean')}. Panels, left to right: "
+    foot = GL.wrap(f"Whiskers: {GL.ci(CI_KEY)}. Panels, left to right: "
                    f"models {', '.join(m[0] for m in rows)}.", fig.get_figwidth(), 8)
     fig.text(0.5, 0.01, foot, ha="center", va="bottom", fontsize=8)
     fig.tight_layout(rect=(0, 0.02 + GL.text_height(foot, fig.get_figheight(), 8), 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=150)
     plt.close(fig)
+
+
+def h6_side_by_side(coef: pd.DataFrame) -> pd.DataFrame:
+    """H6a-d without and with the poverty control, one row per hypothesis and
+    term (the four shares, poverty, JOINT over the four shares)."""
+    rows = []
+    for x in "abcd":
+        base, pov = f"H6{x}", f"H6{x}-P"
+        a = coef[(coef["hypothesis"] == base) & (coef["spec"] == "linear")].set_index("term")
+        b = coef[(coef["hypothesis"] == pov) & (coef["spec"] == "linear")].set_index("term")
+        if a.empty and b.empty:
+            continue
+        for term in (*RACE_SHARES, "poverty", "JOINT"):
+            row = {"hypothesis": base, "outcome": (a if not a.empty else b)["outcome"].iloc[0],
+                   "term": term}
+            for tag, src in (("without_poverty", a), ("with_poverty", b)):
+                hit = src.loc[term] if term in src.index else None
+                for col in ("coef", "se", "z", "p_two_sided", "n"):
+                    row[f"{col}_{tag}"] = (float(hit[col]) if hit is not None
+                                           else np.nan)
+            rows.append(row)
+    return pd.DataFrame(rows)
 
 
 # =============================================================
@@ -922,17 +1132,14 @@ def policy_counts_2024(base_dir: str, context: str = SCRIPT
     return counts, report
 
 
-def n_rescue_successors_without_policy(t: pd.DataFrame, counts: pd.DataFrame,
-                                       base_dir: str) -> int:
-    """H4a tracts coded has_policy = 0 that succeed a retired 2010 code carrying
-    policies, by 11b_SQ3_coverage_gaps's own rescue_successors and relationship
-    reader. Recorded, not excluded (CL-4.5 ruling 3)."""
+def rescue_successor_set(counts: pd.DataFrame, base_dir: str) -> set[str]:
+    """The 2020 tracts that succeed a retired 2010 code carrying 2024 policies,
+    by 11b_SQ3_coverage_gaps's own rescue_successors and relationship reader:
+    the set 11b excludes (CL-4.9 ruling S1). flag_rescue_successors applies it."""
     m11b = core_io.load_sibling("11b_SQ3_coverage_gaps.py", "_coverage_gaps_for_sq3")
     rel = m11b._read_relationship(os.path.join(base_dir, IN_CROSSWALK),
                                   os.path.join(base_dir, IN_CT_REL))
-    succ = m11b.rescue_successors(rel, set(counts.loc[counts["n_policies"] > 0, "fips11"]))
-    h4a = select_sample(t, "owner_units")
-    return int(((h4a["has_policy"] == 0) & h4a["fips11"].isin(succ)).sum())
+    return m11b.rescue_successors(rel, set(counts.loc[counts["n_policies"] > 0, "fips11"]))
 
 
 def stage_inputs(base_dir: str, run_root: "str | None" = None
@@ -996,15 +1203,20 @@ def main(allow_dirty: bool = False, force: bool = False,
         t, ct_report = add_controls(t, acs, nri, os.path.join(base_dir, IN_CROSSWALK),
                                     os.path.join(base_dir, IN_CT_REL))
         t = add_poverty_forms(t)
+        t = flag_rescue_successors(t, rescue_successor_set(counts24, base_dir))
         n_no_nri_eal = int(((t["in_analysis"] == 1) & t["FLOOD_EALT"].isna()).sum())
-        h4a_universe = select_sample(t, "owner_units")
-        n_owner_dropped = int(len(t) - len(h4a_universe))
-        n_rescue_zero = n_rescue_successors_without_policy(t, counts24, base_dir)
+        owner_units = select_sample(t, "owner_units")
+        h4a_universe = select_sample(t, "owner_units_excl")
+        n_owner_dropped = int(len(t) - len(owner_units))
+        n_rescue_excluded = int(owner_units["rescue_successor"].sum())
         level_rows = [
             {"set": "acs_analysis_2024 tracts", "n": len(t)},
             {"set": f"with a {GL.label('poverty', False)}",
              "n": int(t["poverty"].notna().sum())},
-            {"set": f"{SAMPLE_NAME['owner_units']} (H4a, H6a)", "n": len(h4a_universe)},
+            {"set": SAMPLE_NAME["owner_units"], "n": len(owner_units)},
+            {"set": "of those, rescue successors (excluded)", "n": n_rescue_excluded},
+            {"set": f"{SAMPLE_NAME['owner_units_excl']} (H4a, H6a)",
+             "n": len(h4a_universe)},
             {"set": f"of those, with {GL.label('presence_any')} in {POLICY_YEAR}",
              "n": int(h4a_universe["has_policy"].sum())},
             {"set": "fiar_tract_2024 tracts", "n": int(fiar24["fips11"].nunique())},
@@ -1024,7 +1236,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     if level:
         print(f"  tracts without owner-occupied units (outside H4a/H6a): {n_owner_dropped}")
         print(f"  H4a tracts with no policy that succeed a retired 2010 code "
-              f"carrying policies (kept): {n_rescue_zero}")
+              f"carrying policies (excluded): {n_rescue_excluded}")
     else:
         print(f"  {PASS_SKIPPED_NOTE}")
     for _, r in sample.iterrows():
@@ -1050,15 +1262,19 @@ def main(allow_dirty: bool = False, force: bool = False,
             print(f"  {hyp}  {lab:<36} SKIPPED: {why}")
             continue
         res, d, g = fitted
-        fits[hyp] = {"linear": {"res": res,
+        n_merged = (int(frame.loc[d.index, "is_merged"].sum())
+                    if "is_merged" in frame.columns else 0)
+        fits[hyp] = {"linear": {"res": res, "n_merged": n_merged,
                                 "X": design(d, xcols, controls, fe_col)[0]}}
         n, nc = len(d), int(pd.Series(g).nunique())
         rows = coefficient_rows(hyp, lab, ycol, xcols, family, res, n, nc,
-                                controls)
+                                controls, joint_terms=JOINT_TERMS.get(hyp))
+        rows = [{**r, "role": role(hyp)} for r in rows]
         coef_rows.extend(rows)
-        dg, arrays = diagnostics(res, d, ycol, xcols, family, g, controls, fe_col)
-        dg = {"hypothesis": hyp, "outcome": ycol, "model": FAMILY_LABEL[family],
-              "n": n, "n_counties": nc, **dg}
+        dg, arrays = diagnostics(res, d, ycol, xcols, family, g, controls, fe_col,
+                                 vif_each=True)
+        dg = {"hypothesis": hyp, "role": role(hyp), "outcome": ycol,
+              "model": FAMILY_LABEL[family], "n": n, "n_counties": nc, **dg}
         if hyp.startswith("H4"):
             aic = {"linear": float(res.aic)}
             dev = {"linear": float(res.deviance)}
@@ -1071,7 +1287,7 @@ def main(allow_dirty: bool = False, force: bool = False,
                 r_alt, d_alt, g_alt = alt
                 fits[hyp][spec] = {"res": r_alt,
                                    "X": design(d_alt, xs, controls, fe_col)[0]}
-                coef_rows.extend(coefficient_rows(
+                coef_rows.extend({**r, "role": role(hyp)} for r in coefficient_rows(
                     hyp, lab, ycol, xs, family, r_alt, len(d_alt),
                     int(pd.Series(g_alt).nunique()), controls, spec))
                 aic[spec] = float(r_alt.aic)
@@ -1082,37 +1298,46 @@ def main(allow_dirty: bool = False, force: bool = False,
             dg["best_spec_by_aic"] = best_by_aic[hyp] = min(aic, key=aic.get)
         diag_rows.append(dg)
         draw_diagnostics(hyp, lab, arrays,
-                         os.path.join(figures_dir, "diagnostics", f"{hyp}_{ycol}.png"))
+                         os.path.join(figures_dir, "diagnostics", f"{hyp}_{ycol}.png"),
+                         ycol)
+        is_joint = len(JOINT_TERMS.get(hyp, xcols)) > 1
         focal = next(r for r in rows
-                     if r["term"] == ("JOINT" if len(xcols) > 1 else xcols[0]))
-        print(f"  {hyp}  {lab:<36} n={n:>6}  "
-              f"{'JOINT p' if len(xcols) > 1 else 'p'}={focal['p_two_sided']:.3g}")
+                     if r["term"] == ("JOINT" if is_joint else xcols[0]))
+        print(f"  {hyp:<7}  {lab:<36} n={n:>6}  "
+              f"{'JOINT p' if is_joint else 'p'}={focal['p_two_sided']:.3g}")
 
     coef = pd.DataFrame(coef_rows)
     diag = pd.DataFrame(diag_rows)
     core_io.write_table(coef, tables_dir, OUT_COEF, written, base_dir)
     core_io.write_table(diag, tables_dir, OUT_DIAG, written, base_dir)
     if level:
+        core_io.write_table(h6_side_by_side(coef), tables_dir, OUT_H6_POVERTY,
+                            written, base_dir)
         h7 = h7_misclassification(fiar24)
         core_io.write_table(h7, tables_dir, OUT_H7, written, base_dir)
     core_io.write_table(sample, tables_dir, OUT_SAMPLE, written, base_dir)
 
+    h4_panels = ("H4a", "H4b", "H4c", "H4d")
+    h5_panels = ("H5a", "H5b", "H5c", "H5d")
     if level:
         draw_h7(h7, os.path.join(figures_dir, "sq3_H7_misclassification.png"))
-        draw_poverty_panels(t, fits, ("H4a", "H4b", "H4c", "H4d"),
+        # the form per panel is read from the table this run wrote, not re-fitted
+        written_diag = pd.read_csv(os.path.join(tables_dir, OUT_DIAG))
+        best = {h: s for h, s in zip(written_diag["hypothesis"],
+                                     written_diag["best_spec_by_aic"])
+                if h in h4_panels and isinstance(s, str)}
+        draw_poverty_panels(t, fits, h4_panels,
                             f"Observed NFIP protection in 2024 by "
                             f"{GL.label('poverty', False)}",
                             os.path.join(figures_dir, "sq3_H4_poverty.png"), False,
-                            specs=("log",), note=H4_CURVE_NOTE)
-    draw_poverty_panels(tu_t, fits, ("H5a", "H5b", "H5c", "H5d"),
+                            note=h4_curve_note(best), best=best)
+    draw_poverty_panels(tu_t, fits, h5_panels,
                         f"Change {GL.period(*run_years())} by "
                         f"{GL.label('poverty', False)}",
                         os.path.join(figures_dir, "sq3_H5_poverty.png"), True,
                         note=(f"{CURVE_NOTE} Observations: "
-                              f"{GL.label('tract_unit_plural', False)} (C20); "
-                              f"{GL.abbr('CER')} {units_note(select_sample(tu_t, 'cer'))}; "
-                              f"{GL.abbr('CDI')}/{GL.abbr('DII')} "
-                              f"{units_note(select_sample(tu_t, 'cdidii'))}."))
+                              f"{GL.label('tract_unit_plural', False)} (C20). "
+                              f"{model_n_note(fits, h5_panels)}"))
     if level:
         draw_share_panels(t, ("H6a", "H6b", "H6c", "H6d"),
                           "Observed NFIP protection in 2024 by the racial and ethnic "
@@ -1128,16 +1353,38 @@ def main(allow_dirty: bool = False, force: bool = False,
                         "(n_policies = COUNT(*), 07 in_force_predicate)",
             "year": POLICY_YEAR,
             "rule": "has_policy = n_policies >= 1, independent of the FIAR set",
-            "n_owner_units": int(len(h4a_universe)),
+            "n_owner_units": int(len(owner_units)),
             "n_dropped_no_owner_units": n_owner_dropped,
-            "n_has_policy_in_owner_units": int(h4a_universe["has_policy"].sum()),
+            "n_rescue_successors_excluded": n_rescue_excluded,
+            "rescue_successor_rule": ("has_policy = 0 and a successor of a retired "
+                                      "2010 code carrying 2024 policies "
+                                      "(11b_SQ3_coverage_gaps.rescue_successors)"),
+            "n_owner_units_excl": int(len(h4a_universe)),
+            "n_has_policy_in_owner_units_excl": int(h4a_universe["has_policy"].sum()),
             "n_in_fiar_sample": int(t["in_fiar_sample"].sum()),
-            "n_rescue_successors_without_policy_kept": n_rescue_zero,
             "ct_harmonisation": {k: v for k, v in ct_report_counts.items()
                                  if k != "unmapped_geoids"}},
         "ct_harmonisation_nri": {k: v for k, v in ct_report.items()
                                  if k != "unmapped_geoids"},
+        "h7": {"household_fiar": "median_premium / B19001 bracket midpoint "
+                                 "(core_stats.B19001_MIDPOINTS; preregistration_sq4.md "
+                                 "G1)",
+               "inference": "descriptive; the pre-registered confirmatory test "
+                            "is not implemented"},
     }
+    share_extra = {
+        "max_coverage_share": {
+            "formula": "cov_sum / (BLDG_MAX_USD * n_policies + CONT_MAX_USD * n_contents)",
+            "bldg_max_usd": BLDG_MAX_USD, "cont_max_usd": CONT_MAX_USD,
+            "source": "44 CFR 61.6 (Regular Program limits, 1-4 family residential)",
+            "tolerance": SHARE_TOL,
+            "n_above_1_clipped": {
+                **({f"tracts_{s}": n_share_above_one(t, s) for s in ("y0", "y1")}
+                   if level else {}),
+                **({"observed_sample_y1": n_share_above_one(
+                    select_sample(t, "observed"), "y1")} if level else {}),
+                **{f"units_{s}": n_share_above_one(tu_t, s) for s in ("y0", "y1")},
+            }}}
     pass_extra = {} if level else {
         "pass_scope": PASS_SKIPPED_NOTE,
         "unit_acs_year": UNIT_ACS_YEAR,
@@ -1150,11 +1397,14 @@ def main(allow_dirty: bool = False, force: bool = False,
         git=git, seed=None, warnings=warnings, stale_inputs=stale,
         extra={
             "declared_inputs": declared,
-            "models": [{"hypothesis": h, "outcome": y, "regressors": list(x),
+            "models": [{"hypothesis": h, "role": role(h), "outcome": y,
+                        "regressors": list(x),
+                        "joint_terms": list(JOINT_TERMS.get(h, x)),
                         "controls": list(CONTROLS) if c else [],
                         "state_fixed_effects": bool(c),
                         "family": FAMILY_LABEL[f], "sample": s}
                        for h, _, y, x, f, s, c in models],
+            **share_extra,
             "control_set": {
                 "controls": list(CONTROLS), "fixed_effects": FE_COL,
                 "h4a_d": "restores D1 B1 (preregistration_sq4.md A5, A8-A10; "

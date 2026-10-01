@@ -98,6 +98,12 @@ _GLOSSARY: dict[str, tuple[str, str, str]] = {
                        "building plus contents coverage summed over policies in force"),
     "contents": ("share of policies with contents cover", PCT,
                  "policies carrying contents coverage over policies in force"),
+    "coverage_max_share": ("coverage as a share of the program maximum", PCT,
+                           "building plus contents coverage over USD 250,000 per "
+                           "policy plus USD 100,000 per policy with contents cover "
+                           "(Regular Program limits, 44 CFR 61.6)"),
+    "max_share_change": ("decline in coverage as a share of the program maximum", PP,
+                         "+ = coverage fell relative to the program maximum"),
     "deductible_building": ("building deductible", USD,
                             "building deductible per policy, mean"),
     "deductible_contents": ("contents deductible", USD,
