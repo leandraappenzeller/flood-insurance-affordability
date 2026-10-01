@@ -154,7 +154,84 @@ _GLOSSARY: dict[str, tuple[str, str, str]] = {
     "tau_hat": (TAU_HAT, NO_UNIT, "estimated threshold (Hansen 2000)"),
     "gamma": ("candidate threshold γ", NO_UNIT, "a grid point at which the threshold is "
               "evaluated"),
+    "spec_bivariate": ("bivariate", NO_UNIT, "threshold model without controls"),
+    "spec_censoring_controls": ("with censoring controls", NO_UNIT,
+                                "threshold model with the censoring controls"),
+    # D2 (2026-10-01): labels that were hard-coded in the stages
+    "CDI_building": ("coverage change rate (CDI, building)", PCT,
+                     "+ = mean building coverage per policy fell"),
+    "premium_mean": ("mean annual premium", USD,
+                     "annual NFIP single-family premium, mean over the tract's policies"),
+    "change_indicators": ("change indicators", NO_UNIT,
+                          "CER, CDI, DII and CTU; + is adverse for every one"),
+    "policy_floor": ("minimum policies per tract", NO_UNIT,
+                     "the minimum number of in-force policies a tract needs to be retained"),
+    "free_and_clear": ("share of owner-occupied units without a mortgage", PCT,
+                       "owner-occupied units free and clear over owner-occupied units "
+                       "(ACS B25091)"),
+    "eal_per_owner_unit": ("expected annual flood loss (flood EAL) per owner-occupied unit",
+                           "USD per year",
+                           "FEMA NRI CFLD + IFLD expected annual loss over owner-occupied "
+                           "units"),
+    "occupied_units": ("occupied housing units", NO_UNIT, "ACS B25003 total"),
+    "scope_national": ("national", NO_UNIT, "all states and DC in the analysis"),
+    # SQ1 benchmarks and FIAR definitions
+    "bench_cbo": ("CBO (2017): median annual premium / median household income, tract "
+                  "median", NO_UNIT, "the H1 benchmark (CBO 2017)"),
+    "bench_choi": ("national median homeowner cost burden reported and used by Choi et "
+                   "al. (2024) as a study-specific high/low burden split", NO_UNIT,
+                   "the appendix reference value (09d)"),
+    "fiar_median_def": ("CBO analog (median annual premium)", NO_UNIT,
+                        "FIAR with the tract median premium in the numerator"),
+    "fiar_mean_def": ("Choi analog (mean annual premium)", NO_UNIT,
+                      "FIAR with the tract mean premium in the numerator"),
+    "fiar_decile_low": ("bottom FIAR decile", NO_UNIT,
+                        "tracts in the lowest tenth of the FIAR distribution"),
+    "fiar_decile_high": ("top FIAR decile", NO_UNIT,
+                         "tracts in the highest tenth of the FIAR distribution"),
+    "weight_equal_tract": ("tracts equally weighted", NO_UNIT,
+                           "each retained tract counts once"),
+    "weight_policy_count": ("policy-weighted", NO_UNIT,
+                            "each tract counts in proportion to its in-force policies"),
+    # SQ1 robustness checks: ONE wording per check, shared by 09b (r06) and 09d (a04)
+    "rob_ROB1": ("ACS 1-year income denominator (instead of ACS 5-year)", NO_UNIT, "ROB1"),
+    "rob_ROB1b": ("Previous ACS 5-year vintage as the income denominator", NO_UNIT,
+                  "ROB1b"),
+    "rob_ROB2a": ("Policies without contents coverage, on the fixed tract set T", NO_UNIT,
+                  "ROB2a"),
+    "rob_ROB2b": ("All policies, on the fixed tract set T", NO_UNIT, "ROB2b"),
+    "rob_ROB2a-ROB2b": ("Difference within T: POLICY COMPOSITION", NO_UNIT,
+                        "ROB2a minus ROB2b"),
+    "rob_ROB2b-primary": ("Difference T vs full sample: TRACT SELECTION", NO_UNIT,
+                          "ROB2b minus the primary estimate"),
+    "rob_ROB3": ("Minimum-policy floor 10 -> 25", NO_UNIT, "ROB3"),
+    "rob_ROB3b": ("Rescue rules removed (floor unchanged)", NO_UNIT, "ROB3b"),
+    "rob_ROB4": ("Vintage classification audit", NO_UNIT, "ROB4"),
+    "rob_ROB5": ("Upper-tail concentration {ratio}", NO_UNIT, "ROB5; {ratio} filled in"),
+    "rob_band": ("Burden band, {statistic} ({weighting})", NO_UNIT,
+                 "the band rows; {statistic} and {weighting} filled in"),
+    # SQ1 response-link diagnostics (09c)
+    "x_def_level": ("flood insurance affordability ratio (FIAR) in % of household income; "
+                    "slope per +1 pp of FIAR", NO_UNIT, "level slope variant"),
+    "x_def_log": ("ln(FIAR); semi-elasticity = this slope × ln 2 (change per doubling of "
+                  "FIAR)", NO_UNIT, "log slope variant"),
+    "reset_note": ("classical weighted F (Ramsey 1969, bivariate form)", NO_UNIT,
+                   "the RESET test of 09c"),
+    "normality_note": ("not tested: the reported interval is a {ci}, so normality is not "
+                       "an inference assumption; the residual export is an outlier screen",
+                       NO_UNIT, "{ci} filled in"),
+    "vif_note": ("undefined: one regressor (bivariate design by construction)", NO_UNIT,
+                 "VIF of a bivariate model"),
 }
+
+# Composite entries built from the ones above, so a name is spelled once.
+_GLOSSARY["slope_pattern"] = (
+    f"slope below {TAU_HAT} {{below}} {ARROW} slope above {TAU_HAT} {{above}}", NO_UNIT,
+    "the signs of the two regime slopes; {below} and {above} filled in")
+_GLOSSARY["multiplicity_none"] = (
+    f"none - {_GLOSSARY['CER'][0]}, {_GLOSSARY['CDI'][0]} and {_GLOSSARY['DII'][0]} are "
+    f"reported as three independent tests, each at alpha; no union claim across outcomes "
+    f"is made (author decision 2026-08-20)", NO_UNIT, "multiplicity correction of H2/H3")
 
 LABEL: dict[str, str] = {k: v[0] for k, v in _GLOSSARY.items()}
 UNIT: dict[str, str] = {k: v[1] for k, v in _GLOSSARY.items()}
@@ -164,7 +241,7 @@ DEFINITION: dict[str, str] = {k: v[2] for k, v in _GLOSSARY.items()}
 ABBR: dict[str, str] = {
     "CER": "CER", "CDI": "CDI", "DII": "DII",
     "DII_building": "DII, building", "DII_contents": "DII, contents",
-    "DII_combined": "DII, combined", "CTU": "CTU",
+    "DII_combined": "DII, combined", "CTU": "CTU", "CDI_building": "CDI, building",
     "FIAR": "FIAR", "FIAR_axis": "FIAR", "flood_eal": "flood EAL",
     "flood_eal_short": "flood EAL", "tau_hat": TAU_HAT,
 }
@@ -191,7 +268,8 @@ CI: dict[str, str] = {
                         "resamples)",
     "county_bootstrap_grid": "95 % county-clustered bootstrap CI (percentile, 500 county "
                              "resamples)",
-    "county_block_bootstrap": "95 % county-block bootstrap CI (percentile)",
+    # D2: the caller passes its own draw count, ci("county_block_bootstrap", n_draws=N)
+    "county_block_bootstrap": "95 % CI, county block bootstrap, {n_draws} draws",
     "hc0": "95 % CI (± 1.96 × HC0 standard error)",
     "hls_set": "95 % grid-bootstrap confidence set (Hidalgo, Lee & Seo 2019)",
     "lr_set": "95 % likelihood-ratio confidence set (Hansen 2000)",
@@ -245,9 +323,15 @@ def tercile(key: str, lo: float, hi: float) -> str:
     return f"{LABEL[key]} ({cut})"
 
 
-def ci(key: str) -> str:
-    """The legend or footnote text of a 95 % interval built as *key*."""
-    return CI[key]
+def ci(key: str, **fill) -> str:
+    """The legend or footnote text of a 95 % interval built as *key*. A key with a
+    placeholder ({n_draws}) needs its value: ci("county_block_bootstrap", n_draws=2000)."""
+    text = CI[key]
+    if "{" in text and not fill:
+        raise ValueError(f"ci({key!r}) needs its placeholder(s) filled: {text}")
+    if "n_draws" in fill:
+        fill = {**fill, "n_draws": f"{int(fill['n_draws']):,}"}
+    return text.format(**fill) if fill else text
 
 
 def cap(text: str) -> str:

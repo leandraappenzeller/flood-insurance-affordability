@@ -148,6 +148,7 @@ YEARS = list(core_io.run_context().years)
 RUN_ROOT: str = core_io.run_root()
 import core_stats
 import sq1_core as core
+import labels as GL  # noqa: E402
 
 # 07 IS a numbered pipeline stage and guards its module-level code, so this
 # runs no analysis, prints nothing and writes nothing.
@@ -504,7 +505,8 @@ def build_comparison_table(joined_by_year: dict[int, pd.DataFrame]) -> pd.DataFr
             row["interpretation_guard"] = (
                 "median_income_ratio_f is the median of the per-tract ratio "
                 "income_alternative/income_reference. fiar_median_ratio is the "
-                "ratio of the two FIAR medians. They are DIFFERENT quantities — "
+                f"ratio of the two {GL.label('FIAR', False)} medians. They are "
+                "DIFFERENT quantities — "
                 "the median of a ratio is not the ratio of medians — and neither "
                 "may be substituted for the other.")
             row["verdict"] = (

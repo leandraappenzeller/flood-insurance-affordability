@@ -146,24 +146,25 @@ LOG_AXIS_RATIO: float = 100.0      # an axis goes logarithmic above this max/min
 #: (column, variable_label). The labels come from the glossary; the table keeps
 #: the values as they are computed (shares as fractions), so the table label
 #: carries no unit and the figure scales and labels via PROFILE_FIGURE.
-_EAL_PER_UNIT: str = f"{GL.label('flood_eal_short', False)} per owner-occupied unit"
+_EAL_PER_UNIT: str = GL.label("eal_per_owner_unit", False)
 PROFILE_VARS: tuple[tuple[str, str], ...] = (
     ("poverty_rate", GL.label("poverty", False)),
     ("median_hh_income", GL.label("income", False)),
-    *((GL.RACE_COLUMN[k], GL.label(k, False) + " share of population")
+    # the glossary's own race format, without its unit
+    *((GL.RACE_COLUMN[k], GL.label(k).removesuffix(f" ({GL.UNIT[k]})"))
       for k in GL.RACE_KEYS),
     ("eal_per_owner_unit", _EAL_PER_UNIT),
     ("owner_share", GL.label("owner_occupancy", False)),
-    ("occupied_units", "Occupied housing units"),
+    ("occupied_units", GL.cap(GL.label("occupied_units"))),
 )
 #: column -> (multiplier, axis label) for the profile figure.
 PROFILE_FIGURE: dict[str, tuple[float, str]] = {
     "poverty_rate": (100.0, GL.label("poverty")),
     "median_hh_income": (1.0, GL.label("income")),
     **{GL.RACE_COLUMN[k]: (100.0, GL.label(k)) for k in GL.RACE_KEYS},
-    "eal_per_owner_unit": (1.0, f"{_EAL_PER_UNIT} ({GL.UNIT['flood_eal_short']})"),
+    "eal_per_owner_unit": (1.0, GL.label("eal_per_owner_unit")),
     "owner_share": (100.0, GL.label("owner_occupancy")),
-    "occupied_units": (1.0, "Occupied housing units"),
+    "occupied_units": (1.0, GL.cap(GL.label("occupied_units"))),
 }
 #: The profile groups the figure draws, in drawing order.
 PROFILE_DRAWN_GROUPS: tuple[str, ...] = ("zero", "positive")

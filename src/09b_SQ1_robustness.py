@@ -207,6 +207,7 @@ YEARS = list(core_io.run_context().years)
 RUN_ROOT: str = core_io.run_root()
 import core_stats
 import sq1_core as core
+import labels as GL  # noqa: E402
 
 
 # --- 07_acs_nfip_match IS a numbered pipeline stage, so it keeps its position in
@@ -282,8 +283,10 @@ COMPARE_INTERNAL: str = "internal reference within check"
 # never re-runs a robustness check. The column self-describes so the appendix
 # cannot silently attach it to the wrong estimand.
 FIAR_MEAN_ANALOG_DEFINITION: str = (
-    "equally-weighted median across retained tracts of "
-    "FIAR_mean = tract mean premium / tract median household income")
+    f"equally-weighted median across retained tracts of the "
+    f"{GL.label('FIAR', False)} in its mean form, "
+    f"FIAR_mean = tract {GL.label('premium_mean', False)} / tract "
+    f"{GL.label('income', False)}")
 
 # --- income basis (which ACS median is the FIAR denominator) ---
 # Selected with --income-basis and resolved ONCE, exactly as in 09. The basis
@@ -821,10 +824,12 @@ def run_rob1_income_vintage(
                 "within_tolerance": stable,
                 "n_tracts": int(len(df)),
                 "n_policies": int(w.sum()),
-                "estimand": ("aggregate national mean premium / national median household "
-                             "income — NOT a tract distribution statistic"),
+                "estimand": (f"aggregate national {GL.label('premium_mean', False)} / "
+                             f"national {GL.label('income', False)} — NOT a tract "
+                             f"distribution statistic"),
                 "limitation": ("ACS 1-year publishes no tract-level estimates (65,000+ "
-                               "population geographies only), so the tract-level FIAR "
+                               "population geographies only), so the tract-level "
+                               f"{GL.label('FIAR', False)} "
                                "distribution cannot be reproduced on a 1-year denominator"),
             })
     return pd.DataFrame(rows)
@@ -995,7 +1000,8 @@ def _rob1b_row(
         "within_tolerance": within,
         "estimand": (
             "tract-level CBO analog: equally-weighted median across the "
-            "common-support tracts of median premium / median household income, "
+            f"common-support tracts of {GL.label('premium', False)} / "
+            f"{GL.label('income', False)}, "
             "computed on the same rows under both ACS vintages"),
         "dollar_year_note": (
             f"ACS 5-year estimates are published in their final survey year's "
@@ -1723,7 +1729,8 @@ def _rob7_shared_columns(est_primary: float, n_all: int) -> dict[str, object]:
                                "coefficient of variation above the threshold are "
                                "excluded"),
         "assumptions_held_constant": ("premium definition, income definition, policy "
-                                      "floor, FIAR formulas, aggregation"),
+                                      f"floor, {GL.label('FIAR', False)} formulas, "
+                                      "aggregation"),
         "cv_definition": "CV = (MOE / 1.645) / estimate; ACS MOE published at 90%",
         "primary_estimate": est_primary,
         "n_tracts_primary": n_all,
@@ -2174,7 +2181,9 @@ def _rob5_full_sample_levels(
                 "n_tracts": int(len(df)), "n_policies": int(w.sum()),
                 "bootstrap_unit": BOOTSTRAP_UNIT, "bootstrap_draws": n_boot,
                 "valid_draws": n_valid, "seed": seed,
-                "inference_note": "descriptive level with a county-block CI; no test",
+                "inference_note": (f"descriptive level with a "
+                                   f"{GL.ci('county_block_bootstrap', n_draws=n_boot)}; "
+                                   f"no test"),
             })
 
 
@@ -2253,7 +2262,7 @@ def _rob5_paired_change(
         lo, hi = core.percentile_ci(boot_delta[:, col], 95.0)
         rows.append({
             "robustness_id": "ROB5", "kind": "paired_change", "ratio": ratio,
-            "year": float("nan"), "year_pair": f"{y0}-{y1}",
+            "year": float("nan"), "year_pair": GL.period(y0, y1),
             "sample": "balanced panel (tracts present in both years)",
             "estimate": point_delta[col], "ci_low": lo, "ci_high": hi,
             "p_value_raw": raw_p[col], "p_value_holm": holm_p[col],
@@ -2280,7 +2289,7 @@ def _rob5_unpaired_change(
                                  df1["n_policies"].to_numpy(dtype=float))[col]
         rows.append({
             "robustness_id": "ROB5", "kind": "unpaired_change", "ratio": ratio,
-            "year": float("nan"), "year_pair": f"{y0}-{y1}",
+            "year": float("nan"), "year_pair": GL.period(y0, y1),
             "sample": "full cross-section (composition changes between years)",
             "estimate": b - a, "ci_low": float("nan"), "ci_high": float("nan"),
             "p_value_raw": float("nan"), "p_value_holm": float("nan"),
@@ -2358,10 +2367,12 @@ def _summary_rows_rob1(_row, r01: pd.DataFrame) -> None:
     # statistic), so no benchmark reading applies to it.
     if not r01.empty:
         r = r01[r01["year"] == PRIMARY_YEAR].iloc[0]
-        _row("ROB1", "ACS 1-year income denominator",
+        _row("ROB1", GL.label("rob_ROB1"),
              str(r["assumption_changed"]),
-             "sample, premium definition, policy floor, rescue rules, FIAR formulas",
-             PRIMARY_YEAR, "aggregate national FIAR (mean premium / median income)",
+             f"sample, premium definition, policy floor, rescue rules, "
+             f"{GL.label('FIAR', False)} formulas",
+             PRIMARY_YEAR, f"aggregate national FIAR ({GL.label('premium_mean', False)} / "
+                           f"{GL.label('income', False)})",
              float(r["aggregate_fiar_acs5"]), float(r["aggregate_fiar_acs1"]),
              int(r["n_tracts"]), int(r["n_tracts"]),
              int(r["n_policies"]), int(r["n_policies"]),
@@ -2385,7 +2396,7 @@ def _summary_rows_rob1b(_row, r01b: pd.DataFrame) -> None:
             # primary estimate: that difference would be sample composition, not
             # denominator vintage.
             complete = bool(r.get("coverage_complete", False))
-            _row("ROB1b", "Previous ACS 5-year vintage as the income denominator",
+            _row("ROB1b", GL.label("rob_ROB1b"),
                  str(r["assumption_changed"]),
                  ("tract set, premium definition, policy floor, FIAR formulas, "
                   "aggregation" if complete else
@@ -2410,23 +2421,20 @@ def _summary_rows_rob2(_row, cbo: dict[str, float], r02: pd.DataFrame) -> None:
     # against the primary estimate; the two DIFFERENCE rows are differences
     # computed inside the check and carry their own intervals.
     if not r02.empty:
-        labels = {
-            "ROB2a": "No-contents policies, on the fixed tract set T",
-            "ROB2b": "All policies, on the fixed tract set T",
-            "ROB2a-ROB2b": "Difference within T: POLICY COMPOSITION",
-            "ROB2b-primary": "Difference T vs full sample: TRACT SELECTION",
-        }
+        labels = {rid: GL.label(f"rob_{rid}") for rid in
+                  ("ROB2a", "ROB2b", "ROB2a-ROB2b", "ROB2b-primary")}
         for _, r in r02[r02["year"] == PRIMARY_YEAR].iterrows():
             rid = str(r["robustness_id"])
             if str(r["row_kind"]) == "difference":
                 interp = (f"{r['assumption_changed']}: "
                           f"{100 * float(r['estimate']):+.4f} pp "
-                          f"(95% CI {100 * float(r['difference_ci_low']):+.4f} to "
+                          f"({GL.ci('county_block_bootstrap', n_draws=int(r.get('bootstrap_draws', N_BOOT)))}: "
+                          f"{100 * float(r['difference_ci_low']):+.4f} to "
                           f"{100 * float(r['difference_ci_high']):+.4f} pp; "
                           f"{r['difference_interval_kind']})")
                 _row(rid, labels[rid], str(r["assumption_changed"]),
                      str(r["assumptions_held_constant"]),
-                     PRIMARY_YEAR, "difference in the CBO analog (percentage points)",
+                     PRIMARY_YEAR, f"difference in the CBO analog ({GL.PP})",
                      pd.NA, float(r["estimate"]),
                      int(r["n_tracts_primary"]), int(r["n_tracts"]),
                      int(r["n_policies_primary"]), pd.NA,
@@ -2451,8 +2459,8 @@ def _summary_rows_rob2(_row, cbo: dict[str, float], r02: pd.DataFrame) -> None:
 def _summary_rows_rob3(_row, r03: pd.DataFrame) -> None:
     """The r06 rows of ROB3 and ROB3b. `_row` is build_summary's row writer (see _summary_rows_rob1)."""
     # ROB3 / ROB3b
-    for rid, label in (("ROB3", "Minimum-policy floor 10 -> 25"),
-                       ("ROB3b", "Rescue rules removed (floor unchanged)")):
+    for rid, label in (("ROB3", GL.label("rob_ROB3")),
+                       ("ROB3b", GL.label("rob_ROB3b"))):
         sub = r03[(r03["robustness_id"] == rid) & (r03["year"] == PRIMARY_YEAR)]
         if sub.empty:
             continue
@@ -2477,7 +2485,7 @@ def _summary_rows_rob4(_row, cbo: dict[str, float], r04: pd.DataFrame) -> None:
     if not r04.empty:
         r = r04[r04["year"] == PRIMARY_YEAR].iloc[0] if (r04["year"] == PRIMARY_YEAR).any() \
             else r04.iloc[-1]
-        _row("ROB4", "Vintage classification audit",
+        _row("ROB4", GL.label("rob_ROB4"),
              str(r["assumption_checked"]),
              "the entire analysis sample (this row measures a classification, not a sample)",
              int(r["year"]),
@@ -2525,11 +2533,11 @@ def _summary_rows_rob5(_row, cbo: dict[str, float], primary: dict[str, object],
         if not chg.empty:
             c = chg.iloc[0]
             sig = np.isfinite(c["p_value_holm"]) and float(c["p_value_holm"]) < 0.05
-            interp += (f"; the {CONTEXT_YEAR}->{PRIMARY_YEAR} paired change is "
+            interp += (f"; the {GL.period(CONTEXT_YEAR, PRIMARY_YEAR)} paired change is "
                        f"{float(c['estimate']):+.4f} "
                        f"({'Holm-significant' if sig else 'not Holm-significant'})")
             stable = stable and not sig
-        _row("ROB5", f"Upper-tail concentration {ratio}",
+        _row("ROB5", GL.label("rob_ROB5").format(ratio=ratio),
              "reporting sample: full cross-section -> balanced panel (composition fixed)",
              "FIAR definition, policy weighting, policy floor, rescue rules, year",
              PRIMARY_YEAR, ratio,
@@ -2555,8 +2563,9 @@ def _summary_rows_bands(_row, r07: pd.DataFrame) -> None:
         }
         for _, r in r07.iterrows():
             _row(str(r["robustness_id"]),
-                 f"Burden band, {stat_label[str(r['statistic'])]} "
-                 f"({r['weighting']})",
+                 GL.label("rob_band").format(
+                     statistic=stat_label[str(r["statistic"])],
+                     weighting=GL.label(f"weight_{r['weighting']}")),
                  str(r["assumption_changed"]),
                  "FIAR definition, income definition, aggregation, reference band",
                  int(r["year"]), f"{r['statistic']} ({r['weighting']})",
@@ -2662,7 +2671,7 @@ def build_summary(
             "reading_unchanged": unchanged,
             "benchmark_reading_basis": (
                 "core.benchmark_verdict_directional at the robustness estimate, with "
-                "the primary 95% interval transported by the difference in point "
+                "the primary 95 % interval transported by the difference in point "
                 "estimates; sampling variability held fixed, no interval re-estimated"
                 if benchmark_comparable else
                 "not applicable: this statistic is not comparable to the CBO burden "

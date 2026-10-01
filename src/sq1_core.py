@@ -93,6 +93,7 @@ import pandas as pd
 # weighted_quantiles imports core_stats itself, so this module cannot become a
 # second address for a function that is not its own.
 import core_stats
+import labels as GL
 
 # hashlib, json, platform, subprocess, sys, datetime and timezone left this file
 # with the provenance helpers. They are imported by core_io.py, which is where
@@ -465,8 +466,8 @@ FIAR_DEF_CHOI: str = FIAR_DEF_MEAN        # appendix-facing alias (09d only)
 # comes from the income basis, so the full formula string is basis-dependent and
 # is built by fiar_formula() / fiar_formulas() below.
 FIAR_NUMERATOR_PHRASE: dict[str, str] = {
-    FIAR_DEF_CBO:  "tract median premium",
-    FIAR_DEF_MEAN: "tract mean premium",
+    FIAR_DEF_CBO:  f"tract {GL.label('premium', False)}",
+    FIAR_DEF_MEAN: f"tract {GL.label('premium_mean', False)}",
 }
 
 
@@ -481,8 +482,8 @@ def fiar_formula(definition: str, spec: "BasisSpec") -> str:
     not name the denominator it actually used is worse than no string at all,
     because it reads as documentation.
 
-    Under B19013 the produced string is byte-identical to the one this project
-    has always written.
+    The numerator phrase is the glossary's premium name (D2, 2026-10-01: "tract
+    median annual premium"; until then "tract median premium").
     """
     if definition not in FIAR_NUMERATOR_PHRASE:
         raise ValueError(
@@ -1207,10 +1208,11 @@ def benchmark_inferential_status(ci_lo: float, ci_hi: float, benchmark: float) -
     is stated in every output that carries one of these strings.
     """
     if benchmark < ci_lo:
-        return "estimate above benchmark; benchmark outside 95% CI"
+        return "estimate above benchmark; benchmark outside the 95 % CI"
     if benchmark > ci_hi:
-        return "estimate below benchmark; benchmark outside 95% CI"
-    return "benchmark inside 95% CI; departure not distinguishable from sampling variation"
+        return "estimate below benchmark; benchmark outside the 95 % CI"
+    return ("benchmark inside the 95 % CI; departure not distinguishable from sampling "
+            "variation")
 
 
 def benchmark_verdict_directional(

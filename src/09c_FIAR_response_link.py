@@ -134,6 +134,7 @@ YEARS = list(core_io.run_context().years)
 RUN_ROOT: str = core_io.run_root()
 import core_stats
 import sq1_core as _core
+import labels as GL  # noqa: E402
 
 # --- 07_acs_nfip_match, by file path, for THREE DEFINITION HELPERS AND NOTHING
 #     ELSE: in_force_predicate(), in_force_snapshot_date() and
@@ -661,14 +662,11 @@ def slope_diagnostics(df: pd.DataFrame, x: np.ndarray, y: np.ndarray,
         "cooks_d_max": float(inf["cooks_d"].max()),
         "cooks_d_p99": float(np.percentile(inf["cooks_d"], 99)),
         **weighted_reset(fit),
-        "reset_variance_estimator": ("classical weighted F (Ramsey 1969, bivariate "
-                                     "form); the reported interval is a "
-                                     "county-cluster bootstrap"),
+        "reset_variance_estimator": (f"{GL.label('reset_note')}; the reported "
+                                     f"interval: {GL.ci('county_bootstrap')}"),
         "moran_I": mI, "moran_E": mE, "moran_z": mz, "moran_p": mp,
-        "normality_note": ("not tested: the reported interval is a county-cluster "
-                           "bootstrap, so normality is not an inference "
-                           "assumption; the residual export is an outlier screen"),
-        "vif_note": "undefined: one regressor (bivariate design by construction)",
+        "normality_note": GL.label("normality_note").format(ci=GL.ci("county_bootstrap")),
+        "vif_note": GL.label("vif_note"),
     }
     per_obs = pd.DataFrame({
         **{k: v for k, v in labels.items()},
@@ -1142,7 +1140,7 @@ def _slope_diagnostics_for_association(
     rows, obs = [], []
     row, per_obs = slope_diagnostics(
         df, fiar * 100.0, y, w, county,
-        **base, slope_variant="level", x_definition="FIAR * 100 (percentage points)")
+        **base, slope_variant="level", x_definition=GL.label("x_def_level"))
     rows.append(row)
     if len(per_obs):
         obs.append(per_obs)
@@ -1152,7 +1150,7 @@ def _slope_diagnostics_for_association(
         row, per_obs = slope_diagnostics(
             df[pos], np.log(fiar[pos]), y[pos], w[pos], county[pos],
             **base, slope_variant="log",
-            x_definition="ln(FIAR); semi-elasticity is this slope * ln 2")
+            x_definition=GL.label("x_def_log"))
         rows.append(row)
         if len(per_obs):
             obs.append(per_obs)

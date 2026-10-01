@@ -153,6 +153,7 @@ YEARS = list(core_io.run_context().years)
 RUN_ROOT: str = core_io.run_root()
 import core_stats
 import sq1_core as core
+import labels as GL  # noqa: E402
 
 
 # =============================================================
@@ -161,12 +162,13 @@ import sq1_core as core
 ANALYSIS_NAME: str = ("SQ1 appendix — supplementary Choi et al. (2024) "
                       "mean-premium comparison")
 
-APPENDIX_TITLE: str = ("Appendix: supplementary mean-premium comparison with "
-                       "Choi et al. (2024)")
+APPENDIX_TITLE: str = (f"Appendix: supplementary {GL.label('premium_mean', False)} "
+                       f"comparison with Choi et al. (2024)")
 
 APPENDIX_PURPOSE: str = (
-    "Evaluate whether the SQ1 burden result is sensitive to replacing the tract "
-    "median premium with the tract mean premium, and locate the resulting "
+    f"Evaluate whether the SQ1 burden result is sensitive to replacing the tract "
+    f"{GL.label('premium', False)} with the tract {GL.label('premium_mean', False)}, "
+    "and locate the resulting "
     "measure relative to the 1% value reported by Choi et al. (2024).")
 
 # H1 is a statement about ONE cross-section, and WHICH one is a design decision
@@ -189,9 +191,7 @@ CONTEXT_YEAR: int = min(YEARS)      # transition-year context only
 # other consumer can never disagree about what the value is.
 CHOI_REFERENCE: float = core.CHOI_BENCHMARK          # 0.0100
 CHOI_REFERENCE_SOURCE: str = core.CHOI_BENCHMARK_SOURCE
-CHOI_REFERENCE_LABEL: str = (
-    "national median homeowner cost burden reported and used by Choi et al. "
-    "(2024) as a study-specific high/low burden split")
+CHOI_REFERENCE_LABEL: str = GL.label("bench_choi")
 
 # --- comparability posture -------------------------------------------------
 COMPARABILITY_STATUS: str = core.COMPARABILITY_APPROX_OPERATIONAL
@@ -379,10 +379,10 @@ SAMPLE_DEFINITION: str = (
 
 # The two definitions compared in section A. Only the premium statistic differs.
 DEFINITIONS: tuple[tuple[str, str, str, str], ...] = (
-    ("CBO_analog",  "CBO analog (median premium)",
-     core.FIAR_DEF_CBO,  "tract median premium"),
-    ("Choi_analog", "Choi analog (mean premium)",
-     core.FIAR_DEF_CHOI, "tract mean premium"),
+    ("CBO_analog",  GL.label("fiar_median_def"),
+     core.FIAR_DEF_CBO,  core.FIAR_NUMERATOR_PHRASE[core.FIAR_DEF_CBO]),
+    ("Choi_analog", GL.label("fiar_mean_def"),
+     core.FIAR_DEF_CHOI, core.FIAR_NUMERATOR_PHRASE[core.FIAR_DEF_CHOI]),
 )
 
 INCOME_DENOMINATOR: str = "ACS 5-year B19013 tract median household income"
@@ -832,10 +832,11 @@ def build_benchmark_comparison(
 
     interpretation = (
         f"The {year} Choi-analog measure — the equally-weighted median across "
-        f"{len(df):,} retained tracts of mean premium over tract median household "
-        f"income — was {100 * estimate:.2f}% "
-        f"(95% CI {100 * ci_lo:.2f}%-{100 * ci_hi:.2f}%, county-block bootstrap), "
-        f"{effects['difference_percentage_points']:+.2f} percentage points "
+        f"{len(df):,} retained tracts of {GL.label('premium_mean', False)} over tract "
+        f"{GL.label('income', False)} — was {100 * estimate:.2f}% "
+        f"({GL.ci('county_block_bootstrap', n_draws=n_boot)}: "
+        f"{100 * ci_lo:.2f}%-{100 * ci_hi:.2f}%), "
+        f"{effects['difference_percentage_points']:+.2f} {GL.PP} "
         f"({effects['relative_difference_percent']:+.1f}%) {direction} the 1.00% "
         f"reference value, which lies {'inside' if inside else 'outside'} the "
         f"interval. The reference is the {CHOI_REFERENCE_LABEL}. Because the "
@@ -949,16 +950,16 @@ def build_distribution(df: pd.DataFrame, year: int) -> pd.DataFrame:
         f"share_above_{APPENDIX_THRESHOLD:g}",
         core.weighted_share_above(values, w_equal, APPENDIX_THRESHOLD),
         core.WEIGHT_EQUAL, "share of retained tracts",
-        "share of retained TRACTS whose FIAR_mean exceeds the 1% reference; "
-        "not a share of households"))
+        f"share of retained TRACTS whose {GL.label('fiar_mean_def')} exceeds the 1% "
+        "reference; not a share of households"))
 
     rows.append(_row(
         f"share_above_{APPENDIX_THRESHOLD:g}",
         core.weighted_share_above(values, w_policy, APPENDIX_THRESHOLD),
         core.WEIGHT_POLICY, "share of retained policies",
         "policy-weighted EXPOSURE share: the share of retained in-force policies "
-        "located in tracts whose FIAR_mean exceeds the 1% reference; not a share "
-        "of households"))
+        f"located in tracts whose {GL.label('fiar_mean_def')} exceeds the 1% "
+        "reference; not a share of households"))
 
     return pd.DataFrame(rows)
 
@@ -974,20 +975,19 @@ def _a04_specs() -> list[tuple[str, str, str, str, str, str]]:
     specs = [
         # ROB2a, not ROB2: 09b reports the no-contents check as a
         # DECOMPOSITION, and ROB2a is its no-contents-policies row.
-        (ROB_NO_CONTENTS, "ROB2a", "Policies without contents coverage (on the "
-         "fixed tract set T)",
+        (ROB_NO_CONTENTS, "ROB2a", GL.label("rob_ROB2a"),
          "policies: no-contents only, on the fixed tract set T",
          "premium definition (total policyCost), income definition, policy floor, "
-         "FIAR formulas, aggregation",
+         f"{GL.label('FIAR', False)} formulas, aggregation",
          "selected subsample: the difference reflects premium composition AND "
          "household selection, and does not identify a contents-premium amount"),
-        (ROB_POLICY_FLOOR, "ROB3", "Minimum-policy floor 10 -> 25",
+        (ROB_POLICY_FLOOR, "ROB3", GL.label("rob_ROB3"),
          "minimum in-force policies per retained tract: 10 -> 25",
          "matching, ACS vintage, cross-year rescue, vintage crosswalk rescue, "
          "FIAR formulas, aggregation",
          "a stricter floor changes which tracts qualify, so this compares two "
          "different tract universes rather than two estimates of one"),
-        (ROB_POLICY_FLOOR, "ROB3b", "Rescue rules removed (floor unchanged)",
+        (ROB_POLICY_FLOOR, "ROB3b", GL.label("rob_ROB3b"),
          "cross-year rescue and vintage crosswalk rescue switched off, floor "
          "held at 10",
          "minimum-policy floor, matching, ACS vintage, FIAR formulas, aggregation",
@@ -1013,9 +1013,9 @@ def _a04_check_row(
     reading_changed = bool(p_above != r_above)
 
     interpretation = (
-        f"Changing {changed} moves the mean-premium measure from "
+        f"Changing {changed} moves the {GL.label('premium_mean', False)} measure from "
         f"{100 * p_est:.2f}% to {100 * r_est:.2f}% "
-        f"({100 * abs_d:+.2f} percentage points, {rel_d:+.1f}%). Its position "
+        f"({100 * abs_d:+.2f} {GL.PP}, {rel_d:+.1f}%). Its position "
         f"relative to the 1% reference "
         f"{'CHANGES' if reading_changed else 'does not change'} "
         f"({'above' if p_above else 'at or below'} -> "
@@ -1053,7 +1053,7 @@ def _a04_rob1_row(rows: list[dict[str, object]]) -> None:
     # silence, so a reader can see that it was considered and why it is absent.
     rows.append({
         "robustness_id": "ROB1",
-        "robustness_label": "ACS income vintage (ACS 5-year -> ACS 1-year)",
+        "robustness_label": GL.label("rob_ROB1"),
         "assumption_changed": "income denominator: ACS 5-year -> ACS 1-year",
         "assumptions_held_constant": "not applicable — check not included",
         "year": PRIMARY_YEAR,
@@ -1196,7 +1196,7 @@ def _conclusion_text(
             f"above the 1% reference value, but its position relative to that value "
             f"changes under at least one assessed sensitivity check."),
         CONCLUSION_REFERENCE_IN_CI: (
-            f"The 1% reference value lies inside the 95% confidence interval of the "
+            f"The 1% reference value lies inside the 95 % confidence interval of the "
             f"{PRIMARY_YEAR} Choi-analog estimate "
             f"({100 * ci_lo:.2f}%-{100 * ci_hi:.2f}%), so the two are not clearly "
             f"distinguishable given this study's sampling uncertainty."),
@@ -1300,8 +1300,9 @@ def build_appendix_summary(df_bench: pd.DataFrame,
             "split, not a validated affordability threshold, and it is treated as a "
             "fixed constant because no sampling uncertainty is published for it."),
         "thesis_ready_conclusion": conclusion["conclusion"],
-        "inference": (f"95% percentile CI, {BOOTSTRAP_UNIT} bootstrap, "
-                      f"{N_BOOT:,} draws, seed {RANDOM_SEED}; no p-value reported"),
+        "inference": (f"{GL.ci('county_block_bootstrap', n_draws=N_BOOT)} (percentile; "
+                      f"block = {BOOTSTRAP_UNIT}), seed {RANDOM_SEED}; no p-value "
+                      f"reported"),
     }])
 
 

@@ -90,6 +90,7 @@ import core_stats
 from core_stats import B19001_MIDPOINTS, B19001_COLS
 from sq2_core import aggregate_outcome_year_ct_harmonised
 import core_geo
+import labels as GL  # noqa: E402
 # 07b, the C20 unit stage: its unit panel is this stage's analysis universe
 # (treatment A). Import-side-effect free; 07b reads this module's censoring
 # constants lazily, inside its own main(), so the two loads do not cycle.
@@ -2340,8 +2341,9 @@ SLOPE_HYPOTHESIS: str = (
 # different fact from D-A (no Holm across outcomes); the two are unrelated and
 # both hold.
 SLOPE_HYPOTHESIS_COMPONENTS: str = (
-    "component 1: beta_above > 0 (deterioration rises with FIAR above tau); "
-    "component 2: delta_beta > 0 (the slope steepens at tau)")
+    f"component 1: beta_above > 0 (deterioration rises with the threshold variable "
+    f"above {GL.TAU_HAT}); component 2: delta_beta > 0 (the slope steepens at "
+    f"{GL.TAU_HAT})")
 
 # What multiplicity correction the confirmatory tests carry, written into every
 # artefact so a reader never has to infer it from the absence of a column.
@@ -2409,9 +2411,7 @@ PRIMARY_SPECIFICATION: dict[str, str] = {
     "DII": SPEC_CENSORING,
 }
 
-MULTIPLICITY_CORRECTION: str = (
-    "none - CER/CDI/DII are reported as three independent tests, each at alpha; "
-    "no union claim across outcomes is made (author decision 2026-08-20)")
+MULTIPLICITY_CORRECTION: str = GL.label("multiplicity_none")
 # STAGE 2b: the reported threshold-location uncertainty measure.
 #
 # "Heteroskedastic" refers to ONE thing: the eta_hat_sq scaling that replaces the
@@ -2427,7 +2427,8 @@ TAU_CI_METHOD: str = ("Hansen heteroskedastic LR confidence set, "
                       "quadratic-regression nuisance-scale estimator (nonpar=1)")
 
 TAU_CI_CONFIDENCE_LEVEL: float = LR_CONF_LEVEL
-TAU_CI_METHOD_NOT_APPLICABLE_IMPOSED: str = "not applicable - threshold imposed from CER"
+TAU_CI_METHOD_NOT_APPLICABLE_IMPOSED: str = (
+    f"not applicable - threshold imposed from the {GL.label('CER', False)}")
 
 WEAK_ID_MIN_REGIME_TRACTS: int = 30    # a regime with fewer tracts -> insufficient_common_support
 WEAK_ID_FLAT_SSE_FRAC: float = 1e-4    # relative SSE drop below this -> objective_profile_flat
@@ -2654,7 +2655,7 @@ def describe_slope_pattern(beta_below: float, beta_above: float) -> str:
     near_zero = (abs(beta_above) < 0.5 * abs(beta_below)) if beta_below != 0 else (abs(beta_above) < 1e-9)
     above = f"near-zero/slightly {sign(beta_above)}" if near_zero and beta_above != 0 else (
         "near zero" if near_zero else sign(beta_above))
-    return f"below-threshold slope {sign(beta_below)} -> above-threshold slope {above}"
+    return GL.label("slope_pattern").format(below=sign(beta_below), above=above)
 
 
 # H3 VERDICT -- the four mutually exclusive categories, and the ONLY values
@@ -2691,8 +2692,8 @@ H3_VERDICT_NO_SLOPE_INCREASE = "H3 not supported - no evidence of slope steepeni
 # one, so deterioration is not rising with FIAR above tau. Calling that "H3
 # supported" would report a direction the fit does not show.
 H3_VERDICT_SLOPE_UP_BUT_NOT_ADVERSE = (
-    "H3 not supported - slope increases above tau but deterioration does not "
-    "rise with FIAR (beta_above <= 0)")
+    f"H3 not supported - slope increases above {GL.TAU_HAT} but deterioration does "
+    f"not rise with the threshold variable (beta_above <= 0)")
 H3_VERDICT_INSUFFICIENT = "Threshold estimate not interpretable / estimation failed"
 
 H3_VERDICTS: Tuple[str, str, str, str, str] = (
@@ -2811,11 +2812,9 @@ def assign_h3_verdict(
 # =============================================================
 
 H3_OUTCOMES: List[str] = ["CER", "CDI", "DII"]
-H3_OUTCOME_LABEL: dict[str, str] = {
-    "CER": "Coverage Erosion Rate (extensive margin)",
-    "CDI": "Coverage Decline Index (intensive margin)",
-    "DII": "Deductible Increase Index (intensive margin)",
-}
+# D2 (2026-10-01): the glossary names; the margin lives in sample_definition and
+# realised_estimand, not in the label.
+H3_OUTCOME_LABEL: dict[str, str] = {k: GL.label(k, False) for k in ("CER", "CDI", "DII")}
 # Count-FREE margin descriptions only (Task 3): the realised sample counts and
 # the actual full-exit contribution are appended at runtime by
 # _sample_definition_string(), so no CSV string ever asserts a sample property
@@ -2831,13 +2830,14 @@ H3_OUTCOME_SAMPLE: dict[str, str] = {
 
 def _sample_definition_string(
     outcome: str, n_tracts: int, n_before_completeness_filter: int, n_full_exit_retained: int,
+    threshold_variable: str = "FIAR",
 ) -> str:
     """Assemble the sample_definition from the REALISED counts (Task 3.3), so the
     CSV describes the estimation sample as it actually is, not as constructed."""
     base = H3_OUTCOME_SAMPLE[outcome]
     counts = (f"{n_tracts:,} tracts estimated "
               f"(of {n_before_completeness_filter:,} before dropping rows with a "
-              f"missing outcome or FIAR)")
+              f"missing outcome or {_q_name(threshold_variable)})")
     if outcome == "CER":
         exit_note = (f"{n_full_exit_retained:,} full-market-exit tracts (CER=1) retained"
                      if n_full_exit_retained > 0
@@ -2864,11 +2864,16 @@ def _realised_estimand(outcome: str, n_full_exit_retained: int) -> str:
     return "per-policy deductible increase among survivor tracts (intensive margin)"
 
 
+def _q_name(threshold_variable: str) -> str:
+    """The threshold variable as sample_definition names it: FIAR, or the
+    glossary's poverty share."""
+    return GL.label("poverty", False) if threshold_variable == "poverty" else "FIAR"
+
+
 def _realised_outcome_label(outcome: str, n_full_exit_retained: int) -> str:
-    """Display label that does not assert 'extensive margin' for CER when this
-    run contains no complete exits (Item 2)."""
-    if outcome == "CER" and n_full_exit_retained == 0:
-        return "Coverage Erosion Rate (proportional policy-count decline; no complete exits)"
+    """The glossary label of *outcome*. It asserts no margin: whether CER keeps
+    complete exits in this run is stated by realised_estimand (D2, 2026-10-01;
+    until then the CER label carried a qualifier when no exit survived)."""
     return H3_OUTCOME_LABEL[outcome]
 
 
@@ -3002,8 +3007,9 @@ def write_pair_eligibility_delta(proc_dir: str, results_dir: str,
     df.insert(1, "pair", ctx.pair)
     df["compared_on"] = "unit_id"
     df["eligibility_rule"] = "pass_specific"
-    df["decision_status"] = ("RULED (PASS-1 R2, 2026-09-30): pass-specific eligibility, "
-                             ">=10 policies in y0 or y1 and a finite unit FIAR")
+    df["decision_status"] = (f"RULED (PASS-1 R2, 2026-09-30): pass-specific eligibility, "
+                             f">=10 policies in {pass_years[0]} or {pass_years[-1]} and a "
+                             f"finite unit {GL.label('FIAR', False)}")
     os.makedirs(results_dir, exist_ok=True)
     path = os.path.join(results_dir, PAIR_ELIGIBILITY_DELTA_FILENAME)
     core_io.assert_not_primary_tree(path, ctx)
@@ -3454,7 +3460,8 @@ def _cell_row_header(outcome: str, q_col: str, n_boot: int, seed: int,
         "outcome": outcome,
         "outcome_label": _realised_outcome_label(outcome, meta["n_full_exit_retained"]),
         "sample_definition": _sample_definition_string(
-            outcome, n, meta["n_before_completeness_filter"], meta["n_full_exit_retained"]),
+            outcome, n, meta["n_before_completeness_filter"], meta["n_full_exit_retained"],
+            threshold_variable),
         "realised_estimand": _realised_estimand(outcome, meta["n_full_exit_retained"]),
         "n_before_completeness_filter": meta["n_before_completeness_filter"],
         "n_full_exit_retained": meta["n_full_exit_retained"],
@@ -4120,11 +4127,12 @@ def build_candidate_comparison(
     dropped_profile["share_of_all_missing"] = (
         dropped_profile["n_tracts"] / max(int(missing.sum()), 1))
     dropped_profile["note"] = (
-        f"{int(missing.sum())} of {len(df)} panel tracts have no poverty_rate. "
+        f"{int(missing.sum())} of {len(df)} panel tracts have no "
+        f"{GL.label('poverty', False)}. "
         "ALL are ACS join misses (no member tract in the B17001 extract), none is "
         "a suppressed or zero-denominator value -- see _report_control_exclusions. "
         "They are dropped from the poverty candidate and from the common sample, "
-        "and retained in every FIAR row.")
+        f"and retained in every {GL.label('FIAR', False)} row.")
     return comparison, dropped_profile
 
 
@@ -5180,6 +5188,11 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
 
 
 if __name__ == "__main__":
+    # D2: the glossary's tau-hat and arrow reach the verdict and pattern lines this
+    # stage prints; a redirected Windows console (cp1252) cannot encode them.
+    # Console only: the log file and every table stay UTF-8 and unchanged.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
     parser = argparse.ArgumentParser(description="SQ2/H3 FIAR threshold analysis (CER/CDI/DII own thresholds).")
     parser.add_argument("--mode", choices=["smoke", "final"], default="final",
                         help="smoke = fast/invalid-for-inference (data/processed/smoke); final = thesis outputs.")

@@ -298,6 +298,21 @@ def _in_force_sql(year: int, alias: str = "") -> str:
     return predicate
 
 
+def _n_draws(frame: pd.DataFrame) -> int:
+    """The bootstrap draw count a producer recorded in its own table (the
+    county block bootstrap of 09 / 09b), for labels.ci("county_block_bootstrap")."""
+    return int(pd.to_numeric(frame["bootstrap_draws"], errors="coerce").max())
+
+
+def _cell_display(cell: tuple[str, str, str]) -> tuple[str, str, str]:
+    """A threshold cell (outcome, threshold variable, specification) in glossary
+    words, for titles and axes only: the tuple itself stays the selection key."""
+    outcome, variable, spec = cell
+    return (GL.label(outcome, False) if outcome in GL.LABEL else outcome,
+            GL.label(RAW_VARIABLES[variable], False) if variable in RAW_VARIABLES else variable,
+            GL.label(f"spec_{spec}") if f"spec_{spec}" in GL.LABEL else spec)
+
+
 def h3_verdict_insufficient() -> str:
     """The producer's own INSUFFICIENT verdict string."""
     return sq2_threshold_module().H3_VERDICT_INSUFFICIENT
@@ -380,7 +395,8 @@ _SQ2T_VARIANT_ORDER: tuple[str, ...] = (
 
 _SQ2T_VARIANT_LABEL: dict[str, str] = {
     "primary":            "primary  ★\n(bivariate, equal-tract, CBO)",
-    "choi_fiar":          f"Choi {GL.abbr('FIAR')}\n(mean premium / income)",
+    "choi_fiar":          f"Choi {GL.abbr('FIAR')}\n({GL.label('premium_mean', False)} / "
+                          f"income)",
     "regime_floor_0.025": "floor 2.5%\n(looser grid)",
     "regime_floor_0.10":  "floor 10%\n(tighter grid)",
     "trim_0.15_legacy":   "trim 15% (retired)\n(pre-D-B rule)",
@@ -418,7 +434,8 @@ SQ2T_FIG2_SUMMARY_COLUMNS: tuple[str, ...] = (
     "model_specification", "fiar_definition", "n_tracts",
 )
 SQ2T_FIG3_SUBTITLE: str = (
-    f"β₂ − β₁ under every variant of the 10b robustness battery; whiskers: "
+    f"β₂ − β₁ under every variant of the 10b robustness battery (threshold variable: "
+    f"the {GL.label('FIAR', False)}); whiskers: "
     f"{GL.ci('hc0')}, on the same contrast the one-sided test uses. ★ = the "
     f"pre-registered primary, fixed before estimation; every other row is "
     f"disclosure, not a candidate headline. Hypothesis tested: H3.")
@@ -600,9 +617,9 @@ def draw_owner_vs_free_and_clear(inputs: dict, out_path: str) -> None:
         ax.set_title(f"ACS {year}")
         ax.legend(loc="upper left")
 
-    axes[0].set_ylabel("Free-and-clear rate")
+    axes[0].set_ylabel(GL.cap(GL.label("free_and_clear", False)))
     fig.suptitle(f"Tract-level correlation: {GL.label('owner_occupancy', False)} vs. "
-                 f"free-and-clear rate\n"
+                 f"{GL.label('free_and_clear', False)}\n"
                  "(B25003 × B25091, one dot = one Census tract)", y=1.02)
     fig.tight_layout()
     _save(fig, out_path)
@@ -663,7 +680,8 @@ def draw_policies_per_tract(inputs: dict, out_path: str) -> None:
 
     axes[0].set_ylabel("Number of tracts")
     fig.suptitle("Distribution of in-force NFIP policies per census tract (pre-filter)\n"
-                 "* = current MIN_POLICIES_PER_TRACT  |  dashed = alternative thresholds",
+                 f"* = current {GL.label('policy_floor', False)} "
+                 f"({MIN_POLICIES_PER_TRACT})  |  dashed = alternative thresholds",
                  y=1.02)
     fig.tight_layout()
     _save(fig, out_path)
@@ -1354,7 +1372,8 @@ def draw_benchmark_comparison(inputs: dict, out_path: str) -> None:
     ax.spines[["top", "right", "left"]].set_visible(False)
     ax.legend(handles=[
         Line2D([0], [0], marker="o", color="w", markerfacecolor=est_col, ms=8,
-               label=f"{max(YEARS)} project analog; {GL.ci('county_block_bootstrap')}"),
+               label=f"{max(YEARS)} project analog; "
+                     f"{GL.ci('county_block_bootstrap', n_draws=_n_draws(bc))}"),
         Line2D([0], [0], marker="D", color="w", markerfacecolor=bench_col, ms=8,
                label="published benchmark (fixed; no reported uncertainty)"),
     ], fontsize=7.5, loc="upper left", framealpha=0.9, edgecolor="none")
@@ -1432,7 +1451,8 @@ def draw_upper_tail(inputs: dict, out_path: str) -> None:
     fig.suptitle(f"Upper-tail concentration of the {GL.label('FIAR', False)} "
                  f"distribution (appendix, robustness)", fontsize=STYLE_TITLE, y=1.04)
     _footnote(fig, f"P90/P50 and P95/P50 reported separately; intervals: "
-                   f"{GL.ci('county_block_bootstrap')}. Robustness check ROB5; "
+                   f"{GL.ci('county_block_bootstrap', n_draws=_n_draws(r05))}. "
+                   f"Robustness check ROB5; "
                    f"not part of H1.", y=-0.04, fontsize=7.5, va="top", color="#555555")
     _save(fig, out_path)
     for _, s in r05[r05["kind"] == "paired_change"].iterrows():
@@ -1747,7 +1767,7 @@ def draw_premium_map(inputs: dict, out_path: str, *, scope_label: str, figsize,
     cb.set_label(f"{GL.label('premium')} per tract", fontsize=10)
     cb.ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
     ax.set_title(f"{scope_label} — geographic distribution of NFIP flood-insurance premiums\n"
-                 f"median policyCost per census tract  ·  {nd + nr:,} tracts "
+                 f"{GL.label('premium', False)} per census tract  ·  {nd + nr:,} tracts "
                  f"({nd:,} direct + {nr:,} vintage-rescued)  ·  "
                  f"colour clipped to {GL.USD} {vmin:,.0f}–{vmax:,.0f} (P2–P98)",
                  fontsize=STYLE_TITLE, pad=10)
@@ -1780,7 +1800,8 @@ def draw_fiar_response(inputs: dict, out_path: str, *, outcome: str,
         lo = (g["y_pw_mean"] - g["y_pw_ci_lo"]).abs().to_numpy() * 100.0
         hi = (g["y_pw_ci_hi"] - g["y_pw_mean"]).abs().to_numpy() * 100.0
         ax.errorbar(x, y, yerr=[lo, hi], fmt="o-", capsize=3,
-                    color=_FIAR_RESPONSE_COLORS.get(scope), label=scope,
+                    color=_FIAR_RESPONSE_COLORS.get(scope),
+                    label=GL.label("scope_national") if scope == "NATIONAL" else scope,
                     markersize=5, linewidth=1.6, alpha=0.9)
     ax.axhline(0.0, color="grey", linewidth=0.8, linestyle="--", alpha=0.7)
     # 09c's DII is the building deductible (its adverse text: building deductible rose).
@@ -1858,7 +1879,7 @@ def draw_headline_forest(inputs: dict, out_path: str) -> None:
     ax.tick_params(labelsize=9)
     ax.spines[["top", "right", "left"]].set_visible(False)
     ax.tick_params(axis="y", length=0)
-    ax.set_title(f"Headline erosion indicators, national aggregate  ·  {n_tracts:,} "
+    ax.set_title(f"Headline {GL.label('change_indicators', False)}, national aggregate  ·  {n_tracts:,} "
                  f"{GL.label('tract_unit_plural', False)} (of which {n_merged:,} merged)",
                  fontsize=STYLE_TITLE, pad=8)
     ax.legend(handles=[mpatches.Patch(color=c_sig, label="95 % CI excludes zero"),
@@ -2006,7 +2027,8 @@ def draw_indicator_ridgeline(inputs: dict, out_path: str) -> None:
     ax.xaxis.set_major_locator(mticker.MultipleLocator(0.1))
     ax.tick_params(labelsize=9)
     ax.spines[["top", "right", "left"]].set_visible(False)
-    ax.set_title("Cross-tract distribution of the six erosion indicators",
+    ax.set_title(f"Cross-tract distribution of the six "
+                 f"{GL.label('change_indicators', False)}",
                  fontsize=STYLE_TITLE, pad=8)
     ax.legend(handles=[mpatches.Patch(color=c_erode, alpha=0.60, label="eroding  (value > 0)"),
                        mpatches.Patch(color=c_ok, alpha=0.55, label="not eroding  (value ≤ 0)")],
@@ -2283,7 +2305,8 @@ def draw_national_rates(inputs: dict, out_path: str) -> None:
     ax.grid(axis="y", color="#e6e9ec", lw=0.7, zorder=0)
     ax.spines[["top", "right"]].set_visible(False)
     ax.tick_params(axis="y", labelsize=STYLE_TICK)
-    fig.suptitle("National coverage erosion indicators", fontsize=STYLE_TITLE, y=0.985)
+    fig.suptitle(f"National {GL.label('change_indicators', False)}", fontsize=STYLE_TITLE,
+                 y=0.985)
     _footnote(fig, f"Ratio-of-sums aggregates over {GL.label('tract_unit_plural', False)} (C20)  ·  "
                    f"whiskers: {GL.ci('county_bootstrap')}",
               y=0.932, va="top", fontsize=STYLE_SUBTITLE, color="#6b7178")
@@ -2430,8 +2453,9 @@ def draw_national_levels(inputs: dict, out_path: str) -> None:
     h = _footnote(fig, f"All three totals fall because the policy base itself shrank "
                        f"{pol_pct:+.2f}% — that contraction IS CER. Net of it, the surviving "
                        f"policies hold MORE coverage per policy (CDI < 0) against a HIGHER "
-                       f"mean deductible (DII > 0). CER sample, "
-                       f"{int(nl_all['n_tracts']):,} tracts. "
+                       f"mean deductible ({GL.abbr('DII_combined')} > 0). "
+                       f"{GL.abbr('CER')} sample, {int(nl_all['n_tracts']):,} "
+                       f"{GL.label('tract_unit_plural', False)}. "
                        f"{GL.sign_note(['CER', 'CDI', 'DII_combined'])}",
                   y=0.012, fontsize=STYLE_ANNOT - 0.5, color="#6b7178")
     fig.legend(*axes[0].get_legend_handles_labels(), title="Analysis year",
@@ -2782,7 +2806,8 @@ def sq2t_fig2_text_box(row, alpha: float) -> str:
                   "beta_above_p_one_sided", "beta_above_supported"),
         component("slope steepens, H₀ Δβ ≤ 0", "slope_p_one_sided",
                   "slope_increase_supported"),
-        (f"  Δβ = {dbeta:+.3f} pp per 0.1pp FIAR" if np.isfinite(dbeta) else "  Δβ = n/a"),
+        (f"  Δβ = {dbeta:+.3f} {GL.PP} per 0.1 {GL.PP} {GL.abbr('FIAR')}"
+         if np.isfinite(dbeta) else "  Δβ = n/a"),
         f"verdict: {row.get('outcome_h3_verdict', 'n/a')}",
         "level jump at τ̂, H₀ J ≤ 0: "
         + (_format_p(jump_p) if np.isfinite(jump_p) else "not computed"),
@@ -2898,7 +2923,7 @@ def draw_hansen_lr_profile(inputs: dict, out_path: str) -> None:
                   f"(0 at {GL.TAU_HAT}; higher = the data prefer {GL.TAU_HAT} over γ)")
     ax.grid(True, alpha=0.22, zorder=0)
     ax.legend(loc="upper right", fontsize=8.0, framealpha=0.93)
-    fig.suptitle("Hansen profile across the three erosion indicators",
+    fig.suptitle(f"Hansen profile across the three {GL.label('change_indicators', False)}",
                  fontsize=STYLE_TITLE, fontweight="bold", y=0.98)
     ax.set_title("Concentrated objective over the trimmed grid, bivariate fully-switching model, "
                  f"equal-tract, CBO {GL.label('FIAR', False)}"
@@ -3369,11 +3394,11 @@ def draw_hls_set(inputs: dict, out_path: str, *, cell: tuple[str, str, str]) -> 
                     va="center", fontsize=7.6, color="0.35", clip_on=False, zorder=8)
     ax.set_ylim(bar_y - 0.02 * (yhi - ylo), yhi)
 
-    ax.set_xlabel(f"{GL.label('gamma').capitalize()}  —  {cell[1]}")
+    ax.set_xlabel(f"{GL.label('gamma').capitalize()}  —  {_cell_display(cell)[1]}")
     ax.set_ylabel(f"QLRₙ(γ) / ξ̂   (0 at {GL.TAU_HAT})")
     ax.grid(True, alpha=0.22, zorder=0)
     ax.legend(loc="upper right", fontsize=7.6, framealpha=0.93)
-    fig.suptitle(f"{GL.ci('hls_set')} — {cell[0]}, {cell[1]}, {cell[2]}",
+    fig.suptitle(f"{GL.ci('hls_set')} — {', '.join(_cell_display(cell))}",
                  fontsize=STYLE_TITLE, fontweight="bold", y=0.98)
     ax.set_title(f"hull [{float(row.hls_set_low):.5g}, {float(row.hls_set_high):.5g}] · "
                  f"measure {float(row.hls_set_width_pp):.4g} pp · "
@@ -3419,11 +3444,11 @@ def draw_hls_set_b999(inputs: dict, out_path: str, *, cell: tuple[str, str, str]
         ax.axvline(x, color="#8172b2", lw=1.6, ls="-.", zorder=6, label=lab)
     ax.axvline(float(crow.tau_hat), color="0.15", lw=1.4, zorder=6,
                label=f"{GL.TAU_HAT} = {float(crow.tau_hat):.5g}")
-    ax.set_xlabel(f"{GL.label('gamma').capitalize()}  —  {cell[1]}")
+    ax.set_xlabel(f"{GL.label('gamma').capitalize()}  —  {_cell_display(cell)[1]}")
     ax.set_ylabel(f"QLRₙ(γ) / ξ̂   (0 at {GL.TAU_HAT})")
     ax.grid(True, alpha=0.22, zorder=0)
     ax.legend(loc="upper right", fontsize=7.6, framealpha=0.93)
-    fig.suptitle(f"B sensitivity — {cell[0]}, {cell[1]}, {cell[2]}",
+    fig.suptitle(f"B sensitivity — {', '.join(_cell_display(cell))}",
                  fontsize=STYLE_TITLE, fontweight="bold", y=0.98)
     ax.set_title(f"B = {int(crow.B)}: hull [{float(crow.hls_set_low):.5g}, "
                  f"{float(crow.hls_set_high):.5g}], measure "
@@ -3674,7 +3699,8 @@ _CPI = Input("data/reference/cpi_u_reference.csv", ("year", "index_value"),
              core_io.TRACKED_REFERENCE_ORIGIN)
 _SQ1_CORE = Input("src/sq1_core.py", (), _CODE)
 _R05 = Input("output/tables/sq1/robustness/r05_upper_tail_concentration.csv",
-             ("kind", "ratio", "year", "estimate", "ci_low", "ci_high", "p_value_holm"), _P09B)
+             ("kind", "ratio", "year", "estimate", "ci_low", "ci_high", "p_value_holm",
+              "bootstrap_draws"), _P09B)
 _GRADIENT = Input("output/tables/sq1/primary/response/fiar_response_gradient.csv",
                   ("fiar_definition", "outcome", "scope", "fiar_pw_median", "y_pw_mean",
                    "y_pw_ci_lo", "y_pw_ci_hi"), _P09C)
@@ -3779,8 +3805,8 @@ FIGURES: tuple[Figure, ...] = (
                  f"{GL.label('owner_occupancy', False).capitalize()} by State (ACS B25003)"),
     _state_share("free_and_clear_share_by_state_B25091", "B25091", "owner_units_total",
                  "without_mortgage",
-                 "Free-and-clear share of owner-occupied units (%)",
-                 "B25091: Free-and-clear share of owner-occupied units, by state"),
+                 GL.cap(GL.label("free_and_clear")),
+                 f"{GL.cap(GL.label('free_and_clear', False))} by State (ACS B25091)"),
     _state_share("poverty_share_by_state_B17001", "B17001", "poverty_total", "below_poverty",
                  GL.label("poverty").capitalize(),
                  f"{GL.label('poverty', False).capitalize()} by State (ACS B17001)"),
@@ -3818,7 +3844,7 @@ FIGURES: tuple[Figure, ...] = (
            _per_year("fiar", _cols(_FIAR, "fips11", "median_hh_income", "FIAR_mean")),
            functools.partial(draw_income_vs_fiar, fiar_col="FIAR_mean", color="darkorange",
                              pin_origin=False, panel_title_size=None, legend_size=9,
-                             ylabel=f"{GL.label('FIAR_axis')}, mean premium (FIAR_mean)",
+                             ylabel=f"{GL.label('FIAR_axis')}, {GL.label('premium_mean', False)}",
                              title=f"Tract-level correlation: {GL.label('income', False)} "
                                    f"vs the {GL.label('FIAR', False)}, mean premium\n"
                                    f"(B19013 × NFIP, one dot = one Census tract)")),
@@ -3826,14 +3852,14 @@ FIGURES: tuple[Figure, ...] = (
            _per_year("fiar", _cols(_FIAR, "fips11", "median_hh_income", "FIAR_median",
                                    "share_with_contents")),
            functools.partial(draw_income_vs_fiar_by_contents, fiar_col="FIAR_median",
-                             ylabel=f"{GL.label('FIAR_axis')}, median premium (FIAR_median)",
+                             ylabel=f"{GL.label('FIAR_axis')}, {GL.label('premium', False)}",
                              title=f"Tract-level correlation: {GL.label('income', False)} "
                                    f"vs the {GL.label('FIAR', False)}, by contents cover")),
     Figure("tract_corr_income_vs_fiar_choi_by_contents", "sq1",
            _per_year("fiar", _cols(_FIAR, "fips11", "median_hh_income", "FIAR_mean",
                                    "share_with_contents")),
            functools.partial(draw_income_vs_fiar_by_contents, fiar_col="FIAR_mean",
-                             ylabel=f"{GL.label('FIAR_axis')}, mean premium (FIAR_mean)",
+                             ylabel=f"{GL.label('FIAR_axis')}, {GL.label('premium_mean', False)}",
                              title=f"Tract-level correlation: {GL.label('income', False)} "
                                    f"vs the {GL.label('FIAR', False)} (mean premium), by "
                                    f"contents cover")),
@@ -3855,7 +3881,8 @@ FIGURES: tuple[Figure, ...] = (
     Figure("fiar_benchmark_comparison", "sq1",
            {"benchmark": _cols(_BENCH, "benchmark_id", "estimate", "ci_low", "ci_high",
                                "benchmark_value", "difference_percentage_points",
-                               "relative_difference_percent", "h1_verdict_this_benchmark")},
+                               "relative_difference_percent", "h1_verdict_this_benchmark",
+                               "bootstrap_draws")},
            draw_benchmark_comparison),
     Figure("fiar_upper_tail_concentration", "sq1", {"r05": _R05}, draw_upper_tail),
     Figure("fiar_distribution_shift_2023_2024", "sq1",

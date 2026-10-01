@@ -485,7 +485,8 @@ class TestRealisedEstimand:
 class TestSlopePattern:
     def test_cer_pattern_positive_to_near_zero_negative(self):
         p = tr.describe_slope_pattern(2.57, -0.35)
-        assert "below-threshold slope positive" in p
+        assert p == tr.GL.label("slope_pattern").format(
+            below="positive", above="near-zero/slightly negative")
         assert "near-zero" in p and "negative" in p
 
     def test_nan_pattern(self):

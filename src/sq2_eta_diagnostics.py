@@ -555,7 +555,8 @@ def make_figure(data: dict[str, Any], frame: pd.DataFrame, path: str) -> None:
                  rf"{crit:.4f}\}}$", loc="left")
 
     fig.suptitle(
-        f"{data['outcome']}: Hansen nonpar=2 bandwidth sensitivity of "
+        f"{GL.title(data['outcome']) if data['outcome'] in GL.LABEL else data['outcome']}: "
+        f"Hansen nonpar=2 bandwidth sensitivity of "
         r"$\hat{\eta}^2$   " f"(n = {data['n']:,}, " r"$\hat{\tau}$ = "
         f"{tau:.6f})\nDIAGNOSTIC ONLY - primary inference uses nonpar=1 (D8); "
         f"Hansen's plug-in bandwidth = "

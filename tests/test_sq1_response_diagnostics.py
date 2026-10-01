@@ -281,8 +281,8 @@ class TestBothSlopesPerAssociation:
     def test_the_x_definition_is_recorded_on_every_row(self) -> None:
         rows, _ = rl._slope_diagnostics_for_association(
             self._panel(), "FIAR_median", "CER", "NATIONAL", "CBO", "full")
-        assert "percentage points" in rows[0]["x_definition"]
-        assert "ln(FIAR)" in rows[1]["x_definition"]
+        assert rows[0]["x_definition"] == rl.GL.label("x_def_level")
+        assert rows[1]["x_definition"] == rl.GL.label("x_def_log")
 
 
 # =============================================================

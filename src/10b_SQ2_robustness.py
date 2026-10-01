@@ -103,6 +103,7 @@ sys.path.append(os.path.join(BASE_DIR, "src"))
 # It also carries load_sibling(), the digit-prefixed-stage importer this file
 # used to keep its own copy of (one of nine in the repo).
 import core_io
+import labels as GL  # noqa: E402
 # The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
 # set, in which case this stage's data/processed,
 # output/tables and output/logs move under the pass tree
@@ -557,7 +558,8 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
         # never available. The bivariate primary is the specification; the
         # variants below all vary something other than the conditioning set.
         ("choi_fiar",          std, choi, tr.MIN_REGIME_FRAC, False, None, None,
-         "Choi et al. (2024) FIAR = mean_premium / income"),
+         f"Choi et al. (2024) {GL.label('FIAR', False)} = "
+         f"{GL.label('premium_mean', False)} / {GL.label('income', False)}"),
         # D-B (2026-08-20): the trim variants are retired with the trim rule
         # itself. What varies now is the REGIME FLOOR, which is the admissibility
         # rule the pipeline actually applies -- so the sensitivity row and the
@@ -576,10 +578,12 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
          "pre-D-B 10% regime floor -- the exact admissibility rule the frozen "
          "primary used"),
         ("imposed_cer_tau",    std, cbo,  tr.MIN_REGIME_FRAC, True, None, None,
-         "CDI/DII evaluated at CER's estimated tau instead of their own break"),
+         f"{GL.label('CDI', False)} and {GL.label('DII', False)} evaluated at the "
+         f"{GL.TAU_HAT} of the {GL.label('CER', False)} instead of their own break"),
         ("building_only",      {"CER": "CER", "CDI": "CDI_building", "DII": "DII_building"},
                                cbo, tr.MIN_REGIME_FRAC, False, None, None,
-         "building-coverage / building-deductible outcomes"),
+         f"building outcomes: {GL.label('CDI_building', False)} and "
+         f"{GL.label('DII_building', False)}"),
     ]
 
     all_rows: List[dict[str, Any]] = []
@@ -1124,6 +1128,11 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
 
 
 if __name__ == "__main__":
+    # D2: the glossary's tau-hat and arrow reach the verdict and pattern lines this
+    # stage prints; a redirected Windows console (cp1252) cannot encode them.
+    # Console only: the log file and every table stay UTF-8 and unchanged.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
     parser = argparse.ArgumentParser(description="SQ2/H3 robustness battery.")
     parser.add_argument("--mode", choices=["smoke", "final"], default="final")
     parser.add_argument("--n-boot", type=int, default=None,

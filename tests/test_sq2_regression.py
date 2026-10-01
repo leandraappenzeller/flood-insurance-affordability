@@ -1754,6 +1754,56 @@ RETIRED = RETIRED + _retire(
 )
 LEDGER = tuple(e for e in _C2_SPECIFICATION if e.change == "new_file")
 
+# ===============================================================
+# D2 (2026-10-01) — STEP 1: DECLARED, NOT YET LIVE
+# ===============================================================
+# Text only: the labels and constant sentences of 10_SQ2_threshold / 10b now come
+# from src/labels.py. No number, row or column moves. Staged here and NOT in
+# LEDGER (the B5 form): until the author re-runs 10 -> 10b the artefacts still
+# match the baseline, and test_ledger_entries_are_live would rightly call these
+# entries dead.
+#
+# STEP 2, after that run: add _D2_2026_10 to LEDGER; test_ledger_entries_are_live
+# must report all three LIVE; scripts/d2_label_diff.py must report no numeric
+# difference; re-capture the SQ2 baseline; retire the three entries.
+_D2_2026_10: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
+        columns=("outcome_label", "sample_definition", "multiplicity_correction",
+                 "outcome_h3_verdict", "pattern_label", "slope_hypothesis_components"),
+        change="modified",
+        task="D2 (2026-10-01), labels onto the glossary",
+        reason=(
+            "TEXT ONLY. outcome_label = labels.label(k, False) without the margin "
+            "words; sample_definition names the poverty share, not FIAR, in the six "
+            "poverty-cell rows; multiplicity_correction = labels 'multiplicity_none'; "
+            "pattern_label = labels 'slope_pattern'; outcome_h3_verdict and "
+            "slope_hypothesis_components write tau-hat for 'tau' and 'the threshold "
+            "variable' for 'FIAR' (the verdict constant is shared by the poverty "
+            "cells). Every number is unchanged."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq2/robustness/threshold_h3_robustness.csv",
+        columns=("variant_description", "tau_ci_method", "multiplicity_correction",
+                 "pattern_label", "verdict", "primary_verdict"),
+        change="modified",
+        task="D2 (2026-10-01), labels onto the glossary",
+        reason=(
+            "TEXT ONLY, the same constants as the summary plus the choi_fiar, "
+            "imposed_cer_tau and building_only variant descriptions and the "
+            "imposed-tau tau_ci_method, now in glossary names. "
+            "verdict_changed_vs_primary is unchanged: both sides of its comparison "
+            "use the same constant."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq2/robustness/threshold_h2_year_change.csv",
+        columns=("multiplicity_correction",),
+        change="modified",
+        task="D2 (2026-10-01), labels onto the glossary",
+        reason="TEXT ONLY: labels 'multiplicity_none' (full names at first mention)",
+    ),
+)
+
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:
     """Every ledger entry covering *artefact*."""

@@ -233,6 +233,7 @@ RUN_ROOT: str = core_io.run_root()
 import core_stats
 from core_stats import B19001_MIDPOINTS, B19001_COLS
 import sq1_core as core
+import labels as GL  # noqa: E402
 
 
 # --- 07_acs_nfip_match IS a numbered pipeline stage, so it keeps its position in
@@ -247,9 +248,10 @@ _MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_acsnfip_match")
 ANALYSIS_NAME: str = "SQ1 primary — post-RR 2.0 FIAR distribution and benchmark comparison"
 
 RESEARCH_QUESTION: str = (
-    "What is the post-RR 2.0 distribution of household flood-insurance burden "
-    "across U.S. census tracts under fully implemented risk-based pricing, and "
-    "how does it compare to pre-reform benchmarks?")
+    f"What is the post-RR 2.0 distribution of household flood-insurance burden, "
+    f"the {GL.label('FIAR', False)}, across U.S. census tracts under fully "
+    f"implemented risk-based pricing, and how does it compare to pre-reform "
+    f"benchmarks?")
 
 HYPOTHESIS: str = (
     "H1 (directional): fully implemented risk-based pricing is associated with "
@@ -258,7 +260,8 @@ HYPOTHESIS: str = (
 # The one-line pointer the primary console prints instead of carrying the
 # supplementary mean-premium comparison itself.
 APPENDIX_POINTER: str = (
-    "A supplementary mean-premium comparison with the 1% value reported by "
+    f"A supplementary {GL.label('premium_mean', False)} comparison with the 1% value "
+    "reported by "
     "Choi et al. (2024) is provided by src/09d_benchmark_appendix.py.")
 
 # H1 is a statement about ONE cross-section, and WHICH one is a design decision
@@ -936,7 +939,7 @@ def build_cbo_premium_and_coverage_comparison(
 def _benchmark_specs() -> list[tuple]:
     """The benchmarks table 03 compares against: ONE, by design (see the caller)."""
     specs = [
-        ("CBO", "CBO (2017) tract median premium / median income",
+        ("CBO", GL.label("bench_cbo"),
          core.CBO_BENCHMARK, core.CBO_BENCHMARK_YEAR, core.CBO_BENCHMARK_SOURCE,
          core.COMPARABILITY_CLOSE, "primary"),
     ]
@@ -976,16 +979,18 @@ def _benchmark_interval(bid: str, year: int, counties: np.ndarray, values: np.nd
 
 
 def _benchmark_conclusion(year: int, bid: str, estimate: float, benchmark: float,
-                          effects: dict[str, float], inside: bool) -> str:
+                          effects: dict[str, float], inside: bool,
+                          n_boot: int = N_BOOT) -> str:
     """The conclusion sentence of one benchmark row (the caller screens its wording)."""
     conclusion = (
         f"The {year} {bid}-analog equally-weighted tract median was "
         f"{100 * estimate:.2f}%, which is "
-        f"{effects['difference_percentage_points']:+.2f} percentage points, or "
+        f"{effects['difference_percentage_points']:+.2f} {GL.PP}, or "
         f"{effects['relative_difference_percent']:+.1f}%, "
         f"{core.benchmark_direction(estimate, benchmark)} the "
         f"{100 * benchmark:.2f}% benchmark "
-        f"({'benchmark inside' if inside else 'benchmark outside'} the 95% CI). "
+        f"({'benchmark inside' if inside else 'benchmark outside'} the "
+        f"{GL.ci('county_block_bootstrap', n_draws=n_boot)}). "
         f"The benchmark describes policies in force on "
         f"{core.CBO_BENCHMARK_DATA_DATE}, published in "
         f"{core.CBO_BENCHMARK_PUBLICATION_YEAR}.")
@@ -1126,7 +1131,8 @@ def build_benchmark_comparison(
         inside  = core.benchmark_inside_ci(ci_lo, ci_hi, benchmark)
         verdict = core.benchmark_verdict_directional(estimate, ci_lo, ci_hi, benchmark)
 
-        conclusion = _benchmark_conclusion(year, bid, estimate, benchmark, effects, inside)
+        conclusion = _benchmark_conclusion(year, bid, estimate, benchmark, effects, inside,
+                                           n_boot)
         core.assert_no_prohibited_wording(conclusion, f"{bid} {year} conclusion")
 
         rows.append({
@@ -1168,9 +1174,9 @@ def _h1_qualitative_position(cbo: pd.Series) -> tuple[str, str, bool, str]:
     ci_spans = (float(cbo["ci_low"]) < core.CBO_QUALITATIVE_SUMMARY_VALUE
                 < float(cbo["ci_high"]))
     ci_clause = (
-        "and its 95% interval spans that one-percent mark"
+        "and its 95 % interval spans that one-percent mark"
         if ci_spans else
-        f"and its whole 95% interval lies {est_pos} it")
+        f"and its whole 95 % interval lies {est_pos} it")
     qualitative = (
         f"CBO characterises its own result as: {core.CBO_QUALITATIVE_SUMMARY} "
         f"({core.CBO_SOURCE_SUMMARY}). Measured against that characterisation, "
@@ -1188,9 +1194,9 @@ def _h1_thesis_sentence(cbo: pd.Series, year: int, overall: str, qualitative: st
         f"Under fully implemented risk-based pricing ({year}), the CBO-analog "
         f"equally-weighted tract median flood-insurance burden was "
         f"{100 * float(cbo['estimate']):.2f}% of household income "
-        f"(95% CI {100 * float(cbo['ci_low']):.2f}%-{100 * float(cbo['ci_high']):.2f}%, "
-        f"county-block bootstrap), "
-        f"{float(cbo['difference_percentage_points']):+.2f} percentage points "
+        f"({GL.ci('county_block_bootstrap', n_draws=int(cbo.get('bootstrap_draws', N_BOOT)))}: "
+        f"{100 * float(cbo['ci_low']):.2f}%-{100 * float(cbo['ci_high']):.2f}%), "
+        f"{float(cbo['difference_percentage_points']):+.2f} {GL.PP} "
         f"({float(cbo['relative_difference_percent']):+.1f}%) "
         f"{cbo['direction']} the {100 * float(cbo['benchmark_value']):.2f}% benchmark "
         f"reported by CBO ({core.CBO_BENCHMARK_PUBLICATION_YEAR}) for policies in "
@@ -1277,8 +1283,9 @@ def _h1_characterisation_keys(est_pos: str, bench_pos: str, ci_spans: bool,
         "benchmark_vs_qualitative_characterisation": bench_pos,
         "ci_spans_qualitative_characterisation": ci_spans,
         "thesis_ready_conclusion": thesis,
-        "inference": f"95% percentile CI, {BOOTSTRAP_UNIT} bootstrap, "
-                     f"{N_BOOT:,} draws, seed {RANDOM_SEED}; no p-value reported",
+        "inference": f"{GL.ci('county_block_bootstrap', n_draws=N_BOOT)} (percentile; "
+                     f"block = {BOOTSTRAP_UNIT}), seed {RANDOM_SEED}; no p-value "
+                     f"reported",
         "supplementary_appendix": APPENDIX_POINTER,
     }
 
@@ -1405,7 +1412,7 @@ def _band_conclusion(
             f"{100 * ref_lo:.1f}%-{100 * ref_hi:.1f}% of household income, against "
             f"the roughly {100 * ref_share:.0f}% of "
             f"{core.CBO_BENCHMARK_BAND_SHARE_UNIT} CBO places there "
-            f"({share_diff_pp:+.1f} percentage points). ")
+            f"({share_diff_pp:+.1f} {GL.PP}). ")
     else:
         reading_1 = (
             f"{100 * inside:.1f}% of the {year} in-force policies ({weighting} "
@@ -1892,7 +1899,7 @@ def _income_weighting_row(
         "interpretation": (
             "none stated here. This table reports two weightings of the same "
             "income variable and their difference; it draws no conclusion and "
-            "carries no FIAR figure"),
+            f"carries no {GL.label('FIAR', False)} figure"),
         "bootstrap_unit": BOOTSTRAP_UNIT,
         "bootstrap_draws": n_boot,
         "valid_draws": n_valid,
@@ -2113,10 +2120,11 @@ def build_income_moe_diagnostic(
 
         d10, d90 = core_stats.weighted_quantiles(
             fiar, core.equal_weights(len(fiar)), [10, 90])
+        all_label = "all retained tracts"     # the row the MOE counts sit on
         groups = {
-            "all retained tracts": usable,
-            "bottom FIAR decile": usable & (fiar <= d10),
-            "top FIAR decile": usable & (fiar >= d90),
+            all_label: usable,
+            GL.label("fiar_decile_low"): usable & (fiar <= d10),
+            GL.label("fiar_decile_high"): usable & (fiar >= d90),
         }
         for label, mask in groups.items():
             sel = cv[mask]
@@ -2127,9 +2135,9 @@ def build_income_moe_diagnostic(
                 "year": year,
                 "group": label,
                 "n_tracts_in_group": int(mask.sum()),
-                "n_tracts_without_moe": int((~usable).sum()) if label == "all retained tracts" else pd.NA,
+                "n_tracts_without_moe": int((~usable).sum()) if label == all_label else pd.NA,
                 "share_without_moe": (float((~usable).mean())
-                                      if label == "all retained tracts" else pd.NA),
+                                      if label == all_label else pd.NA),
                 "cv_p10": q[0], "cv_p25": q[1], "cv_p50": q[2],
                 "cv_p75": q[3], "cv_p90": q[4], "cv_p95": q[5],
                 "cv_mean": float(np.mean(sel)) if sel.size else float("nan"),
@@ -2140,7 +2148,8 @@ def build_income_moe_diagnostic(
                 "moe_source_column": (str(df["income_moe_source_column"].iloc[0])
                                       if "income_moe_source_column" in df.columns
                                       else "unknown"),
-                "role": ("DIAGNOSTIC: measures how precisely the FIAR denominator is "
+                "role": (f"DIAGNOSTIC: measures how precisely the "
+                         f"{GL.label('FIAR', False)} denominator is "
                          "estimated. No tract is excluded by this table, and no SQ1 "
                          "result depends on it."),
                 "tail_note": (

@@ -492,13 +492,13 @@ def make_figure(tr, profiles: dict[str, pd.DataFrame], minima: pd.DataFrame,
         ax.set_ylim(0, top)
         ax.set_xlim(float(g.min()), float(g.max()))
         ax.set_ylabel("LR$_{homosk}$ above global min")
-        ax.set_title(f"{outcome} — SSE profile over the 1 % support "
+        ax.set_title(f"{GL.title(outcome) if outcome in GL.LABEL else outcome} — SSE profile over the 1 % support "
                      f"(n = {int(p['n_low'].iloc[0] + p['n_high'].iloc[0]):,})",
                      loc="left", fontsize=11)
         ax.grid(alpha=0.25, lw=0.5)
         ax.legend(fontsize=7.5, loc="upper right", framealpha=0.9)
 
-    np.atleast_1d(axes)[-1].set_xlabel(f"{GL.label('gamma')}, {GL.abbr('FIAR')} (ratio)")
+    np.atleast_1d(axes)[-1].set_xlabel(f"{GL.label('gamma')}, {GL.label('FIAR', False)} (ratio)")
     fig.suptitle("SSE(γ) over the 1 % support and the 15 % trim window",
                  fontsize=12.5)
     fig.tight_layout(rect=(0, 0, 1, 0.98))
