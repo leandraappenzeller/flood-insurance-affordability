@@ -3695,3 +3695,78 @@ set in the author's shell and the first suite run after the pass ran
 in pass mode (31 failed / 58 skipped). Cleared with set FIA_PAIR=; suite
 green. Rule reaffirmed: set FIA_ before every suite; batch files use
 setlocal.
+
+## CL-4.8, D1 and CL-4.9 - SQ2 raw figures; structure-only cleanup; stage 11 revisions (2026-09-30 / 2026-10-01)
+
+CL-4.8 (06188b6, 30.09.): 13_figures draws sq2_raw_by_fiar and
+sq2_raw_by_poverty (CER, CDI, DII per unit: points, 20 quantile bins
+with county-clustered 95 % CI, LOWESS frac 0.3 over the 1st-99th
+percentile, tau_hat line, LR outer-bound band where the set does not
+cover the support). Drawn on the primary pair (8dcc2b9) and in the pass
+(ad21a1b); pairs/*/output/figures/ ignored, pinned by the pass figures
+manifest. Suite 1955 / 3 / 1 xfailed / 0 [run].
+
+D1 (2a96eb5, 5b3831e, 7dfc7f5, 9c6d91b; 01.10.): structure only. Dead
+code without callers (the zone-panel and attrition-report path in 10i,
+censoring_shares_year in 10, scripts/nfip_sfh_denominator_audit.py),
+docstrings brought to the current state (AST-identical), recorded path
+defects fixed - F-26 (10b smoke mirror), F-27 (producer of
+fiar_tract_B19013 is 09), F-28 (04 --force), F-29 (03 docstring), F-31
+(sq2_hls_mc refuses --cells), F-35/F-36 (15 bucket order) - and safe
+ruff fixes. 56 files, 455+ / 1,605-. Byte-identity proof [run]: the
+author compared all touched files after stripping docstrings, constant
+f-strings and imports; real code changed in nine files, outputs
+depend on six stages. Those re-ran in the author's tree (56c80ea,
+dff6b10, e20b6b4, 18897fb, 8f3214b, db47e56): every table byte-identical,
+manifests only, except 15's counting-unit CSV whose five
+value_distribution rows changed order (F-36, values equal). X-025 guard
+confirmed. Suite 1957 / 3 / 1 xfailed / 0 [run]. F-26 to F-29, F-31,
+F-35, F-36 closed.
+
+CL-4.9 (5ccf29d; runs b7161fe, 724adb6, 85ef1d1; 01.10.): stage 11.
+Five declared decisions [author, 01.10.]:
+1. Max-coverage share as the H4b/H6b outcome - a deviation from the
+   pre-registration (dollar coverage per policy): share = cov_sum /
+   (250,000 x n_policies + 100,000 x n_contents), limits from 44 CFR
+   61.6, fractional logit as H4c; the dollar Gamma stays as sensitivity
+   rows H4b-USD / H6b-USD. Shares above 1 by at most 1e-12 (float
+   apportionment; 15 tracts in the sample, 0 units) are clipped and
+   counted in the manifest; a larger excess stops the run.
+2. Curve form by AIC is a display decision: the H4 figure draws per
+   panel the form with the lowest AIC (H4a log, H4b log, H4c log, H4d
+   quadratic), between the 5th and 95th percentile of poverty share;
+   the tables keep all three forms.
+3. H6 with poverty as a second specification (H6a-d-P), side by side in
+   sq3_h6_poverty.csv; VIF per regressor in the diagnostics (max 1.83).
+4. Rescue successors excluded from H4a/H6a: 11b's rule (2020 tracts
+   paired with a retired 2010 code carrying policies in 2024), read
+   from the file: 594 tracts, n 82,386 -> 81,792. Only zero-policy
+   successors fall; a successor with a policy is correctly present.
+5. H7: household FIAR = tract median premium / B19001 class midpoint
+   (pre-registration G1), the same premium on both sides; the
+   pre-registered confirmatory test was never implemented, H7 is
+   descriptive.
+Also: H5b-MAX sensitivity (decline of the max-coverage share, positive
+= adverse, CDI sample), H5 footnote shows the model n, bin means in the
+stage-11 figures county-clustered (cluster_mean from 11c), diagnostic
+axes in USD thousand. 11c follows 11 (presence panels on the new
+sample, coverage panel in dollars).
+
+Results [run], primary pair:
+- H4a (81,792): poverty linear -2.88 (SE 0.22), log -0.54.
+- H4b share (24,850): poverty -3.83 (SE 0.12), log -0.59; H4b-USD -0.89.
+- H6a without / with poverty: Black -0.64 / -0.29 (SE 0.15, p 0.05),
+  Hispanic -2.12 / -1.85, Asian -1.62 / -1.71, other -2.00 / -1.59;
+  poverty -2.16. H6b share: Black -0.71 / -0.19, Hispanic -0.85 / -0.47,
+  Asian +3.85 / +3.12. Reading: part of the presence gap by ethnic
+  composition runs through poverty.
+- H5b-MAX: poverty -0.029 (SE 0.003, p 8e-28, n 19,599); pass
+  2024->2025: -0.027 (SE 0.002, n 19,534). Same direction as CDI.
+- H7 at 2 %: missed share 19.40 % (was 22.00 %), wrongly flagged 3.55 %.
+- 11c presence terciles (27,264 each): 88.4 / 79.0 / 65.1 %; majority
+  White NH 83.6, none 71.7, Black NH 66.6, Hispanic 58.8, Asian NH 57.0 %.
+Suite 1962 / 3 / 1 xfailed / 0 [run].
+
+Open: F-47 (2025 dollar sums in 15 end in 000 - agent's read-only check
+pending). D2 (labels), D3 (split 10_SQ2_threshold), D4 (symbol rename)
+not started.
