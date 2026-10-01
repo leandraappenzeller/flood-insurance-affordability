@@ -23,6 +23,8 @@ from 11's constants (author ruling S1, CL-4.4). Samples per panel:
     H5a        in_cer_sample of dyn_panel_unit          ('cer')
     H5b-d      in_cdidii_sample of dyn_panel_unit       ('cdidii')
     (C20: H5 runs on 11's unit table, E11.load_unit_table; one row per unit)
+    H4b-share  11's H4b, the max-coverage share, sample 'observed' (CL-4.10):
+               tercile and majority tables and figures only, rows appended
 The H5 samples are 11's, not the FIAR-2024 tracts: the CER sample keeps exits.
 The coverage panel is 11's H4b-USD (mean coverage per policy in USD; since
 CL-4.9 11's H4b is the max-coverage share). The rescue successors are flagged
@@ -118,11 +120,25 @@ FIG_H5_LOWESS = "sq3_H5_raw_lowess"
 H4: tuple[str, ...] = ("H4a", "H4b-USD", "H4c", "H4d")
 H5: tuple[str, ...] = ("H5a", "H5b", "H5c", "H5d")
 MODEL: dict[str, tuple] = {m[0]: m for m in E11.MODELS}
+# CL-4.10: 11's H4b, the max-coverage share (11.max_coverage_share through
+# 11.add_outcomes, sample 'observed'), drawn beside the dollar coverage panel in
+# the tercile and majority figures. Its rows are APPENDED to both tables so every
+# earlier row keeps its place; the raw-bin and LOWESS outputs do not carry it.
+SHARE_PANEL: tuple[str, ...] = ("H4b",)
+H4_GROUPS: tuple[str, ...] = ("H4a", "H4b-USD", "H4b", "H4c", "H4d")
+#: model code -> panel name in the tables, where the two differ.
+PANEL_NAME: dict[str, str] = {"H4b": "H4b-share"}
+
+
+def panel_name(hyp: str) -> str:
+    return PANEL_NAME.get(hyp, hyp)
+
 
 # outcome column -> (glossary key, multiplier to the glossary unit)
 OUTCOME: dict[str, tuple[str, float]] = {
     "has_policy": ("presence", 100.0),
     "mean_cov_y1": ("coverage", 1.0),
+    "max_share_y1": ("coverage_max_share", 100.0),
     "share_contents_y1": ("contents", 100.0),
     "mean_dedb_y1": ("deductible_building", 1.0),
     "CER": ("CER", 100.0),
@@ -273,14 +289,17 @@ def tercile_rows(samples: dict, hyps: Sequence[str], figure: str,
         ycol = MODEL[hyp][2]
         d = samples[hyp].assign(_terc=assign_tercile(samples[hyp]["poverty"], lo, hi).to_numpy())
         for terc in TERCILES:
-            rows.append({"figure": figure, "panel": hyp, "tercile": terc,
+            rows.append({"figure": figure, "panel": panel_name(hyp), "tercile": terc,
                          "cut_lo": lo, "cut_hi": hi,
                          **mean_row(d[d["_terc"] == terc], ycol)})
     return rows
 
 
-def majority_rows(samples: dict, hyps: Sequence[str]) -> list[dict]:
-    base = samples[hyps[0]]
+def majority_rows(samples: dict, hyps: Sequence[str],
+                  head_from: str | None = None) -> list[dict]:
+    """Group means per panel; the tract and population counts of every row come
+    from the sample of *head_from* (default the first panel: H4a)."""
+    base = samples[head_from or hyps[0]]
     head = {g: (int((base["_major"] == g).sum()),
                 float(pd.to_numeric(base.loc[base["_major"] == g, POP_COL],
                                     errors="coerce").sum()))
@@ -290,7 +309,7 @@ def majority_rows(samples: dict, hyps: Sequence[str]) -> list[dict]:
         d, ycol = samples[hyp], MODEL[hyp][2]
         for g in MAJORITY_ORDER:
             rows.append({"group": g, "n_tracts": head[g][0], "population": head[g][1],
-                         "panel": hyp, **mean_row(d[d["_major"] == g], ycol)})
+                         "panel": panel_name(hyp), **mean_row(d[d["_major"] == g], ycol)})
     return rows
 
 
@@ -411,7 +430,8 @@ def draw_terciles(rows: list[dict], samples: dict, hyps: Sequence[str], title: s
     fig, axes = plt.subplots(1, len(hyps), figsize=(4.6 * len(hyps), 4.4))
     ticks = [_tick(GL.tercile(key, lo, hi)) for key in TERCILE_KEYS]
     for ax, hyp in zip(np.atleast_1d(axes), hyps):
-        _bars(ax, [r for r in rows if r["panel"] == hyp], ticks, MODEL[hyp][2], zero_line)
+        _bars(ax, [r for r in rows if r["panel"] == panel_name(hyp)], ticks,
+              MODEL[hyp][2], zero_line)
     fig.suptitle(title, fontsize=11)
     bottom = _foot(fig, foot)
     fig.tight_layout(rect=(0, bottom, 1, 1))
@@ -429,7 +449,7 @@ def draw_majority(rows: list[dict], hyps: Sequence[str], title: str, foot: str,
     top = fig.add_subplot(gs[0, :])
     top.axis("off")
     names = [group_name(g) for g in MAJORITY_ORDER]
-    head = {r["group"]: r for r in rows if r["panel"] == hyps[0]}
+    head = {r["group"]: r for r in rows if r["panel"] == panel_name(hyps[0])}
     cells = [[nm, f"{head[g]['n_tracts']:,}", f"{head[g]['population']:,.0f}"]
              for nm, g in zip(names, MAJORITY_ORDER)]
     tab = top.table(cellText=cells, colLabels=["group", "tracts", "population"],
@@ -446,7 +466,8 @@ def draw_majority(rows: list[dict], hyps: Sequence[str], title: str, foot: str,
     ticks = [_tick(nm) for nm in names]
     for j, hyp in enumerate(hyps):
         ax = fig.add_subplot(gs[1, j])
-        _bars(ax, [r for r in rows if r["panel"] == hyp], ticks, MODEL[hyp][2], False)
+        _bars(ax, [r for r in rows if r["panel"] == panel_name(hyp)], ticks,
+              MODEL[hyp][2], False)
     fig.suptitle(title, fontsize=11)
     bottom = _foot(fig, foot)
     fig.tight_layout(rect=(0, bottom, 1, 1))
@@ -641,7 +662,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     t = t.merge(pop, on="fips11", how="left", validate="many_to_one")
     t["_major"] = majority_group(t).to_numpy()
 
-    samples = {h: estimation_sample(t, h) for h in H4}
+    samples = {h: estimation_sample(t, h) for h in (*H4, *SHARE_PANEL)}
     # C20: the change panels use 11's unit table, as 11 fits H5a-d on it.
     t_units = E11.load_unit_table(base_dir)
     samples.update({h: estimation_sample(t_units, h) for h in H5})
@@ -656,8 +677,10 @@ def main(allow_dirty: bool = False, force: bool = False,
     print(f"  common tercile cut on H4a (n={n_cut}): {lo:.4f}, {hi:.4f}")
 
     terc = (tercile_rows(samples, H4, FIG_H4_TERCILES, lo, hi)
-            + tercile_rows(samples, H5, FIG_H5_TERCILES, lo, hi))
-    major = majority_rows(samples, H4)
+            + tercile_rows(samples, H5, FIG_H5_TERCILES, lo, hi)
+            + tercile_rows(samples, SHARE_PANEL, FIG_H4_TERCILES, lo, hi))
+    major = (majority_rows(samples, H4)
+             + majority_rows(samples, SHARE_PANEL, head_from="H4a"))
     b4, m4 = bin_rows(samples, H4, FIG_H4_BINS)
     b5, m5 = bin_rows(samples, H5, FIG_H5_BINS)
     lw4 = lowess_rows(samples, H4, FIG_H4_LOWESS)
@@ -674,17 +697,18 @@ def main(allow_dirty: bool = False, force: bool = False,
     cut = cut_note(lo, hi, n_cut)
     fig = lambda stem: os.path.join(figures_dir, f"{stem}.png")  # noqa: E731
 
-    draw_terciles(terc, samples, H4,
+    draw_terciles(terc, samples, H4_GROUPS,
                   f"Observed NFIP protection in {Y1} by {pov} tercile",
-                  " ".join([period_note(H4), f"Universe: {_universes(samples, H4)}.",
-                            cut, UNADJUSTED, ci_note(), panels_note(H4)]),
+                  " ".join([period_note(H4_GROUPS),
+                            f"Universe: {_universes(samples, H4_GROUPS)}.",
+                            cut, UNADJUSTED, ci_note(), panels_note(H4_GROUPS)]),
                   fig(FIG_H4_TERCILES), lo, hi, False)
     draw_terciles(terc, samples, H5,
                   f"Change {GL.period(Y0, Y1)} by {pov} tercile",
                   " ".join([period_note(H5), f"Universe: {_universes(samples, H5)}.",
                             cut, UNADJUSTED, sign(H5), ci_note(), panels_note(H5)]),
                   fig(FIG_H5_TERCILES), lo, hi, True)
-    draw_majority(major, H4,
+    draw_majority(major, H4_GROUPS,
                   f"Observed NFIP protection in {Y1} by the majority group of the tract",
                   " ".join([period_note(H4),
                             f"Majority group: a group with more than "
@@ -692,8 +716,8 @@ def main(allow_dirty: bool = False, force: bool = False,
                             f"population (ACS B03002); 'none of these' covers "
                             f"other-majority and no-majority tracts. Tract counts "
                             f"and population on the H4a sample.",
-                            f"Universe: {_universes(samples, H4)}.",
-                            UNADJUSTED, ci_note(), panels_note(H4)]),
+                            f"Universe: {_universes(samples, H4_GROUPS)}.",
+                            UNADJUSTED, ci_note(), panels_note(H4_GROUPS)]),
                   fig(FIG_H6_MAJORITY))
     draw_bins(b4, H4, f"Observed NFIP protection in {Y1} by {pov}, raw bins",
               " ".join([period_note(H4), bins_note(b4, m4, H4), UNADJUSTED,

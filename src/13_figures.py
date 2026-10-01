@@ -1103,159 +1103,96 @@ def _policy_weighted_premium_income(path: str) -> tuple[float, float]:
             float(np.average(df["median_hh_income"], weights=w)))
 
 
-def draw_premium_vs_income_growth(inputs: dict, out_path: str) -> None:
-    """Indexed policy-weighted median premium and income (first year = 100),
-    with the gap shaded and the CPI-U deflated real premium change.
+def draw_premium_and_income(inputs: dict, out_path: str) -> None:
+    """The median annual premium and the median household income in USD, CBO's
+    2016 point and this project's policy-weighted medians, one panel each.
 
-    CPI-U comes from data/reference/cpi_u_reference.csv through
-    core_io.load_cpi_u, the loader the SQ1 stages use. It is not a constant in
-    this file: the hardcoded 2024 value 314.175 was the June monthly index, not
-    the annual average 313.689, and was removed on 2026-07-28
-    (docs/decisions_sq1.md:384).
-    """
-    cpi = core_io.load_cpi_u(BASE_DIR, required_years=YEARS)
-    pw_prem: dict[int, float] = {}
-    pw_inc: dict[int, float] = {}
-    for yr in YEARS:
-        pw_prem[yr], pw_inc[yr] = _policy_weighted_premium_income(inputs[f"fiar_{yr}"])
-
-    yr0, yr1 = YEARS[0], YEARS[-1]
-    prem_idx = {y: 100.0 * pw_prem[y] / pw_prem[yr0] for y in YEARS}
-    inc_idx = {y: 100.0 * pw_inc[y] / pw_inc[yr0] for y in YEARS}
-
-    if len(YEARS) >= 2 and all(y in cpi for y in YEARS):
-        cpi_ref = cpi[yr1]
-        real0 = pw_prem[yr0] * (cpi_ref / cpi[yr0])
-        real1 = pw_prem[yr1] * (cpi_ref / cpi[yr1])
-        real_chg = 100.0 * (real1 - real0) / real0
-    else:
-        real_chg = float("nan")
-
-    xs = list(YEARS)
-    pv = [prem_idx[y] for y in YEARS]
-    iv = [inc_idx[y] for y in YEARS]
-
-    fig, ax = plt.subplots(figsize=(5.5, 4.2))
-    ax.fill_between(xs, iv, pv, alpha=0.13, color="#c0392b", zorder=0)
-    ax.axhline(100, color="gray", lw=0.75, ls="--", alpha=0.55, zorder=1)
-    ax.plot(xs, pv, "o-", color="#c0392b", lw=2.2, ms=7, zorder=3,
-            label=GL.label("premium", False))
-    ax.plot(xs, iv, "s-", color="#2166ac", lw=2.2, ms=7, zorder=3,
-            label=GL.label("income", False))
-
-    x_right = yr1 + 0.06 * (yr1 - yr0 + 1)
-    ax.text(x_right, pv[-1], f"{pv[-1]:.1f}", va="center", ha="left", fontsize=8.5,
-            color="#c0392b", fontweight="bold")
-    ax.text(x_right, iv[-1], f"{iv[-1]:.1f}", va="center", ha="left", fontsize=8.5,
-            color="#2166ac", fontweight="bold")
-
-    if len(YEARS) >= 2:
-        gap_mid = 0.5 * (pv[-1] + iv[-1])
-        gap_size = pv[-1] - iv[-1]
-        ax.annotate("", xy=(xs[-1], iv[-1]), xytext=(xs[-1], pv[-1]),
-                    arrowprops=dict(arrowstyle="<->", color="#c0392b", lw=1.1))
-        ax.text(xs[-1] - 0.05 * (yr1 - yr0 + 1), gap_mid, f"gap\n+{gap_size:.1f} index points",
-                va="center", ha="right", fontsize=7.5, color="#c0392b", style="italic")
-
-    if np.isfinite(real_chg):
-        sign = "+" if real_chg >= 0 else ""
-        ax.text(0.04, 0.97,
-                f"{sign}{real_chg:.1f}% real change in the "
-                f"{GL.label('premium', False)}\n({GL.period(yr0, yr1)}, CPI-U deflated)",
-                transform=ax.transAxes, ha="left", va="top", fontsize=8, color="#c0392b",
-                bbox=dict(boxstyle="round,pad=0.35", facecolor="white",
-                          edgecolor="#c0392b", alpha=0.88, lw=0.9))
-
-    ax.set_xlim(yr0 - 0.35, yr1 + 0.45)
-    ax.set_xticks(YEARS)
-    ax.set_xticklabels([str(y) for y in YEARS], fontsize=10)
-    ax.set_ylabel(f"Index  ({yr0} = 100)", fontsize=9)
-    ax.set_title(f"NFIP {GL.label('premium', False)} and "
-                 f"{GL.label('income', False)}, {GL.period(yr0, yr1)}\n"
-                 f"(policy-weighted medians, indexed to {yr0} = 100)",
-                 fontsize=STYLE_TITLE, pad=6)
-    ax.legend(fontsize=8, loc="lower right", framealpha=0.92)
-    ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}"))
-    ax.tick_params(axis="y", labelsize=9)
-    fig.tight_layout()
-    _save(fig, out_path)
-    print(f"  {yr0}: premium=${pw_prem[yr0]:,.0f}  income=${pw_inc[yr0]:,.0f}")
-    print(f"  {yr1}: premium=${pw_prem[yr1]:,.0f}  income=${pw_inc[yr1]:,.0f}")
-    print(f"  Nominal premium index {yr1}: {prem_idx[yr1]:.1f}  income index: {inc_idx[yr1]:.1f}")
-    if np.isfinite(real_chg):
-        print(f"  Real premium change ({yr0}->{yr1}): {real_chg:+.1f}%")
-
-
-def draw_premium_vs_income_growth_2016(inputs: dict, out_path: str) -> None:
-    """The same design over CBO's 2016 endpoint and this project's last year.
-
-    The 2016 values and the three comparability caveats are sq1_core's
-    constants (CBO 2017, p. 19 and p. 21 Table 5); the caveats are printed on
-    the figure because the two endpoints are not one measurement. CPI-U as in
-    draw_premium_vs_income_growth.
+    2016: sq1_core's CBO constants (premium p. 19, income Table 5 p. 21),
+    checked against the benchmark table 09 wrote. 2023/2024: this project's
+    policy-weighted mean of tract medians (_policy_weighted_premium_income),
+    unchanged from the two index figures this one replaced (CL-4.10). The real
+    premium line deflates every point to the last year's USD with CPI-U, the
+    series and file 09's benchmark table names (premium_deflator_series_id,
+    data/reference/cpi_u_reference.csv through core_io.load_cpi_u). Income is
+    nominal only: ACS medians are current-dollar.
     """
     import sq1_core
 
-    yr1 = YEARS[-1]
-    y16 = sq1_core.CBO_BENCHMARK_YEAR
-    prem1, inc1 = _policy_weighted_premium_income(inputs["fiar_max"])
-    prem = {y16: float(sq1_core.CBO_PREMIUM_PRIMARY_SF_NONCONDO), yr1: prem1}
-    inc = {y16: float(sq1_core.CBO_INCOME_NFIP_WEIGHTED), yr1: inc1}
-    xs = [y16, yr1]
-    pv = [100.0 * prem[y] / prem[y16] for y in xs]
-    iv = [100.0 * inc[y] / inc[y16] for y in xs]
+    yrs = list(YEARS)
+    y16, yr1 = sq1_core.CBO_BENCHMARK_YEAR, yrs[-1]
+    xs = [y16, *yrs]
+    prem = {y16: float(sq1_core.CBO_PREMIUM_PRIMARY_SF_NONCONDO)}
+    inc = {y16: float(sq1_core.CBO_INCOME_NFIP_WEIGHTED)}
+    for yr in yrs:
+        prem[yr], inc[yr] = _policy_weighted_premium_income(inputs[f"fiar_{yr}"])
 
-    cpi = core_io.load_cpi_u(BASE_DIR, required_years=[y16, yr1])
-    real0 = prem[y16] * (cpi[yr1] / cpi[y16])
-    real_chg = 100.0 * (prem[yr1] - real0) / real0
+    bench = pd.read_csv(inputs["benchmark"]).iloc[0]
+    if float(bench["cbo_premium_benchmark_usd"]) != prem[y16]:
+        raise ValueError("the benchmark table's CBO 2016 premium differs from sq1_core's")
+    cpi = core_io.load_cpi_u(BASE_DIR, required_years=xs)
+    real = {y: prem[y] * cpi[yr1] / cpi[y] for y in xs}
+    if not np.isclose(real[y16], float(bench["cbo_premium_benchmark_real_usd"]),
+                      rtol=1e-9):
+        raise ValueError("the real 2016 premium differs from the benchmark table's "
+                         "cbo_premium_benchmark_real_usd")
+    series_id = str(bench["premium_deflator_series_id"])
 
-    fig, ax = plt.subplots(figsize=(5.5, 4.2))
-    ax.fill_between(xs, iv, pv, alpha=0.13, color="#c0392b", zorder=0)
-    ax.axhline(100, color="gray", lw=0.75, ls="--", alpha=0.55, zorder=1)
-    ax.plot(xs, pv, "o-", color="#c0392b", lw=2.2, ms=7, zorder=3,
-            label=GL.label("premium", False))
-    ax.plot(xs, iv, "s-", color="#2166ac", lw=2.2, ms=7, zorder=3,
-            label=GL.label("income", False))
+    cbo_leg = {"premium": f"CBO {y16} (median across policies, "
+                          f"{sq1_core.CBO_BENCHMARK_GEOGRAPHY.replace(' and ', ' + ')})",
+               "income": f"CBO {y16} (tract medians weighted by NFIP policies, "
+                         f"{sq1_core.CBO_INCOME_GEOGRAPHY.replace('contiguous ', '').replace(' and ', ' + ')})"}
+    own_leg = "this project (policy-weighted mean of tract medians)"
 
-    x_right = yr1 + 0.06 * (yr1 - y16 + 1)
-    ax.text(x_right, pv[-1], f"{pv[-1]:.1f}", va="center", ha="left", fontsize=8.5,
-            color="#c0392b", fontweight="bold")
-    ax.text(x_right, iv[-1], f"{iv[-1]:.1f}", va="center", ha="left", fontsize=8.5,
-            color="#2166ac", fontweight="bold")
+    fig, axes = plt.subplots(1, 2, figsize=(12.0, 4.8))
+    panels = (("premium", prem, "#c0392b", True), ("income", inc, "#2166ac", False))
+    for ax, (key, vals, col, with_real) in zip(axes, panels):
+        ys = [vals[x] for x in xs]
+        ax.plot(xs, ys, "-", color=col, lw=2.0, zorder=2, label="nominal")
+        if with_real:
+            ax.plot(xs, [real[x] for x in xs], "--", color=col, lw=1.6, alpha=0.75,
+                    zorder=2, label=f"real, in {yr1} {GL.USD}")
+            # real values above their points; the last year's equals the nominal
+            for x in xs[:-1]:
+                ax.annotate(f"{real[x]:,.0f}", (x, real[x]), textcoords="offset points",
+                            xytext=(0, 9), ha="center", fontsize=STYLE_ANNOT,
+                            color=col, alpha=0.85)
+        ax.plot([y16], [vals[y16]], "o", ms=8, mfc="white", mec=col, mew=1.8, zorder=3,
+                label=cbo_leg[key])
+        ax.plot(yrs, [vals[y] for y in yrs], "o", ms=7, color=col, zorder=3,
+                label=own_leg)
+        for x in xs:
+            below = with_real and x != yr1     # under the point where a real label sits above
+            ax.annotate(f"{vals[x]:,.0f}", (x, vals[x]), textcoords="offset points",
+                        xytext=(0, -15 if below else 9), ha="center",
+                        fontsize=STYLE_ANNOT, color=col, fontweight="bold")
+        lo_ = min([*ys, *([real[x] for x in xs] if with_real else [])])
+        hi_ = max(ys)
+        ax.set_ylim(0.75 * lo_, 1.45 * hi_)    # head room for the legend
+        ax.set_xlim(y16 - 0.8, yr1 + 0.8)
+        ax.set_xticks(xs)
+        ax.set_xticklabels([str(x) for x in xs], fontsize=STYLE_TICK)
+        ax.set_ylabel(GL.label(key), fontsize=STYLE_AXIS_LABEL)
+        ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+        ax.set_title(GL.cap(GL.label(key, False)), fontsize=STYLE_PANEL)
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.legend(fontsize=STYLE_LEGEND - 1.0, loc="upper left", framealpha=0.92)
+    fig.suptitle(f"NFIP {GL.label('premium', False)} and {GL.label('income', False)}, "
+                 f"{y16}, {', '.join(str(y) for y in yrs)}", fontsize=STYLE_TITLE)
 
-    gap = pv[-1] - iv[-1]
-    ax.annotate("", xy=(yr1, iv[-1]), xytext=(yr1, pv[-1]),
-                arrowprops=dict(arrowstyle="<->", color="#c0392b", lw=1.1))
-    ax.text(yr1 - 0.05 * (yr1 - y16 + 1), 0.5 * (pv[-1] + iv[-1]), f"gap\n+{gap:.0f} index points",
-            va="center", ha="right", fontsize=7.5, color="#c0392b", style="italic")
-    ax.text(0.04, 0.97,
-            f"{'+' if real_chg >= 0 else ''}{real_chg:.1f}% real change in the "
-            f"{GL.label('premium', False)}\n({GL.period(y16, yr1)}, CPI-U deflated)",
-            transform=ax.transAxes, ha="left", va="top", fontsize=8, color="#c0392b",
-            bbox=dict(boxstyle="round,pad=0.35", facecolor="white",
-                      edgecolor="#c0392b", alpha=0.88, lw=0.9))
-
-    ax.set_xlim(y16 - 0.5, yr1 + 0.9)
-    ax.set_xticks(xs)
-    ax.set_xticklabels([str(y) for y in xs], fontsize=10)
-    ax.set_ylabel(f"Index  ({y16} = 100)", fontsize=STYLE_AXIS_LABEL)
-    ax.set_title(f"NFIP {GL.label('premium', False)} and {GL.label('income', False)}, "
-                 f"{GL.period(y16, yr1)}",
-                 fontsize=STYLE_TITLE, pad=6)
-    ax.legend(fontsize=STYLE_LEGEND, loc="lower right", framealpha=0.92)
-    ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}"))
-    ax.tick_params(axis="y", labelsize=STYLE_TICK)
-
-    note = (f"{y16} endpoint: {sq1_core.CBO_SOURCE_PREMIUMS.split(' (')[0]}; "
-            f"income from {sq1_core.CBO_SOURCE_INCOME_TABLE5.split(' (')[0]}.\n"
-            + "  ·  ".join(sq1_core.CBO_2016_GROWTH_COMPARABILITY))
-    _footnote(fig, note, y=-0.02, fontsize=6.6, va="top", color="#555555")
-    fig.tight_layout()
+    note = (f"Sources: {y16} premium {sq1_core.CBO_SOURCE_PREMIUMS.rsplit(' (', 1)[0]}; "
+            f"{y16} income {sq1_core.CBO_SOURCE_INCOME_TABLE5.rsplit(' (', 1)[0]}; "
+            f"{', '.join(str(y) for y in yrs)} this project (NFIP policies in force at "
+            f"31 December, ACS 5-year B19013). Real premium: deflated to {yr1} "
+            f"{GL.USD} with CPI-U ({series_id}, annual average). Income is nominal: ACS "
+            f"medians are current-dollar. Not one measurement: "
+            + "; ".join(sq1_core.CBO_2016_GROWTH_COMPARABILITY) + ".")
+    h = _footnote(fig, note, y=0.01, fontsize=7.0,
+                  va="bottom", color="#555555")
+    fig.tight_layout(rect=(0, h + 0.02, 1, 0.95))
     _save(fig, out_path)
-    print(f"  {y16}: premium=${prem[y16]:,.0f}  income=${inc[y16]:,.0f}  (CBO 2017)")
-    print(f"  {yr1}: premium=${prem[yr1]:,.0f}  income=${inc[yr1]:,.0f}")
-    print(f"  Index {yr1}: premium={pv[-1]:.1f}  income={iv[-1]:.1f}  "
-          f"real premium change {real_chg:+.1f}%")
+    for x in xs:
+        print(f"  {x}: premium={GL.USD} {prem[x]:,.0f} (real {real[x]:,.0f})  "
+              f"income={GL.USD} {inc[x]:,.0f}")
 
 
 def draw_h1_distribution(inputs: dict, out_path: str) -> None:
@@ -3865,16 +3802,17 @@ FIGURES: tuple[Figure, ...] = (
                              title=f"Tract-level correlation: {GL.label('income', False)} "
                                    f"vs the {GL.label('FIAR', False)} (mean premium), by "
                                    f"contents cover")),
-    Figure("premium_vs_income_growth", "sq1",
+    # CL-4.10: one figure in USD replaces premium_vs_income_growth and
+    # premium_vs_income_growth_2016_2024 (both index figures)
+    Figure("premium_and_income_2016_2024", "sq1",
            {**_per_year("fiar", _cols(_FIAR, "n_policies", "median_premium",
                                       "median_hh_income")),
+            "sq1_core": _SQ1_CORE,
+            "benchmark": _cols(_BENCH, "cbo_premium_benchmark_usd",
+                               "cbo_premium_benchmark_real_usd",
+                               "premium_deflator_series_id"),
             "cpi": _CPI},
-           draw_premium_vs_income_growth),
-    Figure("premium_vs_income_growth_2016_2024", "sq1",
-           {"sq1_core": _SQ1_CORE,
-            "fiar_max": _cols(_FIAR_MAX, "n_policies", "median_premium", "median_hh_income"),
-            "cpi": _CPI},
-           draw_premium_vs_income_growth_2016),
+           draw_premium_and_income),
     Figure("h1_fiar_distribution_vs_benchmarks", "sq1",
            {"fiar_max": _cols(_FIAR_MAX, "FIAR_median", "n_policies"),
             "percentiles": _PCT,

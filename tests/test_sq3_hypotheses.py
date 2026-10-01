@@ -327,3 +327,61 @@ class TestH7HouseholdFiarIsMedianConsistent:
         assert fh[1, list(SQ3.BRACKETS).index("150k_200k")] == pytest.approx(0.010)
         row = SQ3.h7_misclassification(f, grid=(0.02,)).iloc[0]
         assert row["hh_missed_H7a"] == 100.0
+
+
+# =============================================================
+# CL-4.10: AVERAGE MARGINAL EFFECTS OF THE LOGITS
+# =============================================================
+
+def _presence_frame(n=3000, seed=4):
+    rng = np.random.default_rng(seed)
+    d = pd.DataFrame({"county": [f"{i % 80:05d}" for i in range(n)],
+                      "poverty": rng.uniform(0.0, 0.5, n),
+                      "log_owner_occ": rng.normal(6.0, 1.0, n),
+                      "flood_eal": rng.normal(8.0, 2.0, n)})
+    eta = 0.5 - 3.0 * d["poverty"] + 0.4 * (d["log_owner_occ"] - 6) \
+        + 0.2 * (d["flood_eal"] - 8)
+    d["has_policy"] = (rng.random(n) < 1 / (1 + np.exp(-eta))).astype(float)
+    d["poverty_sq"] = d["poverty"] ** 2
+    return d
+
+
+class TestMarginalEffects:
+
+    def test_signs_follow_the_coefficients_and_poverty_is_a_pp_per_pp_effect(self):
+        d = _presence_frame()
+        (res, frame, g), why = SQ3.fit_model(d, "has_policy", ("poverty",), "binomial",
+                                             SQ3.CONTROLS)
+        assert why is None
+        X = SQ3.design(frame, ("poverty",), SQ3.CONTROLS)[0]
+        rows = SQ3.marginal_effect_rows("H4a", "linear", "has_policy", ("poverty",),
+                                        res, X, len(frame), SQ3.CONTROLS)
+        assert [r["term"] for r in rows] == ["poverty", *SQ3.CONTROLS]
+        for j, r in enumerate(rows):
+            assert np.sign(r["ame"]) == np.sign(res.params[j + 1])
+        pov = rows[0]
+        assert -1.0 < pov["ame"] < 0.0
+        assert pov["scale"] == "pp of presence per pp of poverty share"
+        # a log control is per log point: x 100 on the 0-1 dydx
+        m = res.get_margeff(at="overall", method="dydx")
+        assert rows[1]["ame"] == pytest.approx(100.0 * m.margeff[1])
+
+    def test_the_quadratic_total_effect_is_the_derivative_of_the_mean(self):
+        d = _presence_frame()
+        xs = ("poverty", "poverty_sq")
+        (res, frame, g), why = SQ3.fit_model(d, "has_policy", xs, "binomial")
+        X = SQ3.design(frame, xs)[0]
+        ame, se = SQ3.quadratic_total_ame(res, X)
+        h = 1e-5
+        up, dn = X.copy(), X.copy()
+        up[:, 1] += h
+        up[:, 2] = up[:, 1] ** 2
+        dn[:, 1] -= h
+        dn[:, 2] = dn[:, 1] ** 2
+        brute = float(np.mean(res.predict(up) - res.predict(dn)) / (2 * h))
+        assert ame == pytest.approx(brute, rel=1e-4)
+        assert se > 0
+        rows = SQ3.marginal_effect_rows("H4a", "quadratic", "has_policy", xs, res, X,
+                                        len(frame))
+        assert [r["term"] for r in rows] == ["poverty"]
+        assert rows[0]["scale"].endswith("total effect, linear + quadratic")

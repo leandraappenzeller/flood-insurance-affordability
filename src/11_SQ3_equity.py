@@ -54,6 +54,15 @@ contents coverage > 0). A share above 1 + SHARE_TOL stops the run; the float
 excess below it (apportioned tract counts, at most one ulp) is clipped to 1 and
 counted in the manifest.
 
+AVERAGE MARGINAL EFFECTS (F-38, CL-4.10). sq3_marginal_effects.csv carries the
+AME of every regressor of the binomial and fractional logits (H4a-c in all three
+poverty forms, H6a-c, H6a-P..H6c-P): statsmodels get_margeff(at="overall",
+method="dydx") on the fitted GLM, on the same county-clustered covariance as the
+coefficients. In pp of the outcome per pp of a share regressor (the 0-1 dydx), or
+per log point of a log regressor (x 100). The quadratic form reports one poverty
+row, the total derivative mean(mu (1 - mu) (b1 + 2 b2 p)) with a delta-method SE.
+Primary run only (a pass fits H5 only). sq3_coefficients.csv is unchanged.
+
 ROLE. Every model row carries role: primary, sensitivity (H4b-USD, H6b-USD,
 H5b-MAX) or poverty control (H6a-P..H6d-P).
 
@@ -250,6 +259,9 @@ OUT_COEF = "sq3_coefficients.csv"
 OUT_DIAG = "sq3_diagnostics.csv"
 OUT_H7 = "sq3_h7_misclassification.csv"
 OUT_H6_POVERTY = "sq3_h6_poverty.csv"
+OUT_AME = "sq3_marginal_effects.csv"
+AME_COLUMNS: tuple[str, ...] = ("hypothesis", "spec", "term", "ame", "se", "p", "n",
+                                "scale")
 OUT_SAMPLE = "sq3_sample.csv"
 OUT_MANIFEST = "sq3_manifest.json"
 
@@ -1109,6 +1121,98 @@ def h6_side_by_side(coef: pd.DataFrame) -> pd.DataFrame:
 
 
 # =============================================================
+# AVERAGE MARGINAL EFFECTS OF THE LOGITS (F-38, CL-4.10)
+# =============================================================
+#: The binomial and fractional logits whose AMEs sq3_marginal_effects.csv carries.
+AME_HYPS: tuple[str, ...] = ("H4a", "H4b", "H4c", "H6a", "H6b", "H6c",
+                             "H6a-P", "H6b-P", "H6c-P")
+#: The outcome as the scale text names it.
+AME_OUTCOME_NOUN: dict[str, str] = {
+    "has_policy": "presence",
+    "max_share_y1": GL.label("coverage_max_share", False),
+    "share_contents_y1": GL.label("contents", False),
+}
+#: Regressors in log points (log1p of a count or a loss, log of poverty % + 1).
+AME_LOG_TERMS: frozenset[str] = frozenset({"log_owner_occ", "flood_eal",
+                                           "log_poverty_pct1"})
+
+
+def _ame_term_noun(term: str) -> str:
+    if term == "poverty":
+        return GL.label("poverty", False)
+    if term in RACE_SHARES:
+        key = next(k for k, c in GL.RACE_COLUMN.items() if c == term)
+        return f"{GL.label(key, False)} share"
+    return {"log_owner_occ": "owner-occupied units (log1p)",
+            "flood_eal": f"{GL.label('flood_eal_short', False)} (log1p)",
+            "log_poverty_pct1": f"({GL.label('poverty', False)} in % + 1)"}.get(term, term)
+
+
+def ame_scale(ycol: str, term: str, total: bool = False) -> tuple[float, str]:
+    """(multiplier from the 0-1 dydx, scale text). The outcome is a 0-1 share or
+    probability, written in pp; a share regressor is per pp of the share, which
+    leaves the 0-1 dydx unchanged; a log regressor is per log point (x 100)."""
+    outcome = AME_OUTCOME_NOUN.get(ycol, ycol)
+    if term in AME_LOG_TERMS:
+        return 100.0, f"pp of {outcome} per log point of {_ame_term_noun(term)}"
+    text = f"pp of {outcome} per pp of {_ame_term_noun(term)}"
+    return 1.0, text + ("; total effect, linear + quadratic" if total else "")
+
+
+def quadratic_total_ame(res, X: np.ndarray, p_col: int = 1,
+                        q_col: int = 2) -> tuple[float, float]:
+    """The total derivative d mean / d poverty of a logit-link GLM with poverty
+    in column *p_col* and poverty^2 in *q_col*, averaged over the fitted sample:
+    mean(mu (1 - mu) (b_p + 2 b_q p)). SE by the delta method on the results'
+    own (county-clustered) covariance, with a central-difference gradient."""
+    X = np.asarray(X, dtype=float)
+    beta = np.asarray(res.params, dtype=float)
+    p = X[:, p_col]
+
+    def ame(b: np.ndarray) -> float:
+        mu = 1.0 / (1.0 + np.exp(-(X @ b)))
+        return float(np.mean(mu * (1.0 - mu) * (b[p_col] + 2.0 * b[q_col] * p)))
+
+    grad = np.zeros_like(beta)
+    for j in range(len(beta)):
+        h = 1e-6 * max(1.0, abs(beta[j]))
+        up, dn = beta.copy(), beta.copy()
+        up[j] += h
+        dn[j] -= h
+        grad[j] = (ame(up) - ame(dn)) / (2.0 * h)
+    se = float(np.sqrt(grad @ np.asarray(res.cov_params(), dtype=float) @ grad))
+    return ame(beta), se
+
+
+def marginal_effect_rows(hyp: str, spec: str, ycol: str, xcols: Sequence[str],
+                         res, X: np.ndarray, n: int,
+                         controls: Sequence[str] = ()) -> list[dict]:
+    """The AME of every focal regressor and control of one fitted logit-link
+    GLM: statsmodels get_margeff(at="overall", method="dydx") on the GLM
+    results (county-clustered covariance), except the quadratic poverty form,
+    whose single poverty row is the total derivative (quadratic_total_ame).
+    Columns: hypothesis, spec, term, ame, se, p, n, scale."""
+    from scipy import stats
+    rows = []
+    terms = [*xcols, *controls]
+    m = res.get_margeff(at="overall", method="dydx")
+    for j, term in enumerate(terms):
+        if spec == "quadratic" and term == "poverty_sq":
+            continue
+        if spec == "quadratic" and term == "poverty":
+            a, se = quadratic_total_ame(res, X, 1 + j, 1 + terms.index("poverty_sq"))
+            k, scale = ame_scale(ycol, term, total=True)
+            p = float(2.0 * stats.norm.sf(abs(a / se))) if se > 0 else np.nan
+        else:
+            a, se = float(m.margeff[j]), float(m.margeff_se[j])
+            k, scale = ame_scale(ycol, term)
+            p = float(m.pvalues[j])
+        rows.append({"hypothesis": hyp, "spec": spec, "term": term, "ame": k * a,
+                     "se": k * se, "p": p, "n": n, "scale": scale})
+    return rows
+
+
+# =============================================================
 # THE STAGE
 # =============================================================
 
@@ -1247,6 +1351,7 @@ def main(allow_dirty: bool = False, force: bool = False,
 
     written: list[str] = []
     coef_rows: list[dict] = []
+    ame_rows: list[dict] = []
     diag_rows: list[dict] = []
     warnings: list[str] = []
     fits: dict = {}
@@ -1271,6 +1376,9 @@ def main(allow_dirty: bool = False, force: bool = False,
                                 controls, joint_terms=JOINT_TERMS.get(hyp))
         rows = [{**r, "role": role(hyp)} for r in rows]
         coef_rows.extend(rows)
+        if hyp in AME_HYPS:
+            ame_rows.extend(marginal_effect_rows(hyp, "linear", ycol, xcols, res,
+                                                 fits[hyp]["linear"]["X"], n, controls))
         dg, arrays = diagnostics(res, d, ycol, xcols, family, g, controls, fe_col,
                                  vif_each=True)
         dg = {"hypothesis": hyp, "role": role(hyp), "outcome": ycol,
@@ -1290,6 +1398,10 @@ def main(allow_dirty: bool = False, force: bool = False,
                 coef_rows.extend({**r, "role": role(hyp)} for r in coefficient_rows(
                     hyp, lab, ycol, xs, family, r_alt, len(d_alt),
                     int(pd.Series(g_alt).nunique()), controls, spec))
+                if hyp in AME_HYPS:
+                    ame_rows.extend(marginal_effect_rows(
+                        hyp, spec, ycol, xs, r_alt, fits[hyp][spec]["X"], len(d_alt),
+                        controls))
                 aic[spec] = float(r_alt.aic)
                 dev[spec] = float(r_alt.deviance)
             for spec in ("linear", "log", "quadratic"):
@@ -1313,6 +1425,9 @@ def main(allow_dirty: bool = False, force: bool = False,
     if level:
         core_io.write_table(h6_side_by_side(coef), tables_dir, OUT_H6_POVERTY,
                             written, base_dir)
+        # primary only: a pass fits H5 (OLS) only, which has no AME table
+        core_io.write_table(pd.DataFrame(ame_rows, columns=list(AME_COLUMNS)),
+                            tables_dir, OUT_AME, written, base_dir)
         h7 = h7_misclassification(fiar24)
         core_io.write_table(h7, tables_dir, OUT_H7, written, base_dir)
     core_io.write_table(sample, tables_dir, OUT_SAMPLE, written, base_dir)
