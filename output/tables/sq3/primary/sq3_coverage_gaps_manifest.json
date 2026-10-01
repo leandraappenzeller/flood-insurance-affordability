@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "acs_analysis_2024 tracts with owner_occupied > 0",
   "pass_role": "primary",
-  "executed_utc": "2026-09-30T12:00:51+00:00",
-  "runtime_seconds": 4.273,
+  "executed_utc": "2026-10-01T10:06:02+00:00",
+  "runtime_seconds": 4.297,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "888f6ab636fcad351e0a455596ccba060d04b935",
+    "commit": "97b7a047fee9f86c70173cd9cc3e943d1329dcd6",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -830,9 +830,9 @@
   },
   "logit_not_estimated": null,
   "figure_sha256": {
-    "output/figures/sq3/sq3_zero_policy_profile.png": "562a02c3ec97ad4be71c2bbd6322a4972ffd77c839cf88ab63d139da2624a8c9",
+    "output/figures/sq3/sq3_zero_policy_profile.png": "a04037f07bec6bf02167850f8db491a234cd8bd4b110911c6fa33f5e95f2f815",
     "output/figures/sq3/sq3_state_risk_vs_uptake.png": "ede5b0e6bcc10b5e529537387a4a4c4d59bfcf5f9afa1707960d900f0a96cc15",
-    "output/figures/sq3/sq3_zero_policy_profile_common.png": "2c367af3ac2592e184b6b4c36f523eb89c72f947d52e419980b6ac9692b20662"
+    "output/figures/sq3/sq3_zero_policy_profile_common.png": "4dd88291093f3848f8e9deeb7b03c9d756e2af289030389e469c360fd62badcf"
   },
   "manifest_path": "output/tables/sq3/primary/sq3_coverage_gaps_manifest.json"
 }
