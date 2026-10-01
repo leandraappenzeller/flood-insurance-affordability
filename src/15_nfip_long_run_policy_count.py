@@ -21,7 +21,8 @@ the analytical panel. This is a national stock at annual snapshots. Same word
 INPUT
 -----
   data/raw/FimaNfipPoliciesV2.parquet      the local OpenFEMA v2 extract
-                                           (data as-of approx 2025-09)
+                                           (pulled 2026-08-25, dataset refreshed
+                                           2026-06-01)
   https://www.fema.gov/api/open/v2/FimaNfipPolicies
                                            the OpenFEMA v2 API, frozen
                                            2026-06-01, used for the years the
@@ -94,8 +95,11 @@ SOURCE VINTAGES, AND WHERE EACH YEAR COMES FROM
 still exist after OpenFEMA v2 is withdrawn on 2026-10-15, which the API will
 not.
 
-2025 comes from the API, because the local extract is right-censored at
-approximately 2025-09 and cannot see the last quarter of the year at all. That
+2025 comes from the API. That is the stage's rule, set when the local extract
+was right-censored at approximately 2025-09; the 2026-08-25 re-pull covers 2025
+in full (nfip_source_completeness.csv: local = API in every effective month
+through 2025-12), and whether 2025 should now come from the extract is an open
+author decision (D2, 2026-10-01), not a change made here. The rule stays. That
 is a splice across two vintages of the same dataset version, so it is made only
 after a bridge: both sources are computed at 2024-12-31 and compared against a
 tolerance fixed BEFORE the comparison (VINTAGE_BRIDGE_MAX_ABS_PCT). If the gate
@@ -693,8 +697,9 @@ def monthly_effective_completeness(con: duckdb.DuckDBPyConnection, raw_sql_path:
                                    first_month: str, last_month: str) -> pd.DataFrame:
     """Records by effective month in each source, side by side.
 
-    This is what makes the local extract's right-censoring visible rather than
-    inferred: a source that has stopped receiving records shows a collapse in
+    This is what makes any right-censoring of a source visible rather than
+    inferred (the 2026-08-25 extract shows none): a source that has stopped
+    receiving records shows a collapse in
     the months before its as-of date, and the comparison names which source it
     is happening in.
     """
@@ -1022,7 +1027,8 @@ def main(allow_dirty: bool = False, force: bool = False,
     nat_local["snapshot_date"] = [_MATCH.in_force_snapshot_date(int(y))
                                   for y in nat_local.year]
     nat_local["data_source"] = "local OpenFEMA v2 parquet extract"
-    nat_local["source_vintage"] = "local extract, data as-of approx 2025-09"
+    nat_local["source_vintage"] = ("local extract, pulled 2026-08-25, dataset refreshed "
+                                   "2026-06-01")
     print(f"    {len(nat_local)} years in {time.time() - t0:.0f}s")
     for _, r in nat_local.iterrows():
         print(f"      {int(r.year)}  rows={r.active_rows:>10,}  "
@@ -1030,7 +1036,7 @@ def main(allow_dirty: bool = False, force: bool = False,
 
     # --- the API, single vintage -----------------------------------------
     # The API is REQUIRED for two years and optional for the rest. 2025 is the
-    # year the local extract cannot see, and VINTAGE_BRIDGE_YEAR is the year the
+    # year the stage takes from the API only, and VINTAGE_BRIDGE_YEAR is the year the
     # two sources are compared at; without both, 2025 cannot be published at all.
     # Every other year is a cross-check, so a third-party outage there degrades
     # the evidence rather than the deliverable — it is recorded as a warning
@@ -1075,7 +1081,7 @@ def main(allow_dirty: bool = False, force: bool = False,
                     raise RuntimeError(
                         f"[STOP] the API could not deliver {y}, which is required: "
                         f"{VINTAGE_BRIDGE_YEAR} is the source-vintage bridge year and "
-                        f"2025 is the year the local extract cannot see. Without both, "
+                        f"2025 is taken from the API only. Without both, "
                         f"2025 must not be published.\n{exc}") from exc
                 api_failures[y] = str(exc).splitlines()[0]
                 print(f"      {y}  cross-check unavailable ({api_failures[y]})")
@@ -1096,8 +1102,8 @@ def main(allow_dirty: bool = False, force: bool = False,
                   "series is unaffected and the cross-check is narrower than intended.")
     else:
         print("\n[2] OpenFEMA v2 API — SKIPPED (--no-api)")
-        warnings.append("API pass skipped; 2025 cannot be observed from the local "
-                        "extract, so the series ends at 2024.")
+        warnings.append("API pass skipped; the stage takes 2025 from the API only, so "
+                        "the series ends at 2024.")
 
     # --- the bridge -------------------------------------------------------
     bridge = pd.DataFrame()
@@ -1133,8 +1139,8 @@ def main(allow_dirty: bool = False, force: bool = False,
     # --- the published series --------------------------------------------
     # 2009-2024 come from the local extract: it is a checksummed, archived file,
     # it reproduces the completed diagnostic exactly, and it will still exist
-    # after OpenFEMA v2 is withdrawn. 2025 comes from the API, which is the only
-    # source that can see it. That is a splice, so it is made only after the
+    # after OpenFEMA v2 is withdrawn. 2025 comes from the API, by the stage's rule
+    # (see the module docstring). That is a splice, so it is made only after the
     # bridge gate passes, and the source of every year is named in its own row
     # rather than left to a footnote.
     series = nat_local[["year", "snapshot_date", "policies_in_force", "active_rows",
@@ -1156,8 +1162,9 @@ def main(allow_dirty: bool = False, force: bool = False,
             "policies_in_force_50_states_dc": pd.NA,
             "policies_in_force_territories": pd.NA,
             "completeness_status": "COMPLETE",
-            "notes": ("from the refreshed OpenFEMA v2 source; the local extract is "
-                      f"right-censored at approx 2025-09. Appended after the "
+            "notes": ("from the refreshed OpenFEMA v2 source, by the stage's rule (the "
+                      "local extract agrees month by month, nfip_source_completeness.csv)"
+                      f". Appended after the "
                       f"{VINTAGE_BRIDGE_YEAR} vintage bridge passed a gate fixed "
                       f"before the comparison. Jurisdiction split not computed for "
                       f"this year (it is a local-extract diagnostic)."),
@@ -1172,8 +1179,7 @@ def main(allow_dirty: bool = False, force: bool = False,
             "policies_in_force_50_states_dc": pd.NA,
             "policies_in_force_territories": pd.NA,
             "completeness_status": "INCOMPLETE SOURCE",
-            "notes": ("local extract is right-censored at approx 2025-09, so the "
-                      f"2025-12-31 stock is not observable from it, and {why}"),
+            "notes": (f"2025 is taken from the API only, and {why}"),
         }])
     series = pd.concat([series, tail], ignore_index=True)
     series["validation_status"] = [
@@ -1386,7 +1392,8 @@ def main(allow_dirty: bool = False, force: bool = False,
             "sources": {
                 "local_extract": {
                     "path": core_io.project_relative(raw_path, base_dir),
-                    "role": "cross-check for 2009-2024; right-censored at approx 2025-09",
+                    "role": ("source for 2009-2024; covers 2025 but is not used for it "
+                             "(the stage takes 2025 from the API)"),
                 },
                 "openfema_api": api_block,
                 "fema_published_aggregate": {
@@ -1442,8 +1449,8 @@ if __name__ == "__main__":
                              "it was derived from. The manifest records which.")
     parser.add_argument("--no-api", action="store_true",
                         help="skip the OpenFEMA API pass. The series then ends at "
-                             "2024 and 2025 is written as NA, because the local "
-                             "extract cannot see the end of 2025.")
+                             "2024 and 2025 is written as NA, because the stage takes "
+                             "2025 from the API only.")
     parser.add_argument("--offline", action="store_true",
                         help="use only the cached API responses; fail rather than "
                              "make a request. For reproducing a previous run.")
