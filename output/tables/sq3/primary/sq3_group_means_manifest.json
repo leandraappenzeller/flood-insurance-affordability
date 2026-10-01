@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-09-30T12:03:19+00:00",
-  "runtime_seconds": 6.114,
+  "executed_utc": "2026-10-01T07:52:29+00:00",
+  "runtime_seconds": 6.712,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "3c5474b69c95ea9e20205e8b11d48c3e15d6019e",
+    "commit": "724adb602b36f9f5d08fe1a83425a1c057991116",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -96,14 +96,14 @@
         "path": "data/processed/dyn_panel_tract.parquet",
         "sha256": "c6ed9751da065fed9fdeb2dfe4d1928b257f881720b7451f80d210a5772ca161",
         "size_bytes": 4626276,
-        "modified_utc": "2026-09-30T08:20:45+00:00",
+        "modified_utc": "2026-10-01T06:16:15+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/dyn_panel_unit.parquet",
         "sha256": "7952d93374f43854db771002b2f473652e24aa3ff8c026ea43128e738e2050af",
         "size_bytes": 2115515,
-        "modified_utc": "2026-09-30T08:20:45+00:00",
+        "modified_utc": "2026-10-01T06:16:15+00:00",
         "status": "read"
       },
       {
@@ -883,7 +883,7 @@
     },
     {
       "path": "data/processed/fiar_tract_B19013_2024.parquet",
-      "produced_by": "07_acs_nfip_match.py",
+      "produced_by": "09_SQ1_national.py",
       "status": "present"
     },
     {
@@ -903,26 +903,26 @@
     }
   ],
   "output_sha256": {
-    "output/tables/sq3/primary/sq3_group_means_terciles.csv": "1d45e76efe422501ba3908eb5c180fb00623945ad2d16b74c47cc654c4f70936",
-    "output/tables/sq3/primary/sq3_group_means_majority.csv": "db661821c76639c761fda43cc63c927cd4635189f436df9535d8d02f5cdb1d2d",
-    "output/tables/sq3/primary/sq3_raw_bins.csv": "35a480abea820be485b6ccb710a034375fe155d6930bcefbb8b8ceab5cb8afb4",
-    "output/tables/sq3/primary/sq3_raw_lowess.csv": "17983c866c523f7d5b6eec021edfa935325d58559e131d1b6bfa6cfc58011e0e",
-    "output/figures/sq3/sq3_H4_terciles.png": "73453694285ca881bd862f0d7ebd0d91ad14d5e16526a10363810fb97c434a1d",
-    "output/figures/sq3/sq3_H5_terciles.png": "c1940eb04257e099d02ef86d5cb9458dbf51eea50fd4dbc8f767a67dde50cead",
-    "output/figures/sq3/sq3_H6_majority.png": "5617af1df03cd921318bf3024b3e7cb02ab24e4c7f81dc85f1f32bec3b037c83",
-    "output/figures/sq3/sq3_H4_raw_bins.png": "58d439d847fbb1041e9be82be168412be9ea3087f230febbe5f8d701aecbf6bd",
+    "output/tables/sq3/primary/sq3_group_means_terciles.csv": "fe5e9f7be7f7394742feda3c8436c65e0fde5e4eeecd955178e87cec574b4fa4",
+    "output/tables/sq3/primary/sq3_group_means_majority.csv": "1a18c85142ca58a8c45f768ef38148eaed67930a24c46c30f9179304a4d3be12",
+    "output/tables/sq3/primary/sq3_raw_bins.csv": "a7ab744fc0773a2cc32027a0eaaf6cd718fca65f4405d7bb018019182946d5c5",
+    "output/tables/sq3/primary/sq3_raw_lowess.csv": "ae8bb4d34da9444203dd5f8451c7d096472f47a4e833cfffaadb8a9ec60bdc4e",
+    "output/figures/sq3/sq3_H4_terciles.png": "67d7fc46891b2df4626a84aa3724479f0ceb143ed8887077f3a55f1e95368d01",
+    "output/figures/sq3/sq3_H5_terciles.png": "6aa24dfcb61d8c3e5e3cbade4f7d65992f0cf5773e0d7bf75c29f27879fafabd",
+    "output/figures/sq3/sq3_H6_majority.png": "d8815f27d49ba0e042ef6ed00dd7188730b23f98a5ac4662bf387ecf52d4f073",
+    "output/figures/sq3/sq3_H4_raw_bins.png": "4db4d97ee55f2e4e55a1213e3d99c36909d897e6a57057f64a9a87dc16794849",
     "output/figures/sq3/sq3_H5_raw_bins.png": "83b2bc2d1350121a0fa4fb8e5ec2b52e5570d7912d809d50df441bba728d7556",
-    "output/figures/sq3/sq3_H4_raw_lowess.png": "5cea9495d194f4e0db6162d52cdee1cc78ac78bfe03c6cb3469c22945d04d9ac",
+    "output/figures/sq3/sq3_H4_raw_lowess.png": "9a3ca76b5f007235b33f71c77225548056f0899b4475ebefb5669551fccf9499",
     "output/figures/sq3/sq3_H5_raw_lowess.png": "5c1b72375fd8b8679ccb2da3107d362eb94737c966ee1bcb2c16a9edc4f06d6d"
   },
   "sample_source": "11_SQ3_equity: build_tract_table, add_outcomes, add_controls, add_poverty_forms, select_sample; the complete-case rule of fit_model (11:385-386) restated in estimation_sample",
   "samples": {
     "H4a": {
-      "sample": "owner_units",
+      "sample": "owner_units_excl",
       "outcome": "has_policy",
-      "n": 82386
+      "n": 81792
     },
-    "H4b": {
+    "H4b-USD": {
       "sample": "observed",
       "outcome": "mean_cov_y1",
       "n": 24850
@@ -960,9 +960,9 @@
   },
   "tercile_cut": {
     "on": "H4a estimation sample",
-    "n": 82386,
-    "cut_lo": 0.0723397029441837,
-    "cut_hi": 0.14811902216587985
+    "n": 81792,
+    "cut_lo": 0.0722775783254,
+    "cut_hi": 0.14795665478087144
   },
   "majority_rule": "share of race_total > 0.5 in one of ['white_nh', 'black_nh', 'hispanic', 'asian_nh'], else none",
   "bins": {
@@ -971,7 +971,7 @@
     "min_n": 100,
     "merged": {
       "H4a": [],
-      "H4b": [],
+      "H4b-USD": [],
       "H4c": [],
       "H4d": [],
       "H5a": [
