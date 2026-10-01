@@ -200,17 +200,17 @@ PINS: dict[str, _Pin] = {
     "output/tables/sq1/primary/04_h1_summary_2024.csv": _Pin(
         key=('research_question',), n_rows=1, n_keys=1, n_columns=20,
         columns_sha256="91bfbd84b1142d74f0717f27f31aea5cb03febbc4e0d6b9b1a67618fc5c655cf",
-        values_sha256="f5eaf37adc38d6708f6a1c9b0489929420c98b1ff820017b47da09fff4e42e0e",
-        file_sha256_at_capture="560ee045274e297bf3e1b701b28d769e88c02242b1ee2e3bea714bca02cf70ab",
-        mtime_at_capture="2026-09-14 19:25:51"),
+        values_sha256="610026c5e64b6f8b26d12b6d64136145efed490fe9d165513a040b0a33d7c81e",
+        file_sha256_at_capture="58230d6e0f3107300aa8e98191101c7bd19d1cee7d2ce17d8a86c05677c71000",
+        mtime_at_capture="2026-10-01 10:47:18"),
     # RE-PINNED (C20, CL-4.7): c20_measure_pins.py at ff291c3, pasted verbatim.
     # Superseded pre-C20 values_sha256 e32cd726..., file 2660cc79....
     "output/tables/sq2/primary/threshold_h3_summary.csv": _Pin(
         key=('threshold_variable', 'outcome', 'specification'), n_rows=12, n_keys=12, n_columns=102,
         columns_sha256="670ac215a741cc4cea656e9c55efa1145af55601325bfacd9b8468f0d599b65f",
-        values_sha256="54f3aeb4ceb84bc30d1f9da11d3f836678bb2ce8bb6d96972b6dab238d772c9e",
-        file_sha256_at_capture="98192d71958bb293847c5e75c1bfed00fa0f43bf403604b63901c3e7a2fae17d",
-        mtime_at_capture="2026-09-30 11:01:39"),
+        values_sha256="bdbb4bfafe60df0200377134cebde0723cbc604ebb29b0ab45572bc36709796a",
+        file_sha256_at_capture="32d0d11d859e01b29237d67c92d30698aa21529920be0187bcf5274eecce82fc",
+        mtime_at_capture="2026-10-01 11:36:25"),
 }# ------------------------------------------------------------------------------
 
 
