@@ -3828,3 +3828,53 @@ already has, in one normalisation commit - author decision.
 Open: F-47 (15's 2025 dollar sums end in 000), F-48, F-49; D3 (split
 10_SQ2_threshold), D4 (symbol rename, recommended not to do before the
 hand-in).
+
+## CL-4.10 - one premium/income figure in dollars; AMEs (F-38); max-coverage share in 11c (2026-10-01)
+
+Code 0e8fa97; runs 22930de (13), cbcea2b (11), 9658f2f (11c). Suite
+1966 / 3 / 1 xfailed / 0 failed [run].
+
+1. 13: premium_and_income_2016_2024 replaces premium_vs_income_growth
+   and premium_vs_income_growth_2016_2024 (index figures with a real-
+   change box that stated a different number than the nominal line).
+   Two panels in dollars, x = 2016 (CBO, hollow marker, per-panel
+   legend: premium "median across policies, 50 states + DC", income
+   "tract medians weighted by NFIP policies, 48 states + DC"), 2023,
+   2024 (this project's policy-weighted medians, unchanged
+   construction). Premium nominal 450 / 883 / 982 USD and real in 2024
+   USD 588 / 909 / 982 (CPI-U CUUR0000SA0, dashed); income 77,300 /
+   97,944 / 100,460 USD. The 2016 values come from sq1_core and the
+   benchmark table; the figure refuses to draw if they differ from
+   03_benchmark_comparison. Not drawn in a pass (sq1 group).
+2. 11: sq3_marginal_effects.csv - average marginal effects
+   (get_margeff, at="overall", dydx, county-clustered covariance) for
+   H4a-c, H6a-c and H6a-c-P; unit = percentage points of the outcome
+   per 1 pp of a share, controls per log point; quadratic poverty
+   specs as the total derivative with a delta-method SE [author,
+   01.10.]. F-38 closed. Primary-only (11 fits H5 only in a pass).
+   Results [run]: H4a poverty -0.37 pp per pp (SE 0.03); H4b -0.49;
+   H4c -0.49; H6a Hispanic -0.27, other -0.26, Asian -0.21, Black
+   -0.08; with poverty (H6a-P) Black -0.04 (p 0.05), Hispanic -0.23,
+   Asian -0.22, poverty -0.27; H6b Asian +0.49, Hispanic -0.11, Black
+   -0.09. Coefficients unchanged.
+3. 11c: panel H4b-share (max-coverage share from 11's add_outcomes,
+   imported) appended to the tercile and majority tables and drawn
+   beside the dollar coverage panel. Terciles [run]: 88.9 / 82.9 /
+   75.4 % of the programme maximum (low / middle / high poverty).
+
+Figures checked by the author [author, 01.10.]: sq3_H4_terciles and
+sq3_H6_majority (five panels, share beside dollars) accepted; the
+footnote repeats the FIAR-set sentence four times (cosmetic, parked).
+premium_and_income_2016_2024 not yet viewed (the author opened the
+superseded index PNG, which is still on disk).
+
+F-50: stage 11's figures (sq3_H4_poverty, sq3_H5_poverty,
+sq3_H6_shares, sq3_H7_misclassification, the 20 diagnostic PNGs) are
+pinned by no manifest - sq3_manifest.json carries no figure sha256 -
+so superseded PNGs cannot be told from current ones by the manifests
+(H4b_mean_cov_y1 and H6b_mean_cov_y1 from before CL-4.9 still sit
+beside H4b-USD_mean_cov_y1). Same for scripts/sq2_dii_diagnostic's
+figure. Orphans on disk today: the two replaced sq1 index figures and
+those two pre-CL-4.9 diagnostics. Fix: 11 (and 11b/11c if missing)
+record figure_sha256 as 13 and 15 do; delete the orphans on the
+author's word.
