@@ -1804,6 +1804,15 @@ _D2_2026_10: tuple[LedgerEntry, ...] = (
     ),
 )
 
+RETIRED = RETIRED + _retire(
+    _D2_2026_10,
+    on="2026-10-01",
+    reason=("spent: verified LIVE by test_ledger_entries_are_live after the D2 "
+            "re-capture (labels only, scripts/d2_label_diff.py exit 0 on every "
+            "stage), then realised in the SQ2 baseline re-captured the same day"),
+)
+
+
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:
     """Every ledger entry covering *artefact*."""
