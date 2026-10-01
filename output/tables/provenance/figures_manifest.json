@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-01T12:08:35+00:00",
-  "runtime_seconds": 42.307,
+  "executed_utc": "2026-10-01T13:53:10+00:00",
+  "runtime_seconds": 41.615,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "70197bc7669d542084a8e6c8434a9cc4eb402a04",
+    "commit": "0e8fa9754f7a1eb873386dfad3cc5d4bd3a8f59a",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -81,16 +81,16 @@
       "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba"
     },
     {
+      "path": "output/tables/sq1/primary/03_benchmark_comparison_2024.csv",
+      "sha256": "e4d1d6fbc9467e8fd66090136d8c0858b31b5426d3970fb35b3e13faeb70eecc"
+    },
+    {
       "path": "data/reference/cpi_u_reference.csv",
       "sha256": "3a95f0a4ba4188a549473c95ae22bf0ea2009d93e2a5b177be890350d7f346f0"
     },
     {
       "path": "output/tables/sq1/primary/06_fiar_percentiles_by_year.csv",
       "sha256": "ad55631463c6dd4de9fc6d91efeec8c473258207583801e9919ef434adb1ffa1"
-    },
-    {
-      "path": "output/tables/sq1/primary/03_benchmark_comparison_2024.csv",
-      "sha256": "e4d1d6fbc9467e8fd66090136d8c0858b31b5426d3970fb35b3e13faeb70eecc"
     },
     {
       "path": "output/tables/sq1/robustness/r05_upper_tail_concentration.csv",
@@ -355,6 +355,13 @@
         "status": "read"
       },
       {
+        "path": "output/tables/sq1/primary/03_benchmark_comparison_2024.csv",
+        "sha256": "e4d1d6fbc9467e8fd66090136d8c0858b31b5426d3970fb35b3e13faeb70eecc",
+        "size_bytes": 6722,
+        "modified_utc": "2026-10-01T08:47:18+00:00",
+        "status": "read"
+      },
+      {
         "path": "data/reference/cpi_u_reference.csv",
         "sha256": "3a95f0a4ba4188a549473c95ae22bf0ea2009d93e2a5b177be890350d7f346f0",
         "size_bytes": 949,
@@ -365,13 +372,6 @@
         "path": "output/tables/sq1/primary/06_fiar_percentiles_by_year.csv",
         "sha256": "ad55631463c6dd4de9fc6d91efeec8c473258207583801e9919ef434adb1ffa1",
         "size_bytes": 595,
-        "modified_utc": "2026-10-01T08:47:18+00:00",
-        "status": "read"
-      },
-      {
-        "path": "output/tables/sq1/primary/03_benchmark_comparison_2024.csv",
-        "sha256": "e4d1d6fbc9467e8fd66090136d8c0858b31b5426d3970fb35b3e13faeb70eecc",
-        "size_bytes": 6722,
         "modified_utc": "2026-10-01T08:47:18+00:00",
         "status": "read"
       },
@@ -1388,8 +1388,7 @@
     "output/figures/sq1/nfip_coverage_by_income_tercile_2023.png",
     "output/figures/sq1/nfip_premium_map_fl.png",
     "output/figures/sq1/nfip_premium_map_us.png",
-    "output/figures/sq1/premium_vs_income_growth.png",
-    "output/figures/sq1/premium_vs_income_growth_2016_2024.png",
+    "output/figures/sq1/premium_and_income_2016_2024.png",
     "output/figures/sq1/tract_corr_income_vs_fiar_choi.png",
     "output/figures/sq1/tract_corr_income_vs_fiar_choi_by_contents.png",
     "output/figures/sq1/tract_corr_income_vs_fiar_median.png",
@@ -1495,17 +1494,17 @@
       "status": "present"
     },
     {
+      "path": "output/tables/sq1/primary/03_benchmark_comparison_2024.csv",
+      "produced_by": "09_SQ1_national.py",
+      "status": "present"
+    },
+    {
       "path": "data/reference/cpi_u_reference.csv",
       "produced_by": "(version-controlled reference table; nothing to run)",
       "status": "present"
     },
     {
       "path": "output/tables/sq1/primary/06_fiar_percentiles_by_year.csv",
-      "produced_by": "09_SQ1_national.py",
-      "status": "present"
-    },
-    {
-      "path": "output/tables/sq1/primary/03_benchmark_comparison_2024.csv",
       "produced_by": "09_SQ1_national.py",
       "status": "present"
     },
@@ -1743,8 +1742,7 @@
     "output/figures/sq1/nfip_coverage_by_income_tercile_2023.png": "904a364e9420703af2494ee2d07604a17d784406b1eb3f914622a36ce0bbc1a8",
     "output/figures/sq1/nfip_premium_map_fl.png": "0fb0d3f50f5c9a6cadbad788a782dc780253a97022630ebd3ed56be8e529c5a0",
     "output/figures/sq1/nfip_premium_map_us.png": "d64867a833821163038b7c73eade2c7fc9338490883e308d502a9dbdc1ca8e00",
-    "output/figures/sq1/premium_vs_income_growth.png": "6fe965570d9a97206ce8cdc181c39cae0811eaee3b5cc26d24d525c18b442883",
-    "output/figures/sq1/premium_vs_income_growth_2016_2024.png": "a7a49d68aafc1e360d644b7ef12c257466aa5a88e3784acb42dfb77167d81164",
+    "output/figures/sq1/premium_and_income_2016_2024.png": "84d29e6f8bea4537f4eefb5a70420c05d68f167feb3eb67744b0ecdd8b484d83",
     "output/figures/sq1/tract_corr_income_vs_fiar_choi.png": "663ae3627112114e9e85120544a6ede86bdcdb96cadf04191a8da76fa5359139",
     "output/figures/sq1/tract_corr_income_vs_fiar_choi_by_contents.png": "f6ce4174c2b9b212f7fdd39288b8f3ddad5ae652c062bd93c09b0c5359e77e43",
     "output/figures/sq1/tract_corr_income_vs_fiar_median.png": "f4569839333be38893fcde07937c80173e0ff5cac41d0cb0cd7d9809baf437c7",
@@ -1784,7 +1782,7 @@
     "output/figures/sq2/sq2t_fig6b_hls_set_cdi_fiar_censoring_controls_b999.png": "bc3cbc75e752112e3ae4388bfb5b022e5ee1a68e019beb59313ddcb33d07cb7b"
   },
   "figures_not_drawn": {},
-  "n_figures_registered": 61,
+  "n_figures_registered": 60,
   "figure_groups": {
     "income_distribution_national": "data",
     "owner_occupied_share_by_state_B25003": "data",
@@ -1800,8 +1798,7 @@
     "tract_corr_income_vs_fiar_choi": "sq1",
     "tract_corr_income_vs_fiar_median_by_contents": "sq1",
     "tract_corr_income_vs_fiar_choi_by_contents": "sq1",
-    "premium_vs_income_growth": "sq1",
-    "premium_vs_income_growth_2016_2024": "sq1",
+    "premium_and_income_2016_2024": "sq1",
     "h1_fiar_distribution_vs_benchmarks": "sq1",
     "fiar_benchmark_comparison": "sq1",
     "fiar_upper_tail_concentration": "sq1",
