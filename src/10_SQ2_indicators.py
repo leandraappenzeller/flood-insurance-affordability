@@ -173,7 +173,7 @@ author may cite directly, and nothing here is retired on that basis.
 
 INDICATORS  (per unit; baseline Y0 = min(YEARS), comparison Y1 = max(YEARS))
 ----------
-  CER          extensive (count)      (P_Y0 - P_Y1) / P_Y0          + = policies eroded
+  CER          extensive (count)      (P_Y0 - P_Y1) / P_Y0          + = policies lost
   CDI          intensive (coverage)   (C_Y0 - C_Y1) / C_Y0          + = mean coverage fell
   DII_building intensive (deductible) (Db_Y1 - Db_Y0) / Db_Y0       + = bldg ded rose
   DII_contents intensive (deductible) (Dc_Y1 - Dc_Y0) / Dc_Y0       + = contents ded rose
@@ -636,7 +636,7 @@ def _indicator_table(values: dict[str, float],
     Columns: code, value, the same value as a percent, optionally a 95% CI and a
     significance flag (CI excludes 0), and — unless *show_meaning* is off — the
     full name and what a positive value means. The percent + meaning columns turn
-    a bare "CER = +0.0123" into "CER  +0.0123  +1.23%  Coverage Erosion Rate ...".
+    a bare "CER = +0.0123" into "CER  +0.0123  +1.23%  net policy loss rate (CER) ...".
     """
     show_ci = ci is not None
     header = f"{'indicator':<14}{'value':>10}{'pct':>9}"

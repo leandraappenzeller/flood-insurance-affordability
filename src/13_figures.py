@@ -141,7 +141,7 @@ YEAR_COLORS: dict[int, str] = {2023: "#0072B2", 2024: "#E69F00", 2025: "#009E73"
 TERCILE_COLORS: dict[str, str] = {"low": "#C62828", "medium": "#EF9A4D",
                                   "high": "#2E7D32"}
 
-# One colour per coverage-erosion margin, keyed by the short margin name.
+# One colour per change-indicator margin, keyed by the short margin name.
 MARGIN_COLORS: dict[str, str] = {"CER": "#1f4e79", "CDI": "#c0392b",
                                  "DII": "#2E7D32"}
 
@@ -586,7 +586,8 @@ def draw_state_share_bars(inputs: dict, out_path: str, *, table: str,
 
 
 def draw_owner_vs_free_and_clear(inputs: dict, out_path: str) -> None:
-    """Tract owner-occupied rate against free-and-clear rate, one panel per year."""
+    """Tract share of households owning their home against the share of
+    owner-occupied units without a mortgage, one panel per year."""
     fig, axes = plt.subplots(1, len(YEARS), figsize=(6 * len(YEARS), 6), sharey=True)
     if len(YEARS) == 1:
         axes = [axes]
@@ -1820,7 +1821,7 @@ def draw_fiar_response(inputs: dict, out_path: str, *, outcome: str,
 
 
 # =============================================================
-# SQ2 - dynamic erosion indicators
+# SQ2 - change indicators
 # =============================================================
 
 def _indicator_headline(path: str) -> tuple[pd.Series, int]:
@@ -2321,7 +2322,8 @@ def draw_national_rates(inputs: dict, out_path: str) -> None:
 
 def draw_income_levels_by_tercile(inputs: dict, out_path: str) -> None:
     """Six cumulated tercile levels (policies, coverage, three deductibles,
-    contents share), Y0 vs Y1, with the % change above each pair."""
+    contents share), first vs second year of the pair, with the % change above each
+    pair."""
     lvl = pd.read_csv(inputs["income_levels"]).set_index("group")
     y0, y1 = min(YEARS), max(YEARS)
     year_cols = {"y0": year_color(y0), "y1": year_color(y1)}
@@ -2381,7 +2383,7 @@ def draw_income_levels_by_tercile(inputs: dict, out_path: str) -> None:
 
 
 def draw_national_levels(inputs: dict, out_path: str) -> None:
-    """The national totals behind CER, CDI and DII (ALL row), Y0 vs Y1 on
+    """The national totals behind CER, CDI and DII (ALL row), first vs second year on
     truncated axes, each panel with the total's change and the published
     per-policy indicator."""
     nl_all = pd.read_csv(inputs["income_levels"]).set_index("group").loc["ALL"]
@@ -2541,7 +2543,7 @@ def draw_spec_curve_cer(inputs: dict, out_path: str) -> None:
     ax_u.margins(x=0.01)
     ax_u.set_title(f"Specification curve of the {GL.label(focal, False)} across the "
                    f"{n}-cell robustness grid\n"
-                   f"{npos}/{n} specs positive (erosion)  ·  the {n - npos} negatives = "
+                   f"{npos}/{n} specs positive (adverse)  ·  the {n - npos} negatives = "
                    f"{nstbl} ‘stable’-vintage specs + {nart} tract-mean artifacts",
                    fontsize=STYLE_TITLE, pad=10)
 

@@ -38,7 +38,7 @@ SUBSTANTIVE ORDER (console, result files, and final summary all follow it)
      (EAL total + national rank, per-tract EAL + rank, coastal flag) as the
      physical-hazard backdrop that motivates the pairing BEFORE any insurance
      ratio enters.
-  2. FIAR (Flood Insurance Affordability Ratio) — state FIAR levels, the two
+  2. FIAR (flood insurance affordability ratio) — state FIAR levels, the two
      states' positions in the national FIAR distribution, and the FIAR-vs-FEMA-
      flood-risk correlation (H4). Its denominator is COUNTED FROM THE DATA (the
      units with tracts in the analysis panel) rather than carried as a literal —
@@ -48,7 +48,7 @@ SUBSTANTIVE ORDER (console, result files, and final summary all follow it)
      so the correlation that used to run on 50 units runs on 51. Because the
      denominator is read out of the data, no code changed when that happened;
      this paragraph is what was stale (D-E4, marked SUPERSEDED 2026-08-11).
-  3. COVERAGE-RESPONSE INDICATORS — the dynamic coverage-erosion indicators
+  3. COVERAGE-RESPONSE INDICATORS — the change indicators
      (CER/CDI/DII/CTU) in two cuts: (3.2) the direct FL-vs-AZ contrast of the
      indicators themselves (county-as-unit test, reusing 10_SQ2_indicators.py's
      primitives), then (3.3) the FIAR dose-response gradient (09c_FIAR_response_link.py's
@@ -195,7 +195,7 @@ _SQ1 = core_io.load_sibling("09c_FIAR_response_link.py", "_sq1_response_link")
 import core_stats
 policy_weighted_quantiles = core_stats.weighted_quantiles
 
-# 10_SQ2_indicators.py computes the national dynamic coverage-erosion indicators and writes
+# 10_SQ2_indicators.py computes the national change indicators and writes
 # the unit panel (dyn_panel_unit.parquet, C20). The FL-vs-AZ CONTRAST of those
 # indicators (section 3.2) is a comparison, so it lives here (SQ2 is national-only);
 # the coastal-vs-inland contrast was in the retired 11_SQ3_coastal_inland.py.
@@ -370,7 +370,7 @@ FIAR_H4_CORR_FILENAME = "fiar_h4_state_rank_eal_corr.csv"
 # inferential quantity produced inside a figure script, in no table and under no
 # baseline (legitimacy-audit finding A7).
 FIAR_H4_RANK_LEVELS_CI_FILENAME = "fiar_h4_state_rank_levels_ci.csv"
-# Dynamic coverage-erosion indicator contrast (section 3.2). The harmonised panel is
+# Change-indicator contrast (section 3.2). The harmonised panel is
 # written by 10_SQ2_indicators.py; the contrast re-slices it by geography.
 DYN_PANEL_FILENAME = "dyn_panel_unit.parquet"   # C20: the change panel on units
 DYN_FLAZ_FILENAME  = f"dyn_{_PAIR_SLUG_US}.csv"   # pair-slugged (see _PAIR_SLUG_US)
@@ -946,7 +946,7 @@ def _flood_risk_key_result(by_state: dict) -> str:
 
 # %%
 # =============================================================
-# SECTION 2 — FLOOD INSURANCE AFFORDABILITY RATIO (FIAR)
+# SECTION 2 — flood insurance affordability ratio (FIAR)
 # =============================================================
 
 def policy_weighted_rank(fiar: np.ndarray, weights: np.ndarray) -> np.ndarray:
@@ -1490,7 +1490,7 @@ def _fiar_key_result(gap: pd.DataFrame, corr: pd.DataFrame) -> str:
 # =============================================================
 # SECTION 3 — COVERAGE-RESPONSE INDICATORS
 # =============================================================
-# Section 3 groups the two coverage-erosion-indicator cuts of the comparison, in
+# Section 3 groups the two change-indicator cuts of the comparison, in
 # reporting order:
 #   3.1 indicator definitions and sign interpretation
 #   3.2 the direct FL-vs-AZ contrast of the national dynamic indicators
@@ -1867,7 +1867,7 @@ def load_fiar_by_year(proc_dir: str, years: list[int]) -> dict[int, pd.DataFrame
 
 def _load_dyn_panel(proc_dir: str) -> "pd.DataFrame | None":
     """
-    Load the dynamic coverage-erosion panel on C20 units (dyn_panel_unit.parquet,
+    Load the change-indicator panel on C20 units (dyn_panel_unit.parquet,
     written by 10_SQ2_indicators.py) once, for section 3.2. The panel is a
     required input (stage_inputs), so the None return for a missing panel is a
     defensive fallback that validate_inputs() normally pre-empts.

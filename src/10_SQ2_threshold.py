@@ -1828,7 +1828,7 @@ def assemble_outcomes(
     # DII_building = building-only sensitivity (== the pre-C1 headline DII;
     # 10_SQ2_indicators's DII_building).
     df["DII_building"] = (df["mean_deductible_building_y1"] - df["mean_deductible_building"]) / df["mean_deductible_building"]
-    # CTU (contents take-up decline) = share_contents_y0 - share_contents_y1; positive =
+    # CTU (contents take-up change) = share_contents_y0 - share_contents_y1; positive =
     # contents take-up fell. Intensive-margin only (share_contents_y1 is undefined for
     # full-exit tracts, so CTU is NaN there and excluded from the H2 CTU test).
     df["CTU"] = df["share_contents"] - df["share_contents_y1"]
@@ -1892,7 +1892,7 @@ def assemble_outcomes(
 
 def build_controls(df: pd.DataFrame, proc_dir: str) -> pd.DataFrame:
     """
-    Merge homeownership rate (B25003) and poverty rate (B17001) from
+    Merge homeownership rate (B25003) and poverty share (B17001) from
     acs_analysis_{BASELINE_YEAR}.parquet -- these are NOT present in
     fiar_tract_{year}.parquet (verified against the schema: only B19013/
     B19001 columns are carried there), so they are loaded separately here.

@@ -230,7 +230,7 @@ def _assert_income_basis(path: str) -> None:
 # =============================================================
 # DOSE-RESPONSE CONFIG  (Part 2 — the FIAR x coverage-response link)
 # =============================================================
-# The behavioural premise for SQ2: does each coverage-erosion response
+# The behavioural premise for SQ2: does each change indicator
 # (CER/CDI/DII) rise MONOTONICALLY with affordability burden (FIAR) at all,
 # before 10_SQ2_threshold.py asks whether that rise is a DISCONTINUITY at a
 # threshold tau*?
@@ -259,16 +259,16 @@ OUTCOMES: list[str] = ["CER", "CDI", "DII"]
 # intensive/contents margins defined only on survivors (n_Y1>0). ASCII only
 # (Windows cp1252 consoles choke on em-dashes; same convention as 08).
 OUTCOME_META: dict[str, dict[str, str]] = {
-    "CER": dict(label="Coverage Erosion Rate",
-                adverse="policies eroded (extensive count margin)",
+    "CER": dict(label="net policy loss rate",
+                adverse="policies lost (extensive count margin)",
                 sample="baseline - exits retained (CER=1.0)"),
-    "CDI": dict(label="Coverage Decline Index",
-                adverse="mean $ coverage per policy fell (intensive margin)",
+    "CDI": dict(label="coverage change rate",
+                adverse="mean USD coverage per policy fell (intensive margin)",
                 sample="survivors - >=1 in-force policy in both years"),
-    "DII": dict(label="Deductible Increase Index",
+    "DII": dict(label="deductible change rate",
                 adverse="mean building deductible rose (intensive margin)",
                 sample="survivors - >=1 in-force policy in both years"),
-    "CTU": dict(label="Contents Take-Up fall",
+    "CTU": dict(label="contents take-up change",
                 adverse="share buying contents cover fell (extensive contents margin)",
                 sample="survivors - >=1 in-force policy in both years"),
 }
@@ -429,7 +429,7 @@ AttritionLog = list[tuple[str, str, int, int]]
 # =============================================================
 # =============================================================
 # The behavioural link between the STATIC affordability burden (FIAR, computed
-# by 09_SQ1_national.py) and the DYNAMIC coverage-erosion responses (CER/CDI/DII,
+# by 09_SQ1_national.py) and the DYNAMIC change indicators (CER/CDI/DII,
 # whose national indicators are 10_SQ2_indicators.py's). Where
 # 10_SQ2_threshold.py asks whether the responses jump DISCONTINUOUSLY above a
 # burden threshold tau* (SQ2/H3), this part answers the prior, first-order SQ1
@@ -442,7 +442,8 @@ AttritionLog = list[tuple[str, str, int, int]]
 #
 # ENDOGENEITY CAVEAT: FIAR = premium / income, and income also affects the
 # coverage-adjustment decision DIRECTLY. The gradients/slopes here are therefore
-# ASSOCIATIONAL, not causal — they document that burden and erosion co-move. A
+# ASSOCIATIONAL, not causal — they document that burden and the adverse changes
+# co-move. A
 # log-log elasticity is undefined (responses can be <= 0), so a SEMI-elasticity
 # (response change per DOUBLING of FIAR) is reported instead.
 
