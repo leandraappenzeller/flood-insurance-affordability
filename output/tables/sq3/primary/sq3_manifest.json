@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-01T07:49:58+00:00",
-  "runtime_seconds": 36.457,
+  "executed_utc": "2026-10-01T13:54:10+00:00",
+  "runtime_seconds": 57.868,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "5ccf29db1204f351e5e0aab39d44efffb89d01ed",
+    "commit": "22930de1dab5cf175698beb8c4fad7ff169bc10c",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -117,7 +117,7 @@
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
         "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
         "size_bytes": 5783846,
-        "modified_utc": "2026-09-14T17:23:51+00:00",
+        "modified_utc": "2026-10-01T08:46:36+00:00",
         "status": "read"
       },
       {
@@ -841,6 +841,7 @@
     "output/tables/sq3/primary/sq3_coefficients.csv",
     "output/tables/sq3/primary/sq3_diagnostics.csv",
     "output/tables/sq3/primary/sq3_h6_poverty.csv",
+    "output/tables/sq3/primary/sq3_marginal_effects.csv",
     "output/tables/sq3/primary/sq3_h7_misclassification.csv",
     "output/tables/sq3/primary/sq3_sample.csv"
   ],
