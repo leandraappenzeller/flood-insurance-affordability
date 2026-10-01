@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-09-30T13:00:54+00:00",
-  "runtime_seconds": 28.464,
+  "executed_utc": "2026-10-01T07:16:42+00:00",
+  "runtime_seconds": 28.788,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "b0f0477ae9928d32316ecfb291522ce446371171",
+    "commit": "e20b6b4ad638b2bdfe925d9e1268a711a45e7a7e",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -96,14 +96,14 @@
         "path": "data/processed/dyn_panel_tract.parquet",
         "sha256": "c6ed9751da065fed9fdeb2dfe4d1928b257f881720b7451f80d210a5772ca161",
         "size_bytes": 4626276,
-        "modified_utc": "2026-09-30T08:20:45+00:00",
+        "modified_utc": "2026-10-01T06:16:15+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/dyn_panel_unit.parquet",
         "sha256": "7952d93374f43854db771002b2f473652e24aa3ff8c026ea43128e738e2050af",
         "size_bytes": 2115515,
-        "modified_utc": "2026-09-30T08:20:45+00:00",
+        "modified_utc": "2026-10-01T06:16:15+00:00",
         "status": "read"
       },
       {
@@ -876,7 +876,7 @@
     },
     {
       "path": "data/processed/fiar_tract_B19013_2024.parquet",
-      "produced_by": "07_acs_nfip_match.py",
+      "produced_by": "09_SQ1_national.py",
       "status": "present"
     },
     {
