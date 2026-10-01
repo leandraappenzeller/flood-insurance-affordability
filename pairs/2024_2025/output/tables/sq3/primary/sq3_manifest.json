@@ -4,8 +4,8 @@
   "pair": "2024_2025",
   "universe": "owner_sfh",
   "pass_role": "replication_2024_2025",
-  "executed_utc": "2026-09-30T14:28:53+00:00",
-  "runtime_seconds": 5.633,
+  "executed_utc": "2026-10-01T07:51:48+00:00",
+  "runtime_seconds": 6.242,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,11 +19,11 @@
     }
   },
   "git": {
-    "commit": "6f3361cab8a76c3ca352652ced0378e08fba3a8c",
+    "commit": "b7161feb65c63a81e49edf360f0a1eea42d9e0f7",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
-    "untracked_artefacts_ignored": 1,
+    "untracked_artefacts_ignored": 0,
     "allow_dirty_flag": false,
     "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
   },
@@ -769,8 +769,12 @@
   "models": [
     {
       "hypothesis": "H5a",
+      "role": "primary",
       "outcome": "CER",
       "regressors": [
+        "poverty"
+      ],
+      "joint_terms": [
         "poverty"
       ],
       "controls": [
@@ -783,8 +787,30 @@
     },
     {
       "hypothesis": "H5b",
+      "role": "primary",
       "outcome": "CDI",
       "regressors": [
+        "poverty"
+      ],
+      "joint_terms": [
+        "poverty"
+      ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal"
+      ],
+      "state_fixed_effects": true,
+      "family": "OLS",
+      "sample": "cdidii"
+    },
+    {
+      "hypothesis": "H5b-MAX",
+      "role": "sensitivity",
+      "outcome": "max_share_decline",
+      "regressors": [
+        "poverty"
+      ],
+      "joint_terms": [
         "poverty"
       ],
       "controls": [
@@ -797,8 +823,12 @@
     },
     {
       "hypothesis": "H5c",
+      "role": "primary",
       "outcome": "CTU",
       "regressors": [
+        "poverty"
+      ],
+      "joint_terms": [
         "poverty"
       ],
       "controls": [
@@ -811,8 +841,12 @@
     },
     {
       "hypothesis": "H5d",
+      "role": "primary",
       "outcome": "DII_building",
       "regressors": [
+        "poverty"
+      ],
+      "joint_terms": [
         "poverty"
       ],
       "controls": [
@@ -824,6 +858,17 @@
       "sample": "cdidii"
     }
   ],
+  "max_coverage_share": {
+    "formula": "cov_sum / (BLDG_MAX_USD * n_policies + CONT_MAX_USD * n_contents)",
+    "bldg_max_usd": 250000.0,
+    "cont_max_usd": 100000.0,
+    "source": "44 CFR 61.6 (Regular Program limits, 1-4 family residential)",
+    "tolerance": 1e-12,
+    "n_above_1_clipped": {
+      "units_y0": 0,
+      "units_y1": 0
+    }
+  },
   "control_set": {
     "controls": [
       "log_owner_occ",
@@ -837,6 +882,10 @@
   "samples": {
     "owner_units": {
       "name": "ACS tracts with owner-occupied units",
+      "hypotheses": []
+    },
+    "owner_units_excl": {
+      "name": "ACS tracts with owner-occupied units, rescue successors excluded",
       "hypotheses": []
     },
     "observed": {
@@ -853,6 +902,7 @@
       "name": "CDI/DII sample of tract units",
       "hypotheses": [
         "H5b",
+        "H5b-MAX",
         "H5c",
         "H5d"
       ]
