@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-01T07:07:38+00:00",
-  "runtime_seconds": 3078.52,
+  "executed_utc": "2026-10-01T09:50:50+00:00",
+  "runtime_seconds": 3144.426,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "56c80eadd408feb5b49060c94d4195ef9f36e8f0",
+    "commit": "425dc189a9d25bf83e0e0193eaca14925a052048",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -47,7 +47,7 @@
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
         "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
         "size_bytes": 5768457,
-        "modified_utc": "2026-09-14T17:23:51+00:00",
+        "modified_utc": "2026-10-01T08:46:36+00:00",
         "status": "read"
       },
       {
