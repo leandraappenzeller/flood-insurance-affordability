@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-01T07:17:59+00:00",
-  "runtime_seconds": 16.699,
+  "executed_utc": "2026-10-01T12:07:43+00:00",
+  "runtime_seconds": 8.931,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "8f3214b08b2ba5af77544884738975bda34f6eb8",
+    "commit": "799c5b66ac9f21c32e3d9f83bef272da66ec2996",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -850,7 +850,7 @@
   "sources": {
     "local_extract": {
       "path": "data/raw/FimaNfipPoliciesV2.parquet",
-      "role": "cross-check for 2009-2024; right-censored at approx 2025-09"
+      "role": "source for 2009-2024; covers 2025 but is not used for it (the stage takes 2025 from the API)"
     },
     "openfema_api": {
       "used": true,
@@ -862,7 +862,7 @@
       "cache_path": "data/raw/openfema_v2_api/nfip_snapshot_partitions.json",
       "cache_sha256": "1f6b4f2c0b27e455bf524998ea0a5bd85890b401702425554099064161a266f2",
       "cache_entries": 1095,
-      "queried_utc": "2026-10-01T07:17:59.864427+00:00",
+      "queried_utc": "2026-10-01T12:07:43.870506+00:00",
       "deprecation": "v2 frozen 2026-06-01; withdrawn 2026-10-15; successor v3",
       "filter_shape": "canonical in-force rule translated to OData and asserted against 07's SQL predicate; snapshot partitioned by effective-date month, partition sum checked against an independent total",
       "lookback_months": 48,
