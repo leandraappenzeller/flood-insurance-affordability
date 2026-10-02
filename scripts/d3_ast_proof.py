@@ -18,8 +18,10 @@ with the same file at the anchor commit (git show ANCHOR:src/FILE):
      a file that loads the module
 
 The approved lists of each batch are keyed by its anchor (BATCHES): D3.0's by
-5f60330 (the default), D3.1's by 4246338. Comments are not in the AST; banner
-and comment edits are reviewed in the diff.
+5f60330 (the default), D3.1's by 4246338, D3.2's by 917d6f7. A batch may also
+list approved non-def MOVES; the only one is "__main__" (check C then compares
+the anchor sequence with its main guard taken out and appended). Comments are
+not in the AST; banner and comment edits are reviewed in the diff.
 Exit 0 and "D3 AST PROOF: PASS ..." last, or exit 1 and "... FAIL ...".
 
 The approved lists are the record of what D3 changed beyond order. Every
@@ -163,12 +165,39 @@ D31_NONDEF_DELETIONS: dict[str, tuple[str, ...]] = {
     "09b_SQ1_robustness.py": ("_ROB2_PARTS", "_MAIN_PARTS"),
 }
 
+# --- D3.2 (anchor 917d6f7): the SQ2 stages ------------------------------------
+D32_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
+    "10_SQ2_threshold.py": ("_geo_paths",),
+    "10e_SQ2_slopes.py": ("main",),
+}
+# 10_SQ2_indicators.py: no def docstring is edited; its argparse description is
+# __doc__'s first line, so the new module header changes --help text (console).
+D32_STRING_EDITS: dict[str, tuple[tuple[str, str, str], ...]] = {}
+D32_DELETED_DEFS: dict[str, tuple[str, ...]] = {
+    "10_SQ2_indicators.py": ("apply_filter",),
+}
+D32_NONDEF_DELETIONS: dict[str, tuple[str, ...]] = {
+    "10_SQ2_threshold.py": ("H3_PATTERNS", "ALLOW_DIRTY", "FORCE_STALE"),
+    "10_SQ2_indicators.py": ("AttritionLog", "NFIP_MAX_CONTENTS_COVERAGE",
+                             "ALLOW_DIRTY", "FORCE_STALE"),
+    "10b_SQ2_robustness.py": ("ALLOW_DIRTY", "FORCE_STALE"),
+    "10d_SQ2_regime_coefficients.py": ("ALLOW_DIRTY",),
+    "sq2_eta_diagnostics.py": ("FIGURE_SOURCES",),
+}
+# file -> approved non-def MOVES; "__main__" = the main guard moves to the end
+D32_NONDEF_MOVES: dict[str, tuple[str, ...]] = {
+    "sq2_hls.py": ("__main__",),
+}
+
 # The approved lists of each batch, keyed by its anchor (a commit-hash prefix).
 BATCHES: dict[str, dict[str, dict]] = {
     "5f60330": {"docstrings": DOCSTRING_EDITS, "strings": STRING_EDITS,
                 "defs": DELETED_DEFS, "nondefs": {}},
     "4246338": {"docstrings": D31_DOCSTRING_EDITS, "strings": D31_STRING_EDITS,
                 "defs": D31_DELETED_DEFS, "nondefs": D31_NONDEF_DELETIONS},
+    "917d6f7": {"docstrings": D32_DOCSTRING_EDITS, "strings": D32_STRING_EDITS,
+                "defs": D32_DELETED_DEFS, "nondefs": D32_NONDEF_DELETIONS,
+                "moves": D32_NONDEF_MOVES},
 }
 
 
@@ -271,6 +300,21 @@ def _references(repo: str, name: str) -> list[str]:
     return hits
 
 
+def _own_definition(repo: str, ref: str, name: str, rel: str) -> bool:
+    """True when *ref* defines its OWN top-level def/class *name* and does not
+    load the module *rel*: its uses are of its own copy, not of the deleted one
+    (03, 06, 07 and 10 each define an apply_filter)."""
+    text = open(os.path.join(repo, ref), encoding="utf-8", errors="replace").read()
+    tree = ast.parse(text)
+    if not any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+               and n.name == name for n in tree.body):
+        return False
+    stem = os.path.splitext(os.path.basename(rel))[0]
+    return not any(isinstance(c, ast.Call) and any(
+        isinstance(a, ast.Constant) and isinstance(a.value, str)
+        and a.value.endswith(stem + ".py") for a in c.args) for c in ast.walk(tree))
+
+
 def _bound(stmt: ast.stmt) -> set[str]:
     """The plain names an assignment statement binds (empty for anything else)."""
     if not isinstance(stmt, (ast.Assign, ast.AnnAssign)):
@@ -354,10 +398,21 @@ def prove(repo: str, anchor: str, rel: str) -> tuple[bool, str]:
     d_edits = set(lists["docstrings"].get(base, ()))
     deleted = set(lists["defs"].get(base, ()))
     nondel = set(lists["nondefs"].get(base, ()))
+    moves = set(lists.get("moves", {}).get(base, ()))
 
     old_defs, old_rest, _ = _split(old_text, rel, (), False)
     new_defs, new_rest, applied = _split(new_text, rel, s_edits, True)
     fails: list[str] = []
+    for what in sorted(moves):
+        if what != "__main__":
+            fails.append(f"unknown approved move {what!r}")
+            continue
+        guards = [s for s in old_rest if _is_main_guard(s)]
+        if len(guards) != 1:
+            fails.append(f"approved move {what}: {len(guards)} main guards "
+                         f"in the anchor file")
+        else:
+            old_rest = [s for s in old_rest if s is not guards[0]] + guards
     if nondel:
         old_rest, found = _drop_nondefs(old_rest, nondel)
         for name in sorted(nondel - found):
@@ -388,7 +443,8 @@ def prove(repo: str, anchor: str, rel: str) -> tuple[bool, str]:
                 fails.append(f"approved deletion {name} not in the anchor file")
             if name in new_defs:
                 fails.append(f"approved deletion {name} still defined")
-        refs = _references(repo, member or name)
+        refs = [r for r in _references(repo, member or name)
+                if not _own_definition(repo, r, member or name, rel)]
         if refs:
             fails.append(f"D: deleted {name} still referenced in {', '.join(refs)}")
     old_keep = {k: v for k, v in old_defs.items() if k not in deleted}
@@ -419,6 +475,8 @@ def prove(repo: str, anchor: str, rel: str) -> tuple[bool, str]:
         print(f"  deleted         {base}: {name}")
     for name in sorted(nondel):
         print(f"  deleted non-def {base}: {name}")
+    for what in sorted(moves):
+        print(f"  moved non-def   {base}: {what} guard to the end of the file")
     verdict = "FAIL" if fails else "PASS"
     line = (f"D3 AST PROOF {base}: {verdict} - {len(new_defs)} defs, {len(n_c)} non-defs, "
             f"{len(deleted) + len(nondel)} deletion(s), {len(d_edits)} docstring edit(s), "
