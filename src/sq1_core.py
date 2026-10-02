@@ -1,86 +1,65 @@
+"""sq1_core.py - the SQ1 family core: benchmarks, income basis, FIAR, H1 rules
+
+PURPOSE   Defines once what SQ1 compares and how: the CBO (2017) and Choi
+          (2024) source facts, the income basis and its file names, the
+          canonical FIAR calculation, the weighted estimands, the county-block
+          bootstrap of 09/09b/09d/09e and the directional H1 verdict.
+          Everything a robustness check compares against the primary analysis
+          is computed by this same code, or the comparison would measure the
+          code difference rather than the assumption difference. Imported by
+          03b (CBO published facts only, A8.5), 07b, 09, 09b, 09c, 09d, 09e and
+          13, and by six test modules.
+INPUTS    none (library); never reads a file.
+OUTPUTS   1 benchmarks    CBO_* / CHOI_* source facts and their page strings,
+                          CBO_BENCHMARK_BAND, CENTRAL_MASS_SHARE,
+                          qualitative_summary_position
+          2 vocabulary    COMPARABILITY_*, BURDEN_THRESHOLDS,
+                          DISTRIBUTION_PERCENTILES, WEIGHT_*,
+                          WEIGHTING_INTERPRETATION, FIAR_DEF_*, fiar_formula,
+                          fiar_formulas, BENCHMARK_DEFINITION
+          3 income basis  INCOME_BASIS_DEFAULT, INCOME_BASIS_CHOICES,
+                          *_FILENAME_TMPL, fiar_tract_filename_tmpl, BasisSpec,
+                          basis_spec, basis_spec_from_manifest, BasisPaths,
+                          basis_paths, assert_frame_basis
+          4 FIAR          compute_fiar_ratios
+          5 estimands     equal_weights, weighted_share_above,
+                          weighted_share_within, central_mass_percentiles,
+                          central_interval
+          6 distribution  share_above_key, share_above_keys, distribution_stats
+          7 bootstrap     county_codes, county_block_bootstrap, spearman_rho,
+                          valid_draws, percentile_ci
+          8 comparison    assert_benchmark_definition, benchmark_effect_sizes,
+                          band_comparison_metrics, benchmark_inside_ci,
+                          benchmark_direction, benchmark_inferential_status,
+                          benchmark_verdict_directional, h1_overall_verdict,
+                          format_pct
+          9 wording       PROHIBITED_ALWAYS, PROHIBITED_UNLESS_NEGATED,
+                          find_prohibited_wording, assert_no_prohibited_wording
+          10 validation   validate_fiar_frame, reconcile_counts
+          11 RR 2.0        rr2_audit, rr2_year_description
+CONTENTS  1 LITERATURE BENCHMARKS (CBO 2017, Choi 2024)    qualitative_summary_position
+          2 ANALYSIS VOCABULARY                            fiar_formula
+          3 INCOME BASIS - SPEC, FILENAMES AND OUTPUT TREE fiar_tract_filename_tmpl
+          4 FIAR CALCULATION                               compute_fiar_ratios
+          5 WEIGHTED ESTIMANDS                             equal_weights
+          6 DISTRIBUTION SUMMARY                           share_above_key
+          7 COUNTY-BLOCK BOOTSTRAP                         county_codes
+          8 BENCHMARK COMPARISON AND THE H1 VERDICT        assert_benchmark_definition
+          9 NARRATIVE WORDING GUARDS                       find_prohibited_wording
+          10 VALIDATION                                    validate_fiar_frame
+          11 RR 2.0 IMPLEMENTATION AUDIT                   rr2_audit
+CONTRACT  Family core: see core_io's LAYERING RULE. Importing this module prints
+          nothing, reads or writes no file, runs no analysis and mutates no
+          global state; every function is pure with respect to the filesystem
+          and the console (tests/test_sq1_core.py TestModuleHygiene). It
+          imports core_stats and labels only, and does NOT re-export
+          weighted_quantiles. No pipeline number: a library has no position in
+          the data-dependency order, so consumers write `import sq1_core as
+          core`. 13_figures declares src/sq1_core.py as a figure input (path
+          existence only). The twenty source-fact constants without a code
+          reader stay by register decision (CL-2 B2 (a)).
+REGISTER  D1; D5; A8.2; A8.5; CL-2 B2; X-021; X-025; C20
 """
-SQ1_CORE.PY — pure, side-effect-free helpers shared by the SQ1 scripts
-============================================================================
-This module is the SINGLE canonical definition of
-
-  * the FIAR formulas                          (compute_fiar_ratios)
-  * the distribution summary                   (distribution_stats)
-  * the county-block bootstrap                 (county_block_bootstrap)
-  * the benchmark effect sizes and verdicts    (benchmark_effect_sizes, ...)
-  * the central-mass / band comparison         (central_interval,
-                                                weighted_share_within,
-                                                band_comparison_metrics)
-  * the literature benchmark constants         (CBO_BENCHMARK, CBO_BENCHMARK_BAND,
-                                                CHOI_BENCHMARK)
-
-  * the income-basis spec and output tree  (basis_spec, basis_paths,
-                                             assert_frame_basis)
-  * the CPI-U deflator's PROVENANCE note     (why the values are a
-                                              version-controlled reference file
-                                              and not a hardcoded dict; the
-                                              ARITHMETIC is in core_stats
-                                              (deflate_to), the VALUES are in
-                                              data/reference/cpi_u_reference.csv
-                                              and are read by core_io.load_cpi_u)
-
-The provenance and dirty-tree machinery is core_io.py's — see the note
-below the imports.
-
-The weighted-quantile ALGORITHM is core_stats.py's. It carries no SQ1 concept
-and SQ3 needs it, so keeping it here would force an SQ3 stage to import this
-module. This file imports core_stats and does NOT re-export weighted_quantiles:
-a caller that wants it writes `import core_stats`, so there is exactly one
-address for it. What stays here is the SQ1 vocabulary built ON that algorithm —
-equal_weights, the exceedance and central-mass shares, and distribution_stats.
-
-used by
-
-  09_SQ1_national.py         primary SQ1 analysis
-  09b_SQ1_robustness.py      SQ1 robustness battery
-  09c_FIAR_response_link.py  FIAR x coverage-response link
-  09d_benchmark_appendix.py   supplementary appendix comparison (mean premium)
-  09e_income_basis_comparison.py  income-basis diagnostic
-  03b_counting_unit_diagnostic.py, 07b_tract_units.py, 13_figures.py
-  tests/test_regression_counting_unit.py  (for the literature constants only)
-
-WHY THIS FILE CARRIES NO PIPELINE NUMBER
-----------------------------------------
-
-A number in this project means a POSITION IN THE DATA-DEPENDENCY ORDER: 07 runs
-after 06 and before 09 because it consumes what 06 wrote. A shared library has no
-such position. It is not a stage, it produces no artefact, and it runs after
-nothing — so "09" claimed an ordering fact that does not exist and put a library
-in the same namespace as the stages that call it.
-
-The number also had a mechanical cost. "09_SQ1_core" is not a valid Python
-identifier, so every consumer had to reach this module through an importlib
-spec_from_file_location shim instead of an import statement. Across a 1,500-line
-module that defeats static analysis, type checking and editor navigation: nothing
-can follow a call back to its definition through a file-path load, so no checker
-ever verified that a caller and this file agreed about a signature. Five copies
-of that shim also existed, one per consumer.
-
-Consumers now write `import sq1_core as core`. 07_acs_nfip_match.py keeps both its
-number and the shim, and that is correct: it IS a numbered stage with a position
-in the ordering, and it is loaded by path precisely because of that number.
-
-IMPORT CONTRACT
----------------
-Importing this module MUST NOT print anything, read or write any file, run any
-analysis, or mutate global state. EVERY function here is pure with respect to
-the filesystem and the console — there is no exception to name.
-
-WHY A SEPARATE MODULE
----------------------
-Before this module existed, 09b re-implemented the ACS join and the FIAR ratio
-inline, tests/test_fiar.py re-implemented BOTH the FIAR formula and the weighted
-quantile locally, and 09/09b each carried their own copy of the benchmark
-constants. Those copies could (and did) drift apart. Everything a robustness
-check compares against the primary analysis must be computed by the SAME code,
-or the comparison measures the code difference rather than the assumption
-difference.
-"""
-
 from __future__ import annotations
 
 import os
@@ -95,14 +74,10 @@ import pandas as pd
 import core_stats
 import labels as GL
 
-# hashlib, json, platform, subprocess, sys, datetime and timezone left this file
-# with the provenance helpers. They are imported by core_io.py, which is where
-# the code that needs them now lives.
-
 # =============================================================
-# LITERATURE BENCHMARK CONSTANTS
+# 1  LITERATURE BENCHMARKS (CBO 2017, Choi 2024)
 # =============================================================
-# These are comparison targets, never inputs to any computation.
+# These are reference values from the sources; no estimate is computed from them.
 #
 # CBO (2017): "The National Flood Insurance Program: Financial Soundness and
 #   Affordability". Published 2017; the burden figures describe the policies IN
@@ -154,8 +129,8 @@ CBO_SOURCE_PREMIUMS: str = (
     f"geography of the ratio analysis)")
 CBO_SOURCE_SUMMARY: str = f"{CBO_REPORT}, p. 2 (report summary)"
 
-CBO_BENCHMARK: float = 0.008      # [*] only change with a new source; p. 18
-CHOI_BENCHMARK: float = 0.010     # [*] appendix-only; only change with a new source
+CBO_BENCHMARK: float = 0.008      # only change with a new source; p. 18
+CHOI_BENCHMARK: float = 0.010     # appendix-only; only change with a new source
 
 # CBO (2017) also reports where the BULK of the distribution sits, not only its
 # centre: the central two thirds OF THE RATIOS lie between 0.5% and 1.5% of
@@ -176,14 +151,14 @@ CHOI_BENCHMARK: float = 0.010     # [*] appendix-only; only change with a new so
 # about a central tendency, and nothing computed from this band may be reported
 # as one.
 CBO_BENCHMARK_BAND: tuple[float, float] = (0.005, 0.015)
-# Two thirds OF THE RATIOS = of tracts (p. 18). The unit is asserted in the
-# constant's name-adjacent comment rather than only in prose because the wrong
-# unit reached six generated strings before it was caught.
+# Two thirds OF THE RATIOS = of tracts (p. 18). CBO_BENCHMARK_BAND_SHARE_UNIT
+# carries the unit into every generated string.
 CBO_BENCHMARK_BAND_SHARE: float = 2.0 / 3.0
 CBO_BENCHMARK_BAND_SHARE_UNIT: str = "tracts"
 CBO_BENCHMARK_BAND_SOURCE: str = CBO_SOURCE_BAND
 
-# The FULL range of the tract ratios (p. 21). Reported as context for the band:
+# The FULL range of the tract ratios (p. 21). Recorded (not reported by any
+# stage) as context for the band:
 # a distribution whose central two thirds span 0.5%-1.5% and whose full support
 # runs to 8.4% has a tail the band alone does not show.
 CBO_BENCHMARK_RANGE_FULL: tuple[float, float] = (0.001, 0.084)
@@ -201,9 +176,7 @@ CENTRAL_MASS_SHARE: float = CBO_BENCHMARK_BAND_SHARE
 CBO_BENCHMARK_SOURCE: str = CBO_SOURCE_MEDIAN
 CHOI_BENCHMARK_SOURCE: str = "Choi et al. (2024), flood exposure and insurance adoption"
 
-# =============================================================
-# CBO SAMPLE, PREMIUMS AND COVERAGE — the Box 3 and p. 19 facts
-# =============================================================
+# --- CBO SAMPLE, PREMIUMS AND COVERAGE — the Box 3 and p. 19 facts --------
 # Documented here once so that no downstream file restates a source fact, and so
 # that every one of them carries the page that actually holds it. All read off
 # the source by the author.
@@ -242,7 +215,8 @@ CBO_N_TRACTS_ANY_POLICY: int = 58_435   # tracts with at least one policy
 CBO_N_POLICIES: int = 2_500_000         # policies in the universe
 CBO_DATA_SNAPSHOT: str = "2016-08-31"
 # The source says "about 10 percent"; the constant is exact and the qualifier is
-# carried in the string below, so no output can present ~10% as a measured 10.0%.
+# carried in CBO_FLOOR_POLICY_LOSS_PHRASE below. 03b writes the decimal and the
+# phrase in the same row, so no output presents ~10% as a measured 10.0%.
 CBO_FLOOR_POLICY_LOSS_SHARE: float = 0.10
 CBO_FLOOR_POLICY_LOSS_PHRASE: str = (
     f"about {100 * CBO_FLOOR_POLICY_LOSS_SHARE:.0f}% of policies (the source says "
@@ -271,10 +245,9 @@ CBO_SAMPLE_CONSTRUCTION: str = (
     f"{CBO_FLOOR_POLICY_LOSS_PHRASE}")
 
 # --- Box 3: the income concept (p. 20) ---
-# This is the material correction to the comparability discussion. CBO's income
-# CONCEPT is the same one that underlies ACS B19013 and B25119; what differs is
-# the POPULATION the median is taken over. A limitation string that says the
-# income variable differs overstates the gap.
+# CBO's income CONCEPT is the same one that underlies ACS B19013 and B25119;
+# what differs is the POPULATION the median is taken over. A limitation string
+# that says the income variable differs overstates the gap.
 CBO_INCOME_CONCEPT: str = (
     "CBO defines household income as before-tax income consisting of earnings "
     "and cash transfers, excluding in-kind benefits, citing Census Bureau, "
@@ -292,10 +265,8 @@ CBO_INCOME_DENOMINATOR_POPULATION: str = (
     "project cannot construct the same denominator")
 
 # --- why the benchmark-aligned aggregation is EQUAL-weighted (Box 3, p. 20) ---
-# The earlier justification — "the benchmark is a tract-level construction with
-# no policy weighting recorded" — was imprecise. Box 3 DOES record a policy
-# weighting, but for a different quantity. It describes two distinct uses of
-# tract-level median income:
+# Box 3 records a policy weighting, but for a different quantity. It describes
+# two distinct uses of tract-level median income:
 #
 #   FIRST USE, income comparison. To compare the income of NFIP households with
 #   that of all US households in single-family homes, CBO used weighted averages
@@ -307,17 +278,16 @@ CBO_INCOME_DENOMINATOR_POPULATION: str = (
 #   weighting is stated for this computation.
 #
 # The 0.8% headline comes from the second use. Equal weighting therefore remains
-# the benchmark-aligned choice, but for the stated reason rather than for the
-# absence of any documented weighting.
+# the benchmark-aligned choice.
 CBO_AGGREGATION_JUSTIFICATION: str = (
     "Policy weighting is documented in CBO Box 3 (p. 20) for the income "
     "comparison, but not for the premium-to-income ratio, which is described as "
     "computed per tract. The equal-weighted median across retained tracts is "
     "therefore the benchmark-aligned aggregation")
 
-# --- p. 2: three statements from the report summary ---
-# Used by the H1 conclusion (Task 9) and the income-weighting replication
-# diagnostic (Task 8). Quoted as characterisations, never as computed values.
+# --- p. 2: statements from the report summary ---
+# Used by 09's H1 conclusion and its income-weighting replication table. Quoted
+# as characterisations, never as computed values.
 CBO_QUALITATIVE_SUMMARY: str = (
     "premiums for primary single-family homes generally amount to less than "
     "1 percent of household income")
@@ -422,6 +392,9 @@ CBO_BENCHMARK_DATA_DATE: str = "2016-08-31"     # policies in effect on this dat
 CBO_BENCHMARK_PUBLICATION_YEAR: int = 2017      # bibliographic year — how it is cited
 CHOI_BENCHMARK_YEAR: int = 2024
 
+# =============================================================
+# 2  ANALYSIS VOCABULARY
+# =============================================================
 # Comparability vocabulary. Only these strings may appear in a
 # comparability_status column; "exact replication" is deliberately not a value.
 COMPARABILITY_EXACT: str = "exact analog"
@@ -433,8 +406,9 @@ COMPARABILITY_APPROX: str = "approximate analog"
 COMPARABILITY_APPROX_OPERATIONAL: str = "approximate operational analog"
 
 # Burden thresholds whose exceedance share is reported in the distribution table.
-# 0.8% and 1.0% are the two benchmark values, so "share above" is directly
-# readable against them.
+# 0.8% is the CBO benchmark and 1.0% the value of CBO's "less than 1 percent"
+# summary (and of the appendix's Choi reference), so "share above" is directly
+# readable against both.
 BURDEN_THRESHOLDS: tuple[float, ...] = (0.008, 0.010)
 
 # The distribution percentiles reported for the primary SQ1 table.
@@ -455,9 +429,9 @@ WEIGHTING_INTERPRETATION: dict[str, str] = {
 
 # FIAR definition identifiers. Named after the CONSTRUCTION, not after a paper,
 # so the primary pipeline can refer to the mean-premium ratio without importing
-# any literature framing: FIAR_DEF_MEAN is an alias for exactly the same column,
-# provided for 09d_benchmark_appendix.py, where the literature framing is the
-# whole point. 09 and 09b use FIAR_DEF_MEAN.
+# any literature framing: FIAR_DEF_CHOI is an alias for exactly the same column,
+# used by 09d_benchmark_appendix.py, where the literature framing is the whole
+# point. 09 and 09b use FIAR_DEF_MEAN.
 FIAR_DEF_CBO: str = "FIAR_median"
 FIAR_DEF_MEAN: str = "FIAR_mean"
 FIAR_DEF_CHOI: str = FIAR_DEF_MEAN        # appendix-facing alias (09d only)
@@ -482,8 +456,8 @@ def fiar_formula(definition: str, spec: "BasisSpec") -> str:
     not name the denominator it actually used is worse than no string at all,
     because it reads as documentation.
 
-    The numerator phrase is the glossary's premium name (D2, 2026-10-01: "tract
-    median annual premium"; until then "tract median premium").
+    The numerator phrase is the glossary's premium name (labels.py keys
+    "premium" / "premium_mean").
     """
     if definition not in FIAR_NUMERATOR_PHRASE:
         raise ValueError(
@@ -509,12 +483,14 @@ BENCHMARK_DEFINITION: dict[str, str] = {
 
 
 # =============================================================
-# INCOME BASIS — SPEC, FILENAMES AND OUTPUT TREE
+# 3  INCOME BASIS — SPEC, FILENAMES AND OUTPUT TREE
 # =============================================================
 # Which ACS median is the FIAR denominator. ONE run resolves exactly ONE basis
 # (there is no multi-basis loop), and every input path, output path and log path
-# of that run is derived from the two mappings below. They are the only place
-# any of those paths is written down.
+# of that run is derived from the two mappings below. 07, the writer, keeps its
+# own copies of the matched / unmatched / sample-count templates, and
+# 10_SQ2_threshold and 14_casestudies spell the B19013 tract filename themselves
+# (a register finding of D3.0).
 #
 # The BASIS DEFINITION itself — the ACS column, variable, table, universe and
 # whether the vintage rescue may interpolate B19001 brackets — is NOT defined
@@ -542,9 +518,9 @@ def fiar_tract_filename_tmpl(basis: str) -> str:
     """
     return FIAR_TRACT_FILENAME_TMPL.replace("{basis}", basis)
 
-# Basis -> output tree. The B19013 entry reproduces the paths every downstream
-# script (09c, 09d, and the out-of-scope 10-13) already reads BY PATH, so it may
-# not be renamed without changing them too.
+# Basis -> output tree. The B19013 entry reproduces the paths its downstream
+# readers (09c, 09d, 13_figures, 14_casestudies) read BY PATH, so it may not be
+# renamed without changing them too.
 _BASIS_TREE: dict[str, dict[str, str]] = {
     "B19013": {
         "table_subdir":   ("sq1",),
@@ -564,7 +540,7 @@ INCOME_BASIS_CHOICES: tuple[str, ...] = tuple(_BASIS_TREE)
 class BasisSpec:
     """What one income basis IS, read from 07_acs_nfip_match.INCOME_DEFINITIONS.
 
-    Attributes are exactly the facts 09/09b/09e need in order to name the
+    Attributes are exactly the facts 09/09b/09d/09e need in order to name the
     denominator honestly in a table, a manifest or a console line:
 
       basis                 the identifier, e.g. "B25119_owner"
@@ -648,11 +624,11 @@ def basis_spec_from_manifest(block: dict, label: str) -> BasisSpec:
     """The BasisSpec a completed run RECORDED, read back from the `income_basis`
     block of its manifest.
 
-    For consumers that must not import 07. 09d in particular is forbidden by
-    tests/test_sq1_appendix.py from referencing 07's matcher at all — that ban is
-    what stops a "synthesis" from quietly becoming a second pipeline — so it
-    cannot call basis_spec(). Reading the block back is not a second source of
-    truth: 09 wrote it FROM 07's INCOME_DEFINITIONS, so this is the same
+    For consumers that must not import 07. 09d does not, by its own rule (its
+    module docstring) — that rule is what stops a "synthesis" from quietly
+    becoming a second pipeline — so it cannot call basis_spec(). Reading the
+    block back is not a second source of truth: 09 wrote it FROM 07's
+    INCOME_DEFINITIONS, so this is the same
     definition, serialised, and it has the additional property of describing the
     run that actually produced the tables being read rather than whatever 07 says
     today.
@@ -744,7 +720,7 @@ def assert_frame_basis(df: pd.DataFrame, expected: BasisSpec, label: str) -> Non
 
 
 # =============================================================
-# FIAR FORMULAS
+# 4  FIAR CALCULATION
 # =============================================================
 
 def compute_fiar_ratios(
@@ -759,8 +735,9 @@ def compute_fiar_ratios(
         FIAR_mean   = mean_premium   / median_hh_income      (Choi analog)
         FIAR_<k>    = mean_premium   / midpoint_k            (B19001 brackets)
 
-    The two headline ratios share a denominator (ACS 5-year B19013 tract median
-    household income) and differ only in the premium statistic in the numerator.
+    The two headline ratios share a denominator (median_hh_income: the ACS
+    median the run's income basis selects) and differ only in the premium
+    statistic in the numerator.
     No stage reads the bracket ratios; they remain in the fiar_tract schema.
 
     Parameters
@@ -790,14 +767,15 @@ def compute_fiar_ratios(
 
 
 # =============================================================
-# WEIGHTED ESTIMANDS  (one algorithm, used for BOTH weightings)
+# 5  WEIGHTED ESTIMANDS  (one algorithm, used for BOTH weightings)
 # =============================================================
 
 # The algorithm itself is in core_stats.weighted_quantiles. It carries no SQ1
 # concept — a weighted quantile is the same computation whichever question asks
-# for it — and SQ3 needs it too, so it lives in the neutral layer and is NOT
-# re-exported here: a caller that wants it imports core_stats, exactly as SQ3
-# does. What remains in this section is the SQ1-facing vocabulary built on it.
+# for it — and 10_SQ2_indicators, 10_SQ2_threshold and 14_casestudies need it
+# too, so it lives in the neutral layer and is NOT re-exported here: a caller
+# that wants it imports core_stats, exactly as those stages do. What remains in
+# this section is the SQ1-facing vocabulary built on it.
 
 
 def equal_weights(n: int) -> np.ndarray:
@@ -883,7 +861,7 @@ def central_interval(
 
 
 # =============================================================
-# DISTRIBUTION SUMMARY
+# 6  DISTRIBUTION SUMMARY
 # =============================================================
 
 def share_above_key(threshold: float) -> str:
@@ -949,7 +927,7 @@ def distribution_stats(
 
 
 # =============================================================
-# COUNTY-BLOCK BOOTSTRAP
+# 7  COUNTY-BLOCK BOOTSTRAP
 # =============================================================
 
 def county_codes(fips11: pd.Series | np.ndarray) -> np.ndarray:
@@ -978,10 +956,10 @@ def county_block_bootstrap(
 
     Every tract of a drawn county enters the replicate together, so the
     within-county correlation of premiums is preserved and the resulting
-    interval reflects the number of independent geographic clusters (~2,445)
-    rather than the number of tracts (~40,000). An i.i.d. tract bootstrap
-    treats each tract as independent and produces an interval roughly five
-    times too narrow on this data.
+    interval reflects the number of independent geographic clusters (the
+    counties) rather than the number of tracts. An i.i.d. tract bootstrap
+    treats each tract as independent and produces an interval that is too
+    narrow on this data.
 
     Parameters
     ----------
@@ -1022,33 +1000,21 @@ def county_block_bootstrap(
     return np.asarray(out, dtype=float)
 
 
-# THE CPI-U VALUES ARE NOT HERE.
-#
-# A hardcoded dict with a source comment pointing at a landing page names no
-# series, no geography and no seasonal-adjustment status, and a deflator whose
-# provenance a reader cannot check is not a citable input.
-#
-# They live in data/reference/cpi_u_reference.csv, version-controlled beside the
-# ACS reference incomes and with the same fields: series ID, basis, geography,
-# seasonal adjustment, source, source URL and retrieval date. core_io.load_cpi_u()
-# reads and validates that file, and every manifest that deflates records its
-# SHA-256, so a run states which deflator it used and a reader can verify it.
-#
-# The deflator ARITHMETIC is not here either: deflate_to() is core_stats.py's,
-# because 03b_counting_unit_diagnostic.py needs it and the SQ1 exception is for
-# PUBLISHED SOURCE FACTS, not for computation. It is pure and takes the table
-# as a parameter.
+# CPI-U: the values are in data/reference/cpi_u_reference.csv (series ID, basis,
+# geography, seasonal adjustment, source, source URL and retrieval date), read
+# and validated by core_io.load_cpi_u(); every manifest that deflates records the
+# file's SHA-256. The arithmetic is core_stats.deflate_to().
 
 
 def spearman_rho(x: np.ndarray, y: np.ndarray) -> float:
     """
-    Spearman rank correlation = Pearson correlation of the ranks. Implemented via
-    pandas rank() (average ties) to avoid a scipy dependency, consistent with the
-    rest of this repo (see 14_casestudies.py::test_state_rank_eal_correlation).
+    Spearman rank correlation = Pearson correlation of the ranks, via pandas
+    rank() (average ties): the same construction as
+    14_casestudies.test_state_rank_eal_correlation.
 
-    THE canonical implementation. It lived in 09c and is here so that 09c and 09e
-    cannot drift into two rank correlations that differ in their tie handling and
-    then be compared as though they were the same statistic.
+    THE canonical implementation, shared by 09c and 09e so that they cannot drift
+    into two rank correlations that differ in their tie handling and then be
+    compared as though they were the same statistic.
     """
     valid = np.isfinite(x) & np.isfinite(y)
     if valid.sum() < 3:
@@ -1062,7 +1028,8 @@ def spearman_rho(x: np.ndarray, y: np.ndarray) -> float:
 
 def valid_draws(boot: np.ndarray) -> int:
     """Number of bootstrap replicates that produced a finite value. Reported in
-    every inferential output so a silently-degenerate bootstrap is visible."""
+    every inferential output of 09, 09b, 09d and 09e so a silently-degenerate
+    bootstrap is visible."""
     b = np.asarray(boot, dtype=float)
     if b.ndim == 1:
         return int(np.isfinite(b).sum())
@@ -1081,7 +1048,7 @@ def percentile_ci(boot: np.ndarray, level: float = 95.0) -> tuple[float, float]:
 
 
 # =============================================================
-# BENCHMARK COMPARISON
+# 8  BENCHMARK COMPARISON AND THE H1 VERDICT
 # =============================================================
 
 def assert_benchmark_definition(benchmark_id: str, fiar_definition: str) -> None:
@@ -1106,15 +1073,15 @@ def benchmark_effect_sizes(estimate: float, benchmark: float) -> dict[str, float
     misreported.
 
       absolute_difference        estimate - benchmark, in RATIO units
-                                 (0.009544 - 0.008 = 0.001544)
+                                 (e.g. 0.010 - 0.008 = 0.002)
       difference_percentage_points
                                  the same quantity expressed in percentage
-                                 points of household income (0.1544 pp)
+                                 points of household income (0.2 pp)
       relative_difference_percent
                                  the difference as a PERCENTAGE OF THE
-                                 BENCHMARK (0.001544 / 0.008 = 19.3%)
+                                 BENCHMARK (0.002 / 0.008 = 25%)
 
-    So: "0.95% of income, which is 0.15 percentage points — or 19.3% — above
+    So: "1.00% of income, which is 0.20 percentage points — or 25% — above
     the 0.80% benchmark."
     """
     abs_diff = float(estimate) - float(benchmark)
@@ -1201,8 +1168,8 @@ def benchmark_inferential_status(ci_lo: float, ci_hi: float, benchmark: float) -
     """
     Reading of the interval against the fixed benchmark.
 
-    The benchmark is treated as a FIXED constant because neither CBO nor Choi
-    publishes a sampling uncertainty for it. The interval therefore covers only
+    The benchmark is treated as a FIXED constant because CBO publishes no
+    sampling uncertainty for it. The interval therefore covers only
     the sampling uncertainty of THIS study's estimate; a benchmark that is
     itself uncertain would widen any honest comparison further. This limitation
     is stated in every output that carries one of these strings.
@@ -1225,7 +1192,7 @@ def benchmark_verdict_directional(
     Per-benchmark verdict under the APPROVED DIRECTIONAL H1:
 
         H1: fully implemented risk-based pricing is associated with a FIAR
-            ABOVE the pre-reform benchmarks.
+            ABOVE the pre-reform CBO benchmark.
 
     Decision rule (interval-based, no p-value):
       benchmark below the 95% CI lower bound  -> "supported"
@@ -1235,6 +1202,7 @@ def benchmark_verdict_directional(
           (the estimate is significantly BELOW the benchmark — the opposite of
            what H1 predicts; reported as such, never as "not supported")
       benchmark inside the interval           -> "not supported"
+      no finite interval                      -> "inconclusive (no valid interval)"
 
     The function is direction-aware but not direction-blind: it can and does
     return "contradicted", so a below-benchmark result is reported honestly
@@ -1284,10 +1252,10 @@ def format_pct(x: float, dp: int = 2) -> str:
 
 
 # =============================================================
-# NARRATIVE WORDING GUARDS
+# 9  NARRATIVE WORDING GUARDS
 # =============================================================
-# Every thesis-facing string this project GENERATES (conclusions, interpretations,
-# summary rows) is screened against these lists before it is written. The point is
+# The thesis-facing strings 09 and 09d generate (conclusions, interpretations,
+# summary rows) are screened against these lists before they are written. The point is
 # that a wording rule enforced only by a docstring drifts; one enforced by a
 # function that runs on every generated string cannot.
 
@@ -1378,7 +1346,7 @@ def assert_no_prohibited_wording(text: str, label: str) -> None:
 
 
 # =============================================================
-# VALIDATION  (fail loudly — see the brief's data-check requirements)
+# 10  VALIDATION  (fail loudly)
 # =============================================================
 
 def validate_fiar_frame(df: pd.DataFrame, label: str) -> None:
@@ -1404,11 +1372,12 @@ def validate_fiar_frame(df: pd.DataFrame, label: str) -> None:
                               for a basis with no bracket table, so any analysis
                               comparing bases has to be able to exclude these
                               tracts (09e) rather than assume they are alike.
-      counting_unit           what one n_policies record counts
+      counting_unit           what one n_policies record counts (checked by 09 at
+                              build time, not by this function)
 
-    A frame missing income_basis or income_vintage_rescued was produced by a
-    pre-refactor 07 and is rejected: both are provenance that cannot be
-    reconstructed downstream without re-deriving 07's own join.
+    A frame missing income_basis or income_vintage_rescued is rejected: both are
+    provenance that cannot be reconstructed downstream without re-deriving 07's
+    own join.
     """
     required = ["fips11", "n_policies", "median_hh_income",
                 FIAR_DEF_CBO, FIAR_DEF_MEAN,
@@ -1467,7 +1436,7 @@ def reconcile_counts(
 
 
 # =============================================================
-# RR 2.0 IMPLEMENTATION AUDIT
+# 11  RR 2.0 IMPLEMENTATION AUDIT
 # =============================================================
 
 def rr2_audit(df: pd.DataFrame, year: int, sample_label: str) -> dict[str, object]:
