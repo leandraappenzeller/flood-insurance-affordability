@@ -1,19 +1,40 @@
-"""
-SQ2_VALIDATE_HANSEN.PY — replicate Hansen (2000) Section 5 with THIS estimator
-============================================================================
-Runs Hansen's own Durlauf–Johnson data through `10_SQ2_threshold.py` and compares
-against the results Hansen (2000) publishes in Section 5 (pp. 587–588). This
-validates the estimator against a KNOWN EXTERNAL TRUTH, not against a second
-implementation of the same idea.
+"""sq2_validate_hansen.py - replicate Hansen (2000) Section 5 with THIS estimator
 
-The production estimator is NOT adapted to pass. It is imported through
-`core_io.load_sibling` and nothing in it is copied, wrapped or overridden. Every
-setting below is passed as an ARGUMENT to functions that already take it.
-
-NO PIPELINE DIGIT in the filename, deliberately: this script has no position in
-the data-dependency order (it reads `data/reference/` and hansen/dur_john.dat), and a digit prefix
-would force an importlib shim in the test that imports it. The `sq2_` prefix
-marks the question family, as `sq1_core.py` does.
+PURPOSE   Runs Hansen's own Durlauf-Johnson data through 10_SQ2_threshold.py
+          and compares against the results Hansen (2000) publishes in Section 5
+          (pp. 587-588): validation against a KNOWN EXTERNAL TRUTH, not against
+          a second implementation of the same idea. The production estimator is
+          NOT adapted to pass: it is imported through core_io.load_sibling and
+          nothing in it is copied, wrapped or overridden; every setting below is
+          passed as an ARGUMENT to functions that already take it.
+INPUTS    data/reference/dur_john_python.csv + its manifest ->
+            sq2_build_durlauf_johnson.py; hansen/dur_john.dat (checked against
+            the manifest)
+OUTPUTS   --emit legacy (the default, unchanged since 2026-07-29):
+            output/tables/sq2/diagnostics/hansen_replication/
+              hansen_replication.csv, hansen_replication.manifest.json
+          --emit validation (author decision, 2026-08-24):
+            output/tables/sq2/diagnostics/hansen_validation/
+              hansen_validation.csv, hansen_validation_manifest.json
+          The second emitter reshapes the SAME estimation into target / ours /
+          diff / verdict form with tolerances fixed before it was first run;
+          it shares load_reference, hansen_design and the estimator calls with
+          the legacy path and re-estimates nothing; neither emitter opens the
+          other's file.
+RUN       python src/sq2_validate_hansen.py --mode smoke        (legacy, n_boot=200)
+          python src/sq2_validate_hansen.py --mode final        (legacy, n_boot=1000)
+          python src/sq2_validate_hansen.py --emit validation   (the validation artefact)
+CONTENTS  (design, targets, constants)              REF_CSV
+          THE VALIDATION ARTEFACT (2026-08-24)      VALIDATION_OUT_DIR
+          THE VALIDATION EMITTER                    _vrow
+CONTRACT  NO PIPELINE DIGIT in the filename, deliberately: no position in the
+          data-dependency order (it reads data/reference/ and hansen/), and a
+          digit prefix would force an importlib shim in the test that imports
+          it. Citability follows docs/decisions_sq1.md D9: only runs from the
+          author's own environment are citable; the manifest records who
+          produced this table. What this can and cannot validate follows.
+REGISTER  D9 (decisions_sq1); Rule 3 of the governing brief; 2026-07-29;
+          2026-08-24
 
 WHAT THIS CAN VALIDATE, AND WHAT IT STRUCTURALLY CANNOT
 -------------------------------------------------------
@@ -52,29 +73,6 @@ ESTIMATION grid is untrimmed. This runner follows him per block rather than
 applying one trim everywhere. The minimum-regime constraint is reduced to the
 rank requirement of the fully switching design (k columns per regime), which is
 the weakest constraint under which every candidate split is estimable.
-
-OUTPUT — TWO EMITTERS, ONE REPLICATION
---------------------------------------
-`--emit legacy` (the default, unchanged since 2026-07-29):
-  output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv
-  output/tables/sq2/diagnostics/hansen_replication/hansen_replication.manifest.json
-
-`--emit validation` (author decision, 2026-08-24):
-  output/tables/sq2/diagnostics/hansen_validation/hansen_validation.csv
-  output/tables/sq2/diagnostics/hansen_validation/hansen_validation_manifest.json
-
-The second emitter reshapes the SAME estimation into target / ours / diff /
-verdict form with tolerances fixed before it was first run, and writes a
-`core_io.stage_manifest`. It shares `load_reference`, `hansen_design` and the
-estimator calls with the legacy path and re-estimates nothing separately;
-neither emitter opens the other's file.
-
-Run: `python src/sq2_validate_hansen.py --mode smoke`        (legacy, n_boot=200)
-     `python src/sq2_validate_hansen.py --mode final`        (legacy, n_boot=1000)
-     `python src/sq2_validate_hansen.py --emit validation`   (the validation artefact)
-
-Citability follows docs/decisions_sq1.md D9: only runs from the author's own environment
-are citable; the manifest records who produced this table.
 """
 
 from __future__ import annotations
@@ -248,11 +246,10 @@ def hansen_design(df: pd.DataFrame) -> dict[str, np.ndarray]:
         "lit": df["lit"].to_numpy(float),
         "X": df[["iony", "pgro", "sch"]].to_numpy(float),
         "w": np.ones(len(df), dtype=float),
-        # One cluster per row. The estimator's cluster machinery then degenerates
-        # to Hansen's per-observation case exactly -- see _sup_lm_cluster's own
-        # docstring, which states that with per-observation units
-        # v_g(gamma)*u_g' collapses to v_g(gamma)*v_g(gamma)', which IS his
-        # thr_het.R L138 formula. Nothing approximate about the reduction.
+        # One cluster per row. With per-observation units v_g(gamma)*u_g'
+        # collapses to v_g(gamma)*v_g(gamma)', which IS his thr_het.R L138
+        # formula - see the Stage-1 note "WHY THE CLUSTER GENERALISATION IS
+        # GONE" in 10_SQ2_threshold.py. Nothing approximate about the reduction.
         "clusters": np.arange(len(df)),
     }
 
@@ -273,14 +270,10 @@ def _level_of(q_model: np.ndarray, q_level: np.ndarray, value: float) -> float:
     return float(q_level[m][0]) if m.any() else float("nan")
 
 
-# hansen_kernel_eta2() USED TO LIVE HERE. It was moved on 2026-08-10 into
-# 10_SQ2_threshold.hansen_kernel_eta_hat_sq(), because nonpar=2 stopped being a
-# thing this validator measured against the estimator and became the estimator's
-# own PRIMARY Stage-2b method. Keeping the transcription here as well would have
-# left the project with two copies of Hansen's kernel block, which is the exact
-# failure mode the shared-core architecture exists to prevent. This module now
-# validates the SAME function the analysis runs — which is what a replication is
-# for. See tr.hansen_kernel_eta_hat_sq for the line-by-line R correspondence.
+# Hansen's kernel block lives in 10_SQ2_threshold.hansen_kernel_eta_hat_sq(),
+# one copy: this module validates the SAME function the analysis runs, which is
+# what a replication is for. See tr.hansen_kernel_eta_hat_sq for the
+# line-by-line R correspondence.
 
 
 def _row(target: str, target_value: Any, realised: Any, tol_class: str,
