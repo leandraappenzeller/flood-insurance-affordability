@@ -3878,3 +3878,125 @@ figure. Orphans on disk today: the two replaced sq1 index figures and
 those two pre-CL-4.9 diagnostics. Fix: 11 (and 11b/11c if missing)
 record figure_sha256 as 13 and 15 do; delete the orphans on the
 author's word.
+
+## D3.0 - the helper layer: order, uniform header, dead weight deleted (2026-10-02)
+
+Decision [author, 02.10.]: D3 is no longer a split of 10_SQ2_threshold.
+The agent's Part A (docs/evidence/d3_split_assessment_20261002/, to be
+committed with D3.2) showed that the file is loaded under more than 30
+aliases through core_io.load_sibling, that siblings assign its module
+globals (tr._PROC_DIR), that tests monkeypatch its functions and that
+seven tests read its text; real modules would break all four, and the
+only mechanism that keeps them (file slices executed into the facade
+namespace) was rejected as not statically checkable. D3 is instead
+four structure-only batches - helpers (D3.0), SQ1 (D3.1), SQ2 (D3.2),
+SQ3 and figures (D3.3) - with one rule: no function or class body
+changes; every file gets a reading order with section banners, the
+uniform header (PURPOSE / INPUTS / OUTPUTS / RUN / CONTENTS / CONTRACT
+/ REGISTER), and its dead weight deleted. Pre-approved deletion
+classes: defs and classes without callers; constants read by nothing;
+comments and banners about removed code or superseded decisions;
+untrue docstring lines; commented-out code; TODO notes whose decision
+is in the register. B1b (decisions_sq2.md:1511-1513, "retired / used
+to" lines kept as record) now applies to docs/ only: the register is
+the record, source comments are not. Strings that reach a table,
+figure or manifest value are findings, not edits; console and
+exception texts may be corrected when listed.
+
+Proof: scripts/d3_ast_proof.py (e4690e7) - per file against the
+anchor, the sorted set of def/class ASTs identical with and without
+docstrings minus the listed deletions, the top-level non-def
+statements in identical relative order, every approved docstring or
+message edit named (an unlisted edit fails the proof; negative
+controls checked). Stage re-runs are deferred to one full chain after
+D3.3.
+
+D3.0 (anchor 5f60330; 6816439 labels, 6f00487 nfip_universes,
+68fb522 core_stats, 55ac331 core_geo, c255e86 + 0bbb99c core_io,
+80a0c37 sq1_core, 0ce0488 sq2_core, 4ff9c9f 07b, 7965c57 layout,
+e4690e7 proof): "D3 AST PROOF: PASS - 8 file(s) against 5f60330" [run].
+Four defs moved (rule_set; 07b _in_force_sql; core_io is_text_column,
+text_columns), no non-def statement moved. No def without a caller
+in the helper layer (D1 had cleared it); about 25 tombstone passages
+deleted; about 88 untrue docstrings and comments corrected (listed in
+the proof); three copies of the layering rule reduced to core_io's.
+Deleted with their tests: core_geo.vintage_topology_of,
+core_io.RunContext.as_manifest_block; text_columns deleted, its test
+kept for is_text_column. Kept on the author's word:
+ct_water_tract_geoids, PRIMARY_ONLY_STAGES, COMPARABILITY_EXACT.
+require_primary_run's message now points to PASS-1 (was the retired
+SQ4 register); 07b says F-46 where it said "Ruling 1". Suite 1964 /
+3 / 1 xfailed / 0 failed [run] (two tests deleted).
+
+Findings (read code that looks wrong; none changed in D3.0; lines at
+5f60330):
+- F-51 PRIMARY_UNIVERSE defined twice (core_io:168, nfip_universes:64);
+  core_io's copy feeds every manifest pass block. Fix: import from
+  nfip_universes.
+- F-52 ZONE_KEY_SEP defined twice (sq2_core:477, 10_SQ2_indicators:829),
+  no assertion ties them. Fix: 10 imports sq2_core's.
+- F-53 output/figures is not in REROOTED_TREES (core_io:178-182), so
+  assert_not_primary_tree does not guard pass figure paths although 13
+  writes figures from run_root(). Fix: add ("output","figures"),
+  re-pin test_pass_safety:160-167 (behaviour change, author).
+- F-54 require_primary_run's abort message pointed to the retired SQ4
+  register (core_io:431-433) - corrected in D3.0 (R-4), record only.
+- F-55 core_geo raise named a diagnostic directory that never existed
+  (core_geo:266-271) - corrected in D3.0, record only.
+- F-56 RunContext.as_manifest_block had no production reader -
+  deleted in D3.0; decisions_sq4.md:2223 (archive) still names the
+  superseded plan, stays (B1b for docs/).
+- F-57 provenance_block writes a stale note into manifests when
+  data/provenance.json is absent (core_io:747-762: "capturing these is
+  a change to 00 and 04 ... Until then"), frozen in 7 committed
+  manifests (casestudies_robustness, snapshot_2025_feasibility,
+  hansen_validation, hls_mc e7/e8/e9, sq2_hls_mc). Fix: reword to name
+  scripts/nfip_v2_provenance_pull.py and raw_inputs_provenance_fetch.py,
+  re-capture the 7 manifests (manifest wording, author).
+- F-58 environment_info's absent-file note points to README commands
+  that do not exist (core_io:737-739); branch unreachable while
+  environment.yml and requirements.lock.txt are tracked.
+- F-59 three sq2_core functions have one production caller each
+  (cluster_bootstrap_ci via state_county_bootstrap, holm_pvalues,
+  print_comparison; caller 10_SQ2_indicators), against sq2_core's own
+  rule. Fix after the hand-in or record the exception.
+- F-60 DEDUCTIBLE_USD has a second copy in 09c (09c:295-298 vs
+  sq2_core:199) citing a source address that no longer exists; the
+  deductible CASE is spelled three ways (sq2_core:284-287, 07b:320-324,
+  scripts/sq2_dii_diagnostic.py:100). Fix needs a neutral home (an
+  SQ1 stage must not import an SQ2 core).
+- F-61 file-name templates re-typed outside their owner:
+  10_SQ2_threshold:282 and 14:356 (FIAR_TRACT, owner sq1_core:529);
+  07b:121 (MATCHED_TRACT, owner 07:352); 11:235-238 unit_panel_relpath
+  (owner 07b:127/:152). Fix: import from the owner.
+- F-62 measured numbers in sq2_core comments predate the 2026-08-25
+  re-pull (sq2_core:196-197, :228-241, :280, :552-553; 7,696,049 also
+  at 10_SQ2_indicators:523, :810). Fix: re-measure and date.
+- F-63 national_income_tercile_cuts sits in core_stats (:258) but only
+  SQ2 calls it, and it is the numerical core's only file reader. Fix:
+  move to sq2_core with a re-export, drop the 10 wrapper (post hand-in).
+- F-64 FIAR_<B19001 bracket> ratios are computed and written
+  (sq1_core:787-788; 09:316/:539; 07b:584) but read by no stage. Fix:
+  stop computing or record why fiar_tract carries them (schema, author).
+- F-65 BasisPaths.table_root and .appendix_dir have no reader outside
+  sq1_core; 09d builds its own appendix_dir (09d:1625).
+- F-66 MOBILE_HOME_FLOOR_CODE re-typed in 00/01/02/03 (03's copy never
+  read); _occupancy_sql validates against a literal while
+  _building_description_codes accepts any universe. Fix: import
+  nfip_universes', delete 03:122, one universe check.
+- F-67 14_casestudies loads 10_SQ2_indicators by path (executing the
+  stage) for two constants (14:226, :1642: N_BOOT_GRID, RANDOM_SEED).
+  Fix: move to sq2_core or restate with a tying test.
+- F-68 sq2_core.aggregate_outcome_year is public and recommended by its
+  docstring, but its only production caller is its Connecticut wrapper.
+- F-69 13_figures restates CPI deflation inline (13:1132) instead of
+  core_stats.deflate_to - folded into the real-only rebuild of
+  premium_and_income_2016_2024 (D3.3).
+
+Post hand-in restructure (recommended, none before 05.10.; touch counts
+at 5f60330, each its own batch with a cross-file proof): a FIAR module
+out of sq1_core (compute_fiar_ratios, validate_fiar_frame,
+reconcile_counts, FIAR_DEF_*, fiar_formula; 5 src + 3 test files;
+removes 07b's import of an SQ1 core); county_codes from sq1_core to
+core_geo (4 src files); a 07b unit library (paths, readers, pure unit
+rules; 3 src + 4 test files; lets 11 import the unit-panel path, F-61).
