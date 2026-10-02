@@ -1,88 +1,75 @@
+"""10b_SQ2_robustness.py - SQ2 H3 robustness battery and the primary H2 test
+
+PURPOSE   Asks ONE question of H3: does the substantive per-outcome verdict for
+          CER / CDI / DII change under reasonable alternative specifications?
+          The primary specification is BIVARIATE (outcome on FIAR alone), fully
+          switching (Hansen's own model), equal-tract OLS, CBO FIAR, a 5 %
+          regime-size floor on the threshold grid and no quantile trim (D-B),
+          an own threshold per outcome, and the intersection-union slope test of
+          10_SQ2_threshold.SLOPE_HYPOTHESIS (beta_above > 0 AND delta_beta > 0,
+          each one-sided at alpha on HC0 standard errors at tau_hat, D-C), each
+          outcome concluded on its own raw p with NO multiplicity correction
+          (D-A). Each variant re-runs that pipeline with ONE thing changed:
+            choi_fiar           Choi et al. (2024) FIAR = mean_premium / income
+                                (vs CBO median_premium / income)
+            regime_floor_0.025  looser / tighter regime-size floor (2.5 % and
+            regime_floor_0.10   10 %; 10 % is the value in force before D-B)
+            trim_0.15_legacy    the RETIRED rule: Hansen's 15 % quantile trim
+                                with the pre-D-B 10 % floor; reproduces the
+                                frozen pre-D-B primary bit-identically
+            imposed_cer_tau     CDI/DII evaluated at CER's estimated tau (the
+                                former pre-registered headline); reports no set
+            building_only       CDI_building / DII_building instead of the
+                                total-coverage / combined-deductible outcomes
+          Stage 2b (the Hansen LR confidence set) is computed by the primary
+          module's own functions for every variant that estimates a threshold.
+          Also here: the HLS B = 999 sensitivity on ONE cell (A.6), and H2 - a
+          PRIMARY hypothesis test, hosted here because it must run on exactly
+          the estimation samples this file builds (rule: preregistration_sq2.md
+          Entry 5; per-outcome verdict on the raw two-sided p; CTU descriptive).
+INPUTS    10_SQ2_threshold's declared inputs (tr.stage_inputs), the same panel
+            rebuilt through 10's builders (core_io.load_sibling)
+OUTPUTS   output/tables/sq2/robustness/ (the smoke mirror under --mode smoke):
+            threshold_h3_robustness.csv   one row per (variant, outcome):
+              verdict, existence and confirmatory slope p-values (raw), tau_hat
+              and its LR 95 % set (outer bounds, components, disconnected /
+              full-support flags), Delta-beta and its HC0 SE, the descriptive
+              fitted values at tau_hat, verdict_changed_vs_primary, the
+              weak-identification flags, the inherited threshold support of an
+              imposed-tau outcome, and four tau-comparison columns that no
+              current variant fills (always empty; a register finding)
+              -> 13, sq2_trim_diagnostic
+            threshold_h3_hls_set_b999.csv  one row: the HLS set of
+              HLS_B_SENS_CELL at B = 999, in threshold_h3_hls_set.csv's schema
+              -> 13
+            threshold_h2_year_change.csv   one row per outcome: the
+              policy-weighted 2023->2024 mean change with a county-block 95 % CI
+              in percentage points, the two-sided and one-sided-adverse p and a
+              PER-OUTCOME verdict; CTU as a descriptive row
+            sq2_robustness_manifest.json
+          log output/logs/sq2_robustness.log
+RUN       python src/10b_SQ2_robustness.py [--mode smoke|final] [--n-boot N]
+            [--allow-dirty] [--force]; after 10. Robustness, not the headline:
+            the default draw count (ROB_N_BOOT_DEFAULT) is below 10's final one.
+CONTENTS  1 IMPORTS AND CONFIGURATION                 ROBUSTNESS_FILENAME
+          2 ONE VARIANT: SAMPLE, ESTIMATE, SUPPORT    _build_panel
+          3 HLS B SENSITIVITY (A.6)                   hls_b_sensitivity
+          4 THE BATTERY AND ITS REPORT                run_robustness
+          5 H2 - THE YEAR-CHANGE TEST                 H2_FILENAME
+          6 MAIN                                      main
+CONTRACT  FIAR candidate only (C2.4): nothing here reads THRESHOLD_CANDIDATES;
+          every variant is equal-tract OLS (D4) with no controls; the slope test
+          is one-sided, so a variant can only fail to support H3. The H3
+          battery states no H3 verdict; H2 verdicts are as confirmatory as
+          H3's, and the manifest says so. H2_CAVEAT is Entry 5's text and is
+          compared with it by a test. Reuses 10's machinery through
+          core_io.load_sibling and sets tr._PROC_DIR on its copy.
+REGISTER  D-A; D-B; D-C; D4; C2.4; Entry 5; A.6/A.7; D-RULE; F-26; PASS-1
 """
-10b_SQ2_robustness.PY — SQ2 / H3 robustness battery for the national threshold
-==============================================================================
-Robustness companion to 10_SQ2_threshold.py. It asks ONE question (Section 13 of
-the refactor brief):
 
-    Does the substantive H3 conclusion (per-outcome verdict for CER/CDI/DII)
-    change under reasonable alternative specifications?
-
-The primary analysis fixes ONE approved specification -- BIVARIATE (outcome on
-FIAR alone) and fully switching, which is Hansen's own model,
-equal-tract OLS, CBO FIAR, a 5% regime-size floor on the threshold grid (D-B,
-2026-08-20 -- no quantile trim), own threshold per outcome, and a one-sided
-Delta-beta test on HC0 standard errors at tau_hat. Each outcome is concluded on
-its own raw p at alpha, with NO multiplicity correction (D-A, 2026-08-20). This
-script re-runs that exact three-step pipeline under each alternative below and
-prints whether any outcome's verdict flips.
-
-EVERY VARIANT BELOW IS EQUAL-TRACT OLS (D4). Weighting is not a dimension of
-this battery: the "unweighted" variant was deleted with the policy-weighted
-primary it used to contrast against, and no policy-weighted variant replaces it.
-
-ALTERNATIVES STRESS-TESTED
---------------------------
-  choi_fiar           Choi et al. (2024) FIAR = mean_premium / income (vs CBO
-                      median_premium / income).
-  regime_floor_       looser / tighter regime-size floor on the threshold grid
-    0.025 / 0.10      (2.5% and 10%; 10% is the value in force before D-B).
-  trim_0.15_legacy    the RETIRED rule: Hansen's 15% quantile trim with the
-                      pre-D-B 10% floor. Reproduces the frozen pre-D-B primary
-                      bit-identically, which is what proves the grid is the
-                      only thing D-B moved.
-  imposed_cer_tau     CDI/DII evaluated at CER's estimated tau (the former
-                      pre-registered headline) instead of their own break.
-  building_only       CDI_building / DII_building (building-coverage/deductible
-                      only) instead of the total-coverage / combined-deductible
-                      headline outcomes.
-
-THIS FILE RUNS THE FIAR CANDIDATE ONLY (C2.4 setting, 2026-08-20). The primary
-stage now estimates a second threshold variable, poverty_rate, beside FIAR;
-whether the robustness battery should also be run for it is a LATER decision,
-so nothing here reads THRESHOLD_CANDIDATES and every variant below is a FIAR
-variant (CBO or Choi -- both are FIAR definitions, not a different variable).
-
-The slope test here is the SAME confirmatory one as the primary, and since
-D-C (2026-08-20) it is an INTERSECTION-UNION test:
-10_SQ2_threshold.SLOPE_HYPOTHESIS requires beta_above > 0 AND delta_beta > 0,
-each at alpha on HC0 standard errors at tau_hat. It is one-sided, so a variant can only fail to
-support H3, never "support" a flattening; there is no downward mirror and no
-second slope family. Stage 2b (the Hansen LR confidence set) is computed here too,
-by the primary module's own functions -- except for the imposed-tau variant, which
-did not estimate a threshold and therefore reports none.
-
-Reuses the Hansen machinery + the H3 classifier/verdict from 10_SQ2_threshold.py
-through core_io.load_sibling (its module name starts with a digit, so a plain
-import is not possible). Run order: 09 -> 10_SQ2 -> 10b.  NOTE: this is robustness, not the
-headline -- it defaults to a smaller bootstrap draw count than 10_SQ2 --mode final.
-
-OUTPUT
-------
-  output/tables/sq2/robustness/threshold_h3_robustness.csv   one row per (variant, outcome):
-      verdict, existence and confirmatory slope p-values (raw; no correction and
-      no mirror), tau_hat and its Hansen heteroskedastic LR 95% confidence set
-      (outer bounds, component count and the disconnected / full-support flags),
-      Delta-beta and its HC0 standard error, the descriptive fitted values at
-      tau_hat and their difference, verdict_changed_vs_primary, the
-      weak-identification flags behind a downgraded verdict, where an imposed-tau
-      outcome inherited its threshold support from, and -- for no_controls only --
-      the tau_hat location comparison against the primary.
-  output/tables/sq2/robustness/threshold_h3_hls_set_b999.csv   one row: the HLS set of ONE
-      cell (HLS_B_SENS_CELL) re-run at B = 999, in threshold_h3_hls_set.csv's
-      schema and built by the same function, as the bootstrap-size sensitivity.
-  (No variant panels and no by-regime collinearity diagnostic are written any
-  more: the collinearity diagnostic was removed with the control-conditioning
-  variants on 2026-08-10, and this section still listed both until CL-1 B3.)
-  output/tables/sq2/robustness/threshold_h2_year_change.csv   the H2 test. NOT a robustness
-      output: a PRIMARY hypothesis test, hosted here because H2 must run on
-      exactly the estimation samples this file already builds. One row per
-      outcome: the policy-weighted 2023->2024 mean change with a county-block
-      95% CI in percentage points, the two-sided and one-sided-adverse p, the
-      raw two-sided p, and a PER-OUTCOME verdict. CTU appears as a descriptive
-      row with no verdict, which is about what that margin means rather than
-      about multiplicity. The rule is
-      docs/preregistration_sq2.md, Entry 5.
-"""
+# #####################################################################
+# 1  IMPORTS AND CONFIGURATION
+# #####################################################################
 
 from __future__ import annotations
 
@@ -131,21 +118,11 @@ LOG_PATH: str = os.path.join("output", "logs", "sq2_robustness.log")
 OUT_MANIFEST: str = os.path.join("output", "tables", "sq2", "robustness",
                                  "sq2_robustness_manifest.json")
 
-# Set from the CLI in __main__; read by main().
-ALLOW_DIRTY: bool = False
-FORCE_STALE: bool = False
-
 # The boolean weak-identification flags 10_SQ2_threshold.compute_weak_id_flags()
 # returns, in the order they are written to threshold_h3_robustness.csv. Listed
 # here (rather than read off a returned dict) so a variant whose ESTIMATION
 # FAILED still emits every column, and the CSV has one fixed schema.
-# The five below are the WHOLE set compute_weak_id_flags() now returns. The five
-# that used to follow them -- confidence_interval_wide,
-# bootstrap_threshold_multimodal, too_few_counties_below/above and
-# excessive_bootstrap_failures -- were produced ONLY by the retired pairs
-# bootstrap and the retired county-count guards. Nothing has computed them since
-# D4, so they were emitting a constant False column; they are removed rather than
-# resurrected, and the bootstrap that produced them is not coming back.
+# The five below are the WHOLE set compute_weak_id_flags() returns.
 WEAK_ID_BOOL_COLUMNS: tuple[str, ...] = (
     "weak_identification_flag",
     "weak_identification_hard",
@@ -155,15 +132,9 @@ WEAK_ID_BOOL_COLUMNS: tuple[str, ...] = (
 )
 
 
-# =============================================================
-# THE with-controls VARIANTS
-# =============================================================
-# The primary model is BIVARIATE (10_SQ2_threshold's THEORY section), so the
-# conditioning question lives here: what happens to the threshold, and to the
-# verdict, once the controls are in the regression? These are the variants that
-# ask it, and the ones the tau-comparison columns are computed for.
-# CONTROL_VARIANTS / CONTROL_VARIANT_CAVEAT were removed with the two
-# control-conditioning variants they described (2026-08-10, author decision).
+# #####################################################################
+# 2  ONE VARIANT: SAMPLE, ESTIMATE, SUPPORT
+# #####################################################################
 
 
 def _build_panel(tr, proc_dir: str, nfip_path: str) -> pd.DataFrame:
@@ -495,6 +466,10 @@ def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) 
     return rows
 
 
+# #####################################################################
+# 3  HLS B SENSITIVITY (A.6)
+# #####################################################################
+
 def hls_b_sensitivity(tr, df, seed: int):
     """Re-run ONE cell's HLS set at B = 999 and return it in the set schema.
 
@@ -532,6 +507,10 @@ def hls_b_sensitivity(tr, df, seed: int):
     }
     return tr.build_hls_set_table([row])
 
+
+# #####################################################################
+# 4  THE BATTERY AND ITS REPORT
+# #####################################################################
 
 def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -> pd.DataFrame:
     """Run every variant, compare each per-outcome verdict to the primary, and
@@ -714,15 +693,6 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
     return frame
 
 
-# The by-regime COLLINEARITY DIAGNOSTIC lived here until 2026-08-10. It reported,
-# per outcome and regime, FIAR's correlation with each control and the standard
-# error FIAR's slope paid for conditioning on them. That is a question only a
-# CONTROLLED specification can ask, and the control variants it defended were
-# removed by author decision on the same date: adding controls changes the
-# estimand rather than checking the bivariate result's robustness. With no
-# controlled variant left, the diagnostic had no subject.
-# sq2_collinearity_by_regime.csv is no longer written by this stage.
-
 def _print_robustness(frame: pd.DataFrame) -> None:
     print(f"\n{'=' * 78}\nSQ2 / H3 ROBUSTNESS -- does the substantive verdict change?\n{'=' * 78}")
     print(f"\n  {'Variant':<18} {'Outcome':<6} {'tau%':>6} {'exist p':>12} "
@@ -743,13 +713,6 @@ def _print_robustness(frame: pd.DataFrame) -> None:
               f"weak-identification flag (Task 4 -- the battery used to skip this check):")
         for _, r in weak_rows.iterrows():
             print(f"     - {r['variant']}/{r['outcome']}: {r['weak_identification_reason']}")
-    # The with-controls tau-comparison table used to print here. It went with
-    # the control-conditioning variants themselves (author decision, 2026-08-10:
-    # controls change the estimand rather than checking the bivariate result),
-    # and with CONTROL_VARIANTS / CONTROL_VARIANT_CAVEAT. The block survived that
-    # cleanup as dead code -- `nc` could only ever be empty -- and raised
-    # NameError on the first FINAL run, because nothing imports-and-calls this
-    # function in the test suite. tests/test_sq2_robustness_reporting.py now does.
 
     n_changed = int(frame["verdict_changed_vs_primary"].sum())
     print(f"\n  {n_changed} of {len(frame) - 3} non-primary (variant, outcome) cells change verdict vs the primary.")
@@ -762,9 +725,11 @@ def _print_robustness(frame: pd.DataFrame) -> None:
         print("  => H3 conclusion is SPECIFICATION-SENSITIVE for the cells listed above; interpret with care.")
 
 
-# =============================================================
-# H2 — DO THE COVERAGE OUTCOMES CHANGE 2023 -> 2024?
-# =============================================================
+# #####################################################################
+# 5  H2 - THE YEAR-CHANGE TEST
+# #####################################################################
+
+# --- H2 — DO THE COVERAGE OUTCOMES CHANGE 2023 -> 2024? ---
 # THIS IS A PRIMARY-HYPOTHESIS TEST, NOT A ROBUSTNESS CHECK. It is hosted in this
 # file for one reason only: 10b already builds the Steps A-C panel and each
 # outcome's estimation sample, and H2 must run on EXACTLY those samples. Building
@@ -1001,6 +966,10 @@ def _print_h2(frame: pd.DataFrame) -> None:
         for _, r in frame.iterrows()) + ".")
 
 
+# #####################################################################
+# 6  MAIN
+# #####################################################################
+
 def main(mode: str = "final", n_boot: Optional[int] = None,
          allow_dirty: bool = False, force: bool = False) -> None:
     started = time.time()
@@ -1056,13 +1025,6 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     print(f"\nSaved {HLS_B_SENS_FILENAME} ({len(b999)} row) to "
           f"{os.path.relpath(b999_path, BASE_DIR)}")
 
-    # The by-regime collinearity diagnostic was REMOVED on 2026-08-10 with the
-    # control variants it existed to defend: it reported FIAR-vs-control
-    # correlation and control VIFs inside each regime, which is a question only
-    # a controlled specification can ask. The bivariate primary has no controls
-    # to be collinear with. sq2_collinearity_by_regime.csv is no longer written.
-
-
     # H2 -- a PRIMARY hypothesis test, hosted here for the panel (see the section
     # header above h2_year_change). It reuses the panel and each outcome's H3
     # estimation sample, and shares this stage's bootstrap size and seed rather
@@ -1082,10 +1044,6 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
         script="10b_SQ2_robustness.py",
         base_dir=BASE_DIR,
         input_paths=[i.path for i in inputs if os.path.exists(i.path)],
-        # sq2_collinearity_by_regime.csv is NOT listed: this stage stopped
-        # writing it when the collinearity diagnostic went with the control
-        # variants (2026-08-10). A manifest naming an output the run did not
-        # produce is worse than one that omits it.
         # The B = 999 sensitivity table is DECLARED here, not just written: an
         # artefact a stage produces without naming it in its own manifest cannot
         # be traced back to the run that made it (same defect and same fix as
@@ -1145,8 +1103,6 @@ if __name__ == "__main__":
                         help="run even though a declared input is older than something it "
                              "was derived from. The manifest records which.")
     args = parser.parse_args()
-    ALLOW_DIRTY = args.allow_dirty
-    FORCE_STALE = args.force
 
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
