@@ -1,121 +1,34 @@
+"""core_stats.py - the shared numerical definitions: quantiles, B19001, terciles
+
+PURPOSE   Holds every numerical rule that more than one question family uses,
+          so it is defined once: the weighted quantile, the ACS B19001 income
+          brackets, the national income-tercile cut, block Moran's I and CPI-U
+          restatement. Nothing here knows what a FIAR is, what CBO published or
+          which hypothesis is tested. Consumers: 03b, 07, 07b, 09, 09b, 09c,
+          09d, 09e, 10_SQ2_indicators, 10_SQ2_threshold, 11, 14 and sq1_core.
+INPUTS    none (library). national_income_tercile_cuts reads the fiar_tract
+          parquet whose path the caller passes, when called.
+OUTPUTS   1 quantiles   weighted_quantiles
+          2 B19001      B19001_BOUNDS, B19001_MIDPOINTS, B19001_COLS,
+                        B19001_OPEN_CLASS, B19001_OPEN_TOP_OPENS_AT,
+                        B19001_OPEN_TOP_CLOSE
+          3 terciles    national_income_tercile_cuts
+          4 Moran's I   morans_i_block_residuals
+          5 deflator    deflate_to
+CONTENTS  1 WEIGHTED QUANTILES          weighted_quantiles
+          2 ACS B19001 INCOME BRACKETS  (constants)
+          3 THE ONE INCOME-TERCILE CUT  national_income_tercile_cuts
+          4 BLOCK MORAN'S I             morans_i_block_residuals
+          5 CPI-U DEFLATOR ARITHMETIC   deflate_to
+CONTRACT  Core layer: see core_io's LAYERING RULE. Importing this module prints
+          nothing, reads or writes no file, runs no subprocess and mutates no
+          global state; pandas and scipy are imported inside the functions that
+          need them. Every function is pure except national_income_tercile_cuts
+          (reads its parquet when called, cached by path).
+          tests/test_b19001_definitions_agree.py reads the B19001_* assignments
+          by AST and compares them with 04, 05, 07, 10 and 13.
+REGISTER  SQ1 close-out; Package B; CL-2; SQ1-F; A8.5
 """
-CORE_STATS.PY — the neutral numerical layer
-============================================================================
-Statistical primitives that are true of any weighted sample. Nothing here
-knows what a FIAR is, what CBO published, what a burden threshold is, or which
-hypothesis is being tested.
-
-WHY THIS MODULE EXISTS
-----------------------
-The weighted-quantile algorithm lived in sq1_core.py, and SQ3 needed it. That
-left three options and no good one: SQ3 imports the SQ1 library and the layering
-rule is broken; SQ3 keeps its own copy and the two drift, which is precisely what
-sq1_core.py was created to end; or the function moves to a layer that is neither
-SQ1's nor SQ3's. It moves.
-
-A weighted quantile is not an SQ1 concept. It is the same algorithm whichever
-question asks for it, and nothing about it changes if the SQ1 benchmarks change.
-Its previous address was an accident of which stage happened to need it first.
-
-LAYERING RULE
--------------
-    core layer   (core_io, core_stats)   the bottom; may be imported by anything
-    family cores (sq1_core, sq2_core)    sit above it
-    stages       (00-15)                 sit above both
-
-    stages 00-15 may import core_io and core_stats.
-    ONLY these stages import sq1_core: 03b, 07b, 09, 09b, 09c, 09d, 09e, 13.
-    ONLY these stages import sq2_core: 07b, 10, 10_SQ2_indicators, 11, 11b, 14.
-    Stages never import each other's private symbols.
-
-An SQ2/SQ3/SQ4 stage that imports sq1_core is asserting that SQ2 knows about
-SQ1's benchmarks and verdicts, which is false and would make the SQ1 constants
-reachable — and therefore changeable — from four more places. The same holds
-in the other direction for sq2_core.
-
-The two family cores may import THIS layer. They may not import each other: a
-family core reaching across would put one question family's vocabulary one
-import away from every stage of the other, which is the coupling both were
-split out to prevent. When SQ1 and SQ2 genuinely need the same algorithm — the
-weighted quantile, block Moran's I, the income-tercile cut — it belongs here,
-which is why this module exists at all.
-
-sq2_core.py is the second half of that problem: the SQ2 indicator machinery is
-public there, so an SQ3 stage does not reach into 10_SQ2_indicators.py or
-10_SQ2_threshold.py for it — the sideways case the last line above names.
-
-One exception to the rule stands and is not this file's:
-03b_counting_unit_diagnostic.py may import the CBO published-fact constants from
-sq1_core, and nothing else (docs/preregistration_sq1.md, A8.5). core_io.py's
-module docstring records why; read it there.
-
-WHAT LIVES HERE, AND WHAT DELIBERATELY DOES NOT
-------------------------------------------------
-Here:
-
-  weighted_quantiles    the one weighted-quantile algorithm in the project
-  B19001_MIDPOINTS      the ACS B19001 income-bracket midpoints
-  national_income_tercile_cuts
-                        the one policy-weighted national income-tercile cut
-  morans_i_block_residuals
-                        block Moran's I of a residual vector (see below)
-
-TWO NAMED EXCEPTIONS TO "no domain concept":
-
-    B19001_MIDPOINTS and national_income_tercile_cuts DO carry a domain
-    concept — an ACS table number, and a tract panel weighted by in-force
-    policies. They are here anyway, because the alternative is a copy per
-    consumer: the midpoints in 09_SQ1_national.py and 10_SQ2_threshold.py, and
-    the tercile cut inside a digit-prefixed SQ2 module that
-    10_SQ2_indicators.py would have to load by file path to reach.
-
-    The cut is the project's single definition of "low / medium / high income".
-    Every such statement in the thesis — SQ2's tercile extensions, SQ3's state
-    comparison, and (through dyn_income_group_national.csv) SQ4's income strata
-    — must rest on the same two dollar figures, and a definition reachable only
-    by importing an analysis stage is a definition that will be copied.
-
-    What these do NOT bring with them is any benchmark, verdict or FIAR
-    definition, so the layering rule above is unchanged in substance.
-
-NOT here, and each for a reason:
-
-  equal_weights, weighted_share_above, weighted_share_within, central_interval
-        pure enough to qualify, but nothing outside SQ1 calls them. Moving a
-        function no second consumer needs is a guess about a future caller.
-  county_block_bootstrap, percentile_ci, the Holm adjustment
-        SQ2/SQ3/SQ4 have their own resampling and multiplicity machinery in
-        10_SQ2_indicators.py; extracting these would create a second definition
-        of a bootstrap rather than remove one.
-
-The rule for adding to this file: a helper belongs here when it carries no
-domain concept AND at least two stages in different question-families already
-call it. One caller is not a shared layer.
-
-WHY morans_i_block_residuals SATISFIES THAT RULE
------------------------------------------------
-Stages in two question-families call it — 09c (SQ1) and the SQ2 stages
-10_SQ2_indicators and 10_SQ2_threshold — so the choice is the familiar one
-between a shared layer and copies of one formula.
-
-It carries no domain concept: it is Moran's I of an arbitrary vector under block
-co-membership weights, and knows nothing about counties, tracts, residuals or
-hypotheses beyond the names in its docstring.
-
-NOT to be confused with 10_SQ2_indicators.morans_i_county_block, which is a
-different statistic on a different object: that one takes tract-level INDICATORS
-and gets its p from a permutation test; this one takes a residual vector and uses
-the normal approximation. Neither replaces the other, and neither was merged into
-the other on the strength of a shared surname.
-
-IMPORT CONTRACT
----------------
-Importing this module MUST NOT print anything, read or write any file, run a
-subprocess or mutate global state. Every function here is pure EXCEPT
-national_income_tercile_cuts, which reads the one parquet it is given when
-CALLED — never at import time — and says so in its own docstring.
-"""
-
 from __future__ import annotations
 
 import functools
@@ -126,8 +39,31 @@ import numpy as np
 
 
 # =============================================================
-# WEIGHTED QUANTILES  (one implementation, used for EVERY estimand)
+# 1  WEIGHTED QUANTILES  (one implementation, used for EVERY estimand)
 # =============================================================
+# WHY THIS MODULE EXISTS. A weighted quantile is used by SQ1 (09-09e), by SQ2
+# (10_SQ2_indicators, 10_SQ2_threshold) and by 14_casestudies. Kept in
+# sq1_core.py, that left three options and no good one: the other families
+# import the SQ1 library and the layering rule is broken; they keep their own
+# copy and the copies drift, which is precisely what sq1_core.py was created to
+# end; or the function lives in a layer that is no family's. It lives here.
+#
+# A weighted quantile is not an SQ1 concept. It is the same algorithm whichever
+# question asks for it, and nothing about it changes if the SQ1 benchmarks change.
+#
+# NOT here, and each for a reason:
+#
+#   equal_weights, weighted_share_above, weighted_share_within, central_interval
+#         pure enough to qualify, but nothing outside SQ1 calls them. Moving a
+#         function no second consumer needs is a guess about a future caller.
+#   county_block_bootstrap, percentile_ci (sq1_core) and 09b's holm_adjust
+#         SQ2 has its own resampling and multiplicity machinery in sq2_core and
+#         10_SQ2_indicators; extracting these would create a second definition
+#         of a bootstrap rather than remove one.
+#
+# The rule for adding to this file: a helper belongs here when it carries no
+# domain concept AND at least two stages in different question-families already
+# call it. One caller is not a shared layer.
 
 def weighted_quantiles(
     values: np.ndarray,
@@ -192,7 +128,7 @@ def weighted_quantiles(
 
 
 # =============================================================
-# ACS B19001 INCOME BRACKETS  (the bounds and midpoints live here)
+# 2  ACS B19001 INCOME BRACKETS  (the bounds and midpoints live here)
 # =============================================================
 # The sixteen household-income classes of ACS table B19001, in the published
 # class order that B19001_COLS records: their USD bounds (B19001_BOUNDS), with
@@ -215,8 +151,8 @@ def weighted_quantiles(
 
 #: The open top class, the published edge it opens at, and the value this project
 #: closes it at. The closure is an ASSUMPTION, not a Census figure: it is what the
-#: top midpoint is the centre of and what the vintage rescue and the H7 grid
-#: interpolate towards. 10_SQ2_threshold's interpolation variant deliberately
+#: top midpoint is the centre of and what 07's vintage rescue interpolates
+#: towards. 10_SQ2_threshold's interpolation variant deliberately
 #: leaves the class open (its own B19001_BOUNDS sets the top upper bound to
 #: infinity); that variant is the one place the closure does not reach.
 B19001_OPEN_CLASS: str = "hh_200k_plus"
@@ -251,8 +187,26 @@ B19001_COLS: list[str] = list(B19001_BOUNDS.keys())
 
 
 # =============================================================
-# THE ONE INCOME-TERCILE CUT
+# 3  THE ONE INCOME-TERCILE CUT
 # =============================================================
+# TWO NAMED EXCEPTIONS TO "no domain concept":
+#
+#     B19001_MIDPOINTS and national_income_tercile_cuts DO carry a domain
+#     concept -- an ACS table number, and a tract panel weighted by in-force
+#     policies. The midpoints are here because the alternative is a copy per
+#     consumer (07, 07b, 09, 10_SQ2_threshold and 11 read them). For the
+#     tercile cut that argument is open: only SQ2 calls it, and sq2_core is now
+#     a non-numbered home for it (register finding, D3.0).
+#
+#     The cut is the project's single definition of "low / medium / high income".
+#     Every such statement in the thesis -- 10_SQ2_threshold's tercile
+#     extensions, 10_SQ2_indicators' income groups and, through
+#     dyn_income_group_national.csv, 13_figures' income-tercile figure -- must
+#     rest on the same two dollar figures, and a definition reachable only by
+#     importing an analysis stage is a definition that will be copied.
+#
+#     What these do NOT bring with them is any benchmark, verdict or FIAR
+#     definition, so the layering rule is unchanged in substance.
 
 @functools.lru_cache(maxsize=None)
 def national_income_tercile_cuts(fiar_tract_path: str) -> tuple[float, float]:
@@ -314,8 +268,21 @@ def national_income_tercile_cuts(fiar_tract_path: str) -> tuple[float, float]:
 
 
 # =============================================================
-# BLOCK MORAN'S I
+# 4  BLOCK MORAN'S I
 # =============================================================
+# WHY morans_i_block_residuals SATISFIES THE RULE ABOVE. Stages in two
+# question-families call it -- 09c (SQ1) and 10_SQ2_threshold (SQ2) -- so the
+# choice is the familiar one between a shared layer and copies of one formula.
+#
+# It carries no domain concept: it is Moran's I of an arbitrary vector under block
+# co-membership weights, and knows nothing about counties, tracts, residuals or
+# hypotheses beyond the names in its docstring.
+#
+# NOT to be confused with 10_SQ2_indicators.morans_i_county_block, which is a
+# different statistic on a different object: that one takes tract-level INDICATORS
+# and gets its p from a permutation test; this one takes a residual vector and uses
+# the normal approximation. Neither replaces the other, and neither was merged into
+# the other on the strength of a shared surname.
 
 def morans_i_block_residuals(values, blocks):
     """Block Moran's I of *values* under co-membership weights within *blocks*.
@@ -361,7 +328,7 @@ def morans_i_block_residuals(values, blocks):
 
 
 # =============================================================
-# CPI-U DEFLATOR ARITHMETIC
+# 5  CPI-U DEFLATOR ARITHMETIC
 # =============================================================
 # Restating dollars is not an SQ1 concept, and 03b_counting_unit_diagnostic.py
 # needs it: a shared algorithm belongs in this layer, so that no stage reaches
