@@ -1,97 +1,65 @@
-"""
-09c_FIAR_RESPONSE_LINK.PY — the FIAR x coverage-response dose-response link
-============================================================================
-WHY THIS IS ITS OWN FILE
-------------------------
-This analysis does not answer SQ1's distribution-and-benchmark question, so it
-is not part of 09_SQ1_national.py; it is NOT a robustness check either, so it
-is not part of 09b_SQ1_robustness.py.
+"""09c_FIAR_response_link.py - SQ1 x SQ2 link: FIAR dose-response on the change outcomes
 
-It remains an SQ1-owned analysis: it establishes the FIRST-ORDER behavioural
-premise that 10_SQ2_threshold.py's kink test presupposes — does each coverage
-response rise MONOTONICALLY with affordability burden at all, before SQ2 asks
-whether it JUMPS at a threshold tau*?
-
-SCOPE: NATIONAL ONLY. Every estimate this file produces is computed on the full
-national retained sample; no state subsample is built, reported or written here.
-State-level cuts live in 14_casestudies.py (appendix case studies).
-
-The estimator, its outputs and their schemas are UNCHANGED from the version that
-lived in 09_SQ1_national.py, so 13_figures.py and 14_casestudies.py
-(which reuses run_dose_response for its own state-level analysis) keep working
-untouched.
-
-C20 - TREATMENT A (merged tract units, 2026-09-30)
---------------------------------------------------
-The link panel is one row per UNIT, not per tract code: 07b_tract_units.py
-merges every retired 2010 tract code carrying policies with its 2020 successors
-(connected components of the Census relationship file), because FEMA's
-re-geocoding between the snapshots otherwise reads as exit at the old code and
-gain at the new ones. The panel, the change outcomes CER/CDI/DII/CTU and the
-unit FIAR come from data/processed/unit_panel_{pair}.parquet; an unmerged unit
-is the tract it always was, and its FIAR level is checked against fiar_tract.
-Level outcomes (09's FIAR distribution and benchmark) are untouched.
-
-INPUT
------
-  data/processed/unit_panel_{Y0}_{Y1}.parquet, tract_units_{Y0}_{Y1}.parquet
-                                            (07b_tract_units.py; the panel)
-  data/processed/fiar_tract_B19013_{YEAR}.parquet   (09_SQ1_national.py)
-  data/processed/nfip_sfh_analysis.parquet   (03_nfip_filters_applied.py)
-  data/raw/tab20_tract20_tract10_natl.txt    Census 2020<->2010 tract relationship
-  data/raw/acs22_cousub22_tract22_st09.txt   Census 2022 Connecticut relationship
-                                              (both read by core_geo for the
-                                              Connecticut tract-key rename in
-                                              build_link_panel)
-
-INCOME BASIS
-------------
-B19013 ONLY, declared as ANALYSIS_INCOME_BASIS and ASSERTED against the
-income_basis column of the tract file before anything is read. It is deliberately
-not a CLI argument: the two outputs below have fixed names with no basis in them,
-so a second basis would overwrite the first rather than sit beside it.
-
-OUTPUT
-------
-  output/tables/sq1/primary/response/fiar_response_gradient.csv     per-outcome
-                                                FIAR-decile curves
-  output/tables/sq1/primary/response/fiar_response_association.csv  rank / slope /
-                                                semi-elasticity
-  output/tables/sq1/primary/response/fiar_response_slope_diagnostics.csv   W6: one row
-                                                per reported slope — weighted R2,
-                                                influence, bivariate RESET,
-                                                block Moran's I
-  output/tables/sq1/primary/response/fiar_response_slope_residuals.parquet W6:
-                                                per-observation fitted / residual
-                                                / weight / leverage / Cook's D
-                                                (input of the W6 diagnostics
-                                                figures, which 13_figures.py
-                                                DEFERS: nothing reads it, and the
-                                                file is gitignored)
-  output/tables/sq1/primary/response/sq1_response_link_manifest.json   the run's provenance record
-  output/logs/sq1_response_link.log                   the run transcript
-
-RUN ORDER
----------
-  python src/07_acs_nfip_match.py
-  python src/09_SQ1_national.py --income-basis B19013
-                               (writes fiar_tract_B19013_{YEAR}.parquet)
-  python src/09c_FIAR_response_link.py [--allow-dirty] [--force]
-
-THIS FILE MAY NEVER
--------------------
-  * rebuild a sample, or call 07's matcher, or aggregate a year of raw NFIP
-    records into a new tract universe. It imports 07 for three DEFINITION
-    helpers — in_force_predicate, in_force_snapshot_date and
-    counting_unit_label — so that its outcome aggregate asks the one in-force
-    definition rather than restating it, and its manifest can record what one
-    counted record is without restating that either;
-  * run on a basis other than ANALYSIS_INCOME_BASIS (asserted);
-  * produce artefacts that correspond to no commit without --allow-dirty.
+PURPOSE   Establishes the first-order behavioural premise 10_SQ2_threshold.py's
+          kink test presupposes: does each change indicator (CER/CDI/DII; CTU
+          optional) rise MONOTONICALLY with the affordability burden (FIAR) at
+          all, before SQ2 asks whether it JUMPS at a threshold? Binned gradient,
+          Spearman rho, slope and burden semi-elasticity across C20 units,
+          national scope. It is neither SQ1's distribution question (09) nor a
+          robustness check (09b). 14_casestudies.py reuses run_dose_response for
+          its state-level appendix case studies.
+INPUTS    data/processed/tract_units_<pair>.parquet, unit_panel_<pair>.parquet -> 07b
+          data/processed/fiar_tract_B19013_<baseline year>.parquet -> 09 (in a pass
+            the primary tree's copy, read through core_io.primary_input)
+          data/processed/nfip_sfh_analysis.parquet -> 03
+          data/raw/tab20_tract20_tract10_natl.txt, acs22_cousub22_tract22_st09.txt
+            -> Census downloads (the Connecticut tract-key rename)
+OUTPUTS   output/tables/sq1/primary/response/fiar_response_gradient.csv
+            (per-outcome FIAR-decile curves) -> 13_figures
+          .../fiar_response_association.csv (rank / slope / semi-elasticity)
+          .../fiar_response_slope_diagnostics.csv (W6: one row per reported slope;
+            weighted R2, influence, bivariate RESET, block Moran's I)
+          .../fiar_response_slope_residuals.parquet (W6 per-observation export for
+            the deferred W6 figures; nothing reads it; gitignored)
+          manifest .../sq1_response_link_manifest.json
+          log output/logs/sq1_response_link.log
+RUN       python src/09c_FIAR_response_link.py [--allow-dirty] [--force]; after 07,
+            08, 07b and 09 --income-basis B19013. Runs in a pass (PASS-1 R3
+            chain): the NFIP and unit files from the pass tree, the baseline
+            fiar_tract from the primary tree.
+CONTENTS  1 IMPORTS AND CONFIGURATION                      (imports)
+          2 DOSE-RESPONSE CONFIGURATION                    (constants)
+          3 PROVENANCE AND DECLARED INPUTS                 _baseline_fiar_path
+          4 THE LINK: ESTIMATORS AND W6 SLOPE DIAGNOSTICS  print_attrition_report
+          5 THE LINK PANEL (the contract with 07b)         _in_force_sql
+          6 THE GRADIENT                                   compute_gradient
+          7 THE ASSOCIATION AND THE RUN                    compute_association
+          8 MAIN                                           write_manifest
+CONTRACT  With 07b (build_link_panel, section 5): read_unit_files raises naming
+          07b when the unit files are absent; the UNIT-COUNT check ("unit count
+          divergence") requires every unit's n_policies at both snapshots to
+          equal this stage's CT-renamed per-code in-force count summed through
+          tract_units' map; the BASELINE check ("fiar_tract divergence")
+          requires every unmerged unit to carry its fiar_tract tract's
+          n_policies exactly and its FIAR_median to rtol 1e-12; stage_inputs
+          declares both unit files as produced_by 07b. Loads 07 for three
+          definition helpers only (in_force_predicate, in_force_snapshot_date,
+          counting_unit_label) and 07b for pair_label, TRACT_UNITS_TMPL,
+          UNIT_PANEL_TMPL and read_unit_files; it never rebuilds a sample or
+          calls 07's matcher. Income basis B19013 only (ANALYSIS_INCOME_BASIS,
+          asserted; not a CLI argument because the outputs carry no basis in
+          their names). 14_casestudies.py rebinds RESPONSE_SCOPES,
+          GRADIENT_FILENAME, ASSOCIATION_FILENAME, SLOPE_DIAGNOSTICS_FILENAME and
+          SLOPE_RESIDUALS_FILENAME at run time; they are read at call time.
+          Text pins: "res_dir = _response_results_dir(RUN_ROOT)" and
+          "run_root=RUN_ROOT" (test_pass_safety); exactly one `_in_force_sql()`
+          call site (test_in_force_single_definition). Tests monkeypatch N_BINS
+          and read DEDUCTIBLE_USD.
+REGISTER  C20; PASS-1 (R1, R3); Package A; CL-2 B3; F-60
 """
 
 # =============================================================
-# IMPORTS
+# 1  IMPORTS AND CONFIGURATION
 # =============================================================
 import math
 import os
@@ -127,10 +95,9 @@ import core_io
 # pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
 # list type — so the primary run is unchanged (core_io.PAIR_YEARS).
 YEARS = list(core_io.run_context().years)
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
-# set, in which case this stage's data/processed,
-# output/tables and output/logs move under the pass tree
-# while BASE_DIR keeps identifying the repository (core_io.run_root).
+# The DATA/OUTPUT root. Identical to the repository root (core_io.repo_root())
+# unless FIA_PAIR is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass tree (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 import core_stats
 import sq1_core as _core
@@ -140,52 +107,22 @@ import labels as GL  # noqa: E402
 #     ELSE: in_force_predicate(), in_force_snapshot_date() and
 #     counting_unit_label(). The predicate is the project's single SQL definition
 #     of "in force in year Y"; this file's outcome aggregate asks for it instead
-#     of spelling the condition out, because a second copy of the condition is
-#     how this file came to select policy TERMS under the annual window while
-#     reading tract files built on the snapshot. The manifest has to say what one
+#     of spelling the condition out, so its selection cannot drift from the
+#     snapshot definition the unit and tract files are built on. The manifest has
+#     to say what one
 #     counted record IS, and n_policies keeps its name across the counting-unit
 #     correction, so a manifest without that block cannot tell a reader whether
 #     its counts are policies in force or policy terms. Reading all three from 07
 #     is the only way to record them that cannot drift. 07 guards its
 #     module-level code, so this executes no analysis, prints nothing and writes
-#     nothing — and this file still builds no sample of its own (see THIS FILE
-#     MAY NEVER, above). ---
+#     nothing — and this file still builds no sample of its own (see CONTRACT,
+#     above). ---
 _MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_acsnfip_match")
 
 # 07b, the C20 unit stage: its unit panel is this stage's panel (treatment A),
-# read through its one reader, read_unit_files.
+# read through 07b's reader, read_unit_files.
 _UNITS = core_io.load_sibling("07b_tract_units.py", "_tract_units_for_09c")
 
-
-def _in_force_sql(year: int, alias: str = "") -> str:
-    """07's in-force predicate for *year*, checked against config before use.
-
-    The condition itself is defined once, in 07_acs_nfip_match.in_force_predicate,
-    and is never written out here. This wrapper only ASSERTS that what came back
-    is the condition config.IN_FORCE_MODE declares: under "snapshot" it must name
-    the resolved snapshot date and must not carry the annual window's year-open
-    bound, and under "window" the reverse.
-
-    The check exists because the failure it catches is SILENT. This file reads
-    tract files that 07 built under the snapshot definition; a predicate that
-    drifted back to the window would select policy TERMS on one side of the join
-    and policies in force on the other, and nothing in the numbers would look
-    wrong.
-    """
-    predicate = _MATCH.in_force_predicate(year, alias=alias)
-    window_bound = f">= '{year}-01-01'"
-    if IN_FORCE_MODE == "snapshot":
-        required, forbidden = f"DATE '{_MATCH.in_force_snapshot_date(year)}'", window_bound
-    else:
-        required, forbidden = window_bound, "DATE '"
-    if required not in predicate or forbidden in predicate:
-        raise RuntimeError(
-            f"in-force predicate disagrees with config.IN_FORCE_MODE = "
-            f"{IN_FORCE_MODE!r}: expected it to contain {required!r} and not "
-            f"{forbidden!r}.\n    predicate: {predicate}\n"
-            f"  07_acs_nfip_match.in_force_predicate and config have diverged; this "
-            f"run would mix two counting units.")
-    return predicate
 
 # The canonical weighted-quantile implementation, shared with 09 and 09b. Equal
 # tract weighting is the same function called with unit weights; the dose-response
@@ -200,7 +137,8 @@ RANDOM_SEED: int = 42
 # tract files of ONE basis and describes its FIAR as that basis's denominator
 # throughout. Switching it to another basis requires changing this constant and
 # nothing else: the input filename template below is derived from it, and the
-# assertion in load_fiar_panel() checks the file actually carries it.
+# assertion in _assert_income_basis(), called by build_link_panel(), checks the
+# file actually carries it.
 #
 # It is deliberately NOT a CLI argument. Every consumer of this file's outputs
 # (13_figures.py, 14_casestudies.py) reads them by fixed path with no
@@ -210,25 +148,9 @@ ANALYSIS_INCOME_BASIS: str = "B19013"
 # The shared tract file this analysis reads (owned and written by 09).
 FIAR_TRACT_FILENAME_TMPL = _core.fiar_tract_filename_tmpl(ANALYSIS_INCOME_BASIS)
 
-def _assert_income_basis(path: str) -> None:
-    """Fail loudly unless *path* carries ANALYSIS_INCOME_BASIS.
-
-    Reads only the income_basis column, so the check costs nothing on a
-    multi-hundred-megabyte file.
-    """
-    basis = pd.read_parquet(path, columns=["income_basis"])
-    found = set(basis["income_basis"].dropna().unique())
-    expected = {v for v in found if str(v).startswith(ANALYSIS_INCOME_BASIS + " (")}
-    if not found or found != expected:
-        raise ValueError(
-            f"INCOME-BASIS MISMATCH in {os.path.basename(path)}: the file carries "
-            f"{sorted(found)}, but this analysis is written for "
-            f"{ANALYSIS_INCOME_BASIS!r} and describes its FIAR as that denominator "
-            "throughout. Refusing to run.")
-
 
 # =============================================================
-# DOSE-RESPONSE CONFIG  (Part 2 — the FIAR x coverage-response link)
+# 2  DOSE-RESPONSE CONFIGURATION
 # =============================================================
 # The behavioural premise for SQ2: does each change indicator
 # (CER/CDI/DII) rise MONOTONICALLY with affordability burden (FIAR) at all,
@@ -257,7 +179,7 @@ OUTCOMES: list[str] = ["CER", "CDI", "DII"]
 # the outcome is defined on). CER is the only EXTENSIVE-count outcome that retains
 # full exits (n_Y1=0 -> 1.0) and gets the re-geocoding safeguard; the others are
 # intensive/contents margins defined only on survivors (n_Y1>0). ASCII only
-# (Windows cp1252 consoles choke on em-dashes; same convention as 08).
+# (Windows cp1252 consoles choke on em-dashes; as in 10_SQ2_indicators.py).
 OUTCOME_META: dict[str, dict[str, str]] = {
     "CER": dict(label="net policy loss rate",
                 adverse="policies lost (extensive count margin)",
@@ -274,10 +196,10 @@ OUTCOME_META: dict[str, dict[str, str]] = {
 }
 CER_OUTCOME: str = "CER"   # the one outcome that keeps full-exit tracts + the re-geocoding safeguard
 
-# Dose-response reporting scope. SQ1 is NATIONAL ONLY (see module docstring): any
-# state-level dose-response comparison is SQ3's question and is implemented in
-# 14_casestudies.py, never here. This list is fixed at the national scope
-# and no state code may be added to it.
+# Dose-response reporting scope. This file never adds a state code: it is
+# NATIONAL. 14_casestudies.py (appendix case studies) rebinds RESPONSE_SCOPES at
+# run time, and 09c's writers then write its state files (see
+# _write_response_tables).
 RESPONSE_SCOPES: list[str] = ["NATIONAL"]
 
 N_BINS: int = 10                                 # FIAR quantile bins for the gradient (deciles)
@@ -292,9 +214,10 @@ REGEOCODE_CER_THRESHOLD: float = 0.80
 REGEOCODE_OFFSET_RATIO: float = 0.50
 
 # Deductible-code -> USD schedule for the building-deductible mean that drives DII.
-# Verbatim from 10_SQ2_threshold.py::DEDUCTIBLE_USD (itself a copy of
-# 02_nfip_quality_check.py's map). Code 'H' ($200, Group Flood) is excluded upstream
-# by 03_ Filter 8 and never matched; NULL codes are ignored by AVG.
+# Same values as sq2_core.DEDUCTIBLE_USD (02_nfip_quality_check.py's
+# deductible_map); kept here because an SQ1 stage does not import an SQ2 core
+# (F-60). Code 'H' ($200, Group Flood) is excluded upstream by 03_ Filter 8 and
+# never matched; NULL codes are ignored by AVG.
 DEDUCTIBLE_USD: dict[str, float] = {
     "0": 500.0, "1": 1_000.0, "2": 2_000.0, "3": 3_000.0, "4": 4_000.0,
     "5": 5_000.0, "9": 750.0, "A": 10_000.0, "B": 15_000.0, "C": 20_000.0,
@@ -324,7 +247,7 @@ SLOPE_DIAGNOSTICS_FILENAME = "fiar_response_slope_diagnostics.csv"
 SLOPE_RESIDUALS_FILENAME = "fiar_response_slope_residuals.parquet"
 
 # =============================================================
-# PROVENANCE
+# 3  PROVENANCE AND DECLARED INPUTS
 # =============================================================
 ANALYSIS_NAME: str = ("SQ1 dose-response link — FIAR x coverage-response "
                       "gradient and association")
@@ -334,14 +257,10 @@ ANALYSIS_NAME: str = ("SQ1 dose-response link — FIAR x coverage-response "
 LOG_PATH: str = os.path.join("output", "logs", "sq1_response_link.log")
 OUT_MANIFEST: str = os.path.join(RESPONSE_RESULTS_SUBDIR, "sq1_response_link_manifest.json")
 
-# Set from the CLI in __main__.
-ALLOW_DIRTY: bool = False
-FORCE_STALE: bool = False
-
 
 def _baseline_fiar_path(proc_dir: str) -> str:
     """fiar_tract_{BASELINE_YEAR}: under *proc_dir* on the primary pass; in a pass
-    (PASS-1, ruling 2) the PRIMARY tree's copy, read through core_io.primary_input
+    (PASS-1) the PRIMARY tree's copy, read through core_io.primary_input
     - 09 is primary-only (X-025), so a pass has no fiar_tract of its own."""
     name = FIAR_TRACT_FILENAME_TMPL.format(year=BASELINE_YEAR)
     if core_io.run_context().is_primary:
@@ -388,16 +307,16 @@ def stage_inputs(base_dir: str, run_root: "str | None" = None) -> list[core_io.S
         inputs.append(core_io.StageInput(
             path=_baseline_fiar_path(proc),
             produced_by="09_SQ1_national.py (primary tree; read-only in a pass)"))
-    # The two Census files core_geo builds the Connecticut mapping from. Declared
-    # NON-OPTIONAL, as 10_SQ2_threshold.py declares them: without the rename every
-    # Connecticut join in build_link_panel misses, and the staleness guard must
-    # see a file this stage's outcomes depend on.
     # C20: the unit files 07b writes, derived from the NFIP extract.
     pair = _UNITS.pair_label(YEARS)
     for tmpl in (_UNITS.TRACT_UNITS_TMPL, _UNITS.UNIT_PANEL_TMPL):
         inputs.append(core_io.StageInput(
             path=os.path.join(proc, tmpl.format(pair=pair)),
             produced_by="07b_tract_units.py", depends_on=(nfip,)))
+    # The two Census files core_geo builds the Connecticut mapping from. Declared
+    # NON-OPTIONAL, as 10_SQ2_threshold.py declares them: without the rename every
+    # Connecticut code misses 07b's code map, and the staleness guard must see a
+    # file this stage's outcomes depend on.
     raw = os.path.join(base_dir, RAW_DATA_DIR)
     inputs.append(core_io.StageInput(
         path=os.path.join(raw, CROSSWALK_FILENAME),
@@ -424,13 +343,12 @@ def _geo_paths(crosswalk_path: "str | None" = None,
 AttritionLog = list[tuple[str, str, int, int]]
 
 # =============================================================
+# 4  THE LINK: ESTIMATORS AND W6 SLOPE DIAGNOSTICS
 # =============================================================
-# PART 2 — THE FIAR x COVERAGE-RESPONSE LINK (dose-response, all margins)
-# =============================================================
-# =============================================================
-# The behavioural link between the STATIC affordability burden (FIAR, computed
-# by 09_SQ1_national.py) and the DYNAMIC change indicators (CER/CDI/DII,
-# whose national indicators are 10_SQ2_indicators.py's). Where
+# The behavioural link between the STATIC affordability burden (FIAR: 09's tract
+# FIAR, carried to units by 07b_tract_units.py) and the DYNAMIC change
+# indicators (CER/CDI/DII, whose national indicators are
+# 10_SQ2_indicators.py's). Where
 # 10_SQ2_threshold.py asks whether the responses jump DISCONTINUOUSLY above a
 # burden threshold tau* (SQ2/H3), this part answers the prior, first-order SQ1
 # question: does each coverage response
@@ -438,7 +356,7 @@ AttritionLog = list[tuple[str, str, int, int]]
 # gradient? Deliberately DESCRIPTIVE-BUT-RIGOROUS and BIVARIATE: for each outcome
 # the FIAR-response gradient, a rank correlation, and a burden semi-elasticity,
 # each with county-cluster-robust inference. Confounder-adjusted slopes and the
-# kink test are 10_SQ2_threshold.py's job. Migrated from 09_fiar_response.py.
+# kink test are 10_SQ2_threshold.py's job.
 #
 # ENDOGENEITY CAVEAT: FIAR = premium / income, and income also affects the
 # coverage-adjustment decision DIRECTLY. The gradients/slopes here are therefore
@@ -507,10 +425,8 @@ def weighted_ols_slope(x: np.ndarray, y: np.ndarray, w: np.ndarray) -> float:
 spearman_rho = _core.spearman_rho
 
 
-# =============================================================
-# W6 — SLOPE DIAGNOSTICS, proportionate to a BIVARIATE weighted design
-# =============================================================
-# The battery here is deliberately smaller than 12b's. That is not laziness about
+# --- W6 — SLOPE DIAGNOSTICS, proportionate to a BIVARIATE weighted design ---
+# The battery here is deliberately small. That is not laziness about
 # SQ1: the diagnostics that apply are the ones the design admits. Each slope below
 # is ONE weighted bivariate fit y = a + b*x with weights w = baseline policies, so
 #   * VIF is undefined — there is one regressor, and nothing to inflate;
@@ -521,11 +437,10 @@ spearman_rho = _core.spearman_rho
 # What DOES apply, and is therefore computed: weighted R-squared, the influence
 # summary, a bivariate RESET, and block Moran's I of the weighted residuals.
 #
-# RESET applies here for the same reason it applies to family A and not to the
-# threshold family: this model asserts LINEARITY in x, so evidence of curvature is
-# evidence against the specification. (The threshold models assert a break, so a
-# pooled-linear RESET rejecting there would be evidence FOR them — see the note at
-# the family-C hook in 10_SQ2_threshold.py.)
+# RESET applies here because this model asserts LINEARITY in x, so evidence of
+# curvature is evidence against the specification. (The threshold models assert a
+# break, so a pooled-linear RESET rejecting there would be evidence FOR them — see
+# the W6 section of 10_SQ2_threshold.py for why they carry none.)
 #
 # Diagnostics are REPORTED. Any reaction is the author's later documented decision.
 
@@ -574,14 +489,14 @@ def weighted_bivariate_influence(fit: dict) -> dict:
     identity sum_i h_i = k = 2 holds exactly and is asserted in the unit tests: the
     first term sums to 1 and the second to var_x/var_x = 1.
 
-    Cook's distance uses the same definition as the family-A battery, with the
-    weighted residual in place of the unweighted one:
+    Cook's distance uses the same definition as 10_SQ2_threshold.py's W6
+    battery, of which this is the weighted case:
 
         sigma^2 = sum_i w_i r_i^2 / (n - 2)
         r*_i    = sqrt(w_i) * r_i / (sigma * sqrt(1 - h_i))        (studentised)
         D_i     = (r*_i^2 / 2) * h_i / (1 - h_i)
 
-    so a value here and a value in 12b's r09_influence table mean the same thing.
+    so a value here and a value there mean the same thing.
     """
     w, resid, x = fit["w"], fit["resid"], fit["x"]
     n = len(resid)
@@ -600,14 +515,14 @@ def weighted_reset(fit: dict) -> dict:
     """Bivariate RESET: does the squared fitted value add anything, weighted?
 
     The bivariate-appropriate form of Ramsey (1969) — ONE added regressor, yhat^2,
-    rather than family A's yhat^2 and yhat^3, because with a single x the cubic
+    rather than the two-term (yhat^2, yhat^3) form, because with a single x the cubic
     term is nearly collinear with the quadratic at this n and the test loses power
     without gaining coverage. Fitted values are rescaled by their SD first, which
     changes no F (c*yhat squared spans the same column space) and keeps the
     normal equations well conditioned.
 
     Weighted F with df = (1, n - 3), comparing weighted SSE with and without the
-    term. Classical/homoskedastic, exactly as in family A; 09c's reported interval
+    term. Classical/homoskedastic; 09c's reported interval
     is a county-cluster bootstrap and is unaffected by this screen.
     """
     x, y, w, fitted = fit["x"], fit["y"], fit["w"], fit["fitted"]
@@ -686,7 +601,7 @@ def spearman_permutation_pvalue(
 ) -> float:
     """
     Two-sided permutation p-value for Spearman rho: shuffle y against x *n_perm*
-    times and count how often |rho_perm| >= |rho_obs|. Tract-level label
+    times and count how often |rho_perm| >= |rho_obs|. Unit-level label
     permutation (conservative w.r.t. the positive county-level spatial correlation
     in this data — it does not preserve clustering, so it slightly OVER-states
     significance; the cluster-bootstrap CI is the spatially-honest companion).
@@ -750,14 +665,65 @@ def flag_regeocoding_risk(df: pd.DataFrame) -> "pd.Series":
     return (near_one & offset).fillna(False)
 
 
-# ---------------------------------------------------------------
-# Step 5 — build the FIAR x response link panel
-# ---------------------------------------------------------------
+# =============================================================
+# 5  THE LINK PANEL (the contract with 07b)
+# =============================================================
+
+def _in_force_sql(year: int, alias: str = "") -> str:
+    """07's in-force predicate for *year*, checked against config before use.
+
+    The condition itself is defined once, in 07_acs_nfip_match.in_force_predicate,
+    and is never written out here. This wrapper only ASSERTS that what came back
+    is the condition config.IN_FORCE_MODE declares: under "snapshot" it must name
+    the resolved snapshot date and must not carry the annual window's year-open
+    bound, and under "window" the reverse.
+
+    The check exists because the failure it catches is SILENT. This file reads
+    07b's unit files and 09's fiar_tract, both built under the snapshot
+    definition; a predicate that
+    drifted back to the window would select policy TERMS on one side of the join
+    and policies in force on the other, and nothing in the numbers would look
+    wrong.
+    """
+    predicate = _MATCH.in_force_predicate(year, alias=alias)
+    window_bound = f">= '{year}-01-01'"
+    if IN_FORCE_MODE == "snapshot":
+        required, forbidden = f"DATE '{_MATCH.in_force_snapshot_date(year)}'", window_bound
+    else:
+        required, forbidden = window_bound, "DATE '"
+    if required not in predicate or forbidden in predicate:
+        raise RuntimeError(
+            f"in-force predicate disagrees with config.IN_FORCE_MODE = "
+            f"{IN_FORCE_MODE!r}: expected it to contain {required!r} and not "
+            f"{forbidden!r}.\n    predicate: {predicate}\n"
+            f"  07_acs_nfip_match.in_force_predicate and config have diverged; this "
+            f"run would mix two counting units.")
+    return predicate
+
+
+
+def _assert_income_basis(path: str) -> None:
+    """Fail loudly unless *path* carries ANALYSIS_INCOME_BASIS.
+
+    Reads only the income_basis column, so the check costs nothing on a
+    multi-hundred-megabyte file.
+    """
+    basis = pd.read_parquet(path, columns=["income_basis"])
+    found = set(basis["income_basis"].dropna().unique())
+    expected = {v for v in found if str(v).startswith(ANALYSIS_INCOME_BASIS + " (")}
+    if not found or found != expected:
+        raise ValueError(
+            f"INCOME-BASIS MISMATCH in {os.path.basename(path)}: the file carries "
+            f"{sorted(found)}, but this analysis is written for "
+            f"{ANALYSIS_INCOME_BASIS!r} and describes its FIAR as that denominator "
+            "throughout. Refusing to run.")
+
+
 
 def _building_deductible_case_sql() -> str:
     """DuckDB CASE mapping buildingDeductibleCode -> USD via DEDUCTIBLE_USD; any code
     not in the map (and NULL) yields NULL, so it is ignored by AVG rather than
-    fabricated. Mirrors 10_SQ2_threshold.py's deductible SQL."""
+    fabricated. Same CASE form as sq2_core.aggregate_outcome_year's."""
     whens = " ".join(f"WHEN buildingDeductibleCode = '{code}' THEN {amt}"
                      for code, amt in DEDUCTIBLE_USD.items())
     return f"CASE {whens} ELSE NULL END"
@@ -771,8 +737,10 @@ def aggregate_year_outcomes(
     07_acs_nfip_match.py::aggregate_year(), because it asks the same function for it:
     07_acs_nfip_match.in_force_predicate, the project's single definition of "in force
     in year Y" (a point-in-time snapshot under config.IN_FORCE_MODE = "snapshot").
-    The condition is not restated here. Emits the components every outcome needs,
-    each defined identically to 10_SQ2_threshold.py's outcome assembly / 08:
+    The condition is not restated here. Emits n_policies (read by
+    build_link_panel's unit-count cross-check) and three means (read only by
+    scripts/c20_rescue_code_diagnostic.py), each defined as in
+    sq2_core.aggregate_outcome_year:
 
       n_policies      COUNT(*)                                        -> CER
       mean_coverage   AVG(building + COALESCE(contents,0))            -> CDI (total)
@@ -803,14 +771,14 @@ def aggregate_year_outcomes(
 def _harmonise_ct_key(agg: pd.DataFrame, year: int, crosswalk_path: str,
                       ct_relationship_path: str) -> pd.DataFrame:
     """Rename the aggregate's tract key onto the Connecticut identifier
-    vintage of 07's fiar_tract panel.
+    vintage of 07b's code map and 09's fiar_tract.
 
     Raw NFIP censusTract carries Connecticut's legacy county GEOIDs
     (core_geo.CT_LEGACY_COUNTY_FIPS); the panel carries the planning-region
     GEOIDs that 07_acs_nfip_match.py renamed them to through
     core_geo.harmonize_ct_tracts. Without the same rename here every
-    Connecticut tract misses both joins in build_link_panel: the baseline
-    cross-check finds no fresh count and the later year reads as a full exit.
+    Connecticut code misses 07b's code map and build_link_panel's unit-count
+    cross-check raises.
 
     This is the rename sq2_core.aggregate_outcome_year_ct_harmonised applies,
     with the same duplicate-key assertion. It is a rename and nothing else:
@@ -851,14 +819,14 @@ def build_link_panel(proc_dir: str, crosswalk_path: "str | None" = None,
                      ct_relationship_path: "str | None" = None,
                      ) -> tuple[pd.DataFrame, AttritionLog]:
     """
-    Step 5: the FIAR x response link panel, one row per C20 UNIT (07b).
+    The FIAR x response link panel, one row per C20 UNIT (07b).
 
     The panel is 07b's unit_panel_{pair}.parquet restricted to in_fiar_panel
     (at least MIN_POLICIES_PER_TRACT policies at either snapshot and a finite
     unit FIAR_median). Every outcome is built from the unit's pooled policies:
     n_policies at both snapshots, mean coverage (building + contents), mean
     building deductible and the contents share, each a pooled sum over its
-    non-null count. A unmerged unit is a tract and reads exactly as before.
+    non-null count. An unmerged unit is its tract.
 
     TWO CROSS-CHECKS, both raise:
       unit counts   this stage's own per-code aggregate (aggregate_year_outcomes,
@@ -980,15 +948,15 @@ def build_link_panel(proc_dir: str, crosswalk_path: "str | None" = None,
     return panel, attrition_log
 
 
-# ---------------------------------------------------------------
-# Step 6 — the FIAR -> response dose-response gradient
-# ---------------------------------------------------------------
+# =============================================================
+# 6  THE GRADIENT
+# =============================================================
 
 def compute_gradient(
     df: pd.DataFrame, fiar_col: str, y_col: str, scope: str, fiar_definition: str,
 ) -> pd.DataFrame:
     """
-    Step 6: bin the scope's tracts into N_BINS policy-weighted FIAR quantiles and
+    Bin the scope's units into N_BINS policy-weighted FIAR quantiles and
     report, per bin, the policy-weighted mean response *y_col* (with a county-cluster
     bootstrap 95% CI) plus equally-weighted mean/median response and the bin's
     policy-weighted median FIAR. One row per bin; the whole set is the dose-response
@@ -1037,19 +1005,19 @@ def compute_gradient(
     return pd.DataFrame(rows)
 
 
-# ---------------------------------------------------------------
-# Step 7 — rank correlation, slope, and burden semi-elasticity
-# ---------------------------------------------------------------
+# =============================================================
+# 7  THE ASSOCIATION AND THE RUN  (rank correlation, slope, semi-elasticity)
+# =============================================================
 
 def compute_association(
     df: pd.DataFrame, fiar_col: str, y_col: str, scope: str,
     fiar_definition: str, sample: str,
 ) -> dict:
     """
-    Step 7: the FIAR x response link as three cluster-robust scalars on one sample.
+    The FIAR x response link as three cluster-robust scalars on one sample.
 
       - Spearman rho(FIAR, response): rank association, sign-and-monotonicity summary.
-        County-cluster bootstrap 95% CI + tract-level permutation p-value.
+        County-cluster bootstrap 95% CI + unit-level permutation p-value.
       - Policy-weighted slope dResponse/dFIAR: change in the response per +1 PERCENTAGE
         POINT of FIAR (FIAR is a ratio, so *100 makes the unit interpretable). Cluster CI.
       - Burden semi-elasticity: policy-weighted slope of response on ln(FIAR), times
@@ -1123,7 +1091,7 @@ def _slope_diagnostics_for_association(
 
     The two are separate fits on separate x scales and are diagnosed separately:
 
-      slope_per_pp_fiar             x = FIAR * 100      (all tracts on the sample)
+      slope_per_pp_fiar             x = FIAR * 100      (all units on the sample)
       semi_elasticity_per_doubling  x = ln(FIAR)        (FIAR > 0 only, as in
                                                          compute_association)
 
@@ -1172,7 +1140,8 @@ def _samples_for_outcome(df_scope: pd.DataFrame, outcome: str) -> "list[tuple[st
 
 
 def _response_results_dir(base_dir: str) -> str:
-    """Where this stage's RESULT tables go, created on demand (D-RULE)."""
+    """Where this stage's RESULT tables go, created on demand: results under
+    output/tables/, intermediates under data/processed/."""
     d = os.path.join(base_dir, RESPONSE_RESULTS_SUBDIR)
     os.makedirs(d, exist_ok=True)
     return d
@@ -1196,11 +1165,11 @@ def declared_outputs(base_dir: str, run_root: "str | None" = None) -> list[str]:
 
 
 def _dose_response_panel(proc_dir: str, say, verbose: bool) -> pd.DataFrame:
-    """Step 5: the FIAR x responses link panel, with its attrition report.
+    """The FIAR x responses link panel, with its attrition report.
 
     `say` is run_dose_response's own print-gate closure, passed in under its own name;
     *verbose* gates the attrition report."""
-    say("\n--- Step 5: build the FIAR x responses link panel ---")
+    say("\n--- Build the FIAR x responses link panel ---")
     panel, attrition_log = build_link_panel(proc_dir)
     if verbose:
         print_attrition_report(attrition_log, len(panel), len(panel))
@@ -1233,7 +1202,7 @@ def _dose_response_estimates(
                     say(f"\n  [{outcome} | {scope}] only {len(df_scope):,} tracts -- skipped "
                         f"(need >= N_BINS={N_BINS}).")
                     continue
-                say(f"\n--- Step 6/7: outcome={outcome}  scope={scope}  ({len(df_scope):,} tracts, "
+                say(f"\n--- Gradient and association: outcome={outcome}  scope={scope}  ({len(df_scope):,} tracts, "
                     f"{df_scope['county5'].nunique():,} counties) ---")
 
                 grad = compute_gradient(df_scope, fiar_col, outcome, scope, fiar_definition)
@@ -1270,11 +1239,12 @@ def _write_response_tables(df_gradient: pd.DataFrame, df_assoc: pd.DataFrame, sa
     """The two result CSVs; returns the results directory the W6 files also go to.
 
     Constraint for run_dose_response and all its parts: 14_casestudies.py rebinds
-    RESPONSE_SCOPES (to its COMPARED_STATES) and GRADIENT_FILENAME and
-    ASSOCIATION_FILENAME (through its _FLAZ_DOSE_REDIRECTS) on this module before
-    calling run_dose_response. All three must therefore be read from the module at
-    call time, never captured in a default argument or bound at import."""
-    # D-RULE: results under output/tables/, not beside the intermediates they
+    RESPONSE_SCOPES (to its COMPARED_STATES) and GRADIENT_FILENAME,
+    ASSOCIATION_FILENAME, SLOPE_DIAGNOSTICS_FILENAME and SLOPE_RESIDUALS_FILENAME
+    (through its _FLAZ_DOSE_REDIRECTS) on this module before calling
+    run_dose_response. All five must therefore be read from the module at call
+    time, never captured in a default argument or bound at import."""
+    # Results under output/tables/, not beside the intermediates they
     # were built from. proc_dir stays the READ root; only the writes move.
     # PASS-1: under RUN_ROOT, which is the repository root on the primary pass.
     res_dir = _response_results_dir(RUN_ROOT)
@@ -1289,7 +1259,7 @@ def _write_slope_diagnostics(
     all_diag_rows: list[dict], all_diag_obs: list[pd.DataFrame], res_dir: str, say,
 ) -> None:
     """The W6 slope diagnostics and the per-observation residual export."""
-    # ---- W6 slope diagnostics (NEW files; the two CSVs above are untouched) ----
+    # ---- W6 slope diagnostics ----
     # No figure reads this family; NO figure is produced in this stage.
     df_diag = pd.DataFrame(all_diag_rows)
     df_diag_obs = (pd.concat(all_diag_obs, ignore_index=True) if all_diag_obs
@@ -1310,7 +1280,7 @@ def _write_slope_diagnostics(
                 f"{int(r['n']):>8,}{r['r2_weighted']:>9.4f}{r['reset_p']:>11.1e}"
                 f"{r['moran_p']:>11.1e}{r['cooks_d_max']:>10.4f}")
         say("    normality is not tested — the reported intervals are county-cluster")
-        say("    bootstraps; the residual export is an outlier screen for 13_figures.")
+        say("    bootstraps; the residual export is for the deferred W6 figures.")
 
 
 def _gradient_verdict(r: "pd.Series | dict") -> str:
@@ -1362,9 +1332,9 @@ def _print_dose_response_summary(df_assoc: pd.DataFrame, say) -> None:
 
 def run_dose_response(proc_dir: str, verbose: bool = True) -> None:
     """
-    Part 2 driver: build the FIAR x response link panel, then for each outcome x
-    FIAR definition x scope compute the dose-response gradient (Step 6) and the
-    rank/slope/semi-elasticity association (Step 7), write the four result files, and print
+    The driver: build the FIAR x response link panel, then for each outcome x
+    FIAR definition x scope compute the dose-response gradient and the
+    rank/slope/semi-elasticity association, write the four result files, and print
     the SQ1 dose-response summary. The per-outcome dose-response FIGURES are drawn
     separately by 13_figures.py from fiar_response_gradient.csv.
     National only (RESPONSE_SCOPES); any state-level cut belongs to the
@@ -1382,7 +1352,7 @@ def run_dose_response(proc_dir: str, verbose: bool = True) -> None:
             print(*args, **kwargs)
 
     say(f"\n{'=' * 70}")
-    say("PART 2 — FIAR x coverage-response link (SQ1 dose-response premise)")
+    say("FIAR x coverage-response link (SQ1 dose-response premise)")
     say(f"{'=' * 70}")
     say(f"  Outcomes: {', '.join(OUTCOMES)}  |  FIAR definitions: {', '.join(FIAR_DEFINITIONS)}  "
         f"|  scopes: {', '.join(RESPONSE_SCOPES)}")
@@ -1399,7 +1369,7 @@ def run_dose_response(proc_dir: str, verbose: bool = True) -> None:
 
 
 # =============================================================
-# MAIN
+# 8  MAIN
 # =============================================================
 
 def write_manifest(base_dir: str, inputs: list[core_io.StageInput],
@@ -1466,13 +1436,13 @@ def write_manifest(base_dir: str, inputs: list[core_io.StageInput],
 def main(allow_dirty: bool = False, force: bool = False) -> None:
     """Build the FIAR x response link panel and write the gradient and
     association tables. Orchestration only."""
-    # PASS-1 (R3, 2026-09-30): this stage is in the 2024->2025 pass chain; it
+    # PASS-1 (R3): this stage is in the 2024->2025 pass chain; it
     # writes under RUN_ROOT (the primary tree on the primary pass).
     started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
 
-    # A7: outputs that correspond to no commit cannot support a reproducibility
+    # Outputs that correspond to no commit cannot support a reproducibility
     # claim. Checked before any work is done.
     git = core_io.require_clean_working_tree(base_dir, allow_dirty,
                                              "09c_FIAR_response_link.py")
@@ -1510,10 +1480,7 @@ if __name__ == "__main__":
                          help="run even though a declared input is older than something "
                               "it was derived from. The manifest records which.")
     _args = _parser.parse_args()
-    ALLOW_DIRTY = _args.allow_dirty
-    FORCE_STALE = _args.force
 
-    _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]

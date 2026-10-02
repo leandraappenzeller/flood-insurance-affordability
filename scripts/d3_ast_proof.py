@@ -100,6 +100,13 @@ DELETED_DEFS: dict[str, tuple[str, ...]] = {
 D31_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
     "09d_benchmark_appendix.py": ("AppendixOutputs", "write_manifest",
                                   "_resolve_run_dirs"),
+    "09c_FIAR_response_link.py": (
+        "_in_force_sql", "_baseline_fiar_path", "weighted_bivariate_influence",
+        "weighted_reset", "spearman_permutation_pvalue", "_building_deductible_case_sql",
+        "aggregate_year_outcomes", "_harmonise_ct_key", "build_link_panel",
+        "compute_gradient", "compute_association", "_slope_diagnostics_for_association",
+        "_response_results_dir", "_write_response_tables", "_dose_response_panel",
+        "run_dose_response"),
 }
 D31_STRING_EDITS: dict[str, tuple[tuple[str, str, str], ...]] = {
     "09d_benchmark_appendix.py": (
@@ -112,12 +119,27 @@ D31_STRING_EDITS: dict[str, tuple[tuple[str, str, str], ...]] = {
          "thesis-facing Choi row in the primary benchmark table would present it "
          "as a co-equal test of H1. Re-run `python src/09_SQ1_national.py`."),
     ),
+    "09c_FIAR_response_link.py": (
+        ("_dose_response_panel",
+         "\n--- Step 5: build the FIAR x responses link panel ---",
+         "\n--- Build the FIAR x responses link panel ---"),
+        ("_dose_response_estimates",
+         "\n--- Step 6/7: outcome=",
+         "\n--- Gradient and association: outcome="),
+        ("_write_slope_diagnostics",
+         "    bootstraps; the residual export is an outlier screen for 13_figures.",
+         "    bootstraps; the residual export is for the deferred W6 figures."),
+        ("run_dose_response",
+         "PART 2 — FIAR x coverage-response link (SQ1 dose-response premise)",
+         "FIAR x coverage-response link (SQ1 dose-response premise)"),
+    ),
 }
 D31_DELETED_DEFS: dict[str, tuple[str, ...]] = {}
 # file -> NON-def names deleted: the module-level assignment of each name and any
 # line inside the `if __name__ == "__main__":` guard that rebinds it.
 D31_NONDEF_DELETIONS: dict[str, tuple[str, ...]] = {
     "09e_income_basis_comparison.py": ("_base",),
+    "09c_FIAR_response_link.py": ("ALLOW_DIRTY", "FORCE_STALE", "_base"),
 }
 
 # The approved lists of each batch, keyed by its anchor (a commit-hash prefix).
