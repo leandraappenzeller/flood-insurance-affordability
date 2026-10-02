@@ -119,11 +119,6 @@ class TestTheClassifier:
     def test_each_topology(self, fixture_crosswalk, legacy, expected):
         assert self._topo(fixture_crosswalk).loc[legacy, "vintage_topology"] == expected
 
-    def test_unmapped_geoid(self, fixture_crosswalk):
-        got = core_geo.vintage_topology_of(
-            ["99999999999"], fixture_crosswalk)
-        assert got.iloc[0] == core_geo.TOPOLOGY_UNMAPPED
-
     def test_only_one_to_one_and_pure_split_are_exact(self, fixture_crosswalk):
         t = self._topo(fixture_crosswalk)
         exact = set(t.loc[t["is_exact_partition"]].index)
