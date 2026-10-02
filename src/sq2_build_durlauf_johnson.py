@@ -1,15 +1,21 @@
-"""
-SQ2_BUILD_DURLAUF_JOHNSON.PY — rebuild Hansen's Section-5 reference dataset
-============================================================================
-Reads `hansen/dur_john.dat` (the Durlauf–Johnson file distributed with Hansen's
-own replication code) and writes `data/reference/dur_john_python.csv`: the
-96-country sample and the transformed variables Hansen (2000) Section 5 uses.
+"""sq2_build_durlauf_johnson.py - rebuild Hansen's Section-5 reference dataset
 
-NO PIPELINE DIGIT in the filename, deliberately. This script has no position in
-the data-dependency order — it reads `hansen/` and writes `data/reference/`,
-touching no analysis stage — and a digit prefix would force an importlib shim on
-every consumer. The `sq2_` prefix marks the question family, following
-`sq1_core.py`'s naming rationale.
+PURPOSE   Reads hansen/dur_john.dat (the Durlauf-Johnson file distributed with
+          Hansen's own replication code) and writes the 96-country sample and
+          the transformed variables Hansen (2000) Section 5 uses.
+INPUTS    hansen/dur_john.dat (column meanings from hansen/dj_readme.R)
+OUTPUTS   data/reference/dur_john_python.csv           96 rows, named columns
+            -> sq2_validate_hansen.py
+          data/reference/dur_john_python.manifest.json input SHA-256, git
+            state, environment, and the row count after EVERY individual filter
+            step - so a future reader can see where rows went
+RUN       python src/sq2_build_durlauf_johnson.py
+CONTENTS  load_raw, apply_hansen_filters, hansen_transforms, build, main
+CONTRACT  NO PIPELINE DIGIT in the filename, deliberately: it reads hansen/ and
+          writes data/reference/, touching no analysis stage, and a digit
+          prefix would force an importlib shim on every consumer. The
+          preparation and the external anchor follow.
+REGISTER  Hansen (2000) Section 5; hansen/growth.R
 
 THE PREPARATION IS NOT INVENTED HERE. Every filter, every column index and every
 transform below is transcribed from Hansen's own `hansen/growth.R`, which is the
@@ -46,15 +52,6 @@ The downstream published counts (18 / 78 at gamma-hat = 863; 40 and 19 inside th
 confidence intervals) are ESTIMATION results, not build-time checks. They belong
 to the replication runner's comparison blocks, where they bind exactly. Checking
 them here would make the build circular.
-
-OUTPUT
-------
-  data/reference/dur_john_python.csv        96 rows, named columns
-  data/reference/dur_john_python.manifest.json
-        input SHA-256, git state, environment, and the row count after EVERY
-        individual filter step — so a future reader can see where rows went.
-
-Run: `python src/sq2_build_durlauf_johnson.py`
 """
 
 from __future__ import annotations
