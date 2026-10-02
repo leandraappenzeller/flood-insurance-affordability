@@ -1,86 +1,46 @@
-"""
-07B_TRACT_UNITS.PY - merged tract units for the change outcomes (C20, treatment A)
-==================================================================================
-WHY THIS EXISTS (C20)
----------------------
-NFIP policies carry the census-tract code FEMA geocoded them to, and some of
-those codes are RETIRED 2010 tracts ("rescue codes": a GEOID_TRACT_10 that is not
-a GEOID_TRACT_20 after the Connecticut rename). Between two snapshots FEMA moves
-many of them to 2020 codes, which per code reads as an exit at the old code and
-a gain at its successors (scripts/c20_rescue_code_diagnostic.py measured it:
-109,204 -> 27,824 policies under rescue codes, 2023 -> 2024). Treatment A (author
-decision 2026-09-30) replaces the tract by a UNIT for every CHANGE outcome.
+"""07b_tract_units.py - merged tract units and their pooled sums (C20, treatment A)
 
-THE RULE
---------
-  graph      bipartite: 2010 codes on one side, 2020 codes on the other; an edge
-             is a row of data/raw/tab20_tract20_tract10_natl.txt (07's
-             CROSSWALK_FILENAME; GEOID_TRACT_20 Connecticut-renamed) whose 2010
-             code is a rescue code carrying >= 1 in-force policy at either
-             snapshot of the pair
-  unit       a connected component of that graph (union-find below); every 2020
-             tract in no component is its own unit. No size cap.
-  unit_id    the smallest 2010 code of the component, otherwise the tract code
-  location   state_fips / county5 / propertyState of the 2020 member tract with
-             the most policies at the first snapshot (ties: smallest code);
-             n_states and cross_state record a component spanning states (the
-             relationship file carries cross-state boundary-correction rows)
-Codes in neither vintage (unmatched) belong to no unit and are dropped, as
-10_SQ2_indicators drops them.
-
-WHAT IS BUILT, ONCE, FOR EVERY READER
--------------------------------------
-Policies per snapshot are grouped by unit_id in one DuckDB query through
-07_acs_nfip_match.in_force_predicate (via the checked wrapper _in_force_sql).
-Every mean a change outcome uses is carried as a SUM and its NON-NULL COUNT, so a
-unit mean is the mean over the unit's pooled policies, never an average of
-tract means. The per-unit median premium is a SQL MEDIAN over the pooled
-policies. The deductible schedule is sq2_core.DEDUCTIBLE_USD; the censoring
-constants are 10_SQ2_threshold's own (CENSORING_*), read from that module.
-
-Unit income (ACS year = the first snapshot's): an unmerged unit keeps its tract's
-published B19013 median from acs_analysis, so its FIAR equals fiar_tract's; a
-merged unit sums the B19001 brackets of its 2020 members that have an
-acs_analysis row (at least one with hh_total > 0 is required) and interpolates
-the median with 07's _interpolate_median_from_b19001. income_method and
-n_member_acs_missing record which. FIAR_median, FIAR_mean and FIAR_k come from
-sq1_core.compute_fiar_ratios, the function 09's build_fiar_tract applies.
-
-Covariates are SUMS of counts over the 2020 members with a row, per ACS year of
-the pair (suffix _acs{year}): below_poverty, poverty_total, owner_occupied,
-tenure_total; the rates are recomputed from the sums. FLOOD_EALT (08, Connecticut
-codes renamed) is summed the same way. A unit with no member row keeps NaN.
-
-in_fiar_panel = at least MIN_POLICIES_PER_TRACT policies at either snapshot (07's
-threshold with its cross-year retention) AND a finite FIAR_median. The run
-checks that the unmerged units reproduce the tract membership of 07's
-matched_tract_B19013_{first year} (the rows 09 turns into fiar_tract) and
-records every difference in the manifest.
-
-IN A PASS (FIA_PAIR set; PASS-1, author rulings 2026-09-30). The NFIP file is
-the pass's own (00 and 03 run in the pass). The shared inputs are the PRIMARY
-tree's, read through core_io.primary_input and recorded as primary-tree reads:
-acs_analysis of the pass's reference year y0 (there is no ACS for y1, whose
-covariates are recorded as absent), the NRI tract index, and
-fiar_tract_B19013_{y0}. R1: every unmerged unit's FIAR_median and n_policies
-must EQUAL that file's values exactly, or the run stops; FIAR y0 is read, never
-recomputed. Ruling 1: the pass file's in-force count at y0 must equal the
-primary file's exactly (both in the manifest), or the run stops.
-
-LEVEL OUTCOMES ARE UNTOUCHED. Nothing here is read by 09's FIAR levels, 11's
-H4/H6, 11b or 13's level figures; only the change outcomes read these files.
-
-OUTPUT (pair = the two analysis years, e.g. 2023_2024; under RUN_ROOT)
-  data/processed/tract_units_{pair}.parquet  one row per NFIP code form: code,
-      nfip_code (the raw censusTract form; Connecticut legacy aliases get their
-      own row), code_side, unit_id, is_merged, n_codes_2010, n_tracts_2020,
-      n_states, cross_state, state_fips, county
-  data/processed/unit_panel_{pair}.parquet   one row per unit with >= 1 policy
-      at either snapshot (columns: UNIT_PANEL_COLUMNS docstring below)
-  output/tables/provenance/tract_units_manifest.json
-  output/logs/tract_units.log
-
-RUN   python src/07b_tract_units.py [--allow-dirty] [--force]
+PURPOSE   Merges every retired 2010 tract code that carries policies with its
+          2020 successors into one UNIT, so FEMA's re-geocoding between two
+          snapshots does not read as an exit at the old code and a gain at its
+          successors, and writes the unit map and the per-unit pooled sums
+          every CHANGE outcome (CER, CDI, DII, CTU) is computed from. Level
+          outcomes (09's FIAR levels, 11's H4/H6, 11b, 13's level figures) do
+          not read these files.
+INPUTS    data/processed/nfip_sfh_analysis.parquet -> 03 (the run's own tree)
+          data/processed/acs_analysis_<year>.parquet -> 06 (primary tree)
+          data/processed/matched_tract_B19013_<y0>.parquet -> 07 (primary pass)
+            or fiar_tract_B19013_<y0>.parquet -> 09 (in a pass)
+          data/processed/nri_flood_index_tract.parquet -> 08
+          data/raw/tab20_tract20_tract10_natl.txt -> Census download
+          data/raw/acs22_cousub22_tract22_st09.txt -> Census download
+OUTPUTS   data/processed/tract_units_<pair>.parquet -> 09c, 10_SQ2_indicators,
+            10_SQ2_threshold, 13 (pair = the two analysis years, e.g. 2023_2024;
+            under RUN_ROOT). One row per NFIP code form: code, nfip_code (the raw
+            censusTract form; Connecticut legacy aliases get their own row),
+            code_side, unit_id, is_merged, n_codes_2010, n_tracts_2020,
+            n_states, cross_state, state_fips, county.
+          data/processed/unit_panel_<pair>.parquet -> 09c, 10_SQ2_indicators,
+            10_SQ2_threshold, 11. One row per unit with >= 1 policy at either
+            snapshot (columns built in build_unit_sums and main).
+          manifest output/tables/provenance/tract_units_manifest.json
+          log output/logs/tract_units.log
+RUN       python src/07b_tract_units.py [--allow-dirty] [--force]; runs in a
+          pass (FIA_PAIR set): the NFIP file from the pass tree, the shared
+          inputs from the primary tree, recorded in the manifest (section 5).
+CONTENTS  1 CONFIGURATION                     (constants)
+          2 FILE NAMES AND THE UNIT READER    pair_label
+          3 PURE UNIT RULES                   normalise_codes
+          4 DATA STEPS                        _in_force_sql
+          5 DECLARED INPUTS AND MANIFEST      _acs_years
+          6 CLI                               main
+CONTRACT  Loaded through core_io.load_sibling by 09c, 10_SQ2_indicators and
+          10_SQ2_threshold (read_unit_files, unit_panel_path) and by the tests;
+          loads 10_SQ2_threshold lazily in censoring_caps.
+          tests/test_in_force_single_definition.py counts its in-force wrapper
+          (2 call sites); tests/test_pass_safety.py pins
+          `RUN_ROOT = core_io.run_root()`.
+REGISTER  C20 (treatment A); PASS-1 (R1-R3, F-46); CL-4.4 to CL-4.7
 """
 from __future__ import annotations
 
@@ -106,13 +66,17 @@ import core_geo  # noqa: E402
 import core_io  # noqa: E402
 import core_stats  # noqa: E402
 
+# =============================================================
+# 1  CONFIGURATION
+# =============================================================
 SCRIPT = "07b_tract_units.py"
 ANALYSIS_NAME = "C20 treatment A: merged tract units for the change outcomes"
 BASE_DIR: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUN_ROOT: str = core_io.run_root()
 
-# 07, for its in-force predicate, snapshot date, income interpolation and the
-# names of the files it reads and writes. Import-side-effect free.
+# 07, for its in-force predicate and snapshot date, its income interpolation,
+# its crosswalk filename, its state abbreviations and its counting-unit label.
+# Import-side-effect free.
 _MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_acsnfip_match_for_units")
 
 NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"
@@ -138,6 +102,9 @@ INCOME_UNIT = "unit_B19001_interpolated"
 INCOME_NONE = "none"
 
 
+# =============================================================
+# 2  FILE NAMES AND THE UNIT READER
+# =============================================================
 def pair_label(years) -> str:
     """'2023_2024' for years (2023, 2024)."""
     y0, y1 = sorted(years)[:2]
@@ -155,8 +122,9 @@ def unit_panel_path(run_root: str, years) -> str:
 
 
 def read_unit_files(proc_dir: str, years) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """(tract_units, unit_panel) of the pair, from *proc_dir*: the one reader
-    every change-outcome consumer uses. Raises, naming this stage, when absent."""
+    """(tract_units, unit_panel) of the pair, from *proc_dir*: the reader 09c,
+    10_SQ2_indicators and 10_SQ2_threshold use (11 and 13 read the files
+    directly). Raises, naming this stage, when absent."""
     pair = pair_label(years)
     paths = [os.path.join(proc_dir, t.format(pair=pair))
              for t in (TRACT_UNITS_TMPL, UNIT_PANEL_TMPL)]
@@ -170,26 +138,34 @@ def read_unit_files(proc_dir: str, years) -> tuple[pd.DataFrame, pd.DataFrame]:
     return tu, up
 
 
-def _in_force_sql(year: int) -> str:
-    """07's in-force predicate for *year*, checked against config before use
-    (the form of 09c._in_force_sql). The condition is never written here."""
-    predicate = _MATCH.in_force_predicate(year)
-    window_bound = f">= '{year}-01-01'"
-    if IN_FORCE_MODE == "snapshot":
-        required, forbidden = f"DATE '{_MATCH.in_force_snapshot_date(year)}'", window_bound
-    else:
-        required, forbidden = window_bound, "DATE '"
-    if required not in predicate or forbidden in predicate:
-        raise RuntimeError(
-            f"in-force predicate disagrees with config.IN_FORCE_MODE = "
-            f"{IN_FORCE_MODE!r}: expected {required!r} and not {forbidden!r}.\n"
-            f"    predicate: {predicate}")
-    return predicate
-
-
 # =============================================================
-# PURE FUNCTIONS (tested in tests/test_tract_units.py)
+# 3  PURE UNIT RULES (build_units, locate_units and unit_income are tested in
+#    tests/test_tract_units.py)
 # =============================================================
+# WHY THIS EXISTS (C20). NFIP policies carry the census-tract code FEMA geocoded
+# them to, and some of those codes are RETIRED 2010 tracts ("rescue codes": a
+# GEOID_TRACT_10 that is not a GEOID_TRACT_20 after the Connecticut rename).
+# Between two snapshots FEMA moves many of them to 2020 codes, which per code
+# reads as an exit at the old code and a gain at its successors
+# (scripts/c20_rescue_code_diagnostic.py measured it: 109,204 -> 27,824 policies
+# under rescue codes, 2023 -> 2024). Treatment A replaces the tract by a UNIT
+# for every CHANGE outcome.
+#
+# THE RULE
+#   graph      bipartite: 2010 codes on one side, 2020 codes on the other; an edge
+#              is a row of data/raw/tab20_tract20_tract10_natl.txt (07's
+#              CROSSWALK_FILENAME; GEOID_TRACT_20 Connecticut-renamed) whose 2010
+#              code is a rescue code carrying >= 1 in-force policy at either
+#              snapshot of the pair
+#   unit       a connected component of that graph (union-find below); every 2020
+#              tract in no component is its own unit. No size cap.
+#   unit_id    the smallest 2010 code of the component, otherwise the tract code
+#   location   state_fips / county5 / propertyState of the 2020 member tract with
+#              the most policies at the first snapshot (ties: smallest code);
+#              n_states and cross_state record a component spanning states (the
+#              relationship file carries cross-state boundary-correction rows)
+# Codes in neither vintage (unmatched) belong to no unit and are dropped, as
+# 10_SQ2_indicators drops them.
 
 def normalise_codes(values) -> pd.Series:
     """The NFIP tract key as 09c and 10 normalise it: text, decimal suffix
@@ -314,8 +290,53 @@ def size_distribution(tu: pd.DataFrame) -> pd.DataFrame:
 
 
 # =============================================================
-# DATA STEPS
+# 4  DATA STEPS
 # =============================================================
+# WHAT IS BUILT, ONCE, FOR EVERY READER. Policies per snapshot are grouped by
+# unit_id in one DuckDB query per snapshot through
+# 07_acs_nfip_match.in_force_predicate (via the checked wrapper _in_force_sql).
+# Every mean a change outcome uses is carried as a SUM and its NON-NULL COUNT, so a
+# unit mean is the mean over the unit's pooled policies, never an average of
+# tract means. The per-unit median premium is a SQL MEDIAN over the pooled
+# policies. The deductible schedule is sq2_core.DEDUCTIBLE_USD; the censoring
+# constants are 10_SQ2_threshold's own (CENSORING_*), read from that module.
+#
+# Unit income (ACS year = the first snapshot's): an unmerged unit keeps its tract's
+# published B19013 median from acs_analysis, so its FIAR equals fiar_tract's; a
+# merged unit sums the B19001 brackets of its 2020 members that have an
+# acs_analysis row (at least one with hh_total > 0 is required) and interpolates
+# the median with 07's _interpolate_median_from_b19001. income_method and
+# n_member_acs_missing record which. FIAR_median, FIAR_mean and FIAR_k come from
+# sq1_core.compute_fiar_ratios, the function 09's build_fiar_tract applies.
+#
+# Covariates are SUMS of counts over the 2020 members with a row, per ACS year of
+# the pair (suffix _acs{year}): below_poverty, poverty_total, owner_occupied,
+# tenure_total; the rates are recomputed from the sums. FLOOD_EALT (08, Connecticut
+# codes renamed) is summed the same way. A unit with no member row keeps NaN.
+#
+# in_fiar_panel = at least MIN_POLICIES_PER_TRACT policies at either snapshot (07's
+# threshold with its cross-year retention) AND a finite FIAR_median. The run
+# checks that the unmerged units reproduce the tract membership of 07's
+# matched_tract_B19013_{first year} (the rows 09 turns into fiar_tract) and
+# records the counts and the first 50 codes of each difference in the manifest.
+
+def _in_force_sql(year: int) -> str:
+    """07's in-force predicate for *year*, checked against config before use
+    (the form of 09c._in_force_sql). The condition is never written here."""
+    predicate = _MATCH.in_force_predicate(year)
+    window_bound = f">= '{year}-01-01'"
+    if IN_FORCE_MODE == "snapshot":
+        required, forbidden = f"DATE '{_MATCH.in_force_snapshot_date(year)}'", window_bound
+    else:
+        required, forbidden = window_bound, "DATE '"
+    if required not in predicate or forbidden in predicate:
+        raise RuntimeError(
+            f"in-force predicate disagrees with config.IN_FORCE_MODE = "
+            f"{IN_FORCE_MODE!r}: expected {required!r} and not {forbidden!r}.\n"
+            f"    predicate: {predicate}")
+    return predicate
+
+
 
 def _ded_case(code_col: str) -> str:
     import sq2_core
@@ -395,7 +416,8 @@ def unit_aggregates(con, nfip_path: str, code_map: pd.DataFrame, year: int,
 
 def add_means(p: pd.DataFrame, sfx: str) -> pd.DataFrame:
     """The consumer-named means of one snapshot, each a ratio of the pooled sums
-    (the AVG the per-code queries of 09c and 10 compute, over the unit)."""
+    (the per-code means of 09c and the SUM/COUNT ratios of 10_SQ2_indicators,
+    pooled over the unit)."""
     def r(a, b):
         num = p[f"{a}{sfx}"].astype(float)
         den = p[f"{b}{sfx}"].astype(float)
@@ -417,8 +439,8 @@ def add_means(p: pd.DataFrame, sfx: str) -> pd.DataFrame:
 
 
 def censoring_caps() -> dict[str, float]:
-    """10's censoring constants, read from 10 itself (lazily: 10 reads this
-    stage's files, so a module-level load would be circular)."""
+    """10's censoring constants, read from 10 itself (lazily: 10 loads this
+    module at import, so a module-level load here would cycle)."""
     th = core_io.load_sibling("10_SQ2_threshold.py", "_threshold_for_units")
     return {"building_cap": float(th.CENSORING_BUILDING_CAP_USD),
             "ded_floor": float(th.CENSORING_DED_FLOOR_USD),
@@ -488,6 +510,19 @@ def build_unit_sums(nfip_path: str, rel: pd.DataFrame, years, caps: dict[str, fl
     return tu, panel, per_unit, ct_report
 
 
+# =============================================================
+# 5  DECLARED INPUTS AND MANIFEST
+# =============================================================
+# IN A PASS (FIA_PAIR set; PASS-1). The NFIP file is the pass's own (00 and 03
+# run in the pass). The shared inputs are the PRIMARY tree's, read through
+# core_io.primary_input and recorded as primary-tree reads: acs_analysis of the
+# pass's reference year y0 (there is no ACS for y1, whose covariates are
+# recorded as absent), the NRI tract index, and fiar_tract_B19013_{y0}. R1:
+# every unmerged unit's FIAR_median and n_policies must EQUAL that file's values
+# exactly, or the run stops; FIAR y0 is read, never recomputed. The y0 in-force
+# equality (F-46): the pass file's in-force count at y0 must equal the primary
+# file's exactly (both in the manifest), or the run stops.
+
 def _acs_years(years) -> tuple[int, ...]:
     """The ACS years this run reads: both on the primary pass, the reference
     year y0 only in a pass (there is no ACS for y1 of the 2024->2025 pass)."""
@@ -531,7 +566,7 @@ def _membership_file(years) -> str:
 
 
 def _pass_record(inputs, years, pass_checks: dict) -> dict:
-    """The manifest block a pass adds (PASS-1 rulings 1 and 2): the primary-tree
+    """The manifest block a pass adds (PASS-1): the primary-tree
     reads with their sha256, the ACS years read and absent, and the in-force
     check. The primary manifest carries none of it."""
     return {**core_io.primary_reads_extra([i.path for i in inputs]),
@@ -545,6 +580,9 @@ def _membership_producer() -> str:
             else "09_SQ1_national.py (primary tree)")
 
 
+# =============================================================
+# 6  CLI
+# =============================================================
 def main(allow_dirty: bool = False, force: bool = False) -> None:
     import sq1_core
 
@@ -644,8 +682,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 f"R1 failed: {n_diff} policy-count and {n_fiar_diff} FIAR_median "
                 f"differences between unmerged units and {check['matched_file']} "
                 "(primary tree); FIAR y0 must be read, never recomputed.")
-        # Ruling 1: the pass shares y0 with the primary run, so its NFIP file
-        # must count exactly the primary file's in-force policies at y0.
+        # The y0 in-force equality (F-46): the pass shares y0 with the primary
+        # run, so its NFIP file must count exactly the primary file's in-force
+        # policies at y0.
         import duckdb
         con = duckdb.connect()
         try:
@@ -662,7 +701,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             raise RuntimeError(
                 f"the pass NFIP file counts {n_pass:,} policies in force at "
                 f"{pass_checks['snapshot']}, the primary file {n_prim:,}; the two runs "
-                "must share y0 exactly (PASS-1 ruling 1). Re-run 00 and 03 in the pass.")
+                "must share y0 exactly (PASS-1, finding F-46). Re-run 00 and 03 in "
+                "the pass.")
 
     # --- write ---------------------------------------------------------------
     written: list[str] = []
