@@ -1,116 +1,50 @@
+"""sq2_core.py - the SQ2 family core: in-force outcome aggregation and indicators
+
+PURPOSE   Defines once how a tract's coverage and deductible outcomes are
+          aggregated from the in-force NFIP records (with the Connecticut key
+          harmonised on request), the six change indicators, their roll-ups,
+          and the resampling and rank statistics the indicator stages share.
+          Imported by 07b, 10_SQ2_indicators, 10_SQ2_threshold, 11, 11b and 14,
+          by two SQ2 diagnostic scripts and by six test modules.
+INPUTS    none (library). Loads 07_acs_nfip_match.py at import for its in-force
+          predicate. aggregate_outcome_year and
+          aggregate_outcome_year_ct_harmonised read, when called, the NFIP
+          parquet (and for Connecticut the crosswalk and CT relationship file)
+          whose paths the caller passes.
+OUTPUTS   1 in force      in_force_sql
+          2 aggregation   DEDUCTIBLE_USD, aggregate_outcome_year,
+                          aggregate_outcome_year_ct_harmonised
+          3 vocabulary    SUM_COLS, DII_SIGN, ZONE_KEY_SEP, INDICATOR_META,
+                          INDICATORS
+          4 formulas      safe_ratio, indicators_from_component_sums,
+                          ratio_of_sums_indicators
+          5 roll-up       rollup_geo, rollup_cache
+          6 resampling    rows_by_group, cluster_bootstrap_ci,
+                          state_county_bootstrap
+          7 rank stats    average_ranks, mwu_normal_approx, holm_pvalues
+          8 console       print_comparison
+CONTENTS  1 THE IN-FORCE PREDICATE                 in_force_sql
+          2 THE THRESHOLD-FAMILY OUTCOME AGGREGATION aggregate_outcome_year
+          3 THE INDICATOR VOCABULARY               (constants)
+          4 INDICATOR FORMULAS                     safe_ratio
+          5 GEO ROLL-UP                            _geo_key
+          6 CLUSTER RESAMPLING                     rows_by_group
+          7 RANK STATISTICS                        average_ranks
+          8 CONSOLE - the group-comparison table   print_comparison
+CONTRACT  Family core: see core_io's LAYERING RULE. Importing this module prints
+          nothing, reads or writes no data file, runs no subprocess and mutates
+          no global state, with ONE qualification: it EXECUTES
+          07_acs_nfip_match.py through core_io.load_sibling (alias
+          "_acsnfip_match_for_sq2_core"), see section 1. Everything else is
+          pure, and the two bootstrap helpers consume only the Generator they
+          are handed. aggregate_outcome_year and print_comparison print to the
+          console. No pipeline number: a library has no position in the
+          data-dependency order and a numbered module can only be reached
+          through load_sibling, so consumers write `import sq2_core`.
+          tests/test_in_force_single_definition.py counts exactly one in-force
+          wrapper here.
+REGISTER  Package A; D4; CL-1 B4b; CL-4.3; C20; D-SQ4-CT (archive)
 """
-SQ2_CORE.PY — the SQ2 indicator core, shared by the SQ2 / SQ3 scripts
-============================================================================
-This module is the SINGLE canonical definition of
-
-  * the SQ2-family in-force wrapper           (in_force_sql — 07's predicate,
-                                               checked against config)
-  * the threshold-family outcome aggregation  (DEDUCTIBLE_USD,
-                                               aggregate_outcome_year)
-  * the six coverage-erosion indicators and their vocabulary
-                                              (INDICATOR_META, INDICATORS,
-                                               DII_SIGN, indicators_from_component_sums)
-  * the ratio-of-sums roll-up                 (SUM_COLS, rollup_geo,
-                                               ratio_of_sums_indicators, rollup_cache)
-  * the cluster bootstrap machinery           (rows_by_group, cluster_bootstrap_ci,
-                                               state_county_bootstrap)
-  * the rank statistics the group comparisons use
-                                              (average_ranks, mwu_normal_approx,
-                                               holm_pvalues)
-  * the group-comparison console table        (print_comparison)
-
-WHY THIS FILE EXISTS
---------------------
-Every one of these objects was a PRIVATE symbol of 10_SQ2_indicators.py, and
-three other stages reached in and took them anyway:
-14_casestudies.py aliased eight of them to _ind_* names,
-11_SQ3_coastal_inland.py (retired 2026-08-14) re-aliased them a second time off 14_casestudies,
-and 11b_SQ3_robustness.py inherited whatever those two exposed.
-
-That arrangement had two costs. The leading underscore said "internal to this
-stage" while four files depended on it, so the one signal Python gives for
-"safe to change" was false. And the only way to reach the symbols was to LOAD
-AN ANALYSIS STAGE by file path — an SQ3 comparison could not compute a
-county-clustered CI without first executing the whole SQ2 national module.
-
-Nothing here is SQ2-specific in the sense of being a national-only calculation.
-The indicator FORMULAS are, and that is precisely why the SQ3 contrasts must
-share them: an FL-vs-AZ CER computed from a second implementation would differ
-from the national CER for reasons belonging to the code, not the states.
-
-LAYERING RULE
--------------
-    core layer   (core_io, core_stats)   may be imported by anything
-    family cores (sq1_core, sq2_core)    sit above it
-    stages       (00-15)                 sit above both
-
-    stages 00-15 may import core_io and core_stats.
-    ONLY these stages import sq1_core: 03b, 07b, 09, 09b, 09c, 09d, 09e, 13.
-    ONLY these stages import sq2_core: 07b, 10, 10_SQ2_indicators, 11, 11b, 14
-    (10b, 10d and 10e reach it through 10). (SQ4 is retired; there is no stage 12.)
-    Stages never import each other's private symbols.
-
-A family core may import the core layer. It may NOT import the other family
-core: sq2_core knowing what a FIAR benchmark is would put SQ1's verdicts one
-import away from every SQ2 stage, which is the coupling sq1_core was split out
-to prevent. Where SQ2 and SQ3 genuinely need the same neutral algorithm — the
-weighted quantile, block Moran's I, the national income-tercile cut — that
-algorithm belongs in core_stats, not here.
-
-IMPORT CONTRACT
----------------
-Importing this module MUST NOT print anything, read or write any data file, run
-a subprocess or mutate global state.
-
-ONE qualification, stated rather than hidden: importing this module EXECUTES
-07_acs_nfip_match.py, through core_io.load_sibling, to reach the single
-definition of the in-force predicate (see _MATCH below). 07 guards its pipeline
-behind `if __name__ == "__main__"`, so that load reads no data, runs no
-analysis, prints nothing and writes nothing — but it is a module execution, and
-the two stages that did this before the move said so in the same words.
-
-Everything else here is pure: given the same frame and mask it returns the same
-numbers, and the two bootstrap helpers consume only the Generator they are
-handed. aggregate_outcome_year is the one function that touches the filesystem,
-and only when CALLED — it reads the NFIP parquet it is given and writes nothing.
-
-WHAT DELIBERATELY DOES NOT LIVE HERE
-------------------------------------
-  aggregate_year, crosswalk_harmonize, build_panel, sample_mask
-      the SQ2 national PIPELINE. They read the NFIP parquet and the Census
-      relationship file; they are stage work, not shared vocabulary.
-  morans_i_county_block
-      still in 10_SQ2_indicators.py, because nothing outside it calls it. It
-      is a disclosure attached to the national run, and moving a symbol with
-      one caller into a shared core would make the core describe the stage
-      rather than the other way round.
-  weighted_quantiles, national_income_tercile_cuts, morans_i_block_residuals
-      neutral algorithms with callers in more than one QUESTION FAMILY. They
-      are in core_stats, one layer down, and this module does not re-export
-      them: a caller that wants one writes `import core_stats`, so there is
-      exactly one address for each.
-
-used by
-
-  10_SQ2_indicators.py       SQ2 national dynamic indicators (the origin)
-  10_SQ2_threshold.py        SQ2 primary H3 burden threshold
-  14_casestudies.py          appendix case studies, FL/AZ contrast
-  11_SQ3_equity.py           SQ3 equity models (the 2024 policy count,
-                             policy_counts_2024)
-  11b_SQ3_coverage_gaps.py   the same policy count
-  tests/test_pure_helpers.py, tests/test_mwu_normal_approx.py
-
-WHY THIS FILE CARRIES NO PIPELINE NUMBER
-----------------------------------------
-Same reason sq1_core.py carries none. A number in this project means a POSITION
-IN THE DATA-DEPENDENCY ORDER: 07 runs after 06 and before 09 because it consumes
-what 06 wrote. A shared library has no such position — it is not a stage, it
-produces no artefact, and it runs after nothing. A numeric prefix is also not a
-valid Python identifier, which is what forced every consumer of the old private
-symbols through an importlib file-path shim in the first place. Consumers write
-`import sq2_core`.
-"""
-
 from __future__ import annotations
 
 import math
@@ -139,6 +73,30 @@ import labels as GL
 # here: this module knows what a policy is, not what a planning region is.
 import core_geo
 
+# =============================================================
+# 1  THE IN-FORCE PREDICATE
+# =============================================================
+# THE ONE IMPORT-TIME QUALIFICATION. Importing this module EXECUTES
+# 07_acs_nfip_match.py, through core_io.load_sibling, to reach the single
+# definition of the in-force predicate (_MATCH below). 07 guards its pipeline
+# behind `if __name__ == "__main__"`, so that load reads no data, runs no
+# analysis, prints nothing and writes nothing -- but it is a module execution.
+#
+# WHAT DELIBERATELY DOES NOT LIVE IN THIS MODULE
+#   aggregate_year, crosswalk_harmonize, build_panel, sample_mask
+#       the SQ2 national PIPELINE. They read the NFIP parquet and the Census
+#       relationship file; they are stage work, not shared vocabulary.
+#   morans_i_county_block
+#       still in 10_SQ2_indicators.py, because nothing outside it calls it. It
+#       is a disclosure attached to the national run, and moving a symbol with
+#       one caller into a shared core would make the core describe the stage
+#       rather than the other way round.
+#   weighted_quantiles, national_income_tercile_cuts, morans_i_block_residuals
+#       neutral algorithms with callers in more than one QUESTION FAMILY. They
+#       are in core_stats, one layer down, and this module does not re-export
+#       them: a caller that wants one writes `import core_stats`, so there is
+#       exactly one address for each.
+
 # --- 07_acs_nfip_match, by file path, for ONE DEFINITION HELPER: the in-force
 #     predicate. Every query below aggregates raw NFIP records, and each must ask
 #     the project's single definition of "in force in year Y" rather than spell
@@ -162,12 +120,9 @@ def in_force_sql(year: int, alias: str = "") -> str:
     back to the window would count policy TERMS on one side of that join and
     policies in force on the other, and nothing in the numbers would look wrong.
 
-    This wrapper lived in 10_SQ2_threshold.py until 2026-08-02 and moved here
-    with aggregate_outcome_year, its only caller inside the SQ2 family core.
-    The equity stage (then 12_SQ4_equity, now 11_SQ3_equity) reached it as
-    10_SQ2_threshold._in_force_sql — one stage calling another's private symbol
-    — and now reaches it here by its public name, through
-    aggregate_outcome_year_ct_harmonised. tests/test_in_force_single_definition.py counts the definition at THIS
+    Called by aggregate_outcome_year here and by 10_SQ2_indicators directly;
+    11_SQ3_equity and 11b reach it through aggregate_outcome_year_ct_harmonised.
+    tests/test_in_force_single_definition.py counts the definition at THIS
     address and fails if a second one appears at any other.
     """
     predicate = _MATCH.in_force_predicate(year, alias=alias)
@@ -187,15 +142,15 @@ def in_force_sql(year: int, alias: str = "") -> str:
 
 
 # =============================================================
-# THE THRESHOLD-FAMILY OUTCOME AGGREGATION
+# 2  THE THRESHOLD-FAMILY OUTCOME AGGREGATION
 # =============================================================
 
 # Deductible-code -> USD schedule. Verbatim from 02_nfip_quality_check.py's
-# deductible_map (lines ~376-380); code 'H' (Group Flood only, $200) is
+# deductible_map (building and contents); code 'H' (Group Flood only, $200) is
 # excluded upstream by 03_nfip_filters_applied.py's Filter 8 and is verified
 # absent from nfip_sfh_analysis.parquet (2026-06-22 check: 9 distinct codes
 # present, 'H' not among them) -- kept in the dict for documentation parity
-# with the source file, never actually matched in this script's queries.
+# with the source file, never matched by any query built from this map.
 DEDUCTIBLE_USD: dict[str, float] = {
     "0": 500, "1": 1_000, "2": 2_000, "3": 3_000, "4": 4_000,
     "5": 5_000, "9": 750, "A": 10_000, "B": 15_000, "C": 20_000,
@@ -207,7 +162,7 @@ def aggregate_outcome_year(
     con: duckdb.DuckDBPyConnection, nfip_path: str, year: int, include_controls: bool,
 ) -> pd.DataFrame:
     """
-    Step B: tract-level coverage/deductible/(SFHA/pre-FIRM) aggregates for
+    Tract-level coverage/deductible/(SFHA/pre-FIRM) aggregates for
     *year*, using the SAME in-force filter as 07_acs_nfip_match.py's
     aggregate_year(), because it asks the same function for it:
     07_acs_nfip_match.in_force_predicate, the project's single definition of "in
@@ -226,10 +181,9 @@ def aggregate_outcome_year(
     building-only sensitivity variant (== 10_SQ2_indicators's COVERAGE_SCOPE="building").
     The coverage/replacement-cost ratio excludes policies with NULL/non-
     positive buildingReplacementCost from that ratio only. Re-measured
-    2026-07-29 on nfip_sfh_analysis.parquet, ON THE IN-FORCE POPULATIONS THE
-    QUERY ACTUALLY AGGREGATES (the previous note gave 19.5%, which was the NULL
-    rate over the WHOLE file -- 19.46% -- and counted only NULLs, not the
-    non-positive values the `> 0` test also drops):
+    2026-07-29 on nfip_sfh_analysis.parquet, over the in-force population the
+    query aggregates, counting NULL and non-positive values (both fail the
+    `> 0` test):
         2023  489,867 NULL (19.61%) + 40,079 non-positive (1.60%) = 21.22%
         2024  664,645 NULL (26.98%) + 36,182 non-positive (1.47%) = 28.45%
     This affects the CDI_ratio robustness variant only, never the headline CDI.
@@ -269,8 +223,7 @@ def aggregate_outcome_year(
     # Deductible-code -> USD CASE expressions, one per code column, built from
     # the SAME DEDUCTIBLE_USD map (10_SQ2_indicators.py "V9: identical
     # code universe"). The COMBINED per-policy deductible
-    # replicates 10_SQ2_indicators's Dk exactly (verified against that script and
-    # the real nfip_sfh_analysis.parquet schema, 2026-07-06):
+    # replicates 10_SQ2_indicators's Dk exactly:
     #   Dk_i = building$_i + (contents$_i COALESCE'd to 0, ONLY when
     #          totalContentsInsuranceCoverage > 0)
     # Dk_i is NULL exactly when the BUILDING code is NULL/unmapped, so AVG(Dk)
@@ -280,7 +233,7 @@ def aggregate_outcome_year(
     # $0 to Dk (COALESCE), never a fabricated dollar amount (283 such rows in
     # the real data). Contents 'H' does not occur; building 'H' removed upstream
     # (03 Filter 8). mean_deductible_building is the building-only sensitivity
-    # (== 10_SQ2_indicators's DII_building, and == the pre-C1 headline mean_deductible).
+    # (== 10_SQ2_indicators's DII_building).
     def _deductible_case(code_col: str) -> str:
         return "CASE " + " ".join(
             f"WHEN {code_col} = '{code}' THEN {amt}" for code, amt in DEDUCTIBLE_USD.items()
@@ -358,7 +311,7 @@ def aggregate_outcome_year_ct_harmonised(
     other completely: measured on the 2026-08-10 tree, 282 of 25,505 baseline
     tracts, all Connecticut, all NaN on the fresh side, zero elsewhere.
     10_SQ2_threshold.py's _assert_cer_denominator_agrees() raises on exactly
-    that, which is why the stage could not run at all.
+    that mismatch.
 
     WHAT THIS IS, AND WHAT IT DELIBERATELY IS NOT
     ---------------------------------------------
@@ -371,11 +324,9 @@ def aggregate_outcome_year_ct_harmonised(
     passes through bit-identically.
 
     It is NOT the 2010->2020 vintage crosswalk. It does not area-weight, does not
-    fractionally allocate, and does not touch tract vintage. 10_SQ2_threshold.py's
-    assemble_outcomes() documents at length why the threshold family stays on
-    07's raw-code tract basis rather than adopting 10_SQ2_indicators.py's area
-    allocation; that decision is untouched here. The Connecticut question is a
-    different question with a different Census file, and this answers only it.
+    fractionally allocate, and does not touch tract vintage. The Connecticut
+    question is a different question with a different Census file, and this
+    answers only it.
 
     WHY IT IS A SEPARATE FUNCTION AND NOT A CHANGE TO aggregate_outcome_year()
     --------------------------------------------------------------------------
@@ -388,20 +339,12 @@ def aggregate_outcome_year_ct_harmonised(
 
     WHO OPTS IN
     -----------
-    * 10_SQ2_threshold.assemble_outcomes — both outcome years (2026-08-10).
+    * 10_SQ2_threshold.assemble_outcomes — both outcome years, as the
+      cross-check of 07b's unit-panel counts.
     * 11_SQ3_equity.policy_counts_2024 and 11b_SQ3_coverage_gaps (the 2024
       presence count).
-    * formerly sq3_equity_compat._h6_risk_controls (then 12_SQ4_equity._h6_risk_controls),
-      deleted with the SQ3 rebuild
-      — AUTHOR-APPROVED 2026-08-11 (D-SQ4-CT in docs/decisions_sq4.md, now the
-      decision archive). That caller left-merges sfha_share/prefirm_share
-      onto the FIAR panel and was losing the same 282 Connecticut tracts —
-      silently, as NaN, rather than by raising — which removed the whole of
-      Connecticut from every risk-controlled H6 specification and from H8b. The
-      author ruled the loss a GEOID-convention mismatch rather than a sample
-      criterion, and authorised the opt-in. That caller was deleted with the SQ3
-      rebuild; the SQ4 stage itself is retired and docs/decisions_sq4.md is its
-      archive.
+    Opting in fixes a GEOID-convention mismatch, not a sample criterion
+    (author ruling D-SQ4-CT, docs/decisions_sq4.md).
 
     aggregate_outcome_year() itself remains UNHARMONISED and is the right thing
     to call wherever the raw NFIP tract key is the intended key.
@@ -452,7 +395,7 @@ def aggregate_outcome_year_ct_harmonised(
 
 
 # =============================================================
-# THE INDICATOR VOCABULARY
+# 3  THE INDICATOR VOCABULARY
 # =============================================================
 
 # The numeric columns that flow through crosswalk allocation and roll-up. All are
@@ -489,12 +432,20 @@ INDICATORS: list[str] = list(INDICATOR_META)
 
 
 # =============================================================
-# INDICATOR FORMULAS — the single computation site
+# 4  INDICATOR FORMULAS — the single computation site
 # =============================================================
+# WHY THIS FILE EXISTS. Several stages need the same indicator formulas,
+# roll-up, bootstrap and rank statistics. A leading-underscore symbol in one
+# stage that other stages use gives a false "safe to change" signal, and
+# reaching it means loading that stage by file path, which executes it. The
+# formulas are why the appendix case studies (14) must share them: an FL-vs-AZ
+# CER computed from a second implementation would differ from the national CER
+# for reasons belonging to the code, not the states.
+#
 # The formulas below are the ONLY place the six indicators are computed. Every
 # other consumer — the vectorized geo rollup (ratio_of_sums_indicators), both
 # county-cluster bootstraps (10_SQ2_indicators.county_bootstrap,
-# cluster_bootstrap_ci) and the SQ3 contrasts — routes through
+# cluster_bootstrap_ci) and the appendix case-study contrasts (14) — routes through
 # indicators_from_component_sums. To add or retire an indicator, edit that
 # function and INDICATORS; nothing else needs to know.
 #
@@ -592,7 +543,7 @@ def ratio_of_sums_indicators(g: pd.DataFrame) -> pd.DataFrame:
 
 
 # =============================================================
-# GEO ROLL-UP
+# 5  GEO ROLL-UP
 # =============================================================
 
 def _geo_key(panel: pd.DataFrame, geo_level: str) -> pd.Series:
@@ -607,10 +558,11 @@ def _geo_key(panel: pd.DataFrame, geo_level: str) -> pd.Series:
         # indicator formulas, instead of a second roll-up implementation.
         return panel["zone"]
     if geo_level == "zone_tercile":
-        # W5/E1: the same zone cells crossed with the income tercile the cell's
-        # tract falls in (column income_group, attached by zone_extensions). The
-        # composite key means the E1 matrix runs through rollup_geo unchanged, so
-        # its cells are ratio-of-sums exactly as the zone rows they must sum to.
+        # The same zone cells crossed with the income tercile the cell's tract
+        # falls in (column income_group, attached by
+        # 10_SQ2_indicators.zone_tercile_matrix). The composite key means the
+        # zone x tercile matrix runs through rollup_geo unchanged, so its cells
+        # are ratio-of-sums exactly as the zone rows they must sum to.
         return panel["zone"] + ZONE_KEY_SEP + panel["income_group"]
     if geo_level == "tract":
         return panel["fips11_2020"]
@@ -643,10 +595,10 @@ def rollup_cache(panel: pd.DataFrame):
     each groupby once and reusing it for every indicator that shares the (sample & group)
     mask. rollup_geo computes ALL six indicators and carries no randomness, so caching is
     a pure compute saving with byte-identical results. *tag* is a stable string that must
-    uniquely identify *mask*; the memo is per-call (no cross-call staleness). Used by the
-    income-group / FL-AZ / coastal-inland group tests, which otherwise recompute the same
-    rollup once per indicator. Bootstrap CIs are NOT routed through this (they consume the
-    RNG in order).
+    uniquely identify *mask*; the memo is per-call (no cross-call staleness). Used by
+    10_SQ2_indicators' income-group tests and 14_casestudies' FL-AZ tests, which
+    otherwise recompute the same rollup once per indicator. Bootstrap CIs are
+    NOT routed through this (they consume the RNG in order).
     """
     cache: dict = {}
 
@@ -660,7 +612,7 @@ def rollup_cache(panel: pd.DataFrame):
 
 
 # =============================================================
-# CLUSTER RESAMPLING
+# 6  CLUSTER RESAMPLING
 # =============================================================
 
 def rows_by_group(keys: np.ndarray) -> tuple[np.ndarray, dict[Any, np.ndarray]]:
@@ -683,11 +635,10 @@ def cluster_bootstrap_ci(sub: pd.DataFrame, cluster_col: str, indicator: str,
                          n_boot: int, rng: np.random.Generator) -> tuple[float, float]:
     """
     95% percentile CI for ONE ratio-of-sums *indicator*, resampling the clusters in
-    *cluster_col* with replacement over the already-masked subset *sub*. Shared core of
-    the within-state (cluster=county) and state-group (cluster=state) bootstraps -- one
-    resample per replicate, recompute the indicator from the summed components. Unknown
-    indicator name -> NaN (as before). Returns (nan, nan) if the subset or every
-    replicate is empty.
+    *cluster_col* with replacement over the already-masked subset *sub*. Core of
+    state_county_bootstrap (cluster=county) -- one resample per replicate, recompute
+    the indicator from the summed components. Unknown indicator name -> NaN. Returns
+    (nan, nan) if the subset or every replicate is empty.
 
     (10_SQ2_indicators.county_bootstrap is deliberately NOT routed through this: it
     feeds ALL six indicators from a single resample using a split CER / CDI-DII sample.)
@@ -720,7 +671,7 @@ def state_county_bootstrap(panel: pd.DataFrame, mask: pd.Series, indicator: str,
 
 
 # =============================================================
-# RANK STATISTICS
+# 7  RANK STATISTICS
 # =============================================================
 
 def average_ranks(a: np.ndarray) -> np.ndarray:
@@ -755,8 +706,8 @@ def mwu_normal_approx(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     The dynamic-indicator comparisons need that, because an indicator is NaN
     wherever its denominator was zero.
 
-    This is the project's ONLY Mann-Whitney implementation: 14_casestudies.py
-    (the FL-vs-AZ contrasts) calls it here.
+    This is the project's ONLY Mann-Whitney implementation: 10_SQ2_indicators
+    (income terciles) and 14_casestudies (the FL-vs-AZ contrasts) call it here.
     13_figures.py only consumes the p-values from the CSVs and computes no MWU
     of its own.
     """
@@ -779,7 +730,7 @@ def holm_pvalues(pvals: dict[str, float]) -> dict[str, float]:
     """
     Holm-Bonferroni step-down adjusted p-values across a small fixed family of tests
     (monotone non-decreasing in sorted order, capped at 1.0). Non-finite p-values are
-    excluded from the family and returned as NaN. Mirrors 10_SQ2_threshold.py's holm.
+    excluded from the family and returned as NaN.
     """
     finite = {k: v for k, v in pvals.items() if np.isfinite(v)}
     items = sorted(finite.items(), key=lambda kv: kv[1])
@@ -793,28 +744,26 @@ def holm_pvalues(pvals: dict[str, float]) -> dict[str, float]:
 
 
 # =============================================================
-# CONSOLE — the group-comparison table
+# 8  CONSOLE — the group-comparison table
 # =============================================================
 # ASCII only (Windows consoles default to cp1252 and choke on box-drawing /
-# arrow glyphs), matching the console conventions of the calling stages.
+# arrow glyphs), matching the calling stage's console.
 
 def print_comparison(df: pd.DataFrame, key_col: str, groups: list[str],
                      agg_col: str, test_row: str, p_col: str,
                      test_title: str, indent: str = "    ") -> None:
     """
-    Compact per-indicator group comparison — the readable replacement for the wide
-    raw-DataFrame dump used by the income-tercile / FL-AZ / coastal-inland steps. One
-    row per indicator; one column per group holding that group's POOLED aggregate; then
+    Compact per-indicator group comparison for
+    10_SQ2_indicators.income_group_tests. One row per indicator; one column per
+    group holding that group's POOLED aggregate; then
     the group-vs-group test p-value and a '*' when p < 0.05. The full per-group detail
     (CIs, medians, counts) still goes to the CSV; here we show only the comparison the
     step is actually making.
 
-      df       results frame from 10_SQ2_indicators.income_group_tests (the same shape
-               is produced by 14_casestudies.py's FL/AZ and
-               the retired 11_SQ3_coastal_inland.py's coastal comparisons, which share this printer)
-      key_col  column naming the group ("state" or "group")
+      df       results frame from 10_SQ2_indicators.income_group_tests
+      key_col  column naming the group ("group")
       groups   descriptive group labels to show as columns (e.g. ["low","medium","high"])
-      agg_col  pooled-aggregate column ("state_aggregate" or "pooled_aggregate")
+      agg_col  pooled-aggregate column ("pooled_aggregate")
       test_row key_col value of the Mann-Whitney row (e.g. "low_vs_high_MWU")
       p_col    p-value column to show (Holm-adjusted where available)
     """
