@@ -4000,3 +4000,102 @@ reconcile_counts, FIAR_DEF_*, fiar_formula; 5 src + 3 test files;
 removes 07b's import of an SQ1 core); county_codes from sq1_core to
 core_geo (4 src files); a 07b unit library (paths, readers, pure unit
 rules; 3 src + 4 test files; lets 11 import the unit-panel path, F-61).
+
+## D3.1 - SQ1 stages: order, uniform header, dead weight deleted (2026-10-02)
+
+Anchor 4246338; bdde974 proof script (per-batch lists, deleted
+non-def names per module), 0aa585c 09e, 9a219ce 09d, 0d303a3 09c,
+c2ecd50 09, 917d6f7 09b. "D3 AST PROOF: PASS - 5 file(s) against
+4246338" [run]; suite failing set identical to the anchor's 40 in the
+data-less worktree; author's suite 1964 / 3 / 1 xfailed / 0 failed
+[run]. Deleted: 09 _H1_SUMMARY_PARTS, 09b _ROB2_PARTS and _MAIN_PARTS
+(their source-lock tests went in CL-3.8), 09c ALLOW_DIRTY /
+FORCE_STALE and the unread _base in 09c/09e main guards; about 10
+tombstones, about 20 history tags, about 70 docstring/comment/console
+corrections (listed in the proof); the [~] [*] [-] markers dropped
+(no legend existed); "2,445 clusters" dropped from 09 and 09d (the
+county count lives in table 01). 09b: fifteen sections, one banner
+per robustness check in check order (ROB7/r08 and the r07 band block
+now after ROB5). No string reaching a table, manifest or
+assert_no_prohibited_wording changed.
+
+Findings (none changed; lines at 4246338):
+- F-70 _equal_weighted_median exists four times (09:754 == 09d:489 ==
+  09e:353; 09b:680 under another name). Home: sq1_core (post hand-in;
+  tests import 09b's name).
+- F-71 set_income_basis near-duplicated in 09 (:393-400, also sets
+  SAMPLE_DEFINITION) and 09b (:305-310). Home: sq1_core returning
+  (BASIS, PATHS).
+- F-72 _resolve_run_dirs near-duplicated in 09 and 09b (ratio 0.71);
+  tests monkeypatch both. Home: a sq1_core helper behind per-stage
+  wrappers.
+- F-73 the __main__ blocks of 09 and 09b are near-identical (argparse,
+  set_income_basis and require_primary_run before the Tee). Home: a
+  shared parser/entry helper; test_pass_safety pins the before-Tee
+  order per stage, the pin moves with it.
+- F-74 22 module constants duplicated between 09 and 09b. Analysis
+  constants (ACS_MOE_Z_90, BOOTSTRAP_UNIT, CONTEXT_YEAR,
+  DEFAULT_INCOME_BASIS, INCOME_BASIS_CHOICES, MIN_VALID_DRAW_SHARE,
+  N_BOOT, RANDOM_SEED, REPORT_MODES, NFIP_ANALYSIS_FILENAME,
+  MATCH_STAGE_SCRIPT, MATCH_STAGE_MANIFEST_PATH) to sq1_core; run-
+  context and argparse state stays per stage; PRIMARY_YEAR stays a
+  literal (pinned).
+- F-75 09b PRIMARY_AUDIT..PRIMARY_BAND re-type 09's OUT_AUDIT..OUT_BAND
+  file names. Home: sq1_core.
+- F-76 09b re-types VINTAGE_CATEGORIES (== 07's), ACS_ANALYSIS_FILENAME_
+  TMPL, CROSSWALK_FILENAME (also 09c:310) - extends F-61; three tests
+  read VINTAGE_CATEGORIES on 09b (alias stays).
+- F-77 USD 250,000 building limit typed three times: 09:215 (reaches
+  tables 02/03/07 and the primary manifest), 03b:180, 11:281
+  BLDG_MAX_USD with source 44 CFR 61.6. 09 must not import from 11
+  (later stage). Fix: one shared home (config or a core module) read
+  by 03b, 09 and 11; names in tables and manifests unchanged. The
+  09:348 "[*] revisit if the statutory limit changes" note is
+  replaced by this entry.
+- F-78 09c's contract with 07b is half pinned: the FIAR_median branch
+  of the fiar_tract baseline check (isclose rtol 1e-12) and
+  _assert_income_basis have no test; no test plants a unit-count
+  mismatch; the code->unit map drops duplicates without a uniqueness
+  assertion; unmerged units absent from fiar_tract are unchecked.
+  Tests to add after the hand-in.
+- F-79 09b exceptions (anchor 558/566) name fiar_tract_{year}.parquet
+  without its basis; the fix needs a new {BASIS} field, not text-only.
+- F-80 09b manifest counting_unit.verified_against_primary names
+  "fiar_tract_{year}.parquet" without the basis (:2922-2924); frozen in
+  both baseline manifests.
+- F-81 09b r06 limitation says "one factor changed" for ROB3b (:2476),
+  which changes two rescue rules.
+- F-82 09b r06 says "relative to the benchmarks" (:2548-2549); there is
+  one benchmark (CBO). Table string, left.
+- F-83 09 manifest counting_unit.note says window mode "exists only to
+  reproduce pre-correction results" (:2631-2634); reproduction is
+  retired (D-CU).
+- F-84 09 and 07 still branch on IN_FORCE_MODE == "window" (09:445,
+  814-843, 917-922, 2377-2386, 2955-2970; config validates it); window
+  mode is retired. Fix: refuse in config or document the branches as
+  dead.
+- F-85 09 remove_stale_outputs (:2767-2843) and 09b
+  remove_stale_robustness_outputs (:2834-2858) delete retired files
+  that no longer exist on every run; retiring them is a behaviour
+  change.
+- F-86 09c gradient/association column "n_tracts" (:1033, :1101) has
+  counted C20 units since C20; column name in tracked tables, 13 reads
+  it.
+- F-87 09c aggregate_year_outcomes' three means and DEDUCTIBLE_USD
+  reach no 09c output; only reader scripts/c20_rescue_code_diagnostic.py
+  (with F-60).
+- F-88 09d SAMPLE_DEFINITION (:372-378) still says "IDENTICAL to the
+  primary SQ1 sample" in a wording 09 changed in ecf7598; in a01-a03
+  and the manifest. Text fix with 09d re-run and SQ1 baseline before
+  the hand-in.
+- F-89 09d manifest warning puts a date in a manifest value
+  ("predates the 2026-07-27 column rename", :664-666).
+- F-90 09e compare_one's ROW_ALL text says the row isolates "NOTHING
+  CLEANLY: confounded by the vintage-rescue estimator" (:413-415) while
+  the same CSV's rescue_confound_note says the confound is zero by
+  construction. Text fix with 09e re-run and SQ1 baseline before the
+  hand-in.
+- F-91 09b output columns nothing reads: r01b tract_match_rate (:984),
+  r02 fiar_mean_analog (:1287, :1304).
+- F-92 README run order and 09c inputs miss 07b and 08 (README:65,
+  :118-126). Fix in the README pass.
