@@ -102,7 +102,9 @@ D31_STRING_EDITS: dict[str, tuple[tuple[str, str, str], ...]] = {}
 D31_DELETED_DEFS: dict[str, tuple[str, ...]] = {}
 # file -> NON-def names deleted: the module-level assignment of each name and any
 # line inside the `if __name__ == "__main__":` guard that rebinds it.
-D31_NONDEF_DELETIONS: dict[str, tuple[str, ...]] = {}
+D31_NONDEF_DELETIONS: dict[str, tuple[str, ...]] = {
+    "09e_income_basis_comparison.py": ("_base",),
+}
 
 # The approved lists of each batch, keyed by its anchor (a commit-hash prefix).
 BATCHES: dict[str, dict[str, dict]] = {

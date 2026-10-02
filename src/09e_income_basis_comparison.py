@@ -1,118 +1,45 @@
-"""
-09E_INCOME_BASIS_COMPARISON.PY — what changes when the FIAR denominator changes
-============================================================================
-PURPOSE
--------
-Compare the FIAR distribution built on the ALL-HOUSEHOLD median income
-(B19013_001E) with the one built on the OWNER-OCCUPIED median (B25119_002E), and
-report how much of the difference is the denominator and how much is the way
-retired tract codes had their income imputed.
+"""09e_income_basis_comparison.py - SQ1 diagnostic: B19013 vs B25119_owner denominator
 
-WHAT THIS FILE ANSWERS — and what it explicitly does NOT
---------------------------------------------------------
-It answers: how far apart are the two bases, on which tracts, and how much of
-that gap survives once the confounded tracts are removed.
-
-It states NO hypothesis verdict. H1 is decided by 09_SQ1_national.py on whichever
-basis the thesis reports, and nothing here may be read as a second verdict, as
-evidence that one denominator is preferable, or as a robustness check of H1. This
-file is a DIAGNOSTIC: it writes only to <tree>/diagnostics/ and produces no
-primary table.
-
-THE CONFOUND THIS FILE EXISTS TO SEPARATE
------------------------------------------
-The two editions of the analysis were once described as differing "only in the
-income basis", so that "any difference between their results is attributable to
-the DENOMINATOR alone and to nothing else". That was FALSE. They differ in TWO
-things:
-
-  1. THE DENOMINATOR. All-household median income vs owner-occupied median
-     income. These are medians over different populations, so the two ratios are
-     not two estimates of one quantity.
-
-  2. THE VINTAGE-RESCUE ESTIMATOR. Retired 2010-vintage tract codes have their
-     income imputed from their 2020 successors. For B19013 that imputation
-     interpolates the combined B19001 bracket distribution, which estimates the
-     all-household median and nothing else. No owner-occupied income bracket
-     table is pulled, so B25119_owner gets NO rescue: the area-weighted average
-     of successor medians was withdrawn (biased, because the median is not
-     linear), and 07_acs_nfip_match.py rescues B19013 alone (VINTAGE_RESCUE_BASES).
-
-The asymmetry is retained deliberately (the alternative is to drop the rescued
-tracts from the analysis entirely, which costs sample). It is handled here by
-reporting the comparison TWICE:
-
-  row_kind = "all_common_tracts"   every tract in both files. This is the
-                                   comparison as it is actually available, and
-                                   it is CONFOUNDED by the rescue estimator.
-  row_kind = "both_unrescued"      only tracts whose income was read directly
-                                   from ACS in BOTH files. Here the rescue
-                                   estimator is identical (it did not run), so
-                                   the difference ISOLATES the denominator.
-
-TWO READING TRAPS, stated in the output itself because they are easy to fall into
----------------------------------------------------------------------------------
-  1. The median of the per-tract income ratio f = income_B25119_owner /
-     income_B19013 is NOT the factor by which the FIAR median shifts. The median
-     of a ratio is not the ratio of medians, and the two are reported as separate,
-     separately-labelled quantities (`median_income_ratio_f` and
-     `fiar_median_ratio`). They generally disagree, and the disagreement is a
-     property of the distribution, not an error.
-  2. (all_common_tracts − both_unrescued) is the MAGNITUDE OF THE RESCUE
-     CONFOUND. It is not a second, additional denominator effect, and adding it
-     to the denominator effect double-counts.
-
-INFERENCE
----------
-95% percentile confidence intervals from the same county-block bootstrap the
-primary analysis uses (sq1_core.county_block_bootstrap), the same N_BOOT and the
-same seed. Both bases' medians and their difference come from ONE shared
-resample per row, so the three intervals are mutually coherent: a replicate that
-drew a county into the B19013 median drew it into the B25119 median too, which
-is what makes the interval on the DIFFERENCE meaningful rather than a comparison
-of two independent intervals.
-
-The two bases are computed on the SAME tract set within a row (an inner join on
-fips11), so a difference is never a difference of sample.
-
-INPUT
------
-  data/processed/fiar_tract_B19013_{YEAR}.parquet        (09_SQ1_national.py)
-  data/processed/fiar_tract_B25119_owner_{YEAR}.parquet  (09_SQ1_national.py)
-
-Both are required. This file computes no FIAR and rebuilds no sample; if either
-is missing it fails rather than producing a one-sided report.
-
-OUTPUT
-------
-  output/tables/sq1/diagnostics/
-      09e_income_basis_comparison.csv       one row per (year, row_kind)
-      09e_income_basis_excluded_tracts.csv  what row 2 leaves out, per basis
-  output/logs/sq1_income_basis_comparison.log
-
-RUN
----
-  python src/09_SQ1_national.py --income-basis B19013        (must succeed first)
-  python src/09_SQ1_national.py --income-basis B25119_owner  (must succeed first)
-  python src/09e_income_basis_comparison.py  [--report-mode summary|full]
-                                             [--allow-dirty]
-
-or, for the whole chain, in dependency order (09e runs last, once both bases exist):
-
-  07 (one run, both bases), then 09 and 09b for B19013 and for B25119_owner, then
-  09c and 09d (B19013 only), then this file. The command list is in README.md.
-
-THIS FILE MAY NEVER
--------------------
-  * state or imply an H1 verdict, or that either basis is the correct one;
-  * write outside <tree>/diagnostics/ (asserted before the run ends);
-  * recompute a FIAR ratio, rebuild a sample, or read a raw NFIP/ACS file;
-  * report the median income ratio as the FIAR shift factor;
-  * present the rescue confound as a second denominator effect.
+PURPOSE   Reports the FIAR distribution built on the all-household median
+          income (B19013) beside the one built on the owner-occupied median
+          (B25119_owner): how far apart the two bases are, on which tracts,
+          and how much of the gap survives once rescue-confounded tracts are
+          removed. A DIAGNOSTIC: it states no hypothesis verdict and is no
+          robustness check of H1, which 09_SQ1_national.py decides.
+INPUTS    data/processed/fiar_tract_B19013_<year>.parquet -> 09 (--income-basis B19013)
+          data/processed/fiar_tract_B25119_owner_<year>.parquet -> 09 (--income-basis
+            B25119_owner)
+          both 09 primary manifests and 07's manifest (producer-input check)
+OUTPUTS   output/tables/sq1/diagnostics/09e_income_basis_comparison.csv (one row
+            per year and row_kind) -> reported only
+          output/tables/sq1/diagnostics/09e_income_basis_excluded_tracts.csv (what
+            the both_unrescued row leaves out, per basis) -> reported only
+          manifest output/tables/sq1/diagnostics/sq1_income_basis_manifest.json
+          log output/logs/sq1_income_basis_comparison.log
+RUN       python src/09e_income_basis_comparison.py [--report-mode summary|full]
+            [--allow-dirty] [--force]; after 09 has run for both bases (07 once
+            for both, then 09 per basis). Primary-only
+            (core_io.PRIMARY_ONLY_STAGES; refuses a pass).
+CONTENTS  1 IMPORTS AND RUN CONTEXT     (imports)
+          2 CONSTANTS                   (constants)
+          3 COMPUTATION                 load_basis_year
+          4 REPORTING                   report
+          5 OUTPUT                      assert_diagnostics_only
+          6 MAIN                        main
+CONTRACT  This file may never: state or imply an H1 verdict or that either
+          basis is the correct one; write outside <tree>/diagnostics/ except its
+          manifest and run log (asserted before the run ends); recompute a FIAR
+          ratio, rebuild a sample or read a raw NFIP/ACS file; report the median
+          income ratio as the FIAR shift factor; present the rescue confound as
+          a second denominator effect. Tests monkeypatch
+          assert_shared_inputs_agree, load_basis_year and compare_one; the NOTE_*
+          strings are pinned (tests/test_sq1_core.py).
+REGISTER  D3 (vintage-rescue asymmetry); SQ1 five rules s.2 (rescue estimator
+          withdrawn); PASS-1
 """
 
 # =============================================================
-# IMPORTS
+# 1  IMPORTS AND RUN CONTEXT
 # =============================================================
 import argparse
 import json
@@ -134,19 +61,15 @@ from config import (
 import numpy as np
 import pandas as pd
 
-# The shared SQ1 library is a NORMAL import: it carries no pipeline number,
-# because a library has no position in the stage ordering.
 import core_io
-# YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
-# pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
-# list type — so the primary run is unchanged (core_io.PAIR_YEARS).
+# YEARS and RUN_ROOT come from the run context (core_io). 09e is primary-only
+# (core_io.PRIMARY_ONLY_STAGES), so whenever it runs they equal config.YEARS and
+# the repository root (core_io.repo_root()).
 YEARS = list(core_io.run_context().years)
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
-# set, in which case this stage's data/processed,
-# output/tables and output/logs move under the pass tree
-# while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 import core_stats
+# The shared SQ1 library is a NORMAL import: it carries no pipeline number,
+# because a library has no position in the stage ordering.
 import sq1_core as core
 import labels as GL  # noqa: E402
 
@@ -155,7 +78,7 @@ import labels as GL  # noqa: E402
 _MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_acsnfip_match")
 
 # =============================================================
-# CONSTANTS
+# 2  CONSTANTS
 # =============================================================
 ANALYSIS_NAME: str = ("SQ1 diagnostic — income-basis comparison "
                       "(all-household vs owner-occupied denominator)")
@@ -225,16 +148,65 @@ ALLOW_DIRTY: bool = False
 FORCE: bool = False
 
 
-# The console tee is core_io.Tee: four byte-identical copies of this class
-# existed, one per SQ1 stage, and a fifth was needed for each stage Task 4
-# adds a log to. Aliased rather than renamed at the call sites so the
-# diff stays a deletion.
+# The console tee (core_io.Tee), under the name __main__ uses.
 _Tee = core_io.Tee
 
 
 # =============================================================
-# COMPUTATION  (no printing, no file writing)
+# 3  COMPUTATION  (no printing, no file writing)
 # =============================================================
+# THE CONFOUND THIS FILE EXISTS TO SEPARATE. The two editions of the analysis
+# differ in TWO things:
+#
+#   1. THE DENOMINATOR. All-household median income vs owner-occupied median
+#      income. These are medians over different populations, so the two ratios
+#      are not two estimates of one quantity.
+#
+#   2. THE VINTAGE-RESCUE ESTIMATOR. Retired 2010-vintage tract codes have their
+#      income imputed from their 2020 successors. For B19013 that imputation
+#      interpolates the combined B19001 bracket distribution, which estimates
+#      the all-household median and nothing else. No owner-occupied bracket
+#      table exists, so B25119_owner gets NO rescue
+#      (07_acs_nfip_match.VINTAGE_RESCUE_BASES): a median is not linear, so an
+#      average of successor medians reconstructs nothing.
+#
+# The asymmetry is retained deliberately (register D3: the alternative drops
+# the rescued tracts from the analysis and costs sample). It is handled by
+# reporting the comparison TWICE:
+#
+#   row_kind = "all_common_tracts"   every tract in both files: the comparison
+#                                    as it is actually available.
+#   row_kind = "both_unrescued"      only tracts whose income was read directly
+#                                    from ACS in BOTH files, so the difference
+#                                    isolates the denominator.
+#
+# Under the current basis pair no rescued tract survives the inner join, so both
+# rows are the same sample and the confound is zero by construction
+# (NOTE_CONFOUND_ZERO_BY_CONSTRUCTION).
+#
+# TWO READING TRAPS, stated in the output itself because they are easy to fall
+# into:
+#   1. The median of the per-tract income ratio f = income_B25119_owner /
+#      income_B19013 is NOT the factor by which the FIAR median shifts. The
+#      median of a ratio is not the ratio of medians, and the two are reported as
+#      separate, separately-labelled quantities (`median_income_ratio_f` and
+#      `fiar_median_ratio`). They generally disagree, and the disagreement is a
+#      property of the distribution, not an error.
+#   2. (all_common_tracts - both_unrescued) is the MAGNITUDE OF THE RESCUE
+#      CONFOUND. It is not a second, additional denominator effect, and adding it
+#      to the denominator effect double-counts.
+#
+# INFERENCE. 95% percentile confidence intervals from the same county-block
+# bootstrap the primary analysis uses (sq1_core.county_block_bootstrap), the
+# same N_BOOT and the same seed. Both bases' medians and their difference come
+# from ONE shared resample per row, so the three intervals are mutually
+# coherent: a replicate that drew a county into the B19013 median drew it into
+# the B25119 median too, which is what makes the interval on the DIFFERENCE
+# meaningful rather than a comparison of two independent intervals. The two
+# bases are computed on the SAME tract set within a row (an inner join on
+# fips11), so a difference is never a difference of sample. Both input files are
+# required: this file computes no FIAR and rebuilds no sample, and it fails
+# rather than producing a one-sided report.
 
 def load_basis_year(proc_dir: str, basis: str, year: int) -> pd.DataFrame:
     """One basis's tract file for one year, validated and checked against the
@@ -563,7 +535,7 @@ def build_excluded_table(
 
 
 # =============================================================
-# REPORTING  (printing only — never recomputes a statistic)
+# 4  REPORTING  (printing only — never recomputes a statistic)
 # =============================================================
 
 def report(df: pd.DataFrame, df_excl: pd.DataFrame, mode: str) -> None:
@@ -641,7 +613,7 @@ def report(df: pd.DataFrame, df_excl: pd.DataFrame, mode: str) -> None:
 
 
 # =============================================================
-# OUTPUT
+# 5  OUTPUT
 # =============================================================
 
 def assert_diagnostics_only(written: list[str]) -> None:
@@ -734,12 +706,12 @@ def write_manifest(base_dir: str, inputs: dict[str, str], outputs: list[str],
 
 
 # =============================================================
-# MAIN  (orchestration only)
+# 6  MAIN  (orchestration only)
 # =============================================================
 
 def main(report_mode: str = "summary") -> None:
-    # This stage is defined for the primary pass on the primary universe
-    # only. Its paths would resolve under a pass, which is exactly why the
+    # This stage is defined for the primary pass only. Its paths would
+    # resolve under a pass, which is exactly why the
     # refusal is explicit — a resolvable path is not a specified design.
     core_io.require_primary_run("09e_income_basis_comparison")
     started = time.time()
@@ -817,7 +789,6 @@ if __name__ == "__main__":
                              "overridden.")
     args = parser.parse_args()
 
-    _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     _tee = _Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                        # type: ignore[assignment]
