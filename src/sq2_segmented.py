@@ -1,11 +1,37 @@
-"""
-SQ2_SEGMENTED.PY - segmented regression as a robustness check on the SQ2 threshold
-=================================================================================
-WHAT IT ASKS. Does a second, independent breakpoint estimator put the FIAR
-breakpoint where Hansen's threshold regression puts tau_hat? For each of the
-three FIAR bivariate cells (CER, CDI and DII against FIAR) it fits one segmented
-regression and sets the result beside 10_SQ2_threshold's tau_hat and LR set.
-It concludes nothing and enters no verdict.
+"""sq2_segmented.py - segmented regression as a robustness check on the SQ2 threshold
+
+PURPOSE   Does a second, independent breakpoint estimator put the FIAR
+          breakpoint where Hansen's threshold regression puts tau_hat? For each
+          of the three FIAR bivariate cells (CER, CDI and DII against FIAR) it
+          fits one segmented regression and sets the result beside
+          10_SQ2_threshold's tau_hat and LR set. It concludes nothing and enters
+          no verdict.
+INPUTS    Only artefacts of 10_SQ2_threshold.py --mode final; no sample is
+          rebuilt (stem = 10_SQ2_threshold.intermediates_stem(outcome, "FIAR",
+          "bivariate")):
+            data/processed/threshold_h3_panel_{stem}.parquet       fiar, outcome_value
+            data/processed/threshold_h3_lr_profile_{stem}.parquet  gamma, accepted_robust
+            output/tables/sq2/primary/threshold_h3_summary.csv     tau_hat, tau_ci_ok,
+                tau_ci_low, tau_ci_high, tau_ci_n_components, is_thesis_primary_cell,
+                outcome_label, intermediates_stem
+OUTPUTS   output/tables/sq2/robustness/sq2_segmented_breakpoints.csv   one row per cell
+          output/tables/sq2/robustness/sq2_segmented_manifest.json
+          output/figures/sq2/sq2r_segmented_vs_hansen.png
+          The figure is drawn here, not by 13_figures.py: 13's registry draws
+          every figure itself from declared inputs and cannot take one drawn by
+          another stage. Its sha256 is in this stage's manifest.
+RUN       python src/sq2_segmented.py [--allow-dirty]; after
+            10_SQ2_threshold.py --mode final. Refuses a dirty working tree
+            unless --allow-dirty is given; the manifest records which. Tables
+            and manifest go under the run root, the figure under the
+            repository's output/figures/.
+CONTENTS  THE FIT            search_range
+          HANSEN'S SET       lr_set_components
+          ONE ROW PER CELL   analyse_cell
+          THE FIGURE         make_figure
+CONTRACT  Text pin: "figure_path = os.path.join(RUN_ROOT, FIGURE_REL)"
+          (test_pass_safety). The model and what its numbers are worth follow.
+REGISTER  CL-3.10 (piecewise-regression 1.5.0)
 
 THE MODEL. piecewise_regression.Fit (Pilgrim 2021, JOSS; Muggeo's iterative
 algorithm) with one breakpoint:
@@ -38,37 +64,6 @@ WHAT THE NUMBERS ARE WORTH.
     rejected by the package and the cell reports converged False.
   * The Davies test is the package's: a test of a change in slope anywhere in
     the data, independent of the start value.
-
-WHAT IT READS. Only artefacts of 10_SQ2_threshold.py --mode final; no sample
-is rebuilt.
-  data/processed/threshold_h3_panel_{stem}.parquet       fiar, outcome_value
-  data/processed/threshold_h3_lr_profile_{stem}.parquet  gamma, accepted_robust
-  output/tables/sq2/primary/threshold_h3_summary.csv     tau_hat, tau_ci_ok,
-      tau_ci_low, tau_ci_high, tau_ci_n_components, is_thesis_primary_cell,
-      outcome_label, intermediates_stem
-with stem = 10_SQ2_threshold.intermediates_stem(outcome, "FIAR", "bivariate").
-tau_ci_low and tau_ci_high are the OUTER bounds of Hansen's heteroskedastic
-LR set, which can be disconnected. Whether the segmented breakpoint lies IN
-the set is therefore read from the per-candidate accepted_robust flag of the
-LR profile, which 10 calls the authoritative form of the set: the breakpoint
-is in the set when it lies between the first and last candidate of a run of
-consecutive accepted candidates.
-
-WHAT IT WRITES.
-  output/tables/sq2/robustness/sq2_segmented_breakpoints.csv   one row per cell
-  output/tables/sq2/robustness/sq2_segmented_manifest.json
-  output/figures/sq2/sq2r_segmented_vs_hansen.png
-The figure is drawn here, not by 13_figures.py: 13's registry draws every
-figure itself from declared inputs and cannot take one drawn by another
-stage. Its sha256 is in this stage's manifest, not in the figures manifest.
-
-RUN
----
-    python src/sq2_segmented.py [--allow-dirty]
-
-after 10_SQ2_threshold.py --mode final. Refuses a dirty working tree unless
---allow-dirty is given; the manifest records which. Tables and manifest go
-under the run root, the figure under the repository's output/figures/.
 """
 from __future__ import annotations
 
