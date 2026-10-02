@@ -31,6 +31,7 @@ CONTRACT  Core layer: see core_io's LAYERING RULE. Importing this module prints
           harmonize_ct_tracts reads it through the module global.
 REGISTER  C20; C22 (CL-3.5); D-SQ4-CT (archive)
 """
+
 from __future__ import annotations
 
 from typing import Any

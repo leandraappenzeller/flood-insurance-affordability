@@ -21,6 +21,7 @@ CONTRACT  Imported by 00 and 03. tests/test_universe_filters.py pins the
           field list from explore_filter_sql.
 REGISTER  D-K; CL-4.1 (U1, U4)
 """
+
 from __future__ import annotations
 
 from typing import Any

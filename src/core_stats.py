@@ -29,6 +29,7 @@ CONTRACT  Core layer: see core_io's LAYERING RULE. Importing this module prints
           by AST and compares them with 04, 05, 07, 10 and 13.
 REGISTER  SQ1 close-out; Package B; CL-2; SQ1-F; A8.5
 """
+
 from __future__ import annotations
 
 import functools

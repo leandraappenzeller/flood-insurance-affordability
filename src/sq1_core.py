@@ -60,6 +60,7 @@ CONTRACT  Family core: see core_io's LAYERING RULE. Importing this module prints
           reader stay by register decision (CL-2 B2 (a)).
 REGISTER  D1; D5; A8.2; A8.5; CL-2 B2; X-021; X-025; C20
 """
+
 from __future__ import annotations
 
 import os

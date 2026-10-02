@@ -45,6 +45,7 @@ CONTRACT  Family core: see core_io's LAYERING RULE. Importing this module prints
           wrapper here.
 REGISTER  Package A; D4; CL-1 B4b; CL-4.3; C20; D-SQ4-CT (archive)
 """
+
 from __future__ import annotations
 
 import math

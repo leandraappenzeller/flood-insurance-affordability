@@ -27,6 +27,7 @@ CONTRACT  Pure data and pure functions: no I/O, no project imports; core layer
           checks the key set.
 REGISTER  CL-4.3; C20; D2; D-E39
 """
+
 from __future__ import annotations
 
 import re

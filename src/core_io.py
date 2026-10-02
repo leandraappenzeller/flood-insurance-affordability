@@ -50,6 +50,7 @@ CONTRACT  Importing this module MUST NOT print anything, read or write any
           BASE_DIR sweep by name and pins require_primary_run's message.
 REGISTER  D9; A3 (run context); X-023; X-025; C24; A8.5; CL-4.1; PASS-1
 """
+
 from __future__ import annotations
 
 import hashlib
