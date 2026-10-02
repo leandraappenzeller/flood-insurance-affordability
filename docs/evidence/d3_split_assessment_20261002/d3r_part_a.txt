@@ -1,0 +1,264 @@
+D3 (revised) PART A - 10_SQ2_threshold.py stays one file: order, TOC, dead weight
+=================================================================================
+Anchor: 5f60330c39f84c042dd79a7cf981c190d2665e7c, tree clean (only untracked
+scratchpad/). Nothing tracked was written. The proposed reorder was BUILT IN THE
+SCRATCHPAD ONLY (scratchpad/d3/reorder/10_SQ2_threshold.reordered.py, from
+scratchpad/d3/reorder.py) so that every claim below could be measured.
+Tags: VERIFIED = measured; PROBABLE = reasoned.
+
+1. SECTION MAP
+--------------
+Full def -> section map with before/after line ranges (each unit = the
+statement plus the comment/blank gap above it):
+scratchpad/d3/reorder/section_map.tsv (233 rows).
+
+THE FACT THAT SHAPES THE ORDER (VERIFIED). The proof requires the non-def
+statements to keep their relative order, so they form a fixed skeleton and
+only defs move around it. The skeleton, in file order:
+  [1] config constants L115-296 -> [2] _UNIT_* L1588-1594 (panel)
+  -> CER_DENOMINATOR_TOLERANCE L1655 (outcome check) -> CENSORING_* L1752-1754
+  -> _ACS_RAW_COLS L1926 (controls) -> [4] B19001_BOUNDS, _PROC_DIR L1988-2000
+  -> [5] spec/verdict/unit/pattern constants L2321-2702 and outcome labels
+  L2814-2822 -> [6] out dirs and every file name L2899-3103
+  -> [7] _CELL_ESTIMATOR_PARTS L3803 (a tuple of 11 function objects) -> main guard.
+So the sections must follow this order. The brief's proposal is changed where
+the skeleton forbids it:
+  - "samples and panels" and "outcomes" interleave in the skeleton (panel,
+    outcome check, censoring, controls), so they form ONE section 2. HBS gets
+    its own section 4.
+  - The file-name block (L2899-3103) comes after the verdict constants and
+    before _CELL_ESTIMATOR_PARTS. Placing it in the brief's section 7
+    ("report writers") would mean moving non-defs, so it becomes its own
+    section 6 OUTPUT LAYOUT, between verdicts and cells.
+  - The estimation core has no non-def statements, so it fits after section 2
+    as proposed.
+
+PROPOSED ORDER (after-line ranges measured on the scratchpad build; the file
+goes from 5221 to 5237 lines, the difference being the new banners alone,
+before the docstring rewrite):
+  0  module docstring + TOC                       before L1-61       after L1-61
+  1  IMPORTS AND CONFIGURATION                    L62-296            L66-296
+  2  SAMPLES, PANELS AND OUTCOMES                                    L301-1077
+       apply_filter, print_attrition_report      (L297-353)
+       build_base_panel .. drop_incomplete       (L1523-1975, in place order,
+                                                  with the 4 constant groups)
+       write_pair_eligibility_delta              (from L2922-3017)
+       apply_outcome_base_filters, _print_floor_weight,
+       prepare_outcome_sample                    (from L3104-3214)
+       controls_for, prepare_cell_sample         (from L3809-3844)
+       build_analysis_frame                      (from L4990-5023)
+  3  ESTIMATION CORE                              L354-1522          L1082-2250
+       ThresholdSampleTooThin .. lr_sequence_and_ci, unchanged order
+  4  INCOME TERCILES AND HBS(tau*)                L1976-2291         L2255-2570
+  5  SPECIFICATIONS, VERDICTS AND LABELS          L2292-2877         L2575-3160
+       unchanged order (constants interleaved with fiar_ratio_to_pct,
+       _plus_one_bootstrap_p, describe_*, compute_weak_id_flags,
+       assign_h3_verdict, the outcome labels and their four helpers)
+  6  OUTPUT LAYOUT                                L2878-3103         L3165-3292
+       resolve_out_dirs, all *_FILENAME/*_TMPL, intermediates_stem, N_BOOT
+       (minus write_pair_eligibility_delta, which moves to 2)
+  7  CELLS AND THE STAGE LOOP                     L3215-4296         L3297-4304
+       vif, regime_residual_diagnostics, regime_vif_table, the cell estimator,
+       _CELL_ESTIMATOR_PARTS, run_h3_analysis, build_candidate_comparison,
+       _write_cell_intermediates, _hls_cell_seed, _hls_set_for_cell
+       (minus controls_for/prepare_cell_sample -> 2, _describe_tau_ci -> 8)
+  8  REPORT WRITERS AND MANIFEST                  L4208-4989         L4309-5035
+       _describe_tau_ci (from L4208), _report_hls_sets .. _report_h3_stage5,
+       write_run_manifest, stage_inputs
+  9  CLI                                          L5024-5221         L5040-5237
+Defs that change relative position (write_pair_eligibility_delta;
+the three outcome-sample defs; controls_for + prepare_cell_sample;
+build_analysis_frame; the whole estimation core moves below section 2; HBS
+and verdicts follow it; _describe_tau_ci). Everything else keeps its
+neighbours.
+
+BANNERS. New section banners take the form
+    # #####################################################################
+    # 3  ESTIMATION CORE (design, grid, concentration, existence test, ...)
+    # #####################################################################
+The 13 old "# ===/TITLE/===" banners are demoted in place to one line,
+"# --- TITLE ---", with the title words unchanged. They now read as
+subsection headings, and the explanatory text under them (e.g. the W6 "WHY
+THERE IS NO RESET HERE" block, the HANSEN CORE header) travels with the def
+it precedes. No other comment line is touched by the reorder.
+
+NON-DEF MOVES: NONE. The skeleton order is identical (proof check C), so no
+import-time value and no RNG call can change.
+
+2. CHECKS ON THE SCRATCHPAD BUILD (all VERIFIED)
+------------------------------------------------
+  C2 def-time names (defaults, annotations, bases): every one is bound before
+     its def in the new order.
+  C3 _CELL_ESTIMATOR_PARTS (the only non-def that reads defs at import) still
+     follows all 11 of its defs.
+  AST proof prototype (design below): "D3 AST PROOF: PASS - 105 defs identical
+     to 5f60330 with and without docstrings; 134 non-def statements in
+     identical order; 0 approved deletion(s) subtracted".
+     Negative controls: swapping SMOKE_N_BOOT/FINAL_N_BOOT gives
+     "FAIL C: non-def sequence differs at position 130"; editing one constant
+     in existence_test gives "FAIL A/B: changed existence_test".
+  Runtime: loaded the anchor file and the build as two module copies and
+     compared every module-level value. 120 values, 0 differing; 105 defs in
+     each with the same names.
+  RNG: the only generator is existence_test L1113 (default_rng(seed), local).
+     Its body is identical (A/B), and seeds reach it only through call
+     arguments.
+
+3. TEXT-READING TESTS: POSITION OR PRESENCE (VERIFIED on both the anchor and
+   the build; all assertions true on both)
+-----------------------------------------------------------------------------
+  tests/test_sq2_controls.py:198-200    "EMPIRICAL MODE", "NOT a statutory minimum" in text  PRESENCE
+  tests/test_b19001_definitions_agree.py:126  B19001_BOUNDS assigned exactly once        COUNT
+  tests/test_pass_safety.py:80          ^RUN_ROOT = core_io.run_root()$ (re.M)          PRESENCE
+  tests/test_pass_safety.py:117         no os.path.join(BASE_DIR, <rerooted>)          ABSENCE
+  tests/test_pass_safety.py:421         no allow_reuse=True                            ABSENCE
+  tests/test_pass_safety.py:819-822     "resolve_out_dirs(mode, RUN_ROOT)"; no root-resolved dirs  PRESENCE
+  tests/test_pass_safety.py:832         "load_mandatory_points(\n            RUN_ROOT,"  PRESENCE; depends on
+                                        the 12-space INDENT inside _hls_set_for_cell, which a def move keeps
+  tests/test_environment_agreement.py:116  "threshold_h3_manifest.json" in text (failure message only) PRESENCE
+  tests/test_in_force_single_definition.py:271/298/337  wrapper def / _MATCH call / window bound  ABSENCE
+  Also checked: no 10-importing test compares .index/.find positions, line
+  numbers or co_firstlineno in 10's text (test_pass_safety.py:879 does, but
+  only for the primary-only stages, not 10). inspect.getsource on
+  _CELL_ESTIMATOR_PARTS (test_sq2_stage2_is_quarantined.py:171) does not
+  depend on position. Nothing reads 10's __doc__.
+  -> NO block is pinned by position.
+
+4. DEAD WEIGHT (delete only on your word)
+-----------------------------------------
+Method (VERIFIED): census of all 120 top-level names. Each was checked for AST
+reads inside 10, for <x>.NAME attribute reads in every other src/tests/scripts
+file, and for string literals equal to the name anywhere; the textual hits of
+every candidate were then classified by hand. Script:
+scratchpad/d3/usage.py; output: usage_all.tsv.
+
+4a. CODE - no reader anywhere
+  D-1  H3_PATTERNS  L2572-2573
+       int 0 / ext 0 / literal 0 / textual hits outside 10: none.
+  D-2  ALLOW_DIRTY, FORCE_STALE  L107-110 (comment "# Set from the CLI in
+       __main__; read by main()." + the two bindings) AND their rebinds in the
+       main guard, L5209-5210.
+       The comment is false: main() takes allow_dirty/force as parameters
+       (L5027) and the guard passes args.allow_dirty/args.force (L5217-5218).
+       Nothing reads either global: int 0, ext 0, no getattr, nothing in
+       core_*.py, sq2_*.py, labels.py or config.py. The string "ALLOW_DIRTY"
+       appears as a literal only in 09/09b/09d/09e
+       (globals()["ALLOW_DIRTY"] in THEIR OWN guards), and textual hits are
+       other stages' own definitions.
+       Deleting L5209-5210 changes the main-guard statement; the proof
+       subtracts exactly those two rebinds.
+  Not dead, recorded because no INTERNAL caller exists:
+    build_threshold_grid_hansen_trim (10b, sq2_trim_diagnostic),
+    _plus_one_bootstrap_p (10b), TAU_CI_METHOD_NOT_APPLICABLE_IMPOSED (10b),
+    CENSORING_BUILDING_CAP_USD (07b:423); test-only: H3_VERDICTS
+    (test_sq2_iut), _CELL_ESTIMATOR_PARTS (test_sq2_stage2_is_quarantined).
+  No def without a caller: every one of the 105 defs has a reader in 10 or
+  outside it.
+
+4b. TOMBSTONE COMMENTS - describe code that is no longer there
+  (comments are not in the AST; the proof cannot see them, the diff shows them)
+  T-1  L236-240  "ETA_NONPAR_SENSITIVITY was REMOVED 2026-08-20 (1c) ..."
+       Register: no entry names ETA_NONPAR_SENSITIVITY (grep of
+       docs/decisions_sq2.md: 0 hits); "(1c)" is the 1a/1b/1c work of
+       2026-08-20 (decisions_sq2.md:921, PROBABLE).
+  T-2  L2435-2440  "REMOVED with the pairs bootstrap ... WEAK_ID_WIDE_CI_FRAC,
+       BOOT_MIN_VALID_FRAC ... WEAK_ID_MIN_REGIME_COUNTIES went on 2026-09-16"
+       Register: D4 (decisions_sq2.md:422) and CL-1 B1 (decisions_sq2.md:1215,
+       :1230 names WEAK_ID_MIN_REGIME_COUNTIES).
+  T-3  L2518-2522  "DELETED: _centered_bootstrap_p ..." Register: D4 / D6
+       (decisions_sq2.md:422, :514; :499 "the pairs bootstrap was deleted").
+  T-4  L2807-2812  "CORRECTED 2026-08-20 (1c): this comment used to promise
+       two further variants ..." (the six lines from "CORRECTED" to "nothing
+       produces."; the variant list above them is current and stays).
+  T-5  L4496-4499  "existence_p_holm / ... were REMOVED 2026-08-20 (D-A) ..."
+       Register: D-A (decisions_sq2.md:819, :835). BORDERLINE: it also guards
+       against re-adding the columns; I lean to keeping it.
+  Sentence-level, inside banners or docstrings. A deletion would cut half a
+  paragraph, so these are listed rather than proposed:
+    L996-997 (Stage-1 banner: "the three parallel branches this file used to
+    carry ... are gone"), L1333-1335 (estimate_eta_hat_sq docstring: the
+    Silverman fallback; register D6, decisions_sq2.md:536), L2644-2646
+    (describe_slope_pattern docstring: shape classifier deleted, D8), L2714-2717
+    (compute_weak_id_flags docstring: bootstrap diagnostics gone, D4).
+  Meta-history ("the wording here used to ..."): L209-212 (M1), L1874-1877,
+    L433-439 and L3348-3352 (C2.3: "This used to read ..."). They record how
+    a comment or an old line read; current-state rationale follows each one.
+  STALE, NOT DELETABLE (needs a rewrite, i.e. a wording change, out of D3's
+    rule): L1710-1715 _geo_paths docstring - "three existing callers - main()
+    here, 10b_SQ2_robustness.py:221 and 11_SQ3_coastal_inland.py (retired
+    2026-08-14):661". The 11 file is retired (decisions_sq3.md D-E9, :388), and
+    10b calls assemble_outcomes at :176, not :221.
+  Kept as rationale (history that explains a CURRENT form; listed so the
+    absence claim is complete): L118, L128, L185, L605-675 (TRIM_FRACTION
+    measurement), L1013, L1653, L3079-3084, L3114, L3197, L3330, L3606,
+    L3620, L4441-4443, L4486, L5061-5062.
+
+4c. DUPLICATED HELPER BODIES (VERIFIED by AST comparison against every def
+    in src/; list only)
+  vs sq2_core / core_stats: NONE.
+  Elsewhere:
+    apply_filter (10:303) - same AST, docstring stripped, as
+      03_nfip_filters_applied.py:132, 06_acs_filters_applied.py:161,
+      07_acs_nfip_match.py:553 (not byte-identical text: docstrings differ)
+    _geo_paths (10:1706) - same body, different signature/name, as
+      09c_FIAR_response_link.py:413 _geo_paths
+    shared_input (10:2020) - same body as 10_SQ2_indicators.py:378 _shared_input
+    print_attrition_report: NOT identical to 07's despite its "Copy of" docstring.
+
+5. DOCSTRING AND README
+-----------------------
+Draft: scratchpad/d3/docstring_draft.txt. It keeps the current-state content
+of today's docstring (question, unit, five stages, cells, not done here,
+provenance, manifest). It drops the dates and the "C20 - TREATMENT A
+(2026-09-30)" history framing in favour of a plain UNIT paragraph, and adds
+the TABLE OF CONTENTS (section, contents, first name) and the 3-line ONE FILE,
+ON PURPOSE contract (load_sibling under many aliases; 10b sets _PROC_DIR;
+tests monkeypatch build_threshold_grid) pointing to
+docs/evidence/d3_split_assessment_20261002/.
+README: the brief asks for the sentence "in the SQ2 stage line", which is a
+table row (README.md:75). I propose a sentence after the SQ2 table, beside
+"`sq2_slopes.py` is the library behind ..." (README.md:86); text in the draft.
+Not touched (outside the brief): README.md:189 "(10_SQ2_threshold 5,226
+lines)" will no longer match the line count. The line-anchored citations
+"10_SQ2_threshold.py:<n>" in docs/ (decisions_sq1.md:348, :683, :1091, :1868,
+:2755; decisions_sq2.md:1190; docs/evidence/cl39_readthrough_20260928/*) go
+stale as they would with any edit; they are dated records.
+
+6. AST PROOF - scripts/d3_ast_proof.py (prototype: scratchpad/d3/d3_ast_proof.py)
+------------------------------------------------------------------------------
+  OLD = git show 5f60330:src/10_SQ2_threshold.py; NEW = working tree (or --new).
+  A  def/class ASTs identical, docstrings stripped (all nesting levels)
+  B  the same with docstrings kept
+  C  top-level non-def statements (imports, constants, globals, label dicts,
+     main guard; module docstring excluded) identical AND in the same order
+  APPROVED_DELETIONS: a tuple in the script, filled in commit 3 from your
+  WEITER. Defs are removed by name; non-defs by bound name, and inside the
+  main guard only the rebinding lines are removed.
+  Last line: "D3 AST PROOF: PASS - ..." / "D3 AST PROOF: FAIL - n difference(s)".
+
+7. PART B PLAN (after WEITER)
+-----------------------------
+  commit 1  docs/evidence/d3_split_assessment_20261002/{d3_part_a.txt,
+            inventory_names.txt} (inventory_names.txt is CRLF from Python on
+            Windows; docs/evidence/** is -text, byte-exact: copy as LF? see Q5)
+  commit 2  reorder (generated by the scratchpad builder, applied to src/) +
+            docstring + README sentence; run the proof
+  commit 3  approved deletions, with APPROVED_DELETIONS updated; run the proof
+  commit 4  scripts/d3_ast_proof.py
+  Before commit 2: record the anchor suite's failing SET. After the commits:
+  suite, set comparison, last line. No push, no run of 10.
+  Order note: the proof is committed LAST (commit 4) as the brief orders,
+  but it is run from the scratchpad after commits 2 and 3.
+
+8. QUESTIONS FOR WEITER
+-----------------------
+Q1  Section order as in 1 (2 = samples+panels+outcomes, 6 = OUTPUT LAYOUT
+    inserted), forced by the non-def skeleton: accept?
+Q2  Deletions: D-1 H3_PATTERNS; D-2 ALLOW_DIRTY/FORCE_STALE (L107-110 +
+    L5209-5210); T-1, T-2, T-3, T-4, T-5 (T-5 I would keep). Which?
+Q3  Banners: demote the 13 old banners to "# --- TITLE ---" (titles
+    unchanged), or keep them as "# ===" blocks under the new section banners?
+Q4  README sentence placement: after the SQ2 table (README.md:86, proposed) or
+    inside the table row README.md:75?
+Q5  inventory_names.txt into docs/evidence as LF (only the terminators change)
+    or byte-for-byte CRLF?

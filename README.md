@@ -84,6 +84,9 @@ states one.
 | `sq2_hls_diagnostics.py` | the committed `hls_mc` tables | validates them; `--run` recomputes E7-E9 | "about seven hours" (docstring) |
 
 `sq2_slopes.py` is the library behind `10e_SQ2_slopes.py`.
+`10_SQ2_threshold.py` stays one file on purpose - siblings and tests load it by
+path and rely on its single namespace; the contract is in its module docstring,
+the assessment in `docs/evidence/d3_split_assessment_20261002/`.
 
 ### SQ3, figures, case studies, long-run series
 
@@ -186,7 +189,7 @@ equation of the confidence set.
 - Symbol rename CER/CDI/DII/CTU in code; label writers outside labels.py (10
   H3_OUTCOME_LABEL, 09/09b/09d benchmark and robustness labels, 09c texts, CSV
   header comments) need a baseline re-capture.
-- CL-4 source rebuild (10_SQ2_threshold 5,226 lines), ruff, CL-1 labels,
+- CL-4 source rebuild (10_SQ2_threshold 5,236 lines), ruff, CL-1 labels,
   sq2_parked_items.md rows 29-53, C5c, C6, C15, C26, C29.
 - F-45: baseline CSVs carry CRLF on Windows; comparisons use LF bytes.
 - Idea, not pursued: national FIAR series 2009-2025 with a pre-RR2.0 snapshot

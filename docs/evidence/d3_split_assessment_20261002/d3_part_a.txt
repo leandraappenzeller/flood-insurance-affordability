@@ -1,0 +1,296 @@
+D3 PART A - split 10_SQ2_threshold.py behind a facade (read-only survey)
+=========================================================================
+Anchor: threshold-cleanup HEAD 5f60330c39f84c042dd79a7cf981c190d2665e7c,
+tree clean (only untracked scratchpad/). Nothing tracked was written.
+Tags: VERIFIED = measured on disk at the anchor; PROBABLE = reasoned, not run.
+
+0. THE FINDING THAT DECIDES THE MECHANISM
+-----------------------------------------
+VERIFIED. 10_SQ2_threshold.py has no stable module name. It is loaded by FILE
+PATH under 30+ different aliases (core_io.load_sibling, spec_from_file_location
+in tests). load_sibling does not register the alias in sys.modules. Every load
+is an independent copy with its own globals, and several copies coexist in one
+pytest process.
+
+Consequences for "ordinary" sq2_threshold_<part>.py modules imported by the
+facade (`from sq2_threshold_x import *`):
+  a) A part cannot import "the facade": there is no name to import. So moved
+     code cannot read a facade global unless its body changes (forbidden),
+     or unless the facade injects itself into the part. Injection is
+     process-wide, so the copy loaded last would win.
+  b) Moved code resolves its free names in the PART's globals. Concretely:
+     - 10b_SQ2_robustness.py:1022 sets tr._PROC_DIR. The reader,
+       _income_tercile_masks (L2072), would keep seeing None.
+     - tests/test_threshold.py:1003 monkeypatches tr.build_threshold_grid. The
+       caller, _estimate_cell_stages (L3481), would call the unpatched
+       function, and the test would fail.
+     -> STOP CONDITIONS "global the moved code cannot see through the facade"
+        and "test would need an edit".
+  c) Python caches a real module once per process, so import-time state that
+     is per-load today would become shared: RUN_ROOT (L88), _CTX_YEARS /
+     BASELINE_YEAR / OUTCOME_YEARS (L123-125, from run_context), _UNITS (L97,
+     a 07b load), and the H3_OUTCOME_LABEL / H3_OUTCOME_SAMPLE dicts that
+     scripts/sq2_cap_diagnostic.py:99-106, scripts/sq2_dii_diagnostic.py:92 and
+     tests/test_sq2_dii_diagnostic.py:296 mutate in place. Today a mutation
+     stays inside one copy; with shared parts it would leak into every copy.
+     Latent only: no test currently loads 10 under FIA_PAIR in-process (VERIFIED by
+     grep), but it is a semantic change all the same.
+  A real-module split would therefore leave the cell orchestration, the label
+  readers, the HBS tercile chain and _hls_set_for_cell in the facade. Only the
+  Hansen core and part of the reporting could move, and their constants
+  (ETA_*, LR_CRITICAL_VALUE ...) would have to leave the CONSTANTS section.
+
+PROPOSED MECHANISM (needs your ruling): EXECUTED PARTS, ONE NAMESPACE.
+Each part is a contiguous, verbatim slice of today's file. The facade executes
+it into its OWN globals at the exact point where the slice used to stand:
+
+    def _exec_part(filename: str) -> None:          # the one added name (shim)
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), filename)
+        with open(path, encoding="utf-8") as fh:
+            code = compile(fh.read(), path, "exec")
+        exec(code, globals())
+
+    _exec_part("sq2_threshold_hansen.py")       # HANSEN CORE (was L356-1524)
+
+What this gives, by construction:
+  - Same statements, same order, same namespace: every import-time value is
+    computed exactly as today, and every name the importers read is a facade
+    attribute. Nothing has to be "re-exported"; the names simply live there.
+  - Each load of the facade re-executes the parts, so per-copy isolation is
+    unchanged.
+  - tr._PROC_DIR, `global _PROC_DIR` in main, the build_threshold_grid
+    monkeypatch and the in-place dict mutations all act on the one namespace
+    that the moved code reads.
+  - fn.__module__ / class __module__ = the facade's alias, as today. The
+    tracebacks and inspect.getsource point at the part file
+    (test_sq2_stage2_is_quarantined.py:171 reads getsource of
+    _CELL_ESTIMATOR_PARTS).
+  VERIFIED in a scratchpad toy (two aliases, a monkeypatch, a sibling
+  assignment, getsource): all four held.
+  One TRAP, also VERIFIED in the toy: a docstring at the top of a part
+  overwrites the facade's __doc__ when executed. So the part headers are
+  COMMENT blocks, not docstrings (item 5).
+  This deviates from the brief's wording: the parts are not importable modules
+  and nothing is "re-exported". I am flagging that, not deciding it.
+
+1. INVENTORY
+------------
+1a. External reads and writes. VERIFIED by an AST scan of every .py under
+src/, tests/ and scripts/ that mentions 10_SQ2_threshold: <alias>.NAME where
+NAME is a top-level name of 10, plus setattr/monkeypatch/hasattr literals.
+    138 distinct names, 815 uses, 39 files. The full name -> file:line list is
+    in scratchpad/d3/inventory_names.txt. (The brief's grep count of 54 files
+    includes prose mentions; these 39 are the files with attribute access.)
+    Under the proposed mechanism EVERY one of the 138 names stays a facade
+    attribute, so none needs special handling.
+  WRITES (complete list):
+    src/10b_SQ2_robustness.py:1022     tr._PROC_DIR = proc_dir        (rebind)
+    tests/test_threshold.py:1003       monkeypatch.setattr(tr, "build_threshold_grid", _boom)
+    scripts/sq2_cap_diagnostic.py:99-106  th.H3_OUTCOME_LABEL / H3_OUTCOME_SAMPLE .setdefault (in place)
+    scripts/sq2_dii_diagnostic.py:88-95   same two dicts, .setdefault (in place)
+    tests/test_sq2_dii_diagnostic.py:296  diag.register_variant_outcomes(th) (the above, on its copy)
+    internal: main() L5026 `global _PROC_DIR`. That is the only `global` in the file.
+  How each is handled: all of them act on the facade namespace, and that
+  namespace is the globals dict of every moved function (exec(code,
+  globals())). No body changes.
+
+1b. Source-text consumers. These pin lines to the facade FILE; under either
+mechanism the pinned code must stay physically in 10_SQ2_threshold.py.
+    tests/test_sq2_controls.py:198-200   "EMPIRICAL MODE" (L1744) and
+                                         "NOT a statutory minimum" (L1753)
+    tests/test_b19001_definitions_agree.py:126  B19001_BOUNDS assigned exactly once (L1988)
+    tests/test_pass_safety.py:80         any src/*.py whose text contains
+                                         "RUN_ROOT" must declare
+                                         `RUN_ROOT = core_io.run_root()`. The
+                                         RUN_ROOT text sits at L88, L4276 and
+                                         L5047-5213, so _hls_set_for_cell and
+                                         main stay; no part may mention RUN_ROOT.
+    tests/test_pass_safety.py:819-822    "resolve_out_dirs(mode, RUN_ROOT)" (main, L5053)
+    tests/test_pass_safety.py:832        "load_mandatory_points(\n            RUN_ROOT," (L4275-4276)
+    tests/test_environment_agreement.py:116  _producing_script() picks the first
+                                         sorted src/*.py containing
+                                         "threshold_h3_manifest.json" (L3056).
+                                         This only affects a failure message,
+                                         but the message has to stay correct,
+                                         so the filename constants stay.
+  Sweeps over all src/*.py that the new files must also pass:
+    test_pass_safety.py:80 / :117 / :421 (RUN_ROOT, BASE_DIR join, allow_reuse=True):
+      the parts contain none of these texts (VERIFIED on the simulated split
+      below: the parts are free of RUN_ROOT, and 10 has no BASE_DIR join or
+      allow_reuse).
+    test_in_force_single_definition.py:271/:298/:337 (wrapper def, _MATCH.in_force_predicate(,
+      policyTerminationDate>=): 10 has no hit (VERIFIED). The L1645-1647
+      comments in the panel part match none of the three patterns.
+    test_regression_counting_unit.py:305 copies every src/*.py. The parts are
+      copied too, and the facade finds them next to its own __file__.
+    scripts/audit_reproducibility.py:135 lists every src/*.py (report only). The
+      parts will appear as rows.
+
+1c. Proposed cut. Original line numbers at 5f60330. Each range starts on a
+section banner or a def and ends on a blank line (VERIFIED).
+    F1  facade  L1-355     docstring, imports, run context, CONSTANTS, HELPERS
+                           (apply_filter, print_attrition_report); then the shim
+    P1  sq2_threshold_hansen.py    L356-1524   HANSEN CORE: design, OLS, grids,
+                           concentration, existence test (the RNG), eta^2, LR set
+    P2  sq2_threshold_panel.py     L1525-1722  analysis-universe panel, re-geocoding,
+                           CER denominator check, unit basecheck, _geo_paths
+    F2  facade  L1723-1756  CENSORING-CONTROL SHARES constants   [pin 1b]
+    P3  sq2_threshold_outcomes.py  L1757-1977  assemble_outcomes, CONTROLS, drop_incomplete
+    F3  facade  L1978-2002  HBS banner, B19001_BOUNDS, _PROC_DIR [pin 1b]
+    P4  sq2_threshold_hbs.py       L2003-2293  tercile cuts, shared_input, HBS
+    P5  sq2_threshold_verdicts.py  L2294-2879  H3 analytical core (hypothesis,
+                           specs, candidates, units, plus-one p, patterns,
+                           verdicts, weak-id) + outcome registry and labels
+    F4  facade  L2880-3105  WHERE THIS STAGE WRITES: out dirs, all filenames,
+                           pair-eligibility delta, intermediates_stem, N_BOOT [pin 1b]
+    P6  sq2_threshold_cells.py     L3106-4243  outcome sample rules, W6 diagnostics,
+                           the cell estimator (_CELL_ESTIMATOR_PARTS), per-cell
+                           panels, run_h3_analysis, candidate comparison,
+                           intermediates writer
+    F5  facade  L4244-4298  HLS cell set (_hls_cell_seed, _hls_set_for_cell) [pin 1b]
+    P7  sq2_threshold_report.py    L4299-4913  HLS tables, build_h3_summary, the
+                           printed report
+    F6  facade  L4914-5221  write_run_manifest, stage_inputs, build_analysis_frame,
+                           main, argparse, __main__
+  Sizes (VERIFIED by a scratchpad simulation): facade 1003 lines before the
+  docstring and shim lines; parts 1169 / 198 / 221 / 291 / 586 / 1138 / 615.
+  Where the facts overrule the brief's proposed 4-way cut:
+    - The brief puts "samples and panels" in one part. The F2 pin (censoring
+      constants) splits that area in two (P2, P3), and build_analysis_frame
+      (L4992) stays in F6. Moving it beside the panels would reorder
+      statements. That is provably harmless (defs bind only), but it gives up
+      "identical order by construction". I recommend no reordering.
+    - The brief puts "reporting incl. manifest" in one part. The filenames and
+      out dirs (F4) and the manifest writer (F6) stay in the facade; P7 holds
+      the summary and the printed report.
+    - The brief puts "estimation core" in one part. The cell orchestration is
+      in P6, and the Hansen maths is in P1.
+  Load order: parts import nothing and run in original order, so there is no
+  import cycle. Runtime calls that point forward to a later block exist TODAY
+  as well and resolve at call time (VERIFIED):
+    build_base_panel (P2) -> _ACS_RAW_COLS (P3)
+    build_hbs_table (P4) -> prepare_outcome_sample (P6)
+    print_hbs_report (P4) -> fiar_ratio_to_pct (P5)
+    _estimate_cell_stages (P6) -> _hls_set_for_cell (F5)
+  Def-time references (defaults, annotations, bases) to a later block: none
+  (VERIFIED).
+
+2. RANDOM-NUMBER ORDER
+----------------------
+VERIFIED by grep of np.random / default_rng / seed / random_state / sample( /
+shuffle / permutation / choice( over 10:
+  - L1113  rng = np.random.default_rng(seed), local to existence_test (P1);
+    drawn only at L1117 rng.standard_normal(n) inside its own n_boot loop.
+  - No global np.random state, no pandas random_state, no draw at import.
+  - Seeds are passed, never drawn: RANDOM_SEED (L186) -> main ->
+    estimate_outcome_h3(seed) -> _estimate_cell_stages -> existence_test;
+    _hls_cell_seed (L4248, hashlib, F5) -> sq2_hls (not moved).
+  Why the order cannot change: no body changes. Under exec-into-namespace,
+  every call resolves at call time to the same function object as today. No
+  call is added, removed or reordered, and the module-level statement order is
+  identical. The AST proof checks both.
+
+3. IMPORT-TIME SIDE EFFECTS
+---------------------------
+In the facade, untouched (F1): sys.path.append x2 (L74-75), `from config
+import` (L76), RUN_ROOT (L88), core_io/core_stats/sq2_core/core_geo/labels
+imports, _UNITS = load_sibling("07b_tract_units.py") (L97), import sq2_hls (L101),
+_CTX_YEARS / BASELINE_YEAR / OUTCOME_YEARS (L123-125), LR_CRITICAL_VALUE
+(L190, math), HBS_*_COLS from B19001_MIDPOINTS (L267-269),
+CT_RELATIONSHIP_FILENAME (L294). Also F3 B19001_BOUNDS + its core_stats
+mutation (L1988-1994), and F4 SQ2_RESULTS_SUBDIR / SMOKE_SUBDIR (os.path.join).
+Inside parts, all executed in the facade namespace at their original position:
+  P2 _UNIT_Y0_COLUMNS, _UNIT_CENSORING_COLUMNS, CER_DENOMINATOR_TOLERANCE (literals)
+  P3 _ACS_RAW_COLS (literal)
+  P5 38 constants; three are computed: MULTIPLICITY_CORRECTION = GL.label(...)
+     (L2414), TAU_CI_CONFIDENCE_LEVEL = LR_CONF_LEVEL (L2429), H3_PATTERNS tuple
+     (L2572); plus H3_OUTCOMES, H3_OUTCOME_LABEL = {GL.label(k, False)} (L2817),
+     H3_OUTCOME_SAMPLE (L2822)
+  P6 _CELL_ESTIMATOR_PARTS (L3803), a tuple of function objects defined earlier in P6
+Proof of identity: same statements, same order, same globals dict. The AST
+proof's ordered-sequence check (item 6) verifies the order. __file__ (read at
+L1717 in _geo_paths) is the facade's __file__ inside the shared namespace, the
+same value as today.
+
+4. TEST STRATEGY
+----------------
+- test_stage_import_from_clean_interpreter.py is parametrized on 11_SQ3_equity
+  only, so it never imports 10 (VERIFIED). The parts have no import
+  statements, and they run only after the facade's preamble has already put
+  the root on sys.path and imported config, so they cannot repeat the
+  30.09 failure. As extra evidence in Part B I will run that test's _PROBE by
+  hand on src/10_SQ2_threshold.py (python -I, cwd = tmp). The probe is not
+  committed.
+- test_pass_safety.py: the pins in 1b stay in the facade. In Part B I grep the
+  seven part files for RUN_ROOT, BASE_DIR and allow_reuse and expect zero
+  hits. TestTercileCutsAreNationalPrimary loads the facade, and the names are
+  there.
+- Whole suite, last line against the worktree baseline 38F/2E. NOTE: the
+  memory says 37F/2E after CL-3.7/3.8. I will record the anchor's own
+  baseline before the split and compare the failing SETS, not just the counts.
+- Not run: stage 10 itself (author's proof: 10 --mode final + 10b).
+
+5. DOCSTRINGS
+-------------
+Part header (COMMENT block, no docstring; see the trap in 0):
+    # sq2_threshold_<part>.py -- INTERNAL PART of 10_SQ2_threshold.py (D3).
+    # Lines a-b of 10_SQ2_threshold.py at 5f60330, moved verbatim. Not a
+    # module: 10_SQ2_threshold.py executes this file into its own namespace
+    # where the code used to stand, so every name here IS a name of
+    # 10_SQ2_threshold. Do not import or run it directly; load
+    # 10_SQ2_threshold.py (core_io.load_sibling).
+    # (No docstring on purpose: it would overwrite the stage's __doc__.)
+The facade docstring gains a PARTS paragraph: the seven files, their line
+ranges and the reason for the mechanism. README "Order" is unchanged: the
+stage is still run as python src/10_SQ2_threshold.py.
+
+6. AST PROOF DESIGN - scripts/d3_ast_proof.py (read-only, tracked)
+------------------------------------------------------------------
+  OLD = `git show 5f60330:src/10_SQ2_threshold.py`. NEW = the working-tree
+  facade with every top-level `_exec_part("<f>")` call replaced in place by
+  the statements of <f>. The script reads the part list from those calls and
+  fails if a declared part file is missing or a sq2_threshold_*.py in src/ is
+  not called.
+  (a) Brief's check: from OLD and NEW, collect the top-level def/class nodes,
+      strip docstrings (at every nesting level) and Import/ImportFrom nodes,
+      ast.dump(include_attributes=False). The sorted name -> dump maps must be
+      equal, except NEW = OLD + {"_exec_part"}. It also fails on a duplicate
+      def name across files.
+  (b) Stricter, added: the same with docstrings KEPT. No wording change is
+      allowed, so they must match too.
+  (c) Ordered, added: the full top-level statement sequence (defs AND
+      constants AND imports, module docstring and the shim excluded) of OLD
+      vs expanded NEW, compared in order. This is the proof for items 2 and 3.
+  Last line, e.g.:
+    D3 AST PROOF: PASS - 105/105 defs identical (stripped and strict), 0
+    missing, 1 added (_exec_part); 2xx top-level statements in identical order
+
+7. OPEN QUESTIONS FOR WEITER
+---------------------------
+Q1  Mechanism: executed parts in one namespace (recommended; the only form I
+    found that clears every stop condition), or real modules (hits the
+    stop conditions in 0b; only a small subset could move)?
+Q2  Ruff. VERIFIED on the simulated split: ruff default rules go from 5 (E402)
+    to 772 = 763 F821 (undefined-name; the parts cannot see the facade's names
+    statically, and the facade cannot see the parts': facade 22, cells 237,
+    hansen 209, report 98, hbs 68, outcomes 48, verdicts 41, panel 40) + 4 F401
+    in the facade (IN_FORCE_MODE, scipy.stats, B19001_COLS,
+    aggregate_outcome_year_ct_harmonised). DANGER: those four are flagged
+    [*]-fixable, and `ruff --fix` would delete imports that the parts need at
+    run time. Options:
+      (a) `# ruff: noqa: F821` in each part header + facade, and `# noqa: F401`
+          on the four facade import lines. Small, but it also hides genuine
+          F821 in these files.
+      (b) a per-file-ignores entry in a new ruff config. That adds a config
+          file the repo does not have today.
+      (c) accept the findings, plus a note in the census.
+    I recommend (a) and need your ruling: the brief allows ruff changes "only
+    import lines".
+Q3  The cut in 1c (7 parts, 6 facade blocks, no reordering): accept, or move
+    build_analysis_frame / the sample rules with a proven reorder?
+Q4  Baseline: 38F/2E (brief) vs 37F/2E (my memory of CL-3.7/3.8). I will
+    measure the anchor and report both sets.
+Note: line-anchored citations "10_SQ2_threshold.py:<n>" in docs/ (e.g.
+decisions_sq1.md:348, decisions_sq2.md:1190, docs/evidence/...) will go stale.
+They are dated records and are out of scope ("no wording change"), so they are
+listed here and not edited.
