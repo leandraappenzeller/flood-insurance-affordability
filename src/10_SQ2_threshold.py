@@ -1,68 +1,102 @@
+"""10_SQ2_threshold.py - SQ2 / H3: the FIAR burden threshold, one unit, one observation
+
+PURPOSE   Above some level of insurance burden, does the FIAR-to-erosion
+          relationship get STEEPER? That is H3; this file is the whole primary
+          analysis. The observation is one merged tract unit (unit_id; 07b merges
+          every 2010 tract code carrying policies with its 2020 successors, so
+          FEMA's re-geocoding does not read as exit and gain), with equal weight
+          w_i = 1 - the estimand, not a simplification (D4). Where a comment says
+          "tract", read "unit". The three outcomes CER, CDI, DII are equally
+          ranked, estimated independently, each with its OWN threshold, each
+          concluded on its own raw p at H3_ALPHA with NO multiplicity correction
+          (D-A).
+          THE FIVE STAGES, in the order main() runs them, on each of twelve cells
+          (2 threshold candidates FIAR / poverty_rate x 3 outcomes x 2
+          specifications bivariate / censoring controls; one cell per outcome is
+          the thesis primary, C2, D-E, D-F):
+            1   EXISTENCE   heteroskedasticity-robust sup-LM of the joint
+                            no-threshold null; wild bootstrap, full admissible
+                            grid (D-B).
+            2a  LOCATION    tau_hat = argmin SSE(gamma) over admissible observed
+                            values.
+            2b  UNCERTAINTY PRIMARY: the HLS (2019) grid-bootstrap confidence SET
+                            (docs/sq2_hls_grid_bootstrap_algorithm.md), kept as a
+                            set, never a hull. COMPARISON LAYER: Hansen's
+                            heteroskedastic LR set with the quadratic nuisance
+                            scale (nonpar=1, D8.1) in the tau_ci_* columns.
+                            Neither decides anything.
+            3   REGIMES     fully switching OLS at tau_hat, HC0 covariance (D2,
+                            D4).
+            4A  SLOPE       intersection-union test of beta_above > 0 AND
+                            delta_beta > 0, two one-sided HC0 tests at H3_ALPHA,
+                            no adjustment (D3, D-C).
+            4B  LEVEL       the fitted-value difference at tau_hat, DESCRIPTIVE
+                            (D8.2, D9); on bivariate cells a labelled one-sided
+                            delta-method jump test (*_jumpspec), entering no
+                            verdict (D-D).
+            5   VERDICT     five exclusive categories from Stage 1, the two
+                            Stage-4A components and the estimation status (D-C).
+INPUTS    data/processed/unit_panel_{pair}.parquet, tract_units_{pair}.parquet -> 07b
+            (read by build_base_panel and the outcome assembly)
+          data/processed/nfip_sfh_analysis.parquet -> 03
+          data/processed/fiar_tract_B19013_<baseline>.parquet -> 09
+          data/processed/acs_analysis_<baseline>.parquet -> 06
+          data/raw/tab20_tract20_tract10_natl.txt and the Connecticut relationship
+            file -> Census downloads
+          output/tables/sq2/diagnostics/hls_mandatory_points/
+            sq2_hls_mandatory_points.csv -> sq2_hls (Part B)
+OUTPUTS   output/tables/sq2/primary/: threshold_h3_summary.csv, the HLS set and
+            grid tables, the candidate comparison and the other result tables ->
+            10b, 10d, 10e, 13
+          data/processed/: the per-cell intermediates, stem
+            {outcome}_{threshold_variable}_{specification} -> 10e,
+            sq2_eta_diagnostics, sq2_trim_diagnostic, 13 (a consumer picks its
+            cell BY NAME)
+          manifest output/tables/sq2/primary/threshold_h3_manifest.json, which
+            declares every input, output and intermediate; frozen copies under
+            tests/baseline/sq2_current
+          log output/logs/sq2_threshold.log
+RUN       python src/10_SQ2_threshold.py --mode {smoke,final} [--allow-dirty]
+            [--force]; after 07b, 09 and sq2_hls (Part B). Pass-capable.
+CONTENTS  (top-down; each section opens with a "# <n>  <TITLE>" banner between
+          "# ####" rules; the old banners are "# --- TITLE ---" subheadings)
+          1 IMPORTS AND CONFIGURATION              ANALYSIS_STATES
+          2 SAMPLES, PANELS AND OUTCOMES           apply_filter
+          3 ESTIMATION CORE                        ThresholdSampleTooThin
+          4 INCOME TERCILES AND HBS(tau*)          _national_income_tercile_cuts
+          5 SPECIFICATIONS, VERDICTS AND LABELS    fiar_ratio_to_pct
+          6 OUTPUT LAYOUT                          resolve_out_dirs
+          7 CELLS AND THE STAGE LOOP               vif
+          8 REPORT WRITERS AND MANIFEST            _describe_tau_ci
+          9 CLI                                    main
+CONTRACT  ONE FILE, ON PURPOSE. Siblings and tests load this file by path
+          (core_io.load_sibling) under many aliases, each an independent copy;
+          10b sets _PROC_DIR on its copy and tests monkeypatch
+          build_threshold_grid, so every function must share this one namespace
+          (docs/evidence/d3_split_assessment_20261002/). 13 reads
+          H3_VERDICT_INSUFFICIENT, H3_ALPHA and intermediates_stem from it.
+          Text pins: the RUN_ROOT declaration (test_pass_safety), "resolve_out_
+          dirs(mode, RUN_ROOT)" and the load_mandatory_points call spelling
+          (test_pass_safety), "EMPIRICAL MODE" / "NOT a statutory minimum"
+          (test_sq2_controls). NOT DONE HERE: no county-clustered or
+          pairs-bootstrap inference (D7, D8.4); no test for the PRESENCE of a
+          discontinuity; no forced kink-versus-jump label. PROVENANCE: the
+          estimator follows the R Hansen distributes under hansen/; the grid
+          rule, sup-LM quick=2 and HC0 correspondences are asserted by
+          test_sq2_threshold_grid.py, test_sq2_existence.py and test_threshold.py;
+          the plus-one MC p-value and the regime-size floor are this project's
+          own; his Section 5 is replicated in sq2_validate_hansen.py. The
+          redacted NFIP data carry no stable property identifier (limitation
+          inherited from 07_acs_nfip_match.py).
+REGISTER  D-A..D-F; D2-D9; C2; C20; CL-1 B4; PASS-1; docs/decisions_sq2.md
 """
-10_SQ2_threshold.PY — SQ2 / H3: the FIAR burden threshold, at tract level
-==========================================================================
-THE QUESTION. Above some level of insurance burden, does the FIAR-to-erosion
-relationship get STEEPER? That is H3; this file is the whole primary analysis.
-UNIT: ONE TRACT, ONE OBSERVATION (FIAR_i, Y_i), Y in {CER, CDI, DII}, equal
-weight w_i = 1 -- the ESTIMAND, not a simplification (D4). The three outcomes are
-equally ranked, estimated independently, each with its OWN threshold, each
-concluded on its own raw p at H3_ALPHA with NO multiplicity correction (D-A).
-THE FIVE STAGES, in the order main() runs them:
-  1   EXISTENCE   heteroskedasticity-robust sup-LM of the joint no-threshold
-                  null; wild bootstrap, FULL admissible grid, no cap (D-B).
-  2a  LOCATION    tau_hat = argmin SSE(gamma) over admissible OBSERVED values.
-  2b  UNCERTAINTY PRIMARY: the HLS (2019) grid-bootstrap confidence SET
-                  (2026-08-22, docs/sq2_hls_grid_bootstrap_algorithm.md), kept
-                  as a set, never a hull. COMPARISON LAYER: Hansen's
-                  heteroskedastic LR set with the quadratic nuisance scale
-                  (nonpar=1, D8.1) in the tau_ci_* columns (2026-08-24).
-                  Neither decides anything.
-  3   REGIMES     fully switching OLS at tau_hat, HC0 covariance (D2, D4).
-  4A  SLOPE       the confirmatory slope test: an intersection-union test of
-                  beta_above > 0 AND delta_beta > 0, two one-sided HC0 tests,
-                  each at H3_ALPHA, no adjustment (D3, D-C).
-  4B  LEVEL       the fitted-value difference at tau_hat, a DESCRIPTIVE estimate
-                  (D8.2, D9). On bivariate cells only, D-D adds a labelled
-                  one-sided delta-method jump test (*_jumpspec columns),
-                  conditional on the jump specification, entering no verdict.
-  5   VERDICT     five exclusive categories (D-C added the fifth: the slope
-                  rises but deterioration does not) from Stage 1, the two
-                  Stage-4A components and the estimation status.
-Every stage runs on each of twelve cells: 2 threshold candidates (FIAR,
-poverty_rate) x 3 outcomes x 2 specifications (bivariate, censoring controls);
-one cell per outcome is the thesis primary (C2, D-E, D-F).
-NOT DONE HERE: no county-clustered or pairs-bootstrap H3 inference (D7, D8.4); no
-test for the PRESENCE of a discontinuity; no forced kink-versus-jump label.
 
-C20 - TREATMENT A (merged tract units, 2026-09-30). The observation is a UNIT,
-keyed unit_id: 07b_tract_units.py merges every retired 2010 tract code carrying
-policies with its 2020 successors (connected components of the Census
-relationship file), because FEMA's re-geocoding between the snapshots otherwise
-reads as exit at the old code and gain at the new ones. build_base_panel reads
-data/processed/unit_panel_{pair}.parquet: the unit FIAR (q), the pooled outcome
-inputs of both snapshots, the baseline censoring shares and the ACS count sums
-behind poverty_rate and homeownership_rate. An unmerged unit is the tract it
-always was. Every per-cell file carries unit_id where it carried fips11. Where
-this header or a comment below says "tract", read "unit" for the observation.
-Level outcomes elsewhere (09's FIAR levels, 11's H4/H6) are untouched.
 
-PROVENANCE. The estimator follows the R Hansen distributes under hansen/; its
-three correspondences are ASSERTED BY TESTS, not described here -- grid rule
-(test_sq2_threshold_grid.py), sup-LM quick=2 (test_sq2_existence.py), HC0
-(test_threshold.py). The plus-one MC p-value and the regime-size floor are this
-project's own. His Section 5 is replicated in sq2_validate_hansen.py.
+# #####################################################################
+# 1  IMPORTS AND CONFIGURATION (run context, constants, paths)
+# #####################################################################
 
-EVERY input, output and per-cell intermediate is declared in
-output/tables/sq2/primary/threshold_h3_manifest.json; that manifest and the frozen copies
-under tests/baseline/sq2_current record the canonical run. Cell stems are
-{outcome}_{threshold_variable}_{specification}; a consumer picks its cell BY NAME.
-Decisions/dates: docs/decisions_sq2.md. The redacted NFIP data carry no stable
-property identifier (limitation inherited from 07_acs_nfip_match.py).
-"""
-
-# =============================================================
-# IMPORTS
-# =============================================================
+# --- IMPORTS ---
 import argparse
 import hashlib
 import sys
@@ -105,13 +139,7 @@ ANALYSIS_NAME: str = ("SQ2 primary H3 — Hansen threshold in the FIAR burden "
 
 LOG_PATH: str = os.path.join("output", "logs", "sq2_threshold.log")
 
-# Set from the CLI in __main__; read by main().
-ALLOW_DIRTY: bool = False
-FORCE_STALE: bool = False
-
-# =============================================================
-# CONSTANTS
-# =============================================================
+# --- CONSTANTS ---
 ANALYSIS_STATES: Union[str, List[str]] = "ALL"   # "ALL", or a list of 2-letter state codes
 # The change window, derived from the RUN CONTEXT rather than written down.
 # Under the primary pass this is exactly (2023, 2024) — the values these two
@@ -233,11 +261,6 @@ ETA_NONPAR_DIAGNOSTIC: int = ETA_NONPAR_KERNEL
 # deleting it would delete the external validation; sq2_eta_diagnostics.py; and
 # tests/test_sq2_nonpar2.py, which pins the R correspondence and the
 # scale-equivariance finding.
-# ETA_NONPAR_SENSITIVITY was REMOVED 2026-08-20 (1c). It was an alias of
-# ETA_NONPAR_DIAGNOSTIC kept so that no call site would silently change
-# meaning during the rename -- and it had none, in src/ or tests/, at the
-# moment it was introduced or since. A second live name for one constant is
-# a way for two call sites to drift apart while looking equivalent.
 # Below this many observations inside the plug-in bandwidth, g2/g1 is not a
 # local average at all — see the degeneracy note in hansen_kernel_eta_hat_sq().
 # 2 is the forced value (one point cannot be averaged), not a tuned one.
@@ -295,10 +318,12 @@ CT_RELATIONSHIP_FILENAME = core_geo.CT_RELATIONSHIP_FILENAME
 
 AttritionLog = List[Tuple[str, str, int, int]]
 
+# #####################################################################
+# 2  SAMPLES, PANELS AND OUTCOMES (frame, censoring, controls, cell samples)
+# #####################################################################
 
-# =============================================================
-# HELPERS 
-# =============================================================
+
+# --- HELPERS ---
 
 def apply_filter(
     df: pd.DataFrame,
@@ -351,6 +376,731 @@ def print_attrition_report(
           f"{100 * total_removed / n_start if n_start else 0:>10.2f}% "
           f"{n_final:>12,} {100 * n_final / n_start if n_start else 0:>10.2f}%")
     print(f"{'=' * w}")
+
+
+# --- ANALYSIS-UNIVERSE PANEL ---
+
+def build_base_panel(proc_dir: str) -> Tuple[pd.DataFrame, AttritionLog]:
+    """
+    The threshold-regression analysis universe: 07b's unit_panel_{pair}.parquet
+    restricted to in_fiar_panel (C20 treatment A), then to ANALYSIS_STATES (or
+    every state if "ALL"). One row per UNIT, keyed unit_id; an unmerged unit is
+    the tract it always was. It supplies q = FIAR_median (the unit FIAR),
+    w = n_policies (baseline), the pooled outcome inputs of both snapshots, the
+    baseline censoring shares, the B19001 brackets for HBS and the ACS count
+    sums the controls are built from.
+
+    The unit panel's baseline-snapshot columns carry the suffix _y0; they are
+    renamed here to the names assemble_outcomes() has always read (n_policies,
+    mean_coverage, ..., share_at_building_cap_{BASELINE_YEAR}). The later
+    snapshot keeps its _y1 suffix, as before.
+
+    Returns
+    -------
+    tuple[pd.DataFrame, AttritionLog]
+    """
+    y0, y1 = OUTCOME_YEARS
+    _tu, up = _UNITS.read_unit_files(proc_dir, (y0, y1))
+    up = up[up["in_fiar_panel"].astype(bool)].copy()
+    rename = {f"{c}_y0": c for c in _UNIT_Y0_COLUMNS}
+    rename.update({f"{c}_y0": f"{c}_{y0}" for c in _UNIT_CENSORING_COLUMNS})
+    up = up.rename(columns=rename)
+    for c in _ACS_RAW_COLS:
+        up[c] = up[f"{c}_acs{BASELINE_YEAR}"]
+    df = up
+    attrition_log: AttritionLog = []
+    n_start = len(df)
+    state_mask = (
+        pd.Series(True, index=df.index) if ANALYSIS_STATES == "ALL"
+        else df["propertyState"].isin(ANALYSIS_STATES)
+    )
+    df = apply_filter(
+        df, state_mask,
+        "A", "national coverage (ALL)" if ANALYSIS_STATES == "ALL" else f"propertyState not in {ANALYSIS_STATES}",
+        attrition_log,
+    )
+    print_attrition_report(attrition_log, n_start, len(df))
+    print(f"\n  C20 units: {len(df):,} panel units, {int(df['is_merged'].sum()):,} of them "
+          f"merged tract units ({int(df.loc[df['is_merged'], 'n_tracts_2020'].sum()):,} "
+          f"2020 tracts); diagnostic only: {int((df['n_policies_y1'] > 0).sum()):,} "
+          f"hold a policy in both {y0} and {y1}.")
+
+    # county5 is the unit's county (07b: the county of its 2020 member with the
+    # most baseline policies). SINCE D4 THIS IS NOT AN INFERENCE UNIT: the
+    # primary H3 analysis treats units as independent (DEPENDENCE_ASSUMPTION),
+    # Stage 3 uses HC0 and Stage 1's wild bootstrap is per-observation. county5
+    # survives as a DESCRIPTIVE key -- the re-geocoding safeguard, the
+    # per-regime county counts reported beside the results, and 10b's
+    # geography-based robustness variants all read it.
+    df["county5"] = df["county5"].astype(str)
+    return df.reset_index(drop=True), attrition_log
+
+
+# C20: the baseline-snapshot columns of 07b's unit panel that keep this file's
+# historical names (suffix _y0 dropped), and the censoring shares that take the
+# baseline year as their suffix.
+_UNIT_Y0_COLUMNS: Tuple[str, ...] = (
+    "n_policies", "mean_premium", "median_premium", "mean_coverage",
+    "mean_coverage_building", "mean_coverage_ratio", "mean_deductible_building",
+    "mean_deductible_combined", "share_contents", "sfha_share", "prefirm_share")
+_UNIT_CENSORING_COLUMNS: Tuple[str, ...] = (
+    "share_at_building_cap", "share_at_min_deductible", "share_at_max_deductible",
+    "share_below_mode")
+
+
+# --- OUTCOMES (CER, CDI, DII) straight from nfip_sfh_analysis.parquet ---
+
+# aggregate_outcome_year moved to sq2_core on 2026-08-02. 11_SQ3_equity.py
+# already imported it from here (H6's two risk controls carry the project's
+# single SFHA definition), which made an SQ4 stage depend on an SQ2 stage; both
+# now call it at its shared address. It is imported back above, so this section's
+# call sites in this file are unchanged.
+
+
+def flag_regeocoding_risk(
+    df: pd.DataFrame, cer_threshold: float = REGEOCODE_CER_THRESHOLD,
+    offset_ratio: float = REGEOCODE_OFFSET_RATIO,
+) -> "pd.Series[bool]":
+    """
+    Section 3.5 safeguard: flag tracts whose large CER swing is
+    plausibly a 2010-vs-2020 census-tract re-geocoding artifact
+    (07_acs_nfip_match.py Step D) rather than a genuine market exit -- i.e. |CER| is near 1 AND the
+    county's NET policy-count change (summed across all panel tracts in that
+    county) is small relative to THIS tract's own absolute swing, meaning
+    the county absorbed the swing internally (policies moved tract-to-tract,
+    not in/out of the book of business).
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Must contain "CER", "n_policies", "n_policies_y1", "county5".
+
+    Returns
+    -------
+    pd.Series[bool]
+        True where the tract is flagged as a re-geocoding risk.
+    """
+    # net_change is the SIGNED year-over-year policy-count change (later - base),
+    # not an absolute value -- the county-net comparison below relies on the sign
+    # cancelling across offsetting tract swings, so the name must not read "abs".
+    net_change = df["n_policies_y1"] - df["n_policies"]
+    county_net = net_change.groupby(df["county5"]).transform("sum")
+    near_one = df["CER"].abs() >= cer_threshold
+    offset = (county_net.abs() < offset_ratio * net_change.abs()) & (net_change.abs() > 0)
+    return (near_one & offset).fillna(False)
+
+
+# Tolerance on the CER-denominator cross-check below. ZERO, deliberately, and a
+# named constant so that stays a decision rather than a bare `> 0`.
+#
+# Both sides of the comparison are integer COUNTS of the same rows of the same
+# parquet, selected by the same predicate: 07_acs_nfip_match.in_force_predicate
+# built the n_policies column on df_base, and aggregate_outcome_year() reaches
+# the SAME function through sq2_core.in_force_sql(). There is no rounding step, no
+# weighting and no re-keying beyond the one both sides share -- the per-code
+# counts are summed per unit through 07b's tract_units -- so no legitimate
+# difference of any size exists. (Measured on the pre-C20 2023 tract panel,
+# 2026-07-29: 0 of 26,309 tracts differed, and 0 failed to join.)
+#
+# A nonzero value here would mean the two sides are no longer counting the same
+# thing, which is exactly the failure this check exists to catch.
+CER_DENOMINATOR_TOLERANCE: int = 0
+
+
+def _assert_cer_denominator_agrees(df: pd.DataFrame, year: int, predicate: str = "",
+                                   column: str = "n_policies") -> None:
+    """
+    CER's counts must be the same number whichever side computes them.
+
+    *column* arrives on the panel from 07b's unit panel (grouped by unit in
+    07b's own query); n_policies_basecheck is this stage's fresh per-code
+    aggregate of the raw NFIP records (sq2_core, CT-renamed) summed per unit
+    through 07b's tract_units map. Same policies, same in-force definition, so
+    any difference means the two sides count different units. A unit whose
+    fresh sum is missing counts as a divergence.
+
+    The message carries the count, an example unit with both numbers, and the
+    counting unit 07 is currently using, so the cause is visible without a
+    second run. It raises: a check that only prints is not a safeguard.
+    """
+    diff = (df[column] - df["n_policies_basecheck"]).abs()
+    mismatch = (diff > CER_DENOMINATOR_TOLERANCE) | df["n_policies_basecheck"].isna()
+    if not mismatch.any():
+        return
+    ex = df.loc[mismatch].iloc[0]
+    raise RuntimeError(
+        f"CER denominator divergence: {int(mismatch.sum()):,} of {len(df):,} units have "
+        f"{column} (from the 07b unit panel) != n_policies_basecheck (per-code aggregate "
+        f"of {NFIP_ANALYSIS_FILENAME} summed per unit) for {year}, tolerance "
+        f"{CER_DENOMINATOR_TOLERANCE}.\n"
+        f"    example: unit {ex['unit_id']}  unit panel={ex[column]}  "
+        f"per-code sum={ex['n_policies_basecheck']}\n"
+        # *predicate* is the one the fresh aggregate was built under, carried
+        # back on its attrs. It is NOT re-fetched from 07 here: a second ask
+        # would be a read the wrapper's config check has not seen, which
+        # tests/test_in_force_single_definition.py forbids for exactly that
+        # reason.
+        f"    07's counting unit for this run: config.IN_FORCE_MODE = {IN_FORCE_MODE!r}, "
+        f"predicate = {predicate or 'not recorded'!r}\n"
+        f"    Re-run 07b if unit_panel predates the current NFIP extract or in-force "
+        f"definition.")
+
+
+def _unit_basecheck(df: pd.DataFrame, agg: pd.DataFrame, tu: pd.DataFrame) -> pd.Series:
+    """This stage's per-code counts summed per unit through 07b's map, aligned
+    to *df*'s unit_id; codes in no unit are left out."""
+    code_unit = tu.drop_duplicates("code").set_index("code")["unit_id"]
+    u = agg["fips11"].astype(str).map(code_unit)
+    per_unit = agg.loc[u.notna(), "n_policies"].groupby(u[u.notna()]).sum()
+    return df["unit_id"].map(per_unit)
+
+
+def _geo_paths(crosswalk_path: Optional[str],
+               ct_relationship_path: Optional[str]) -> Tuple[str, str]:
+    """Resolve the two Census geography files, defaulting to data/raw/.
+
+    Defaulted rather than required so that assemble_outcomes()'s callers -
+    build_analysis_frame() here (main() and 10e_SQ2_slopes.py),
+    10b_SQ2_robustness.py, 10d_SQ2_regime_coefficients.py and sq2_hls.py -
+    inherit the Connecticut fix without a call-site edit: they all join the same
+    panel and hit the same guard. Overridable so the unit tests can hand in a
+    synthetic relationship pair."""
+    raw = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                       RAW_DATA_DIR)
+    return (crosswalk_path or os.path.join(raw, CROSSWALK_FILENAME),
+            ct_relationship_path or os.path.join(raw, CT_RELATIONSHIP_FILENAME))
+
+
+# --- CENSORING-CONTROL SHARES (C2.3, 2026-08-20) ---
+# The statutory caps and the deductible scale are both BOUNDED, and a tract whose
+# policies already sit on a bound can only move one way. Conditioning on the
+# baseline-year share that sits there is what stops the threshold picking up the
+# composition of the book rather than a response to burden.
+#
+# Since C20 the three columns are built by 07b (censoring_caps() reads the three
+# constants below), per unit from the policy-level source under the SAME in-force
+# predicate the outcome aggregates use, so they cannot come from a different
+# population than the outcome they control for. Their definitions are the two
+# censoring diagnostics', not new ones:
+#
+#   share_at_building_cap_2023      exact equality at $250,000
+#                                   (scripts/sq2_cap_diagnostic.py; caps are
+#                                   COMPONENT-WISE per 42 U.S.C. 4013 and are
+#                                   never evaluated on the $350,000 sum)
+#   share_at_min_deductible_2023    building deductible == $1,250
+#   share_at_max_deductible_2023    building deductible == $10,000
+#
+# THE DEDUCTIBLE FLOOR IS THE EMPIRICAL MODE, NOT A STATUTORY MINIMUM. The NFIP
+# Flood Insurance Manual is not in this repository, so the minimum by coverage
+# amount and pre-FIRM status cannot be quoted and is NOT reconstructed. $1,250 is
+# simply the modal building deductible in the 2023 in-force sample; policies
+# BELOW it exist (code 1 = $1,000, ~2.0% of policies), so it is a mode and not a
+# bound, and share_below_mode_2023 is carried beside it so that is visible.
+# $10,000 is the highest deductible that OCCURS: DEDUCTIBLE_USD also defines
+# $15k-$50k, none of which appears on an in-force single-family policy.
+CENSORING_BUILDING_CAP_USD: int = 250_000
+CENSORING_DED_FLOOR_USD: float = 1_250.0      # empirical mode, NOT a statutory minimum
+CENSORING_DED_CEILING_USD: float = 10_000.0   # highest observed, NOT a statutory maximum
+
+
+def assemble_outcomes(
+    df_base: pd.DataFrame, con: duckdb.DuckDBPyConnection, nfip_path: str,
+    crosswalk_path: Optional[str] = None, ct_relationship_path: Optional[str] = None,
+) -> Tuple[pd.DataFrame, AttritionLog]:
+    """
+    Build CER (extensive margin, full-exit tracts retained), CDI
+    (headline = total building+contents coverage decline, matching 10_SQ2_indicators's
+    COVERAGE_SCOPE="total") with its building-only (CDI_building) and
+    coverage/replacement-cost-ratio (CDI_ratio) robustness variants, and DII
+    (intensive margins, conditional on survival in both years -- selection
+    explicitly logged) on top of *df_base*.
+
+    CER's denominator year (OUTCOME_YEARS[0]) is taken to be n_policies
+    already on df_base (same definition/source as a fresh aggregate_outcome_year
+    call for that year, since BASELINE_YEAR == OUTCOME_YEARS[0]) -- not
+    recomputed, but cross-checked. The numerator year (OUTCOME_YEARS[1]) is
+    LEFT-JOINED so a tract entirely absent from that year's aggregate (a full
+    market exit) gets n_policies_y1=0, CER=1.0 -- not dropped.
+
+    Returns
+    -------
+    tuple[pd.DataFrame, AttritionLog]
+        (df, attrition_log) -- df is df_base with outcome columns added, plus
+        a boolean "intensive_margin_sample" column (CDI/DII validity) and a
+        boolean "regeocode_flag" column (Section 3.5).
+    """
+    y0, y1 = OUTCOME_YEARS
+    if y0 != BASELINE_YEAR:
+        raise ValueError("OUTCOME_YEARS[0] must equal BASELINE_YEAR for this script's CER construction")
+
+    # --- C20 treatment A: the unit is the geography --------------------------
+    # df_base is 07b's unit panel: every outcome input below (the pooled means of
+    # both snapshots) is already on it, built from the unit's pooled policies.
+    # What stays here is the cross-check: this stage's own per-code aggregates
+    # (sq2_core, Connecticut-renamed) summed per unit through 07b's tract_units
+    # map must reproduce the unit panel's counts at BOTH snapshots. The per-code
+    # aggregates contribute no column to the panel.
+    _xw, _ctrel = _geo_paths(crosswalk_path, ct_relationship_path)
+    agg_base, _ct_base = aggregate_outcome_year_ct_harmonised(
+        con, nfip_path, y0, True, _xw, _ctrel)
+    agg_later, _ct_later = aggregate_outcome_year_ct_harmonised(
+        con, nfip_path, y1, False, _xw, _ctrel)
+    print(core_geo.format_ct_report(_ct_base, f"NFIP outcome aggregate {y0}"))
+    print(core_geo.format_ct_report(_ct_later, f"NFIP outcome aggregate {y1}"))
+    tu, _up = _UNITS.read_unit_files(os.path.dirname(nfip_path), (y0, y1))
+
+    df = df_base.copy()
+    df["n_policies_basecheck"] = _unit_basecheck(df, agg_base, tu)
+    _assert_cer_denominator_agrees(df, y0, agg_base.attrs.get("in_force_predicate", ""))
+    df["n_policies_basecheck"] = _unit_basecheck(df, agg_later, tu).fillna(0.0)
+    _assert_cer_denominator_agrees(df, y1, agg_later.attrs.get("in_force_predicate", ""),
+                                   column="n_policies_y1")
+    df = df.drop(columns=["n_policies_basecheck"])
+
+    attrition_log: AttritionLog = []
+    n_start = len(df)
+
+    df["CER"] = (df["n_policies"] - df["n_policies_y1"]) / df["n_policies"]
+    df["regeocode_flag"] = flag_regeocoding_risk(df)
+
+    # CDI headline = TOTAL (building+contents) coverage decline
+    # (10_SQ2_indicators-consistent);
+    # CDI_building (building-only) and CDI_ratio (coverage/replacement-cost) are
+    # sensitivity variants. All three: positive = coverage fell.
+    df["CDI"] = (df["mean_coverage"] - df["mean_coverage_y1"]) / df["mean_coverage"]
+    df["CDI_building"] = (df["mean_coverage_building"] - df["mean_coverage_building_y1"]) / df["mean_coverage_building"]
+    df["CDI_ratio"] = (df["mean_coverage_ratio"] - df["mean_coverage_ratio_y1"]) / df["mean_coverage_ratio"]
+    # DII headline = COMBINED (building+contents$) deductible increase, matching
+    # 10_SQ2_indicators's
+    # DII_combined/Dk and this script's total-coverage CDI. Positive = deductible rose (adverse).
+    df["DII"] = (df["mean_deductible_combined_y1"] - df["mean_deductible_combined"]) / df["mean_deductible_combined"]
+    # DII_building = building-only sensitivity (== the pre-C1 headline DII;
+    # 10_SQ2_indicators's DII_building).
+    df["DII_building"] = (df["mean_deductible_building_y1"] - df["mean_deductible_building"]) / df["mean_deductible_building"]
+    # CTU (contents take-up change) = share_contents_y0 - share_contents_y1; positive =
+    # contents take-up fell. Intensive-margin only (share_contents_y1 is undefined for
+    # full-exit tracts, so CTU is NaN there and excluded from the H2 CTU test).
+    df["CTU"] = df["share_contents"] - df["share_contents_y1"]
+    df["intensive_margin_sample"] = df["n_policies_y1"] > 0
+    df.loc[~df["intensive_margin_sample"],
+           ["CDI", "CDI_building", "CDI_ratio", "DII", "DII_building", "CTU"]] = np.nan
+
+    # --- CENSORING-CONTROL SHARES (C2.3) --------------------------------
+    # BASELINE YEAR ONLY, and deliberately: a control measured in the outcome
+    # year would be measured after the change it is meant to condition on.
+    # Merged with an explicit collision guard because fiar_tract already
+    # carries columns of its own and a silent _x/_y suffix on a control would
+    # be read by nothing and noticed by no one.
+    # C20: the censoring shares arrive with the unit panel (07b pools the same
+    # indicators over the unit's baseline policies, with this file's constants).
+    _missing = int(df[f"share_at_building_cap_{y0}"].isna().sum())
+    print(f"\n  Censoring shares ({y0}): merged for {len(df) - _missing:,} of "
+          f"{len(df):,} panel tracts ({_missing} missing). Floor "
+          f"${CENSORING_DED_FLOOR_USD:,.0f} is the EMPIRICAL MODE, not a "
+          f"statutory minimum; ceiling ${CENSORING_DED_CEILING_USD:,.0f} is the "
+          f"highest observed.")
+
+    # Logging-only call: CER needs the FULL (unfiltered) df returned below --
+    # full-exit tracts must stay in the CER sample.
+    # CDI/DII are filtered later by the caller via the "intensive_margin_
+    # sample" boolean column instead; this call's only purpose is to put
+    # that selection into the audit-trail attrition log, so its filtered
+    # return value is intentionally discarded, not assigned back to df.
+    apply_filter(
+        df, df["intensive_margin_sample"],
+        "C", "no in-force policies in the later year (CDI/DII intensive-margin selection)",
+        attrition_log,
+    )
+    print(f"\n  Intensive-margin selection (Section 3.2 honesty note): {int(df['intensive_margin_sample'].sum()):,} "
+          f"of {n_start:,} CER-sample tracts have >= 1 in-force policy in {y1}; full-exit tracts "
+          f"(n={int((~df['intensive_margin_sample']).sum()):,}) are retained in CER but necessarily "
+          f"absent from CDI/DII. CDI/DII additionally require >= {MIN_POLICIES_BOTH_YEARS} "
+          f"policies in BOTH {OUTCOME_YEARS[0]} and {y1} (apply_outcome_base_filters, "
+          f"logged per outcome as S2/S3).")
+
+    # REPORTING ONLY. regeocode_flag is COMPUTED here and FILTERS NOTHING in this
+    # script: no stage reads it to drop a tract, and the CER estimation sample
+    # contains every flagged tract. The wording below used to claim the flagged
+    # tracts had been dropped from a CER sub-sample that this file does not
+    # build -- a reader checking n_tracts against that claim would find the
+    # flagged tracts still present (corrected 2026-08-20).
+    n_flagged = int(df["regeocode_flag"].sum())
+    print(f"\n  Re-geocoding safeguard (Section 3.5): {n_flagged:,} of {n_start:,} tracts FLAGGED "
+          f"(|CER|>={REGEOCODE_CER_THRESHOLD} with a county-level offsetting swing). "
+          f"The flag is DESCRIPTIVE: it filters nothing here, and every flagged tract "
+          f"stays in the CER estimation sample.")
+
+    df["sfha_share"] = df["sfha_share"].astype(float)
+    df["prefirm_share"] = df["prefirm_share"].astype(float)
+    return df, attrition_log
+
+
+# --- CONTROLS (homeownership, poverty; SFHA/pre-FIRM already merged above) ---
+
+def build_controls(df: pd.DataFrame, proc_dir: str) -> pd.DataFrame:
+    """
+    Merge homeownership rate (B25003) and poverty share (B17001) from
+    acs_analysis_{BASELINE_YEAR}.parquet -- these are NOT present in
+    fiar_tract_{year}.parquet (verified against the schema: only B19013/
+    B19001 columns are carried there), so they are loaded separately here.
+    SFHA share and pre-FIRM share were already merged onto *df* in
+    assemble_outcomes() (they come from the same NFIP aggregate query).
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Output of assemble_outcomes().
+    proc_dir : str
+
+    Returns
+    -------
+    pd.DataFrame
+        *df* with homeownership_rate and poverty_rate columns added.
+    """
+    # C20: the four ACS counts are the unit's sums over its 2020 members
+    # (07b, ACS {BASELINE_YEAR}); build_base_panel put them on the panel under
+    # their ACS names. Rates are recomputed from the sums, never averaged.
+    df["homeownership_rate"] = df["owner_occupied"] / df["tenure_total"]
+    df["poverty_rate"] = df["below_poverty"] / df["poverty_total"]
+
+    _report_control_exclusions(df)
+    return df
+
+
+# ACS raw columns that a control filter's exclusions are diagnosed against. A
+# left-merged tract that never matched the ACS extract has ALL of these NaN
+# (a join miss); a matched-but-suppressed tract has the row but a NaN value.
+_ACS_RAW_COLS: List[str] = ["tenure_total", "owner_occupied", "poverty_total", "below_poverty"]
+
+
+def _report_control_exclusions(df: pd.DataFrame) -> dict[str, Any]:
+    """
+    Evidence-based decomposition of the tracts a later per-outcome
+    drop_incomplete() will exclude for a missing control -- by MISSING VARIABLE
+    and by MECHANISM (Item 1). In this run all missing controls are ACS JOIN
+    MISSES (no member tract of the unit in the baseline ACS tenure/poverty extract), a
+    tract-universe/vintage mismatch, NOT value suppression. Prints the
+    breakdown and returns it (for tests / machine-readable reuse).
+    """
+    n = len(df)
+    finite = np.isfinite(df[CONTROL_COLS].to_numpy(dtype=float))
+    missing_any = ~finite.all(axis=1)
+    per_var = {c: int((~np.isfinite(df[c].to_numpy(dtype=float))).sum()) for c in CONTROL_COLS}
+    # ACS-derived controls (homeownership, poverty) vs NFIP-derived (sfha, prefirm)
+    acs_absent = df[_ACS_RAW_COLS].isna().all(axis=1).to_numpy()   # never matched the ACS extract
+    acs_ctrl_missing = (~np.isfinite(df["homeownership_rate"].to_numpy(dtype=float))
+                        | ~np.isfinite(df["poverty_rate"].to_numpy(dtype=float)))
+    join_miss = int((acs_ctrl_missing & acs_absent).sum())
+    present_but_missing = int((acs_ctrl_missing & ~acs_absent).sum())
+    out = {
+        "n_tracts": n, "n_missing_any_control": int(missing_any.sum()),
+        "per_variable_missing": per_var,
+        "acs_control_missing": int(acs_ctrl_missing.sum()),
+        "acs_join_miss": join_miss,
+        "acs_present_but_missing": present_but_missing,
+    }
+    if out["n_missing_any_control"]:
+        print(f"  Control completeness: {out['n_missing_any_control']:,} of {n:,} tracts miss >=1 "
+              f"control (excluded by the per-outcome drop_incomplete, not here). By variable:")
+        for c in CONTROL_COLS:
+            src = "ACS B25003/B17001" if c in ("homeownership_rate", "poverty_rate") else "NFIP baseline aggregate"
+            print(f"     {c:20s} missing: {per_var[c]:>6,}   ({src})")
+        print(f"     ACS-control missing = {out['acs_control_missing']:,} tracts: "
+              f"{join_miss:,} are ACS JOIN MISSES (no member tract in the {BASELINE_YEAR} ACS "
+              f"tenure/poverty extract), {present_but_missing:,} are present-but-suppressed / "
+              f"zero-denominator.")
+        if join_miss and not present_but_missing:
+            print("     -> ALL are join misses: tracts in the FIAR panel (income rescued by "
+                  "07_acs_nfip_match's crosswalk) but absent from the ACS tract universe -- a VINTAGE/"
+                  "UNIVERSE mismatch, NOT value suppression.")
+    return out
+
+
+def drop_incomplete(df: pd.DataFrame, cols: List[str], label: str, attrition_log: AttritionLog) -> pd.DataFrame:
+    """Drop rows with any NaN among *cols*, logged under filter id *label*."""
+    mask = df[cols].notna().all(axis=1) & np.isfinite(df[cols].to_numpy(dtype=float)).all(axis=1)
+    return apply_filter(df, mask, label, f"missing/non-finite value in {cols}", attrition_log)
+
+
+def write_pair_eligibility_delta(proc_dir: str, results_dir: str,
+                                 primary_panel: "str | None" = None) -> str | None:
+    """How this pass's eligible UNIT set differs from the primary's (PASS-1, R2).
+
+    RULED (author, 2026-09-30; was D-H). Eligibility is PASS-SPECIFIC: a unit
+    is in a pair's panel when it holds >= MIN_POLICIES_PER_TRACT policies in y0
+    or y1 of THAT pair and has a finite unit FIAR (07b's in_fiar_panel). So the
+    [2024, 2025] pass's set need not equal the primary [2023, 2024] set even
+    where both describe 2024. This table sizes the difference instead of
+    arguing it: units in the primary panel, in the pass panel, in both, in one
+    only, compared on unit_id (ruling 5), nationally and per state. The policy
+    columns count the one year the two pairs share, from each panel's own
+    column for that year, so a one-side-only count has a size.
+
+    The two panels are 07b's unit_panel files: the primary one from the
+    primary tree (read-only; *primary_panel* overrides the path, for tests),
+    the pass's from *proc_dir*. A missing file is a
+    NOT COMPARABLE row, never an absent table. Under the primary run there is
+    nothing to compare and the function returns None.
+
+    Returns the path written, or None.
+    """
+    ctx = core_io.run_context()
+    if ctx.is_primary:
+        return None
+
+    import pandas as pd                                  # local: see 10's header
+
+    primary_years = tuple(sorted(core_io.primary_years()))
+    pass_years = tuple(sorted(OUTCOME_YEARS))
+    shared = sorted(set(pass_years) & set(primary_years))
+    here = os.path.join(proc_dir, _UNITS.UNIT_PANEL_TMPL.format(
+        pair=_UNITS.pair_label(pass_years)))
+    there = primary_panel or _UNITS.unit_panel_path(ctx.repo_root, primary_years)
+
+    def _load(path: str, years: tuple) -> "pd.DataFrame":
+        cols = ["unit_id", "state_fips", "is_merged", "in_fiar_panel"]
+        pol = {y: f"n_policies_y{i}" for i, y in enumerate(years)}
+        df = pd.read_parquet(path, columns=cols + [pol[y] for y in shared])
+        df = df[df["in_fiar_panel"].astype(bool)].copy()
+        df["unit_id"] = df["unit_id"].astype(str)
+        df["state_fips"] = df["state_fips"].astype(str).str.zfill(2)
+        df["is_merged"] = df["is_merged"].astype(bool)
+        df["_pol"] = sum(df[pol[y]].fillna(0) for y in shared) if shared else 0
+        return df.set_index("unit_id")
+
+    def _row(scope: str, state: str, a: "pd.DataFrame | None",
+             b: "pd.DataFrame | None", reason: str = "") -> dict[str, object]:
+        row: dict[str, object] = {"scope": scope, "state_fips": state,
+                                  "status": "NOT COMPARABLE" if reason else "COMPARED",
+                                  "reason": reason}
+        if a is None or b is None:
+            return row
+        sa, sb = set(a.index), set(b.index)
+        both, p_only, q_only = sa & sb, sb - sa, sa - sb
+        row.update({
+            "n_primary": len(sb), "n_pass": len(sa), "n_both": len(both),
+            "n_primary_only": len(p_only), "n_pass_only": len(q_only),
+            "n_merged_primary": int(b["is_merged"].sum()),
+            "n_merged_pass": int(a["is_merged"].sum()),
+            "shared_year": ",".join(str(y) for y in shared),
+            "policies_primary": int(b["_pol"].sum()),
+            "policies_pass": int(a["_pol"].sum()),
+            "policies_primary_only": int(b.loc[sorted(p_only), "_pol"].sum()),
+            "policies_pass_only": int(a.loc[sorted(q_only), "_pol"].sum()),
+        })
+        return row
+
+    missing = [(p, who) for p, who in ((here, "this pass"), (there, "the primary tree"))
+               if not os.path.exists(p)]
+    if missing:
+        rows = [_row("national", "", None, None,
+                     "; ".join(f"{who} has no such file: {os.path.basename(p)}"
+                               for p, who in missing))]
+    else:
+        a, b = _load(here, pass_years), _load(there, primary_years)
+        rows = [_row("national", "", a, b)]
+        for st in sorted(set(a["state_fips"]) | set(b["state_fips"])):
+            rows.append(_row("state", st, a[a["state_fips"] == st],
+                             b[b["state_fips"] == st]))
+
+    df = pd.DataFrame(rows)
+    df.insert(0, "pass_role", ctx.pass_role)
+    df.insert(1, "pair", ctx.pair)
+    df["compared_on"] = "unit_id"
+    df["eligibility_rule"] = "pass_specific"
+    df["decision_status"] = (f"RULED (PASS-1 R2, 2026-09-30): pass-specific eligibility, "
+                             f">=10 policies in {pass_years[0]} or {pass_years[-1]} and a "
+                             f"finite unit {GL.label('FIAR', False)}")
+    os.makedirs(results_dir, exist_ok=True)
+    path = os.path.join(results_dir, PAIR_ELIGIBILITY_DELTA_FILENAME)
+    core_io.assert_not_primary_tree(path, ctx)
+    df.to_csv(path, index=False)
+    return path
+
+
+def apply_outcome_base_filters(
+    df: pd.DataFrame, outcome: str, attrition_log: AttritionLog,
+) -> pd.DataFrame:
+    """
+    THE outcome-sample rule, applied BEFORE the control-variable filter.
+
+    ONE definition for both consumers: the primary (prepare_outcome_sample) and
+    the robustness battery (10b_SQ2_robustness._variant_estimate). The battery
+    used to build its own sample with `df[df["intensive_margin_sample"]]`, so a
+    change on one side silently stopped the two being comparable -- which is
+    what the CDI/DII floor below would otherwise have done.
+
+    CER (extensive margin) keeps EVERY row, including the full-exit tracts with
+    n_policies_y1 == 0 that carry CER = 1.
+
+    Every other outcome is an intensive-margin ratio of per-policy means and
+    takes three conditions: a later-year policy at all (S1), at least
+    MIN_POLICIES_BOTH_YEARS of them (S2), and at least that many in the BASELINE
+    year too (S3) -- so NEITHER per-policy mean the ratio is built on rests on a
+    sample the tract's baseline regression weight is misrepresenting. The branch
+    is on the literal outcome name "CER" rather than on a margin flag because the
+    battery passes variant columns (CDI_building, DII_building), all of which are
+    intensive-margin.
+
+    The baseline leg (S3) is preregistration entry 2
+    (docs/preregistration_sq2.md §2), added 2026-07-29. Its predicate is
+    n_policies -- the SAME column main() assigns to df["weight"], so the floor and
+    the regression weight cannot come to disagree about what the baseline count is.
+
+    Every filter goes through apply_filter(), so each lands in *attrition_log*
+    under its own id and the counts are auditable per outcome; the two floor legs
+    additionally report the WEIGHT each removes, which the tract counts alone do
+    not show (a thin tract and a heavy one cost the same one row).
+
+    This is the ONE place either floor is applied. 10b_SQ2_robustness._variant_sample
+    calls this function rather than restating the rule, so the battery and the
+    primary cannot describe different samples.
+    """
+    if outcome == "CER":
+        return df
+    base = apply_filter(
+        df, df["intensive_margin_sample"], f"H3-{outcome}-S1",
+        f"no in-force policy in {OUTCOME_YEARS[1]} (intensive-margin selection)",
+        attrition_log)
+    later = apply_filter(
+        base, base["n_policies_y1"] >= MIN_POLICIES_BOTH_YEARS, f"H3-{outcome}-S2",
+        f"fewer than {MIN_POLICIES_BOTH_YEARS} in-force policies in {OUTCOME_YEARS[1]}",
+        attrition_log)
+    both = apply_filter(
+        later, later["n_policies"] >= MIN_POLICIES_BOTH_YEARS, f"H3-{outcome}-S3",
+        f"fewer than {MIN_POLICIES_BOTH_YEARS} in-force policies in {OUTCOME_YEARS[0]}",
+        attrition_log)
+    _print_floor_weight(outcome, base, later, both)
+    return both
+
+
+def _print_floor_weight(
+    outcome: str, before: pd.DataFrame, after_later: pd.DataFrame, after_both: pd.DataFrame,
+) -> None:
+    """Weight removed by each leg of the CDI/DII floor, printed beside
+    apply_filter()'s tract counts.
+
+    Reporting only -- it filters nothing and returns nothing. The weight is
+    n_policies, the baseline count that IS the regression weight, so these lines
+    say how much of the estimator's total weight each leg actually removed. Tract
+    counts cannot answer that: the tracts a floor removes are by construction the
+    thin ones, so a leg that looks large in rows can be small in weight."""
+    w_before = float(before["n_policies"].sum())
+    w_later = float(after_later["n_policies"].sum())
+    w_both = float(after_both["n_policies"].sum())
+    if w_before <= 0:
+        return
+    for leg, year, removed in ((f"H3-{outcome}-S2", OUTCOME_YEARS[1], w_before - w_later),
+                               (f"H3-{outcome}-S3", OUTCOME_YEARS[0], w_later - w_both)):
+        print(f"  weight {leg:<12} | floor on {year} "
+              f"removed {removed:>12,.0f} of {w_before:>12,.0f} ({100 * removed / w_before:.4f}%)")
+
+
+def prepare_outcome_sample(
+    df: pd.DataFrame, outcome: str, q_col: str,
+) -> Tuple[pd.DataFrame, dict[str, int]]:
+    """Outcome-specific analysis sample (Section 5). CER starts from the extensive
+    margin (full-exit tracts included); CDI/DII start from survivors carrying at
+    least MIN_POLICIES_BOTH_YEARS policies in BOTH years -- BEFORE dropping rows
+    with a missing outcome or FIAR. Both rules come from
+    apply_outcome_base_filters(), which 10b uses too. The two margins are DIFFERENT
+    constructions; whether the full-exit tracts actually survive into the CER
+    estimation sample is a data fact reported at runtime, not asserted here.
+
+    THE FILTER NAMES ONLY WHAT THE MODEL USES. The primary model is bivariate,
+    so a tract is dropped for a missing outcome or a missing FIAR and for nothing
+    else -- in particular NOT for a missing control, which no longer enters the
+    regression. Each with-controls variant in 10b_SQ2_robustness.py applies its
+    own completeness filter over the controls it actually uses, so every
+    specification is estimated on exactly the tracts it can use.
+
+    Returns (sub, meta) where meta carries the realised counts:
+      n_before_completeness_filter -- rows entering drop_incomplete()
+      n_full_exit_retained    -- rows with intensive_margin_sample == False that
+                                 SURVIVE into the final estimation sample (0 for
+                                 CDI/DII by construction; the CER extensive-margin
+                                 contribution otherwise)."""
+    log: AttritionLog = []
+    base = apply_outcome_base_filters(df, outcome, log).copy()
+    n_before = len(base)
+    sub = drop_incomplete(base, [outcome, q_col], f"H3-{outcome}", log)
+    n_full_exit_retained = int((~sub["intensive_margin_sample"].to_numpy(dtype=bool)).sum())
+    meta = {"n_before_completeness_filter": int(n_before), "n_full_exit_retained": n_full_exit_retained}
+    return sub, meta
+
+
+def controls_for(outcome: str, specification: str) -> List[str]:
+    """The control set for one (outcome, specification) cell.
+
+    SPEC_BIVARIATE is always the empty set -- that is what makes it the
+    comparison every outcome shares.
+
+    SPEC_CENSORING takes the outcome's OWN censoring control where it has one
+    (CDI, DII) and the COMPARISON control where it does not (CER). Without the
+    fallback CER's two specifications would be the same estimation reported
+    twice, which reads as a robustness check and is not one.
+    """
+    if specification == SPEC_BIVARIATE:
+        return []
+    if specification != SPEC_CENSORING:
+        raise ValueError(f"unknown specification {specification!r}")
+    own = CENSORING_CONTROLS.get(outcome, [])
+    return list(own) if own else list(COMPARISON_CONTROLS.get(outcome, []))
+
+
+def prepare_cell_sample(
+    df: pd.DataFrame, outcome: str, q_col: str, controls: List[str],
+) -> Tuple[pd.DataFrame, dict[str, int]]:
+    """prepare_outcome_sample(), then drop rows missing a control THIS cell uses.
+
+    THE FILTER NAMES ONLY WHAT THE MODEL USES -- the same rule the bivariate
+    primary follows. A controlled cell is therefore estimated on its own
+    tracts, and a bivariate cell is NOT thinned by a control it does not
+    contain. Where the two differ, the row's n says so.
+    """
+    sub, meta = prepare_outcome_sample(df, outcome, q_col)
+    if controls:
+        log: AttritionLog = []
+        sub = drop_incomplete(sub, list(controls), f"H3-{outcome}-CTRL", log)
+    return sub, meta
+
+
+def build_analysis_frame(proc_dir: str, nfip_path: str,
+                         announce: bool = True) -> pd.DataFrame:
+    """The national tract frame every H3 cell is sampled from: the base panel,
+    the three outcomes and the censoring controls, plus the `weight` and
+    `cluster` columns the estimators read.
+
+    ONE definition (CL-1 B4, 2026-09-16) for main() and 10e_SQ2_slopes.py, which
+    each carried their own copy of this block (10b and 10d still build the panel
+    from build_base_panel/assemble_outcomes directly); 10e's Scope A pins its refits against
+    10's committed panels, so the two copies had to stay identical by hand.
+    *announce* prints the three section banners main() has always printed; 10e
+    prints its own single banner and passes False.
+    """
+    con = duckdb.connect()
+    try:
+        con.execute("SET memory_limit='3GB'")
+        con.execute("SET threads=2")
+        if announce:
+            print(f"\n{'=' * 70}\nBase panel (national, baseline {BASELINE_YEAR})\n{'=' * 70}")
+        df_base, _ = build_base_panel(proc_dir)
+        if announce:
+            print(f"\n{'=' * 70}\nOutcomes (CER/CDI/DII)\n{'=' * 70}")
+        df, _ = assemble_outcomes(df_base, con, nfip_path)
+        if announce:
+            print(f"\n{'=' * 70}\nControls\n{'=' * 70}")
+        df = build_controls(df, proc_dir)
+    finally:
+        con.close()
+
+    df["weight"] = df["n_policies"].astype(float)
+    df["cluster"] = df["county5"]
+    return df
+
+# #####################################################################
+# 3  ESTIMATION CORE (design, grid, concentration, existence test, eta^2, LR set)
+# #####################################################################
 
 
 # =============================================================
@@ -1521,458 +2271,9 @@ def lr_sequence_and_ci(
         "disconnected_robust": bool(len(comps_r) > 1),
     }
 
-
-# =============================================================
-# ANALYSIS-UNIVERSE PANEL
-# =============================================================
-
-def build_base_panel(proc_dir: str) -> Tuple[pd.DataFrame, AttritionLog]:
-    """
-    The threshold-regression analysis universe: 07b's unit_panel_{pair}.parquet
-    restricted to in_fiar_panel (C20 treatment A), then to ANALYSIS_STATES (or
-    every state if "ALL"). One row per UNIT, keyed unit_id; an unmerged unit is
-    the tract it always was. It supplies q = FIAR_median (the unit FIAR),
-    w = n_policies (baseline), the pooled outcome inputs of both snapshots, the
-    baseline censoring shares, the B19001 brackets for HBS and the ACS count
-    sums the controls are built from.
-
-    The unit panel's baseline-snapshot columns carry the suffix _y0; they are
-    renamed here to the names assemble_outcomes() has always read (n_policies,
-    mean_coverage, ..., share_at_building_cap_{BASELINE_YEAR}). The later
-    snapshot keeps its _y1 suffix, as before.
-
-    Returns
-    -------
-    tuple[pd.DataFrame, AttritionLog]
-    """
-    y0, y1 = OUTCOME_YEARS
-    _tu, up = _UNITS.read_unit_files(proc_dir, (y0, y1))
-    up = up[up["in_fiar_panel"].astype(bool)].copy()
-    rename = {f"{c}_y0": c for c in _UNIT_Y0_COLUMNS}
-    rename.update({f"{c}_y0": f"{c}_{y0}" for c in _UNIT_CENSORING_COLUMNS})
-    up = up.rename(columns=rename)
-    for c in _ACS_RAW_COLS:
-        up[c] = up[f"{c}_acs{BASELINE_YEAR}"]
-    df = up
-    attrition_log: AttritionLog = []
-    n_start = len(df)
-    state_mask = (
-        pd.Series(True, index=df.index) if ANALYSIS_STATES == "ALL"
-        else df["propertyState"].isin(ANALYSIS_STATES)
-    )
-    df = apply_filter(
-        df, state_mask,
-        "A", "national coverage (ALL)" if ANALYSIS_STATES == "ALL" else f"propertyState not in {ANALYSIS_STATES}",
-        attrition_log,
-    )
-    print_attrition_report(attrition_log, n_start, len(df))
-    print(f"\n  C20 units: {len(df):,} panel units, {int(df['is_merged'].sum()):,} of them "
-          f"merged tract units ({int(df.loc[df['is_merged'], 'n_tracts_2020'].sum()):,} "
-          f"2020 tracts); diagnostic only: {int((df['n_policies_y1'] > 0).sum()):,} "
-          f"hold a policy in both {y0} and {y1}.")
-
-    # county5 is the unit's county (07b: the county of its 2020 member with the
-    # most baseline policies). SINCE D4 THIS IS NOT AN INFERENCE UNIT: the
-    # primary H3 analysis treats units as independent (DEPENDENCE_ASSUMPTION),
-    # Stage 3 uses HC0 and Stage 1's wild bootstrap is per-observation. county5
-    # survives as a DESCRIPTIVE key -- the re-geocoding safeguard, the
-    # per-regime county counts reported beside the results, and 10b's
-    # geography-based robustness variants all read it.
-    df["county5"] = df["county5"].astype(str)
-    return df.reset_index(drop=True), attrition_log
-
-
-# C20: the baseline-snapshot columns of 07b's unit panel that keep this file's
-# historical names (suffix _y0 dropped), and the censoring shares that take the
-# baseline year as their suffix.
-_UNIT_Y0_COLUMNS: Tuple[str, ...] = (
-    "n_policies", "mean_premium", "median_premium", "mean_coverage",
-    "mean_coverage_building", "mean_coverage_ratio", "mean_deductible_building",
-    "mean_deductible_combined", "share_contents", "sfha_share", "prefirm_share")
-_UNIT_CENSORING_COLUMNS: Tuple[str, ...] = (
-    "share_at_building_cap", "share_at_min_deductible", "share_at_max_deductible",
-    "share_below_mode")
-
-
-# =============================================================
-# OUTCOMES (CER, CDI, DII) straight from nfip_sfh_analysis.parquet
-# =============================================================
-
-# aggregate_outcome_year moved to sq2_core on 2026-08-02. 11_SQ3_equity.py
-# already imported it from here (H6's two risk controls carry the project's
-# single SFHA definition), which made an SQ4 stage depend on an SQ2 stage; both
-# now call it at its shared address. It is imported back above, so this section's
-# call sites in this file are unchanged.
-
-
-def flag_regeocoding_risk(
-    df: pd.DataFrame, cer_threshold: float = REGEOCODE_CER_THRESHOLD,
-    offset_ratio: float = REGEOCODE_OFFSET_RATIO,
-) -> "pd.Series[bool]":
-    """
-    Section 3.5 safeguard: flag tracts whose large CER swing is
-    plausibly a 2010-vs-2020 census-tract re-geocoding artifact
-    (07_acs_nfip_match.py Step D) rather than a genuine market exit -- i.e. |CER| is near 1 AND the
-    county's NET policy-count change (summed across all panel tracts in that
-    county) is small relative to THIS tract's own absolute swing, meaning
-    the county absorbed the swing internally (policies moved tract-to-tract,
-    not in/out of the book of business).
-
-    Parameters
-    ----------
-    df : pd.DataFrame
-        Must contain "CER", "n_policies", "n_policies_y1", "county5".
-
-    Returns
-    -------
-    pd.Series[bool]
-        True where the tract is flagged as a re-geocoding risk.
-    """
-    # net_change is the SIGNED year-over-year policy-count change (later - base),
-    # not an absolute value -- the county-net comparison below relies on the sign
-    # cancelling across offsetting tract swings, so the name must not read "abs".
-    net_change = df["n_policies_y1"] - df["n_policies"]
-    county_net = net_change.groupby(df["county5"]).transform("sum")
-    near_one = df["CER"].abs() >= cer_threshold
-    offset = (county_net.abs() < offset_ratio * net_change.abs()) & (net_change.abs() > 0)
-    return (near_one & offset).fillna(False)
-
-
-# Tolerance on the CER-denominator cross-check below. ZERO, deliberately, and a
-# named constant so that stays a decision rather than a bare `> 0`.
-#
-# Both sides of the comparison are integer COUNTS of the same rows of the same
-# parquet, selected by the same predicate: 07_acs_nfip_match.in_force_predicate
-# built the n_policies column on df_base, and aggregate_outcome_year() reaches
-# the SAME function through sq2_core.in_force_sql(). There is no rounding step, no
-# weighting and no re-keying beyond the one both sides share -- the per-code
-# counts are summed per unit through 07b's tract_units -- so no legitimate
-# difference of any size exists. (Measured on the pre-C20 2023 tract panel,
-# 2026-07-29: 0 of 26,309 tracts differed, and 0 failed to join.)
-#
-# A nonzero value here would mean the two sides are no longer counting the same
-# thing, which is exactly the failure this check exists to catch.
-CER_DENOMINATOR_TOLERANCE: int = 0
-
-
-def _assert_cer_denominator_agrees(df: pd.DataFrame, year: int, predicate: str = "",
-                                   column: str = "n_policies") -> None:
-    """
-    CER's counts must be the same number whichever side computes them.
-
-    *column* arrives on the panel from 07b's unit panel (grouped by unit in
-    07b's own query); n_policies_basecheck is this stage's fresh per-code
-    aggregate of the raw NFIP records (sq2_core, CT-renamed) summed per unit
-    through 07b's tract_units map. Same policies, same in-force definition, so
-    any difference means the two sides count different units. A unit whose
-    fresh sum is missing counts as a divergence.
-
-    The message carries the count, an example unit with both numbers, and the
-    counting unit 07 is currently using, so the cause is visible without a
-    second run. It raises: a check that only prints is not a safeguard.
-    """
-    diff = (df[column] - df["n_policies_basecheck"]).abs()
-    mismatch = (diff > CER_DENOMINATOR_TOLERANCE) | df["n_policies_basecheck"].isna()
-    if not mismatch.any():
-        return
-    ex = df.loc[mismatch].iloc[0]
-    raise RuntimeError(
-        f"CER denominator divergence: {int(mismatch.sum()):,} of {len(df):,} units have "
-        f"{column} (from the 07b unit panel) != n_policies_basecheck (per-code aggregate "
-        f"of {NFIP_ANALYSIS_FILENAME} summed per unit) for {year}, tolerance "
-        f"{CER_DENOMINATOR_TOLERANCE}.\n"
-        f"    example: unit {ex['unit_id']}  unit panel={ex[column]}  "
-        f"per-code sum={ex['n_policies_basecheck']}\n"
-        # *predicate* is the one the fresh aggregate was built under, carried
-        # back on its attrs. It is NOT re-fetched from 07 here: a second ask
-        # would be a read the wrapper's config check has not seen, which
-        # tests/test_in_force_single_definition.py forbids for exactly that
-        # reason.
-        f"    07's counting unit for this run: config.IN_FORCE_MODE = {IN_FORCE_MODE!r}, "
-        f"predicate = {predicate or 'not recorded'!r}\n"
-        f"    Re-run 07b if unit_panel predates the current NFIP extract or in-force "
-        f"definition.")
-
-
-def _unit_basecheck(df: pd.DataFrame, agg: pd.DataFrame, tu: pd.DataFrame) -> pd.Series:
-    """This stage's per-code counts summed per unit through 07b's map, aligned
-    to *df*'s unit_id; codes in no unit are left out."""
-    code_unit = tu.drop_duplicates("code").set_index("code")["unit_id"]
-    u = agg["fips11"].astype(str).map(code_unit)
-    per_unit = agg.loc[u.notna(), "n_policies"].groupby(u[u.notna()]).sum()
-    return df["unit_id"].map(per_unit)
-
-
-def _geo_paths(crosswalk_path: Optional[str],
-               ct_relationship_path: Optional[str]) -> Tuple[str, str]:
-    """Resolve the two Census geography files, defaulting to data/raw/.
-
-    Defaulted rather than required so that assemble_outcomes()'s three existing
-    callers — main() here, 10b_SQ2_robustness.py:221 and
-    11_SQ3_coastal_inland.py (retired 2026-08-14):661 — inherit the Connecticut fix without a
-    call-site edit. All three join the same FIAR panel and all three hit the same
-    guard, so all three need it; a required argument would have been three edits
-    to make one repair. Overridable so the unit tests can hand in a synthetic
-    relationship pair."""
-    raw = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                       RAW_DATA_DIR)
-    return (crosswalk_path or os.path.join(raw, CROSSWALK_FILENAME),
-            ct_relationship_path or os.path.join(raw, CT_RELATIONSHIP_FILENAME))
-
-
-# =============================================================
-# CENSORING-CONTROL SHARES (C2.3, 2026-08-20)
-# =============================================================
-# The statutory caps and the deductible scale are both BOUNDED, and a tract whose
-# policies already sit on a bound can only move one way. Conditioning on the
-# baseline-year share that sits there is what stops the threshold picking up the
-# composition of the book rather than a response to burden.
-#
-# Since C20 the three columns are built by 07b (censoring_caps() reads the three
-# constants below), per unit from the policy-level source under the SAME in-force
-# predicate the outcome aggregates use, so they cannot come from a different
-# population than the outcome they control for. Their definitions are the two
-# censoring diagnostics', not new ones:
-#
-#   share_at_building_cap_2023      exact equality at $250,000
-#                                   (scripts/sq2_cap_diagnostic.py; caps are
-#                                   COMPONENT-WISE per 42 U.S.C. 4013 and are
-#                                   never evaluated on the $350,000 sum)
-#   share_at_min_deductible_2023    building deductible == $1,250
-#   share_at_max_deductible_2023    building deductible == $10,000
-#
-# THE DEDUCTIBLE FLOOR IS THE EMPIRICAL MODE, NOT A STATUTORY MINIMUM. The NFIP
-# Flood Insurance Manual is not in this repository, so the minimum by coverage
-# amount and pre-FIRM status cannot be quoted and is NOT reconstructed. $1,250 is
-# simply the modal building deductible in the 2023 in-force sample; policies
-# BELOW it exist (code 1 = $1,000, ~2.0% of policies), so it is a mode and not a
-# bound, and share_below_mode_2023 is carried beside it so that is visible.
-# $10,000 is the highest deductible that OCCURS: DEDUCTIBLE_USD also defines
-# $15k-$50k, none of which appears on an in-force single-family policy.
-CENSORING_BUILDING_CAP_USD: int = 250_000
-CENSORING_DED_FLOOR_USD: float = 1_250.0      # empirical mode, NOT a statutory minimum
-CENSORING_DED_CEILING_USD: float = 10_000.0   # highest observed, NOT a statutory maximum
-
-
-def assemble_outcomes(
-    df_base: pd.DataFrame, con: duckdb.DuckDBPyConnection, nfip_path: str,
-    crosswalk_path: Optional[str] = None, ct_relationship_path: Optional[str] = None,
-) -> Tuple[pd.DataFrame, AttritionLog]:
-    """
-    Build CER (extensive margin, full-exit tracts retained), CDI
-    (headline = total building+contents coverage decline, matching 10_SQ2_indicators's
-    COVERAGE_SCOPE="total") with its building-only (CDI_building) and
-    coverage/replacement-cost-ratio (CDI_ratio) robustness variants, and DII
-    (intensive margins, conditional on survival in both years -- selection
-    explicitly logged) on top of *df_base*.
-
-    CER's denominator year (OUTCOME_YEARS[0]) is taken to be n_policies
-    already on df_base (same definition/source as a fresh aggregate_outcome_year
-    call for that year, since BASELINE_YEAR == OUTCOME_YEARS[0]) -- not
-    recomputed, but cross-checked. The numerator year (OUTCOME_YEARS[1]) is
-    LEFT-JOINED so a tract entirely absent from that year's aggregate (a full
-    market exit) gets n_policies_y1=0, CER=1.0 -- not dropped.
-
-    Returns
-    -------
-    tuple[pd.DataFrame, AttritionLog]
-        (df, attrition_log) -- df is df_base with outcome columns added, plus
-        a boolean "intensive_margin_sample" column (CDI/DII validity) and a
-        boolean "regeocode_flag" column (Section 3.5).
-    """
-    y0, y1 = OUTCOME_YEARS
-    if y0 != BASELINE_YEAR:
-        raise ValueError("OUTCOME_YEARS[0] must equal BASELINE_YEAR for this script's CER construction")
-
-    # --- C20 treatment A: the unit is the geography --------------------------
-    # df_base is 07b's unit panel: every outcome input below (the pooled means of
-    # both snapshots) is already on it, built from the unit's pooled policies.
-    # What stays here is the cross-check: this stage's own per-code aggregates
-    # (sq2_core, Connecticut-renamed) summed per unit through 07b's tract_units
-    # map must reproduce the unit panel's counts at BOTH snapshots. The per-code
-    # aggregates contribute no column to the panel.
-    _xw, _ctrel = _geo_paths(crosswalk_path, ct_relationship_path)
-    agg_base, _ct_base = aggregate_outcome_year_ct_harmonised(
-        con, nfip_path, y0, True, _xw, _ctrel)
-    agg_later, _ct_later = aggregate_outcome_year_ct_harmonised(
-        con, nfip_path, y1, False, _xw, _ctrel)
-    print(core_geo.format_ct_report(_ct_base, f"NFIP outcome aggregate {y0}"))
-    print(core_geo.format_ct_report(_ct_later, f"NFIP outcome aggregate {y1}"))
-    tu, _up = _UNITS.read_unit_files(os.path.dirname(nfip_path), (y0, y1))
-
-    df = df_base.copy()
-    df["n_policies_basecheck"] = _unit_basecheck(df, agg_base, tu)
-    _assert_cer_denominator_agrees(df, y0, agg_base.attrs.get("in_force_predicate", ""))
-    df["n_policies_basecheck"] = _unit_basecheck(df, agg_later, tu).fillna(0.0)
-    _assert_cer_denominator_agrees(df, y1, agg_later.attrs.get("in_force_predicate", ""),
-                                   column="n_policies_y1")
-    df = df.drop(columns=["n_policies_basecheck"])
-
-    attrition_log: AttritionLog = []
-    n_start = len(df)
-
-    df["CER"] = (df["n_policies"] - df["n_policies_y1"]) / df["n_policies"]
-    df["regeocode_flag"] = flag_regeocoding_risk(df)
-
-    # CDI headline = TOTAL (building+contents) coverage decline
-    # (10_SQ2_indicators-consistent);
-    # CDI_building (building-only) and CDI_ratio (coverage/replacement-cost) are
-    # sensitivity variants. All three: positive = coverage fell.
-    df["CDI"] = (df["mean_coverage"] - df["mean_coverage_y1"]) / df["mean_coverage"]
-    df["CDI_building"] = (df["mean_coverage_building"] - df["mean_coverage_building_y1"]) / df["mean_coverage_building"]
-    df["CDI_ratio"] = (df["mean_coverage_ratio"] - df["mean_coverage_ratio_y1"]) / df["mean_coverage_ratio"]
-    # DII headline = COMBINED (building+contents$) deductible increase, matching
-    # 10_SQ2_indicators's
-    # DII_combined/Dk and this script's total-coverage CDI. Positive = deductible rose (adverse).
-    df["DII"] = (df["mean_deductible_combined_y1"] - df["mean_deductible_combined"]) / df["mean_deductible_combined"]
-    # DII_building = building-only sensitivity (== the pre-C1 headline DII;
-    # 10_SQ2_indicators's DII_building).
-    df["DII_building"] = (df["mean_deductible_building_y1"] - df["mean_deductible_building"]) / df["mean_deductible_building"]
-    # CTU (contents take-up change) = share_contents_y0 - share_contents_y1; positive =
-    # contents take-up fell. Intensive-margin only (share_contents_y1 is undefined for
-    # full-exit tracts, so CTU is NaN there and excluded from the H2 CTU test).
-    df["CTU"] = df["share_contents"] - df["share_contents_y1"]
-    df["intensive_margin_sample"] = df["n_policies_y1"] > 0
-    df.loc[~df["intensive_margin_sample"],
-           ["CDI", "CDI_building", "CDI_ratio", "DII", "DII_building", "CTU"]] = np.nan
-
-    # --- CENSORING-CONTROL SHARES (C2.3) --------------------------------
-    # BASELINE YEAR ONLY, and deliberately: a control measured in the outcome
-    # year would be measured after the change it is meant to condition on.
-    # Merged with an explicit collision guard because fiar_tract already
-    # carries columns of its own and a silent _x/_y suffix on a control would
-    # be read by nothing and noticed by no one.
-    # C20: the censoring shares arrive with the unit panel (07b pools the same
-    # indicators over the unit's baseline policies, with this file's constants).
-    _missing = int(df[f"share_at_building_cap_{y0}"].isna().sum())
-    print(f"\n  Censoring shares ({y0}): merged for {len(df) - _missing:,} of "
-          f"{len(df):,} panel tracts ({_missing} missing). Floor "
-          f"${CENSORING_DED_FLOOR_USD:,.0f} is the EMPIRICAL MODE, not a "
-          f"statutory minimum; ceiling ${CENSORING_DED_CEILING_USD:,.0f} is the "
-          f"highest observed.")
-
-    # Logging-only call: CER needs the FULL (unfiltered) df returned below --
-    # full-exit tracts must stay in the CER sample.
-    # CDI/DII are filtered later by the caller via the "intensive_margin_
-    # sample" boolean column instead; this call's only purpose is to put
-    # that selection into the audit-trail attrition log, so its filtered
-    # return value is intentionally discarded, not assigned back to df.
-    apply_filter(
-        df, df["intensive_margin_sample"],
-        "C", "no in-force policies in the later year (CDI/DII intensive-margin selection)",
-        attrition_log,
-    )
-    print(f"\n  Intensive-margin selection (Section 3.2 honesty note): {int(df['intensive_margin_sample'].sum()):,} "
-          f"of {n_start:,} CER-sample tracts have >= 1 in-force policy in {y1}; full-exit tracts "
-          f"(n={int((~df['intensive_margin_sample']).sum()):,}) are retained in CER but necessarily "
-          f"absent from CDI/DII. CDI/DII additionally require >= {MIN_POLICIES_BOTH_YEARS} "
-          f"policies in BOTH {OUTCOME_YEARS[0]} and {y1} (apply_outcome_base_filters, "
-          f"logged per outcome as S2/S3).")
-
-    # REPORTING ONLY. regeocode_flag is COMPUTED here and FILTERS NOTHING in this
-    # script: no stage reads it to drop a tract, and the CER estimation sample
-    # contains every flagged tract. The wording below used to claim the flagged
-    # tracts had been dropped from a CER sub-sample that this file does not
-    # build -- a reader checking n_tracts against that claim would find the
-    # flagged tracts still present (corrected 2026-08-20).
-    n_flagged = int(df["regeocode_flag"].sum())
-    print(f"\n  Re-geocoding safeguard (Section 3.5): {n_flagged:,} of {n_start:,} tracts FLAGGED "
-          f"(|CER|>={REGEOCODE_CER_THRESHOLD} with a county-level offsetting swing). "
-          f"The flag is DESCRIPTIVE: it filters nothing here, and every flagged tract "
-          f"stays in the CER estimation sample.")
-
-    df["sfha_share"] = df["sfha_share"].astype(float)
-    df["prefirm_share"] = df["prefirm_share"].astype(float)
-    return df, attrition_log
-
-
-# =============================================================
-# CONTROLS (homeownership, poverty; SFHA/pre-FIRM already merged above)
-# =============================================================
-
-def build_controls(df: pd.DataFrame, proc_dir: str) -> pd.DataFrame:
-    """
-    Merge homeownership rate (B25003) and poverty share (B17001) from
-    acs_analysis_{BASELINE_YEAR}.parquet -- these are NOT present in
-    fiar_tract_{year}.parquet (verified against the schema: only B19013/
-    B19001 columns are carried there), so they are loaded separately here.
-    SFHA share and pre-FIRM share were already merged onto *df* in
-    assemble_outcomes() (they come from the same NFIP aggregate query).
-
-    Parameters
-    ----------
-    df : pd.DataFrame
-        Output of assemble_outcomes().
-    proc_dir : str
-
-    Returns
-    -------
-    pd.DataFrame
-        *df* with homeownership_rate and poverty_rate columns added.
-    """
-    # C20: the four ACS counts are the unit's sums over its 2020 members
-    # (07b, ACS {BASELINE_YEAR}); build_base_panel put them on the panel under
-    # their ACS names. Rates are recomputed from the sums, never averaged.
-    df["homeownership_rate"] = df["owner_occupied"] / df["tenure_total"]
-    df["poverty_rate"] = df["below_poverty"] / df["poverty_total"]
-
-    _report_control_exclusions(df)
-    return df
-
-
-# ACS raw columns that a control filter's exclusions are diagnosed against. A
-# left-merged tract that never matched the ACS extract has ALL of these NaN
-# (a join miss); a matched-but-suppressed tract has the row but a NaN value.
-_ACS_RAW_COLS: List[str] = ["tenure_total", "owner_occupied", "poverty_total", "below_poverty"]
-
-
-def _report_control_exclusions(df: pd.DataFrame) -> dict[str, Any]:
-    """
-    Evidence-based decomposition of the tracts a later per-outcome
-    drop_incomplete() will exclude for a missing control -- by MISSING VARIABLE
-    and by MECHANISM (Item 1). In this run all missing controls are ACS JOIN
-    MISSES (no member tract of the unit in the baseline ACS tenure/poverty extract), a
-    tract-universe/vintage mismatch, NOT value suppression. Prints the
-    breakdown and returns it (for tests / machine-readable reuse).
-    """
-    n = len(df)
-    finite = np.isfinite(df[CONTROL_COLS].to_numpy(dtype=float))
-    missing_any = ~finite.all(axis=1)
-    per_var = {c: int((~np.isfinite(df[c].to_numpy(dtype=float))).sum()) for c in CONTROL_COLS}
-    # ACS-derived controls (homeownership, poverty) vs NFIP-derived (sfha, prefirm)
-    acs_absent = df[_ACS_RAW_COLS].isna().all(axis=1).to_numpy()   # never matched the ACS extract
-    acs_ctrl_missing = (~np.isfinite(df["homeownership_rate"].to_numpy(dtype=float))
-                        | ~np.isfinite(df["poverty_rate"].to_numpy(dtype=float)))
-    join_miss = int((acs_ctrl_missing & acs_absent).sum())
-    present_but_missing = int((acs_ctrl_missing & ~acs_absent).sum())
-    out = {
-        "n_tracts": n, "n_missing_any_control": int(missing_any.sum()),
-        "per_variable_missing": per_var,
-        "acs_control_missing": int(acs_ctrl_missing.sum()),
-        "acs_join_miss": join_miss,
-        "acs_present_but_missing": present_but_missing,
-    }
-    if out["n_missing_any_control"]:
-        print(f"  Control completeness: {out['n_missing_any_control']:,} of {n:,} tracts miss >=1 "
-              f"control (excluded by the per-outcome drop_incomplete, not here). By variable:")
-        for c in CONTROL_COLS:
-            src = "ACS B25003/B17001" if c in ("homeownership_rate", "poverty_rate") else "NFIP baseline aggregate"
-            print(f"     {c:20s} missing: {per_var[c]:>6,}   ({src})")
-        print(f"     ACS-control missing = {out['acs_control_missing']:,} tracts: "
-              f"{join_miss:,} are ACS JOIN MISSES (no member tract in the {BASELINE_YEAR} ACS "
-              f"tenure/poverty extract), {present_but_missing:,} are present-but-suppressed / "
-              f"zero-denominator.")
-        if join_miss and not present_but_missing:
-            print("     -> ALL are join misses: tracts in the FIAR panel (income rescued by "
-                  "07_acs_nfip_match's crosswalk) but absent from the ACS tract universe -- a VINTAGE/"
-                  "UNIVERSE mismatch, NOT value suppression.")
-    return out
-
-
-def drop_incomplete(df: pd.DataFrame, cols: List[str], label: str, attrition_log: AttritionLog) -> pd.DataFrame:
-    """Drop rows with any NaN among *cols*, logged under filter id *label*."""
-    mask = df[cols].notna().all(axis=1) & np.isfinite(df[cols].to_numpy(dtype=float)).all(axis=1)
-    return apply_filter(df, mask, label, f"missing/non-finite value in {cols}", attrition_log)
+# #####################################################################
+# 4  INCOME TERCILES AND HBS(tau*)
+# #####################################################################
 
 
 # =============================================================
@@ -2290,6 +2591,10 @@ def print_hbs_report(hbs: pd.DataFrame, tercile_summary: pd.DataFrame) -> None:
           "the overall HBS; the additive split is HBS_low/mid/high, which partitions the "
           "burdened households by their OWN B19001 bracket.)")
 
+# #####################################################################
+# 5  SPECIFICATIONS, VERDICTS AND LABELS
+# #####################################################################
+
 
 # =============================================================
 # H3 ANALYTICAL CORE
@@ -2432,12 +2737,6 @@ TAU_CI_METHOD_NOT_APPLICABLE_IMPOSED: str = (
 
 WEAK_ID_MIN_REGIME_TRACTS: int = 30    # a regime with fewer tracts -> insufficient_common_support
 WEAK_ID_FLAT_SSE_FRAC: float = 1e-4    # relative SSE drop below this -> objective_profile_flat
-# REMOVED with the pairs bootstrap they parameterised: WEAK_ID_WIDE_CI_FRAC (a
-# CI-width flag off the retired county-block interval) and BOOT_MIN_VALID_FRAC (a
-# bootstrap-failure rate). Neither had a producer after D4; see compute_weak_id_
-# flags() for why a CI-width diagnostic is deliberately absent rather than
-# recomputed on the LR set. WEAK_ID_MIN_REGIME_COUNTIES went on 2026-09-16 (CL-1 B1,
-# decision 6b): its comment claimed 10b read it, and nothing has since D4.
 
 # --- readable-unit conversions (full precision kept in the data; these are for
 #     display and for the human-readable columns of threshold_h3_summary.csv) ---
@@ -2515,13 +2814,6 @@ def _plus_one_bootstrap_p(diffs: np.ndarray, null_value: float = 0.0,
     return float(min(2.0 * min(p_greater, p_less), 1.0))
 
 
-# DELETED: _centered_bootstrap_p, the null-recentred ("basic"-bootstrap) p that
-# used to run CO-PRIMARY with the plus-one percentile p. Both belonged to the
-# retired county-block pairs bootstrap. The confirmatory slope test is now the
-# ANALYTIC one-sided HC0 test of Stage 4A, which has no bootstrap distribution to
-# recentre, so there is no second p-value to agree or disagree with.
-
-
 # --- THE THRESHOLD PATTERN, COMPONENT-WISE (author decision D8, 2026-08-10) ---
 # H3's evidence is reported as TWO SEPARATE COMPONENTS and never combined into a
 # single test:
@@ -2568,9 +2860,6 @@ H3_PATTERN_NEITHER: str = (
     H3_PATTERN_PREFIX
     + "threshold existence may be detected, but the estimated regime pattern "
       "does not show the adverse form anticipated by H3")
-
-H3_PATTERNS = (H3_PATTERN_LEVEL_AND_SLOPE, H3_PATTERN_SLOPE_ONLY,
-               H3_PATTERN_LEVEL_ONLY, H3_PATTERN_NEITHER)
 
 # What counts as "little/no fitted level shift" for the DESCRIPTIVE label only.
 # It gates no test and enters no verdict; it exists so the label does not call a
@@ -2804,11 +3093,6 @@ def assign_h3_verdict(
 # 10b_SQ2_robustness.py is its ACTUAL variant list -- choi_fiar,
 # regime_floor_0.025, regime_floor_0.10, trim_0.15_legacy, imposed_cer_tau,
 # building_only -- plus the H2 year-change test; see its module docstring.
-# CORRECTED 2026-08-20 (1c): this comment used to promise two further
-# variants -- a tercile-interaction one and a percentile-based cut -- that
-# have never been in 10b's list, alongside the with-controls and weighting
-# variants removed on 2026-08-10 and by D4. A pointer to a variant that does
-# not exist sends a reader looking for a result nothing produces.
 # =============================================================
 
 H3_OUTCOMES: List[str] = ["CER", "CDI", "DII"]
@@ -2876,10 +3160,12 @@ def _realised_outcome_label(outcome: str, n_full_exit_retained: int) -> str:
     until then the CER label carried a qualifier when no exit survived)."""
     return H3_OUTCOME_LABEL[outcome]
 
+# #####################################################################
+# 6  OUTPUT LAYOUT (where this stage writes)
+# #####################################################################
 
-# =============================================================
-# WHERE THIS STAGE WRITES  (D-RULE, 2026-08-02)
-# =============================================================
+
+# --- WHERE THIS STAGE WRITES  (D-RULE, 2026-08-02) ---
 # The boundary rule: canonical RESULT TABLES live under output/tables/, run logs
 # under output/logs/, and data/processed/ holds INTERMEDIATE artefacts. This stage
 # produces both kinds, so it has two output directories rather than one:
@@ -2919,102 +3205,6 @@ def resolve_out_dirs(mode: str, base_dir: str) -> dict[str, str]:
 
 
 PAIR_ELIGIBILITY_DELTA_FILENAME = "pair_eligibility_delta.csv"
-
-
-def write_pair_eligibility_delta(proc_dir: str, results_dir: str,
-                                 primary_panel: "str | None" = None) -> str | None:
-    """How this pass's eligible UNIT set differs from the primary's (PASS-1, R2).
-
-    RULED (author, 2026-09-30; was D-H). Eligibility is PASS-SPECIFIC: a unit
-    is in a pair's panel when it holds >= MIN_POLICIES_PER_TRACT policies in y0
-    or y1 of THAT pair and has a finite unit FIAR (07b's in_fiar_panel). So the
-    [2024, 2025] pass's set need not equal the primary [2023, 2024] set even
-    where both describe 2024. This table sizes the difference instead of
-    arguing it: units in the primary panel, in the pass panel, in both, in one
-    only, compared on unit_id (ruling 5), nationally and per state. The policy
-    columns count the one year the two pairs share, from each panel's own
-    column for that year, so a one-side-only count has a size.
-
-    The two panels are 07b's unit_panel files: the primary one from the
-    primary tree (read-only; *primary_panel* overrides the path, for tests),
-    the pass's from *proc_dir*. A missing file is a
-    NOT COMPARABLE row, never an absent table. Under the primary run there is
-    nothing to compare and the function returns None.
-
-    Returns the path written, or None.
-    """
-    ctx = core_io.run_context()
-    if ctx.is_primary:
-        return None
-
-    import pandas as pd                                  # local: see 10's header
-
-    primary_years = tuple(sorted(core_io.primary_years()))
-    pass_years = tuple(sorted(OUTCOME_YEARS))
-    shared = sorted(set(pass_years) & set(primary_years))
-    here = os.path.join(proc_dir, _UNITS.UNIT_PANEL_TMPL.format(
-        pair=_UNITS.pair_label(pass_years)))
-    there = primary_panel or _UNITS.unit_panel_path(ctx.repo_root, primary_years)
-
-    def _load(path: str, years: tuple) -> "pd.DataFrame":
-        cols = ["unit_id", "state_fips", "is_merged", "in_fiar_panel"]
-        pol = {y: f"n_policies_y{i}" for i, y in enumerate(years)}
-        df = pd.read_parquet(path, columns=cols + [pol[y] for y in shared])
-        df = df[df["in_fiar_panel"].astype(bool)].copy()
-        df["unit_id"] = df["unit_id"].astype(str)
-        df["state_fips"] = df["state_fips"].astype(str).str.zfill(2)
-        df["is_merged"] = df["is_merged"].astype(bool)
-        df["_pol"] = sum(df[pol[y]].fillna(0) for y in shared) if shared else 0
-        return df.set_index("unit_id")
-
-    def _row(scope: str, state: str, a: "pd.DataFrame | None",
-             b: "pd.DataFrame | None", reason: str = "") -> dict[str, object]:
-        row: dict[str, object] = {"scope": scope, "state_fips": state,
-                                  "status": "NOT COMPARABLE" if reason else "COMPARED",
-                                  "reason": reason}
-        if a is None or b is None:
-            return row
-        sa, sb = set(a.index), set(b.index)
-        both, p_only, q_only = sa & sb, sb - sa, sa - sb
-        row.update({
-            "n_primary": len(sb), "n_pass": len(sa), "n_both": len(both),
-            "n_primary_only": len(p_only), "n_pass_only": len(q_only),
-            "n_merged_primary": int(b["is_merged"].sum()),
-            "n_merged_pass": int(a["is_merged"].sum()),
-            "shared_year": ",".join(str(y) for y in shared),
-            "policies_primary": int(b["_pol"].sum()),
-            "policies_pass": int(a["_pol"].sum()),
-            "policies_primary_only": int(b.loc[sorted(p_only), "_pol"].sum()),
-            "policies_pass_only": int(a.loc[sorted(q_only), "_pol"].sum()),
-        })
-        return row
-
-    missing = [(p, who) for p, who in ((here, "this pass"), (there, "the primary tree"))
-               if not os.path.exists(p)]
-    if missing:
-        rows = [_row("national", "", None, None,
-                     "; ".join(f"{who} has no such file: {os.path.basename(p)}"
-                               for p, who in missing))]
-    else:
-        a, b = _load(here, pass_years), _load(there, primary_years)
-        rows = [_row("national", "", a, b)]
-        for st in sorted(set(a["state_fips"]) | set(b["state_fips"])):
-            rows.append(_row("state", st, a[a["state_fips"] == st],
-                             b[b["state_fips"] == st]))
-
-    df = pd.DataFrame(rows)
-    df.insert(0, "pass_role", ctx.pass_role)
-    df.insert(1, "pair", ctx.pair)
-    df["compared_on"] = "unit_id"
-    df["eligibility_rule"] = "pass_specific"
-    df["decision_status"] = (f"RULED (PASS-1 R2, 2026-09-30): pass-specific eligibility, "
-                             f">=10 policies in {pass_years[0]} or {pass_years[-1]} and a "
-                             f"finite unit {GL.label('FIAR', False)}")
-    os.makedirs(results_dir, exist_ok=True)
-    path = os.path.join(results_dir, PAIR_ELIGIBILITY_DELTA_FILENAME)
-    core_io.assert_not_primary_tree(path, ctx)
-    df.to_csv(path, index=False)
-    return path
 
 
 THRESHOLD_H3_SUMMARY_FILENAME = "threshold_h3_summary.csv"
@@ -3102,121 +3292,12 @@ THRESHOLD_H3_HBS_FILENAME = "threshold_h3_hbs.csv"
 SMOKE_N_BOOT: int = 100      # smoke mode: enough to wire/validate, NOT valid for inference
 FINAL_N_BOOT: int = 2000     # final mode: thesis-grade bootstrap draws
 
-
-def apply_outcome_base_filters(
-    df: pd.DataFrame, outcome: str, attrition_log: AttritionLog,
-) -> pd.DataFrame:
-    """
-    THE outcome-sample rule, applied BEFORE the control-variable filter.
-
-    ONE definition for both consumers: the primary (prepare_outcome_sample) and
-    the robustness battery (10b_SQ2_robustness._variant_estimate). The battery
-    used to build its own sample with `df[df["intensive_margin_sample"]]`, so a
-    change on one side silently stopped the two being comparable -- which is
-    what the CDI/DII floor below would otherwise have done.
-
-    CER (extensive margin) keeps EVERY row, including the full-exit tracts with
-    n_policies_y1 == 0 that carry CER = 1.
-
-    Every other outcome is an intensive-margin ratio of per-policy means and
-    takes three conditions: a later-year policy at all (S1), at least
-    MIN_POLICIES_BOTH_YEARS of them (S2), and at least that many in the BASELINE
-    year too (S3) -- so NEITHER per-policy mean the ratio is built on rests on a
-    sample the tract's baseline regression weight is misrepresenting. The branch
-    is on the literal outcome name "CER" rather than on a margin flag because the
-    battery passes variant columns (CDI_building, DII_building), all of which are
-    intensive-margin.
-
-    The baseline leg (S3) is preregistration entry 2
-    (docs/preregistration_sq2.md §2), added 2026-07-29. Its predicate is
-    n_policies -- the SAME column main() assigns to df["weight"], so the floor and
-    the regression weight cannot come to disagree about what the baseline count is.
-
-    Every filter goes through apply_filter(), so each lands in *attrition_log*
-    under its own id and the counts are auditable per outcome; the two floor legs
-    additionally report the WEIGHT each removes, which the tract counts alone do
-    not show (a thin tract and a heavy one cost the same one row).
-
-    This is the ONE place either floor is applied. 10b_SQ2_robustness._variant_sample
-    calls this function rather than restating the rule, so the battery and the
-    primary cannot describe different samples.
-    """
-    if outcome == "CER":
-        return df
-    base = apply_filter(
-        df, df["intensive_margin_sample"], f"H3-{outcome}-S1",
-        f"no in-force policy in {OUTCOME_YEARS[1]} (intensive-margin selection)",
-        attrition_log)
-    later = apply_filter(
-        base, base["n_policies_y1"] >= MIN_POLICIES_BOTH_YEARS, f"H3-{outcome}-S2",
-        f"fewer than {MIN_POLICIES_BOTH_YEARS} in-force policies in {OUTCOME_YEARS[1]}",
-        attrition_log)
-    both = apply_filter(
-        later, later["n_policies"] >= MIN_POLICIES_BOTH_YEARS, f"H3-{outcome}-S3",
-        f"fewer than {MIN_POLICIES_BOTH_YEARS} in-force policies in {OUTCOME_YEARS[0]}",
-        attrition_log)
-    _print_floor_weight(outcome, base, later, both)
-    return both
+# #####################################################################
+# 7  CELLS AND THE STAGE LOOP (W6 diagnostics, cell estimator, HLS set)
+# #####################################################################
 
 
-def _print_floor_weight(
-    outcome: str, before: pd.DataFrame, after_later: pd.DataFrame, after_both: pd.DataFrame,
-) -> None:
-    """Weight removed by each leg of the CDI/DII floor, printed beside
-    apply_filter()'s tract counts.
-
-    Reporting only -- it filters nothing and returns nothing. The weight is
-    n_policies, the baseline count that IS the regression weight, so these lines
-    say how much of the estimator's total weight each leg actually removed. Tract
-    counts cannot answer that: the tracts a floor removes are by construction the
-    thin ones, so a leg that looks large in rows can be small in weight."""
-    w_before = float(before["n_policies"].sum())
-    w_later = float(after_later["n_policies"].sum())
-    w_both = float(after_both["n_policies"].sum())
-    if w_before <= 0:
-        return
-    for leg, year, removed in ((f"H3-{outcome}-S2", OUTCOME_YEARS[1], w_before - w_later),
-                               (f"H3-{outcome}-S3", OUTCOME_YEARS[0], w_later - w_both)):
-        print(f"  weight {leg:<12} | floor on {year} "
-              f"removed {removed:>12,.0f} of {w_before:>12,.0f} ({100 * removed / w_before:.4f}%)")
-
-
-def prepare_outcome_sample(
-    df: pd.DataFrame, outcome: str, q_col: str,
-) -> Tuple[pd.DataFrame, dict[str, int]]:
-    """Outcome-specific analysis sample (Section 5). CER starts from the extensive
-    margin (full-exit tracts included); CDI/DII start from survivors carrying at
-    least MIN_POLICIES_BOTH_YEARS policies in BOTH years -- BEFORE dropping rows
-    with a missing outcome or FIAR. Both rules come from
-    apply_outcome_base_filters(), which 10b uses too. The two margins are DIFFERENT
-    constructions; whether the full-exit tracts actually survive into the CER
-    estimation sample is a data fact reported at runtime, not asserted here.
-
-    THE FILTER NAMES ONLY WHAT THE MODEL USES. The primary model is bivariate,
-    so a tract is dropped for a missing outcome or a missing FIAR and for nothing
-    else -- in particular NOT for a missing control, which no longer enters the
-    regression. Each with-controls variant in 10b_SQ2_robustness.py applies its
-    own completeness filter over the controls it actually uses, so every
-    specification is estimated on exactly the tracts it can use.
-
-    Returns (sub, meta) where meta carries the realised counts:
-      n_before_completeness_filter -- rows entering drop_incomplete()
-      n_full_exit_retained    -- rows with intensive_margin_sample == False that
-                                 SURVIVE into the final estimation sample (0 for
-                                 CDI/DII by construction; the CER extensive-margin
-                                 contribution otherwise)."""
-    log: AttritionLog = []
-    base = apply_outcome_base_filters(df, outcome, log).copy()
-    n_before = len(base)
-    sub = drop_incomplete(base, [outcome, q_col], f"H3-{outcome}", log)
-    n_full_exit_retained = int((~sub["intensive_margin_sample"].to_numpy(dtype=bool)).sum())
-    meta = {"n_before_completeness_filter": int(n_before), "n_full_exit_retained": n_full_exit_retained}
-    return sub, meta
-
-
-# =============================================================
-# W6 — RESIDUAL DIAGNOSTICS FOR THE FITTED TWO-REGIME MODEL
-# =============================================================
+# --- W6 — RESIDUAL DIAGNOSTICS FOR THE FITTED TWO-REGIME MODEL ---
 # WHY THERE IS NO RESET HERE, AND WHY THAT IS NOT AN OMISSION.
 #
 # RESET asks whether a model that asserts LINEARITY has missed a nonlinearity. It
@@ -3808,42 +3889,6 @@ _CELL_ESTIMATOR_PARTS: tuple = (
 )
 
 
-def controls_for(outcome: str, specification: str) -> List[str]:
-    """The control set for one (outcome, specification) cell.
-
-    SPEC_BIVARIATE is always the empty set -- that is what makes it the
-    comparison every outcome shares.
-
-    SPEC_CENSORING takes the outcome's OWN censoring control where it has one
-    (CDI, DII) and the COMPARISON control where it does not (CER). Without the
-    fallback CER's two specifications would be the same estimation reported
-    twice, which reads as a robustness check and is not one.
-    """
-    if specification == SPEC_BIVARIATE:
-        return []
-    if specification != SPEC_CENSORING:
-        raise ValueError(f"unknown specification {specification!r}")
-    own = CENSORING_CONTROLS.get(outcome, [])
-    return list(own) if own else list(COMPARISON_CONTROLS.get(outcome, []))
-
-
-def prepare_cell_sample(
-    df: pd.DataFrame, outcome: str, q_col: str, controls: List[str],
-) -> Tuple[pd.DataFrame, dict[str, int]]:
-    """prepare_outcome_sample(), then drop rows missing a control THIS cell uses.
-
-    THE FILTER NAMES ONLY WHAT THE MODEL USES -- the same rule the bivariate
-    primary follows. A controlled cell is therefore estimated on its own
-    tracts, and a bivariate cell is NOT thinned by a control it does not
-    contain. Where the two differ, the row's n says so.
-    """
-    sub, meta = prepare_outcome_sample(df, outcome, q_col)
-    if controls:
-        log: AttritionLog = []
-        sub = drop_incomplete(sub, list(controls), f"H3-{outcome}-CTRL", log)
-    return sub, meta
-
-
 def run_h3_analysis(
     df: pd.DataFrame, q_col: str, n_boot: int, seed: int, out_dir: str,
 ) -> Tuple[dict[str, dict[str, Any]], List[dict[str, Any]]]:
@@ -4207,43 +4252,7 @@ def _write_cell_intermediates(r: dict[str, Any], outcome: str, out_dir: str,
           f"max Cook's D {r['resid_cooks_d_max']:.4f}; no RESET by design")
 
 
-def _describe_tau_ci(r: dict[str, Any]) -> str:
-    """One thesis-safe sentence about the Stage-2b confidence SET (D8, section 3).
-
-    Exists so the phrase a reader meets is decided HERE, once, rather than in
-    whatever prose happens to be written around the table. Three cases, and the
-    wording of each is fixed:
-
-      * full admissible support accepted -> say so outright, and say that the
-        location is therefore NOT localised. That is a result, not a failure.
-      * disconnected -> "95% Hansen LR confidence set", component count given,
-        and the outer bounds explicitly named a convenience envelope.
-      * connected -> still a SET; the bounds happen to be contiguous.
-    """
-    if not r.get("estimation_ok", False) or not r.get("tau_ci_ok", True):
-        return ("95% Hansen LR confidence set not available: "
-                + str(r.get("tau_ci_failure_reason", "Stage 2b did not complete")))
-    n_acc = int(r.get("tau_ci_n_accepted", 0) or 0)
-    n_cand = int(r.get("tau_ci_n_candidates", 0) or 0)
-    n_comp = int(r.get("tau_ci_n_components", 0) or 0)
-    lo, hi = r.get("tau_ci_low", float("nan")), r.get("tau_ci_high", float("nan"))
-    if r.get("tau_ci_covers_full_support", False):
-        return ("The Hansen LR confidence set spans the full admissible threshold "
-                f"support ({n_acc:,} of {n_cand:,} candidates accepted); the "
-                "threshold location is therefore not localised by this "
-                "confidence-set procedure.")
-    if r.get("tau_ci_disconnected", False):
-        return (f"95% Hansen LR confidence set: {n_acc:,} of {n_cand:,} candidates "
-                f"accepted in {n_comp} DISCONNECTED components. "
-                f"[{lo:.6f}, {hi:.6f}] is an outer envelope for convenience only "
-                f"-- interior values were REJECTED and it is not an interval.")
-    return (f"95% Hansen LR confidence set: {n_acc:,} of {n_cand:,} candidates "
-            f"accepted, forming 1 connected component [{lo:.6f}, {hi:.6f}].")
-
-
-# =============================================================
-# STAGE 2b REPLACEMENT: the HLS grid-bootstrap confidence set
-# =============================================================
+# --- STAGE 2b REPLACEMENT: the HLS grid-bootstrap confidence set ---
 
 def _hls_cell_seed(threshold_variable: str, outcome: str, specification: str,
                    seed: int) -> int:
@@ -4294,6 +4303,44 @@ def _hls_set_for_cell(
     else:
         out["sse_ratio_tilde_over_hat"] = float("nan")
     return out
+
+# #####################################################################
+# 8  REPORT WRITERS AND MANIFEST
+# #####################################################################
+
+
+def _describe_tau_ci(r: dict[str, Any]) -> str:
+    """One thesis-safe sentence about the Stage-2b confidence SET (D8, section 3).
+
+    Exists so the phrase a reader meets is decided HERE, once, rather than in
+    whatever prose happens to be written around the table. Three cases, and the
+    wording of each is fixed:
+
+      * full admissible support accepted -> say so outright, and say that the
+        location is therefore NOT localised. That is a result, not a failure.
+      * disconnected -> "95% Hansen LR confidence set", component count given,
+        and the outer bounds explicitly named a convenience envelope.
+      * connected -> still a SET; the bounds happen to be contiguous.
+    """
+    if not r.get("estimation_ok", False) or not r.get("tau_ci_ok", True):
+        return ("95% Hansen LR confidence set not available: "
+                + str(r.get("tau_ci_failure_reason", "Stage 2b did not complete")))
+    n_acc = int(r.get("tau_ci_n_accepted", 0) or 0)
+    n_cand = int(r.get("tau_ci_n_candidates", 0) or 0)
+    n_comp = int(r.get("tau_ci_n_components", 0) or 0)
+    lo, hi = r.get("tau_ci_low", float("nan")), r.get("tau_ci_high", float("nan"))
+    if r.get("tau_ci_covers_full_support", False):
+        return ("The Hansen LR confidence set spans the full admissible threshold "
+                f"support ({n_acc:,} of {n_cand:,} candidates accepted); the "
+                "threshold location is therefore not localised by this "
+                "confidence-set procedure.")
+    if r.get("tau_ci_disconnected", False):
+        return (f"95% Hansen LR confidence set: {n_acc:,} of {n_cand:,} candidates "
+                f"accepted in {n_comp} DISCONNECTED components. "
+                f"[{lo:.6f}, {hi:.6f}] is an outer envelope for convenience only "
+                f"-- interior values were REJECTED and it is not an interval.")
+    return (f"95% Hansen LR confidence set: {n_acc:,} of {n_cand:,} candidates "
+            f"accepted, forming 1 connected component [{lo:.6f}, {hi:.6f}].")
 
 
 def _report_hls_sets(hls_set: pd.DataFrame) -> None:
@@ -4988,39 +5035,9 @@ def stage_inputs(base_dir: str, run_root: "str | None" = None) -> list[core_io.S
                          "the 2022 Connecticut relationship file")),
     ]
 
-
-def build_analysis_frame(proc_dir: str, nfip_path: str,
-                         announce: bool = True) -> pd.DataFrame:
-    """The national tract frame every H3 cell is sampled from: the base panel,
-    the three outcomes and the censoring controls, plus the `weight` and
-    `cluster` columns the estimators read.
-
-    ONE definition (CL-1 B4, 2026-09-16) for main() and 10e_SQ2_slopes.py, which
-    each carried their own copy of this block (10b and 10d still build the panel
-    from build_base_panel/assemble_outcomes directly); 10e's Scope A pins its refits against
-    10's committed panels, so the two copies had to stay identical by hand.
-    *announce* prints the three section banners main() has always printed; 10e
-    prints its own single banner and passes False.
-    """
-    con = duckdb.connect()
-    try:
-        con.execute("SET memory_limit='3GB'")
-        con.execute("SET threads=2")
-        if announce:
-            print(f"\n{'=' * 70}\nBase panel (national, baseline {BASELINE_YEAR})\n{'=' * 70}")
-        df_base, _ = build_base_panel(proc_dir)
-        if announce:
-            print(f"\n{'=' * 70}\nOutcomes (CER/CDI/DII)\n{'=' * 70}")
-        df, _ = assemble_outcomes(df_base, con, nfip_path)
-        if announce:
-            print(f"\n{'=' * 70}\nControls\n{'=' * 70}")
-        df = build_controls(df, proc_dir)
-    finally:
-        con.close()
-
-    df["weight"] = df["n_policies"].astype(float)
-    df["cluster"] = df["county5"]
-    return df
+# #####################################################################
+# 9  CLI (main, argparse)
+# #####################################################################
 
 
 def main(mode: str = "final", n_boot: Optional[int] = None,
@@ -5206,8 +5223,6 @@ if __name__ == "__main__":
                         help="run even though a declared input is older than something it "
                              "was derived from. The manifest records which.")
     args = parser.parse_args()
-    ALLOW_DIRTY = args.allow_dirty
-    FORCE_STALE = args.force
 
     _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
