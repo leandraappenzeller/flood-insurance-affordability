@@ -1,233 +1,111 @@
-"""
-10_SQ2_INDICATORS.PY — Dynamic coverage-erosion indicators
-==========================================================
-Level-2 dynamic indicators (extensive + intensive margin), a companion to the
-static FIAR (09_SQ1_national.py).
+"""10_SQ2_indicators.py - SQ2 coverage-erosion indicators CER/CDI/DII/CTU, national
 
-C20 - TREATMENT A (merged tract units, 2026-09-30)
---------------------------------------------------
-Every CHANGE output of this stage (the six indicators, their distributions,
-bootstrap, spatial check, income split, margin decomposition, zone contrast,
-low-income deep-dive and robustness grid) is computed on 07b_tract_units.py's
-UNITS: a retired 2010 tract code carrying policies is merged with its 2020
-successors (connected components of the Census relationship file), because
-FEMA's re-geocoding between the snapshots otherwise reads as exit at the old
-code and gain at the new ones. The per-code sums are summed per unit through
-data/processed/tract_units_{pair}.parquet (STEP B'); unit income, FIAR and
-poverty come from unit_panel_{pair}.parquet. The unit panel is written as
-dyn_panel_unit.parquet (and dyn_panel_unit_zone.parquet), keyed unit_id.
-VINTAGE_MODE on units: "crosswalk" (headline) and "all" = all units, "stable" =
-unmerged units only. LEVEL inputs are untouched: dyn_panel_tract.parquet and
-dyn_income_levels_national.csv are still built on the area-allocated tract
-panel (STEP B) exactly as before, for 11_SQ3_equity's H4b-d/H6b-d levels and
-13's level figures. Where the text below says "tract" for a change output, read
-"unit".
-
-RESEARCH QUESTION (SQ2)
------------------------
-"Along which margins has NFIP protection eroded since the reform, and does
-erosion depend on tract-level affordability continuously or with a threshold?"
-
-HYPOTHESIS (H2)  — DIRECTIONAL, CONCLUDED PER MARGIN
-----------------------------------------------------
-"Under fully implemented risk-based pricing, the erosion of NFIP protection is
-not confined to the decision to insure but extends to every margin along which
-a household can adjust its position: between the Y0 baseline and the Y1
-comparison year the policy-weighted mean change is adverse on each of the three
-margins the sub-question names."
-
-  H2a  EXTENSIVE margin — whether to insure at all              (CER)
-       Tracts retain fewer in-force policies:  (P_Y0 - P_Y1) / P_Y0 > 0.
-  H2b  INTENSIVE margin — how much protection is bought         (CDI)
-       Retained policies carry less coverage:  (C_Y0 - C_Y1) / C_Y0 > 0.
-  H2c  INTENSIVE margin — how much loss is retained rather than
-       transferred                                              (DII)
-       Retained policies self-insure a larger first slice of the loss they do
-       cover, the deductible rising:           (D_Y1 - D_Y0) / D_Y0 > 0.
-
-Each margin is a separate question about a separate behavioural response and is
-concluded on its own evidence. THERE IS NO AGGREGATE H2 VERDICT: the conjunction
-"all three eroded" is a narrative reading of three margin-level verdicts, never
-a computed one (docs/preregistration_sq2.md, Entry 5). No result in this project
-is a union claim across CER, CDI and DII, which is also why no multiplicity
-correction is carried (docs/decisions_sq2.md, D-A).
-
-CONTENTS TAKE-UP (CTU) is reported alongside as DESCRIPTIVE context and takes no
-verdict. It is not a fourth margin of the hypothesis: a falling take-up lowers
-the combined deductible Dk mechanically, so CTU CONDITIONS the reading of
-DII_combined rather than testing it (see INDICATORS below).
-
-WHAT THIS FILE CONTRIBUTES TO H2, AND WHAT IT DOES NOT
-------------------------------------------------------
-This stage MEASURES the margins; it does not conclude on them. It states no
-hypothesis verdict, and its manifest says so ("states_hypothesis_verdict":
-False). Concretely:
-
-  * The H2 VERDICT is computed in 10b_SQ2_robustness.py (H2_FAMILY, county-block
-    bootstrap of the policy-weighted mean change, per-outcome verdict on the raw
-    two-sided p at H3_ALPHA). The decision rule was fixed in
-    docs/preregistration_sq2.md, Entry 5, on 2026-07-29 — BEFORE the null was
-    ever computed. Nothing in this file may amend it.
-  * The SECOND CLAUSE of SQ2 — continuous dependence on affordability versus a
-    threshold — is H3, and lives in 10_SQ2_threshold.py. It is neither tested
-    nor previewed here.
-  * PANEL DIFFERENCE, AND WHY THE TWO SETS OF NUMBERS MUST NOT BE MIXED. This
-    stage harmonises every tract to 2020 tract geography and keys on
-    fips11_2020 (Step B); the H2/H3 panel does not. The aggregates below are
-    therefore NOT comparable with the ones Entry 5 governs, and no number
-    produced here may be quoted as an H2 estimate. What this file supplies is
-    the descriptive magnitude, decomposition and distribution BEHIND the margins
-    H2 concludes on — including the extensive-vs-intensive dollar split (Step
-    5.2), the income-tercile reading of it (Step I3) and the zone contrast
-    (Step 5.3).
-
-Y0/Y1 are min(YEARS)/max(YEARS); on the primary pass that is 2023 -> 2024. The
-sign convention that makes "adverse" a testable direction — positive = erosion
-on every indicator, DII_SIGN locked to +1 — is stated under INDICATORS below.
-
-INPUT
------
-  data/processed/nfip_sfh_analysis.parquet   produced by 03_nfip_filters_applied.py
-  data/raw/tab20_tract20_tract10_natl.txt    Census 2020<->2010 tract relationship
-                                             file (area weights); required for the
-                                             VINTAGE_MODE="crosswalk" headline. Same
-                                             file 07_acs_nfip_match.py (crosswalk rescue)
-                                             and 09b_SQ1_robustness.py (ROB4) use.
-  data/processed/fiar_tract_B19013_2023.parquet     canonical income-tercile cut points for
-                                             Step I3 (09_SQ1_national.py, read through
-                                             core_stats.national_income_tercile_cuts
-                                             — ONE national cut shared by SQ2, SQ3
-                                             and SQ4); if absent, Step I3 falls back to
-                                             a local cut with a loud warning.
-
-OUTPUT  (national-only; {geo} = GEO_LEVEL, {scope} = "national")
-------
-All sixteen data files the writer produces are listed. Each carries its READ STATUS —
-who consumes it — because an artefact with no reader is a maintenance cost that
-should be visible rather than discovered. "currently no reader in src/" is a
-statement of fact, NOT a deletion proposal: these are analysis products the
-author may cite directly, and nothing here is retired on that basis.
-
-  dyn_indicators_{geo}_{scope}.csv       CER, CDI, DII_building, DII_contents,
-                                         DII_combined, CTU + county-bootstrap CI
-                                         [read by 13_figures]
-  dyn_distribution_{geo}_{scope}.csv     Step F indicator distributions + margin
-                                         decomposition
-                                         [read by 13_figures]
-  dyn_deductible_dist_{geo}_{scope}.csv  Step F deductible levels, both years
-                                         [currently no reader in src/]
-  dyn_robustness_grid_{scope}.csv        Step G full parameter grid
-                                         [read by 13_figures]
-  dyn_spatial_{geo}_{scope}.csv          Moran's I, effective cluster count
-                                         [currently no reader in src/]
-  dyn_income_group_{scope}.csv           Step I3 low/medium/high income-tercile groups:
-                                         per indicator x group pooled aggregate + county-
-                                         cluster CI, county median, and low-vs-high MWU
-                                         (only when the ACS income file is present)
-                                         [read by 13_figures; core_stats names it]
-  dyn_lowinc_cdi_states_{scope}.csv      Step I4 low-income CDI concentration, per state
-                                         [read by 13_figures]
-  dyn_lowinc_cdi_summary_{scope}.csv     Step I4 the same concentration, summarised
-                                         [read by 13_figures]
-  dyn_lowinc_cdi_tracts_{scope}.csv      Step I4 the per-tract rows behind those two
-                                         [currently no reader in src/]
-  dyn_lowinc_cdi_bldgcont_{scope}.csv    Step I4 the building/contents split of it
-                                         [currently no reader in src/]
-  dyn_decomposition_tercile_{scope}.csv  Step 5.2 margin decomposition (extensive vs
-                                         intensive $) per income tercile + ALL + unknown,
-                                         with the W4 baseline-normalised rates beside
-                                         them, plus THREE bootstrapped statistic rows on
-                                         ONE set of county-block draws: the preregistered
-                                         extensive_share(low) - extensive_share(high) and
-                                         the two post-hoc rate gaps
-                                         — the SQ4 H8a input (descriptive)
-                                         [currently no reader in src/]
-  dyn_income_levels_{scope}.csv          Step I3b absolute LEVELS per income tercile (+ ALL):
-                                         policy count, cumulated total coverage $ and
-                                         cumulated building/contents/combined deductible $,
-                                         and contents take-up share in each year with the
-                                         Y0->Y1 change (raw magnitudes behind the Step I3
-                                         indicators; same ACS-file condition)
-                                         [read by 13_figures]
-  dyn_zone_contrast_{scope}.csv          Step 5.3 CER/CDI/DII/CTU per flood zone
-                                         (SFHA vs non-SFHA on ratedFloodZone, D-zone)
-                                         — the SQ4 H8c input (descriptive) — plus the
-                                         Step 5.4 W5 extension rows beneath it
-                                         (row_kind zone_tercile / composition /
-                                         premium_drift; EXPLORATORY)
-                                         [currently no reader in src/]
-  dyn_panel_unit_zone.parquet            Step 5.3 unit x zone primitives: the same
-                                         counts/sums as dyn_panel_unit, split by zone,
-                                         PLUS premium_sum_y0/y1 (W5/E3), with
-                                         cell-level in_cer/in_cdidii sample flags
-                                         [currently no reader in src/]
-  dyn_panel_tract.parquet                the area-allocated TRACT panel, kept for the
-                                         level outputs: counts/sums both years, margin
-                                         class, vintage flag, in_cer/in_cdidii sample
-                                         flags, income_group
-                                         [read by 11_SQ3_equity (H4b-d, H6b-d levels)]
-  dyn_panel_unit.parquet                 the CHANGE panel on 07b's units (C20): the same
-                                         columns keyed unit_id
-                                         [read by 11_SQ3_equity (H5), 11c_SQ3_group_means,
-                                         14_casestudies]
-
-INDICATORS  (per unit; baseline Y0 = min(YEARS), comparison Y1 = max(YEARS))
-----------
-  CER          extensive (count)      (P_Y0 - P_Y1) / P_Y0          + = policies lost
-  CDI          intensive (coverage)   (C_Y0 - C_Y1) / C_Y0          + = mean coverage fell
-  DII_building intensive (deductible) (Db_Y1 - Db_Y0) / Db_Y0       + = bldg ded rose
-  DII_contents intensive (deductible) (Dc_Y1 - Dc_Y0) / Dc_Y0       + = contents ded rose
-  DII_combined intensive (deductible) (Dk_Y1 - Dk_Y0) / Dk_Y0       + = total ded rose
-  CTU          extensive (contents)   share_contents_Y0 - share_Y1  + = take-up fell
-
-  DII_SIGN = +1 (LOCKED). All indicators share "positive = adverse / erosion".
-  C   = total building+contents coverage per policy (P3).
-  Db  = building deductible, over all policies (always present).
-  Dc  = contents deductible, conditional on contents coverage > 0.
-  Dk  = total deductible per policy = building$ + (contents$ if contents else 0),
-        averaged over policies with a known building code (n_ded_b, consistent with Db/Dc).
-        ASYMMETRY (deliberate): a contents holder whose CONTENTS code is NULL enters Dk
-        via its (present) building code with the contents part taken as $0, whereas Dc
-        excludes it. This affects only the ~283 null-contents-code holders (V9) — a
-        negligible, conservative downward nudge to DII_combined — and keeps Dk defined
-        for every building-coded policy.
-  DII_combined is take-up-confounded: a falling contents take-up (CTU) mechanically
-  lowers Dk even if both components rise. Read it next to DII_building, DII_contents
-  and CTU — the three singles decompose the combined movement.
-
-VERIFY-FLAGS (resolved against the codebase/data on 2026-07-03; see brief §9)
-------------
-  V2  CT county roll-up: Connecticut's 8 legacy counties were replaced by 9 planning
-      regions in the 2020 boundary universe, so a 2010->2020 split does NOT nest
-      within a stable county there. The FL/AZ analysis states are unaffected; for the
-      national run, CT county/state roll-ups carry the same caveat as 07_acs_nfip_match.py.
-  V3  config.YEARS == [2023, 2024]; config.MIN_POLICIES_PER_TRACT == 10. Confirmed.
-  V5  contents cap: 03_nfip_filters_applied.py Filter 7 already caps
-      totalContentsInsuranceCoverage <= $100,000. CONTENTS_CAP is therefore left None
-      (no-op); the in-script guard remains available if that upstream filter changes.
-  V6  crosswalk weight: only the Census relationship-file land-area weight
-      (AREALAND_PART) is available in the repo, so XWALK_WEIGHT="area" is the headline.
-      "hu" (NHGIS housing-unit weight, preferred for a housing variable) is not wired —
-      selecting it raises NotImplementedError rather than silently using area.
-  V8  contentsDeductibleCode is loaded by 00_nfip_data_load.py and survives into the
-      analysis parquet. Confirmed present.
-  V9  contents deductible codes are the SAME universe as building
-      ({0,1,2,3,4,5,A,F,G}); no contents-specific codes, no 'H'. DEDUCTIBLE_MAP applies
-      identically. 283 contents-holders and 10,524 policies overall carry a NULL
-      deductible code — these are excluded from the deductible-mean denominators
-      (matching AVG-ignores-NULL semantics), never mapped to a fabricated dollar value.
-
-LIMITATION (inherited from 07_acs_nfip_match.py — not fixable with this data)
-----------
-  The redacted NFIP data carry no stable property identifier. Within-year renewals
-  double-count; a mid-year cancellation still counts as in force. YoY differences net
-  this only if renewal/cancellation timing is stable Y0->Y1 (a residual CER threat from
-  RR2.0-transition timing shifts). Framed as policies-in-force at unit level.
+PURPOSE   Measures the margins H2 concludes on, Y0 = min(YEARS) -> Y1 =
+          max(YEARS) (2023 -> 2024 on the primary pass), per merged tract unit
+          (C20: every CHANGE output runs on 07b's units; "tract" in a comment
+          means "unit" for a change output):
+            CER          extensive (count)      (P_Y0 - P_Y1) / P_Y0      H2a
+            CDI          intensive (coverage)   (C_Y0 - C_Y1) / C_Y0      H2b
+            DII_building intensive (deductible) (Db_Y1 - Db_Y0) / Db_Y0   H2c
+            DII_contents intensive (deductible) (Dc_Y1 - Dc_Y0) / Dc_Y0
+            DII_combined intensive (deductible) (Dk_Y1 - Dk_Y0) / Dk_Y0
+            CTU          extensive (contents)   share_contents_Y0 - share_Y1
+          All six read POSITIVE = adverse (DII_SIGN = +1, LOCKED, in sq2_core).
+          C = building+contents coverage per policy (P3); Db over all policies;
+          Dc conditional on contents coverage > 0; Dk = building$ + (contents$ if
+          contents else 0) over policies with a known building code - a contents
+          holder with a NULL contents code enters Dk with $0 for contents and is
+          excluded from Dc (the ~283 holders of V9; deliberate). DII_combined is
+          take-up-confounded: read it next to DII_building, DII_contents and CTU.
+          CTU is DESCRIPTIVE context, not a fourth margin of H2.
+          Around the indicators: distributions, the extensive-vs-intensive
+          dollar decomposition (overall and per income tercile, the SQ4 H8a
+          input), the flood-zone contrast (H8c input) and its W5 extensions
+          (EXPLORATORY), the county-cluster bootstrap, Moran's I, the income
+          split and levels, and the robustness grid.
+          THIS STAGE STATES NO VERDICT ("states_hypothesis_verdict": False). H2
+          is decided in 10b_SQ2_robustness.py under docs/preregistration_sq2.md
+          Entry 5 (fixed 2026-07-29, before the null was computed); H3 in
+          10_SQ2_threshold.py. No number produced here may be quoted as an H2
+          estimate: this stage describes the margins, 10b tests them. There is
+          no aggregate H2 verdict and no multiplicity correction (D-A).
+INPUTS    data/processed/nfip_sfh_analysis.parquet -> 03
+          data/processed/tract_units_{pair}.parquet, unit_panel_{pair}.parquet -> 07b
+          data/processed/fiar_tract_B19013_<y>.parquet (the canonical tercile
+            cut, core_stats.national_income_tercile_cuts) -> 09; optional: Step
+            I3 falls back to a local cut with a loud warning
+          data/processed/acs_analysis_<y>.parquet -> 06 (optional; the income
+            split needs it)
+          data/raw/tab20_tract20_tract10_natl.txt (Census 2020<->2010 tract
+            relationship file, area weights) and the 2022 Connecticut
+            relationship file -> Census downloads
+OUTPUTS   data/processed/ (national-only; {geo} = GEO_LEVEL, {scope} = "national"):
+            dyn_indicators_{geo}_{scope}.csv        the six + CI -> 13
+            dyn_distribution_{geo}_{scope}.csv      Step F + decomposition -> 13
+            dyn_deductible_dist_{geo}_{scope}.csv   Step F deductible levels
+            dyn_robustness_grid_{scope}.csv         Step G grid -> 13
+            dyn_spatial_{geo}_{scope}.csv           Moran's I
+            dyn_income_group_{scope}.csv            Step I3 groups -> 13
+            dyn_lowinc_cdi_states/_summary_{scope}.csv  Step I3a2 -> 13
+            dyn_lowinc_cdi_tracts/_bldgcont_{scope}.csv Step I3a2 detail
+            dyn_decomposition_tercile_{scope}.csv   Step E2 (H8a input)
+            dyn_income_levels_{scope}.csv           Step I3b LEVELS -> 13
+            dyn_zone_contrast_{scope}.csv           Step E3 + W5 rows (H8c input)
+            dyn_panel_unit_zone.parquet             unit x zone primitives
+            dyn_panel_tract.parquet                 the LEVEL panel -> 11
+                                                    (H4b-d, H6b-d levels)
+            dyn_panel_unit.parquet                  the CHANGE panel -> 11 (H5),
+                                                    11c, 14
+          A file without "-> reader" has no reader in src/; that is a fact, not
+          a deletion proposal (the author may cite it directly).
+          manifest output/tables/sq2/primary/sq2_indicators_manifest.json
+          log output/logs/sq2_indicators.log
+RUN       python src/10_SQ2_indicators.py [--allow-dirty] [--force]; after 07b
+            and 09. Pass-capable (fiar_tract/acs_analysis are the primary
+            tree's in a pass).
+CONTENTS  section                                  brief step       console step
+          1 IMPORTS AND CONFIGURATION              -                -
+          2 CONSOLE AND SHARED HELPERS             -                -
+          3 FLOOD ZONE DEFINITION                  (D-zone)         used by 5.3
+          4 THE TRACT AND UNIT PANELS              A, B, B', C      1
+          5 SAMPLES, INDICATORS, DECOMPOSITION     D, E             2, 5, 6
+          6 DECOMPOSITION PER INCOME TERCILE       E2               5.2
+          7 FLOOD-ZONE CONTRAST AND W5 EXTENSIONS  E3, 5.4          5.3, 5.4
+          8 DISTRIBUTIONS                          F                7
+          9 INFERENCE: BOOTSTRAP AND MORAN'S I     H                9
+          10 INCOME SPLIT AND LEVELS               I3, I3a2, I3b    3, 4, 8, 8.2
+          11 ROBUSTNESS GRID                       G                10, 11
+          12 MAIN                                  -                runs 1-11, OUT
+CONTRACT  THE LEVEL PATH STAYS (D1 kept it; do not delete it as dead): the
+          area allocation aggregate_year -> _load_crosswalk /
+          crosswalk_harmonize -> _collapse_to_2020_key -> build_panel, driven by
+          _build_headline_panel (console step 1), with sample_mask,
+          assign_income_groups and income_group_levels on that tract panel,
+          builds dyn_panel_tract.parquet (11_SQ3_equity's H4b-d/H6b-d levels)
+          and dyn_income_levels_national.csv (13's level figure). Every CHANGE
+          output runs on units (STEP B'). Text pins: the RUN_ROOT declaration
+          and "path = os.path.join(RUN_ROOT, OUT_MANIFEST)" (test_pass_safety);
+          exactly two sq2_core.in_force_sql call sites, every one qualified
+          (test_in_force_single_definition). VERIFY-FLAGS (resolved 2026-07-03):
+          V2 Connecticut's 8 legacy counties became 9 planning regions, so CT
+          county/state roll-ups carry 07's caveat; V3 YEARS == [2023, 2024] and
+          MIN_POLICIES_PER_TRACT == 10; V5 03's Filter 7 caps contents at
+          $100,000, so CONTENTS_CAP stays None; V6 only the relationship-file
+          land-area weight exists, "hu" raises NotImplementedError; V8
+          contentsDeductibleCode survives into the analysis parquet; V9 contents
+          and building deductible codes share one universe; 10,524 policies
+          carry a NULL code and are excluded from the deductible means.
+          LIMITATION (inherited from 07): no stable property identifier; within-
+          year renewals double-count and a mid-year cancellation still counts as
+          in force, so YoY differences net this only if timing is stable.
+REGISTER  Entry 5 (preregistration_sq2); D-A; D-zone; D1; W4; W5; C20; PASS-1
 """
 
-# =============================================================
-# IMPORTS
-# =============================================================
+# #####################################################################
+# 1  IMPORTS AND CONFIGURATION
+# #####################################################################
+
+# --- IMPORTS ---
 from __future__ import annotations   # all annotations deferred -> bare (unquoted) forms
 
 import argparse
@@ -274,11 +152,9 @@ import core_geo
 # CHANGE output of this stage (treatment A; see STEP B'). Import-side-effect free.
 _UNITS = core_io.load_sibling("07b_tract_units.py", "_tract_units_for_indicators")
 # The SQ2 family core: the indicator vocabulary, the ratio-of-sums roll-up, the
-# cluster bootstrap and the rank statistics. Every object below was a private
-# symbol of THIS file until 2026-08-02, and 14_casestudies.py,
-# 11_SQ3_coastal_inland.py (retired 2026-08-14) and 11b_SQ3_robustness.py reached in and took them
-# anyway. They are imported back by name so this file's own call sites read
-# exactly as they did; sq2_core is now the address every stage uses.
+# cluster bootstrap and the rank statistics. They are imported by name so this
+# file's call sites read as local names; sq2_core is the address every stage
+# uses.
 #
 # The MODULE is imported as well as its symbols: the in-force wrapper is reached
 # as sq2_core.in_force_sql rather than imported by name, so the module that owns
@@ -309,29 +185,17 @@ from sq2_core import (
 #     family's ONE wrapper around 07_acs_nfip_match.in_force_predicate and does
 #     the config check itself. This script aggregates raw NFIP records, and every
 #     such query must ask the project's single definition of "in force in year Y"
-#     rather than spell the condition out. It read tract files built under the
-#     snapshot definition while filtering its own records under the superseded
-#     annual window until 2026-07-28, which is what a second copy of a definition
-#     costs.
-#
-#     Until 2026-08-06 this file kept a byte-identical private copy of that
-#     wrapper and loaded 07 a second time to feed it, so importing this module
-#     executed 07 twice. Borrowing sq2_core's wrapper removes the copy and the
-#     second load; the config check that makes a drifted predicate raise instead
-#     of silently counting a different unit is unchanged, because it is the same
-#     function. ---
+#     rather than spell the condition out. The config check that makes a drifted
+#     predicate raise instead of silently counting a different unit lives in that
+#     one wrapper. ---
 
-# =============================================================
-# TOP-OF-FILE CONFIGURATION  (brief §2; all logged to the run header
-# and embedded in output filenames)
-# =============================================================
+# --- TOP-OF-FILE CONFIGURATION (brief §2; logged in the run header and file names) ---
 
 # ----- Reporting level -----
 GEO_LEVEL = "tract"      # {"tract","county","state","national"} (tract = headline, P1)
-# This script is NATIONAL-ONLY (all 50 states + DC). The FL/AZ and coastal/inland
-# CONTRASTS that used to live here (Steps I/I2) are cross-geography comparisons and now
-# live in 14_casestudies.py (FL/AZ, PART 1C); the coastal cut was retired
-# (coastal/inland, PART 2C), both of which read dyn_panel_tract.parquet.
+# This script is NATIONAL-ONLY (all 50 states + DC). The FL/AZ contrast is a
+# cross-geography comparison and lives in 14_casestudies.py, which reads
+# dyn_panel_unit.parquet.
 
 # ----- Estimands -----
 WEIGHTING      = "policy"   # primary; "equal" also reported (P4)
@@ -358,9 +222,7 @@ N_BOOT_GRID = 500           # cheaper bootstrap inside the robustness grid
 N_PERM      = 999           # Moran's I permutations
 RANDOM_SEED = 42            # np.random.default_rng(seed) — reproducible draws only
 
-# =============================================================
-# PROVENANCE
-# =============================================================
+# --- PROVENANCE ---
 ANALYSIS_NAME: str = ("SQ2 dynamic coverage-erosion indicators "
                       "(CER / CDI / DII / CTU), national")
 
@@ -369,10 +231,6 @@ ANALYSIS_NAME: str = ("SQ2 dynamic coverage-erosion indicators "
 LOG_PATH: str = os.path.join("output", "logs", "sq2_indicators.log")
 OUT_MANIFEST: str = os.path.join("output", "tables", "sq2", "primary",
                                  "sq2_indicators_manifest.json")
-
-# Set from the CLI in __main__; read by main().
-ALLOW_DIRTY: bool = False
-FORCE_STALE: bool = False
 
 
 def _shared_input(proc_dir: str, name: str) -> str:
@@ -449,9 +307,7 @@ def stage_inputs(base_dir: str, run_root: "str | None" = None) -> list[core_io.S
     return inputs
 
 
-# =============================================================
-# CONSTANTS
-# =============================================================
+# --- CONSTANTS ---
 # Baseline / comparison years (P1). Y0 = baseline, Y1 = comparison.
 Y0: int = min(YEARS)
 Y1: int = max(YEARS)
@@ -480,9 +336,6 @@ DEDUCTIBLE_MAP: dict[str, float] = {
 # absent (occupancy filter, RR2.0 rule, or plain rarity) is simply not established here.
 HIGH_DEDUCTIBLE_THRESHOLDS: list[float] = [5_000.0, 10_000.0]
 
-# NFIP residential contents maximum (V5 guard reference; enforced upstream by Filter 7).
-NFIP_MAX_CONTENTS_COVERAGE: float = 100_000.0
-
 NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"
 CROSSWALK_FILENAME     = "tab20_tract20_tract10_natl.txt"
 # Census 2022 Connecticut relationship file: the second input to the CT
@@ -505,9 +358,6 @@ INCOME_GROUPS: list[str] = ["low", "medium", "high"]
 
 # US territory state FIPS — no ACS/analysis geography; dropped like 07_acs_nfip_match.py.
 TERRITORY_STATE_FIPS: set[str] = {"60", "66", "69", "72", "78"}
-
-# Type alias for the attrition log: (filter_id, description, n_removed, n_remaining)
-AttritionLog = list[tuple[str, str, int, int]]
 
 # SUM_COLS — the numeric columns that flow through crosswalk allocation and
 # roll-up — is defined in sq2_core beside the formulas that consume it, and
@@ -544,30 +394,11 @@ ZONE_SUM_COLS: list[str] = SUM_COLS + ZONE_EXTRA_SUM_COLS
 EROSION_EPS: float = 1e-9
 
 
-# =============================================================
-# HELPERS  (pattern mirrors 03_/07_)
-# =============================================================
+# #####################################################################
+# 2  CONSOLE AND SHARED HELPERS
+# #####################################################################
 
-def apply_filter(
-    df: pd.DataFrame,
-    mask: pd.Series[bool],
-    filter_id: str,
-    description: str,
-    attrition_log: AttritionLog,
-) -> pd.DataFrame:
-    """Apply boolean *mask* to *df*, log attrition, and print a summary line."""
-    n_before = len(df)
-    df = df[mask]
-    n_removed = n_before - len(df)
-    attrition_log.append((filter_id, description, n_removed, len(df)))
-    print(f"Filter {filter_id:<10} | {description:<50} "
-          f"removed {n_removed:>8,} | remaining {len(df):,}")
-    return df
-
-
-# =============================================================
-# CONSOLE FORMATTING
-# =============================================================
+# --- CONSOLE FORMATTING ---
 # One place for the look of everything printed to the terminal, so every step
 # reads the same and the numbers are self-explanatory. ASCII only (Windows
 # consoles default to cp1252 and choke on box-drawing / arrow glyphs).
@@ -795,9 +626,11 @@ def _ensure_nfip_view(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
     con.execute(f"CREATE VIEW IF NOT EXISTS nfip AS SELECT * FROM read_parquet('{esc}')")
 
 
-# =============================================================
-# FLOOD ZONE — the SFHA definition (D-zone, docs/decisions_sq4.md)
-# =============================================================
+# #####################################################################
+# 3  FLOOD ZONE DEFINITION
+# #####################################################################
+
+# --- FLOOD ZONE — the SFHA definition (D-zone, docs/decisions_sq4.md) ---
 # SFHA is defined on ratedFloodZone, the zone the policy was RATED in:
 #   SFHA      zone code starting 'A' or 'V'
 #   non_SFHA  every other non-NULL code (measured: only B, C, D, X occur)
@@ -893,9 +726,11 @@ def assert_no_null_zone(con: duckdb.DuckDBPyConnection, year: int,
     return int(n_null)
 
 
-# =============================================================
-# STEP A — per-year tract aggregates
-# =============================================================
+# #####################################################################
+# 4  THE TRACT AND UNIT PANELS (STEP A, B, B', C)
+# #####################################################################
+
+# --- STEP A — per-year tract aggregates ---
 
 def aggregate_year(
     con: duckdb.DuckDBPyConnection,
@@ -988,9 +823,7 @@ def aggregate_year(
     return df
 
 
-# =============================================================
-# STEP B — 2010->2020 crosswalk harmonisation (P1 headline)
-# =============================================================
+# --- STEP B — 2010->2020 crosswalk harmonisation (P1 headline) ---
 
 @functools.lru_cache(maxsize=None)
 def _load_crosswalk(crosswalk_path: str) -> tuple[pd.DataFrame, frozenset[str], frozenset[str]]:
@@ -1197,9 +1030,7 @@ def _collapse_to_2020_key(df_harm: pd.DataFrame,
     return g
 
 
-# =============================================================
-# STEP B' (C20 treatment A) — the unit path for every CHANGE output
-# =============================================================
+# --- STEP B' (C20 treatment A) — the unit path for every CHANGE output ---
 # The area allocation above (crosswalk_harmonize) is kept for ONE purpose: the
 # LEVEL inputs dyn_panel_tract.parquet and dyn_income_levels_national.csv, which
 # 11_SQ3_equity's H4b-d/H6b-d levels and 13's level figures read. Every change
@@ -1287,9 +1118,7 @@ def _unit_covariates(up: pd.DataFrame) -> dict[str, pd.DataFrame]:
     return {"income": income.reset_index(drop=True), "fiar": fiar, "poverty": pov}
 
 
-# =============================================================
-# STEP C — outer panel (zero-fill) + margin classification
-# =============================================================
+# --- STEP C — outer panel (zero-fill) + margin classification ---
 
 def build_panel(y0: pd.DataFrame, y1: pd.DataFrame,
                 sum_cols: list[str] | None = None) -> pd.DataFrame:
@@ -1334,9 +1163,11 @@ def build_panel(y0: pd.DataFrame, y1: pd.DataFrame,
     return panel
 
 
-# =============================================================
-# STEP D — split-sample masks (P2)
-# =============================================================
+# #####################################################################
+# 5  SAMPLES, INDICATORS AND THE MARGIN DECOMPOSITION (STEP D, E)
+# #####################################################################
+
+# --- STEP D — split-sample masks (P2) ---
 
 def sample_mask(panel: pd.DataFrame, rule: str, min_policies: int) -> pd.Series:
     """
@@ -1355,16 +1186,12 @@ def sample_mask(panel: pd.DataFrame, rule: str, min_policies: int) -> pd.Series:
     raise ValueError(f"PANEL rule must be baseline/both/union, got {rule!r}")
 
 
-# =============================================================
-# STEP E — roll-up to GEO_LEVEL and compute indicators (ratio-of-sums)
-# =============================================================
+# --- STEP E — roll-up to GEO_LEVEL and compute indicators (ratio-of-sums) ---
 
 # The six coverage-erosion indicators, the ratio-of-sums roll-up and the geo key
-# moved to sq2_core on 2026-08-02 (safe_ratio, indicators_from_component_sums,
-# ratio_of_sums_indicators, rollup_geo). They are defined ONCE there and reused by
-# every computation site: this file's rollups and county_bootstrap, and the SQ3
-# contrasts, which previously reached the same functions through this module's
-# private names. To add or retire an indicator, edit sq2_core.
+# are defined ONCE in sq2_core (safe_ratio, indicators_from_component_sums,
+# ratio_of_sums_indicators, rollup_geo) and reused by every computation site.
+# To add or retire an indicator, edit sq2_core.
 
 
 def tract_level_indicators(panel: pd.DataFrame, mask: pd.Series) -> pd.DataFrame:
@@ -1394,9 +1221,7 @@ def aggregate_indicators(panel: pd.DataFrame, mask_cer: pd.Series,
     }
 
 
-# =============================================================
-# STEP E (cont.) — margin decomposition (baseline/CER sample; includes exits)
-# =============================================================
+# --- STEP E (cont.) — margin decomposition (baseline/CER sample; includes exits) ---
 
 def margin_decomposition(panel: pd.DataFrame, mask_cer: pd.Series) -> dict[str, float]:
     """
@@ -1430,9 +1255,11 @@ def margin_decomposition(panel: pd.DataFrame, mask_cer: pd.Series) -> dict[str, 
     }
 
 
-# =============================================================
-# STEP E2 — margin decomposition PER INCOME TERCILE (SQ4 H8a input)
-# =============================================================
+# #####################################################################
+# 6  DECOMPOSITION PER INCOME TERCILE (STEP E2)
+# #####################################################################
+
+# --- STEP E2 — margin decomposition PER INCOME TERCILE (SQ4 H8a input) ---
 # SELECTION LABELS. Every statistic row in the tercile artefact says, in its own
 # cell, whether it was fixed before the data were seen or added afterwards. The
 # strings are constants because they are quoted verbatim in 11_SQ3_equity.py's
@@ -1676,9 +1503,11 @@ def decomposition_gap_bootstrap(panel: pd.DataFrame, group: pd.Series,
     ])
 
 
-# =============================================================
-# STEP E3 — tract x zone panel and the SFHA contrast (SQ4 H8c input)
-# =============================================================
+# #####################################################################
+# 7  FLOOD-ZONE CONTRAST AND W5 EXTENSIONS (STEP E3, 5.4)
+# #####################################################################
+
+# --- STEP E3 — tract x zone panel and the SFHA contrast (SQ4 H8c input) ---
 # H8c asks whether the adjustment CHANNEL differs by choice set: where the mandatory
 # purchase requirement can bind (SFHA) the decline should run through deductibles
 # rather than exit; where cover is voluntary (non-SFHA) it should run through exit.
@@ -1746,9 +1575,7 @@ def zone_contrast(zpanel: pd.DataFrame, mask_cer: pd.Series,
     return out[lead + [c for c in out.columns if c not in lead]]
 
 
-# =============================================================
-# STEP 5.4 — W5 ZONE EXTENSIONS: E1 matrix, composition, E3 drift
-# =============================================================
+# --- STEP 5.4 — W5 ZONE EXTENSIONS: E1 matrix, composition, E3 drift ---
 # EXPLORATORY THROUGHOUT (docs/decisions_sq4.md, W5). H8c's zone contrast was the
 # strongest descriptive result of the SQ4 Prüfschritt, and these extensions were
 # chosen after reading it. They carry no confirmatory weight and no verdict
@@ -2049,10 +1876,12 @@ def zone_extensions(zpanel: pd.DataFrame, income_df: pd.DataFrame,
             "summability": summability, "both_zone_n": both_zone_n}
 
 
-# =============================================================
-# STEP F — indicator distributions + deductible levels
-# =============================================================
-# (INDICATORS / INDICATOR_META are defined once near the top, in CONSTANTS.)
+# #####################################################################
+# 8  DISTRIBUTIONS (STEP F)
+# #####################################################################
+
+# --- STEP F — indicator distributions + deductible levels ---
+# (INDICATORS / INDICATOR_META come from sq2_core, imported at the top.)
 
 
 def indicator_distribution(tract_ind_cer: pd.DataFrame,
@@ -2151,12 +1980,11 @@ def deductible_distribution(con: duckdb.DuckDBPyConnection, nfip_path: str) -> p
     return pd.DataFrame(rows)
 
 
-# =============================================================
-# STEP H — county-cluster bootstrap (inference respecting spatial dependence)
-# =============================================================
+# #####################################################################
+# 9  INFERENCE: BOOTSTRAP AND MORAN'S I (STEP H)
+# #####################################################################
 
-# rows_by_group (the O(n log n) cluster row index both bootstraps resample over)
-# moved to sq2_core on 2026-08-02.
+# --- STEP H — county-cluster bootstrap (inference respecting spatial dependence) ---
 
 def county_bootstrap(panel: pd.DataFrame, mask_cer: pd.Series, mask_cdidii: pd.Series,
                      n_boot: int, seed: int) -> pd.DataFrame:
@@ -2220,9 +2048,7 @@ def county_bootstrap(panel: pd.DataFrame, mask_cer: pd.Series, mask_cdidii: pd.S
     return pd.DataFrame(rows_out)
 
 
-# =============================================================
-# STEP H (cont.) — Moran's I on tract-level CER
-# =============================================================
+# --- STEP H (cont.) — Moran's I on tract-level CER ---
 
 def morans_i_county_block(tract_ind: pd.DataFrame, panel: pd.DataFrame,
                           mask: pd.Series, n_perm: int, seed: int) -> dict[str, float]:
@@ -2297,20 +2123,11 @@ def morans_i_county_block(tract_ind: pd.DataFrame, panel: pd.DataFrame,
             "n_counties": int(pd.unique(county).size)}
 
 
-# =============================================================
-# STEP I — FL vs AZ (both tests, P6)
-# =============================================================
+# #####################################################################
+# 10  INCOME SPLIT AND LEVELS (STEP I3, I3a2, I3b)
+# #####################################################################
 
-# rollup_cache, average_ranks, mwu_normal_approx, cluster_bootstrap_ci,
-# state_county_bootstrap and holm_pvalues moved to sq2_core on 2026-08-02. All six
-# were private symbols of this file that 14_casestudies.py and
-# 11_SQ3_coastal_inland.py (retired 2026-08-14) aliased to _ind_* names in order to run the same
-# comparison machinery on their own panels.
-
-
-# =============================================================
-# STEP I3 — income-group split (low / medium / high, tract-level)
-# =============================================================
+# --- STEP I3 — income-group split (low / medium / high, tract-level) ---
 
 @functools.lru_cache(maxsize=None)
 def _load_tract_income(acs_path: str) -> pd.DataFrame:
@@ -2477,9 +2294,7 @@ def income_group_tests(panel: pd.DataFrame, mask_cer: pd.Series, mask_cdidii: pd
     return pd.DataFrame(rows)
 
 
-# =============================================================
-# STEP I3a2 — low-income CDI deep-dive (who is deepening vs thinning?)
-# =============================================================
+# --- STEP I3a2 — low-income CDI deep-dive (who is deepening vs thinning?) ---
 # Zooms into the CDI *within* the low-income tercile (the group under the most
 # affordability pressure). Everything is per-tract on the balanced CDI/DII sample,
 # intersected with income_group == 'low'. Sign convention is the module standard:
@@ -2705,9 +2520,7 @@ def low_income_cdi_focus(panel: pd.DataFrame, mask_cdidii: pd.Series,
             "bldg_cont": bldg_cont_out}
 
 
-# =============================================================
-# STEP I3b — absolute income-group LEVELS (raw magnitudes, both years)
-# =============================================================
+# --- STEP I3b — absolute income-group LEVELS (raw magnitudes, both years) ---
 # Companion to income_group_tests (Step I3), which reports the relative-change
 # INDICATORS. Here we report the raw LEVELS behind them: for each income tercile,
 # how many policies, the CUMULATED (summed, group-wide) coverage and deductible
@@ -2803,9 +2616,11 @@ def _print_income_levels(levels: pd.DataFrame, indent: str = "    ") -> None:
         print()
 
 
-# =============================================================
-# STEP G — robustness grid
-# =============================================================
+# #####################################################################
+# 11  ROBUSTNESS GRID (STEP G)
+# #####################################################################
+
+# --- STEP G — robustness grid ---
 
 def _dii_contents_stable_subset(panel: pd.DataFrame, mask: pd.Series) -> float:
     """
@@ -2888,9 +2703,11 @@ def robustness_grid(panel_by_scope: dict[tuple[str, str], pd.DataFrame],
     return pd.DataFrame(rows)
 
 
-# =============================================================
-# MAIN
-# =============================================================
+# #####################################################################
+# 12  MAIN
+# #####################################################################
+
+# --- MAIN ---
 
 def _validate_config() -> None:
     """
@@ -3598,8 +3415,6 @@ if __name__ == "__main__":
                          help="run even though a declared input is older than something "
                               "it was derived from. The manifest records which.")
     _args = _parser.parse_args()
-    ALLOW_DIRTY = _args.allow_dirty
-    FORCE_STALE = _args.force
 
     _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
