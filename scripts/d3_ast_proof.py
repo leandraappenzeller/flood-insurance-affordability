@@ -13,9 +13,13 @@ with the same file at the anchor commit (git show ANCHOR:src/FILE):
      guard; module docstring excluded) identical and in the same order, after
      the reverse string edits, minus approved non-def deletions
   D  every deleted def/class has zero references in src/, tests/, scripts/
-     at the working tree (AST names/attributes and code text)
+     at the working tree (AST names/attributes and code text); every deleted
+     NON-def name has no Name node left in its module and no `<x>.name` use in
+     a file that loads the module
 
-Comments are not in the AST; banner and comment edits are reviewed in the diff.
+The approved lists of each batch are keyed by its anchor (BATCHES): D3.0's by
+5f60330 (the default), D3.1's by 4246338. Comments are not in the AST; banner
+and comment edits are reviewed in the diff.
 Exit 0 and "D3 AST PROOF: PASS ..." last, or exit 1 and "... FAIL ...".
 
 The approved lists are the record of what D3 changed beyond order. Every
@@ -91,6 +95,29 @@ DELETED_DEFS: dict[str, tuple[str, ...]] = {
     "core_geo.py": ("vintage_topology_of",),
     "core_io.py": ("text_columns", "RunContext.as_manifest_block"),
 }
+
+# --- D3.1 (anchor 4246338): the SQ1 stages ------------------------------------
+D31_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {}
+D31_STRING_EDITS: dict[str, tuple[tuple[str, str, str], ...]] = {}
+D31_DELETED_DEFS: dict[str, tuple[str, ...]] = {}
+# file -> NON-def names deleted: the module-level assignment of each name and any
+# line inside the `if __name__ == "__main__":` guard that rebinds it.
+D31_NONDEF_DELETIONS: dict[str, tuple[str, ...]] = {}
+
+# The approved lists of each batch, keyed by its anchor (a commit-hash prefix).
+BATCHES: dict[str, dict[str, dict]] = {
+    "5f60330": {"docstrings": DOCSTRING_EDITS, "strings": STRING_EDITS,
+                "defs": DELETED_DEFS, "nondefs": {}},
+    "4246338": {"docstrings": D31_DOCSTRING_EDITS, "strings": D31_STRING_EDITS,
+                "defs": D31_DELETED_DEFS, "nondefs": D31_NONDEF_DELETIONS},
+}
+
+
+def _batch(anchor: str) -> dict[str, dict]:
+    for key, lists in BATCHES.items():
+        if anchor.startswith(key) or key.startswith(anchor):
+            return lists
+    raise SystemExit(f"no approved lists for anchor {anchor!r}; known: {sorted(BATCHES)}")
 
 
 def _git_show(repo: str, anchor: str, rel: str) -> str:
@@ -185,17 +212,101 @@ def _references(repo: str, name: str) -> list[str]:
     return hits
 
 
+def _bound(stmt: ast.stmt) -> set[str]:
+    """The plain names an assignment statement binds (empty for anything else)."""
+    if not isinstance(stmt, (ast.Assign, ast.AnnAssign)):
+        return set()
+    targets = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
+    return {t.id for t in targets if isinstance(t, ast.Name)}
+
+
+def _is_main_guard(stmt: ast.stmt) -> bool:
+    return isinstance(stmt, ast.If) and "__main__" in ast.unparse(stmt.test)
+
+
+def _drop_nondefs(rest: list[ast.stmt], names: set[str]) -> tuple[list[ast.stmt], set[str]]:
+    """*rest* without the module-level assignments of *names* and without the
+    lines of the main guard that rebind them; also the names actually found."""
+    kept, found = [], set()
+    for stmt in rest:
+        b = _bound(stmt)
+        if b and b <= names:
+            found |= b
+            continue
+        if _is_main_guard(stmt):
+            body = []
+            for inner in stmt.body:
+                ib = _bound(inner)
+                if ib and ib <= names:
+                    found |= ib
+                    continue
+                body.append(inner)
+            stmt.body = body
+        kept.append(stmt)
+    return kept, found
+
+
+def _module_references(repo: str, rel: str, new_text: str, name: str) -> list[str]:
+    """Where a deleted NON-def name is still used: any Name node in its own module,
+    and any `<x>.name` attribute in a file that loads the module."""
+    hits = []
+    if any(isinstance(n, ast.Name) and n.id == name for n in ast.walk(ast.parse(new_text))):
+        hits.append(rel)
+    stem = os.path.splitext(os.path.basename(rel))[0]
+    for d in ("src", "tests", "scripts"):
+        for dp, dns, fs in os.walk(os.path.join(repo, d)):
+            dns[:] = [x for x in dns if x != "__pycache__"]
+            for f in fs:
+                p = os.path.join(dp, f)
+                if not f.endswith(".py") or os.path.abspath(p) == os.path.abspath(
+                        os.path.join(repo, rel)):
+                    continue
+                text = open(p, encoding="utf-8", errors="replace").read()
+                if stem not in text:
+                    continue
+                # "loads the module": its file name is a string argument of a call
+                # (load_sibling, os.path.join, spec_from_file_location, ...); a
+                # mention in prose or in a producer label is not a load.
+                if not any(isinstance(c, ast.Call) and any(
+                        isinstance(a, ast.Constant) and isinstance(a.value, str)
+                        and a.value.endswith(stem + ".py") for a in c.args)
+                        for c in ast.walk(ast.parse(text))):
+                    continue
+                # Conservative: any `<x>.name` in a file that loads the module counts,
+                # except an instance or class attribute (self./cls.), which cannot be
+                # the module's global; so does the name as a string literal
+                # (monkeypatch.setattr / getattr reach a global that way).
+                for n in ast.walk(ast.parse(text)):
+                    if (isinstance(n, ast.Constant) and n.value == name) or (
+                            isinstance(n, ast.Attribute) and n.attr == name
+                            and not (isinstance(n.value, ast.Name)
+                                     and n.value.id in ("self", "cls"))):
+                        hits.append(os.path.relpath(p, repo).replace(os.sep, "/"))
+                        break
+    return hits
+
+
 def prove(repo: str, anchor: str, rel: str) -> tuple[bool, str]:
     base = os.path.basename(rel)
+    lists = _batch(anchor)
     old_text = _git_show(repo, anchor, rel)
     new_text = open(os.path.join(repo, rel), encoding="utf-8").read()
-    s_edits = STRING_EDITS.get(base, ())
-    d_edits = set(DOCSTRING_EDITS.get(base, ()))
-    deleted = set(DELETED_DEFS.get(base, ()))
+    s_edits = lists["strings"].get(base, ())
+    d_edits = set(lists["docstrings"].get(base, ()))
+    deleted = set(lists["defs"].get(base, ()))
+    nondel = set(lists["nondefs"].get(base, ()))
 
     old_defs, old_rest, _ = _split(old_text, rel, (), False)
     new_defs, new_rest, applied = _split(new_text, rel, s_edits, True)
     fails: list[str] = []
+    if nondel:
+        old_rest, found = _drop_nondefs(old_rest, nondel)
+        for name in sorted(nondel - found):
+            fails.append(f"approved non-def deletion {name} not in the anchor file")
+        for name in sorted(nondel):
+            refs = _module_references(repo, rel, new_text, name)
+            if refs:
+                fails.append(f"D: deleted non-def {name} still used in {', '.join(refs)}")
     if applied < len(s_edits):
         fails.append(f"only {applied} of {len(s_edits)} approved string edits found")
     for name in sorted(deleted):
@@ -247,9 +358,11 @@ def prove(repo: str, anchor: str, rel: str) -> tuple[bool, str]:
         print(f"  string edit     {base}: {q}: {old[:60]!r} -> {new[:60]!r}")
     for name in sorted(deleted):
         print(f"  deleted         {base}: {name}")
+    for name in sorted(nondel):
+        print(f"  deleted non-def {base}: {name}")
     verdict = "FAIL" if fails else "PASS"
     line = (f"D3 AST PROOF {base}: {verdict} - {len(new_defs)} defs, {len(n_c)} non-defs, "
-            f"{len(deleted)} deletion(s), {len(d_edits)} docstring edit(s), "
+            f"{len(deleted) + len(nondel)} deletion(s), {len(d_edits)} docstring edit(s), "
             f"{len(s_edits)} string edit(s)")
     print(line)
     return not fails, line
