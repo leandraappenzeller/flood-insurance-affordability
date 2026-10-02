@@ -1,66 +1,55 @@
-"""
-10d_SQ2_regime_coefficients.PY — what actually differs across the regimes
-=========================================================================
-WHY THIS STAGE EXISTS
----------------------
-Hansen's sup-LM existence test is computed on the FULLY SWITCHING model, in which
-EVERY coefficient is free to differ across the two regimes. It therefore rejects
-the no-threshold null when ANY of them does — including a censoring-control
-coefficient that has nothing to do with the burden response.
+"""10d_SQ2_regime_coefficients.py - what differs across the regimes at tau_hat
 
-That is not a defect of the test; it is what the test is. But it means that for
-the two thesis primaries introduced by D-E (2026-08-20),
-
-    CDI / FIAR / censoring_controls   existence p = 0.0005
-    DII / FIAR / censoring_controls   existence p = 0.0005
-
-the p-value on its own does NOT establish that the FIAR relationship changes at
-tau_hat. The rejection is consistent with the FIAR pair being identical across
-regimes while the control block moves. This stage decomposes the fitted model
-coefficient by coefficient so a reader can see which it is.
-
-WHAT THIS STAGE IS NOT
-----------------------
-IT IS NOT AN EXISTENCE TEST, and nothing it reports may be read as one. Every
-quantity here is computed AT the already-estimated tau_hat, which was selected on
-the same data by minimising SSE over a grid. The resulting Wald statistics are
-therefore POST-SELECTION: their nominal chi-squared distribution ignores the
-search, and under the no-threshold null tau_hat is not identified at all
-(Hansen 1996, the nuisance-parameter-not-identified-under-the-null problem). The
-existence question is answered ONCE, by Stage 1 of 10_SQ2_threshold.py, and this
-file does not revisit it.
-
-What these numbers legitimately support is a DESCRIPTIVE decomposition: given
-that a threshold has been placed at tau_hat, which parts of the fitted function
-differ on either side of it. That caveat is written into every row of both
-outputs rather than left in this docstring.
-
-NOTHING IS RE-IMPLEMENTED
--------------------------
-The estimation sample, the design matrix, the OLS fit and the HC0 covariance all
-come from 10_SQ2_threshold.py's own functions -- build_base_panel,
-assemble_outcomes, build_controls, prepare_cell_sample, controls_for,
-fit_regime_ols, hc0_vcov. A second copy of any of them would be a second
-definition of what was estimated, and the whole point of this stage is to
-describe the model 10 actually fitted. No bootstrap, no grid search, no
-re-estimation of tau: tau_hat is READ from threshold_h3_summary.csv.
-
-INPUT   output/tables/sq2/primary/threshold_h3_summary.csv   (the 12 cells, for tau_hat)
-        data/processed/unit_panel_{pair}.parquet + tract_units_{pair}.parquet (07b)
-        + nfip_sfh_analysis.parquet (through 10's own panel builders)
-
-OUTPUT  output/tables/sq2/primary/threshold_h3_regime_coefficients.csv
+PURPOSE   Hansen's sup-LM existence test is computed on the FULLY SWITCHING
+          model, in which EVERY coefficient may differ across the two regimes,
+          so it rejects the no-threshold null when ANY of them does - including
+          a censoring-control coefficient that has nothing to do with the burden
+          response. For the two thesis primaries introduced by D-E,
+              CDI / FIAR / censoring_controls   existence p = 0.0005
+              DII / FIAR / censoring_controls   existence p = 0.0005
+          the p-value alone does NOT establish that the FIAR relationship
+          changes at tau_hat. This stage decomposes the fitted model coefficient
+          by coefficient, with a joint Wald test per block (the FIAR pair, the
+          controls), so a reader can see which it is.
+          IT IS NOT AN EXISTENCE TEST. Every quantity is computed AT the
+          already-estimated tau_hat, which was selected on the same data by
+          minimising SSE over a grid, so the Wald statistics are POST-SELECTION
+          (their nominal chi-squared ignores the search; under the no-threshold
+          null tau_hat is not identified - Hansen 1996). The existence question
+          is answered once, by Stage 1 of 10_SQ2_threshold.py. What these
+          numbers support is a DESCRIPTIVE decomposition; the caveat
+          (POST_SELECTION_CAVEAT) is written into every row of both outputs.
+INPUTS    output/tables/sq2/primary/threshold_h3_summary.csv -> 10 (the twelve
+            cells and their tau_hat; READ, never re-estimated)
+          data/processed/unit_panel_{pair}.parquet, tract_units_{pair}.parquet
+            -> 07b and nfip_sfh_analysis.parquet -> 03, through 10's own panel
+            builders (the manifest declares the summary and the NFIP file)
+OUTPUTS   output/tables/sq2/primary/threshold_h3_regime_coefficients.csv
             one row per (cell, coefficient), plus one Wald row per cell
-        output/tables/sq2/primary/threshold_h3_control_means.csv
-            per-control regime means, the inputs a controlled regime-fit figure
-            would need to be drawn at control means
-        output/tables/sq2/primary/sq2_regime_coefficients_manifest.json
-
-RUN
----
-  conda run -n python_course python src/10d_SQ2_regime_coefficients.py
-  conda run -n python_course python src/10d_SQ2_regime_coefficients.py --allow-dirty
+          output/tables/sq2/primary/threshold_h3_control_means.csv
+            per-control regime means (the inputs a controlled regime-fit figure
+            would need to be drawn at control means)
+          manifest output/tables/sq2/primary/sq2_regime_coefficients_manifest.json
+          log output/logs/sq2_regime_coefficients.log
+RUN       python src/10d_SQ2_regime_coefficients.py [--allow-dirty]; after 10.
+CONTENTS  1 IMPORTS AND CONFIGURATION    ANALYSIS_NAME
+          2 ONE CELL                     _coefficient_rows
+          3 REPORTING                    _print_report
+          4 MAIN                         main
+CONTRACT  NOTHING IS RE-IMPLEMENTED: the sample, design matrix, OLS fit and HC0
+          covariance come from 10_SQ2_threshold.py's own functions
+          (build_base_panel, assemble_outcomes, build_controls,
+          prepare_cell_sample, controls_for, fit_regime_ols, hc0_vcov); a second
+          copy would be a second definition of what was estimated. No bootstrap,
+          no grid search, no re-estimation of tau. test_sq2_regime_coefficients
+          parses this file's AST.
+REGISTER  D-E
 """
+
+# #####################################################################
+# 1  IMPORTS AND CONFIGURATION
+# #####################################################################
+
 from __future__ import annotations
 
 import argparse
@@ -98,12 +87,9 @@ POST_SELECTION_CAVEAT: str = (
     "conditional on estimated tau_hat; post-selection; NOT an existence test "
     "(Hansen 1996 nuisance-parameter problem); descriptive decomposition only")
 
-ALLOW_DIRTY: bool = False
-
-
-# =============================================================
-# ONE CELL
-# =============================================================
+# #####################################################################
+# 2  ONE CELL
+# #####################################################################
 
 def _coefficient_rows(tr, row: pd.Series, df: pd.DataFrame) -> tuple[list, list, dict]:
     """Decompose one summary cell. Returns (coef_rows, mean_rows, wald_row)."""
@@ -231,9 +217,36 @@ def _coefficient_rows(tr, row: pd.Series, df: pd.DataFrame) -> tuple[list, list,
     return coef_rows, mean_rows, wald_row
 
 
-# =============================================================
-# MAIN
-# =============================================================
+# #####################################################################
+# 3  REPORTING
+# #####################################################################
+
+def _print_report(out: pd.DataFrame) -> None:
+    """Console report. Reporting only -- reads what was just computed."""
+    w = out[out["row_kind"] == "joint_wald"]
+    print(f"\n{'=' * 96}")
+    print("JOINT WALD TESTS AT tau_hat -- which block differs across the regimes?")
+    print(f"{'=' * 96}")
+    print(f"  {'cand':<8}{'outc':<5}{'specification':<19}{'FIAR W':>10}{'df':>3}"
+          f"{'p':>10}   {'ctrl W':>10}{'df':>3}{'p':>10}  primary?")
+    print("  " + "-" * 92)
+    for _, r in w.iterrows():
+        def f(v, fmt="{:.4f}"):
+            return fmt.format(v) if np.isfinite(v) else "n/a"
+        star = " *" if r["is_thesis_primary_cell"] else "  "
+        print(f"{star}{r['threshold_variable']:<8}{r['outcome']:<5}"
+              f"{r['specification']:<19}{f(r['wald_fiar_pair_stat'], '{:.2f}'):>10}"
+              f"{int(r['wald_fiar_pair_df']):>3}{f(r['wald_fiar_pair_p'], '{:.2e}'):>10}   "
+              f"{f(r['wald_controls_stat'], '{:.2f}'):>10}"
+              f"{int(r['wald_controls_df']):>3}{f(r['wald_controls_p'], '{:.2e}'):>10}"
+              f"  {'YES' if r['is_thesis_primary_cell'] else ''}")
+    print("  " + "-" * 92)
+    print(f"  {POST_SELECTION_CAVEAT}")
+
+
+# #####################################################################
+# 4  MAIN
+# #####################################################################
 
 def main(allow_dirty: bool = False) -> None:
     t0 = time.perf_counter()
@@ -324,29 +337,6 @@ def main(allow_dirty: bool = False) -> None:
           f"({len(mean_rows)} rows) and {MANIFEST_FILENAME} ({runtime:.1f}s).")
 
 
-def _print_report(out: pd.DataFrame) -> None:
-    """Console report. Reporting only -- reads what was just computed."""
-    w = out[out["row_kind"] == "joint_wald"]
-    print(f"\n{'=' * 96}")
-    print("JOINT WALD TESTS AT tau_hat -- which block differs across the regimes?")
-    print(f"{'=' * 96}")
-    print(f"  {'cand':<8}{'outc':<5}{'specification':<19}{'FIAR W':>10}{'df':>3}"
-          f"{'p':>10}   {'ctrl W':>10}{'df':>3}{'p':>10}  primary?")
-    print("  " + "-" * 92)
-    for _, r in w.iterrows():
-        def f(v, fmt="{:.4f}"):
-            return fmt.format(v) if np.isfinite(v) else "n/a"
-        star = " *" if r["is_thesis_primary_cell"] else "  "
-        print(f"{star}{r['threshold_variable']:<8}{r['outcome']:<5}"
-              f"{r['specification']:<19}{f(r['wald_fiar_pair_stat'], '{:.2f}'):>10}"
-              f"{int(r['wald_fiar_pair_df']):>3}{f(r['wald_fiar_pair_p'], '{:.2e}'):>10}   "
-              f"{f(r['wald_controls_stat'], '{:.2f}'):>10}"
-              f"{int(r['wald_controls_df']):>3}{f(r['wald_controls_p'], '{:.2e}'):>10}"
-              f"  {'YES' if r['is_thesis_primary_cell'] else ''}")
-    print("  " + "-" * 92)
-    print(f"  {POST_SELECTION_CAVEAT}")
-
-
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(
         description="Per-coefficient regime decomposition of the SQ2 threshold "
@@ -356,7 +346,6 @@ if __name__ == "__main__":
                     help="run with an uncommitted working tree (the manifest "
                          "records that it was dirty)")
     args = ap.parse_args()
-    ALLOW_DIRTY = args.allow_dirty
 
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
