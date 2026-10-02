@@ -204,15 +204,6 @@ class TestConfiguration:
         for pair in core_io.PAIR_YEARS:
             assert pair in core_io.PASS_ROLE_BY_PAIR
 
-    def test_the_manifest_block_carries_the_three_provenance_fields(self,
-                                                                   monkeypatch):
-        monkeypatch.setenv(core_io.FIA_PAIR_ENV, "2024_2025")
-        block = core_io.run_context().as_manifest_block()
-        assert block["pair"] == "2024_2025"
-        assert block["universe"] == "owner_sfh"
-        assert block["pass_role"] == "replication_2024_2025"
-        assert block["years"] == [2024, 2025]
-
     def test_stage_manifest_emits_the_pass_block_on_the_production_path(
             self, monkeypatch, tmp_path):
         """X-004a: the PRODUCTION path, not just the helper. Every manifest a
@@ -287,7 +278,7 @@ class TestPrimaryOnlyStages:
         msg = str(exc.value)
         assert msg == (
             f"stage {name} is not defined for pass {value}; see "
-            f"docs/decisions_sq4.md D-J")
+            f"PASS-1 in docs/decisions_sq1.md")
 
     @pytest.mark.parametrize("name", core_io.PRIMARY_ONLY_STAGES)
     def test_the_guard_is_silent_on_the_primary_run(self, name):

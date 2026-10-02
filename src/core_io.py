@@ -1,101 +1,55 @@
+"""core_io.py - run context, provenance and file I/O for every stage
+
+PURPOSE   Makes a stage's run reproducible: where it may read and write in this
+          pass, which commit, interpreter and input files produced an artefact,
+          and the manifest that records it. It knows about files, hashes, git,
+          the interpreter and the console, and nothing about what any stage
+          computes. Imported by every stage, by the family cores and by the
+          scripts.
+INPUTS    none (library). Reads only when called: data/reference/
+          cpi_u_reference.csv (load_cpi_u), data/provenance.json and the
+          environment files (provenance_block), git, and the files a caller
+          hashes.
+OUTPUTS   1 run context   RunContext, run_context, run_root, repo_root,
+                          primary_years, assert_not_primary_tree, primary_input,
+                          primary_reads_extra, require_primary_run,
+                          FIA_PAIR_ENV, FIA_UNIVERSE_ENV, PAIR_YEARS,
+                          PRIMARY_ONLY_STAGES, ARTEFACT_TREES
+          2 file identity sha256_file, project_relative, tracked_digest
+          3 layering      load_sibling
+          4 git state     git_state, require_clean_working_tree
+          5 environment   environment_info, ENVIRONMENT_FILES, PROVENANCE_FILE
+          6 provenance    file_provenance, provenance_block
+          7 console       Tee
+          8 inputs        StageInput, validate_inputs, assert_inputs_not_stale,
+                          recorded_input_hashes, assert_producer_inputs_current,
+                          TRACKED_REFERENCE_ORIGIN
+          9 manifest      stage_manifest, write_table, write_manifest,
+                          is_text_column
+          10 references   load_cpi_u, CPI_U_REFERENCE_PATH, CPI_U_SERIES_ID
+CONTENTS  1 RUN CONTEXT                                    RunContext
+          2 FILE IDENTITY                                  sha256_file
+          3 THE LAYERING RULE AND SIBLING-STAGE IMPORT     load_sibling
+          4 GIT STATE                                      git_state
+          5 ENVIRONMENT                                    environment_info
+          6 PROVENANCE                                     file_provenance
+          7 CONSOLE LOGGING                                Tee
+          8 INPUT DECLARATION, VALIDATION AND STALENESS    StageInput
+          9 MANIFEST SCAFFOLDING AND TABLE WRITING         stage_manifest
+          10 VERSIONED REFERENCE TABLES                    load_cpi_u
+CONTRACT  Importing this module MUST NOT print anything, read or write any
+          file, run a subprocess or mutate global state; every helper touches
+          the filesystem, git or the console only when CALLED. Holds THE
+          LAYERING RULE (section 3), which core_stats, core_geo and sq2_core
+          point to. Tests monkeypatch PAIR_YEARS, validate_inputs,
+          require_clean_working_tree, load_cpi_u, assert_producer_inputs_current,
+          write_table and write_manifest (test_pass_safety, test_sq1_core,
+          test_sq1_appendix, test_sq2_eta_diagnostics): each is read through
+          this module at call time. test_nfip_v2_provenance_pull reads this
+          file's text for PROVENANCE_FILE; test_pass_safety exempts it from the
+          BASE_DIR sweep by name and pins require_primary_run's message.
+REGISTER  D9; A3 (run context); X-023; X-025; C24; A8.5; CL-4.1; PASS-1
 """
-CORE_IO.PY — the neutral provenance and I/O layer
-============================================================================
-Everything a stage needs to make its run REPRODUCIBLE, and nothing about what
-any stage computes.
-
-This module knows about files, hashes, git, the interpreter and the console. It
-does not know what a FIAR is, what CBO published, what a burden threshold is, or
-what any hypothesis says. That is the whole point of it: SQ2, SQ3 and SQ4 need a
-manifest exactly as much as SQ1 does, and before this module existed the only
-manifest machinery in the project sat inside the SQ1 helper library, so reaching
-it meant importing SQ1.
-
-LAYERING RULE
--------------
-    core layer   (core_io, core_stats,   the bottom; may be imported by anything
-                  core_geo, labels)
-    family cores (sq1_core, sq2_core)    sit above it
-    stages       (00-15)                 sit above both
-
-    stages 00-15 may import core_io and core_stats.
-    ONLY these stages import sq1_core: 03b, 07b, 09, 09b, 09c, 09d, 09e, 13.
-    ONLY these stages import sq2_core: 07b, 10, 10_SQ2_indicators, 11, 11b, 14.
-    Stages never import each other's private symbols.
-
-An SQ2/SQ3/SQ4 stage that imports sq1_core is asserting that SQ2 knows about
-SQ1's benchmarks and verdicts, which is false and would make the SQ1 constants
-reachable — and therefore changeable — from four more places. The same holds
-in the other direction for sq2_core, and the two family cores may not import
-each other.
-
-THE LAST LINE covers SIDEWAYS imports. An SQ3 stage reaching PRIVATE symbols
-of 10_SQ2_indicators.py or 10_SQ2_threshold.py is the same violation as a
-downward import, and loading a stage to borrow a function also EXECUTES that
-stage, which is the load_sibling caveat two sections below. The SQ2 indicator
-machinery is public in sq2_core; load_sibling remains for what it is for,
-reaching a digit-prefixed STAGE when a stage is genuinely what you need.
-
-weighted_quantiles lives in core_stats.py, the neutral NUMERICAL layer, as this
-file is the neutral PROVENANCE layer: a shared algorithm is moved to that
-layer, never excused as a cross-family import.
-
-ONE NAMED EXCEPTION:
-
-    03b_counting_unit_diagnostic.py may import CBO PUBLISHED-FACT CONSTANTS
-    from sq1_core (CBO_FLOOR_MIN_POLICIES, CBO_N_TRACTS, CBO_N_TRACTS_ANY_POLICY,
-    CBO_FLOOR_POLICY_LOSS_SHARE and their source string) — and nothing else.
-
-The exception stands, as implemented (docs/preregistration_sq1.md, A8.5). The
-alternative was to move the CBO published-fact constants into a layer 03b may
-import without one; the trade was between two bad options. 03b's part C
-measures what this project's minimum-policy floor costs in POLICIES, and sets
-the floor-25 row against the same quantity CBO reports for its own floor of 25
-(Box 3, p. 20). Retyping those four published numbers into 03b would create a
-second copy of a source fact — which is how a wrong page reference survived in
-this project for a month — so the constants are imported instead.
-
-What the exception does NOT permit, and what the rule is actually protecting
-against: 03b takes no benchmark comparison, no verdict logic and no FIAR
-definition. It computes no ratio and states no conclusion. The constants are
-read-only published numbers, so they remain changeable in exactly one place.
-
-IMPORT CONTRACT
----------------
-Importing this module MUST NOT print anything, read or write any file, run a
-subprocess or mutate global state. Every helper here touches the filesystem, git
-or the console only when CALLED.
-
-WHAT LIVES HERE AND WHY IT IS NOT IN sq1_core
----------------------------------------------
-  sha256_file, project_relative        identify a file and name it portably
-  load_sibling                         import a digit-prefixed stage by path
-  git_state, require_clean_working_tree tie an artefact to a commit
-  environment_info                     record the interpreter that produced it
-  file_provenance, provenance_block    what was read, and what is not known
-  Tee                                  duplicate the console into a run log
-  StageInput, validate_inputs          fail early, naming the producing script
-  assert_inputs_not_stale              refuse to run on superseded intermediates
-  recorded_input_hashes,               the (path, digest) pairs a producer manifest
-  assert_producer_inputs_current       recorded, and the refusal when any such file
-                                       has changed since that producer ran
-  stage_manifest, write_manifest       the generic manifest scaffolding
-  load_cpi_u                           read and validate a versioned reference
-                                       table (the BLS CPI-U annual averages)
-  is_text_column, text_columns         which columns of a frame a wording sweep
-                                       must read (object or string dtype)
-
-None of these mentions an SQ1 concept, so none of them belonged in an SQ1 module.
-The CPI-U is a national price index, not a benchmark or a verdict; its loader is
-here because it reads a file, which sq1_core's import contract forbids, and
-because its digest belongs in the manifest, which is this module's business.
-
-What does NOT live here is anything that computes a statistic. core_stats.py is
-the other neutral module: this one is about files, that one is about numbers, and
-a stage that needs both imports both. Splitting them keeps "how do I record what
-I did" separable from "how do I compute it".
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -116,7 +70,7 @@ if TYPE_CHECKING:                    # annotations only; False at runtime, so th
 _SRC_DIR: str = os.path.dirname(os.path.abspath(__file__))
 
 # =============================================================
-# RUN CONTEXT — the two roles of the project root, separated
+# 1  RUN CONTEXT — the two roles of the project root, separated
 # =============================================================
 # The project root has two roles that must be separable: the GIT ROOT (what
 # identifies the repository — the clean-tree guard, the commit, the tracked
@@ -172,9 +126,10 @@ PASS_ROLE_BY_PAIR: dict[str, str] = {
     "2024_2025": "replication_2024_2025",
 }
 
-#: The three trees a pass owns. `data/raw` and `data/reference` are
-#: SHARED (one download, one CPI table) and `output/figures` is primary-only, so
-#: none of them appears here.
+#: The three trees re-rooted and guarded here. `data/raw` and `data/reference`
+#: are SHARED (one download, one CPI table). `output/figures` also moves under a
+#: pass (13 writes it from run_root()) but is not listed, so the guard does not
+#: cover it: a register finding of D3.0.
 REROOTED_TREES: tuple[tuple[str, ...], ...] = (
     ("data", "processed"),
     ("output", "tables"),
@@ -192,7 +147,7 @@ class RunContext:
     `years` is a PROPERTY, not a field, and that is deliberate. Resolving the
     primary pair's years needs `config`, which a fresh clone does not have; the
     ROOTS need nothing. Keeping them apart means `run_root()` — the thing every
-    path expression in the project now calls — stays answerable without a
+    path expression in the project calls — stays answerable without a
     personal config, so core_io remains importable exactly as its layering rule
     promises. Only a caller that actually asks for `years` pays that cost.
     """
@@ -209,15 +164,15 @@ class RunContext:
     def years(self) -> tuple[int, ...]:
         """The two analysis years. Resolved on access; validated here."""
         years = _resolve_years(self.pair)
-        # The 60 min/max(YEARS) sites in the pipeline assume exactly two years.
-        # They are NOT refactored by this brief, so a third year is refused
-        # rather than silently producing a design nobody has specified.
+        # The pipeline's many min/max(YEARS) sites assume exactly two years, so
+        # a third year is refused rather than silently producing a design
+        # nobody has specified.
         if len(years) != 2:
             raise ValueError(
                 f"the analysis years for pair {self.pair!r} are {list(years)}; "
-                "exactly two are required. Sixty sites in the pipeline read "
-                "min(YEARS)/max(YEARS) as 'baseline' and 'current' and are not "
-                "defined for a third year.")
+                "exactly two are required. The pipeline reads "
+                "min(YEARS)/max(YEARS) as 'baseline' and 'current' at many sites, "
+                "none of them defined for a third year.")
         return years
 
     @property
@@ -239,10 +194,6 @@ class RunContext:
         """
         return {"pair": self.pair, "universe": self.universe,
                 "pass_role": self.pass_role}
-
-    def as_manifest_block(self) -> dict[str, object]:
-        """`as_pass_block()` plus `years`; needs `config` on the primary pair."""
-        return {**self.as_pass_block(), "years": list(self.years)}
 
 
 def repo_root() -> str:
@@ -332,8 +283,8 @@ def assert_not_primary_tree(path: str, ctx: "RunContext | None" = None) -> str:
     """Refuse a path that a pass would resolve into the primary tree.
 
     The last line of defence behind the root split: if a stage builds a path from
-    `repo_root()` by mistake — or from a hard-coded string this refactor missed —
-    a non-primary run must not write it. Returns *path* unchanged so it can wrap
+    `repo_root()` by mistake — or from a hard-coded string — a non-primary run
+    must not write it. Returns *path* unchanged so it can wrap
     a path expression at the point of use.
     """
     ctx = ctx or run_context()
@@ -368,14 +319,12 @@ ARTEFACT_TREES: tuple[str, ...] = ("output/", "data/", "pairs/")
 
 
 #: Stages that are defined for the primary pass only.
-#: Nothing in the run plan (brief Section 7) invokes these under a pass,
+#: Nothing in the pass chain (PASS-1, R3) invokes these under a pass,
 #: and a stage whose paths merely RESOLVE is not the same as a stage
 #: whose design has been specified for that cell. They abort at start rather
 #: than quietly producing an artefact nobody has agreed the meaning of.
 #:
-#: PASS-1 (author rulings 2026-09-30, R3): 09c and 13 are in the 2024->2025 pass
-#: chain and come off; 09 and 09b (X-025, now enforced) and 11b and 11c (outside
-#: the pass) go on.
+#: 09 and 09b: root mixing (X-025). 11b and 11c: outside the pass chain.
 PRIMARY_ONLY_STAGES: tuple[str, ...] = (
     "03b_counting_unit_diagnostic",
     "03c_rate_generation_cohorts",
@@ -392,12 +341,12 @@ PRIMARY_ONLY_STAGES: tuple[str, ...] = (
 
 
 def primary_input(relpath: str) -> str:
-    """The PRIMARY tree's copy of a shared input, for any run (PASS-1, ruling 2).
+    """The PRIMARY tree's copy of a shared input, for any run (PASS-1).
 
     A pass rebuilds only the change-outcome chain; the inputs it shares with the
-    primary run (acs_analysis of the reference year, the NRI tract index,
-    fiar_tract of the reference year, matched_tract) exist only in the primary
-    tree and are READ there, never rebuilt or copied. On the primary pass this
+    primary run (acs_analysis and fiar_tract of the reference year, the NRI
+    tract index, and the NFIP analysis file for 07b's in-force check) exist only
+    in the primary tree and are READ there, never rebuilt or copied. On the primary pass this
     is exactly the path run_root() would give. Read-only: every write still goes
     through run_root() and assert_not_primary_tree. A stage records what it read
     this way with primary_reads_extra().
@@ -406,7 +355,7 @@ def primary_input(relpath: str) -> str:
 
 
 def primary_reads_extra(paths: Sequence[str]) -> dict[str, object]:
-    """The manifest block of primary-tree reads (PASS-1, ruling 2), to splat
+    """The manifest block of primary-tree reads (PASS-1), to splat
     into a stage manifest's ``extra``. Empty on the primary pass, whose manifest
     is unchanged. In a pass: one file_provenance record (path relative to the
     repository root, sha256, size, mtime) per declared input that lies OUTSIDE
@@ -430,11 +379,11 @@ def require_primary_run(stage_name: str, ctx: "RunContext | None" = None) -> Non
         return
     raise SystemExit(
         f"stage {stage_name} is not defined for pass {ctx.pair}; see "
-        f"docs/decisions_sq4.md D-J")
+        f"PASS-1 in docs/decisions_sq1.md")
 
 
 # =============================================================
-# FILE IDENTITY
+# 2  FILE IDENTITY
 # =============================================================
 
 def sha256_file(path: str, chunk: int = 1 << 20) -> str:
@@ -458,8 +407,8 @@ def project_relative(path: str, base_dir: str) -> str:
 
 
 #: Field separator of the digest lines built by tracked_digest(): TWO spaces
-#: between the blob hash and the path. Named rather than inlined so the test
-#: that reproduces the recipe by hand cannot disagree with the producer.
+#: between the blob hash and the path. tests/test_sq2_slopes.py re-types it
+#: independently when it reproduces the recipe by hand.
 _TRACKED_DIGEST_SEP: str = "  "
 
 
@@ -522,8 +471,67 @@ def tracked_digest(base_dir: str, pathspec: str = "output/tables"
 
 
 # =============================================================
-# SIBLING-STAGE IMPORT
+# 3  THE LAYERING RULE AND SIBLING-STAGE IMPORT
 # =============================================================
+# THE NEUTRAL LAYER. This module knows about files, hashes, git, the interpreter
+# and the console. It does not know what a FIAR is, what CBO published, what a
+# burden threshold is, or what any hypothesis says. That is the whole point of
+# it: SQ2 and SQ3 need a manifest exactly as much as SQ1 does, and manifest
+# machinery inside the SQ1 helper library would mean importing SQ1 to reach it.
+#
+# LAYERING RULE (the one copy; core_stats, core_geo, labels and sq2_core point here)
+#
+#     core layer   (core_io, core_stats,   the bottom; may be imported by anything
+#                   core_geo, labels)
+#     family cores (sq1_core, sq2_core)    sit above it
+#     stages       (00-15)                 sit above both
+#
+#     stages 00-15 may import the core layer.
+#     ONLY these stages import sq1_core: 03b, 07b, 09, 09b, 09c, 09d, 09e, 13.
+#     ONLY these stages import sq2_core: 07b, 10_SQ2_threshold,
+#     10_SQ2_indicators, 11, 11b, 14.
+#     Stages never import each other's private symbols.
+#
+# An SQ2 or SQ3 stage that imports sq1_core is asserting that it knows SQ1's
+# benchmarks and verdicts, which is false and would make the SQ1 constants
+# reachable -- and therefore changeable -- from outside SQ1. The same holds in the
+# other direction for sq2_core, and the two family cores may not import each
+# other.
+#
+# THE LAST LINE covers SIDEWAYS imports. An SQ3 stage reaching PRIVATE symbols
+# of 10_SQ2_indicators.py or 10_SQ2_threshold.py is the same violation as a
+# downward import, and loading a stage to borrow a function also EXECUTES that
+# stage, which is the caveat in load_sibling's docstring below. The SQ2 indicator
+# machinery is public in sq2_core; load_sibling remains for what it is for,
+# reaching a digit-prefixed STAGE when a stage is genuinely what you need.
+#
+# weighted_quantiles lives in core_stats.py, the neutral NUMERICAL layer, as this
+# file is the neutral PROVENANCE layer: a shared algorithm is moved to that
+# layer, never excused as a cross-family import. What does NOT live here is
+# anything that computes a statistic: this module is about files, core_stats is
+# about numbers, and a stage that needs both imports both. Splitting them keeps
+# "how do I record what I did" separable from "how do I compute it".
+#
+# ONE NAMED EXCEPTION:
+#
+#     03b_counting_unit_diagnostic.py may import CBO PUBLISHED-FACT CONSTANTS
+#     from sq1_core (CBO_FLOOR_MIN_POLICIES, CBO_N_TRACTS, CBO_N_TRACTS_ANY_POLICY,
+#     CBO_FLOOR_POLICY_LOSS_SHARE, its CBO_FLOOR_POLICY_LOSS_PHRASE qualifier and
+#     their source string CBO_SOURCE_BOX3) -- and nothing else.
+#
+# The exception stands, as implemented (docs/preregistration_sq1.md, A8.5). The
+# alternative was to move the CBO published-fact constants into a layer 03b may
+# import without one; the trade was between two bad options. 03b's part C
+# measures what this project's minimum-policy floor costs in POLICIES, and sets
+# the floor-25 row against the same quantity CBO reports for its own floor of 25
+# (Box 3, p. 20). Retyping those published numbers into 03b would create a
+# second copy of a source fact -- which is how a wrong page reference survived in
+# this project for a month -- so the constants are imported instead.
+#
+# What the exception does NOT permit, and what the rule is actually protecting
+# against: 03b takes no benchmark comparison, no verdict logic and no FIAR
+# definition. It computes no ratio and states no conclusion. The constants are
+# read-only published numbers, so they remain changeable in exactly one place.
 
 def load_sibling(filename: str, alias: str, src_dir: str | None = None):
     """
@@ -563,7 +571,7 @@ def load_sibling(filename: str, alias: str, src_dir: str | None = None):
 
 
 # =============================================================
-# GIT STATE
+# 4  GIT STATE
 # =============================================================
 
 def git_state(base_dir: str) -> dict[str, object]:
@@ -664,7 +672,7 @@ def require_clean_working_tree(
 
 
 # =============================================================
-# ENVIRONMENT
+# 5  ENVIRONMENT
 # =============================================================
 
 ENVIRONMENT_FILES: tuple[str, ...] = ("environment.yml", "requirements.lock.txt")
@@ -687,7 +695,7 @@ def environment_info() -> dict[str, object]:
 
 
 # =============================================================
-# PROVENANCE
+# 6  PROVENANCE
 # =============================================================
 
 def file_provenance(path: str, base_dir: str) -> dict[str, object]:
@@ -723,11 +731,11 @@ def provenance_block(input_paths: Sequence[str], base_dir: str) -> dict[str, obj
                    identifies the package versions its numbers were produced with
       upstream     data/provenance.json if it exists, embedded verbatim
 
-    UPSTREAM ACQUISITION FACTS ARE NOT RECORDED ANYWHERE YET. The OpenFEMA
-    download date and dataset version, the ACS API call date, and the Census
-    crosswalk file date are established by 00 and 04, neither of which writes
-    them down. This block says so explicitly rather than leaving the absence to
-    be inferred, because a provenance block that is silent about what it does not
+    UPSTREAM ACQUISITION FACTS live in data/provenance.json, which is gitignored
+    and written by scripts/nfip_v2_provenance_pull.py and
+    scripts/raw_inputs_provenance_fetch.py. A run without that file records
+    which facts are missing, explicitly, rather than leaving the absence to be
+    inferred, because a provenance block that is silent about what it does not
     know reads as though it knows everything.
     """
     env: list[dict[str, object]] = []
@@ -769,7 +777,7 @@ def provenance_block(input_paths: Sequence[str], base_dir: str) -> dict[str, obj
 
 
 # =============================================================
-# CONSOLE LOGGING
+# 7  CONSOLE LOGGING
 # =============================================================
 
 class Tee:
@@ -805,7 +813,7 @@ class Tee:
 
 
 # =============================================================
-# INPUT DECLARATION, VALIDATION AND STALENESS
+# 8  INPUT DECLARATION, VALIDATION AND STALENESS
 # =============================================================
 
 @dataclass(frozen=True)
@@ -1045,7 +1053,7 @@ def assert_producer_inputs_current(
 
 
 # =============================================================
-# MANIFEST SCAFFOLDING
+# 9  MANIFEST SCAFFOLDING AND TABLE WRITING
 # =============================================================
 
 def stage_manifest(
@@ -1077,7 +1085,7 @@ def stage_manifest(
     manifest: dict[str, object] = {
         "analysis": analysis,
         "script": script,
-        # X-004a: which pass and universe produced this artefact. Emitted here
+        # Which pass and universe produced this artefact. Emitted here
         # so it cannot be forgotten by a stage, and BEFORE `extra` is merged so
         # a stage may still override it deliberately.
         **run_context().as_pass_block(),
@@ -1120,6 +1128,17 @@ def write_table(df: pd.DataFrame, directory: str, filename: str, written: list[s
     written.append(project_relative(path, base_dir))
 
 
+def write_manifest(path: str, manifest: dict[str, object], base_dir: str) -> str:
+    """Write *manifest* as indented JSON and return its project-relative path,
+    which the caller appends to its own output list."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    manifest["manifest_path"] = project_relative(path, base_dir)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(manifest, fh, indent=2, default=str)
+    return project_relative(path, base_dir)
+
+
+# --- the wording-sweep column predicate ------------------------------------
 def is_text_column(series: pd.Series) -> bool:
     """Whether a wording sweep must read this column: object OR string dtype.
 
@@ -1145,23 +1164,8 @@ def is_text_column(series: pd.Series) -> bool:
                 or pd.api.types.is_string_dtype(series))
 
 
-def text_columns(df: pd.DataFrame) -> list[str]:
-    """The columns of *df* that is_text_column selects, in frame order."""
-    return [c for c in df.columns if is_text_column(df[c])]
-
-
-def write_manifest(path: str, manifest: dict[str, object], base_dir: str) -> str:
-    """Write *manifest* as indented JSON and return its project-relative path,
-    which the caller appends to its own output list."""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    manifest["manifest_path"] = project_relative(path, base_dir)
-    with open(path, "w", encoding="utf-8") as fh:
-        json.dump(manifest, fh, indent=2, default=str)
-    return project_relative(path, base_dir)
-
-
 # =============================================================
-# VERSIONED REFERENCE TABLES
+# 10  VERSIONED REFERENCE TABLES
 # =============================================================
 # A published constant an analysis compares against, or deflates with, is DATA:
 # it has a source, a series identifier and a retrieval date, and it belongs in a

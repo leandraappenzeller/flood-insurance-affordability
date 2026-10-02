@@ -66,9 +66,8 @@ def test_string_dtype_prose_is_a_text_column_and_object_alone_would_miss_it():
     assert core_io.is_text_column(df["prose"])
     assert not core_io.is_text_column(df["number"])
     assert core_io.is_text_column(df["flag"])
-    assert core_io.text_columns(df) == ["prose", "flag"]
     # And the sweep, iterating the helper's selection, catches the phrase.
-    caught = [c for c in core_io.text_columns(df)
+    caught = [c for c in df.columns if core_io.is_text_column(df[c])
               for v in df[c].dropna() if isinstance(v, str)
               and sq1_core.find_prohibited_wording(v)]
     assert caught == ["prose"]
