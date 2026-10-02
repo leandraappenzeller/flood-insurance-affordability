@@ -97,8 +97,22 @@ DELETED_DEFS: dict[str, tuple[str, ...]] = {
 }
 
 # --- D3.1 (anchor 4246338): the SQ1 stages ------------------------------------
-D31_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {}
-D31_STRING_EDITS: dict[str, tuple[tuple[str, str, str], ...]] = {}
+D31_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
+    "09d_benchmark_appendix.py": ("AppendixOutputs", "write_manifest",
+                                  "_resolve_run_dirs"),
+}
+D31_STRING_EDITS: dict[str, tuple[tuple[str, str, str], ...]] = {
+    "09d_benchmark_appendix.py": (
+        ("load_primary",
+         " still carries a Choi row. That comparison is appendix-only as of "
+         "2026-07-27; a stale thesis-facing Choi row in the primary benchmark table "
+         "would present it as a co-equal test of H1. Re-run "
+         "`python src/09_SQ1_national.py`.",
+         " still carries a Choi row. That comparison is appendix-only; a stale "
+         "thesis-facing Choi row in the primary benchmark table would present it "
+         "as a co-equal test of H1. Re-run `python src/09_SQ1_national.py`."),
+    ),
+}
 D31_DELETED_DEFS: dict[str, tuple[str, ...]] = {}
 # file -> NON-def names deleted: the module-level assignment of each name and any
 # line inside the `if __name__ == "__main__":` guard that rebinds it.

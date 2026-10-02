@@ -1,124 +1,60 @@
-"""
-09D_BENCHMARK_APPENDIX.PY — SQ1 appendix: supplementary Choi et al. (2024)
-                           mean-premium comparison
-============================================================================
-ROLE
-----
-SUPPLEMENTARY. APPENDIX-ONLY. This file answers exactly one question:
+"""09d_benchmark_appendix.py - SQ1 appendix: the Choi (2024) 1 % reference, no benchmark
 
-    Is the SQ1 result sensitive to replacing the tract MEDIAN premium with the
-    tract MEAN premium, and where does the resulting measure sit relative to the
-    1% value reported by Choi et al. (2024)?
-
-It does NOT state, restate, qualify, downgrade or contradict the H1 verdict.
-The H1 verdict is owned by 09_SQ1_national.py and rests on the CBO (2017)
-benchmark alone. Nothing computed here can reach it: this script never writes a
-primary output, and 09 never reads an appendix output.
-
-WHY THIS IS AN APPENDIX AND NOT A SECOND BENCHMARK
---------------------------------------------------
-The Choi comparison is not a second benchmark beside CBO, and no disagreement
-between the two can move the H1 verdict. Correspondence with the authors
-established that their analysis is built differently from this one:
-
-  * they focus on NON-SFHA policies, whereas this project's sample is the full
-    in-force single-family universe regardless of flood zone;
-  * they use totalInsurancePremium, whereas this project uses policyCost;
-  * the national aggregation (equal- vs policy-weighted, mean vs median premium
-    in the numerator) is documented neither in the paper nor in the Zenodo
-    replication package.
-
-A comparison built on three unreconciled differences cannot carry inferential
-weight; what it can honestly support is here: a sensitivity check on the
-premium statistic, plus a reference point.
-
-WHAT THE 1% VALUE IS — AND IS NOT
----------------------------------
-IS:     the national median homeowner cost burden reported and used by Choi et
-        al. (2024) as a study-specific high/low burden split.
-IS NOT: a universal affordability threshold, a normative affordability limit, an
-        exact replication benchmark, or an independently validated welfare
-        threshold. No output of this file may describe it as any of those; the
-        wording guard in sq1_core.assert_no_prohibited_wording() enforces this
-        on every generated narrative string, and the run fails if it is violated.
-
-MEASURE
--------
-    FIAR_Choi_i = FIAR_mean_i = mean_premium_i / median_household_income_i
-
-aggregated as the EQUALLY-WEIGHTED MEDIAN across retained tracts i — identical
-in every respect to the primary CBO comparison except for the premium statistic
-in the numerator. The two analogs are computed from the SAME frame, so the same
-tract IDs, the same policy floor, the same ACS join, the same vintage rescue and
-the same year enter both. assert_identical_samples() proves this rather than
-asserting it in prose.
-
-INFERENCE
----------
-The approved primary design, unchanged: 95% percentile confidence interval from
-a bootstrap that resamples COMPLETE COUNTIES (2,445 clusters), 2,000 draws,
-seed 42. NO p-value. An ordinary bootstrap is centred on the observed estimate
-rather than on the null, so the share of draws beyond the 1% value is not a
-valid hypothesis-test p-value and is not computed here under any name.
-
-WHAT THIS FILE DOES NOT DO
---------------------------
-  * reconstruct the NFIP in-force sample, redo the ACS match, or redo the
-    vintage rescue — it reads the shared tract files 09 already wrote;
-  * re-run ROB1-ROB5 — the robustness synthesis READS 09b's own outputs;
-  * write, overwrite or touch fiar_tract_{BASIS}_{YEAR}.parquet, any primary output,
-    any robustness output, or either of their manifests. Every upstream file it
-    reads is hashed before and after the run and a difference is a hard failure.
-
-INPUT
------
-  data/processed/fiar_tract_B19013_{YEAR}.parquet              REQUIRED (09)
-  output/tables/sq1/primary/sq1_primary_manifest.json   REQUIRED (09) — income basis
-  output/tables/sq1/primary/01_sample_and_rr2_audit.csv REQUIRED (09) — reconciliation
-  output/tables/sq1/primary/03_benchmark_comparison_{Y}.csv
-                                                        REQUIRED (09) — reconciliation
-  output/tables/sq1/robustness/r02_no_contents_coverage_subsample.csv
-  output/tables/sq1/robustness/r03_minimum_policy_floor.csv
-                                                        OPTIONAL (09b) — section D
-
-OUTPUT  (appendix directory ONLY)
----------------------------------
-  output/tables/sq1/appendix/
-      a01_choi_definition_comparison.csv
-      a02_choi_benchmark_comparison.csv
-      a03_choi_distribution_{PRIMARY_YEAR}.csv
-      a04_choi_robustness_summary.csv
-      a05_choi_appendix_summary.csv
-      sq1_choi_appendix_manifest.json
-  output/logs/sq1_choi_appendix.log
-
---output-dir moves all seven of those into one directory of the caller's
-choosing, log included. Omitting it writes exactly the paths above, so the
-published run is unchanged. The test suite passes pytest's tmp_path, so
-executing this script cannot republish the thesis's appendix — see
-AppendixOutputs.
-
-RUN ORDER
----------
-  python src/07_acs_nfip_match.py
-  python src/09_SQ1_national.py --income-basis B19013   (must succeed first)
-  python src/09b_SQ1_robustness.py     (for section D; the run degrades
-                                        gracefully and says so if absent)
-  python src/09d_benchmark_appendix.py  [--report-mode summary|full|debug]
-                                       [--allow-dirty] [--output-dir DIR]
-
-INCOME BASIS
-------------
-B19013 ONLY, declared as ANALYSIS_INCOME_BASIS. The denominator's full definition
-is read back from the income_basis block of 09's PRIMARY MANIFEST — not from
-07_acs_nfip_match, which this file may never import (importing the matcher is one
-of the two ways a synthesis becomes a second pipeline). The loaded tract file's
-income_basis is asserted against the constant, and the run refuses to start on a
-mismatch.
+PURPOSE   Answers one question, in an appendix: is the SQ1 result sensitive to
+          replacing the tract MEDIAN premium with the tract MEAN premium, and
+          where does that measure sit relative to the 1 % value reported by
+          Choi et al. (2024)? It does not state, restate, qualify or contradict
+          the H1 verdict, which 09_SQ1_national.py owns on the CBO (2017)
+          benchmark alone: this script never writes a primary output and 09
+          never reads an appendix output.
+INPUTS    data/processed/fiar_tract_B19013_<year>.parquet -> 09 (required)
+          output/tables/sq1/primary/sq1_primary_manifest.json -> 09 (required;
+            income basis and counting unit)
+          output/tables/sq1/primary/01_sample_and_rr2_audit.csv,
+            03_benchmark_comparison_<year>.csv -> 09 (required; reconciliation)
+          output/tables/sq1/robustness/r02_no_contents_coverage_subsample.csv,
+            r03_minimum_policy_floor.csv and the robustness manifest -> 09b
+            (optional; section D degrades gracefully without them)
+OUTPUTS   output/tables/sq1/appendix/a01_choi_definition_comparison.csv,
+            a02_choi_benchmark_comparison.csv, a03_choi_distribution_<year>.csv,
+            a04_choi_robustness_summary.csv, a05_choi_appendix_summary.csv ->
+            reported only
+          manifest output/tables/sq1/appendix/sq1_choi_appendix_manifest.json
+          log output/logs/sq1_choi_appendix.log
+          --output-dir moves all seven into one directory of the caller's
+          choosing, log included; without it the published paths are written
+          (the test suite passes pytest's tmp_path; see AppendixOutputs).
+RUN       python src/09d_benchmark_appendix.py [--report-mode summary|full|debug]
+            [--allow-dirty] [--force] [--output-dir DIR]; after 07 and
+            09 --income-basis B19013 (and 09b for section D). Primary-only
+            (core_io.PRIMARY_ONLY_STAGES; refuses a pass).
+CONTENTS  1 IMPORTS AND RUN CONTEXT                    (imports)
+          2 CONSTANTS                                  AppendixOutputs
+          3 INPUT LOADING, VALIDATION AND UPSTREAM PROTECTION   stage_inputs
+          4 SECTION A - DEFINITION COMPARISON (a01)    build_definition_comparison
+          5 SECTION B - REFERENCE COMPARISON (a02)     build_benchmark_comparison
+          6 SECTION C - APPENDIX DISTRIBUTION (a03)    build_distribution
+          7 SECTION D - ROBUSTNESS SYNTHESIS (a04)     _a04_specs
+          8 SECTION E - CONCLUSION AND SUMMARY (a05)   _conclusion_inputs
+          9 REPORTING                                  _wrap
+          10 OUTPUT                                    write_manifest
+          11 MAIN                                      _resolve_run_dirs
+CONTRACT  It does not reconstruct the NFIP sample, redo the ACS match or the
+          vintage rescue (it reads the tract files 09 wrote), re-run ROB1-ROB5
+          (section D reads 09b's outputs), or write any tract file, primary or
+          robustness output or their manifests. Every upstream table it reads
+          (tract files, primary and robustness tables) is hashed before and after
+          the run, and a difference is a hard failure. It never imports 07's
+          matcher: the income basis is B19013 only (ANALYSIS_INCOME_BASIS),
+          read back from 09's primary manifest. Text pin: PRIMARY_YEAR is a
+          literal (test_pass_safety). Tests run it as a subprocess
+          (test_sq1_appendix) and monkeypatch _resolve_run_dirs,
+          set_basis_from_primary_manifest and FORCE.
+REGISTER  A8.2; X-025; PASS-1; F-65
 """
 
 # =============================================================
-# IMPORTS
+# 1  IMPORTS AND RUN CONTEXT
 # =============================================================
 import argparse
 import json
@@ -138,26 +74,22 @@ from config import (
 import numpy as np
 import pandas as pd
 
+import core_io
+# YEARS and RUN_ROOT come from the run context (core_io). 09d is primary-only
+# (core_io.PRIMARY_ONLY_STAGES), so whenever it runs they equal config.YEARS and
+# the repository root (core_io.repo_root()).
+YEARS = list(core_io.run_context().years)
+RUN_ROOT: str = core_io.run_root()
+import core_stats
 # --- the shared SQ1 library is a NORMAL import: it carries no pipeline number,
 #     because a library has no position in the stage ordering. This file imports
 #     no numbered stage, so it needs no file-path import shim at all. ---
-import core_io
-# YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
-# pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
-# list type — so the primary run is unchanged (core_io.PAIR_YEARS).
-YEARS = list(core_io.run_context().years)
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
-# set, in which case this stage's data/processed,
-# output/tables and output/logs move under the pass tree
-# while BASE_DIR keeps identifying the repository (core_io.run_root).
-RUN_ROOT: str = core_io.run_root()
-import core_stats
 import sq1_core as core
 import labels as GL  # noqa: E402
 
 
 # =============================================================
-# CONSTANTS
+# 2  CONSTANTS
 # =============================================================
 ANALYSIS_NAME: str = ("SQ1 appendix — supplementary Choi et al. (2024) "
                       "mean-premium comparison")
@@ -236,12 +168,11 @@ FIAR_TRACT_FILENAME_TMPL = core.fiar_tract_filename_tmpl(ANALYSIS_INCOME_BASIS)
 # set_basis_from_primary_manifest() before any table is built.
 #
 # It is read back from 09's manifest rather than from 07_acs_nfip_match, because
-# this appendix is forbidden — by design, and by
-# tests/test_sq1_appendix.py::test_the_appendix_reads_robustness_outputs_instead_of_rerunning_them
-# — from referencing 07's matcher at all: importing it is one of the two ways a
-# synthesis turns into a second pipeline. 09 wrote that block FROM 07's
-# INCOME_DEFINITIONS, so this is the same definition, and it has the further
-# advantage of describing the run that actually produced the tables being read.
+# this appendix is forbidden by design from referencing 07's matcher at all:
+# importing it is one of the two ways a synthesis turns into a second pipeline.
+# 09 wrote that block FROM 07's INCOME_DEFINITIONS, so this is the same
+# definition, and it has the further advantage of describing the run that
+# actually produced the tables being read.
 BASIS: core.BasisSpec | None = None
 
 
@@ -271,8 +202,8 @@ class AppendixOutputs:
     """WHERE this run writes: the table directory, the manifest and the log.
 
     All three are absolute. `resolve()` with no output_dir returns the PUBLISHED
-    tree, so an argument-free run is byte-identical to what this script has
-    always done; passing one moves all three together, because redirecting the
+    tree, so an argument-free run writes the published paths; passing one moves
+    all three together, because redirecting the
     tables while the log kept going to output/logs/ would leave the run half
     published.
 
@@ -410,15 +341,12 @@ CONCLUSION_BELOW_REFERENCE  = "below_reference"
 CONCLUSION_UNAVAILABLE      = "comparison_unavailable"
 
 
-# The console tee is core_io.Tee: four byte-identical copies of this class
-# existed, one per SQ1 stage, and a fifth was needed for each stage Task 4
-# adds a log to. Aliased rather than renamed at the call sites so the
-# diff stays a deletion.
+# The console tee (core_io.Tee), under the name __main__ uses.
 _Tee = core_io.Tee
 
 
 # =============================================================
-# INPUT LOADING, VALIDATION AND UPSTREAM PROTECTION
+# 3  INPUT LOADING, VALIDATION AND UPSTREAM PROTECTION
 # =============================================================
 
 def stage_inputs(proc_dir: str, base_dir: str) -> list[core_io.StageInput]:
@@ -633,7 +561,7 @@ def load_primary(base_dir: str) -> dict[str, object]:
     if "Choi" in set(bench["benchmark_id"].astype(str)):
         raise ValueError(
             f"{PRIMARY_BENCHMARK} still carries a Choi row. That comparison is "
-            "appendix-only as of 2026-07-27; a stale thesis-facing Choi row in the "
+            "appendix-only; a stale thesis-facing Choi row in the "
             "primary benchmark table would present it as a co-equal test of H1. "
             "Re-run `python src/09_SQ1_national.py`.")
     return {"tables": tables, "hashes": hashes, "dir": primary_dir}
@@ -734,7 +662,7 @@ def reconcile_with_primary(primary: dict[str, object], df: pd.DataFrame,
 
 
 # =============================================================
-# SECTION A — DEFINITION COMPARISON
+# 4  SECTION A — DEFINITION COMPARISON
 # =============================================================
 
 def build_definition_comparison(df_by_year: dict[int, pd.DataFrame]) -> pd.DataFrame:
@@ -791,8 +719,45 @@ def build_definition_comparison(df_by_year: dict[int, pd.DataFrame]) -> pd.DataF
 
 
 # =============================================================
-# SECTION B — REFERENCE COMPARISON
+# 5  SECTION B — REFERENCE COMPARISON
 # =============================================================
+# WHY THIS IS AN APPENDIX AND NOT A SECOND BENCHMARK. The Choi comparison is not
+# a second benchmark beside CBO, and no disagreement between the two can move the
+# H1 verdict. Correspondence with the authors established that their analysis is
+# built differently from this one:
+#   * they focus on NON-SFHA policies, whereas this project's sample is the full
+#     in-force single-family universe regardless of flood zone;
+#   * they use totalInsurancePremium, whereas this project uses policyCost;
+#   * the national aggregation (equal- vs policy-weighted, mean vs median premium
+#     in the numerator) is documented neither in the paper nor in the Zenodo
+#     replication package.
+# A comparison built on three unreconciled differences cannot carry inferential
+# weight; what it can honestly support is here: a sensitivity check on the
+# premium statistic, plus a reference point.
+#
+# WHAT THE 1% VALUE IS - AND IS NOT.
+#   IS:     the national median homeowner cost burden reported and used by Choi
+#           et al. (2024) as a study-specific high/low burden split.
+#   IS NOT: a universal affordability threshold, a normative affordability limit,
+#           an exact replication benchmark, or an independently validated welfare
+#           threshold. No output of this file may describe it as any of those;
+#           sq1_core.assert_no_prohibited_wording() enforces this on every
+#           generated narrative string, and the run fails if it is violated.
+#
+# MEASURE. FIAR_Choi_i = FIAR_mean_i = mean_premium_i / median_household_income_i,
+# aggregated as the EQUALLY-WEIGHTED MEDIAN across retained tracts i - identical
+# in every respect to the primary CBO comparison except for the premium statistic
+# in the numerator. The two analogs are computed from the SAME frame, so the same
+# tract IDs, the same policy floor, the same ACS join, the same vintage rescue and
+# the same year enter both. assert_identical_samples() proves this rather than
+# asserting it in prose.
+#
+# INFERENCE. The approved primary design, unchanged: 95% percentile confidence
+# interval from a bootstrap that resamples COMPLETE COUNTIES (the county count is
+# n_counties in table 01), 2,000 draws, seed 42. NO p-value. An ordinary bootstrap
+# is centred on the observed estimate rather than on the null, so the share of
+# draws beyond the 1% value is not a valid hypothesis-test p-value and is not
+# computed here under any name.
 
 def build_benchmark_comparison(
     df: pd.DataFrame,
@@ -889,7 +854,7 @@ def build_benchmark_comparison(
 
 
 # =============================================================
-# SECTION C — APPENDIX DISTRIBUTION
+# 6  SECTION C — APPENDIX DISTRIBUTION
 # =============================================================
 
 def build_distribution(df: pd.DataFrame, year: int) -> pd.DataFrame:
@@ -965,7 +930,7 @@ def build_distribution(df: pd.DataFrame, year: int) -> pd.DataFrame:
 
 
 # =============================================================
-# SECTION D — ROBUSTNESS SYNTHESIS  (reads 09b; never recomputes)
+# 7  SECTION D — ROBUSTNESS SYNTHESIS  (reads 09b; never recomputes)
 # =============================================================
 
 def _a04_specs() -> list[tuple[str, str, str, str, str, str]]:
@@ -1115,7 +1080,7 @@ def build_robustness_summary(
 
 
 # =============================================================
-# SECTION E — APPENDIX CONCLUSION AND SUMMARY
+# 8  SECTION E — APPENDIX CONCLUSION AND SUMMARY
 # =============================================================
 
 def _conclusion_inputs(
@@ -1307,7 +1272,7 @@ def build_appendix_summary(df_bench: pd.DataFrame,
 
 
 # =============================================================
-# REPORTING  (printing only — never recomputes a statistic)
+# 9  REPORTING  (printing only — never recomputes a statistic)
 # =============================================================
 
 def _wrap(text: str, width: int) -> list[str]:
@@ -1488,7 +1453,7 @@ def report(
 
 
 # =============================================================
-# OUTPUT
+# 10  OUTPUT
 # =============================================================
 
 def write_manifest(
@@ -1509,7 +1474,7 @@ def write_manifest(
     project-relative; no absolute user path is ever embedded.
 
     manifest_path defaults to the published location, so a caller that passes
-    nothing gets exactly what this function has always written."""
+    nothing writes the published manifest."""
     if manifest_path is None:
         manifest_path = os.path.join(base_dir, APPENDIX_MANIFEST)
     b = df_bench.iloc[0]
@@ -1519,8 +1484,8 @@ def write_manifest(
         "purpose": APPENDIX_PURPOSE,
         "input_hashes": input_hashes,
         # What ONE counted record is, read back from the PRIMARY manifest rather
-        # than from 07: this file may never import 07's matcher (see
-        # tests/test_sq1_appendix.py), and 09 wrote that block from 07's own
+        # than from 07: this file may never import 07's matcher (by design),
+        # and 09 wrote that block from 07's own
         # helpers, so this is the same facts one step removed. A manifest without
         # it cannot tell a reader whether its counts are policies in force or
         # policy terms, because n_policies keeps its name under both.
@@ -1606,16 +1571,15 @@ def write_manifest(
 
 
 # =============================================================
-# MAIN  (orchestration only)
+# 11  MAIN  (orchestration only)
 # =============================================================
 
 def _resolve_run_dirs(output_dir: str | None) -> tuple[str, str, AppendixOutputs, str]:
     """Every root and destination main() works with, resolved in ONE place.
 
-    This stage refuses to run outside the primary pass (main()'s first statement), so the
-    root mixing filed as X-025 for the pass-capable stages 09 and 09b cannot arise here;
-    when a root question is reopened for this file, this function is where it goes,
-    together with AppendixOutputs and the log path under `__main__`."""
+    This stage refuses to run outside the primary pass (main()'s first statement),
+    as 09 and 09b do (X-025, PASS-1), so the root mixing filed as X-025 cannot
+    arise here."""
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
     # output_dir=None is the published tree. Everything below reads the three
@@ -1714,8 +1678,8 @@ def _print_warnings(warnings: list[str]) -> None:
 
 
 def main(report_mode: str = "summary", output_dir: str | None = None) -> None:
-    # This stage is defined for the primary pass on the primary universe
-    # only. Its paths would resolve under a pass, which is exactly why the
+    # This stage is defined for the primary pass only. Its paths would
+    # resolve under a pass, which is exactly why the
     # refusal is explicit — a resolvable path is not a specified design.
     core_io.require_primary_run("09d_benchmark_appendix")
     started = time.time()
