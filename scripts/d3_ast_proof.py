@@ -110,6 +110,11 @@ D31_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
     "09_SQ1_national.py": ("build_fiar_tract", "build_percentiles_by_year",
                            "build_income_moe_diagnostic", "assert_no_other_basis_written",
                            "_resolve_run_dirs", "_build_tables"),
+    "09b_SQ1_robustness.py": (
+        "assert_counting_unit_matches_config", "assert_primary_manifest_basis",
+        "holm_adjust", "run_rob2_no_contents", "run_rob3_policy_floor",
+        "_rob5_full_sample_levels", "run_rob5_concentration",
+        "run_rob7_income_precision", "build_summary", "_resolve_run_dirs"),
 }
 D31_STRING_EDITS: dict[str, tuple[tuple[str, str, str], ...]] = {
     "09d_benchmark_appendix.py": (
@@ -155,6 +160,7 @@ D31_NONDEF_DELETIONS: dict[str, tuple[str, ...]] = {
     "09e_income_basis_comparison.py": ("_base",),
     "09c_FIAR_response_link.py": ("ALLOW_DIRTY", "FORCE_STALE", "_base"),
     "09_SQ1_national.py": ("_H1_SUMMARY_PARTS",),
+    "09b_SQ1_robustness.py": ("_ROB2_PARTS", "_MAIN_PARTS"),
 }
 
 # The approved lists of each batch, keyed by its anchor (a commit-hash prefix).
