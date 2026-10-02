@@ -1,49 +1,47 @@
-"""
-SQ2_HLS_DIAGNOSTICS.PY — the E-series behind the HLS validation decisions.
+"""sq2_hls_diagnostics.py - E7 / E8 / E9: the evidence behind the HLS method decisions
 
-A ONE-OFF DIAGNOSTIC, NOT A PIPELINE STAGE. It carries no stage number, no
-pipeline module imports it (tests/test_sq2_hls_diagnostics.py does), and nothing
-downstream reads what it writes. ARCHIVED
-METHOD EVIDENCE (CL-1 B3, 2026-09-16): its committed CSVs are the record the
-algorithm document and docs/decisions_sq2.md cite. It exists
-because the dated A.3, A.5, A.6, A.7 and A.10 paragraphs of
-docs/sq2_hls_grid_bootstrap_algorithm.md cite E7, E8 and E9 by name as the
-evidence for the author decisions of 2026-08-21 and 2026-08-22, and evidence a
-thesis cites must be reproducible by someone other than its author.
-
-READ-ONLY with respect to the pipeline. Nothing under data/ or the rest of
-output/ is touched, and the three production modules it imports from
-(sq2_hls, sq2_hls_mc) are used, never modified.
-
-    E7  grid resolution at production scale. Setting C, n ~ 23,000, c = 1,
-        R = 200: the HLS 10-point equidistant bootstrap grid, that grid plus
-        gamma_hat, and the A.6 production grid, all evaluated on the SAME
-        replications so the three differ only in the grid. Reports coverage
-        against nominal and the median width of the 95 % set in units of the
-        bootstrap-grid spacing. -> author decision 2 of 2026-08-22 (A.6).
-    E8  bandwidth constant. R = 1,000, gated sizes, c in {1.5, 2} against the
-        c = 1 column of the D-run: whether a common c passes all three designs.
-        -> the bandwidth clearance in A.7.
-    E9  STEP 2 variant and multiplier law. R = 1,000: setting A over
-        {V0, V1} x {N(0,1), Rademacher}, and settings B and C under V1 with
-        Rademacher. -> the STEP 2 / multiplier clearance in A.7.
-
-DEFAULT INVOCATION VALIDATES, IT DOES NOT COMPUTE. Re-running the three
-diagnostics costs about seven hours, which is not a thing to do on every commit
-or in the test suite. So:
-
-    python src/sq2_hls_diagnostics.py              # validate committed artefacts
-    python src/sq2_hls_diagnostics.py --run e8     # re-materialise one
-    python src/sq2_hls_diagnostics.py --run all    # re-materialise all three
-
-Validation recomputes the sha256 of each committed CSV and compares it with the
-hash its own manifest records, so a silently edited artefact is caught. It does
-NOT re-derive the numbers; only --run does that.
-
-Every manifest records the seeds and the complete configuration of its run, so
-the author can re-materialise on Euler before submission (parked item D9). The
-committed CSVs are transcriptions of the runs of 2026-08-22 whose console output
-is quoted in the Part D report; --run regenerates them from the same seeds.
+PURPOSE   A ONE-OFF DIAGNOSTIC, NOT A PIPELINE STAGE: no stage number, no
+          pipeline module imports it (tests/test_sq2_hls_diagnostics.py does),
+          and nothing downstream reads what it writes. ARCHIVED METHOD EVIDENCE
+          (CL-1 B3, 2026-09-16): the dated A.3, A.5, A.6, A.7 and A.10
+          paragraphs of docs/sq2_hls_grid_bootstrap_algorithm.md cite E7, E8 and
+          E9 by name as the evidence for the author decisions of 2026-08-21 and
+          2026-08-22, and evidence a thesis cites must be reproducible by
+          someone other than its author.
+            E7  grid resolution at production scale. Setting C, n ~ 23,000,
+                c = 1, R = 200: the HLS 10-point equidistant bootstrap grid,
+                that grid plus gamma_hat, and the A.6 production grid, all on
+                the SAME replications. Coverage against nominal and the median
+                width of the 95 % set in bootstrap-grid spacings. -> author
+                decision 2 of 2026-08-22 (A.6).
+            E8  bandwidth constant. R = 1,000, gated sizes, c in {1.5, 2}
+                against the c = 1 column of the D-run. -> the bandwidth
+                clearance in A.7.
+            E9  STEP 2 variant and multiplier law. R = 1,000: setting A over
+                {V0, V1} x {N(0,1), Rademacher}, settings B and C under V1 with
+                Rademacher. -> the STEP 2 / multiplier clearance in A.7.
+INPUTS    sq2_hls and sq2_hls_mc (imported, never modified); simulated data
+OUTPUTS   output/tables/sq2/diagnostics/hls_mc/e7_grid_resolution.csv,
+            e8_bandwidth_constant.csv, e9_step2_multiplier.csv, each with a
+            manifest recording its seeds and complete configuration
+RUN       python src/sq2_hls_diagnostics.py            # validate committed CSVs
+          python src/sq2_hls_diagnostics.py --run e8   # re-materialise one
+          python src/sq2_hls_diagnostics.py --run all  # re-materialise all three
+          DEFAULT INVOCATION VALIDATES, IT DOES NOT COMPUTE: re-running costs
+          about seven hours. Validation recomputes the sha256 of each committed
+          CSV against its manifest, so a silently edited artefact is caught; it
+          does NOT re-derive the numbers - only --run does.
+CONTENTS  shared helpers   sha256_of
+          E7               e7_grids
+          E8               e8_cells
+          E9               run_e9_cell
+          artefacts        DIAGS
+CONTRACT  READ-ONLY with respect to the pipeline: nothing under data/ or the
+          rest of output/ is touched. The committed CSVs are transcriptions of
+          the runs of 2026-08-22 whose console output is quoted in the Part D
+          report; --run regenerates them from the same seeds, so the author can
+          re-materialise on Euler before submission (parked item D9).
+REGISTER  A.3, A.5, A.6, A.7, A.10; CL-1 B3; D9 (parked)
 """
 from __future__ import annotations
 
