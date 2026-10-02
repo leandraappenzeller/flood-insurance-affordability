@@ -1,49 +1,66 @@
-"""
-SQ2_HLS.PY — the HLS (2019) grid-bootstrap primitives.
+"""sq2_hls.py - the HLS (2019) grid-bootstrap: primitives, mandatory points, the set
 
 Hidalgo, J., Lee, J. & Seo, M. H. (2019), "Robust inference for threshold
 regression models", Journal of Econometrics 210(2), 291-309.
 
-EVERY EQUATION HERE IS CITED BY ITS SECTION IN
-`docs/sq2_hls_grid_bootstrap_algorithm.md`, which is the author's transcription
-checked against the JoE accepted version on 2026-08-21. Nothing is re-derived
-from the paper, and nothing marked READING or DEVIATION in that file is
-re-opened here.
-
-WHAT PART A PROVIDES
---------------------
-    epanechnikov(u)     the kernel of Assumption K (A.3), kappa_2 = 1/5
-    rot_bandwidth(...)  the production bandwidth, a = c * 2.344 * s_q * n^(-1/5)
-                        with c = ROT_C = 1 (decision 2026-08-21)
-    cv_bandwidth(...)   the DEVIATION bandwidth: leave-one-out CV on the r2
-                        regression (A.3, author clarification 2026-08-21);
-                        RETAINED, SUPERSEDED 2026-08-21, test-only
-    xi_hat(...)         the scale estimator of eq. 16 (A.3), evaluated ONCE at
-                        gamma_hat
-
-WHAT IT DELIBERATELY DOES NOT PROVIDE
--------------------------------------
-No higher-order kernel, and no repair of a degenerate or non-positive xi_hat.
-A.10 lists both as items the agent must not resolve alone: `xi_hat` returns a
-status and a reason instead of a number it cannot justify, exactly as
-`10_SQ2_threshold.estimate_eta_hat_sq` does for Hansen's eta^2.
-
-WHY THE CV IS NOT A DOUBLE LOOP
--------------------------------
-The Epanechnikov kernel has compact support, so for a given bandwidth only the
-q-window [q_t - a, q_t + a] contributes. Expanding
-
-    K((q_s - q_t)/a) = 0.75 * (1 - (q_s - q_t)^2 / a^2)
-
-inside that window turns every Nadaraya-Watson sum into a fixed combination of
-windowed sums of 1, r, q, q*r, q^2 and q^2*r, each of which is a difference of
-two prefix sums once q is sorted. The whole CV curve therefore costs
-O(n log n) per bandwidth instead of O(n^2). At the production n (~23,000) the
-naive form would need a 23,000 x 23,000 kernel matrix per bandwidth, 40 times.
-
-`tests/test_sq2_hls.py` checks this against an explicit double loop at n = 200
-to 1e-10, which is the only reason the fast form may be trusted.
+PURPOSE   The Stage-2b confidence set of 10_SQ2_threshold.py, in three parts:
+            PART A   primitives (A.3): epanechnikov(u), the kernel of
+                     Assumption K, kappa_2 = 1/5; rot_bandwidth(...), the
+                     production bandwidth a = c * 2.344 * s_q * n^(-1/5) with
+                     c = ROT_C = 1 (decision 2026-08-21); cv_bandwidth(...), the
+                     leave-one-out CV DEVIATION bandwidth on the r2 regression,
+                     RETAINED, SUPERSEDED 2026-08-21, test-only; xi_hat(...),
+                     the scale estimator of eq. 16, evaluated ONCE at gamma_hat.
+            PART B   the CLSE gamma_tilde (A.2), the strict local minima and
+                     the bootstrap grid (A.6 (i)-(iii), the dated paragraph of
+                     2026-08-21), and the one artefact Part B owns: the
+                     mandatory points per cell, written by main().
+            STAGE 2b hls_confidence_set(...), the grid-bootstrap set for one
+                     cell (A.4, A.5, A.6 as amended), called by 10 and 10b.
+          EVERY EQUATION IS CITED BY ITS SECTION in
+          docs/sq2_hls_grid_bootstrap_algorithm.md, the author's transcription
+          checked against the JoE accepted version on 2026-08-21. Nothing is
+          re-derived from the paper, and nothing marked READING or DEVIATION
+          there is re-opened here.
+INPUTS    (main, Part B) the estimation frame through 10's own builders
+            (build_base_panel, assemble_outcomes, build_controls; units -> 07b,
+            nfip_sfh_analysis -> 03)
+OUTPUTS   (main, Part B)
+          output/tables/sq2/diagnostics/hls_mandatory_points/
+            sq2_hls_mandatory_points.csv -> 10 (load_mandatory_points)
+            sq2_hls_mandatory_points_manifest.json
+          output/logs/hls_partB_diag.csv (the per-cell Part B transcript, F-30)
+RUN       python src/sq2_hls.py (Part B only, all twelve cells); before 10.
+          A library that can also be run: the rules and the artefact they
+          produce live in one module.
+CONTENTS  1 IMPORTS                                        (imports)
+          2 PART A: KERNEL, BANDWIDTH, SCALE               epanechnikov
+          3 PART B: CLSE AND THE BOOTSTRAP GRID            clse_gamma_tilde
+          4 THE MANDATORY-POINTS ARTEFACT (the Part B run) cell_mandatory_points
+          5 STAGE 2b: THE CONFIDENCE SET                   load_mandatory_points
+          6 CLI                                            (the __main__ guard)
+CONTRACT  WHAT IT DELIBERATELY DOES NOT PROVIDE: no higher-order kernel, and no
+          repair of a degenerate or non-positive xi_hat. A.10 lists both as
+          items the agent must not resolve alone: xi_hat returns a status and a
+          reason instead of a number it cannot justify, exactly as
+          10_SQ2_threshold.estimate_eta_hat_sq does for Hansen's eta^2.
+          WHY THE CV IS NOT A DOUBLE LOOP: the Epanechnikov kernel has compact
+          support, so only the q-window [q_t - a, q_t + a] contributes, and
+          expanding K((q_s - q_t)/a) = 0.75 * (1 - (q_s - q_t)^2 / a^2) inside
+          it turns every Nadaraya-Watson sum into windowed sums of 1, r, q, q*r,
+          q^2 and q^2*r, each a difference of two prefix sums once q is sorted:
+          O(n log n) per bandwidth instead of O(n^2).
+          tests/test_sq2_hls.py checks this against an explicit double loop at
+          n = 200 to 1e-10, which is the only reason the fast form may be
+          trusted. Text pins (test_pass_safety): 'resolve_out_dirs("final",
+          run_root)', HLS_PART_B_DIAG_RELPATH, no %TEMP%.
+REGISTER  A.2-A.7, A.10 of docs/sq2_hls_grid_bootstrap_algorithm.md; F-30;
+          PASS-1; CL-1 B4b-2
 """
+
+# #####################################################################
+# 1  IMPORTS
+# #####################################################################
 
 from __future__ import annotations
 
@@ -53,9 +70,11 @@ from typing import Any
 
 import numpy as np
 
-# ---------------------------------------------------------------------------
-# Kernel (A.3, Assumption K)
-# ---------------------------------------------------------------------------
+# #####################################################################
+# 2  PART A: KERNEL, BANDWIDTH, SCALE
+# #####################################################################
+
+# --- Kernel (A.3, Assumption K) ---
 #: The kernel's exact moments (kappa_2 = 1/5, on which A.3 Remark 2 turns, and
 #: kappa_4 = 3/35) are asserted numerically by tests/test_sq2_hls.py; no
 #: constant carries them (CL-1 B4b-2, 2026-09-16).
@@ -101,9 +120,7 @@ def epanechnikov(u: np.ndarray | float) -> np.ndarray:
     return out
 
 
-# ---------------------------------------------------------------------------
-# Leave-one-out CV bandwidth (A.3 DEVIATION + author clarification 2026-08-21)
-# ---------------------------------------------------------------------------
+# --- Leave-one-out CV bandwidth (A.3 DEVIATION + author clarification 2026-08-21) ---
 def cv_grid(q: np.ndarray, c_low: float = CV_C_LOW, c_high: float = CV_C_HIGH,
             n_points: int = CV_N_POINTS) -> np.ndarray:
     """The candidate bandwidths: c * 2.344 * s_q * n^(-1/5), c log-spaced.
@@ -287,9 +304,7 @@ def cv_bandwidth(q: np.ndarray, r2: np.ndarray,
     }
 
 
-# ---------------------------------------------------------------------------
-# Scale estimator xi_hat (A.3, eq. 16)
-# ---------------------------------------------------------------------------
+# --- Scale estimator xi_hat (A.3, eq. 16) ---
 def rot_bandwidth(q: np.ndarray, c: float = ROT_C) -> float:
     """a = c * 2.344 * s_q * n^(-1/5): the production bandwidth (A.3).
 
@@ -474,9 +489,11 @@ def r2_from_fit(x: np.ndarray, delta_hat: np.ndarray) -> np.ndarray:
     return (x @ delta_hat) ** 2
 
 
-# ===========================================================================
-# PART B — CLSE gamma_tilde, mandatory points, and the bootstrap grid
-# ===========================================================================
+# #####################################################################
+# 3  PART B: CLSE AND THE BOOTSTRAP GRID
+# #####################################################################
+
+# --- PART B — CLSE gamma_tilde, mandatory points, and the bootstrap grid ---
 # The governing text is the DATED paragraph appended to A.6 on 2026-08-21
 # ("Author decision 2026-08-21 (grid vs admissible support)", and the "Source of
 # mandatory points" definition that sits directly above its Rules). The earlier
@@ -671,9 +688,11 @@ def build_hls_grid(q: np.ndarray, gamma_hat: float, gamma_tilde: float,
     }
 
 
-# ---------------------------------------------------------------------------
-# The mandatory-points artefact
-# ---------------------------------------------------------------------------
+# #####################################################################
+# 4  THE MANDATORY-POINTS ARTEFACT (the Part B run)
+# #####################################################################
+
+# --- The mandatory-points artefact ---
 #: The provenance record for the artefact below. Written through
 #: core_io.stage_manifest, so it carries executed_utc, the environment, the git
 #: state, per-input SHA-256 and the runtime - the block a bespoke dict omits.
@@ -921,13 +940,11 @@ def main() -> None:
     print("wrote " + MANDATORY_POINTS_MANIFEST_RELPATH)
 
 
-if __name__ == "__main__":
-    main()
+# #####################################################################
+# 5  STAGE 2b: THE CONFIDENCE SET
+# #####################################################################
 
-
-# ---------------------------------------------------------------------------
-# Stage 2b: the HLS grid-bootstrap confidence set (A.4, A.5, A.6 as amended)
-# ---------------------------------------------------------------------------
+# --- Stage 2b: the HLS grid-bootstrap confidence set (A.4, A.5, A.6 as amended) ---
 #: A.6/HLS Section 6: B = 399. The set interpolates between grid points, so
 #: GRID DENSITY sets the resolution of the set, not B; B only sets the precision
 #: of the per-point quantile (399 draws place the 95 % quantile at the 380th
@@ -1206,3 +1223,11 @@ def _empty_set_fields() -> dict[str, Any]:
         "accepted": np.zeros(0, dtype=bool), "qlr_scaled": np.zeros(0),
         "crit_on_grid": np.zeros(0),
     }
+
+
+# #####################################################################
+# 6  CLI
+# #####################################################################
+
+if __name__ == "__main__":
+    main()
