@@ -346,8 +346,8 @@ def primary_input(relpath: str) -> str:
     A pass rebuilds only the change-outcome chain; the inputs it shares with the
     primary run (acs_analysis and fiar_tract of the reference year, the NRI
     tract index, and the NFIP analysis file for 07b's in-force check) exist only
-    in the primary tree and are READ there, never rebuilt or copied. On the primary pass this
-    is exactly the path run_root() would give. Read-only: every write still goes
+    in the primary tree and are READ there, never rebuilt or copied. On the
+    primary pass this is exactly the path run_root() would give. Read-only: every write still goes
     through run_root() and assert_not_primary_tree. A stage records what it read
     this way with primary_reads_extra().
     """
