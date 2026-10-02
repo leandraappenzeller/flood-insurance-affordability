@@ -1,11 +1,34 @@
 #!/usr/bin/env python
-"""
-sq2_trim_diagnostic.py -- DOES THE 15 % TRIM SET THE THRESHOLD? MEASURED.
+"""sq2_trim_diagnostic.py - does the 15 % trim set the threshold? Measured.
 
-STANDALONE DIAGNOSTIC. Not a pipeline stage: it carries no numeric prefix, is
-never invoked by a stage, and NOTHING downstream reads what it writes. Its
-siblings in kind are sq2_eta_diagnostics.py, sq2_validate_hansen.py and
-sq2_build_durlauf_johnson.py.
+PURPOSE   STANDALONE DIAGNOSTIC, not a pipeline stage: no numeric prefix, never
+          invoked by a stage, and NOTHING downstream reads what it writes (its
+          siblings in kind are sq2_eta_diagnostics.py, sq2_validate_hansen.py
+          and sq2_build_durlauf_johnson.py). It measures the shape of SSE(gamma)
+          over almost the whole support and reports where its minima are. It
+          reports; it does not repair (see WHY IT EXISTS below).
+INPUTS    data/processed/threshold_h3_panel_{CER,CDI,DII}_FIAR_bivariate.parquet
+            -> 10 (the frozen panels)
+          output/tables/sq2/robustness/threshold_h3_robustness.csv, the
+            trim_0.15_legacy row (reference eta_hat_sq and tau_hat) -> 10b
+OUTPUTS   output/tables/sq2/diagnostics/trim/sq2_trim_sse_profile_{CER,CDI,DII}.parquet
+          output/tables/sq2/diagnostics/trim/sq2_trim_local_minima.csv
+          output/tables/sq2/diagnostics/trim/sq2_trim_sensitivity.csv
+          output/figures/diagnostics/sq2_trim_lr_profile.png
+RUN       python src/sq2_trim_diagnostic.py
+          python src/sq2_trim_diagnostic.py --no-write     # compute and print only
+          after 10_SQ2_threshold.py --mode final AND 10b_SQ2_robustness.py (D-B):
+          before 10b it raises, naming the missing row, rather than falling back
+          to the production summary.
+CONTENTS  panels and the production constants   load_panel
+          TASK 1 - SSE and LR profile           sse_profile
+          TASK 2 - local minima                 local_minimum_indices
+          TASK 3 - the trim ladder              trim_ladder_row
+          TASK 4 - figure                       make_figure
+CONTRACT  Calls build_threshold_grid_hansen_trim() by name (D-B); asserts the
+          ladder's 0.15 rung reproduces the pre-D-B production grid;
+          eta_hat_sq is READ, never re-estimated. The rationale follows.
+REGISTER  D-B; D8; the SQ2 status report of 2026-08-20
 
 WHY IT EXISTS
 -------------
@@ -80,33 +103,6 @@ threshold_h3_robustness.csv, never re-estimated. That row is the PRE-D-B
 primary: since D-B (2026-08-20) production no longer uses a trim at all, so
 the production summary is the wrong reference for a diagnostic about the trim
 (see load_primary_summary). The primary model is bivariate, so X is (n, 0).
-
-OUTPUTS (the only files written)
---------------------------------
-  output/tables/sq2/diagnostics/trim/sq2_trim_sse_profile_{CER,CDI,DII}.parquet
-  output/tables/sq2/diagnostics/trim/sq2_trim_local_minima.csv
-  output/tables/sq2/diagnostics/trim/sq2_trim_sensitivity.csv
-  output/figures/diagnostics/sq2_trim_lr_profile.png
-
-RUN ORDER -- THIS NOW DEPENDS ON 10b (D-B, 2026-08-20)
-------------------------------------------------------
-Until D-B this script needed only 10_SQ2_threshold's frozen panels and summary.
-It now reads its reference eta_hat_sq and tau_hat from the `trim_0.15_legacy` row
-of output/tables/sq2/robustness/threshold_h3_robustness.csv, which only
-src/10b_SQ2_robustness.py writes. So the order is:
-
-    10_SQ2_threshold.py --mode final   ->   10b_SQ2_robustness.py
-                                       ->   sq2_trim_diagnostic.py
-
-Running this before 10b raises with a message naming the missing row rather than
-falling back to the production summary -- a fallback would silently substitute
-the NEW grid's tau for the trim-0.15 one and quietly corrupt every LR column
-here. See load_primary_summary().
-
-RUN
----
-  python src/sq2_trim_diagnostic.py
-  python src/sq2_trim_diagnostic.py --no-write     # compute and print only
 """
 from __future__ import annotations
 
