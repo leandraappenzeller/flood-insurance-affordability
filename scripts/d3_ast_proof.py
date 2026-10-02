@@ -107,6 +107,9 @@ D31_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
         "compute_gradient", "compute_association", "_slope_diagnostics_for_association",
         "_response_results_dir", "_write_response_tables", "_dose_response_panel",
         "run_dose_response"),
+    "09_SQ1_national.py": ("build_fiar_tract", "build_percentiles_by_year",
+                           "build_income_moe_diagnostic", "assert_no_other_basis_written",
+                           "_resolve_run_dirs", "_build_tables"),
 }
 D31_STRING_EDITS: dict[str, tuple[tuple[str, str, str], ...]] = {
     "09d_benchmark_appendix.py": (
@@ -133,6 +136,17 @@ D31_STRING_EDITS: dict[str, tuple[tuple[str, str, str], ...]] = {
          "PART 2 — FIAR x coverage-response link (SQ1 dose-response premise)",
          "FIAR x coverage-response link (SQ1 dose-response premise)"),
     ),
+    "09_SQ1_national.py": (
+        ("report_sample_and_definitions",
+         "  !! REGRESSION MODE: IN_FORCE_MODE = 'window' counts policy TERMS, not",
+         "  !! IN_FORCE_MODE = 'window' counts policy TERMS, not policies in"),
+        ("report_sample_and_definitions",
+         "     policies in force. This run reproduces the pre-correction results",
+         "     force. Window mode is retired (docs/decisions_sq1.md D-CU) and"),
+        ("report_sample_and_definitions",
+         "     and must NOT be used for thesis-facing numbers.",
+         "     must NOT be used for thesis-facing numbers."),
+    ),
 }
 D31_DELETED_DEFS: dict[str, tuple[str, ...]] = {}
 # file -> NON-def names deleted: the module-level assignment of each name and any
@@ -140,6 +154,7 @@ D31_DELETED_DEFS: dict[str, tuple[str, ...]] = {}
 D31_NONDEF_DELETIONS: dict[str, tuple[str, ...]] = {
     "09e_income_basis_comparison.py": ("_base",),
     "09c_FIAR_response_link.py": ("ALLOW_DIRTY", "FORCE_STALE", "_base"),
+    "09_SQ1_national.py": ("_H1_SUMMARY_PARTS",),
 }
 
 # The approved lists of each batch, keyed by its anchor (a commit-hash prefix).

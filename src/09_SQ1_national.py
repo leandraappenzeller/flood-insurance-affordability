@@ -1,199 +1,73 @@
-"""
-09_SQ1_NATIONAL.PY — SQ1 primary analysis: the post-RR 2.0 FIAR distribution
-                     and its departure from pre-reform benchmarks
-============================================================================
-RESEARCH QUESTION (SQ1)
------------------------
-"What is the post-RR 2.0 distribution of household flood-insurance burden
-across U.S. census tracts under fully implemented risk-based pricing, and how
-does it compare to pre-reform benchmarks?"
+"""09_SQ1_national.py - SQ1 primary: the FIAR distribution and H1 against CBO (2017)
 
-HYPOTHESIS (H1)  — DIRECTIONAL
-------------------------------
-"Fully implemented risk-based pricing is associated with a FIAR above the
-pre-reform literature benchmark (CBO 2017)."
-
-WHAT THIS FILE ANSWERS
------------------------------------------
-  1.  Which FIAR measure and analysis sample are used.
-  2.  What the national 2024 FIAR distribution looks like.
-  3.  How the 2024 aggregate compares with the CBO (2017) benchmark, and what
-      amount of insurance the compared sample actually buys (median coverage).
-      This is the only input to the H1 verdict.
-  3a. How premium and coverage compare with CBO WITHOUT an income denominator
-      (supplementary).
-  3b. Where the bulk of the 2024 distribution sits, against CBO's 0.5%-1.5%
-      range (descriptive, and outside the verdict path).
-  4.  The H1 conclusion.
-
-It does NOT run, print, or conclude anything about robustness. Robustness lives
-in 09b_SQ1_robustness.py and is never imported or executed from here. The
-FIAR x coverage-response link lives in 09c_FIAR_response_link.py.
-The supplementary mean-premium appendix comparison (Choi et al. 2024) lives in
-09d_benchmark_appendix.py *.
-
-BENCHMARK DESIGN
-----------------
-  CBO (2017) is the single benchmark of this analysis and the only input to the
-  H1 verdict. Comparability is a "close analog", and what that phrase covers is
-  held in three separate categories so that no item appears in two of them:
-
-  DOCUMENTED FROM THE SOURCE. The report has been read, so CBO's universe, its
-    minimum-policy floor of 25, its income concept, its denominator population
-    and its counting unit (policies in effect on 2016-08-31, a point-in-time
-    snapshot) are all recorded facts. They are held once as the Box 3 constants
-    in sq1_core and stated in table 03.
-  DIFFERENT HERE, AND KNOWN TO BE. Two, both documented on each side rather than
-    unknown. (i) The DENOMINATOR POPULATION: CBO divides by the median income of
-    households in single-family residences, DERIVED from the 2010-2014 ACS
-    rather than taken from a published table, so it cannot be reconstructed and
-    this analysis divides by the all-household ACS median instead. The direction
-    is known — this project's ratio is inflated relative to CBO's — so a reported
-    difference reads as an upper bound on the true one. This is the single
-    difference that cannot be closed. (ii) The FLOOR: min-10 here against CBO's
-    25, a deliberate choice, with the CBO-aligned floor carried as a sensitivity
-    in ROB 3. The COUNTING UNIT is NOT on this list: CBO counts policies in
-    effect on one date and so does this analysis, and only the date differs.
-  UNKNOWN ABOUT THE SOURCE. CBO publishes no sampling uncertainty for the 0.8%,
-    so the benchmark enters as a fixed constant and every interval reported here
-    covers this study's estimate alone.
-
-  CBO reports both a central value (0.8% of household income, p. 18) and a range 
-  holding the central two thirds of its RATIOS, i.e. of tracts (0.5%-1.5%, p. 18). Only the FIRST decides H1, which is
-  a hypothesis about a central tendency. The band comparison (table 07) is
-  DESCRIPTIVE: it says where the bulk of the distribution sits and how that
-  compares with CBO's range, and it is computed, printed and stored entirely
-  outside the verdict path — it never enters build_h1_summary and cannot change
-  the verdict. Because the reference share counts TRACTS, only the
-  equal-weighted row of table 07 is differenced against it; the policy-weighted
-  row measures a share of policies and is flagged as not comparable.
-
-  MEDIAN COVERAGE. The comparison is a premium-to-income ratio, so it is only
-  readable if the amount of insurance behind the premium is known: a higher
-  ratio means something different when it buys more cover. Table 03 therefore
-  carries the retained sample's policy-level median building coverage, its
-  median building+contents coverage, and the share of policies sitting at the
-  $250,000 statutory single-family building limit.
-
-  TWO COMPARISONS WITHOUT THE INCOME DENOMINATOR. Table 03 also sets this
-  sample's policy-level median PREMIUM against CBO's $450 for primary
-  single-family non-condominium policies, and its median COVERAGE against CBO's
-  $280,000 (both p. 19). Neither uses the income denominator, so neither carries
-  the gap that keeps the ratio comparison a close analog. The premium comparison
-  is reported nominal and real — CBO's 2016 dollars restated with the CPI-U
-  reference table — and at two snapshot dates: this project's primary
-  31 December and CBO's 31 August, the latter marked as the aligned one because
-  the within-year median premium moves 13-15% between June and December. The
-  coverage comparison is nominal only: the statutory building limit is a nominal
-  cap that has never been indexed. Each carries its limitations as a column.
-
-  *The mean-premium comparison, Choi et al. (2024), is APPENDIX-ONLY, in
-  09d_benchmark_appendix.py: correspondence with that study's authors
-  established that their design differs structurally from this project's
-  (non-SFHA focus, a different premium field), so it cannot bear inferential
-  weight and cannot reach the H1 verdict. FIAR_mean is still computed and
-  written to the shared tract files, because the appendix and other downstream
-  analyses read it — it simply has no primary-table role.
-
-INFERENCE
----------
-95% percentile confidence intervals from a bootstrap that resamples COMPLETE
-COUNTIES (2,445 clusters), not individual tracts. Premiums are strongly
-correlated within a county (flood zone, rate class, WYO carrier), so an i.i.d.
-tract bootstrap understates the interval by roughly a factor of five on this
-data. The benchmark is treated as a FIXED constant because the source
-publishes no sampling uncertainty for it — stated as a limitation in every
-output. NO p-value is reported: an ordinary bootstrap is centred on the
-observed estimate rather than on the null, so the proportion of draws below
-the benchmark is not a valid hypothesis-test p-value.
-
-INPUT
------
-  data/processed/matched_tract_{BASIS}_{YEAR}.parquet   (07_acs_nfip_match.py)
-  data/processed/fiar_sample_counts_{BASIS}.csv         (07_acs_nfip_match.py)
-  data/processed/fiar_unmatched_tracts_{BASIS}.csv      (07_acs_nfip_match.py)
-  data/processed/nfip_sfh_analysis.parquet              (03_nfip_filters_applied.py)
-
-OUTPUT
-------
-  data/processed/fiar_tract_{BASIS}_{YEAR}.parquet  SHARED analytical data,
-      consumed by 10_SQ2_*, 11_SQ3_*, 13_figures, 14_casestudies and
-      09b/09c/09d/09e.
-      The income_basis column travels in from 07.
-
-INCOME BASIS
-------------
---income-basis selects which ACS median is the FIAR DENOMINATOR:
-
-  B19013        median_hh_income, all households (B19013_001E)  — the DEFAULT,
-                and the basis every downstream script reads
-  B25119_owner  median_hh_income_owner, owner-occupied units (B25119_002E)
-
-ONE run resolves ONE basis, writes ONE tract file per year and ONE output tree.
-There is no multi-basis loop: a script that also wrote the other basis's data
-file would be a second owner of that artefact, and two owners is how a stale
-file survives a re-run of the script meant to replace it. Running the other
-basis is a second invocation, and it produces a second data file and a second
-set of tables — never a second H1 verdict, because the verdict belongs to
-whichever basis the thesis reports.
-
-The basis DEFINITION is read from 07_acs_nfip_match.INCOME_DEFINITIONS via
-sq1_core.basis_spec(); the output TREE from sq1_core.basis_paths(). Neither is
-restated in this file.
-
-  --income-basis B19013 (default)          --income-basis B25119_owner
-  ---------------------------------------  ---------------------------------
-  data/processed/fiar_tract_B19013_{YEAR}.parquet
-                                           data/processed/fiar_tract_B25119_owner_{YEAR}.parquet
-  output/tables/sq1/                       output/tables/sq1/owner_income_B25119/
-  output/logs/sq1_national.log             output/logs/sq1_B25119.log
-
-  <tree>/primary/
-      01_sample_and_rr2_audit.csv
-      02_fiar_distribution_2024.csv
-      03_benchmark_comparison_2024.csv
-      04_h1_summary_2024.csv
-      05_context_change_2023_2024.csv
-      06_fiar_percentiles_by_year.csv     downstream interface (09b and 13 read this)
-      07_burden_band_comparison_2024.csv  descriptive; NOT part of the verdict
-      sq1_primary_manifest.json
-  <tree>/appendix/illustrative/           top-N tract tables (illustration only)
-  <tree>/diagnostics/                     attrition, unstable no-floor rankings,
-                                          the income-denominator precision grid,
-                                          and the income-weighting replication
-                                          of CBO (2017), p. 2
-
-RUN ORDER
----------
-  python src/07_acs_nfip_match.py
-  python src/09_SQ1_national.py     [--income-basis B19013|B25119_owner]
-                                    [--report-mode summary|full|debug]
-  python src/09b_SQ1_robustness.py  [--income-basis ...]  (separate; never run from here)
-  python src/09c_FIAR_response_link.py                    (separate; never run from here)
-  python src/09d_benchmark_appendix.py                     (separate; never run from here)
-  python src/09e_income_basis_comparison.py               (separate; needs both bases)
-
-or, for the whole chain, in dependency order and started by hand:
-
-  07 (one run, both bases), then 09 and 09b per basis, then 09c and 09d (B19013
-  only), then 09e (needs both bases). The command list is in README.md.
-
-Every stage in this chain refuses to start on a dirty git working tree; pass
---allow-dirty to proceed deliberately, and the manifest records the flag and the
-dirty state. Where git itself is unavailable the manifest records the tree state as
-unknown and the stage runs.
-
-WHAT THIS FILE MAY NEVER DO
----------------------------
-  * run, read or conclude anything about robustness (that is 09b's);
-  * write another income basis's data file (asserted);
-  * report a distribution statistic without an interval (table 02 and table 03
-    both carry county-block bootstrap intervals);
-  * produce artefacts that correspond to no commit without saying so.
+PURPOSE   Answers SQ1 ("What is the post-RR 2.0 distribution of household
+          flood-insurance burden across U.S. census tracts under fully
+          implemented risk-based pricing, and how does it compare to pre-reform
+          benchmarks?") and tests H1 (directional: the FIAR lies ABOVE the
+          pre-reform CBO 2017 benchmark). In order: which FIAR measure and sample
+          are used (01); the national 2024 FIAR distribution (02); the aggregate
+          against CBO (2017), with the coverage the sample buys, the only input
+          to the H1 verdict (03); premium and coverage against CBO without an
+          income denominator (03, supplementary); where the bulk of the
+          distribution sits against CBO's 0.5-1.5 % range (07, descriptive,
+          outside the verdict path); the H1 conclusion (04). It writes the shared
+          fiar_tract file.
+INPUTS    data/processed/matched_tract_<basis>_<year>.parquet -> 07
+          data/processed/fiar_sample_counts_<basis>.csv,
+            fiar_unmatched_tracts_<basis>.csv -> 07
+          data/processed/nfip_sfh_analysis.parquet -> 03
+          data/reference/cpi_u_reference.csv -> tracked reference table
+          07's stage manifest (producer-input check)
+OUTPUTS   data/processed/fiar_tract_<basis>_<year>.parquet (SHARED analytical
+            data; the income_basis column travels in from 07) -> 07b (in a pass),
+            09b, 09c, 09d, 09e, 10_SQ2_threshold, 11, 13, 14
+          <tree>/primary/01_sample_and_rr2_audit.csv, 02_fiar_distribution_2024.csv,
+            03_benchmark_comparison_2024.csv, 04_h1_summary_2024.csv,
+            05_context_change_2023_2024.csv, 06_fiar_percentiles_by_year.csv
+            (read by 09b and 13), 07_burden_band_comparison_2024.csv (descriptive,
+            NOT part of the verdict) -> 09b, 09d, 13
+          <tree>/appendix/illustrative/ (top-N tract tables, illustration only)
+          <tree>/diagnostics/ (attrition, unstable no-floor rankings, the
+            income-denominator precision grid, the income-weighting replication of
+            CBO 2017 p. 2)
+          manifest <tree>/primary/sq1_primary_manifest.json
+          (<tree> = output/tables/sq1/ for B19013,
+          output/tables/sq1/owner_income_B25119/ for B25119_owner; the log is
+          output/logs/sq1_national.log or sq1_B25119.log)
+RUN       python src/09_SQ1_national.py [--income-basis B19013|B25119_owner]
+            [--report-mode summary|full|debug] [--allow-dirty] [--force]; after 07
+            (one run, both bases). 09b, 09c, 09d and 09e are separate stages,
+            never run from here. Primary-only (core_io.PRIMARY_ONLY_STAGES; refuses
+            a pass before reading anything).
+CONTENTS  1 IMPORTS AND CONFIGURATION                (imports, constants, basis)
+          2 INPUTS AND THE FIAR TRACT FILE           load_matched_tracts
+          3 TABLE 01 - SAMPLE AND RR 2.0 AUDIT       build_sample_audit
+          4 TABLE 02 - THE FIAR DISTRIBUTION         _distribution_vector
+          5 TABLE 03 - BENCHMARK COMPARISON          _equal_weighted_median
+          6 TABLE 04 - THE H1 SUMMARY                _h1_qualitative_position
+          7 TABLE 07 - THE BURDEN BAND               _band_statistics
+          8 TABLE 05 - POLICY-LEVEL CONTEXT          _snapshot_month_day
+          9 DIAGNOSTIC AND ILLUSTRATIVE TABLES       _rel
+          10 REPORTING                               report_header
+          11 OUTPUT                                  write_manifest
+          12 MAIN                                    _resolve_run_dirs
+CONTRACT  This file may never: run, read or conclude anything about robustness
+          (09b's); write another income basis's data file (asserted); report a
+          distribution statistic without an interval; produce artefacts that
+          correspond to no commit without saying so (every stage of the chain
+          refuses a dirty tree unless --allow-dirty, and the manifest records the
+          flag and the state). Tests import it by path and monkeypatch
+          _resolve_run_dirs, RUN_ROOT and FORCE. Text pins (test_pass_safety):
+          PRIMARY_YEAR is a literal 2024; "_ctx.is_primary and PRIMARY_YEAR not
+          in YEARS"; "fiar_level_valid" and "refusing to compute a LEVEL
+          statistic"; no load_sibling of 04; require_primary_run before the Tee
+          in __main__. Table 04's main_limitation is byte-checked against the
+          baseline (test_sq1_core).
+REGISTER  D1; D2; D-CU; X-025; PASS-1; A8.2; A8.4; CL-2
 """
 
 # =============================================================
-# IMPORTS
+# 1  IMPORTS AND CONFIGURATION
 # =============================================================
 import argparse
 import contextlib
@@ -218,20 +92,16 @@ import numpy as np
 import pandas as pd
 import duckdb
 
-# --- the shared SQ1 library is a NORMAL import: it carries no pipeline number,
-#     because a library has no position in the stage ordering. ---
 import core_io
-# YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
-# pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
-# list type — so the primary run is unchanged (core_io.PAIR_YEARS).
+# YEARS and RUN_ROOT come from the run context (core_io). 09 is primary-only
+# (core_io.PRIMARY_ONLY_STAGES; main() calls require_primary_run), so whenever it
+# runs they equal config.YEARS and the repository root (core_io.repo_root()).
 YEARS = list(core_io.run_context().years)
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
-# set, in which case this stage's data/processed,
-# output/tables and output/logs move under the pass tree
-# while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 import core_stats
 from core_stats import B19001_MIDPOINTS, B19001_COLS
+# --- the shared SQ1 library is a NORMAL import: it carries no pipeline number,
+#     because a library has no position in the stage ordering. ---
 import sq1_core as core
 import labels as GL  # noqa: E402
 
@@ -242,9 +112,7 @@ import labels as GL  # noqa: E402
 #     executes no analysis, prints nothing and writes nothing. ---
 _MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_acsnfip_match")
 
-# =============================================================
-# CONSTANTS
-# =============================================================
+# --- constants ------------------------------------------------
 ANALYSIS_NAME: str = "SQ1 primary — post-RR 2.0 FIAR distribution and benchmark comparison"
 
 RESEARCH_QUESTION: str = (
@@ -266,9 +134,8 @@ APPENDIX_POINTER: str = (
 
 # H1 is a statement about ONE cross-section, and WHICH one is a design decision
 # (docs/preregistration_sq1.md), not a consequence of whatever YEARS happens to
-# hold. It is a literal on purpose: `max(YEARS)` would silently re-point H1 to
-# 2025 under the [2024, 2025] pass — a different hypothesis wearing the same
-# name. A pass never re-points H1.
+# hold. It is a literal, not max(YEARS), so no YEARS configuration can re-point
+# it.
 PRIMARY_YEAR: int = 2024
 
 _ctx = core_io.run_context()
@@ -281,8 +148,8 @@ CONTEXT_YEAR: int = min(YEARS)      # context only, never the H1 year
 
 # Inference settings.
 BOOTSTRAP_UNIT: str = "county (complete 5-digit FIPS blocks)"
-N_BOOT: int = 2_000                 # [~] replicates for the primary 95% CI
-RANDOM_SEED: int = 42               # [~] affects intervals, never point estimates
+N_BOOT: int = 2_000                 # replicates for the primary 95% CI
+RANDOM_SEED: int = 42               # affects intervals, never point estimates
 MIN_VALID_DRAW_SHARE: float = 0.99  # fail loudly below this share of finite draws
 
 # The share of policies that must be RR 2.0-rated before a year may be called
@@ -309,11 +176,11 @@ NO_PRE_REFORM_YEAR_REASON: str = (
 # or scripts/ reads a FIAR_<bracket> column; the ratios remain part of the
 # shared fiar_tract schema, so they are produced here with the rest of the FIAR
 # calculation. Open-ended brackets: < $10,000 -> 5,000; $200,000+ -> 250,000 --
-# both are [*] midpoint ASSUMPTIONS, not published figures. B19001_MIDPOINTS
+# both are midpoint ASSUMPTIONS, not published figures. B19001_MIDPOINTS
 # and B19001_COLS come from core_stats (imported above), where the midpoints
 # are defined and the column list is their key order. That order is what fixes
 # the column order of the shared fiar_tract file.
-FIAR_K_COLS: list[str] = [f"FIAR_{c}" for c in B19001_COLS]       # [-] derived
+FIAR_K_COLS: list[str] = [f"FIAR_{c}" for c in B19001_COLS]       # derived
 
 # BLS CPI-U annual averages, for the real-terms premium context. NOT hardcoded:
 # the values live in data/reference/cpi_u_reference.csv with their series ID,
@@ -334,10 +201,10 @@ FIAR_K_COLS: list[str] = [f"FIAR_{c}" for c in B19001_COLS]       # [-] derived
 # eight-year comparison. This date is used ONLY for the premium comparison; it
 # changes no sample, no ratio and no verdict.
 
-# Preregistered in docs/preregistration_sq1.md A8.4 (resolves the open draft
-# entry A3): §2's 31 December snapshot stands unchanged for the FIAR
-# distribution, the band comparison and the H1 verdict; 31 August applies to
-# the premium comparison alone, which is reported at both dates.
+# Preregistered in docs/preregistration_sq1.md A8.4: §2's 31 December snapshot
+# stands unchanged for the FIAR distribution, the band comparison and the H1
+# verdict; 31 August applies to the premium comparison alone, which is reported
+# at both dates.
 CBO_ALIGNED_SNAPSHOT_MONTH_DAY: str = "08-31"
 
 # Statutory maximum NFIP building coverage for a single-family dwelling
@@ -345,7 +212,6 @@ CBO_ALIGNED_SNAPSHOT_MONTH_DAY: str = "08-31"
 # policies AT the limit rather than assumed: a sample whose median policy sits
 # on the cap has an almost degenerate coverage distribution, which is what makes
 # its premium-to-income ratios comparable across tracts at all.
-# [*] revisit if the statutory limit changes.
 NFIP_BUILDING_COVERAGE_LIMIT: float = 250_000.0
 
 # Every ACS margin of error is published at the 90% confidence level, so the
@@ -362,6 +228,14 @@ ACS_MOE_Z_90: float = 1.645
 #   definition -> 07_acs_nfip_match.INCOME_DEFINITIONS, via core.basis_spec()
 #   output tree -> core.basis_paths()
 # so adding a basis is one edit in 07 plus one entry in core's _BASIS_TREE.
+#
+#   B19013        median_hh_income, all households (B19013_001E) - the DEFAULT,
+#                 and the basis every downstream script reads
+#   B25119_owner  median_hh_income_owner, owner-occupied units (B25119_002E)
+#
+# Running the other basis is a second invocation: a second data file and a
+# second set of tables, never a second H1 verdict, because the verdict belongs to
+# whichever basis the thesis reports.
 INCOME_BASIS_CHOICES: tuple[str, ...] = core.INCOME_BASIS_CHOICES
 DEFAULT_INCOME_BASIS: str = core.INCOME_BASIS_DEFAULT
 
@@ -384,7 +258,7 @@ MATCH_STAGE_MANIFEST_PATH: str = _MATCH.OUT_MANIFEST
 # --- the resolved basis and its output tree ---
 # Module-level so the reporting and output functions can read them without every
 # signature growing two parameters. Initialised to the default basis so that an
-# import (by a test, or by another script) always sees a coherent pair, and
+# import (by a test) always sees a coherent pair, and
 # re-resolved by set_income_basis() before main() does any work.
 BASIS: core.BasisSpec = core.basis_spec(DEFAULT_INCOME_BASIS, _MATCH.INCOME_DEFINITIONS)
 PATHS: core.BasisPaths = core.basis_paths(DEFAULT_INCOME_BASIS)
@@ -423,11 +297,9 @@ TOP_N: int = 10
 # MIN_POLICIES_PER_TRACT policies in force, or that many policy TERMS (roughly
 # half as many continuously insured households).
 #
-# In window mode the string is byte-identical to the pre-correction one. It was kept
-# that way for the window-mode reproduction of the frozen pre-correction artefacts,
-# which is retired (docs/decisions_sq1.md D-CU). Window mode is never used for thesis
-# outputs, and the counting_unit column written into every artefact states what it
-# counts in either mode.
+# In window mode (retired, docs/decisions_sq1.md D-CU) the string carries no
+# counting-unit sentence. Window mode is never used for thesis outputs, and the
+# counting_unit column written into every artefact states what it counts.
 def _sample_definition(spec: core.BasisSpec) -> str:
     base = (
         f"US census tracts with >= {MIN_POLICIES_PER_TRACT} in-force NFIP single-family "
@@ -459,7 +331,7 @@ SAMPLE_DEFINITION: str = _sample_definition(BASIS)
 
 REPORT_MODES = ("summary", "full", "debug")
 
-# Set from --allow-dirty before main() runs. A primary run refuses to start
+# Set from --allow-dirty before main() runs. A run refuses to start
 # on a dirty working tree unless this is True; the manifest records both.
 ALLOW_DIRTY: bool = False
 
@@ -470,20 +342,15 @@ ALLOW_DIRTY: bool = False
 FORCE: bool = False
 
 
-# =============================================================
-# CONSOLE LOGGING
-# =============================================================
-
-# The console tee is core_io.Tee: four byte-identical copies of this class
-# existed, one per SQ1 stage, and a fifth was needed for each stage Task 4
-# adds a log to. Aliased rather than renamed at the call sites so the
-# diff stays a deletion.
+# --- console logging -----------------------------------------
+# The console tee (core_io.Tee), under the name __main__ uses.
 _Tee = core_io.Tee
 
 
 # =============================================================
-# COMPUTATION  (no printing, no file writing)
+# 2  INPUTS AND THE FIAR TRACT FILE
 # =============================================================
+# Sections 2-9 are COMPUTATION: no printing, no file writing.
 
 def load_matched_tracts(proc_dir: str, year: int, basis: str) -> pd.DataFrame:
     """Read one matched tract file from 07_acs_nfip_match.py, for one income
@@ -496,8 +363,8 @@ def load_matched_tracts(proc_dir: str, year: int, basis: str) -> pd.DataFrame:
     df = pd.read_parquet(path)
     # The level-validity flag travels IN the file (07 writes it), so this stage
     # needs no second opinion about which ACS vintage answers for which year —
-    # and no second sibling loaded by path, which its module-hygiene contract
-    # pins to 07 alone. A year whose denominator is a REUSED vintage has no
+    # and no sibling other than 07 loaded by path (tests/test_pass_safety.py
+    # asserts 04 is not). A year whose denominator is a REUSED vintage has no
     # valid level statistic, and every table this stage writes is a level.
     if "fiar_level_valid" in df.columns and not bool(df["fiar_level_valid"].all()):
         raise SystemExit(
@@ -516,13 +383,13 @@ def build_fiar_tract(df_matched: pd.DataFrame) -> pd.DataFrame:
     schema is the SHARED contract with 10/11/13/14 and must not change.
 
     FIAR_mean is written here even though the primary SQ1 tables do not report
-    it: 09d_benchmark_appendix.py, 10_SQ2_* and 13_figures all read it out of
-    this file, and it is the ONLY place it is produced.
+    it: 09b, 09d_benchmark_appendix.py and 13_figures read it, and this is the
+    only stage that writes it into the shared fiar_tract file.
 
     The counting_unit column travels from 07_acs_nfip_match.aggregate_year through
     the matched file into this one (it lands among the trailing extra columns, so
     the established column order is unchanged). Every consumer of
-    fiar_tract_{year}.parquet can therefore read what n_policies counts instead
+    fiar_tract_{basis}_{year}.parquet can therefore read what n_policies counts instead
     of inferring it."""
     df = core.compute_fiar_ratios(df_matched, B19001_MIDPOINTS)
     if "counting_unit" not in df.columns:
@@ -540,6 +407,10 @@ def build_fiar_tract(df_matched: pd.DataFrame) -> pd.DataFrame:
     extra = [c for c in df.columns if c not in ordered]
     return df[[c for c in ordered if c in df.columns] + extra]
 
+
+# =============================================================
+# 3  TABLE 01 - SAMPLE AND RR 2.0 AUDIT
+# =============================================================
 
 def build_sample_audit(
     df_fiar_by_year: dict[int, pd.DataFrame],
@@ -602,6 +473,20 @@ def build_sample_audit(
 
     return pd.DataFrame(rows)
 
+
+# =============================================================
+# 4  TABLE 02 - THE FIAR DISTRIBUTION
+# =============================================================
+# INFERENCE. 95% percentile confidence intervals from a bootstrap that
+# resamples COMPLETE COUNTIES (the county count is n_counties in table 01),
+# not individual tracts. Premiums are strongly correlated within a county
+# (flood zone, rate class, WYO carrier), so an i.i.d. tract bootstrap
+# understates the interval. The benchmark is treated as a FIXED constant
+# because the source publishes no sampling uncertainty for it - stated as a
+# limitation in every output. NO p-value is reported: an ordinary bootstrap
+# is centred on the observed estimate rather than on the null, so the
+# proportion of draws below the benchmark is not a valid hypothesis-test
+# p-value.
 
 def _distribution_vector(
     values: np.ndarray,
@@ -750,6 +635,61 @@ def build_distribution_table(
                     share_stats, n_tracts, n_policies, n_boot, n_valid, seed))
     return pd.DataFrame(rows)
 
+
+# =============================================================
+# 5  TABLE 03 - BENCHMARK COMPARISON
+# =============================================================
+# BENCHMARK DESIGN. CBO (2017) is the single benchmark of this analysis and the
+# only input to the H1 verdict. Comparability is a "close analog", and what that
+# phrase covers is held in three separate categories so that no item appears in
+# two of them:
+#
+#   DOCUMENTED FROM THE SOURCE. The report has been read, so CBO's universe, its
+#     minimum-policy floor of 25, its income concept, its denominator population
+#     and its counting unit (policies in effect on 2016-08-31, a point-in-time
+#     snapshot) are all recorded facts. They are held once as the Box 3 constants
+#     in sq1_core and stated in table 03.
+#   DIFFERENT HERE, AND KNOWN TO BE. Two, both documented on each side rather than
+#     unknown. (i) The DENOMINATOR POPULATION: CBO divides by the median income of
+#     households in single-family residences, DERIVED from the 2010-2014 ACS
+#     rather than taken from a published table, so it cannot be reconstructed and
+#     this analysis divides by the all-household ACS median instead. The direction
+#     is known - this project's ratio is inflated relative to CBO's - so a reported
+#     difference reads as an upper bound on the true one. This is the single
+#     difference that cannot be closed. (ii) The FLOOR: min-10 here against CBO's
+#     25, a deliberate choice, with the CBO-aligned floor carried as a sensitivity
+#     in ROB 3. The COUNTING UNIT is NOT on this list: CBO counts policies in
+#     effect on one date and so does this analysis, and only the date differs.
+#   UNKNOWN ABOUT THE SOURCE. CBO publishes no sampling uncertainty for the 0.8%,
+#     so the benchmark enters as a fixed constant and every interval reported here
+#     covers this study's estimate alone.
+#
+# MEDIAN COVERAGE. The comparison is a premium-to-income ratio, so it is only
+# readable if the amount of insurance behind the premium is known: a higher
+# ratio means something different when it buys more cover. Table 03 therefore
+# carries the retained sample's policy-level median building coverage, its
+# median building+contents coverage, and the share of policies sitting at the
+# $250,000 statutory single-family building limit.
+#
+# TWO COMPARISONS WITHOUT THE INCOME DENOMINATOR. Table 03 also sets this
+# sample's policy-level median PREMIUM against CBO's $450 for primary
+# single-family non-condominium policies, and its median COVERAGE against CBO's
+# $280,000 (both p. 19). Neither uses the income denominator, so neither carries
+# the gap that keeps the ratio comparison a close analog. The premium comparison
+# is reported nominal and real - CBO's 2016 dollars restated with the CPI-U
+# reference table - and at two snapshot dates: this project's primary
+# 31 December and CBO's 31 August, the latter marked as the aligned one because
+# the within-year median premium moves 13-15% between June and December. The
+# coverage comparison is nominal only: the statutory building limit is a nominal
+# cap that has never been indexed. Each carries its limitations as a column.
+#
+# The mean-premium comparison, Choi et al. (2024), is APPENDIX-ONLY, in
+# 09d_benchmark_appendix.py: correspondence with that study's authors
+# established that their design differs structurally from this project's
+# (non-SFHA focus, a different premium field), so it cannot bear inferential
+# weight and cannot reach the H1 verdict. FIAR_mean is still computed and
+# written to the shared tract files, because the appendix and other downstream
+# analyses read it - it simply has no primary-table role.
 
 def _equal_weighted_median(values: np.ndarray) -> float:
     """The benchmark-aligned aggregate: the equally-weighted median across
@@ -1152,6 +1092,10 @@ def build_benchmark_comparison(
     return pd.DataFrame(rows)
 
 
+# =============================================================
+# 6  TABLE 04 - THE H1 SUMMARY
+# =============================================================
+
 def _h1_qualitative_position(cbo: pd.Series) -> tuple[str, str, bool, str]:
     """Where the estimate and the benchmark fall against CBO's own characterisation of its
     result, and the sentence that says so (the caller screens its wording)."""
@@ -1160,11 +1104,8 @@ def _h1_qualitative_position(cbo: pd.Series) -> tuple[str, str, bool, str]:
     #
     # A reader who knows the source will ask whether this project's result differs
     # from CBO's own summary at all, and the conclusion should answer that rather
-    # than leave it open. What it must NOT do is assert the answer: the sentence
-    # this replaced claimed that both the project estimate and the benchmark fell
-    # within CBO's "less than 1 percent", which was written on the assumption that
-    # the project estimate was below one percent. The measured estimate is above
-    # it. Every clause below is therefore computed from the numbers in this table.
+    # than leave it open. What it must NOT do is assert the answer: every clause
+    # below is computed from the numbers in this table.
     #
     # The one percent is CBO's description of what it measured, not a standard.
     # It enters no verdict: overall comes from h1_overall_verdict, which reads the
@@ -1322,15 +1263,19 @@ def build_h1_summary(df_benchmark: pd.DataFrame, year: int) -> pd.DataFrame:
     }])
 
 
-#: Every function the H1 summary (table 04) is made of, the entry point included. The source
-#: lock in tests/test_sq1_core.py -- nothing that builds the verdict may name the spread
-#: comparison of table 07 -- reads the source of ALL of these, so decomposing the summary
-#: cannot move text out of that lock's sight.
-_H1_SUMMARY_PARTS: tuple = (
-    _h1_qualitative_position, _h1_thesis_sentence, _denominator_clause,
-    _h1_identity_keys, _h1_characterisation_keys, build_h1_summary,
-)
-
+# =============================================================
+# 7  TABLE 07 - THE BURDEN BAND
+# =============================================================
+# CBO reports both a central value (0.8% of household income, p. 18) and a range
+# holding the central two thirds of its RATIOS, i.e. of tracts (0.5%-1.5%,
+# p. 18). Only the FIRST decides H1, which is a hypothesis about a central
+# tendency. The band comparison (table 07) is DESCRIPTIVE: it says where the bulk
+# of the distribution sits and how that compares with CBO's range, and it is
+# computed, printed and stored entirely outside the verdict path - it never enters
+# build_h1_summary and cannot change the verdict. Because the reference share
+# counts TRACTS, only the equal-weighted row of table 07 is differenced against
+# it; the policy-weighted row measures a share of policies and is flagged as not
+# comparable.
 
 def _band_statistics(values: np.ndarray, weights: np.ndarray) -> tuple[float, float, float]:
     """
@@ -1505,8 +1450,7 @@ def _band_table(rows: list[dict[str, object]]) -> pd.DataFrame:
     """The rows as table 07, with its caveat carried as a column."""
     out = pd.DataFrame(rows)
     # Carried as a COLUMN, not as DataFrame.attrs: to_csv does not persist attrs,
-    # so the caveat was silently dropped from the written artefact and survived
-    # only in memory. A caveat that does not reach the file is not a caveat.
+    # and a caveat that does not reach the file is not a caveat.
     out["table_note"] = (
         "Descriptive. The CBO range is a published range with no sampling "
         "uncertainty attached; differences from it are described, not tested. "
@@ -1595,6 +1539,10 @@ def build_band_comparison(
 
     return _band_table(rows)
 
+
+# =============================================================
+# 8  TABLE 05 - POLICY-LEVEL CONTEXT
+# =============================================================
 
 @contextlib.contextmanager
 def _snapshot_month_day(month_day: str):
@@ -1807,6 +1755,10 @@ def build_context_table(
     return out
 
 
+# =============================================================
+# 9  DIAGNOSTIC AND ILLUSTRATIVE TABLES
+# =============================================================
+
 def _rel(a: float, b: float) -> float:
     return 100.0 * (a / b - 1.0) if b else float("nan")
 
@@ -1963,11 +1915,11 @@ def build_percentiles_by_year(df_fiar_by_year: dict[int, pd.DataFrame]) -> pd.Da
 
     Wide, one row per year, carrying the policy-weighted percentile spread and
     the equally-weighted benchmark analogs. It is a serialisation of the same
-    statistics as table 02 (computed by the same core functions in the same
-    call), kept in a wide per-year shape because 10_SQ2_threshold.py and
-    13_figures.py need to index percentiles by year. It supersedes the retired
-    flat file data/processed/fiar_national_percentiles.csv, which this script
-    deletes on sight (see remove_stale_outputs).
+    statistics as table 02 (the same quantile function,
+    core_stats.weighted_quantiles, in the same run), kept in a wide per-year
+    shape because 09b_SQ1_robustness.py and 13_figures.py index percentiles by
+    year. remove_stale_outputs deletes the retired flat file
+    data/processed/fiar_national_percentiles.csv.
     """
     rows: list[dict[str, object]] = []
     for year in sorted(df_fiar_by_year):
@@ -2083,10 +2035,9 @@ def build_income_moe_diagnostic(
     How precisely the FIAR DENOMINATOR is measured (diagnostics).
 
     FIAR divides a premium by an ACS 5-year tract median income, and that income
-    is an ESTIMATE with a published sampling error. Until now the MOE was pulled
-    by 04, checked by 05, and then dropped: nothing downstream of the ACS join
-    carried it, so every SQ1 output used the tract income as though it were
-    measured exactly. On a small tract it is not.
+    is an ESTIMATE with a published sampling error; 07 carries its MOE
+    (income_moe) into the tract file. On a small tract the income is far from
+    exact.
 
     The coefficient of variation is the standard measure:
 
@@ -2218,7 +2169,7 @@ def build_unstable_ranking(
 
 
 # =============================================================
-# REPORTING  (printing only — never recomputes a statistic)
+# 10  REPORTING  (printing only — never recomputes a statistic)
 # =============================================================
 
 def report_header() -> None:
@@ -2244,9 +2195,9 @@ def report_sample_and_definitions(df_audit: pd.DataFrame) -> None:
                   f"{int(a['n_counties']):,} counties.")
     print(f"\n  Counting unit        : {_MATCH.counting_unit_label(PRIMARY_YEAR)}")
     if IN_FORCE_MODE == "window":
-        print("  !! REGRESSION MODE: IN_FORCE_MODE = 'window' counts policy TERMS, not")
-        print("     policies in force. This run reproduces the pre-correction results")
-        print("     and must NOT be used for thesis-facing numbers.")
+        print("  !! IN_FORCE_MODE = 'window' counts policy TERMS, not policies in")
+        print("     force. Window mode is retired (docs/decisions_sq1.md D-CU) and")
+        print("     must NOT be used for thesis-facing numbers.")
     print(f"  Minimum-policy floor : {MIN_POLICIES_PER_TRACT} in-force policies per tract")
     print(f"  FIAR_CBO             : {core.fiar_formula(core.FIAR_DEF_CBO, BASIS)}")
     print(f"  Equal tract weighting: {core.WEIGHTING_INTERPRETATION[core.WEIGHT_EQUAL]}")
@@ -2569,7 +2520,7 @@ def report_debug(df_attrition: pd.DataFrame, input_hashes: dict[str, str], mode:
 
 
 # =============================================================
-# OUTPUT  (receives completed result objects; performs no computation)
+# 11  OUTPUT  (receives completed result objects; performs no computation)
 # =============================================================
 
 def write_manifest(
@@ -2745,11 +2696,8 @@ def write_manifest(
 def assert_no_other_basis_written(written: list[str]) -> None:
     """Fail loudly if this run wrote a tract file belonging to another basis.
 
-    The multi-basis loop this replaced made 09 the writer of every basis's
-    fiar_tract file, while the second edition of the script wrote one of them
-    again — two scripts owning one artefact. With one owner per artefact, the
-    invariant is simply that a run touches only its own basis's files, and it is
-    cheap enough to assert rather than to document.
+    One owner per artefact: a run touches only its own basis's tract files,
+    which is cheap enough to assert rather than to document.
     """
     others = [b for b in core.INCOME_BASIS_CHOICES if b != BASIS.basis]
     stray = [
@@ -2844,17 +2792,14 @@ def remove_stale_outputs(base_dir: str, warnings: list[str]) -> list[dict[str, s
 
 
 # =============================================================
-# MAIN  (orchestration only)
+# 12  MAIN  (orchestration only)
 # =============================================================
 
 def _resolve_run_dirs() -> tuple[str, str, str, str, str, str]:
     """Every root and directory main() works with, resolved in ONE place.
 
-    The base_dir joins below are the subject of the register entry X-025 in
-    docs/decisions_sq1.md: under a pass they keep addressing the repository
-    tree. That fix is parked by author decision and is NOT made here; when it is made, this
-    function is where it goes, together with write_manifest's manifest_path,
-    remove_stale_outputs and the log path under `__main__`."""
+    09 is primary-only (PASS-1), so base_dir and RUN_ROOT coincide;
+    docs/decisions_sq1.md X-025 records why the result tables join base_dir."""
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
     primary_dir = os.path.join(base_dir, PATHS.primary_dir)
@@ -2940,7 +2885,7 @@ def _policy_level_block(
     """Everything that needs the policy-level file, inside ONE DuckDB connection."""
     # The policy-level premium/coverage record is read FIRST: the benchmark
     # table reports the coverage behind its ratio, so the query has to precede
-    # it. Everything else in the DuckDB block is unchanged.
+    # it.
     con = duckdb.connect()
     con.execute("SET memory_limit='3GB'")
     con.execute("SET threads=2")
@@ -2981,7 +2926,7 @@ def _build_tables(
     premium_cbo_aligned_by_year: dict, cpi_u: dict[int, float], df_audit: pd.DataFrame,
     df_unmatched: pd.DataFrame | None,
 ) -> tuple[pd.DataFrame, ...]:
-    """The primary and diagnostic tables, in the order they have always been built."""
+    """The primary and diagnostic tables, in build order (table 07 after table 04)."""
     df_dist  = build_distribution_table(primary, PRIMARY_YEAR)
     df_bench = build_benchmark_comparison(primary, PRIMARY_YEAR,
                                           premium_by_year[PRIMARY_YEAR],
@@ -3107,7 +3052,7 @@ def _print_report(
 
 
 def main(report_mode: str = "summary") -> None:
-    # X-025 / PASS-1 (R3): defined for the primary pass only; raises before
+    # PASS-1: defined for the primary pass only; raises before
     # anything is read or any log is opened.
     core_io.require_primary_run("09_SQ1_national")
     started = time.time()
@@ -3116,7 +3061,7 @@ def main(report_mode: str = "summary") -> None:
     written: list[str] = []
     warnings: list[str] = []
 
-    # A7: refuse to produce artefacts that correspond to no commit. Checked
+    # Refuse to produce artefacts that correspond to no commit. Checked
     # BEFORE any work, so a dirty tree costs nothing but the message.
     git = core_io.require_clean_working_tree(base_dir, ALLOW_DIRTY, "09_SQ1_national.py")
 
