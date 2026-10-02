@@ -1,47 +1,39 @@
+"""labels.py - the glossary: one label, unit and definition per concept
+
+PURPOSE   The single source of every human-readable name, unit, abbreviation
+          and confidence-interval phrase that reaches a table, figure or
+          console line, so a concept is called the same thing everywhere; plus
+          the small formatters that build titles, legends, ticks and wrapped
+          figure text from it. Imported by every stage that writes a label
+          (03b, 09-09e, 10, 10b, 11-11c, 13, 15), by sq1_core, sq2_core and
+          the SQ2 diagnostics.
+INPUTS    none (library).
+OUTPUTS   1 units        PCT, PP, USD, USD_THOUSAND, USD_BILLION, NO_UNIT,
+                         TAU_HAT, ARROW
+          2 glossary     LABEL, UNIT, DEFINITION, ABBR, RACE_KEYS, RACE_COLUMN,
+                         CI
+          3 lookups      label, abbr, definition, period, tercile, ci, cap,
+                         title, name, tick
+          4 sign         sign_note
+          5 figure text  wrap, text_height
+CONTENTS  1 UNITS                         (constants)
+          2 THE GLOSSARY                  (constants)
+          3 LOOKUPS AND FORMATTERS        label
+          4 SIGN CONVENTION               sign_note
+          5 FIGURE TEXT LAYOUT            wrap
+CONTRACT  Pure data and pure functions: no I/O, no project imports; core layer
+          (see core_io's LAYERING RULE). Every glossary string reaches output,
+          so a wording change needs a baseline re-capture. tests/test_labels.py
+          checks the key set.
+REGISTER  CL-4.3; C20; D2; D-E39
 """
-LABELS.PY — the one source of every human-readable label
-============================================================================
-Axis labels, legend entries, panel titles, footnotes and the *_label columns of
-the result tables read their wording from here, so a concept is called the same
-thing in every figure and every table. The glossary was approved item by item by
-the author on 2026-09-29 (docs/decisions_sq1.md, CL-4.3).
-
-LABEL[key]       the canonical name, without its unit
-UNIT[key]        the unit, written out ("%", "pp", "USD", "USD thousand", ...), or
-                 NO_UNIT ("none") where the label carries none
-DEFINITION[key]  one short line: what the quantity is, and for the change
-                 indicators which sign is adverse
-ABBR[key]        the abbreviation used after its first mention, where one exists
-
-label(key)               the name with its unit, e.g. "poverty share (%)"
-label(key, unit=False)   the name alone
-abbr(key)                the abbreviation ("CER"), or the name when there is none
-period(y0, y1)           "2023→2024"; never Y0 / Y1 in a figure
-tercile(key, lo, hi)     a tercile with its cut points, for legends
-ci(key)                  the 95 % interval and how it is built
-cap(text) / title(key)   a title's first character upper-case
-name(key)                the name without its abbreviation ("net policy loss rate")
-tick(key)                a category tick: name, then the abbreviation on a second line
-sign_note(keys)          the footnote sentence on the sign of the drawn indicators
-wrap(text, width_in, fontsize)  a footnote wrapped to the figure width
-
-The rules the strings follow: an abbreviation appears in parentheses at its first
-mention in a figure or table, then alone; shares are "%", differences of shares
-"pp", money "USD" / "USD thousand" / "USD billion" written out; titles state the
-subject or the finding, never a hypothesis code or a question (codes go into the
-caption); every error bar is a 95 % confidence interval and says how it was built.
-
-Pure data and pure functions: no I/O, no project imports. It sits in the core
-layer beside core_io and core_stats, so any stage or family core may import it.
-"""
-
 from __future__ import annotations
 
 import re
 import textwrap
 
 # ---------------------------------------------------------------------------
-# UNITS
+# 1  UNITS
 # ---------------------------------------------------------------------------
 PCT: str = "%"
 PP: str = "pp"
@@ -54,8 +46,18 @@ TAU_HAT: str = "τ̂"
 ARROW: str = "→"
 
 # ---------------------------------------------------------------------------
-# THE GLOSSARY:  key -> (name, unit, definition)
+# 2  THE GLOSSARY:  key -> (name, unit, definition)
 # ---------------------------------------------------------------------------
+# LABEL[key] is the canonical name without its unit; UNIT[key] the unit written
+# out ("%", "pp", "USD", "USD thousand", ...) or NO_UNIT where the label carries
+# none; DEFINITION[key] one short line, for the change indicators which sign is
+# adverse; ABBR[key] the abbreviation used after the first mention.
+#
+# The rules the strings follow: an abbreviation appears in parentheses at its first
+# mention in a figure or table, then alone; shares are "%", differences of shares
+# "pp", money "USD" / "USD thousand" / "USD billion" written out; titles state the
+# subject or the finding, never a hypothesis code or a question (codes go into the
+# caption); every error bar is a 95 % confidence interval and says how it was built.
 _GLOSSARY: dict[str, tuple[str, str, str]] = {
     # SQ3 regressors and tract descriptives
     "poverty": ("poverty share", PCT, "persons below the poverty line"),
@@ -119,7 +121,7 @@ _GLOSSARY: dict[str, tuple[str, str, str]] = {
                      "tract with at least one NFIP policy in force at year end"),
     "policies_in_force": ("policies in force", NO_UNIT,
                           "NFIP single-family policies in force at 31 December"),
-    # C20 treatment A: the observation of every change outcome
+    # merged tract units: the observation of every change outcome
     "tract_unit": ("merged tract unit", NO_UNIT,
                    "a retired 2010 census-tract code carrying NFIP policies together "
                    "with its 2020 successor tracts: a connected component of the "
@@ -157,7 +159,7 @@ _GLOSSARY: dict[str, tuple[str, str, str]] = {
     "spec_bivariate": ("bivariate", NO_UNIT, "threshold model without controls"),
     "spec_censoring_controls": ("with censoring controls", NO_UNIT,
                                 "threshold model with the censoring controls"),
-    # D2 (2026-10-01): labels that were hard-coded in the stages
+    # outcome variants, the mean premium, sample terms and ACS shares the stages use
     "CDI_building": ("coverage change rate (CDI, building)", PCT,
                      "+ = mean building coverage per policy fell"),
     "premium_mean": ("mean annual premium", USD,
@@ -268,7 +270,7 @@ CI: dict[str, str] = {
                         "resamples)",
     "county_bootstrap_grid": "95 % county-clustered bootstrap CI (percentile, 500 county "
                              "resamples)",
-    # D2: the caller passes its own draw count, ci("county_block_bootstrap", n_draws=N)
+    # the caller passes its own draw count: ci("county_block_bootstrap", n_draws=N)
     "county_block_bootstrap": "95 % CI, county block bootstrap, {n_draws} draws",
     "hc0": "95 % CI (± 1.96 × HC0 standard error)",
     "hls_set": "95 % grid-bootstrap confidence set (Hidalgo, Lee & Seo 2019)",
@@ -276,6 +278,9 @@ CI: dict[str, str] = {
 }
 
 
+# ---------------------------------------------------------------------------
+# 3  LOOKUPS AND FORMATTERS
+# ---------------------------------------------------------------------------
 def label(key: str, unit: bool = True) -> str:
     """The canonical label of *key*, with its unit unless *unit* is False."""
     name, u = LABEL[key], UNIT[key]
@@ -357,6 +362,9 @@ def tick(key: str) -> str:
     return f"{name(key)}\n({ABBR[key]})" if key in ABBR else LABEL[key]
 
 
+# ---------------------------------------------------------------------------
+# 4  SIGN CONVENTION
+# ---------------------------------------------------------------------------
 #: What a positive value of each change indicator means (the adverse direction).
 _ADVERSE: dict[str, str] = {
     "CER": "policies lost", "CDI": "coverage fell", "DII": "deductible rose",
@@ -379,6 +387,9 @@ def sign_note(keys) -> str:
     return note
 
 
+# ---------------------------------------------------------------------------
+# 5  FIGURE TEXT LAYOUT
+# ---------------------------------------------------------------------------
 def wrap(text: str, width_in: float, fontsize: float = 8.0) -> str:
     """*text* wrapped to a figure *width_in* inches wide at *fontsize* points.
 
