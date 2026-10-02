@@ -1,65 +1,59 @@
-"""
-10e_SQ2_slopes.PY — run the slope sweep over the HLS set, and the second-threshold
-extension
-=============================================================================
-WHY THIS STAGE EXISTS
----------------------
-10_SQ2_threshold.py reports the two regime slopes at tau_hat. tau_hat has a
-confidence SET around it (Stage 2b, Hidalgo-Lee-Seo), and on several cells that
-set is wide and disconnected. This stage refits the production model at EVERY
-gamma the set accepts, so a reader can see whether the reported slope pattern is
-a property of the set or of the point.
+"""10e_SQ2_slopes.py - runner: slopes over the HLS set, second-threshold extension
 
-It also runs one labelled extension: conditional on q > tau_hat, does the
-production Stage-1 existence test find a SECOND threshold inside the upper
-regime? Three thesis-primary cells only.
-
-WHAT THIS STAGE IS NOT
-----------------------
-IT ASSIGNS NO VERDICT AND RESTATES NONE. The H3 intersection-union verdicts are
-decided once, by 10_SQ2_threshold.py, and no output here carries a verdict
-column. Scope A's two shares are DESCRIPTIVE SENSITIVITY over a set of candidate
-thresholds, not inference; Scope B is a labelled extension on the same footing as
-the Stage-4B level-jump test. Both caveats are written into the artefact headers
-rather than left in this docstring.
-
-NOTHING IS RE-IMPLEMENTED
--------------------------
-The sample, design, fit, covariance, slope quantities, grid rule and existence
-test are 10_SQ2_threshold.py's own functions; the acceptance rule is sq2_hls's.
-The logic lives in src/sq2_slopes.py and this file only drives it.
-
-THE SAMPLE IS REBUILT AND THEN PROVED IDENTICAL
------------------------------------------------
-The per-cell panel parquets carry unit_id, the outcome and q -- but NOT the
-controls, which 10 computes in flight from the NFIP extract. Six of the twelve
-cells are controlled, so the sample must be rebuilt through 10's builders to get
-a design at all. Every cell is then STOP-asserted against its committed panel on
-unit_id, outcome_value and q, exactly and in row order, and the refit at tau_hat
-is pinned to threshold_h3_summary.csv (< 1e-10 on nine slope columns, n_below and
-n_above exact).
-
-INPUT   output/tables/sq2/primary/threshold_h3_summary.csv      (cells, tau_hat, the pin)
-        output/tables/sq2/primary/threshold_h3_hls_set.csv      (xi_hat, hull, measure)
-        output/tables/sq2/primary/threshold_h3_hls_grid.csv     (bootstrap q95 nodes)
-        data/processed/threshold_h3_lr_profile_*.parquet (full-grid SSE)
-        data/processed/threshold_h3_panel_*.parquet      (the panel pin)
-        data/processed/fiar_tract_B19013_2023.parquet + nfip_sfh_analysis.parquet
-        (through 10's own panel builders)
-
-OUTPUT  output/tables/sq2/primary/threshold_h3_slopes_over_set.parquet
+PURPOSE   10_SQ2_threshold.py reports the two regime slopes at tau_hat, and
+          tau_hat has a confidence SET around it (Stage 2b, Hidalgo-Lee-Seo)
+          that is wide and disconnected on several cells. SCOPE A refits the
+          production model at EVERY gamma the set accepts, so a reader can see
+          whether the reported slope pattern is a property of the set or of the
+          point. SCOPE B is one labelled extension: conditional on q > tau_hat,
+          does the production Stage-1 existence test find a SECOND threshold
+          inside the upper regime? Three thesis-primary cells only
+          (SECOND_THRESHOLD_CELLS).
+          IT ASSIGNS NO VERDICT AND RESTATES NONE: the H3 verdicts are decided
+          once, by 10, and no output here carries a verdict column. Scope A's
+          two shares are DESCRIPTIVE SENSITIVITY over a set of candidate
+          thresholds; Scope B is a labelled extension on the footing of the
+          Stage-4B level-jump test. Both caveats are written into the artefact
+          headers.
+INPUTS    output/tables/sq2/primary/threshold_h3_summary.csv (cells, tau_hat,
+            the pin), threshold_h3_hls_set.csv (xi_hat, hull, measure),
+            threshold_h3_hls_grid.csv (bootstrap q95 nodes) -> 10
+          data/processed/threshold_h3_lr_profile_*.parquet (full-grid SSE) and
+            threshold_h3_panel_*.parquet (the panel pin) -> 10
+          the estimation frame, rebuilt through 10's own builders
+            (build_analysis_frame: unit_panel/tract_units -> 07b,
+            nfip_sfh_analysis -> 03, and 10's other declared inputs)
+OUTPUTS   output/tables/sq2/primary/threshold_h3_slopes_over_set.parquet
             one row per accepted gamma per cell (~158k rows)
-        output/tables/sq2/primary/threshold_h3_slopes_summary.csv
+          output/tables/sq2/primary/threshold_h3_slopes_summary.csv
             one row per cell: values at tau_hat, envelope, the two shares
-        output/tables/sq2/primary/threshold_h3_second_threshold.csv
+          output/tables/sq2/primary/threshold_h3_second_threshold.csv
             one row per thesis-primary cell
-        output/tables/sq2/primary/sq2_slopes_manifest.json
-
-RUN
----
-  conda run -n python_course python src/10e_SQ2_slopes.py
-  conda run -n python_course python src/10e_SQ2_slopes.py --allow-dirty
+          manifest output/tables/sq2/primary/sq2_slopes_manifest.json
+          log output/logs/sq2_slopes.log
+RUN       python src/10e_SQ2_slopes.py [--allow-dirty] [--n-boot N]; after 10.
+CONTENTS  1 IMPORTS AND CONFIGURATION    ANALYSIS_NAME
+          2 READING 10's TABLES          _read_inputs
+          3 SCOPE A AND SCOPE B          _run_scope_a
+          4 OUTPUT AND REPORTING         _write_csv_with_header
+          5 MAIN                         main
+CONTRACT  NOTHING IS RE-IMPLEMENTED: the sample, design, fit, covariance, slope
+          quantities, grid rule and existence test are 10's own functions; the
+          acceptance rule is sq2_hls's; the logic lives in sq2_slopes.py and
+          this file only drives it. THE SAMPLE IS REBUILT AND THEN PROVED
+          IDENTICAL: the per-cell panels carry unit_id, the outcome and q but not
+          the controls, so the frame is rebuilt through 10's builders; every
+          cell is STOP-asserted against its committed panel (unit_id,
+          outcome_value, q, exactly and in row order), and the refit at tau_hat
+          is pinned to threshold_h3_summary.csv (< 1e-10 on nine slope columns,
+          n_below and n_above exact). CSV readers must use comment='#'.
+REGISTER  D1-D7 (2026-08-24); CL-1 B4
 """
+
+# #####################################################################
+# 1  IMPORTS AND CONFIGURATION
+# #####################################################################
+
 from __future__ import annotations
 
 import argparse
@@ -100,49 +94,9 @@ SECOND_THRESHOLD_CELLS: List[tuple] = [
 ]
 
 
-def _write_csv_with_header(df: pd.DataFrame, path: str, header: str) -> None:
-    """Write a self-documenting CSV: the '#' comment block, then the table.
-
-    Readers must open these with comment='#'. 13_figures.py's _tabular_columns
-    already does.
-    """
-    with open(path, "w", encoding="utf-8", newline="") as fh:
-        fh.write(header)
-        df.to_csv(fh, index=False, lineterminator="\n")
-
-
-def main(allow_dirty: bool = False, n_boot: int | None = None) -> None:
-    """Drive both scopes: read 10's tables, rebuild the frame, Scope A, Scope B,
-    the console report, the manifest. Each step is one helper below (CL-1 B4)."""
-    t0 = time.perf_counter()
-    git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty,
-                                             "10e_SQ2_slopes.py")
-    tr = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_10e")
-    hls_mod = core_io.load_sibling("sq2_hls.py", "_sq2_hls_for_10e")
-
-    # PASS-1: results and intermediates under RUN_ROOT (the repository root on
-    # the primary pass, pairs/<pair> under a pass).
-    dirs = tr.resolve_out_dirs("final", RUN_ROOT)
-    proc_dir, results_dir = dirs["proc_dir"], dirs["results_dir"]
-    nfip_path = os.path.join(proc_dir, tr.NFIP_ANALYSIS_FILENAME)
-
-    inputs = _read_inputs(tr, results_dir)
-
-    n_boot = int(n_boot) if n_boot is not None else int(tr.FINAL_N_BOOT)
-    seed = int(tr.RANDOM_SEED)
-
-    print("\n%s\nRebuilding the panel (10's own builders)\n%s" % ("=" * 70, "=" * 70))
-    df = tr.build_analysis_frame(proc_dir, nfip_path, announce=False)
-
-    scope_a = _run_scope_a(tr, hls_mod, df, inputs, proc_dir, results_dir)
-    second, second_path = _run_scope_b(tr, inputs, scope_a["designs"], n_boot,
-                                       seed, results_dir)
-
-    _print_report(scope_a["slopes_summary"], second)
-
-    _write_manifest(inputs, nfip_path, proc_dir, results_dir, scope_a,
-                    second_path, n_boot, seed, git, tr, t0)
-
+# #####################################################################
+# 2  READING 10's TABLES
+# #####################################################################
 
 def _read_inputs(tr: Any, results_dir: str) -> Dict[str, Any]:
     """10's summary, HLS set and HLS grid tables, read round-trip exact.
@@ -191,6 +145,10 @@ def _summary_row_for(summary: pd.DataFrame, key: tuple,
             % (key, int(m.sum()), summary_filename))
     return summary[m].iloc[0]
 
+
+# #####################################################################
+# 3  SCOPE A AND SCOPE B
+# #####################################################################
 
 def _run_scope_a(tr: Any, hls_mod: Any, df: pd.DataFrame,
                  inputs: Dict[str, Any], proc_dir: str,
@@ -297,6 +255,21 @@ def _run_scope_b(tr: Any, inputs: Dict[str, Any],
                            slopes.SECOND_THRESHOLD_HEADER_COMMENT)
     print("\n  wrote %s (%d rows)" % (slopes.SECOND_THRESHOLD_FILENAME, len(second)))
     return second, second_path
+
+
+# #####################################################################
+# 4  OUTPUT AND REPORTING
+# #####################################################################
+
+def _write_csv_with_header(df: pd.DataFrame, path: str, header: str) -> None:
+    """Write a self-documenting CSV: the '#' comment block, then the table.
+
+    Readers must open these with comment='#'. 13_figures.py's _tabular_columns
+    already does.
+    """
+    with open(path, "w", encoding="utf-8", newline="") as fh:
+        fh.write(header)
+        df.to_csv(fh, index=False, lineterminator="\n")
 
 
 def _write_manifest(inputs: Dict[str, Any], nfip_path: str, proc_dir: str,
@@ -414,6 +387,43 @@ def _print_report(ssum: pd.DataFrame, second: pd.DataFrame) -> None:
     print("  " + "-" * 104)
     print("  Conditional on the estimated tau_hat; post-selection; p_boot does "
           "not correct for that selection.")
+
+
+# #####################################################################
+# 5  MAIN
+# #####################################################################
+
+def main(allow_dirty: bool = False, n_boot: int | None = None) -> None:
+    """Drive both scopes: read 10's tables, rebuild the frame, Scope A, Scope B,
+    the console report, the manifest. Each step is one helper above (CL-1 B4)."""
+    t0 = time.perf_counter()
+    git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty,
+                                             "10e_SQ2_slopes.py")
+    tr = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_10e")
+    hls_mod = core_io.load_sibling("sq2_hls.py", "_sq2_hls_for_10e")
+
+    # PASS-1: results and intermediates under RUN_ROOT (the repository root on
+    # the primary pass, pairs/<pair> under a pass).
+    dirs = tr.resolve_out_dirs("final", RUN_ROOT)
+    proc_dir, results_dir = dirs["proc_dir"], dirs["results_dir"]
+    nfip_path = os.path.join(proc_dir, tr.NFIP_ANALYSIS_FILENAME)
+
+    inputs = _read_inputs(tr, results_dir)
+
+    n_boot = int(n_boot) if n_boot is not None else int(tr.FINAL_N_BOOT)
+    seed = int(tr.RANDOM_SEED)
+
+    print("\n%s\nRebuilding the panel (10's own builders)\n%s" % ("=" * 70, "=" * 70))
+    df = tr.build_analysis_frame(proc_dir, nfip_path, announce=False)
+
+    scope_a = _run_scope_a(tr, hls_mod, df, inputs, proc_dir, results_dir)
+    second, second_path = _run_scope_b(tr, inputs, scope_a["designs"], n_boot,
+                                       seed, results_dir)
+
+    _print_report(scope_a["slopes_summary"], second)
+
+    _write_manifest(inputs, nfip_path, proc_dir, results_dir, scope_a,
+                    second_path, n_boot, seed, git, tr, t0)
 
 
 if __name__ == "__main__":
