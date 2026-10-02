@@ -1,10 +1,28 @@
 #!/usr/bin/env python
-"""
-sq2_eta_diagnostics.py -- WHAT HANSEN'S nonpar=2 BANDWIDTH IS DOING, MEASURED.
+"""sq2_eta_diagnostics.py - what Hansen's nonpar=2 bandwidth is doing, measured
 
-STANDALONE DIAGNOSTIC. Not a pipeline stage: it carries no numeric prefix, is
-never invoked by a stage, and NOTHING downstream reads what it writes. Its
-siblings in kind are sq2_validate_hansen.py and sq2_build_durlauf_johnson.py.
+PURPOSE   STANDALONE DIAGNOSTIC, not a pipeline stage: no numeric prefix, never
+          invoked by a stage, and NOTHING downstream reads what it writes (its
+          siblings in kind are sq2_validate_hansen.py and
+          sq2_build_durlauf_johnson.py). It sweeps the bandwidth over a family
+          that BRACKETS the sensible range and reports eta_hat^2 along it, at
+          both q scales. It reports; it does not repair (see WHY IT EXISTS).
+INPUTS    the FIAR bivariate cell's frozen artefacts of 10_SQ2_threshold.py
+          --mode final (PANEL_SRC, RESID_SRC, LRPROF_SRC):
+            data/processed/threshold_h3_panel_{outcome}_FIAR_bivariate.parquet
+            data/processed/threshold_h3_residual_diagnostics_{...}.parquet
+            data/processed/threshold_h3_lr_profile_{...}.parquet
+OUTPUTS   (and NOWHERE else - no data/processed, no output/tables/sq2/primary)
+            output/tables/sq2/diagnostics/eta_bandwidth/sq2_eta_bandwidth_{outcome}.csv
+            output/figures/diagnostics/sq2_eta_diag_{outcome}.png
+            output/tables/sq2/diagnostics/eta_bandwidth/sq2_eta_diagnostics_manifest.json
+RUN       python src/sq2_eta_diagnostics.py [--outcomes CER,CDI,DII]; after 10.
+CONTENTS  THE ONE FORMULA THIS FILE OWNS   nadaraya_watson_eta
+          READING THE FROZEN ARTEFACTS     load_outcome
+          THE SWEEP                        sweep_outcome
+          THE FIGURE                       _binned_means
+CONTRACT  The rationale and the checks follow.
+REGISTER  D8; D8.1
 
 WHY IT EXISTS
 -------------
@@ -72,14 +90,6 @@ same factor, which leaves x_i'(theta1-theta2) pointwise IDENTICAL (an algebraic
 identity, asserted in the tests). So the check isolates exactly one thing --
 whether the SMOOTHER is scale-equivariant -- rather than confounding it with a
 reparameterised regression.
-
-OUTPUTS  (and it writes NOWHERE else -- no data/processed, no output/tables/sq2/primary)
---------------------------------------------------------------------------------
-    output/tables/sq2/diagnostics/eta_bandwidth/sq2_eta_bandwidth_{outcome}.csv
-    output/figures/diagnostics/sq2_eta_diag_{outcome}.png
-    output/tables/sq2/diagnostics/eta_bandwidth/sq2_eta_diagnostics_manifest.json
-
-Usage:  python src/sq2_eta_diagnostics.py [--outcomes CER,CDI,DII]
 """
 
 from __future__ import annotations
@@ -109,12 +119,12 @@ RUN_ROOT: str = core_io.run_root()
 
 # ---------------------------------------------------------------------------
 # WHAT THIS READS. Every path is an artefact of 10_SQ2_threshold.py --mode final.
-# FIGURE_SOURCES-style: each entry names the file and the COLUMNS actually used.
+# Each *_SRC tuple names the file and the COLUMNS actually used.
 # ---------------------------------------------------------------------------
 # WHICH CELL THIS DIAGNOSTIC READS (made explicit 2026-08-21).
 # eta-hat^2 is the nuisance scale of the Stage-2b confidence set, and the set
 # these diagnostics interrogate is the one 10 reports for the FIAR BIVARIATE
-# cell. Until today 10 wrote intermediates for that cell only, so this file got
+# cell. Until 2026-08-21 10 wrote intermediates for that cell only, so this file got
 # it by inheritance; the stem now names it. Every number this file has ever
 # produced is a bivariate-cell number, so PINNING it here (rather than moving it
 # to the thesis primary) is what keeps its frozen outputs meaning what they say.
@@ -129,17 +139,15 @@ RESID_SRC = (f"data/processed/threshold_h3_residual_diagnostics_{_STEM}.parquet"
 LRPROF_SRC = (f"data/processed/threshold_h3_lr_profile_{_STEM}.parquet",
               ("gamma", "sse", "lr_critical_value"))
 
-FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
-    # Panel A  g1(q): binned means of r1 (built from panel coefficients) + NW
-    #          curves + the production quadratic fit, vline at tau_hat.
-    # Panel B  g2(q): the same for r2 = r1 * e^2, with the ten highest-Cook's-D
-    #          tracts marked; Cook's D is READ, never recomputed.
-    # Panel C  eta^2(c) over the bandwidth family, n_in_band on a second axis,
-    #          hline at the production quadratic value.
-    # Panel D  width of the accepted LR set at each c, from the frozen SSE
-    #          profile and its own stored critical value.
-    "sq2_eta_diag": (PANEL_SRC, RESID_SRC, LRPROF_SRC),
-}
+# The figure (make_figure) reads all three:
+# Panel A  g1(q): binned means of r1 (built from panel coefficients) + NW
+#          curves + the production quadratic fit, vline at tau_hat.
+# Panel B  g2(q): the same for r2 = r1 * e^2, with the ten highest-Cook's-D
+#          tracts marked; Cook's D is READ, never recomputed.
+# Panel C  eta^2(c) over the bandwidth family, n_in_band on a second axis,
+#          hline at the production quadratic value.
+# Panel D  width of the accepted LR set at each c, from the frozen SSE
+#          profile and its own stored critical value.
 
 OUTCOMES: tuple[str, ...] = ("CER", "CDI", "DII")
 TABLE_DIR = os.path.join("output", "tables", "sq2", "diagnostics", "eta_bandwidth")
