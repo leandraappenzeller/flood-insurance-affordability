@@ -1,21 +1,30 @@
-"""
-sq2_slopes.PY — the regime slopes across the whole HLS confidence set, and a
-labelled second-threshold check inside the upper regime
-=============================================================================
-WHY THIS MODULE EXISTS
-----------------------
-10_SQ2_threshold.py reports the two regime slopes AT tau_hat. tau_hat is a point
-estimate with a confidence SET around it (Hidalgo, Lee & Seo 2019, Stage 2b), and
-on several cells that set is wide and disconnected. "beta_above > 0 and
-delta_beta > 0 at tau_hat" is therefore a statement about ONE member of the set.
-This module asks the obvious follow-up: does it hold at the OTHERS?
+"""sq2_slopes.py - library: slopes across the HLS set, second-threshold check
 
-SCOPE A answers that by refitting the cell's production model at every gamma the
-HLS set accepts, and reporting the envelope of the three slope quantities over
-the set plus the share of accepted gamma at which both directional conditions
-hold. SCOPE B asks a different question of the three thesis-primary cells only:
-conditional on q > tau_hat, does the production Stage-1 existence test find a
-SECOND threshold inside the upper regime?
+PURPOSE   10_SQ2_threshold.py reports the two regime slopes AT tau_hat. tau_hat
+          is a point estimate with a confidence SET around it (Hidalgo, Lee &
+          Seo 2019, Stage 2b), and on several cells that set is wide and
+          disconnected, so "beta_above > 0 and delta_beta > 0 at tau_hat" is a
+          statement about ONE member of the set. SCOPE A refits the cell's
+          production model at every gamma the HLS set accepts and reports the
+          envelope of the three slope quantities plus the share of accepted
+          gamma at which both directional conditions hold. SCOPE B asks, of the
+          three thesis-primary cells only: conditional on q > tau_hat, does the
+          production Stage-1 existence test find a SECOND threshold inside the
+          upper regime? The library behind 10e_SQ2_slopes.py, which drives it.
+INPUTS    (through 10e) 10's summary, HLS set and HLS grid tables; the per-cell
+            lr_profile and panel parquets; 10's builders
+OUTPUTS   (written by 10e) threshold_h3_slopes_over_set.parquet,
+            threshold_h3_slopes_summary.csv, threshold_h3_second_threshold.csv;
+            the file names and the CSV header comments are defined here
+CONTENTS  ARTEFACT NAMES                        SLOPES_OVER_SET_FILENAME
+          SCOPE B ADMISSIBILITY (D3)            SECOND_MIN_N_UPPER
+          HEADER COMMENTS                       SLOPES_SUMMARY_HEADER_COMMENT
+          READING THE COMMITTED ARTEFACTS       read_exact
+          THE ACCEPTED SET, REBUILT AND PINNED  accepted_set_for_cell
+          SCOPE A: THE SLOPE SWEEP              PIN_COLUMNS
+          SCOPE B: A SECOND THRESHOLD           second_threshold_for_cell
+CONTRACT  The rules below.
+REGISTER  D1-D7 (2026-08-24); CL-1 B4
 
 WHAT NEITHER SCOPE IS
 ---------------------
