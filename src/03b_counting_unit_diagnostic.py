@@ -1,8 +1,37 @@
-"""
-03b_COUNTING_UNIT_DIAGNOSTIC.PY — what does one row of nfip_sfh_analysis mean?
-============================================================================
-PURPOSE
--------
+"""03b_counting_unit_diagnostic.py - what does one row of nfip_sfh_analysis mean?
+
+PURPOSE   A DIAGNOSTIC: measures, rather than assumes, what `n_policies`
+          counts (window vs snapshot, cancellations, phantom in-force records,
+          the coverage caps). Its tables are methods-appendix evidence, re-run
+          on the 2026-08 re-pull (2026-10-01).
+INPUTS    data/processed/nfip_sfh_analysis.parquet -> 03
+          data/processed/nfip_sfh_primary.parquet -> 00 (part E measures the
+            contents cap before Filter 7 removes the records in question)
+          data/reference/cpi_u_reference.csv (part E2's deflator)
+OUTPUTS   output/tables/pipeline/counting_unit/03b_counting_unit_{A_window_vs_
+            snapshot, B_cancellation, C_consequence, D_phantom_snapshot,
+            E_coverage_caps, schema}.csv; manifest
+            output/tables/provenance/counting_unit_diagnostic_manifest.json;
+            log output/logs/counting_unit_diagnostic.log
+RUN       python src/03b_counting_unit_diagnostic.py [--allow-dirty] [--force]
+CONTENTS   1 CONSTANTS                               NFIP_FILENAME
+           2 PROVENANCE                              ANALYSIS_NAME
+           3 HELPERS  _assert_contents_cap_matches_filter_03
+           4 A — WINDOW VERSUS SNAPSHOT              part_a_window_vs_snapshot
+           5 B — CANCELLATION HANDLING               part_b_cancellation
+           6 C — CONSEQUENCE FOR WHAT SQ1 REPORTS    part_c_consequence
+           7 D — PHANTOM IN-FORCE RECORDS INSID ..   part_d_phantom_snapshot
+           8 PART E — THE COVERAGE CAPS              part_e_coverage_caps
+           9 REPORTING                               report
+          10 MAIN                                    main
+CONTRACT  READ-ONLY: writes nothing into data/, produces no analysis sample,
+          states no verdict on any hypothesis. Primary-only
+          (core_io.PRIMARY_ONLY_STAGES). It states the window condition next to
+          the snapshot one - its subject - licensed by
+          tests/test_in_force_single_definition.py. 03c reuses its six
+          snapshots.
+REGISTER  package A (2026-07-28); D-CU; F-66
+
 Measure, rather than assume, what `n_policies` counts.
 
 Until package A (2026-07-28, docs/decisions_sq1.md) 07_acs_nfip_match.py
@@ -55,27 +84,6 @@ correspondence check, not a robustness check.
 READ-ONLY. This script writes nothing into data/, produces no analysis
 sample, and states no verdict on any hypothesis. It is a measurement of the
 input data, and its numbers belong in the methods appendix.
-
-INPUT
------
-  data/processed/nfip_sfh_analysis.parquet      (03_nfip_filters_applied.py)
-  data/processed/nfip_sfh_primary.parquet       (03's INPUT — part E measures
-                                                 the contents cap before Filter 7
-                                                 removes the records in question)
-  data/reference/cpi_u_reference.csv            (part E2's deflator)
-
-OUTPUT
-------
-  output/tables/pipeline/counting_unit/03b_counting_unit_A_window_vs_snapshot.csv
-  output/tables/pipeline/counting_unit/03b_counting_unit_B_cancellation.csv
-  output/tables/pipeline/counting_unit/03b_counting_unit_C_consequence.csv
-  output/tables/pipeline/counting_unit/03b_counting_unit_D_phantom_snapshot.csv
-  output/tables/pipeline/counting_unit/03b_counting_unit_E_coverage_caps.csv
-  output/tables/pipeline/counting_unit/03b_counting_unit_schema.csv
-
-RUN
----
-  python src/03b_counting_unit_diagnostic.py
 """
 
 import os
@@ -123,9 +131,9 @@ from sq1_core import (                                          # noqa: E402
     CBO_SOURCE_BOX3,
 )
 
-# =============================================================
-# CONSTANTS
-# =============================================================
+# #####################################################################
+# 1  CONSTANTS
+# #####################################################################
 NFIP_FILENAME = "nfip_sfh_analysis.parquet"
 OUT_DIR = os.path.join("output", "tables", "pipeline", "counting_unit")
 
@@ -153,17 +161,14 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
-# =============================================================
-# PROVENANCE
-# =============================================================
+# #####################################################################
+# 2  PROVENANCE
+# #####################################################################
 ANALYSIS_NAME: str = ("counting-unit diagnostic: window vs snapshot, cancellation, caps")
 LOG_PATH: str = os.path.join("output", "logs", "counting_unit_diagnostic.log")
 OUT_MANIFEST: str = os.path.join("output", "tables", "provenance",
                                  "counting_unit_diagnostic_manifest.json")
 
-# Set from the CLI in __main__; read by main().
-ALLOW_DIRTY: bool = False
-FORCE_STALE: bool = False
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
@@ -197,9 +202,9 @@ SNAPSHOT_SQL = ("policyEffectiveDate <= DATE '{d}' "
                 "AND policyTerminationDate > DATE '{d}'")
 
 
-# =============================================================
-# HELPERS
-# =============================================================
+# #####################################################################
+# 3  HELPERS
+# #####################################################################
 
 def _assert_contents_cap_matches_filter_03(base_dir: str) -> None:
     """Fail if this file's contents cap is not the one Filter 7 applies.
@@ -253,9 +258,9 @@ def scalar(con: duckdb.DuckDBPyConnection, sql: str) -> float:
     return float(con.execute(sql).fetchone()[0])
 
 
-# =============================================================
-# A — WINDOW VERSUS SNAPSHOT
-# =============================================================
+# #####################################################################
+# 4  A — WINDOW VERSUS SNAPSHOT
+# #####################################################################
 
 def part_a_window_vs_snapshot(
     con: duckdb.DuckDBPyConnection,
@@ -315,9 +320,9 @@ def part_a_window_vs_snapshot(
     return pd.DataFrame(rows)
 
 
-# =============================================================
-# B — CANCELLATION HANDLING
-# =============================================================
+# #####################################################################
+# 5  B — CANCELLATION HANDLING
+# #####################################################################
 
 def part_b_cancellation(
     con: duckdb.DuckDBPyConnection,
@@ -400,9 +405,9 @@ def part_b_cancellation(
     return pd.DataFrame(rows)
 
 
-# =============================================================
-# C — CONSEQUENCE FOR WHAT SQ1 REPORTS
-# =============================================================
+# #####################################################################
+# 6  C — CONSEQUENCE FOR WHAT SQ1 REPORTS
+# #####################################################################
 
 def part_c_consequence(
     con: duckdb.DuckDBPyConnection,
@@ -555,9 +560,9 @@ def part_c_consequence(
     return pd.DataFrame(rows)
 
 
-# =============================================================
-# D — PHANTOM IN-FORCE RECORDS INSIDE THE SNAPSHOT
-# =============================================================
+# #####################################################################
+# 7  D — PHANTOM IN-FORCE RECORDS INSIDE THE SNAPSHOT
+# #####################################################################
 
 def part_d_phantom_snapshot(
     con: duckdb.DuckDBPyConnection,
@@ -641,9 +646,9 @@ def part_d_phantom_snapshot(
 
 
 
-# =============================================================
-# PART E — THE COVERAGE CAPS
-# =============================================================
+# #####################################################################
+# 8  PART E — THE COVERAGE CAPS
+# #####################################################################
 
 def part_e_coverage_caps(
     con: duckdb.DuckDBPyConnection,
@@ -757,9 +762,9 @@ def part_e_coverage_caps(
     return pd.DataFrame(rows)
 
 
-# =============================================================
-# REPORTING
-# =============================================================
+# #####################################################################
+# 9  REPORTING
+# #####################################################################
 
 def report(df_a: pd.DataFrame, df_b: pd.DataFrame, df_c: pd.DataFrame,
            df_d: pd.DataFrame, df_e: pd.DataFrame) -> None:
@@ -852,9 +857,9 @@ def report(df_a: pd.DataFrame, df_b: pd.DataFrame, df_c: pd.DataFrame,
     print("\nThis file states no hypothesis verdict and writes nothing into data/.")
 
 
-# =============================================================
-# MAIN
-# =============================================================
+# #####################################################################
+# 10  MAIN
+# #####################################################################
 
     print("\nE. The coverage caps")
     e1 = df_e[df_e["question"] == "E1_contents_cap_statutory_or_filter_artefact"]
@@ -993,8 +998,6 @@ if __name__ == "__main__":
                          help="run even though a declared input is older than something "
                               "it was derived from. The manifest records which.")
     _args = _parser.parse_args()
-    ALLOW_DIRTY = _args.allow_dirty
-    FORCE_STALE = _args.force
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
