@@ -1198,20 +1198,22 @@ def write_sfh_premium_figure(tbl: pd.DataFrame, path: str) -> bool:
     ax.plot(obs.year, obs.median_premium_real_2024, "--", marker="o", color="#c0392b",
             mfc="white", label=f"real, {SFH_PREMIUM_REAL_YEAR} {GL.USD}")
     for _, r in obs[obs.year.isin(SFH_PREMIUM_LABEL_YEARS)].iterrows():
-        ax.annotate(f"{r.median_premium_nominal:,.0f}",
-                    (r.year, r.median_premium_nominal),
-                    textcoords="offset points", xytext=(0, -14), ha="center", fontsize=8)
+        # In the reference year the two series coincide: print the value once,
+        # on the real point.
+        if r.year != SFH_PREMIUM_REAL_YEAR:
+            ax.annotate(f"{r.median_premium_nominal:,.0f}",
+                        (r.year, r.median_premium_nominal), textcoords="offset points",
+                        xytext=(0, -14), ha="center", fontsize=8)
         ax.annotate(f"{r.median_premium_real_2024:,.0f}",
                     (r.year, r.median_premium_real_2024),
                     textcoords="offset points", xytext=(0, 8), ha="center", fontsize=8)
-    for date, text in ((RR2_NEW_POLICIES, "RR 2.0: new policies"),
-                       (RR2_RENEWALS, "RR 2.0: renewals")):
+    for date in (RR2_NEW_POLICIES, RR2_RENEWALS):
         y, m, d = (int(x) for x in date.split("-"))
         x = y + (m - 1) / 12 + (d - 1) / 365
         ax.axvline(x, color="#555555", lw=0.8, ls=":")
-        ax.annotate(f"{text} ({date})", (x, 0), xytext=(3, 6),
-                    textcoords="offset points", rotation=90, fontsize=7,
-                    color="#555555", va="bottom")
+    ax.text(0.98, 0.98, "Risk Rating 2.0 (new policies Oct 2021, renewals Apr 2022)",
+            transform=ax.transAxes, ha="right", va="top", fontsize=8, color="#555555",
+            bbox=dict(facecolor="white", edgecolor="none", pad=1.5), zorder=5)
     ax.set_ylim(0, 1.15 * float(obs[["median_premium_nominal",
                                      "median_premium_real_2024"]].max().max()))
     ax.set_xticks(list(obs.year))
