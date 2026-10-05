@@ -107,3 +107,20 @@ def test_a_mismatched_2016_benchmark_stops_the_figure(fig, monkeypatch, tmp_path
     inputs, _, _ = _inputs(tmp_path, fig, real_2016=1.0)
     with pytest.raises(ValueError, match="real 2016 premium"):
         _draw(fig, monkeypatch, inputs, tmp_path)
+
+
+def test_cbo_2016_income_is_drawn_unconnected(fig, monkeypatch, tmp_path):
+    """CL-4.11 item 2: CBO's 2016 income, deflated, as its own point at 2016,
+    and no line object joins 2016 to this project's 2023 point."""
+    inputs, cpi, _ = _inputs(tmp_path, fig)
+    f = _draw(fig, monkeypatch, inputs, tmp_path)
+    y16 = sq1_core.CBO_BENCHMARK_YEAR
+    yr1 = list(fig.YEARS)[-1]
+    expected = core_stats.deflate_to(float(sq1_core.CBO_INCOME_NFIP_WEIGHTED),
+                                     y16, yr1, cpi)
+    lines = f.axes[1].lines
+    marker = [ln for ln in lines if list(ln.get_xdata()) == [y16]]
+    assert len(marker) == 1 and np.isclose(marker[0].get_ydata()[0], expected)
+    assert marker[0].get_linestyle() == "None"
+    assert not any(y16 in list(ln.get_xdata()) and min(fig.YEARS) in list(ln.get_xdata())
+                   for ln in lines)

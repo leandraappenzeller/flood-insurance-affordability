@@ -1141,8 +1141,9 @@ def draw_premium_and_income(inputs: dict, out_path: str) -> None:
     policy_level_median_premium_real, the same statistic on this project's
     policies. Income: this project's median across policies per year
     (_policy_median_income), deflated with core_stats.deflate_to. CBO's 2016
-    income is NOT drawn: it is for households in single-family residences in the
-    48 contiguous states and DC, another universe; the footnote says so.
+    income is drawn as a hollow grey point at 2016, NOT joined to the 2023-2024
+    line: it is for households in single-family residences in the 48 contiguous
+    states and DC, another universe, and is labelled not comparable.
     """
     import core_stats
     import sq1_core
@@ -1175,6 +1176,8 @@ def draw_premium_and_income(inputs: dict, out_path: str) -> None:
                              f"deflated with CPI-U")
     inc_nominal = {y: _policy_median_income(inputs[f"fiar_{y}"]) for y in yrs}
     inc = {y: core_stats.deflate_to(inc_nominal[y], y, yr1, cpi) for y in yrs}
+    cbo_income_real = core_stats.deflate_to(
+        float(sq1_core.CBO_INCOME_NFIP_WEIGHTED), y16, yr1, cpi)
 
     usd = f"{yr1} {GL.USD}"
     fig, axes = plt.subplots(1, 2, figsize=(12.0, 4.8))
@@ -1192,7 +1195,20 @@ def draw_premium_and_income(inputs: dict, out_path: str) -> None:
             ax.annotate(f"{vals[x]:,.0f}", (x, vals[x]), textcoords="offset points",
                         xytext=(0, 9), ha="center", fontsize=STYLE_ANNOT, color=col,
                         fontweight="bold")
-        ax.set_ylim(0, 1.25 * max(vals[x] for x in px))
+        top = max(vals[x] for x in px)
+        if key == "income_policy_median":
+            # CBO's 2016 income, for reference only: its own call with no line, so
+            # nothing joins it to this project's 2023-2024 points.
+            ax.plot([y16], [cbo_income_real], linestyle="none", marker="o", ms=8,
+                    mfc="white", mec="#888888", mew=1.6, zorder=3,
+                    label=f"CBO {y16} (not comparable)")
+            ax.annotate(f"{cbo_income_real:,.0f}\nCBO {y16}: single-family households,"
+                        f"\n48 states + DC - not comparable",
+                        (y16, cbo_income_real), textcoords="offset points",
+                        xytext=(8, 10), ha="left", fontsize=STYLE_ANNOT,
+                        color="#666666")
+            top = max(top, cbo_income_real)
+        ax.set_ylim(0, 1.25 * top)
         ax.set_xlim(y16 - 0.8, yr1 + 0.8)
         ax.set_xticks(xs)
         ax.set_xticklabels([str(x) for x in xs], fontsize=STYLE_TICK)
@@ -1215,9 +1231,11 @@ def draw_premium_and_income(inputs: dict, out_path: str) -> None:
             + "; nominal income: "
             + " / ".join(f"{GL.USD} {inc_nominal[y]:,.0f} ({y})" for y in yrs)
             + f". CBO's {y16} income ({GL.USD} "
-            f"{sq1_core.CBO_INCOME_NFIP_WEIGHTED:,.0f}) is not drawn: it is for "
-            f"households in single-family residences in the "
-            f"{sq1_core.CBO_INCOME_GEOGRAPHY}, another universe. The three points are "
+            f"{sq1_core.CBO_INCOME_NFIP_WEIGHTED:,.0f}, {GL.USD} {cbo_income_real:,.0f} "
+            f"in {usd}) is drawn for reference only, in grey and not joined to this "
+            f"project's points: it is for households in single-family residences in "
+            f"the {sq1_core.CBO_INCOME_GEOGRAPHY}, another universe, and is not "
+            f"comparable. The three points are "
             f"not one series: "
             + "; ".join(sq1_core.CBO_2016_GROWTH_COMPARABILITY) + ".")
     h = _footnote(fig, note, y=0.01, fontsize=7.0, va="bottom", color="#555555")
