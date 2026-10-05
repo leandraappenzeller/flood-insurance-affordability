@@ -1,61 +1,50 @@
-"""
-14b_casestudies_robustness.PY — appendix case-study robustness reporter
-====================================================================================
-RENAMED 2026-08-14 from 11b_SQ3_robustness.py. NOTE: this file was never the
-coastal/inland robustness — it is, and always was, the robustness companion to
-the STATE COMPARISON, which is retained as appendix case studies. The analysis
-is UNCHANGED by the rename.
+"""14b_casestudies_robustness.py - appendix case-study robustness: the NRI tsunami check
 
-Robustness companion to 14_casestudies.py, in the same spirit as
-09b_SQ1_robustness.py is to 09_SQ1_national.py: it keeps the headline case-study narrative
-(14_casestudies.py) clean by pulling the robustness battery into a separate,
-focused report. ONE robustness family lives here:
-
-  NRI FLOOD RISK INDICATOR — TSUNAMI ROBUSTNESS (recomputed here) — does the
-  headline state flood-risk ranking survive swapping the primary indicator
-  (coastal + inland, CFLD+IFLD) for the "NRI Flood Risk Indicator Tsunami
-  Robustness" variant (coastal + inland + tsunami, CFLD+IFLD+TSUN)? Tsunami is
-  kept out of the primary indicator because its modelled losses cover only ten
-  Pacific states, so national zeros elsewhere are a coverage gap; this check
-  confirms adding it does not move the ranking the case-study comparison rests on. It
-  reuses 14_casestudies.py's own loader / profile / correlation
-  primitives (via load_fema_nri_state_eal(..., prefixes=...)), so the numbers
-  match the national machinery exactly.
-
-A THRESHOLD ROBUSTNESS part used to sit here as well, reading the *_flazil
-threshold battery that 14_casestudies.py's section 4 wrote. It was
-removed with that section by author decision D-E3 (2026-07-30): there is no
-per-state Hansen fit to report robustness FOR. Threshold robustness is reported
-nationally by 10b_SQ2_robustness.py.
-
-It reuses 14_casestudies.py's reporting infrastructure (heading/format/
-significance helpers, REPORT_MODE, the tee/log/manifest machinery) so the style
-matches exactly.
-
-INPUT
------
-  output/tables/casestudies/fl_az_il/fiar_h4_state_rank_summary.csv   (14_casestudies.py)
-                                                  median FIAR ranks
-  data/processed/nri_flood_index_state.parquet    (08_NRI.py) both flood margins —
-                                                  FLOOD_EALT (primary) and
-                                                  FLOOD_EALT_tsun_robust (+tsunami)
-  data/processed/nri_flood_index_tract.parquet    (08_NRI.py) CFLD_EALT, for the
-                                                  coastal flag on the profile rows
-  plus every input of 14_casestudies.py           (declared through its
-                                                  stage_inputs; all required)
-
-OUTPUT
-------
-  output/logs/casestudies_fl_az_il_robustness_summary.txt   the rendered report (teed)
-  output/logs/casestudies_fl_az_il_robustness.log           the run transcript
-  output/tables/casestudies/fl_az_il/06_tsunami_robustness_ranks.csv       per-state EAL & national rank, primary vs +tsunami
-  output/tables/casestudies/fl_az_il/06_tsunami_robustness_correlation.csv FIAR-risk Spearman rho under both definitions
-  output/tables/casestudies/fl_az_il/casestudies_robustness_manifest.json  the run's provenance record
-
-  (The transcript and the rendered summary are LOGS, not tables — P2, 2026-08-02
-  — which is why they sit under output/logs/ and not beside the CSVs.)
-
-Run order: 08 → 14_casestudies (and its inputs) → 14b_casestudies_robustness.
+PURPOSE   The robustness companion to the STATE COMPARISON of
+          14_casestudies.py, as 09b is to 09: it keeps the headline case-study
+          narrative clean by pulling the robustness battery into a separate,
+          focused report. ONE robustness family lives here:
+            NRI FLOOD RISK INDICATOR - TSUNAMI ROBUSTNESS (recomputed here):
+            does the headline state flood-risk ranking survive swapping the
+            primary indicator (coastal + inland, CFLD+IFLD) for the "NRI Flood
+            Risk Indicator Tsunami Robustness" variant (CFLD+IFLD+TSUN)?
+            Tsunami is kept out of the primary indicator because its modelled
+            losses cover only ten Pacific states, so national zeros elsewhere
+            are a coverage gap; this check confirms adding it does not move the
+            ranking the comparison rests on.
+          There is no threshold robustness here: there is no per-state Hansen
+          fit (D-E3); threshold robustness is reported nationally by
+          10b_SQ2_robustness.py.
+INPUTS    output/tables/casestudies/fl_az_il/fiar_h4_state_rank_summary.csv
+            -> 14_casestudies (median FIAR ranks)
+          data/processed/nri_flood_index_state.parquet -> 08 (FLOOD_EALT and
+            FLOOD_EALT_tsun_robust)
+          data/processed/nri_flood_index_tract.parquet -> 08 (CFLD_EALT, for
+            the coastal flag on the profile rows)
+          plus every input of 14_casestudies.py (declared through its
+            stage_inputs; all required)
+OUTPUTS   output/tables/casestudies/fl_az_il/06_tsunami_robustness_ranks.csv
+            (per-state EAL and national rank, primary vs +tsunami),
+            06_tsunami_robustness_correlation.csv (FIAR-risk Spearman rho under
+            both definitions), casestudies_robustness_manifest.json
+          output/logs/casestudies_fl_az_il_robustness_summary.txt (the rendered
+            report, teed) and casestudies_fl_az_il_robustness.log (the run
+            transcript) - LOGS, not tables (P2)
+RUN       python src/14b_casestudies_robustness.py [--allow-dirty] [--force];
+            run order 08 -> 14_casestudies (and its inputs) -> 14b.
+            Primary-only (core_io.PRIMARY_ONLY_STAGES).
+CONTENTS  SETUP - reuse 14_casestudies.py's config + reporting   (imports)
+          NRI FLOOD RISK INDICATOR - TSUNAMI ROBUSTNESS          MissingUpstreamArtefact
+          MAIN                                                   main
+CONTRACT  Reuses 14_casestudies.py through core_io.load_sibling: its reporting
+          infrastructure (heading/format/significance helpers, REPORT_MODE, the
+          tee/log/manifest machinery), its shared config and its NRI loader,
+          profile and correlation primitives (load_fema_nri_state_eal(...,
+          prefixes=...)), so the numbers match the national machinery exactly,
+          and state_rank_summary_path, the one resolver of the H4 rank summary.
+          FIAR_H4_STATE_RANK_FILENAME is read by
+          tests/test_casestudies_cleanup.py.
+REGISTER  D-E3; P2; author decision 3 (2026-08-25, primary-only)
 """
 
 # =============================================================
@@ -143,10 +132,6 @@ ANALYSIS_NAME: str = "Appendix case studies — robustness — the NRI tsunami-i
 # case-study artefact already lives there.
 OUT_MANIFEST: str = os.path.join(CASESTUDY_RESULT_SUBDIR,
                                  "casestudies_robustness_manifest.json")
-
-# Set from the CLI in __main__; read by main().
-ALLOW_DIRTY: bool = False
-FORCE_STALE: bool = False
 
 # =============================================================
 # NRI FLOOD RISK INDICATOR — TSUNAMI ROBUSTNESS  (Section B, recomputed here)
@@ -472,8 +457,6 @@ if __name__ == "__main__":
                          help="run even though a declared input is older than something it "
                               "was derived from. The manifest records which.")
     _args = _parser.parse_args()
-    ALLOW_DIRTY = _args.allow_dirty
-    FORCE_STALE = _args.force
     # No console tee: this stage already routes its full detail to
     # ROBUSTNESS_LOG_FILENAME through _configure_logging(), at a fixed path, in
     # write mode. A second tee would duplicate every line into a second file.
