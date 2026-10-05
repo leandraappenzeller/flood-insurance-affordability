@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-01T10:05:56+00:00",
-  "runtime_seconds": 93.381,
+  "executed_utc": "2026-10-05T15:48:04+00:00",
+  "runtime_seconds": 70.271,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "5f60e2ff4ab8f10eb216b45e1ff5824f26f50ef1",
+    "commit": "58f3f9fda37a95cc03d51d3e8e10c4a9f2657a7d",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -63,49 +63,49 @@
         "path": "data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet",
         "sha256": "6be695bf6fd76673d00213b5f134317583e63221ce4aea58e7b14b46113c4bec",
         "size_bytes": 627667,
-        "modified_utc": "2026-10-01T09:01:10+00:00",
+        "modified_utc": "2026-10-05T15:02:07+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet",
         "sha256": "03b9db9266822ed1fced091d46424d894732b638aaed202e2259b6a5e72ade65",
         "size_bytes": 742137,
-        "modified_utc": "2026-10-01T09:01:10+00:00",
+        "modified_utc": "2026-10-05T15:02:07+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet",
         "sha256": "439ac2744f62cccd2887e7dc3ce9146907921aa5428c00723f136d8997f702b6",
         "size_bytes": 720849,
-        "modified_utc": "2026-10-01T09:07:33+00:00",
+        "modified_utc": "2026-10-05T15:06:29+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet",
         "sha256": "9157e074d1a05db7f25673c51e0a357660a5c228992b50cb2f07134f4227c233",
         "size_bytes": 707285,
-        "modified_utc": "2026-10-01T09:07:33+00:00",
+        "modified_utc": "2026-10-05T15:06:29+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet",
         "sha256": "b226f8d9a593eec0612fe5c3a9b1d2845c415d8ba11b246b8020aa806b2baf31",
         "size_bytes": 712874,
-        "modified_utc": "2026-10-01T09:13:40+00:00",
+        "modified_utc": "2026-10-05T15:10:41+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_lr_profile_DII_FIAR_bivariate.parquet",
         "sha256": "df8ea30dbb6b4da6ecbd341de1c94c3040e568f806f1098422f4cab50ec6679b",
         "size_bytes": 693539,
-        "modified_utc": "2026-10-01T09:13:40+00:00",
+        "modified_utc": "2026-10-05T15:10:41+00:00",
         "status": "read"
       },
       {
         "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
         "sha256": "32d0d11d859e01b29237d67c92d30698aa21529920be0187bcf5274eecce82fc",
         "size_bytes": 46071,
-        "modified_utc": "2026-10-01T09:36:25+00:00",
+        "modified_utc": "2026-10-05T15:26:52+00:00",
         "status": "read"
       }
     ],
