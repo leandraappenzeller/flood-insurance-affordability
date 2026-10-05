@@ -31,10 +31,15 @@ OUTPUTS   output/tables/pipeline/nfip_long_run/:
             nfip_sfh_median_premium_2009_2025.csv         the median annual
                                                           premium of owner-SFH
                                                           policies (CL-4.11)
+            nfip_sfh_portfolio_2009_2025.csv              coverage, deductibles
+                                                          and contents take-up
+                                                          of owner-SFH policies
+                                                          (CL-4.12)
             provenance.json (a copy of nfip_long_run_policy_count_manifest.json)
           output/figures/diagnostics/nfip_policies_in_force_2009_2025.png,
-            nfip_policies_in_force_2009_2025_plain.png and
-            nfip_sfh_median_premium_2009_2025.png (drawn here, not by 13)
+            nfip_policies_in_force_2009_2025_plain.png,
+            nfip_sfh_median_premium_2009_2025.png and
+            nfip_sfh_portfolio_2009_2025.png (drawn here, not by 13)
           log output/logs/nfip_long_run_policy_count.log
 RUN       python src/15_nfip_long_run_policy_count.py --allow-dirty
           python src/15_nfip_long_run_policy_count.py --allow-dirty --api-all-years
@@ -48,32 +53,41 @@ CONTENTS  1 IMPORTS                       (imports)
           5 THE IN-FORCE RULE             _in_force_sql
           6 THE OPENFEMA API CLIENT       OpenFemaClient
           7 THE LOCAL EXTRACT             local_series,
-                                          sfh_safety_and_premium
-          8 SERIES ASSEMBLY               sanity_check
+                                          sfh_safety_and_premium,
+                                          sfh_portfolio_reference,
+                                          sfh_portfolio_table
+          8 SERIES ASSEMBLY               sanity_check, gate_verdicts
           9 FIGURE                        write_diagnostic_figure,
-                                          write_sfh_premium_figure
+                                          write_sfh_premium_figure,
+                                          write_sfh_portfolio_figure
           10 MAIN                         main
-CONTRACT  2025 COMES FROM THE API ONLY, never from the local extract, and is
-          published only behind the source-vintage bridge (both sources at
-          2024-12-31, compared against VINTAGE_BRIDGE_MAX_ABS_PCT, fixed before
-          the comparison); tests/test_nfip_long_run_policy_count.py locks it
-          (without a refreshed source 2025 is NA, not a number). Whether 2025
-          should now come from the extract, which the 2026-08-25 re-pull covers
-          in full, is an OPEN author decision (D2, 2026-10-01): the rule stays
-          until it is taken. The in-force rule is asked of
-          07_acs_nfip_match.in_force_predicate through the one checked wrapper
-          (test_in_force_single_definition counts its sites).
-          THE SFH MEDIAN PREMIUM (CL-4.11) is computed in the SAME queries as the
-          SFH safety check (sfh_safety_and_premium), on nfip_universes' owner_sfh
-          predicate restricted to 50 states + DC, at the same 31 December
-          snapshots; 2023 and 2024 must equal the median of 03's
-          nfip_sfh_analysis.parquet under the same predicate, or the stage
-          stops. Its real column needs a CPI-U annual average for every year:
-          a missing year stops the run before the scan (fetch it with
-          scripts/cpi_u_fetch.py). It ends at 2024: the API cache holds counts
-          only, and 2025 from the extract is the open D2 decision.
-REGISTER  D2 (2026-10-01, open); D-CU; author decision 3 (2026-08-25,
-          primary-only)
+CONTRACT  EVERY YEAR 2009-2025 COMES FROM THE LOCAL EXTRACT (author decision
+          2026-10-05, closing F-105). 2025 is published only behind TWO
+          local-vs-API checks, at 2024-12-31 (the source-vintage bridge) and at
+          2025-12-31, both against VINTAGE_BRIDGE_MAX_ABS_PCT fixed before the
+          comparison (GATE_YEARS); a difference beyond it at either date stops
+          the run, because the two sources are then not the same object. Without
+          an API answer for 2025 (--no-api, or an offline cache without it) 2025
+          is NA, not a number, in the count, premium and portfolio tables alike;
+          tests/test_nfip_long_run_policy_count.py locks the rule. The in-force
+          rule is asked of 07_acs_nfip_match.in_force_predicate through the one
+          checked wrapper (test_in_force_single_definition counts its sites).
+          THE SFH SERIES - the median premium (CL-4.11) and the portfolio
+          (CL-4.12) - come from the SAME per-snapshot queries as the SFH safety
+          check, on nfip_universes' owner_sfh predicate restricted to 50 states
+          + DC. The 2023/2024 medians must equal 03's nfip_sfh_analysis.parquet;
+          the portfolio statistics, computed on 03's own rows of the extract
+          (joined by the row id 03 carries through), must equal 03's file
+          exactly (counts and shares to 1e-9, dollar means to 1 USD), or the
+          stage stops. The portfolio reuses 10_SQ2_indicators' coverage
+          expression, deductible CASE and high-deductible levels, and the one
+          code -> USD table nfip_universes.DEDUCTIBLE_USD. owner_sfh keeps the
+          rows 03's quality filters 1-12 drop (0.31 % in 2023, 0.07 % in 2024,
+          almost all a NULL censusTract; F-130), stated in the notes and the
+          footnotes. Real columns need a CPI-U annual average for every year: a
+          missing year stops the run before the scan (scripts/cpi_u_fetch.py).
+REGISTER  D2 (closed 2026-10-05: 2025 from the extract, F-105); D-CU; author
+          decision 3 (2026-08-25, primary-only); CL-4.11; CL-4.12; F-125; F-130
 
 WHAT THIS STAGE OWNS, AND WHAT IT DELIBERATELY DOES NOT
 -------------------------------------------------------
@@ -127,29 +141,32 @@ checks itself against the definition instead of drifting from it.
 
 SOURCE VINTAGES, AND WHERE EACH YEAR COMES FROM
 ------------------------------------------------
-2009-2024 come from the local extract. It is checksummed, archived, and will
-still exist after OpenFEMA v2 is withdrawn on 2026-10-15, which the API will
-not.
+Every year 2009-2025 comes from the local extract. It is checksummed,
+archived, and will still exist after OpenFEMA v2 is withdrawn on 2026-10-15,
+which the API will not.
 
-2025 comes from the API. That is the stage's rule, set when the local extract
-was right-censored at approximately 2025-09; the 2026-08-25 re-pull covers 2025
-in full (nfip_source_completeness.csv: local = API in every effective month
-through 2025-12), and whether 2025 should now come from the extract is an open
-author decision (D2, 2026-10-01), not a change made here. The rule stays. That
-is a splice across two vintages of the same dataset version, so it is made only
-after a bridge: both sources are computed at 2024-12-31 and compared against a
-tolerance fixed BEFORE the comparison (VINTAGE_BRIDGE_MAX_ABS_PCT). If the gate
-fails the run stops rather than joining two things that are not the same object.
+Until 2026-10-05 2025 came from the API: the rule was set when the local
+extract was right-censored at approximately 2025-09. The 2026-08-25 re-pull
+covers 2025 in full (nfip_source_completeness.csv: local = API in every
+effective month through 2025-12), and the author decided (2026-10-05, closing
+F-105 and the D2 question) that 2025 is taken from the extract like every other
+year. The API keeps its role as the independent cross-check: both sources are
+computed at 2024-12-31 (the source-vintage bridge) and at 2025-12-31, and each
+date is compared against a tolerance fixed BEFORE the comparison
+(VINTAGE_BRIDGE_MAX_ABS_PCT). If either check fails the run stops: the two
+sources are then not the same object, and the stage reports rather than picks
+one. Without an API answer for 2025 the 2025 check cannot be evaluated, and
+2025 is NA in every table.
 
 --api-all-years additionally recomputes the local years from the API as an
 independent single-vintage cross-check. It is best effort: the required years
-(the bridge year and 2025) must succeed, but the endpoint sheds load under
+(the bridge year and 2025, the two check dates) must succeed, but the endpoint sheds load under
 sustained querying, and losing a cross-check year weakens the evidence without
 touching the deliverable, so it is recorded rather than fatal.
 
 Every API response is cached under data/raw/openfema_v2_api/, so a re-run
 resumes rather than restarts and costs seconds; the cache is hashed into the
-manifest, which is what keeps the 2025 figure reproducible after the endpoint
+manifest, which is what keeps the 2025 check reproducible after the endpoint
 is withdrawn.
 """
 
@@ -182,6 +199,11 @@ import nfip_universes
 # The project's single in-force definition. Reached through the wrapper below,
 # never called anywhere else in this file.
 _MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_longrun_match")
+# 10_SQ2_indicators, for its coverage and deductible DEFINITIONS only: the SFH
+# portfolio (CL-4.12) reuses its coverage expression, deductible CASE and
+# high-deductible levels rather than retyping them. Import-side-effect free;
+# nothing of that stage's pipeline runs here.
+_IND = core_io.load_sibling("10_SQ2_indicators.py", "_longrun_indicators")
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
@@ -207,6 +229,9 @@ FIG_FILES: tuple[str, ...] = ("nfip_policies_in_force_2009_2025.png",
 # CL-4.11: the median annual premium of owner-occupied single-family policies.
 SFH_PREMIUM_TABLE: str = "nfip_sfh_median_premium_2009_2025.csv"
 SFH_PREMIUM_FIG: str = "nfip_sfh_median_premium_2009_2025.png"
+# CL-4.12: coverage, deductibles and contents take-up of owner-SFH policies.
+SFH_PORTFOLIO_TABLE: str = "nfip_sfh_portfolio_2009_2025.csv"
+SFH_PORTFOLIO_FIG: str = "nfip_sfh_portfolio_2009_2025.png"
 
 # #####################################################################
 # 3  CONSTANTS
@@ -237,6 +262,19 @@ RR2_RENEWALS: str = "2022-04-01"
 #: CBO (2017) p. 19: the 2016 median premium of primary single-family non-condo
 #: policies at 31 August 2016 - a cross-check note, not an input.
 CBO_2016_MEDIAN_PREMIUM: float = 450.0
+
+# --- the SFH portfolio (CL-4.12) -------------------------------------------------
+#: "Has contents cover", as 10_SQ2_indicators.aggregate_year writes it for
+#: n_contents and the contents-deductible pool (a local string there, so restated
+#: here; tests/test_nfip_sfh_portfolio.py pins the two equal).
+HAS_CONTENTS_SQL: str = "totalContentsInsuranceCoverage > 0"
+#: The high-deductible levels: 10_SQ2_indicators.HIGH_DEDUCTIBLE_THRESHOLDS.
+PORTFOLIO_HIGH_DEDUCTIBLE_USD: tuple[int, ...] = tuple(
+    int(t) for t in _IND.HIGH_DEDUCTIBLE_THRESHOLDS)
+#: Equality with 03's file on 03's own rows: counts and shares to this, ...
+PORTFOLIO_SHARE_TOL: float = 1e-9
+#: ... dollar means to this (USD).
+PORTFOLIO_USD_TOL: float = 1.0
 
 # The first year OpenFEMA v2 can support, and why. Not a tuning parameter: it is
 # the dataset's declared temporal coverage.
@@ -292,6 +330,11 @@ PR_WINDOW: tuple[int, ...] = (2012, 2013, 2014, 2015, 2016)
 # cannot change the sign or the magnitude of any reading taken from the series,
 # so it is not a version break. Anything larger is, and stops the run.
 VINTAGE_BRIDGE_YEAR: int = 2024
+#: The last requested year: taken from the extract, published only behind its own
+#: local-vs-API check at its snapshot date (author decision 2026-10-05, F-105).
+LAST_YEAR: int = REQUESTED_YEARS[-1]
+#: The two dates both sources are compared at, each against the same tolerance.
+GATE_YEARS: tuple[int, ...] = (VINTAGE_BRIDGE_YEAR, LAST_YEAR)
 VINTAGE_BRIDGE_MAX_ABS_PCT: float = 0.10
 VINTAGE_BRIDGE_RATIONALE: str = (
     "Gate fixed before the bridge was computed. The series is read for "
@@ -760,9 +803,66 @@ def sfh_safety_and_premium(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
     national median in the per-state scan (local_series) would cost minutes:
     it is per state there. The safety table keeps its columns; the premium
     frame also carries each year's in-force predicate, so the consistency check
-    asks 03's file under the identical condition.
+    asks 03's file under the identical condition. The SFH portfolio (CL-4.12)
+    rides in the same queries: its sums and counts are FILTER clauses too.
     """
     return _sfh_snapshot_queries(con, raw_sql_path, years, sfh_where=sfh_where_sql())
+
+
+def _portfolio_aggregates(where: str) -> str:
+    """The portfolio's sums and counts over the rows *where* selects, as SQL.
+
+    Every definition is 10_SQ2_indicators': coverage = its _coverage_expr at its
+    COVERAGE_SCOPE and CONTENTS_CAP (building + contents); deductible dollars =
+    its _deductible_case_sql, i.e. nfip_universes.DEDUCTIBLE_USD with a NULL for
+    an unmapped code; the building mean over non-null building codes, the
+    contents mean over policies with contents cover and a non-null contents
+    code, the combined deductible (building + contents where covered) over
+    non-null building codes, the high-deductible shares over non-null building
+    codes at HIGH_DEDUCTIBLE_THRESHOLDS."""
+    cov = _IND._coverage_expr(_IND.COVERAGE_SCOPE, _IND.CONTENTS_CAP)
+    b = _IND._deductible_case_sql("buildingDeductibleCode")
+    c = _IND._deductible_case_sql("contentsDeductibleCode")
+    hc = HAS_CONTENTS_SQL
+    parts = [
+        f"SUM({cov}) FILTER (WHERE {where}) AS pf_cov_sum",
+        f"COUNT(*) FILTER (WHERE ({where}) AND {hc}) AS pf_n_contents",
+        f"COUNT(*) FILTER (WHERE ({where}) AND ({b}) IS NOT NULL) AS pf_n_ded_b",
+        f"SUM({b}) FILTER (WHERE {where}) AS pf_ded_b_sum",
+        f"COUNT(*) FILTER (WHERE ({where}) AND {hc} AND ({c}) IS NOT NULL) AS pf_n_ded_c",
+        f"SUM({c}) FILTER (WHERE ({where}) AND {hc}) AS pf_ded_c_sum",
+        f"SUM({b} + CASE WHEN {hc} THEN COALESCE({c}, 0) ELSE 0 END) "
+        f"FILTER (WHERE {where}) AS pf_ded_k_sum",
+    ] + [f"COUNT(*) FILTER (WHERE ({where}) AND ({b}) >= {t}) AS pf_n_b_ge_{t}"
+         for t in PORTFOLIO_HIGH_DEDUCTIBLE_USD]
+    return ",\n                   ".join(parts)
+
+
+def _portfolio_stats(n: int, r) -> dict[str, float]:
+    """Counts and the per-policy statistics from one row of _portfolio_aggregates
+    (*n* = the policy count of the same rows). A zero denominator gives NaN."""
+    def ratio(a, b):
+        return float(a) / float(b) if b else float("nan")
+    out = {
+        "n_policies_sfh": int(n),
+        "n_contents": int(r["pf_n_contents"]),
+        "n_building_deductible": int(r["pf_n_ded_b"]),
+        "n_contents_deductible": int(r["pf_n_ded_c"]),
+        "coverage_total_nominal": float(r["pf_cov_sum"] or 0),
+        "coverage_per_policy_nominal": ratio(r["pf_cov_sum"] or 0, n),
+        "building_deductible_per_policy_nominal": ratio(r["pf_ded_b_sum"] or 0,
+                                                        r["pf_n_ded_b"]),
+        "contents_deductible_per_contents_policy_nominal": ratio(r["pf_ded_c_sum"] or 0,
+                                                                 r["pf_n_ded_c"]),
+        "combined_deductible_per_policy_nominal": ratio(r["pf_ded_k_sum"] or 0,
+                                                        r["pf_n_ded_b"]),
+        "share_with_contents_cover": ratio(r["pf_n_contents"], n),
+    }
+    for t in PORTFOLIO_HIGH_DEDUCTIBLE_USD:
+        out[f"n_building_deductible_ge_{t}"] = int(r[f"pf_n_b_ge_{t}"])
+        out[f"share_building_deductible_ge_{t}"] = ratio(r[f"pf_n_b_ge_{t}"],
+                                                         r["pf_n_ded_b"])
+    return out
 
 
 def _sfh_snapshot_queries(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
@@ -779,7 +879,8 @@ def _sfh_snapshot_queries(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
                    median(policyCost) FILTER (WHERE {sfh_where}) AS sfh_med,
                    COUNT(*) FILTER (WHERE ({sfh_where})
                                     AND buildingDescriptionCode IS NULL)
-                       AS sfh_bdc_null""")
+                       AS sfh_bdc_null,
+                   {_portfolio_aggregates(sfh_where)}""")
         r = con.execute(f"""
             SELECT COUNT(*) AS sfh_active_rows,
                    SUM(policyCount)::BIGINT AS sfh_sum_policyCount,
@@ -799,6 +900,8 @@ def _sfh_snapshot_queries(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
                                            else float("nan")),
                 "n_building_description_null": int(r["sfh_bdc_null"]),
                 "predicate": pred,
+                **{k: v for k, v in _portfolio_stats(int(r["sfh_n"]), r).items()
+                   if k != "n_policies_sfh"},
             })
     out = pd.DataFrame(rows)
     out["count_equals_sum"] = out.sfh_active_rows == out.sfh_sum_policyCount
@@ -837,6 +940,63 @@ def assert_sfh_matches_analysis(sfh: pd.DataFrame, reference: dict[int, float]) 
             " in-force predicate before publishing this series.")
 
 
+def sfh_portfolio_reference(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
+                            analysis_sql_path: str, sfh: pd.DataFrame,
+                            years: "tuple[int, ...]" = SFH_PREMIUM_CHECK_YEARS
+                            ) -> dict[int, dict[str, dict]]:
+    """At each check year, the portfolio statistics of THE SAME ROWS twice: the
+    extract's owner_sfh rows that 03's nfip_sfh_analysis.parquet holds (joined
+    by `id`, the row identifier 03 carries through from the extract), and 03's
+    file itself, under the in-force predicate the scan used (read from *sfh*)
+    and the 50 states + DC restriction. Same rows, same formulas: the two must
+    be equal (assert_portfolio_matches_analysis). Also the universe gap: the
+    owner_sfh rows 03 does not hold, and how many of them have no censusTract
+    (03's filter 3)."""
+    states = ", ".join(f"'{s}'" for s in sorted(STATES_50_DC))
+    pred = sfh.set_index("year")["predicate"]
+    ids = f"(SELECT id FROM read_parquet('{analysis_sql_path}'))"
+    sel = f"COUNT(*) AS sfh_n, {_portfolio_aggregates('TRUE')}"
+    out: dict[int, dict[str, dict]] = {}
+    for y in years:
+        raw_where = f"({pred[y]}) AND {sfh_where_sql()}"
+        on_03 = con.execute(f"SELECT {sel} FROM read_parquet('{raw_sql_path}') "
+                            f"WHERE {raw_where} AND id IN {ids}").df().iloc[0]
+        ref = con.execute(f"SELECT {sel} FROM read_parquet('{analysis_sql_path}') "
+                          f"WHERE ({pred[y]}) AND propertyState IN ({states})").df().iloc[0]
+        gap = con.execute(
+            f"SELECT COUNT(*), COUNT(*) FILTER (WHERE censusTract IS NULL) "
+            f"FROM read_parquet('{raw_sql_path}') "
+            f"WHERE {raw_where} AND id NOT IN {ids}").fetchone()
+        n_03 = int(ref["sfh_n"])
+        out[y] = {"extract_on_03_rows": _portfolio_stats(int(on_03["sfh_n"]), on_03),
+                  "analysis_file": _portfolio_stats(n_03, ref),
+                  "gap": {"n_rows": int(gap[0]), "n_census_tract_null": int(gap[1]),
+                          "pct": (100 * int(gap[0]) / n_03 if n_03 else float("nan"))}}
+    return out
+
+
+def assert_portfolio_matches_analysis(reference: dict[int, dict[str, dict]]) -> None:
+    """On 03's own rows every portfolio statistic must EQUAL 03's file: counts
+    exactly, shares to PORTFOLIO_SHARE_TOL, dollar means to PORTFOLIO_USD_TOL.
+    A difference is a definition mismatch, and the run stops."""
+    bad = []
+    for y, sides in sorted(reference.items()):
+        a, b = sides["extract_on_03_rows"], sides["analysis_file"]
+        for k in b:
+            tol = (0 if k.startswith("n_") else PORTFOLIO_SHARE_TOL
+                   if k.startswith("share_") else PORTFOLIO_USD_TOL)
+            if k == "coverage_total_nominal":
+                tol = 0
+            if not abs(a[k] - b[k]) <= tol:
+                bad.append(f"{y} {k}: extract {a[k]} vs 03 {b[k]}")
+    if bad:
+        raise RuntimeError(
+            "SFH portfolio differs from 03's nfip_sfh_analysis.parquet on 03's own "
+            "rows: " + "; ".join(bad) + ". Same rows and the same definitions must "
+            "give the same statistics: check the coverage and deductible definitions "
+            "against 10_SQ2_indicators before publishing this series.")
+
+
 def load_sfh_cpi(base_dir: str, years: "list[int]") -> dict[int, float]:
     """The CPI-U annual averages the real column needs, or a stop with the fix.
 
@@ -857,12 +1017,17 @@ def load_sfh_cpi(base_dir: str, years: "list[int]") -> dict[int, float]:
 
 
 def sfh_premium_table(sfh: pd.DataFrame, cpi: dict[int, float],
-                      cbo_value: float = CBO_2016_MEDIAN_PREMIUM) -> pd.DataFrame:
+                      cbo_value: float = CBO_2016_MEDIAN_PREMIUM,
+                      withheld: "dict[int, str] | None" = None) -> pd.DataFrame:
     """The published table: one row per snapshot, real values through
-    core_stats.deflate_to, the notes a reader needs in each row."""
+    core_stats.deflate_to, the notes a reader needs in each row. A year in
+    *withheld* (2025 without its API check) is NA with the reason as its note."""
+    withheld = withheld or {}
     rows = []
     for _, r in sfh.iterrows():
         y = int(r.year)
+        if y in withheld:
+            continue
         nominal = float(r.median_premium_nominal)
         share_null = (r.n_building_description_null / r.n_policies_sfh
                       if r.n_policies_sfh else float("nan"))
@@ -885,17 +1050,89 @@ def sfh_premium_table(sfh: pd.DataFrame, cpi: dict[int, float],
             "source": "local OpenFEMA v2 extract (pulled 2026-08-25)",
             "notes": "; ".join(notes),
         })
-    last = max(int(y) for y in sfh.year)
-    for y in [y for y in REQUESTED_YEARS if y > last]:
+    done = {int(r["year"]) for r in rows}
+    for y in [y for y in REQUESTED_YEARS if y not in done]:
         rows.append({
             "year": y, "snapshot_date": _MATCH.in_force_snapshot_date(y),
             "n_policies_sfh": pd.NA, "median_premium_nominal": float("nan"),
             "median_premium_real_2024": float("nan"), "cpi_u": float("nan"),
             "source": "not computed",
-            "notes": ("the stage takes 2025 from the API, whose cache holds counts "
-                      "only; 2025 from the extract is the open D2 decision"),
+            "notes": withheld.get(y, "not computed in this run"),
         })
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows).sort_values("year", ignore_index=True)
+
+
+PORTFOLIO_COLUMNS: tuple[str, ...] = (
+    "year", "snapshot_date", "n_policies_sfh",
+    "coverage_total_nominal", "coverage_per_policy_nominal",
+    "coverage_per_policy_real_2024",
+    "building_deductible_per_policy_nominal",
+    "contents_deductible_per_contents_policy_nominal",
+    "combined_deductible_per_policy_nominal",
+    "building_deductible_per_policy_real_2024",
+    "contents_deductible_per_contents_policy_real_2024",
+    "combined_deductible_per_policy_real_2024",
+    "share_with_contents_cover",
+    *(f"share_building_deductible_ge_{t}" for t in PORTFOLIO_HIGH_DEDUCTIBLE_USD),
+    "cpi_u", "notes")
+#: nominal column -> its real 2024 twin (core_stats.deflate_to).
+_PORTFOLIO_REAL: dict[str, str] = {
+    "coverage_per_policy_nominal": "coverage_per_policy_real_2024",
+    "building_deductible_per_policy_nominal": "building_deductible_per_policy_real_2024",
+    "contents_deductible_per_contents_policy_nominal":
+        "contents_deductible_per_contents_policy_real_2024",
+    "combined_deductible_per_policy_nominal": "combined_deductible_per_policy_real_2024",
+}
+
+
+def portfolio_gap_note(gap: "dict[int, dict] | None") -> str:
+    """The universe-gap sentence (F-130) for a notes cell or a footnote."""
+    if not gap:
+        return ""
+    return ("owner_sfh keeps the rows 03's quality filters 1-12 drop: "
+            + ", ".join(f"{g['n_rows']:,} in {y} ({g['pct']:.2f} %, "
+                        f"{g['n_census_tract_null']:,} without a censusTract)"
+                        for y, g in sorted(gap.items())))
+
+
+def sfh_portfolio_table(sfh: pd.DataFrame, cpi: dict[int, float],
+                        gap: "dict[int, dict] | None" = None,
+                        withheld: "dict[int, str] | None" = None) -> pd.DataFrame:
+    """The published portfolio table (PORTFOLIO_COLUMNS), one row per snapshot
+    2009-2025, from the same per-snapshot queries as the premium table; real
+    columns through core_stats.deflate_to. *gap* (the 2023/2024 universe gap
+    against 03's file) goes into those years' notes; a year in *withheld* is NA
+    with the reason as its note."""
+    withheld = withheld or {}
+    gap = gap or {}
+    rows = []
+    for _, r in sfh.iterrows():
+        y = int(r.year)
+        if y in withheld:
+            continue
+        row = {"year": y, "snapshot_date": _MATCH.in_force_snapshot_date(y),
+               "n_policies_sfh": int(r.n_policies_sfh)}
+        for k in PORTFOLIO_COLUMNS:
+            if k in r.index and k not in row:
+                row[k] = float(r[k])
+        for nom, real in _PORTFOLIO_REAL.items():
+            row[real] = core_stats.deflate_to(row[nom], y, SFH_PREMIUM_REAL_YEAR, cpi)
+        row["cpi_u"] = cpi[y]
+        notes = ["owner_sfh, 50 states + DC; deductible dollars through "
+                 "nfip_universes.DEDUCTIBLE_USD"]
+        if y in gap:
+            notes.append(portfolio_gap_note({y: gap[y]})
+                         + "; on 03's own rows every statistic equals "
+                           "nfip_sfh_analysis.parquet")
+        row["notes"] = "; ".join(notes)
+        rows.append(row)
+    done = {r["year"] for r in rows}
+    for y in [y for y in REQUESTED_YEARS if y not in done]:
+        rows.append({"year": y, "snapshot_date": _MATCH.in_force_snapshot_date(y),
+                     "n_policies_sfh": pd.NA,
+                     "notes": withheld.get(y, "not computed in this run")})
+    return (pd.DataFrame(rows).reindex(columns=list(PORTFOLIO_COLUMNS))
+            .sort_values("year", ignore_index=True))
 
 
 def monthly_effective_completeness(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
@@ -1058,11 +1295,21 @@ def bridge_table(local: pd.DataFrame, api: pd.DataFrame) -> pd.DataFrame:
             "rows_absolute_difference": ar - lr,
             "rows_pct_difference": round(100 * (ar - lr) / lr, 5),
             "is_designated_bridge_year": y == VINTAGE_BRIDGE_YEAR,
+            "is_gate_year": y in GATE_YEARS,
             "gate_max_abs_pct": VINTAGE_BRIDGE_MAX_ABS_PCT,
             "gate_rationale": VINTAGE_BRIDGE_RATIONALE,
             "gate_passed": abs(100 * (ap - lp) / lp) <= VINTAGE_BRIDGE_MAX_ABS_PCT,
         })
     return pd.DataFrame(rows)
+
+
+def gate_verdicts(bridge: pd.DataFrame) -> dict[int, "bool | None"]:
+    """Each GATE_YEARS date: True/False if both sources answered there, None if
+    the bridge has no row for it (no API answer). The stage stops on a False,
+    and publishes LAST_YEAR only on a True."""
+    rows = bridge.set_index("year") if not bridge.empty else pd.DataFrame()
+    return {y: (bool(rows.at[y, "gate_passed"]) if y in rows.index else None)
+            for y in GATE_YEARS}
 
 
 def reproduction_table(new: pd.DataFrame, prior_csv: str) -> pd.DataFrame:
@@ -1178,7 +1425,33 @@ def write_diagnostic_figure(series: pd.DataFrame, path: str,
     return True
 
 
-def write_sfh_premium_figure(tbl: pd.DataFrame, path: str) -> bool:
+def _sfh_footnote(prem_tbl: pd.DataFrame, statistic: str,
+                  gap: "dict[int, dict] | None" = None, extra: str = "") -> str:
+    """The footnote the two SFH figures share: universe, snapshot, *statistic*,
+    deflator, source, the NULL buildingDescriptionCode range (read from the
+    premium table's notes), *extra*, the 2025 rule and the universe gap."""
+    nulls = [n for n in prem_tbl.notes.dropna() if "NULL on" in n]
+    shares = [float(n.split("NULL on ")[1].split("%")[0]) for n in nulls]
+    gap_sentence = portfolio_gap_note(gap)
+    return (
+        "Universe: owner-occupied single-family policies (nfip_universes owner_sfh, the "
+        "predicate stages 00 and 03 apply), 50 states + DC. Snapshot: policies in force "
+        "at 31 December (07_acs_nfip_match.in_force_predicate; cancelled policies "
+        f"excluded); statistic: {statistic}. Deflator: BLS "
+        f"CPI-U annual average (CUUR0000SA0), to {SFH_PREMIUM_REAL_YEAR} {GL.USD}. "
+        "Source: OpenFEMA FimaNfipPoliciesV2, local extract pulled 2026-08-25. "
+        f"buildingDescriptionCode is NULL on {min(shares):.0f}-{max(shares):.0f} % "
+        "of the "
+        "rows depending on the year; filter 23 keeps them, so the predicate screens "
+        "building types unevenly across years. "
+        + (f"{extra} " if extra else "")
+        + f"{LAST_YEAR} is taken from the extract and shown only when its "
+          f"local-vs-API check at 31 December {LAST_YEAR} passed."
+        + (f" {gap_sentence[0].upper()}{gap_sentence[1:]} (F-130)." if gap_sentence else ""))
+
+
+def write_sfh_premium_figure(tbl: pd.DataFrame, path: str,
+                             gap: "dict[int, dict] | None" = None) -> bool:
     """The SFH median premium, nominal (solid) and real 2024 USD (dashed),
     y from 0, values printed at SFH_PREMIUM_LABEL_YEARS, the two RR 2.0 dates
     marked. Years without a value are not drawn."""
@@ -1224,24 +1497,78 @@ def write_sfh_premium_figure(tbl: pd.DataFrame, path: str) -> bool:
                  f"single-family policies, {int(obs.year.min())}-{int(obs.year.max())}")
     ax.grid(alpha=0.3)
     ax.legend(loc="upper left")
-    nulls = [n for n in tbl.notes.dropna() if "NULL on" in n]
-    shares = [float(n.split("NULL on ")[1].split("%")[0]) for n in nulls]
-    note = (
-        "Universe: owner-occupied single-family policies (nfip_universes owner_sfh, the "
-        "predicate stages 00 and 03 apply), 50 states + DC. Snapshot: policies in force "
-        "at 31 December (07_acs_nfip_match.in_force_predicate; cancelled policies "
-        "excluded); statistic: the median across policies of policyCost. Deflator: BLS "
-        f"CPI-U annual average (CUUR0000SA0), to {SFH_PREMIUM_REAL_YEAR} {GL.USD}. "
-        "Source: OpenFEMA FimaNfipPoliciesV2, local extract pulled 2026-08-25. "
-        f"buildingDescriptionCode is NULL on {min(shares):.0f}-{max(shares):.0f} % "
-        "of the "
-        "rows depending on the year; filter 23 keeps them, so the predicate screens "
-        "building types unevenly across years. Ends at 2024: the stage takes 2025 from "
-        "the OpenFEMA API, whose cache holds counts only; 2025 from the extract is an "
-        "open decision.")
+    note = _sfh_footnote(tbl, "the median across policies of policyCost", gap)
     fig.text(0.01, 0.01, GL.wrap(note, 0.94 * fig.get_figwidth(), 7.0), ha="left",
              va="bottom", fontsize=7.0, color="#555555")
     fig.tight_layout(rect=(0, 0.17, 1, 1))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+    return True
+
+
+def write_sfh_portfolio_figure(tbl: pd.DataFrame, prem_tbl: pd.DataFrame, path: str,
+                               gap: "dict[int, dict] | None" = None) -> bool:
+    """Three panels: coverage per policy and the combined deductible per policy,
+    nominal (solid) and real 2024 USD (dashed), and the share with contents
+    cover; y from 0 in every panel, the two RR 2.0 dates marked. Years without a
+    value are not drawn. The footnote is the premium figure's plus the
+    deductible-mapping sentence."""
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except Exception as exc:                               # noqa: BLE001
+        print(f"  figure skipped: matplotlib unavailable ({type(exc).__name__}: {exc})")
+        return False
+
+    obs = tbl[tbl.coverage_per_policy_nominal.notna()]
+    fig, axes = plt.subplots(3, 1, figsize=(10, 11.5), sharex=True)
+    panels = (
+        (axes[0], "coverage_per_policy_nominal", "coverage_per_policy_real_2024",
+         f"Coverage per policy ({GL.USD})"),
+        (axes[1], "combined_deductible_per_policy_nominal",
+         "combined_deductible_per_policy_real_2024",
+         f"Combined deductible per policy ({GL.USD})"),
+    )
+    for ax, nom, real, ylabel in panels:
+        ax.plot(obs.year, obs[nom], "-", marker="o", color="#1f4e79", label="nominal")
+        ax.plot(obs.year, obs[real], "--", marker="o", color="#1f4e79", mfc="white",
+                label=f"real, {SFH_PREMIUM_REAL_YEAR} {GL.USD}")
+        ax.set_ylim(0, 1.15 * float(obs[[nom, real]].max().max()))
+        ax.set_ylabel(ylabel)
+        ax.legend(loc="lower left")
+    axes[2].plot(obs.year, obs.share_with_contents_cover, "-", marker="o",
+                 color="#1f4e79")
+    axes[2].set_ylim(0, 1.05)
+    axes[2].set_ylabel("Share with contents cover")
+    for ax in axes:
+        for date in (RR2_NEW_POLICIES, RR2_RENEWALS):
+            y, m, d = (int(x) for x in date.split("-"))
+            ax.axvline(y + (m - 1) / 12 + (d - 1) / 365, color="#555555", lw=0.8, ls=":")
+        ax.grid(alpha=0.3)
+    axes[0].text(0.98, 0.98, "Risk Rating 2.0 (new policies Oct 2021, renewals Apr 2022)",
+                 transform=axes[0].transAxes, ha="right", va="top", fontsize=8,
+                 color="#555555", bbox=dict(facecolor="white", edgecolor="none", pad=1.5),
+                 zorder=5)
+    axes[2].set_xticks(list(obs.year))
+    axes[2].tick_params(axis="x", rotation=45)
+    axes[2].set_xlabel("Year (snapshot at 31 December)")
+    axes[0].set_title(f"NFIP owner-occupied single-family policies: coverage, "
+                      f"deductible and contents cover, {int(obs.year.min())}-"
+                      f"{int(obs.year.max())}")
+    note = _sfh_footnote(
+        prem_tbl,
+        "means across policies of building plus contents coverage and of the combined "
+        "deductible (building plus contents where covered), and the share of policies "
+        "with contents cover (10_SQ2_indicators' definitions)",
+        gap,
+        extra=("Deductible dollars: FEMA's deductible codes mapped to USD through "
+               "nfip_universes.DEDUCTIBLE_USD, the project's one code table; a NULL or "
+               "unmapped code is left out of the deductible means."))
+    fig.text(0.01, 0.01, GL.wrap(note, 0.94 * fig.get_figwidth(), 7.0), ha="left",
+             va="bottom", fontsize=7.0, color="#555555")
+    fig.tight_layout(rect=(0, 0.12, 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=150)
     plt.close(fig)
@@ -1275,7 +1602,9 @@ def main(allow_dirty: bool = False, force: bool = False,
     raw_path = os.path.join(base_dir, RAW_RELPATH)
     raw_sql_path = raw_path.replace("\\", "/")
     # CL-4.11: stop BEFORE the scan if a CPI-U year is missing (no nominal-only).
-    local_years = [y for y in REQUESTED_YEARS if y <= 2024]
+    # Every requested year comes from the extract (F-105, 2026-10-05); LAST_YEAR
+    # is published only behind its own API check (below).
+    local_years = list(REQUESTED_YEARS)
     sfh_cpi = load_sfh_cpi(base_dir, local_years)
     out_dir = os.path.join(RUN_ROOT, OUT_DIR)
     os.makedirs(out_dir, exist_ok=True)
@@ -1313,9 +1642,9 @@ def main(allow_dirty: bool = False, force: bool = False,
               f"policies={r.policies_in_force:>10,}")
 
     # --- the API, single vintage -----------------------------------------
-    # The API is REQUIRED for two years and optional for the rest. 2025 is the
-    # year the stage takes from the API only, and VINTAGE_BRIDGE_YEAR is the year the
-    # two sources are compared at; without both, 2025 cannot be published at all.
+    # The API is REQUIRED for the two GATE_YEARS and optional for the rest: both
+    # sources are compared at VINTAGE_BRIDGE_YEAR and at LAST_YEAR; without both,
+    # LAST_YEAR cannot be published at all.
     # Every other year is a cross-check, so a third-party outage there degrades
     # the evidence rather than the deliverable — it is recorded as a warning
     # instead of failing a run whose required output is already complete.
@@ -1325,7 +1654,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     if use_api:
         print("\n[2] OpenFEMA v2 API — refreshed source (dataset frozen 2026-06-01)")
         client = OpenFemaClient(os.path.join(base_dir, API_CACHE_RELPATH), offline=offline)
-        required = [VINTAGE_BRIDGE_YEAR, 2025]
+        required = list(GATE_YEARS)
         # Required years FIRST, deliberately. The endpoint sheds load and a
         # cross-check year can take many minutes of backoff; querying in year
         # order would leave the deliverable queued behind work that is optional
@@ -1358,9 +1687,9 @@ def main(allow_dirty: bool = False, force: bool = False,
                 if y in required:
                     raise RuntimeError(
                         f"[STOP] the API could not deliver {y}, which is required: "
-                        f"{VINTAGE_BRIDGE_YEAR} is the source-vintage bridge year and "
-                        f"2025 is taken from the API only. Without both, "
-                        f"2025 must not be published.\n{exc}") from exc
+                        f"{VINTAGE_BRIDGE_YEAR} and "
+                        f"{LAST_YEAR} are the two local-vs-API check dates. Without "
+                        f"both, {LAST_YEAR} must not be published.\n{exc}") from exc
                 api_failures[y] = str(exc).splitlines()[0]
                 print(f"      {y}  cross-check unavailable ({api_failures[y]})")
                 continue
@@ -1380,8 +1709,8 @@ def main(allow_dirty: bool = False, force: bool = False,
                   "series is unaffected and the cross-check is narrower than intended.")
     else:
         print("\n[2] OpenFEMA v2 API — SKIPPED (--no-api)")
-        warnings.append("API pass skipped; the stage takes 2025 from the API only, so "
-                        "the series ends at 2024.")
+        warnings.append(f"API pass skipped; {LAST_YEAR} cannot be checked against the "
+                        f"API, so it is NA in the count, premium and portfolio tables.")
 
     # --- the bridge -------------------------------------------------------
     bridge = pd.DataFrame()
@@ -1395,71 +1724,59 @@ def main(allow_dirty: bool = False, force: bool = False,
             print(f"      {int(r.year)}  local={r.local_policies_in_force:>10,}  "
                   f"api={r.api_policies_in_force:>10,}  "
                   f"diff={r.policies_pct_difference:+.5f}%{mark}")
-        row = bridge[bridge.is_designated_bridge_year]
-        if row.empty:
-            raise RuntimeError(
-                f"the designated bridge year {VINTAGE_BRIDGE_YEAR} is not present in "
-                f"both sources; the vintage gate cannot be evaluated.")
-        gate_passed = bool(row.iloc[0].gate_passed)
-        print(f"    gate: {'PASSED' if gate_passed else 'FAILED'} "
-              f"({row.iloc[0].policies_pct_difference:+.5f}% vs "
-              f"+/-{VINTAGE_BRIDGE_MAX_ABS_PCT}%)")
-        if not gate_passed:
-            raise RuntimeError(
-                f"[STOP] the {VINTAGE_BRIDGE_YEAR} bridge differs by "
-                f"{row.iloc[0].policies_pct_difference:+.5f}%, outside the gate of "
-                f"+/-{VINTAGE_BRIDGE_MAX_ABS_PCT}% fixed before the comparison.\n"
-                f"  {VINTAGE_BRIDGE_RATIONALE}\n"
-                f"  The two vintages are not the same statistical object. Do not "
-                f"splice them; recompute the whole series from one source or return "
-                f"this to the author.")
+        for gy, passed in gate_verdicts(bridge).items():
+            if passed is None:
+                raise RuntimeError(
+                    f"the check date {gy} is not present in both sources; the "
+                    f"local-vs-API gate cannot be evaluated.")
+            row = bridge[bridge.year == gy].iloc[0]
+            print(f"    gate {gy}: {'PASSED' if passed else 'FAILED'} "
+                  f"({row.policies_pct_difference:+.5f}% vs "
+                  f"+/-{VINTAGE_BRIDGE_MAX_ABS_PCT}%)")
+            if not passed:
+                raise RuntimeError(
+                    f"[STOP] local and API differ by {row.policies_pct_difference:+.5f}% "
+                    f"at {gy}-12-31, outside the gate of +/-{VINTAGE_BRIDGE_MAX_ABS_PCT}% "
+                    f"fixed before the comparison.\n  {VINTAGE_BRIDGE_RATIONALE}\n"
+                    f"  The two sources are not the same statistical object. Do not "
+                    f"pick one; return this to the author.")
+        gate_passed = True
 
     # --- the published series --------------------------------------------
-    # 2009-2024 come from the local extract: it is a checksummed, archived file,
-    # it reproduces the completed diagnostic exactly, and it will still exist
-    # after OpenFEMA v2 is withdrawn. 2025 comes from the API, by the stage's rule
-    # (see the module docstring). That is a splice, so it is made only after the
-    # bridge gate passes, and the source of every year is named in its own row
-    # rather than left to a footnote.
+    # Every year comes from the local extract: a checksummed, archived file that
+    # reproduces the completed diagnostic exactly and will still exist after
+    # OpenFEMA v2 is withdrawn (author decision 2026-10-05, F-105). LAST_YEAR is
+    # published only when its own local-vs-API check passed (a failed check has
+    # already stopped the run); without an API answer it is NA in the count,
+    # premium and portfolio tables alike.
+    publish_last = bool(gate_passed) and not nat_api.empty
+    withheld: dict[int, str] = {} if publish_last else {LAST_YEAR: (
+        f"{LAST_YEAR} not published: no API answer was read in this run, so its "
+        f"local-vs-API check at {_MATCH.in_force_snapshot_date(LAST_YEAR)} could not "
+        f"be evaluated")}
     series = nat_local[["year", "snapshot_date", "policies_in_force", "active_rows",
                         "data_source", "source_vintage",
                         "policies_in_force_50_states_dc",
                         "policies_in_force_territories"]].copy()
     series["completeness_status"] = "COMPLETE"
     series["notes"] = ""
-
-    api_2025 = nat_api[nat_api.year == 2025] if not nat_api.empty else pd.DataFrame()
-    if not api_2025.empty and gate_passed:
-        r = api_2025.iloc[0]
-        tail = pd.DataFrame([{
-            "year": 2025, "snapshot_date": r.snapshot_date,
-            "policies_in_force": int(r.policies_in_force),
-            "active_rows": int(r.active_rows),
-            "data_source": "OpenFEMA v2 API",
-            "source_vintage": "API, dataset frozen 2026-06-01",
-            "policies_in_force_50_states_dc": pd.NA,
-            "policies_in_force_territories": pd.NA,
-            "completeness_status": "COMPLETE",
-            "notes": ("from the refreshed OpenFEMA v2 source, by the stage's rule (the "
-                      "local extract agrees month by month, nfip_source_completeness.csv)"
-                      f". Appended after the "
-                      f"{VINTAGE_BRIDGE_YEAR} vintage bridge passed a gate fixed "
-                      f"before the comparison. Jurisdiction split not computed for "
-                      f"this year (it is a local-extract diagnostic)."),
-        }])
+    if publish_last:
+        diff = float(bridge.set_index("year").at[LAST_YEAR, "policies_pct_difference"])
+        series.loc[series.year == LAST_YEAR, "notes"] = (
+            f"from the local extract; published after the local-vs-API checks at "
+            f"{_MATCH.in_force_snapshot_date(VINTAGE_BRIDGE_YEAR)} and "
+            f"{_MATCH.in_force_snapshot_date(LAST_YEAR)} passed a gate fixed before "
+            f"the comparison ({LAST_YEAR}: {diff:+.5f}%)")
     else:
-        why = ("no refreshed source was read in this run" if api_2025.empty
-               else "the source-vintage bridge did not pass")
-        tail = pd.DataFrame([{
-            "year": 2025, "snapshot_date": _MATCH.in_force_snapshot_date(2025),
+        series = pd.concat([series[series.year != LAST_YEAR], pd.DataFrame([{
+            "year": LAST_YEAR, "snapshot_date": _MATCH.in_force_snapshot_date(LAST_YEAR),
             "policies_in_force": pd.NA, "active_rows": pd.NA,
             "data_source": "none", "source_vintage": "n/a",
             "policies_in_force_50_states_dc": pd.NA,
             "policies_in_force_territories": pd.NA,
             "completeness_status": "INCOMPLETE SOURCE",
-            "notes": (f"2025 is taken from the API only, and {why}"),
-        }])
-    series = pd.concat([series, tail], ignore_index=True)
+            "notes": withheld[LAST_YEAR],
+        }])], ignore_index=True)
     series["validation_status"] = [
         "validated against FEMA published series" if y in FEMA_PUBLISHED_PIF
         else ("not observed" if pd.isna(v)
@@ -1563,7 +1880,17 @@ def main(allow_dirty: bool = False, force: bool = False,
     sfh_reference = sfh_analysis_medians(
         con, os.path.join(base_dir, ANALYSIS_RELPATH).replace(os.sep, "/"), sfh_prem)
     assert_sfh_matches_analysis(sfh_prem, sfh_reference)
-    sfh_tbl = sfh_premium_table(sfh_prem, sfh_cpi)
+    sfh_tbl = sfh_premium_table(sfh_prem, sfh_cpi, withheld=withheld)
+    # CL-4.12: on 03's own rows the portfolio must equal 03's file exactly.
+    pf_reference = sfh_portfolio_reference(
+        con, raw_sql_path, os.path.join(base_dir, ANALYSIS_RELPATH).replace(os.sep, "/"),
+        sfh_prem)
+    assert_portfolio_matches_analysis(pf_reference)
+    pf_gap = {y: v["gap"] for y, v in pf_reference.items()}
+    pf_tbl = sfh_portfolio_table(sfh_prem, sfh_cpi, gap=pf_gap, withheld=withheld)
+    print("    SFH portfolio on 03's own rows equals nfip_sfh_analysis.parquet at "
+          + ", ".join(str(y) for y in sorted(pf_reference)) + "; "
+          + portfolio_gap_note(pf_gap))
     print("    SFH median premium (owner_sfh, 50 states + DC): "
           + ", ".join(f"{int(r.year)} {r.median_premium_nominal:,.0f}"
                       for _, r in sfh_prem.iterrows())
@@ -1598,6 +1925,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     core_io.write_table(sfh, out_dir, "nfip_sfh_counting_unit_safety_check.csv",
                         written, base_dir)
     core_io.write_table(sfh_tbl, out_dir, SFH_PREMIUM_TABLE, written, base_dir)
+    core_io.write_table(pf_tbl, out_dir, SFH_PORTFOLIO_TABLE, written, base_dir)
 
     fig_written: list[str] = []
     for fig_name, with_published in zip(FIG_FILES, (True, False)):
@@ -1606,7 +1934,11 @@ def main(allow_dirty: bool = False, force: bool = False,
             written.append(core_io.project_relative(fig_path, base_dir))
             fig_written.append(fig_path)
     fig_path = os.path.join(base_dir, FIG_DIR, SFH_PREMIUM_FIG)
-    if write_sfh_premium_figure(sfh_tbl, fig_path):
+    if write_sfh_premium_figure(sfh_tbl, fig_path, gap=pf_gap):
+        written.append(core_io.project_relative(fig_path, base_dir))
+        fig_written.append(fig_path)
+    fig_path = os.path.join(base_dir, FIG_DIR, SFH_PORTFOLIO_FIG)
+    if write_sfh_portfolio_figure(pf_tbl, sfh_tbl, fig_path, gap=pf_gap):
         written.append(core_io.project_relative(fig_path, base_dir))
         fig_written.append(fig_path)
 
@@ -1631,10 +1963,10 @@ def main(allow_dirty: bool = False, force: bool = False,
                              "partitioned by effective-date month, partition sum "
                              "checked against an independent total"),
             "lookback_months": API_LOOKBACK_MONTHS,
-            "required_years": [VINTAGE_BRIDGE_YEAR, 2025],
+            "required_years": list(GATE_YEARS),
             "cross_check_years_requested": bool(api_all_years),
             "cross_check_years_delivered": sorted(
-                int(y) for y in nat_api.year if int(y) not in (VINTAGE_BRIDGE_YEAR, 2025)),
+                int(y) for y in nat_api.year if int(y) not in GATE_YEARS),
             "cross_check_years_unavailable": {str(k): v for k, v in api_failures.items()},
         })
 
@@ -1684,8 +2016,9 @@ def main(allow_dirty: bool = False, force: bool = False,
             "sources": {
                 "local_extract": {
                     "path": core_io.project_relative(raw_path, base_dir),
-                    "role": ("source for 2009-2024; covers 2025 but is not used for it "
-                             "(the stage takes 2025 from the API)"),
+                    "role": (f"source for every year {REQUESTED_YEARS[0]}-{LAST_YEAR}; "
+                             f"{LAST_YEAR} published only behind its local-vs-API "
+                             f"check (author decision 2026-10-05, F-105)"),
                 },
                 "openfema_api": api_block,
                 "fema_published_aggregate": {
@@ -1699,7 +2032,16 @@ def main(allow_dirty: bool = False, force: bool = False,
                 "max_abs_pct": VINTAGE_BRIDGE_MAX_ABS_PCT,
                 "rationale": VINTAGE_BRIDGE_RATIONALE,
                 "fixed_before_comparison": True,
+                "check_dates": [_MATCH.in_force_snapshot_date(y) for y in GATE_YEARS],
                 "passed": gate_passed,
+                "last_year_published": publish_last,
+            },
+            "sfh_portfolio_check": {
+                "rows": "the extract's owner_sfh rows 03 holds, joined by id",
+                "equal_to_03": True,
+                "tolerance": {"counts": 0, "shares": PORTFOLIO_SHARE_TOL,
+                              "dollar_means_usd": PORTFOLIO_USD_TOL},
+                "universe_gap": {str(y): g for y, g in pf_gap.items()},
             },
             "scope": {
                 "headline": "all NFIP jurisdictions (50 states + DC + territories)",
@@ -1740,9 +2082,9 @@ if __name__ == "__main__":
                         help="run even though a declared input is older than something "
                              "it was derived from. The manifest records which.")
     parser.add_argument("--no-api", action="store_true",
-                        help="skip the OpenFEMA API pass. The series then ends at "
-                             "2024 and 2025 is written as NA, because the stage takes "
-                             "2025 from the API only.")
+                        help="skip the OpenFEMA API pass. The 2025 local-vs-API check "
+                             "then cannot be evaluated, so 2025 is written as NA in the "
+                             "count, premium and portfolio tables.")
     parser.add_argument("--offline", action="store_true",
                         help="use only the cached API responses; fail rather than "
                              "make a request. For reproducing a previous run.")

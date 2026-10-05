@@ -43,7 +43,11 @@ OWNER_SFH = dict(occupancyType=11, agricultureStructureIndicator=False,
                  smallBusinessIndicatorBuilding=False, buildingDescriptionCode=1,
                  rentalPropertyIndicator=False, tenantIndicator=False,
                  stateOwnedIndicator=False, propertyState="FL", policyCount=1,
-                 cancellationDateOfFloodPolicy=None)
+                 cancellationDateOfFloodPolicy=None,
+                 # CL-4.12: the portfolio clauses ride in the same query.
+                 totalBuildingInsuranceCoverage=200_000,
+                 totalContentsInsuranceCoverage=50_000,
+                 buildingDeductibleCode="1", contentsDeductibleCode="1")
 
 
 @pytest.fixture(scope="module")

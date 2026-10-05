@@ -1,11 +1,11 @@
 """test_nfip_long_run_policy_count.py - 15's national policies-in-force series
 
 COVERS    15_nfip_long_run_policy_count.{_in_force_sql, add_derived_columns,
-          bridge_table, local_series} and its constants
+          bridge_table, gate_verdicts, local_series} and its constants
 PINS      -
 FIXTURES  mod, source, series, synthetic, synth_result
 DATA      reads tracked output/ tables
-REGISTER  -
+REGISTER  F-105; CL-4.12; F-127
 
 PURPOSE
 -------
@@ -31,8 +31,10 @@ WHAT IS TESTED
     the boundary;
   * records with policyCount > 1 survive, and identical records are not
     collapsed;
-  * 2025 is never taken from the local extract, and is published only behind a
-    vintage gate whose threshold was fixed before the comparison;
+  * 2025 is taken from the local extract like every other year (author decision
+    2026-10-05, F-105), and is published only behind two local-vs-API checks,
+    at 2024-12-31 and 2025-12-31, whose threshold was fixed before the
+    comparison; without an API answer it is NA, not a number;
   * the year-over-year and index arithmetic is exact;
   * no historical owner-occupied-SFH series is produced;
   * the stage writes nowhere near the frozen figure pipeline or the SQ1-SQ3
@@ -306,16 +308,45 @@ def test_identical_records_are_both_counted(synth_result) -> None:
 # =============================================================
 
 
-def test_without_a_refreshed_source_2025_is_na_not_a_number(series) -> None:
+def test_2025_comes_from_the_extract_behind_both_checks(series) -> None:
+    """The rule of 2026-10-05 (F-105), on the published series: 2025 carries a
+    number only from the local extract, and only after both local-vs-API checks
+    passed; otherwise it is NA and marked INCOMPLETE SOURCE. Reads the tracked
+    series, so it describes the last run of 15 (F-127: re-run 15 first)."""
     row = series[series.year == 2025]
     if row.empty:
         pytest.skip("2025 not present in this build")
     r = row.iloc[0]
-    if r.completeness_status != "COMPLETE":
+    if r.completeness_status == "COMPLETE":
+        assert r.data_source == "local OpenFEMA v2 parquet extract", (
+            f"2025 is published from {r.data_source!r}; since 2026-10-05 every "
+            "year comes from the local extract.")
+        assert "2024-12-31" in r.notes and "2025-12-31" in r.notes, (
+            "a published 2025 must name the two local-vs-API checks it passed")
+    else:
         assert pd.isna(r.policies_in_force), (
             "2025 is marked incomplete but still carries a number; an incomplete "
             "source must yield NA, never a value.")
         assert r.completeness_status == "INCOMPLETE SOURCE"
+
+
+def test_both_check_dates_gate_2025(mod) -> None:
+    """gate_verdicts reads the bridge at BOTH check dates: a pass, a fail, and
+    no API row (None, so 2025 is withheld) are told apart."""
+    assert mod.GATE_YEARS == (2024, 2025)
+    local = pd.DataFrame([
+        {"year": 2024, "snapshot_date": "2024-12-31",
+         "policies_in_force": 4_698_874, "active_rows": 3_633_372},
+        {"year": 2025, "snapshot_date": "2025-12-31",
+         "policies_in_force": 4_600_000, "active_rows": 3_600_000}])
+    api = local.copy()
+    api.loc[api.year == 2025, "policies_in_force"] = 4_800_000      # +4.3%
+    assert mod.gate_verdicts(mod.bridge_table(local, api)) == {2024: True, 2025: False}
+    assert mod.gate_verdicts(mod.bridge_table(local, local)) == {2024: True, 2025: True}
+    assert mod.gate_verdicts(mod.bridge_table(local, api[api.year == 2024])) == {
+        2024: True, 2025: None}
+    assert mod.gate_verdicts(pd.DataFrame()) == {2024: None, 2025: None}
+    assert list(mod.bridge_table(local, local).is_gate_year) == [True, True]
 
 
 def test_the_vintage_gate_threshold_was_fixed_in_advance(mod) -> None:
