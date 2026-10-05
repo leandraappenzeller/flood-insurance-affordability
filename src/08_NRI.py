@@ -1,6 +1,29 @@
-"""
-08_NRI.PY — NRI Flood Risk Indicator (SINGLE canonical source)
-==========================================================================
+"""08_NRI.py - the NRI Flood Risk Indicator, the single canonical flood index
+
+PURPOSE   The ONE place the flood index is built: FLOOD_EALT = CFLD_EALT +
+          IFLD_EALT (coastal + inland) per tract and per state, written once
+          as a reusable artefact; every consumer reads it instead of
+          re-deriving it from the raw CSV.
+INPUTS    data/raw/NRI_Table_CensusTracts.csv (FEMA NRI, Census Tract table;
+            manual download, see NRI_SOURCE_URL)
+OUTPUTS   data/processed/nri_flood_index_tract.parquet -> 07b, 11, 11b, 14,
+            14b; data/processed/nri_flood_index_state.parquet -> 11b, 14, 14b;
+            manifest output/tables/pipeline/nri/nri_manifest.json; log
+            output/logs/nri_index.log
+RUN       python src/08_NRI.py [--allow-dirty] [--force]
+CONTENTS   1 SETUP                                   (imports)
+           2 PROVENANCE                              ANALYSIS_NAME
+           3 NaN DIAGNOSTICS                         print_nan_diagnostics
+           4 TRACT-LEVEL INDEX                       build_tract_index
+           5 STATE-LEVEL ROLLUP                      build_state_rollup
+           6 VERIFY                                  verify
+           7 MAIN                                    main
+CONTRACT  Nothing downstream reads the raw NRI CSV (14 only names it in two
+          console notes and declares it); the stored sums are bit-stable for
+          every consumer (below). Tsunami enters only the robustness variant
+          FLOOD_EALT_tsun_robust (14b).
+REGISTER  B6 (closed: the index has readers); NRI v1.20.0
+
 The ONE place the flood index is built. FEMA's National Risk Index (NRI)
 estimates, for every US census tract, the Expected Annual Loss (EAL, $/yr) from
 each of 18 natural hazards. This script defines the project's canonical
@@ -60,33 +83,6 @@ UNIVERSE: the 51 standard analysis states (50 states + DC; STATEFIPS <= 56). US
 territories (AS/GU/MP/PR/VI) are excluded — same universe as every consumer, and
 what keeps the national percentile well-defined.
 
-INPUT
------
-  data/raw/NRI_Table_CensusTracts.csv           FEMA NRI, Census Tract table
-      (manual download — hazards.fema.gov is not reachable from this
-      environment; see NRI_SOURCE_URL below for the download link)
-
-OUTPUT
-------
-  data/processed/nri_flood_index_tract.parquet  one row per tract — the core
-      reusable artifact: fips11, state_fips, STATEABBRV, STATE, the CFLD/IFLD/TSUN
-      component EALs, FLOOD_EALT (canonical = coastal + inland),
-      FLOOD_EALT_tsun_robust (+ tsunami), and their national percentiles (0-100)
-  data/processed/nri_flood_index_state.parquet  one row per state (51+DC):
-      component sums, FLOOD_EALT (canonical), FLOOD_EALT_tsun_robust, n_tracts,
-      FLOOD_EALT_per_tract, US share/rank, dominant flood hazard — convenience
-      rollup for state-level consumers
-
-CONSUMERS (later steps)
------------------------
-  * 14_casestudies.py — its load_fema_nri_state_eal READS the state
-    rollup below and selects FLOOD_EALT; its coastal helpers read the tract file's
-    CFLD_EALT. It re-derives nothing from the raw CSV.
-  * 14b_casestudies_robustness.py — reuses that loader with the tsunami-robust margins
-    (CFLD+IFLD+TSUN) for the "NRI Flood Risk Indicator Tsunami Robustness" check,
-    which reads FLOOD_EALT_tsun_robust below.
-  * 11_SQ3_equity.py — uses CFLD+IFLD (the canonical indicator margins).
-
 Reading the stored artefact rather than re-summing also makes these numbers
 BIT-STABLE. DuckDB's parallel SUM over the ~72k raw tract rows is not associative
 in floating point: repeated calls in a single process returned state totals
@@ -94,9 +90,9 @@ differing in the last ULP (measured on CA, GA, NY, PA, TX). The sum is computed
 once, here, and every consumer reads that one value.
 """
 
-# =============================================================
-# SETUP
-# =============================================================
+# #####################################################################
+# 1  SETUP
+# #####################################################################
 import argparse
 import sys
 import os
@@ -147,17 +143,14 @@ FLOOD_HAZARD_LABELS: dict[str, str] = {
 NRI_TRACT_INDEX_FILENAME = "nri_flood_index_tract.parquet"
 NRI_STATE_INDEX_FILENAME = "nri_flood_index_state.parquet"
 
-# =============================================================
-# PROVENANCE
-# =============================================================
+# #####################################################################
+# 2  PROVENANCE
+# #####################################################################
 ANALYSIS_NAME: str = ("FEMA NRI flood risk indicator (CFLD + IFLD), per tract "
                       "and per state, 50 states + DC")
 LOG_PATH: str = os.path.join("output", "logs", "nri_index.log")
 OUT_MANIFEST: str = os.path.join("output", "tables", "pipeline", "nri", "nri_manifest.json")
 
-# Set from the CLI in __main__; read by main().
-ALLOW_DIRTY: bool = False
-FORCE_STALE: bool = False
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
@@ -179,9 +172,9 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
 STATEFIPS_MAX = 56
 
 
-# =============================================================
-# NaN DIAGNOSTICS
-# =============================================================
+# #####################################################################
+# 3  NaN DIAGNOSTICS
+# #####################################################################
 
 def print_nan_diagnostics(con: duckdb.DuckDBPyConnection, nri_path_sql: str) -> None:
     """Report how many tracts carry a NULL ('not applicable') EAL per flood
@@ -211,9 +204,9 @@ def print_nan_diagnostics(con: duckdb.DuckDBPyConnection, nri_path_sql: str) -> 
               f"treated as $0 EAL for that hazard in that tract.{note}")
 
 
-# =============================================================
-# TRACT-LEVEL INDEX
-# =============================================================
+# #####################################################################
+# 4  TRACT-LEVEL INDEX
+# #####################################################################
 
 def build_tract_index(con: duckdb.DuckDBPyConnection, nri_path_sql: str) -> pd.DataFrame:
     """Build the canonical per-tract NRI Flood Risk Indicator (50 states + DC).
@@ -264,9 +257,9 @@ def build_tract_index(con: duckdb.DuckDBPyConnection, nri_path_sql: str) -> pd.D
     return df
 
 
-# =============================================================
-# STATE-LEVEL ROLLUP
-# =============================================================
+# #####################################################################
+# 5  STATE-LEVEL ROLLUP
+# #####################################################################
 
 def build_state_rollup(df_tract: pd.DataFrame) -> pd.DataFrame:
     """Roll the per-tract indicator up to state level (51 states + DC).
@@ -298,9 +291,9 @@ def build_state_rollup(df_tract: pd.DataFrame) -> pd.DataFrame:
     return grp.sort_values("FLOOD_EALT", ascending=False).reset_index(drop=True)
 
 
-# =============================================================
-# VERIFY
-# =============================================================
+# #####################################################################
+# 6  VERIFY
+# #####################################################################
 
 def verify(con: duckdb.DuckDBPyConnection, nri_path_sql: str,
            df_tract: pd.DataFrame, df_state: pd.DataFrame) -> None:
@@ -342,9 +335,9 @@ def verify(con: duckdb.DuckDBPyConnection, nri_path_sql: str,
     assert resid_r < 1e-6, f"FLOOD_EALT_tsun_robust != FLOOD_EALT+TSUN (max resid {resid_r})."
 
 
-# =============================================================
-# MAIN
-# =============================================================
+# #####################################################################
+# 7  MAIN
+# #####################################################################
 
 def main(allow_dirty: bool = False, force: bool = False) -> None:
     _started = time.time()
@@ -463,8 +456,6 @@ if __name__ == "__main__":
                          help="run even though a declared input is older than something it "
                               "was derived from. The manifest records which.")
     _args = _parser.parse_args()
-    ALLOW_DIRTY = _args.allow_dirty
-    FORCE_STALE = _args.force
     # Console tee to the stage's ONE fixed log path, opened in write mode — the
     # same convention as the SQ1 stages (core_io.Tee's docstring says why one
     # fixed path per stage rather than a new filename per run).
