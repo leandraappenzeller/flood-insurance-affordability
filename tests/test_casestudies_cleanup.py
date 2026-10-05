@@ -1,6 +1,13 @@
-"""
-tests/test_casestudies_cleanup.py
-=================================
+"""test_casestudies_cleanup.py - the case-study Phase-1 cleanup defects
+
+COVERS    14_casestudies.state_rank_summary_path;
+          14b_casestudies_robustness.{MissingUpstreamArtefact,
+          _require_state_rank_summary}
+PINS      -
+FIXTURES  -
+DATA      synthetic only
+REGISTER  -
+
 The Phase-1 cleanup defects that apply to the RETAINED case-study analysis.
 
 PROVENANCE. These twelve tests were carried over from

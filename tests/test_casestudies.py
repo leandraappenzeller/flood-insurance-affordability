@@ -1,4 +1,13 @@
-"""
+"""test_casestudies.py - 14's pure helpers
+
+COVERS    14_casestudies.{policy_weighted_rank,
+          describe_state_flood_risk_profile, compute_state_fiar_levels,
+          threshold_existence_conclusion} and its report-format helpers
+PINS      -
+FIXTURES  -
+DATA      synthetic only
+REGISTER  -
+
 Unit tests for the pure helpers in src/14_casestudies.py (appendix case studies:
 state comparison) that no other suite covers:
 
