@@ -448,7 +448,8 @@ class TestContentsCap:
 
 class TestDeductibleMapping:
     """
-    The DuckDB CASE expression maps codes to dollars per DEDUCTIBLE_MAP and yields
+    The DuckDB CASE expression maps codes to dollars per nfip_universes.DEDUCTIBLE_USD
+    and yields
     NULL for an unknown code (so it is ignored by SUM/AVG, never fabricated).
     """
 

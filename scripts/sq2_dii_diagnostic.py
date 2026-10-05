@@ -56,6 +56,9 @@ SRC_DIR = os.path.join(BASE_DIR, "src")
 sys.path.insert(0, SRC_DIR)
 sys.path.insert(0, BASE_DIR)
 
+# The one deductible code -> USD table (F-125).
+import nfip_universes  # noqa: E402
+
 OUT_TABLES = os.path.join(BASE_DIR, "output", "tables", "sq2", "diagnostics", "dii")
 OUT_FIGS = os.path.join(BASE_DIR, "output", "figures", "diagnostics")
 
@@ -70,7 +73,7 @@ LOWESS_FRAC = 0.3
 # the 2023 in-force sample. Policies BELOW it exist (code 1 = $1,000), so this is
 # a mode, not a bound, and the artefacts carry both readings side by side.
 FLOOR_USD_EMPIRICAL = 1_250.0
-# Highest building deductible that occurs in this sample. DEDUCTIBLE_USD also
+# Highest building deductible that occurs in this sample. The schedule also
 # defines B/C/D/E ($15k-$50k); none of them occurs on an in-force SFH policy in
 # either year, which the artefact records rather than assumes.
 CEILING_USD_EMPIRICAL = 10_000.0
@@ -111,7 +114,7 @@ def register_variant_outcomes(th: Any) -> None:
 # =============================================================
 
 def _ded_case(code_col: str, ded_usd: dict[str, float]) -> str:
-    """Code -> USD CASE expression built from sq2_core.DEDUCTIBLE_USD itself.
+    """Code -> USD CASE expression built from nfip_universes.DEDUCTIBLE_USD itself.
 
     Not a second copy of the schedule: the map is passed in, so a change there
     changes this and the primary pipeline together, which is what
@@ -157,7 +160,7 @@ def code_distribution(con: duckdb.DuckDBPyConnection, nfip_path: str, year: int,
         frames.append(d)
     out = pd.concat(frames, ignore_index=True)
     out["year"] = year
-    out["usd"] = out["code"].map(sq2_core.DEDUCTIBLE_USD)
+    out["usd"] = out["code"].map(nfip_universes.DEDUCTIBLE_USD)
     out["is_gfip_code_H"] = out["code"].eq("H")
     out["share"] = out.groupby("code_column")["n_policies"].transform(lambda s: s / s.sum())
     return out
@@ -177,8 +180,8 @@ def deductible_tract_aggregate(con: duckdb.DuckDBPyConnection, nfip_path: str, y
     """
     where_sql = sq2_core.in_force_sql(year)
     p = nfip_path.replace("'", "''")
-    bcase = _ded_case("buildingDeductibleCode", sq2_core.DEDUCTIBLE_USD)
-    ccase = _ded_case("contentsDeductibleCode", sq2_core.DEDUCTIBLE_USD)
+    bcase = _ded_case("buildingDeductibleCode", nfip_universes.DEDUCTIBLE_USD)
+    ccase = _ded_case("contentsDeductibleCode", nfip_universes.DEDUCTIBLE_USD)
     # The COMBINED per-policy deductible, replicated from sq2_core exactly:
     # building$ + (contents$ COALESCEd to 0, ONLY when contents cover > 0);
     # NULL exactly when the BUILDING code is NULL/unmapped.
@@ -486,8 +489,8 @@ def new_business_aggregate(con: duckdb.DuckDBPyConnection, nfip_path: str, year:
     where_sql = sq2_core.in_force_sql(year, alias="a")
     a = nfip_path.replace("'", "''")
     r = raw.replace("'", "''")
-    bcase = _ded_case("a.buildingDeductibleCode", sq2_core.DEDUCTIBLE_USD)
-    ccase = _ded_case("a.contentsDeductibleCode", sq2_core.DEDUCTIBLE_USD)
+    bcase = _ded_case("a.buildingDeductibleCode", nfip_universes.DEDUCTIBLE_USD)
+    ccase = _ded_case("a.contentsDeductibleCode", nfip_universes.DEDUCTIBLE_USD)
     kcase = (f"{bcase} + CASE WHEN a.totalContentsInsuranceCoverage > 0 "
              f"THEN COALESCE({ccase}, 0) ELSE 0 END")
     q = f"""
@@ -668,7 +671,7 @@ def main() -> None:
     print("=" * 76)
     print("PHASE 0 -- the definitions this diagnostic runs under")
     print("=" * 76)
-    print(f"  DEDUCTIBLE_USD = {sq2_core.DEDUCTIBLE_USD}")
+    print(f"  DEDUCTIBLE_USD = {nfip_universes.DEDUCTIBLE_USD}")
     print(f"  DII_SIGN = {sq2_core.DII_SIGN:+.0f}   H3_OUTCOMES = {th.H3_OUTCOMES}")
     print(f"  in-force predicate {y0}: {sq2_core.in_force_sql(y0)}")
     print("  0.3 NFIP Flood Insurance Manual: NOT PRESENT in this project "
@@ -772,7 +775,7 @@ def main() -> None:
     print("\n" + "=" * 76)
     print("D3 -- discreteness and granularity")
     print("=" * 76)
-    ladder = np.array(sorted({v for c, v in sq2_core.DEDUCTIBLE_USD.items()
+    ladder = np.array(sorted({v for c, v in nfip_universes.DEDUCTIBLE_USD.items()
                               if c in set(codes.loc[codes["kind"] == "building", "code"].dropna())}))
     global_steps = np.diff(ladder) if len(ladder) >= 2 else np.array([np.nan])
     print(f"  observed building ladder (USD): {ladder.tolist()}")
@@ -1130,7 +1133,7 @@ def main() -> None:
         "environment": core_io.environment_info(),
         "status": ("DIAGNOSTIC -- measurement only; no constant, filter or artefact of "
                    "10_SQ2_threshold.py / 10b_SQ2_robustness.py changed"),
-        "deductible_usd_map": sq2_core.DEDUCTIBLE_USD,
+        "deductible_usd_map": nfip_universes.DEDUCTIBLE_USD,
         "dii_sign": sq2_core.DII_SIGN,
         "dii_headline_definition": ("H3 'DII' = DII_combined = DII_SIGN * "
                                     "(mean_deductible_combined_y1 - mean_deductible_combined_y0) "

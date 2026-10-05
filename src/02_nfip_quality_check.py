@@ -45,6 +45,8 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 # The neutral provenance layer - files, hashes, git, console.
 import core_io
+# The NFIP schema layer: the one deductible code -> USD table (F-125).
+import nfip_universes
 # YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
 # pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
 # list type — so the primary run is unchanged (core_io.PAIR_YEARS).
@@ -422,14 +424,9 @@ def check_building_deductible_code(df: pd.DataFrame) -> None:
     missing = df['buildingDeductibleCode'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
 
-    deductible_map = {
-        '0': 500,   '1': 1000,  '2': 2000,  '3': 3000,  '4': 4000,
-        '5': 5000,  '9': 750,   'A': 10000, 'B': 15000, 'C': 20000,
-        'D': 25000, 'E': 50000, 'F': 1250,  'G': 1500,  'H': 200,
-    }
     df_work = df.copy()
     df_work['buildingDeductibleAmt'] = (
-        df_work['buildingDeductibleCode'].astype(str).map(deductible_map)
+        df_work['buildingDeductibleCode'].astype(str).map(nfip_universes.DEDUCTIBLE_USD)
     )
     ded_table = (
         df_work.groupby('buildingDeductibleCode', dropna=False)
@@ -452,14 +449,9 @@ def check_contents_deductible_code(df: pd.DataFrame) -> None:
     missing = df['contentsDeductibleCode'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
 
-    deductible_map = {
-        '0': 500,   '1': 1000,  '2': 2000,  '3': 3000,  '4': 4000,
-        '5': 5000,  '9': 750,   'A': 10000, 'B': 15000, 'C': 20000,
-        'D': 25000, 'E': 50000, 'F': 1250,  'G': 1500,  'H': 200,
-    }
     df_work = df.copy()
     df_work['contentsDeductibleAmt'] = (
-        df_work['contentsDeductibleCode'].astype(str).map(deductible_map)
+        df_work['contentsDeductibleCode'].astype(str).map(nfip_universes.DEDUCTIBLE_USD)
     )
     ded_table = (
         df_work.groupby('contentsDeductibleCode', dropna=False)

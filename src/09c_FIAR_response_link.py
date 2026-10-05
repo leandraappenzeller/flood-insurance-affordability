@@ -53,8 +53,8 @@ CONTRACT  With 07b (build_link_panel, section 5): read_unit_files raises naming
           SLOPE_RESIDUALS_FILENAME at run time; they are read at call time.
           Text pins: "res_dir = _response_results_dir(RUN_ROOT)" and
           "run_root=RUN_ROOT" (test_pass_safety); exactly one `_in_force_sql()`
-          call site (test_in_force_single_definition). Tests monkeypatch N_BINS
-          and read DEDUCTIBLE_USD.
+          call site (test_in_force_single_definition). Tests monkeypatch
+          N_BINS. Deductible dollars: nfip_universes.DEDUCTIBLE_USD (F-125).
 REGISTER  C20; PASS-1 (R1, R3); Package A; CL-2 B3; F-60
 """
 
@@ -100,6 +100,9 @@ YEARS = list(core_io.run_context().years)
 # output/tables and output/logs move under the pass tree (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 import core_stats
+# The deductible code -> USD table (F-125). nfip_universes is the NFIP schema
+# layer and imports nothing from SQ1 or SQ2, so F-60 holds.
+import nfip_universes
 import sq1_core as _core
 import labels as GL  # noqa: E402
 
@@ -212,17 +215,6 @@ MIN_POLICIES: int = MIN_POLICIES_PER_TRACT       # = 10; already imposed upstrea
 # a genuine exit. Removed in the "regeocode_safeguarded" association sample (CER only).
 REGEOCODE_CER_THRESHOLD: float = 0.80
 REGEOCODE_OFFSET_RATIO: float = 0.50
-
-# Deductible-code -> USD schedule for the building-deductible mean that drives DII.
-# Same values as sq2_core.DEDUCTIBLE_USD (02_nfip_quality_check.py's
-# deductible_map); kept here because an SQ1 stage does not import an SQ2 core
-# (F-60). Code 'H' ($200, Group Flood) is excluded upstream by 03_ Filter 8 and
-# never matched; NULL codes are ignored by AVG.
-DEDUCTIBLE_USD: dict[str, float] = {
-    "0": 500.0, "1": 1_000.0, "2": 2_000.0, "3": 3_000.0, "4": 4_000.0,
-    "5": 5_000.0, "9": 750.0, "A": 10_000.0, "B": 15_000.0, "C": 20_000.0,
-    "D": 25_000.0, "E": 50_000.0, "F": 1_250.0, "G": 1_500.0, "H": 200.0,
-}
 
 # Dose-response filenames
 NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"          # from 03_nfip_filters_applied.py
@@ -721,11 +713,12 @@ def _assert_income_basis(path: str) -> None:
 
 
 def _building_deductible_case_sql() -> str:
-    """DuckDB CASE mapping buildingDeductibleCode -> USD via DEDUCTIBLE_USD; any code
+    """DuckDB CASE mapping buildingDeductibleCode -> USD via
+    nfip_universes.DEDUCTIBLE_USD; any code
     not in the map (and NULL) yields NULL, so it is ignored by AVG rather than
     fabricated. Same CASE form as sq2_core.aggregate_outcome_year's."""
     whens = " ".join(f"WHEN buildingDeductibleCode = '{code}' THEN {amt}"
-                     for code, amt in DEDUCTIBLE_USD.items())
+                     for code, amt in nfip_universes.DEDUCTIBLE_USD.items())
     return f"CASE {whens} ELSE NULL END"
 
 

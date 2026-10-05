@@ -12,7 +12,7 @@ INPUTS    none (library). Loads 07_acs_nfip_match.py at import for its in-force
           parquet (and for Connecticut the crosswalk and CT relationship file)
           whose paths the caller passes.
 OUTPUTS   1 in force      in_force_sql
-          2 aggregation   DEDUCTIBLE_USD, aggregate_outcome_year,
+          2 aggregation   aggregate_outcome_year,
                           aggregate_outcome_year_ct_harmonised
           3 vocabulary    SUM_COLS, DII_SIGN, ZONE_KEY_SEP, INDICATOR_META,
                           INDICATORS
@@ -73,6 +73,8 @@ import labels as GL
 # needed by aggregate_outcome_year_ct_harmonised() below, and by nothing else
 # here: this module knows what a policy is, not what a planning region is.
 import core_geo
+# The NFIP schema layer: the one deductible code -> USD table (F-125).
+import nfip_universes
 
 # =============================================================
 # 1  THE IN-FORCE PREDICATE
@@ -146,19 +148,6 @@ def in_force_sql(year: int, alias: str = "") -> str:
 # 2  THE THRESHOLD-FAMILY OUTCOME AGGREGATION
 # =============================================================
 
-# Deductible-code -> USD schedule. Verbatim from 02_nfip_quality_check.py's
-# deductible_map (building and contents); code 'H' (Group Flood only, $200) is
-# excluded upstream by 03_nfip_filters_applied.py's Filter 8 and is verified
-# absent from nfip_sfh_analysis.parquet (2026-06-22 check: 9 distinct codes
-# present, 'H' not among them) -- kept in the dict for documentation parity
-# with the source file, never matched by any query built from this map.
-DEDUCTIBLE_USD: dict[str, float] = {
-    "0": 500, "1": 1_000, "2": 2_000, "3": 3_000, "4": 4_000,
-    "5": 5_000, "9": 750, "A": 10_000, "B": 15_000, "C": 20_000,
-    "D": 25_000, "E": 50_000, "F": 1_250, "G": 1_500, "H": 200,
-}
-
-
 def aggregate_outcome_year(
     con: duckdb.DuckDBPyConnection, nfip_path: str, year: int, include_controls: bool,
 ) -> pd.DataFrame:
@@ -198,7 +187,7 @@ def aggregate_outcome_year(
     > 0), matching 10_SQ2_indicators's DII_combined/Dk (see the CASE-builder comment below);
     mean_deductible_building (building code only) is carried alongside as the
     building-only sensitivity (== 10_SQ2_indicators's DII_building). Deductible codes map
-    through DEDUCTIBLE_USD; a NULL/unmapped BUILDING code drops the policy from
+    through nfip_universes.DEDUCTIBLE_USD; a NULL/unmapped BUILDING code drops the policy from
     both deductible means (AVG-ignores-NULL), a NULL/unmapped CONTENTS code
     contributes $0 to the combined deductible -- both matching 10_SQ2_indicators.
 
@@ -222,7 +211,7 @@ def aggregate_outcome_year(
         and (if include_controls) sfha_share, prefirm_share.
     """
     # Deductible-code -> USD CASE expressions, one per code column, built from
-    # the SAME DEDUCTIBLE_USD map (10_SQ2_indicators.py "V9: identical
+    # the SAME nfip_universes.DEDUCTIBLE_USD map (10_SQ2_indicators.py "V9: identical
     # code universe"). The COMBINED per-policy deductible
     # replicates 10_SQ2_indicators's Dk exactly:
     #   Dk_i = building$_i + (contents$_i COALESCE'd to 0, ONLY when
@@ -237,7 +226,7 @@ def aggregate_outcome_year(
     # (== 10_SQ2_indicators's DII_building).
     def _deductible_case(code_col: str) -> str:
         return "CASE " + " ".join(
-            f"WHEN {code_col} = '{code}' THEN {amt}" for code, amt in DEDUCTIBLE_USD.items()
+            f"WHEN {code_col} = '{code}' THEN {amt}" for code, amt in nfip_universes.DEDUCTIBLE_USD.items()
         ) + " ELSE NULL END"
 
     # Escape single quotes in the parquet path before interpolating it into the

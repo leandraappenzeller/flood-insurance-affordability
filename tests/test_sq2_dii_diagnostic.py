@@ -15,7 +15,7 @@ re-runs the primary estimator on labelled variants, so its whole value rests on
 one thing: that the DII it re-derives IS the DII the frozen run estimated. Four
 ways that can fail, and this file holds all four:
 
-  1. the USD schedule drifts from sq2_core.DEDUCTIBLE_USD — a second copy of the
+  1. the USD schedule drifts from nfip_universes.DEDUCTIBLE_USD (F-125) — a second copy of the
      code→dollar map would let the diagnostic price a deductible differently
      from the pipeline and still look self-consistent;
   2. the tract means do not reproduce the panel's DII;
@@ -70,6 +70,8 @@ SRC_DIR = os.path.join(REPO_ROOT, "src")
 sys.path.insert(0, SRC_DIR)
 sys.path.insert(0, REPO_ROOT)
 
+import nfip_universes  # noqa: E402
+
 DIAG_TABLES = os.path.join(REPO_ROOT, "output", "tables", "sq2", "diagnostics", "dii")
 NFIP_PATH = os.path.join(REPO_ROOT, "data", "processed", "nfip_sfh_analysis.parquet")
 FROZEN_SUMMARY = os.path.join(REPO_ROOT, "output", "tables", "sq2", "primary", "threshold_h3_summary.csv")
@@ -120,18 +122,18 @@ def sensitivity() -> pd.DataFrame:
 # =============================================================
 
 def test_ded_case_renders_exactly_sq2_cores_schedule(diag, sq2_core):
-    sql = diag._ded_case("buildingDeductibleCode", sq2_core.DEDUCTIBLE_USD)
-    for code, usd in sq2_core.DEDUCTIBLE_USD.items():
+    sql = diag._ded_case("buildingDeductibleCode", nfip_universes.DEDUCTIBLE_USD)
+    for code, usd in nfip_universes.DEDUCTIBLE_USD.items():
         assert f"WHEN buildingDeductibleCode = '{code}' THEN {usd}" in sql, (
             f"code {code} is missing or priced differently from sq2_core")
     # no code the schedule does not define
-    assert sql.count("WHEN ") == len(sq2_core.DEDUCTIBLE_USD)
+    assert sql.count("WHEN ") == len(nfip_universes.DEDUCTIBLE_USD)
     assert sql.rstrip().endswith("ELSE NULL END"), (
         "an unmapped code must yield NULL, never a fabricated dollar amount")
 
 
 def test_empirical_floor_and_ceiling_are_codes_in_the_schedule(diag, sq2_core):
-    usd = set(sq2_core.DEDUCTIBLE_USD.values())
+    usd = set(nfip_universes.DEDUCTIBLE_USD.values())
     assert diag.FLOOR_USD_EMPIRICAL in usd
     assert diag.CEILING_USD_EMPIRICAL in usd
 
@@ -178,8 +180,8 @@ def reproduction() -> pd.DataFrame:
 
     diag_mod = _load("_dii_diag_for_repro",
                      os.path.join(REPO_ROOT, "scripts", "sq2_dii_diagnostic.py"))
-    bcase = diag_mod._ded_case("buildingDeductibleCode", sq2_core.DEDUCTIBLE_USD)
-    ccase = diag_mod._ded_case("contentsDeductibleCode", sq2_core.DEDUCTIBLE_USD)
+    bcase = diag_mod._ded_case("buildingDeductibleCode", nfip_universes.DEDUCTIBLE_USD)
+    ccase = diag_mod._ded_case("contentsDeductibleCode", nfip_universes.DEDUCTIBLE_USD)
     kcase = (f"{bcase} + CASE WHEN totalContentsInsuranceCoverage > 0 "
              f"THEN COALESCE({ccase}, 0) ELSE 0 END")
 

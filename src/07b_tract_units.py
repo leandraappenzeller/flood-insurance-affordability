@@ -298,7 +298,7 @@ def size_distribution(tu: pd.DataFrame) -> pd.DataFrame:
 # Every mean a change outcome uses is carried as a SUM and its NON-NULL COUNT, so a
 # unit mean is the mean over the unit's pooled policies, never an average of
 # tract means. The per-unit median premium is a SQL MEDIAN over the pooled
-# policies. The deductible schedule is sq2_core.DEDUCTIBLE_USD; the censoring
+# policies. The deductible schedule is nfip_universes.DEDUCTIBLE_USD; the censoring
 # constants are 10_SQ2_threshold's own (CENSORING_*), read from that module.
 #
 # Unit income (ACS year = the first snapshot's): an unmerged unit keeps its tract's
@@ -339,9 +339,9 @@ def _in_force_sql(year: int) -> str:
 
 
 def _ded_case(code_col: str) -> str:
-    import sq2_core
+    import nfip_universes
     return ("CASE " + " ".join(f"WHEN {code_col} = '{c}' THEN {float(v)}"
-                               for c, v in sq2_core.DEDUCTIBLE_USD.items())
+                               for c, v in nfip_universes.DEDUCTIBLE_USD.items())
             + " ELSE NULL END")
 
 

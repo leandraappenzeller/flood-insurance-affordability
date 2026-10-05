@@ -596,7 +596,8 @@ def _geo_paths(crosswalk_path: Optional[str],
 # simply the modal building deductible in the 2023 in-force sample; policies
 # BELOW it exist (code 1 = $1,000, ~2.0% of policies), so it is a mode and not a
 # bound, and share_below_mode_2023 is carried beside it so that is visible.
-# $10,000 is the highest deductible that OCCURS: DEDUCTIBLE_USD also defines
+# $10,000 is the highest deductible that OCCURS: nfip_universes.DEDUCTIBLE_USD
+# also defines
 # $15k-$50k, none of which appears on an in-force single-family policy.
 CENSORING_BUILDING_CAP_USD: int = 250_000
 CENSORING_DED_FLOOR_USD: float = 1_250.0      # empirical mode, NOT a statutory minimum

@@ -56,6 +56,7 @@ _spec.loader.exec_module(fr)
 # core_geo resolves because 09c's own import above put src/ on sys.path.
 import core_geo  # noqa: E402
 import core_io  # noqa: E402
+import nfip_universes  # noqa: E402
 
 # C20: 09c's panel is 07b's unit panel. The fixtures write it with 07b's own
 # builder from their synthetic policies, one relationship row per code (so every
@@ -211,10 +212,10 @@ class TestOutcomeFormulas:
         assert pd.isna(b["CTU"])
 
     def test_deductible_code_mapping_drives_dii(self, proc_dir: str) -> None:
-        """DII = 1.5 is only correct if codes 1/3/5 mapped to 1000/3000/5000 (DEDUCTIBLE_USD)."""
-        assert fr.DEDUCTIBLE_USD["1"] == 1_000.0
-        assert fr.DEDUCTIBLE_USD["3"] == 3_000.0
-        assert fr.DEDUCTIBLE_USD["5"] == 5_000.0
+        """DII = 1.5 is only correct if codes 1/3/5 mapped to 1000/3000/5000 (nfip_universes.DEDUCTIBLE_USD)."""
+        assert nfip_universes.DEDUCTIBLE_USD["1"] == 1_000.0
+        assert nfip_universes.DEDUCTIBLE_USD["3"] == 3_000.0
+        assert nfip_universes.DEDUCTIBLE_USD["5"] == 5_000.0
         panel, _ = fr.build_link_panel(proc_dir)
         assert _row(panel, "12086010200")["DII"] == pytest.approx((5_000 - 2_000) / 2_000)
 

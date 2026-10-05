@@ -148,6 +148,8 @@ import core_stats
 # stage are the two paths that finalise a tract key, and they call the SAME
 # mapping from here rather than each carrying a copy of the CT rule.
 import core_geo
+# The NFIP schema layer: the one deductible code -> USD table (F-125).
+import nfip_universes
 # 07b, the C20 unit stage: its tract_units map and unit panel carry every
 # CHANGE output of this stage (treatment A; see STEP B'). Import-side-effect free.
 _UNITS = core_io.load_sibling("07b_tract_units.py", "_tract_units_for_indicators")
@@ -312,15 +314,9 @@ def stage_inputs(base_dir: str, run_root: "str | None" = None) -> list[core_io.S
 Y0: int = min(YEARS)
 Y1: int = max(YEARS)
 
-# Deductible code -> dollar amount. Applies to BOTH buildingDeductibleCode and
-# contentsDeductibleCode (V9: identical code universe). 'H' (Group Flood, $200) is
-# already removed for building by 03_ Filter 8 and never appears for contents; kept
-# in the map so an unexpected reappearance maps rather than silently becoming NULL.
-DEDUCTIBLE_MAP: dict[str, float] = {
-    "0": 500.0,   "1": 1_000.0, "2": 2_000.0, "3": 3_000.0, "4": 4_000.0,
-    "5": 5_000.0, "9": 750.0,   "A": 10_000.0, "B": 15_000.0, "C": 20_000.0,
-    "D": 25_000.0, "E": 50_000.0, "F": 1_250.0, "G": 1_500.0, "H": 200.0,
-}
+# Deductible code -> dollar amount: nfip_universes.DEDUCTIBLE_USD (F-125), for
+# BOTH buildingDeductibleCode and contentsDeductibleCode (V9: identical code
+# universe).
 # "Buying down" signal (brief §3F): when RR2.0 raises premiums, a household can lower
 # its own premium by accepting a HIGHER deductible (self-insuring more of any loss).
 # deductible_distribution() reports the SHARE of policies at/above these two levels each
@@ -330,7 +326,7 @@ DEDUCTIBLE_MAP: dict[str, float] = {
 # contents -- which each carry their own deductible but share one code menu -- are read
 # separately. $5,000 = the first clearly "high" step; $10,000 (code 'A') = the highest
 # deductible that ACTUALLY OCCURS in this SFH dataset -- verified against the data: the
-# larger DEDUCTIBLE_MAP codes (B/C/D/E = $15k-$50k) never appear here (kept in the map
+# larger DEDUCTIBLE_USD codes (B/C/D/E = $15k-$50k) never appear here (kept in the map
 # only defensively). $10k is thus the EMPIRICAL ceiling for 2023/2024, NOT a claim that
 # those codes are residential-ineligible -- the NFIP docs do not state that; why they are
 # absent (occupancy filter, RR2.0 rule, or plain rarity) is simply not established here.
@@ -526,12 +522,13 @@ def _round_p_y0(df: pd.DataFrame) -> pd.DataFrame:
 def _deductible_case_sql(code_col: str) -> str:
     """
     Build a DuckDB CASE expression mapping a deductible code column to dollars
-    via DEDUCTIBLE_MAP. Any code not in the map (and NULL) yields NULL, so it is
+    via nfip_universes.DEDUCTIBLE_USD. Any code not in the map (and NULL) yields NULL, so it is
     ignored by SUM/AVG rather than fabricated — matching the V9 handling of the
     283 null-deductible contents holders and the 10,524 null building codes.
     """
     whens = " ".join(
-        f"WHEN '{code}' THEN {amount}" for code, amount in DEDUCTIBLE_MAP.items()
+        f"WHEN '{code}' THEN {amount}"
+        for code, amount in nfip_universes.DEDUCTIBLE_USD.items()
     )
     return f"CASE CAST({code_col} AS VARCHAR) {whens} ELSE NULL END"
 
@@ -1918,7 +1915,7 @@ def deductible_distribution(con: duckdb.DuckDBPyConnection, nfip_path: str) -> p
     Step F: deductible level distributions for the three DII variants, both years.
     For building (all policies), contents (contents holders only) and combined
     (per-policy total = building$ + contents$ where present -- the RAW sum, not snapped
-    to the DEDUCTIBLE_MAP grid, so it can land off-grid, e.g. $7,000), report the share
+    to the DEDUCTIBLE_USD grid, so it can land off-grid, e.g. $7,000), report the share
     at each dollar level Y0 vs Y1, the modal deductible, and the high-deductible share
     at $5,000 and $10,000 — a cleaner "buying down" signal than a mean shift.
     n_contents / take-up is reported beside the contents pool.

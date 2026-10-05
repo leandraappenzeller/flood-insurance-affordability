@@ -377,6 +377,50 @@ D35_STMT_DELETIONS: dict[str, tuple[tuple[str, str], ...]] = {
                            "w = rng.uniform(50, 500, n)"),),
 }
 
+# --- CL-4.12 (anchor e56a0be): the one deductible table (item 0), the public
+# B19001 interpolation name (item 4). Two more kinds: SUBSTITUTIONS (an
+# expression or statement of the anchor rewritten, e.g. a reference to the moved
+# table) and MOVED_IN (a constant identical to the anchor's in another file).
+_DED = "nfip_universes.DEDUCTIBLE_USD"
+CL412_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
+    "sq2_core.py": ("aggregate_outcome_year",),
+    "09c_FIAR_response_link.py": ("_building_deductible_case_sql",),
+    "10_SQ2_indicators.py": ("_deductible_case_sql", "deductible_distribution"),
+    "sq2_dii_diagnostic.py": ("_ded_case",),
+    "test_fiar_response.py": ("TestOutcomeFormulas.test_deductible_code_mapping_drives_dii",),
+    "test_dynamic_indicators.py": ("TestDeductibleMapping",),
+}
+CL412_NONDEF_DELETIONS: dict[str, tuple[str, ...]] = {
+    "sq2_core.py": ("DEDUCTIBLE_USD",),
+    "09c_FIAR_response_link.py": ("DEDUCTIBLE_USD",),
+    "10_SQ2_indicators.py": ("DEDUCTIBLE_MAP",),
+}
+CL412_MOVED_IN: dict[str, tuple[tuple[str, str], ...]] = {
+    "nfip_universes.py": (("src/sq2_core.py", "DEDUCTIBLE_USD"),),
+}
+CL412_NONDEF_ADDED: dict[str, tuple[str, ...]] = {
+    **{f: ("import nfip_universes",) for f in (
+        "sq2_core.py", "09c_FIAR_response_link.py", "10_SQ2_indicators.py",
+        "02_nfip_quality_check.py", "sq2_dii_diagnostic.py", "test_fiar_response.py",
+        "test_sq2_dii_diagnostic.py")},
+}
+CL412_STMT_DELETIONS: dict[str, tuple[tuple[str, str], ...]] = {
+    "02_nfip_quality_check.py": (("check_building_deductible_code", "deductible_map = ..."),
+                                 ("check_contents_deductible_code", "deductible_map = ...")),
+}
+CL412_SUBSTITUTIONS: dict[str, tuple[tuple[str, str], ...]] = {
+    "sq2_core.py": (("DEDUCTIBLE_USD", _DED),),
+    "09c_FIAR_response_link.py": (("DEDUCTIBLE_USD", _DED),),
+    "10_SQ2_indicators.py": (("DEDUCTIBLE_MAP", _DED),),
+    "02_nfip_quality_check.py": (("deductible_map", _DED),),
+    "07b_tract_units.py": (("import sq2_core", "import nfip_universes"),
+                           ("sq2_core.DEDUCTIBLE_USD", _DED)),
+    "sq2_dii_diagnostic.py": (("sq2_core.DEDUCTIBLE_USD", _DED),),
+    "test_fiar_response.py": (("fr.DEDUCTIBLE_USD", _DED),),
+    "test_sq2_dii_diagnostic.py": (("sq2_core.DEDUCTIBLE_USD", _DED),),
+}
+CL412_RENAMES: dict[str, dict[str, str]] = {}
+
 # The approved lists of each batch, keyed by its anchor (a commit-hash prefix).
 BATCHES: dict[str, dict[str, dict]] = {
     "5f60330": {"docstrings": DOCSTRING_EDITS, "strings": STRING_EDITS,
@@ -396,6 +440,11 @@ BATCHES: dict[str, dict[str, dict]] = {
                 "replaced": D35_REPLACED, "added": D35_NONDEF_ADDED,
                 "stmts": D35_STMT_DELETIONS, "reimported": D35_REIMPORTED,
                 "split_imports": True},
+    "e56a0be": {"docstrings": CL412_DOCSTRING_EDITS, "strings": {},
+                "defs": {}, "nondefs": CL412_NONDEF_DELETIONS,
+                "renames": CL412_RENAMES, "added": CL412_NONDEF_ADDED,
+                "stmts": CL412_STMT_DELETIONS, "substitutions": CL412_SUBSTITUTIONS,
+                "moved_in": CL412_MOVED_IN, "split_imports": True},
 }
 
 
@@ -578,16 +627,39 @@ def _find_def(defs: dict[str, ast.AST], qual: str):
 
 
 def _delete_stmt(node: ast.AST, text: str) -> bool:
-    """Remove the first statement inside *node* whose unparse is *text*."""
+    """Remove the first statement inside *node* whose unparse is *text*; a *text*
+    of the form "<name> = ..." removes the first assignment binding <name>."""
+    m = re.fullmatch(r"(\w+) = \.\.\.", text)
     for parent in ast.walk(node):
         for field in ("body", "orelse", "finalbody"):
             seq = getattr(parent, field, None)
             if isinstance(seq, list):
                 for i, s in enumerate(seq):
-                    if isinstance(s, ast.stmt) and ast.unparse(s) == text:
+                    if isinstance(s, ast.stmt) and (
+                            (m and _bound(s) == {m.group(1)})
+                            or (not m and ast.unparse(s) == text)):
                         del seq[i]
                         return True
     return False
+
+
+class _Substitute(ast.NodeTransformer):
+    """Replace every node equal (ast.dump) to *old* by a copy of *new*. Applied to
+    the ANCHOR tree, so an approved `old -> new` rewrite of a reference compares
+    equal; anything else that changed still shows."""
+
+    def __init__(self, old: str, new: str) -> None:
+        o, n = ast.parse(old).body[0], ast.parse(new).body[0]
+        self.old = ast.dump(o.value if isinstance(o, ast.Expr) else o)
+        self.new = n.value if isinstance(n, ast.Expr) else n
+        self.hits = 0
+
+    def visit(self, node: ast.AST) -> ast.AST:
+        if ast.dump(node) == self.old:
+            self.hits += 1
+            return ast.parse(ast.unparse(self.new)).body[0] if isinstance(
+                self.new, ast.stmt) else ast.parse(ast.unparse(self.new), mode="eval").body
+        return super().visit(node)
 
 
 def _delete_entries(rest: list[ast.stmt], name: str, keys: tuple[str, ...]) -> int:
@@ -652,12 +724,17 @@ def _module_references(repo: str, rel: str, new_text: str, name: str) -> list[st
                          and (getattr(c.func, "id", None)
                               or getattr(c.func, "attr", None)) in byname
                          for a in c.args}
+                # A `<module>.name` on a plainly IMPORTED module is that module's
+                # global, not the deleted one (CL-4.12: nfip_universes.DEDUCTIBLE_USD
+                # in a file that also loads 09c, whose copy was deleted).
+                imported = {a.asname or a.name.split(".")[0] for c in ast.walk(tree)
+                            if isinstance(c, ast.Import) for a in c.names}
                 for n in ast.walk(tree):
                     if (isinstance(n, ast.Constant) and n.value == name
                             and id(n) in named) or (
                             isinstance(n, ast.Attribute) and n.attr == name
                             and not (isinstance(n.value, ast.Name)
-                                     and n.value.id in ("self", "cls"))):
+                                     and n.value.id in ("self", "cls", *imported))):
                         hits.append(os.path.relpath(p, repo).replace(os.sep, "/"))
                         break
     return hits
@@ -687,6 +764,22 @@ def prove(repo: str, anchor: str, rel: str) -> tuple[bool, str]:
     notes: list[str] = []
     if lists.get("split_imports"):
         old_rest, new_rest = _one_name_imports(old_rest), _one_name_imports(new_rest)
+    for old_x, new_x in lists.get("substitutions", {}).get(base, ()):
+        sub = _Substitute(old_x, new_x)
+        old_defs = {k: sub.visit(v) for k, v in old_defs.items()}
+        old_rest = [sub.visit(s) for s in old_rest]
+        if not sub.hits:
+            fails.append(f"approved substitution {old_x!r} -> {new_x!r} not in the anchor file")
+        notes.append(f"  substituted     {base}: {old_x} -> {new_x} ({sub.hits}x)")
+    for src_rel, name in lists.get("moved_in", {}).get(base, ()):
+        src = [s for s in _one_name_imports(ast.parse(_git_show(repo, anchor, src_rel)).body)
+               if name in _bound(s)]
+        hit = [s for s in new_rest if src and ast.dump(s) == ast.dump(src[0])]
+        if len(src) != 1 or not hit:
+            fails.append(f"moved-in {name} from {src_rel}: not identical to the anchor's")
+        else:
+            new_rest = [s for s in new_rest if s is not hit[0]]
+            notes.append(f"  moved in        {base}: {name} from {src_rel} (identical)")
     for old_q, new_name in sorted(renames.items()):
         node = _find_def(old_defs, old_q)
         if node is None:

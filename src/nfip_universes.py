@@ -8,7 +8,7 @@ PURPOSE   Holds the one SQL definition of the analysed NFIP universe, owner_sfh
           universe parameter and the registry are kept (author ruling U4).
 INPUTS    none (library).
 OUTPUTS   1 codes      MOBILE_HOME_FLOOR_CODE, BASE_BUILDING_DESCRIPTION_CODES,
-                       PRIMARY_UNIVERSE
+                       PRIMARY_UNIVERSE, DEDUCTIBLE_USD
           2 SQL        occupancy_predicate, explore_filter_clauses,
                        explore_filter_sql, failure_flag_sql
           3 registry   UNIVERSES, UNIVERSE_LABELS, FILTERS_NOT_APPLIED,
@@ -16,10 +16,13 @@ OUTPUTS   1 codes      MOBILE_HOME_FLOOR_CODE, BASE_BUILDING_DESCRIPTION_CODES,
 CONTENTS  1 FIELD CODES AND THE PRIMARY UNIVERSE   (constants)
           2 SQL PREDICATES AND FILTERS             _occupancy_sql
           3 THE UNIVERSE REGISTRY                  rule_set
-CONTRACT  Imported by 00 and 03. tests/test_universe_filters.py pins the
+CONTRACT  Imported by 00, 03 and 15. DEDUCTIBLE_USD is the project's one
+          deductible code -> USD table (F-125): 02, 07b, 09c,
+          10_SQ2_indicators, sq2_core and scripts/sq2_dii_diagnostic.py read
+          it from here. tests/test_universe_filters.py pins the
           clauses; tests/test_nfip_v2_provenance_pull.py derives the stage-03
           field list from explore_filter_sql.
-REGISTER  D-K; CL-4.1 (U1, U4)
+REGISTER  D-K; CL-4.1 (U1, U4); F-125
 """
 
 from __future__ import annotations
@@ -50,6 +53,19 @@ MOBILE_HOME_FLOOR_CODE: int = 5
 BASE_BUILDING_DESCRIPTION_CODES: tuple[int, ...] = (1, 20, 0)
 
 PRIMARY_UNIVERSE: str = "owner_sfh"
+
+# Deductible-code -> USD schedule, for building and contents codes alike: the
+# project's ONE copy (F-125, CL-4.12; moved verbatim from sq2_core, which took it
+# verbatim from the two former inline maps of 02_nfip_quality_check.py). Code
+# 'H' (Group Flood only, $200) is excluded upstream by 03_nfip_filters_applied.py's
+# Filter 8 and is verified absent from nfip_sfh_analysis.parquet (2026-06-22
+# check: 9 distinct codes present, 'H' not among them) -- kept for parity with
+# the FEMA code list, never matched by a query built from this map.
+DEDUCTIBLE_USD: dict[str, float] = {
+    "0": 500, "1": 1_000, "2": 2_000, "3": 3_000, "4": 4_000,
+    "5": 5_000, "9": 750, "A": 10_000, "B": 15_000, "C": 20_000,
+    "D": 25_000, "E": 50_000, "F": 1_250, "G": 1_500, "H": 200,
+}
 
 
 # ---------------------------------------------------------------------------
