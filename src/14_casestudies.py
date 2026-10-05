@@ -1,36 +1,71 @@
-"""
-14_casestudies.PY — APPENDIX CASE STUDIES: state cross-geography comparison of the affordability burden
-==========================================================================
-ILLUSTRATIVE CASE STUDIES (appendix; NOT a core subquestion)
------------------------------------------------------------
-RENAMED 2026-08-14, from 11_SQ3_statecomparison.py. The thesis's SQ3 is now the
-EQUITY analysis (src/11_SQ3_equity.py). This FL vs AZ/IL comparison is retained
-as APPENDIX / ILLUSTRATIVE CASE STUDIES: it is not a core subquestion, it
-supplies no primary hypothesis evidence, and it is not the retired
-coastal/inland analysis (which was deleted in the same change).
+"""14_casestudies.py - appendix case studies: FIAR across states, FL vs AZ and IL
 
-The analysis itself is UNCHANGED by the rename — same samples, same estimators,
-same inference, same numbers. What changed is what it is called and where it
-writes.
-
-Does the flood-insurance affordability burden differ SYSTEMATICALLY across
-geographies — between a case state and one or more partner states (FL vs AZ and
-IL by default), and between coastal and inland states — rather than being
-uniform nationally?
-
-HISTORICAL NOTE. Until 2026-08-14 this file was one of TWO geographic cuts,
-split across two files so the (fast) STATE cut could be run without paying for
-the (heavy) coastal/inland cut. The coastal/inland cut was RETIRED; only this
-one survives, as an appendix case study:
-
-  * THIS FILE — the STATE COMPARISON (FL vs AZ and IL by default; the case state
-    and the partner-state list are set by the CASE_STATE / PARTNER_STATES
-    config block near the top — edit those and the whole comparison re-targets a
-    different case and/or set of partner states).
-  * 11_SQ3_coastal_inland.py (retired 2026-08-14) — the COASTAL vs INLAND cut, RETIRED and deleted
-    on 2026-08-14. It used to import THIS module
-    and reuses its shared infrastructure (constants, loaders, the coastal helpers,
-    the SQ1/SQ2 primitives), so the two files never duplicated machinery.
+PURPOSE   ILLUSTRATIVE CASE STUDIES (appendix; NOT a core subquestion). It
+          supplies no primary hypothesis evidence; the thesis's SQ3 is the
+          equity analysis (11_SQ3_equity.py). The question: does the
+          flood-insurance affordability burden differ SYSTEMATICALLY across
+          geographies - between a case state and one or more partner states (FL
+          vs AZ and IL by default; CASE_STATE / PARTNER_STATES re-target the
+          whole comparison) - rather than being uniform nationally?
+INPUTS    data/processed/fiar_tract_B19013_{YEAR}.parquet -> 09 (the SHARED
+            per-tract FIAR file: propertyState, FIAR_median, n_policies, ...)
+          data/processed/dyn_panel_unit.parquet -> 10_SQ2_indicators (the
+            dynamic-indicator panel on C20 units)
+          data/processed/nri_flood_index_tract.parquet,
+            nri_flood_index_state.parquet -> 08_NRI (the canonical NRI Flood
+            Risk Indicator; never re-derived from the raw FEMA CSV here)
+          through 09c (section 3.3): 09c's own inputs (07b's unit panel,
+            nfip_sfh_analysis, fiar_tract)
+OUTPUTS   (file names carry the comparison slug "flazil" / "fl_az_il", built
+          from the full comparison set; they re-slug when the config changes)
+          output/tables/casestudies/fl_az_il/:
+            casestudies_flazil_flood_risk_profile.csv          (section 1)
+            fiar_h4_state_rank_summary.csv -> 14b, fiar_h4_fl_az_il_rank_test.csv,
+            fiar_h4_state_rank_levels_ci.csv, fiar_h4_state_rank_eal_corr.csv
+                                                               (section 2)
+            dyn_fl_az_il.csv                                   (section 3)
+            the organised reporting layer: 01_flood_risk_profile.csv,
+            02_fiar_levels.csv, 02_fiar_percentile_comparison.csv,
+            02_fiar_risk_correlation.csv, 03_indicator_comparison.csv,
+            03_fiar_indicator_association.csv
+          written by 09c on this stage's behalf, into 09c's own results
+          directory output/tables/sq1/primary/response/ (see CONTRACT):
+            fiar_response_gradient_flazil.csv, fiar_response_association_flazil.csv,
+            fiar_response_slope_diagnostics_flazil.csv,
+            fiar_response_slope_residuals_flazil.parquet (git-ignored)
+          logs output/logs/casestudies_fl_az_il_summary.txt and
+            casestudies_fl_az_il_detailed.log
+RUN       python src/14_casestudies.py [--allow-dirty] [--force]; run order 07 ->
+            08_NRI -> 09 -> 10_SQ2_indicators -> 14 -> 14b. 10_SQ2_threshold is
+            NOT an input (D-E3). Primary-only (core_io.PRIMARY_ONLY_STAGES).
+CONTENTS  1 SETUP                                  (imports)
+          2 CONSTANTS                              RANDOM_SEED
+          3 STATE-COMPARISON CONFIG                CASE_STATE
+          4 REPORTING INFRASTRUCTURE               _validate_report_mode
+          5 SECTION 1 - FLOOD-RISK PROFILE         load_fema_nri_state_eal
+          6 SECTION 2 - FIAR                       policy_weighted_rank
+          7 SECTION 3 - COVERAGE-RESPONSE INDICATORS  _FLAZ_DOSE_REDIRECTS
+          8 FINAL SUMMARY AND OUTPUT FILES         print_final_summary
+          9 SHARED GEOGRAPHY HELPERS               _load_nri_tract_index
+          10 SHARED INPUT LOADING                  load_fiar_by_year
+          11 RESULT-DIRECTORY WRITER               _write_sq3_result_dir
+          12 MAIN                                  state_rank_summary_path
+CONTRACT  SECTION 3.3 RE-RUNS 09c, IT DOES NOT COPY. run_flaz_dose_response
+          sets RESPONSE_SCOPES and the four output-name attributes listed in
+          _FLAZ_DOSE_REDIRECTS on its own load_sibling copy of
+          09c_FIAR_response_link.py, then calls 09c's run_dose_response, so
+          09c writes the *_flazil tables into its own RESPONSE_RESULTS_SUBDIR.
+          A 09c output without a redirect would overwrite 09c's national table
+          (F-25b: it happened once, for the slope diagnostics; CL-4.6 added the
+          redirect). 14b_casestudies_robustness.py reuses this module through
+          load_sibling (reporting infrastructure, config, NRI loaders,
+          state_rank_summary_path, stage_inputs). There is NO per-state Hansen
+          threshold arm (author decision D-E3, 2026-07-30): AZ carries ~540
+          tracts across <=15 counties, so a county-cluster bootstrap on that
+          few clusters is below any defensible floor; the burden threshold is
+          reported nationally (10_SQ2_threshold.py) only.
+REGISTER  D-E3; D-E4; D-RULE; F-25b; CL-4.6; C20; author decision 3
+          (2026-08-25, primary-only)
 
 SUBSTANTIVE ORDER (console, result files, and final summary all follow it)
 --------------------------------------------------------------------------
@@ -68,13 +103,6 @@ largest 2020 member); 3.3 runs 09c's link panel, which is 07b's unit panel.
 Sections 1 and 2 (flood profile, FIAR levels and ranks) are LEVEL outputs and
 are untouched.
 
-There is NO per-state Hansen threshold arm. It was struck by author decision
-D-E3 (2026-07-30): AZ carries ~540 tracts across <=15 counties, so a
-county-cluster bootstrap on that few clusters is below any defensible floor and
-10_SQ2_threshold's WEAK_ID_MIN_REGIME_COUNTIES=10 guard would near-certainly
-bind. The burden threshold is reported nationally (10_SQ2_threshold.py) and, at
-group scope, by the retired 11_SQ3_coastal_inland.py — never per single state.
-
 REPORTING ARCHITECTURE
 ----------------------
 Computation is separated from reporting. The compute_*_results() functions return
@@ -85,64 +113,12 @@ file and to the machine-readable CSVs. The reused SQ1/SQ2 modules never inject t
 own standalone reports into the case-study console: the dose-response reuse is silenced via
 09c_FIAR_response_link.run_dose_response(verbose=...). No SQ2 threshold pipeline runs
 here (there is no per-state Hansen arm, author decision D-E3).
-
-INPUT
------
-  data/processed/fiar_tract_B19013_{YEAR}.parquet      (09_SQ1_national.py) — the SHARED
-                                                per-tract FIAR file (propertyState,
-                                                FIAR_median, n_policies, ...)
-  data/processed/dyn_panel_unit.parquet         (10_SQ2_indicators.py) — the
-                                                dynamic-indicator panel on C20 units
-  data/processed/nri_flood_index_tract.parquet  (08_NRI.py) — the canonical NRI
-  data/processed/nri_flood_index_state.parquet  Flood Risk Indicator, per tract and
-                                                rolled up per state. The case studies do NOT
-                                                re-derive the flood index from the
-                                                raw FEMA CSV; 08 is the one source.
-
-OUTPUT
-------
-  Canonical machine-readable files (names carry the comparison slug "flazil"/"fl_az_il",
-  built from the FULL comparison set — case + every partner state — and re-slug
-  automatically when CASE_STATE / PARTNER_STATES change).
-  PATHS CORRECTED 2026-08-03: this block still listed data/processed/ and a
-  private output/sq3/ tree, both retired by the D-RULE move of 2026-08-02. The
-  code has written to output/tables/ since; only this header had not caught up.
-    output/tables/casestudies/fl_az_il/casestudies_flazil_flood_risk_profile.csv  (section 1)
-    output/tables/casestudies/fl_az_il/fiar_h4_state_rank_summary.csv     (section 2)
-    output/tables/casestudies/fl_az_il/fiar_h4_fl_az_il_rank_test.csv     (section 2)
-    output/tables/casestudies/fl_az_il/fiar_h4_state_rank_levels_ci.csv   (section 2)
-    output/tables/casestudies/fl_az_il/fiar_h4_state_rank_eal_corr.csv    (section 2)
-    output/tables/casestudies/fl_az_il/dyn_fl_az_il.csv                   (section 3)
-  Written by 09c on this stage's behalf, into 09c's own results directory:
-    output/tables/sq1/primary/response/fiar_response_gradient_flazil.csv     (section 3)
-    output/tables/sq1/primary/response/fiar_response_association_flazil.csv  (section 3)
-    output/tables/sq1/primary/response/fiar_response_slope_diagnostics_flazil.csv
-    output/tables/sq1/primary/response/fiar_response_slope_residuals_flazil.parquet
-        (section 3; CL-4.6: redirected so 09c's national slope diagnostics and
-        residual export are no longer overwritten; the parquet is git-ignored
-        like its national twin)
-
-  Organised case-study reporting layer (additional, human-oriented; see
-  CASESTUDY_RESULT_SUBDIR):
-    output/tables/casestudies/fl_az_il/01_flood_risk_profile.csv
-    output/tables/casestudies/fl_az_il/02_fiar_levels.csv
-    output/tables/casestudies/fl_az_il/02_fiar_percentile_comparison.csv
-    output/tables/casestudies/fl_az_il/02_fiar_risk_correlation.csv
-    output/tables/casestudies/fl_az_il/03_indicator_comparison.csv
-    output/tables/casestudies/fl_az_il/03_fiar_indicator_association.csv
-    output/logs/casestudies_fl_az_il_summary.txt
-    output/logs/casestudies_fl_az_il_detailed.log
-
-Run order: 07 → 08_NRI (writes the flood index) → 09 (writes fiar_tract) →
-10_SQ2_indicators (writes dyn panel) → 14_casestudies.py (state) →
-14b_casestudies_robustness.py.
-10_SQ2_threshold is NOT an input of this stage (see D-E3 above).
 """
 
 # %%
-# =============================================================
-# SETUP
-# =============================================================
+# #####################################################################
+# 1  SETUP
+# #####################################################################
 import argparse
 import sys
 import os
@@ -173,10 +149,7 @@ RUN_ROOT: str = core_io.run_root()
 
 # --- reuse shared functions from the numbered sibling scripts (by file path,
 #     since "09_SQ1_national" is not a valid import identifier) ---
-# The SQ1 dose-response estimator moved out of 09_SQ1_national.py into its own
-# file on 2026-07-27 (09c_FIAR_response_link.py); the estimator, its constants and
-# its output schemas are unchanged, so section 3.3 reuses it exactly as before —
-# only the module it is loaded from changed.
+# Section 3.3 reuses the SQ1 dose-response estimator of 09c_FIAR_response_link.py.
 _SQ1 = core_io.load_sibling("09c_FIAR_response_link.py", "_sq1_response_link")
 
 # The weighted-quantile implementation is the single canonical one in
@@ -187,31 +160,19 @@ _SQ1 = core_io.load_sibling("09c_FIAR_response_link.py", "_sq1_response_link")
 # quantile would differ in their interpolation rule, and the difference would be
 # silently attributed to the state contrast rather than to the code. That drift
 # is what the shared modules were created to end.
-#
-# The function used to live in sq1_core.py, which made this line a stage
-# importing the SQ1 library. It moved to the neutral layer on 2026-07-28 instead,
-# so nothing is being excused here: stages 00-13 may import core_io and
-# core_stats, and this stage imports neither more nor less than it uses.
 import core_stats
 policy_weighted_quantiles = core_stats.weighted_quantiles
 
 # 10_SQ2_indicators.py computes the national change indicators and writes
 # the unit panel (dyn_panel_unit.parquet, C20). The FL-vs-AZ CONTRAST of those
-# indicators (section 3.2) is a comparison, so it lives here (SQ2 is national-only);
-# the coastal-vs-inland contrast was in the retired 11_SQ3_coastal_inland.py.
+# indicators (section 3.2) is a comparison, so it lives here (SQ2 is national-only).
 # We reuse SQ2's own rollup /
 # bootstrap primitives so the numbers match the national machinery exactly (same pattern as
 # policy_weighted_quantiles above).
 #
-# Until 2026-08-02 those primitives were PRIVATE symbols of 10_SQ2_indicators.py and
-# this block aliased eight of them to _ind_* names — a stage reaching into an SQ2
-# stage's internals, which meant the underscore said "safe to change" while four files
-# depended on it, and a state contrast could not compute a clustered CI without first
-# executing the entire SQ2 national module. They are now public in sq2_core, the SQ2
-# family core, and reached by a plain import. The _ind_* names are kept as the LOCAL
-# spelling because they mark, at every call site in this file, that the machinery is
-# shared with the national run rather than defined here. Only the bindings this
-# file actually uses are kept; the unused aliases were removed 2026-08-17.
+# The primitives are public in sq2_core, the SQ2 family core. The _ind_* names are
+# the LOCAL spelling: they mark, at every call site in this file, that the
+# machinery is shared with the national run rather than defined here.
 import sq2_core
 _ind_rollup_cache        = sq2_core.rollup_cache
 _ind_state_county_boot   = sq2_core.state_county_bootstrap
@@ -225,10 +186,10 @@ _IND_INDICATOR_META      = sq2_core.INDICATOR_META   # (code -> (name, one-line 
 # stage knobs, not shared vocabulary, so they stayed with the stage.
 _IND = core_io.load_sibling("10_SQ2_indicators.py", "_sq2_indicators")
 
-# =============================================================
-# CONSTANTS
-# =============================================================
-RANDOM_SEED: int = 42      # [~] freely adjustable -- affects bootstrap draws, not point estimates
+# #####################################################################
+# 2  CONSTANTS
+# #####################################################################
+RANDOM_SEED: int = 42      # freely adjustable -- affects bootstrap draws, not point estimates
 
 # The 51 standard analysis units (50 states + the District of Columbia), same universe
 # as every other script in this project. US territories (AS/GU/MP/PR/VI) are excluded.
@@ -244,12 +205,9 @@ US_STATES_AND_DC: list[str] = [
 # 51 units in total" -- NOT "51 states + DC" (DC is not a 51st state).
 REFERENCE_UNIVERSE_LABEL: str = "50 states plus the District of Columbia, 51 units in total"
 
-# Census STATEFIPS of the five US territories excluded everywhere in this project.
-TERRITORY_STATE_FIPS: set[str] = {"60", "66", "69", "72", "78"}   # [-] Census definitions -- do not edit
-
 # Canonical Census 2-digit STATEFIPS for every analysis-state abbreviation (50
 # states + DC). Used where a comparison is keyed on state_fips rather than the
-# abbreviation (the dynamic-indicator panel in section 3.2). [-] Census
+# abbreviation (the dynamic-indicator panel in section 3.2). Census
 # definitions -- do not edit.
 STATE_ABBR_TO_FIPS: dict[str, str] = {
     "AL": "01", "AK": "02", "AZ": "04", "AR": "05", "CA": "06", "CO": "08",
@@ -303,9 +261,9 @@ _NRI_MARGIN_COLUMN: dict[frozenset, str] = {
     frozenset(NRI_FLOOD_TSUN_ROBUST_PREFIXES): "FLOOD_EALT_tsun_robust",
 }
 
-# =============================================================
-# STATE-COMPARISON CONFIG  ← change these to compare a different set
-# =============================================================
+# #####################################################################
+# 3  STATE-COMPARISON CONFIG  (change these to compare a different set)
+# #####################################################################
 # The comparison contrasts ONE case state against ONE OR MORE partner states.
 # Edit CASE_STATE / PARTNER_STATES and the whole analysis adapts automatically —
 # the flood-risk profile opener (1), the section-2 rank-gap tests (one
@@ -386,10 +344,6 @@ ANALYSIS_NAME: str = ("Appendix case studies — state comparison of flood risk,
 OUT_MANIFEST: str = os.path.join("output", "tables", "casestudies",
                                  _PAIR_SLUG_US, "casestudies_manifest.json")
 
-# Set from the CLI in __main__; read by main().
-ALLOW_DIRTY: bool = False
-FORCE_STALE: bool = False
-
 # D-RULE + D-SQ3-A (2026-08-02): the separate output/sq3/ reporting layer was
 # DISSOLVED, and these tables joined every other family's under output/tables/.
 # RENAMED 2026-08-14: the tree moved from output/tables/sq3/ to
@@ -436,9 +390,9 @@ _validate_comparison_states()
 
 
 # %%
-# =============================================================
-# REPORTING INFRASTRUCTURE  (headings, formatting, logging, significance helpers)
-# =============================================================
+# #####################################################################
+# 4  REPORTING INFRASTRUCTURE (headings, formatting, logging, significance)
+# #####################################################################
 # One consistent hierarchy for the whole case-study console output:
 #   level 1  main section        print_section(number, title)
 #   level 2  numbered subsection  print_subsection("2.1", title)
@@ -747,9 +701,9 @@ def _run_reused_quietly(func, log_path: Path, banner: str) -> None:
 
 
 # %%
-# =============================================================
-# SECTION 1 — FLOOD-RISK PROFILE
-# =============================================================
+# #####################################################################
+# 5  SECTION 1 - FLOOD-RISK PROFILE
+# #####################################################################
 
 def load_fema_nri_state_eal(proc_dir: str,
                             prefixes: list[str] = NRI_FLOOD_HAZARD_PREFIXES) -> pd.DataFrame:
@@ -945,9 +899,9 @@ def _flood_risk_key_result(by_state: dict) -> str:
 
 
 # %%
-# =============================================================
-# SECTION 2 — flood insurance affordability ratio (FIAR)
-# =============================================================
+# #####################################################################
+# 6  SECTION 2 - flood insurance affordability ratio (FIAR)
+# #####################################################################
 
 def policy_weighted_rank(fiar: np.ndarray, weights: np.ndarray) -> np.ndarray:
     """
@@ -1487,9 +1441,9 @@ def _fiar_key_result(gap: pd.DataFrame, corr: pd.DataFrame) -> str:
 
 
 # %%
-# =============================================================
-# SECTION 3 — COVERAGE-RESPONSE INDICATORS
-# =============================================================
+# #####################################################################
+# 7  SECTION 3 - COVERAGE-RESPONSE INDICATORS
+# #####################################################################
 # Section 3 groups the two change-indicator cuts of the comparison, in
 # reporting order:
 #   3.1 indicator definitions and sign interpretation
@@ -1729,8 +1683,8 @@ def print_indicator_section(results: dict[str, pd.DataFrame]) -> None:
     _print_table(rows, ["Outcome", "State", "Direction", "Slope / FIAR pp",
                         "95% CI", "Primary inference"])
     print_note("Primary inference = the slope CI. Confounder-adjusted burden thresholds are "
-               "reported nationally (10_SQ2_threshold.py) and at coastal/inland group scope "
-               "(11_SQ3_coastal_inland.py, retired 2026-08-14) — there is no per-state threshold (D-E3).")
+               "reported nationally (10_SQ2_threshold.py); there is no per-state "
+               "threshold (D-E3).")
     print_note("Secondary descriptive association (Spearman rho) and semi-elasticities: "
                f"{_FLAZ_DOSE_REDIRECTS['ASSOCIATION_FILENAME']}.")
     print_key_result(_dose_response_key_result(assoc))
@@ -1773,9 +1727,9 @@ def _dose_response_key_result(assoc: pd.DataFrame) -> str:
 
 
 # %%
-# =============================================================
-# FINAL SUMMARY + OUTPUT FILES
-# =============================================================
+# #####################################################################
+# 8  FINAL SUMMARY AND OUTPUT FILES
+# #####################################################################
 
 def print_final_summary(flood: dict, fiar: dict, indicators: dict) -> None:
     """One consolidated three-point summary, generated from the computed results."""
@@ -1809,10 +1763,9 @@ def print_output_manifest(manifest: OutputManifest) -> None:
 
 
 # %%
-# =============================================================
-# SHARED GEOGRAPHY HELPERS (used by section 1 here, and imported by
-# 11_SQ3_coastal_inland.py (retired 2026-08-14) for the coastal-vs-inland grouping)
-# =============================================================
+# #####################################################################
+# 9  SHARED GEOGRAPHY HELPERS (section 1; 14b reuses them)
+# #####################################################################
 
 def _load_nri_tract_index(proc_dir: str, columns: list[str]) -> pd.DataFrame:
     """
@@ -1842,16 +1795,15 @@ def _coastal_states_from_nri(proc_dir: str) -> set[str]:
 
 
 # %%
-# =============================================================
-# SHARED INPUT LOADING (also imported by 11_SQ3_coastal_inland.py (retired 2026-08-14))
-# =============================================================
+# #####################################################################
+# 10  SHARED INPUT LOADING
+# #####################################################################
 
 def load_fiar_by_year(proc_dir: str, years: list[int]) -> dict[int, pd.DataFrame]:
     """
     Load the SHARED per-tract FIAR file written by 09_SQ1_national.py, one per
-    year. The FIAR arms of both geographic cuts (section 2 here, the coastal cut in
-    11_SQ3_coastal_inland.py (retired 2026-08-14)) are a re-slicing of this file by geography; nothing
-    here recomputes FIAR.
+    year. Section 2 is a re-slicing of this file by geography; nothing here
+    recomputes FIAR.
     """
     df_fiar_by_year: dict[int, pd.DataFrame] = {}
     for year in years:
@@ -1881,9 +1833,9 @@ def _load_dyn_panel(proc_dir: str) -> "pd.DataFrame | None":
 
 
 # %%
-# =============================================================
-# RESULT-DIRECTORY WRITER (organised, human-oriented reporting layer)
-# =============================================================
+# #####################################################################
+# 11  RESULT-DIRECTORY WRITER (organised, human-oriented reporting layer)
+# #####################################################################
 
 def _write_sq3_result_dir(
     sq3_dir: Path, proc_dir: str,
@@ -1916,9 +1868,9 @@ def _write_sq3_result_dir(
 
 
 # %%
-# =============================================================
-# MAIN
-# =============================================================
+# #####################################################################
+# 12  MAIN
+# #####################################################################
 
 def state_rank_summary_path(base_dir: str) -> str:
     """Absolute path to the canonical H4 state-rank summary this stage writes.
@@ -1938,9 +1890,9 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     """Every file this stage declares it reads, the script that produces it, and
     the files it is derived FROM (which the staleness guard compares against).
 
-    Shared with 11_SQ3_coastal_inland.py (retired 2026-08-14) and 14b_casestudies_robustness.py, which read
-    the same three inputs through this module's own loaders. One list, so a
-    second copy cannot drift away from what is actually opened.
+    Shared with 14b_casestudies_robustness.py, which reads the same three
+    inputs through this module's own loaders. One list, so a second copy
+    cannot drift away from what is actually opened.
     """
     proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
     raw = os.path.join(base_dir, RAW_DATA_DIR)
@@ -2158,8 +2110,6 @@ if __name__ == "__main__":
                          help="run even though a declared input is older than something it "
                               "was derived from. The manifest records which.")
     _args = _parser.parse_args()
-    ALLOW_DIRTY = _args.allow_dirty
-    FORCE_STALE = _args.force
     # No console tee here: this stage already routes its full detail to
     # CASESTUDY_DETAILED_LOG_FILENAME through _configure_logging(), at a fixed path, in
     # write mode. A second tee would duplicate every line into a second file.
