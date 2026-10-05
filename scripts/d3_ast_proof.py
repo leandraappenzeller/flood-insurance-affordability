@@ -9,8 +9,8 @@ RUN       python scripts/d3_ast_proof.py --anchor <anchor> <file> ... - per D3
           batch, before each commit
 REGISTER  D3.0-D3.5
 
-READ-ONLY. For each FILE given (a path under src/), compares the working tree
-with the same file at the anchor commit (git show ANCHOR:src/FILE):
+READ-ONLY. For each FILE given (a path under src/, tests/ or scripts/), compares
+the working tree with the same file at the anchor commit (git show ANCHOR:FILE):
 
   A  every def/class AST (any nesting level is inside its top-level node)
      identical with ALL docstrings stripped, after the approved string-literal
@@ -27,10 +27,16 @@ with the same file at the anchor commit (git show ANCHOR:src/FILE):
 
 The approved lists of each batch are keyed by its anchor (BATCHES): D3.0's by
 5f60330 (the default), D3.1's by 4246338, D3.2's by 917d6f7, D3.3's by
-4433e6e, D3.4's by 9962dc4. A batch may also list approved non-def MOVES; the only one is
-"__main__" (check C then compares the anchor sequence with its main guard taken
-out and appended). Comments are not in the AST; banner and comment edits are
-reviewed in the diff.
+4433e6e, D3.4's by 9962dc4, D3.5's by aa843b1. A batch may also list approved
+non-def MOVES; the only one is "__main__" (check C then compares the anchor
+sequence with its main guard taken out and appended). D3.5 (tests/, scripts/)
+adds five kinds: RENAMES (old test name -> new, bodies compared, the old name
+unreferenced), REPLACED bodies (a helper now calls tests/helpers.py; signature
+and docstring still compared, the new body printed), container ENTRY deletions
+inside a module-level dict/tuple, single STATEMENT deletions inside a def, and
+ADDED top-level statements (exact text); imports are compared one name at a
+time, and a def turned into an import of the shared copy is REIMPORTED.
+Comments are not in the AST; banner and comment edits are reviewed in the diff.
 Exit 0 and "D3 AST PROOF: PASS ..." last, or exit 1 and "... FAIL ...".
 
 The approved lists are the record of what D3 changed beyond order. Every
@@ -248,6 +254,129 @@ D34_NONDEF_DELETIONS: dict[str, tuple[str, ...]] = {
         "06_acs_filters_applied.py", "08_NRI.py")},
 }
 
+# --- D3.5 (anchor aa843b1): tests/ and scripts/ --------------------------------
+# Keys are basenames, as above; tests/ and scripts/ basenames are unique.
+# Findings of the batch (F-117 onward; nothing below was changed for them):
+# F-117 Part A counted C-1 as six ids; it is seven. test_that_parse_found_something
+#       read the anchor through _stage_00_occupancy and cannot outlive it, so
+#       twelve ids were deleted, not eleven (B-1 2, B-2 2, C-1 7, C-2 1).
+# F-118 argparse descriptions taken as __doc__.split("\n")[1] are now empty
+#       (the title moved to line 0): scripts/c20_rescue_code_diagnostic.py,
+#       scripts/d3_ast_proof.py, tests/capture_sq1_baseline.py,
+#       tests/capture_sq2_baseline.py. --help text only; [0] fixes it.
+# F-119 tests/baseline/pass_invariance/README.md still lists rows 12/13 (the B-1
+#       SQ3 pins); it was already stale (rows 10, 15). No test reads it.
+# F-120 docs/evidence/sq1f_census_reports_20260921/ (da_appendix_B.txt:249,
+#       da_inventory_final.tsv:1860) cite R-4's old name; frozen evidence, kept.
+# F-121 capture_sq2_baseline.environment_info still says src/ is not on the
+#       path and falls back without core_io; since D3.5 the module puts src/
+#       on the path and imports core_io.sha256_file at import time.
+# F-122 scripts/d2_author_steps.py: `subprocess` imported, unused; ledger-on
+#       guards only on its own line, which ledger-retire removes, so a second
+#       ledger-on would re-license the retired _D2_2026_10 entries. Kept as run.
+# F-123 duplicates outside the four ruled groups remain: _write_manifest_json
+#       and _touch (sq1_appendix, sq1_core), the summary fixture (sq2_controls,
+#       sq2_iut), test_sq1_appendix._sha256 (= core_io.sha256_file).
+# F-124 test header fields are generated: COVERS from the AST (src callables,
+#       more than six abbreviated "+N more"; 14's and 15's filled by hand), DATA
+#       skip counts from the anchor run minus the deleted ids.
+D35_DELETED_DEFS: dict[str, tuple[str, ...]] = {
+    "conftest.py": ("clean_policy", "clean_df", "duckdb_con", "policies_in_duckdb"),
+    "test_pass_invariance.py": (
+        "TestFrozenModelBlocks.test_h6a_primary_margins_are_unchanged",
+        "TestFrozenModelBlocks.test_h6b_primary_margins_are_unchanged"),
+    "test_universe_filters.py": (
+        "AnchorUnavailable", "_read_anchor_blob", "_anchor_source",
+        "TestOwnerSfhIsUnchanged.test_the_explore_filter_clauses_match_stage_03",
+        "TestOwnerSfhIsUnchanged._stage_00_occupancy",
+        "TestOwnerSfhIsUnchanged.test_that_parse_found_something",
+        "TestOwnerSfhIsUnchanged.test_the_occupancy_predicate_matches_stage_00",
+        "TestAnchorAvailability"),
+    "capture_sq1_baseline.py": ("sha256_file",),
+    "capture_sq2_baseline.py": ("sha256_file",),
+    "test_sq2_controls.py": ("frozen_summary", "test_bivariate_rows_reproduce_the_freeze"),
+}
+# Imports are compared one bound name at a time in this batch, so a deleted
+# import name is a non-def deletion like an assignment.
+D35_NONDEF_DELETIONS: dict[str, tuple[str, ...]] = {
+    "conftest.py": ("Callable", "Generator", "duckdb"),
+    "test_universe_filters.py": ("ANCHOR",),
+    "capture_sq1_baseline.py": ("hashlib",),
+    "capture_sq2_baseline.py": ("hashlib",),
+    "test_sq2_controls.py": ("FREEZE", "subprocess"),
+    **{f: ("importlib",) for f in (
+        "test_09b_upstream_alignment.py", "test_sq1_appendix.py")},
+    **{f: ("importlib",) for f in (
+        "test_stage07_repair.py", "test_vintage_topology.py", "test_ct_geography.py")},
+}
+# file -> {non-def name: (keys,)}: entries deleted INSIDE a module-level
+# container constant (a dict: by key; a tuple/list: the element that is, or
+# starts with, the key). The rest of the statement must be unchanged.
+D35_CONTAINER_DELETIONS: dict[str, dict[str, tuple[str, ...]]] = {
+    "test_pass_invariance.py": {"PINS": (
+        "output/tables/sq3/h6a_levels/01_h6a_primary_margins_2024.csv",
+        "output/tables/sq3/h6b_changes/01_h6b_primary_margins_2023_2024.csv")},
+    "capture_sq2_baseline.py": {"ARTEFACTS": (
+        "output/tables/sq2/diagnostics/sq2_collinearity_by_regime.csv",)},
+}
+# file -> {old qualified test name: new name}: renamed defs, bodies compared
+D35_RENAMES: dict[str, dict[str, str]] = {
+    "test_raw_inputs_provenance_fetch.py": {
+        "TestRealDifferences.test_a_missing_join_key_column_fails_loudly":
+            "test_a_missing_join_key_column_gets_a_fail_verdict"},
+    "test_nfip_v2_provenance_pull.py": {
+        "TestMergeProvenance.test_merging_an_invalid_entry_raises_before_anything_is_written":
+            "test_merging_an_invalid_entry_raises"},
+    "test_hansen_replication.py": {
+        "TestValidationProvenanceAndScope.test_growth_r_really_does_print_863":
+            "test_growth_r_contains_863"},
+    "test_nfip_long_run_policy_count.py": {
+        "test_both_figures_are_written": "test_the_two_stock_figure_names_are_pinned"},
+}
+# file -> qualified defs whose BODY was replaced by a call into tests/helpers.py
+# (the shared copy); signature and docstring are still compared (check B with
+# the body stripped), and the new body is printed for review
+D35_REPLACED: dict[str, tuple[str, ...]] = {
+    "test_stage07_repair.py": ("_load_stage", "crosswalk"),
+    "test_vintage_topology.py": ("_load_stage", "fixture_crosswalk"),
+    "test_ct_geography.py": ("_load_stage",),
+    "test_09b_upstream_alignment.py": ("_load",),
+    "test_sq1_appendix.py": ("_load",),
+    "test_sq1_regression.py": ("ledger_for", "licensed_columns", "_scalar_leaves",
+                               "_empty_container_paths"),
+    "test_sq2_regression.py": ("ledger_for", "licensed_columns", "_scalar_leaves",
+                               "_empty_container_paths"),
+    "test_threshold.py": ("make_synthetic_threshold_data",),
+    "test_threshold_h3.py": ("_synth_threshold",),
+}
+# file -> exact `ast.unparse` text of top-level statements ADDED (imports)
+D35_NONDEF_ADDED: dict[str, tuple[str, ...]] = {
+    **{f: ("import helpers",) for f in (
+        "test_stage07_repair.py", "test_vintage_topology.py", "test_ct_geography.py",
+        "test_09b_upstream_alignment.py", "test_sq1_appendix.py",
+        "test_sq1_regression.py", "test_sq2_regression.py", "test_threshold.py",
+        "test_threshold_h3.py")},
+    "capture_sq1_baseline.py": (
+        "_SRC = os.path.join(REPO_ROOT, 'src')",
+        "if _SRC not in sys.path:\n    sys.path.insert(0, _SRC)",
+        "from core_io import sha256_file"),
+    "capture_sq2_baseline.py": (
+        "_SRC = os.path.join(REPO_ROOT, 'src')",
+        "if _SRC not in sys.path:\n    sys.path.insert(0, _SRC)",
+        "from core_io import sha256_file"),
+}
+# file -> top-level defs deleted because the file now IMPORTS the one shared copy
+# under the same name (listed in D35_DELETED_DEFS too; the import must bind it)
+D35_REIMPORTED: dict[str, tuple[str, ...]] = {
+    "capture_sq1_baseline.py": ("sha256_file",),
+    "capture_sq2_baseline.py": ("sha256_file",),
+}
+# file -> ((qualified def, `ast.unparse` text of one statement deleted inside it),)
+D35_STMT_DELETIONS: dict[str, tuple[tuple[str, str], ...]] = {
+    "test_threshold.py": (("TestEtaHatSq.test_centered_scaled_quadratic_matches_raw_q",
+                           "w = rng.uniform(50, 500, n)"),),
+}
+
 # The approved lists of each batch, keyed by its anchor (a commit-hash prefix).
 BATCHES: dict[str, dict[str, dict]] = {
     "5f60330": {"docstrings": DOCSTRING_EDITS, "strings": STRING_EDITS,
@@ -261,6 +390,12 @@ BATCHES: dict[str, dict[str, dict]] = {
                 "defs": D33_DELETED_DEFS, "nondefs": D33_NONDEF_DELETIONS},
     "9962dc4": {"docstrings": D34_DOCSTRING_EDITS, "strings": D34_STRING_EDITS,
                 "defs": D34_DELETED_DEFS, "nondefs": D34_NONDEF_DELETIONS},
+    "aa843b1": {"docstrings": {}, "strings": {},
+                "defs": D35_DELETED_DEFS, "nondefs": D35_NONDEF_DELETIONS,
+                "containers": D35_CONTAINER_DELETIONS, "renames": D35_RENAMES,
+                "replaced": D35_REPLACED, "added": D35_NONDEF_ADDED,
+                "stmts": D35_STMT_DELETIONS, "reimported": D35_REIMPORTED,
+                "split_imports": True},
 }
 
 
@@ -379,7 +514,11 @@ def _own_definition(repo: str, ref: str, name: str, rel: str) -> bool:
 
 
 def _bound(stmt: ast.stmt) -> set[str]:
-    """The plain names an assignment statement binds (empty for anything else)."""
+    """The plain names an assignment statement, or a one-name import, binds
+    (empty for anything else)."""
+    if isinstance(stmt, (ast.Import, ast.ImportFrom)) and len(stmt.names) == 1:
+        a = stmt.names[0]
+        return {a.asname or a.name.split(".")[0]}
     if not isinstance(stmt, (ast.Assign, ast.AnnAssign)):
         return set()
     targets = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
@@ -410,6 +549,69 @@ def _drop_nondefs(rest: list[ast.stmt], names: set[str]) -> tuple[list[ast.stmt]
             stmt.body = body
         kept.append(stmt)
     return kept, found
+
+
+def _one_name_imports(rest: list[ast.stmt]) -> list[ast.stmt]:
+    """*rest* with every multi-name import split into one import per name."""
+    out: list[ast.stmt] = []
+    for stmt in rest:
+        if isinstance(stmt, ast.Import) and len(stmt.names) > 1:
+            out += [ast.Import(names=[a]) for a in stmt.names]
+        elif isinstance(stmt, ast.ImportFrom) and len(stmt.names) > 1:
+            out += [ast.ImportFrom(module=stmt.module, names=[a], level=stmt.level)
+                    for a in stmt.names]
+        else:
+            out.append(stmt)
+    return out
+
+
+def _find_def(defs: dict[str, ast.AST], qual: str):
+    """The def/class node *qual* ("name" or "Class.member...") in *defs*."""
+    top, _, rest = qual.partition(".")
+    node = defs.get(top)
+    if node is None or not rest:
+        return node
+    for q, c in _walk_defs(node):
+        if q == rest:
+            return c
+    return None
+
+
+def _delete_stmt(node: ast.AST, text: str) -> bool:
+    """Remove the first statement inside *node* whose unparse is *text*."""
+    for parent in ast.walk(node):
+        for field in ("body", "orelse", "finalbody"):
+            seq = getattr(parent, field, None)
+            if isinstance(seq, list):
+                for i, s in enumerate(seq):
+                    if isinstance(s, ast.stmt) and ast.unparse(s) == text:
+                        del seq[i]
+                        return True
+    return False
+
+
+def _delete_entries(rest: list[ast.stmt], name: str, keys: tuple[str, ...]) -> int:
+    """Delete *keys* from the container constant bound to *name*; the count."""
+    gone = 0
+    for stmt in rest:
+        if name not in _bound(stmt):
+            continue
+        v = stmt.value
+        if isinstance(v, ast.Dict):
+            keep = [(k, x) for k, x in zip(v.keys, v.values)
+                    if not (isinstance(k, ast.Constant) and k.value in keys)]
+            gone += len(v.keys) - len(keep)
+            v.keys, v.values = [k for k, _ in keep], [x for _, x in keep]
+        elif isinstance(v, (ast.Tuple, ast.List)):
+            def hit(e):
+                if isinstance(e, ast.Constant):
+                    return e.value in keys
+                return (isinstance(e, (ast.Tuple, ast.List)) and e.elts
+                        and isinstance(e.elts[0], ast.Constant) and e.elts[0].value in keys)
+            keep = [e for e in v.elts if not hit(e)]
+            gone += len(v.elts) - len(keep)
+            v.elts = keep
+    return gone
 
 
 def _module_references(repo: str, rel: str, new_text: str, name: str) -> list[str]:
@@ -472,9 +674,66 @@ def prove(repo: str, anchor: str, rel: str) -> tuple[bool, str]:
     nondel = set(lists["nondefs"].get(base, ()))
     moves = set(lists.get("moves", {}).get(base, ()))
 
+    renames = lists.get("renames", {}).get(base, {})
+    replaced = tuple(lists.get("replaced", {}).get(base, ()))
+    added = tuple(lists.get("added", {}).get(base, ()))
+    stmts = tuple(lists.get("stmts", {}).get(base, ()))
+    containers = lists.get("containers", {}).get(base, {})
+    reimported = set(lists.get("reimported", {}).get(base, ()))
+
     old_defs, old_rest, _ = _split(old_text, rel, (), False)
     new_defs, new_rest, applied = _split(new_text, rel, s_edits, True)
     fails: list[str] = []
+    notes: list[str] = []
+    if lists.get("split_imports"):
+        old_rest, new_rest = _one_name_imports(old_rest), _one_name_imports(new_rest)
+    for old_q, new_name in sorted(renames.items()):
+        node = _find_def(old_defs, old_q)
+        if node is None:
+            fails.append(f"approved rename {old_q} not in the anchor file")
+            continue
+        top, _, member = old_q.partition(".")
+        node.name = new_name
+        if not member:
+            old_defs[new_name] = old_defs.pop(top)
+        new_q = old_q.rpartition(".")[0] + "." + new_name if member else new_name
+        if _find_def(new_defs, new_q) is None:
+            fails.append(f"renamed {old_q} -> {new_name}: {new_q} not defined")
+        old_leaf = old_q.rpartition(".")[2]
+        refs = [r for r in _references(repo, old_leaf)
+                if not _own_definition(repo, r, old_leaf, rel)]
+        if refs:
+            fails.append(f"D: renamed-away {old_leaf} still referenced in {', '.join(refs)}")
+        notes.append(f"  renamed         {base}: {old_q} -> {new_name}")
+    for q, text in stmts:
+        node = _find_def(old_defs, q)
+        if node is None or not _delete_stmt(node, text):
+            fails.append(f"approved statement deletion in {q} not found: {text!r}")
+        else:
+            notes.append(f"  deleted stmt    {base}: {q}: {text}")
+    for name, keys in sorted(containers.items()):
+        gone = _delete_entries(old_rest, name, keys)
+        if gone != len(keys):
+            fails.append(f"container {name}: {gone} of {len(keys)} approved entries found")
+        for k in keys:
+            notes.append(f"  deleted entry   {base}: {name}[{k!r}]")
+    for text in added:
+        hit = [s for s in new_rest if ast.unparse(s) == text]
+        if not hit:
+            fails.append(f"approved added statement not found: {text!r}")
+        else:
+            new_rest = [s for s in new_rest if s is not hit[0]]
+            notes.append(f"  added non-def   {base}: {text}")
+    for q in replaced:
+        o, n = _find_def(old_defs, q), _find_def(new_defs, q)
+        if o is None or n is None:
+            fails.append(f"replaced {q}: missing in the {'anchor' if o is None else 'new'} file")
+            continue
+        body = n.body[1:] if n.body and _is_doc(n.body[0]) else n.body
+        notes.append(f"  replaced body   {base}: {q} -> "
+                     + " / ".join(ast.unparse(s) for s in body))
+        for d in (o, n):
+            d.body = [d.body[0]] if d.body and _is_doc(d.body[0]) else [ast.Pass()]
     for what in sorted(moves):
         if what != "__main__":
             fails.append(f"unknown approved move {what!r}")
@@ -515,6 +774,12 @@ def prove(repo: str, anchor: str, rel: str) -> tuple[bool, str]:
                 fails.append(f"approved deletion {name} not in the anchor file")
             if name in new_defs:
                 fails.append(f"approved deletion {name} still defined")
+        if name in reimported:            # the def became an import of the shared copy
+            if not any(name in _bound(s) for s in _one_name_imports(
+                    ast.parse(new_text).body)):
+                fails.append(f"reimported {name}: no import binds it")
+            notes.append(f"  def -> import   {base}: {name}")
+            continue
         refs = [r for r in _references(repo, member or name)
                 if not _own_definition(repo, r, member or name, rel)]
         if refs:
@@ -549,6 +814,8 @@ def prove(repo: str, anchor: str, rel: str) -> tuple[bool, str]:
         print(f"  deleted non-def {base}: {name}")
     for what in sorted(moves):
         print(f"  moved non-def   {base}: {what} guard to the end of the file")
+    for n in notes:
+        print(n)
     verdict = "FAIL" if fails else "PASS"
     line = (f"D3 AST PROOF {base}: {verdict} - {len(new_defs)} defs, {len(n_c)} non-defs, "
             f"{len(deleted) + len(nondel)} deletion(s), {len(d_edits)} docstring edit(s), "
