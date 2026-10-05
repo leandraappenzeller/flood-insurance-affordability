@@ -3416,7 +3416,6 @@ if __name__ == "__main__":
                               "it was derived from. The manifest records which.")
     _args = _parser.parse_args()
 
-    _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]

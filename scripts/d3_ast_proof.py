@@ -18,10 +18,11 @@ with the same file at the anchor commit (git show ANCHOR:src/FILE):
      a file that loads the module
 
 The approved lists of each batch are keyed by its anchor (BATCHES): D3.0's by
-5f60330 (the default), D3.1's by 4246338, D3.2's by 917d6f7. A batch may also
-list approved non-def MOVES; the only one is "__main__" (check C then compares
-the anchor sequence with its main guard taken out and appended). Comments are
-not in the AST; banner and comment edits are reviewed in the diff.
+5f60330 (the default), D3.1's by 4246338, D3.2's by 917d6f7, D3.3's by
+4433e6e. A batch may also list approved non-def MOVES; the only one is
+"__main__" (check C then compares the anchor sequence with its main guard taken
+out and appended). Comments are not in the AST; banner and comment edits are
+reviewed in the diff.
 Exit 0 and "D3 AST PROOF: PASS ..." last, or exit 1 and "... FAIL ...".
 
 The approved lists are the record of what D3 changed beyond order. Every
@@ -189,6 +190,15 @@ D32_NONDEF_MOVES: dict[str, tuple[str, ...]] = {
     "sq2_hls.py": ("__main__",),
 }
 
+# --- D3.3 (anchor 4433e6e): SQ3, figures, case studies, long run ---------------
+D33_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {}
+D33_STRING_EDITS: dict[str, tuple[tuple[str, str, str], ...]] = {}
+D33_DELETED_DEFS: dict[str, tuple[str, ...]] = {}
+D33_NONDEF_DELETIONS: dict[str, tuple[str, ...]] = {
+    "10_SQ2_threshold.py": ("_base",),
+    "10_SQ2_indicators.py": ("_base",),
+}
+
 # The approved lists of each batch, keyed by its anchor (a commit-hash prefix).
 BATCHES: dict[str, dict[str, dict]] = {
     "5f60330": {"docstrings": DOCSTRING_EDITS, "strings": STRING_EDITS,
@@ -198,6 +208,8 @@ BATCHES: dict[str, dict[str, dict]] = {
     "917d6f7": {"docstrings": D32_DOCSTRING_EDITS, "strings": D32_STRING_EDITS,
                 "defs": D32_DELETED_DEFS, "nondefs": D32_NONDEF_DELETIONS,
                 "moves": D32_NONDEF_MOVES},
+    "4433e6e": {"docstrings": D33_DOCSTRING_EDITS, "strings": D33_STRING_EDITS,
+                "defs": D33_DELETED_DEFS, "nondefs": D33_NONDEF_DELETIONS},
 }
 
 
