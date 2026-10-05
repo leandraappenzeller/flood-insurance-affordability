@@ -255,7 +255,7 @@ def unit_income(members: pd.DataFrame, acs: pd.DataFrame) -> pd.DataFrame:
             med = float(sub["median_hh_income"].iloc[0]) if len(sub) else np.nan
             method = INCOME_TRACT if np.isfinite(med) else INCOME_NONE
         elif len(sub) and bool((sub["hh_total"] > 0).any()):
-            med = _MATCH._interpolate_median_from_b19001(sums)
+            med = _MATCH.interpolate_median_from_b19001(sums)
             method = INCOME_UNIT if np.isfinite(med) and med > 0 else INCOME_NONE
         else:
             med, method = np.nan, INCOME_NONE
@@ -305,7 +305,7 @@ def size_distribution(tu: pd.DataFrame) -> pd.DataFrame:
 # published B19013 median from acs_analysis, so its FIAR equals fiar_tract's; a
 # merged unit sums the B19001 brackets of its 2020 members that have an
 # acs_analysis row (at least one with hh_total > 0 is required) and interpolates
-# the median with 07's _interpolate_median_from_b19001. income_method and
+# the median with 07's interpolate_median_from_b19001. income_method and
 # n_member_acs_missing record which. FIAR_median, FIAR_mean and FIAR_k come from
 # sq1_core.compute_fiar_ratios, the function 09's build_fiar_tract applies.
 #

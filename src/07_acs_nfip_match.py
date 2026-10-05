@@ -25,7 +25,7 @@ CONTENTS  1 IMPORTS AND RUN CONTEXT                 (imports)
           7 THE IN-FORCE DEFINITION                 in_force_predicate
           8 STEPS A + B                             aggregate_year
           9 STEP C                                  compute_per_year_passing_tracts
-          10 STEP D: D1 vintage reconstruction,     _interpolate_median_from_b19001
+          10 STEP D: D1 vintage reconstruction,     interpolate_median_from_b19001
              D2 unmatched-tract diagnostics,        diagnose_unmatched_tracts
              D3 the ACS join (the driver, last)     match_acs
           11 OUTPUT COLUMN ORDER                    _reorder_output
@@ -38,14 +38,14 @@ CONTRACT  in_force_predicate (section 7) is THE single SQL definition of "in
           F-84): config.IN_FORCE_MODE = "snapshot" is the analysis definition,
           the window text stays only because the test licenses this file to
           state it; not deleted, because removing it changes behaviour.
-          _interpolate_median_from_b19001 is private by name but read by
-          07b_tract_units.py - an interface (a public name is post hand-in).
+          interpolate_median_from_b19001 is read by 07b_tract_units.py, an
+          interface, and public by name since CL-4.12 (F-111).
           VINTAGE_DIAGNOSTIC_CATEGORIES is re-typed in 09b as
           VINTAGE_CATEGORIES (F-76). Also read from outside: INCOME_DEFINITIONS
           (09, 09b, 09d, 09e), the VINTAGE_* outcome names (09b),
           counting_unit_label (07b, 09, 09b, 09c, 09e, 15) and
           in_force_snapshot_date (07b, 09, 09b, 09c, 09e, 13, 15, sq2_core).
-REGISTER  D-CU; F-46; F-76; F-84; C20; PASS-1
+REGISTER  D-CU; F-46; F-76; F-84; C20; PASS-1; F-111
 
 WHAT THE DOWNSTREAM STAGES OWN
   09_SQ1_national.py     the FIAR calculation (FIAR_median / FIAR_mean /
@@ -532,7 +532,7 @@ CT_LEGACY_COUNTY_FIPS: set[str] = set(core_geo.CT_LEGACY_COUNTY_FIPS)
 #                                 counts describe the legacy tract's own
 #                                 geography — the median is then ESTIMATED from
 #                                 those grouped counts (see
-#                                 _interpolate_median_from_b19001).
+#                                 interpolate_median_from_b19001).
 #   vintage_requires_allocation   merge or many_to_many. NOT a failed rescue and
 #                                 must never be described as one: at least one
 #                                 successor also contains another legacy tract,
@@ -873,7 +873,7 @@ def compute_per_year_passing_tracts(
 
 # --- D1  vintage reconstruction (exact-partition successors) ---
 
-def _interpolate_median_from_b19001(counts: dict[str, float]) -> float:
+def interpolate_median_from_b19001(counts: dict[str, float]) -> float:
     """
     ESTIMATE median household income from B19001 income-bracket counts, using
     the standard grouped-data median formula:
@@ -937,7 +937,7 @@ def rescue_vintage_tracts(
     bracket counts describes the legacy tract's own geography and no other. What
     is deterministic here is the GEOGRAPHY — the official relationship topology
     and the bracket-count sum over it. The median is then ESTIMATED from those
-    grouped counts by _interpolate_median_from_b19001(); a grouped-data median
+    grouped counts by interpolate_median_from_b19001(); a grouped-data median
     is an interpolation, not an observed value.
 
     A merge or many_to_many tract is REFUSED, not approximated. There at least
@@ -1159,7 +1159,7 @@ def rescue_vintage_tracts(
         # VINTAGE_UNRESCUED, which is also what keeps
         # INCOME_RESCUE_METHOD_EXACT truthful: no row can carry it without the
         # grouped-data method having produced its median.
-        median_interp = _interpolate_median_from_b19001(b19001_counts)
+        median_interp = interpolate_median_from_b19001(b19001_counts)
         if not (np.isfinite(median_interp) and median_interp > 0):
             reasons[old_fips] = UNRESCUED_DEGENERATE_BRACKETS
             continue

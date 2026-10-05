@@ -1,6 +1,6 @@
 """test_stage07_repair.py - 07 reconstructs a whole partition or nothing
 
-COVERS    07_acs_nfip_match.{_interpolate_median_from_b19001,
+COVERS    07_acs_nfip_match.{interpolate_median_from_b19001,
           counting_unit_label, diagnose_unmatched_tracts, match_acs,
           rescue_vintage_tracts, stage_inputs} +1 more;
           core_geo.{classify_vintage_topology, ct_tract_map}
@@ -232,7 +232,7 @@ class TestNoSecondEstimator:
         assert (rescued["income_rescue_method"] == EQ.INCOME_RESCUE_METHOD_EXACT).all()
         for _, row in rescued.iterrows():
             counts = {c: float(row[c]) for c in EQ.B19001_COLS}
-            expected = EQ._interpolate_median_from_b19001(counts)
+            expected = EQ.interpolate_median_from_b19001(counts)
             assert np.isfinite(expected) and expected > 0
             assert row["median_hh_income"] == pytest.approx(expected)
 

@@ -1,7 +1,7 @@
 """test_b19001_definitions_agree.py - the B19001 bracket definitions agree
 
 COVERS    04_acs_data_load; 05_acs_quality_check;
-          07_acs_nfip_match._interpolate_median_from_b19001; 10_SQ2_threshold;
+          07_acs_nfip_match.interpolate_median_from_b19001; 10_SQ2_threshold;
           13_figures; core_stats
 PINS      -
 FIXTURES  -
@@ -14,7 +14,7 @@ column order, and from which two consumers derive what they use:
 
   A  core_stats.B19001_BOUNDS / B19001_MIDPOINTS / B19001_COLS / B19001_OPEN_TOP_CLOSE
   B  07_acs_nfip_match.B19001_COLS                   the matched files' bracket columns
-  C  07_acs_nfip_match._interpolate_median_from_b19001  the vintage rescue's edges
+  C  07_acs_nfip_match.interpolate_median_from_b19001  the vintage rescue's edges
   D  10_SQ2_threshold.B19001_BOUNDS                  the HBS_interp variant, open top open
 
 and three places name the classes on their own:
@@ -125,7 +125,7 @@ def _place_b_and_c():
     match = _load_stage("07_acs_nfip_match.py", "_b19001_guard_match")
     values = _assigned(_tree("src/07_acs_nfip_match.py"), "B19001_COLS")
     assert len(values) == 1, "07 must define B19001_COLS exactly once"
-    return list(match.B19001_COLS), match._interpolate_median_from_b19001
+    return list(match.B19001_COLS), match.interpolate_median_from_b19001
 
 
 def _place_d():

@@ -1,6 +1,6 @@
 """test_tract_units.py - the C20 unit rule of 07b
 
-COVERS    07_acs_nfip_match._interpolate_median_from_b19001;
+COVERS    07_acs_nfip_match.interpolate_median_from_b19001;
           07b_tract_units.{build_units, locate_units, unit_aggregates,
           unit_income}; core_io.load_sibling; core_stats;
           sq1_core.compute_fiar_ratios
@@ -106,7 +106,7 @@ def test_a_pure_split_is_one_unit_with_summed_policies_and_interpolated_income(t
     inc = U.unit_income(members, acs).set_index("unit_id")
     summed = {c: float(b + d) for c, b, d in zip(BRACKETS, b_counts, c_counts)}
     assert inc.loc[A, "median_hh_income"] == pytest.approx(
-        M07._interpolate_median_from_b19001(summed))
+        M07.interpolate_median_from_b19001(summed))
     assert inc.loc[A, "income_method"] == U.INCOME_UNIT
     assert inc.loc[A, "n_member_acs_missing"] == 0
 

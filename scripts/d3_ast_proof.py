@@ -388,6 +388,7 @@ CL412_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
     "10_SQ2_indicators.py": ("_deductible_case_sql", "deductible_distribution"),
     "sq2_dii_diagnostic.py": ("_ded_case",),
     "test_fiar_response.py": ("TestOutcomeFormulas.test_deductible_code_mapping_drives_dii",),
+    "07_acs_nfip_match.py": ("rescue_vintage_tracts",),
     "test_dynamic_indicators.py": ("TestDeductibleMapping",),
 }
 CL412_NONDEF_DELETIONS: dict[str, tuple[str, ...]] = {
@@ -414,12 +415,20 @@ CL412_SUBSTITUTIONS: dict[str, tuple[tuple[str, str], ...]] = {
     "10_SQ2_indicators.py": (("DEDUCTIBLE_MAP", _DED),),
     "02_nfip_quality_check.py": (("deductible_map", _DED),),
     "07b_tract_units.py": (("import sq2_core", "import nfip_universes"),
-                           ("sq2_core.DEDUCTIBLE_USD", _DED)),
+                           ("sq2_core.DEDUCTIBLE_USD", _DED),
+                           ("_MATCH._interpolate_median_from_b19001", "_MATCH.interpolate_median_from_b19001")),
     "sq2_dii_diagnostic.py": (("sq2_core.DEDUCTIBLE_USD", _DED),),
     "test_fiar_response.py": (("fr.DEDUCTIBLE_USD", _DED),),
     "test_sq2_dii_diagnostic.py": (("sq2_core.DEDUCTIBLE_USD", _DED),),
+    # item 4 (F-111): the public B19001 interpolation name, at every call site
+    "07_acs_nfip_match.py": (("_interpolate_median_from_b19001", "interpolate_median_from_b19001"),),
+    "test_b19001_definitions_agree.py": (("match._interpolate_median_from_b19001", "match.interpolate_median_from_b19001"),),
+    "test_stage07_repair.py": (("EQ._interpolate_median_from_b19001", "EQ.interpolate_median_from_b19001"),),
+    "test_tract_units.py": (("M07._interpolate_median_from_b19001", "M07.interpolate_median_from_b19001"),),
 }
-CL412_RENAMES: dict[str, dict[str, str]] = {}
+CL412_RENAMES: dict[str, dict[str, str]] = {
+    "07_acs_nfip_match.py": {"_interpolate_median_from_b19001": "interpolate_median_from_b19001"},
+}
 
 # The approved lists of each batch, keyed by its anchor (a commit-hash prefix).
 BATCHES: dict[str, dict[str, dict]] = {
