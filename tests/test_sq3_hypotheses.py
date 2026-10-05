@@ -1,6 +1,13 @@
-"""
-tests/test_sq3_hypotheses.py - the SQ3 stage's pure functions
-==============================================================
+"""test_sq3_hypotheses.py - 11's own functions (outcomes, samples, H7)
+
+COVERS    11_SQ3_equity.{add_outcomes, build_tract_table, coefficient_rows,
+          design, fit_model, flag_rescue_successors} +8 more;
+          core_io.load_sibling
+PINS      -
+FIXTURES  -
+DATA      synthetic only
+REGISTER  CL-4.10; CL-4.9
+
 11_SQ3_equity.py estimates H4-H7 with standard statsmodels models. What this
 file pins is the part of that stage that is this project's own: how the
 outcomes are constructed, how the samples are selected, and how H7 counts

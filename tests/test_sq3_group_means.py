@@ -1,4 +1,12 @@
-"""
+"""test_sq3_group_means.py - 11c on synthetic inputs
+
+COVERS    11c_SQ3_group_means.{assign_tercile, bin_counts, majority_group,
+          mean_row, merge_bins, tercile_cuts}; core_io.load_sibling
+PINS      -
+FIXTURES  -
+DATA      synthetic only
+REGISTER  -
+
 tests/test_sq3_group_means.py - behaviour of src/11c_SQ3_group_means.py on
 synthetic inputs: the tercile cut and the county-clustered group mean, the
 majority group with its "none" class, and the merging of thin poverty bins.

@@ -1,4 +1,12 @@
-"""
+"""test_sq3_coverage_gaps.py - 11b on synthetic frames
+
+COVERS    11b_SQ3_coverage_gaps.{build_tract_frame, counts_table, logit_table,
+          profile_table, rescue_successors, state_table}; core_io.load_sibling
+PINS      -
+FIXTURES  -
+DATA      synthetic only
+REGISTER  -
+
 tests/test_sq3_coverage_gaps.py - behaviour of src/11b_SQ3_coverage_gaps.py on
 synthetic frames: zero-policy tracts and rescue successors, the state ratios,
 and the columns of the written tables.
