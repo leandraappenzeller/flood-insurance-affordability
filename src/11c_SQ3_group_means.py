@@ -1,19 +1,45 @@
-"""
-11C_SQ3_GROUP_MEANS.PY - SQ3 descriptive figures: poverty terciles, majority
-group, raw bins and LOWESS
-============================================================================
-Unadjusted group and bin means of the H4a-d and H5a-d outcomes, for the talk of
-7 October. No controls, no State fixed effects, no model: every number
-describes the sample and none is an effect. The models are in 11_SQ3_equity.py,
-which this stage does not change.
+"""11c_SQ3_group_means.py - SQ3 descriptive group means: terciles, majority, bins
+
+PURPOSE   Unadjusted group and bin means of the H4a-d and H5a-d outcomes, for
+          the talk of 7 October: poverty terciles, majority group, raw
+          poverty-share bins and LOWESS. No controls, no State fixed effects,
+          no model: every number describes the sample and none is an effect.
+          The models are in 11_SQ3_equity.py, which this stage does not change.
+INPUTS    11_SQ3_equity's own inputs, through its builders (11.stage_inputs:
+            ACS 2024 analysis and race files, dyn_panel_tract and
+            dyn_panel_unit, 07b's unit panel, fiar_tract 2024, the NRI tract
+            index, the NFIP extract, the two Census files)
+OUTPUTS   output/tables/sq3/primary/: sq3_group_means_terciles.csv,
+            sq3_group_means_majority.csv, sq3_raw_bins.csv, sq3_raw_lowess.csv,
+            sq3_group_means_manifest.json
+          output/figures/sq3/: sq3_H4_terciles.png, sq3_H5_terciles.png,
+            sq3_H6_majority.png, sq3_H4_raw_bins.png, sq3_H5_raw_bins.png,
+            sq3_H4_raw_lowess.png, sq3_H5_raw_lowess.png
+          log output/logs/11c_SQ3_group_means.log
+RUN       python src/11c_SQ3_group_means.py [--allow-dirty] [--force]; after 11's
+            inputs exist.
+CONTENTS  PURE FUNCTIONS    panel_name .. lowess_curve
+          TABLE BUILDERS    universe_name
+          FIGURES           _fmt
+          FOOTNOTES         group_name
+          THE STAGE         main
+CONTRACT  Reads 11 through core_io.load_sibling (MODELS, SAMPLE_NAME,
+          select_sample, CONTROLS, FE_COL, the IN_* paths and the builders), and
+          11 loads THIS module lazily for cluster_mean (the county-clustered
+          mean of SQ3, the CI of 11's bin means): cluster_mean's signature is an
+          interface. Labels, units, CI wording, period and sign convention come
+          from labels.py (author ruling C4). IMPORT CONTRACT: importing this
+          module reads no file, prints nothing and writes nothing (loading 11
+          is side-effect free); the pipeline runs from main().
+REGISTER  CL-4.4 (ruling S1); CL-4.9; CL-4.10; C20
 
 SAMPLES
 -------
 The estimation samples of 11_SQ3_equity, reached through core_io.load_sibling
-and built by 11's own functions in main()'s order (11:801-811):
+and built by 11's own functions in 11's main() order:
 build_tract_table -> add_outcomes -> add_controls -> add_poverty_forms, then
 select_sample(t, sample) per model of 11.MODELS. The complete-case rule of
-11.fit_model (11:385-386, the dropna over county, the outcome, the focal
+11.fit_model (its dropna over county, the outcome, the focal
 regressors, 11.CONTROLS and 11.FE_COL) is not callable on its own and is the
 ONE line stated again here, in estimation_sample(), with the column list built
 from 11's constants (author ruling S1, CL-4.4). Samples per panel:
@@ -66,11 +92,6 @@ Tables keep the computed scale (shares as fractions, USD); figures scale to the
 glossary unit. Labels, units, CI wording, period and sign convention come from
 labels.py; titles and footnote sentence frames are written here, as in 11
 (author ruling C4).
-
-IMPORT CONTRACT
----------------
-Importing this module reads no file, prints nothing and writes nothing (loading
-11 is side-effect free, 11's import contract). The pipeline runs from main().
 """
 
 from __future__ import annotations
