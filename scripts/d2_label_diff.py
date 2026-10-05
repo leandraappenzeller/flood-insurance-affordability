@@ -1,6 +1,14 @@
-"""
-D2_LABEL_DIFF.PY - prove that a text-only re-capture moved no number
-============================================================================
+"""d2_label_diff.py - a text-only re-capture moved no number
+
+PURPOSE   Compares every modified result CSV with its committed version and
+          says, per file, whether anything other than text moved.
+INPUTS    the CSVs under output/tables/ (and pairs/<pair>/output/tables/) that
+          git reports as modified; their HEAD versions
+OUTPUTS   none (prints; exit 0 = text only)
+RUN       python scripts/d2_label_diff.py [--max-text N] [--quiet] - after a
+          text-only stage re-run, before the re-capture
+REGISTER  D2
+
 PURPOSE
 -------
 D2 (2026-10-01) moved the labels, footnotes and CSV text of the stages onto
