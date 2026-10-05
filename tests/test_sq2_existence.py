@@ -1,6 +1,13 @@
-"""
-tests/test_sq2_existence.py — Stage 1 reproduces thr_het.R (quick=2)
-=====================================================================
+"""test_sq2_existence.py - Stage 1 reproduces thr_het.R
+
+COVERS    10_SQ2_threshold.{_existence_prepare, _sup_lm_het,
+          build_threshold_grid_hansen_trim, existence_test};
+          core_io.load_sibling
+PINS      -
+FIXTURES  -
+DATA      synthetic only
+REGISTER  -
+
 WHAT THIS PROVES. That the vectorised sup-LM sweep in `10_SQ2_threshold.py`
 computes the same numbers as Hansen's published loop, and that the bootstrap
 around it is his.

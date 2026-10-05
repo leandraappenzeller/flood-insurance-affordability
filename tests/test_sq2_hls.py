@@ -1,4 +1,11 @@
-"""
+"""test_sq2_hls.py - the HLS kernel, CV bandwidth and xi_hat
+
+COVERS    sq2_hls.{cv_bandwidth, cv_grid, epanechnikov, r2_from_fit, xi_hat}
+PINS      -
+FIXTURES  -
+DATA      synthetic only
+REGISTER  -
+
 TEST_SQ2_HLS.PY — Part A of brief 3: the kernel, the CV bandwidth, xi_hat.
 
 The tests the brief names, and why each is the one that could fail:

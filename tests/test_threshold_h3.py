@@ -1,7 +1,11 @@
-"""
-tests/test_threshold_h3.py — Unit tests for the H3 analytical core of
-src/10_SQ2_threshold.py
-=======================================================================
+"""test_threshold_h3.py - 10_SQ2_threshold's H3 analytical core
+
+COVERS    10_SQ2_threshold; 10b_SQ2_robustness
+PINS      -
+FIXTURES  -
+DATA      reads tracked output/ tables
+REGISTER  C2; CL-1; D-A; D-C; D-D; D4; X-020
+
 Covers the pieces added for the H3 refactor (see the "H3 ANALYTICAL CORE"
 section of the production module): the two-sided bootstrap slope-change test
 that re-searches tau per draw, the shape classifier, the six-category verdict,
@@ -27,6 +31,8 @@ import os
 import numpy as np
 import pytest
 
+import helpers
+
 _MODULE_PATH = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "10_SQ2_threshold.py"
 )
@@ -40,14 +46,9 @@ def _synth_threshold(n=3000, gamma_true=0.012, beta1=0.3, beta2=4.0,
                      alpha1=0.0, alpha2=0.0, noise_sd=0.0015, n_clusters=50, seed=7):
     """(y, q, X, w, cluster_ids) with a KNOWN threshold and known slopes.
     Cluster ids are county-like blocks so bootstrap resampling has structure."""
-    rng = np.random.default_rng(seed)
-    q = rng.uniform(0.001, 0.03, n)
-    d = (q <= gamma_true).astype(float)
-    y = d * (alpha1 + beta1 * q) + (1 - d) * (alpha2 + beta2 * q) + rng.normal(0, noise_sd, n)
-    X = np.empty((n, 0))
-    w = np.ones(n)
-    cluster_ids = np.array([f"c{i % n_clusters:03d}" for i in range(n)])
-    return y, q, X, w, cluster_ids
+    return helpers.make_synthetic_threshold_data(
+        n=n, gamma_true=gamma_true, beta1=beta1, beta2=beta2, alpha1=alpha1,
+        alpha2=alpha2, noise_sd=noise_sd, n_clusters=n_clusters, seed=seed)
 
 
 # =============================================================

@@ -1,6 +1,11 @@
-"""
-tests/test_threshold.py — Unit tests for src/10_SQ2_threshold.py
-================================================================
+"""test_threshold.py - 10_SQ2_threshold's estimation machinery
+
+COVERS    10_SQ2_threshold; sq2_core.aggregate_outcome_year
+PINS      monkeypatched: build_threshold_grid
+FIXTURES  make_policy (conftest), make_df (conftest)
+DATA      synthetic only
+REGISTER  C1; C4; D4
+
 Imports the real module by file path (importlib) rather than re-implementing
 its functions locally: 10_SQ2_threshold.py's digit-prefixed filename isn't a
 valid Python module name, and the codebase's usual convention for that
@@ -23,6 +28,8 @@ import duckdb
 import numpy as np
 import pandas as pd
 import pytest
+
+import helpers
 
 from conftest import make_policy, make_df
 
@@ -53,14 +60,9 @@ def make_synthetic_threshold_data(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Synthetic (y, q, X, w, cluster_ids) with a KNOWN threshold gamma_true
     and known beta1 < beta2 -- Section 8's "known tau" fixture."""
-    rng = np.random.default_rng(seed)
-    q = rng.uniform(0.001, 0.03, n)
-    d = (q <= gamma_true).astype(float)
-    y = d * (alpha1 + beta1 * q) + (1 - d) * (alpha2 + beta2 * q) + rng.normal(0, noise_sd, n)
-    X = np.empty((n, 0))
-    w = np.ones(n)
-    cluster_ids = np.array([f"c{i % n_clusters:03d}" for i in range(n)])
-    return y, q, X, w, cluster_ids
+    return helpers.make_synthetic_threshold_data(
+        n=n, gamma_true=gamma_true, beta1=beta1, beta2=beta2, alpha1=alpha1,
+        alpha2=alpha2, noise_sd=noise_sd, n_clusters=n_clusters, seed=seed)
 
 
 def make_no_threshold_data(
@@ -553,7 +555,6 @@ class TestEtaHatSq:
         d = (q <= gamma_true).astype(float)
         y = d * (0.3 * q) + (1 - d) * (4.0 * q) + rng.normal(0, 0.002, n)
         X = np.empty((n, 0))
-        w = rng.uniform(50, 500, n)
         grid = tr.build_threshold_grid(q, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
         tau_hat, _, fit = tr.estimate_threshold(y, q, X, grid)
 

@@ -1,4 +1,15 @@
-"""Part D: the Monte Carlo validation harness for the HLS grid bootstrap.
+"""test_sq2_hls_mc.py - the HLS Monte Carlo validation harness
+
+COVERS    sq2_hls.{cv_grid, rot_bandwidth, threshold_design,
+          v1_bootstrap_sample}; sq2_hls_mc.{_fit_full,
+          assert_cells_match_reference, assert_delta_literals, bootstrap_grid,
+          cell_seed, estimation_grid} +4 more
+PINS      -
+FIXTURES  -
+DATA      synthetic only
+REGISTER  D1; D3; F-31
+
+Part D: the Monte Carlo validation harness for the HLS grid bootstrap.
 
 Covers the three author decisions of 2026-08-21 that this module implements —
 the V1 STEP 2 generator (A.5 DEVIATION), the rule-of-thumb bandwidth at c = 1

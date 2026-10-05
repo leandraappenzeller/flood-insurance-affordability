@@ -1,7 +1,13 @@
-"""
-TEST_SQ2_TRIM_DIAGNOSTIC.PY — the trim diagnostic measures, and measures the
-right object
-==============================================================================
+"""test_sq2_trim_diagnostic.py - the trim diagnostic measures the right object
+
+COVERS    core_io.load_sibling; sq2_trim_diagnostic.{_diag_min_regime_frac,
+          build_profile, deepest_local_minima, load_panel,
+          load_primary_summary, load_threshold_stage} +3 more
+PINS      -
+FIXTURES  diag, stage, summary
+DATA      reads tracked output/ tables
+REGISTER  -
+
 PURPOSE
 -------
 src/sq2_trim_diagnostic.py answers one question: is the primary tau_hat the

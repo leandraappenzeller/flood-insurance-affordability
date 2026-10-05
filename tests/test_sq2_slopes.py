@@ -1,6 +1,13 @@
-"""
-TEST_SQ2_SLOPES.PY — the sweep describes the set and the fit that were reported
-================================================================================
+"""test_sq2_slopes.py - 10e's sweep describes the reported set and fit
+
+COVERS    10_SQ2_threshold; 10e_SQ2_slopes; core_io.{load_sibling,
+          tracked_digest}; sq2_hls; sq2_slopes.{accepted_set_for_cell,
+          cell_key, intermediates_stem, read_exact, slope_row_at}
+PINS      runs git (git history / working-tree state)
+FIXTURES  inputs, hls_mod, threshold_mod, rebuilt
+DATA      needs 10's LR-profile parquets; 7 of 19 ids skip without it
+REGISTER  D1; D3; D5; X-019
+
 PURPOSE
 -------
 10e_SQ2_slopes.py refits the production model at every gamma the HLS confidence

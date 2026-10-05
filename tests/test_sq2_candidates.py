@@ -1,6 +1,11 @@
-"""
-TEST_SQ2_CANDIDATES.PY — two threshold variables, twelve cells, one comparison
-================================================================================
+"""test_sq2_candidates.py - two threshold variables, one comparison
+
+COVERS    10_SQ2_threshold; core_io.load_sibling
+PINS      source text read by the tests (text pins)
+FIXTURES  tr, summary, cand, pov_missing
+DATA      reads tracked output/ tables
+REGISTER  C2; C20; CL-4.7; D-F
+
 PURPOSE
 -------
 C2.4 (D-F, 2026-08-20) runs the whole pipeline for a SECOND threshold variable,

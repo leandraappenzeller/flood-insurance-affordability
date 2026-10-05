@@ -1,6 +1,14 @@
-"""
-tests/test_sq2_imposed_tau.py — an imposed threshold is imposed, not re-estimated
-=================================================================================
+"""test_sq2_imposed_tau.py - an imposed threshold is imposed
+
+COVERS    10_SQ2_threshold.{apply_outcome_base_filters, build_threshold_grid,
+          drop_incomplete, estimate_eta_hat_sq, estimate_threshold,
+          fit_regime_ols} +3 more; 10b_SQ2_robustness._variant_estimate;
+          core_io.load_sibling
+PINS      -
+FIXTURES  -
+DATA      synthetic only
+REGISTER  D5
+
 THE BUG THIS PINS, AND WHY IT IS ITS OWN THING. `10b_SQ2_robustness.py`'s
 `imposed_cer_tau` variant evaluates CDI and DII **at CER's estimated threshold**.
 It used to obtain its intervals from `bootstrap_threshold_and_slope`, which

@@ -1,6 +1,11 @@
-"""
-tests/test_sq2_tract_inputs_frozen.py — the H3 estimation INPUT is frozen
-=========================================================================
+"""test_sq2_tract_inputs_frozen.py - the H3 estimation input is frozen
+
+COVERS    10_SQ2_threshold; core_io.load_sibling
+PINS      -
+FIXTURES  -
+DATA      needs 10's threshold_h3 panels; 14 of 14 ids skip without it
+REGISTER  C20; C4-R; CL-4.7; D4
+
 WHAT THIS PROVES. That the tract-level data entering the H3 threshold analysis —
 which tracts, their FIAR, and their CER/CDI/DII values — is exactly what it was
 before the equal-tract refactor of 2026-08-07 (docs/decisions_sq2.md, entry D4).

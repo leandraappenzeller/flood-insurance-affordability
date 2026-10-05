@@ -1,6 +1,13 @@
-"""
-TEST_SQ2_METHOD_LOCK.PY — the author-approved SQ2/H3 method lock (D8, 2026-08-10)
-=================================================================================
+"""test_sq2_method_lock.py - the SQ2/H3 method lock (D8)
+
+COVERS    10_SQ2_threshold.{_describe_tau_ci, assign_h3_verdict,
+          build_threshold_grid, describe_level_shift,
+          describe_threshold_pattern, estimate_eta_hat_sq} +3 more
+PINS      -
+FIXTURES  -
+DATA      synthetic only
+REGISTER  D-D; D8; D9
+
 Four properties, each of which a future edit could plausibly break silently:
 
   1. Hansen `nonpar=1` is the PRIMARY Stage-2b nuisance scale, everywhere.

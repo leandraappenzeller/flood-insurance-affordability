@@ -1,4 +1,15 @@
-"""Stage 2b replacement: the HLS grid-bootstrap confidence set.
+"""test_sq2_hls_set.py - the HLS grid-bootstrap confidence set
+
+COVERS    10_SQ2_threshold.{_hls_cell_seed, accepted_set_components,
+          build_hls_grid_table, build_hls_set_table}; core_io.load_sibling;
+          sq2_hls.{_empty_set_fields, _sse_sweep, hls_confidence_set,
+          load_mandatory_points, mask_components}
+PINS      -
+FIXTURES  -
+DATA      synthetic only
+REGISTER  CL-1; X-019
+
+Stage 2b replacement: the HLS grid-bootstrap confidence set.
 
 The three reporting definitions of 2026-08-23 are the point of most of these
 tests — outer hull, measure, component count — because those are exactly the

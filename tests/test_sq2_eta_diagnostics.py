@@ -1,4 +1,15 @@
-"""
+"""test_sq2_eta_diagnostics.py - the eta^2 bandwidth sweep
+
+COVERS    10_SQ2_threshold.{_regime_difference, estimate_eta_hat_sq};
+          core_io.load_sibling; sq2_eta_diagnostics.{assert_scale_invariance,
+          bandwidth_family, load_outcome, main, nadaraya_watson_eta,
+          scaled_coefficients} +1 more
+PINS      monkeypatched: FIGURE_DIR, TABLE_DIR, savefig, to_csv,
+          write_manifest, write_table
+FIXTURES  mod
+DATA      needs 10's threshold_h3 artefacts; 3 of 13 ids skip without it
+REGISTER  -
+
 tests for sq2_eta_diagnostics.py -- the eta^2 bandwidth sweep.
 
 Three things are held, matching the brief for this diagnostic:

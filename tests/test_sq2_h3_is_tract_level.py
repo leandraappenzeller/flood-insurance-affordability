@@ -1,6 +1,11 @@
-"""
-tests/test_sq2_h3_is_tract_level.py — H3 estimates on the TRACT VECTOR, nothing else
-====================================================================================
+"""test_sq2_h3_is_tract_level.py - H3 estimates on the tract vector
+
+COVERS    10_SQ2_threshold.estimate_outcome_h3; core_io.load_sibling
+PINS      -
+FIXTURES  -
+DATA      synthetic only
+REGISTER  C20; D4
+
 WHAT THIS PROVES. That the H3 threshold regression consumes exactly
 
     q_i = sub["FIAR_median"][i]        y_i = sub[outcome][i]

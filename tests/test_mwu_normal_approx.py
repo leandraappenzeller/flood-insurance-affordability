@@ -1,4 +1,11 @@
-"""
+"""test_mwu_normal_approx.py - the tie-aware Mann-Whitney U of sq2_core
+
+COVERS    sq2_core.{average_ranks, mwu_normal_approx}
+PINS      -
+FIXTURES  -
+DATA      synthetic only
+REGISTER  -
+
 Regression tests for the tie-aware Mann-Whitney U in src/sq2_core.py.
 
 Run standalone (no pytest required):

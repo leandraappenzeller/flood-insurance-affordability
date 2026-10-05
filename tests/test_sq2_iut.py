@@ -1,6 +1,12 @@
-"""
-TEST_SQ2_IUT.PY — the intersection-union rule, and the jump test's quarantine
-================================================================================
+"""test_sq2_iut.py - the intersection-union rule and the jump quarantine
+
+COVERS    10_SQ2_threshold.{assign_h3_verdict, fit_regime_ols, hc0_vcov,
+          regime_relationship}; core_io.load_sibling
+PINS      -
+FIXTURES  tr, summary
+DATA      reads tracked output/ tables
+REGISTER  C1; C2; D-C; D-D
+
 PURPOSE
 -------
 Two decisions of 2026-08-20 meet in Stage 4:

@@ -1,6 +1,12 @@
-"""
-TEST_SQ2_DII_DIAGNOSTIC.PY — the DII diagnostic measures the primary DII
-================================================================================
+"""test_sq2_dii_diagnostic.py - the DII diagnostic measures the primary DII
+
+COVERS    scripts/sq2_dii_diagnostic.py; sq2_core
+PINS      -
+FIXTURES  diag, sq2_core, frozen_dii, sensitivity, reproduction
+DATA      needs the NFIP parquet and the frozen DII panel; 2 of 12 ids skip
+          without it
+REGISTER  C20; CL-4.7; D8
+
 PURPOSE
 -------
 `scripts/sq2_dii_diagnostic.py` asks whether DII as measured could show a

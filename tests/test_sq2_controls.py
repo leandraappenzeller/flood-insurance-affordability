@@ -1,6 +1,16 @@
-"""
-TEST_SQ2_CONTROLS.PY — the censoring controls are what they claim to be
-================================================================================
+"""test_sq2_controls.py - the censoring controls
+
+COVERS    07b_tract_units; 10_SQ2_threshold.{_design_matrix, controls_for};
+          core_io.load_sibling
+PINS      -
+FIXTURES  tr, summary, unit_shares
+DATA      needs 07b's unit panel; 2 of 15 ids skip without it
+REGISTER  C2; C20; C4-R; CL-4.7; D-E; D1; D3.5 (A-3)
+
+D3.5 (2026-10-05, A-3): check (3) against the FREEZE commit (05ce105) was
+deleted with its git-history reader; the SQ2 regression baseline holds the
+frozen summary. The text below is kept as written.
+
 PURPOSE
 -------
 C2.3 (D-E, 2026-08-20) puts censoring shares into the H3 design: CDI is
@@ -39,7 +49,6 @@ RUN
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
 
 import numpy as np
@@ -53,9 +62,6 @@ sys.path.insert(0, REPO_ROOT)
 
 import core_io  # noqa: E402
 
-# Run B's final artefacts (stages 00-17, --mode final, anchor 1657ca7). Was
-# "b52e8de" (the 1b-artefacts commit) until the re-freeze; see the module docstring.
-FREEZE = "05ce105"
 SUMMARY_REL = "output/tables/sq2/primary/threshold_h3_summary.csv"
 SUMMARY = os.path.join(REPO_ROOT, SUMMARY_REL)
 DII_TRACT = os.path.join(REPO_ROOT, "output", "tables", "sq2", "diagnostics", "dii",
@@ -76,24 +82,6 @@ def summary() -> pd.DataFrame:
     if not os.path.exists(SUMMARY):
         pytest.skip("threshold_h3_summary.csv absent; run 10 first")
     return pd.read_csv(SUMMARY)
-
-
-@pytest.fixture(scope="module")
-def frozen_summary() -> pd.DataFrame:
-    """The FREEZE summary's FIAR bivariate rows, read out of git rather than off
-    disk. b52e8de held one row per outcome; since C2 the summary holds twelve
-    cells, so the frozen side is narrowed to the same cells as the current side
-    before indexing by outcome."""
-    r = subprocess.run(["git", "show", f"{FREEZE}:{SUMMARY_REL}"],
-                       cwd=REPO_ROOT, capture_output=True, text=True)
-    if r.returncode != 0:
-        pytest.skip(f"cannot read {SUMMARY_REL} at {FREEZE}")
-    from io import StringIO
-    frozen = pd.read_csv(StringIO(r.stdout))
-    frozen = frozen[(frozen["threshold_variable"] == "FIAR")
-                    & (frozen["specification"] == "bivariate")]
-    assert frozen["outcome"].is_unique and len(frozen) == 3
-    return frozen.set_index("outcome")
 
 
 # =============================================================
@@ -241,37 +229,6 @@ def test_names_are_not_guessed_from_the_column_count(tr):
     assert not any(c in n for c in tr.CONTROL_COLS for n in names), (
         "a four-column design was silently labelled with CONTROL_COLS' names")
     assert "x0_1" in names
-
-
-# =============================================================
-# 4 -- the bivariate rows reproduce the frozen run-B numbers
-# =============================================================
-
-def test_bivariate_rows_reproduce_the_freeze(summary, frozen_summary):
-    """THE REGRESSION THE TWO-SPECIFICATION DESIGN RESTS ON.
-
-    The FIAR bivariate cells must equal the FREEZE rows exactly. Against b52e8de
-    this proved that control_cols=[] reproduces the pre-controls estimates; that
-    was shown on the pre-re-pull extract and stays true of it. Against 05ce105 it
-    guards run B's bivariate numbers: any later movement is drift.
-    """
-    biv = summary[(summary["threshold_variable"] == "FIAR")
-                  & (summary["specification"] == "bivariate")].set_index("outcome")
-    assert set(biv.index) == {"CER", "CDI", "DII"}
-    keys = ["tau_hat", "alpha_below", "beta_below", "alpha_above", "beta_above",
-            "delta_beta", "delta_beta_se", "slope_p_one_sided", "existence_p_raw",
-            "n_tracts", "n_counties", "estimated_level_discontinuity",
-            "fitted_below_at_tau", "fitted_above_at_tau"]
-    bad = []
-    for outcome in ("CER", "CDI", "DII"):
-        for k in keys:
-            if k not in frozen_summary.columns:
-                continue
-            a, b = float(biv.loc[outcome, k]), float(frozen_summary.loc[outcome, k])
-            same = (a == b) or (pd.isna(a) and pd.isna(b))
-            if not same:
-                bad.append((outcome, k, b, a))
-    assert not bad, f"bivariate cells moved vs {FREEZE}: {bad}"
 
 
 def test_the_controlled_cells_are_actually_different(summary):

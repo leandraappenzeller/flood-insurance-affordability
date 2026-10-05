@@ -1,6 +1,11 @@
-"""
-TEST_SQ2_ROBUSTNESS_REPORTING.PY — 10b's reporting path actually executes
-=========================================================================
+"""test_sq2_robustness_reporting.py - 10b's reporting path executes
+
+COVERS    10b_SQ2_robustness._print_robustness
+PINS      -
+FIXTURES  -
+DATA      synthetic only
+REGISTER  D-B
+
 THE FAILURE THIS EXISTS TO CATCH
 
 `10b_SQ2_robustness._print_robustness()` raised

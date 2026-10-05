@@ -1,6 +1,12 @@
-"""
-TEST_SQ2_INTERMEDIATES.PY — no consumer inherits a cell it did not name
-================================================================================
+"""test_sq2_intermediates.py - no consumer inherits a cell it did not name
+
+COVERS    10_SQ2_threshold.{intermediates_stem, resolve_out_dirs}; 13_figures;
+          core_io.load_sibling
+PINS      -
+FIXTURES  tr, summary, proc_dir, primary_row, fig_src
+DATA      needs 10's --mode final intermediates; 5 of 10 ids skip without it
+REGISTER  -
+
 PURPOSE
 -------
 Until 2026-08-21 `10_SQ2_threshold._write_cell_intermediates` wrote its four

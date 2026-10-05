@@ -1,4 +1,15 @@
-"""
+"""test_sq2_hls_grid.py - the HLS CLSE gamma_tilde and bootstrap grid
+
+COVERS    10_SQ2_threshold.{assemble_outcomes, build_base_panel,
+          build_controls, build_threshold_grid, controls_for,
+          prepare_cell_sample} +1 more; core_io.load_sibling;
+          sq2_hls.{build_hls_grid, build_reference_grid, clse_gamma_tilde,
+          strict_local_minima}
+PINS      source text read by the tests (text pins)
+FIXTURES  cells
+DATA      reads tracked output/ tables
+REGISTER  C4-R; CL-1; D-B; X-019
+
 TEST_SQ2_HLS_GRID.PY — Part B of brief 3: CLSE gamma_tilde, mandatory points,
 and the bootstrap grid.
 

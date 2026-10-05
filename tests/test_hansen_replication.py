@@ -1,6 +1,12 @@
-"""
-tests/test_hansen_replication.py — the permanent Hansen (2000) Section 5 pin
-============================================================================
+"""test_hansen_replication.py - the Hansen (2000) Section 5 replication
+
+COVERS    10_SQ2_threshold._null_design; core_io.load_sibling;
+          sq2_build_durlauf_johnson; sq2_validate_hansen
+PINS      source text read by the tests (text pins)
+FIXTURES  hv, tr, design, split1, vtable, written
+DATA      synthetic only
+REGISTER  D4
+
 WHAT THIS PROVES. That `src/10_SQ2_threshold.py`'s threshold machinery reproduces
 results Bruce Hansen published in 2000, on his own Durlauf-Johnson data: the
 threshold estimate, the sample split it induces, the confidence interval his LR
@@ -331,7 +337,7 @@ class TestValidationProvenanceAndScope:
         assert (others["target_provenance"] == hv.PROV_AUTHOR).all()
         assert "page-verified" in hv.PROV_AUTHOR
 
-    def test_growth_r_really_does_print_863(self, hv):
+    def test_growth_r_contains_863(self, hv):
         """The one in-repo provenance claim, checked against the file."""
         path = os.path.join(hv.BASE_DIR, "hansen", "growth.R")
         if not os.path.exists(path):

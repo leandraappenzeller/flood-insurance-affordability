@@ -1,6 +1,13 @@
-"""
-TEST_SQ2_NONPAR2.PY — Hansen's distributed nonpar=2 kernel nuisance scale
-=========================================================================
+"""test_sq2_nonpar2.py - Hansen's nonpar=2 kernel nuisance scale
+
+COVERS    10_SQ2_threshold.{_regime_difference, build_threshold_grid,
+          estimate_eta_hat_sq, estimate_threshold, hansen_kernel_eta_hat_sq,
+          lr_sequence_and_ci}
+PINS      -
+FIXTURES  -
+DATA      reads tracked output/ tables
+REGISTER  D8
+
 WHAT IS UNDER TEST
 
 `10_SQ2_threshold.hansen_kernel_eta_hat_sq()` — a literal translation of the

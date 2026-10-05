@@ -1,6 +1,17 @@
-"""
-CAPTURE_SQ2_BASELINE.PY — freeze the current SQ2 artefacts as the regression baseline
-============================================================================
+"""capture_sq2_baseline.py - freezes the SQ2 regression baseline
+
+COVERS    core_io.sha256_file, core_io.environment_info
+PINS      writes tests/baseline/sq2_current (MANIFEST.json, artefacts/); runs
+          git (commit and clean state)
+FIXTURES  -
+DATA      reads the SQ2 artefacts in output/ and data/processed (author-run
+          script, not collected)
+REGISTER  C20; CL-1; CL-4.7; D-RULE; D9; X-019; D3.5 (A-2)
+
+D3.5 (2026-10-05, A-2): diagnostics/sq2_collinearity_by_regime.csv left the
+artefact set, the frozen baseline and git tracking; no stage has written it
+since 2026-08-10. sha256_file is core_io's. The text below is kept as written.
+
 PURPOSE
 -------
 Freeze every artefact the SQ2 script family produces into
@@ -78,7 +89,6 @@ THIS FILE MAY NEVER
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import platform
@@ -89,6 +99,11 @@ import time
 from datetime import datetime, timezone
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_SRC = os.path.join(REPO_ROOT, "src")
+if _SRC not in sys.path:
+    sys.path.insert(0, _SRC)
+
+from core_io import sha256_file  # noqa: E402 - one copy of the file digest
 BASELINE_DIR = os.path.join(REPO_ROOT, "tests", "baseline", "sq2_current")
 ARTEFACT_DIR = os.path.join(BASELINE_DIR, "artefacts")
 MANIFEST_PATH = os.path.join(BASELINE_DIR, "MANIFEST.json")
@@ -107,7 +122,6 @@ ARTEFACTS: tuple[tuple[str, str], ...] = (
     ("output/tables/sq2/robustness/threshold_h2_year_change.csv", COPY),
     ("output/tables/sq2/primary/sq2_indicators_manifest.json", COPY),
     ("output/tables/sq2/robustness/sq2_robustness_manifest.json", COPY),
-    ("output/tables/sq2/diagnostics/sq2_collinearity_by_regime.csv", COPY),
     # D-RULE move (2026-08-02): the three citable threshold tables left
     # data/processed/ for output/tables/sq2/. Contents unchanged — the move
     # was verified by SHA-256 before and after — so re-freezing is a path
@@ -138,15 +152,6 @@ ARTEFACTS: tuple[tuple[str, str], ...] = (
 STRATEGY: dict[str, str] = {path: how for path, how in ARTEFACTS}
 COPY_ARTEFACTS: tuple[str, ...] = tuple(p for p, how in ARTEFACTS if how == COPY)
 HASH_SHAPE_ARTEFACTS: tuple[str, ...] = tuple(p for p, how in ARTEFACTS if how == HASH_SHAPE)
-
-
-def sha256_file(path: str, chunk: int = 1 << 20) -> str:
-    """SHA-256 of a file, streamed so a large parquet is not held in memory."""
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for block in iter(lambda: fh.read(chunk), b""):
-            h.update(block)
-    return h.hexdigest()
 
 
 def parquet_shape(path: str) -> tuple[int, list[str]]:

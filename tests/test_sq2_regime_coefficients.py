@@ -1,6 +1,13 @@
-"""
-TEST_SQ2_REGIME_COEFFICIENTS.PY — the decomposition describes the fit 10 reported
-================================================================================
+"""test_sq2_regime_coefficients.py - 10d describes the fit 10 reported
+
+COVERS    10_SQ2_threshold.controls_for; 10d_SQ2_regime_coefficients.main;
+          core_io.load_sibling
+PINS      source text read by the tests (text pins); runs git (git history /
+          working-tree state)
+FIXTURES  tr, mod, summary, coefs, means, identifiers
+DATA      reads tracked output/ tables
+REGISTER  D-C
+
 PURPOSE
 -------
 10d_SQ2_regime_coefficients.py refits each cell at its tau_hat to recover the HC0

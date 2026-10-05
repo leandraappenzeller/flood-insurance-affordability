@@ -1,6 +1,13 @@
-"""
-tests/test_sq2_threshold_grid.py — the candidate grid is Hansen's, on tracts
-============================================================================
+"""test_sq2_threshold_grid.py - the candidate grid is Hansen's, on tracts
+
+COVERS    10_SQ2_threshold.{build_threshold_grid,
+          build_threshold_grid_hansen_trim, estimate_threshold,
+          low_regime_counts}; core_io.load_sibling
+PINS      -
+FIXTURES  -
+DATA      synthetic only
+REGISTER  D-B
+
 WHAT THIS PROVES. That `build_threshold_grid` reproduces the candidate-threshold
 rule of Hansen's supplied code, with the sample counted in TRACTS.
 

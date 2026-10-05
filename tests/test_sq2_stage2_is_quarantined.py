@@ -1,6 +1,13 @@
-"""
-tests/test_sq2_stage2_is_quarantined.py — the Stage-2b confidence set decides nothing
-=====================================================================================
+"""test_sq2_stage2_is_quarantined.py - the Stage-2b set decides nothing
+
+COVERS    10_SQ2_threshold.{assign_h3_verdict, build_h3_summary,
+          build_threshold_grid, estimate_threshold, hc0_vcov,
+          lr_sequence_and_ci} +1 more; core_io.load_sibling
+PINS      source text read by the tests (text pins)
+FIXTURES  -
+DATA      synthetic only
+REGISTER  CL-1; D-C
+
 WHAT THIS PROVES. That the Hansen heteroskedastic LR confidence set — now the
 REPORTED threshold-location uncertainty measure — describes where the threshold is
 and reaches NO decision. Specifically it must not enter:

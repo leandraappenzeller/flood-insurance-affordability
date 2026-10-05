@@ -1,4 +1,11 @@
-"""
+"""test_sq2_segmented.py - sq2_segmented on synthetic panels
+
+COVERS    sq2_segmented.{build_table, fit_cell}
+PINS      -
+FIXTURES  -
+DATA      synthetic only
+REGISTER  -
+
 tests/test_sq2_segmented.py - behaviour of src/sq2_segmented.py on synthetic panels.
 
 Three checks: a known kink is recovered inside its confidence interval, the

@@ -44,11 +44,6 @@
       "sha256": "98f40b713a1a586840a6aac982df79c34288b7f2fb9a625842d263973694d7f0",
       "bytes": 41253
     },
-    "output/tables/sq2/diagnostics/sq2_collinearity_by_regime.csv": {
-      "strategy": "copy",
-      "sha256": "5a99c6ccd2f8c9b4a266c23daa00f8751237dbc0ed422c889a4805a744429fbf",
-      "bytes": 2665
-    },
     "output/tables/sq2/primary/threshold_h3_summary.csv": {
       "strategy": "copy",
       "sha256": "32d0d11d859e01b29237d67c92d30698aa21529920be0187bcf5274eecce82fc",

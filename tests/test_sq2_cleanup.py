@@ -1,6 +1,12 @@
-"""
-TEST_SQ2_CLEANUP.PY — the retired conventions stay retired
-================================================================================
+"""test_sq2_cleanup.py - the retired SQ2 conventions stay retired
+
+COVERS    10_SQ2_threshold.{build_threshold_grid,
+          build_threshold_grid_hansen_trim}; core_io.load_sibling
+PINS      -
+FIXTURES  tr
+DATA      needs the frozen CDI panel; 1 of 8 ids skip without it
+REGISTER  C2; C20; CL-1; CL-4.7; D-A; D-B
+
 PURPOSE
 -------
 Commit 1a removed the Holm correction from SQ2 (author decision 2026-08-20, D-A:

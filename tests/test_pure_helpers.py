@@ -1,4 +1,12 @@
-"""
+"""test_pure_helpers.py - the SQ2 indicators' pure helpers
+
+COVERS    10_SQ2_indicators; sq2_core.{_signed_rel_change, holm_pvalues,
+          indicators_from_component_sums, rows_by_group, safe_ratio}
+PINS      -
+FIXTURES  -
+DATA      synthetic only
+REGISTER  -
+
 Unit tests for pure helpers of the SQ2 dynamic indicators that the main suite
 (tests/test_dynamic_indicators.py) does NOT already cover: safe division, signed
 relative change, the dii_sign parameter of the indicator formulas, trimmed mean,

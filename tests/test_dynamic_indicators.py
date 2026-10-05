@@ -1,6 +1,11 @@
-"""
-tests/test_dynamic_indicators.py — Unit tests for 10_SQ2_indicators.py
-======================================================================
+"""test_dynamic_indicators.py - 10_SQ2_indicators' CER/CDI/DII/CTU
+
+COVERS    10_SQ2_indicators
+PINS      -
+FIXTURES  make_policy (conftest)
+DATA      synthetic only
+REGISTER  -
+
 Dynamic coverage-erosion indicators: CER (extensive), CDI (intensive coverage),
 DII_building / DII_contents / DII_combined (intensive deductible), CTU (contents
 take-up). All expected values are hand-computed from the inputs and documented

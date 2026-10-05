@@ -1,6 +1,14 @@
-"""
-TEST_SQ2_CT_HARMONISATION.PY — the SQ2 threshold path joins Connecticut correctly
-=================================================================================
+"""test_sq2_ct_harmonisation.py - the SQ2 threshold path joins Connecticut
+
+COVERS    10_SQ2_threshold; core_geo.{ct_tract_map, harmonize_ct_tracts};
+          sq2_core.{aggregate_outcome_year,
+          aggregate_outcome_year_ct_harmonised}
+PINS      monkeypatched: ct_tract_map
+FIXTURES  make_policy (conftest), make_df (conftest)
+DATA      needs the Census relationship files in data/raw; 13 of 16 ids skip
+          without it
+REGISTER  C20; CL-4.7
+
 WHAT BROKE, AND WHAT THESE TESTS PIN
 
 Raw NFIP `censusTract` carries Connecticut's LEGACY county-based tract GEOIDs

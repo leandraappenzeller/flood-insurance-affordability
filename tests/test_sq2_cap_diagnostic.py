@@ -1,6 +1,11 @@
-"""
-TEST_SQ2_CAP_DIAGNOSTIC.PY — the cap flags mean what they say
-================================================================================
+"""test_sq2_cap_diagnostic.py - the cap diagnostic's flags
+
+COVERS    scripts/sq2_cap_diagnostic.py; sq2_core.in_force_sql
+PINS      -
+FIXTURES  diag, cap_2023, policies_2023
+DATA      needs nfip_sfh_analysis.parquet; 6 of 14 ids skip without it
+REGISTER  C20; CL-4.7
+
 PURPOSE
 -------
 `scripts/sq2_cap_diagnostic.py` measures how many NFIP policies sit at the

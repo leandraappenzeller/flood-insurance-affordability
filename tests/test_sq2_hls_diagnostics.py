@@ -1,4 +1,15 @@
-"""The E-series diagnostics module: artefact validation plus an end-to-end
+"""test_sq2_hls_diagnostics.py - the HLS E-series diagnostics
+
+COVERS    sq2_hls_diagnostics.{draw_eta, e7_grids, main, run_e7, run_e8,
+          run_e9} +2 more; sq2_hls_mc.{cell_seed, estimation_grid, simulate,
+          sse_sweep}
+PINS      source text read by the tests (text pins); runs git (git history /
+          working-tree state)
+FIXTURES  -
+DATA      synthetic only
+REGISTER  -
+
+The E-series diagnostics module: artefact validation plus an end-to-end
 smoke run of each path.
 
 NO ASSERTION ON COVERAGE VALUES. At the R these tests use, coverage is noise;
