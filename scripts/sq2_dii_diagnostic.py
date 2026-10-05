@@ -1,4 +1,17 @@
-"""
+"""sq2_dii_diagnostic.py - the SQ2 DII diagnostic
+
+PURPOSE   Asks whether DII as measured could show a threshold: code scale,
+          floor and ceiling, lender restrictions, panel turnover. Measurement
+          only.
+INPUTS    data/processed/nfip_sfh_analysis.parquet;
+          data/raw/FimaNfipPoliciesV2.parquet; 07b's tract-unit map;
+          output/tables/sq2/primary/threshold_h3_summary.csv
+OUTPUTS   output/tables/sq2/diagnostics/dii/; output/figures/diagnostics/
+RUN       python scripts/sq2_dii_diagnostic.py - a measurement record, not
+          re-run; test_sq2_controls compares 10's censoring shares with its
+          tract file
+REGISTER  C20; CL-4.7; D8
+
 SQ2 DII diagnostic -- MEASUREMENT ONLY.
 
 DII is the one H3 outcome with no threshold evidence: existence p = 0.377, an LR
