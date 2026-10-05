@@ -19,7 +19,7 @@ with the same file at the anchor commit (git show ANCHOR:src/FILE):
 
 The approved lists of each batch are keyed by its anchor (BATCHES): D3.0's by
 5f60330 (the default), D3.1's by 4246338, D3.2's by 917d6f7, D3.3's by
-4433e6e. A batch may also list approved non-def MOVES; the only one is
+4433e6e, D3.4's by 9962dc4. A batch may also list approved non-def MOVES; the only one is
 "__main__" (check C then compares the anchor sequence with its main guard taken
 out and appended). Comments are not in the AST; banner and comment edits are
 reviewed in the diff.
@@ -225,6 +225,21 @@ D33_NONDEF_DELETIONS: dict[str, tuple[str, ...]] = {
     "15_nfip_long_run_policy_count.py": ("ALLOW_DIRTY", "FORCE_STALE"),
 }
 
+# --- D3.4 (anchor 9962dc4): data stages 00-08 ---------------------------------
+D34_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {}
+D34_STRING_EDITS: dict[str, tuple[tuple[str, str, str], ...]] = {}
+D34_DELETED_DEFS: dict[str, tuple[str, ...]] = {}
+D34_NONDEF_DELETIONS: dict[str, tuple[str, ...]] = {
+    "07_acs_nfip_match.py": ("ALLOW_DIRTY", "FORCE_STALE"),
+    "00_nfip_data_load.py": ("ALLOW_DIRTY", "FORCE_STALE", "OCCUPANCY_TYPE_SQL"),
+    "01_nfip_explore.py": ("ALLOW_DIRTY",),
+    **{f: ("ALLOW_DIRTY", "FORCE_STALE") for f in (
+        "02_nfip_quality_check.py", "03_nfip_filters_applied.py",
+        "03b_counting_unit_diagnostic.py", "03c_rate_generation_cohorts.py",
+        "04_acs_data_load.py", "04b_acs_race_load.py", "05_acs_quality_check.py",
+        "06_acs_filters_applied.py", "08_NRI.py")},
+}
+
 # The approved lists of each batch, keyed by its anchor (a commit-hash prefix).
 BATCHES: dict[str, dict[str, dict]] = {
     "5f60330": {"docstrings": DOCSTRING_EDITS, "strings": STRING_EDITS,
@@ -236,6 +251,8 @@ BATCHES: dict[str, dict[str, dict]] = {
                 "moves": D32_NONDEF_MOVES},
     "4433e6e": {"docstrings": D33_DOCSTRING_EDITS, "strings": D33_STRING_EDITS,
                 "defs": D33_DELETED_DEFS, "nondefs": D33_NONDEF_DELETIONS},
+    "9962dc4": {"docstrings": D34_DOCSTRING_EDITS, "strings": D34_STRING_EDITS,
+                "defs": D34_DELETED_DEFS, "nondefs": D34_NONDEF_DELETIONS},
 }
 
 
@@ -415,10 +432,19 @@ def _module_references(repo: str, rel: str, new_text: str, name: str) -> list[st
                     continue
                 # Conservative: any `<x>.name` in a file that loads the module counts,
                 # except an instance or class attribute (self./cls.), which cannot be
-                # the module's global; so does the name as a string literal
-                # (monkeypatch.setattr / getattr reach a global that way).
-                for n in ast.walk(ast.parse(text)):
-                    if (isinstance(n, ast.Constant) and n.value == name) or (
+                # the module's global; so does the name as a string ARGUMENT of
+                # setattr/getattr/hasattr/delattr (monkeypatch.setattr included),
+                # the way a global is reached by name. A literal elsewhere (e.g.
+                # globals()["ALLOW_DIRTY"] in that file's own guard) is its own.
+                tree = ast.parse(text)
+                byname = ("setattr", "getattr", "hasattr", "delattr")
+                named = {id(a) for c in ast.walk(tree) if isinstance(c, ast.Call)
+                         and (getattr(c.func, "id", None)
+                              or getattr(c.func, "attr", None)) in byname
+                         for a in c.args}
+                for n in ast.walk(tree):
+                    if (isinstance(n, ast.Constant) and n.value == name
+                            and id(n) in named) or (
                             isinstance(n, ast.Attribute) and n.attr == name
                             and not (isinstance(n.value, ast.Name)
                                      and n.value.id in ("self", "cls"))):
