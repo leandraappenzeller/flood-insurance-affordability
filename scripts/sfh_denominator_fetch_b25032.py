@@ -1,4 +1,16 @@
-"""
+"""sfh_denominator_fetch_b25032.py - the B25032 audit fetch
+
+PURPOSE   Pulls ACS 5-year B25032 (tenure by units in structure) per tract for
+          2023 and 2024, estimates and MOEs, for the owner-occupied
+          single-family denominator audit. Diagnostic only.
+INPUTS    api.census.gov (B25032 and its official group metadata); config
+OUTPUTS   output/tables/pipeline/nfip_sfh_denominator_audit/input/
+          (b25032_retrieval.json and 03_b25032_official_metadata.csv are
+          tracked)
+RUN       python scripts/sfh_denominator_fetch_b25032.py - the one-off audit
+          fetch, kept as its record (A-7); no stage reads its output
+REGISTER  -
+
 SUMMARY: DIAGNOSTIC retrieval of ACS 5-year B25032 (Tenure by Units in
          Structure) at census-tract level for 2023 and 2024, estimates AND
          margins of error.
