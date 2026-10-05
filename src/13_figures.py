@@ -1,62 +1,85 @@
-"""
-13_FIGURES.PY - the thesis figures for methods and data, SQ1 and SQ2
-=====================================================================
-Rebuilt 2026-09-28 (CL-3.5). The previous file drew every figure inside one
-11,000-line function; this one gives each figure family its own function and
-decides everything else in one registry.
+"""13_figures.py - the thesis figures for methods and data, SQ1 and SQ2
 
-HOW IT IS ORGANISED
--------------------
-FIGURES, at the end of the file, is the single registry. Each entry is
-Figure(stem, group, inputs, draw):
-
-    stem     the file name without extension
-    group    sq1 | sq2 | casestudies | data
-    inputs   {key: Input(repo path, declared columns, producing script)}
-    draw     draw_<family>(inputs, out_path), bound to its parameters
-
-The registry alone decides where a figure is written
-(output/figures/<group>/<stem>.png) and what it reads. stage_inputs(), the
-input checks, the manifest and the tests all derive from it; no draw function
-names a path. Appendix placement is a manuscript decision and is not a folder.
-
-Geography: every GEOID is padded, cut and joined through core_geo.
-
-C20 - TREATMENT A (merged tract units, 2026-09-30). The CHANGE figures (09c's
-gradient, the SQ2 indicator and threshold figures) now draw 07b_tract_units.py's
-UNITS: a retired 2010 tract code carrying policies merged with its 2020
-successors, because FEMA's re-geocoding between the snapshots otherwise reads as
-exit at the old code and gain at the new ones. They read their tables as before;
-two need the unit map data/processed/tract_units_{pair}.parquet: the county
-choropleth takes each unit's county from it, and the tract map draws every 2020
-member tract of a unit with the unit's value. Where a change figure states a
-count it states units (of which k merged). The LEVEL figures (FIAR, ACS, SQ3
-H4/H6) are untouched.
-
-RUN
----
-    python src/13_figures.py [--force] [--allow-stale] [--allow-dirty]
-
-    --force        overwrite PNGs that already exist; without it an existing
-                   PNG is left in place and recorded as not drawn
-    --allow-stale  run although a declared input is older than something it
-                   derives from (core_io.assert_inputs_not_stale)
-    --allow-dirty  run on a dirty working tree; such figures correspond to no
-                   commit
-
-A figure is drawn when every declared input exists and carries its declared
-columns. Every run that draws at least one figure writes the manifest
-(output/tables/provenance/figures_manifest.json) with the sha256 of every PNG it
-drew and each registered figure it did not draw, with the reason. The exit
-code is 1 when any registered figure was not drawn for a reason other than
-"PNG exists and no --force".
-
-Importing this module reads no file, prints nothing and writes nothing.
+PURPOSE   Draws every registered figure from declared inputs, one function per
+          figure family, everything else decided by one registry. Geography:
+          every GEOID is padded, cut and joined through core_geo. C20: the
+          CHANGE figures (09c's gradient, the SQ2 indicator and threshold
+          figures) draw 07b_tract_units.py's UNITS (a retired 2010 tract code
+          carrying policies merged with its 2020 successors); two need the unit
+          map data/processed/tract_units_{pair}.parquet - the county choropleth
+          takes each unit's county from it, the tract map draws every 2020
+          member tract with the unit's value - and a change figure states its
+          counts in units (of which k merged). The LEVEL figures (FIAR, ACS)
+          are untouched.
+INPUTS    declared per figure in FIGURES (section 12): tables of 03, 04, 07,
+          07b, 09, 09b, 09c, 10_SQ2_indicators, 10_SQ2_threshold and 10b;
+          the Census geometry and relationship files; data/reference/
+OUTPUTS   output/figures/<group>/<stem>.png, group in GROUPS
+          manifest output/tables/provenance/figures_manifest.json: the sha256 of
+          every PNG drawn and every registered figure not drawn, with the reason
+RUN       python src/13_figures.py [--force] [--allow-stale] [--allow-dirty]
+            --force        overwrite PNGs that already exist; without it an
+                           existing PNG is left in place and recorded as not
+                           drawn
+            --allow-stale  run although a declared input is older than
+                           something it derives from
+                           (core_io.assert_inputs_not_stale)
+            --allow-dirty  run on a dirty working tree; such figures
+                           correspond to no commit
+          A figure is drawn when every declared input exists and carries its
+          declared columns. Every run that draws at least one figure writes the
+          manifest. The exit code is 1 when any registered figure was not drawn
+          for a reason other than "PNG exists and no --force".
+CONTENTS  1 IMPORTS AND RUN CONTEXT                  SCRIPT
+          2 STYLE                                    STYLE_TITLE
+          3 REGISTRY TYPES                           Input
+          4 LOADED DEFINITIONS                       sq2_threshold_module
+          5 SHARED VOCABULARY                        B19001_BINS
+          6 GEOMETRY HELPERS                         _CONUS_LON
+          7 DATA FIGURES (group data)                draw_income_distribution_national
+          8 SQ1 FIGURES (group sq1)                  draw_income_vs_fiar
+          9 SQ2 FIGURES: CHANGE INDICATORS (sq2I_)   _indicator_headline
+          10 SQ2 FIGURES: THE H3 THRESHOLD (sq2t_)   _sq2t_stem
+          11 SQ2 FIGURES: RAW RELATIONSHIPS (sq2_raw_) RAW_VARIABLES
+          12 THE REGISTRY                            _P03 .. FIGURES
+          13 THE STAGE                               _abs .. main
+          The draw functions follow registry order, except that section 11
+          (sq2_raw_) sits after the HLS figures although the registry lists it
+          before sq2t_fig5: raw_bins takes RAW_N_BINS as a default, so the move
+          would move constants (ruled 2026-10-05: left).
+CONTRACT  THE REGISTRY IS THE CONTRACT. FIGURES (section 12) holds one
+          Figure(stem, group, inputs, draw) per figure: stem = the file name
+          without extension; group = the output folder; inputs = {key:
+          Input(repo path, declared columns, producing script)}; draw =
+          draw_<family>(inputs, out_path), bound to its parameters. It alone
+          decides where a figure is written and what it reads; stage_inputs(),
+          the input checks, the manifest (sha256 per registered stem) and the
+          tests (test_figures_registry, test_figures_full_run) all derive from
+          it, and no draw function names a path. Appendix placement is a
+          manuscript decision and is not a folder.
+          PASS SELECTION: in a pass only stems starting with
+          PASS_FIGURE_PREFIXES = ("fiar_response_", "sq2I_", "sq2t_",
+          "sq2_raw_") are drawn; every other figure is recorded as
+          PASS_SKIPPED.
+          Text pins: '_SQ2T_FIG_CANDIDATE = "FIAR"' and
+          '_SQ2T_FIG_SPEC = "bivariate"' (test_sq2_intermediates);
+          "require_clean_working_tree(BASE_DIR, allow_dirty, SCRIPT)"
+          (test_pass_safety); exactly two call sites of the in-force wrapper
+          (test_in_force_single_definition); no path literal inside a function
+          and no GEOID padding, slicing or joining outside core_geo
+          (test_figures_registry, which scans this file's text, docstrings
+          included); B19001_BINS assigned once.
+          Importing this module reads no file, prints nothing and writes nothing.
+REGISTER  CL-3.5; C20; PASS-1; CL-4.8; CL-4.10; F-69
 
 COUNTS
 ------
 Computed from FIGURES when the module is imported:
 """
+
+# #####################################################################
+# 1  IMPORTS AND RUN CONTEXT
+# #####################################################################
 
 import argparse
 import functools
@@ -120,9 +143,9 @@ SHARED_INPUT_PREFIXES: tuple[str, ...] = ("data/raw/", "data/reference/", "src/"
 BENIGN_NOT_DRAWN: tuple[str, ...] = (EXISTS_NO_FORCE, PASS_SKIPPED)
 
 
-# =============================================================
-# STYLE
-# =============================================================
+# #####################################################################
+# 2  STYLE
+# #####################################################################
 STYLE_TITLE: float = 13.0        # the figure headline, every figure
 STYLE_PANEL: float = 10.0        # a panel's own title inside a multi-panel figure
 STYLE_SUBTITLE: float = 9.0
@@ -216,9 +239,9 @@ def _finite_percentile(values, q: float) -> float:
     return float(np.nanpercentile(a, q)) if np.isfinite(a).any() else float("nan")
 
 
-# =============================================================
-# REGISTRY TYPES
-# =============================================================
+# #####################################################################
+# 3  REGISTRY TYPES
+# #####################################################################
 
 @dataclass(frozen=True)
 class Input:
@@ -253,9 +276,9 @@ def _per_year(key: str, inp: Input, years=None) -> dict[str, Input]:
             for y in (YEARS if years is None else years)}
 
 
-# =============================================================
-# LOADED DEFINITIONS (code, not data; loaded on first use)
-# =============================================================
+# #####################################################################
+# 4  LOADED DEFINITIONS (code, not data; loaded on first use)
+# #####################################################################
 
 @functools.lru_cache(maxsize=None)
 def _match_module():
@@ -318,9 +341,9 @@ def h3_verdict_insufficient() -> str:
     return sq2_threshold_module().H3_VERDICT_INSUFFICIENT
 
 
-# =============================================================
-# SHARED VOCABULARY
-# =============================================================
+# #####################################################################
+# 5  SHARED VOCABULARY
+# #####################################################################
 
 # B19001 income bins, in order, with display labels.
 B19001_BINS = {
@@ -463,9 +486,9 @@ _SQ2I_CORE_INDICATORS: tuple[tuple[str, str], ...] = tuple(
 CDI_DIRECTION_CELLS: tuple[str, ...] = ("grew", "flat", "thinned")
 
 
-# =============================================================
-# GEOMETRY HELPERS (pure; the caller passes the declared file)
-# =============================================================
+# #####################################################################
+# 6  GEOMETRY HELPERS (pure; the caller passes the declared file)
+# #####################################################################
 _CONUS_LON, _CONUS_LAT = (-125.0, -66.5), (24.0, 49.5)
 # AK, HI and the territories: outside every CONUS window.
 _NONCONTIG_FIPS: tuple[str, ...] = ("02", "15", "60", "66", "69", "72", "78")
@@ -522,9 +545,9 @@ def _read_tract_shapes(shp_path: str):
     return sf.bbox, out
 
 
-# =============================================================
-# DIAGNOSTICS - method and data figures
-# =============================================================
+# #####################################################################
+# 7  DATA FIGURES (group data): method and data figures
+# #####################################################################
 
 def draw_income_distribution_national(inputs: dict, out_path: str) -> None:
     """B19001 national household income distribution, one bar set per year."""
@@ -991,9 +1014,9 @@ def draw_unmatched_by_cause_and_state(inputs: dict, out_path: str) -> None:
     _save(fig, out_path)
 
 
-# =============================================================
-# SQ1 - the static affordability burden
-# =============================================================
+# #####################################################################
+# 8  SQ1 FIGURES (group sq1): the static affordability burden
+# #####################################################################
 
 # The FEMA National Risk Index release named in two subtitles. A dataset
 # vintage, not a result: no number in those figures is computed from NRI.
@@ -1757,9 +1780,9 @@ def draw_fiar_response(inputs: dict, out_path: str, *, outcome: str,
     _save(fig, out_path)
 
 
-# =============================================================
-# SQ2 - change indicators
-# =============================================================
+# #####################################################################
+# 9  SQ2 FIGURES: CHANGE INDICATORS (sq2I_)
+# #####################################################################
 
 def _indicator_headline(path: str) -> tuple[pd.Series, int]:
     """The national *_agg / *_ci_lo / *_ci_hi row (constant across the unit
@@ -2667,9 +2690,9 @@ def draw_bldg_contents_concordance(inputs: dict, out_path: str) -> None:
           f"{bg_ct:,} bldg-grew/cont-thinned vs {bt_cg:,} reverse")
 
 
-# =============================================================
-# SQ2 - the H3 burden threshold
-# =============================================================
+# #####################################################################
+# 10  SQ2 FIGURES: THE H3 THRESHOLD (sq2t_)
+# #####################################################################
 # FIAR on the x-axis in PERCENT of household income, outcomes in PERCENTAGE
 # POINTS; a slope printed per 0.1 pp of FIAR comes from the summary's
 # *_per_0p1pp_fiar columns.
@@ -3406,9 +3429,9 @@ def draw_hls_set_b999(inputs: dict, out_path: str, *, cell: tuple[str, str, str]
     _save(fig, out_path)
 
 
-# =============================================================
-# SQ2 RAW RELATIONSHIPS  (CL-4.8)
-# =============================================================
+# #####################################################################
+# 11  SQ2 FIGURES: RAW RELATIONSHIPS (sq2_raw_, CL-4.8)
+# #####################################################################
 # CER, CDI and DII against the threshold variable of the bivariate H3 cell,
 # per tract unit, before any model: every unit, 20 quantile-bin means with a
 # county-clustered 95 % CI, a LOWESS curve and the cell's tau_hat.
@@ -3602,9 +3625,9 @@ def draw_raw_relationship(inputs: dict, out_path: str, *, variable: str) -> dict
     return drawn
 
 
-# =============================================================
-# THE REGISTRY
-# =============================================================
+# #####################################################################
+# 12  THE REGISTRY
+# #####################################################################
 # Every path this stage reads is spelled in this section and nowhere else.
 # Columns are the ones the figure reads; an empty tuple means the file is not
 # tabular or is read whole.
@@ -3979,9 +4002,9 @@ FIGURES: tuple[Figure, ...] = (
 )
 
 
-# =============================================================
-# THE STAGE
-# =============================================================
+# #####################################################################
+# 13  THE STAGE
+# #####################################################################
 
 def _abs(base_dir: str, rel: str) -> str:
     """*rel* under *base_dir*; in a pass, a shared input (SHARED_INPUT_PREFIXES)
