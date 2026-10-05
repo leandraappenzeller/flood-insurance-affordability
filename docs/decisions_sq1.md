@@ -4455,3 +4455,108 @@ D3 series closed in full: D3.0 helpers, D3.1 SQ1, D3.2 SQ2, D3.3
 SQ3/figures/case studies/long run, D3.4 data stages, D3.5 tests and
 scripts. Every src, test and script file carries the uniform header.
 Remaining debt (docs/, F-118 to F-123) is CL-4.12 and D3.6.
+
+## CL-4.12 - one deductible table; stage 15 takes 2025 from the extract and writes the SFH portfolio series; F-111, F-115, F-116 and the D3.5 leftovers closed (2026-10-05)
+
+Anchor e56a0be; 0bd5889 (item 0), 316dc47 (item 1: 15 + tests),
+3e39999 (item 2), bfa3b1c (item 3), ad28dee (item 4), 0bf7e24 (item 5);
+8c7728f 15 --offline re-run (author). "D3 AST PROOF: PASS" for items 0,
+4 and 5 against e56a0be [run]; collected ids 1966 -> 1987 (one rename,
+21 new); author's suite 1986 / 0 / 1 xfailed / 0 failed [run].
+
+0. The deductible code-to-USD table has ONE home, nfip_universes.
+   DEDUCTIBLE_USD (NFIP schema knowledge beside the owner-SFH definition;
+   nfip_universes imports nothing from SQ1 or SQ2, so F-60 holds). The
+   five copies (sq2_core, 09c, 10_SQ2_indicators' DEDUCTIBLE_MAP, two
+   inline maps in 02) held the same 15 codes and values, quoted in the
+   commit body; sq2_core, 07b, 09c, 10_SQ2_indicators, 02 and
+   scripts/sq2_dii_diagnostic.py read the one table. F-125 closed.
+   sq2_core's values are ints where 09c's and 10's were floats, so their
+   SQL literals changed from DECIMAL to INTEGER; value-equal in a
+   synthetic DuckDB check, proved by tonight's run of 09c and
+   10_SQ2_indicators (F-126, outputs must be byte-identical).
+1. Author decision (05.10., closes F-105 and the open D2 question of
+   2026-10-01): stage 15 takes EVERY year 2009-2025 from the local
+   extract. 2025 is published only behind two local-vs-API checks, at
+   2024-12-31 and 2025-12-31, both against VINTAGE_BRIDGE_MAX_ABS_PCT
+   (0.1 %, fixed before the comparison); a difference beyond it stops
+   the run; without an API answer for 2025, 2025 is NA in all three SFH
+   tables (count, premium, portfolio). Both gates passed at +0.00000 %
+   [run]: local extract and API agree exactly at both dates. The premium
+   series' 2025 row is now a number: 1,009 USD nominal, 983 in 2024 USD
+   [run]; SFH stock 2.36 M at 2025-12-31.
+   New table nfip_sfh_portfolio_2009_2025.csv, computed inside the
+   existing per-year owner_sfh query (50 states + DC, 31 December): n,
+   coverage total and per policy, building / contents / combined
+   deductible per policy, share with contents cover, share of building
+   deductibles >= 5,000 and >= 10,000, nominal and 2024 USD. Definitions
+   are 10_SQ2_indicators' own (15 loads 10 for _coverage_expr,
+   _deductible_case_sql and HIGH_DEDUCTIBLE_THRESHOLDS; the has-contents
+   rule is restated and a test pins the two equal). Consistency check
+   [author ruling, 05.10.]: for 2023 and 2024 the raw side is restricted
+   to the policy ids present in 03's nfip_sfh_analysis.parquet (the
+   extract's id column, carried through by 03) and every statistic must
+   then equal 03's exactly - same rows, same formulas, no second copy of
+   03's filters; it does [run]. Figure
+   output/figures/diagnostics/nfip_sfh_portfolio_2009_2025.png (three
+   panels, y from 0, RR 2.0 line), sha256 in 15's provenance.json.
+   Series [run], per policy, nominal: coverage 242,658 (2009) -> 270,816
+   (2016) -> 294,115 (2023) -> 295,494 (2024) -> 296,335 (2025), in 2024
+   USD flat at 347-355k through 2020 and falling since (312k 2022, 289k
+   2025); building deductible 1,390 (2010) -> 1,814 (2016) -> 2,216
+   (2025); share with contents cover 80.4 % (2009) -> 85.8 % (2020) ->
+   82.3 % (2025); building deductible >= 5,000: 5.3 % (2009) -> 14.4 %
+   (2025). Reading: the real insured value per policy has fallen by a
+   sixth since 2020 while deductibles rose and contents cover is being
+   dropped - thinning on every margin but the count.
+2. sq1_core.sample_definition(spec, min_policies, in_force_mode,
+   snapshot_month_day, exclude_cancelled) is the one sample text; 09
+   (both bases) and 09d read it. The three strings are byte-identical
+   to the old ones (670 / 687 / 761 characters). F-115 closed.
+3. scripts/cpi_u_fetch.py --file PATH reads a saved cu.data.1.AllItems;
+   --append writes the missing --year rows only when every existing row
+   reproduces exactly, otherwise nothing (the author's 05.10. append
+   script folded in). Six tests, no network. F-116 closed.
+4. 07.interpolate_median_from_b19001 is public; 07b and three tests
+   follow; the old name occurs nowhere in src/, tests/, scripts/. F-111
+   closed. The register's two historical mentions stay (F-128).
+5. D3.5 leftovers: capture_sq2_baseline.COPY import deleted (A-4
+   decided); the four --help descriptions read line 0 of the docstring
+   (F-118; before/after quoted in the commit); pass-invariance README
+   lists today's pins (F-119); capture_sq2_baseline's environment_info
+   docstring matches the code (F-121); d2_author_steps.py drops the
+   unused import and ledger-on refuses when a retired _D2_2026_10 entry
+   exists, four tests (F-122); _write_manifest_json / _touch and the
+   two identical summary fixtures consolidated, _sha256 replaced by
+   core_io.sha256_file (F-123). scripts/d3_ast_proof.py gained approval
+   kinds for expression substitution, moved-in constants, new defs,
+   statement deletion by name and a replaced body with a changed
+   signature; its output on the earlier anchors is unchanged.
+
+Also today, by the author: the orphan PNGs of F-50 deleted
+(premium_vs_income_growth.png and premium_vs_income_growth_2016_2024.png;
+H4b_mean_cov_y1.png and H6b_mean_cov_y1.png were already gone). The
+empty untracked folder scripts/equity_2022_audit could not be removed
+(access denied - a process holds it); it is empty, untracked and
+harmless; remove after a restart.
+
+Findings:
+- F-125 five copies of the deductible table - closed by item 0.
+- F-126 int vs float SQL literals in 09c and 10 after the move; proved
+  by tonight's chain (byte-identical outputs expected).
+- F-127 the rewritten 2025 test was red until 15 re-ran; closed by
+  8c7728f.
+- F-128 docs/decisions_sq1.md names the old interpolation name twice;
+  register history, kept.
+- F-129 four other summary fixtures (candidates, intermediates,
+  regime_coefficients, trim_diagnostic) differ in body and stay.
+- F-130 15's owner_sfh universe exceeds 03's sample by 7,878 rows in
+  2023 (0.31 %) and 1,736 in 2024 (0.07 %), almost all rows without a
+  censusTract (03's filter 3); the median premium is unaffected; the
+  gap is in the portfolio table's notes and both SFH figures' footnotes.
+- F-131 the 2009 building deductible per policy (971 USD) sits far below
+  2010 (1,390) and every later year; the 2009 rows need a look at the
+  deductible-code coverage of that year before 2009 is read as a level
+  (footnote; post hand-in).
+- 15 now loads 10_SQ2_indicators for its definitions; "15 is independent
+  of the other stages" holds for data, not for code.
