@@ -1,7 +1,16 @@
-"""
-RAW_INPUTS_PROVENANCE_FETCH.PY — date the small raw inputs, and prove they
-                                 still reproduce
-============================================================================
+"""raw_inputs_provenance_fetch.py - date and re-check the raw inputs
+
+PURPOSE   Re-fetches the ACS tables, the Census relationship files and the NRI
+          archive into staging, compares them on values with the frozen copies
+          and records date, URL, sha256 and size.
+INPUTS    the Census and FEMA endpoints; data/raw/ of --main-tree
+OUTPUTS   the re-fetched files in --staging; data/provenance.json (merged);
+          docs/raw_inputs_provenance.md
+RUN       python scripts/raw_inputs_provenance_fetch.py --staging DIR [--only
+          acs|rel|nri] [--compare-only] - stage-00 provenance; never writes
+          into data/raw
+REGISTER  -
+
 PURPOSE
 -------
 Every raw input other than the NFIP extract carries `Access date: NOT FOUND`.
