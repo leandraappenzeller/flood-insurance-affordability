@@ -1,11 +1,23 @@
-"""
-06_ACS_FILTERS_APPLIED.PY — Merge ACS tables and apply quality filter
-======================================================================
-INPUT:  data/raw/acs_{TABLE}_{YEAR}.parquet (output of 04_acs_data_load.py),
-        for TABLE in (B19013, B19001, B25003, B25091, B17001, B25119,
-                      B25032, B25118)
-OUTPUT: data/processed/acs_analysis_{YEAR}.parquet (analysis-ready dataset,
-        one file per analysis year)
+"""06_acs_filters_applied.py - merge the ACS tables and apply the one quality filter
+
+PURPOSE   Merges the eight ACS tables on fips11 and applies the single filter
+          motivated by 05 (median_hh_income suppressed); writes the
+          analysis-ready ACS file per year.
+INPUTS    data/raw/acs_{TABLE}_{YEAR}.parquet -> 04 (B19013, B19001, B25003,
+            B25091, B17001, B25119, B25032, B25118)
+OUTPUTS   data/processed/acs_analysis_{YEAR}.parquet -> 07, 07b, 09b,
+            10_SQ2_indicators, 10, 11, 11b, sq1_core; manifest
+            output/tables/provenance/acs_filters_applied_manifest.json; log
+            output/logs/acs_filters_applied.log
+RUN       python src/06_acs_filters_applied.py [--allow-dirty] [--force]
+CONTENTS   1 IMPORTS                                 (imports)
+           2 PROVENANCE                              ANALYSIS_NAME
+           3 CONSTANTS                               ACS_TABLES
+           4 HELPERS                                 apply_filter
+CONTRACT  The retained tract set is decided by B19013's median_hh_income
+          alone; every other table joins INNER (asserted row count) except
+          B25119, which joins LEFT and is never filtered.
+REGISTER  (05 CHECK 5a, 5c, 8)
 
 Merges the eight ACS tables on fips11 and applies the single filter
 motivated by 05_acs_quality_check.py.
@@ -65,9 +77,9 @@ Bureau and only one filter applies — but is included for consistency and
 to document the exact tract counts removed per vintage.
 """
 
-# =============================================================
-# IMPORTS
-# =============================================================
+# #####################################################################
+# 1  IMPORTS
+# #####################################################################
 import sys
 import os
 import time
@@ -98,17 +110,14 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
-# =============================================================
-# PROVENANCE
-# =============================================================
+# #####################################################################
+# 2  PROVENANCE
+# #####################################################################
 ANALYSIS_NAME: str = ("ACS analysis sample: table merge and quality filters")
 LOG_PATH: str = os.path.join("output", "logs", "acs_filters_applied.log")
 OUT_MANIFEST: str = os.path.join("output", "tables", "provenance",
                                  "acs_filters_applied_manifest.json")
 
-# Set from the CLI in __main__; read by main().
-ALLOW_DIRTY: bool = False
-FORCE_STALE: bool = False
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
@@ -119,9 +128,9 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
         produced_by="04_acs_data_load.py")
         for year in YEARS for table in ACS_TABLES]
 
-# =============================================================
-# CONSTANTS
-# =============================================================
+# #####################################################################
+# 3  CONSTANTS
+# #####################################################################
 # ACS tables merged on fips11. B19013 is the base table (provides the
 # FIAR denominator, median_hh_income, used for the quality filter).
 ACS_TABLES: List[str] = ["B19013", "B19001", "B25003", "B25091", "B17001", "B25119",
@@ -154,9 +163,9 @@ DUPLICATE_COLS: List[str] = [
 AttritionLog = List[Tuple[str, str, int, int]]
 
 
-# =============================================================
-# HELPERS
-# =============================================================
+# #####################################################################
+# 4  HELPERS
+# #####################################################################
 
 def apply_filter(
     df: pd.DataFrame,
@@ -399,8 +408,6 @@ if __name__ == "__main__":
                          help="run even though a declared input is older than something "
                               "it was derived from. The manifest records which.")
     _args = _parser.parse_args()
-    ALLOW_DIRTY = _args.allow_dirty
-    FORCE_STALE = _args.force
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
