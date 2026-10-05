@@ -1,7 +1,16 @@
-"""
-tests/test_09b_upstream_alignment.py — the robustness battery reproduces the
-FINAL Stage-07 geography, and changes only what each check says it changes
-=========================================================================
+"""test_09b_upstream_alignment.py - 09b rebuilds 07's final geography
+
+COVERS    07_acs_nfip_match.aggregate_year;
+          09b_SQ1_robustness.{_rebuild_sample, acs_raw_income_filename,
+          assert_robustness_only, equal_weighted_median, fiar_tract_filename,
+          require_geography_inputs} +5 more;
+          core_geo.{classify_vintage_topology, harmonize_ct_tracts}
+PINS      source text read by the tests (text pins)
+FIXTURES  con, rebuilt, primary, topology, audit, result, rob2, rebuilt_T
+DATA      needs the 07/09 artefacts in data/processed; 53 of 56 ids skip
+          without it
+REGISTER  -
+
 WHAT THIS PROVES.
 
 09b rebuilds the analysis sample through 07's own Step C and Step D so that a
@@ -39,13 +48,14 @@ RUN
 
 from __future__ import annotations
 
-import importlib.util
 import inspect
 import os
 import sys
 
 import pandas as pd
 import pytest
+
+import helpers
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SRC = os.path.join(_ROOT, "src")
@@ -62,10 +72,7 @@ NFIP = os.path.join(_PROC, "nfip_sfh_analysis.parquet")
 
 
 def _load(filename: str, alias: str):
-    spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC, filename))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return helpers.load_stage(filename, alias)
 
 
 ROB = _load("09b_SQ1_robustness.py", "_align_rob")

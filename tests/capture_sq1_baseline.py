@@ -1,6 +1,12 @@
-"""
-CAPTURE_SQ1_BASELINE.PY — freeze the current SQ1 artefacts as the regression baseline
-============================================================================
+"""capture_sq1_baseline.py - freezes the SQ1 regression baseline
+
+COVERS    core_io.sha256_file
+PINS      writes tests/baseline/sq1_current (MANIFEST.sha256, artefacts/)
+FIXTURES  -
+DATA      reads the SQ1 artefacts in output/ and data/processed (author-run
+          script, not collected)
+REGISTER  -
+
 PURPOSE
 -------
 Copy every artefact the SQ1 script family produces into
@@ -48,12 +54,16 @@ from __future__ import annotations
 
 import argparse
 import glob
-import hashlib
 import os
 import shutil
 import sys
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_SRC = os.path.join(REPO_ROOT, "src")
+if _SRC not in sys.path:
+    sys.path.insert(0, _SRC)
+
+from core_io import sha256_file  # noqa: E402 - one copy of the file digest
 BASELINE_DIR = os.path.join(REPO_ROOT, "tests", "baseline", "sq1_current")
 ARTEFACT_DIR = os.path.join(BASELINE_DIR, "artefacts")
 MANIFEST_PATH = os.path.join(BASELINE_DIR, "MANIFEST.sha256")
@@ -93,15 +103,6 @@ ARTEFACT_PATTERNS: tuple[str, ...] = (
     # deliberately not captured.
     "output/tables/sq1/primary/response/fiar_response_slope_diagnostics.csv",
 )
-
-
-def sha256_file(path: str, chunk: int = 1 << 20) -> str:
-    """SHA-256 of a file, streamed so a large parquet is not held in memory."""
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for block in iter(lambda: fh.read(chunk), b""):
-            h.update(block)
-    return h.hexdigest()
 
 
 def discover() -> list[str]:

@@ -1,6 +1,22 @@
-"""
-TEST_SQ1_APPENDIX.PY — regression tests for the SQ1 Choi appendix (09d)
-============================================================================
+"""test_sq1_appendix.py - the SQ1 Choi appendix (09d)
+
+COVERS    09_SQ1_national; 09b_SQ1_robustness;
+          09d_benchmark_appendix.{_conclusion_text, _equal_weighted_median,
+          assert_appendix_only, assert_identical_samples, main,
+          producer_manifests} +2 more; core_io.{is_text_column,
+          project_relative, sha256_file}; core_stats.weighted_quantiles;
+          sq1_core.{assert_no_prohibited_wording, basis_paths,
+          benchmark_effect_sizes, equal_weights, find_prohibited_wording,
+          weighted_share_above}
+PINS      source text read by the tests (text pins); monkeypatched: FORCE,
+          _resolve_run_dirs, require_clean_working_tree,
+          set_basis_from_primary_manifest; runs git (git history / working-tree
+          state); runs a Python subprocess
+FIXTURES  -
+DATA      needs fiar_tract_B19013_{YEAR}.parquet from 09; 7 of 53 ids skip
+          without it
+REGISTER  -
+
 These tests guard the properties that moving the Choi comparison out of the
 primary analysis was carried out to establish. They import the SHIPPED code
 (sq1_core, 09, 09b, 09d) rather than re-implementing any formula, so they cannot
@@ -18,7 +34,6 @@ Grouped by what they protect:
 """
 
 import hashlib
-import importlib.util
 import io
 import json
 import os
@@ -28,6 +43,8 @@ import sys
 import numpy as np
 import pandas as pd
 import pytest
+
+import helpers
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SRC = os.path.join(_ROOT, "src")
@@ -56,10 +73,7 @@ MANIFEST = os.path.join(APPENDIX_DIR, "sq1_choi_appendix_manifest.json")
 
 def _load(filename: str, alias: str):
     """Import a numbered sibling module by path (their names start with a digit)."""
-    spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC, filename))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return helpers.load_stage(filename, alias)
 
 
 def _sha256(path: str) -> str:

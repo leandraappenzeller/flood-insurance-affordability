@@ -1,6 +1,13 @@
-"""
-TEST_SQ1_REGRESSION.PY — the SQ1 change ledger
-============================================================================
+"""test_sq1_regression.py - the SQ1 change ledger
+
+COVERS    capture_sq1_baseline, regression_compare
+PINS      frozen baseline tests/baseline/sq1_current; frozen baseline
+          tests/baseline/tables
+FIXTURES  -
+DATA      needs the SQ1 artefacts on disk (duplicates skip); 12 of 159 ids skip
+          without it
+REGISTER  CL-2; D-RULE
+
 PURPOSE
 -------
 Prove, artefact by artefact, that a change to the SQ1 script family moved
@@ -67,6 +74,8 @@ import os
 from dataclasses import dataclass
 
 import pytest
+
+import helpers
 
 # The comparison primitives are shared with the SQ2 ledger (tests/regression_compare.py).
 # VOLATILE_MANIFEST_KEYS is bound here as well: tests/test_environment_agreement.py reads it
@@ -137,15 +146,12 @@ LEDGER: tuple[LedgerEntry, ...] = ()
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:
     """Every ledger entry covering *artefact*."""
-    return [e for e in LEDGER if e.artefact == artefact]
+    return helpers.ledger_for(LEDGER, artefact)
 
 
 def licensed_columns(artefact: str) -> set[str]:
     """The union of columns any ledger entry licenses for *artefact*."""
-    cols: set[str] = set()
-    for e in ledger_for(artefact):
-        cols.update(e.columns)
-    return cols
+    return helpers.licensed_columns(LEDGER, artefact)
 
 
 # =============================================================
@@ -284,31 +290,11 @@ def test_ledger_is_well_formed() -> None:
 def _scalar_leaves(obj: object, prefix: str = "") -> dict[str, object]:
     """The scalar leaves only, without the empty-container rule: the reference the
     footprint test measures _flatten against."""
-    out: dict[str, object] = {}
-    if isinstance(obj, dict):
-        for k, v in obj.items():
-            out.update(_scalar_leaves(v, f"{prefix}/{k}"))
-    elif isinstance(obj, list):
-        for i, v in enumerate(obj):
-            out.update(_scalar_leaves(v, f"{prefix}[{i}]"))
-    else:
-        out[prefix] = obj
-    return out
+    return helpers.scalar_leaves(obj, prefix)
 
 
 def _empty_container_paths(obj: object, prefix: str = "") -> list[str]:
-    out: list[str] = []
-    if isinstance(obj, dict):
-        if not obj:
-            out.append(prefix)
-        for k, v in obj.items():
-            out += _empty_container_paths(v, f"{prefix}/{k}")
-    elif isinstance(obj, list):
-        if not obj:
-            out.append(prefix)
-        for i, v in enumerate(obj):
-            out += _empty_container_paths(v, f"{prefix}[{i}]")
-    return out
+    return helpers.empty_container_paths(obj, prefix)
 
 
 class TestEmptyContainersAreLeaves:

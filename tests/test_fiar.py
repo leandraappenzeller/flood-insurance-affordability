@@ -1,6 +1,12 @@
-"""
-tests/test_fiar.py — Unit tests for the FIAR calculation (07_acs_nfip_match.py)
-======================================================================
+"""test_fiar.py - the FIAR calculation
+
+COVERS    07_acs_nfip_match; core_stats.weighted_quantiles;
+          sq1_core.compute_fiar_ratios
+PINS      -
+FIXTURES  make_policy (conftest), nfip_sample (conftest), acs_sample (conftest)
+DATA      synthetic only
+REGISTER  -
+
 FIAR = Flood Insurance Affordability Ratio
      = mean SFH premium (policyCost) / median household income
        aggregated at the census-tract level.

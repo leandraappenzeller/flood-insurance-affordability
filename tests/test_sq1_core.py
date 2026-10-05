@@ -1,6 +1,26 @@
-"""
-TEST_SQ1_CORE.PY — regression tests for the SQ1 primary/robustness refactor
-============================================================================
+"""test_sq1_core.py - the SQ1 primary/robustness split (sq1_core, 09, 09b, 09e)
+
+COVERS    07_acs_nfip_match; 09_SQ1_national.{_h1_identity_keys,
+          _hashed_inputs, main, producer_manifest, stage_inputs};
+          09b_SQ1_robustness.{_hashed_inputs, acs_raw_income_filename,
+          assert_primary_unchanged, assert_robustness_only, geography_inputs,
+          holm_adjust} +6 more;
+          09e_income_basis_comparison.{assert_shared_inputs_agree,
+          build_comparison_table, main, producer_manifests, stage_inputs,
+          write_manifest}; core_io.{is_text_column, project_relative,
+          sha256_file}; core_stats.weighted_quantiles;
+          sq1_core.{assert_benchmark_definition, band_comparison_metrics,
+          basis_paths, benchmark_direction, benchmark_effect_sizes,
+          benchmark_inside_ci} +19 more
+PINS      frozen baseline tests/baseline/sq1_current; monkeypatched: FORCE,
+          RUN_ROOT, _resolve_run_dirs, assert_producer_inputs_current,
+          assert_shared_inputs_agree, compare_one, load_and_validate_primary,
+          load_basis_year, load_cpi_u, require_clean_working_tree,
+          validate_inputs; runs git (git history / working-tree state)
+FIXTURES  -
+DATA      needs fiar_tract from 09; 6 of 146 ids skip without it
+REGISTER  -
+
 These tests guard the properties of the SQ1 primary/robustness split. They
 deliberately import the SHIPPED code (sq1_core, 09, 09b) rather than
 re-implementing any formula: a test file that re-implements the FIAR ratio and

@@ -1,6 +1,14 @@
-"""
-tests/test_sq1_response_diagnostics.py — W6 family-B slope diagnostics (09c)
-============================================================================
+"""test_sq1_response_diagnostics.py - 09c's W6 slope diagnostics
+
+COVERS    09c_FIAR_response_link.{_gradient_verdict,
+          _slope_diagnostics_for_association, slope_diagnostics,
+          weighted_bivariate_fit, weighted_bivariate_influence,
+          weighted_ols_slope} +1 more; core_stats.morans_i_block_residuals
+PINS      -
+FIXTURES  -
+DATA      synthetic only
+REGISTER  -
+
 09c reports weighted BIVARIATE slopes, so the battery that applies to them is
 smaller than 12b's and different in form: closed-form weighted leverage and
 Cook's distance instead of a hat matrix, a one-term RESET instead of two, and

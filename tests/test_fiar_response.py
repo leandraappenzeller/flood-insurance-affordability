@@ -1,6 +1,13 @@
-"""
-tests/test_fiar_response.py — Unit tests for 09_SQ1_national.py
-==============================================================
+"""test_fiar_response.py - 09c's FIAR x coverage-response link
+
+COVERS    07b_tract_units.{build_unit_sums, normalise_codes, pair_label};
+          09c_FIAR_response_link; core_geo.ct_tract_map; core_io.load_sibling
+PINS      monkeypatched: N_BINS, ct_tract_map
+FIXTURES  proc_dir, _synthetic_ct_mapping, ct_proc_dir
+DATA      needs the Census relationship files in data/raw; 1 of 26 ids skip
+          without it
+REGISTER  C20
+
 The FIAR x coverage-response (SQ1) dose-response link, all margins. Covers:
   - the outcome FORMULAS (CER/CDI/DII/CTU) built end-to-end through
     build_link_panel() on tiny hand-authored NFIP + fiar_tract parquets, so the
