@@ -1,6 +1,14 @@
-"""
-NFIP_V2_PROVENANCE_PULL.PY — a dated, hashed OpenFEMA v2 re-pull
-============================================================================
+"""nfip_v2_provenance_pull.py - a dated, hashed OpenFEMA v2 re-pull
+
+PURPOSE   Downloads the NFIP policies extract into a staging directory and
+          records its five acquisition facts (D-G item 1).
+INPUTS    the OpenFEMA v2 datasets metadata and bulk parquet
+OUTPUTS   the extract in --staging; data/provenance.json (merged)
+RUN       python scripts/nfip_v2_provenance_pull.py --staging DIR
+          [--metadata-only] - stage-00 provenance; the move into data/raw is
+          the author's
+REGISTER  D-G
+
 PURPOSE
 -------
 Replace the undated, right-censored NFIP extract with one whose acquisition
