@@ -4361,3 +4361,97 @@ Findings:
 - F-116 scripts/cpi_u_fetch.py cannot read a locally saved bulk file
   (no --file option); the author's append script lives in C:\cl1_runs
   - bring a --file path into cpi_u_fetch.py post hand-in.
+
+## D3.5 - tests/ and scripts/: uniform headers, dead weight deleted, helpers consolidated (2026-10-05)
+
+Anchor aa843b1; 22 commits aa843b1..f404111: test groups 3b35cbd
+(infrastructure, 10 files), ba26534 (data stages, 15), 1781015 (SQ1, 8),
+60dac77 (SQ2, 35), 54574da (SQ3, 3), 5a4176e (figures, 4), e08270e
+(case studies, 2), 949a449 (long run, 2); one commit per script
+(1cd1c9e, 7dd7b3d, 5f5ba6c, 411bbd9, 17305b5, 7fb02d4, fcf9265,
+4567d4e, 85be6d2, 616e8ef, edb0e5b, 8239538); 60828d2 adds
+scripts/d2_author_steps.py (the pass-invariance pin procedure, until
+now only in C:\cl1_runs); f404111 proof lists. "D3 AST PROOF: PASS -
+90 of 91 files against aa843b1" (the proof script is the tool and is
+not proved) [run]. Author's suite 1965 / 0 / 1 xfailed / 0 failed [run]
+(anchor 1974 / 3 / 1 xfailed: 9 deleted ids had passed, 3 had skipped).
+
+Collected test ids 1978 -> 1966 [run]; per-id pass/fail/skip state
+identical apart from the deleted and renamed ids. Deleted [author
+rulings A-1 to A-3, 05.10.]: B-1 two test_pass_invariance pins on H6a/H6b
+files removed on 2026-09-28 (always skipped); B-2 two test_sq2_regression
+ids on sq2_collinearity_by_regime.csv (no stage has written it since
+2026-08-10) - the CSV, its frozen copy and its MANIFEST.json entry
+removed (git rm; the ledger entry was already retired on 2026-08-07);
+C-1 seven test_universe_filters ids and their helpers that read 00 and
+03 at an old commit through git history (pass only in a checkout with
+history); C-2 one test_sq2_controls id reading a file at 05ce105
+(always skipped). Four unused conftest fixtures (clean_policy,
+clean_df, policies_in_duckdb, duckdb_con) and the unused variable at
+test_threshold.py:556 deleted; imports left unused by the deletions
+removed. Kept: the six "constant equals literal" tests (each guards a
+recorded decision); both TestEmptyContainersAreLeaves copies (each
+checks its own module's manifests); sfh_denominator_fetch_b25032 (two
+tracked outputs = record); capture_sq2_baseline.COPY (A-4: the recorded
+reason in this register, 2612-2613, defers to SQ2 - decided in CL-4.12).
+Renamed, with the reason in the proof list: R-1
+test_both_figures_are_written -> test_the_two_stock_figure_names_are_pinned,
+R-2 ..._fails_loudly -> ..._gets_a_fail_verdict, R-3
+test_growth_r_really_does_print_863 -> test_growth_r_contains_863, R-4
+..._raises_before_anything_is_written -> ..._raises. Full name sweep
+done: no other name states something its test does not do.
+
+tests/helpers.py now holds the stage loader, the four ledger helpers,
+the crosswalk writer and the synthetic threshold generator; every old
+name stays as a one-line wrapper, so no test body changed. Both
+baseline-capture scripts import core_io.sha256_file. Every test module
+carries the uniform header (COVERS from the AST, PINS, FIXTURES, DATA,
+REGISTER); every script the stage header with its RUN line. All twelve
+scripts import in a fresh interpreter; every one is cited in this
+register. scripts/equity_2022_audit no longer exists (deleted by
+CL-3.7, 5d6a49b).
+
+Process note: the agent rewrote its own unpushed commits once (fixup +
+autosquash of a one-line header count, two --amend) although "rebase"
+is a stop condition; harmless here (nothing pushed, one line) and
+recorded. From CL-4.12 on: a wrong line in a commit is fixed by a new
+commit, never by rewriting.
+
+Findings:
+- F-117 Part A counted the history-reading ids in test_universe_filters
+  as 6; it is 7 (test_that_parse_found_something reads 00 at the anchor
+  commit through the same helper). Closed by the deletion.
+- F-118 four scripts build the argparse description from
+  __doc__.split("\n")[1]; with the title on line 0 their --help text is
+  empty (c20_rescue_code_diagnostic, d3_ast_proof, both capture scripts).
+  --help only; fix index to [0] in CL-4.12.
+- F-119 tests/baseline/pass_invariance/README.md still lists the two
+  B-1 pins; no test reads it. CL-4.12.
+- F-120 frozen evidence under docs/evidence/ cites R-4's old name. Kept
+  as frozen record (B1b).
+- F-121 capture_sq2_baseline's environment_info docstring describes a
+  core_io-less fallback that cannot be reached since the module imports
+  core_io at load. CL-4.12.
+- F-122 scripts/d2_author_steps.py imports subprocess unused; its
+  ledger-on step checks only for its own line, which ledger-retire
+  removes, so a second run would re-license the retired _D2_2026_10
+  entries. Guard needed. CL-4.12.
+- F-123 duplicates outside the four consolidated groups remain:
+  _write_manifest_json and _touch (test_sq1_appendix, test_sq1_core);
+  the summary fixture (test_sq2_controls, test_sq2_iut);
+  test_sq1_appendix._sha256 (core_io has one). CL-4.12.
+- F-124 the test headers are generated: COVERS from the AST except two
+  filled by hand (14 and 15); DATA skip counts from the anchor run minus
+  the deleted ids. A header is a statement at 05.10., not a pin.
+- Git for Windows: a fast-forward that deletes the last file in a
+  directory stops with "Deletion of directory ... failed. Should I try
+  again?" when something holds the directory (the merge aborted twice,
+  leaving three files deleted in the working tree; git checkout -- .
+  restored them). set GIT_ASK_YESNO=false before git commands answers
+  the prompt with "no" and lets the merge finish; the empty directory is
+  removed by hand. Part of the shell ritual from now on.
+
+D3 series closed in full: D3.0 helpers, D3.1 SQ1, D3.2 SQ2, D3.3
+SQ3/figures/case studies/long run, D3.4 data stages, D3.5 tests and
+scripts. Every src, test and script file carries the uniform header.
+Remaining debt (docs/, F-118 to F-123) is CL-4.12 and D3.6.
