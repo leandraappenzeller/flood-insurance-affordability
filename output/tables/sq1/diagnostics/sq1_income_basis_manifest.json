@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-05T08:06:51+00:00",
-  "runtime_seconds": 32.769,
+  "executed_utc": "2026-10-05T14:58:37+00:00",
+  "runtime_seconds": 27.666,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "2106f8c76cef933c54829f3adb455440f5d2f863",
+    "commit": "31651bd39a38cd150e3c9f37e21f17193674830b",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -51,28 +51,28 @@
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
         "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
         "size_bytes": 5768457,
-        "modified_utc": "2026-10-05T08:02:10+00:00",
+        "modified_utc": "2026-10-05T14:52:04+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
         "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
         "size_bytes": 5783846,
-        "modified_utc": "2026-10-05T08:02:10+00:00",
+        "modified_utc": "2026-10-05T14:52:04+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_tract_B25119_owner_2023.parquet",
         "sha256": "3a81bdb7910a888271a463367f6aa93dfdf4757edfe9b8fd89b1fd1ed25c8ce1",
         "size_bytes": 5584364,
-        "modified_utc": "2026-10-05T08:02:57+00:00",
+        "modified_utc": "2026-10-05T14:52:45+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_tract_B25119_owner_2024.parquet",
         "sha256": "95fdf410e586f0456f072d365e4f2b8c3f0f50ce9a1e64d7e73e82516c37df54",
         "size_bytes": 5603945,
-        "modified_utc": "2026-10-05T08:02:57+00:00",
+        "modified_utc": "2026-10-05T14:52:45+00:00",
         "status": "read"
       }
     ],
