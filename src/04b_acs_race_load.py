@@ -1,22 +1,38 @@
-"""
-04B_ACS_RACE_LOAD.PY — ACS B03002 race/ethnicity by tract (H9 supporting extension)
-================================================================================
-INPUT:  Census API (api.census.gov), ACS 5-year, table B03002 (+ B01001_001E)
-OUTPUT: data/raw/acs_B03002_{YEAR}.parquet        raw pull, one row per tract
-        data/raw/acs_B01001_{YEAR}.parquet        denominator cross-check only
-        data/processed/acs_race_{YEAR}.parquet    counts + validated shares
+"""04b_acs_race_load.py - ACS B03002 race/ethnicity by tract (SQ3 supporting extension)
+
+PURPOSE   Downloads ACS 5-year B03002 (+ B01001_001E as a cross-check) and
+          writes validated race/ethnicity counts and shares per tract, for
+          SQ3's composition models (11's H6).
+INPUTS    the Census API (api.census.gov); no file input
+OUTPUTS   data/raw/acs_B03002_{YEAR}.parquet (raw pull), data/raw/
+            acs_B01001_{YEAR}.parquet (denominator cross-check only),
+            data/processed/acs_race_{YEAR}.parquet -> 11, 11b, 11c; manifest
+            output/tables/provenance/acs_race_load_manifest.json; log
+            output/logs/acs_race_load.log
+RUN       python src/04b_acs_race_load.py [--allow-dirty] [--force]
+CONTENTS   1 IMPORTS                                 (imports)
+           2 PROVENANCE                              ANALYSIS_NAME
+           3 TABLE DEFINITIONS                       RACE_TABLE
+           4 DOWNLOAD                                download_table
+           5 DERIVATION                              build_race_panel
+           6 MAIN                                    main
+CONTRACT  The Census API key is CENSUS_API_KEY in the gitignored config.py;
+          passed to the API client, never printed or written. The per-state
+          fetch, numeric conversion and sentinel handling are 04's, loaded
+          through core_io.load_sibling.
+REGISTER  (SQ3 composition; H6)
 
 WHY THIS IS A SEPARATE STAGE RATHER THAN A NINTH TABLE IN 04_acs_data_load.py
 -----------------------------------------------------------------------------
 Adding B03002 to 04's TABLE_DEFINITIONS would be the tidier-looking change, but
 04 is consumed by 06_acs_filters_applied.py, which produces
 `acs_analysis_{YEAR}.parquet` — the file that defines the tract universe for
-H6, H7 and H8 and for SQ1/SQ2 downstream. Re-running 04 and 06 to acquire ONE
+SQ1, SQ2 and SQ3 downstream. Re-running 04 and 06 to acquire ONE
 supporting extension puts the canonical Equity sample at risk of moving for
 reasons that have nothing to do with race.
 
 This stage is therefore ADDITIVE: it writes new files and modifies none. The
-race panel joins to the H9 modelling frame on `fips11` at analysis time. The
+race panel joins to SQ3's tract frame (11) on `fips11` at analysis time. The
 Census API idiom is NOT duplicated — the per-state fetch, numeric conversion and
 sentinel handling are imported from 04 through core_io.load_sibling, so the two
 stages cannot drift apart.
@@ -31,8 +47,7 @@ RACE CODE ASSIGNMENT — read this before editing the variable list
 
 B03002_005 is AIAN and B03002_006 is Asian. An earlier research-design brief in
 this project transposed the two; the labels below are taken from the Census
-variable metadata. (tests/test_h9_crs_equity.py, which asserted them, was
-removed; no test holds them now.)
+variable metadata. No test holds them.
 
 `Other` is a RESIDUAL, not a group: total minus White, Black, Hispanic, Asian.
 It contains AIAN, NHPI, Some-other-race and Two-or-more-races populations. It
@@ -40,9 +55,9 @@ must never be labelled "minority", "other race" or "AIAN". AIAN is carried
 separately as `aian_nh` for descriptive transparency only.
 """
 
-# =============================================================
-# IMPORTS
-# =============================================================
+# #####################################################################
+# 1  IMPORTS
+# #####################################################################
 import sys
 import os
 import time
@@ -73,17 +88,15 @@ RUN_ROOT: str = core_io.run_root()
 # live in 04. Reaching them through the shared loader keeps ONE implementation.
 _acs = core_io.load_sibling("04_acs_data_load.py", "acs_data_load")
 
-# =============================================================
-# PROVENANCE
-# =============================================================
+# #####################################################################
+# 2  PROVENANCE
+# #####################################################################
 ANALYSIS_NAME: str = ("ACS B03002 race/ethnicity by tract "
                       "(H9 supporting equity extension)")
 LOG_PATH: str = os.path.join("output", "logs", "acs_race_load.log")
 OUT_MANIFEST: str = os.path.join("output", "tables", "provenance",
                                  "acs_race_load_manifest.json")
 
-ALLOW_DIRTY: bool = False
-FORCE_STALE: bool = False
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
@@ -91,9 +104,9 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     return []
 
 
-# =============================================================
-# TABLE DEFINITIONS
-# =============================================================
+# #####################################################################
+# 3  TABLE DEFINITIONS
+# #####################################################################
 # Labels follow 04's convention: one label per variable, positionally aligned.
 RACE_TABLE: dict[str, Any] = {
     "description": "Hispanic or Latino Origin by Race (B03002)",
@@ -130,9 +143,9 @@ MODELLED_GROUPS: tuple[str, ...] = ("white_nh", "black_nh", "hispanic", "asian_n
 SHARE_SUM_TOLERANCE: float = 1e-9
 
 
-# =============================================================
-# DOWNLOAD
-# =============================================================
+# #####################################################################
+# 4  DOWNLOAD
+# #####################################################################
 def download_table(c: Census, table_def: dict[str, Any], table_id: str,
                    analysis_year: int, out_dir: str) -> pd.DataFrame:
     """Pull one ACS table for every state + DC and write it to *out_dir*.
@@ -165,9 +178,9 @@ def download_table(c: Census, table_def: dict[str, Any], table_id: str,
     return df
 
 
-# =============================================================
-# DERIVATION
-# =============================================================
+# #####################################################################
+# 5  DERIVATION
+# #####################################################################
 def build_race_panel(race: pd.DataFrame, pop: pd.DataFrame) -> pd.DataFrame:
     """Counts -> validated shares, with the residual Other constructed last.
 
@@ -254,9 +267,9 @@ def validate_race_panel(df: pd.DataFrame) -> dict[str, Any]:
     return rep
 
 
-# =============================================================
-# MAIN
-# =============================================================
+# #####################################################################
+# 6  MAIN
+# #####################################################################
 def main(allow_dirty: bool = False, force: bool = False) -> None:
     _started = time.time()
     _git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty,
@@ -336,8 +349,6 @@ if __name__ == "__main__":
     _parser.add_argument("--force", action="store_true",
                          help="run even though a declared input is stale.")
     _args = _parser.parse_args()
-    ALLOW_DIRTY = _args.allow_dirty
-    FORCE_STALE = _args.force
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
