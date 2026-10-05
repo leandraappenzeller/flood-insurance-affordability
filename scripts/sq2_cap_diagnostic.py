@@ -1,4 +1,16 @@
-"""
+"""sq2_cap_diagnostic.py - the SQ2 coverage-cap diagnostic
+
+PURPOSE   Measures how many policies sit at the statutory building and contents
+          caps and whether that censoring drives the threshold analysis.
+          Measurement and labelled sensitivity only.
+INPUTS    data/processed/nfip_sfh_analysis.parquet; 07b's tract-unit map;
+          output/tables/sq2/primary/threshold_h3_summary.csv (frozen tau)
+OUTPUTS   output/tables/sq2/diagnostics/cap/; output/figures/diagnostics/
+RUN       python scripts/sq2_cap_diagnostic.py - a measurement record, not
+          re-run; test_sq2_controls compares 10's censoring shares with its
+          tract file
+REGISTER  C20; CL-4.7; D-E
+
 SQ2 coverage-cap diagnostic -- MEASUREMENT AND LABELLED SENSITIVITY ONLY.
 
 Author's question (2026-08-20): do tracts whose policies sit at the statutory
