@@ -1,6 +1,14 @@
-"""
-scripts/d3_ast_proof.py - D3: a file was reordered and re-documented, not changed
-==================================================================================
+"""d3_ast_proof.py - a file was reordered and re-documented, not changed
+
+PURPOSE   Per-file AST proof of a D3 batch against its anchor commit: checks
+          A-D below, with the batch's approved edits applied.
+INPUTS    the given files at the working tree and at the anchor (git show);
+          src/, tests/, scripts/ for the reference checks
+OUTPUTS   none (prints; exit 0 = PASS)
+RUN       python scripts/d3_ast_proof.py --anchor <anchor> <file> ... - per D3
+          batch, before each commit
+REGISTER  D3.0-D3.5
+
 READ-ONLY. For each FILE given (a path under src/), compares the working tree
 with the same file at the anchor commit (git show ANCHOR:src/FILE):
 
