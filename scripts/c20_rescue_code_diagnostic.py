@@ -1,6 +1,18 @@
-"""
-C20 step 1 - rescue-code diagnostic (MEASUREMENT ONLY; nothing here changes a result)
-====================================================================================
+"""c20_rescue_code_diagnostic.py - C20 step 1, the rescue-code diagnostic
+
+PURPOSE   Measures how policies under retired 2010 tract codes move to their
+          2020 successors between the snapshots, and how much that moves 09c's
+          CER/CDI/DII. Measurement only; the committed tables are the
+          pre-treatment record.
+INPUTS    nfip_sfh_analysis.parquet (03); fiar_tract_B19013_2023.parquet (09);
+          the Census relationship files in data/raw; 09c's
+          fiar_response_gradient.csv (detail below)
+OUTPUTS   output/tables/sq1/diagnostics/c20_rescue/;
+          output/figures/diagnostics/
+RUN       python scripts/c20_rescue_code_diagnostic.py [--allow-dirty] - a
+          measurement record, not re-run (a re-run measures units, see below)
+REGISTER  C20
+
 What it measures: how NFIP policies recorded under retired 2010 tract codes
 ("rescue codes") move to those codes' 2020 successors between the two
 snapshots, and how much that moves 09c's change outcomes CER, CDI and DII.
