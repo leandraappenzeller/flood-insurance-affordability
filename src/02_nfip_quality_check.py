@@ -1,10 +1,22 @@
-"""
-02_NFIP_QUALITY_CHECK.PY — Quality checks on pre-filtered NFIP dataset
-=======================================================================
-INPUT:  nfip_sfh_primary.parquet (pre-filtered, ~9.3M records,
-        from 00_nfip_data_load.py); check_policy_cost also re-reads the raw
-        extract (config.NFIP_PATH)
-OUTPUT: no file output — results printed to console
+"""02_nfip_quality_check.py - quality checks on the pre-filtered NFIP extract
+
+PURPOSE   EVIDENCE ONLY: variable-by-variable checks (nulls, invalid values,
+          implausible entries) on 00's output, printed; the findings motivate
+          03's filters 1-12. Writes no artefact and no manifest; nothing reads
+          it.
+INPUTS    data/processed/nfip_sfh_primary.parquet -> 00; check_policy_cost
+            also re-reads the raw extract (config.NFIP_PATH)
+OUTPUTS   none (console; log output/logs/nfip_quality_check.log)
+RUN       python src/02_nfip_quality_check.py [--allow-dirty] [--force]
+CONTENTS   1 IMPORTS                                 (imports)
+           2 PROVENANCE                              LOG_PATH
+           3 CONSTANTS                               NFIP_FOUNDING_YEAR
+           4 CHECK FUNCTIONS                         check_occupancy_type
+           5 MAIN                                    main
+CONTRACT  Mirrors 00's pre-filter (the window condition is licensed here by
+          tests/test_in_force_single_definition.py). MOBILE_HOME_FLOOR_CODE is
+          a copy (F-66).
+REGISTER  F-66
 
 Performs variable-by-variable quality checks on the variables loaded in
 00_nfip_data_load.py. Checks cover null values, invalid values, and
@@ -20,9 +32,9 @@ Please make sure to run 00_nfip_data_load.py before this script.
 Each section is self-contained and can be run independently.
 """
 
-# =============================================================
-# IMPORTS
-# =============================================================
+# #####################################################################
+# 1  IMPORTS
+# #####################################################################
 import sys
 import os
 import argparse
@@ -47,9 +59,9 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
-# =============================================================
-# PROVENANCE
-# =============================================================
+# #####################################################################
+# 2  PROVENANCE
+# #####################################################################
 # NO MANIFEST, for the same reason as 01: this stage writes no artefact, so
 # a manifest would record an empty outputs list. It DOES get the staleness
 # guard, which 01 does not need: it reads nfip_sfh_primary.parquet, a
@@ -57,9 +69,6 @@ RUN_ROOT: str = core_io.run_root()
 # superseded pre-filter describes a sample that no longer exists.
 LOG_PATH: str = os.path.join("output", "logs", "nfip_quality_check.log")
 
-# Set from the CLI in __main__; read by main().
-ALLOW_DIRTY: bool = False
-FORCE_STALE: bool = False
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
@@ -72,9 +81,9 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
 import numpy as np
 import pandas as pd
 
-# =============================================================
-# CONSTANTS
-# =============================================================
+# #####################################################################
+# 3  CONSTANTS
+# #####################################################################
 # NFIP inception year — lower bound for plausibility checks on policy dates
 NFIP_FOUNDING_YEAR = 1968
 # Maximum plausible annual policy duration in days (366 = leap year tolerance)
@@ -92,9 +101,9 @@ CRS_CLASS_MAX = 10
 # Mobile-home floor code under pre-RR2.0 occupancyType = 1 coding
 MOBILE_HOME_FLOOR_CODE = 5
 
-# =============================================================
-# CHECK FUNCTIONS
-# =============================================================
+# #####################################################################
+# 4  CHECK FUNCTIONS
+# #####################################################################
 
 def check_occupancy_type(df: pd.DataFrame) -> None:
     """Verify that occupancyType contains only values 1 and 11 after pre-filtering."""
@@ -879,9 +888,9 @@ def check_community_probation_surcharge(df: pd.DataFrame) -> None:
           f"({100 * len(non_zero) / len(df):.2f}%)")
 
 
-# =============================================================
-# MAIN
-# =============================================================
+# #####################################################################
+# 5  MAIN
+# #####################################################################
 
 def main(allow_dirty: bool = False, force: bool = False) -> None:
     """
@@ -965,8 +974,6 @@ if __name__ == "__main__":
                          help="run even though the pre-filtered extract is older than the "
                               "raw file it was derived from.")
     _args = _parser.parse_args()
-    ALLOW_DIRTY = _args.allow_dirty
-    FORCE_STALE = _args.force
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
