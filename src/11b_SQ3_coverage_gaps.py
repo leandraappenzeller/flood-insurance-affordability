@@ -1,12 +1,42 @@
-"""
-11B_SQ3_COVERAGE_GAPS.PY - SQ3 addendum: tracts without a policy; state risk vs uptake
-======================================================================================
-Two descriptive questions, answered only from files the pipeline already
-builds. Nothing here enters an SQ3 verdict, and the logit makes no causal claim:
-it describes which tract characteristics go together with holding no policy.
+"""11b_SQ3_coverage_gaps.py - SQ3 addendum: tracts without a policy; state risk vs uptake
 
-  Q1  Which census tracts hold no NFIP policy, and what characterises them?
-  Q2  Which states combine high flood risk with few policies?
+PURPOSE   Two descriptive questions, answered only from files the pipeline
+          already builds. Nothing here enters an SQ3 verdict, and the logit
+          makes no causal claim: it describes which tract characteristics go
+          together with holding no policy.
+            Q1  Which census tracts hold no NFIP policy, and what characterises
+                them?
+            Q2  Which states combine high flood risk with few policies?
+INPUTS    data/processed/nfip_sfh_analysis.parquet -> 03
+          data/processed/acs_analysis_2024.parquet -> 06;
+            acs_race_2024.parquet -> 04b
+          data/processed/nri_flood_index_tract.parquet and
+            nri_flood_index_state.parquet -> 08
+          data/raw/tab20_tract20_tract10_natl.txt and the 2022 Connecticut
+            relationship file -> Census downloads
+OUTPUTS   output/tables/sq3/primary/: sq3_zero_policy_counts.csv,
+            sq3_zero_policy_profile.csv, sq3_zero_policy_logit.csv,
+            sq3_state_risk_vs_uptake.csv, sq3_coverage_gaps_manifest.json
+          output/figures/sq3/: sq3_zero_policy_profile.png,
+            sq3_zero_policy_profile_common.png (one common 0-to-bound y-axis
+            for every percentage panel, CL-4.6), sq3_state_risk_vs_uptake.png
+          Tables and manifest under the run root, figures under the
+          repository's output/figures/ (the sq2_eta_diagnostics split).
+RUN       python src/11b_SQ3_coverage_gaps.py [--allow-dirty]; after 03, 06,
+            04b and 08. Refuses a dirty working tree unless --allow-dirty is
+            given; the manifest records which.
+CONTENTS  THE RESCUE-CODE SUCCESSORS        rescue_successors
+          Q1 - THE TRACT FRAME AND TABLES   build_tract_frame
+          Q2 - STATES                       state_table
+          FIGURES                           _common_axes
+          (main last)
+CONTRACT  Fits and diagnoses with 11_SQ3_equity's own code, loaded through
+          core_io.load_sibling (county_key, safe_div, fit_model,
+          coefficient_rows, diagnostics, FAMILY_LABEL), so the six diagnostics
+          come out in 11's format. 11 loads THIS module for rescue_successors
+          (the set 11's H4a/H6a exclude). The count, the universe and the
+          rules follow.
+REGISTER  CL-4.5; CL-4.6; CL-4.9; D-CU
 
 THE POLICY COUNT. In-force single-family policies at the 31 December 2024
 snapshot (config.IN_FORCE_SNAPSHOT_MONTH_DAY = "12-31", cancelled policies
@@ -25,10 +55,10 @@ in it. The 633 FIAR-2024 tracts that 11_SQ3_equity's header notes as absent
 from ACS 2024 are therefore not in this universe either. A tract is a
 zero-policy tract when no in-force policy carries its code.
 
-NOT THE SAME COUNT AS H4a. 11_SQ3_equity's H4a models "any observed policy" on
-the FIAR-2024 tract universe with 10_SQ2_indicators' panel count. This stage
-counts policies directly on the ACS-2024 universe. The two zero-policy numbers
-therefore differ in universe and in count, and both are kept.
+THE SAME COUNT AS H4a. Since CL-4.5, 11_SQ3_equity's H4a ("any observed
+policy", sample owner_units) uses this count on this universe, and since CL-4.9
+it excludes the same rescue successors (owner_units_excl). Its fitted n is
+smaller only by the complete-case rule of its controls.
 
 THE RESCUE-CODE CONFOUND. A 2020 tract whose policies are still recorded under a
 retired 2010 code looks empty. The relationship file 07 reads,
@@ -69,26 +99,6 @@ FLOOD_EALT from data/processed/nri_flood_index_state.parquet. Uptake = policies
 per 1,000 owner-occupied units; risk = FLOOD_EALT per owner-occupied unit, USD
 per year. 08's state file carries no building value, so the second risk column
 (EAL as a share of building value) is omitted. Ranks are 1 = highest.
-
-WHAT IT WRITES
-  output/tables/sq3/primary/sq3_zero_policy_counts.csv
-  output/tables/sq3/primary/sq3_zero_policy_profile.csv
-  output/tables/sq3/primary/sq3_zero_policy_logit.csv
-  output/tables/sq3/primary/sq3_state_risk_vs_uptake.csv
-  output/tables/sq3/primary/sq3_coverage_gaps_manifest.json
-  output/figures/sq3/sq3_zero_policy_profile.png
-  output/figures/sq3/sq3_zero_policy_profile_common.png   the same profile with
-      one common 0-to-bound y-axis for every percentage panel (CL-4.6)
-  output/figures/sq3/sq3_state_risk_vs_uptake.png
-Tables and manifest under the run root, figures under the repository's
-output/figures/ (the sq2_eta_diagnostics split).
-
-RUN
----
-    python src/11b_SQ3_coverage_gaps.py [--allow-dirty]
-
-after 03, 06, 04b and 08. Refuses a dirty working tree unless --allow-dirty is
-given; the manifest records which.
 """
 from __future__ import annotations
 
