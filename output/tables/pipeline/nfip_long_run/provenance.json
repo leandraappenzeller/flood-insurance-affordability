@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-05T08:16:47+00:00",
-  "runtime_seconds": 25.66,
+  "executed_utc": "2026-10-05T10:59:55+00:00",
+  "runtime_seconds": 87.339,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "b4f3549a5717a44ec8da60965469a143231833ef",
+    "commit": "0bf7e24d2c9f81610f773e161a854c3830f92bda",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -758,9 +758,7 @@
     }
   },
   "seed": null,
-  "warnings": [
-    "OpenFEMA API shed load on the optional cross-check years 2019, 2020, 2021, 2022, 2023; the required years and the vintage bridge completed, so the series is unaffected and the cross-check is narrower than intended."
-  ],
+  "warnings": [],
   "stale_inputs_overridden": [],
   "outputs": [
     "output/tables/pipeline/nfip_long_run/nfip_policies_in_force_2009_2025.csv",
@@ -773,9 +771,11 @@
     "output/tables/pipeline/nfip_long_run/nfip_diagnostic_reproduction.csv",
     "output/tables/pipeline/nfip_long_run/nfip_sfh_counting_unit_safety_check.csv",
     "output/tables/pipeline/nfip_long_run/nfip_sfh_median_premium_2009_2025.csv",
+    "output/tables/pipeline/nfip_long_run/nfip_sfh_portfolio_2009_2025.csv",
     "output/figures/diagnostics/nfip_policies_in_force_2009_2025.png",
     "output/figures/diagnostics/nfip_policies_in_force_2009_2025_plain.png",
-    "output/figures/diagnostics/nfip_sfh_median_premium_2009_2025.png"
+    "output/figures/diagnostics/nfip_sfh_median_premium_2009_2025.png",
+    "output/figures/diagnostics/nfip_sfh_portfolio_2009_2025.png"
   ],
   "role": "descriptive national context (stage 15); not a hypothesis test",
   "declared_inputs": [
@@ -884,7 +884,7 @@
   "sources": {
     "local_extract": {
       "path": "data/raw/FimaNfipPoliciesV2.parquet",
-      "role": "source for 2009-2024; covers 2025 but is not used for it (the stage takes 2025 from the API)"
+      "role": "source for every year 2009-2025; 2025 published only behind its local-vs-API check (author decision 2026-10-05, F-105)"
     },
     "openfema_api": {
       "used": true,
@@ -892,11 +892,11 @@
       "dataset": "FimaNfipPolicies",
       "dataset_version": 2,
       "http_requests_made": 0,
-      "cache_hits": 1095,
+      "cache_hits": 223,
       "cache_path": "data/raw/openfema_v2_api/nfip_snapshot_partitions.json",
       "cache_sha256": "1f6b4f2c0b27e455bf524998ea0a5bd85890b401702425554099064161a266f2",
       "cache_entries": 1095,
-      "queried_utc": "2026-10-05T08:16:47.278178+00:00",
+      "queried_utc": "2026-10-05T10:59:55.932808+00:00",
       "deprecation": "v2 frozen 2026-06-01; withdrawn 2026-10-15; successor v3",
       "filter_shape": "canonical in-force rule translated to OData and asserted against 07's SQL predicate; snapshot partitioned by effective-date month, partition sum checked against an independent total",
       "lookback_months": 48,
@@ -904,26 +904,9 @@
         2024,
         2025
       ],
-      "cross_check_years_requested": true,
-      "cross_check_years_delivered": [
-        2009,
-        2010,
-        2011,
-        2012,
-        2013,
-        2014,
-        2015,
-        2016,
-        2017,
-        2018
-      ],
-      "cross_check_years_unavailable": {
-        "2019": "--offline was requested but the API cache has no entry for:",
-        "2020": "--offline was requested but the API cache has no entry for:",
-        "2021": "--offline was requested but the API cache has no entry for:",
-        "2022": "--offline was requested but the API cache has no entry for:",
-        "2023": "--offline was requested but the API cache has no entry for:"
-      }
+      "cross_check_years_requested": false,
+      "cross_check_years_delivered": [],
+      "cross_check_years_unavailable": {}
     },
     "fema_published_aggregate": {
       "source": "FEMA, 'Total Policies in Force by Calendar Year', https://www.fema.gov/total-policies-force-calendar-year (page since retired; Internet Archive capture 2020-06-01, page 'Last Updated: 05/08/2020'). Measured at calendar year-end.",
@@ -958,7 +941,33 @@
     "max_abs_pct": 0.1,
     "rationale": "Gate fixed before the bridge was computed. The series is read for year-over-year movement and its smallest |YoY| is 0.16 pp; a vintage difference below 0.10% cannot alter the sign or magnitude of any such reading, so it is a revision rather than a version break.",
     "fixed_before_comparison": true,
-    "passed": true
+    "check_dates": [
+      "2024-12-31",
+      "2025-12-31"
+    ],
+    "passed": true,
+    "last_year_published": true
+  },
+  "sfh_portfolio_check": {
+    "rows": "the extract's owner_sfh rows 03 holds, joined by id",
+    "equal_to_03": true,
+    "tolerance": {
+      "counts": 0,
+      "shares": 1e-09,
+      "dollar_means_usd": 1.0
+    },
+    "universe_gap": {
+      "2023": {
+        "n_rows": 7878,
+        "n_census_tract_null": 7858,
+        "pct": 0.31562639098169104
+      },
+      "2024": {
+        "n_rows": 1736,
+        "n_census_tract_null": 1725,
+        "pct": 0.0705502922797823
+      }
+    }
   },
   "scope": {
     "headline": "all NFIP jurisdictions (50 states + DC + territories)",
@@ -969,7 +978,8 @@
   "figure_sha256": {
     "output/figures/diagnostics/nfip_policies_in_force_2009_2025.png": "e263bde7bf2865e84446f069704a8e436977407302dbdfb6b082d8be3c602c71",
     "output/figures/diagnostics/nfip_policies_in_force_2009_2025_plain.png": "54b1e835e155cf48230274ca41d0e02e1a1356113a14d1cd703394e0499dc116",
-    "output/figures/diagnostics/nfip_sfh_median_premium_2009_2025.png": "3dd4cad5c96ac6a9ca6ce1f6b961b4d236fe7bcfdaa36f11042c2c4b934c2f39"
+    "output/figures/diagnostics/nfip_sfh_median_premium_2009_2025.png": "6fbf3e2a19ddb42e0383909ed2c7744731fd0c5afee3b2dba727dd2a1285782d",
+    "output/figures/diagnostics/nfip_sfh_portfolio_2009_2025.png": "1bb93dd4b21543f4a373f097e8b3c2d81d40692e97d012d5fddcf6a99680bf81"
   },
   "manifest_path": "output/tables/pipeline/nfip_long_run/provenance.json"
 }
