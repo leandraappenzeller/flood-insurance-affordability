@@ -1,15 +1,61 @@
-"""
-11_SQ3_EQUITY.PY - SQ3: the distribution of observed NFIP protection
-============================================================================
-How is observed NFIP protection distributed and changing across socioeconomic
-and racial-ethnic lines, and to what extent do tract-level affordability
-measures obscure within-tract burden?
+"""11_SQ3_equity.py - SQ3: the distribution of observed NFIP protection, H4-H7
 
-Rebuilt 2026-09-28 from the standard-model specification the author fixed on
-2026-09-27: one statsmodels call per outcome type, cluster-robust on county,
-the same six diagnostics for every model, and no estimator of this project's
-own. The previous SQ3 tree (11, 11b-11e, 13b and seven sq3_* cores, ~10,400
-lines) was removed in the commit before this one.
+PURPOSE   How is observed NFIP protection distributed and changing across
+          socioeconomic and racial-ethnic lines, and to what extent do
+          tract-level affordability measures obscure within-tract burden?
+          Standard models only: one statsmodels call per outcome type,
+          cluster-robust on county, the same six diagnostics for every model,
+          and no estimator of this project's own.
+INPUTS    data/processed/nfip_sfh_analysis.parquet -> 03 (the 2024 presence
+            count, policy_counts_2024)
+          data/processed/acs_analysis_2024.parquet -> 06;
+            acs_race_2024.parquet -> 04b
+          data/processed/dyn_panel_tract.parquet (levels) and
+            dyn_panel_unit.parquet (changes, C20) -> 10_SQ2_indicators
+          data/processed/unit_panel_{pair}.parquet -> 07b
+          data/processed/fiar_tract_B19013_2024.parquet -> 09
+          data/processed/nri_flood_index_tract.parquet -> 08
+          data/raw/tab20_tract20_tract10_natl.txt and the 2022 Connecticut
+            relationship file -> Census downloads
+          (in a pass only the two change-model files, under the run root: R4)
+OUTPUTS   output/tables/sq3/primary/: sq3_coefficients.csv, sq3_diagnostics.csv,
+            sq3_h6_poverty.csv, sq3_h7_misclassification.csv,
+            sq3_marginal_effects.csv, sq3_sample.csv, sq3_manifest.json
+          output/figures/sq3/: sq3_H4_poverty.png, sq3_H5_poverty.png,
+            sq3_H6_shares.png, sq3_H7_misclassification.png and
+            diagnostics/<hypothesis>_<outcome>.png (drawn here, not by 13)
+          log output/logs/11_SQ3_equity.log
+RUN       python src/11_SQ3_equity.py [--allow-dirty] [--force]; after 08, 09,
+            10_SQ2_indicators and 07b. Pass-capable (fits H5a-d only, R4).
+CONTENTS  1 IMPORTS AND RUN CONTEXT        SCRIPT
+          2 INPUTS AND OUTPUTS             IN_ACS
+          3 THE MODEL SPECIFICATION        RACE_SHARES
+          4 PURE FUNCTIONS                 safe_div
+          5 ESTIMATION AND DIAGNOSTICS     _family
+          6 FIGURES                        DIAG_SCALE
+          7 AVERAGE MARGINAL EFFECTS       AME_HYPS
+          8 THE STAGE                      policy_counts_2024
+CONTRACT  READ BY 11b AND 11c through core_io.load_sibling, so these names are
+          an interface: 11c reads MODELS, SAMPLE_NAME, select_sample, CONTROLS,
+          FE_COL, the IN_* paths, add_controls, add_outcomes,
+          add_poverty_forms, build_tract_table, flag_rescue_successors,
+          load_unit_table, policy_counts_2024, rescue_successor_set and
+          stage_inputs; 11b reads county_key, safe_div, fit_model,
+          coefficient_rows, diagnostics and FAMILY_LABEL;
+          tests/test_sq3_hypotheses.py reads MODELS, select_sample, design,
+          fit_model, coefficient_rows and the outcome builders.
+          LAYERING: imports core_io, core_geo (the Connecticut rename for the
+          flood-risk join) and core_stats (the B19001 midpoints of H7); no
+          sq1_core. Inside functions called from main() only: sq2_core (the
+          one 2024 policy count 11b also uses), 11b through load_sibling (for
+          rescue_successors) and 11c through load_sibling (_cluster_mean, for
+          cluster_mean, the bin-mean CI of the figures). 11c loads THIS module
+          too, so both loads must stay deferred.
+          IMPORT CONTRACT: importing this module reads no file, prints nothing
+          and writes nothing; sq2_core (which loads 07 when imported), 11b and
+          11c are imported inside functions called from main().
+REGISTER  D1 (B1 controls); D-CU; C20; CL-3.13; CL-3.14; CL-4.5; CL-4.9;
+          CL-4.10 (F-38); PASS-1 (R4, F-23); preregistration_sq4.md A5, A8-A10, G1
 
 HYPOTHESES AND MODELS
 ---------------------
@@ -170,22 +216,11 @@ DIAGNOSTICS, the same six per model
     collinearity    VIF, where there is more than one regressor
     calibration     observed against predicted by decile of the fitted value
 plus a four-panel figure per model.
-
-LAYERING
---------
-Imports core_io, core_geo (the Connecticut tract rename for the flood-risk
-join) and core_stats (the B19001 midpoints of H7). No sq1_core. Inside
-functions called from main() only: sq2_core, for the one 2024 policy count 11b
-also uses; 11b_SQ3_coverage_gaps through core_io.load_sibling, for
-rescue_successors; 11c_SQ3_group_means through core_io.load_sibling, for
-cluster_mean (the bin-mean CI of the figures).
-
-IMPORT CONTRACT
----------------
-Importing this module reads no file, prints nothing and writes nothing. The
-pipeline runs from main(), behind the __main__ guard; sq2_core (which loads 07
-when imported), 11b and 11c are imported inside functions called from main().
 """
+
+# #####################################################################
+# 1  IMPORTS AND RUN CONTEXT
+# #####################################################################
 
 from __future__ import annotations
 
@@ -208,13 +243,17 @@ SCRIPT = "11_SQ3_equity.py"
 ANALYSIS_NAME = "SQ3 equity: H4-H7 with standard models"
 BASE_DIR: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The repo root on sys.path, as every other stage has it: run_years() reads
-# config lazily, and `python src	_SQ3_equity.py` puts only src/ on the path.
+# config lazily, and `python src/11_SQ3_equity.py` puts only src/ on the path.
 if BASE_DIR not in sys.path:
     sys.path.append(BASE_DIR)
 # F-23 (PASS-1): the data/output root. Identical to BASE_DIR on the primary pass;
 # pairs/<pair> under a pass, where this stage's tables, figures, log and the
 # change-model inputs live. The level inputs are the primary tree's (BASE_DIR).
 RUN_ROOT: str = core_io.run_root()
+
+# #####################################################################
+# 2  INPUTS AND OUTPUTS
+# #####################################################################
 
 # --- inputs -----------------------------------------------------------------
 IN_ACS = os.path.join("data", "processed", "acs_analysis_2024.parquet")
@@ -264,6 +303,11 @@ AME_COLUMNS: tuple[str, ...] = ("hypothesis", "spec", "term", "ame", "se", "p", 
                                 "scale")
 OUT_SAMPLE = "sq3_sample.csv"
 OUT_MANIFEST = "sq3_manifest.json"
+
+
+# #####################################################################
+# 3  THE MODEL SPECIFICATION
+# #####################################################################
 
 RACE_SHARES: tuple[str, ...] = ("black_nh_share", "hispanic_share",
                                 "asian_nh_share", "other_share")
@@ -358,14 +402,12 @@ PASS_MODELS = tuple(m for m in MODELS if m[5] in UNIT_SAMPLES)
 PASS_SKIPPED_NOTE = ("H4, H6 and H7 skipped (PASS-1 R4): the SQ3 levels stay the "
                      "primary run's 2024; a pass fits the change models H5a-d only")
 
-ALLOW_DIRTY: bool = False
-FORCE_STALE: bool = False
 DYN_PRODUCER = "10_SQ2_indicators.py"
 
 
-# =============================================================
-# PURE FUNCTIONS - no file I/O, testable on small frames
-# =============================================================
+# #####################################################################
+# 4  PURE FUNCTIONS - no file I/O, testable on small frames
+# #####################################################################
 
 def safe_div(a, b) -> np.ndarray:
     """Elementwise a/b with NaN where b is not a positive finite number."""
@@ -629,9 +671,9 @@ def h7_misclassification(fiar24: pd.DataFrame,
     return pd.DataFrame(rows)
 
 
-# =============================================================
-# ESTIMATION AND DIAGNOSTICS
-# =============================================================
+# #####################################################################
+# 5  ESTIMATION AND DIAGNOSTICS
+# #####################################################################
 
 def _family(name: str):
     import statsmodels.api as sm
@@ -832,6 +874,10 @@ def diagnostics(res, d: pd.DataFrame, ycol: str, xcols: Sequence[str],
     return out, {"fitted": fitted, "resid": resid, "cook": cook, "cal": cal,
                  "n": n}
 
+
+# #####################################################################
+# 6  FIGURES
+# #####################################################################
 
 #: Outcomes in USD whose diagnostic figures plot fitted and calibration values
 #: in USD thousand: column -> (multiplier, unit).
@@ -1120,9 +1166,9 @@ def h6_side_by_side(coef: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-# =============================================================
-# AVERAGE MARGINAL EFFECTS OF THE LOGITS (F-38, CL-4.10)
-# =============================================================
+# #####################################################################
+# 7  AVERAGE MARGINAL EFFECTS OF THE LOGITS (F-38, CL-4.10)
+# #####################################################################
 #: The binomial and fractional logits whose AMEs sq3_marginal_effects.csv carries.
 AME_HYPS: tuple[str, ...] = ("H4a", "H4b", "H4c", "H6a", "H6b", "H6c",
                              "H6a-P", "H6b-P", "H6c-P")
@@ -1212,9 +1258,9 @@ def marginal_effect_rows(hyp: str, spec: str, ycol: str, xcols: Sequence[str],
     return rows
 
 
-# =============================================================
-# THE STAGE
-# =============================================================
+# #####################################################################
+# 8  THE STAGE
+# #####################################################################
 
 def policy_counts_2024(base_dir: str, context: str = SCRIPT
                        ) -> tuple[pd.DataFrame, dict]:
@@ -1554,8 +1600,6 @@ if __name__ == "__main__":
                               "something it was derived from. The manifest "
                               "records which.")
     _args = _parser.parse_args()
-    ALLOW_DIRTY = _args.allow_dirty
-    FORCE_STALE = _args.force
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, OUT_LOG))   # F-23
     sys.stdout = _tee
     try:
