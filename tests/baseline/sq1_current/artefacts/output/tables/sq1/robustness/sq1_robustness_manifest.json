@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-01T08:53:36+00:00",
-  "runtime_seconds": 50.325,
+  "executed_utc": "2026-10-05T08:05:01+00:00",
+  "runtime_seconds": 70.942,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "7b4507840509a1376846d121c4df6a2dd1138f11",
+    "commit": "e748b15a2a771f8b4fbbfd7d34f8e00831c55ccc",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -38,7 +38,7 @@
     },
     {
       "path": "data/reference/cpi_u_reference.csv",
-      "sha256": "3a95f0a4ba4188a549473c95ae22bf0ea2009d93e2a5b177be890350d7f346f0"
+      "sha256": "4285e9523042a225e85c8b23581d3fcd8ca1764648cdd6592c9b483f4137dd11"
     },
     {
       "path": "data/processed/fiar_unmatched_tracts_B19013.csv",
@@ -95,9 +95,9 @@
       },
       {
         "path": "data/reference/cpi_u_reference.csv",
-        "sha256": "3a95f0a4ba4188a549473c95ae22bf0ea2009d93e2a5b177be890350d7f346f0",
-        "size_bytes": 949,
-        "modified_utc": "2026-08-25T14:29:12+00:00",
+        "sha256": "4285e9523042a225e85c8b23581d3fcd8ca1764648cdd6592c9b483f4137dd11",
+        "size_bytes": 3354,
+        "modified_utc": "2026-10-05T07:55:09+00:00",
         "status": "read"
       },
       {
@@ -125,14 +125,14 @@
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
         "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
         "size_bytes": 5768457,
-        "modified_utc": "2026-10-01T08:46:36+00:00",
+        "modified_utc": "2026-10-05T08:02:10+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
         "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
         "size_bytes": 5783846,
-        "modified_utc": "2026-10-01T08:46:36+00:00",
+        "modified_utc": "2026-10-05T08:02:10+00:00",
         "status": "read"
       },
       {

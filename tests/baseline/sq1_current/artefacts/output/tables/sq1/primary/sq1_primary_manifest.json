@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-01T08:47:18+00:00",
-  "runtime_seconds": 43.391,
+  "executed_utc": "2026-10-05T08:02:54+00:00",
+  "runtime_seconds": 45.203,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "3352e6698408ba039e09df3b05c0a1dae7ae7a4d",
+    "commit": "131efbe7a3bd71373eaacc2dc725ec83300b0291",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -50,7 +50,7 @@
     },
     {
       "path": "data/reference/cpi_u_reference.csv",
-      "sha256": "3a95f0a4ba4188a549473c95ae22bf0ea2009d93e2a5b177be890350d7f346f0"
+      "sha256": "4285e9523042a225e85c8b23581d3fcd8ca1764648cdd6592c9b483f4137dd11"
     }
   ],
   "provenance": {
@@ -92,9 +92,9 @@
       },
       {
         "path": "data/reference/cpi_u_reference.csv",
-        "sha256": "3a95f0a4ba4188a549473c95ae22bf0ea2009d93e2a5b177be890350d7f346f0",
-        "size_bytes": 949,
-        "modified_utc": "2026-08-25T14:29:12+00:00",
+        "sha256": "4285e9523042a225e85c8b23581d3fcd8ca1764648cdd6592c9b483f4137dd11",
+        "size_bytes": 3354,
+        "modified_utc": "2026-10-05T07:55:09+00:00",
         "status": "read"
       }
     ],
