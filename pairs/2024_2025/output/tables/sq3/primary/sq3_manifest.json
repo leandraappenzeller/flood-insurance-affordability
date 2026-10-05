@@ -4,8 +4,8 @@
   "pair": "2024_2025",
   "universe": "owner_sfh",
   "pass_role": "replication_2024_2025",
-  "executed_utc": "2026-10-01T07:51:48+00:00",
-  "runtime_seconds": 6.242,
+  "executed_utc": "2026-10-05T21:08:25+00:00",
+  "runtime_seconds": 6.071,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "b7161feb65c63a81e49edf360f0a1eea42d9e0f7",
+    "commit": "0ded4990cf5476a846bc192702844f61c58f0d5b",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -34,7 +34,7 @@
     },
     {
       "path": "pairs/2024_2025/data/processed/unit_panel_2024_2025.parquet",
-      "sha256": "673094e4ba8d10ae592bb6e21d77f7a38774fa6c69d40ee243c86cc2089a5b4e"
+      "sha256": "cf49bfa7965a03405b3e637ea272d8edc112fec267ef37d1e44050ef78af8335"
     }
   ],
   "provenance": {
@@ -43,14 +43,14 @@
         "path": "pairs/2024_2025/data/processed/dyn_panel_unit.parquet",
         "sha256": "ed4c5ec2062cc82901a32e6d68e677f14e40766b037791f9047099dbbaaa48c9",
         "size_bytes": 2211795,
-        "modified_utc": "2026-09-30T13:18:59+00:00",
+        "modified_utc": "2026-10-05T20:20:26+00:00",
         "status": "read"
       },
       {
         "path": "pairs/2024_2025/data/processed/unit_panel_2024_2025.parquet",
-        "sha256": "673094e4ba8d10ae592bb6e21d77f7a38774fa6c69d40ee243c86cc2089a5b4e",
-        "size_bytes": 20013314,
-        "modified_utc": "2026-09-30T13:14:19+00:00",
+        "sha256": "cf49bfa7965a03405b3e637ea272d8edc112fec267ef37d1e44050ef78af8335",
+        "size_bytes": 20013339,
+        "modified_utc": "2026-10-05T20:17:04+00:00",
         "status": "read"
       }
     ],
