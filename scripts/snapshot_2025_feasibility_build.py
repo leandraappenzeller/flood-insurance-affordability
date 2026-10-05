@@ -1,4 +1,15 @@
-"""
+"""snapshot_2025_feasibility_build.py - the 2025 feasibility outputs
+
+PURPOSE   Regenerates the two committed artefacts of the 2026-08-21
+          snapshot-2025 feasibility check. A one-off diagnostic.
+INPUTS    the check's temp working files (%TEMP%\\eq25);
+          data/processed/nfip_sfh_analysis.parquet and the rest listed below
+OUTPUTS   output/tables/pipeline/snapshot_2025_feasibility/
+          (snapshot_2025_feasibility_counts.csv, manifest.json)
+RUN       python scripts/snapshot_2025_feasibility_build.py - a record, not
+          re-run
+REGISTER  -
+
 SNAPSHOT_2025_FEASIBILITY_BUILD.PY — build the snapshot-2025 feasibility outputs.
 
 A ONE-OFF DIAGNOSTIC, NOT A PIPELINE STAGE. It carries no stage number, no
