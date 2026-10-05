@@ -191,12 +191,38 @@ D32_NONDEF_MOVES: dict[str, tuple[str, ...]] = {
 }
 
 # --- D3.3 (anchor 4433e6e): SQ3, figures, case studies, long run ---------------
-D33_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {}
-D33_STRING_EDITS: dict[str, tuple[tuple[str, str, str], ...]] = {}
+D33_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
+    "14_casestudies.py": ("load_fiar_by_year", "stage_inputs"),
+}
+D33_STRING_EDITS: dict[str, tuple[tuple[str, str, str], ...]] = {
+    # D3.3 item 3 (A-6): the premium caveat the rebuilt figure quotes.
+    "sq1_core.py": (
+        ("<module>",
+         "premium: CBO reports the median across policies; this project's series is "
+         "the policy-weighted mean of tract median premiums",
+         "premium: both are the median across policies, but CBO's covers primary "
+         "single-family non-condominium policies at 31 August 2016 and this "
+         "project's its filtered single-family sample at 31 December"),
+    ),
+    "14_casestudies.py": (
+        ("print_indicator_section",
+         "Primary inference = the slope CI. Confounder-adjusted burden thresholds are "
+         "reported nationally (10_SQ2_threshold.py) and at coastal/inland group scope "
+         "(11_SQ3_coastal_inland.py, retired 2026-08-14) — there is no per-state "
+         "threshold (D-E3).",
+         "Primary inference = the slope CI. Confounder-adjusted burden thresholds are "
+         "reported nationally (10_SQ2_threshold.py); there is no per-state threshold "
+         "(D-E3)."),
+    ),
+}
 D33_DELETED_DEFS: dict[str, tuple[str, ...]] = {}
 D33_NONDEF_DELETIONS: dict[str, tuple[str, ...]] = {
     "10_SQ2_threshold.py": ("_base",),
     "10_SQ2_indicators.py": ("_base",),
+    "11_SQ3_equity.py": ("ALLOW_DIRTY", "FORCE_STALE"),
+    "14_casestudies.py": ("ALLOW_DIRTY", "FORCE_STALE", "TERRITORY_STATE_FIPS"),
+    "14b_casestudies_robustness.py": ("ALLOW_DIRTY", "FORCE_STALE"),
+    "15_nfip_long_run_policy_count.py": ("ALLOW_DIRTY", "FORCE_STALE"),
 }
 
 # The approved lists of each batch, keyed by its anchor (a commit-hash prefix).
