@@ -1,6 +1,17 @@
-"""
-C20_MEASURE_PINS.PY - measure the pins C20 (treatment A) legitimately moved
-==========================================================================
+"""c20_measure_pins.py - measure the pins C20 legitimately moved
+
+PURPOSE   Prints the paste-ready FROZEN block of test_sq2_tract_inputs_frozen
+          and the PINS entries of test_pass_invariance that C20 moved, measured
+          with those modules' own functions.
+INPUTS    the final-mode H3 panels;
+          data/processed/dyn_income_group_national.csv,
+          dyn_panel_unit_zone.parquet;
+          output/tables/sq2/primary/threshold_h3_summary.csv
+OUTPUTS   none (prints)
+RUN       python scripts/c20_measure_pins.py - author's tree, after a C20
+          re-run; the DuckDB version must equal DUCKDB_AT_CAPTURE
+REGISTER  C20; CL-4.7
+
 READ-ONLY. Writes nothing; prints two paste-ready blocks (CL-4.7):
 
   1. the FROZEN block of tests/test_sq2_tract_inputs_frozen.py, measured with
