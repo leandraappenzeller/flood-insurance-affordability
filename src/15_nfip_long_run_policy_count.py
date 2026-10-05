@@ -1,10 +1,64 @@
-"""
-15_NFIP_LONG_RUN_POLICY_COUNT.PY — national NFIP policies in force, 2009-2025
-=============================================================================
-Builds the annual national NFIP policies-in-force series at calendar-year-end
-point-in-time snapshots, as DESCRIPTIVE CONTEXT for the thesis. It answers one
-question — how large was the NFIP book on 31 December of each year — and
-nothing else. No hypothesis is tested here and no equity quantity is computed.
+"""15_nfip_long_run_policy_count.py - national NFIP policies in force, 2009-2025
+
+PURPOSE   Builds the annual national NFIP policies-in-force series at
+          calendar-year-end point-in-time snapshots, as DESCRIPTIVE CONTEXT for
+          the thesis. It answers one question - how large was the NFIP book on
+          31 December of each year - and nothing else. No hypothesis is tested
+          here and no equity quantity is computed.
+INPUTS    data/raw/FimaNfipPoliciesV2.parquet - the local OpenFEMA v2 extract
+            (pulled 2026-08-25, dataset refreshed 2026-06-01)
+          https://www.fema.gov/api/open/v2/FimaNfipPolicies - the OpenFEMA v2
+            API, frozen 2026-06-01, for the years the local extract cannot
+            support and for the source-vintage bridge; every response cached
+            under data/raw/openfema_v2_api/
+          output/tables/pipeline/nfip_long_run/feasibility_2000_2025/
+            annual_policy_snapshot_counts_2000_2025.csv - the completed
+            feasibility diagnostic this stage reproduces (section [6])
+OUTPUTS   output/tables/pipeline/nfip_long_run/:
+            nfip_policies_in_force_2009_2025.csv          the series
+            nfip_policies_in_force_validation_2009_2018.csv  against FEMA's
+                                                          published series
+            nfip_policycount_counting_unit_diagnostic.csv why rows are not
+                                                          policies
+            nfip_2025_source_bridge.csv                   local vs API, same date
+            nfip_source_completeness.csv                  monthly effective-date
+                                                          coverage
+            nfip_jurisdiction_scope.csv                   50+DC vs territories
+            nfip_puerto_rico_diagnostic.csv               the 2013-2015 break
+            nfip_diagnostic_reproduction.csv              vs the prior diagnostic
+            nfip_sfh_counting_unit_safety_check.csv       why SQ1-SQ4 are
+                                                          unaffected
+            provenance.json (a copy of nfip_long_run_policy_count_manifest.json)
+          output/figures/diagnostics/nfip_policies_in_force_2009_2025.png and
+            nfip_policies_in_force_2009_2025_plain.png (drawn here, not by 13)
+          log output/logs/nfip_long_run_policy_count.log
+RUN       python src/15_nfip_long_run_policy_count.py --allow-dirty
+          python src/15_nfip_long_run_policy_count.py --allow-dirty --api-all-years
+          python src/15_nfip_long_run_policy_count.py --allow-dirty --no-api
+          also [--force] [--offline] (cached responses only). Primary-only
+          (core_io.PRIMARY_ONLY_STAGES).
+CONTENTS  1 IMPORTS                       (imports)
+          2 PROVENANCE                    ANALYSIS_NAME
+          3 CONSTANTS                     RAW_RELPATH
+          4 STAGE INPUTS                  stage_inputs
+          5 THE IN-FORCE RULE             _in_force_sql
+          6 THE OPENFEMA API CLIENT       OpenFemaClient
+          7 THE LOCAL EXTRACT             local_series
+          8 SERIES ASSEMBLY               sanity_check
+          9 FIGURE                        write_diagnostic_figure
+          10 MAIN                         main
+CONTRACT  2025 COMES FROM THE API ONLY, never from the local extract, and is
+          published only behind the source-vintage bridge (both sources at
+          2024-12-31, compared against VINTAGE_BRIDGE_MAX_ABS_PCT, fixed before
+          the comparison); tests/test_nfip_long_run_policy_count.py locks it
+          (without a refreshed source 2025 is NA, not a number). Whether 2025
+          should now come from the extract, which the 2026-08-25 re-pull covers
+          in full, is an OPEN author decision (D2, 2026-10-01): the rule stays
+          until it is taken. The in-force rule is asked of
+          07_acs_nfip_match.in_force_predicate through the one checked wrapper
+          (test_in_force_single_definition counts its sites).
+REGISTER  D2 (2026-10-01, open); D-CU; author decision 3 (2026-08-25,
+          primary-only)
 
 WHAT THIS STAGE OWNS, AND WHAT IT DELIBERATELY DOES NOT
 -------------------------------------------------------
@@ -18,43 +72,10 @@ It is also NOT the CER. CER is a tract-level 2023->2024 change measure inside
 the analytical panel. This is a national stock at annual snapshots. Same word
 "policies", different population, different unit, different years.
 
-INPUT
------
-  data/raw/FimaNfipPoliciesV2.parquet      the local OpenFEMA v2 extract
-                                           (pulled 2026-08-25, dataset refreshed
-                                           2026-06-01)
-  https://www.fema.gov/api/open/v2/FimaNfipPolicies
-                                           the OpenFEMA v2 API, frozen
-                                           2026-06-01, used for the years the
-                                           local extract cannot support and for
-                                           the source-vintage bridge
-  output/tables/pipeline/nfip_long_run/feasibility_2000_2025/
-    annual_policy_snapshot_counts_2000_2025.csv
-                                           the completed feasibility diagnostic
-                                           this stage reproduces (section [6])
-
 The local extract's path is resolved HERE rather than from config.NFIP_PATH,
 which points at a directory that does not exist on this machine. Repairing that
 constant is 00_nfip_data_load.py's business, not this stage's, and doing it here
 would change a file this analysis has no reason to touch.
-
-OUTPUT  (output/tables/pipeline/nfip_long_run/)
---------------------------------------
-  nfip_policies_in_force_2009_2025.csv         the series
-  nfip_policies_in_force_validation_2009_2018.csv
-                                               against FEMA's published series
-  nfip_policycount_counting_unit_diagnostic.csv
-                                               why rows are not policies
-  nfip_2025_source_bridge.csv                  local vs API, same date
-  nfip_source_completeness.csv                 monthly effective-date coverage
-  nfip_jurisdiction_scope.csv                  50+DC vs territories, per year
-  nfip_puerto_rico_diagnostic.csv              the 2013-2015 break
-  nfip_diagnostic_reproduction.csv             this stage vs the prior diagnostic
-  nfip_sfh_counting_unit_safety_check.csv      why SQ1-SQ4 are unaffected
-  provenance.json                              the run manifest (a copy of
-                                               nfip_long_run_policy_count_manifest.json)
-  output/figures/diagnostics/nfip_policies_in_force_2009_2025.png
-  output/figures/diagnostics/nfip_policies_in_force_2009_2025_plain.png
 
 WHY THE SERIES BEGINS IN 2009
 ------------------------------
@@ -111,21 +132,15 @@ independent single-vintage cross-check. It is best effort: the required years
 sustained querying, and losing a cross-check year weakens the evidence without
 touching the deliverable, so it is recorded rather than fatal.
 
-RUN
----
-  python src/15_nfip_long_run_policy_count.py --allow-dirty
-  python src/15_nfip_long_run_policy_count.py --allow-dirty --api-all-years
-  python src/15_nfip_long_run_policy_count.py --allow-dirty --no-api   # local only
-
 Every API response is cached under data/raw/openfema_v2_api/, so a re-run
 resumes rather than restarts and costs seconds; the cache is hashed into the
 manifest, which is what keeps the 2025 figure reproducible after the endpoint
 is withdrawn.
 """
 
-# =============================================================
-# IMPORTS
-# =============================================================
+# #####################################################################
+# 1  IMPORTS
+# #####################################################################
 from __future__ import annotations
 
 import argparse
@@ -158,9 +173,9 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
-# =============================================================
-# PROVENANCE
-# =============================================================
+# #####################################################################
+# 2  PROVENANCE
+# #####################################################################
 ANALYSIS_NAME: str = ("national NFIP policies in force at calendar-year-end "
                       "snapshots, 2009-2025 (descriptive context)")
 LOG_PATH: str = os.path.join("output", "logs", "nfip_long_run_policy_count.log")
@@ -173,13 +188,9 @@ FIG_DIR: str = os.path.join("output", "figures", "diagnostics")
 FIG_FILES: tuple[str, ...] = ("nfip_policies_in_force_2009_2025.png",
                               "nfip_policies_in_force_2009_2025_plain.png")
 
-# Set from the CLI in __main__; read by main().
-ALLOW_DIRTY: bool = False
-FORCE_STALE: bool = False
-
-# =============================================================
-# CONSTANTS
-# =============================================================
+# #####################################################################
+# 3  CONSTANTS
+# #####################################################################
 
 # The local raw extract, relative to the repository root. Resolved here because
 # config.NFIP_PATH is stale (see the header).
@@ -274,9 +285,9 @@ API_LOOKBACK_MONTHS: int = 48
 API_OPTIONAL_BUDGET_S: float = 900.0
 
 
-# =============================================================
-# STAGE INPUTS
-# =============================================================
+# #####################################################################
+# 4  STAGE INPUTS
+# #####################################################################
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     """The local OpenFEMA extract, the only repository file this stage reads.
@@ -293,9 +304,9 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     )]
 
 
-# =============================================================
-# THE IN-FORCE RULE  (one wrapper, checked, used at every site)
-# =============================================================
+# #####################################################################
+# 5  THE IN-FORCE RULE  (one wrapper, checked, used at every site)
+# #####################################################################
 
 def _in_force_sql(year: int, alias: str = "") -> str:
     """07's in-force predicate for *year*, checked against config before use.
@@ -393,9 +404,9 @@ def month_windows(year: int, months_back: int) -> list[tuple[str, str]]:
     return sorted(out)
 
 
-# =============================================================
-# THE OPENFEMA API CLIENT
-# =============================================================
+# #####################################################################
+# 6  THE OPENFEMA API CLIENT
+# #####################################################################
 
 class OpenFemaClient:
     """A retrying, caching reader for the OpenFEMA v2 policy endpoint.
@@ -546,9 +557,9 @@ class OpenFemaClient:
         }
 
 
-# =============================================================
-# THE LOCAL EXTRACT  (one pass over the parquet, all years at once)
-# =============================================================
+# #####################################################################
+# 7  THE LOCAL EXTRACT  (one pass over the parquet, all years at once)
+# #####################################################################
 
 def local_series(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
                  years: "tuple[int, ...] | list[int]") -> pd.DataFrame:
@@ -738,9 +749,9 @@ def monthly_effective_completeness(con: duckdb.DuckDBPyConnection, raw_sql_path:
     return out
 
 
-# =============================================================
-# SERIES ASSEMBLY
-# =============================================================
+# #####################################################################
+# 8  SERIES ASSEMBLY
+# #####################################################################
 
 def add_derived_columns(df: pd.DataFrame) -> pd.DataFrame:
     """Year-over-year change and the 2009 = 100 index, from exact counts.
@@ -917,9 +928,9 @@ def puerto_rico_table(juris: pd.DataFrame, national: pd.DataFrame) -> pd.DataFra
     return pd.DataFrame(rows)
 
 
-# =============================================================
-# FIGURE  (diagnostic only; the frozen figure pipeline is untouched)
-# =============================================================
+# #####################################################################
+# 9  FIGURE  (diagnostic only; the frozen figure pipeline is untouched)
+# #####################################################################
 
 def write_diagnostic_figure(series: pd.DataFrame, path: str,
                             with_published: bool = True) -> bool:
@@ -972,9 +983,9 @@ def write_diagnostic_figure(series: pd.DataFrame, path: str,
     return True
 
 
-# =============================================================
-# MAIN
-# =============================================================
+# #####################################################################
+# 10  MAIN
+# #####################################################################
 
 def main(allow_dirty: bool = False, force: bool = False,
          use_api: bool = True, offline: bool = False,
@@ -1461,8 +1472,6 @@ if __name__ == "__main__":
                              "have to succeed, but a shed request on a cross-check "
                              "year is recorded rather than fatal.")
     args = parser.parse_args()
-    ALLOW_DIRTY = args.allow_dirty
-    FORCE_STALE = args.force
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                      # type: ignore[assignment]
