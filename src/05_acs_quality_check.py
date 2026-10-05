@@ -1,8 +1,16 @@
-"""
-05_ACS_QUALITY_CHECK.PY — Quality checks on ACS data
-=====================================================
-INPUT:  data/raw/acs_{TABLE}_{YEAR}.parquet (output of 04_acs_data_load.py)
-OUTPUT: no file output — results printed to console
+"""05_acs_quality_check.py - quality checks on the ACS tables
+
+PURPOSE   EVIDENCE ONLY: prints the checks behind 06's single filter
+          (suppression, structure, distributions, reliability, and the
+          table-specific additivity and cross-table checks). Writes no
+          artefact and no manifest; nothing reads it.
+INPUTS    data/raw/acs_{TABLE}_{YEAR}.parquet -> 04
+OUTPUTS   none (console; log output/logs/acs_quality_check.log)
+RUN       python src/05_acs_quality_check.py [--allow-dirty] [--force]
+CONTENTS   1 SETUP                                   (imports)
+           2 PROVENANCE                              LOG_PATH
+CONTRACT  Each check runs once per analysis year (the run context's YEARS).
+REGISTER  (06 Filter 1)
 
 Variables checked:
   B19013 — Median Household Income (1 value/tract)
@@ -99,9 +107,9 @@ U.S. Census Bureau, 2024b, Ch. 13.8). Cell-level annotation codes are
 applied to both products. This script therefore applies its own CV check.
 """
 # %%
-# =============================================================
-# SETUP
-# =============================================================
+# #####################################################################
+# 1  SETUP
+# #####################################################################
 import sys
 import os
 import argparse
@@ -142,18 +150,15 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
-# =============================================================
-# PROVENANCE
-# =============================================================
+# #####################################################################
+# 2  PROVENANCE
+# #####################################################################
 # NO MANIFEST, as in 01 and 02: this stage writes no artefact, so a manifest
 # would carry an empty outputs list. It does get the clean-tree guard, the
 # staleness guard (it reads raw ACS tables that 04 produces) and a fixed-path
 # log, so the findings that justify 06's filters correspond to a commit.
 LOG_PATH: str = os.path.join("output", "logs", "acs_quality_check.log")
 
-# Set from the CLI in __main__; read by main().
-ALLOW_DIRTY: bool = False
-FORCE_STALE: bool = False
 
 
 # The eight ACS tables this stage checks, in the order the checks below run them.
@@ -2989,8 +2994,6 @@ if __name__ == "__main__":
                          help="run even though a declared input is older than something it "
                               "was derived from.")
     _args = _parser.parse_args()
-    ALLOW_DIRTY = _args.allow_dirty
-    FORCE_STALE = _args.force
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
