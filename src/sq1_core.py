@@ -353,8 +353,9 @@ CBO_2016_GROWTH_COMPARABILITY: tuple[str, ...] = (
     "household income over all households",
     f"geography: CBO Table 5 covers the {CBO_INCOME_GEOGRAPHY}, this project's "
     f"series covers the {CBO_BENCHMARK_GEOGRAPHY}",
-    "premium: CBO reports the median across policies; this project's series is "
-    "the policy-weighted mean of tract median premiums",
+    "premium: both are the median across policies, but CBO's covers primary "
+    "single-family non-condominium policies at 31 August 2016 and this "
+    "project's its filtered single-family sample at 31 December",
 )
 
 CBO_NO_HOUSEHOLD_LEVEL_DATA: str = (

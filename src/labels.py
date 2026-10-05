@@ -165,6 +165,13 @@ _GLOSSARY: dict[str, tuple[str, str, str]] = {
                      "+ = mean building coverage per policy fell"),
     "premium_mean": ("mean annual premium", USD,
                      "annual NFIP single-family premium, mean over the tract's policies"),
+    "premium_policy_median": ("median annual premium across policies", USD,
+                              "the premium of the median in-force policy (CBO's "
+                              "statistic), not a mean of tract medians"),
+    "income_policy_median": ("median household income across policies", USD,
+                             "the tract median household income (ACS B19013) of the "
+                             "median policy: the policy-weighted median of the tract "
+                             "medians"),
     "change_indicators": ("change indicators", NO_UNIT,
                           "CER, CDI, DII and CTU; + is adverse for every one"),
     "policy_floor": ("minimum policies per tract", NO_UNIT,
