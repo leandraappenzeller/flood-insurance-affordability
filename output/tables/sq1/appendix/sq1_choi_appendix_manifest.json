@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-01T08:54:32+00:00",
-  "runtime_seconds": 4.572,
+  "executed_utc": "2026-10-05T08:06:17+00:00",
+  "runtime_seconds": 5.866,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "f31bb10c900401ebca1e5b94d3ea2dcae97ce5cf",
+    "commit": "b2809b69ec143f5140a5cf4d9b9a9ace9653cc40",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -43,14 +43,14 @@
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
         "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
         "size_bytes": 5768457,
-        "modified_utc": "2026-10-01T08:46:36+00:00",
+        "modified_utc": "2026-10-05T08:02:10+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
         "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
         "size_bytes": 5783846,
-        "modified_utc": "2026-10-01T08:46:36+00:00",
+        "modified_utc": "2026-10-05T08:02:10+00:00",
         "status": "read"
       }
     ],
@@ -795,7 +795,7 @@
     "fiar_column": "FIAR_mean",
     "aggregation": "equally-weighted median across retained tracts",
     "weighting": "equal_tract",
-    "sample_definition": "US census tracts with >= 10 in-force NFIP single-family policies (cross-year rescue: retained if the floor is cleared in any analysis year), matched to ACS 5-year B19013 tract median household income, with retired 2010-vintage tract codes rescued via the Census 2020<->2010 relationship file \u2014 IDENTICAL to the primary SQ1 sample, read from the shared fiar_tract files rather than rebuilt"
+    "sample_definition": "US census tracts with >= 10 in-force NFIP single-family policies (cross-year rescue: retained if the floor is cleared in any analysis year), matched to ACS 5-year B19013 tract median household income, with retired 2010-vintage tracts reconstructed only where the Census 2020<->2010 relationship file defines a complete exact partition into available 2020 successors; tracts requiring geographic allocation, or lacking complete successor data, are excluded. Counting unit: policies in force at 12-31 of the analysis year (point-in-time snapshot, excluding records cancelled on or before that date), so the policy floor is a floor on policies in force, not on policy terms. This is the primary SQ1 sample, read from the shared fiar_tract files rather than rebuilt"
   },
   "reference": {
     "value": 0.01,
