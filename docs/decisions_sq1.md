@@ -4176,3 +4176,73 @@ Findings (none changed; lines at 917d6f7):
   helper); _geo_paths in 10 and 09c (core_geo). sq2_hls_mc and
   sq2_hls _xi_star_by_group share name and signature but not body -
   not a duplicate.
+
+## D3.3 - SQ3, figures, case studies, long run: order, header, dead weight; premium/income figure rebuilt (2026-10-05)
+
+Anchor 4433e6e (register commit 984550d in between); d485c96 _base
+out of the main guards of 10 and 10_SQ2_indicators (F-96 closed) +
+proof lists; cea2c81 11, 9d48f92 11b, 4e3649e 11c, 6fd501b 14b,
+a1d2f2e 13 (structure), 1b73dc4 14, 2f4835a 15, 489994e figure
+(content, outside the proof), b06aa2b proof entries; 9f9394c figures
+manifest after 13 --force [run]. Proof PASS for all nine structural
+files against 4433e6e (13 proved at a1d2f2e); failing set identical
+to the anchor; author's suite 1968 / 3 / 1 xfailed / 0 failed [run]
+(four new figure tests). No function moves in 13/11/14/15 (13's draw
+functions already follow registry order except the raw block, which
+stays because raw_bins defaults on RAW_N_BINS); banners: 13 x13, 11
+x8 (new FIGURES), 14 x12, 15 x10. Deleted: ALLOW_DIRTY/FORCE_STALE in
+11, 14, 14b, 15; 14's TERRITORY_STATE_FIPS (no reader) and its [~]/[-]
+markers; 14's mentions of the retired 11_SQ3_coastal_inland.py as a
+reader; 14b's rename note and removed-threshold paragraph; a mangled
+literal-tab comment in 11. Kept on the author's word: 14 is_full_report,
+threshold_existence_conclusion; 14b FIAR_H4_STATE_RANK_FILENAME; 15
+FIRST_OBSERVABLE_YEAR. 14's console note citing a coastal/inland
+threshold corrected (console/log only). Correction to the brief: 14
+does not copy 09c's tables, it re-runs 09c's dose-response on its own
+module copy with four output names redirected to _flazil (F-25b) -
+stated in 14's CONTRACT.
+
+Figure premium_and_income_2016_2024 (489994e) [author, 02.10./05.10.]:
+real only, 2024 USD, both axes from 0. Premium = median annual premium
+ACROSS POLICIES (CBO's statistic): 588 (CBO 450 deflated) / 821 (table
+05 policy_level_median_premium_real, nominal 797) / 907. The previous
+version drew the policy-weighted mean of tract medians (883/982) and so
+overstated the real rise (+67 % against +54 % on CBO's statistic).
+Income = policy-weighted MEDIAN of tract median household income (ACS
+B19013, all households): 2023 92,451 real (89,802 nominal), 2024
+92,336; CBO's 2016 income (single-family households, 48 states + DC)
+is another universe and is not drawn. Deflation through
+core_stats.deflate_to (F-69 closed); the figure refuses to draw if its
+2016 real value differs from 03's cbo_premium_benchmark_real_usd or
+if table 05's real values are not its nominal ones deflated with the
+CPI file. Two glossary keys name the statistics;
+sq1_core.CBO_2016_GROWTH_COMPARABILITY's premium sentence corrected.
+Slide consequence: "premium +54 % real since 2016 (same statistic),
++10.5 % 2023->2024; income 2016->2024 not comparable".
+
+Findings (lines at 4433e6e):
+- F-102 13 GROUPS lists "casestudies" with no registered figure
+  (sq3 and diagnostics figures are drawn by 11/11b/11c and 15
+  themselves); test_figures_registry pins the tuple. Drop the group or
+  register the case-study figures.
+- F-103 11's SAMPLES text cites C:/cl1_runs/check_633.py for the
+  633-tract measurement - outside the repository, not re-runnable.
+  Bring the measurement into scripts/ or docs/evidence/.
+- F-104 14's redirect of 09c's outputs (_FLAZ_DOSE_REDIRECTS, four
+  names) is fragile: a new 09c output without a redirect would
+  overwrite 09c's national table as in F-25b. Guard: assert every 09c
+  output name is redirected.
+- F-105 OpenFEMA v2 is withdrawn on 2026-10-15; after that 15's
+  response cache is the only 2025 source and a future re-pull goes
+  through v3. The open decision "2025 from the local extract" (D2
+  entry) now has a date.
+- F-106 11b's "NOT THE SAME COUNT AS H4a" paragraph had been false
+  since CL-4.5 and 11c cited 11 by drifted line numbers - both
+  corrected in D3.3; rule: cite names, not line numbers, across
+  source files.
+- F-107 the comment above sq1_core.CBO_2016_GROWTH_COMPARABILITY still
+  frames the tuple around an income comparison the figure no longer
+  draws (text only, left).
+- F-108 the CLI-global pattern survives only in 09/09b/09d/09e
+  (globals()["ALLOW_DIRTY"] in the guards); one pattern post hand-in
+  (extends F-99).
