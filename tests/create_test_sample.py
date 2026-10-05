@@ -1,6 +1,12 @@
-"""
-create_test_sample.py — Create minimal test dataset
-=====================================================
+"""create_test_sample.py - builds the NFIP/ACS fixture parquets
+
+COVERS    -
+PINS      -
+FIXTURES  writes tests/fixtures/nfip_test_sample.parquet and
+          acs_{TABLE}_{YEAR}_test_sample.parquet
+DATA      reads data/raw (author-run script, not collected)
+REGISTER  -
+
 Run once before the test suite:
     python tests/create_test_sample.py
 

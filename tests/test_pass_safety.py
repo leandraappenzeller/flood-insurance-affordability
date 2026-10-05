@@ -1,6 +1,16 @@
-"""
-TEST_PASS_SAFETY.PY — the pass mechanism cannot damage the primary run
-============================================================================
+"""test_pass_safety.py - the pass mechanism cannot damage the primary run
+
+COVERS    04_acs_data_load; 07_acs_nfip_match; 09_SQ1_national.main;
+          09c_FIAR_response_link; 10_SQ2_threshold;
+          core_io.{assert_not_primary_tree, git_state, primary_input,
+          primary_reads_extra, primary_years, repo_root} +4 more;
+          nfip_universes.{explore_filter_clauses, failure_flag_sql}
+PINS      source text of src/ (text pins); monkeypatched PAIR_YEARS,
+          _resolve_run_dirs, validate_inputs; runs git
+FIXTURES  _clean_env
+DATA      synthetic only
+REGISTER  CL-4.1; D-H; D-J; F-23; F-30; PASS-1; X-025
+
 PURPOSE
 -------
 `core_io.run_context()` moves where a run writes. Everything frozen in this

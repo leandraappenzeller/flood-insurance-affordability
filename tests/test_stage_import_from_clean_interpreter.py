@@ -1,6 +1,11 @@
-"""
-tests/test_stage_import_from_clean_interpreter.py — the SQ3 chain starts from a fresh shell
-===========================================================================================
+"""test_stage_import_from_clean_interpreter.py - stages start in a fresh shell
+
+COVERS    11_SQ3_equity
+PINS      runs a Python subprocess
+FIXTURES  -
+DATA      synthetic only
+REGISTER  PASS-1; X-018
+
 `sq3_equity_core` resolves the run's years at IMPORT, through
 `core_io.run_context().years`, which imports `config` — and `config.py` lives at the
 repo ROOT, not in `src/`. `python src\\<stage>.py` puts only the script's own

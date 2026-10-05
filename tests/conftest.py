@@ -1,17 +1,23 @@
-"""
-tests/conftest.py — Shared fixtures for the NFIP/ACS pipeline test suite
-=========================================================================
+"""conftest.py - shared fixtures and the session-wide artefact-tree guard
+
+COVERS    test_no_writes_to_data_or_output._fingerprint_tree, _describe (the
+          session-start/-finish guard hooks)
+PINS      -
+FIXTURES  make_policy, make_df (plain factories); nfip_sample, acs_sample
+          (session scope, tests/fixtures/)
+DATA      tests/fixtures/*.parquet (built by create_test_sample.py)
+REGISTER  -
+
 pytest loads this file automatically before any test module.
 """
 
 from __future__ import annotations
 
 import os
-from typing import Any, Callable, Generator
+from typing import Any
 
 import pandas as pd
 import pytest
-import duckdb
 
 FIXTURE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
 
@@ -115,47 +121,6 @@ def make_policy(**kwargs: Any) -> dict[str, Any]:
 def make_df(*policies: dict[str, Any]) -> pd.DataFrame:
     """Construct a DataFrame from one or more policy dicts."""
     return pd.DataFrame(list(policies)) #Each dict turns into a row in a Dataframe
-
-
-# =============================================================
-# SYNTHETIC FIXTURES (function scope)
-# =============================================================
-
-@pytest.fixture  # type: ignore[misc]
-def clean_policy() -> dict[str, Any]:
-    """A single valid SFH policy that passes all quality filters."""
-    return make_policy()
-
-# Some tests need a dataframe:
-@pytest.fixture  # type: ignore[misc]
-def clean_df() -> pd.DataFrame:
-    """A one-row DataFrame containing one valid SFH policy."""
-    return make_df(make_policy())
-
-
-@pytest.fixture  # type: ignore[misc]
-def duckdb_con() -> Generator[Any, None, None]:
-    """
-    Lightweight in-memory DuckDB connection.
-    Closed automatically after each test.
-    """
-    con = duckdb.connect()
-    yield con
-    con.close()
-
-
-@pytest.fixture  # type: ignore[misc]
-def policies_in_duckdb(duckdb_con: Any) -> Callable[[list[dict[str, Any]]], None]:
-    """
-    Factory fixture: registers a list of policy dicts as a DuckDB view
-    named 'test_policies'.
-    """
-    def _register(policies: list[dict[str, Any]]) -> None:
-        df = pd.DataFrame(policies)
-        df["policyEffectiveDate"]   = pd.to_datetime(df["policyEffectiveDate"])
-        df["policyTerminationDate"] = pd.to_datetime(df["policyTerminationDate"])
-        duckdb_con.register("test_policies", df)
-    return _register
 
 
 # =============================================================

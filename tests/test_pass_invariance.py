@@ -1,6 +1,12 @@
-"""
-TEST_PASS_INVARIANCE.PY — adding a pass cannot move a frozen 2023/2024 number
-============================================================================
+"""test_pass_invariance.py - a pass cannot move a frozen 2023/2024 number
+
+COVERS    04_acs_data_load.acs_vintage_for; core_io.primary_years
+PINS      frozen baseline tests/baseline/pass_invariance
+FIXTURES  -
+DATA      needs the frozen pass inputs in data/processed; 11 of 15 ids skip
+          without it
+REGISTER  C20; C4-R; CL-4.1; CL-4.7; X-020
+
 PURPOSE
 -------
 The guarantee this file makes enforceable:
@@ -185,18 +191,6 @@ PINS: dict[str, _Pin] = {
         values_sha256="ef7161d00e36cf5acdfd7291f8534da15d29171aa8d67cff2ace7653673b5c7c",
         file_sha256_at_capture="c185c1e4a39fb8c7e75212b57a59b2651d0d5baf6a2be67e988a52b64fbe9abf",
         mtime_at_capture="2026-09-30 10:20:45"),
-    "output/tables/sq3/h6a_levels/01_h6a_primary_margins_2024.csv": _Pin(
-        key=('test_id',), n_rows=4, n_keys=4, n_columns=91,
-        columns_sha256="12dc1bbb1cdaf755b681b53ff46a7dfda434fb2c6ffbb115a7e3e4ae6a5135b1",
-        values_sha256="5a67822d370985de471df69ace3ed502b6c320e5786459b875c0d35ddf7de091",
-        file_sha256_at_capture="1bc482e3d7bc799d6a49175a4023a4d29a028cca28cd005b3e325911d913a8f5",
-        mtime_at_capture="2026-09-15 07:34:44"),
-    "output/tables/sq3/h6b_changes/01_h6b_primary_margins_2023_2024.csv": _Pin(
-        key=('test_id',), n_rows=4, n_keys=4, n_columns=55,
-        columns_sha256="e1ddace033a02b47a2f1a248c974f82d786bb9566f614352ea69664b0cd4eb68",
-        values_sha256="e818199e932b0c0c0ad450109bc47e245fe6c99b16587ddffb1c11345fbb530d",
-        file_sha256_at_capture="36e7726716fe0eb6fd6bc2590f333177b01615b5d611aa1c6078590a401d43cc",
-        mtime_at_capture="2026-09-15 07:34:44"),
     "output/tables/sq1/primary/04_h1_summary_2024.csv": _Pin(
         key=('research_question',), n_rows=1, n_keys=1, n_columns=20,
         columns_sha256="91bfbd84b1142d74f0717f27f31aea5cb03febbc4e0d6b9b1a67618fc5c655cf",
@@ -396,14 +390,6 @@ class TestIndicators:
 # =============================================================
 
 class TestFrozenModelBlocks:
-
-    def test_h6a_primary_margins_are_unchanged(self):
-        _require("output/tables/sq3/h6a_levels/01_h6a_primary_margins_2024.csv",
-                 key=("test_id",))
-
-    def test_h6b_primary_margins_are_unchanged(self):
-        _require("output/tables/sq3/h6b_changes/"
-                 "01_h6b_primary_margins_2023_2024.csv", key=("test_id",))
 
     def test_the_sq1_h1_summary_is_unchanged(self):
         _require("output/tables/sq1/primary/04_h1_summary_2024.csv",

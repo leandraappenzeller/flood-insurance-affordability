@@ -1,6 +1,11 @@
-"""
-TEST_NO_WRITES_TO_DATA_OR_OUTPUT.PY — the suite must not touch the artefacts
-============================================================================
+"""test_no_writes_to_data_or_output.py - the suite writes nothing there
+
+COVERS    -
+PINS      fingerprints every file under data/ and output/
+FIXTURES  -
+DATA      reads data/ and output/ (fingerprints only)
+REGISTER  -
+
 PURPOSE
 -------
 Fingerprint every file under `output/` and `data/` at the start of the pytest

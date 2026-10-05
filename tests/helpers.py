@@ -1,0 +1,132 @@
+"""helpers.py - helpers shared by several test modules
+
+COVERS    -
+PINS      -
+FIXTURES  -
+DATA      -
+REGISTER  D3.5
+
+One copy of each helper that two or more test modules used to define
+identically (D3.5, author's WEITER of 2026-10-05). The modules keep their own
+names for them as thin wrappers, so no test body changed. Plain functions, not
+fixtures: pytest.ini puts tests/ on the path, so a module imports them with
+`import helpers`.
+
+  load_stage                 a numbered src/ stage by file name
+                             (09b_upstream_alignment, ct_geography,
+                             sq1_appendix, stage07_repair, vintage_topology)
+  ledger_for,                the change-ledger look-ups of
+  licensed_columns           test_sq1_regression and test_sq2_regression,
+                             over the ledger the caller passes
+  scalar_leaves,             the two reference walks of the empty-container
+  empty_container_paths      footprint tests in the same two modules
+  write_crosswalk            the Census relationship file fixture of
+                             stage07_repair and vintage_topology
+  make_synthetic_threshold_data
+                             the known-threshold generator of test_threshold
+                             and test_threshold_h3
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+from typing import Iterable
+
+import numpy as np
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(REPO_ROOT, "src")
+
+
+# =============================================================
+# STAGE LOADER
+# =============================================================
+
+def load_stage(filename: str, alias: str):
+    """Import a numbered src/ module by path (its name starts with a digit)."""
+    spec = importlib.util.spec_from_file_location(alias, os.path.join(SRC, filename))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+# =============================================================
+# CHANGE-LEDGER HELPERS
+# =============================================================
+
+def ledger_for(ledger: Iterable, artefact: str) -> list:
+    """Every entry of *ledger* covering *artefact*."""
+    return [e for e in ledger if e.artefact == artefact]
+
+
+def licensed_columns(ledger: Iterable, artefact: str) -> set[str]:
+    """The union of columns any entry of *ledger* licenses for *artefact*."""
+    cols: set[str] = set()
+    for e in ledger_for(ledger, artefact):
+        cols.update(e.columns)
+    return cols
+
+
+def scalar_leaves(obj: object, prefix: str = "") -> dict[str, object]:
+    """The scalar leaves only, without the empty-container rule: the reference the
+    footprint test measures _flatten against."""
+    out: dict[str, object] = {}
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            out.update(scalar_leaves(v, f"{prefix}/{k}"))
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            out.update(scalar_leaves(v, f"{prefix}[{i}]"))
+    else:
+        out[prefix] = obj
+    return out
+
+
+def empty_container_paths(obj: object, prefix: str = "") -> list[str]:
+    out: list[str] = []
+    if isinstance(obj, dict):
+        if not obj:
+            out.append(prefix)
+        for k, v in obj.items():
+            out += empty_container_paths(v, f"{prefix}/{k}")
+    elif isinstance(obj, list):
+        if not obj:
+            out.append(prefix)
+        for i, v in enumerate(obj):
+            out += empty_container_paths(v, f"{prefix}[{i}]")
+    return out
+
+
+# =============================================================
+# CENSUS RELATIONSHIP FILE FIXTURE
+# =============================================================
+
+def write_crosswalk(tmp_path, header: str, rows) -> str:
+    """Write *header* and pipe-joined *rows* as tab20_fixture.txt; its path."""
+    lines = [header] + ["|".join(str(v) for v in r) for r in rows]
+    p = tmp_path / "tab20_fixture.txt"
+    p.write_text("\n".join(lines), encoding="utf-8")
+    return str(p)
+
+
+# =============================================================
+# SYNTHETIC THRESHOLD DATA
+# =============================================================
+
+def make_synthetic_threshold_data(
+    n: int = 3000, gamma_true: float = 0.012, beta1: float = 0.3, beta2: float = 4.0,
+    alpha1: float = 0.0, alpha2: float = 0.0, noise_sd: float = 0.0015,
+    n_clusters: int = 50, seed: int = 7,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Synthetic (y, q, X, w, cluster_ids) with a KNOWN threshold gamma_true
+    and known beta1 < beta2. Cluster ids are county-like blocks so bootstrap
+    resampling has structure."""
+    rng = np.random.default_rng(seed)
+    q = rng.uniform(0.001, 0.03, n)
+    d = (q <= gamma_true).astype(float)
+    y = d * (alpha1 + beta1 * q) + (1 - d) * (alpha2 + beta2 * q) + rng.normal(0, noise_sd, n)
+    X = np.empty((n, 0))
+    w = np.ones(n)
+    cluster_ids = np.array([f"c{i % n_clusters:03d}" for i in range(n)])
+    return y, q, X, w, cluster_ids

@@ -1,6 +1,11 @@
-"""
-regression_compare.py - the comparison primitives of the two change ledgers
-===========================================================================
+"""regression_compare.py - the comparison primitives of the two change ledgers
+
+COVERS    -
+PINS      -
+FIXTURES  -
+DATA      -
+REGISTER  -
+
 tests/test_sq1_regression.py and tests/test_sq2_regression.py compare frozen
 baselines with the working tree and let a ledger license the changes they find.
 The primitives that decide WHAT COUNTS AS A CHANGE live here, once:

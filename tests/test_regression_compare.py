@@ -1,6 +1,12 @@
-"""
-test_regression_compare.py - the behaviours of the shared comparison primitives
-==============================================================================
+"""test_regression_compare.py - the shared comparison primitives
+
+COVERS    regression_compare (the tests/ module)
+PINS      monkeypatched: VOLATILE_MANIFEST_KEYS; runs git (git history /
+          working-tree state)
+FIXTURES  -
+DATA      synthetic only (manifests in tmp_path)
+REGISTER  -
+
 The properties of tests/regression_compare.py that the two change ledgers rely
 on without asserting them literally: the boundary of a subtree licence, the
 float tolerance, NaN as a value equal to itself, the two empty containers as

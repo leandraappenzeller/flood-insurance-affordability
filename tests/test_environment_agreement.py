@@ -1,6 +1,11 @@
-"""
-TEST_ENVIRONMENT_AGREEMENT.PY — were these artefacts produced HERE?
-============================================================================
+"""test_environment_agreement.py - artefacts were produced in this environment
+
+COVERS    core_io.{environment_info, project_relative}
+PINS      -
+FIXTURES  -
+DATA      reads the run manifests under output/ and data/processed
+REGISTER  -
+
 PURPOSE
 -------
 Every manifest this project writes records the interpreter and the package
