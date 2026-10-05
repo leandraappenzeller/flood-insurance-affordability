@@ -4298,3 +4298,66 @@ Findings:
   by 07b; give it a public name (post hand-in; 07b and tests move).
 - F-112 MOBILE_HOME_FLOOR_CODE copies in 00/01/02/03 remain (F-66);
   03's copy is test-only.
+
+## CL-4.11 - the long-run median premium 2009-2024 (15); CBO income point in the premium/income figure (13); 09d/09e texts (F-88, F-90) (2026-10-05)
+
+Code 23e0c3f (15 + test), 677505d (13 + test), 59459b5 (09d/09e
+texts), b4f3549 (15 figure cosmetics); data 7fd4123 (CPI reference),
+8bcff8e (15 tables), 131efbe (figures manifest), SQ1 re-run after
+the CPI extension (09 x2, 09b x2 manifest-only; 09d, 09e text-only,
+d2_label_diff exit 0), 6e59746 (SQ1 baseline), 15 re-run for the
+figure. Suite 1974 / 3 / 1 xfailed / 0 failed [run].
+
+1. Stage 15 now writes nfip_sfh_median_premium_2009_2025.csv: at each
+   31 December 2009-2024 the median annual premium (policyCost) across
+   owner-occupied single-family policies (nfip_universes owner_sfh,
+   07's in_force_predicate, 50 states + DC), nominal and in 2024 USD
+   (core_stats.deflate_to, CPI-U CUUR0000SA0 annual averages),
+   computed inside the existing per-year single-family queries (one
+   pass, +15 s; the state-by-state query would have cost 384 s).
+   Consistency assertions [author rulings C-1 to C-5, 05.10.]: 2023
+   and 2024 must equal 03's own file (795 / 906) - they do; the 2016
+   value is USD 450, exactly CBO's Table 4 figure (independent
+   confirmation that the owner_sfh filter matches CBO's universe).
+   2025 is absent: the API cache holds counts only (the "2025 from
+   the local extract" decision stays open, F-105). Figure
+   output/figures/diagnostics/nfip_sfh_median_premium_2009_2025.png
+   (nominal solid, real dashed, y from 0, RR 2.0 reference lines),
+   sha256 in 15's provenance.json. Series [run], nominal / real 2024
+   USD: 2009 352 / 515; 2013 414 / 557; 2016 450 / 588; 2018 450 /
+   562; 2020 516 / 625; 2021 572 / 662; 2022 688 / 737; 2023 795 /
+   818; 2024 906 / 906. Reading: real premium flat 2009-2018 (515-590),
+   rising from 2019, +37 % real 2021-2024; SFH stock 3.01 M (2009) ->
+   2.46 M (2024).
+2. CPI reference extended (7fd4123): annual averages 2009-2015,
+   2017-2021 and 2025 (321.943) read from the BLS bulk file
+   cu.data.1.AllItems (saved 05.10.; the download endpoint throttled
+   scripts/cpi_u_fetch.py with 403, so the author saved the file in a
+   browser and a checked script appended the M13 rows); the five
+   years already present matched the bulk file exactly. 09 declares
+   the CPI file as an input, so 09 and 09b re-ran (manifests only)
+   before 09d could run (producer-staleness guard, by design).
+3. Figure premium_and_income_2016_2024 (677505d): CBO's 2016 income
+   (77,300; 101,031 in 2024 USD) drawn as a hollow grey point at
+   2016, not joined to the 2023-2024 line, annotated "not comparable"
+   [author, 05.10.: drawn rather than omitted, so the panel is not
+   empty at 2016 and the universe difference is visible].
+4. 09d SAMPLE_DEFINITION now 09's current B19013 sample text (F-88
+   closed); 09e's ROW_ALL text one sentence consistent with
+   rescue_confound_note (F-90 closed). Both re-captured in the SQ1
+   baseline.
+
+Findings:
+- F-113 table 05's "policy-level median premium" (797 / 907) is the
+  median over policies in FIAR-sample tracts only, not the universe's
+  (795 / 906): 09 restricts to tracts with >= 10 policies matched to
+  ACS. The 2 USD / 1 USD difference is recorded in 15's notes column;
+  the label in 05 should say "FIAR-sample policies".
+- F-114 buildingDescriptionCode is NULL on 5-55 % of rows depending
+  on the year; filter 23 keeps them, so the single-family rule screens
+  building types unevenly across years (footnote of the figure).
+- F-115 09d's sample text is a typed copy of 09's; a shared constant
+  would keep them equal (post hand-in).
+- F-116 scripts/cpi_u_fetch.py cannot read a locally saved bulk file
+  (no --file option); the author's append script lives in C:\cl1_runs
+  - bring a --file path into cpi_u_fetch.py post hand-in.
