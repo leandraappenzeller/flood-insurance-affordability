@@ -4,7 +4,7 @@ COVERS    -
 PINS      -
 FIXTURES  -
 DATA      -
-REGISTER  D3.5
+REGISTER  D3.5; CL-4.12 (F-123)
 
 One copy of each helper that two or more test modules used to define
 identically (D3.5, author's WEITER of 2026-10-05). The modules keep their own
@@ -25,11 +25,15 @@ fixtures: pytest.ini puts tests/ on the path, so a module imports them with
   make_synthetic_threshold_data
                              the known-threshold generator of test_threshold
                              and test_threshold_h3
+  write_manifest_json,       the producer-manifest and file writers of
+  touch                      test_sq1_appendix and test_sq1_core (CL-4.12,
+                             F-123)
 """
 
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 from typing import Iterable
 
@@ -96,6 +100,26 @@ def empty_container_paths(obj: object, prefix: str = "") -> list[str]:
         for i, v in enumerate(obj):
             out += empty_container_paths(v, f"{prefix}[{i}]")
     return out
+
+
+# =============================================================
+# PRODUCER-MANIFEST FIXTURE WRITERS
+# =============================================================
+
+def write_manifest_json(path: str, script: str, pairs, extra=None) -> None:
+    """A minimal producer manifest at *path*: the script and its input digests."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    body = {"script": script, "inputs": [{"path": p, "sha256": d} for p, d in pairs]}
+    body.update(extra or {})
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(body, fh)
+
+
+def touch(path: str, payload: bytes = b"x") -> None:
+    """Write *payload* to *path*, creating its directory."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as fh:
+        fh.write(payload)
 
 
 # =============================================================

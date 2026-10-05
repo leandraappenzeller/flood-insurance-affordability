@@ -50,6 +50,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+import helpers
+
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SRC = os.path.join(_ROOT, "src")
 sys.path.insert(0, _ROOT)
@@ -1340,17 +1342,11 @@ class TestInputDeclarations:
 
 
 def _write_manifest_json(path: str, script: str, pairs, extra=None) -> None:
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    body = {"script": script, "inputs": [{"path": p, "sha256": d} for p, d in pairs]}
-    body.update(extra or {})
-    with open(path, "w", encoding="utf-8") as fh:
-        json.dump(body, fh)
+    helpers.write_manifest_json(path, script, pairs, extra)
 
 
 def _touch(path: str, payload: bytes = b"x") -> None:
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "wb") as fh:
-        fh.write(payload)
+    helpers.touch(path, payload)
 
 
 class _Sentinel(Exception):

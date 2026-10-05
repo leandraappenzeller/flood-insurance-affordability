@@ -124,6 +124,22 @@ def make_df(*policies: dict[str, Any]) -> pd.DataFrame:
 
 
 # =============================================================
+# SQ2 OUTPUT FIXTURES (module scope)
+# =============================================================
+
+@pytest.fixture(scope="module")  # type: ignore[misc]
+def sq2_threshold_summary() -> pd.DataFrame:
+    """output/tables/sq2/primary/threshold_h3_summary.csv, the tracked H3 summary:
+    the one copy of the `summary` fixture of test_sq2_controls and test_sq2_iut
+    (CL-4.12, F-123). Skips when 10 has not written it."""
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "output", "tables", "sq2", "primary", "threshold_h3_summary.csv")
+    if not os.path.exists(path):
+        pytest.skip("threshold_h3_summary.csv absent; run 10 first")
+    return pd.read_csv(path)
+
+
+# =============================================================
 # SAMPLE-BASED FIXTURES (session scope)
 # =============================================================
 

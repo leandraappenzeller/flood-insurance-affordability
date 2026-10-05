@@ -78,10 +78,8 @@ def tr():
 
 
 @pytest.fixture(scope="module")
-def summary() -> pd.DataFrame:
-    if not os.path.exists(SUMMARY):
-        pytest.skip("threshold_h3_summary.csv absent; run 10 first")
-    return pd.read_csv(SUMMARY)
+def summary(sq2_threshold_summary) -> pd.DataFrame:
+    return sq2_threshold_summary
 
 
 # =============================================================

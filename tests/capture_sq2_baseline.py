@@ -172,9 +172,10 @@ def environment_info() -> tuple[dict[str, object], str]:
     `core_io.environment_info()` is the project's own recorder and is what every
     run manifest under `output/` uses, so reusing it makes the baseline's
     environment block directly comparable with a run's. It lives in `src/`, which
-    is not on the path in a tests context, so the import is attempted explicitly
-    and falls back rather than failing the capture. The source is recorded either
-    way, so a reader never has to guess which shape the block has.
+    this module puts on the path when it loads, where it also imports
+    core_io.sha256_file (D3.5): core_io is therefore always importable here, a
+    missing core_io fails the import of this module, and the fallback branch
+    below is never taken (F-121). The source is recorded in the block either way.
     """
     src = os.path.join(REPO_ROOT, "src")
     if src not in sys.path:
@@ -392,7 +393,7 @@ def check() -> int:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[1])
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--check", action="store_true",
                         help="verify against the frozen baseline instead of re-freezing")
     args = parser.parse_args()

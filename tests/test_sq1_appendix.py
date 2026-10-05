@@ -33,7 +33,6 @@ Grouped by what they protect:
   8  import purity and reproducibility
 """
 
-import hashlib
 import io
 import json
 import os
@@ -77,11 +76,7 @@ def _load(filename: str, alias: str):
 
 
 def _sha256(path: str) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for block in iter(lambda: fh.read(1 << 20), b""):
-            h.update(block)
-    return h.hexdigest()
+    return core_io.sha256_file(path)
 
 
 def _run_09d(output_dir):
@@ -716,17 +711,11 @@ class _Sentinel(Exception):
 
 
 def _write_manifest_json(path: str, script: str, pairs, extra=None) -> None:
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    body = {"script": script, "inputs": [{"path": p, "sha256": d} for p, d in pairs]}
-    body.update(extra or {})
-    with open(path, "w", encoding="utf-8") as fh:
-        json.dump(body, fh)
+    helpers.write_manifest_json(path, script, pairs, extra)
 
 
 def _touch(path: str, payload: bytes = b"x") -> None:
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "wb") as fh:
-        fh.write(payload)
+    helpers.touch(path, payload)
 
 
 class TestProducerGuardWiring:

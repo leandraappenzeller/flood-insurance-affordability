@@ -784,6 +784,6 @@ def main(allow_dirty: bool = False) -> None:
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--allow-dirty", action="store_true")
     main(ap.parse_args().allow_dirty)

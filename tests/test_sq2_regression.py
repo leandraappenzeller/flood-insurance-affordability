@@ -104,7 +104,6 @@ if _TESTS_DIR not in sys.path:
 from capture_sq2_baseline import (        # noqa: E402 — path set immediately above
     ARTEFACTS,
     ARTEFACT_DIR,
-    COPY,
     COPY_ARTEFACTS,
     HASH_SHAPE,
     HASH_SHAPE_ARTEFACTS,

@@ -29,7 +29,6 @@ import hashlib
 import json
 import os
 import re
-import subprocess
 import sys
 from datetime import datetime
 
@@ -75,6 +74,11 @@ def ledger_on():
     nl = "\r\n" if "\r\n" in t else "\n"
     if "LEDGER = LEDGER + _D2_2026_10" in t:
         sys.exit("ABORT: ledger already on")
+    # F-122: ledger-retire replaces the "on" line, so the check above cannot see a
+    # retired entry; a second ledger-on would license it again.
+    if re.search(r"RETIRED = RETIRED \+ _retire\(\s*_D2_2026_10,", t):
+        sys.exit("ABORT: _D2_2026_10 is already retired (RETIRED = RETIRED + "
+                 "_retire(_D2_2026_10, ...)); ledger-on would license it again")
     t = replace_once(t, ANCHOR.replace("\n", nl),
                      ON_LINE.replace("\n", nl) + ANCHOR.replace("\n", nl), "ledger-on")
     write(LEDGER_FILE, t)

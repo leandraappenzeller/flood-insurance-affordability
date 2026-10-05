@@ -382,6 +382,7 @@ D35_STMT_DELETIONS: dict[str, tuple[tuple[str, str], ...]] = {
 # expression or statement of the anchor rewritten, e.g. a reference to the moved
 # table) and MOVED_IN (a constant identical to the anchor's in another file).
 _DED = "nfip_universes.DEDUCTIBLE_USD"
+_B19 = "interpolate_median_from_b19001"
 CL412_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
     "sq2_core.py": ("aggregate_outcome_year",),
     "09c_FIAR_response_link.py": ("_building_deductible_case_sql",),
@@ -389,9 +390,12 @@ CL412_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
     "sq2_dii_diagnostic.py": ("_ded_case",),
     "test_fiar_response.py": ("TestOutcomeFormulas.test_deductible_code_mapping_drives_dii",),
     "07_acs_nfip_match.py": ("rescue_vintage_tracts",),
+    "capture_sq2_baseline.py": ("environment_info",),      # item 5, F-121
     "test_dynamic_indicators.py": ("TestDeductibleMapping",),
 }
 CL412_NONDEF_DELETIONS: dict[str, tuple[str, ...]] = {
+    "test_sq2_regression.py": ("COPY",),          # item 5, A-4
+    "test_sq1_appendix.py": ("hashlib",),          # item 5, F-123
     "sq2_core.py": ("DEDUCTIBLE_USD",),
     "09c_FIAR_response_link.py": ("DEDUCTIBLE_USD",),
     "10_SQ2_indicators.py": ("DEDUCTIBLE_MAP",),
@@ -404,6 +408,8 @@ CL412_NONDEF_ADDED: dict[str, tuple[str, ...]] = {
         "sq2_core.py", "09c_FIAR_response_link.py", "10_SQ2_indicators.py",
         "02_nfip_quality_check.py", "sq2_dii_diagnostic.py", "test_fiar_response.py",
         "test_sq2_dii_diagnostic.py")},
+    "test_sq1_core.py": ("import helpers",),
+    "helpers.py": ("import json",),
 }
 CL412_STMT_DELETIONS: dict[str, tuple[tuple[str, str], ...]] = {
     "02_nfip_quality_check.py": (("check_building_deductible_code", "deductible_map = ..."),
@@ -416,18 +422,34 @@ CL412_SUBSTITUTIONS: dict[str, tuple[tuple[str, str], ...]] = {
     "02_nfip_quality_check.py": (("deductible_map", _DED),),
     "07b_tract_units.py": (("import sq2_core", "import nfip_universes"),
                            ("sq2_core.DEDUCTIBLE_USD", _DED),
-                           ("_MATCH._interpolate_median_from_b19001", "_MATCH.interpolate_median_from_b19001")),
+                           ("_MATCH._" + _B19, "_MATCH." + _B19)),
     "sq2_dii_diagnostic.py": (("sq2_core.DEDUCTIBLE_USD", _DED),),
     "test_fiar_response.py": (("fr.DEDUCTIBLE_USD", _DED),),
     "test_sq2_dii_diagnostic.py": (("sq2_core.DEDUCTIBLE_USD", _DED),),
     # item 4 (F-111): the public B19001 interpolation name, at every call site
-    "07_acs_nfip_match.py": (("_interpolate_median_from_b19001", "interpolate_median_from_b19001"),),
-    "test_b19001_definitions_agree.py": (("match._interpolate_median_from_b19001", "match.interpolate_median_from_b19001"),),
-    "test_stage07_repair.py": (("EQ._interpolate_median_from_b19001", "EQ.interpolate_median_from_b19001"),),
-    "test_tract_units.py": (("M07._interpolate_median_from_b19001", "M07.interpolate_median_from_b19001"),),
+    "07_acs_nfip_match.py": (("_" + _B19, _B19),),
+    "test_b19001_definitions_agree.py": (("match._" + _B19, "match." + _B19),),
+    "test_stage07_repair.py": (("EQ._" + _B19, "EQ." + _B19),),
+    "test_tract_units.py": (("M07._" + _B19, "M07." + _B19),),
+    # item 5 (F-118): the argparse description is the title, line 0
+    **{f: (("__doc__.split('\\n')[1]", "__doc__.split('\\n')[0]"),) for f in (
+        "c20_rescue_code_diagnostic.py", "capture_sq1_baseline.py",
+        "capture_sq2_baseline.py")},
+}
+# item 5 (F-123): helper bodies replaced by calls into tests/helpers.py, core_io
+# or the conftest fixture ("*": the signature changed too)
+CL412_REPLACED: dict[str, tuple[str, ...]] = {
+    "test_sq1_appendix.py": ("_write_manifest_json", "_touch", "_sha256"),
+    "test_sq1_core.py": ("_write_manifest_json", "_touch"),
+    "test_sq2_controls.py": ("summary*",),
+    "test_sq2_iut.py": ("summary*",),
+}
+CL412_NEW_DEFS: dict[str, tuple[str, ...]] = {
+    "helpers.py": ("write_manifest_json", "touch"),
+    "conftest.py": ("sq2_threshold_summary",),
 }
 CL412_RENAMES: dict[str, dict[str, str]] = {
-    "07_acs_nfip_match.py": {"_interpolate_median_from_b19001": "interpolate_median_from_b19001"},
+    "07_acs_nfip_match.py": {"_" + _B19: _B19},
 }
 
 # The approved lists of each batch, keyed by its anchor (a commit-hash prefix).
@@ -453,7 +475,8 @@ BATCHES: dict[str, dict[str, dict]] = {
                 "defs": {}, "nondefs": CL412_NONDEF_DELETIONS,
                 "renames": CL412_RENAMES, "added": CL412_NONDEF_ADDED,
                 "stmts": CL412_STMT_DELETIONS, "substitutions": CL412_SUBSTITUTIONS,
-                "moved_in": CL412_MOVED_IN, "split_imports": True},
+                "moved_in": CL412_MOVED_IN, "replaced": CL412_REPLACED,
+                "new_defs": CL412_NEW_DEFS, "split_imports": True},
 }
 
 
@@ -827,15 +850,28 @@ def prove(repo: str, anchor: str, rel: str) -> tuple[bool, str]:
             new_rest = [s for s in new_rest if s is not hit[0]]
             notes.append(f"  added non-def   {base}: {text}")
     for q in replaced:
+        # "name*": the signature was approved to change too (CL-4.12: a fixture
+        # that now requests the shared conftest fixture); it is printed.
+        sig = q.endswith("*")
+        q = q.rstrip("*")
         o, n = _find_def(old_defs, q), _find_def(new_defs, q)
         if o is None or n is None:
             fails.append(f"replaced {q}: missing in the {'anchor' if o is None else 'new'} file")
             continue
         body = n.body[1:] if n.body and _is_doc(n.body[0]) else n.body
-        notes.append(f"  replaced body   {base}: {q} -> "
+        notes.append(f"  replaced body   {base}: {q}"
+                     + (f"({ast.unparse(n.args)})" if sig else "") + " -> "
                      + " / ".join(ast.unparse(s) for s in body))
+        if sig:
+            o.args = n.args
         for d in (o, n):
             d.body = [d.body[0]] if d.body and _is_doc(d.body[0]) else [ast.Pass()]
+    for name in lists.get("new_defs", {}).get(base, ()):
+        if name in old_defs or name not in new_defs:
+            fails.append(f"approved new def {name}: already in the anchor or not added")
+            continue
+        new_defs = {k: v for k, v in new_defs.items() if k != name}
+        notes.append(f"  new def         {base}: {name}")
     for what in sorted(moves):
         if what != "__main__":
             fails.append(f"unknown approved move {what!r}")
@@ -927,7 +963,7 @@ def prove(repo: str, anchor: str, rel: str) -> tuple[bool, str]:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("files", nargs="+", help="paths relative to the repo, e.g. src/core_io.py")
     ap.add_argument("--anchor", default=ANCHOR)
     ap.add_argument("--repo", default=REPO)
