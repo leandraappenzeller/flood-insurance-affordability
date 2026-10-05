@@ -1,6 +1,23 @@
-"""
-01_NFIP_EXPLORE.PY — Exploratory checks on non-analytical variables
-=====================================================================
+"""01_nfip_explore.py - exploratory checks on the variables 00 does not carry
+
+PURPOSE   EVIDENCE ONLY: reads the raw extract, measures the variables 00
+          does not carry forward, and prints what it finds. It writes no
+          artefact and no manifest, nothing reads it, and re-running it
+          changes no number. Each filter 03 applies on those variables is
+          justified by a measurement here.
+INPUTS    data/raw/FimaNfipPoliciesV2.parquet (73,601,802 records, 2026-08
+            re-pull); 00 need not have run
+OUTPUTS   none (console; log output/logs/nfip_explore.log)
+RUN       python src/01_nfip_explore.py [--allow-dirty]
+CONTENTS   1 IMPORTS                                 (imports)
+           2 PROVENANCE                              LOG_PATH
+           3 CONSTANTS                               MOBILE_HOME_FLOOR_CODE
+CONTRACT  Mirrors 00's pre-filter (the window condition is licensed here by
+          tests/test_in_force_single_definition.py). Filters 18 and 23 drop
+          NULLs here; 03 keeps them (F-29). MOBILE_HOME_FLOOR_CODE is a copy
+          (F-66).
+REGISTER  D-S3; F-29; F-66
+
 ROLE IN THE PIPELINE (D-S3): THIS STAGE PRODUCES NO ARTEFACT AND FEEDS
 NOTHING. It is a one-off EVIDENCE stage: it reads the raw extract, measures
 the variables that 00_nfip_data_load.py does not carry forward, and prints
@@ -14,9 +31,6 @@ justification matches the data. That is why it stays in the repository
 rather than being deleted as dead weight, and why it is not part of the SQ1
 chain: that chain exists to keep artefacts in dependency order, and this
 stage produces no artefact and has no place in that order.
-
-INPUT:  FimaNfipPoliciesV2.parquet (raw NFIP dataset, 73,601,802 records, 2026-08 re-pull)
-OUTPUT: no file output — results printed to console
 
 Examines variables that are NOT loaded into the analytical dataset
 in 00_nfip_data_load.py. Checks motivate additional filters applied
@@ -59,9 +73,9 @@ them (the OR ... IS NULL clauses of nfip_universes).
 Reads only the raw extract; 00_nfip_data_load.py need not have run.
 """
 
-# =============================================================
-# IMPORTS
-# =============================================================
+# #####################################################################
+# 1  IMPORTS
+# #####################################################################
 import re
 import sys
 import os
@@ -87,9 +101,9 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
-# =============================================================
-# PROVENANCE
-# =============================================================
+# #####################################################################
+# 2  PROVENANCE
+# #####################################################################
 # NO MANIFEST, deliberately. This stage writes no artefact (see the ROLE
 # header above): a manifest whose outputs list is empty would record that
 # nothing was produced, which the absence of a manifest already says. What
@@ -98,12 +112,10 @@ RUN_ROOT: str = core_io.run_root()
 # commit, and a fixed-path log, so the last run's evidence is findable.
 LOG_PATH: str = os.path.join("output", "logs", "nfip_explore.log")
 
-# Set from the CLI in __main__; read by main().
-ALLOW_DIRTY: bool = False
 
-# =============================================================
-# CONSTANTS
-# =============================================================
+# #####################################################################
+# 3  CONSTANTS
+# #####################################################################
 # Mobile-home floor code under pre-RR2.0 occupancyType = 1 coding
 MOBILE_HOME_FLOOR_CODE = 5
 # Year bounds for analysis window (derived from config.YEARS for robustness,
@@ -489,7 +501,6 @@ if __name__ == "__main__":
                               "measurements printed by such a run correspond to no "
                               "commit and must not be cited as reproducible from one.")
     _args = _parser.parse_args()
-    ALLOW_DIRTY = _args.allow_dirty
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
