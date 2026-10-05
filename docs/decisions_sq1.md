@@ -4099,3 +4099,80 @@ Findings (none changed; lines at 4246338):
   r02 fiar_mean_analog (:1287, :1304).
 - F-92 README run order and 09c inputs miss 07b and 08 (README:65,
   :118-126). Fix in the README pass.
+
+## D3.2 - SQ2 stages: order, uniform header, dead weight deleted (2026-10-02)
+
+Anchor 917d6f7; 27164a5 10_SQ2_threshold, 3c60edb 10_SQ2_indicators,
+f0d7f3f 10b, 07735ac 10d, 5724a30 10e, 65da969 sq2_hls, 1139e18
+sq2_hls_mc, 02b95d6 sq2_hls_diagnostics, a1cac6f sq2_segmented,
+a2065d8 sq2_slopes, 45f8beb sq2_trim_diagnostic, 4ffbdde
+sq2_eta_diagnostics, 2ac4105 sq2_validate_hansen, 8a1ca39
+sq2_build_durlauf_johnson, 490d411 evidence copy
+(docs/evidence/d3_split_assessment_20261002/: d3_part_a.txt,
+d3r_part_a.txt, inventory_names.txt) + README sentence and line count,
+4433e6e proof script (approved non-def moves; check D ignores files
+that define their own same-named function). "D3 AST PROOF: PASS - 14
+file(s) against 917d6f7" [run]; failing set identical to the anchor;
+author's suite 1964 / 3 / 1 xfailed / 0 failed [run].
+10_SQ2_threshold stays one file by decision (see D3.0): nine sections
+(1 config, 2 samples/panels/outcomes, 3 estimation core, 4 income
+terciles and HBS, 5 specifications/verdicts/labels, 6 output layout,
+7 cells and stage loop, 8 report writers and manifest, 9 CLI), table
+of contents and sibling contract in the header, 13 old banners
+demoted to subheadings; deleted H3_PATTERNS, ALLOW_DIRTY/FORCE_STALE,
+T-1 to T-4 (T-5 kept); _geo_paths docstring corrected.
+10_SQ2_indicators: no reorder (already in build order, fixed by its
+constants), 12 banners, letters -> console-step column in CONTENTS;
+deleted apply_filter and AttritionLog (no reader), NFIP_MAX_CONTENTS_
+COVERAGE, ALLOW_DIRTY/FORCE_STALE, six tombstones incl. the empty
+"STEP I - FL vs AZ" section. 10b: six sections, untrue banner "THE
+with-controls VARIANTS" replaced, two unused CLI globals deleted.
+10d/10e: main last. sq2_hls: __main__ guard moved from mid-file to
+the end (only non-def move; main reads none of the eight names bound
+after the old position). sq2_eta_diagnostics: FIGURE_SOURCES deleted,
+its panel notes kept as a comment. Kept on the author's word:
+H3_VERDICTS, _CELL_ESTIMATOR_PARTS, cv_bandwidth, r2_from_fit. No
+console, table or frozen-baseline string changed; the module
+docstrings that feed --help changed with the headers.
+
+Findings (none changed; lines at 917d6f7):
+- F-93 10_SQ2_threshold.stage_inputs (:4950-4991) does not declare
+  07b's tract_units_{pair}.parquet and unit_panel_{pair}.parquet
+  although build_base_panel reads both (:1549, :1801) and since C20
+  they ARE the analysis universe; the staleness guard cannot see them.
+  10b inherits the gap via tr.stage_inputs; 10d declares two inputs;
+  sq2_hls lists no unit files; 10_SQ2_indicators already declares
+  both. Fix after the hand-in (behaviour: manifests gain two
+  declared_inputs, a stale unit panel stops 10/10b unless --force):
+  two StageInput entries with produced_by 07b and depends_on nfip,
+  plus a test planting a stale unit panel. Most important open item
+  of the series.
+- F-94 threshold_h3_robustness.csv carries four columns no variant
+  fills since the control variants went (2026-08-10):
+  tau_hat_diff_vs_primary, tau_hat_reldiff_vs_primary,
+  primary_tau_in_variant_ci, variant_tau_in_primary_ci. Schema
+  change: drop or fill; the 10b header says they are empty.
+- F-95 sq2_validate_hansen.hansen_design builds a "clusters" entry
+  (:256) nothing reads since 10 lost the cluster generalisation. Body
+  change, post hand-in.
+- F-96 _base in the __main__ guards of 10 and 10_SQ2_indicators is
+  dead (same binding D3.1 removed from 09c/09e); deleted as the first
+  commit of D3.3 on the author's word.
+- F-97 10b console line hard-codes the three primary rows
+  (len(frame) - 3, :754). Console only.
+- F-98 10_SQ2_indicators "no number here is an H2 estimate" rested on
+  a panel difference C20 removed; ruled 02.10.: the rule stays (H2 is
+  10b's test, 10_SQ2_indicators describes); header states it so.
+- F-99 CLI-global pattern differs by stage (09* read
+  globals()["ALLOW_DIRTY"]; SQ2 stages declared and never read). One
+  pattern, post hand-in.
+- F-100 10_SQ2_indicators carries three step vocabularies (letters,
+  console steps 1-11 with 5.2/5.3/5.4/8.2, "Step I4" in old text);
+  one vocabulary changes console strings - post hand-in. README SQ2
+  rows for 10 and 10_SQ2_indicators omit 07b's unit files (README:75)
+  - README pass.
+- F-101 duplicated helpers: 10_SQ2_indicators._shared_input ==
+  10.shared_input (home core_io); apply_filter in 03/06/07/10 (one
+  helper); _geo_paths in 10 and 09c (core_geo). sq2_hls_mc and
+  sq2_hls _xi_star_by_group share name and signature but not body -
+  not a duplicate.
