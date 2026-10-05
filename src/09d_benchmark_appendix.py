@@ -69,6 +69,9 @@ from config import (
     YEARS,
     PROCESSED_DATA_DIR,
     MIN_POLICIES_PER_TRACT,
+    IN_FORCE_MODE,
+    IN_FORCE_SNAPSHOT_MONTH_DAY,
+    EXCLUDE_CANCELLED_AT_SNAPSHOT,
 )
 
 import numpy as np
@@ -252,7 +255,7 @@ def _counting_unit_from_primary_manifest(base_dir: str) -> dict[str, object]:
 
 def set_basis_from_primary_manifest(base_dir: str) -> core.BasisSpec:
     """Resolve the income basis of the primary run this appendix reads."""
-    global BASIS
+    global BASIS, SAMPLE_DEFINITION
     path = os.path.join(base_dir, PRIMARY_MANIFEST_PATH)
     if not os.path.exists(path):
         raise FileNotFoundError(
@@ -270,6 +273,12 @@ def set_basis_from_primary_manifest(base_dir: str) -> core.BasisSpec:
             f"{ANALYSIS_INCOME_BASIS!r} and describes its numbers as that "
             "denominator in prose. Refusing to run.")
     BASIS = spec
+    # The ONE sample text (sq1_core.sample_definition, F-115) for the basis the
+    # primary run recorded, plus what this appendix adds to it.
+    SAMPLE_DEFINITION = core.sample_definition(
+        spec, min_policies=MIN_POLICIES_PER_TRACT, in_force_mode=IN_FORCE_MODE,
+        snapshot_month_day=IN_FORCE_SNAPSHOT_MONTH_DAY,
+        exclude_cancelled=EXCLUDE_CANCELLED_AT_SNAPSHOT) + APPENDIX_SAMPLE_NOTE
     return spec
 
 
@@ -300,18 +309,13 @@ OUT_A03 = f"a03_choi_distribution_{PRIMARY_YEAR}.csv"
 OUT_A04 = "a04_choi_robustness_summary.csv"
 OUT_A05 = "a05_choi_appendix_summary.csv"
 
-SAMPLE_DEFINITION: str = (
-    f"US census tracts with >= {MIN_POLICIES_PER_TRACT} in-force NFIP single-family "
-    "policies (cross-year rescue: retained if the floor is cleared in any analysis "
-    "year), matched to ACS 5-year B19013 tract median household income, with "
-    "retired 2010-vintage tracts reconstructed only where the Census 2020<->2010 "
-    "relationship file defines a complete exact partition into available 2020 "
-    "successors; tracts requiring geographic allocation, or lacking complete "
-    "successor data, are excluded. Counting unit: policies in force at 12-31 of "
-    "the analysis year (point-in-time snapshot, excluding records cancelled on or "
-    "before that date), so the policy floor is a floor on policies in force, not "
-    "on policy terms. This is the primary SQ1 sample, read from the shared "
-    "fiar_tract files rather than rebuilt")
+# The sample text is sq1_core.sample_definition's for the recorded basis (F-115,
+# CL-4.12), set by set_basis_from_primary_manifest() before any table is built;
+# this appendix adds one sentence to it.
+APPENDIX_SAMPLE_NOTE: str = (
+    ". This is the primary SQ1 sample, read from the shared fiar_tract files rather "
+    "than rebuilt")
+SAMPLE_DEFINITION: str | None = None
 
 # The two definitions compared in section A. Only the premium statistic differs.
 DEFINITIONS: tuple[tuple[str, str, str, str], ...] = (

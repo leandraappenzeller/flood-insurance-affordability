@@ -20,7 +20,7 @@ OUTPUTS   1 benchmarks    CBO_* / CHOI_* source facts and their page strings,
           3 income basis  INCOME_BASIS_DEFAULT, INCOME_BASIS_CHOICES,
                           *_FILENAME_TMPL, fiar_tract_filename_tmpl, BasisSpec,
                           basis_spec, basis_spec_from_manifest, BasisPaths,
-                          basis_paths, assert_frame_basis
+                          basis_paths, assert_frame_basis, sample_definition
           4 FIAR          compute_fiar_ratios
           5 estimands     equal_weights, weighted_share_above,
                           weighted_share_within, central_mass_percentiles,
@@ -653,6 +653,43 @@ def basis_spec_from_manifest(block: dict, label: str) -> BasisSpec:
     spec = {target: block[source] for target, source in field_map.items()}
     spec["raw_filename"] = block.get("raw_filename", "")
     return BasisSpec(str(block["basis"]), spec)
+
+
+def sample_definition(spec: BasisSpec, *, min_policies: int, in_force_mode: str,
+                      snapshot_month_day: str, exclude_cancelled: bool) -> str:
+    """The SQ1 sample definition, the ONE text 09 and 09d both write (F-115,
+    CL-4.12). The caller passes its config values; this module reads no config.
+
+    The text states the COUNTING UNIT explicitly, because the same floor means
+    different things under the two in-force modes: *min_policies* policies in
+    force, or that many policy TERMS (roughly half as many continuously insured
+    households). In window mode (retired, docs/decisions_sq1.md D-CU) the
+    string carries no counting-unit sentence. Window mode is never used for
+    thesis outputs, and the counting_unit column written into every artefact
+    states what it counts.
+    """
+    base = (
+        f"US census tracts with >= {min_policies} in-force NFIP single-family "
+        "policies (cross-year rescue: retained if the floor is cleared in any analysis "
+        f"year), matched to ACS 5-year {spec.acs_table} {spec.fiar_denominator_phrase}, "
+        + ("with retired 2010-vintage tracts reconstructed only where the Census "
+           "2020<->2010 relationship file defines a complete exact partition into "
+           "available 2020 successors; tracts requiring geographic allocation, or "
+           "lacking complete successor data, are excluded"
+           if spec.rescue_from_brackets else
+           "with retired 2010-vintage tracts excluded rather than reconstructed: "
+           "this basis has no bracket table that can be summed over an exact "
+           "partition, and the one other estimator, an area-weighted average of "
+           "successor medians, is withdrawn"))
+    if in_force_mode == "window":
+        return base
+    cancelled = ("excluding records cancelled on or before that date"
+                 if exclude_cancelled
+                 else "including records already cancelled on that date")
+    return (f"{base}. Counting unit: policies in force at "
+            f"{snapshot_month_day} of the analysis year "
+            f"(point-in-time snapshot, {cancelled}), so the policy floor is a "
+            f"floor on policies in force, not on policy terms")
 
 
 class BasisPaths:

@@ -292,37 +292,13 @@ OUT_INCOME_MOE  = "income_denominator_precision.csv"
 OUT_INCOME_WEIGHTING = "income_weighting_replication.csv"
 TOP_N: int = 10
 
-# The sample definition states the COUNTING UNIT explicitly, because the same
-# floor means different things under the two in-force modes:
-# MIN_POLICIES_PER_TRACT policies in force, or that many policy TERMS (roughly
-# half as many continuously insured households).
-#
-# In window mode (retired, docs/decisions_sq1.md D-CU) the string carries no
-# counting-unit sentence. Window mode is never used for thesis outputs, and the
-# counting_unit column written into every artefact states what it counts.
+# The sample definition's ONE text is sq1_core.sample_definition (F-115, CL-4.12);
+# 09d reads the same function. This stage passes its config.
 def _sample_definition(spec: core.BasisSpec) -> str:
-    base = (
-        f"US census tracts with >= {MIN_POLICIES_PER_TRACT} in-force NFIP single-family "
-        "policies (cross-year rescue: retained if the floor is cleared in any analysis "
-        f"year), matched to ACS 5-year {spec.acs_table} {spec.fiar_denominator_phrase}, "
-        + ("with retired 2010-vintage tracts reconstructed only where the Census "
-           "2020<->2010 relationship file defines a complete exact partition into "
-           "available 2020 successors; tracts requiring geographic allocation, or "
-           "lacking complete successor data, are excluded"
-           if spec.rescue_from_brackets else
-           "with retired 2010-vintage tracts excluded rather than reconstructed: "
-           "this basis has no bracket table that can be summed over an exact "
-           "partition, and the one other estimator, an area-weighted average of "
-           "successor medians, is withdrawn"))
-    if IN_FORCE_MODE == "window":
-        return base
-    cancelled = ("excluding records cancelled on or before that date"
-                 if EXCLUDE_CANCELLED_AT_SNAPSHOT
-                 else "including records already cancelled on that date")
-    return (f"{base}. Counting unit: policies in force at "
-            f"{IN_FORCE_SNAPSHOT_MONTH_DAY} of the analysis year "
-            f"(point-in-time snapshot, {cancelled}), so the policy floor is a "
-            f"floor on policies in force, not on policy terms")
+    return core.sample_definition(
+        spec, min_policies=MIN_POLICIES_PER_TRACT, in_force_mode=IN_FORCE_MODE,
+        snapshot_month_day=IN_FORCE_SNAPSHOT_MONTH_DAY,
+        exclude_cancelled=EXCLUDE_CANCELLED_AT_SNAPSHOT)
 
 
 # Recomputed by set_income_basis(): the sample definition names the ACS table and
