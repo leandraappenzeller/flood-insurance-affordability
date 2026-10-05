@@ -1,4 +1,15 @@
-"""
+"""audit_reproducibility.py - stage provenance and stale artefacts
+
+PURPOSE   A tool, not a stage: scans every src/ script for provenance features
+          (text heuristic, part A) and compares artefact and input modification
+          times (part B).
+INPUTS    src/*.py; the artefacts under data/processed/ and output/tables/ and
+          the inputs they were computed from
+OUTPUTS   output/tables/pipeline/reproducibility_audit/ (one CSV per part)
+RUN       python scripts/audit_reproducibility.py - before a hand-in audit;
+          read-only towards every analysis artefact
+REGISTER  -
+
 AUDIT_REPRODUCIBILITY.PY — which pipeline stages carry a provenance record,
                            and which artefacts are stale
 
