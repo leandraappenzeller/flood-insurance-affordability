@@ -1,6 +1,14 @@
-"""
-CPI_U_FETCH.PY — fetch CPI-U annual averages from BLS and check them before use
-============================================================================
+"""cpi_u_fetch.py - fetch CPI-U annual averages and check them before use
+
+PURPOSE   Fetches BLS CPI-U annual averages for a stated year and checks that
+          the value is the one BLS publishes for that year; --verify checks
+          data/reference/cpi_u_reference.csv row by row.
+INPUTS    the BLS API; data/reference/cpi_u_reference.csv
+OUTPUTS   none (prints; the reference CSV is edited by hand)
+RUN       python scripts/cpi_u_fetch.py --year YYYY | --verify - before a CPI
+          row is added and before 13/15 are re-run
+REGISTER  CL-4.11; F-116
+
 PURPOSE
 -------
 `data/reference/cpi_u_reference.csv` is the version-controlled deflator table.
