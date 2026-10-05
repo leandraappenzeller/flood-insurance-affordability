@@ -1,6 +1,14 @@
-"""
-TEST_TRACT_UNITS.PY - the C20 unit rule of src/07b_tract_units.py
-=================================================================
+"""test_tract_units.py - the C20 unit rule of 07b
+
+COVERS    07_acs_nfip_match._interpolate_median_from_b19001;
+          07b_tract_units.{build_units, locate_units, unit_aggregates,
+          unit_income}; core_io.load_sibling; core_stats;
+          sq1_core.compute_fiar_ratios
+PINS      -
+FIXTURES  -
+DATA      synthetic only
+REGISTER  C20
+
 Three behaviours on synthetic inputs in tmp_path:
 
   1. a pure split forms ONE unit whose policies are the sum over its codes

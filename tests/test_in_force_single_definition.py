@@ -1,6 +1,12 @@
-"""
-TEST_IN_FORCE_SINGLE_DEFINITION.PY — one in-force definition, one copy of it
-============================================================================
+"""test_in_force_single_definition.py - one in-force definition, one copy of it
+
+COVERS    07_acs_nfip_match.in_force_predicate and every src/ module that calls
+          it
+PINS      source text of src/ (call-site counts)
+FIXTURES  -
+DATA      synthetic only
+REGISTER  C20
+
 PURPOSE
 -------
 "In force in year Y" has exactly one definition in this project:

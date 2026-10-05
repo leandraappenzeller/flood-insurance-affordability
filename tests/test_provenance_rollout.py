@@ -1,6 +1,13 @@
-"""
-tests/test_provenance_rollout.py — the SQ1 provenance standard on stages 00–08
-==============================================================================
+"""test_provenance_rollout.py - the provenance standard on stages 00-08
+
+COVERS    04_acs_data_load.stage_inputs; core_io.{StageInput,
+          assert_inputs_not_stale, assert_producer_inputs_current, git_state,
+          recorded_input_hashes, require_clean_working_tree} +2 more
+PINS      runs git (git history / working-tree state)
+FIXTURES  fixture_repo
+DATA      reads tracked output/ tables
+REGISTER  D1; F-28
+
 Stages 00–08 carry the SQ1 provenance standard: a manifest where a stage writes
 an artefact, a clean-tree guard, a staleness guard, a fixed-path log. This
 module checks it at the level it can be checked without running the pipeline —

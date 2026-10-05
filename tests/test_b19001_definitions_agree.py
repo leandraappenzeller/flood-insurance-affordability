@@ -1,6 +1,13 @@
-"""
-tests/test_b19001_definitions_agree.py - the B19001 bracket definitions must agree
-===================================================================================
+"""test_b19001_definitions_agree.py - the B19001 bracket definitions agree
+
+COVERS    04_acs_data_load; 05_acs_quality_check;
+          07_acs_nfip_match._interpolate_median_from_b19001; 10_SQ2_threshold;
+          13_figures; core_stats
+PINS      -
+FIXTURES  -
+DATA      synthetic only
+REGISTER  -
+
 The sixteen ACS B19001 household-income classes have ONE definition of their dollar
 bounds, core_stats.B19001_BOUNDS, from which core_stats derives the midpoints and the
 column order, and from which two consumers derive what they use:

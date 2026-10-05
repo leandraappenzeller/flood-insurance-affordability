@@ -1,6 +1,15 @@
-"""
-tests/test_ct_geography.py — the Connecticut tract rename is a rename
-=====================================================================
+"""test_ct_geography.py - the Connecticut tract rename is a rename
+
+COVERS    07_acs_nfip_match.{counting_unit_label, diagnose_unmatched_tracts,
+          rescue_vintage_tracts}; 10_SQ2_indicators.crosswalk_harmonize;
+          core_geo.{build_ct_tract_map, classify_vintage_topology,
+          ct_tract_map, ct_water_tract_geoids, harmonize_ct_tracts}
+PINS      -
+FIXTURES  -
+DATA      needs the Census files in data/raw and dyn_panel_tract; 27 of 38 ids
+          skip without it
+REGISTER  -
+
 WHAT THIS PROVES, AND WHY EACH PART IS HERE.
 
 `core_geo` renames Connecticut's legacy county-based tract GEOIDs to the 2022
@@ -58,13 +67,14 @@ These tests WRITE NOTHING.
 
 from __future__ import annotations
 
-import importlib.util
 import os
 import sys
 
 import numpy as np
 import pandas as pd
 import pytest
+
+import helpers
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SRC = os.path.join(_ROOT, "src")
@@ -91,11 +101,7 @@ needs_panel = pytest.mark.skipif(
 
 
 def _load_stage(filename: str, alias: str):
-    spec = importlib.util.spec_from_file_location(
-        alias, os.path.join(_SRC, filename))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return helpers.load_stage(filename, alias)
 
 
 # ===========================================================================

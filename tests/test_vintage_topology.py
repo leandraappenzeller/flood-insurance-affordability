@@ -1,7 +1,12 @@
-"""
-tests/test_vintage_topology.py — the vintage rescue reconstructs only what the
-official Census relationship makes exact
-=========================================================================
+"""test_vintage_topology.py - the vintage rescue is exact or withheld
+
+COVERS    07_acs_nfip_match.rescue_vintage_tracts; 09b_SQ1_robustness;
+          core_geo.classify_vintage_topology
+PINS      -
+FIXTURES  fixture_crosswalk
+DATA      needs the Census files in data/raw; 15 of 26 ids skip without it
+REGISTER  -
+
 WHAT THIS PROVES.
 
 Stage 07 reconstructs a retired 2010 tract's ACS income by summing its 2020
@@ -34,12 +39,13 @@ These tests WRITE NOTHING.
 
 from __future__ import annotations
 
-import importlib.util
 import os
 import sys
 
 import pandas as pd
 import pytest
+
+import helpers
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SRC = os.path.join(_ROOT, "src")
@@ -59,10 +65,7 @@ needs_census = pytest.mark.skipif(
 
 
 def _load_stage(filename: str, alias: str):
-    spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC, filename))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return helpers.load_stage(filename, alias)
 
 
 # ===========================================================================
@@ -96,10 +99,7 @@ _ROWS = [
 
 @pytest.fixture()
 def fixture_crosswalk(tmp_path):
-    lines = [_HEADER] + ["|".join(str(v) for v in r) for r in _ROWS]
-    p = tmp_path / "tab20_fixture.txt"
-    p.write_text("\n".join(lines), encoding="utf-8")
-    return str(p)
+    return helpers.write_crosswalk(tmp_path, _HEADER, _ROWS)
 
 
 class TestTheClassifier:

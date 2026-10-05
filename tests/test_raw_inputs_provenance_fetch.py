@@ -1,6 +1,11 @@
-"""
-TEST_RAW_INPUTS_PROVENANCE_FETCH.PY — the six checks, and one judgment call
-============================================================================
+"""test_raw_inputs_provenance_fetch.py - the raw-input re-fetch verdicts
+
+COVERS    scripts/raw_inputs_provenance_fetch.py
+PINS      -
+FIXTURES  -
+DATA      synthetic only (no network, no data/raw)
+REGISTER  -
+
 PURPOSE
 -------
 `scripts/raw_inputs_provenance_fetch.py` decides whether a re-fetched raw input
@@ -161,7 +166,7 @@ class TestRealDifferences:
                                           "01001020300"]})
         assert verdicts(frame(**BASE), new)["key set on fips11"] == "FAIL"
 
-    def test_a_missing_join_key_column_fails_loudly(self):
+    def test_a_missing_join_key_column_gets_a_fail_verdict(self):
         old = frame(**BASE).drop(columns=["fips11"])
         new = frame(**BASE).drop(columns=["fips11"])
         assert verdicts(old, new)["key set on fips11"] == "FAIL"

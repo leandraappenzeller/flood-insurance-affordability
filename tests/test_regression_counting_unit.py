@@ -1,6 +1,13 @@
-"""
-tests/test_regression_counting_unit.py — the counting-unit correction
-=====================================================================
+"""test_regression_counting_unit.py - the counting-unit correction (D-CU)
+
+COVERS    03_nfip_filters_applied; 07_acs_nfip_match.{in_force_predicate,
+          in_force_snapshot_date}; 09b_SQ1_robustness; sq1_core
+PINS      runs a Python subprocess
+FIXTURES  snapshot_run
+DATA      needs data/processed and the canonical fiar_tract; 19 of 42 ids skip
+          without it
+REGISTER  C4-R; D-CU; D5
+
 Three things are tested, and they answer three different questions.
 
 TEST 1  THE COUNTING UNIT DESCRIBES ITSELF  (D-CU)

@@ -1,6 +1,11 @@
-"""
-TEST_CPI_U_FETCH.PY — the deflator cannot be fetched for the wrong year
-============================================================================
+"""test_cpi_u_fetch.py - CPI-U is fetched for the right year
+
+COVERS    scripts/cpi_u_fetch.py
+PINS      -
+FIXTURES  -
+DATA      synthetic only
+REGISTER  -
+
 PURPOSE
 -------
 `core_io.load_cpi_u()` validates the reference CSV but never sees BLS output, so

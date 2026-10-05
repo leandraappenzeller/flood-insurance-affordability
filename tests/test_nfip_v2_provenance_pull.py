@@ -1,6 +1,11 @@
-"""
-TEST_NFIP_V2_PROVENANCE_PULL.PY — the re-pull's parsers and contracts
-============================================================================
+"""test_nfip_v2_provenance_pull.py - the NFIP v2 re-pull's parsers
+
+COVERS    scripts/nfip_v2_provenance_pull.py; nfip_universes
+PINS      source text read by the tests (text pins)
+FIXTURES  datasets_payload, good_entry, good_doc
+DATA      synthetic only (no network, no data/raw)
+REGISTER  D-G
+
 PURPOSE
 -------
 `scripts/nfip_v2_provenance_pull.py` downloads a 4.9 GB file from a service
@@ -286,8 +291,7 @@ class TestMergeProvenance:
         assert entry["pull_timestamp_utc"] == "2026-09-01T00:00:00+00:00"
         assert entry["details"] == {}          # not merged with the old details
 
-    def test_merging_an_invalid_entry_raises_before_anything_is_written(
-            self, good_entry):
+    def test_merging_an_invalid_entry_raises(self, good_entry):
         broken = dict(good_entry)
         del broken["sha256"]
         with pytest.raises(ValueError):

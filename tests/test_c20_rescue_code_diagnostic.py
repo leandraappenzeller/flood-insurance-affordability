@@ -1,6 +1,11 @@
-"""
-TEST_C20_RESCUE_CODE_DIAGNOSTIC.PY - rescue classification and unit totals
-==========================================================================
+"""test_c20_rescue_code_diagnostic.py - the C20 rescue diagnostic
+
+COVERS    scripts/c20_rescue_code_diagnostic.py; core_geo
+PINS      -
+FIXTURES  -
+DATA      synthetic only
+REGISTER  C20
+
 scripts/c20_rescue_code_diagnostic.py measures how policies move from retired
 2010 tract codes to their 2020 successors. Two things decide every number it
 writes, and each is checked here on synthetic inputs in tmp_path:

@@ -1,6 +1,11 @@
-"""
-TEST_TEXT_COLUMN_PREDICATE.PY - one definition of "text column" for the wording guards
-=====================================================================================
+"""test_text_column_predicate.py - one definition of "text column"
+
+COVERS    core_io.is_text_column; sq1_core.find_prohibited_wording
+PINS      -
+FIXTURES  -
+DATA      synthetic only
+REGISTER  C1; CL-2; X-026
+
 PURPOSE
 -------
 The prohibited-wording sweeps decide which columns to read by dtype. Under pandas 3

@@ -1,6 +1,11 @@
-"""
-tests/test_nri.py — unit tests for 08_NRI.py
-=============================================
+"""test_nri.py - 08's NRI flood risk indicator
+
+COVERS    08_NRI.{build_state_rollup, build_tract_index, stage_inputs}
+PINS      -
+FIXTURES  -
+DATA      synthetic only
+REGISTER  -
+
 08 is the project's SINGLE source of the NRI flood risk indicator. These tests
 guard the two properties that claim depends on: the indicator is exactly
 CFLD + IFLD over the 51-state universe, and adding POPULATION (2026-08-02) left

@@ -1,7 +1,14 @@
-"""
-tests/test_stage07_repair.py — Stage 07 reconstructs a whole partition or
-nothing, and every income basis starts from the same place
-==========================================================================
+"""test_stage07_repair.py - 07 reconstructs a whole partition or nothing
+
+COVERS    07_acs_nfip_match.{_interpolate_median_from_b19001,
+          counting_unit_label, diagnose_unmatched_tracts, match_acs,
+          rescue_vintage_tracts, stage_inputs} +1 more;
+          core_geo.{classify_vintage_topology, ct_tract_map}
+PINS      -
+FIXTURES  crosswalk, acs_frame
+DATA      needs the Census files in data/raw; 4 of 26 ids skip without it
+REGISTER  -
+
 WHAT THIS PROVES.
 
 The exact-partition vintage methodology is exact only if the partition is
@@ -39,13 +46,14 @@ RUN
 
 from __future__ import annotations
 
-import importlib.util
 import os
 import sys
 
 import numpy as np
 import pandas as pd
 import pytest
+
+import helpers
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SRC = os.path.join(_ROOT, "src")
@@ -64,10 +72,7 @@ needs_census = pytest.mark.skipif(
 
 
 def _load_stage(filename: str, alias: str):
-    spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC, filename))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return helpers.load_stage(filename, alias)
 
 
 EQ = _load_stage("07_acs_nfip_match.py", "_repair_eq")
@@ -107,10 +112,7 @@ ALL_CANDIDATES = RESCUED + MISSING_SUCCESSOR + DEGENERATE + ALLOCATION
 
 @pytest.fixture()
 def crosswalk(tmp_path):
-    lines = [_HEADER] + ["|".join(str(v) for v in r) for r in _ROWS]
-    p = tmp_path / "tab20_fixture.txt"
-    p.write_text("\n".join(lines), encoding="utf-8")
-    return str(p)
+    return helpers.write_crosswalk(tmp_path, _HEADER, _ROWS)
 
 
 def _acs_row(fips, hh=10.0):
