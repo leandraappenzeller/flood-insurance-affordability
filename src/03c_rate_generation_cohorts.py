@@ -1,8 +1,26 @@
-"""
-03c_RATE_GENERATION_COHORTS.PY — what does a snapshot median premium measure?
-============================================================================
-PURPOSE
--------
+"""03c_rate_generation_cohorts.py - what does a snapshot median premium measure?
+
+PURPOSE   One line: the rate-generation cohort composition of each in-force
+          snapshot, so the step model and the trend model of the within-year
+          median-premium difference can be told apart by the data.
+INPUTS    data/processed/nfip_sfh_analysis.parquet -> 03
+OUTPUTS   output/tables/pipeline/rate_generation_cohorts/
+            03c_rate_generation_cohorts.csv, 03c_snapshot_cohort_composition.csv;
+            manifest output/tables/provenance/rate_generation_cohorts_manifest.json;
+            log output/logs/rate_generation_cohorts.log
+RUN       python src/03c_rate_generation_cohorts.py [--allow-dirty] [--force]
+CONTENTS   1 CONSTANTS                               NFIP_FILENAME
+           2 PROVENANCE                              ANALYSIS_NAME
+           3 HELPERS                                 connect
+           4 A — THE COHORT SERIES                   cohort_series
+           5 B — COHORT COMPOSITION OF EACH SNA ..   snapshot_composition
+           6 REPORTING                               report
+           7 MAIN                                    main
+CONTRACT  READ-ONLY and verdict-free, as 03b. Primary-only
+          (core_io.PRIMARY_ONLY_STAGES). Its six snapshots are 03b's
+          (SNAPSHOT_SQL, the same cancellation treatment).
+REGISTER  (methods appendix)
+
 03b measured that the median policyCost differs between snapshot dates INSIDE
 the same analysis year: 2024 shows $800 at 30 June and $906 at 31 December
 (+13.3%), and 2023 shows $690 / $760 / $795 at 30 June / 31 August / 31 December
@@ -50,19 +68,6 @@ DEFINITIONS
                   policyTerminationDate > d. Identical to 03b's SNAPSHOT_SQL,
                   including its treatment of cancellations (none), so the six
                   snapshots here are the same six snapshots 03b reports.
-
-INPUT
------
-  data/processed/nfip_sfh_analysis.parquet      (03_nfip_filters_applied.py)
-
-OUTPUT
-------
-  output/tables/pipeline/rate_generation_cohorts/03c_rate_generation_cohorts.csv
-  output/tables/pipeline/rate_generation_cohorts/03c_snapshot_cohort_composition.csv
-
-RUN
----
-  python src/03c_rate_generation_cohorts.py
 """
 
 import os
@@ -86,9 +91,9 @@ YEARS = list(core_io.run_context().years)
 import duckdb
 import pandas as pd
 
-# =============================================================
-# CONSTANTS
-# =============================================================
+# #####################################################################
+# 1  CONSTANTS
+# #####################################################################
 NFIP_FILENAME = "nfip_sfh_analysis.parquet"
 OUT_DIR = os.path.join("output", "tables", "pipeline", "rate_generation_cohorts")
 
@@ -99,17 +104,14 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
-# =============================================================
-# PROVENANCE
-# =============================================================
+# #####################################################################
+# 2  PROVENANCE
+# #####################################################################
 ANALYSIS_NAME: str = ("rate-generation cohorts: RR2.0 phase-in composition")
 LOG_PATH: str = os.path.join("output", "logs", "rate_generation_cohorts.log")
 OUT_MANIFEST: str = os.path.join("output", "tables", "provenance",
                                  "rate_generation_cohorts_manifest.json")
 
-# Set from the CLI in __main__; read by main().
-ALLOW_DIRTY: bool = False
-FORCE_STALE: bool = False
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
@@ -141,9 +143,9 @@ SNAPSHOT_SQL = ("policyEffectiveDate <= DATE '{d}' "
                 "AND policyTerminationDate > DATE '{d}'")
 
 
-# =============================================================
-# HELPERS
-# =============================================================
+# #####################################################################
+# 3  HELPERS
+# #####################################################################
 
 def connect() -> duckdb.DuckDBPyConnection:
     """Same DuckDB settings as the rest of the pipeline."""
@@ -153,9 +155,9 @@ def connect() -> duckdb.DuckDBPyConnection:
     return con
 
 
-# =============================================================
-# A — THE COHORT SERIES
-# =============================================================
+# #####################################################################
+# 4  A — THE COHORT SERIES
+# #####################################################################
 
 def cohort_series(con: duckdb.DuckDBPyConnection, path: str) -> pd.DataFrame:
     """
@@ -196,9 +198,9 @@ def cohort_series(con: duckdb.DuckDBPyConnection, path: str) -> pd.DataFrame:
     return df
 
 
-# =============================================================
-# B — COHORT COMPOSITION OF EACH SNAPSHOT
-# =============================================================
+# #####################################################################
+# 5  B — COHORT COMPOSITION OF EACH SNAPSHOT
+# #####################################################################
 
 def snapshot_composition(con: duckdb.DuckDBPyConnection, path: str) -> pd.DataFrame:
     """
@@ -234,9 +236,9 @@ def snapshot_composition(con: duckdb.DuckDBPyConnection, path: str) -> pd.DataFr
     return pd.concat(rows, ignore_index=True)
 
 
-# =============================================================
-# REPORTING
-# =============================================================
+# #####################################################################
+# 6  REPORTING
+# #####################################################################
 
 def report(df_cohorts: pd.DataFrame, df_comp: pd.DataFrame) -> None:
     print("=" * 78)
@@ -291,9 +293,9 @@ def report(df_cohorts: pd.DataFrame, df_comp: pd.DataFrame) -> None:
     print("\nThis file states no hypothesis verdict and writes nothing into data/.")
 
 
-# =============================================================
-# MAIN
-# =============================================================
+# #####################################################################
+# 7  MAIN
+# #####################################################################
 
 def main(allow_dirty: bool = False, force: bool = False) -> None:
     # Artefacts that correspond to no commit cannot support a
@@ -376,8 +378,6 @@ if __name__ == "__main__":
                          help="run even though a declared input is older than something "
                               "it was derived from. The manifest records which.")
     _args = _parser.parse_args()
-    ALLOW_DIRTY = _args.allow_dirty
-    FORCE_STALE = _args.force
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
