@@ -3,11 +3,17 @@
 PURPOSE   Fetches BLS CPI-U annual averages for a stated year and checks that
           the value is the one BLS publishes for that year; --verify checks
           data/reference/cpi_u_reference.csv row by row.
-INPUTS    the BLS API; data/reference/cpi_u_reference.csv
-OUTPUTS   none (prints; the reference CSV is edited by hand)
-RUN       python scripts/cpi_u_fetch.py --year YYYY | --verify - before a CPI
-          row is added and before 13/15 are re-run
-REGISTER  CL-4.11; F-116
+INPUTS    the BLS bulk file (downloaded, or a saved copy with --file PATH);
+          data/reference/cpi_u_reference.csv
+OUTPUTS   none by default (prints); with --append, the missing --year rows are
+          appended to data/reference/cpi_u_reference.csv, and only if every
+          row already there reproduces exactly from the bulk file
+RUN       python scripts/cpi_u_fetch.py --year YYYY | --verify [--file PATH] -
+          before a CPI row is added and before 13/15 are re-run;
+          python scripts/cpi_u_fetch.py --file PATH --append --year YYYY ... -
+          adds the missing years (CL-4.12: folds in the author's one-off
+          cpi_append_from_bulk.py)
+REGISTER  CL-4.11; F-116; CL-4.12
 
 PURPOSE
 -------
@@ -61,6 +67,14 @@ RUN
 ---
   python scripts/cpi_u_fetch.py --verify
   python scripts/cpi_u_fetch.py --year 2022
+  python scripts/cpi_u_fetch.py --file C:/cl1_runs/cu.data.1.AllItems --verify
+  python scripts/cpi_u_fetch.py --file C:/cl1_runs/cu.data.1.AllItems --append --year 2025
+
+--file reads a locally saved copy of the bulk file instead of downloading it
+(BLS throttles the download; F-116). --append writes the --year rows the
+reference CSV does not yet hold, copying the newest row's other columns, with
+source_url = the bulk file and retrieval_date = today (UTC); it writes NOTHING
+unless every row already in the CSV reproduces exactly from the same bulk file.
 """
 
 from __future__ import annotations
@@ -177,6 +191,63 @@ def select_annual_average(rows: Sequence[dict[str, str]], year: int,
     return value
 
 
+def read_bulk_file(path: str) -> list[str]:
+    """The lines of a locally saved bulk file, or raise if it is not one."""
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        lines = fh.read().splitlines()
+    if not lines or not lines[0].lower().startswith("series_id"):
+        raise ValueError(f"{path} is not a BLS bulk file (no series_id header line)")
+    return lines
+
+
+def annual_values(rows: Sequence[dict[str, str]]) -> dict[int, str]:
+    """{year: the annual-average value AS PUBLISHED (text)} for the series."""
+    return {int(r["year"]): r["value"] for r in rows if r["period"] == ANNUAL_PERIOD}
+
+
+def append_years(path: str, published: dict[int, str], years: Iterable[int],
+                 today: str) -> list[dict[str, str]]:
+    """Append the *years* the reference CSV at *path* lacks, from *published*.
+
+    Writes NOTHING unless every row already in the CSV reproduces exactly from
+    *published* (the --verify rule): a bulk file that disagrees with the table
+    is not a source to extend it from. A year already present is left as it is;
+    a year the file does not publish is skipped. Each new row copies the newest
+    row's other columns, with source_url = BULK_URL and retrieval_date = *today*.
+    Returns the rows written.
+    """
+    table = compare(read_reference(path), {y: float(v) for y, v in published.items()})
+    bad = [r for r in table if r["verdict"] != "MATCH"]
+    if bad:
+        raise ValueError(
+            "nothing written: " + ", ".join(f"{r['year']} {r['verdict']}" for r in bad)
+            + " - every existing row must reproduce from the bulk file first")
+    with open(path, encoding="utf-8", newline="") as fh:
+        raw = fh.read()
+    fields = list(csv.DictReader(raw.splitlines()).fieldnames or [])
+    existing = {int(r["year"]): r for r in csv.DictReader(raw.splitlines())}
+    template = existing[max(existing)]
+    added = []
+    for y in sorted(set(years)):
+        if y in existing:
+            print(f"  {y}: already present ({existing[y]['index_value']}), unchanged")
+        elif y not in published:
+            print(f"  {y}: not in the bulk file (not published) - skipped")
+        else:
+            added.append({**template, "year": str(y), "index_value": published[y],
+                          "source_url": BULK_URL, "retrieval_date": today})
+    if added:
+        nl = "\r\n" if "\r\n" in raw else "\n"
+        with open(path, "a", encoding="utf-8", newline="") as fh:
+            if raw and not raw.endswith(("\n", "\r")):
+                fh.write(nl)
+            w = csv.DictWriter(fh, fieldnames=fields, lineterminator=nl)
+            for row in added:
+                w.writerow(row)
+                print(f"  added {row['year']} = {row['index_value']}")
+    return added
+
+
 def read_reference(path: str) -> dict[int, float]:
     """The reference CSV as {year: index_value}."""
     with open(path, encoding="utf-8", newline="") as fh:
@@ -242,19 +313,38 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--verify", action="store_true",
                     help="re-derive every row of the reference CSV from BLS")
     ap.add_argument("--repo-root", default=REPO_ROOT)
+    ap.add_argument("--file", default=None,
+                    help="read this locally saved bulk file instead of downloading it")
+    ap.add_argument("--append", action="store_true",
+                    help="append the --year rows the reference CSV lacks; writes "
+                         "nothing unless every existing row reproduces exactly")
     args = ap.parse_args(argv)
+    if args.append and not args.year:
+        ap.error("--append needs at least one --year")
 
-    print(f"source of record : {BULK_URL}")
+    print(f"source of record : {BULK_URL}"
+          + (f" (local copy: {args.file})" if args.file else ""))
     print(f"series           : {SERIES_ID} (annual average, period "
           f"{ANNUAL_PERIOD})")
     print(f"fetched (UTC)    : "
           f"{datetime.now(timezone.utc).isoformat(timespec='seconds')}")
 
-    rows = parse_bulk(fetch_bulk())
+    rows = parse_bulk(read_bulk_file(args.file) if args.file else fetch_bulk())
     published = {int(r["year"]): float(r["value"])
                  for r in rows if r["period"] == ANNUAL_PERIOD}
     print(f"annual averages  : {len(published)} years, "
           f"{min(published)}–{max(published)}")
+
+    if args.append:
+        path = os.path.join(args.repo_root, REFERENCE_CSV)
+        print(f"\nappending to {REFERENCE_CSV.replace(os.sep, '/')}")
+        try:
+            append_years(path, annual_values(rows), args.year,
+                         datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+        except ValueError as exc:
+            print(f"  {exc}")
+            return 1
+        return 0
 
     for year in args.year:
         print(f"\n  {year}: {select_annual_average(rows, year)}")

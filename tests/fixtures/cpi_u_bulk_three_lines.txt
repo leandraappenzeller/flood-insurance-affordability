@@ -1,0 +1,3 @@
+series_id	year	period	value	footnote_codes
+CUUR0000SA0	2023	M13	304.702	
+CUUR0000SA0	2025	M13	321.943	

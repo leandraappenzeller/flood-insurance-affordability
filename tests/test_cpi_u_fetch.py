@@ -2,9 +2,9 @@
 
 COVERS    scripts/cpi_u_fetch.py
 PINS      -
-FIXTURES  -
-DATA      synthetic only
-REGISTER  -
+FIXTURES  tests/fixtures/cpi_u_bulk_three_lines.txt
+DATA      synthetic only (no network)
+REGISTER  F-116; CL-4.12
 
 PURPOSE
 -------
@@ -182,3 +182,72 @@ class TestContactAddress:
     def test_a_blank_contact_is_not_appended(self, monkeypatch):
         monkeypatch.setenv("BLS_CONTACT", "   ")
         assert cpi.user_agent() == cpi.USER_AGENT_BASE
+
+
+class TestLocalFileAndAppend:
+    """--file and --append (CL-4.12, F-116), on the three-line bulk file in
+    tests/fixtures and a reference CSV in tmp_path. No network: --file never
+    downloads, and fetch_bulk is replaced by a guard that fails if called."""
+
+    BULK_FILE = os.path.join(REPO_ROOT, "tests", "fixtures", "cpi_u_bulk_three_lines.txt")
+    HEADER = ("year,series_id,index_value,basis,geography,seasonal_adjustment,"
+              "source,source_url,retrieval_date")
+
+    def _root(self, tmp_path, rows):
+        ref = tmp_path / "data" / "reference"
+        ref.mkdir(parents=True)
+        (ref / "cpi_u_reference.csv").write_text(
+            self.HEADER + "\n" + "".join(
+                f"{y},CUUR0000SA0,{v},1982-84=100,U.S. city average,not seasonally "
+                f"adjusted,U.S. Bureau of Labor Statistics,https://example.invalid,"
+                f"2026-07-28\n" for y, v in rows), encoding="utf-8")
+        return str(tmp_path), ref / "cpi_u_reference.csv"
+
+    @pytest.fixture(autouse=True)
+    def _no_network(self, monkeypatch):
+        def _refuse(*a, **k):
+            raise AssertionError("fetch_bulk called: --file must not download")
+        monkeypatch.setattr(cpi, "fetch_bulk", _refuse)
+
+    def test_a_file_without_the_bulk_header_is_refused(self, tmp_path):
+        bad = tmp_path / "not_bulk.txt"
+        bad.write_text("year,value\n2025,321.943\n", encoding="utf-8")
+        with pytest.raises(ValueError, match="not a BLS bulk file"):
+            cpi.read_bulk_file(str(bad))
+
+    def test_the_missing_year_is_appended_and_nothing_else_moves(self, tmp_path):
+        root, csv_path = self._root(tmp_path, [(2023, "304.702")])
+        before = csv_path.read_text(encoding="utf-8")
+        rc = cpi.main(["--file", self.BULK_FILE, "--append", "--year", "2023",
+                       "--year", "2025", "--repo-root", root])
+        assert rc == 0
+        after = csv_path.read_text(encoding="utf-8")
+        assert after.startswith(before)                  # existing rows untouched
+        new = after[len(before):].splitlines()
+        assert len(new) == 1 and new[0].startswith("2025,CUUR0000SA0,321.943,")
+        assert cpi.BULK_URL in new[0]
+        assert cpi.read_reference(str(csv_path)) == {2023: 304.702, 2025: 321.943}
+
+    def test_nothing_is_written_when_an_existing_row_differs(self, tmp_path):
+        root, csv_path = self._root(tmp_path, [(2023, "999.0")])
+        before = csv_path.read_bytes()
+        rc = cpi.main(["--file", self.BULK_FILE, "--append", "--year", "2025",
+                       "--repo-root", root])
+        assert rc == 1
+        assert csv_path.read_bytes() == before
+
+    def test_an_unpublished_year_is_skipped(self, tmp_path):
+        root, csv_path = self._root(tmp_path, [(2023, "304.702")])
+        before = csv_path.read_bytes()
+        assert cpi.main(["--file", self.BULK_FILE, "--append", "--year", "2026",
+                         "--repo-root", root]) == 0
+        assert csv_path.read_bytes() == before
+
+    def test_append_needs_a_year(self, tmp_path):
+        root, _ = self._root(tmp_path, [(2023, "304.702")])
+        with pytest.raises(SystemExit):
+            cpi.main(["--file", self.BULK_FILE, "--append", "--repo-root", root])
+
+    def test_verify_reads_the_file_too(self, tmp_path):
+        root, _ = self._root(tmp_path, [(2023, "304.702"), (2025, "321.943")])
+        assert cpi.main(["--file", self.BULK_FILE, "--verify", "--repo-root", root]) == 0
