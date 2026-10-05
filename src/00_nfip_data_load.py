@@ -1,8 +1,29 @@
-"""
-00_NFIP_DATA_LOAD.PY — Filter and store NFIP data
-==================================================
-INPUT:  FimaNfipPoliciesV2.parquet (raw NFIP dataset, 73,601,802 records, 2026-08 re-pull)
-OUTPUT: nfip_sfh_primary.parquet (pre-filtered dataset, ~9.3M records)
+"""00_nfip_data_load.py - load the raw NFIP extract with two structural pre-filters
+
+PURPOSE   Reads the raw OpenFEMA extract and keeps (1) the owner single-family
+          universe of nfip_universes and (2) the policy terms touching the
+          analysis years. Every further filter is 03's.
+INPUTS    data/raw/FimaNfipPoliciesV2.parquet (raw NFIP dataset, 73,601,802
+            records, 2026-08 re-pull)
+OUTPUTS   data/processed/nfip_sfh_primary.parquet (~9.3M records) -> 01, 02,
+            03, 03b, 03c, 07; manifest
+            output/tables/provenance/nfip_data_load_manifest.json; log
+            output/logs/nfip_data_load.log
+RUN       python src/00_nfip_data_load.py [--allow-dirty] [--force]
+CONTENTS   1 IMPORTS                                 (imports)
+           2 CONSTANTS                               MOBILE_HOME_FLOOR_CODE
+           3 PROVENANCE                              ANALYSIS_NAME
+CONTRACT  THE LOAD WINDOW is deliberately WIDER than the analysis snapshot:
+          every term overlapping min(YEARS) or max(YEARS) is loaded, because
+          the snapshot rule (07.in_force_predicate) needs to see them all; the
+          window condition is licensed here by
+          tests/test_in_force_single_definition.py (MAY_STATE_THE_WINDOW).
+          Pass-capable (F-46; runs in the pass with 03): the output goes under
+          the run root, and the primary file holds no 2025 policies, because
+          the window keeps terms touching 2023 or 2024 only.
+          MOBILE_HOME_FLOOR_CODE is a copy of the value in 01/02/03 (F-66);
+          the manifest's universe field is a registered finding.
+REGISTER  F-46; F-66; CL-4.1 (one universe); PASS-1
 
 Applies two structural pre-filters before the iterative quality checks
 in 01_nfip_explore.py and 02_nfip_quality_check.py:
@@ -14,9 +35,9 @@ All further filters — motivated by findings in 01_nfip_explore.py and
 02_nfip_quality_check.py — are applied in 03_nfip_filters_applied.py.
 """
 
-# =============================================================
-# IMPORTS
-# =============================================================
+# #####################################################################
+# 1  IMPORTS
+# #####################################################################
 import argparse
 import sys
 import os
@@ -42,16 +63,14 @@ UNIVERSE: str = nfip_universes.PRIMARY_UNIVERSE
 # list type — so the primary run is unchanged (core_io.PAIR_YEARS).
 YEARS = list(core_io.run_context().years)
 
-# =============================================================
-# CONSTANTS
-# =============================================================
+# #####################################################################
+# 2  CONSTANTS
+# #####################################################################
 # Mobile-home floor code under pre-RR2.0 occupancyType = 1 coding
 MOBILE_HOME_FLOOR_CODE = 5
 # Analysis window boundaries (derived from config for single source of truth)
 ANALYSIS_YEAR_MIN = min(YEARS)
 ANALYSIS_YEAR_MAX = max(YEARS)
-# SQL-ready occupancyType list, e.g. "1, 11" (derived from config)
-OCCUPANCY_TYPE_SQL = ", ".join(str(code) for code in OCCUPANCY_TYPE)
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
@@ -60,18 +79,15 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
-# =============================================================
-# PROVENANCE
-# =============================================================
+# #####################################################################
+# 3  PROVENANCE
+# #####################################################################
 ANALYSIS_NAME: str = ("NFIP structural pre-filter: single-family residences "
                       "in force in the analysis years")
 LOG_PATH: str = os.path.join("output", "logs", "nfip_data_load.log")
 OUT_MANIFEST: str = os.path.join("output", "tables", "provenance",
                                  "nfip_data_load_manifest.json")
 
-# Set from the CLI in __main__; read by main().
-ALLOW_DIRTY: bool = False
-FORCE_STALE: bool = False
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
@@ -272,8 +288,6 @@ if __name__ == "__main__":
                          help="run even though a declared input is older than something it "
                               "was derived from. The manifest records which.")
     _args = _parser.parse_args()
-    ALLOW_DIRTY = _args.allow_dirty
-    FORCE_STALE = _args.force
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
