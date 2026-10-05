@@ -4246,3 +4246,55 @@ Findings (lines at 4433e6e):
 - F-108 the CLI-global pattern survives only in 09/09b/09d/09e
   (globals()["ALLOW_DIRTY"] in the guards); one pattern post hand-in
   (extends F-99).
+
+## D3.4 - data stages 00-08: uniform header, dead weight deleted, 07 reordered (2026-10-05)
+
+Anchor 9962dc4 (src identical to 9f9394c); c6dc9c7 07, 849f6eb 00,
+23bc65d 03, 867e666 03b, 2581276 03c, 96fc304 04, 791659e 04b,
+a8cffb9 06, 3dff31d 08, 16caf6a 01, c92c92d 02, 2df6d01 05, c8fd1cb
+proof entries. "D3 AST PROOF: PASS - 12 file(s) against 9962dc4"
+[run]; failing set identical to the anchor; author's suite 1968 / 3 /
+1 xfailed / 0 failed [run]. 07: Step D reordered (vintage
+reconstruction, unmatched-tract diagnostics, match_acs last; functions
+only, no constants between them), twelve sections; CONTRACT names
+in_force_predicate as the single in-force definition (its home is 07,
+not 03 - the register's earlier wording is corrected by this entry),
+the retired window branches (F-84) and what 07b/09b read. 00:
+pass-capable (F-46, runs in the pass with 03); 03b/03c primary-only.
+04: --force accepted for a uniform command line, no effect (F-28 was
+closed by documenting it, not by code; 04 has no file inputs). 04/04b
+name the API key's home (gitignored config.py) without printing it.
+04b no longer names H6-H9 as its readers (today 11's H6, 11b, 11c).
+08 names its eight readers. 01/02/05 labelled evidence-only. Deleted:
+ALLOW_DIRTY/FORCE_STALE and rebinds in all twelve files; 00's
+OCCUPANCY_TYPE_SQL (only a history-reading test mentioned it); 07's
+[-] marker; 04b's sentence about a removed test. Kept: BASE_DIR
+everywhere (a test reads it from every stage); 03's
+MOBILE_HOME_FLOOR_CODE (test-only; F-66). The window-condition text
+stays in 00/01/02/03b/07 as test_in_force_single_definition requires.
+
+Proof script: a string now counts as a use of a deleted name only when
+passed to setattr/getattr/hasattr/delattr (incl. monkeypatch.setattr),
+because 09/09b/09e read their own globals()["ALLOW_DIRTY"] while
+loading 07; real uses (N_BINS in 09c, FORCE in 09, DEDUCTIBLE_USD in
+10) are still caught. The D3.0 proof no longer passes on labels.py and
+sq1_core.py because D3.3's figure rebuild changed them later -
+expected; each batch is proved against its own anchor.
+
+D3 series closed: D3.0 helpers (8 files), D3.1 SQ1 (5), D3.2 SQ2 (14),
+D3.3 SQ3/figures/case studies/long run (7 + figure), D3.4 data stages
+(12). Every src file carries the uniform header. B6 (old open-items
+list: "08 builds an index nothing reads") CLOSED: the tract index is
+read by 07b, 11, 11b, 14, 14b, the state index by 11b, 14, 14b;
+nothing downstream reads the raw NRI CSV.
+
+Findings:
+- F-109 00 names its output nfip_sfh_primary even inside a pass tree
+  (the pass copy is the pass's own file; the name says otherwise).
+- F-110 04's --force is a documented no-op; stages without file
+  inputs could drop the flag (post hand-in, uniform CLI with F-99/
+  F-108).
+- F-111 07._interpolate_median_from_b19001 is private by name but read
+  by 07b; give it a public name (post hand-in; 07b and tests move).
+- F-112 MOBILE_HOME_FLOOR_CODE copies in 00/01/02/03 remain (F-66);
+  03's copy is test-only.
