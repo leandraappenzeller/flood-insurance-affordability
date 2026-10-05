@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-09-30T08:22:16+00:00",
-  "runtime_seconds": 20.74,
+  "executed_utc": "2026-10-05T15:00:19+00:00",
+  "runtime_seconds": 20.609,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,12 +19,10 @@
     }
   },
   "git": {
-    "commit": "d286300d1816b052aeb6eec85a0e84dd2e6c36f4",
+    "commit": "140f33643ad0d0e86ee7686df5b8c21896409faa",
     "branch": "sq-analysis",
-    "working_tree_dirty": true,
-    "dirty_entries": [
-      " M output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv"
-    ],
+    "working_tree_dirty": false,
+    "dirty_entries": [],
     "untracked_artefacts_ignored": 0
   },
   "inputs": [
@@ -59,28 +57,28 @@
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
         "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
         "size_bytes": 5768457,
-        "modified_utc": "2026-09-14T17:23:51+00:00",
+        "modified_utc": "2026-10-05T14:52:04+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
         "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
         "size_bytes": 5783846,
-        "modified_utc": "2026-09-14T17:23:51+00:00",
+        "modified_utc": "2026-10-05T14:52:04+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/nfip_sfh_analysis.parquet",
         "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
         "size_bytes": 271887983,
-        "modified_utc": "2026-09-14T15:24:56+00:00",
+        "modified_utc": "2026-10-05T14:48:46+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/acs_analysis_2023.parquet",
         "sha256": "0fff6da759613d7988243df8b313dc89d6ef39a8e27fc0aa10007825e07ab2c5",
         "size_bytes": 9508481,
-        "modified_utc": "2026-09-14T17:20:31+00:00",
+        "modified_utc": "2026-10-05T14:51:41+00:00",
         "status": "read"
       },
       {
@@ -795,7 +793,8 @@
   "stale_inputs_overridden": [],
   "outputs": [
     "output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
-    "output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points_manifest.json"
+    "output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points_manifest.json",
+    "output/logs/hls_partB_diag.csv"
   ],
   "reference_file": "docs/sq2_hls_grid_bootstrap_algorithm.md",
   "governing_paragraph": "A.6, dated paragraph of 2026-08-21 (grid vs admissible support), and the Source of mandatory points definition above its Rules",
