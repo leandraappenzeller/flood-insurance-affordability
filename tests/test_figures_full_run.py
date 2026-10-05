@@ -1,4 +1,12 @@
-"""A full run of src/13_figures.py with every draw stubbed: what it writes,
+"""test_figures_full_run.py - a full 13_figures run with every draw stubbed
+
+COVERS    13_figures.run
+PINS      monkeypatched: FIGURES
+FIXTURES  fig
+DATA      synthetic only
+REGISTER  -
+
+A full run of src/13_figures.py with every draw stubbed: what it writes,
 what the manifest records, and the exit code."""
 
 import dataclasses

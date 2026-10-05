@@ -1,4 +1,13 @@
-"""premium_and_income_2016_2024 (13_figures, D3.3 item 3): the REAL-only figure
+"""test_figures_premium_income.py - 13's premium-and-income figure
+
+COVERS    13_figures.draw_premium_and_income; core_io.load_cpi_u;
+          core_stats.deflate_to; sq1_core
+PINS      monkeypatched: _save
+FIXTURES  fig
+DATA      synthetic only
+REGISTER  CL-4.11; D3.3
+
+premium_and_income_2016_2024 (13_figures, D3.3 item 3): the REAL-only figure
 of the median premium and the median income ACROSS POLICIES, on synthetic
 inputs. Checks the behaviour the author ruled on, not the pixels: both y-axes
 start at 0, the premium points are table 05's policy-level median (never the

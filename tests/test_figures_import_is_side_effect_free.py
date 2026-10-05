@@ -1,6 +1,11 @@
-"""
-TEST_FIGURES_IMPORT_IS_SIDE_EFFECT_FREE.PY — importing a stage draws nothing
-============================================================================
+"""test_figures_import_is_side_effect_free.py - importing a stage draws nothing
+
+COVERS    13_figures
+PINS      -
+FIXTURES  -
+DATA      reads tracked output/ tables
+REGISTER  -
+
 PURPOSE
 -------
 `core_io.load_sibling` executes the module it loads, top to bottom. Its contract

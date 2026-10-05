@@ -1,4 +1,13 @@
-"""The figure registry of src/13_figures.py, and the core_geo key helpers it
+"""test_figures_registry.py - 13's figure registry and the core_geo key helpers
+
+COVERS    13_figures; core_geo.{geoid, geoids, join_tracts, parent_geoid,
+          successor_rescue}
+PINS      runs git (git history / working-tree state)
+FIXTURES  fig
+DATA      reads tracked output/ tables
+REGISTER  CL-4.8
+
+The figure registry of src/13_figures.py, and the core_geo key helpers it
 joins through."""
 
 import ast
