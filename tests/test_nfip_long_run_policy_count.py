@@ -1,6 +1,12 @@
-"""
-TEST_NFIP_LONG_RUN_POLICY_COUNT.PY — the national policies-in-force series
-==========================================================================
+"""test_nfip_long_run_policy_count.py - 15's national policies-in-force series
+
+COVERS    15_nfip_long_run_policy_count.{_in_force_sql, add_derived_columns,
+          bridge_table, local_series} and its constants
+PINS      -
+FIXTURES  mod, source, series, synthetic, synth_result
+DATA      reads tracked output/ tables
+REGISTER  -
+
 PURPOSE
 -------
 15_nfip_long_run_policy_count.py reports a single headline number per year, and
@@ -398,7 +404,7 @@ def test_the_diagnostic_figure_lands_in_the_diagnostics_tree(mod) -> None:
     assert "diagnostics" in mod.FIG_DIR
 
 
-def test_both_figures_are_written(mod) -> None:
+def test_the_two_stock_figure_names_are_pinned(mod) -> None:
     assert mod.FIG_FILES == ("nfip_policies_in_force_2009_2025.png",
                              "nfip_policies_in_force_2009_2025_plain.png")
 

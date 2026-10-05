@@ -1,4 +1,14 @@
-"""CL-4.11: stage 15's median annual premium of owner-occupied single-family
+"""test_nfip_sfh_median_premium.py - 15's owner-SFH median premium (CL-4.11)
+
+COVERS    15_nfip_long_run_policy_count.{assert_sfh_matches_analysis,
+          load_sfh_cpi, sfh_premium_table, sfh_safety_and_premium,
+          sfh_safety_check}; core_stats.deflate_to
+PINS      -
+FIXTURES  mod, extract
+DATA      synthetic only
+REGISTER  CL-4.11
+
+CL-4.11: stage 15's median annual premium of owner-occupied single-family
 policies, on a synthetic extract.
 
 What is pinned is behaviour, not numbers from the real file:
