@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-05T06:42:25+00:00",
-  "runtime_seconds": 58.956,
+  "executed_utc": "2026-10-05T07:59:19+00:00",
+  "runtime_seconds": 50.316,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "b06aa2b09ef5dbfc4446d9a5df9f9b5a0efeffb0",
+    "commit": "8bcff8ecc6685bddba4f97670c6d11daaaf33c22",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -90,7 +90,7 @@
     },
     {
       "path": "data/reference/cpi_u_reference.csv",
-      "sha256": "3a95f0a4ba4188a549473c95ae22bf0ea2009d93e2a5b177be890350d7f346f0"
+      "sha256": "4285e9523042a225e85c8b23581d3fcd8ca1764648cdd6592c9b483f4137dd11"
     },
     {
       "path": "output/tables/sq1/primary/06_fiar_percentiles_by_year.csv",
@@ -374,9 +374,9 @@
       },
       {
         "path": "data/reference/cpi_u_reference.csv",
-        "sha256": "3a95f0a4ba4188a549473c95ae22bf0ea2009d93e2a5b177be890350d7f346f0",
-        "size_bytes": 949,
-        "modified_utc": "2026-08-25T14:29:12+00:00",
+        "sha256": "4285e9523042a225e85c8b23581d3fcd8ca1764648cdd6592c9b483f4137dd11",
+        "size_bytes": 3354,
+        "modified_utc": "2026-10-05T07:55:09+00:00",
         "status": "read"
       },
       {
@@ -1758,7 +1758,7 @@
     "output/figures/sq1/nfip_coverage_by_income_tercile_2023.png": "904a364e9420703af2494ee2d07604a17d784406b1eb3f914622a36ce0bbc1a8",
     "output/figures/sq1/nfip_premium_map_fl.png": "0fb0d3f50f5c9a6cadbad788a782dc780253a97022630ebd3ed56be8e529c5a0",
     "output/figures/sq1/nfip_premium_map_us.png": "d64867a833821163038b7c73eade2c7fc9338490883e308d502a9dbdc1ca8e00",
-    "output/figures/sq1/premium_and_income_2016_2024.png": "59424534e31a853441c0cd03c8dc06a573c2b57697b285ea6d2d5c2c8b245c96",
+    "output/figures/sq1/premium_and_income_2016_2024.png": "1fbf4d1212cafb6c1dd4216c975f5e9585da7d1af9687319f84b9f79688dd9ff",
     "output/figures/sq1/tract_corr_income_vs_fiar_choi.png": "663ae3627112114e9e85120544a6ede86bdcdb96cadf04191a8da76fa5359139",
     "output/figures/sq1/tract_corr_income_vs_fiar_choi_by_contents.png": "f6ce4174c2b9b212f7fdd39288b8f3ddad5ae652c062bd93c09b0c5359e77e43",
     "output/figures/sq1/tract_corr_income_vs_fiar_median.png": "f4569839333be38893fcde07937c80173e0ff5cac41d0cb0cd7d9809baf437c7",
