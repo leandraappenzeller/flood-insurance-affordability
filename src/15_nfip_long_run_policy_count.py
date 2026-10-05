@@ -28,9 +28,13 @@ OUTPUTS   output/tables/pipeline/nfip_long_run/:
             nfip_diagnostic_reproduction.csv              vs the prior diagnostic
             nfip_sfh_counting_unit_safety_check.csv       why SQ1-SQ4 are
                                                           unaffected
+            nfip_sfh_median_premium_2009_2025.csv         the median annual
+                                                          premium of owner-SFH
+                                                          policies (CL-4.11)
             provenance.json (a copy of nfip_long_run_policy_count_manifest.json)
-          output/figures/diagnostics/nfip_policies_in_force_2009_2025.png and
-            nfip_policies_in_force_2009_2025_plain.png (drawn here, not by 13)
+          output/figures/diagnostics/nfip_policies_in_force_2009_2025.png,
+            nfip_policies_in_force_2009_2025_plain.png and
+            nfip_sfh_median_premium_2009_2025.png (drawn here, not by 13)
           log output/logs/nfip_long_run_policy_count.log
 RUN       python src/15_nfip_long_run_policy_count.py --allow-dirty
           python src/15_nfip_long_run_policy_count.py --allow-dirty --api-all-years
@@ -43,9 +47,11 @@ CONTENTS  1 IMPORTS                       (imports)
           4 STAGE INPUTS                  stage_inputs
           5 THE IN-FORCE RULE             _in_force_sql
           6 THE OPENFEMA API CLIENT       OpenFemaClient
-          7 THE LOCAL EXTRACT             local_series
+          7 THE LOCAL EXTRACT             local_series,
+                                          sfh_safety_and_premium
           8 SERIES ASSEMBLY               sanity_check
-          9 FIGURE                        write_diagnostic_figure
+          9 FIGURE                        write_diagnostic_figure,
+                                          write_sfh_premium_figure
           10 MAIN                         main
 CONTRACT  2025 COMES FROM THE API ONLY, never from the local extract, and is
           published only behind the source-vintage bridge (both sources at
@@ -57,6 +63,15 @@ CONTRACT  2025 COMES FROM THE API ONLY, never from the local extract, and is
           until it is taken. The in-force rule is asked of
           07_acs_nfip_match.in_force_predicate through the one checked wrapper
           (test_in_force_single_definition counts its sites).
+          THE SFH MEDIAN PREMIUM (CL-4.11) is computed in the SAME queries as the
+          SFH safety check (sfh_safety_and_premium), on nfip_universes' owner_sfh
+          predicate restricted to 50 states + DC, at the same 31 December
+          snapshots; 2023 and 2024 must equal the median of 03's
+          nfip_sfh_analysis.parquet under the same predicate, or the stage
+          stops. Its real column needs a CPI-U annual average for every year:
+          a missing year stops the run before the scan (fetch it with
+          scripts/cpi_u_fetch.py). It ends at 2024: the API cache holds counts
+          only, and 2025 from the extract is the open D2 decision.
 REGISTER  D2 (2026-10-01, open); D-CU; author decision 3 (2026-08-25,
           primary-only)
 
@@ -160,7 +175,9 @@ import duckdb
 import pandas as pd
 
 import core_io
+import core_stats
 import labels as GL
+import nfip_universes
 
 # The project's single in-force definition. Reached through the wrapper below,
 # never called anywhere else in this file.
@@ -187,6 +204,9 @@ FIG_DIR: str = os.path.join("output", "figures", "diagnostics")
 # with the reconstructed series only.
 FIG_FILES: tuple[str, ...] = ("nfip_policies_in_force_2009_2025.png",
                               "nfip_policies_in_force_2009_2025_plain.png")
+# CL-4.11: the median annual premium of owner-occupied single-family policies.
+SFH_PREMIUM_TABLE: str = "nfip_sfh_median_premium_2009_2025.csv"
+SFH_PREMIUM_FIG: str = "nfip_sfh_median_premium_2009_2025.png"
 
 # #####################################################################
 # 3  CONSTANTS
@@ -195,6 +215,28 @@ FIG_FILES: tuple[str, ...] = ("nfip_policies_in_force_2009_2025.png",
 # The local raw extract, relative to the repository root. Resolved here because
 # config.NFIP_PATH is stale (see the header).
 RAW_RELPATH: str = os.path.join("data", "raw", "FimaNfipPoliciesV2.parquet")
+
+# --- the SFH median premium (CL-4.11) ------------------------------------------
+#: 03's analysis file: the 2023/2024 reference the SFH median must reproduce.
+ANALYSIS_RELPATH: str = os.path.join("data", "processed", "nfip_sfh_analysis.parquet")
+#: The CPI-U annual averages (BLS CUUR0000SA0), the series 03, 09 and 13 deflate with.
+CPI_RELPATH: str = os.path.join("data", "reference", "cpi_u_reference.csv")
+#: The universe: the owner-occupied single-family predicate stages 00 and 03 apply.
+SFH_UNIVERSE: str = "owner_sfh"
+#: Real values are stated in this year's dollars (core_stats.deflate_to).
+SFH_PREMIUM_REAL_YEAR: int = 2024
+#: The years whose median must equal 03's file exactly (the years it holds).
+SFH_PREMIUM_CHECK_YEARS: tuple[int, ...] = (2023, 2024)
+#: Table 05 reports these for the FIAR sample only (09 joins the retained tracts).
+TABLE05_POLICY_LEVEL_MEDIAN: dict[int, float] = {2023: 797.0, 2024: 907.0}
+#: Values printed on the figure.
+SFH_PREMIUM_LABEL_YEARS: tuple[int, ...] = (2009, 2016, 2021, 2024)
+#: Risk Rating 2.0: new policies from 2021-10-01, renewals from 2022-04-01.
+RR2_NEW_POLICIES: str = "2021-10-01"
+RR2_RENEWALS: str = "2022-04-01"
+#: CBO (2017) p. 19: the 2016 median premium of primary single-family non-condo
+#: policies at 31 August 2016 - a cross-check note, not an input.
+CBO_2016_MEDIAN_PREMIUM: float = 450.0
 
 # The first year OpenFEMA v2 can support, and why. Not a tuning parameter: it is
 # the dataset's declared temporal coverage.
@@ -298,10 +340,19 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     recorded in the manifest instead, together with the digest of the cache the
     responses were written to.
     """
-    return [core_io.StageInput(
-        path=os.path.join(base_dir, RAW_RELPATH),
-        produced_by="(downloaded from OpenFEMA - FimaNfipPoliciesV2)",
-    )]
+    raw = os.path.join(base_dir, RAW_RELPATH)
+    return [
+        core_io.StageInput(
+            path=raw,
+            produced_by="(downloaded from OpenFEMA - FimaNfipPoliciesV2)"),
+        # CL-4.11: the reference for the 2023/2024 SFH median, and the deflator.
+        core_io.StageInput(
+            path=os.path.join(base_dir, ANALYSIS_RELPATH),
+            produced_by="03_nfip_filters_applied.py", depends_on=(raw,)),
+        core_io.StageInput(
+            path=os.path.join(base_dir, CPI_RELPATH),
+            produced_by="(tracked; BLS CPI-U annual averages, scripts/cpi_u_fetch.py)"),
+    ]
 
 
 # #####################################################################
@@ -675,6 +726,15 @@ def counting_unit_diagnostic(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
     return out
 
 
+def sfh_where_sql() -> str:
+    """owner_sfh (nfip_universes: stage 00's occupancy selector and stage 03's
+    filters 13-26) restricted to the 50 states + DC, as one SQL boolean."""
+    states = ", ".join(f"'{s}'" for s in sorted(STATES_50_DC))
+    return (f"({nfip_universes.occupancy_predicate(SFH_UNIVERSE)})\n"
+            f"      AND {nfip_universes.explore_filter_sql(SFH_UNIVERSE, alias='')}\n"
+            f"      AND propertyState IN ({states})")
+
+
 def sfh_safety_check(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
                      years: "tuple[int, ...] | list[int]") -> pd.DataFrame:
     """policyCount inside the thesis SFH universe, per year.
@@ -684,23 +744,158 @@ def sfh_safety_check(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
     insured-unit count coincide, so the national counting-unit finding does not
     reach back into SQ1-SQ4. No trend is computed from it and none should be.
     """
-    rows = []
+    return _sfh_snapshot_queries(con, raw_sql_path, years, sfh_where=None)[0]
+
+
+def sfh_safety_and_premium(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
+                           years: "tuple[int, ...] | list[int]"
+                           ) -> "tuple[pd.DataFrame, pd.DataFrame]":
+    """sfh_safety_check, plus the SFH median premium from the SAME per-snapshot
+    queries (CL-4.11).
+
+    owner_sfh AND 50 states + DC is a subset of the occupancyType IN (1, 11)
+    rows those queries already select, so FILTER clauses add the owner-SFH
+    count, median(policyCost) and the count with a NULL buildingDescriptionCode
+    (filter 23 keeps those rows) without another pass over the extract. A
+    national median in the per-state scan (local_series) would cost minutes:
+    it is per state there. The safety table keeps its columns; the premium
+    frame also carries each year's in-force predicate, so the consistency check
+    asks 03's file under the identical condition.
+    """
+    return _sfh_snapshot_queries(con, raw_sql_path, years, sfh_where=sfh_where_sql())
+
+
+def _sfh_snapshot_queries(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
+                          years: "tuple[int, ...] | list[int]", sfh_where: "str | None"
+                          ) -> "tuple[pd.DataFrame, pd.DataFrame | None]":
+    rows, prem = [], []
+    safety = ["sfh_active_rows", "sfh_sum_policyCount", "min_policyCount",
+              "max_policyCount", "n_rows_policycount_ne_1"]
     for y in years:
         pred = _in_force_sql(y)
+        extra = ("" if sfh_where is None else
+                 f""",
+                   COUNT(*) FILTER (WHERE {sfh_where}) AS sfh_n,
+                   median(policyCost) FILTER (WHERE {sfh_where}) AS sfh_med,
+                   COUNT(*) FILTER (WHERE ({sfh_where})
+                                    AND buildingDescriptionCode IS NULL)
+                       AS sfh_bdc_null""")
         r = con.execute(f"""
             SELECT COUNT(*) AS sfh_active_rows,
                    SUM(policyCount)::BIGINT AS sfh_sum_policyCount,
                    MIN(policyCount) AS min_policyCount,
                    MAX(policyCount) AS max_policyCount,
-                   SUM(policyCount <> 1)::BIGINT AS n_rows_policycount_ne_1
+                   SUM(policyCount <> 1)::BIGINT AS n_rows_policycount_ne_1{extra}
             FROM read_parquet('{raw_sql_path}')
             WHERE {pred} AND occupancyType IN (1, 11)""").df().iloc[0]
         rows.append({"year": y,
                      "snapshot_date": _MATCH.in_force_snapshot_date(y),
-                     **{k: int(v) for k, v in r.items()}})
+                     **{k: int(r[k]) for k in safety}})
+        if sfh_where is not None:
+            prem.append({
+                "year": y,
+                "n_policies_sfh": int(r["sfh_n"]),
+                "median_premium_nominal": (float(r["sfh_med"]) if pd.notna(r["sfh_med"])
+                                           else float("nan")),
+                "n_building_description_null": int(r["sfh_bdc_null"]),
+                "predicate": pred,
+            })
     out = pd.DataFrame(rows)
     out["count_equals_sum"] = out.sfh_active_rows == out.sfh_sum_policyCount
-    return out
+    return out, (pd.DataFrame(prem) if sfh_where is not None else None)
+
+
+def sfh_analysis_medians(con: duckdb.DuckDBPyConnection, analysis_sql_path: str,
+                         sfh: pd.DataFrame,
+                         years: "tuple[int, ...]" = SFH_PREMIUM_CHECK_YEARS
+                         ) -> dict[int, float]:
+    """median(policyCost) of 03's nfip_sfh_analysis.parquet at each check year,
+    under the in-force predicate the scan used (read from *sfh*, never rebuilt)
+    and the same 50 states + DC restriction. A query over 03's 2.5M-row file,
+    not a second pass over the extract."""
+    states = ", ".join(f"'{s}'" for s in sorted(STATES_50_DC))
+    pred = sfh.set_index("year")["predicate"]
+    return {y: float(con.execute(
+        f"SELECT median(policyCost) FROM read_parquet('{analysis_sql_path}') "
+        f"WHERE ({pred[y]}) AND propertyState IN ({states})").fetchone()[0])
+        for y in years}
+
+
+def assert_sfh_matches_analysis(sfh: pd.DataFrame, reference: dict[int, float]) -> None:
+    """The 2023/2024 SFH medians must EQUAL 03's file's. Same universe, same
+    snapshot rule, same in-force predicate: a difference is a universe or
+    predicate mismatch, and the run stops rather than publishing it."""
+    got = sfh.set_index("year")["median_premium_nominal"]
+    bad = {y: (float(got[y]), v) for y, v in reference.items() if float(got[y]) != v}
+    if bad:
+        raise RuntimeError(
+            "SFH median premium differs from 03's nfip_sfh_analysis.parquet "
+            + "; ".join(f"{y}: extract {a} vs 03 {b}"
+                        for y, (a, b) in sorted(bad.items()))
+            + ". Same universe, snapshot and predicate should give the same median:"
+            " check nfip_universes' owner_sfh, 03's quality filters 1-12 and the"
+            " in-force predicate before publishing this series.")
+
+
+def load_sfh_cpi(base_dir: str, years: "list[int]") -> dict[int, float]:
+    """The CPI-U annual averages the real column needs, or a stop with the fix.
+
+    No silent nominal-only series: every year of the table needs its BLS annual
+    average in data/reference/cpi_u_reference.csv before the scan starts."""
+    need = sorted(set(years) | {SFH_PREMIUM_REAL_YEAR})
+    try:
+        return core_io.load_cpi_u(base_dir, required_years=need)
+    except ValueError as exc:
+        raise SystemExit(
+            f"15 needs a CPI-U annual average for every year {need[0]}-{need[-1]} "
+            f"to deflate the SFH median premium, and refuses to write a nominal-only "
+            f"series.\n  {exc}\n  Fetch the missing years with\n"
+            f"    python scripts/cpi_u_fetch.py --year <YYYY> [--year <YYYY> ...]\n"
+            f"  add each printed value to {CPI_RELPATH.replace(os.sep, '/')} with its "
+            f"retrieval_date, check with\n    python scripts/cpi_u_fetch.py --verify\n"
+            f"  and run 15 again.") from exc
+
+
+def sfh_premium_table(sfh: pd.DataFrame, cpi: dict[int, float],
+                      cbo_value: float = CBO_2016_MEDIAN_PREMIUM) -> pd.DataFrame:
+    """The published table: one row per snapshot, real values through
+    core_stats.deflate_to, the notes a reader needs in each row."""
+    rows = []
+    for _, r in sfh.iterrows():
+        y = int(r.year)
+        nominal = float(r.median_premium_nominal)
+        share_null = (r.n_building_description_null / r.n_policies_sfh
+                      if r.n_policies_sfh else float("nan"))
+        notes = [f"owner_sfh, 50 states + DC; buildingDescriptionCode NULL on "
+                 f"{share_null:.1%} of rows (filter 23 keeps them)"]
+        if y in TABLE05_POLICY_LEVEL_MEDIAN:
+            notes.append(f"table 05 reports {TABLE05_POLICY_LEVEL_MEDIAN[y]:,.0f}: "
+                         "09's median is over policies in FIAR-sample tracts only")
+        if y == 2016:
+            notes.append(f"CBO (2017) reports {cbo_value:,.0f} for 2016 (primary "
+                         "single-family non-condo, 31 August 2016)")
+        rows.append({
+            "year": y,
+            "snapshot_date": _MATCH.in_force_snapshot_date(y),
+            "n_policies_sfh": int(r.n_policies_sfh),
+            "median_premium_nominal": nominal,
+            "median_premium_real_2024": core_stats.deflate_to(
+                nominal, y, SFH_PREMIUM_REAL_YEAR, cpi),
+            "cpi_u": cpi[y],
+            "source": "local OpenFEMA v2 extract (pulled 2026-08-25)",
+            "notes": "; ".join(notes),
+        })
+    last = max(int(y) for y in sfh.year)
+    for y in [y for y in REQUESTED_YEARS if y > last]:
+        rows.append({
+            "year": y, "snapshot_date": _MATCH.in_force_snapshot_date(y),
+            "n_policies_sfh": pd.NA, "median_premium_nominal": float("nan"),
+            "median_premium_real_2024": float("nan"), "cpi_u": float("nan"),
+            "source": "not computed",
+            "notes": ("the stage takes 2025 from the API, whose cache holds counts "
+                      "only; 2025 from the extract is the open D2 decision"),
+        })
+    return pd.DataFrame(rows)
 
 
 def monthly_effective_completeness(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
@@ -983,6 +1178,74 @@ def write_diagnostic_figure(series: pd.DataFrame, path: str,
     return True
 
 
+def write_sfh_premium_figure(tbl: pd.DataFrame, path: str) -> bool:
+    """The SFH median premium, nominal (solid) and real 2024 USD (dashed),
+    y from 0, values printed at SFH_PREMIUM_LABEL_YEARS, the two RR 2.0 dates
+    marked. Years without a value are not drawn."""
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.dates as mdates  # noqa: F401
+        import matplotlib.pyplot as plt
+    except Exception as exc:                               # noqa: BLE001
+        print(f"  figure skipped: matplotlib unavailable ({type(exc).__name__}: {exc})")
+        return False
+
+    obs = tbl[tbl.median_premium_nominal.notna()]
+    fig, ax = plt.subplots(figsize=(10, 6.2))
+    ax.plot(obs.year, obs.median_premium_nominal, "-", marker="o", color="#c0392b",
+            label="nominal")
+    ax.plot(obs.year, obs.median_premium_real_2024, "--", marker="o", color="#c0392b",
+            mfc="white", label=f"real, {SFH_PREMIUM_REAL_YEAR} {GL.USD}")
+    for _, r in obs[obs.year.isin(SFH_PREMIUM_LABEL_YEARS)].iterrows():
+        ax.annotate(f"{r.median_premium_nominal:,.0f}",
+                    (r.year, r.median_premium_nominal),
+                    textcoords="offset points", xytext=(0, -14), ha="center", fontsize=8)
+        ax.annotate(f"{r.median_premium_real_2024:,.0f}",
+                    (r.year, r.median_premium_real_2024),
+                    textcoords="offset points", xytext=(0, 8), ha="center", fontsize=8)
+    for date, text in ((RR2_NEW_POLICIES, "RR 2.0: new policies"),
+                       (RR2_RENEWALS, "RR 2.0: renewals")):
+        y, m, d = (int(x) for x in date.split("-"))
+        x = y + (m - 1) / 12 + (d - 1) / 365
+        ax.axvline(x, color="#555555", lw=0.8, ls=":")
+        ax.annotate(f"{text} ({date})", (x, 0), xytext=(3, 6),
+                    textcoords="offset points", rotation=90, fontsize=7,
+                    color="#555555", va="bottom")
+    ax.set_ylim(0, 1.15 * float(obs[["median_premium_nominal",
+                                     "median_premium_real_2024"]].max().max()))
+    ax.set_xticks(list(obs.year))
+    ax.tick_params(axis="x", rotation=45)
+    ax.set_xlabel("Year (snapshot at 31 December)")
+    ax.set_ylabel(GL.label("premium_policy_median"))
+    ax.set_title(f"NFIP {GL.label('premium_policy_median', False)}, owner-occupied "
+                 f"single-family policies, {int(obs.year.min())}-{int(obs.year.max())}")
+    ax.grid(alpha=0.3)
+    ax.legend(loc="upper left")
+    nulls = [n for n in tbl.notes.dropna() if "NULL on" in n]
+    shares = [float(n.split("NULL on ")[1].split("%")[0]) for n in nulls]
+    note = (
+        "Universe: owner-occupied single-family policies (nfip_universes owner_sfh, the "
+        "predicate stages 00 and 03 apply), 50 states + DC. Snapshot: policies in force "
+        "at 31 December (07_acs_nfip_match.in_force_predicate; cancelled policies "
+        "excluded); statistic: the median across policies of policyCost. Deflator: BLS "
+        f"CPI-U annual average (CUUR0000SA0), to {SFH_PREMIUM_REAL_YEAR} {GL.USD}. "
+        "Source: OpenFEMA FimaNfipPoliciesV2, local extract pulled 2026-08-25. "
+        f"buildingDescriptionCode is NULL on {min(shares):.0f}-{max(shares):.0f} % "
+        "of the "
+        "rows depending on the year; filter 23 keeps them, so the predicate screens "
+        "building types unevenly across years. Ends at 2024: the stage takes 2025 from "
+        "the OpenFEMA API, whose cache holds counts only; 2025 from the extract is an "
+        "open decision.")
+    fig.text(0.01, 0.01, GL.wrap(note, 0.94 * fig.get_figwidth(), 7.0), ha="left",
+             va="bottom", fontsize=7.0, color="#555555")
+    fig.tight_layout(rect=(0, 0.17, 1, 1))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+    return True
+
+
 # #####################################################################
 # 10  MAIN
 # #####################################################################
@@ -1009,6 +1272,9 @@ def main(allow_dirty: bool = False, force: bool = False,
 
     raw_path = os.path.join(base_dir, RAW_RELPATH)
     raw_sql_path = raw_path.replace("\\", "/")
+    # CL-4.11: stop BEFORE the scan if a CPI-U year is missing (no nominal-only).
+    local_years = [y for y in REQUESTED_YEARS if y <= 2024]
+    sfh_cpi = load_sfh_cpi(base_dir, local_years)
     out_dir = os.path.join(RUN_ROOT, OUT_DIR)
     os.makedirs(out_dir, exist_ok=True)
     written: list[str] = []
@@ -1031,7 +1297,6 @@ def main(allow_dirty: bool = False, force: bool = False,
 
     # --- the local extract, one pass -------------------------------------
     print("\n[1] local extract — one pass, all years")
-    local_years = [y for y in REQUESTED_YEARS if y <= 2024]
     t0 = time.time()
     juris_local = local_series(con, raw_sql_path, local_years)
     nat_local = national_from_jurisdictions(juris_local)
@@ -1291,7 +1556,16 @@ def main(allow_dirty: bool = False, force: bool = False,
             "[STOP] policyCount has null, zero, negative or non-integer values among "
             "active rows. The national total is a sum of this field; publishing it "
             "without understanding those values would be unsound.")
-    sfh = sfh_safety_check(con, raw_sql_path, local_years)
+    sfh, sfh_prem = sfh_safety_and_premium(con, raw_sql_path, local_years)
+    # CL-4.11: the SFH median must reproduce 03's file at 2023 and 2024.
+    sfh_reference = sfh_analysis_medians(
+        con, os.path.join(base_dir, ANALYSIS_RELPATH).replace(os.sep, "/"), sfh_prem)
+    assert_sfh_matches_analysis(sfh_prem, sfh_reference)
+    sfh_tbl = sfh_premium_table(sfh_prem, sfh_cpi)
+    print("    SFH median premium (owner_sfh, 50 states + DC): "
+          + ", ".join(f"{int(r.year)} {r.median_premium_nominal:,.0f}"
+                      for _, r in sfh_prem.iterrows())
+          + f"; 2023/2024 equal 03's file ({sfh_reference})")
     if not bool(sfh.count_equals_sum.all()):
         warnings.append("policyCount is not identically 1 in the SFH universe in "
                         "every year; the SQ1-SQ4 safety claim needs re-examination")
@@ -1321,6 +1595,7 @@ def main(allow_dirty: bool = False, force: bool = False,
                         written, base_dir)
     core_io.write_table(sfh, out_dir, "nfip_sfh_counting_unit_safety_check.csv",
                         written, base_dir)
+    core_io.write_table(sfh_tbl, out_dir, SFH_PREMIUM_TABLE, written, base_dir)
 
     fig_written: list[str] = []
     for fig_name, with_published in zip(FIG_FILES, (True, False)):
@@ -1328,6 +1603,10 @@ def main(allow_dirty: bool = False, force: bool = False,
         if write_diagnostic_figure(series, fig_path, with_published=with_published):
             written.append(core_io.project_relative(fig_path, base_dir))
             fig_written.append(fig_path)
+    fig_path = os.path.join(base_dir, FIG_DIR, SFH_PREMIUM_FIG)
+    if write_sfh_premium_figure(sfh_tbl, fig_path):
+        written.append(core_io.project_relative(fig_path, base_dir))
+        fig_written.append(fig_path)
 
     # --- manifest ---------------------------------------------------------
     cache_abs = os.path.join(base_dir, API_CACHE_RELPATH)
