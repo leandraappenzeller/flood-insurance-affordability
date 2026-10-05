@@ -4,3 +4,16 @@ year,series_id,index_value,basis,geography,seasonal_adjustment,source,source_url
 2022,CUUR0000SA0,292.655,1982-84=100,U.S. city average,not seasonally adjusted,U.S. Bureau of Labor Statistics,https://download.bls.gov/pub/time.series/cu/cu.data.1.AllItems,2026-08-25
 2023,CUUR0000SA0,304.702,1982-84=100,U.S. city average,not seasonally adjusted,U.S. Bureau of Labor Statistics,https://data.bls.gov/timeseries/CUUR0000SA0,2026-07-28
 2024,CUUR0000SA0,313.689,1982-84=100,U.S. city average,not seasonally adjusted,U.S. Bureau of Labor Statistics,https://data.bls.gov/timeseries/CUUR0000SA0,2026-07-28
+2009,CUUR0000SA0,214.537,1982-84=100,U.S. city average,not seasonally adjusted,U.S. Bureau of Labor Statistics,https://download.bls.gov/pub/time.series/cu/cu.data.1.AllItems,2026-10-05
+2010,CUUR0000SA0,218.056,1982-84=100,U.S. city average,not seasonally adjusted,U.S. Bureau of Labor Statistics,https://download.bls.gov/pub/time.series/cu/cu.data.1.AllItems,2026-10-05
+2011,CUUR0000SA0,224.939,1982-84=100,U.S. city average,not seasonally adjusted,U.S. Bureau of Labor Statistics,https://download.bls.gov/pub/time.series/cu/cu.data.1.AllItems,2026-10-05
+2012,CUUR0000SA0,229.594,1982-84=100,U.S. city average,not seasonally adjusted,U.S. Bureau of Labor Statistics,https://download.bls.gov/pub/time.series/cu/cu.data.1.AllItems,2026-10-05
+2013,CUUR0000SA0,232.957,1982-84=100,U.S. city average,not seasonally adjusted,U.S. Bureau of Labor Statistics,https://download.bls.gov/pub/time.series/cu/cu.data.1.AllItems,2026-10-05
+2014,CUUR0000SA0,236.736,1982-84=100,U.S. city average,not seasonally adjusted,U.S. Bureau of Labor Statistics,https://download.bls.gov/pub/time.series/cu/cu.data.1.AllItems,2026-10-05
+2015,CUUR0000SA0,237.017,1982-84=100,U.S. city average,not seasonally adjusted,U.S. Bureau of Labor Statistics,https://download.bls.gov/pub/time.series/cu/cu.data.1.AllItems,2026-10-05
+2017,CUUR0000SA0,245.120,1982-84=100,U.S. city average,not seasonally adjusted,U.S. Bureau of Labor Statistics,https://download.bls.gov/pub/time.series/cu/cu.data.1.AllItems,2026-10-05
+2018,CUUR0000SA0,251.107,1982-84=100,U.S. city average,not seasonally adjusted,U.S. Bureau of Labor Statistics,https://download.bls.gov/pub/time.series/cu/cu.data.1.AllItems,2026-10-05
+2019,CUUR0000SA0,255.657,1982-84=100,U.S. city average,not seasonally adjusted,U.S. Bureau of Labor Statistics,https://download.bls.gov/pub/time.series/cu/cu.data.1.AllItems,2026-10-05
+2020,CUUR0000SA0,258.811,1982-84=100,U.S. city average,not seasonally adjusted,U.S. Bureau of Labor Statistics,https://download.bls.gov/pub/time.series/cu/cu.data.1.AllItems,2026-10-05
+2021,CUUR0000SA0,270.970,1982-84=100,U.S. city average,not seasonally adjusted,U.S. Bureau of Labor Statistics,https://download.bls.gov/pub/time.series/cu/cu.data.1.AllItems,2026-10-05
+2025,CUUR0000SA0,321.943,1982-84=100,U.S. city average,not seasonally adjusted,U.S. Bureau of Labor Statistics,https://download.bls.gov/pub/time.series/cu/cu.data.1.AllItems,2026-10-05
