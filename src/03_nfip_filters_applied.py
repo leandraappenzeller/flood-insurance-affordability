@@ -1,9 +1,26 @@
-"""
-03_NFIP_FILTERS_APPLIED.PY — Apply quality filters to pre-filtered NFIP dataset
-================================================================================
-INPUT:  nfip_sfh_primary.parquet (pre-filtered, ~9.3M records,
-        from 00_nfip_data_load.py)
-OUTPUT: nfip_sfh_analysis.parquet (analysis-ready dataset)
+"""03_nfip_filters_applied.py - the NFIP quality filters: the analysis-ready extract
+
+PURPOSE   Applies every filter motivated by the measurements in 01 and 02 and
+          writes the analysis-ready single-family extract.
+INPUTS    data/processed/nfip_sfh_primary.parquet (~9.3M records) -> 00; the
+            raw extract (the variables 00 does not carry, joined on id)
+OUTPUTS   data/processed/nfip_sfh_analysis.parquet -> 03b, 03c, 07, 07b, 09,
+            09b, 09c, 10_SQ2_indicators, 10, 10d, 10e, 11, 11b, 13, 14,
+            sq2_core, sq2_hls; manifest
+            output/tables/provenance/nfip_filters_applied_manifest.json; log
+            output/logs/nfip_filters_applied.log
+RUN       python src/03_nfip_filters_applied.py [--allow-dirty] [--force]
+CONTENTS   1 IMPORTS                                 (imports)
+           2 PROVENANCE                              ANALYSIS_NAME
+           3 CONSTANTS                               ANALYSIS_YEAR_MIN
+           4 HELPERS                                 apply_filter
+CONTRACT  No in-force code here: "in force in year Y" is
+          07_acs_nfip_match.in_force_predicate. Pass-capable (F-46; runs in
+          the pass with 00). MOBILE_HOME_FLOOR_CODE is read by
+          tests/test_universe_filters.py and duplicated in 00/01/02 (F-66;
+          the import consolidation is post hand-in). Filters 18 and 23 keep
+          NULLs where 01 drops them (F-29).
+REGISTER  F-29; F-46; F-66; CL-4.1
 
 Applies all filters motivated by findings in 01_nfip_explore.py and
 02_nfip_quality_check.py. Filters based on variables not loaded into
@@ -45,9 +62,9 @@ Filter history:
   Filter 26: stateOwnedIndicator = false — source: 01_nfip_explore.py
 """
 
-# =============================================================
-# IMPORTS
-# =============================================================
+# #####################################################################
+# 1  IMPORTS
+# #####################################################################
 import sys
 import os
 import time
@@ -74,17 +91,14 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
-# =============================================================
-# PROVENANCE
-# =============================================================
+# #####################################################################
+# 2  PROVENANCE
+# #####################################################################
 ANALYSIS_NAME: str = ("NFIP analysis sample: quality and exploratory filters applied")
 LOG_PATH: str = os.path.join("output", "logs", "nfip_filters_applied.log")
 OUT_MANIFEST: str = os.path.join("output", "tables", "provenance",
                                  "nfip_filters_applied_manifest.json")
 
-# Set from the CLI in __main__; read by main().
-ALLOW_DIRTY: bool = False
-FORCE_STALE: bool = False
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
@@ -103,9 +117,9 @@ import nfip_universes
 # The one universe (owner-occupied SFH); FIA_UNIVERSE was removed in CL-4.1.
 UNIVERSE: str = nfip_universes.PRIMARY_UNIVERSE
 
-# =============================================================
-# CONSTANTS
-# =============================================================
+# #####################################################################
+# 3  CONSTANTS
+# #####################################################################
 # Analysis window lower bound for date-validity filter
 ANALYSIS_YEAR_MIN = min(YEARS)
 # Earliest possible effective date for a policy in force during the analysis window.
@@ -125,9 +139,9 @@ MOBILE_HOME_FLOOR_CODE: int = 5
 AttritionLog = List[Tuple[str, str, int, int]]
 
 
-# =============================================================
-# HELPERS
-# =============================================================
+# #####################################################################
+# 4  HELPERS
+# #####################################################################
 
 def apply_filter(
     df: pd.DataFrame,
@@ -517,8 +531,6 @@ if __name__ == "__main__":
                          help="run even though a declared input is older than something "
                               "it was derived from. The manifest records which.")
     _args = _parser.parse_args()
-    ALLOW_DIRTY = _args.allow_dirty
-    FORCE_STALE = _args.force
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
