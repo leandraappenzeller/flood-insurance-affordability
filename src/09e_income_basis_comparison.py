@@ -383,8 +383,9 @@ def compare_one(
             "tracts whose income was read directly from ACS in BOTH bases "
             "(income_vintage_rescued == False on both sides)"),
         "isolates": (
-            "NOTHING CLEANLY: confounded by the vintage-rescue estimator, which "
-            "differs between the two bases"
+            "the denominator plus any vintage-rescue confound; rescue_confound_note "
+            "says how large that confound is (zero by construction when no rescued "
+            "tract is in the common set)"
             if row_kind == ROW_ALL else
             "the denominator: the rescue estimator did not run on any of these "
             "tracts, so it cannot contribute to the difference"),

@@ -304,9 +304,14 @@ SAMPLE_DEFINITION: str = (
     f"US census tracts with >= {MIN_POLICIES_PER_TRACT} in-force NFIP single-family "
     "policies (cross-year rescue: retained if the floor is cleared in any analysis "
     "year), matched to ACS 5-year B19013 tract median household income, with "
-    "retired 2010-vintage tract codes rescued via the Census 2020<->2010 "
-    "relationship file — IDENTICAL to the primary SQ1 sample, read from the "
-    "shared fiar_tract files rather than rebuilt")
+    "retired 2010-vintage tracts reconstructed only where the Census 2020<->2010 "
+    "relationship file defines a complete exact partition into available 2020 "
+    "successors; tracts requiring geographic allocation, or lacking complete "
+    "successor data, are excluded. Counting unit: policies in force at 12-31 of "
+    "the analysis year (point-in-time snapshot, excluding records cancelled on or "
+    "before that date), so the policy floor is a floor on policies in force, not "
+    "on policy terms. This is the primary SQ1 sample, read from the shared "
+    "fiar_tract files rather than rebuilt")
 
 # The two definitions compared in section A. Only the premium statistic differs.
 DEFINITIONS: tuple[tuple[str, str, str, str], ...] = (
