@@ -1,9 +1,27 @@
-"""
-04_ACS_DATA_LOAD.PY — Load ACS data for all US states
-======================================================
-INPUT:  Census API (api.census.gov)
-OUTPUT: data/raw/acs_{TABLE}_{YEAR}.parquet
-        One file per table per analysis year, all 50 states + DC.
+"""04_acs_data_load.py - download the ACS tract tables from the Census API
+
+PURPOSE   Downloads the eight ACS 5-year tract tables for every analysis year,
+          all 50 states + DC, and owns the ACS vintage registry (which
+          analysis years have a level statistic at all - the 2025 rule).
+INPUTS    the Census API (api.census.gov); no file input
+OUTPUTS   data/raw/acs_{TABLE}_{YEAR}.parquet -> 05, 06, 07 and 09/09b (the raw
+            income extract), 13; manifest
+            output/tables/provenance/acs_data_load_manifest.json;
+            log output/logs/acs_data_load.log
+RUN       python src/04_acs_data_load.py [--allow-dirty] [--force] [--tables ...]
+          --force is accepted for a uniform command line; the stage has no file
+          inputs, so it has no effect (F-28).
+CONTENTS   1 IMPORTS                                 (imports)
+           2 PROVENANCE                              ANALYSIS_NAME
+           3 CONSTANTS                               SENTINEL_MAP
+           4 THE 2025 DENOMINATOR RULE               ACS_DENOMINATOR_REUSE
+           5 HELPERS                                 handle_sentinels
+           6 MAIN LOOP                               fetch_state_table
+CONTRACT  The Census API key is CENSUS_API_KEY in the gitignored config.py;
+          it is passed to the API client and never printed or written.
+          04b, 06 and 07 load this module (04b for the API idiom; 06 and 07
+          for the vintage registry, acs_level_is_valid).
+REGISTER  F-28; PASS-1 (the 2025 denominator rule)
 
 Tables loaded:
   B19013 — Median Household Income
@@ -24,9 +42,9 @@ Geographic unit: Census tract (joins to NFIP via 11-digit FIPS code)
 Run this script once. Re-run only if you need to refresh ACS data.
 """
 
-# =============================================================
-# IMPORTS
-# =============================================================
+# #####################################################################
+# 1  IMPORTS
+# #####################################################################
 import sys
 import os
 import time
@@ -53,17 +71,14 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
-# =============================================================
-# PROVENANCE
-# =============================================================
+# #####################################################################
+# 2  PROVENANCE
+# #####################################################################
 ANALYSIS_NAME: str = ("ACS table download: the raw tract tables the analysis sample is built from")
 LOG_PATH: str = os.path.join("output", "logs", "acs_data_load.log")
 OUT_MANIFEST: str = os.path.join("output", "tables", "provenance",
                                  "acs_data_load_manifest.json")
 
-# Set from the CLI in __main__; read by main().
-ALLOW_DIRTY: bool = False
-FORCE_STALE: bool = False
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
@@ -83,9 +98,9 @@ import us # type: ignore[import-untyped]
 from typing import Any
 from collections.abc import Sequence
 
-# =============================================================
-# CONSTANTS
-# =============================================================
+# #####################################################################
+# 3  CONSTANTS
+# #####################################################################
 # Census API sentinel values for suppressed or inapplicable estimates.
 # Source: U.S. Census Bureau, "Notes on ACS Estimate and Annotation Values."
 # https://www.census.gov/data/developers/data-sets/acs-1year/
@@ -106,9 +121,9 @@ ACS_VINTAGE: dict[int, int] = {
     2024: 2024,   # ACS 2020–2024
 }
 
-# =============================================================
-# THE 2025 DENOMINATOR RULE
-# =============================================================
+# #####################################################################
+# 4  THE 2025 DENOMINATOR RULE
+# #####################################################################
 # No ACS 5-year vintage ends in 2025 before December 2026, so 2025 has no
 # covariates of its own. That is a hard fact about the data, not a gap to be
 # filled, and it splits cleanly in two:
@@ -373,9 +388,9 @@ ALL_STATES = us.states.STATES + [us.states.DC]
 NON_NUMERIC_COLS = {"name", "fips11", "state_fips", "county_fips", "tract_fips", "state_abbr"}
 
 
-# =============================================================
-# HELPERS
-# =============================================================
+# #####################################################################
+# 5  HELPERS
+# #####################################################################
 
 def handle_sentinels(df: pd.DataFrame) -> pd.DataFrame:
     """
@@ -575,9 +590,9 @@ def compare_table_coverage(out_dir: str) -> None:
                     print(f"      example {label} fips11 (max 5): {examples}")
 
 
-# =============================================================
-# MAIN LOOP
-# =============================================================
+# #####################################################################
+# 6  MAIN LOOP
+# #####################################################################
 
 def fetch_state_table(
     dataset: Any,
@@ -805,8 +820,6 @@ if __name__ == "__main__":
                               "not named are left exactly as they are, so frozen results "
                               "keep the inputs they were computed from.")
     _args = _parser.parse_args()
-    ALLOW_DIRTY = _args.allow_dirty
-    FORCE_STALE = _args.force
     _tables = (tuple(t.strip() for t in _args.tables.split(",") if t.strip())
                if _args.tables else None)
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
