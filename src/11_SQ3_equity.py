@@ -238,6 +238,7 @@ import core_geo
 import core_io
 import core_stats
 import labels as GL
+import nfip_universes
 
 SCRIPT = "11_SQ3_equity.py"
 ANALYSIS_NAME = "SQ3 equity: H4-H7 with standard models"
@@ -256,12 +257,16 @@ RUN_ROOT: str = core_io.run_root()
 # #####################################################################
 
 # --- inputs -----------------------------------------------------------------
-IN_ACS = os.path.join("data", "processed", "acs_analysis_2024.parquet")
-IN_RACE = os.path.join("data", "processed", "acs_race_2024.parquet")
-IN_DYN = os.path.join("data", "processed", "dyn_panel_tract.parquet")
+#: ACS 2024 in every run (R4): y1 of the primary pair, y0 of the 2024->2025 pass.
+UNIT_ACS_YEAR: int = 2024
+IN_ACS = os.path.join("data", "processed",
+                      core_io.ACS_ANALYSIS_FILENAME_TMPL.format(year=UNIT_ACS_YEAR))
+IN_RACE = os.path.join("data", "processed",
+                       core_io.ACS_RACE_FILENAME_TMPL.format(year=UNIT_ACS_YEAR))
+IN_DYN = os.path.join("data", "processed", core_io.DYN_PANEL_TRACT_FILENAME)
 # C20: the change side. dyn_panel_unit is 10_SQ2_indicators' unit panel; the unit
 # covariates come from 07b's unit panel of the run's pair (unit_panel_relpath).
-IN_DYN_UNIT = os.path.join("data", "processed", "dyn_panel_unit.parquet")
+IN_DYN_UNIT = os.path.join("data", "processed", core_io.DYN_PANEL_UNIT_FILENAME)
 
 
 def run_years() -> tuple[int, ...]:
@@ -277,17 +282,17 @@ def unit_panel_relpath() -> str:
     return os.path.join("data", "processed", f"unit_panel_{y[0]}_{y[-1]}.parquet")
 
 
-#: ACS 2024 in every run (R4): y1 of the primary pair, y0 of the 2024->2025 pass.
-UNIT_ACS_YEAR: int = 2024
 #: The samples fitted on the unit table (the change models H5a-d).
 UNIT_SAMPLES: tuple[str, ...] = ("cer", "cdidii")
-IN_FIAR24 = os.path.join("data", "processed", "fiar_tract_B19013_2024.parquet")
-IN_NRI = os.path.join("data", "processed", "nri_flood_index_tract.parquet")
+IN_FIAR24 = os.path.join(
+    "data", "processed",
+    core_io.FIAR_TRACT_FILENAME_TMPL.format(basis="B19013", year=UNIT_ACS_YEAR))
+IN_NRI = os.path.join("data", "processed", core_io.NRI_TRACT_FILENAME)
 # The policy table 03 writes, for the 2024 presence count (policy_counts_2024).
-IN_NFIP = os.path.join("data", "processed", "nfip_sfh_analysis.parquet")
+IN_NFIP = os.path.join("data", "processed", core_io.NFIP_ANALYSIS_FILENAME)
 POLICY_YEAR: int = 2024
 # The two Census files 07 reads, for the Connecticut rename of the NRI codes.
-IN_CROSSWALK = os.path.join("data", "raw", "tab20_tract20_tract10_natl.txt")
+IN_CROSSWALK = os.path.join("data", "raw", core_io.CROSSWALK_FILENAME)
 IN_CT_REL = os.path.join("data", "raw", core_geo.CT_RELATIONSHIP_FILENAME)
 
 # --- outputs ----------------------------------------------------------------
@@ -326,10 +331,10 @@ BRACKETS: tuple[str, ...] = (
 # The NFIP Regular Program coverage limits for a 1-4 family residential building,
 # the denominator of the max-coverage share. Source: 44 CFR 61.6 (Regular
 # Program limits, 1-4 family residential): USD 250,000 building.
-BLDG_MAX_USD: float = 250_000.0
+BLDG_MAX_USD: float = float(nfip_universes.NFIP_MAX_BUILDING_COVERAGE_USD)
 # Source: 44 CFR 61.6 (Regular Program limits, 1-4 family residential):
 # USD 100,000 contents.
-CONT_MAX_USD: float = 100_000.0
+CONT_MAX_USD: float = float(nfip_universes.NFIP_MAX_CONTENTS_COVERAGE_USD)
 #: A max-coverage share above 1 + SHARE_TOL is a data defect and stops the run;
 #: the float excess below it is clipped to 1 and counted.
 SHARE_TOL: float = 1e-12
@@ -944,7 +949,7 @@ def draw_diagnostics(hyp: str, label: str, arrays: dict, path: str,
     ax[1, 1].set_title("influence (dashed = 4/n)", fontsize=9)
     fig.suptitle(f"{GL.cap(label)}  (n={arrays['n']})", fontsize=11)
     foot = GL.wrap(f"Model {hyp}.", fig.get_figwidth(), 8)
-    fig.text(0.5, 0.005, foot, ha="center", va="bottom", fontsize=8)
+    fig.text(0.5, 0.005, foot, ha="center", va="bottom", fontsize=GL.STYLE_ANNOT)
     fig.tight_layout(rect=(0, 0.01 + GL.text_height(foot, fig.get_figheight(), 8), 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=130)
@@ -972,7 +977,7 @@ def draw_h7(h7: pd.DataFrame, path: str) -> None:
     foot = GL.wrap("Missed by the tract rule: H7a; wrongly flagged: H7b. Household "
                    f"{GL.abbr('FIAR')}: tract median premium / income-bracket "
                    "midpoint (B19001). Descriptive.", fig.get_figwidth(), 8)
-    fig.text(0.5, 0.005, foot, ha="center", va="bottom", fontsize=8)
+    fig.text(0.5, 0.005, foot, ha="center", va="bottom", fontsize=GL.STYLE_ANNOT)
     fig.tight_layout(rect=(0, 0.01 + GL.text_height(foot, fig.get_figheight(), 8), 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=150)
@@ -1102,14 +1107,14 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
         ax.set_xlabel(GL.label("poverty"))
         # a change panel (H5) names its quantity on the axis: one quantity, one unit
         ax.set_ylabel(f"change {GL.period(*run_years())} ({unit})" if zero_line else unit)
-        ax.set_title(GL.cap(name), fontsize=10)
+        ax.set_title(GL.cap(name), fontsize=GL.STYLE_PANEL)
     axes[0].legend(frameon=False, fontsize=8, loc="best")
     fig.suptitle(title, fontsize=11)
     sign = GL.sign_note([m[2] for m in rows]) if zero_line else ""
     foot = GL.wrap(f"{note} {sign} Panels, left to right: models "
                    f"{', '.join(m[0] for m in rows)}.".replace("  ", " "),
                    fig.get_figwidth(), 8)
-    fig.text(0.5, 0.01, foot, ha="center", va="bottom", fontsize=8)
+    fig.text(0.5, 0.01, foot, ha="center", va="bottom", fontsize=GL.STYLE_ANNOT)
     fig.tight_layout(rect=(0, 0.02 + GL.text_height(foot, fig.get_figheight(), 8), 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=150)
@@ -1157,12 +1162,12 @@ def draw_share_panels(t: pd.DataFrame, hyps: Sequence[str], title: str,
         ax.set_xticks(pos, SHARE_LABELS)
         ax.set_xlabel(f"share of population ({GL.PCT}), class")
         ax.set_ylabel(f"{GL.cap(name)} ({unit})")      # quantity + unit (CL-4.6)
-        ax.set_title(GL.cap(name), fontsize=10)
+        ax.set_title(GL.cap(name), fontsize=GL.STYLE_PANEL)
     axes[0].legend(frameon=False, fontsize=8, loc="best")
     fig.suptitle(title, fontsize=11)
     foot = GL.wrap(f"Whiskers: {GL.ci(CI_KEY)}. Panels, left to right: "
                    f"models {', '.join(m[0] for m in rows)}.", fig.get_figwidth(), 8)
-    fig.text(0.5, 0.01, foot, ha="center", va="bottom", fontsize=8)
+    fig.text(0.5, 0.01, foot, ha="center", va="bottom", fontsize=GL.STYLE_ANNOT)
     fig.tight_layout(rect=(0, 0.02 + GL.text_height(foot, fig.get_figheight(), 8), 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=150)

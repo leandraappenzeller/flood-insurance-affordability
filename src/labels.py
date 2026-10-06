@@ -16,16 +16,20 @@ OUTPUTS   1 units        PCT, PP, USD, USD_THOUSAND, USD_BILLION, NO_UNIT,
                          title, name, tick
           4 sign         sign_note
           5 figure text  wrap, text_height
+          6 text sizes   STYLE_TITLE, STYLE_PANEL, STYLE_SUBTITLE,
+                         STYLE_AXIS_LABEL, STYLE_TICK, STYLE_LEGEND,
+                         STYLE_ANNOT
 CONTENTS  1 UNITS                         (constants)
           2 THE GLOSSARY                  (constants)
           3 LOOKUPS AND FORMATTERS        label
           4 SIGN CONVENTION               sign_note
           5 FIGURE TEXT LAYOUT            wrap
+          6 FIGURE TEXT SIZES             (constants)
 CONTRACT  Pure data and pure functions: no I/O, no project imports; core layer
           (see core_io's LAYERING RULE). Every glossary string reaches output,
           so a wording change needs a baseline re-capture. tests/test_labels.py
           checks the key set.
-REGISTER  CL-4.3; C20; D2; D-E39
+REGISTER  CL-4.3; C20; D2; D-E39; D4.2
 """
 
 from __future__ import annotations
@@ -413,3 +417,19 @@ def text_height(text: str, height_in: float, fontsize: float = 8.0) -> float:
     """The height of *text* (already wrapped) as a fraction of a figure
     *height_in* inches high, for a tight_layout rect."""
     return (text.count("\n") + 1) * fontsize * 1.3 / 72.0 / height_in
+
+
+# ---------------------------------------------------------------------------
+# 6  FIGURE TEXT SIZES
+# ---------------------------------------------------------------------------
+# The point sizes of figure text, by role (D4.2: moved verbatim from
+# 13_figures, which sets them as its rcParams defaults). Every figure writer
+# names a size by its role here; a size a single figure tunes for its own
+# layout stays a literal at that site.
+STYLE_TITLE: float = 13.0        # the figure headline, every figure
+STYLE_PANEL: float = 10.0        # a panel's own title inside a multi-panel figure
+STYLE_SUBTITLE: float = 9.0
+STYLE_AXIS_LABEL: float = 10.0
+STYLE_TICK: float = 9.0
+STYLE_LEGEND: float = 9.0
+STYLE_ANNOT: float = 8.0

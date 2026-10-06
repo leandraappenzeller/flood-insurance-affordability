@@ -113,7 +113,7 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     """The pre-filtered extract."""
     proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
     return [core_io.StageInput(
-        path=os.path.join(proc, "nfip_sfh_primary.parquet"),
+        path=os.path.join(proc, core_io.NFIP_PRIMARY_FILENAME),
         produced_by="00_nfip_data_load.py",
         depends_on=(NFIP_PATH,))]
 import pandas as pd
@@ -137,9 +137,9 @@ POLICY_EFFECTIVE_DATE_MIN_YEAR: int = ANALYSIS_YEAR_MIN - 1  # = 2022
 # Maximum plausible annual policy duration in days (366 = leap year tolerance)
 MAX_POLICY_DURATION_DAYS: int = 366
 # NFIP maximum building coverage for SFH (float to match parquet column type)
-NFIP_MAX_BUILDING_COVERAGE: float = 250_000
+NFIP_MAX_BUILDING_COVERAGE: float = nfip_universes.NFIP_MAX_BUILDING_COVERAGE_USD
 # NFIP maximum contents coverage for residential policies
-NFIP_MAX_CONTENTS_COVERAGE: float = 100_000
+NFIP_MAX_CONTENTS_COVERAGE: float = nfip_universes.NFIP_MAX_CONTENTS_COVERAGE_USD
 # Mobile-home floor code under pre-RR2.0 occupancyType = 1 coding
 MOBILE_HOME_FLOOR_CODE: int = 5
 
@@ -480,8 +480,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     _inputs = stage_inputs(_base)
     _declared = core_io.validate_inputs(_inputs, _base)
     _stale = core_io.assert_inputs_not_stale(_inputs, _base, force, "03_nfip_filters_applied.py")
-    filtered_path = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, "nfip_sfh_primary.parquet")
-    output_path   = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, "nfip_sfh_analysis.parquet")
+    filtered_path = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, core_io.NFIP_PRIMARY_FILENAME)
+    output_path   = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, core_io.NFIP_ANALYSIS_FILENAME)
 
     con = duckdb.connect()
     con.execute("SET memory_limit='3GB'")

@@ -98,7 +98,7 @@ import labels as GL  # noqa: E402
 # while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
-ROBUSTNESS_FILENAME = "threshold_h3_robustness.csv"
+ROBUSTNESS_FILENAME = core_io.THRESHOLD_H3_ROBUSTNESS_TABLE
 
 #: A.6 / A.7: the primary grid bootstrap runs at B = HLS_B_PRIMARY = 399. ONE
 #: cell is re-run at 999 as the declared sensitivity. Why this cell: CDI is the
@@ -109,7 +109,7 @@ ROBUSTNESS_FILENAME = "threshold_h3_robustness.csv"
 #: second draw of the same fact at 2.5x the cost of the primary run.
 HLS_B_SENSITIVITY: int = 999
 HLS_B_SENS_CELL: tuple[str, str, str] = ("FIAR", "CDI", "censoring_controls")
-HLS_B_SENS_FILENAME = "threshold_h3_hls_set_b999.csv"
+HLS_B_SENS_FILENAME = core_io.THRESHOLD_H3_HLS_SET_B999_TABLE
 ROB_N_BOOT_DEFAULT = 500   # robustness default (< 10_SQ2 --mode final's 2000)
 
 ANALYSIS_NAME: str = "SQ2 H3 robustness battery — alternative specifications"

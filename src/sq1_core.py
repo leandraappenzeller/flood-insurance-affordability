@@ -52,7 +52,8 @@ CONTRACT  Family core: see core_io's LAYERING RULE. Importing this module prints
           nothing, reads or writes no file, runs no analysis and mutates no
           global state; every function is pure with respect to the filesystem
           and the console (tests/test_sq1_core.py TestModuleHygiene). It
-          imports core_stats and labels only, and does NOT re-export
+          imports core_stats, labels and core_io (whose ARTEFACT NAMES
+          give the four filename templates, D4.2), and does NOT re-export
           weighted_quantiles. No pipeline number: a library has no position in
           the data-dependency order, so consumers write `import sq1_core as
           core`. 13_figures declares src/sq1_core.py as a figure input (path
@@ -72,6 +73,7 @@ import pandas as pd
 # The neutral numerical layer. Imported, never re-exported: a caller that wants
 # weighted_quantiles imports core_stats itself, so this module cannot become a
 # second address for a function that is not its own.
+import core_io
 import core_stats
 import labels as GL
 
@@ -503,10 +505,10 @@ BENCHMARK_DEFINITION: dict[str, str] = {
 INCOME_BASIS_DEFAULT: str = "B19013"
 
 # Shared filename templates. 09 writes the tract file, 09b/09c/09d/09e read it.
-MATCHED_TRACT_FILENAME_TMPL: str      = "matched_tract_{basis}_{year}.parquet"
-FIAR_TRACT_FILENAME_TMPL: str         = "fiar_tract_{basis}_{year}.parquet"
-FIAR_SAMPLE_COUNTS_FILENAME_TMPL: str = "fiar_sample_counts_{basis}.csv"
-UNMATCHED_TRACTS_FILENAME_TMPL: str   = "fiar_unmatched_tracts_{basis}.csv"
+MATCHED_TRACT_FILENAME_TMPL: str      = core_io.MATCHED_TRACT_FILENAME_TMPL
+FIAR_TRACT_FILENAME_TMPL: str         = core_io.FIAR_TRACT_FILENAME_TMPL
+FIAR_SAMPLE_COUNTS_FILENAME_TMPL: str = core_io.FIAR_SAMPLE_COUNTS_FILENAME_TMPL
+UNMATCHED_TRACTS_FILENAME_TMPL: str   = core_io.UNMATCHED_TRACTS_FILENAME_TMPL
 
 
 def fiar_tract_filename_tmpl(basis: str) -> str:
@@ -721,9 +723,9 @@ class BasisPaths:
         # Illustration, not a primary result (CL-3.6).
         self.illustrative_dir = os.path.join(self.appendix_dir, "illustrative")
         # Each manifest sits with the tables it describes (CL-3.6).
-        self.primary_manifest = os.path.join(self.primary_dir, "sq1_primary_manifest.json")
+        self.primary_manifest = os.path.join(self.primary_dir, core_io.SQ1_PRIMARY_MANIFEST)
         self.robustness_manifest = os.path.join(self.robustness_dir,
-                                                "sq1_robustness_manifest.json")
+                                                core_io.SQ1_ROBUSTNESS_MANIFEST)
         self.primary_log = os.path.join("output", "logs", tree["primary_log"])
         self.robustness_log = os.path.join("output", "logs", tree["robustness_log"])
 

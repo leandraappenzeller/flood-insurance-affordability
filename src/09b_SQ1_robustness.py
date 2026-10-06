@@ -208,8 +208,8 @@ def set_income_basis(basis: str) -> None:
 
 
 # --- inputs ---
-NFIP_ANALYSIS_FILENAME     = "nfip_sfh_analysis.parquet"
-ACS_ANALYSIS_FILENAME_TMPL = "acs_analysis_{year}.parquet"
+NFIP_ANALYSIS_FILENAME     = core_io.NFIP_ANALYSIS_FILENAME
+ACS_ANALYSIS_FILENAME_TMPL = core_io.ACS_ANALYSIS_FILENAME_TMPL
 # The categories 07 assigns to a tract whose ACS join failed because its code is
 # a retired 2010-vintage one. ROB4 validates the CLASSIFICATION, not the outcome
 # of the rescue, so EVERY vintage outcome is audited.
@@ -234,7 +234,7 @@ VINTAGE_CATEGORIES: tuple[str, ...] = (
 # them would not reproduce the primary geography, so it must not proceed
 # quietly. The CT filename is taken from core_geo rather than restated here, so
 # 07, 10 and this battery cannot drift apart on which file that is.
-CROSSWALK_FILENAME         = "tab20_tract20_tract10_natl.txt"
+CROSSWALK_FILENAME         = core_io.CROSSWALK_FILENAME
 CROSSWALK_SOURCE_URL       = ("https://www2.census.gov/geo/docs/maps-data/data/rel2020/"
                               "tract/tab20_tract20_tract10_natl.txt")
 CT_RELATIONSHIP_FILENAME   = core_geo.CT_RELATIONSHIP_FILENAME
@@ -263,12 +263,12 @@ def acs_raw_income_filename(year: int) -> str:
     rescue inside _rebuild_sample()."""
     return BASIS.raw_filename_tmpl.format(year=year)
 
-PRIMARY_AUDIT       = "01_sample_and_rr2_audit.csv"
+PRIMARY_AUDIT       = core_io.SQ1_AUDIT_TABLE
 PRIMARY_DISTRIB     = f"02_fiar_distribution_{PRIMARY_YEAR}.csv"
 PRIMARY_BENCHMARK   = f"03_benchmark_comparison_{PRIMARY_YEAR}.csv"
 PRIMARY_H1          = f"04_h1_summary_{PRIMARY_YEAR}.csv"
 PRIMARY_CONTEXT     = f"05_context_change_{CONTEXT_YEAR}_{PRIMARY_YEAR}.csv"
-PRIMARY_PERCENTILES = "06_fiar_percentiles_by_year.csv"
+PRIMARY_PERCENTILES = core_io.SQ1_PERCENTILES_TABLE
 PRIMARY_BAND        = f"07_burden_band_comparison_{PRIMARY_YEAR}.csv"
 # ALL SEVEN primary tables, 05 and 07 included: table 07, the band comparison, is
 # a REPORTED RESULT and must have robustness coverage. Validating a table and
@@ -280,11 +280,11 @@ REQUIRED_PRIMARY = [PRIMARY_AUDIT, PRIMARY_DISTRIB, PRIMARY_BENCHMARK,
 # --- outputs (robustness directory only) ---
 OUT_R01 = "r01_income_vintage.csv"
 OUT_R01B = "r01b_income_vintage_tract_level.csv"
-OUT_R02 = "r02_no_contents_coverage_subsample.csv"
-OUT_R03 = "r03_minimum_policy_floor.csv"
+OUT_R02 = core_io.SQ1_R02_TABLE
+OUT_R03 = core_io.SQ1_R03_TABLE
 OUT_R04 = "r04_vintage_crosswalk_audit.csv"
 OUT_R04_TRACT = "r04_vintage_crosswalk_tract_diagnostic.csv"
-OUT_R05 = "r05_upper_tail_concentration.csv"
+OUT_R05 = core_io.SQ1_R05_TABLE
 OUT_R07 = "r07_burden_band_robustness.csv"
 # File numbers and check ids are not required to coincide: r06 is the summary,
 # r07 the band coverage produced by ROB3/ROB3b, and r08 the ROB7 grid.

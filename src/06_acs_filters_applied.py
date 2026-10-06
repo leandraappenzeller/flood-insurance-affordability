@@ -320,7 +320,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # rather than in a note, because the note is what gets lost.
         if not _acs.acs_level_is_valid(year):
             source = _acs.ACS_DENOMINATOR_REUSE[year]
-            src_path = os.path.join(out_dir, f"acs_analysis_{source}.parquet")
+            src_path = os.path.join(out_dir,
+                                    core_io.ACS_ANALYSIS_FILENAME_TMPL.format(year=source))
             if not os.path.exists(src_path):
                 raise FileNotFoundError(
                     f"analysis year {year} reuses the {source} vintage as its "
@@ -330,7 +331,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             df["acs_vintage_reused"] = True
             df["acs_vintage_source"] = source
             df["fiar_level_valid"] = False
-            out_path = os.path.join(out_dir, f"acs_analysis_{year}.parquet")
+            out_path = os.path.join(out_dir, core_io.ACS_ANALYSIS_FILENAME_TMPL.format(year=year))
             df.to_parquet(out_path, index=False)
             print(f"  no ACS vintage ends in {year}: reusing the {source} frame "
                   f"as the CHANGE denominator ({len(df):,} tracts).")
@@ -369,7 +370,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         df["acs_vintage_source"] = _acs.acs_vintage_for(year)
         df["fiar_level_valid"] = True
 
-        output_path = os.path.join(out_dir, f"acs_analysis_{year}.parquet")
+        output_path = os.path.join(out_dir,
+                                   core_io.ACS_ANALYSIS_FILENAME_TMPL.format(year=year))
         df.to_parquet(output_path, index=False)
         print(f"\nSaved {len(df):,} tracts to acs_analysis_{year}.parquet.")
 
@@ -382,7 +384,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         base_dir=_base,
         input_paths=[i.path for i in _inputs if os.path.exists(i.path)],
         outputs=[core_io.project_relative(
-                     os.path.join(out_dir, f"acs_analysis_{y}.parquet"), _base)
+                     os.path.join(out_dir, core_io.ACS_ANALYSIS_FILENAME_TMPL.format(year=y)),
+                     _base)
                  for y in YEARS],
         runtime_seconds=time.time() - _started,
         git=_git,

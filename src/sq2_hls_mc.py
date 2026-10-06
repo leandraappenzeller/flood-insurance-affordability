@@ -76,6 +76,7 @@ from typing import Any
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import core_io
 import sq2_hls as H
 
 # ---------------------------------------------------------------------------
@@ -181,7 +182,7 @@ A7_CELLS: list[dict[str, Any]] = [
 #: it from the file and compares, so neither the literals above nor the file can
 #: drift without failing.
 A7_CHECKSUM: str = "c6aa379c57567ea164cf10d84653ece70f1731ccbf6c3ab89f1da83e3bcef5f1"
-REFERENCE_RELPATH: str = os.path.join("docs", "sq2_hls_grid_bootstrap_algorithm.md")
+REFERENCE_RELPATH: str = os.path.join("docs", core_io.HLS_ALGORITHM_DOC)
 
 
 def _parse_reference_cells(text: str) -> list[dict[str, Any]]:
@@ -768,15 +769,14 @@ def main(argv: list[str] | None = None) -> None:
                   "the production sample size"),
         script="src/sq2_hls_mc.py",
         base_dir=base_dir,
-        input_paths=[os.path.join(base_dir, "docs",
-                                  "sq2_hls_grid_bootstrap_algorithm.md")],
+        input_paths=[os.path.join(base_dir, "docs", core_io.HLS_ALGORITHM_DOC)],
         outputs=[COVERAGE_RELPATH.replace(os.sep, "/"),
                  COVERAGE_MANIFEST_RELPATH.replace(os.sep, "/")],
         runtime_seconds=time.time() - started,
         git=core_io.git_state(base_dir),
         seed=None,                       # per cell; see cell_seeds below
         extra={
-            "reference_file": "docs/sq2_hls_grid_bootstrap_algorithm.md",
+            "reference_file": f"docs/{core_io.HLS_ALGORITHM_DOC}",
             "a7_cell_checksum": checksum,
             "a7_cell_checksum_expected": A7_CHECKSUM,
             "R_replications": r_req,

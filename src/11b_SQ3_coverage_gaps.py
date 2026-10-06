@@ -130,12 +130,14 @@ RUN_ROOT: str = core_io.run_root()
 # 11's model, sample and diagnostics code, so both stages fit the same way.
 E11 = core_io.load_sibling("11_SQ3_equity.py", "_sq3_equity_for_coverage_gaps")
 
-YEAR: int = 2024
-IN_NFIP = os.path.join("data", "processed", "nfip_sfh_analysis.parquet")
-IN_ACS = os.path.join("data", "processed", "acs_analysis_2024.parquet")
-IN_RACE = os.path.join("data", "processed", "acs_race_2024.parquet")
-IN_NRI_TRACT = os.path.join("data", "processed", "nri_flood_index_tract.parquet")
-IN_NRI_STATE = os.path.join("data", "processed", "nri_flood_index_state.parquet")
+# The snapshot year and the inputs 11 reads, taken from 11 so the two stages
+# cannot drift apart.
+YEAR: int = E11.POLICY_YEAR
+IN_NFIP = E11.IN_NFIP
+IN_ACS = E11.IN_ACS
+IN_RACE = E11.IN_RACE
+IN_NRI_TRACT = E11.IN_NRI
+IN_NRI_STATE = os.path.join("data", "processed", core_io.NRI_STATE_FILENAME)
 RAW_DIR = os.path.join("data", "raw")
 
 OUT_TABLES = os.path.join("output", "tables", "sq3", "primary")
@@ -391,10 +393,10 @@ def draw_profile(profile: pd.DataFrame, n_zero: int, n_pos: int, n_succ: int,
                               [mult * (r["ci_high"] - r["mean"])]],
                         fmt="o", capsize=5, color=("tab:red", "tab:blue")[i])
         ax.set_xticks([0, 1])
-        ax.set_xticklabels([g[1] for g in groups], fontsize=9)
+        ax.set_xticklabels([g[1] for g in groups], fontsize=GL.STYLE_TICK)
         ax.set_xlim(-0.6, 1.6)
         ax.set_ylabel(ylab, fontsize=9)
-        ax.set_title(GL.cap(label), fontsize=10)
+        ax.set_title(GL.cap(label), fontsize=GL.STYLE_PANEL)
         if var in ylims:
             ax.set_ylim(*ylims[var])
     fig.suptitle("Census tracts with and without an NFIP policy in force, "
@@ -431,7 +433,7 @@ def draw_states(states: pd.DataFrame, path: str) -> None:
     for _, r in s.iterrows():
         ax.annotate(r["state_abbr"], (r["risk_eal_per_owner_unit"],
                                       r["uptake_per_1000_units"]),
-                    fontsize=8, xytext=(3, 3), textcoords="offset points")
+                    fontsize=GL.STYLE_ANNOT, xytext=(3, 3), textcoords="offset points")
     ax.axvline(mx, color="0.4", linestyle="--", linewidth=1)
     ax.axhline(my, color="0.4", linestyle="--", linewidth=1)
     x0, x1 = ax.get_xlim()
@@ -446,7 +448,7 @@ def draw_states(states: pd.DataFrame, path: str) -> None:
     ax.set_ylabel(f"NFIP {GL.label('policies_in_force')} per 1,000 owner-occupied "
                   f"units, 31 December 2024")
     ax.set_title(f"{GL.title('flood_eal')} and NFIP uptake by State")
-    ax.legend(loc="lower left", fontsize=9)
+    ax.legend(loc="lower left", fontsize=GL.STYLE_LEGEND)
     fig.tight_layout()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=150)

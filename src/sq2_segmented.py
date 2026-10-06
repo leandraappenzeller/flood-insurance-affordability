@@ -269,8 +269,10 @@ def build_table(proc_dir: str, summary: pd.DataFrame, seed: int,
         if summary_row["intermediates_stem"] != stem:
             raise ValueError(f"summary stem {summary_row['intermediates_stem']!r} "
                              f"is not {stem!r}")
-        panel_path = os.path.join(proc_dir, f"threshold_h3_panel_{stem}.parquet")
-        profile_path = os.path.join(proc_dir, f"threshold_h3_lr_profile_{stem}.parquet")
+        panel_path = os.path.join(proc_dir,
+                                  core_io.THRESHOLD_H3_PANEL_FILENAME_TMPL.format(stem=stem))
+        profile_path = os.path.join(
+            proc_dir, core_io.THRESHOLD_H3_LR_PROFILE_FILENAME_TMPL.format(stem=stem))
         panel = pd.read_parquet(panel_path, columns=["fiar", "outcome_value"])
         profile = pd.read_parquet(profile_path, columns=["gamma", "accepted_robust"])
         inputs += [panel_path, profile_path]

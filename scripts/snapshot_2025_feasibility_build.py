@@ -55,6 +55,9 @@ OUTDIR = os.path.join(REPO, "output", "tables", "pipeline",
                       "snapshot_2025_feasibility")
 RAW = os.path.join(REPO, "data", "raw", "FimaNfipPoliciesV2.parquet")
 SCRATCH = os.path.join(REPO, "data", "raw", "scratch_2025")
+#: The commit the check was run at: the one place it is written. The manifest
+#: records it and whether the regenerating checkout is still at it.
+ANCHOR_COMMIT = "f0d04cb948cd517966d58a57a43329b24481679d"
 
 V_LOCAL = ("local OpenFEMA v2 parquet extract; file mtime 2026-05-19T06:31:27Z; "
            "content right-censored at approx 2025-09; NO recorded pull date")
@@ -62,7 +65,7 @@ V_API2 = ("OpenFEMA v2 FimaNfipPolicies; lastDataSetRefresh "
           "2026-06-01T23:31:01.731Z; deprecated, depDate 2026-10-15")
 V_API3 = ("OpenFEMA v3 NfipPolicies; lastDataSetRefresh 2026-08-04T09:03:33.169Z")
 V_CENSUS = "Census API, acs/acs5 vintage 2024; catalog modified 2025-09-02"
-V_REPO = "repository artefact at commit f0d04cb"
+V_REPO = f"repository artefact at commit {ANCHOR_COMMIT[:7]}"
 
 rows: list[dict] = []
 
@@ -251,9 +254,8 @@ def main() -> None:
         "generated_utc": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_commit": git("rev-parse", "HEAD"),
         "git_branch": git("rev-parse", "--abbrev-ref", "HEAD"),
-        "anchor_commit": "f0d04cb948cd517966d58a57a43329b24481679d",
-        "anchor_matches_head": git("rev-parse", "HEAD")
-                               == "f0d04cb948cd517966d58a57a43329b24481679d",
+        "anchor_commit": ANCHOR_COMMIT,
+        "anchor_matches_head": git("rev-parse", "HEAD") == ANCHOR_COMMIT,
         "python": platform.python_version(),
         "conda_env": os.environ.get("CONDA_DEFAULT_ENV", "python_course (via PATH)"),
         "written_paths": [

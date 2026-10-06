@@ -386,16 +386,16 @@ INCOME_DEFINITIONS: dict[str, dict[str, object]] = {
 PRIMARY_INCOME_BASIS = "B19013"
 
 # Parquet / CSV filenames (relative to PROCESSED_DATA_DIR)
-NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"
-ACS_ANALYSIS_FILENAME_TMPL = "acs_analysis_{year}.parquet"
-MATCHED_TRACT_FILENAME_TMPL = "matched_tract_{basis}_{year}.parquet"
-FIAR_UNMATCHED_FILENAME_TMPL = "fiar_unmatched_tracts_{basis}.csv"
+NFIP_ANALYSIS_FILENAME = core_io.NFIP_ANALYSIS_FILENAME
+ACS_ANALYSIS_FILENAME_TMPL = core_io.ACS_ANALYSIS_FILENAME_TMPL
+MATCHED_TRACT_FILENAME_TMPL = core_io.MATCHED_TRACT_FILENAME_TMPL
+FIAR_UNMATCHED_FILENAME_TMPL = core_io.UNMATCHED_TRACTS_FILENAME_TMPL
 # Per-year raw (Steps A+B) vs. final (Steps C+D) sample counts. Attrition
 # accounting is owned here, so downstream scripts (the SQ1 distribution, the
 # attrition-flow figure) read this file instead of recomputing the raw in-force
 # totals. Steps A+B are income-independent, so the raw columns are identical
 # across bases; the final columns are not.
-FIAR_SAMPLE_COUNTS_FILENAME_TMPL = "fiar_sample_counts_{basis}.csv"
+FIAR_SAMPLE_COUNTS_FILENAME_TMPL = core_io.FIAR_SAMPLE_COUNTS_FILENAME_TMPL
 
 # Census 2020↔2010 tract relationship file (relative to RAW_DATA_DIR). Download
 # from https://www2.census.gov/geo/docs/maps-data/data/rel2020/tract/
@@ -404,7 +404,7 @@ FIAR_SAMPLE_COUNTS_FILENAME_TMPL = "fiar_sample_counts_{basis}.csv"
 # absent, so the vintage reconstruction is never silently skipped. The
 # os.path.exists() guards further down are for direct callers (tests, ad-hoc
 # runs) that bypass main().
-CROSSWALK_FILENAME = "tab20_tract20_tract10_natl.txt"
+CROSSWALK_FILENAME = core_io.CROSSWALK_FILENAME
 
 # Census 2022 Connecticut relationship file (relative to RAW_DATA_DIR), the
 # second input to the CT tract rename. Download from
@@ -452,7 +452,7 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     # prefilter only, exactly as 03b declares the same file (03b:170-173).
     inputs = [core_io.StageInput(
         path=nfip, produced_by="03_nfip_filters_applied.py",
-        depends_on=(os.path.join(proc, "nfip_sfh_primary.parquet"),))]
+        depends_on=(os.path.join(proc, core_io.NFIP_PRIMARY_FILENAME),))]
     # 06 builds acs_analysis_{year} from its raw ACS tables of that year. The set
     # is 06's own declaration (its stage_inputs over ACS_TABLES), not a copy.
     _acs06 = core_io.load_sibling("06_acs_filters_applied.py", "_acs_filters_for_07")

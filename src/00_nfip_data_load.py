@@ -228,7 +228,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     _started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     os.makedirs(os.path.join(RUN_ROOT, PROCESSED_DATA_DIR), exist_ok=True)
-    output_path = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, "nfip_sfh_primary.parquet")
+    output_path = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, core_io.NFIP_PRIMARY_FILENAME)
 
     # Artefacts that correspond to no commit cannot support a reproducibility
     # claim; an input superseded by something it was derived from produces

@@ -80,7 +80,7 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     """The pre-filtered extract this stage checks, and the raw file behind it."""
     proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
     return [core_io.StageInput(
-        path=os.path.join(proc, "nfip_sfh_primary.parquet"),
+        path=os.path.join(proc, core_io.NFIP_PRIMARY_FILENAME),
         produced_by="00_nfip_data_load.py",
         depends_on=(NFIP_PATH,))]
 import numpy as np
@@ -94,9 +94,9 @@ NFIP_FOUNDING_YEAR = 1968
 # Maximum plausible annual policy duration in days (366 = leap year tolerance)
 MAX_POLICY_DURATION_DAYS = 366
 # NFIP maximum building coverage for SFH
-NFIP_MAX_BUILDING_COVERAGE = 250_000
+NFIP_MAX_BUILDING_COVERAGE = nfip_universes.NFIP_MAX_BUILDING_COVERAGE_USD
 # NFIP maximum contents coverage for residential policies
-NFIP_MAX_CONTENTS_COVERAGE = 100_000
+NFIP_MAX_CONTENTS_COVERAGE = nfip_universes.NFIP_MAX_CONTENTS_COVERAGE_USD
 # Analysis window (derived from config to keep a single source of truth)
 ANALYSIS_YEAR_MIN = min(YEARS)
 ANALYSIS_YEAR_MAX = max(YEARS)
@@ -897,7 +897,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     """
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    filtered_path = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, "nfip_sfh_primary.parquet")
+    filtered_path = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, core_io.NFIP_PRIMARY_FILENAME)
 
     # A quality check on a superseded input reports on a sample that no
     # longer exists, so both guards run before anything is read.

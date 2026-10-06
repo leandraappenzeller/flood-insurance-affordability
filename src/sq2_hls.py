@@ -70,6 +70,8 @@ from typing import Any
 
 import numpy as np
 
+import core_io
+
 # #####################################################################
 # 2  PART A: KERNEL, BANDWIDTH, SCALE
 # #####################################################################
@@ -705,7 +707,7 @@ MANDATORY_POINTS_MANIFEST_RELPATH: str = os.path.join(
 #: Stage-2 SSE profile, which only a run over the twelve cells can produce.
 MANDATORY_POINTS_RELPATH: str = os.path.join(
     "output", "tables", "sq2", "diagnostics", "hls_mandatory_points",
-    "sq2_hls_mandatory_points.csv")
+    core_io.SQ2_HLS_MANDATORY_POINTS_TABLE)
 
 #: A.6: "the ten lowest-SSE survivors are the mandatory local minima".
 N_MANDATORY_LOCAL_MINIMA: int = 10
@@ -921,7 +923,7 @@ def main() -> None:
         seed=None,                        # this stage draws no randomness
         extra={
             **core_io.primary_reads_extra(inputs),   # PASS-1, ruling 2
-            "reference_file": "docs/sq2_hls_grid_bootstrap_algorithm.md",
+            "reference_file": f"docs/{core_io.HLS_ALGORITHM_DOC}",
             "governing_paragraph": ("A.6, dated paragraph of 2026-08-21 (grid vs "
                                     "admissible support), and the Source of "
                                     "mandatory points definition above its Rules"),

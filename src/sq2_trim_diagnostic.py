@@ -148,9 +148,10 @@ TRIM_CANDIDATE, TRIM_SPEC = "FIAR", "bivariate"
 # placeholder; the cell is baked in.
 PANEL_TMPL = os.path.join(
     RUN_ROOT, "data", "processed",
-    f"threshold_h3_panel_{{outcome}}_{TRIM_CANDIDATE}_{TRIM_SPEC}.parquet")
+    core_io.THRESHOLD_H3_PANEL_FILENAME_TMPL.format(
+        stem=f"{{outcome}}_{TRIM_CANDIDATE}_{TRIM_SPEC}"))
 ROBUSTNESS_CSV = os.path.join(RUN_ROOT, "output", "tables", "sq2", "robustness",
-                              "threshold_h3_robustness.csv")
+                              core_io.THRESHOLD_H3_ROBUSTNESS_TABLE)
 
 # The 10b variant that carries the PRE-D-B primary. This diagnostic's subject
 # is what the 15% trim did, so its reference point has to be the run that used

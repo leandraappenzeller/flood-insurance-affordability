@@ -71,8 +71,8 @@ import core_io  # noqa: E402
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW_PATH = os.path.join("hansen", "dur_john.dat")
 OUT_DIR = os.path.join("data", "reference")
-OUT_CSV = "dur_john_python.csv"
-OUT_MANIFEST = "dur_john_python.manifest.json"
+OUT_CSV = core_io.DUR_JOHN_CSV_FILENAME
+OUT_MANIFEST = core_io.DUR_JOHN_MANIFEST_FILENAME
 
 # Column names in dur_john.dat order (hansen/dj_readme.R). 1-indexed there,
 # 0-indexed here; the comments carry the R index so the mapping is checkable.

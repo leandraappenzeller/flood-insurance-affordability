@@ -171,6 +171,7 @@ from sq2_core import (
     DII_SIGN,
     INDICATOR_META,
     INDICATORS,
+    PANEL_TRACT_KEY,
     SUM_COLS,
     average_ranks,
     holm_pvalues,
@@ -248,7 +249,8 @@ def _shared_input(proc_dir: str, name: str) -> str:
 
 #: The canonical income-tercile cut file: the PRIMARY run's baseline year in
 #: every run (a pass included), so every run cuts on the same dollar bands.
-CUT_FILE: str = f"fiar_tract_B19013_{min(core_io.primary_years())}.parquet"
+CUT_FILE: str = core_io.FIAR_TRACT_FILENAME_TMPL.format(
+    basis="B19013", year=min(core_io.primary_years()))
 
 
 def stage_inputs(base_dir: str, run_root: str | None = None) -> list[core_io.StageInput]:
@@ -290,7 +292,8 @@ def stage_inputs(base_dir: str, run_root: str | None = None) -> list[core_io.Sta
     # file must not stop the run — but it must be recorded when it IS read.
     # In a pass the cut file (the primary baseline year) and the reference-year
     # fiar_tract differ; both are declared.
-    for name in dict.fromkeys((CUT_FILE, f"fiar_tract_B19013_{Y0}.parquet")):
+    for name in dict.fromkeys(
+            (CUT_FILE, core_io.FIAR_TRACT_FILENAME_TMPL.format(basis="B19013", year=Y0))):
         inputs.append(core_io.StageInput(
             path=_shared_input(proc, name),
             produced_by="09_SQ1_national.py --income-basis B19013",
@@ -298,7 +301,7 @@ def stage_inputs(base_dir: str, run_root: str | None = None) -> list[core_io.Sta
             optional=True))
     for year in (YEARS if primary else [Y0]):
         inputs.append(core_io.StageInput(
-            path=_shared_input(proc, f"acs_analysis_{year}.parquet"),
+            path=_shared_input(proc, core_io.ACS_ANALYSIS_FILENAME_TMPL.format(year=year)),
             produced_by="06_acs_filters_applied.py",
             optional=True))
     # C20: the unit map and unit panel 07b writes (treatment A). Not optional:
@@ -334,8 +337,8 @@ Y1: int = max(YEARS)
 # absent (occupancy filter, RR2.0 rule, or plain rarity) is simply not established here.
 HIGH_DEDUCTIBLE_THRESHOLDS: list[float] = [5_000.0, 10_000.0]
 
-NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"
-CROSSWALK_FILENAME     = "tab20_tract20_tract10_natl.txt"
+NFIP_ANALYSIS_FILENAME = core_io.NFIP_ANALYSIS_FILENAME
+CROSSWALK_FILENAME     = core_io.CROSSWALK_FILENAME
 # Census 2022 Connecticut relationship file: the second input to the CT
 # legacy-county -> planning-region tract rename. Lives beside the vintage
 # crosswalk in data/raw; see core_geo for what the rename is and why it is a
@@ -344,7 +347,7 @@ CT_RELATIONSHIP_FILENAME = core_geo.CT_RELATIONSHIP_FILENAME
 # ACS analysis file (06_acs_filters_applied.py) -> tract median_hh_income for the
 # income-group split (Step I3). Keyed on the 11-digit fips11 (2020 tract geography for
 # the 2020+ ACS 5-year vintages, so it joins directly onto the panel's fips11_2020).
-ACS_ANALYSIS_FILENAME_TMPL = "acs_analysis_{year}.parquet"
+ACS_ANALYSIS_FILENAME_TMPL = core_io.ACS_ANALYSIS_FILENAME_TMPL
 
 # Income-group split (Step I3): low/medium/high tracts by POLICY-WEIGHTED national
 # terciles of tract median household income (B19013). Policy-weighted so each group holds
@@ -934,7 +937,7 @@ def crosswalk_harmonize(
 
     if vintage_mode == "all":
         out = df_year.copy()
-        out["fips11_2020"] = _ct(out["fips11"])
+        out[PANEL_TRACT_KEY] = _ct(out["fips11"])
         out["xwalk_type"]  = "raw"
         counts = {"direct": len(out), "split": 0, "merge": 0, "unmatched": 0, "dropped": 0}
         _print_xwalk_block(year, vintage_mode, counts)
@@ -949,7 +952,7 @@ def crosswalk_harmonize(
 
     # --- direct tracts: keep as their own 2020 key ---
     direct = df_year[is_direct].copy()
-    direct["fips11_2020"] = _ct(direct["fips11"])
+    direct[PANEL_TRACT_KEY] = _ct(direct["fips11"])
     direct["xwalk_type"]  = "direct"
 
     counts = {
@@ -961,11 +964,11 @@ def crosswalk_harmonize(
     if vintage_mode == "stable":
         _print_xwalk_block(year, vintage_mode, {**counts, "merge": 0,
                             "dropped": counts["split"] + counts["unmatched"]})
-        return direct[["fips11_2020", "state_fips", "share_contents", "year",
+        return direct[[PANEL_TRACT_KEY, "state_fips", "share_contents", "year",
                        "xwalk_type"] + cols].reset_index(drop=True), counts
 
     # --- split tracts: allocate across 2020 successors by area weight ---
-    allocated_frames = [direct[["fips11_2020", "year", "xwalk_type"] + cols]]
+    allocated_frames = [direct[[PANEL_TRACT_KEY, "year", "xwalk_type"] + cols]]
     split = df_year[is_split].copy()
     if len(split):
         sub = rel[rel["GEOID_TRACT_10"].isin(set(split["fips11"]))].copy()
@@ -987,15 +990,15 @@ def crosswalk_harmonize(
         # The relationship file predates the county-equivalent change, so its
         # 2020 successors are legacy-coded for Connecticut too — the 43 CT tracts
         # whose NFIP records still carry a 2010-vintage code arrive here.
-        merged["fips11_2020"] = _ct(merged["GEOID_TRACT_20"])
+        merged[PANEL_TRACT_KEY] = _ct(merged["GEOID_TRACT_20"])
         merged["xwalk_type"]  = "split"
-        allocated_frames.append(merged[["fips11_2020", "year", "xwalk_type"] + cols])
+        allocated_frames.append(merged[[PANEL_TRACT_KEY, "year", "xwalk_type"] + cols])
 
     out = pd.concat(allocated_frames, ignore_index=True)
     # Re-derive state key and, for reporting, a merge flag: any 2020 key that
     # received rows from >1 distinct source (direct + split, or split + split).
-    out["state_fips"] = out["fips11_2020"].str[:2]
-    src_counts = out.groupby("fips11_2020")["fips11_2020"].transform("size")
+    out["state_fips"] = out[PANEL_TRACT_KEY].str[:2]
+    src_counts = out.groupby(PANEL_TRACT_KEY)[PANEL_TRACT_KEY].transform("size")
     out.loc[(src_counts > 1) & (out["xwalk_type"] == "split"), "xwalk_type"] = "merge"
     counts["merge"]   = int((out["xwalk_type"] == "merge").sum())
     counts["dropped"] = counts["unmatched"]
@@ -1023,8 +1026,8 @@ def _collapse_to_2020_key(df_harm: pd.DataFrame,
     *sum_cols* defaults to SUM_COLS; the zone path passes ZONE_SUM_COLS (W5/E3).
     """
     agg = {c: "sum" for c in (SUM_COLS if sum_cols is None else sum_cols)}
-    g = df_harm.groupby("fips11_2020", as_index=False).agg(agg)
-    g["state_fips"] = g["fips11_2020"].str[:2]
+    g = df_harm.groupby(PANEL_TRACT_KEY, as_index=False).agg(agg)
+    g["state_fips"] = g[PANEL_TRACT_KEY].str[:2]
     g["share_contents"] = np.where(g["n_policies"] > 0, g["n_contents"] / g["n_policies"], np.nan)
     return g
 
@@ -1061,8 +1064,8 @@ def unit_harmonize(df: pd.DataFrame, tu: pd.DataFrame, vintage_mode: str,
     if vintage_mode == "stable":
         d = d[~d["unit_id"].map(per_unit["is_merged"]).astype(bool)]
     g = d.groupby("unit_id", as_index=False)[cols].sum().rename(
-        columns={"unit_id": "fips11_2020"})
-    g["state_fips"] = g["fips11_2020"].map(per_unit["state_fips"])
+        columns={"unit_id": PANEL_TRACT_KEY})
+    g["state_fips"] = g[PANEL_TRACT_KEY].map(per_unit["state_fips"])
     g["share_contents"] = np.where(g["n_policies"] > 0, g["n_contents"] / g["n_policies"],
                                    np.nan)
     return g
@@ -1089,18 +1092,18 @@ def _unit_panel_for(con: duckdb.DuckDBPyConnection, nfip_path: str, cov_scope: s
             if not len(part):
                 continue
             u = unit_harmonize(part, tu, vintage_mode, sum_cols=ZONE_SUM_COLS)
-            u["fips11_2020"] = u["fips11_2020"] + ZONE_KEY_SEP + zone
+            u[PANEL_TRACT_KEY] = u[PANEL_TRACT_KEY] + ZONE_KEY_SEP + zone
             frames.append(u)
         years.append(pd.concat(frames, ignore_index=True))
     with _quiet():
         panel = build_panel(years[0], years[1], sum_cols=sum_cols)
     if by_zone:
-        key = panel["fips11_2020"].str.split(ZONE_KEY_SEP, n=1, expand=True)
-        panel["fips11_2020"] = key[0]
+        key = panel[PANEL_TRACT_KEY].str.split(ZONE_KEY_SEP, n=1, expand=True)
+        panel[PANEL_TRACT_KEY] = key[0]
         panel["zone"] = key[1]
     loc = tu.drop_duplicates("unit_id").set_index("unit_id")
-    panel["state_fips"] = panel["fips11_2020"].map(loc["state_fips"])
-    panel["county_fips"] = panel["fips11_2020"].map(loc["county"])
+    panel["state_fips"] = panel[PANEL_TRACT_KEY].map(loc["state_fips"])
+    panel["county_fips"] = panel[PANEL_TRACT_KEY].map(loc["county"])
     return panel
 
 
@@ -1108,11 +1111,11 @@ def _unit_covariates(up: pd.DataFrame) -> dict[str, pd.DataFrame]:
     """The unit-level frames the income split and the Step 8.2 deep-dive join,
     keyed fips11_2020 = unit_id: median_hh_income (07b's unit income),
     FIAR_median (07b's unit FIAR) and poverty_share (ACS {Y0} sums)."""
-    u = up.rename(columns={"unit_id": "fips11_2020"})
-    income = u[["fips11_2020", "median_hh_income"]].dropna(subset=["median_hh_income"])
-    fiar = u[["fips11_2020", "FIAR_median"]]
+    u = up.rename(columns={"unit_id": PANEL_TRACT_KEY})
+    income = u[[PANEL_TRACT_KEY, "median_hh_income"]].dropna(subset=["median_hh_income"])
+    fiar = u[[PANEL_TRACT_KEY, "FIAR_median"]]
     den = u[f"poverty_total_acs{Y0}"].where(u[f"poverty_total_acs{Y0}"] > 0)
-    pov = pd.DataFrame({"fips11_2020": u["fips11_2020"],
+    pov = pd.DataFrame({PANEL_TRACT_KEY: u[PANEL_TRACT_KEY],
                         "poverty_share": u[f"below_poverty_acs{Y0}"] / den})
     return {"income": income.reset_index(drop=True), "fiar": fiar, "poverty": pov}
 
@@ -1136,17 +1139,17 @@ def build_panel(y0: pd.DataFrame, y1: pd.DataFrame,
     that exits therefore carries premium_sum_y1 = 0, not NaN — the same convention
     as its coverage.
     """
-    y0 = y0.add_suffix("_y0").rename(columns={"fips11_2020_y0": "fips11_2020"})
-    y1 = y1.add_suffix("_y1").rename(columns={"fips11_2020_y1": "fips11_2020"})
-    panel = y0.merge(y1, on="fips11_2020", how="outer")
+    y0 = y0.add_suffix("_y0").rename(columns={f"{PANEL_TRACT_KEY}_y0": PANEL_TRACT_KEY})
+    y1 = y1.add_suffix("_y1").rename(columns={f"{PANEL_TRACT_KEY}_y1": PANEL_TRACT_KEY})
+    panel = y0.merge(y1, on=PANEL_TRACT_KEY, how="outer")
 
     for c in (SUM_COLS if sum_cols is None else sum_cols):
         panel[f"{c}_y0"] = panel[f"{c}_y0"].fillna(0.0)
         panel[f"{c}_y1"] = panel[f"{c}_y1"].fillna(0.0)
 
     panel["state_fips"] = panel["state_fips_y0"].fillna(panel["state_fips_y1"])
-    panel["state_fips"] = panel["state_fips"].fillna(panel["fips11_2020"].str[:2])
-    panel["county_fips"] = panel["fips11_2020"].str[:5]
+    panel["state_fips"] = panel["state_fips"].fillna(panel[PANEL_TRACT_KEY].str[:2])
+    panel["county_fips"] = panel[PANEL_TRACT_KEY].str[:5]
 
     p0 = panel["n_policies_y0"].to_numpy()
     p1 = panel["n_policies_y1"].to_numpy()
@@ -1196,7 +1199,7 @@ def sample_mask(panel: pd.DataFrame, rule: str, min_policies: int) -> pd.Series:
 def tract_level_indicators(panel: pd.DataFrame, mask: pd.Series) -> pd.DataFrame:
     """Per-tract indicators (geo_key = tract) for equal-weight summaries / distributions."""
     sub = panel[mask].copy()
-    sub["geo_key"] = sub["fips11_2020"]
+    sub["geo_key"] = sub[PANEL_TRACT_KEY]
     sub["n_tracts"] = 1
     return ratio_of_sums_indicators(sub)
 
@@ -1754,7 +1757,7 @@ def both_zone_tracts(zpanel: pd.DataFrame, mask_cer: pd.Series) -> set[str]:
     panel), by the same rule.
     """
     sub = zpanel[mask_cer]
-    per_tract = sub.groupby("fips11_2020")["zone"].nunique()
+    per_tract = sub.groupby(PANEL_TRACT_KEY)["zone"].nunique()
     return set(per_tract.index[per_tract == len(ZONES)])
 
 
@@ -1824,7 +1827,7 @@ def zone_premium_drift(zpanel: pd.DataFrame, labels: pd.Series, mask_cer: pd.Ser
                 tercile_basis=TERCILE_BASIS_CANONICAL, floor=floor_label,
                 min_policies_floor=min_policies, subset="national"))
         rows.append(_drift_row(
-            z[z["fips11_2020"].isin(both)], zone=zone, tercile="ALL",
+            z[z[PANEL_TRACT_KEY].isin(both)], zone=zone, tercile="ALL",
             tercile_basis="n/a", floor=floor_label, min_policies_floor=min_policies,
             subset="both_zones"))
     return pd.DataFrame(rows)
@@ -2088,7 +2091,7 @@ def morans_i_county_block(tract_ind: pd.DataFrame, panel: pd.DataFrame,
     """
     sub = panel[mask].copy()
     sub = sub.assign(
-        CER=tract_ind.set_index("geo_key").reindex(sub["fips11_2020"])["CER"].to_numpy())
+        CER=tract_ind.set_index("geo_key").reindex(sub[PANEL_TRACT_KEY])["CER"].to_numpy())
     sub = sub[np.isfinite(sub["CER"].to_numpy(dtype=float))]
     # Only counties with >= 2 tracts contribute a defined lag.
     sizes = sub.groupby("county_fips")["county_fips"].transform("size")
@@ -2142,8 +2145,8 @@ def _load_tract_income(acs_path: str) -> pd.DataFrame:
     df = pd.read_parquet(acs_path, columns=["fips11", "median_hh_income"])
     df["fips11"] = df["fips11"].astype(str).str.zfill(11)
     df = df.dropna(subset=["median_hh_income"])
-    return (df.rename(columns={"fips11": "fips11_2020"})
-              .drop_duplicates("fips11_2020").reset_index(drop=True))
+    return (df.rename(columns={"fips11": PANEL_TRACT_KEY})
+              .drop_duplicates(PANEL_TRACT_KEY).reset_index(drop=True))
 
 
 @functools.cache
@@ -2200,8 +2203,8 @@ def assign_income_groups(panel: pd.DataFrame, income_df: pd.DataFrame,
     points + their source, per-group tract counts, and the count of income-unmatched
     analysis tracts).
     """
-    inc = (panel[["fips11_2020"]]
-           .merge(income_df, on="fips11_2020", how="left")["median_hh_income"].to_numpy())
+    inc = (panel[[PANEL_TRACT_KEY]]
+           .merge(income_df, on=PANEL_TRACT_KEY, how="left")["median_hh_income"].to_numpy())
     w = panel["n_policies_y0"].to_numpy(dtype=float)
     ref = ref_mask.to_numpy()
     if cuts is not None:
@@ -2335,20 +2338,21 @@ def _load_state_abbr(proc_dir: str) -> dict[str, str]:
 
 def _load_tract_fiar(proc_dir: str) -> pd.DataFrame:
     """Tract FIAR (affordability burden) from the Y0 FIAR file, keyed fips11 -> fips11_2020."""
-    p = _shared_input(proc_dir, f"fiar_tract_B19013_{Y0}.parquet")
+    p = _shared_input(proc_dir,
+                      core_io.FIAR_TRACT_FILENAME_TMPL.format(basis="B19013", year=Y0))
     df = pd.read_parquet(p, columns=["fips11", "FIAR_median"])
-    df["fips11_2020"] = df["fips11"].astype(str).str.zfill(11)
-    return df[["fips11_2020", "FIAR_median"]].drop_duplicates("fips11_2020")
+    df[PANEL_TRACT_KEY] = df["fips11"].astype(str).str.zfill(11)
+    return df[[PANEL_TRACT_KEY, "FIAR_median"]].drop_duplicates(PANEL_TRACT_KEY)
 
 
 def _load_tract_poverty(proc_dir: str) -> pd.DataFrame:
     """Tract below-poverty SHARE (below_poverty / poverty_total) from the Y0 ACS file."""
     p = _shared_input(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=Y0))
     df = pd.read_parquet(p, columns=["fips11", "below_poverty", "poverty_total"])
-    df["fips11_2020"] = df["fips11"].astype(str).str.zfill(11)
+    df[PANEL_TRACT_KEY] = df["fips11"].astype(str).str.zfill(11)
     denom = df["poverty_total"].where(df["poverty_total"] > 0)
     df["poverty_share"] = df["below_poverty"] / denom
-    return df[["fips11_2020", "poverty_share"]].drop_duplicates("fips11_2020")
+    return df[[PANEL_TRACT_KEY, "poverty_share"]].drop_duplicates(PANEL_TRACT_KEY)
 
 
 def low_income_cdi_focus(panel: pd.DataFrame, mask_cdidii: pd.Series,
@@ -2419,16 +2423,16 @@ def low_income_cdi_focus(panel: pd.DataFrame, mask_cdidii: pd.Series,
     # C20: on the unit panel the caller hands in the unit FIAR and poverty.
     fiar = _load_tract_fiar(proc_dir) if fiar_df is None else fiar_df
     pov = _load_tract_poverty(proc_dir) if pov_df is None else pov_df
-    tt = (t.rename(columns={"geo_key": "fips11_2020"})
-            .merge(fiar, on="fips11_2020", how="left")
-            .merge(pov, on="fips11_2020", how="left"))
-    tt["state"] = tt["fips11_2020"].str[:2].map(abbr).fillna(tt["fips11_2020"].str[:2])
+    tt = (t.rename(columns={"geo_key": PANEL_TRACT_KEY})
+            .merge(fiar, on=PANEL_TRACT_KEY, how="left")
+            .merge(pov, on=PANEL_TRACT_KEY, how="left"))
+    tt["state"] = tt[PANEL_TRACT_KEY].str[:2].map(abbr).fillna(tt[PANEL_TRACT_KEY].str[:2])
     tt = tt.sort_values("CDI").reset_index(drop=True)
-    tracts_out = tt[["fips11_2020", "state", "CDI", "P_y0", "FIAR_median", "poverty_share"]]
+    tracts_out = tt[[PANEL_TRACT_KEY, "state", "CDI", "P_y0", "FIAR_median", "poverty_share"]]
     print("\n    tracts with the most-NEGATIVE low-income CDI (smallest tracts move most -> see "
           "P_y0):")
     _print_df(_round_p_y0(tracts_out.head(top_n)),
-              ["fips11_2020", "state", "CDI", "P_y0", "FIAR_median", "poverty_share"])
+              [PANEL_TRACT_KEY, "state", "CDI", "P_y0", "FIAR_median", "poverty_share"])
     print("      (P_y0 = baseline in-force policies, rounded to whole policies for display)")
 
     # 4) distribution of the CDI changes across low-income tracts
@@ -2459,7 +2463,7 @@ def low_income_cdi_focus(panel: pd.DataFrame, mask_cdidii: pd.Series,
     _DIRS = ["grew", "flat", "thinned"]
     def _dir3(a: np.ndarray) -> np.ndarray:
         return np.where(a < -EROSION_EPS, "grew", np.where(a > EROSION_EPS, "thinned", "flat"))
-    bldg_cont_out = pd.DataFrame(columns=["fips11_2020", "P_y0", "CDI_building", "CDI_contents"])
+    bldg_cont_out = pd.DataFrame(columns=[PANEL_TRACT_KEY, "P_y0", "CDI_building", "CDI_contents"])
     bc_stats: dict[str, Any] = {
         "bc_n_tracts": 0,
         "bc_cdi_building_pooled": float("nan"), "bc_cdi_contents_pooled": float("nan"),
@@ -2471,11 +2475,11 @@ def low_income_cdi_focus(panel: pd.DataFrame, mask_cdidii: pd.Series,
         # low-income tract set (by 2020 fips), then that group's CDI/DII sample on each scope.
         # n_policies is identical across scopes, so these masks pick the same tracts as the
         # total-coverage low_mask -- we simply re-read building-only vs contents-only coverage.
-        low_fips = set(panel.loc[low_mask, "fips11_2020"])
+        low_fips = set(panel.loc[low_mask, PANEL_TRACT_KEY])
         mb = sample_mask(panel_bldg, PANEL_CDIDII,
-                         MIN_POLICIES) & panel_bldg["fips11_2020"].isin(low_fips)
+                         MIN_POLICIES) & panel_bldg[PANEL_TRACT_KEY].isin(low_fips)
         mc = sample_mask(panel_cont, PANEL_CDIDII,
-                         MIN_POLICIES) & panel_cont["fips11_2020"].isin(low_fips)
+                         MIN_POLICIES) & panel_cont[PANEL_TRACT_KEY].isin(low_fips)
         agg_b = float(rollup_geo(panel_bldg, mb,
                                  "national")["CDI"].iloc[0]) if mb.any() else float("nan")
         agg_c = float(rollup_geo(panel_cont, mc,
@@ -2489,10 +2493,10 @@ def low_income_cdi_focus(panel: pd.DataFrame, mask_cdidii: pd.Series,
         cb = bc["CDI_building"].to_numpy(dtype=float)
         cc = bc["CDI_contents"].to_numpy(dtype=float)
         keep = np.isfinite(cb) & np.isfinite(cc)
-        bc = bc[keep].rename(columns={"geo_key": "fips11_2020"}).reset_index(drop=True)
+        bc = bc[keep].rename(columns={"geo_key": PANEL_TRACT_KEY}).reset_index(drop=True)
         cb, cc = cb[keep], cc[keep]
         nbc = len(bc)
-        bldg_cont_out = bc[["fips11_2020", "P_y0", "CDI_building", "CDI_contents"]]
+        bldg_cont_out = bc[[PANEL_TRACT_KEY, "P_y0", "CDI_building", "CDI_contents"]]
         print("\n    building-only vs contents-only coverage change, low-income tracts (Step 6, "
               "adapted):")
         print(f"      pooled CDI on BUILDING only = {agg_b:>+9.4f}   (contents excluded)")
@@ -2881,7 +2885,7 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
     tu, up = _UNITS.read_unit_files(proc_dir, (Y0, Y1))
     panel = _unit_panel_for(con, nfip_path, COVERAGE_SCOPE, tu, VINTAGE_MODE)
     unit_cov = _unit_covariates(up)
-    n_merged = int(panel["fips11_2020"].map(
+    n_merged = int(panel[PANEL_TRACT_KEY].map(
         tu.drop_duplicates("unit_id").set_index("unit_id")["is_merged"]).fillna(False).sum())
     print(f"    C20 unit panel: {len(panel):,} units ({n_merged:,} merged tract units) "
           f"from {len(panel_tract):,} area-allocated tracts; the change outputs use the units.")
@@ -3269,8 +3273,8 @@ def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> list[str]:
     decomp_terc_out = os.path.join(proc_dir, f"dyn_decomposition_tercile_{scope}.csv")
     zone_contrast_out = os.path.join(proc_dir, f"dyn_zone_contrast_{scope}.csv")
     zone_panel_out = os.path.join(proc_dir, "dyn_panel_unit_zone.parquet")
-    panel_out = os.path.join(proc_dir, "dyn_panel_tract.parquet")
-    unit_panel_out = os.path.join(proc_dir, "dyn_panel_unit.parquet")
+    panel_out = os.path.join(proc_dir, core_io.DYN_PANEL_TRACT_FILENAME)
+    unit_panel_out = os.path.join(proc_dir, core_io.DYN_PANEL_UNIT_FILENAME)
 
     # dyn_indicators: per-geo indicators merged with the aggregate bootstrap CIs.
     boot_ci = boot.set_index("indicator")
@@ -3313,7 +3317,7 @@ def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> list[str]:
     zpanel_save["zone_column"] = ZONE_COL
     zpanel_save["in_cer_sample"] = res["zmask_cer"].to_numpy()
     zpanel_save["in_cdidii_sample"] = res["zmask_cdidii"].to_numpy()
-    zpanel_save = zpanel_save.rename(columns={"fips11_2020": "unit_id"})
+    zpanel_save = zpanel_save.rename(columns={PANEL_TRACT_KEY: "unit_id"})
     zpanel_save.to_parquet(zone_panel_out, index=False)
     # The H8c zone rows FIRST and unchanged, then the W5 extension rows beneath
     # them (Step 5.4). One file, distinguished by row_kind — the same shape
@@ -3327,10 +3331,10 @@ def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> list[str]:
 
     if lowinc_cdi is not None:   # Step 8.2 low-income CDI deep-dive (frames)
         lowinc_cdi["states"].to_csv(lic_states_out, index=False, lineterminator="\n")
-        lowinc_cdi["tracts"].rename(columns={"fips11_2020": "unit_id"}).to_csv(
+        lowinc_cdi["tracts"].rename(columns={PANEL_TRACT_KEY: "unit_id"}).to_csv(
             lic_tracts_out, index=False, lineterminator="\n")
         lowinc_cdi["summary"].to_csv(lic_summary_out, index=False, lineterminator="\n")
-        lowinc_cdi["bldg_cont"].rename(columns={"fips11_2020": "unit_id"}).to_csv(
+        lowinc_cdi["bldg_cont"].rename(columns={PANEL_TRACT_KEY: "unit_id"}).to_csv(
             lic_bldgcont_out, index=False, lineterminator="\n")
 
     # dyn_panel_tract: the LEVEL input (C20: the area-allocated tract panel, built
@@ -3355,7 +3359,7 @@ def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> list[str]:
     unit_save["in_cdidii_sample"] = mask_cdidii.to_numpy()
     unit_save["income_group"] = (income_groups.to_numpy() if income_groups is not None
                                  else "unknown")
-    unit_save = unit_save.rename(columns={"fips11_2020": "unit_id"})
+    unit_save = unit_save.rename(columns={PANEL_TRACT_KEY: "unit_id"})
     unit_save.to_parquet(unit_panel_out, index=False)
 
     written = [ind_out, dist_out, ded_out, grid_out, spat_out]

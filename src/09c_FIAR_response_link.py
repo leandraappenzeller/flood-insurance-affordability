@@ -220,19 +220,19 @@ REGEOCODE_CER_THRESHOLD: float = 0.80
 REGEOCODE_OFFSET_RATIO: float = 0.50
 
 # Dose-response filenames
-NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"          # from 03_nfip_filters_applied.py
+NFIP_ANALYSIS_FILENAME = core_io.NFIP_ANALYSIS_FILENAME          # from 03_nfip_filters_applied.py
 
 # The two Census geography files core_geo builds the Connecticut tract-key
 # mapping from. Both outcome aggregates in build_link_panel are renamed
 # through it; stage_inputs declares both files.
-CROSSWALK_FILENAME = "tab20_tract20_tract10_natl.txt"
+CROSSWALK_FILENAME = core_io.CROSSWALK_FILENAME
 CT_RELATIONSHIP_FILENAME = core_geo.CT_RELATIONSHIP_FILENAME
 
 # These are RESULTS and live where results live; 13_figures reads the gradient
 # table from here.
 RESPONSE_RESULTS_SUBDIR = os.path.join("output", "tables", "sq1", "primary", "response")
-GRADIENT_FILENAME = "fiar_response_gradient.csv"
-ASSOCIATION_FILENAME = "fiar_response_association.csv"
+GRADIENT_FILENAME = core_io.FIAR_RESPONSE_GRADIENT_TABLE
+ASSOCIATION_FILENAME = core_io.FIAR_RESPONSE_ASSOCIATION_TABLE
 # W6 diagnostics: slope diagnostics, one row per reported slope, and the
 # per-observation residual export meant for the W6 diagnostics figures, which
 # 13_figures.py DEFERS, so nothing reads the export. They sit BESIDE the two

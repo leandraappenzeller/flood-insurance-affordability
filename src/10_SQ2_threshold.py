@@ -123,6 +123,7 @@ RUN_ROOT: str = core_io.run_root()
 import core_geo
 import core_stats
 import labels as GL  # noqa: E402
+import nfip_universes
 from core_stats import B19001_COLS, B19001_MIDPOINTS
 from sq2_core import aggregate_outcome_year_ct_harmonised
 
@@ -308,9 +309,10 @@ FIAR_DEFINITION_COLS: dict[str, tuple[str, str]] = {
 }
 
 # Filenames (relative to PROCESSED_DATA_DIR unless noted)
-FIAR_TRACT_FILENAME_TMPL = "fiar_tract_B19013_{year}.parquet"
-NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"
-ACS_ANALYSIS_FILENAME_TMPL = "acs_analysis_{year}.parquet"
+FIAR_TRACT_FILENAME_TMPL = core_io.FIAR_TRACT_FILENAME_TMPL.format(basis="B19013",
+                                                                   year="{year}")
+NFIP_ANALYSIS_FILENAME = core_io.NFIP_ANALYSIS_FILENAME
+ACS_ANALYSIS_FILENAME_TMPL = core_io.ACS_ANALYSIS_FILENAME_TMPL
 
 # --- CONNECTICUT IDENTIFIER HARMONISATION (raw data, not produced by a stage) ---
 # The outcome aggregates below are built from raw NFIP, which carries CT's LEGACY
@@ -319,7 +321,7 @@ ACS_ANALYSIS_FILENAME_TMPL = "acs_analysis_{year}.parquet"
 # needs both files to build it. Names taken FROM core_geo where it publishes one,
 # so a renamed Census file is a one-line change in the module that owns the
 # geography rather than a second literal here.
-CROSSWALK_FILENAME = "tab20_tract20_tract10_natl.txt"
+CROSSWALK_FILENAME = core_io.CROSSWALK_FILENAME
 CT_RELATIONSHIP_FILENAME = core_geo.CT_RELATIONSHIP_FILENAME
 
 AttritionLog = list[tuple[str, str, int, int]]
@@ -606,7 +608,7 @@ def _geo_paths(crosswalk_path: str | None,
 # $10,000 is the highest deductible that OCCURS: nfip_universes.DEDUCTIBLE_USD
 # also defines
 # $15k-$50k, none of which appears on an in-force single-family policy.
-CENSORING_BUILDING_CAP_USD: int = 250_000
+CENSORING_BUILDING_CAP_USD: int = nfip_universes.NFIP_MAX_BUILDING_COVERAGE_USD
 CENSORING_DED_FLOOR_USD: float = 1_250.0      # empirical mode, NOT a statutory minimum
 CENSORING_DED_CEILING_USD: float = 10_000.0   # highest observed, NOT a statutory maximum
 
@@ -3236,12 +3238,12 @@ def resolve_out_dirs(mode: str, base_dir: str) -> dict[str, str]:
 PAIR_ELIGIBILITY_DELTA_FILENAME = "pair_eligibility_delta.csv"
 
 
-THRESHOLD_H3_SUMMARY_FILENAME = "threshold_h3_summary.csv"
+THRESHOLD_H3_SUMMARY_FILENAME = core_io.THRESHOLD_H3_SUMMARY_TABLE
 #: STAGE 2b REPLACEMENT (2026-08-22). Two NEW tables; the summary above is
 #: untouched -- no column added, none renamed -- so every existing reader
 #: keeps working and the HLS set is additive.
-THRESHOLD_H3_HLS_SET_FILENAME = "threshold_h3_hls_set.csv"
-THRESHOLD_H3_HLS_GRID_FILENAME = "threshold_h3_hls_grid.csv"
+THRESHOLD_H3_HLS_SET_FILENAME = core_io.THRESHOLD_H3_HLS_SET_TABLE
+THRESHOLD_H3_HLS_GRID_FILENAME = core_io.THRESHOLD_H3_HLS_GRID_TABLE
 
 #: The header comment written at the top of threshold_h3_hls_set.csv.
 #: THREE DEFINITIONS THE COLUMN NAMES DO NOT CARRY (author, 2026-08-23).
@@ -3285,7 +3287,7 @@ THRESHOLD_H3_POVERTY_MISSING_FILENAME = "threshold_h3_poverty_missing_profile.cs
 # estimate_outcome_h3 (it mirrors them), so it does not inherit these files and
 # its outputs list is unchanged.
 THRESHOLD_H3_MANIFEST_FILENAME = "threshold_h3_manifest.json"
-THRESHOLD_H3_PANEL_TMPL = "threshold_h3_panel_{stem}.parquet"
+THRESHOLD_H3_PANEL_TMPL = core_io.THRESHOLD_H3_PANEL_FILENAME_TMPL
 # W6 (2026-07-31): residual diagnostics of the FINAL fitted two-regime model, and
 # the per-regime VIF table that extends the watched sq2_collinearity_by_regime
 # (10b's; 10b stopped writing it 2026-08-10, the frozen baseline copy stands).
@@ -3302,7 +3304,7 @@ THRESHOLD_H3_REGIME_VIF_TMPL = "threshold_h3_regime_vif_{stem}.csv"
 # also the input to 13_figures.py's LR-profile figure. The homoskedastic LR_n
 # column is kept beside LR*_n for comparison only; the reported set is the
 # HETEROSKEDASTIC one, and its critical value assumes independent tracts.
-THRESHOLD_H3_LR_PROFILE_TMPL = "threshold_h3_lr_profile_{stem}.parquet"
+THRESHOLD_H3_LR_PROFILE_TMPL = core_io.THRESHOLD_H3_LR_PROFILE_FILENAME_TMPL
 def intermediates_stem(outcome: str, threshold_variable: str,
                        specification: str) -> str:
     """The identity of ONE estimated cell, as a filename fragment.
@@ -3328,7 +3330,7 @@ def intermediates_stem(outcome: str, threshold_variable: str,
 
 
 # Household-level translation of the CER threshold (per-unit HBS(tau_hat)).
-THRESHOLD_H3_HBS_FILENAME = "threshold_h3_hbs.csv"
+THRESHOLD_H3_HBS_FILENAME = core_io.THRESHOLD_H3_HBS_TABLE
 
 SMOKE_N_BOOT: int = 100      # smoke mode: enough to wire/validate, NOT valid for inference
 FINAL_N_BOOT: int = 2000     # final mode: thesis-grade bootstrap draws

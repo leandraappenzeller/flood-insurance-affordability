@@ -242,13 +242,15 @@ RAW_RELPATH: str = os.path.join("data", "raw", "FimaNfipPoliciesV2.parquet")
 
 # --- the SFH median premium (CL-4.11) ------------------------------------------
 #: 03's analysis file: the 2023/2024 reference the SFH median must reproduce.
-ANALYSIS_RELPATH: str = os.path.join("data", "processed", "nfip_sfh_analysis.parquet")
+ANALYSIS_RELPATH: str = os.path.join("data", "processed", core_io.NFIP_ANALYSIS_FILENAME)
 #: The CPI-U annual averages (BLS CUUR0000SA0), the series 03, 09 and 13 deflate with.
-CPI_RELPATH: str = os.path.join("data", "reference", "cpi_u_reference.csv")
+CPI_RELPATH: str = core_io.CPI_U_REFERENCE_PATH
 #: The universe: the owner-occupied single-family predicate stages 00 and 03 apply.
 SFH_UNIVERSE: str = "owner_sfh"
 #: Real values are stated in this year's dollars (core_stats.deflate_to).
 SFH_PREMIUM_REAL_YEAR: int = 2024
+#: The real-dollar median premium column of the published table.
+SFH_PREMIUM_REAL_COLUMN: str = f"median_premium_real_{SFH_PREMIUM_REAL_YEAR}"
 #: The years whose median must equal 03's file exactly (the years it holds).
 SFH_PREMIUM_CHECK_YEARS: tuple[int, ...] = (2023, 2024)
 #: Table 05 reports these for the FIAR sample only (09 joins the retained tracts).
@@ -261,6 +263,13 @@ RR2_RENEWALS: str = "2022-04-01"
 #: CBO (2017) p. 19: the 2016 median premium of primary single-family non-condo
 #: policies at 31 August 2016 - a cross-check note, not an input.
 CBO_2016_MEDIAN_PREMIUM: float = 450.0
+#: The snapshot year that cross-check note is attached to.
+CBO_2016_MEDIAN_PREMIUM_YEAR: int = 2016
+#: main(): the months the effective-date completeness check covers, and the
+#: snapshot year of the counting-unit diagnostics (the primary year).
+COMPLETENESS_FIRST_MONTH: str = "2024-01"
+COMPLETENESS_LAST_MONTH: str = "2026-06"
+COUNTING_UNIT_YEAR: int = 2024
 
 # --- the SFH portfolio (CL-4.12) -------------------------------------------------
 #: "Has contents cover", as 10_SQ2_indicators.aggregate_year writes it for
@@ -1057,7 +1066,7 @@ def sfh_premium_table(sfh: pd.DataFrame, cpi: dict[int, float],
         if y in TABLE05_POLICY_LEVEL_MEDIAN:
             notes.append(f"table 05 reports {TABLE05_POLICY_LEVEL_MEDIAN[y]:,.0f}: "
                          "09's median is over policies in FIAR-sample tracts only")
-        if y == 2016:
+        if y == CBO_2016_MEDIAN_PREMIUM_YEAR:
             notes.append(f"CBO (2017) reports {cbo_value:,.0f} for 2016 (primary "
                          "single-family non-condo, 31 August 2016)")
         rows.append({
@@ -1065,7 +1074,7 @@ def sfh_premium_table(sfh: pd.DataFrame, cpi: dict[int, float],
             "snapshot_date": _MATCH.in_force_snapshot_date(y),
             "n_policies_sfh": int(r.n_policies_sfh),
             "median_premium_nominal": nominal,
-            "median_premium_real_2024": core_stats.deflate_to(
+            SFH_PREMIUM_REAL_COLUMN: core_stats.deflate_to(
                 nominal, y, SFH_PREMIUM_REAL_YEAR, cpi),
             "cpi_u": cpi[y],
             "source": "local OpenFEMA v2 extract (pulled 2026-08-25)",
@@ -1076,7 +1085,7 @@ def sfh_premium_table(sfh: pd.DataFrame, cpi: dict[int, float],
         rows.append({
             "year": y, "snapshot_date": _MATCH.in_force_snapshot_date(y),
             "n_policies_sfh": pd.NA, "median_premium_nominal": float("nan"),
-            "median_premium_real_2024": float("nan"), "cpi_u": float("nan"),
+            SFH_PREMIUM_REAL_COLUMN: float("nan"), "cpi_u": float("nan"),
             "source": "not computed",
             "notes": withheld.get(y, "not computed in this run"),
         })
@@ -1086,23 +1095,25 @@ def sfh_premium_table(sfh: pd.DataFrame, cpi: dict[int, float],
 PORTFOLIO_COLUMNS: tuple[str, ...] = (
     "year", "snapshot_date", "n_policies_sfh",
     "coverage_total_nominal", "coverage_per_policy_nominal",
-    "coverage_per_policy_real_2024",
+    f"coverage_per_policy_real_{SFH_PREMIUM_REAL_YEAR}",
     "building_deductible_per_policy_nominal",
     "contents_deductible_per_contents_policy_nominal",
     "combined_deductible_per_policy_nominal",
-    "building_deductible_per_policy_real_2024",
-    "contents_deductible_per_contents_policy_real_2024",
-    "combined_deductible_per_policy_real_2024",
+    f"building_deductible_per_policy_real_{SFH_PREMIUM_REAL_YEAR}",
+    f"contents_deductible_per_contents_policy_real_{SFH_PREMIUM_REAL_YEAR}",
+    f"combined_deductible_per_policy_real_{SFH_PREMIUM_REAL_YEAR}",
     "share_with_contents_cover",
     *(f"share_building_deductible_ge_{t}" for t in PORTFOLIO_HIGH_DEDUCTIBLE_USD),
     "cpi_u", "notes")
 #: nominal column -> its real 2024 twin (core_stats.deflate_to).
 _PORTFOLIO_REAL: dict[str, str] = {
-    "coverage_per_policy_nominal": "coverage_per_policy_real_2024",
-    "building_deductible_per_policy_nominal": "building_deductible_per_policy_real_2024",
+    "coverage_per_policy_nominal": f"coverage_per_policy_real_{SFH_PREMIUM_REAL_YEAR}",
+    "building_deductible_per_policy_nominal":
+        f"building_deductible_per_policy_real_{SFH_PREMIUM_REAL_YEAR}",
     "contents_deductible_per_contents_policy_nominal":
-        "contents_deductible_per_contents_policy_real_2024",
-    "combined_deductible_per_policy_nominal": "combined_deductible_per_policy_real_2024",
+        f"contents_deductible_per_contents_policy_real_{SFH_PREMIUM_REAL_YEAR}",
+    "combined_deductible_per_policy_nominal":
+        f"combined_deductible_per_policy_real_{SFH_PREMIUM_REAL_YEAR}",
 }
 
 
@@ -1433,7 +1444,7 @@ def write_diagnostic_figure(series: pd.DataFrame, path: str,
     for _, r in missing.iterrows():
         ax.axvspan(r.year - 0.4, r.year + 0.4, alpha=0.12, color="grey")
         ax.annotate("no\nobservation", (r.year, ax.get_ylim()[0]),
-                    ha="center", va="bottom", fontsize=8)
+                    ha="center", va="bottom", fontsize=GL.STYLE_ANNOT)
     ax.set_xlabel("Year")
     ax.set_ylabel(f"{GL.label('policies_in_force').capitalize()} at 31 December (million)")
     title = f"National NFIP {GL.label('policies_in_force')}, 31 December of each year"
@@ -1495,7 +1506,8 @@ def write_sfh_premium_figure(tbl: pd.DataFrame, path: str,
     fig, ax = plt.subplots(figsize=(10, 6.2))
     ax.plot(obs.year, obs.median_premium_nominal, "-", marker="o", color="#c0392b",
             label="nominal")
-    ax.plot(obs.year, obs.median_premium_real_2024, "--", marker="o", color="#c0392b",
+    ax.plot(obs.year, getattr(obs, SFH_PREMIUM_REAL_COLUMN), "--", marker="o",
+            color="#c0392b",
             mfc="white", label=f"real, {SFH_PREMIUM_REAL_YEAR} {GL.USD}")
     for _, r in obs[obs.year.isin(SFH_PREMIUM_LABEL_YEARS)].iterrows():
         # In the reference year the two series coincide: print the value once,
@@ -1503,19 +1515,19 @@ def write_sfh_premium_figure(tbl: pd.DataFrame, path: str,
         if r.year != SFH_PREMIUM_REAL_YEAR:
             ax.annotate(f"{r.median_premium_nominal:,.0f}",
                         (r.year, r.median_premium_nominal), textcoords="offset points",
-                        xytext=(0, -14), ha="center", fontsize=8)
-        ax.annotate(f"{r.median_premium_real_2024:,.0f}",
-                    (r.year, r.median_premium_real_2024),
-                    textcoords="offset points", xytext=(0, 8), ha="center", fontsize=8)
+                        xytext=(0, -14), ha="center", fontsize=GL.STYLE_ANNOT)
+        ax.annotate(f"{getattr(r, SFH_PREMIUM_REAL_COLUMN):,.0f}",
+                    (r.year, getattr(r, SFH_PREMIUM_REAL_COLUMN)),
+                    textcoords="offset points", xytext=(0, 8), ha="center", fontsize=GL.STYLE_ANNOT)
     for date in (RR2_NEW_POLICIES, RR2_RENEWALS):
         y, m, d = (int(x) for x in date.split("-"))
         x = y + (m - 1) / 12 + (d - 1) / 365
         ax.axvline(x, color="#555555", lw=0.8, ls=":")
     ax.text(0.98, 0.98, "Risk Rating 2.0 (new policies Oct 2021, renewals Apr 2022)",
-            transform=ax.transAxes, ha="right", va="top", fontsize=8, color="#555555",
+            transform=ax.transAxes, ha="right", va="top", fontsize=GL.STYLE_ANNOT, color="#555555",
             bbox=dict(facecolor="white", edgecolor="none", pad=1.5), zorder=5)
     ax.set_ylim(0, 1.15 * float(obs[["median_premium_nominal",
-                                     "median_premium_real_2024"]].max().max()))
+                                     SFH_PREMIUM_REAL_COLUMN]].max().max()))
     ax.set_xticks(list(obs.year))
     ax.tick_params(axis="x", rotation=45)
     ax.set_xlabel("Year (snapshot at 31 December)")
@@ -1552,10 +1564,11 @@ def write_sfh_portfolio_figure(tbl: pd.DataFrame, prem_tbl: pd.DataFrame, path: 
     obs = tbl[tbl.coverage_per_policy_nominal.notna()]
     fig, axes = plt.subplots(3, 1, figsize=(10, 11.5), sharex=True)
     panels = (
-        (axes[0], "coverage_per_policy_nominal", "coverage_per_policy_real_2024",
+        (axes[0], "coverage_per_policy_nominal",
+         f"coverage_per_policy_real_{SFH_PREMIUM_REAL_YEAR}",
          f"Coverage per policy ({GL.USD})"),
         (axes[1], "combined_deductible_per_policy_nominal",
-         "combined_deductible_per_policy_real_2024",
+         f"combined_deductible_per_policy_real_{SFH_PREMIUM_REAL_YEAR}",
          f"Combined deductible per policy ({GL.USD})"),
     )
     for ax, nom, real, ylabel in panels:
@@ -1575,7 +1588,7 @@ def write_sfh_portfolio_figure(tbl: pd.DataFrame, prem_tbl: pd.DataFrame, path: 
             ax.axvline(y + (m - 1) / 12 + (d - 1) / 365, color="#555555", lw=0.8, ls=":")
         ax.grid(alpha=0.3)
     axes[0].text(0.98, 0.98, "Risk Rating 2.0 (new policies Oct 2021, renewals Apr 2022)",
-                 transform=axes[0].transAxes, ha="right", va="top", fontsize=8,
+                 transform=axes[0].transAxes, ha="right", va="top", fontsize=GL.STYLE_ANNOT,
                  color="#555555", bbox=dict(facecolor="white", edgecolor="none", pad=1.5),
                  zorder=5)
     axes[2].set_xticks(list(obs.year))
@@ -1891,10 +1904,10 @@ def main(allow_dirty: bool = False, force: bool = False,
         for y in scope_tbl.year]
     pr = puerto_rico_table(juris_local, nat_local)
     completeness = monthly_effective_completeness(
-        con, raw_sql_path, client, "2024-01", "2026-06")
+        con, raw_sql_path, client, COMPLETENESS_FIRST_MONTH, COMPLETENESS_LAST_MONTH)
 
     print("\n[8] counting-unit diagnostics")
-    cu = counting_unit_diagnostic(con, raw_sql_path, 2024)
+    cu = counting_unit_diagnostic(con, raw_sql_path, COUNTING_UNIT_YEAR)
     integ = cu[cu.section == "integrity"].iloc[0]
     print(f"    policyCount at 2024-12-31: min={int(integ.min_policyCount)}, "
           f"max={int(integ.max_policyCount)}, null={int(integ.n_null)}, "

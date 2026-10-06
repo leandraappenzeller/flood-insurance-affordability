@@ -184,8 +184,8 @@ ROBUSTNESS_DIR    = os.path.join(SQ1_TABLE_ROOT, "robustness")
 APPENDIX_DIR      = os.path.join(SQ1_TABLE_ROOT, "appendix")
 APPENDIX_MANIFEST = os.path.join(APPENDIX_DIR, "sq1_choi_appendix_manifest.json")
 LOG_PATH          = os.path.join("output", "logs", "sq1_choi_appendix.log")
-PRIMARY_MANIFEST_PATH = os.path.join(PRIMARY_DIR, "sq1_primary_manifest.json")
-ROBUSTNESS_MANIFEST_PATH = os.path.join(ROBUSTNESS_DIR, "sq1_robustness_manifest.json")
+PRIMARY_MANIFEST_PATH = os.path.join(PRIMARY_DIR, core_io.SQ1_PRIMARY_MANIFEST)
+ROBUSTNESS_MANIFEST_PATH = os.path.join(ROBUSTNESS_DIR, core_io.SQ1_ROBUSTNESS_MANIFEST)
 
 # The producers of what this appendix reads, for a producer-input check
 # (core_io.assert_producer_inputs_current): 09 wrote the tract files and the
@@ -281,12 +281,12 @@ def set_basis_from_primary_manifest(base_dir: str) -> core.BasisSpec:
     return spec
 
 
-PRIMARY_AUDIT     = "01_sample_and_rr2_audit.csv"
+PRIMARY_AUDIT     = core_io.SQ1_AUDIT_TABLE
 PRIMARY_BENCHMARK = f"03_benchmark_comparison_{PRIMARY_YEAR}.csv"
 REQUIRED_PRIMARY  = [PRIMARY_AUDIT, PRIMARY_BENCHMARK]
 
-ROB_NO_CONTENTS     = "r02_no_contents_coverage_subsample.csv"
-ROB_POLICY_FLOOR    = "r03_minimum_policy_floor.csv"
+ROB_NO_CONTENTS     = core_io.SQ1_R02_TABLE
+ROB_POLICY_FLOOR    = core_io.SQ1_R03_TABLE
 OPTIONAL_ROBUSTNESS = [ROB_NO_CONTENTS, ROB_POLICY_FLOOR]
 
 # ROB1 (ACS income vintage) is deliberately NOT read. It carries no mean-premium

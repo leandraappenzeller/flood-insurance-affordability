@@ -96,7 +96,7 @@ import pandas as pd
 # #####################################################################
 # 1  CONSTANTS
 # #####################################################################
-NFIP_FILENAME = "nfip_sfh_analysis.parquet"
+NFIP_FILENAME = core_io.NFIP_ANALYSIS_FILENAME
 OUT_DIR = os.path.join("output", "tables", "pipeline", "rate_generation_cohorts")
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -125,7 +125,7 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     return [core_io.StageInput(
         path=os.path.join(proc, NFIP_FILENAME),
         produced_by="03_nfip_filters_applied.py",
-        depends_on=(os.path.join(proc, "nfip_sfh_primary.parquet"),))]
+        depends_on=(os.path.join(proc, core_io.NFIP_PRIMARY_FILENAME),))]
 
 # First cohort reported. RR 2.0 applied to renewals from 1 April 2022 and
 # 03_nfip_filters_applied.py Filter 1 removes effective dates before 2022, so a

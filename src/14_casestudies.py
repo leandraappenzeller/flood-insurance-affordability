@@ -243,7 +243,7 @@ NRI_FLOOD_TSUN_ROBUST_PREFIXES: list[str] = ["CFLD", "IFLD", "TSUN"]
 # declaration, and 13_figures (whose reads move at the figures step). Deleting it
 # here would not remove a read; it would remove the guard that notices a stale
 # download.
-NRI_CSV_FILENAME = "NRI_Table_CensusTracts.csv"
+NRI_CSV_FILENAME = core_io.NRI_TABLE_FILENAME
 
 # 08_NRI.py is the SINGLE canonical source of the flood index. This stage reads its
 # prepared artefacts rather than re-deriving the sums from the raw CSV, so there
@@ -254,8 +254,8 @@ NRI_CSV_FILENAME = "NRI_Table_CensusTracts.csv"
 # in a SINGLE process returned state totals differing in the last ULP (measured
 # 2026-07-30 on CA, GA, NY, PA, TX). An artefact that changes between identical
 # runs cannot be cited. 08's parquet stores the sum once, so it is bit-stable.
-NRI_TRACT_INDEX_FILENAME = "nri_flood_index_tract.parquet"
-NRI_STATE_INDEX_FILENAME = "nri_flood_index_state.parquet"
+NRI_TRACT_INDEX_FILENAME = core_io.NRI_TRACT_FILENAME
+NRI_STATE_INDEX_FILENAME = core_io.NRI_STATE_FILENAME
 
 # Hazard-prefix set -> the column 08_NRI.py already materialised for it. It never
 # re-sums components; it selects the margin it wants. Keyed by frozenset so the
@@ -315,7 +315,8 @@ _PAIR_SLUG:    str = "".join(COMPARED_STATES).lower()       # "flazil"
 _PAIR_SLUG_US: str = "_".join(COMPARED_STATES).lower()      # "fl_az_il"
 
 # Filenames (relative to PROCESSED_DATA_DIR)
-FIAR_TRACT_FILENAME_TMPL = "fiar_tract_B19013_{year}.parquet"
+FIAR_TRACT_FILENAME_TMPL = core_io.FIAR_TRACT_FILENAME_TMPL.format(basis="B19013",
+                                                                   year="{year}")
 # section 1 (NRI flood risk)
 STATE_FLOOD_PROFILE_FILENAME = f"casestudies_{_PAIR_SLUG}_flood_risk_profile.csv"
 # H4 is the LEGACY analytical label for this rank/correlation test. It is NOT a
@@ -335,7 +336,7 @@ FIAR_H4_CORR_FILENAME = "fiar_h4_state_rank_eal_corr.csv"
 FIAR_H4_RANK_LEVELS_CI_FILENAME = "fiar_h4_state_rank_levels_ci.csv"
 # Change-indicator contrast (section 3.2). The harmonised panel is
 # written by 10_SQ2_indicators.py; the contrast re-slices it by geography.
-DYN_PANEL_FILENAME = "dyn_panel_unit.parquet"   # C20: the change panel on units
+DYN_PANEL_FILENAME = core_io.DYN_PANEL_UNIT_FILENAME   # C20: the change panel on units
 DYN_FLAZ_FILENAME  = f"dyn_{_PAIR_SLUG_US}.csv"   # pair-slugged (see _PAIR_SLUG_US)
 
 # Organised, human-oriented case-study reporting layer (additional to the canonical
@@ -1901,7 +1902,7 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     """
     proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
     raw = os.path.join(base_dir, RAW_DATA_DIR)
-    nfip = os.path.join(proc, "nfip_sfh_analysis.parquet")
+    nfip = os.path.join(proc, core_io.NFIP_ANALYSIS_FILENAME)
     nri_raw = os.path.join(raw, NRI_CSV_FILENAME)
 
     inputs = [core_io.StageInput(

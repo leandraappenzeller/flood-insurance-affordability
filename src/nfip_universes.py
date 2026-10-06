@@ -8,7 +8,9 @@ PURPOSE   Holds the one SQL definition of the analysed NFIP universe, owner_sfh
           universe parameter and the registry are kept (author ruling U4).
 INPUTS    none (library).
 OUTPUTS   1 codes      MOBILE_HOME_FLOOR_CODE, BASE_BUILDING_DESCRIPTION_CODES,
-                       PRIMARY_UNIVERSE, DEDUCTIBLE_USD
+                       PRIMARY_UNIVERSE, DEDUCTIBLE_USD,
+                       NFIP_MAX_BUILDING_COVERAGE_USD,
+                       NFIP_MAX_CONTENTS_COVERAGE_USD
           2 SQL        occupancy_predicate, explore_filter_clauses,
                        explore_filter_sql, failure_flag_sql
           3 registry   UNIVERSES, UNIVERSE_LABELS, FILTERS_NOT_APPLIED,
@@ -19,10 +21,12 @@ CONTENTS  1 FIELD CODES AND THE PRIMARY UNIVERSE   (constants)
 CONTRACT  Imported by 00, 03 and 15. DEDUCTIBLE_USD is the project's one
           deductible code -> USD table (F-125): 02, 07b, 09c,
           10_SQ2_indicators, sq2_core and scripts/sq2_dii_diagnostic.py read
-          it from here. tests/test_universe_filters.py pins the
+          it from here. The two coverage limits (D4.2) are read from here
+          by 02, 03, 03b, 09, 10_SQ2_threshold and 11, each keeping its
+          own int or float. tests/test_universe_filters.py pins the
           clauses; tests/test_nfip_v2_provenance_pull.py derives the stage-03
           field list from explore_filter_sql.
-REGISTER  D-K; CL-4.1 (U1, U4); F-125
+REGISTER  D-K; CL-4.1 (U1, U4); F-125; D4.2
 """
 
 from __future__ import annotations
@@ -54,6 +58,16 @@ MOBILE_HOME_FLOOR_CODE: int = 5
 BASE_BUILDING_DESCRIPTION_CODES: tuple[int, ...] = (1, 20, 0)
 
 PRIMARY_UNIVERSE: str = "owner_sfh"
+
+#: The NFIP Regular Program coverage limits for a 1-4 family residential
+#: building (44 CFR 61.6; 42 U.S.C. 4013): USD 250,000 building, set in 1994
+#: and never indexed, and USD 100,000 contents. 03's filters 6 and 7 drop
+#: policies above them; 02 checks against them; 03b, 09, 10_SQ2_threshold and
+#: 11 measure the share at them. The one copy (D4.2): a reader that has
+#: always held a float converts at its own site, so no printed or written
+#: value moved when the six copies were merged.
+NFIP_MAX_BUILDING_COVERAGE_USD: int = 250_000
+NFIP_MAX_CONTENTS_COVERAGE_USD: int = 100_000
 
 # Deductible-code -> USD schedule, for building and contents codes alike: the
 # project's ONE copy (F-125, CL-4.12; moved verbatim from sq2_core, which took it

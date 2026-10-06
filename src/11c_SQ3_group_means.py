@@ -378,7 +378,7 @@ def _panel(ycol: str) -> tuple[str, float, str]:
 
 def _foot(fig, text: str) -> float:
     foot = GL.wrap(text, fig.get_figwidth(), 8)
-    fig.text(0.5, 0.01, foot, ha="center", va="bottom", fontsize=8)
+    fig.text(0.5, 0.01, foot, ha="center", va="bottom", fontsize=GL.STYLE_ANNOT)
     return 0.02 + GL.text_height(foot, fig.get_figheight(), 8)
 
 
@@ -422,7 +422,7 @@ def _bars(ax, rows: list[dict], ticks: Sequence[str], ycol: str,
         ax.axhline(0.0, color="0.6", lw=0.8)
     ax.set_xticks(pos, ticks, fontsize=7)
     _axis_label(ax, ycol, zero_line)
-    ax.set_title(name, fontsize=10)
+    ax.set_title(name, fontsize=GL.STYLE_PANEL)
 
 
 def _axis_label(ax, ycol: str, change: bool) -> None:
@@ -514,7 +514,7 @@ def draw_bins(rows: list[dict], hyps: Sequence[str], title: str, foot: str,
             ax.axhline(0.0, color="0.6", lw=0.8)
         ax.set_xlabel(GL.label("poverty"))
         _axis_label(ax, MODEL[hyp][2], zero_line)
-        ax.set_title(name, fontsize=10)
+        ax.set_title(name, fontsize=GL.STYLE_PANEL)
     fig.suptitle(title, fontsize=11)
     bottom = _foot(fig, foot)
     fig.tight_layout(rect=(0, bottom, 1, 1))
@@ -558,7 +558,7 @@ def draw_lowess(rows: list[dict], samples: dict, hyps: Sequence[str], title: str
             ax.axhline(0.0, color="0.6", lw=0.8)
         ax.set_xlabel(GL.label("poverty"))
         _axis_label(ax, ycol, zero_line)
-        ax.set_title(name, fontsize=10)
+        ax.set_title(name, fontsize=GL.STYLE_PANEL)
     fig.suptitle(title, fontsize=11)
     bottom = _foot(fig, foot)
     fig.tight_layout(rect=(0, bottom, 1, 1))

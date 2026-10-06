@@ -99,6 +99,7 @@ YEARS = list(core_io.run_context().years)
 RUN_ROOT: str = core_io.run_root()
 import core_stats
 import labels as GL  # noqa: E402
+import nfip_universes
 
 # --- the shared SQ1 library is a NORMAL import: it carries no pipeline number,
 #     because a library has no position in the stage ordering. ---
@@ -211,7 +212,7 @@ CBO_ALIGNED_SNAPSHOT_MONTH_DAY: str = "08-31"
 # policies AT the limit rather than assumed: a sample whose median policy sits
 # on the cap has an almost degenerate coverage distribution, which is what makes
 # its premium-to-income ratios comparable across tracts at all.
-NFIP_BUILDING_COVERAGE_LIMIT: float = 250_000.0
+NFIP_BUILDING_COVERAGE_LIMIT: float = float(nfip_universes.NFIP_MAX_BUILDING_COVERAGE_USD)
 
 # Every ACS margin of error is published at the 90% confidence level, so the
 # standard error is MOE / 1.645. Same constant 05_acs_quality_check.py uses.
@@ -245,7 +246,7 @@ MATCHED_TRACT_FILENAME_TMPL      = core.MATCHED_TRACT_FILENAME_TMPL
 FIAR_SAMPLE_COUNTS_FILENAME_TMPL = core.FIAR_SAMPLE_COUNTS_FILENAME_TMPL
 UNMATCHED_TRACTS_FILENAME_TMPL   = core.UNMATCHED_TRACTS_FILENAME_TMPL
 FIAR_TRACT_FILENAME_TMPL         = core.FIAR_TRACT_FILENAME_TMPL
-NFIP_ANALYSIS_FILENAME           = "nfip_sfh_analysis.parquet"
+NFIP_ANALYSIS_FILENAME           = core_io.NFIP_ANALYSIS_FILENAME
 
 # The stage whose outputs the matched tract files are, and its manifest: a
 # producer-input check re-hashes the files that manifest lists under /inputs and
@@ -272,12 +273,12 @@ def set_income_basis(basis: str) -> None:
     PATHS = core.basis_paths(basis)
     SAMPLE_DEFINITION = _sample_definition(BASIS)
 
-OUT_AUDIT       = "01_sample_and_rr2_audit.csv"
+OUT_AUDIT       = core_io.SQ1_AUDIT_TABLE
 OUT_DISTRIB     = f"02_fiar_distribution_{PRIMARY_YEAR}.csv"
 OUT_BENCHMARK   = f"03_benchmark_comparison_{PRIMARY_YEAR}.csv"
 OUT_H1          = f"04_h1_summary_{PRIMARY_YEAR}.csv"
 OUT_CONTEXT     = f"05_context_change_{CONTEXT_YEAR}_{PRIMARY_YEAR}.csv"
-OUT_PERCENTILES = "06_fiar_percentiles_by_year.csv"
+OUT_PERCENTILES = core_io.SQ1_PERCENTILES_TABLE
 OUT_BAND        = f"07_burden_band_comparison_{PRIMARY_YEAR}.csv"
 
 # Illustrative / diagnostic outputs.
@@ -2727,11 +2728,11 @@ def remove_stale_outputs(base_dir: str, warnings: list[str]) -> list[dict[str, s
             f"{PATHS.primary_dir}/{OUT_BENCHMARK}".replace(os.sep, "/"), this_script),
         # superseded by 09c's gradient table (owned by 09c, never deleted here)
         "fiar_cer_gradient.csv": (
-            "output/tables/sq1/primary/response/fiar_response_gradient.csv",
+            f"output/tables/sq1/primary/response/{core_io.FIAR_RESPONSE_GRADIENT_TABLE}",
             "09c_FIAR_response_link.py"),
         # superseded by 09c's association table (owned by 09c, never deleted here)
         "fiar_cer_association.csv": (
-            "output/tables/sq1/primary/response/fiar_response_association.csv",
+            f"output/tables/sq1/primary/response/{core_io.FIAR_RESPONSE_ASSOCIATION_TABLE}",
             "09c_FIAR_response_link.py"),
     }
 

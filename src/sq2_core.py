@@ -14,7 +14,8 @@ INPUTS    none (library). Loads 07_acs_nfip_match.py at import for its in-force
 OUTPUTS   1 in force      in_force_sql
           2 aggregation   aggregate_outcome_year,
                           aggregate_outcome_year_ct_harmonised
-          3 vocabulary    SUM_COLS, DII_SIGN, ZONE_KEY_SEP, INDICATOR_META,
+          3 vocabulary    SUM_COLS, DII_SIGN, ZONE_KEY_SEP, PANEL_TRACT_KEY,
+                          INDICATOR_META,
                           INDICATORS
           4 formulas      safe_ratio, indicators_from_component_sums,
                           ratio_of_sums_indicators
@@ -414,6 +415,12 @@ DII_SIGN: float = +1
 # rather than owning a second copy of the outer-join and floor logic.
 ZONE_KEY_SEP: str = "|"
 
+# The panel's tract-unit key column. The name carries the 2020 tract
+# vintage the panel is harmonised to (STEP B of 10_SQ2_indicators); since C20
+# its values are 07b unit ids. 10_SQ2_indicators and this module read it from
+# here (D4.2); 11 reads the column from 10's panel file.
+PANEL_TRACT_KEY: str = "fips11_2020"
+
 # The six coverage-erosion indicators — the SINGLE source for their order. Their
 # names and one-line meanings come from the glossary (src/labels.py), so a console
 # table and a figure call an indicator the same thing. Convention (LOCKED): for ALL
@@ -570,7 +577,7 @@ def _geo_key(panel: pd.DataFrame, geo_level: str) -> pd.Series:
         # are ratio-of-sums exactly as the zone rows they must sum to.
         return panel["zone"] + ZONE_KEY_SEP + panel["income_group"]
     if geo_level == "tract":
-        return panel["fips11_2020"]
+        return panel[PANEL_TRACT_KEY]
     if geo_level == "county":
         return panel["county_fips"]
     if geo_level == "state":

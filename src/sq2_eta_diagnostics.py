@@ -132,12 +132,13 @@ RUN_ROOT: str = core_io.run_root()
 ETA_CANDIDATE, ETA_SPEC = "FIAR", "bivariate"
 _STEM = "{outcome}_" + f"{ETA_CANDIDATE}_{ETA_SPEC}"
 
-PANEL_SRC = (f"data/processed/threshold_h3_panel_{_STEM}.parquet",
+PANEL_SRC = ("data/processed/" + core_io.THRESHOLD_H3_PANEL_FILENAME_TMPL.format(stem=_STEM),
              ("unit_id", "fiar", "outcome_value", "fitted", "tau_hat",
               "alpha_below", "alpha_above", "beta_below", "beta_above"))
 RESID_SRC = (f"data/processed/threshold_h3_residual_diagnostics_{_STEM}.parquet",
              ("unit_id", "cooks_d"))
-LRPROF_SRC = (f"data/processed/threshold_h3_lr_profile_{_STEM}.parquet",
+LRPROF_SRC = ("data/processed/"
+              + core_io.THRESHOLD_H3_LR_PROFILE_FILENAME_TMPL.format(stem=_STEM),
               ("gamma", "sse", "lr_critical_value"))
 
 # The figure (make_figure) reads all three:

@@ -78,11 +78,13 @@ RUN_ROOT: str = core_io.run_root()
 # Import-side-effect free.
 _MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_acsnfip_match_for_units")
 
-NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"
-ACS_ANALYSIS_TMPL = "acs_analysis_{year}.parquet"
-NRI_TRACT_FILENAME = "nri_flood_index_tract.parquet"
-MATCHED_TRACT_TMPL = "matched_tract_B19013_{year}.parquet"
-FIAR_TRACT_TMPL = "fiar_tract_B19013_{year}.parquet"     # R1 (PASS-1)
+NFIP_ANALYSIS_FILENAME = core_io.NFIP_ANALYSIS_FILENAME
+ACS_ANALYSIS_TMPL = core_io.ACS_ANALYSIS_FILENAME_TMPL
+NRI_TRACT_FILENAME = core_io.NRI_TRACT_FILENAME
+MATCHED_TRACT_TMPL = core_io.MATCHED_TRACT_FILENAME_TMPL.format(basis="B19013",
+                                                                year="{year}")
+FIAR_TRACT_TMPL = core_io.FIAR_TRACT_FILENAME_TMPL.format(basis="B19013",
+                                                          year="{year}")  # R1 (PASS-1)
 CROSSWALK_FILENAME = _MATCH.CROSSWALK_FILENAME
 CT_RELATIONSHIP_FILENAME = core_geo.CT_RELATIONSHIP_FILENAME
 

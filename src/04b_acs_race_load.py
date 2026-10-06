@@ -305,7 +305,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 + [f"{g}_share" for g in MODELLED_GROUPS]
                 + ["other_share", "aian_nh_share"])
         out = panel[[c_ for c_ in keep if c_ in panel.columns]].copy()
-        path = os.path.join(proc_dir, f"acs_race_{analysis_year}.parquet")
+        path = os.path.join(proc_dir,
+                            core_io.ACS_RACE_FILENAME_TMPL.format(year=analysis_year))
         out.to_parquet(path, index=False)
         print(f"\n  Saved: {os.path.relpath(path, BASE_DIR)}  "
               f"({len(out):,} tracts, {rep['n_zero_population']:,} zero-population)")

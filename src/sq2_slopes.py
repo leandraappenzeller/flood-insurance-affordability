@@ -80,6 +80,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+import core_io
+
 # =============================================================
 # ARTEFACT NAMES
 # =============================================================
@@ -100,8 +102,8 @@ SECOND_THRESHOLD_FILENAME: str = "threshold_h3_second_threshold.csv"
 #: intermediates path that does not name a cell, and
 #: tests/test_sq2_slopes.py pins these two against 10's own constants so the
 #: spelling cannot drift from the producer's.
-LR_PROFILE_TMPL: str = "threshold_h3_lr_profile_{stem}.parquet"
-PANEL_TMPL: str = "threshold_h3_panel_{stem}.parquet"
+LR_PROFILE_TMPL: str = core_io.THRESHOLD_H3_LR_PROFILE_FILENAME_TMPL
+PANEL_TMPL: str = core_io.THRESHOLD_H3_PANEL_FILENAME_TMPL
 
 # =============================================================
 # SCOPE B ADMISSIBILITY (author decision D3, 2026-08-24)

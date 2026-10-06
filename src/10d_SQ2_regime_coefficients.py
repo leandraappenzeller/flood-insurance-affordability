@@ -76,7 +76,7 @@ RUN_ROOT: str = core_io.run_root()
 
 ANALYSIS_NAME: str = "SQ2 H3 per-coefficient regime decomposition at tau_hat"
 
-SUMMARY_FILENAME = "threshold_h3_summary.csv"
+SUMMARY_FILENAME = core_io.THRESHOLD_H3_SUMMARY_TABLE
 COEF_FILENAME = "threshold_h3_regime_coefficients.csv"
 MEANS_FILENAME = "threshold_h3_control_means.csv"
 MANIFEST_FILENAME = "sq2_regime_coefficients_manifest.json"

@@ -98,8 +98,8 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # output/tables and output/logs move under the pass tree
 # while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
-REF_CSV = os.path.join("data", "reference", "dur_john_python.csv")
-REF_MANIFEST = os.path.join("data", "reference", "dur_john_python.manifest.json")
+REF_CSV = os.path.join("data", "reference", core_io.DUR_JOHN_CSV_FILENAME)
+REF_MANIFEST = os.path.join("data", "reference", core_io.DUR_JOHN_MANIFEST_FILENAME)
 RAW_PATH = os.path.join("hansen", "dur_john.dat")
 OUT_DIR = os.path.join("output", "tables", "sq2", "diagnostics", "hansen_replication")
 OUT_CSV = "hansen_replication.csv"

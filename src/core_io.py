@@ -28,7 +28,11 @@ OUTPUTS   1 run context   RunContext, run_context, run_root, repo_root,
                           TRACKED_REFERENCE_ORIGIN
           9 manifest      stage_manifest, write_table, write_csv,
                           figure_hashes, write_manifest, is_text_column
-          10 references   load_cpi_u, CPI_U_REFERENCE_PATH, CPI_U_SERIES_ID
+          10 references   load_cpi_u, CPI_U_REFERENCE_PATH,
+                          CPI_U_REFERENCE_FILENAME, CPI_U_SERIES_ID
+          11 names        the file names more than one module types:
+                          *_FILENAME, *_FILENAME_TMPL, *_TABLE,
+                          SQ1_*_MANIFEST, HLS_ALGORITHM_DOC
 CONTENTS  1 RUN CONTEXT                                    RunContext
           2 FILE IDENTITY                                  sha256_file
           3 THE LAYERING RULE AND SIBLING-STAGE IMPORT     load_sibling
@@ -39,6 +43,7 @@ CONTENTS  1 RUN CONTEXT                                    RunContext
           8 INPUT DECLARATION, VALIDATION AND STALENESS    StageInput
           9 MANIFEST SCAFFOLDING AND TABLE WRITING         stage_manifest
           10 VERSIONED REFERENCE TABLES                    load_cpi_u
+          11 ARTEFACT NAMES                                NFIP_ANALYSIS_FILENAME
 CONTRACT  Importing this module MUST NOT print anything, read or write any
           file, run a subprocess or mutate global state; every helper touches
           the filesystem, git or the console only when CALLED. Holds THE
@@ -51,7 +56,7 @@ CONTRACT  Importing this module MUST NOT print anything, read or write any
           file's text for PROVENANCE_FILE; test_pass_safety exempts it from the
           BASE_DIR sweep by name and pins require_primary_run's message.
 REGISTER  D9; A3 (run context); X-023; X-025; C24; A8.5; CL-4.1; PASS-1;
-          D4.1 (F-134, F-135, F-48, F-49, F-50)
+          D4.1 (F-134, F-135, F-48, F-49, F-50); D4.2
 """
 
 from __future__ import annotations
@@ -1373,7 +1378,8 @@ def is_text_column(series: pd.Series) -> bool:
 # manifest, which is this module's business. It carries no SQ1 concept: the
 # CPI-U is a national price index, not a benchmark, a verdict or a FIAR.
 
-CPI_U_REFERENCE_PATH: str = os.path.join("data", "reference", "cpi_u_reference.csv")
+CPI_U_REFERENCE_FILENAME: str = "cpi_u_reference.csv"
+CPI_U_REFERENCE_PATH: str = os.path.join("data", "reference", CPI_U_REFERENCE_FILENAME)
 
 # The one series this project deflates with: All Urban Consumers, All Items,
 # U.S. city average, not seasonally adjusted, 1982-84=100. Asserted rather than
@@ -1449,3 +1455,65 @@ def load_cpi_u(base_dir: str, required_years: Sequence[int] = ()) -> dict[int, f
             f"published annual average, with its retrieval date, before running "
             f"an analysis that deflates to or from them.")
     return table
+
+
+# =============================================================
+# 11. ARTEFACT NAMES
+# =============================================================
+# D4.2: the file names more than one module types, each defined once. Names
+# only: which directory a stage reads them from (its run root, the primary
+# tree, a pass tree) stays with the stage, because that choice is the stage's
+# PASS-1 contract, not a spelling. A template's fields are filled where it is
+# used; the stage that writes a file and every stage that reads it take the
+# name from here.
+
+# --- data/raw ---------------------------------------------------------------
+#: The Census 2020 <-> 2010 tract relationship file (07's vintage rescue).
+CROSSWALK_FILENAME: str = "tab20_tract20_tract10_natl.txt"
+#: The FEMA National Risk Index tract table (08, 14).
+NRI_TABLE_FILENAME: str = "NRI_Table_CensusTracts.csv"
+
+# --- data/processed ---------------------------------------------------------
+NFIP_PRIMARY_FILENAME: str = "nfip_sfh_primary.parquet"                  # 00
+NFIP_ANALYSIS_FILENAME: str = "nfip_sfh_analysis.parquet"                # 03
+ACS_ANALYSIS_FILENAME_TMPL: str = "acs_analysis_{year}.parquet"          # 06
+ACS_RACE_FILENAME_TMPL: str = "acs_race_{year}.parquet"                  # 04b
+NRI_TRACT_FILENAME: str = "nri_flood_index_tract.parquet"                # 08
+NRI_STATE_FILENAME: str = "nri_flood_index_state.parquet"                # 08
+MATCHED_TRACT_FILENAME_TMPL: str = "matched_tract_{basis}_{year}.parquet"     # 07
+UNMATCHED_TRACTS_FILENAME_TMPL: str = "fiar_unmatched_tracts_{basis}.csv"     # 07
+FIAR_SAMPLE_COUNTS_FILENAME_TMPL: str = "fiar_sample_counts_{basis}.csv"      # 07
+FIAR_TRACT_FILENAME_TMPL: str = "fiar_tract_{basis}_{year}.parquet"           # 09
+DYN_PANEL_TRACT_FILENAME: str = "dyn_panel_tract.parquet"                # 10
+DYN_PANEL_UNIT_FILENAME: str = "dyn_panel_unit.parquet"                  # 10
+THRESHOLD_H3_PANEL_FILENAME_TMPL: str = "threshold_h3_panel_{stem}.parquet"           # 10
+THRESHOLD_H3_LR_PROFILE_FILENAME_TMPL: str = "threshold_h3_lr_profile_{stem}.parquet"  # 10
+
+# --- data/reference ---------------------------------------------------------
+#: sq2_build_durlauf_johnson's CSV of hansen/dur_john.dat and its manifest.
+DUR_JOHN_CSV_FILENAME: str = "dur_john_python.csv"
+DUR_JOHN_MANIFEST_FILENAME: str = "dur_john_python.manifest.json"
+
+# --- output/tables/sq1 ------------------------------------------------------
+SQ1_AUDIT_TABLE: str = "01_sample_and_rr2_audit.csv"                     # 09
+SQ1_PERCENTILES_TABLE: str = "06_fiar_percentiles_by_year.csv"           # 09
+FIAR_RESPONSE_GRADIENT_TABLE: str = "fiar_response_gradient.csv"         # 09c
+FIAR_RESPONSE_ASSOCIATION_TABLE: str = "fiar_response_association.csv"   # 09c
+SQ1_R02_TABLE: str = "r02_no_contents_coverage_subsample.csv"            # 09b
+SQ1_R03_TABLE: str = "r03_minimum_policy_floor.csv"                      # 09b
+SQ1_R05_TABLE: str = "r05_upper_tail_concentration.csv"                  # 09b
+SQ1_PRIMARY_MANIFEST: str = "sq1_primary_manifest.json"                  # 09
+SQ1_ROBUSTNESS_MANIFEST: str = "sq1_robustness_manifest.json"            # 09b
+
+# --- output/tables/sq2 ------------------------------------------------------
+THRESHOLD_H3_SUMMARY_TABLE: str = "threshold_h3_summary.csv"             # 10
+THRESHOLD_H3_HLS_SET_TABLE: str = "threshold_h3_hls_set.csv"             # 10
+THRESHOLD_H3_HLS_GRID_TABLE: str = "threshold_h3_hls_grid.csv"           # 10
+THRESHOLD_H3_HBS_TABLE: str = "threshold_h3_hbs.csv"                     # 10
+THRESHOLD_H3_ROBUSTNESS_TABLE: str = "threshold_h3_robustness.csv"       # 10b
+THRESHOLD_H3_HLS_SET_B999_TABLE: str = "threshold_h3_hls_set_b999.csv"   # 10b
+SQ2_HLS_MANDATORY_POINTS_TABLE: str = "sq2_hls_mandatory_points.csv"     # sq2_hls
+
+# --- docs -------------------------------------------------------------------
+#: The written algorithm the HLS grid bootstrap implements (docs/).
+HLS_ALGORITHM_DOC: str = "sq2_hls_grid_bootstrap_algorithm.md"

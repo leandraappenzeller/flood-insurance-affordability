@@ -118,7 +118,7 @@ RAW_DIR  = os.path.join(BASE_DIR, RAW_DATA_DIR)
 PROC_DIR = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
 os.makedirs(PROC_DIR, exist_ok=True)
 
-NRI_CSV_FILENAME = "NRI_Table_CensusTracts.csv"
+NRI_CSV_FILENAME = core_io.NRI_TABLE_FILENAME
 NRI_CSV_PATH     = os.path.join(RAW_DIR, NRI_CSV_FILENAME)
 NRI_SOURCE_URL   = (
     "https://hazards.fema.gov/nri/Content/StaticDocuments/DataDownload//"
@@ -139,8 +139,8 @@ FLOOD_HAZARD_LABELS: dict[str, str] = {
 }
 
 # Output artifact filenames (relative to PROCESSED_DATA_DIR).
-NRI_TRACT_INDEX_FILENAME = "nri_flood_index_tract.parquet"
-NRI_STATE_INDEX_FILENAME = "nri_flood_index_state.parquet"
+NRI_TRACT_INDEX_FILENAME = core_io.NRI_TRACT_FILENAME
+NRI_STATE_INDEX_FILENAME = core_io.NRI_STATE_FILENAME
 
 # #####################################################################
 # 2  PROVENANCE

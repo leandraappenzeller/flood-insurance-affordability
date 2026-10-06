@@ -101,6 +101,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 # The neutral provenance layer - files, hashes, git, console.
 import core_io
 import labels as GL
+import nfip_universes
 
 # YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
 # pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
@@ -137,7 +138,7 @@ from sq1_core import (  # noqa: E402
 # #####################################################################
 # 1  CONSTANTS
 # #####################################################################
-NFIP_FILENAME = "nfip_sfh_analysis.parquet"
+NFIP_FILENAME = core_io.NFIP_ANALYSIS_FILENAME
 OUT_DIR = os.path.join("output", "tables", "pipeline", "counting_unit")
 
 # Point-in-time dates evaluated for every analysis year. 31 August is included
@@ -155,7 +156,7 @@ FLOORS: tuple[int, ...] = (10, 25, 50)
 # input 03_nfip_filters_applied.py reads; measuring the contents cap on the
 # post-filter file would be circular, since Filter 7 is what removes the records
 # in question.
-NFIP_PREFILTER_FILENAME = "nfip_sfh_primary.parquet"
+NFIP_PREFILTER_FILENAME = core_io.NFIP_PRIMARY_FILENAME
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
@@ -184,8 +185,8 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
 # Filter 7's cap and the statutory building limit. Asserted against
 # 03_nfip_filters_applied.NFIP_MAX_CONTENTS_COVERAGE at run time (see main), so
 # the two cannot drift silently.
-NFIP_MAX_CONTENTS_COVERAGE: float = 100_000.0
-NFIP_BUILDING_COVERAGE_LIMIT: float = 250_000.0
+NFIP_MAX_CONTENTS_COVERAGE: float = float(nfip_universes.NFIP_MAX_CONTENTS_COVERAGE_USD)
+NFIP_BUILDING_COVERAGE_LIMIT: float = float(nfip_universes.NFIP_MAX_BUILDING_COVERAGE_USD)
 # 42 U.S.C. 4013: the $250,000 single-family building limit was set in 1994 and
 # has never been indexed.
 NFIP_BUILDING_LIMIT_SET_YEAR: int = 1994
