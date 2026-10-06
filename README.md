@@ -105,7 +105,7 @@ the assessment in `docs/evidence/d3_split_assessment_20261002/`.
 | `13_figures.py` | tables and intermediates of 03, 04, 07, 07b, 09, 09b, 09c, 10_SQ2_indicators, 10_SQ2_threshold and 10b; `data/reference/` | 60 figures in `output/figures/<group>/`; `output/tables/provenance/figures_manifest.json` | 50 s |
 | `14_casestudies.py` | `dyn_panel_tract.parquet`, 07b's unit files, `fiar_tract_B19013_<year>`, the NRI flood index | `output/tables/casestudies/fl_az_il/` | 70 s |
 | `14b_casestudies_robustness.py` | 14's inputs and its rank summary | `output/tables/casestudies/fl_az_il/06_tsunami_robustness_*` | 1 s |
-| `15_nfip_long_run_policy_count.py` | the raw NFIP extract, the OpenFEMA v2 API (cached under `data/raw/openfema_v2_api/`), `data/reference/cpi_u_reference.csv`; 10_SQ2_indicators for the coverage and deductible definitions | `output/tables/pipeline/nfip_long_run/`: policies in force 2009-2025, the owner-SFH median premium and the owner-SFH portfolio (coverage, deductibles, contents share per policy) 2009-2025, nominal and 2024 USD, the local-vs-API checks at 2024-12-31 and 2025-12-31, `provenance.json`; four figures in `output/figures/diagnostics/` | about 30 s (`--offline`); 982 s with `--api-all-years` |
+| `15_nfip_long_run_policy_count.py` | the raw NFIP extract, the OpenFEMA v2 API (cached under `data/raw/openfema_v2_api/`), `data/reference/cpi_u_reference.csv`; 10_SQ2_indicators for the coverage and deductible definitions | `output/tables/pipeline/nfip_long_run/`: policies in force 2009-2025, the owner-SFH median premium and the owner-SFH portfolio (coverage, deductibles, contents share per policy) 2009-2025, nominal and 2024 USD, the local-vs-API checks at 2024-12-31 and 2025-12-31, `provenance.json`; four figures in `output/figures/diagnostics/` | about 30 s (`--offline`); 982 s with `--api-all-years` on a cold API cache, 56 s with the cache filled (chain run, dba0fd7) |
 
 ### Shared modules
 
@@ -171,9 +171,11 @@ primary pass (`core_io.require_primary`); 09 and 09b must never run with
 refused.
 
 **Tests.** `python -m pytest` from the repository root (`pytest.ini` sets
-`tests/`). At commit 8c7728f the suite collects 1,987 tests. With
-`data/raw/` and `data/processed/` present it gives 1,986 passed and 1 expected
-failure. In a checkout without those two folders about 40 tests fail or
+`tests/`). At commit 3aaaf88 the suite collects 1,989 tests. With
+`data/raw/` and `data/processed/` present it gives 1,988 passed and 1 expected
+failure (two more than at the hand-in README b5f2d9e: `test_environment_agreement`
+checks every committed manifest twice, and 03c's first manifest was committed
+in the chain run, 48f631b). In a checkout without those two folders about 40 tests fail or
 error (38 failed and 2 errors at the D3.5 anchor); every one needs a file
 from those folders, and 20 test modules skip without `data/processed/`.
 
