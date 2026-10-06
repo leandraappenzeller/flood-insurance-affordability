@@ -1690,6 +1690,7 @@ def main(report_mode: str = "summary", output_dir: str | None = None) -> None:
     # This stage is defined for the primary pass only. Its paths would
     # resolve under a pass, which is exactly why the
     # refusal is explicit — a resolvable path is not a specified design.
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     core_io.require_primary_run("09d_benchmark_appendix")
     started = time.time()
     base_dir, proc_dir, out, appendix_dir = _resolve_run_dirs(output_dir)

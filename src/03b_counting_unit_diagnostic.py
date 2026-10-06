@@ -237,9 +237,8 @@ def _assert_contents_cap_matches_filter_03(base_dir: str) -> None:
 
 def connect() -> duckdb.DuckDBPyConnection:
     """Same DuckDB settings as the rest of the pipeline."""
-    con = duckdb.connect()
+    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
     con.execute("SET memory_limit='3GB'")
-    con.execute("SET threads=2")
     return con
 
 
@@ -896,6 +895,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # This stage is defined for the primary pass on the primary universe
     # only. Its paths would resolve under a pass, which is exactly why the
     # refusal is explicit — a resolvable path is not a specified design.
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     core_io.require_primary_run("03b_counting_unit_diagnostic")
     _started = time.time()
     _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -955,7 +955,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         "03b_counting_unit_E_coverage_caps.csv": df_e,
     }
     for name, df in outputs.items():
-        df.to_csv(os.path.join(out_dir, name), index=False)
+        df.to_csv(os.path.join(out_dir, name), index=False, lineterminator="\n")
 
     report(df_a, df_b, df_c, df_d, df_e)
     print("\nWritten:")

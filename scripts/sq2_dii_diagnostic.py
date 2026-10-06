@@ -10,7 +10,22 @@ OUTPUTS   output/tables/sq2/diagnostics/dii/; output/figures/diagnostics/
 RUN       python scripts/sq2_dii_diagnostic.py - a measurement record, not
           re-run; test_sq2_controls compares 10's censoring shares with its
           tract file
-REGISTER  C20; CL-4.7; D8
+REGISTER  C20; CL-4.7; D8; D4.1 (parked 2026-08-21: classification below)
+
+WHICH PART DEPENDS ON THE FIT (D4.1, read from the code; parked 2026-08-21)
+  part  depends on the frozen DII fit?   what it reads of the fit
+  D1    no  (fit-free)                    the deductible codes of the sample only
+  D2    YES                               FIAR bins split at the frozen tau_hat
+  D3    no  (fit-free)                    code granularity of the sample
+  D4    YES                               the frozen alpha/beta below and above
+  D5    no  (fit-free)                    DII and CDI of the same sample
+  D6    YES                               bins split at the frozen tau_hat
+  D7    no  (fit-free)                    the B25091 mortgage share of the sample
+  D8    YES (it re-estimates)             compares with the frozen row
+  D9    YES - already the thesis-primary DII cell (2026-08-21)
+  D2, D4, D6 and D8 describe the FIAR/bivariate DII cell (pinned 2026-08-21);
+  re-pointing them at the thesis-primary cell is a re-run of this script with
+  the cell selection changed, not done here: the script is a measurement record.
 
 SQ2 DII diagnostic -- MEASUREMENT ONLY.
 
@@ -41,9 +56,9 @@ output/figures/diagnostics/.
 from __future__ import annotations
 
 import importlib.util
-import json
 import os
 import sys
+import time
 from typing import Any, Optional
 
 import duckdb
@@ -649,7 +664,18 @@ def _row(r: dict[str, Any], tag: str, outcome: str, estimator: str,
     return row
 
 
+def _outputs_written(out_tables: str, figure: str, base_dir: str) -> list[str]:
+    """Every file this diagnostic's table directory holds after the run, plus its
+    figure, project-relative (the manifest's outputs). The directory is the
+    diagnostic's own, so nothing of another stage is listed."""
+    import core_io
+    files = sorted(os.path.join(out_tables, f) for f in os.listdir(out_tables)
+                   if not f.endswith("_manifest.json"))
+    return [core_io.project_relative(p, base_dir) for p in files + [figure]]
+
+
 def main() -> None:
+    started = time.time()
     os.makedirs(OUT_TABLES, exist_ok=True)
     os.makedirs(OUT_FIGS, exist_ok=True)
 
@@ -719,7 +745,7 @@ def main() -> None:
     piv["n_change"] = piv[f"n_policies_{y1}"] - piv[f"n_policies_{y0}"]
     piv["is_gfip_code_H"] = piv["code"].eq("H")
     p1 = os.path.join(OUT_TABLES, "sq2_dii_code_distribution.csv")
-    piv.to_csv(p1, index=False)
+    piv.to_csv(p1, index=False, lineterminator="\n")
     with pd.option_context("display.width", 200, "display.max_columns", 20):
         print(piv.to_string(index=False))
     print(f"  code H (GFIP) rows present: {int(piv['is_gfip_code_H'].sum())}")
@@ -761,7 +787,7 @@ def main() -> None:
         ("mean_ded_combined_y0", "mean_deductible_usd"),
     ])
     p2 = os.path.join(OUT_TABLES, "sq2_dii_floor_ceiling_by_fiar.csv")
-    d2.to_csv(p2, index=False)
+    d2.to_csv(p2, index=False, lineterminator="\n")
     with pd.option_context("display.width", 210, "display.max_columns", 25):
         print(d2[d2["grouping"] != "spearman_vs_fiar"][
             ["variable", "grouping", "group", "n", "mean", "median", "p25", "p75", "iqr"]
@@ -824,7 +850,7 @@ def main() -> None:
                              "the tract carries a single code (flagged)")
     d3["equality_tolerance"] = "|observed/step - 1| <= 0.01"
     p3 = os.path.join(OUT_TABLES, "sq2_dii_granularity.csv")
-    d3.to_csv(p3, index=False)
+    d3.to_csv(p3, index=False, lineterminator="\n")
     with pd.option_context("display.width", 230, "display.max_columns", 25):
         print(d3.drop(columns=["step_definition", "equality_tolerance"]).to_string(index=False))
     print(f"  -> {os.path.relpath(p3, BASE_DIR)}")
@@ -843,8 +869,8 @@ def main() -> None:
         d4[col] = float(val)
     d4["lowess_frac"] = LOWESS_FRAC
     p4 = os.path.join(OUT_TABLES, "sq2_dii_binned_means.csv")
-    d4.to_csv(p4, index=False)
-    low.to_csv(os.path.join(OUT_TABLES, "sq2_dii_lowess.csv"), index=False)
+    d4.to_csv(p4, index=False, lineterminator="\n")
+    low.to_csv(os.path.join(OUT_TABLES, "sq2_dii_lowess.csv"), index=False, lineterminator="\n")
     with pd.option_context("display.width", 200, "display.max_columns", 20):
         print(d4[d4["outcome"] == "DII"][
             ["bin", "n", "fiar_median", "mean", "hc0_se", "ci_low", "ci_high", "median"]
@@ -896,7 +922,7 @@ def main() -> None:
         for c in ct.columns:
             d5[f"xtab_DII_{i}_CDI_{c}"] = int(ct.loc[i, c])
     p5 = os.path.join(OUT_TABLES, "sq2_dii_cdi_substitution.csv")
-    d5.to_csv(p5, index=False)
+    d5.to_csv(p5, index=False, lineterminator="\n")
     with pd.option_context("display.width", 200, "display.max_columns", 15):
         print()
         print(d5[["group", "n", "fiar_median", "share_DII_pos_and_CDI_neg",
@@ -927,7 +953,7 @@ def main() -> None:
             ("DII", "DII_all_policies"),
         ])
         d6_path = os.path.join(OUT_TABLES, "sq2_dii_new_business.csv")
-        d6.to_csv(d6_path, index=False)
+        d6.to_csv(d6_path, index=False, lineterminator="\n")
         with pd.option_context("display.width", 200, "display.max_columns", 20):
             print()
             print(d6[d6["grouping"] == "spearman_vs_fiar"][
@@ -956,7 +982,7 @@ def main() -> None:
     d7["spearman_mortgage_vs_DII_rho"] = float(rho7)
     d7["spearman_mortgage_vs_DII_p"] = float(p7)
     p7path = os.path.join(OUT_TABLES, "sq2_dii_by_mortgage_share.csv")
-    d7.to_csv(p7path, index=False)
+    d7.to_csv(p7path, index=False, lineterminator="\n")
     with pd.option_context("display.width", 230, "display.max_columns", 25):
         print(d7.to_string(index=False))
     print(f"  -> {os.path.relpath(p7path, BASE_DIR)}")
@@ -1040,7 +1066,7 @@ def main() -> None:
     d8["admissibility_rule"] = th.ADMISSIBILITY_RULE
     d8["min_regime_frac"] = th.MIN_REGIME_FRAC
     p8 = os.path.join(OUT_TABLES, "sq2_dii_sensitivity.csv")
-    d8.to_csv(p8, index=False)
+    d8.to_csv(p8, index=False, lineterminator="\n")
     with pd.option_context("display.width", 260, "display.max_columns", 40):
         print()
         print(d8[["variant", "outcome", "n_tracts", "tau_hat_pct", "existence_p_raw",
@@ -1114,7 +1140,7 @@ def main() -> None:
     d9["morans_i_countymean_state_blocks"] = i_c[0]
     d9["morans_i_countymean_state_blocks_p"] = i_c[3]
     p9 = os.path.join(OUT_TABLES, "sq2_dii_residual_structure.csv")
-    d9.to_csv(p9, index=False)
+    d9.to_csv(p9, index=False, lineterminator="\n")
     print(f"  -> {os.path.relpath(p9, BASE_DIR)}")
 
     # ---------------- FIGURE ----------------
@@ -1124,7 +1150,7 @@ def main() -> None:
     fig_path = make_figure(d2, d4, low, both, tau_frozen, fz)
     print(f"  -> {os.path.relpath(fig_path, BASE_DIR)}")
 
-    manifest = {
+    extra = {
         "script": "scripts/sq2_dii_diagnostic.py",
         # tests/test_environment_agreement.py reads EVERY manifest under output/
         # and asks which interpreter produced it. A diagnostic manifest is not
@@ -1160,9 +1186,24 @@ def main() -> None:
         "n_dii_panel": int(len(sub_dii)),
         "n_boot_diagnostic": N_BOOT_DIAG,
     }
-    with open(os.path.join(OUT_TABLES, "sq2_dii_diagnostic_manifest.json"), "w",
-              encoding="utf-8") as fh:
-        json.dump(manifest, fh, indent=2)
+    # D4.1 (parked 2026-08-21; F-50): a core_io.stage_manifest like every stage's -
+    # executed_utc, git block, input and output hashes, the figure's sha256.
+    for key in ("script", "environment", "outputs"):
+        extra.pop(key, None)
+    manifest = core_io.stage_manifest(
+        analysis="SQ2 DII diagnostic D1-D9 (measurement only)",
+        script="scripts/sq2_dii_diagnostic.py", base_dir=BASE_DIR,
+        input_paths=[i.path for i in th.stage_inputs(BASE_DIR)]
+        + [os.path.join(BASE_DIR, "data", "raw", "FimaNfipPoliciesV2.parquet"),
+           os.path.join(BASE_DIR, "output", "tables", "sq2", "primary",
+                        "threshold_h3_summary.csv"),
+           rpath],
+        outputs=_outputs_written(OUT_TABLES, fig_path, BASE_DIR),
+        runtime_seconds=time.time() - started,
+        git=core_io.git_state(BASE_DIR), seed=None,
+        extra={**extra, "figure_sha256": core_io.figure_hashes([fig_path], BASE_DIR)})
+    core_io.write_manifest(os.path.join(OUT_TABLES, "sq2_dii_diagnostic_manifest.json"),
+                           manifest, BASE_DIR)
     print("\nDone.")
 
 

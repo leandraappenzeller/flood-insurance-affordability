@@ -293,6 +293,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # reproducibility claim; an input superseded by something it was
     # derived from produces numbers about a sample that no longer
     # exists. Both checked before any work.
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     _started = time.time()
     _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     _git = core_io.require_clean_working_tree(_base, allow_dirty, "06_acs_filters_applied.py")

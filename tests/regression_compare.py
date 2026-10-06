@@ -88,10 +88,20 @@ def is_licensed(name: str, licensed: set[str]) -> bool:
     shifted indices would describe the shift rather than the change. `/outputs/*`
     says what actually happened — this run writes a different set of files — and
     is still scoped to that one key, never to the manifest as a whole.
+
+    An entry may also carry "[*]" where a list index stands
+    ("/inputs[*]/content_sha256"); it then licenses that key at every index,
+    and the key's own subtree, nothing else.
     """
     if name in licensed:
         return True
     for entry in licensed:
+        if "[*]" in entry and not entry.endswith("/*"):
+            # "/inputs[*]/content_sha256": any list index at the [*] position,
+            # the same matcher the volatile list uses (D4.1).
+            if _volatile_entry_matches(entry, name):
+                return True
+            continue
         if not entry.endswith("/*"):
             continue
         stem = entry[:-2]                       # "/outputs/*" -> "/outputs"
@@ -165,12 +175,53 @@ def _leaves_equal(a: object, b: object) -> bool:
     return a == b
 
 
+#: The two input lists a stage manifest carries (core_io.stage_manifest).
+_INPUT_LISTS: tuple[tuple[str, ...], ...] = (("inputs",), ("provenance", "inputs"))
+#: The byte-level fields of an input record that a content-identical rewrite of
+#: the file is free to change.
+_BYTE_FIELDS: tuple[str, ...] = ("sha256", "size_bytes")
+
+
+def _drop_byte_fields_where_content_equal(old: dict, new: dict) -> None:
+    """F-135 (D4.1, 2026-10-06): an input record that carries content_sha256 on
+    BOTH sides, with the same value, is compared by content: its sha256 and
+    size_bytes are removed from both trees before flattening. Only untracked
+    intermediates carry content_sha256 (core_io.content_digest_eligible), so a
+    raw extract or a tracked table is still compared byte for byte, and a
+    record whose content moved still shows its byte fields as changed.
+    Records are paired by path, not by position. Mutates both trees."""
+    for keys in _INPUT_LISTS:
+        lo, ln = old, new
+        for k in keys:
+            lo = lo.get(k) if isinstance(lo, dict) else None
+            ln = ln.get(k) if isinstance(ln, dict) else None
+        if not isinstance(lo, list) or not isinstance(ln, list):
+            continue
+        by_path = {r.get("path"): r for r in ln if isinstance(r, dict)}
+        for ro in lo:
+            if not isinstance(ro, dict):
+                continue
+            rn = by_path.get(ro.get("path"))
+            if rn is None or "content_sha256" not in ro or "content_sha256" not in rn:
+                continue
+            if ro["content_sha256"] == rn["content_sha256"]:
+                for f in _BYTE_FIELDS:
+                    ro.pop(f, None)
+                    rn.pop(f, None)
+
+
 def diff_json(old_path: str, new_path: str) -> set[str]:
-    """The set of non-volatile JSON key paths that differ."""
+    """The set of non-volatile JSON key paths that differ. An input record whose
+    content digest is equal on both sides is compared by content only
+    (_drop_byte_fields_where_content_equal)."""
     with open(old_path, encoding="utf-8") as fh:
-        old = _flatten(json.load(fh))
+        old_tree = json.load(fh)
     with open(new_path, encoding="utf-8") as fh:
-        new = _flatten(json.load(fh))
+        new_tree = json.load(fh)
+    if isinstance(old_tree, dict) and isinstance(new_tree, dict):
+        _drop_byte_fields_where_content_equal(old_tree, new_tree)
+    old = _flatten(old_tree)
+    new = _flatten(new_tree)
     keys = (set(old) | set(new)) - {k for k in set(old) | set(new) if _is_volatile(k)}
     return {k for k in keys
             if not _leaves_equal(old.get(k, "<absent>"), new.get(k, "<absent>"))}

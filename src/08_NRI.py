@@ -340,6 +340,7 @@ def verify(con: duckdb.DuckDBPyConnection, nri_path_sql: str,
 # #####################################################################
 
 def main(allow_dirty: bool = False, force: bool = False) -> None:
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     _started = time.time()
     print("Script started.")
 
@@ -360,7 +361,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         )
 
     nri_path_sql = NRI_CSV_PATH.replace("\\", "/")
-    con = duckdb.connect()
+    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
 
     print_nan_diagnostics(con, nri_path_sql)
 

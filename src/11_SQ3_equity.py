@@ -293,6 +293,10 @@ IN_CT_REL = os.path.join("data", "raw", core_geo.CT_RELATIONSHIP_FILENAME)
 # --- outputs ----------------------------------------------------------------
 OUT_TABLES = os.path.join("output", "tables", "sq3", "primary")
 OUT_FIGURES = os.path.join("output", "figures", "sq3")
+#: F-50 (D4.1): every figure this run saved, hashed into the manifest
+#: (figure_sha256) - figures are untracked, so the manifest is the only record
+#: of which PNG is current. Cleared at the start of main().
+FIGURES_WRITTEN: list[str] = []
 OUT_LOG = os.path.join("output", "logs", "11_SQ3_equity.log")
 OUT_COEF = "sq3_coefficients.csv"
 OUT_DIAG = "sq3_diagnostics.csv"
@@ -926,6 +930,7 @@ def draw_diagnostics(hyp: str, label: str, arrays: dict, path: str,
     fig.tight_layout(rect=(0, 0.01 + GL.text_height(foot, fig.get_figheight(), 8), 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=130)
+    FIGURES_WRITTEN.append(path)
     plt.close(fig)
 
 
@@ -953,6 +958,7 @@ def draw_h7(h7: pd.DataFrame, path: str) -> None:
     fig.tight_layout(rect=(0, 0.01 + GL.text_height(foot, fig.get_figheight(), 8), 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=150)
+    FIGURES_WRITTEN.append(path)
     plt.close(fig)
 
 
@@ -1089,6 +1095,7 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
     fig.tight_layout(rect=(0, 0.02 + GL.text_height(foot, fig.get_figheight(), 8), 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=150)
+    FIGURES_WRITTEN.append(path)
     plt.close(fig)
 
 
@@ -1141,6 +1148,7 @@ def draw_share_panels(t: pd.DataFrame, hyps: Sequence[str], title: str,
     fig.tight_layout(rect=(0, 0.02 + GL.text_height(foot, fig.get_figheight(), 8), 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=150)
+    FIGURES_WRITTEN.append(path)
     plt.close(fig)
 
 
@@ -1267,9 +1275,8 @@ def policy_counts_2024(base_dir: str, context: str = SCRIPT
     """In-force policies per tract code at the POLICY_YEAR snapshot, Connecticut
     codes renamed: sq2_core.aggregate_outcome_year_ct_harmonised, the call
     11b_SQ3_coverage_gaps makes. Returns (fips11 + n_policies, the CT report)."""
-    import duckdb
     import sq2_core
-    con = duckdb.connect()
+    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
     try:
         counts, report = sq2_core.aggregate_outcome_year_ct_harmonised(
             con, os.path.join(base_dir, IN_NFIP), POLICY_YEAR, False,
@@ -1319,6 +1326,8 @@ def stage_inputs(base_dir: str, run_root: "str | None" = None
 
 def main(allow_dirty: bool = False, force: bool = False,
          base_dir: str = BASE_DIR, run_root: str = RUN_ROOT) -> None:
+    core_io.utf8_console()
+    FIGURES_WRITTEN.clear()
     started = time.time()
     label = SCRIPT
     # F-23: outputs under run_root (== base_dir on the primary pass).
@@ -1582,6 +1591,7 @@ def main(allow_dirty: bool = False, force: bool = False,
                               "in-force predicate of 07; see the docstring"],
             "vcov": "cluster-robust on five-digit county FIPS",
             "burden_grid": list(BURDEN_GRID),
+            "figure_sha256": core_io.figure_hashes(FIGURES_WRITTEN, base_dir),
         })
     rel = core_io.write_manifest(os.path.join(tables_dir, OUT_MANIFEST),
                                  manifest, base_dir)

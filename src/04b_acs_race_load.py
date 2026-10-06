@@ -271,6 +271,7 @@ def validate_race_panel(df: pd.DataFrame) -> dict[str, Any]:
 # 6  MAIN
 # #####################################################################
 def main(allow_dirty: bool = False, force: bool = False) -> None:
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     _started = time.time()
     _git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty,
                                               "04b_acs_race_load.py")

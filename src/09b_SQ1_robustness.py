@@ -2827,7 +2827,7 @@ def write_table(df: pd.DataFrame, directory: str, filename: str,
         return
     os.makedirs(directory, exist_ok=True)
     path = os.path.join(directory, filename)
-    df.to_csv(path, index=False)
+    df.to_csv(path, index=False, lineterminator="\n")
     written.append(core_io.project_relative(path, base_dir))
 
 
@@ -3020,9 +3020,8 @@ def _run_checks(
     primary: dict[str, object],
 ) -> tuple[pd.DataFrame, ...]:
     """The battery, in its fixed order; the DuckDB connection lives and dies in here."""
-    con = duckdb.connect()
+    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
     con.execute("SET memory_limit='3GB'")
-    con.execute("SET threads=2")
     try:
         r01 = run_rob1_income_vintage(df_fiar_by_year, df_reference)
         r01b = run_rob1b_income_vintage_tract_level(proc_dir, raw_dir, df_fiar_by_year,
@@ -3105,6 +3104,7 @@ def _print_report(
 def main(report_mode: str = "summary") -> None:
     # X-025 / PASS-1: defined for the primary pass only; raises before
     # anything is read or any log is opened.
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     core_io.require_primary_run("09b_SQ1_robustness")
     started = time.time()
     base_dir, proc_dir, raw_dir, rob_dir, nfip_path = _resolve_run_dirs()

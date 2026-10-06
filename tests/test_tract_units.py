@@ -2,12 +2,13 @@
 
 COVERS    07_acs_nfip_match.interpolate_median_from_b19001;
           07b_tract_units.{build_units, locate_units, unit_aggregates,
-          unit_income}; core_io.load_sibling; core_stats;
+          unit_income, with_written_dtypes, write_unit_file};
+          core_io.{load_sibling, duckdb_connect}; core_stats;
           sq1_core.compute_fiar_ratios
 PINS      -
 FIXTURES  -
 DATA      synthetic only
-REGISTER  C20
+REGISTER  C20; D4.1 (F-134: the write-twice test)
 
 Three behaviours on synthetic inputs in tmp_path:
 
@@ -147,3 +148,80 @@ def test_an_unchanged_tract_is_its_own_unit_and_keeps_its_fiar():
     assert (loc.loc[D, "state_fips"], loc.loc[D, "county"]) == ("01", "01001")
     assert loc.loc[A, "county"] == "01001" and not bool(loc.loc[A, "cross_state"])
     assert np.isfinite(f_u["FIAR_median"].item())
+
+
+# =============================================================
+# D4.1 (F-134) - the unit files are reproducible byte for byte
+# =============================================================
+def _many_policies(path, n_codes=400, per_code=25, seed=11):
+    """Many codes, float costs and coverages, so a GROUP BY and a SUM over
+    DOUBLE have something to reorder."""
+    rng = np.random.default_rng(seed)
+    codes = [f"0100100{i:04d}" for i in range(n_codes)]
+    rows = []
+    for c in codes:
+        for _ in range(per_code):
+            e = "2023-06-01" if rng.random() < 0.5 else "2024-06-01"
+            t = "2024-06-01" if e.startswith("2023") else "2025-06-01"
+            rows.append({
+                "censusTract": c, "policyEffectiveDate": pd.Timestamp(e),
+                "policyTerminationDate": pd.Timestamp(t),
+                "cancellationDateOfFloodPolicy": pd.NaT,
+                "totalBuildingInsuranceCoverage": float(rng.uniform(5e4, 2.5e5)),
+                "totalContentsInsuranceCoverage": float(rng.uniform(0, 1e5)),
+                "buildingReplacementCost": float(rng.uniform(1e5, 9e5)),
+                "ratedFloodZone": "AE" if rng.random() < 0.3 else "X",
+                "postFIRMConstructionIndicator": bool(rng.random() < 0.6),
+                "policyCost": float(rng.uniform(300, 4000)),
+                "buildingDeductibleCode": "F", "contentsDeductibleCode": "F",
+            })
+    pd.DataFrame(rows).to_parquet(path)
+    return codes
+
+
+def test_aggregation_and_write_are_byte_identical_across_runs(tmp_path):
+    nfip = str(tmp_path / "nfip.parquet")
+    codes = _many_policies(nfip)
+    code_map = pd.DataFrame({"nfip_code": codes, "unit_id": codes})
+    outs = []
+    for run in range(2):
+        con = core_io.duckdb_connect()
+        try:
+            frame = U.unit_aggregates(con, nfip, code_map, 2023, CAPS)
+        finally:
+            con.close()
+        path = str(tmp_path / f"run{run}" / "unit_panel.parquet")
+        U.write_unit_file(frame, path)
+        outs.append(open(path, "rb").read())
+    assert outs[0] == outs[1]
+
+
+def test_unit_aggregates_come_back_ordered(tmp_path):
+    nfip = str(tmp_path / "nfip.parquet")
+    codes = _many_policies(nfip, n_codes=60, per_code=5)
+    code_map = pd.DataFrame({"nfip_code": codes, "unit_id": codes})
+    con = core_io.duckdb_connect()
+    try:
+        frame = U.unit_aggregates(con, nfip, code_map, 2024, CAPS)
+    finally:
+        con.close()
+    assert frame["unit_id"].is_monotonic_increasing
+
+
+def test_written_dtypes_are_stated_not_inferred():
+    df = pd.DataFrame({"unit_id": ["a", "b"], "n_codes_2010": [1.0, 2.0],
+                       "is_merged": [1, 0], "cov_sum_y0": [3, 4],
+                       "n_policies_y0": np.array([5, 6], dtype="int64")})
+    out = U.with_written_dtypes(df)
+    assert str(out["n_codes_2010"].dtype) == "int64"
+    assert str(out["is_merged"].dtype) == "bool"
+    assert str(out["cov_sum_y0"].dtype) == "float64"
+    assert str(out["n_policies_y0"].dtype) == "float64"
+    assert out["unit_id"].tolist() == ["a", "b"]
+
+
+def test_a_missing_value_in_an_int_or_bool_column_raises():
+    with pytest.raises(ValueError, match="n_states"):
+        U.with_written_dtypes(pd.DataFrame({"n_states": [1.0, np.nan]}))
+    with pytest.raises(ValueError, match="cross_state"):
+        U.with_written_dtypes(pd.DataFrame({"cross_state": [True, None]}))

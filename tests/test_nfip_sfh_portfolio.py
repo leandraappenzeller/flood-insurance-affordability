@@ -192,6 +192,24 @@ def test_the_gap_goes_into_the_notes(mod, analysis):
     assert "equals nfip_sfh_analysis.parquet" in note
 
 
+def test_the_2009_and_the_whole_thousands_notes(mod, analysis):
+    """F-131 and F-47 (D4.1): the measured causes stand in the table, on 2009
+    and on every year from 2023, and nowhere else."""
+    _, prem = mod.sfh_safety_and_premium(duckdb.connect(), analysis, [2020])
+    rows = [prem.assign(year=y) for y in (2009, 2020, 2023, 2025)]
+    tbl = mod.sfh_portfolio_table(pd.concat(rows, ignore_index=True),
+                                  {2009: 214.537, 2020: 258.811, 2023: 304.702,
+                                   2024: 313.689, 2025: 321.0})
+    notes = dict(zip(tbl.year, tbl.notes))
+    assert mod.DEDUCTIBLE_2009_NOTE in notes[2009]
+    assert "1 October 2009" in notes[2009]
+    assert mod.COVERAGE_THOUSANDS_NOTE in notes[2023]
+    assert mod.COVERAGE_THOUSANDS_NOTE in notes[2025]
+    assert mod.DEDUCTIBLE_2009_NOTE not in notes[2020]
+    assert mod.COVERAGE_THOUSANDS_NOTE not in notes[2020]
+    assert "W-09021" not in mod.DEDUCTIBLE_2009_NOTE
+
+
 def test_the_names_are_pinned(mod):
     assert mod.SFH_PORTFOLIO_TABLE == "nfip_sfh_portfolio_2009_2025.csv"
     assert mod.SFH_PORTFOLIO_FIG == "nfip_sfh_portfolio_2009_2025.png"

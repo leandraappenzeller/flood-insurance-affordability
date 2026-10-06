@@ -58,7 +58,6 @@ import sys
 import time
 from typing import Any, List, Optional
 
-import duckdb
 import numpy as np
 import pandas as pd
 from scipy import stats
@@ -249,6 +248,7 @@ def _print_report(out: pd.DataFrame) -> None:
 # #####################################################################
 
 def main(allow_dirty: bool = False) -> None:
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     t0 = time.perf_counter()
     git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty,
                                              "10d_SQ2_regime_coefficients.py")
@@ -272,10 +272,9 @@ def main(allow_dirty: bool = False) -> None:
     print(f"Read {SUMMARY_FILENAME}: {len(summary)} cells.")
 
     print(f"\n{'=' * 70}\nRebuilding the panel (10's own builders)\n{'=' * 70}")
-    con = duckdb.connect()
+    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
     try:
         con.execute("SET memory_limit='3GB'")
-        con.execute("SET threads=2")
         df_base, _ = tr.build_base_panel(proc_dir)
         df, _ = tr.assemble_outcomes(df_base, con, nfip_path)
         df = tr.build_controls(df, proc_dir)
@@ -306,8 +305,8 @@ def main(allow_dirty: bool = False) -> None:
 
     coef_path = os.path.join(results_dir, COEF_FILENAME)
     means_path = os.path.join(results_dir, MEANS_FILENAME)
-    out.to_csv(coef_path, index=False)
-    pd.DataFrame(mean_rows).to_csv(means_path, index=False)
+    out.to_csv(coef_path, index=False, lineterminator="\n")
+    pd.DataFrame(mean_rows).to_csv(means_path, index=False, lineterminator="\n")
 
     _print_report(out)
 

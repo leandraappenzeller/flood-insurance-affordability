@@ -466,8 +466,8 @@ def _read_relationship(path: str, ct_relationship_path: str) -> pd.DataFrame:
 
 def main(allow_dirty: bool = False) -> int:
     # PASS-1 (R3): outside the 2024->2025 pass.
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     core_io.require_primary_run("11b_SQ3_coverage_gaps")
-    import duckdb
     import sq2_core
 
     started = time.time()
@@ -479,7 +479,7 @@ def main(allow_dirty: bool = False) -> int:
         ("nfip", IN_NFIP), ("acs", IN_ACS), ("race", IN_RACE),
         ("nri_tract", IN_NRI_TRACT), ("nri_state", IN_NRI_STATE))}
 
-    con = duckdb.connect()
+    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
     counts, ct_report = sq2_core.aggregate_outcome_year_ct_harmonised(
         con, paths["nfip"], YEAR, False, crosswalk, ct_rel, context=SCRIPT)
     counts = counts[["fips11", "n_policies"]]
@@ -539,8 +539,7 @@ def main(allow_dirty: bool = False) -> int:
             "ct_report_policies": {k: v for k, v in ct_report.items()
                                    if k != "unmapped_geoids"},
             "logit_not_estimated": why,
-            "figure_sha256": {core_io.project_relative(p, BASE_DIR):
-                              core_io.sha256_file(p) for p in fig_paths},
+            "figure_sha256": core_io.figure_hashes(fig_paths, BASE_DIR),
         })
     written.append(core_io.write_manifest(os.path.join(tables_dir, OUT_MANIFEST),
                                           manifest, BASE_DIR))

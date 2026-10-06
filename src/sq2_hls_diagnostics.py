@@ -466,7 +466,7 @@ def write_artefact(name: str, rows, extra, base_dir: str, seconds: float) -> str
     rel = os.path.join(OUT_DIR, csv_name).replace(os.sep, "/")
     path = os.path.join(base_dir, OUT_DIR, csv_name)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    pd.DataFrame(rows).to_csv(path, index=False)
+    pd.DataFrame(rows).to_csv(path, index=False, lineterminator="\n")
     digest = sha256_of(path)
     man_rel = rel.replace(".csv", "_manifest.json")
     manifest = core_io.stage_manifest(
@@ -875,6 +875,7 @@ def scale_comparison_main(argv, base_dir, plan=SC_PLAN, n_boot=None) -> None:
 
 
 def main(argv: "list[str] | None" = None) -> None:
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     argv = list(sys.argv[1:] if argv is None else argv)
     base_dir = os.path.dirname(_HERE)
     if "--scale-comparison" in argv:

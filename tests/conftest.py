@@ -33,6 +33,12 @@ FIXTURE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures
 
 _TREE_AT_SESSION_START: dict[str, tuple[int, int, str]] = {}
 
+# D4.1: core_io caches content digests beside the file they describe, under
+# data/processed/. A test that builds a manifest over real inputs, or starts a
+# stage that does (test_sq1_appendix starts 09d), would write that cache; the
+# variable switches the cache WRITE off for this process and its children.
+os.environ["FIA_CONTENT_DIGEST_CACHE"] = "off"
+
 
 def pytest_sessionstart(session: pytest.Session) -> None:
     from test_no_writes_to_data_or_output import _fingerprint_tree

@@ -776,6 +776,8 @@ def main(allow_dirty: bool = False) -> None:
                        "n_panel_tracts_in_no_component": int(len(krest)),
                        "n_cross_state_components": n_cross},
             "components_top10": top10,
+            # F-50 (D4.1): figures are untracked; the manifest pins this one.
+            "figure_sha256": core_io.figure_hashes([fig_path], BASE_DIR),
         })
     core_io.write_manifest(os.path.join(OUT_TABLES, MANIFEST_NAME), manifest, BASE_DIR)
     print(f"Rescue units: {summary_b['all']}")

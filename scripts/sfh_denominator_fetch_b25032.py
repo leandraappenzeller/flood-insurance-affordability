@@ -149,7 +149,8 @@ def main() -> None:
         df.to_parquet(path, index=False)
         print(f"  {year}: {len(df):,} tracts -> {os.path.relpath(path, BASE_DIR)}")
     pd.DataFrame(meta_rows).to_csv(
-        os.path.join(OUT_DIR, "..", "03_b25032_official_metadata.csv"), index=False)
+        os.path.join(OUT_DIR, "..", "03_b25032_official_metadata.csv"), index=False,
+        lineterminator="\n")
     with open(os.path.join(OUT_DIR, "b25032_retrieval.json"), "w",
               encoding="utf-8") as fh:
         json.dump({"table": "B25032", "years": list(YEARS),

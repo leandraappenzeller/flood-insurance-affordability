@@ -323,6 +323,7 @@ def make_figure(figure_data: dict[str, dict[str, Any]], path: str) -> None:
 
 # ===========================================================================
 def main(argv: list[str] | None = None) -> int:
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     parser = argparse.ArgumentParser(description="Segmented regression beside the "
                                      "SQ2 Hansen threshold, FIAR bivariate cells.")
     parser.add_argument("--allow-dirty", action="store_true",

@@ -344,7 +344,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # path is not a specified design.
     core_io.require_primary_run("14b_casestudies_robustness")
     _validate_report_mode()
-    _CS._force_utf8_stdout()
+    core_io.utf8_console()
     _started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
@@ -374,6 +374,17 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     _declared = core_io.validate_inputs(_inputs, base_dir)
     _stale = core_io.assert_inputs_not_stale(_inputs, base_dir, force,
                                              "14b_casestudies_robustness.py")
+    # F-133 (D4.1): this report renders 14's rank summary, so 14's own inputs
+    # must still be the files 14 read when it wrote that summary; a changed
+    # input means 14 has to run again before 14b may.
+    _producer_stale = core_io.assert_producer_inputs_current(
+        os.path.join(base_dir, _CS.OUT_MANIFEST), "14_casestudies.py", base_dir,
+        force, "14b_casestudies_robustness.py")
+    # ... and the summary 14b rendered is recorded by digest, so a later 14 run
+    # that rewrites it without a 14b run is visible (tests/test_casestudies.py).
+    _rank_summary = state_rank_summary_path(base_dir)
+    _depends_on_14 = {core_io.project_relative(_rank_summary, base_dir):
+                      core_io.sha256_file(_rank_summary)}
 
     cs_dir  = Path(base_dir) / CASESTUDY_RESULT_SUBDIR
     # P2: transcript and rendered summary are LOGS, not tables.
@@ -405,11 +416,11 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # Persist the tidied tables.
     if tsun is not None:
         ranks_csv = cs_dir / TSUN_ROBUSTNESS_RANKS_CSV
-        tsun["state_table"].to_csv(ranks_csv, index=False)
+        core_io.write_csv(tsun["state_table"], ranks_csv)
         manifest.add("tsunami robustness (state ranks)", ranks_csv)
         if tsun["corr_compare"] is not None:
             corr_csv = cs_dir / TSUN_ROBUSTNESS_CORR_CSV
-            tsun["corr_compare"].to_csv(corr_csv, index=False)
+            core_io.write_csv(tsun["corr_compare"], corr_csv)
             manifest.add("tsunami robustness (FIAR-risk correlation)", corr_csv)
     manifest.add("Case-study robustness summary", summary_path)
     manifest.add("Case-study robustness log", log_path)
@@ -431,9 +442,10 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         runtime_seconds=time.time() - _started,
         git=_git,
         seed=None,          # this report draws no randomness
-        stale_inputs=_stale,
+        stale_inputs=_stale + _producer_stale,
         extra={
             "role": "appendix case-study robustness",
+            "depends_on_14": _depends_on_14,
             "states_hypothesis_verdict": False,
             "declared_inputs": _declared,
             "config": {"comparison": _CS._comparison_label(full=True),

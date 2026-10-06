@@ -81,7 +81,6 @@ from typing import Any, List, Optional
 
 import numpy as np
 import pandas as pd
-import duckdb
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(os.path.join(BASE_DIR, "src"))
@@ -139,10 +138,9 @@ WEAK_ID_BOOL_COLUMNS: tuple[str, ...] = (
 
 def _build_panel(tr, proc_dir: str, nfip_path: str) -> pd.DataFrame:
     """Steps A-C exactly as 10_SQ2_threshold.main() builds them, once."""
-    con = duckdb.connect()
+    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
     try:
         con.execute("SET memory_limit='3GB'")
-        con.execute("SET threads=2")
         df_base, _ = tr.build_base_panel(proc_dir)
         df, _ = tr.assemble_outcomes(df_base, con, nfip_path)
         df = tr.build_controls(df, proc_dir)
@@ -972,6 +970,7 @@ def _print_h2(frame: pd.DataFrame) -> None:
 
 def main(mode: str = "final", n_boot: Optional[int] = None,
          allow_dirty: bool = False, force: bool = False) -> None:
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     started = time.time()
     tr = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_robustness")
     # PASS-1: results and intermediates under RUN_ROOT (the repository root on
@@ -1012,7 +1011,7 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
 
     frame = run_robustness(tr, df, n_boot, tr.RANDOM_SEED, out_dir)
     path = os.path.join(results_dir, ROBUSTNESS_FILENAME)
-    frame.to_csv(path, index=False)
+    frame.to_csv(path, index=False, lineterminator="\n")
     print(f"\nSaved {ROBUSTNESS_FILENAME} ({len(frame)} rows) to {os.path.relpath(path, BASE_DIR)}")
     _print_robustness(frame)
 
@@ -1020,7 +1019,7 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     b999 = hls_b_sensitivity(tr, df, tr.RANDOM_SEED)
     b999_path = os.path.join(results_dir, HLS_B_SENS_FILENAME)
     with open(b999_path, "w", encoding="utf-8", newline="") as fh:
-        fh.write(tr.HLS_SET_HEADER_COMMENT)
+        fh.write(tr.hls_set_header_comment(HLS_B_SENS_FILENAME))
         b999.to_csv(fh, index=False, lineterminator="\n")
     print(f"\nSaved {HLS_B_SENS_FILENAME} ({len(b999)} row) to "
           f"{os.path.relpath(b999_path, BASE_DIR)}")
@@ -1034,7 +1033,7 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     # F-26 (D1): results_dir, so --mode smoke writes to the smoke mirror; under
     # --mode final it is output/tables/sq2/robustness as before.
     h2_path = os.path.join(results_dir, H2_FILENAME)
-    h2.to_csv(h2_path, index=False)
+    h2.to_csv(h2_path, index=False, lineterminator="\n")
     print(f"\nSaved {H2_FILENAME} ({len(h2)} rows) to {os.path.relpath(h2_path, BASE_DIR)}")
     _print_h2(h2)
 
@@ -1088,9 +1087,6 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
 if __name__ == "__main__":
     # D2: the glossary's tau-hat and arrow reach the verdict and pattern lines this
     # stage prints; a redirected Windows console (cp1252) cannot encode them.
-    # Console only: the log file and every table stay UTF-8 and unchanged.
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="backslashreplace")
     parser = argparse.ArgumentParser(description="SQ2/H3 robustness battery.")
     parser.add_argument("--mode", choices=["smoke", "final"], default="final")
     parser.add_argument("--n-boot", type=int, default=None,

@@ -240,7 +240,7 @@ def main() -> None:
     # ---------------- write ---------------------------------------------
     df = pd.DataFrame(rows)[["check", "period", "measure", "value", "source", "vintage"]]
     out_csv = os.path.join(OUTDIR, "snapshot_2025_feasibility_counts.csv")
-    df.to_csv(out_csv, index=False)
+    df.to_csv(out_csv, index=False, lineterminator="\n")
     print(f"wrote {os.path.relpath(out_csv, REPO)}  ({len(df)} rows)")
 
     git = lambda *a: subprocess.run(["git", *a], cwd=REPO, capture_output=True,

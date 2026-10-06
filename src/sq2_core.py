@@ -270,6 +270,7 @@ def aggregate_outcome_year(
     FROM read_parquet('{nfip_path_sql}')
     WHERE {where_sql}
     GROUP BY censusTract
+    ORDER BY censusTract
     """
     df = con.execute(query).df()
     # Carry the predicate this aggregate was actually built under, so a caller

@@ -644,6 +644,7 @@ def lowess_note(samples: dict, hyps: Sequence[str], clips: dict, ends: dict) -> 
 def main(allow_dirty: bool = False, force: bool = False,
          base_dir: str = BASE_DIR, run_root: str = RUN_ROOT) -> None:
     # PASS-1 (R3): outside the 2024->2025 pass.
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     core_io.require_primary_run("11c_SQ3_group_means")
     started = time.time()
     label = SCRIPT

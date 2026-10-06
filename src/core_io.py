@@ -15,18 +15,21 @@ OUTPUTS   1 run context   RunContext, run_context, run_root, repo_root,
                           primary_reads_extra, require_primary_run,
                           FIA_PAIR_ENV, FIA_UNIVERSE_ENV, PAIR_YEARS,
                           PRIMARY_ONLY_STAGES, ARTEFACT_TREES
-          2 file identity sha256_file, project_relative, tracked_digest
+          2 file identity sha256_file, project_relative, tracked_digest,
+                          table_content_digest, cached_content_digest,
+                          content_digest_eligible, CONTENT_DIGEST_VERSION
           3 layering      load_sibling
           4 git state     git_state, require_clean_working_tree
           5 environment   environment_info, ENVIRONMENT_FILES, PROVENANCE_FILE
           6 provenance    file_provenance, provenance_block
-          7 console       Tee
+          7 console       Tee, utf8_console
           8 inputs        StageInput, validate_inputs, assert_inputs_not_stale,
                           recorded_input_hashes, assert_producer_inputs_current,
                           TRACKED_REFERENCE_ORIGIN
-          9 manifest      stage_manifest, write_table, write_manifest,
-                          is_text_column
+          9 manifest      stage_manifest, write_table, write_csv,
+                          figure_hashes, write_manifest, is_text_column
           10 references   load_cpi_u, CPI_U_REFERENCE_PATH, CPI_U_SERIES_ID
+          11 duckdb       duckdb_connect
 CONTENTS  1 RUN CONTEXT                                    RunContext
           2 FILE IDENTITY                                  sha256_file
           3 THE LAYERING RULE AND SIBLING-STAGE IMPORT     load_sibling
@@ -37,6 +40,7 @@ CONTENTS  1 RUN CONTEXT                                    RunContext
           8 INPUT DECLARATION, VALIDATION AND STALENESS    StageInput
           9 MANIFEST SCAFFOLDING AND TABLE WRITING         stage_manifest
           10 VERSIONED REFERENCE TABLES                    load_cpi_u
+          11 DUCKDB CONNECTIONS                            duckdb_connect
 CONTRACT  Importing this module MUST NOT print anything, read or write any
           file, run a subprocess or mutate global state; every helper touches
           the filesystem, git or the console only when CALLED. Holds THE
@@ -48,7 +52,8 @@ CONTRACT  Importing this module MUST NOT print anything, read or write any
           this module at call time. test_nfip_v2_provenance_pull reads this
           file's text for PROVENANCE_FILE; test_pass_safety exempts it from the
           BASE_DIR sweep by name and pins require_primary_run's message.
-REGISTER  D9; A3 (run context); X-023; X-025; C24; A8.5; CL-4.1; PASS-1
+REGISTER  D9; A3 (run context); X-023; X-025; C24; A8.5; CL-4.1; PASS-1;
+          D4.1 (F-134, F-135, F-48, F-49, F-50)
 """
 
 from __future__ import annotations
@@ -397,6 +402,130 @@ def sha256_file(path: str, chunk: int = 1 << 20) -> str:
     return h.hexdigest()
 
 
+#: F-134/F-135 (D4.1, 2026-10-06). A byte digest says two FILES are equal; for an
+#: untracked intermediate that a producer rewrites, the question a manifest has
+#: to answer is whether the CONTENT is equal. The content digest is recorded
+#: beside the byte digest, never instead of it, and its value carries this tag
+#: so a later definition cannot be mistaken for this one.
+CONTENT_DIGEST_VERSION: str = "content-v1"
+#: Inputs that get a content digest: the untracked intermediates. Raw extracts
+#: keep their byte digest only (their bytes ARE the provenance) and tracked
+#: tables are compared by git and the regression ledgers.
+_CONTENT_DIGEST_SUFFIXES: tuple[str, ...] = (".parquet", ".csv")
+#: The per-directory cache of content digests, keyed by file name and byte
+#: digest, so a file version is digested once however many stages read it.
+CONTENT_DIGEST_CACHE: str = ".content_digest.json"
+#: Setting this environment variable to "off" stops the cache from being
+#: WRITTEN (it is still read). tests/conftest.py sets it for the session, so a
+#: test that builds a manifest over real inputs - or starts a stage that does,
+#: as test_sq1_appendix starts 09d - never writes under data/.
+CONTENT_DIGEST_CACHE_ENV: str = "FIA_CONTENT_DIGEST_CACHE"
+_CONTENT_NA: str = "\x00NA"
+
+
+def content_digest_eligible(relpath: str) -> bool:
+    """Whether a project-relative *relpath* gets a content digest: a parquet or
+    CSV file under data/processed/ (primary tree) or pairs/<pair>/data/processed/
+    (a pass tree). Returns a bool and reads nothing."""
+    rel = relpath.replace("\\", "/")
+    in_processed = (rel.startswith("data/processed/")
+                    or (rel.startswith("pairs/") and "/data/processed/" in rel))
+    return in_processed and rel.endswith(_CONTENT_DIGEST_SUFFIXES)
+
+
+def _canonical_column(series: "pd.Series") -> "pd.Series":
+    """One column in the content-v1 canonical form.
+
+    Numbers (bool included) become float64, so a value written as int 3 and as
+    float 3.0 is the same content; -0.0 becomes 0.0 and every NaN the one
+    canonical NaN. Everything else becomes text, every missing value one
+    sentinel. Integers beyond 2**53 lose precision here - none of the project's
+    intermediates carries one (identifiers are strings)."""
+    import numpy as np
+    import pandas as pd
+    if pd.api.types.is_numeric_dtype(series) or pd.api.types.is_bool_dtype(series):
+        if series.isna().any() and pd.api.types.is_bool_dtype(series):
+            return series.astype("string").fillna(_CONTENT_NA)
+        values = series.astype("float64").to_numpy(copy=True)
+        values[values == 0.0] = 0.0
+        values[np.isnan(values)] = np.nan
+        return pd.Series(values)
+    first = series.first_valid_index()
+    if first is not None and isinstance(series[first], (bytes, bytearray)):
+        # binary columns (the NFIP `id`, an arrow.uuid extension) as hex text
+        series = series.map(lambda v: v.hex() if isinstance(v, (bytes, bytearray)) else v)
+    return pd.Series(series.astype("string").fillna(_CONTENT_NA).to_numpy(dtype=object))
+
+
+def table_content_digest(path: str, batch_rows: int = 500_000) -> str:
+    """The content-v1 digest of one parquet or CSV table at *path*.
+
+    Canonical form: columns sorted by name; each value canonicalised by
+    _canonical_column; one 64-bit hash per row (pandas.util.hash_pandas_object,
+    whose key is fixed, over the canonical columns in sorted order); the row
+    hashes SORTED, so row order is not content; then SHA-256 over the column
+    names and the sorted row hashes. Schema metadata (pandas, arrow), dtypes and
+    file layout are not content. A CSV is read as text (every cell a string), so
+    its content is what was written, independent of line endings.
+
+    Returns "content-v1:<64 hex>". Reads the file in batches of *batch_rows*, so
+    memory stays bounded for the 7.7-million-row NFIP file.
+    """
+    import numpy as np
+    import pandas as pd
+    if path.endswith(".parquet"):
+        import pyarrow.parquet as pq
+        pf = pq.ParquetFile(path)
+        columns = sorted(str(c) for c in pf.schema_arrow.names)
+        frames = (b.to_pandas() for b in pf.iter_batches(batch_size=batch_rows))
+    else:
+        columns = sorted(str(c) for c in pd.read_csv(path, nrows=0).columns)
+        frames = pd.read_csv(path, chunksize=batch_rows, dtype=str,
+                             keep_default_na=False, na_filter=False)
+    row_hashes = []
+    for frame in frames:
+        frame.columns = [str(c) for c in frame.columns]
+        canon = pd.DataFrame({c: _canonical_column(frame[c]).to_numpy() for c in columns})
+        row_hashes.append(pd.util.hash_pandas_object(
+            canon, index=False, categorize=False).to_numpy(dtype=np.uint64))
+    hashes = (np.sort(np.concatenate(row_hashes)) if row_hashes
+              else np.empty(0, dtype=np.uint64))
+    h = hashlib.sha256()
+    h.update("\x1f".join(columns).encode("utf-8"))
+    h.update(b"\x00")
+    h.update(hashes.astype("<u8").tobytes())
+    return f"{CONTENT_DIGEST_VERSION}:{h.hexdigest()}"
+
+
+def cached_content_digest(path: str, byte_sha256: str) -> str:
+    """table_content_digest(*path*), cached beside the file in
+    CONTENT_DIGEST_CACHE under (file name, *byte_sha256*): a file version is
+    digested once, and a rewrite with new bytes is digested again. A cache that
+    cannot be read or written is ignored, never trusted half-way; with
+    CONTENT_DIGEST_CACHE_ENV set to "off" nothing is written."""
+    cache_path = os.path.join(os.path.dirname(os.path.abspath(path)), CONTENT_DIGEST_CACHE)
+    name = os.path.basename(path)
+    try:
+        with open(cache_path, encoding="utf-8") as fh:
+            cache = json.load(fh)
+    except (OSError, ValueError):
+        cache = {}
+    hit = cache.get(name)
+    if isinstance(hit, dict) and hit.get("sha256") == byte_sha256 \
+            and str(hit.get("content_sha256", "")).startswith(CONTENT_DIGEST_VERSION + ":"):
+        return hit["content_sha256"]
+    digest = table_content_digest(path)
+    if os.environ.get(CONTENT_DIGEST_CACHE_ENV, "on") == "off":
+        return digest
+    cache[name] = {"sha256": byte_sha256, "content_sha256": digest}
+    try:
+        with open(cache_path, "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(cache, fh, indent=1, sort_keys=True)
+    except OSError:
+        pass        # an unwritable cache costs a recomputation, nothing else
+    return digest
+
+
 def project_relative(path: str, base_dir: str) -> str:
     """Path relative to the project root, with forward slashes. Thesis-facing
     outputs must never embed an absolute user path."""
@@ -700,8 +829,9 @@ def environment_info() -> dict[str, object]:
 # =============================================================
 
 def file_provenance(path: str, base_dir: str) -> dict[str, object]:
-    """Everything recordable about one input file WITHOUT reading its contents
-    twice: project-relative path, SHA-256, size and modification time.
+    """Everything recordable about one input file: project-relative path,
+    SHA-256, size and modification time, and - for an untracked intermediate
+    (content_digest_eligible) - its content-v1 digest, cached per file version.
 
     Size and mtime are not redundant beside the digest. A digest says two files
     are the same; a size and an mtime say WHICH file was on disk at run time, so
@@ -712,14 +842,18 @@ def file_provenance(path: str, base_dir: str) -> dict[str, object]:
     if not os.path.exists(path):
         return {"path": rel, "status": "absent"}
     st = os.stat(path)
-    return {
+    digest = sha256_file(path)
+    rec: dict[str, object] = {
         "path": rel,
-        "sha256": sha256_file(path),
+        "sha256": digest,
         "size_bytes": int(st.st_size),
         "modified_utc": datetime.fromtimestamp(
             st.st_mtime, tz=timezone.utc).isoformat(timespec="seconds"),
         "status": "read",
     }
+    if content_digest_eligible(rel):
+        rec["content_sha256"] = cached_content_digest(path, digest)
+    return rec
 
 
 def provenance_block(input_paths: Sequence[str], base_dir: str) -> dict[str, object]:
@@ -811,6 +945,26 @@ class Tee:
 
     def close(self) -> None:
         self._fh.close()
+
+
+def utf8_console() -> None:
+    """Make stdout and stderr write UTF-8, with unencodable characters escaped.
+
+    F-48: the stages print glossary strings (an arrow, tau-hat). On a Windows
+    console, or with stdout redirected to a file under cp1252, the first such
+    print raised UnicodeEncodeError - in 09b after its tables were written.
+    Called first in every stage's main(), so a run no longer depends on the
+    caller setting PYTHONIOENCODING. A stream that cannot be reconfigured (a
+    test's capture object, an already-wrapped Tee) is left as it is. Changes
+    the two process streams; returns nothing."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="backslashreplace")
+        except ValueError:      # a stream already in use in an incompatible mode
+            continue
 
 
 # =============================================================
@@ -988,7 +1142,8 @@ def assert_producer_inputs_current(
     can be verified, and running anyway would be the silent failure this guard
     exists for. A listed file that no longer exists is recorded with status
     "absent", not raised; a listed file whose digest differs is recorded with
-    status "changed" and, without *force*, refused. Returns every record so a
+    status "changed" and, without *force*, refused - unless the producer
+    recorded a content digest for it and the content is unchanged (F-135). Returns every record so a
     --force run can write what it overrode into its manifest.
     """
     rel = project_relative(manifest_path, base_dir)
@@ -1013,6 +1168,11 @@ def assert_producer_inputs_current(
     read_entries = entries if entries is not None else recorded_input_hashes
     pairs = read_entries(manifest, rel, produced_by)
 
+    # F-135 (D4.1): where the producer recorded a content digest, a file whose
+    # bytes changed but whose content did not (a re-run of ITS producer) is
+    # still the file the producer read.
+    recorded_content = {r["path"]: r["content_sha256"] for r in manifest.get("inputs", [])
+                        if isinstance(r, dict) and isinstance(r.get("content_sha256"), str)}
     records: list[dict[str, object]] = []
     for path, recorded in pairs:
         full = os.path.join(base_dir, *path.split("/"))
@@ -1027,6 +1187,9 @@ def assert_producer_inputs_current(
             })
             continue
         current = sha256_file(full)
+        if (current != recorded and path in recorded_content
+                and cached_content_digest(full, current) == recorded_content[path]):
+            continue
         if current != recorded:
             records.append({
                 "input": path,
@@ -1056,6 +1219,18 @@ def assert_producer_inputs_current(
 # =============================================================
 # 9  MANIFEST SCAFFOLDING AND TABLE WRITING
 # =============================================================
+
+def _input_record(path: str, base_dir: str) -> dict[str, object]:
+    """One /inputs record: path and SHA-256, plus content_sha256 for an untracked
+    intermediate (F-135), so the regression ledgers can compare the content of
+    an input whose bytes a producer re-run is free to change."""
+    rel = project_relative(path, base_dir)
+    digest = sha256_file(path)
+    rec: dict[str, object] = {"path": rel, "sha256": digest}
+    if content_digest_eligible(rel):
+        rec["content_sha256"] = cached_content_digest(path, digest)
+    return rec
+
 
 def stage_manifest(
     *,
@@ -1094,8 +1269,7 @@ def stage_manifest(
         "runtime_seconds": round(float(runtime_seconds), 3),
         "environment": environment_info(),
         "git": git,
-        "inputs": [{"path": project_relative(p, base_dir), "sha256": sha256_file(p)}
-                   for p in input_paths if os.path.exists(p)],
+        "inputs": [_input_record(p, base_dir) for p in input_paths if os.path.exists(p)],
         "provenance": provenance_block(list(input_paths), base_dir),
         "seed": seed,
         "warnings": list(warnings),
@@ -1121,12 +1295,33 @@ def write_table(df: pd.DataFrame, directory: str, filename: str, written: list[s
     The list is mutated in place; nothing is returned.
 
     The frame is written as received. This function computes, rounds, filters
-    and reorders nothing.
+    and reorders nothing. Line endings are LF on every platform (write_csv).
     """
     os.makedirs(directory, exist_ok=True)
     path = os.path.join(directory, filename)
-    df.to_csv(path, index=False)
+    write_csv(df, path)
     written.append(project_relative(path, base_dir))
+
+
+def write_csv(df: "pd.DataFrame", path_or_handle, **kwargs) -> None:
+    """*df* to CSV at *path_or_handle* without the index and with LF line
+    endings on every platform (F-49: pandas otherwise writes CRLF on Windows,
+    so a re-run there rewrote every byte of a table whose numbers had not
+    moved). Further to_csv keywords pass through. A handle must be opened
+    with newline="" so the LF reaches the file untranslated. Writes the file;
+    returns nothing."""
+    df.to_csv(path_or_handle, index=False, lineterminator="\n", **kwargs)
+
+
+def figure_hashes(paths: Sequence[str], base_dir: str) -> dict[str, str]:
+    """{project-relative path: SHA-256} for every figure in *paths* that exists.
+
+    F-50: figures are untracked (output/figures/ is gitignored), so the manifest
+    is the only record of which PNG a run produced; without the hash a
+    superseded figure cannot be told from the current one. 11b, 15 and
+    sq2_segmented recorded this inline; every figure writer now calls this."""
+    return {project_relative(p, base_dir): sha256_file(p)
+            for p in paths if os.path.exists(p)}
 
 
 def write_manifest(path: str, manifest: dict[str, object], base_dir: str) -> str:
@@ -1256,3 +1451,28 @@ def load_cpi_u(base_dir: str, required_years: Sequence[int] = ()) -> dict[int, f
             f"published annual average, with its retrieval date, before running "
             f"an analysis that deflates to or from them.")
     return table
+
+
+# =============================================================
+# 11  DUCKDB CONNECTIONS
+# =============================================================
+
+def duckdb_connect(threads: int = 1):
+    """A DuckDB connection whose results do not depend on scheduling.
+
+    F-134 (D4.1, 2026-10-06): with several threads, a GROUP BY returns its rows
+    in the order the threads finish, and a SUM or AVG over DOUBLE adds its
+    partial sums in that order too, so two runs on identical input can differ
+    in the last bit of a float and in the row order of a frame that is then
+    written. One thread makes both reproducible; the queries that feed a
+    written file also carry an ORDER BY. A row-level scan without aggregation
+    (stages 00-03) keeps insertion order under any thread count and may pass
+    threads=2, the setting those stages used for memory.
+
+    Imports duckdb only when called (the IMPORT CONTRACT); returns the open
+    connection, which the caller closes."""
+    import duckdb
+    con = duckdb.connect()
+    con.execute(f"SET threads={int(threads)}")
+    con.execute("SET preserve_insertion_order=true")
+    return con

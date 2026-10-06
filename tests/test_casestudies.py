@@ -197,6 +197,33 @@ def test_compute_state_fiar_levels_shape_and_weighting():
     assert fl["fiar_median_policy_weighted"] <= fl["fiar_median_equal_tract"]
 
 
+def test_14b_rendered_the_rank_summary_that_is_committed():
+    """F-133 (D4.1): 14b records the digest of 14's rank summary it rendered
+    (depends_on_14). If 14 re-ran and rewrote the summary without a 14b run,
+    the committed 14b tables describe a summary that no longer exists - this
+    fails. Skipped while 14b's committed manifest predates the record."""
+    import hashlib
+    import json
+
+    import pytest
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    man = os.path.join(root, "output", "tables", "casestudies", "fl_az_il",
+                       "casestudies_robustness_manifest.json")
+    if not os.path.exists(man):
+        pytest.skip("14b has not written its manifest")
+    with open(man, encoding="utf-8") as fh:
+        rec = json.load(fh).get("depends_on_14")
+    if rec is None:
+        pytest.skip("14b's manifest predates D4.1 (no depends_on_14); re-run 14b")
+    for rel, recorded in rec.items():
+        path = os.path.join(root, *rel.split("/"))
+        with open(path, "rb") as fh:
+            current = hashlib.sha256(fh.read()).hexdigest()
+        assert current == recorded, (
+            f"{rel} changed since 14b rendered it: re-run "
+            "python src/14b_casestudies_robustness.py after 14")
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items())
              if k.startswith("test_") and callable(v)]

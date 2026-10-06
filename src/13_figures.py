@@ -95,7 +95,6 @@ from config import MIN_POLICIES_PER_TRACT, IN_FORCE_MODE
 
 import json
 
-import duckdb
 import matplotlib
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
@@ -659,12 +658,13 @@ def draw_policies_per_tract(inputs: dict, out_path: str) -> None:
 
     counts_by_year: dict[int, np.ndarray] = {}
     for year in YEARS:
-        con = duckdb.connect()
+        con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
         df = con.execute(f"""
         SELECT COUNT(*) AS n_policies
         FROM read_parquet('{path_sql}')
         WHERE {_in_force_sql(year)}
         GROUP BY censusTract
+        ORDER BY censusTract
     """).df()
         con.close()
         counts_by_year[year] = df["n_policies"].to_numpy(dtype=int)
@@ -1623,12 +1623,13 @@ def draw_coverage_by_income_tercile(inputs: dict, out_path: str, *, year: int) -
     inc["fips11"] = core_geo.geoids(inc["fips11"], "tract")
 
     nfip_sql = inputs["nfip"].replace("\\", "/")
-    con = duckdb.connect()
+    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
     pc = con.execute(f"""
         SELECT censusTract, COUNT(*) AS n_policies
         FROM read_parquet('{nfip_sql}')
         WHERE {_in_force_sql(year)}
         GROUP BY censusTract
+        ORDER BY censusTract
     """).df()
     con.close()
     pc["fips11"] = core_geo.geoids(pc["censusTract"], "tract")
@@ -1684,11 +1685,12 @@ def draw_premium_map(inputs: dict, out_path: str, *, scope_label: str, figsize,
     filter, which is why the colour bar says "per year" and names no year.
     """
     nfip_sql = inputs["nfip"].replace("\\", "/")
-    con = duckdb.connect()
+    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
     mprem = con.execute(f"""
         SELECT censusTract AS geoid, COUNT(*) AS n, median(policyCost) AS med
         FROM read_parquet('{nfip_sql}')
         GROUP BY censusTract
+        ORDER BY censusTract
     """).df()
     con.close()
     mprem["geoid"] = core_geo.geoids(mprem["geoid"], "tract")
@@ -4166,6 +4168,7 @@ def run(base_dir: str = RUN_ROOT, *, force: bool = False, allow_stale: bool = Fa
 
 
 def main(argv: "list[str] | None" = None) -> int:
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     parser = argparse.ArgumentParser(description=ANALYSIS_NAME)
     parser.add_argument("--force", action="store_true",
                         help="overwrite registered PNGs that already exist")

@@ -3231,28 +3231,31 @@ def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> list[str]:
         ind_geo[f"{name}_agg"]   = agg[name]
         ind_geo[f"{name}_ci_lo"] = float(cast(float, boot_ci.loc[name, "ci_lo"]))
         ind_geo[f"{name}_ci_hi"] = float(cast(float, boot_ci.loc[name, "ci_hi"]))
-    ind_geo.to_csv(ind_out, index=False)
+    ind_geo.to_csv(ind_out, index=False, lineterminator="\n")
 
     # dyn_distribution: indicator distributions + margin decomposition (as extra rows).
     decomp_row = pd.DataFrame([{"indicator": "MARGIN_DECOMP", "N": int(mask_cer.sum()),
                                 **decomp, "cdi_building": cdi_building,
                                 "cdi_total_minus_building": agg["CDI"] - cdi_building}])
-    pd.concat([dist, decomp_row], ignore_index=True).to_csv(dist_out, index=False)
-    ded_dist.to_csv(ded_out, index=False)
-    grid.to_csv(grid_out, index=False)
+    pd.concat([dist, decomp_row], ignore_index=True).to_csv(dist_out, index=False,
+                                                            lineterminator="\n")
+    ded_dist.to_csv(ded_out, index=False, lineterminator="\n")
+    grid.to_csv(grid_out, index=False, lineterminator="\n")
     pd.DataFrame([{**moran, "n_boot": N_BOOT, "eff_clusters": eff,
-                   "weight": "county-block-proxy (no tract geometry)"}]).to_csv(spat_out, index=False)
+                   "weight": "county-block-proxy (no tract geometry)"}]).to_csv(spat_out, index=False,
+                                                                                lineterminator="\n")
     if income_tests is not None:
-        income_tests.to_csv(inc_out, index=False)
+        income_tests.to_csv(inc_out, index=False, lineterminator="\n")
     if income_levels is not None:
-        income_levels.to_csv(inclvl_out, index=False)
+        income_levels.to_csv(inclvl_out, index=False, lineterminator="\n")
     # dyn_decomposition_tercile: Step 5.2 per-tercile margin decomposition (SQ4 H8a),
     # with the bootstrapped low-minus-high gap appended as one further row. Two row
     # kinds in one file, distinguished by row_kind — the same shape dyn_distribution
     # already uses for its MARGIN_DECOMP row, rather than a second near-empty file.
     if decomp_tercile is not None:
         frames = [decomp_tercile] if decomp_gap is None else [decomp_tercile, decomp_gap]
-        pd.concat(frames, ignore_index=True).to_csv(decomp_terc_out, index=False)
+        pd.concat(frames, ignore_index=True).to_csv(decomp_terc_out, index=False,
+                                                    lineterminator="\n")
 
     # Step 5.3 zone dimension (H8c): the tract x zone primitives, and the national
     # SFHA contrast computed from them. The panel carries the sample flags so a
@@ -3271,15 +3274,16 @@ def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> list[str]:
     zone_frames = [res["zcontrast"]]
     if res["zone_ext"] is not None:
         zone_frames.append(res["zone_ext"]["rows"])
-    pd.concat(zone_frames, ignore_index=True).to_csv(zone_contrast_out, index=False)
+    pd.concat(zone_frames, ignore_index=True).to_csv(zone_contrast_out, index=False,
+                                                     lineterminator="\n")
 
     if lowinc_cdi is not None:   # Step 8.2 low-income CDI deep-dive (frames)
-        lowinc_cdi["states"].to_csv(lic_states_out, index=False)
+        lowinc_cdi["states"].to_csv(lic_states_out, index=False, lineterminator="\n")
         lowinc_cdi["tracts"].rename(columns={"fips11_2020": "unit_id"}).to_csv(
-            lic_tracts_out, index=False)
-        lowinc_cdi["summary"].to_csv(lic_summary_out, index=False)
+            lic_tracts_out, index=False, lineterminator="\n")
+        lowinc_cdi["summary"].to_csv(lic_summary_out, index=False, lineterminator="\n")
         lowinc_cdi["bldg_cont"].rename(columns={"fips11_2020": "unit_id"}).to_csv(
-            lic_bldgcont_out, index=False)
+            lic_bldgcont_out, index=False, lineterminator="\n")
 
     # dyn_panel_tract: the LEVEL input (C20: the area-allocated tract panel, built
     # exactly as before) with margin + vintage flag for downstream use.
@@ -3372,6 +3376,7 @@ def write_run_manifest(base_dir: str, inputs: list[core_io.StageInput],
 
 def main(allow_dirty: bool = False, force: bool = False) -> None:
     """Validate config, resolve paths, run the pipeline, write outputs."""
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -3388,9 +3393,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     _validate_config()   # fail fast on a bad config before any expensive work
     paths = _resolve_paths()
     _run_header()
-    con = duckdb.connect()
+    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
     con.execute("SET memory_limit='3GB'")
-    con.execute("SET threads=2")
     results = _run_pipeline(con, paths)
     written = _write_outputs(results, paths)
 

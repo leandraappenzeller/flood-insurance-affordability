@@ -4737,3 +4737,108 @@ during the run the agent read the author's data read-only and ran a
 near-full suite in the worktree against the brief (recorded in the D4.1b
 entry). Register entries after this one: D4.1 (45b1632), D4.1b
 (acafb5c), D4.3 (76b3933) by the agent.
+
+## D4.1 - the known defects fixed: content digests, reproducible aggregation, the 14b guard, figure hashes, LF writers, UTF-8 console; F-47 and F-131 settled by measurement; the parked list closed (2026-10-06)
+
+Anchor af94c55 (D4 Part A, scratchpad/d40_inventory.md). One commit, made
+in the threshold-cleanup worktree while the MC-U night run was active in the
+author's tree: no stage run, no full suite, nothing written under output/,
+data/, hansen/ or tests/baseline/. The author's run steps (renormalisation,
+chain, re-captures) wait for D4.2 and happen in ONE night.
+
+F-134 / F-135 - content instead of bytes.
+- core_io.table_content_digest: "content-v1:<sha256>" over a canonical form
+  (columns sorted; numbers as float64, -0.0 = 0.0, one NaN; text as text,
+  one missing sentinel; binary as hex; one fixed-key row hash per row, the
+  row hashes sorted). Blind to row order, column order, int-vs-float of the
+  same value, compression and CSV line endings; sees a moved value or a
+  renamed column (tests/test_reproducible_io.py). Cached beside the file
+  (data/processed/.content_digest.json) by byte digest, so a file version
+  is digested once: 63 s for nfip_sfh_analysis.parquet (7.7 million rows),
+  under a second for the others. tests/conftest.py switches the cache WRITE
+  off for the session (FIA_CONTENT_DIGEST_CACHE=off), because
+  test_sq1_appendix starts 09d against real inputs.
+- core_io.stage_manifest and file_provenance record content_sha256 beside
+  sha256 for every input under data/processed/ (primary and pass trees).
+  Raw extracts and tracked tables keep the byte digest only.
+- tests/regression_compare.diff_json: an input record carrying the same
+  content_sha256 on both sides is compared by content (sha256 and size_bytes
+  dropped); records are paired by path. Ledger entries accept "[*]" for a
+  list index ("/inputs[*]/content_sha256").
+- core_io.assert_producer_inputs_current accepts a byte change whose content
+  digest equals the one the producer recorded.
+- Root cause of the CH-1 byte move: DuckDB with several threads returns a
+  GROUP BY in finishing order and adds the partial sums of a DOUBLE SUM/AVG in
+  that order. Every src/ stage now connects through core_io.duckdb_connect
+  (one thread; 00-03, row-level scans only, two), every aggregate that feeds a
+  written file or a figure has an ORDER BY (07b x2, 09c, sq2_core, 13 x3), and
+  07b writes stated dtypes (UNIT_INT_COLUMNS, UNIT_BOOL_COLUMNS, float64 else;
+  identical to the files of the 2026-10-05 chain: rewritten with the rule they
+  are byte-identical, 5e85290b... and 7250aae5...). tests/test_tract_units.py
+  aggregates and writes the unit panel twice and compares bytes.
+
+F-133 - 14b checks 14's manifest (assert_producer_inputs_current) and records
+the sha256 of the rank summary it rendered (depends_on_14);
+tests/test_casestudies.py fails when the committed summary no longer matches
+(skips until 14b has run once after D4.1).
+
+F-50 - core_io.figure_hashes; figure_sha256 now written by 11 (which recorded
+none), sq2_eta_diagnostics, sq2_trim_diagnostic (which had no manifest at
+all and now writes sq2_trim_diagnostic_manifest.json) and the three scripts
+(sq2_dii, sq2_cap, c20); 11b and 15 use the helper.
+
+F-49 - core_io.write_csv / write_table write LF; lineterminator="\n" added to
+the 58 remaining to_csv calls in src/ and scripts/. .gitattributes:
+output/tables/**/*.csv text eol=lf. The renormalisation of the 141 CRLF
+tables in the index is the author's, in the D4.2 night.
+
+F-48 - core_io.utf8_console() first in every main() of src/; the three local
+variants (10_SQ2_threshold, 10b, 14's _force_utf8_stdout) removed.
+
+F-131 - CLOSED, measured. In force at 2009-12-31 (owner-SFH, stage 15's
+definitions): 3,005,586 policies; building deductible code 0 (500 USD) 57.6 %,
+code 1 (1,000 USD) 32.9 %, unmapped or NULL 0.42 %; mean 971 USD. At
+2010-12-31 code 0 is 0.34 %, code 1 80.8 %, code 2 11.2 %; mean 1,390 USD. By
+effective month the code-0 share is 67-79 % in January-September 2009 and
+0.6 % from October 2009; new business and renewals switch together. FEMA's
+change package (NFIP Flood Insurance Manual, October 1, 2009,
+https://www.fema.gov/txt/nfip/change_pkg_main.txt; verified by the author):
+"Elimination of the $500 deductible for all policies" and "Increases to the
+standard deductibles from $1,000 to $2,000 for Pre-FIRM policies in Special
+Flood Hazard Areas (SFHAs) and from $500 to $1,000 for Pre-FIRM policies in
+non-SFHAs and all Post-FIRM-rated policies". Footnote in the table (2009 row)
+and the portfolio figure: "2009: 58 % of policies in force at year end carry
+the 500 USD standard deductible that the NFIP eliminated for policies
+effective from 1 October 2009 (standard deductibles raised to 1,000 USD,
+pre-FIRM SFHA 2,000 USD; FEMA, NFIP Flood Insurance Manual change package,
+October 2009); the step to 2010 is that programme change, not a data
+artefact."
+
+F-47 - CLOSED, measured. Share of records whose building coverage is a whole
+multiple of 1,000 USD, by effective year: 0.784 (2009), 0.842 (2015), 0.900
+(2020), 0.907 (2021), 0.980 (2022), 0.999 (2023), 0.996 (2024), 0.996 (2025);
+contents 1.000 from 2023. Exactly 2023-2025 have coverage totals ending in 000.
+Note in the table (2023 onward): "From 2023 FEMA records coverage amounts in
+whole thousands of dollars (99.6-100 % of records; 78-91 % in 2009-2021), so
+the 2023-2025 sums end in 000 by construction."
+
+Parked list - docs/sq2_parked_items.md is a closed record: 22 closing rows
+(section "Closures, 2026-10-06"); two need the author (the JoE PDF for the
+HLS reference pagination; the E7/E8/E9 --run all). Measured for two of them:
+deductible code H in 0 of 2,498,628 / 2,463,842 in-force policies (2023 /
+2024); buildingDescriptionCode = 0 in 0 of 2,503,867 / 2,462,392 owner-SFH
+in-force policies. Two rows are decisions the author should confirm: 10b
+stays FIAR-only (verified: 21 FIAR rows), and the controlled regime-fit
+figure is not built (13 draws the bivariate cell by design). Also in D4.1:
+10b's b999 header names its own file (hls_set_header_comment); the
+hansen_validation header states its verdict taxonomy and the blocked rows
+carry an empty tolerance; the DII diagnostic header classifies D1-D9 by fit
+dependence.
+
+Process note - reads of the author's data while the MC-U night run was
+active (read-only, DuckDB at 2 threads, nothing written under data/): Part A,
+three DuckDB queries (F-131 x2, F-47) and the GFIP count; D4.1, the
+buildingDescriptionCode count, the content-digest timing (unit_panel,
+nfip_sfh_analysis, dyn_income_group_national.csv, fiar_tract_B19013_2024)
+and the 07b dtype proof (unit_panel and tract_units read, rewritten copies
+only under scratchpad/, then deleted).

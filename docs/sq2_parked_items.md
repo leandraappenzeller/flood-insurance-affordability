@@ -1,5 +1,11 @@
 # SQ2 parked items — append-only
 
+**CLOSED RECORD (D4.1, 2026-10-06).** Under the author's rule of 2026-10-06
+("problem solving - nothing is parked as an open finding any more") every item
+below has a closing row in the last section. Nothing new is parked here: work
+that is not done is in the batch plan of D4 (docs/decisions_sq1.md), and the
+two rows that need something only the author can supply say exactly what.
+
 **This file is the brief-5 list.** It is the register of work that has been
 identified, deliberately deferred, and must not be lost between sessions.
 
@@ -111,3 +117,32 @@ Per the protocol above: new rows, the original rows untouched.
 | 2026-09-29 | SUPERSEDED — 2026-08-21 "41 pre-existing suite failures": the inventory predates the re-freeze of 2026-09-15 (0 failed); today's failures are the data-bound set in README section 4. | docs/decisions_sq2.md, "Re-freeze accepted (2026-09-15)" | none |
 | 2026-09-29 | CLOSED — 2026-08-21 "Regime coefficient table for the thesis primaries exists (10d); cite only after the HLS sets are in": the HLS sets are in. | docs/decisions_sq2.md, "HLS Part D closed, 2026-08-22" | none |
 | 2026-09-29 | Not yet on the glossary (src/labels.py): 10_SQ2_threshold H3_OUTCOME_LABEL and pattern_label, 09/09d benchmark_label, 09b/09d robustness_label, 09c outcome texts, and the '#' header comments of 10, 10b, 10e and sq2_slopes. Relabelling needs an SQ1/SQ2 baseline re-capture. | CL-4.3 entry, docs/decisions_sq1.md | the next SQ1/SQ2 re-capture |
+
+## Closures, 2026-10-06 (D4.1, nothing parked)
+
+Per the protocol above: new rows, the original rows untouched.
+
+| date | item | origin | target brief |
+|---|---|---|---|
+| 2026-10-06 | CLOSED — 2026-08-21 "Manifest baseline: decide uniformly": decided by F-135 (D4.1): a manifest in a baseline is compared modulo the volatile keys, and an untracked input by its content digest (content_sha256), so a producer re-run no longer forces a re-capture; threshold_h3_manifest.json joins the SQ2 baseline at the D4.2 re-capture. | D4.1 entry, docs/decisions_sq1.md | none |
+| 2026-10-06 | CLOSED — 2026-08-21 "`sq2_dii_diagnostic_manifest.json` is not a `core_io.stage_manifest`": scripts/sq2_dii_diagnostic.py and scripts/sq2_cap_diagnostic.py now write through core_io.stage_manifest (executed_utc, git block, input and output hashes, figure sha256); the committed manifests change at the scripts' next run. | D4.1 entry, docs/decisions_sq1.md | none |
+| 2026-10-06 | CLOSED — 2026-08-21 "DII diagnostic D1–D8": classified from the code in the script header: fit-dependent D2, D4, D6, D8; fit-free D1, D3, D5, D7; D9 already on the thesis-primary cell. The fit-dependent parts stay on the FIAR/bivariate cell they were pinned to (2026-08-21): the script is a measurement record. | D4.1 entry, docs/decisions_sq1.md | none |
+| 2026-10-06 | CLOSED — 2026-08-21 "Grep for DuckDB results written to disk without a deterministic sort": F-134 (D4.1): every src/ stage connects through core_io.duckdb_connect (one thread; stages 00-03 two, row-level scans only), every aggregate that feeds a written file or a figure carries an ORDER BY, 07b writes stated dtypes; tests/test_tract_units.py writes the unit panel twice and compares bytes. | D4.1 entry, docs/decisions_sq1.md | none |
+| 2026-10-06 | CLOSED (decision) — 2026-08-21 "10b for the poverty candidate": verified 2026-10-06: threshold_h3_robustness.csv holds 21 rows, all FIAR. The robustness battery stays on the thesis-primary threshold variable; the six poverty cells are reported in threshold_h3_summary.csv without the battery, which the results chapter states as a limitation. | D4.1 entry, docs/decisions_sq1.md | none |
+| 2026-10-06 | MOVED — 2026-08-21 "Durchlese-Refactoring after briefs 3 and 2": to D4.5 (docstrings, author ruling 2026-10-06: option a, reduced scope). | D4.1 entry, docs/decisions_sq1.md | none |
+| 2026-10-06 | CLOSED — 2026-08-21 "HLS sensitivities, optional": Rademacher multipliers: E9 (e9_step2_multiplier.csv); scale pairing: superseded by MC-U (the unscaled statistic against the scaled one on the same draws, 2026-10-06). | D4.1 entry, docs/decisions_sq1.md | none |
+| 2026-10-06 | CLOSED — 2026-08-21 "Third transition 2024→2025": done by PASS-1 (pairs/2024_2025, FIA_PAIR=2024_2025). | D4.1 entry, docs/decisions_sq1.md | none |
+| 2026-10-06 | ABANDONED — 2026-08-21 "Figure: set-tercile CDFs": not cited by the thesis (author ruling 2026-10-06). | D4.1 entry, docs/decisions_sq1.md | none |
+| 2026-10-06 | ABANDONED — 2026-08-21 "Figure: controlled regime-fit lines": verified 2026-10-06 not built: 13_figures.py draws the regime-fit panels on the FIAR bivariate cell by design (comment at _SQ2T_FIG_CANDIDATE); the controlled cell's regime coefficients and control means stand in threshold_h3_regime_coefficients.csv and threshold_h3_control_means.csv. Not cited as a figure. | D4.1 entry, docs/decisions_sq1.md | none |
+| 2026-10-06 | MOVED — 2026-08-21 "scripts/snapshot_2025_feasibility_build.py hard-codes its anchor commit": to D4.2 (hardcoded values to one home). | D4.1 entry, docs/decisions_sq1.md | none |
+| 2026-10-06 | OPEN (author) — 2026-08-22 "Reference file uses working-paper pagination": needs the published JoE 210(2) PDF (ETH access); the page list is in the D4.2 STOP report. | D4.1 entry, docs/decisions_sq1.md | none |
+| 2026-10-06 | OPEN (author) — 2026-08-23 "E7/E8/E9 CSVs carry values transcribed": needs `python src/sq2_hls_diagnostics.py --run all` (about seven hours) in the author's environment, the second night after D4.2. | D4.1 entry, docs/decisions_sq1.md | none |
+| 2026-10-06 | CLOSED (procedure) — 2026-08-23 "Stages 10 and 10b cannot run back-to-back": the chain commits after every stage (run_chain); the README journey of D4.6 states it. | D4.1 entry, docs/decisions_sq1.md | none |
+| 2026-10-06 | NOT DONE (decision) — 2026-08-23 "Stage-manifest `outputs` is a positional list": author ruling 2026-10-06: a sorted list would churn every manifest once for a cosmetic diff. | D4.1 entry, docs/decisions_sq1.md | none |
+| 2026-10-06 | CLOSED — 2026-08-23 "`threshold_h3_hls_set_b999.csv`'s header comment names": 10_SQ2_threshold.hls_set_header_comment(filename); 10b writes it with its own file name (tests/test_sq2_hls_set.py); lands at 10b's next run. | D4.1 entry, docs/decisions_sq1.md | none |
+| 2026-10-06 | MOVED — 2026-08-24 "Per-cell panel parquets do not carry the design": to D4.4. | D4.1 entry, docs/decisions_sq1.md | none |
+| 2026-10-06 | MOVED — 2026-08-24 "`output/tables/validation/hansen_replication.csv` is STALE": verified 2026-10-06: the committed hansen_replication.csv still carries the p_robust_iid / p_homosk rows, src/ no longer produces them; the author re-runs sq2_validate_hansen in the D4.2 night. | D4.1 entry, docs/decisions_sq1.md | none |
+| 2026-10-06 | CLOSED — 2026-08-24 "`hansen_validation.csv` presentation": the header states the verdict taxonomy (pass / divergence (declared) / outside band (band not author-fixed) / FINDING / blocked) and the blocked rows carry an empty tolerance; lands at the next run of sq2_validate_hansen. | D4.1 entry, docs/decisions_sq1.md | none |
+| 2026-10-06 | CLOSED (measured) — 2026-08-24 "GFIP / deductible-code-H check on CER": deductible code H occurs in 0 of 2,498,628 (2023) and 0 of 2,463,842 (2024) in-force policies of nfip_sfh_analysis.parquet, building and contents (03's filter 8 removes it); nothing to check on CER. | D4.1 entry, docs/decisions_sq1.md | none |
+| 2026-10-06 | CLOSED (measured) — 2026-08-25 "`buildingDescriptionCode = 0` is accepted by filter 23": 0 of 2,503,867 (2023) and 0 of 2,462,392 (2024) owner-SFH policies in force carry code 0 in the raw extract, so admitting it changes no count; kept for invariance. The `OR IS NULL` branch admits 660,898 (2023) and 812,125 (2024) policies, the filter's documented behaviour. | D4.1 entry, docs/decisions_sq1.md | none |
+| 2026-10-06 | CLOSED — 2026-09-29 "Not yet on the glossary (src/labels.py)": done by D2 (2026-10-01): 10_SQ2_threshold builds H3_OUTCOME_LABEL from labels. | D4.1 entry, docs/decisions_sq1.md | none |

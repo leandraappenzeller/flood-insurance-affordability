@@ -15,6 +15,8 @@ OUTPUTS   output/tables/sq2/diagnostics/trim/sq2_trim_sse_profile_{CER,CDI,DII}.
           output/tables/sq2/diagnostics/trim/sq2_trim_local_minima.csv
           output/tables/sq2/diagnostics/trim/sq2_trim_sensitivity.csv
           output/figures/diagnostics/sq2_trim_lr_profile.png
+          output/tables/sq2/diagnostics/trim/sq2_trim_diagnostic_manifest.json
+            (D4.1, F-50: inputs, outputs, the figure's sha256)
 RUN       python src/sq2_trim_diagnostic.py
           python src/sq2_trim_diagnostic.py --no-write     # compute and print only
           after 10_SQ2_threshold.py --mode final AND 10b_SQ2_robustness.py (D-B):
@@ -28,7 +30,7 @@ CONTENTS  panels and the production constants   load_panel
 CONTRACT  Calls build_threshold_grid_hansen_trim() by name (D-B); asserts the
           ladder's 0.15 rung reproduces the pre-D-B production grid;
           eta_hat_sq is READ, never re-estimated. The rationale follows.
-REGISTER  D-B; D8; the SQ2 status report of 2026-08-20
+REGISTER  D-B; D8; the SQ2 status report of 2026-08-20; D4.1 (F-50)
 
 WHY IT EXISTS
 -------------
@@ -109,6 +111,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import time
 from typing import Any
 
 import numpy as np
@@ -503,7 +506,12 @@ def make_figure(tr, profiles: dict[str, pd.DataFrame], minima: pd.DataFrame,
 
 
 # ---------------------------------------------------------------------------
+MANIFEST_NAME: str = "sq2_trim_diagnostic_manifest.json"
+
+
 def main(write: bool = True) -> int:
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
+    started = time.time()
     tr = load_threshold_stage()
     summary = load_primary_summary()
 
@@ -544,12 +552,30 @@ def main(write: bool = True) -> int:
     if write:
         os.makedirs(TABLES_DIR, exist_ok=True)
         os.makedirs(FIGURES_DIR, exist_ok=True)
+        written: list[str] = []
         for outcome, p in profiles.items():
-            p.to_parquet(os.path.join(TABLES_DIR, f"sq2_trim_sse_profile_{outcome}.parquet"),
-                         index=False)
-        minima.to_csv(os.path.join(TABLES_DIR, "sq2_trim_local_minima.csv"), index=False)
-        ladder.to_csv(os.path.join(TABLES_DIR, "sq2_trim_sensitivity.csv"), index=False)
-        make_figure(tr, profiles, minima, os.path.join(FIGURES_DIR, "sq2_trim_lr_profile.png"))
+            path = os.path.join(TABLES_DIR, f"sq2_trim_sse_profile_{outcome}.parquet")
+            p.to_parquet(path, index=False)
+            written.append(core_io.project_relative(path, BASE_DIR))
+        core_io.write_table(minima, TABLES_DIR, "sq2_trim_local_minima.csv", written, BASE_DIR)
+        core_io.write_table(ladder, TABLES_DIR, "sq2_trim_sensitivity.csv", written, BASE_DIR)
+        fig_path = os.path.join(FIGURES_DIR, "sq2_trim_lr_profile.png")
+        make_figure(tr, profiles, minima, fig_path)
+        written.append(core_io.project_relative(fig_path, BASE_DIR))
+        # F-50 (D4.1): the diagnostic had no manifest at all, so neither its
+        # inputs nor its figure were recorded anywhere.
+        manifest = core_io.stage_manifest(
+            analysis="SQ2 trim diagnostic: SSE(gamma) over the 1 % support and the trim ladder",
+            script=os.path.basename(__file__), base_dir=BASE_DIR,
+            input_paths=[PANEL_TMPL.format(outcome=o) for o in OUTCOMES] + [ROBUSTNESS_CSV],
+            outputs=written, runtime_seconds=time.time() - started,
+            git=core_io.git_state(BASE_DIR), seed=None,
+            extra={"diagnostic_only": True,
+                   "legacy_rule": {"trim": LEGACY_TRIM,
+                                   "min_regime_frac": LEGACY_MIN_REGIME_FRAC},
+                   "trim_ladder": list(TRIM_LADDER),
+                   "figure_sha256": core_io.figure_hashes([fig_path], BASE_DIR)})
+        core_io.write_manifest(os.path.join(TABLES_DIR, MANIFEST_NAME), manifest, BASE_DIR)
         print(f"\n[written] {os.path.relpath(TABLES_DIR, BASE_DIR)}"
               f" and {os.path.relpath(FIGURES_DIR, BASE_DIR)}")
     return 0

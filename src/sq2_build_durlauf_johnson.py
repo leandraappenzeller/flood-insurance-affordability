@@ -199,12 +199,13 @@ def build(base_dir: str) -> tuple[pd.DataFrame, dict[str, object]]:
 
 
 def main() -> None:
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     out_dir = os.path.join(BASE_DIR, OUT_DIR)
     os.makedirs(out_dir, exist_ok=True)
     frame, audit = build(BASE_DIR)
 
     csv_path = os.path.join(out_dir, OUT_CSV)
-    frame.to_csv(csv_path, index=False)
+    frame.to_csv(csv_path, index=False, lineterminator="\n")
     print(f"Saved {OUT_CSV} ({len(frame)} rows) to {os.path.relpath(csv_path, BASE_DIR)}")
 
     raw_abs = os.path.join(BASE_DIR, RAW_PATH)

@@ -716,7 +716,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if receipts:
         rpath = os.path.join(staging, "acs_raw_repull_reproducibility.csv")
-        pd.DataFrame(receipts).to_csv(rpath, index=False)
+        pd.DataFrame(receipts).to_csv(rpath, index=False, lineterminator="\n")
         n_fail = sum(1 for r in receipts if r["verdict"] == "FAIL")
         print(f"\n[4] receipt -> {rpath}  "
               f"({len(receipts) - n_fail}/{len(receipts)} checks pass)")

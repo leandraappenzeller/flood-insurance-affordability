@@ -754,6 +754,7 @@ def aggregate_year_outcomes(
     FROM read_parquet('{nfip_path}')
     WHERE {_in_force_sql(year)}
     GROUP BY censusTract
+    ORDER BY censusTract
     """
     df = con.execute(query).df()
     df["fips11"] = df["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
@@ -878,7 +879,7 @@ def build_link_panel(proc_dir: str, crosswalk_path: "str | None" = None,
 
     # --- cross-check 1: the unit counts against this stage's own aggregate ----
     xw, ctrel = _geo_paths(crosswalk_path, ct_relationship_path)
-    con = duckdb.connect()
+    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
     try:
         agg_base = _harmonise_ct_key(
             aggregate_year_outcomes(con, nfip_path, y0), y0, xw, ctrel)
@@ -1241,8 +1242,8 @@ def _write_response_tables(df_gradient: pd.DataFrame, df_assoc: pd.DataFrame, sa
     # were built from. proc_dir stays the READ root; only the writes move.
     # PASS-1: under RUN_ROOT, which is the repository root on the primary pass.
     res_dir = _response_results_dir(RUN_ROOT)
-    df_gradient.to_csv(os.path.join(res_dir, GRADIENT_FILENAME), index=False)
-    df_assoc.to_csv(os.path.join(res_dir, ASSOCIATION_FILENAME), index=False)
+    df_gradient.to_csv(os.path.join(res_dir, GRADIENT_FILENAME), index=False, lineterminator="\n")
+    df_assoc.to_csv(os.path.join(res_dir, ASSOCIATION_FILENAME), index=False, lineterminator="\n")
     say(f"\n  Wrote {GRADIENT_FILENAME} ({len(df_gradient)} rows) and "
         f"{ASSOCIATION_FILENAME} ({len(df_assoc)} rows).")
     return res_dir
@@ -1257,7 +1258,8 @@ def _write_slope_diagnostics(
     df_diag = pd.DataFrame(all_diag_rows)
     df_diag_obs = (pd.concat(all_diag_obs, ignore_index=True) if all_diag_obs
                    else pd.DataFrame())
-    df_diag.to_csv(os.path.join(res_dir, SLOPE_DIAGNOSTICS_FILENAME), index=False)
+    df_diag.to_csv(os.path.join(res_dir, SLOPE_DIAGNOSTICS_FILENAME), index=False,
+                   lineterminator="\n")
     df_diag_obs.to_parquet(os.path.join(res_dir, SLOPE_RESIDUALS_FILENAME),
                            index=False)
     say(f"  Wrote {SLOPE_DIAGNOSTICS_FILENAME} ({len(df_diag)} slopes) and "
@@ -1431,6 +1433,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     association tables. Orchestration only."""
     # PASS-1 (R3): this stage is in the 2024->2025 pass chain; it
     # writes under RUN_ROOT (the primary tree on the primary pass).
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)

@@ -11,3 +11,9 @@ tests/baseline/sq2_current/**/*.csv text eol=lf
 # must hold what was measured, not a normalised form (2026-09-25).
 docs/evidence/**                    -text
 output/tables/** -text
+# F-49 (D4.1, 2026-10-06): every CSV under output/tables is LF in the index and
+# in the working tree. The writers write LF (core_io.write_csv); this line comes
+# AFTER the -text line above, which would otherwise win (it is why 21 SQ2
+# tables were CRLF despite the sq2 rule). The 141 CRLF tables in the index are
+# normalised by the author in one commit: git add --renormalize output/tables
+output/tables/**/*.csv              text eol=lf

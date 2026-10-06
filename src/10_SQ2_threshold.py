@@ -915,7 +915,7 @@ def write_pair_eligibility_delta(proc_dir: str, results_dir: str,
     os.makedirs(results_dir, exist_ok=True)
     path = os.path.join(results_dir, PAIR_ELIGIBILITY_DELTA_FILENAME)
     core_io.assert_not_primary_tree(path, ctx)
-    df.to_csv(path, index=False)
+    df.to_csv(path, index=False, lineterminator="\n")
     return path
 
 
@@ -1079,10 +1079,9 @@ def build_analysis_frame(proc_dir: str, nfip_path: str,
     *announce* prints the three section banners main() has always printed; 10e
     prints its own single banner and passes False.
     """
-    con = duckdb.connect()
+    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
     try:
         con.execute("SET memory_limit='3GB'")
-        con.execute("SET threads=2")
         if announce:
             print(f"\n{'=' * 70}\nBase panel (national, baseline {BASELINE_YEAR})\n{'=' * 70}")
         df_base, _ = build_base_panel(proc_dir)
@@ -3235,6 +3234,18 @@ HLS_SET_HEADER_COMMENT: str = (
     "# Set = {gamma on the full Stage-2 grid : QLR_n(gamma)/xi_hat <= "
     "interpolated F*_n(0.95|gamma)}; xi_hat once at tau_hat (A.4 READING); "
     "STEP 2 = V1 (A.5 DEVIATION); bandwidth = 2.344 s_q n^(-1/5) (A.3).\n")
+
+
+def hls_set_header_comment(filename: str) -> str:
+    """HLS_SET_HEADER_COMMENT with its first line naming *filename* (parked
+    2026-08-23, closed D4.1): 10b writes the same definitions above
+    threshold_h3_hls_set_b999.csv, whose header used to name the B = 399 file.
+    Returns the header text; for THRESHOLD_H3_HLS_SET_FILENAME it is the
+    constant unchanged."""
+    return HLS_SET_HEADER_COMMENT.replace(
+        f"# {THRESHOLD_H3_HLS_SET_FILENAME} - ", f"# {filename} - ", 1)
+
+
 THRESHOLD_H3_CANDIDATE_FILENAME = "threshold_h3_candidate_comparison.csv"
 THRESHOLD_H3_POVERTY_MISSING_FILENAME = "threshold_h3_poverty_missing_profile.csv"
 # NOTE (W6, 2026-07-31): this manifest is NOT part of the frozen SQ2 baseline —
@@ -4246,7 +4257,7 @@ def _write_cell_intermediates(r: dict[str, Any], outcome: str, out_dir: str,
             rv[k] = v
         rv.to_csv(
             os.path.join(out_dir, THRESHOLD_H3_REGIME_VIF_TMPL.format(stem=stem)),
-            index=False)
+            index=False, lineterminator="\n")
     print(f"      residual diagnostics: Moran's I(resid) = "
           f"{r['resid_moran_I']:+.4f} (p={r['resid_moran_p']:.1e}), "
           f"max leverage {r['resid_leverage_max']:.4f}, "
@@ -5055,6 +5066,7 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     mode="smoke"  -> SMOKE_N_BOOT draws, outputs under data/processed/smoke,
                      flagged NOT valid for inference (cannot overwrite canonical).
     """
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     global _PROC_DIR
     if mode not in ("smoke", "final"):
         raise ValueError(f"mode must be 'smoke' or 'final', got {mode!r}")
@@ -5098,7 +5110,7 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     summary = build_h3_summary(all_rows, mode, n_boot, RANDOM_SEED)
     # D-RULE: the citable tables and the manifest go to results_dir.
     summary_path = os.path.join(results_dir, THRESHOLD_H3_SUMMARY_FILENAME)
-    summary.to_csv(summary_path, index=False)
+    summary.to_csv(summary_path, index=False, lineterminator="\n")
     print(f"\nSaved {THRESHOLD_H3_SUMMARY_FILENAME} ({len(summary)} rows) to "
           f"{os.path.relpath(summary_path, base_dir)}")
 
@@ -5118,7 +5130,7 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
 
     hls_grid = build_hls_grid_table(all_rows)
     hls_grid_path = os.path.join(results_dir, THRESHOLD_H3_HLS_GRID_FILENAME)
-    hls_grid.to_csv(hls_grid_path, index=False)
+    hls_grid.to_csv(hls_grid_path, index=False, lineterminator="\n")
     print(f"Saved {THRESHOLD_H3_HLS_GRID_FILENAME} ({len(hls_grid)} rows) to "
           f"{os.path.relpath(hls_grid_path, base_dir)}")
     _report_hls_sets(hls_set)
@@ -5131,9 +5143,9 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
           f"(common sample)\n{'=' * 70}")
     cand, pov_missing = build_candidate_comparison(df, n_boot, RANDOM_SEED)
     cand_path = os.path.join(results_dir, THRESHOLD_H3_CANDIDATE_FILENAME)
-    cand.to_csv(cand_path, index=False)
+    cand.to_csv(cand_path, index=False, lineterminator="\n")
     pov_path = os.path.join(results_dir, THRESHOLD_H3_POVERTY_MISSING_FILENAME)
-    pov_missing.to_csv(pov_path, index=False)
+    pov_missing.to_csv(pov_path, index=False, lineterminator="\n")
     print_candidate_comparison(cand, pov_missing)
     print(f"\nSaved {THRESHOLD_H3_CANDIDATE_FILENAME} ({len(cand)} rows) and "
           f"{THRESHOLD_H3_POVERTY_MISSING_FILENAME} ({len(pov_missing)} rows).")
@@ -5150,7 +5162,7 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     if hbs_built is not None:
         hbs_frame, hbs_terciles = hbs_built
         hbs_path = os.path.join(results_dir, THRESHOLD_H3_HBS_FILENAME)
-        hbs_frame.to_csv(hbs_path, index=False)
+        hbs_frame.to_csv(hbs_path, index=False, lineterminator="\n")
         print_hbs_report(hbs_frame, hbs_terciles)
         print(f"\nSaved {THRESHOLD_H3_HBS_FILENAME} ({len(hbs_frame):,} tracts) to "
               f"{os.path.relpath(hbs_path, base_dir)}")
@@ -5208,9 +5220,6 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
 if __name__ == "__main__":
     # D2: the glossary's tau-hat and arrow reach the verdict and pattern lines this
     # stage prints; a redirected Windows console (cp1252) cannot encode them.
-    # Console only: the log file and every table stay UTF-8 and unchanged.
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="backslashreplace")
     parser = argparse.ArgumentParser(description="SQ2/H3 FIAR threshold analysis (CER/CDI/DII own thresholds).")
     parser.add_argument("--mode", choices=["smoke", "final"], default="final",
                         help="smoke = fast/invalid-for-inference (data/processed/smoke); final = thesis outputs.")

@@ -435,20 +435,6 @@ def is_debug_report() -> bool:
     return REPORT_MODE == "debug"
 
 
-def _force_utf8_stdout() -> None:
-    """
-    Make console output UTF-8 with lossy fallback, so the report never crashes on a
-    non-cp1252 glyph (e.g. a Greek letter or math symbol) on a Windows console and
-    stays consistent with the UTF-8 summary file the tee writes. Best-effort: silently
-    left as-is if the stream does not support reconfiguration.
-    """
-    for stream in (sys.stdout, sys.stderr):
-        try:
-            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
-        except (AttributeError, ValueError):
-            pass
-
-
 def _configure_logging(log_path: Path) -> None:
     """
     Route detailed diagnostics to *log_path* (DEBUG and up). A console handler is
@@ -1856,7 +1842,7 @@ def _write_sq3_result_dir(
         if df is None or df.empty:
             return
         path = sq3_dir / name
-        df.to_csv(path, index=False)
+        df.to_csv(path, index=False, lineterminator="\n")
         manifest.add(label, path)
 
     _save(flood["profile"],       "01_flood_risk_profile.csv",         "flood-risk profile")
@@ -1935,9 +1921,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # pass on the primary universe only. Its paths would resolve under a
     # pass, which is exactly why the refusal is explicit — a resolvable
     # path is not a specified design.
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     core_io.require_primary_run("14_casestudies")
     _validate_report_mode()
-    _force_utf8_stdout()
     _started = time.time()
 
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -2078,7 +2064,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
 def _save_csv(df: pd.DataFrame, proc_dir: str, filename: str) -> str:
     """Write *df* to proc_dir/filename and return the path (for the manifest)."""
     path = os.path.join(proc_dir, filename)
-    df.to_csv(path, index=False)
+    df.to_csv(path, index=False, lineterminator="\n")
     return path
 
 

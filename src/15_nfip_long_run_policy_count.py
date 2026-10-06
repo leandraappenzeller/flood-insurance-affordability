@@ -275,6 +275,27 @@ PORTFOLIO_HIGH_DEDUCTIBLE_USD: tuple[int, ...] = tuple(
 PORTFOLIO_SHARE_TOL: float = 1e-9
 #: ... dollar means to this (USD).
 PORTFOLIO_USD_TOL: float = 1.0
+#: F-131 (D4.1, 2026-10-06), measured in the raw extract (owner-SFH, the
+#: definitions above): building deductible code 0 (500 USD) is 57.6 % of the
+#: policies in force at 2009-12-31 and 0.34 % at 2010-12-31; by effective month
+#: it is 67-79 % for January-September 2009 and 0.6 % from October 2009. Text
+#: verified by the author against FEMA's change package
+#: (https://www.fema.gov/txt/nfip/change_pkg_main.txt).
+DEDUCTIBLE_2009_YEAR: int = 2009
+DEDUCTIBLE_2009_NOTE: str = (
+    "2009: 58 % of policies in force at year end carry the 500 USD standard "
+    "deductible that the NFIP eliminated for policies effective from 1 October "
+    "2009 (standard deductibles raised to 1,000 USD, pre-FIRM SFHA 2,000 USD; "
+    "FEMA, NFIP Flood Insurance Manual change package, October 2009); the step "
+    "to 2010 is that programme change, not a data artefact.")
+#: F-47 (D4.1, 2026-10-06), measured in the raw extract: the share of records
+#: whose coverage is a whole multiple of 1,000 USD is 0.78-0.91 in 2009-2021,
+#: 0.98 in 2022 and 0.996-1.000 from 2023 (contents 1.000).
+COVERAGE_THOUSANDS_FROM: int = 2023
+COVERAGE_THOUSANDS_NOTE: str = (
+    "From 2023 FEMA records coverage amounts in whole thousands of dollars "
+    "(99.6-100 % of records; 78-91 % in 2009-2021), so the 2023-2025 sums end "
+    "in 000 by construction.")
 
 # The first year OpenFEMA v2 can support, and why. Not a tuning parameter: it is
 # the dataset's declared temporal coverage.
@@ -1124,6 +1145,10 @@ def sfh_portfolio_table(sfh: pd.DataFrame, cpi: dict[int, float],
             notes.append(portfolio_gap_note({y: gap[y]})
                          + "; on 03's own rows every statistic equals "
                            "nfip_sfh_analysis.parquet")
+        if y == DEDUCTIBLE_2009_YEAR:
+            notes.append(DEDUCTIBLE_2009_NOTE)
+        if y >= COVERAGE_THOUSANDS_FROM:
+            notes.append(COVERAGE_THOUSANDS_NOTE)
         row["notes"] = "; ".join(notes)
         rows.append(row)
     done = {r["year"] for r in rows}
@@ -1565,7 +1590,9 @@ def write_sfh_portfolio_figure(tbl: pd.DataFrame, prem_tbl: pd.DataFrame, path: 
         gap,
         extra=("Deductible dollars: FEMA's deductible codes mapped to USD through "
                "nfip_universes.DEDUCTIBLE_USD, the project's one code table; a NULL or "
-               "unmapped code is left out of the deductible means."))
+               "unmapped code is left out of the deductible means."
+               + (" " + DEDUCTIBLE_2009_NOTE
+                  if DEDUCTIBLE_2009_YEAR in set(obs.year) else "")))
     fig.text(0.01, 0.01, GL.wrap(note, 0.94 * fig.get_figwidth(), 7.0), ha="left",
              va="bottom", fontsize=7.0, color="#555555")
     fig.tight_layout(rect=(0, 0.12, 1, 1))
@@ -1587,6 +1614,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     # pass on the primary universe only. Its paths would resolve under a
     # pass, which is exactly why the refusal is explicit — a resolvable
     # path is not a specified design.
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     core_io.require_primary_run("15_nfip_long_run_policy_count")
     started = time.time()
     base_dir = BASE_DIR
@@ -1622,9 +1650,8 @@ def main(allow_dirty: bool = False, force: bool = False,
     print(f"  not observable       {NOT_OBSERVABLE_YEARS[0]}-{NOT_OBSERVABLE_YEARS[-1]}"
           f" — {FIRST_OBSERVABLE_REASON}")
 
-    con = duckdb.connect()
+    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
     con.execute("SET memory_limit='6GB'")
-    con.execute("SET threads=4")
 
     # --- the local extract, one pass -------------------------------------
     print("\n[1] local extract — one pass, all years")
@@ -2056,8 +2083,7 @@ def main(allow_dirty: bool = False, force: bool = False,
                 "causal effect of Risk Rating 2.0 or of any other reform; movements "
                 "around a reform date are description, not estimation."),
             # Figures are untracked; their sha256 is tracked here (CL-3.5).
-            "figure_sha256": {core_io.project_relative(p, base_dir):
-                              core_io.sha256_file(p) for p in fig_written},
+            "figure_sha256": core_io.figure_hashes(fig_written, base_dir),
         },
     )
     manifest_rel = core_io.write_manifest(os.path.join(RUN_ROOT, OUT_MANIFEST),

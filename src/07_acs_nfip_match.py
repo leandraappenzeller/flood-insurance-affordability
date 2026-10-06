@@ -1837,6 +1837,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # reproducibility claim; an input superseded by something it was
     # derived from produces numbers about a sample that no longer
     # exists. Both checked before any work.
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     _started = time.time()
     _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     _git = core_io.require_clean_working_tree(_base, allow_dirty, "07_acs_nfip_match.py")
@@ -1853,9 +1854,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     print("Script started.")
     print(f"\nNFIP analysis file: {nfip_path}")
 
-    con = duckdb.connect()
+    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
     con.execute("SET memory_limit='3GB'")
-    con.execute("SET threads=2")
 
     # ------------------------------------------------------------------
     # Steps A+B (all years up front): Step C's cross-year rescue below
@@ -2025,13 +2025,13 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         unmatched_by_basis[basis] = df_unmatched_all
         unmatched_name = FIAR_UNMATCHED_FILENAME_TMPL.format(basis=basis)
         df_unmatched_all[unmatched_cols].to_csv(
-            os.path.join(proc_dir, unmatched_name), index=False)
+            os.path.join(proc_dir, unmatched_name), index=False, lineterminator="\n")
         print(f"\nSaved {len(df_unmatched_all):,} tract-year rows that failed the direct "
               f"ACS match to {unmatched_name}")
 
         counts_name = FIAR_SAMPLE_COUNTS_FILENAME_TMPL.format(basis=basis)
         pd.DataFrame([sample_counts[basis][y] for y in YEARS]).to_csv(
-            os.path.join(proc_dir, counts_name), index=False)
+            os.path.join(proc_dir, counts_name), index=False, lineterminator="\n")
         print(f"Saved per-year sample counts to {counts_name}")
 
     # Re-geocoding consistency diagnostic, for the PRIMARY basis only: the

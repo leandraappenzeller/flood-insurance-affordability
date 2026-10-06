@@ -465,6 +465,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # reproducibility claim; an input superseded by something it was
     # derived from produces numbers about a sample that no longer
     # exists. Both checked before any work.
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     _started = time.time()
     _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     _git = core_io.require_clean_working_tree(_base, allow_dirty, "03_nfip_filters_applied.py")
@@ -474,9 +475,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     filtered_path = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, "nfip_sfh_primary.parquet")
     output_path   = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, "nfip_sfh_analysis.parquet")
 
-    con = duckdb.connect()
+    # row-level scans only: insertion order holds at 2 threads (D4.1)
+    con = core_io.duckdb_connect(threads=2)
     con.execute("SET memory_limit='3GB'")
-    con.execute("SET threads=2")
 
     print("Setup complete.")
 

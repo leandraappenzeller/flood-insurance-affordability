@@ -396,6 +396,7 @@ def _print_report(ssum: pd.DataFrame, second: pd.DataFrame) -> None:
 def main(allow_dirty: bool = False, n_boot: int | None = None) -> None:
     """Drive both scopes: read 10's tables, rebuild the frame, Scope A, Scope B,
     the console report, the manifest. Each step is one helper above (CL-1 B4)."""
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     t0 = time.perf_counter()
     git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty,
                                              "10e_SQ2_slopes.py")

@@ -484,11 +484,12 @@ def main(allow_dirty: bool = False) -> None:
     # Clean-tree guard only: this stage reads the raw extract, which is
     # derived from nothing in the repository, so there is no upstream
     # artefact that could supersede it and nothing for a staleness check.
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     core_io.require_clean_working_tree(BASE_DIR, allow_dirty,
                                        "01_nfip_explore.py")
-    con = duckdb.connect()
+    # row-level scans only: insertion order holds at 2 threads (D4.1)
+    con = core_io.duckdb_connect(threads=2)
     con.execute("SET memory_limit='3GB'")
-    con.execute("SET threads=2")
     print("Setup complete.")
     run_checks(con, NFIP_PATH)
 

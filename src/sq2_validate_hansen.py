@@ -198,7 +198,13 @@ VALIDATION_HEADER_COMMENT: str = (
     "# sch] while thresholding on lit. This estimator's null design is [1, q, X],\n"
     "# so the threshold variable is always a regressor and q = lit would give a\n"
     "# six-column null model where Hansen has five -- a different model, not his.\n"
-    "# Those targets are recorded as 'blocked' rather than approximated or omitted.\n")
+    "# Those targets are recorded as 'blocked' rather than approximated or omitted.\n"
+    "#\n"
+    "# VERDICTS. pass = within the tolerance; divergence (declared) = a difference\n"
+    "# with a declared cause (the eta^2 route, class b); outside band (band not\n"
+    "# author-fixed) = beyond the +-0.02 band applied to split 2 by analogy only;\n"
+    "# FINDING = a difference without a declared cause; blocked = not computable\n"
+    "# for the model reason under BLOCKED ROWS (its tolerance is left empty).\n")
 
 
 def _mc_band(p: float, n_boot: int) -> float:
@@ -655,7 +661,7 @@ def build_validation_table(tr, d: dict[str, np.ndarray], n_boot: int,
                       ("gamma_hat, split 2 (literacy)", T_GAMMA_SPLIT2_LIT),
                       ("95% LR interval, split 2 (literacy)", "[19, 57]"),
                       ("countries inside CI, split 2 (literacy)", 19)):
-        rows.append(_vrow(name, tgt, "not run", pd.NA, "n/a", "blocked",
+        rows.append(_vrow(name, tgt, "not run", pd.NA, "", "blocked",
                           "(none)", PROV_AUTHOR, note=blocked))
 
     frame = pd.DataFrame(rows)
@@ -751,11 +757,12 @@ def main_validation(n_boot: int | None = None) -> None:
 
 
 def main(mode: str = "smoke") -> None:
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     frame, manifest = run(mode)
     out_dir = os.path.join(RUN_ROOT, OUT_DIR)
     os.makedirs(out_dir, exist_ok=True)
     csv_path = os.path.join(out_dir, OUT_CSV)
-    frame.to_csv(csv_path, index=False)
+    frame.to_csv(csv_path, index=False, lineterminator="\n")
     man_path = os.path.join(out_dir, OUT_MANIFEST)
     with open(man_path, "w", encoding="utf-8") as fh:
         json.dump(manifest, fh, indent=2)

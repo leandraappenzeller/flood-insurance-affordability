@@ -812,7 +812,6 @@ def main() -> None:
     """
     import time
 
-    import duckdb
     import pandas as pd
 
     _started = time.time()
@@ -820,6 +819,7 @@ def main() -> None:
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     sys.path.insert(0, os.path.join(base_dir, "src"))
     import core_io
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     tr = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_hls")
 
     # F-30 (PASS-1): reads, writes and 10's read of the points all on
@@ -829,10 +829,9 @@ def main() -> None:
     proc_dir = dirs["proc_dir"]
     nfip_path = os.path.join(proc_dir, tr.NFIP_ANALYSIS_FILENAME)
 
-    con = duckdb.connect()
+    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
     try:
         con.execute("SET memory_limit='3GB'")
-        con.execute("SET threads=2")
         df_base, _ = tr.build_base_panel(proc_dir)
         df, _ = tr.assemble_outcomes(df_base, con, nfip_path)
         df = tr.build_controls(df, proc_dir)
@@ -881,13 +880,13 @@ def main() -> None:
                            "kind", "rank", "gamma"], kind="mergesort")
     path = os.path.join(run_root, MANDATORY_POINTS_RELPATH)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    out.to_csv(path, index=False)
+    out.to_csv(path, index=False, lineterminator="\n")
     print(f"\nwrote {MANDATORY_POINTS_RELPATH}  ({len(out)} rows)")
     # F-30: the per-cell diagnostic used to go to %TEMP%, undeclared. It is a
     # run transcript, so it goes to the run's log folder and into the manifest.
     diag_path = os.path.join(run_root, HLS_PART_B_DIAG_RELPATH)
     os.makedirs(os.path.dirname(diag_path), exist_ok=True)
-    pd.DataFrame(diag).to_csv(diag_path, index=False)
+    pd.DataFrame(diag).to_csv(diag_path, index=False, lineterminator="\n")
 
     # --- provenance ------------------------------------------------------
     # The input list is DERIVED from 10's own constants, never retyped: the

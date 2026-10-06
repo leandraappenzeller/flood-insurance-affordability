@@ -35,9 +35,9 @@ contents <= 100,000 hold exactly and at-cap is a well-defined equality test.
 from __future__ import annotations
 
 import importlib.util
-import json
 import os
 import sys
+import time
 from typing import Any
 
 import duckdb
@@ -536,7 +536,18 @@ def build_panel_with_cap_columns(th: Any, core_geo: Any, sq2_core: Any,
     return df, caps
 
 
+def _outputs_written(out_tables: str, figure: str, base_dir: str) -> list[str]:
+    """Every file this diagnostic's table directory holds after the run, plus its
+    figure, project-relative (the manifest's outputs). The directory is the
+    diagnostic's own, so nothing of another stage is listed."""
+    import core_io
+    files = sorted(os.path.join(out_tables, f) for f in os.listdir(out_tables)
+                   if not f.endswith("_manifest.json"))
+    return [core_io.project_relative(p, base_dir) for p in files + [figure]]
+
+
 def main() -> None:
+    started = time.time()
     os.makedirs(OUT_TABLES, exist_ok=True)
     os.makedirs(OUT_FIGS, exist_ok=True)
 
@@ -608,7 +619,7 @@ def main() -> None:
     print("=" * 74)
     t2 = task2_cap_share_by_fiar(sub_cdi, q_col, tau_frozen)
     p2 = os.path.join(OUT_TABLES, "sq2_cap_share_by_fiar.csv")
-    t2.to_csv(p2, index=False)
+    t2.to_csv(p2, index=False, lineterminator="\n")
     with pd.option_context("display.width", 200, "display.max_columns", 30):
         print(t2[t2["grouping"] != "spearman_vs_fiar"][
             ["variable", "grouping", "group", "n", "mean", "median", "p25", "p75",
@@ -623,7 +634,7 @@ def main() -> None:
     print("=" * 74)
     t3 = task3_cdi_by_cap_bin(sub_cdi, q_col)
     p3 = os.path.join(OUT_TABLES, "sq2_cdi_by_cap_bin.csv")
-    t3.to_csv(p3, index=False)
+    t3.to_csv(p3, index=False, lineterminator="\n")
     with pd.option_context("display.width", 230, "display.max_columns", 30):
         print(t3.drop(columns=["sign_convention", "bin_variable"]).to_string(index=False))
     print(f"  -> {os.path.relpath(p3, BASE_DIR)}")
@@ -699,7 +710,7 @@ def main() -> None:
                            "[low, high] is its OUTER envelope only, so being inside it "
                            "is a weak statement and interior values were rejected")
     p4 = os.path.join(OUT_TABLES, "sq2_cap_sensitivity.csv")
-    t4.to_csv(p4, index=False)
+    t4.to_csv(p4, index=False, lineterminator="\n")
     with pd.option_context("display.width", 250, "display.max_columns", 40):
         print()
         print(t4[["sample", "outcome", "n_tracts", "tau_hat_pct", "beta_below",
@@ -713,7 +724,7 @@ def main() -> None:
     fig_path = make_figure(t2, t3, sub_cdi, tau_frozen)
     print(f"  -> {os.path.relpath(fig_path, BASE_DIR)}")
 
-    manifest = {
+    extra = {
         "script": "scripts/sq2_cap_diagnostic.py",
         # tests/test_environment_agreement.py reads EVERY manifest under output/
         # and asks which interpreter produced it. A diagnostic manifest is not
@@ -739,9 +750,22 @@ def main() -> None:
                     [os.path.join(OUT_TABLES, f"sq2_cap_shares_tract_{y}.parquet")
                      for y in (y0, y1)] + [p2, p3, p4, fig_path]],
     }
-    with open(os.path.join(OUT_TABLES, "sq2_cap_diagnostic_manifest.json"), "w",
-              encoding="utf-8") as fh:
-        json.dump(manifest, fh, indent=2)
+    # D4.1 (parked 2026-08-21; F-50): a core_io.stage_manifest like every stage's -
+    # executed_utc, git block, input and output hashes, the figure's sha256.
+    for key in ("script", "environment", "outputs"):
+        extra.pop(key, None)
+    manifest = core_io.stage_manifest(
+        analysis="SQ2 coverage-cap diagnostic (measurement and labelled sensitivity)",
+        script="scripts/sq2_cap_diagnostic.py", base_dir=BASE_DIR,
+        input_paths=[i.path for i in th.stage_inputs(BASE_DIR)]
+        + [os.path.join(BASE_DIR, "output", "tables", "sq2", "primary",
+                        "threshold_h3_summary.csv")],
+        outputs=_outputs_written(OUT_TABLES, fig_path, BASE_DIR),
+        runtime_seconds=time.time() - started,
+        git=core_io.git_state(BASE_DIR), seed=None,
+        extra={**extra, "figure_sha256": core_io.figure_hashes([fig_path], BASE_DIR)})
+    core_io.write_manifest(os.path.join(OUT_TABLES, "sq2_cap_diagnostic_manifest.json"),
+                           manifest, BASE_DIR)
     print("\nDone.")
 
 

@@ -296,8 +296,8 @@ def main() -> None:
     df_a = audit_stage_features(base_dir)
     df_b, meta = audit_staleness(base_dir)
 
-    df_a.to_csv(os.path.join(out_dir, OUT_FEATURES), index=False)
-    df_b.to_csv(os.path.join(out_dir, OUT_STALENESS), index=False)
+    df_a.to_csv(os.path.join(out_dir, OUT_FEATURES), index=False, lineterminator="\n")
+    df_b.to_csv(os.path.join(out_dir, OUT_STALENESS), index=False, lineterminator="\n")
 
     report(df_a, df_b, meta)
     print("\nWritten:")

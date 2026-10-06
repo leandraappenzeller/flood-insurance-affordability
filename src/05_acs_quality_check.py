@@ -188,6 +188,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # longer exists, so both guards run before anything is read. No manifest:
     # this stage writes no artefact (its header says so), and a manifest whose
     # outputs list is empty records nothing the absence of one does not.
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     core_io.require_clean_working_tree(BASE_DIR, allow_dirty,
                                        "05_acs_quality_check.py")
     _inputs = stage_inputs(BASE_DIR)

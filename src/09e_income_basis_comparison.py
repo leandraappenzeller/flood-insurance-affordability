@@ -714,6 +714,7 @@ def main(report_mode: str = "summary") -> None:
     # This stage is defined for the primary pass only. Its paths would
     # resolve under a pass, which is exactly why the
     # refusal is explicit — a resolvable path is not a specified design.
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     core_io.require_primary_run("09e_income_basis_comparison")
     started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

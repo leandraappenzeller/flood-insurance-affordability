@@ -89,6 +89,14 @@ CT_RELATIONSHIP_FILENAME = core_geo.CT_RELATIONSHIP_FILENAME
 
 TRACT_UNITS_TMPL = "tract_units_{pair}.parquet"
 UNIT_PANEL_TMPL = "unit_panel_{pair}.parquet"
+#: D4.1 (F-134): the dtypes the two unit files are WRITTEN with, stated rather
+#: than inferred from whatever DuckDB returned (BIGINT, HUGEINT, DECIMAL or
+#: DOUBLE for a SUM, depending on the SQL literals). Strings stay strings, these
+#: columns are int64 and bool, every other number is float64 - exactly the
+#: schema of the files of the 2026-10-05 chain run.
+UNIT_INT_COLUMNS: tuple[str, ...] = ("n_codes_2010", "n_tracts_2020", "n_states",
+                                     "n_member_acs_missing")
+UNIT_BOOL_COLUMNS: tuple[str, ...] = ("is_merged", "cross_state", "in_fiar_panel")
 OUT_MANIFEST = os.path.join("output", "tables", "provenance", "tract_units_manifest.json")
 LOG_PATH = os.path.join("output", "logs", "tract_units.log")
 
@@ -354,7 +362,7 @@ def code_counts(con, nfip_path: str, years) -> pd.DataFrame:
         d = con.execute(f"""
             SELECT censusTract AS nfip_code, COUNT(*) AS n
             FROM read_parquet('{p}') WHERE {_in_force_sql(y)}
-            GROUP BY censusTract""").df()
+            GROUP BY censusTract ORDER BY censusTract""").df()
         d["nfip_code"] = normalise_codes(d["nfip_code"]).to_numpy()
         d = d.groupby("nfip_code", as_index=False)["n"].sum()
         d["year"] = y
@@ -407,7 +415,7 @@ def unit_aggregates(con, nfip_path: str, code_map: pd.DataFrame, year: int,
         SUM(cost)                                                   AS premium_sum,
         COUNT(cost)                                                 AS n_premium,
         MEDIAN(cost)                                                AS median_premium
-    FROM pol GROUP BY unit_id
+    FROM pol GROUP BY unit_id ORDER BY unit_id
     """
     out = con.execute(q).df()
     con.unregister("_c20_code_map")
@@ -438,6 +446,33 @@ def add_means(p: pd.DataFrame, sfx: str) -> pd.DataFrame:
     return p
 
 
+def with_written_dtypes(df: pd.DataFrame) -> pd.DataFrame:
+    """A copy of one unit frame in the dtypes 07b writes (UNIT_INT_COLUMNS int64,
+    UNIT_BOOL_COLUMNS bool, every other non-bool number float64, strings as
+    they are). A missing value in an int or bool column raises: casting it would
+    invent a number or a truth value."""
+    out = df.copy()
+    for c in out.columns:
+        s = out[c]
+        if c in UNIT_INT_COLUMNS or c in UNIT_BOOL_COLUMNS:
+            if s.isna().any():
+                raise ValueError(f"07b: {c} has missing values; it is written as "
+                                 f"{'int64' if c in UNIT_INT_COLUMNS else 'bool'}")
+            out[c] = s.astype("int64" if c in UNIT_INT_COLUMNS else "bool")
+        elif pd.api.types.is_numeric_dtype(s) and not pd.api.types.is_bool_dtype(s):
+            out[c] = s.astype("float64")
+    return out
+
+
+def write_unit_file(df: pd.DataFrame, path: str) -> None:
+    """Write one unit file (tract_units or unit_panel) to the parquet at *path*
+    in the stated dtypes (with_written_dtypes), without an index. The parquet
+    writer is byte-deterministic for an identical frame (F-134); the dtypes and
+    the single-threaded, ordered aggregation make the frame identical."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with_written_dtypes(df).to_parquet(path, index=False)
+
+
 def censoring_caps() -> dict[str, float]:
     """10's censoring constants, read from 10 itself (lazily: 10 loads this
     module at import, so a module-level load here would cycle)."""
@@ -455,12 +490,11 @@ def build_unit_sums(nfip_path: str, rel: pd.DataFrame, years, caps: dict[str, fl
     file; GEOID_TRACT_20 is Connecticut-renamed here. Returns (tract_units frame,
     per-unit panel of sums and means indexed by unit_id, per-unit location frame,
     the CT report of the policy codes). No income, FIAR or covariate yet."""
-    import duckdb
     y0, y1 = sorted(years)[:2]
     rel = rel[["GEOID_TRACT_10", "GEOID_TRACT_20"]].copy()
     rel["GEOID_TRACT_20"], _ = core_geo.harmonize_ct_tracts(rel["GEOID_TRACT_20"], xw, ctrel)
     rel["GEOID_TRACT_20"] = rel["GEOID_TRACT_20"].to_numpy()
-    con = duckdb.connect()
+    con = core_io.duckdb_connect()
     try:
         cc = code_counts(con, nfip_path, (y0, y1))
         cc["code"], ct_report = core_geo.harmonize_ct_tracts(cc["nfip_code"], xw, ctrel)
@@ -584,6 +618,7 @@ def _membership_producer() -> str:
 # 6  CLI
 # =============================================================
 def main(allow_dirty: bool = False, force: bool = False) -> None:
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     import sq1_core
 
     started = time.time()
@@ -685,8 +720,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # The y0 in-force equality (F-46): the pass shares y0 with the primary
         # run, so its NFIP file must count exactly the primary file's in-force
         # policies at y0.
-        import duckdb
-        con = duckdb.connect()
+        con = core_io.duckdb_connect()
         try:
             n_pass = int(code_counts(con, nfip, (y0,))["n"].sum())
             n_prim = int(code_counts(con, core_io.primary_input(
@@ -708,8 +742,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     written: list[str] = []
     for df, path in ((tu, tract_units_path(RUN_ROOT, years)),
                      (panel, unit_panel_path(RUN_ROOT, years))):
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        df.to_parquet(path, index=False)
+        write_unit_file(df, path)
         written.append(core_io.project_relative(path, BASE_DIR))
 
     merged = panel[panel["is_merged"]]

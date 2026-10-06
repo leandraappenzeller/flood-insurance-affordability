@@ -677,6 +677,7 @@ def main(argv: "list[str] | None" = None) -> None:
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     sys.path.insert(0, os.path.join(base_dir, "src"))
     import core_io
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
 
     # --- the two assertions that must precede any arithmetic --------------
     assert_delta_literals()
@@ -752,7 +753,7 @@ def main(argv: "list[str] | None" = None) -> None:
     out = pd.DataFrame(rows)
     path = os.path.join(core_io.run_root(), COVERAGE_RELPATH)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    out.to_csv(path, index=False)
+    out.to_csv(path, index=False, lineterminator="\n")
     print("\nwrote %s  (%d rows)" % (COVERAGE_RELPATH, len(out)))
 
     gated = out[out["published"] != ""]

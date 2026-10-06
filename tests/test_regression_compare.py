@@ -216,3 +216,60 @@ class TestEmptyContainersAreLeaves:
         assert diff_json(old, new) == {"/seed"}
         gone = _write_json(tmp_path, "gone.json", {"git": {}, "seed": 42})
         assert diff_json(old, gone) == set()
+
+
+# =============================================================
+# CONTENT DIGESTS OF UNTRACKED INPUTS (F-135, D4.1)
+# =============================================================
+
+def _manifest_with_content(tmp_path, name, sha, size, content):
+    rec = {"path": "data/processed/x.parquet", "sha256": sha}
+    prov = {"path": "data/processed/x.parquet", "sha256": sha, "size_bytes": size,
+            "modified_utc": "2026-10-06T00:00:00+00:00", "status": "read"}
+    if content is not None:
+        rec["content_sha256"] = prov["content_sha256"] = content
+    return _write_json(tmp_path, name, {"inputs": [rec], "provenance": {"inputs": [prov]}})
+
+
+def test_equal_content_hides_a_byte_only_rewrite(tmp_path) -> None:
+    """The CH-1 case: same content, new bytes and size - nothing is reported."""
+    a = _manifest_with_content(tmp_path, "a.json", "844e", 20669954, "content-v1:aa")
+    b = _manifest_with_content(tmp_path, "b.json", "5e85", 20669962, "content-v1:aa")
+    assert diff_json(a, b) == set()
+
+
+def test_changed_content_reports_content_and_bytes(tmp_path) -> None:
+    a = _manifest_with_content(tmp_path, "a.json", "844e", 1, "content-v1:aa")
+    b = _manifest_with_content(tmp_path, "b.json", "5e85", 2, "content-v1:bb")
+    assert diff_json(a, b) == {
+        "/inputs[0]/sha256", "/inputs[0]/content_sha256",
+        "/provenance/inputs[0]/sha256", "/provenance/inputs[0]/size_bytes",
+        "/provenance/inputs[0]/content_sha256"}
+
+
+def test_a_record_without_content_on_one_side_is_compared_by_bytes(tmp_path) -> None:
+    """A baseline from before content digests existed: the byte fields stay
+    compared, and the new key is reported as added - the transition a ledger
+    entry has to license once."""
+    a = _manifest_with_content(tmp_path, "a.json", "844e", 1, None)
+    b = _manifest_with_content(tmp_path, "b.json", "5e85", 1, "content-v1:aa")
+    assert diff_json(a, b) == {
+        "/inputs[0]/sha256", "/inputs[0]/content_sha256",
+        "/provenance/inputs[0]/sha256", "/provenance/inputs[0]/content_sha256"}
+
+
+def test_records_are_paired_by_path_not_position(tmp_path) -> None:
+    x = {"path": "data/processed/x.parquet", "sha256": "1", "content_sha256": "content-v1:x"}
+    y = {"path": "data/processed/y.parquet", "sha256": "2", "content_sha256": "content-v1:y"}
+    x2 = dict(x, sha256="9")
+    a = _write_json(tmp_path, "a.json", {"inputs": [x, y]})
+    b = _write_json(tmp_path, "b.json", {"inputs": [x2, y]})
+    assert diff_json(a, b) == set()
+
+
+def test_an_index_wildcard_licence_covers_that_key_at_every_index() -> None:
+    lic = {"/inputs[*]/content_sha256"}
+    assert is_licensed("/inputs[0]/content_sha256", lic)
+    assert is_licensed("/inputs[12]/content_sha256", lic)
+    assert not is_licensed("/inputs[0]/sha256", lic)
+    assert not is_licensed("/provenance/inputs[0]/content_sha256", lic)

@@ -889,6 +889,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     Entry point: load the pre-filtered dataset and run all variable-level
     quality checks in the order of the SELECT block in 00_nfip_data_load.py.
     """
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     filtered_path = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, "nfip_sfh_primary.parquet")
 
@@ -901,9 +902,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     core_io.assert_inputs_not_stale(_inputs, base_dir, force,
                                     "02_nfip_quality_check.py")
 
-    con = duckdb.connect()
+    # row-level scans only: insertion order holds at 2 threads (D4.1)
+    con = core_io.duckdb_connect(threads=2)
     con.execute("SET memory_limit='3GB'")
-    con.execute("SET threads=2")
 
     print("Loading filtered dataset...")
     df = con.execute(f"SELECT * FROM read_parquet('{filtered_path}')").df()

@@ -292,6 +292,36 @@ class TestProducerInputsCurrent:
         with pytest.raises(RuntimeError, match="/script"):
             self._check(tmp_path, str(path))
 
+    def _content_fixture(self, tmp_path):
+        """A producer that read one untracked parquet and recorded its content."""
+        import pandas as pd
+        proc = tmp_path / "data" / "processed"
+        proc.mkdir(parents=True)
+        p = proc / "x.parquet"
+        pd.DataFrame({"k": ["a", "b"], "v": [1.0, 2.0]}).to_parquet(p, index=False)
+        manifest = {"script": "producer.py",
+                    "inputs": [core_io._input_record(str(p), str(tmp_path))]}
+        path = tmp_path / "producer_manifest.json"
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        return str(path), p
+
+    def test_a_content_equal_rewrite_is_current(self, tmp_path) -> None:
+        """F-135: new bytes, same content (rows reversed, gzip) - not stale."""
+        import pandas as pd
+        path, p = self._content_fixture(tmp_path)
+        before = core_io.sha256_file(str(p))
+        pd.DataFrame({"k": ["b", "a"], "v": [2.0, 1.0]}).to_parquet(
+            p, index=False, compression="gzip")
+        assert core_io.sha256_file(str(p)) != before
+        assert self._check(tmp_path, path) == []
+
+    def test_a_content_change_still_refuses(self, tmp_path) -> None:
+        import pandas as pd
+        path, p = self._content_fixture(tmp_path)
+        pd.DataFrame({"k": ["a", "b"], "v": [1.0, 2.5]}).to_parquet(p, index=False)
+        with pytest.raises(RuntimeError, match="data/processed/x.parquet"):
+            self._check(tmp_path, path)
+
     def test_a_manifest_that_is_not_json_refuses(self, tmp_path) -> None:
         path = tmp_path / "producer_manifest.json"
         path.write_text("not a manifest", encoding="utf-8")

@@ -578,6 +578,7 @@ def make_figure(data: dict[str, Any], frame: pd.DataFrame, path: str) -> None:
 
 # ===========================================================================
 def main(argv: list[str] | None = None) -> int:
+    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--outcomes", default=",".join(OUTCOMES),
                         help="comma-separated subset of CER,CDI,DII")
@@ -589,6 +590,7 @@ def main(argv: list[str] | None = None) -> int:
 
     written: list[str] = []
     inputs: list[str] = []
+    figures: list[str] = []         # F-50 (D4.1): hashed into the manifest
     table_dir = os.path.join(RUN_ROOT, TABLE_DIR)
     figure_dir = os.path.join(BASE_DIR, FIGURE_DIR)
 
@@ -604,6 +606,7 @@ def main(argv: list[str] | None = None) -> int:
                             written, BASE_DIR)
         fig_path = os.path.join(figure_dir, f"sq2_eta_diag_{outcome}.png")
         make_figure(data, frame, fig_path)
+        figures.append(fig_path)
         written.append(core_io.project_relative(fig_path, BASE_DIR))
 
         print(f"{outcome}: n={data['n']:,}  tau_hat={data['tau_hat']:.8f}  "
@@ -631,6 +634,7 @@ def main(argv: list[str] | None = None) -> int:
             "no_repair": ("no bandwidth floor, no fifth root, no rule "
                           "substitution, no fallback between nonpar options, "
                           "no re-estimation of tau_hat or the regime fit"),
+            "figure_sha256": core_io.figure_hashes(figures, BASE_DIR),
         })
     written.append(core_io.write_manifest(
         os.path.join(table_dir, MANIFEST_NAME), manifest, BASE_DIR))
