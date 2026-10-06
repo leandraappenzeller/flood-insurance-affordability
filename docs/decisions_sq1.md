@@ -4682,3 +4682,58 @@ reported primary set for the threshold location, labelled post hoc in
 the thesis; otherwise nothing changes and the table goes to the
 appendix. A result within the noise band on one limb only is reported
 as such, not adopted.
+
+
+## MC-U result (2026-10-06): the decision rule returns False; the production set is unchanged
+
+Run: C:\cl1_runs\run_mcu.cmd on af94c55 (code) in the author's tree,
+09:38-15:58; cells (i) six n = 500 cells (R = 1,000, B = 399, HLS
+10-point grid) and (ii) C, 3rd quartile, n = 23,000, production grid G2,
+R = 400, E7's seed. The G0 pass at n = 23,000 was started and aborted by
+the author (Ctrl+C after 45 min; nothing written) and A23000m was not
+run: neither could change the decision (author decision, 16:43). Tables:
+output/tables/sq2/diagnostics/hls_mc/sq2_hls_mc_unscaled_coverage.csv,
+sq2_hls_mc_unscaled_verdict.csv, manifest. Pre-registration: 8081334.
+
+n = 500 against HLS Tables 1-3 (coverage scaled / unscaled / published):
+- A median   0.854/0.837/0.840  0.921/0.906/0.910  0.979/0.975/0.969
+- A 3rd q    0.871/0.856/0.852  0.921/0.917/0.915  0.986/0.978/0.980
+- B median   0.877/0.874/0.866  0.931/0.927/0.924  0.976/0.973/0.982
+- B 3rd q    0.888/0.883/0.878  0.937/0.935/0.943  0.988/0.983/0.980
+- C median   0.841/0.867/0.805  0.926/0.947/0.889  0.986/0.992/0.975
+- C 3rd q    0.877/0.901/0.877  0.940/0.952/0.943  0.988/0.991/0.984
+MC-SE 0.0095/0.0069/0.0031. Limb 2: designs A and B pass at every level
+(mean deviation of the unscaled arm within 1 pp); design C FAILS at 0.90
+(+4.3 pp) and 0.95 (+3.35 pp), passes at 0.99; the pointwise clause
+holds everywhere (max +2.6 pp). The implementation reproduces HLS in the
+jump designs; in the kink design both arms over-cover at n = 500, the
+unscaled one more.
+
+n = 23,000, design C, production grid, R = 400 (scaled / unscaled):
+0.825/0.8225 at 0.90, 0.900/0.905 at 0.95, 0.9725/0.9775 at 0.99;
+MC-SE 0.015/0.011/0.005; median set width 0.0454/0.0459; R_dropped_xi 0.
+Limb 1 FAILS at 0.90 (-7.75 pp) and 0.95 (-4.5 pp), passes at 0.99.
+The first 200 replications of the scaled arm give 0.84/0.915/0.975 -
+E7's committed values exactly (same seed, sequential stream): the code
+is numerically unchanged since E7.
+
+Decision (code-applied, verdict row decision_rule = False): the unscaled
+set is NOT adopted; nothing changes in 10_SQ2_threshold; the tables go
+to the appendix. The two arms differ by at most 0.5 pp on the same
+draws at n = 23,000: the kernel scale (and with it the bandwidth the SfS
+asked about on 22.09.) does not move the set. The under-coverage of the
+kink design at the lower levels is a property of the HLS grid bootstrap
+in the kink case (HLS' own Table 3 shows it at n = 500), not of the
+scale and not of this implementation.
+
+Reporting (author decision at this entry): the thesis reports the
+production set's Monte Carlo coverage under the kink design at
+n = 23,000 as 0.825 / 0.900 / 0.9725 (R = 400), and states that E7's
+0.84 / 0.915 / 0.975 (R = 200) is reproduced as the first 200
+replications. Supersedes the E7 re-materialisation on the open list.
+
+Process notes: run at af94c55 with the author's tree otherwise idle;
+during the run the agent read the author's data read-only and ran a
+near-full suite in the worktree against the brief (recorded in the D4.1b
+entry). Register entries after this one: D4.1 (45b1632), D4.1b
+(acafb5c), D4.3 (76b3933) by the agent.
