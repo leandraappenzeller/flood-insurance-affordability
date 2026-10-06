@@ -83,8 +83,8 @@ import argparse
 import csv
 import os
 import urllib.request
-from datetime import datetime, timezone
-from typing import Iterable, Sequence
+from collections.abc import Iterable, Sequence
+from datetime import UTC, datetime
 
 BULK_URL: str = "https://download.bls.gov/pub/time.series/cu/cu.data.1.AllItems"
 SERIES_ID: str = "CUUR0000SA0"
@@ -284,7 +284,7 @@ def fetch_bulk(tries: int = 5) -> list[str]:
     after a pause. Varying the user-agent does not help and only makes the
     throttle harder to recognise, so the header is held constant on purpose.
     """
-    import time                                          # local: only this path
+    import time  # local: only this path
     delay, last = 20.0, "no attempt made"
     for attempt in range(tries):
         req = urllib.request.Request(
@@ -327,7 +327,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"series           : {SERIES_ID} (annual average, period "
           f"{ANNUAL_PERIOD})")
     print(f"fetched (UTC)    : "
-          f"{datetime.now(timezone.utc).isoformat(timespec='seconds')}")
+          f"{datetime.now(UTC).isoformat(timespec='seconds')}")
 
     rows = parse_bulk(read_bulk_file(args.file) if args.file else fetch_bulk())
     published = {int(r["year"]): float(r["value"])
@@ -340,7 +340,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"\nappending to {REFERENCE_CSV.replace(os.sep, '/')}")
         try:
             append_years(path, annual_values(rows), args.year,
-                         datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+                         datetime.now(UTC).strftime("%Y-%m-%d"))
         except ValueError as exc:
             print(f"  {exc}")
             return 1

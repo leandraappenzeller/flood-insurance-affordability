@@ -84,8 +84,9 @@ import sys
 import time
 import urllib.request
 import zipfile
-from datetime import datetime, timezone
-from typing import Any, Sequence
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from typing import Any
 
 import pandas as pd
 
@@ -348,8 +349,9 @@ def fetch_acs(staging: str, main_raw: str,
     s04 = _load_stage("04_acs_data_load.py", "acs_stage_04")
     client = None
     if not compare_only:
-        from census import Census                            # noqa: PLC0415
-        from config import CENSUS_API_KEY                    # noqa: PLC0415
+        from census import Census  # noqa: PLC0415
+
+        from config import CENSUS_API_KEY  # noqa: PLC0415
         client = Census(CENSUS_API_KEY)      # the key is never printed or stored
     receipts: list[dict[str, Any]] = []
     records: list[dict[str, Any]] = []
@@ -367,7 +369,7 @@ def fetch_acs(staging: str, main_raw: str,
                 continue
             df = pd.read_parquet(dest)
             started = datetime.fromtimestamp(
-                os.path.getmtime(dest), tz=timezone.utc).isoformat(
+                os.path.getmtime(dest), tz=UTC).isoformat(
                     timespec="seconds")
         else:
             assert client is not None

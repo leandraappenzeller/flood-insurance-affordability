@@ -63,7 +63,7 @@ from __future__ import annotations
 import os
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pandas as pd
 
@@ -147,7 +147,7 @@ def audit_stage_features(base_dir: str) -> pd.DataFrame:
         if not name.endswith(".py"):
             continue
         path = os.path.join(src, name)
-        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+        with open(path, encoding="utf-8", errors="replace") as fh:
             raw = fh.read()
         code = strip_docstrings_and_comments(raw)
 
@@ -219,7 +219,7 @@ def audit_staleness(base_dir: str) -> tuple[pd.DataFrame, dict[str, object]]:
                     "artefact": os.path.relpath(full, base_dir).replace(os.sep, "/"),
                     "size_bytes": os.path.getsize(full),
                     "modified_utc": datetime.fromtimestamp(
-                        t, tz=timezone.utc).isoformat(timespec="seconds"),
+                        t, tz=UTC).isoformat(timespec="seconds"),
                     "age_vs_newest_input_hours": (newest_t - t) / 3600.0,
                     "older_than_newest_input": t < newest_t,
                     "newest_input": newest_p,
@@ -229,7 +229,7 @@ def audit_staleness(base_dir: str) -> tuple[pd.DataFrame, dict[str, object]]:
     meta = {
         "newest_input": newest_p,
         "newest_input_modified_utc": (
-            datetime.fromtimestamp(newest_t, tz=timezone.utc).isoformat(timespec="seconds")
+            datetime.fromtimestamp(newest_t, tz=UTC).isoformat(timespec="seconds")
             if newest_t else "none found"),
         "missing_input_patterns": missing,
         "n_artefacts": int(len(df)),
@@ -307,4 +307,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     sys.exit(main())
-    

@@ -185,7 +185,9 @@ class TestStage2bIsTheSameProcedureInBothFiles:
         rng = np.random.default_rng(seed)
         q = rng.uniform(0.001, 0.03, n)
         below = q <= 0.012
-        y = np.where(below, 0.3 * q, -0.0444 + 4.0 * q) +             rng.normal(0.0, 0.002 * (1.0 + 8.0 * q), n)
+        y = np.where(below, 0.3 * q, -0.0444 + 4.0 * q) +             rng.normal(0.0,
+                                                                                 0.002 * (1.0 + 8.0
+                                                                                          * q), n)
         return pd.DataFrame({
             "fips11": [f"{i:011d}" for i in range(n)],
             "FIAR_median": q,

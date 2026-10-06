@@ -442,10 +442,10 @@ class TestRequiredFields:
             "stage 03 no longer builds its filters from nfip_universes, so this "
             "test is deriving the fields from the wrong place")
 
-        import sys                                             # noqa: PLC0415
+        import sys  # noqa: PLC0415
         if os.path.join(REPO_ROOT, "src") not in sys.path:
             sys.path.insert(0, os.path.join(REPO_ROOT, "src"))
-        import nfip_universes                                  # noqa: PLC0415
+        import nfip_universes  # noqa: PLC0415
 
         derived03: set[str] = set()
         for universe in nfip_universes.UNIVERSES:

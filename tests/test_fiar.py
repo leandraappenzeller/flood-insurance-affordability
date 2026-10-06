@@ -36,7 +36,6 @@ import sys
 import numpy as np
 import pandas as pd
 import pytest
-
 from conftest import make_policy
 
 # The canonical FIAR / weighted-quantile implementations, so these tests exercise
@@ -47,7 +46,6 @@ sys.path.insert(0, os.path.join(
 
 import core_stats
 import sq1_core as _core
-
 
 # =============================================================
 # HELPER: minimal FIAR computation (mirrors 06_fiar.py logic)
@@ -335,8 +333,8 @@ class TestFiarOnSample:
 # =============================================================
 
 def _policy_weighted_quantiles(
-    fiar: "np.ndarray[np.float64, np.dtype[np.float64]]",
-    weights: "np.ndarray[np.float64, np.dtype[np.float64]]",
+    fiar: np.ndarray[np.float64, np.dtype[np.float64]],
+    weights: np.ndarray[np.float64, np.dtype[np.float64]],
     quantiles: list[float],
 ) -> list[float]:
     """The SHIPPED weighted-quantile implementation (core_stats.weighted_quantiles).

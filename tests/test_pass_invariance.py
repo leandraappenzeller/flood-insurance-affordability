@@ -89,7 +89,7 @@ if SRC not in sys.path:
 if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import core_io                                                 # noqa: E402
+import core_io  # noqa: E402
 
 #: Kept: the directory is tracked (README only) and documents where the pins went.
 BASELINE_DIR = os.path.join(REPO_ROOT, "tests", "baseline", "pass_invariance")

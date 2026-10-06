@@ -106,7 +106,7 @@ def _run_09d(output_dir):
     return subprocess.run(
         [sys.executable, os.path.join(_SRC, "09d_benchmark_appendix.py"),
          "--allow-dirty", "--output-dir", str(output_dir)],
-        cwd=_ROOT, capture_output=True, text=True, timeout=900)
+        cwd=_ROOT, capture_output=True, text=True, timeout=900, check=False)
 
 
 needs_appendix = pytest.mark.skipif(
@@ -258,7 +258,7 @@ class TestReferenceAndComparability:
 
     @needs_appendix
     def test_the_manifest_records_the_known_source_differences(self):
-        m = json.load(io.open(MANIFEST, encoding="utf-8"))
+        m = json.load(open(MANIFEST, encoding="utf-8"))
         diffs = " ".join(m["comparability"]["known_source_differences"]).lower()
         assert "non-sfha" in diffs
         assert "totalinsurancepremium" in diffs
@@ -459,7 +459,7 @@ class TestGeneratedWording:
         assert not numeric_p
         log = os.path.join(_ROOT, "output", "logs", "sq1_choi_appendix.log")
         if os.path.exists(log):
-            assert "p = 0.0000" not in io.open(log, encoding="utf-8").read()
+            assert "p = 0.0000" not in open(log, encoding="utf-8").read()
 
 
 # =============================================================
@@ -582,7 +582,7 @@ class TestImportPurityAndReproducibility:
 
     @needs_appendix
     def test_the_manifest_is_complete_and_free_of_absolute_user_paths(self):
-        m = json.load(io.open(MANIFEST, encoding="utf-8"))
+        m = json.load(open(MANIFEST, encoding="utf-8"))
         for key in ("analysis", "script", "role", "purpose", "executed_utc",
                     "runtime_seconds", "environment", "git", "input_hashes",
                     "years", "measure", "reference", "comparability", "inference",
@@ -599,7 +599,7 @@ class TestImportPurityAndReproducibility:
 
     @needs_appendix
     def test_the_validation_report_records_a_count_for_every_check(self):
-        m = json.load(io.open(MANIFEST, encoding="utf-8"))
+        m = json.load(open(MANIFEST, encoding="utf-8"))
         v = m["validation"]
         assert v["n_checks"] == len(v["checks"]) > 0
         assert v["n_passed"] == v["n_checks"], "a validation check did not pass"
@@ -737,7 +737,8 @@ class TestProducerGuardWiring:
         bench = os.path.join(base, app.PRIMARY_DIR, app.PRIMARY_BENCHMARK)
         matched = os.path.join(proc, "matched_tract_B19013_2023.parquet")
         _touch(matched)
-        (primary_manifest, primary_script), (rob_manifest, rob_script) = app.producer_manifests(base)
+        (primary_manifest, primary_script), (rob_manifest,
+                                             rob_script) = app.producer_manifests(base)
         _write_manifest_json(primary_manifest, primary_script, [
             (core_io.project_relative(matched, base), core_io.sha256_file(matched))])
         if with_robustness:

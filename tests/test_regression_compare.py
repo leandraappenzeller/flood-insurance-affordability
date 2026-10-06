@@ -156,8 +156,10 @@ def test_diff_json_ignores_an_input_restamp_and_reports_an_input_digest(tmp_path
     byte (new stamp, same digest) is no change; a new digest still is, in both
     places the manifest records it."""
     old = _manifest_with_one_input(tmp_path, "old.json", "a" * 64, "2000-01-01T00:00:00+00:00")
-    restamped = _manifest_with_one_input(tmp_path, "restamped.json", "a" * 64, "2000-01-02T00:00:00+00:00")
-    rewritten = _manifest_with_one_input(tmp_path, "rewritten.json", "b" * 64, "2000-01-02T00:00:00+00:00")
+    restamped = _manifest_with_one_input(tmp_path, "restamped.json", "a" * 64,
+                                         "2000-01-02T00:00:00+00:00")
+    rewritten = _manifest_with_one_input(tmp_path, "rewritten.json", "b" * 64,
+                                         "2000-01-02T00:00:00+00:00")
     assert diff_json(old, restamped) == set()
     assert diff_json(old, rewritten) == {"/inputs[0]/sha256", "/provenance/inputs[0]/sha256"}
 

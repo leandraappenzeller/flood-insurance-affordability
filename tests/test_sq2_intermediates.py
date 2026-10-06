@@ -44,7 +44,6 @@ RUN
 
 from __future__ import annotations
 
-import io
 import os
 import sys
 
@@ -150,7 +149,7 @@ def primary_row(summary) -> pd.Series:
 
 @pytest.fixture(scope="module")
 def fig_src() -> str:
-    return io.open(os.path.join(SRC_DIR, "13_figures.py"), encoding="utf-8").read()
+    return open(os.path.join(SRC_DIR, "13_figures.py"), encoding="utf-8").read()
 
 
 class TestDiiDiagnosticReadsThePrimary:

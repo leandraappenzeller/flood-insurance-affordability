@@ -103,9 +103,12 @@ class _Frozen:
 # AUTHOR-MEASURED 2026-09-30T11:20:29Z (scripts/c20_measure_pins.py, HEAD
 # ff291c3; duckdb 1.5.4, python 3.12.13; final-mode unit panels of the C20
 # chain). Pasted verbatim. Panel file SHA-256 (provenance only):
-#   CDI threshold_h3_panel_CDI_FIAR_bivariate.parquet  439ac2744f62cccd2887e7dc3ce9146907921aa5428c00723f136d8997f702b6
-#   CER threshold_h3_panel_CER_FIAR_bivariate.parquet  6be695bf6fd76673d00213b5f134317583e63221ce4aea58e7b14b46113c4bec
-#   DII threshold_h3_panel_DII_FIAR_bivariate.parquet  b226f8d9a593eec0612fe5c3a9b1d2845c415d8ba11b246b8020aa806b2baf31
+# CDI threshold_h3_panel_CDI_FIAR_bivariate.parquet
+# 439ac2744f62cccd2887e7dc3ce9146907921aa5428c00723f136d8997f702b6
+# CER threshold_h3_panel_CER_FIAR_bivariate.parquet
+# 6be695bf6fd76673d00213b5f134317583e63221ce4aea58e7b14b46113c4bec
+# DII threshold_h3_panel_DII_FIAR_bivariate.parquet
+# b226f8d9a593eec0612fe5c3a9b1d2845c415d8ba11b246b8020aa806b2baf31
 # Superseded (pre-C20 tract pins, d3_measure_tract_inputs.py, HEAD 1d99e59,
 # 2026-09-15): 25,501 / 23,463 / 23,463 tracts, CER sha256 c68fe73f...,
 # CDI 646c6537..., DII 3180b9b0....

@@ -47,7 +47,6 @@ def _load(fn: str, alias: str):
 rl = _load("09c_FIAR_response_link.py", "sq1_response_link")
 import core_stats  # noqa: E402 — path set above
 
-
 # =============================================================
 # The weighted bivariate fit
 # =============================================================
@@ -316,7 +315,7 @@ def _morans_i_block_premove(resid, county):
     S0 = float(mc.sum())
     if S0 == 0 or z2_tot == 0:
         return np.nan, np.nan, np.nan, np.nan
-    I = (n / S0) * (cross / z2_tot)
+    I = (n / S0) * (cross / z2_tot)  # noqa: E741 - Moran's I
     E = -1.0 / (n - 1)
     S1 = 2.0 * float((mc / (mc - 1)).sum())
     S2 = 4.0 * S0
@@ -377,6 +376,8 @@ class TestGradientVerdict:
             "not supported, significant in the opposite direction")
 
     def test_everything_else_is_not_clearly_supported(self) -> None:
-        assert rl._gradient_verdict(self._row(0.04, 0.001, -0.0003, 0.0039)) == "not clearly supported"
+        assert rl._gradient_verdict(self._row(0.04, 0.001, -0.0003, 0.0039)) == ("not clearly "
+                                                                                 "supported")
         assert rl._gradient_verdict(self._row(0.07, 0.20, 0.004, 0.026)) == "not clearly supported"
-        assert rl._gradient_verdict(self._row(0.07, float("nan"), 0.004, 0.026)) == "not clearly supported"
+        assert rl._gradient_verdict(self._row(0.07, float("nan"), 0.004, 0.026)) == ("not clearly "
+                                                                                     "supported")

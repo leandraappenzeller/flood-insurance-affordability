@@ -40,11 +40,11 @@ from __future__ import annotations
 
 import json
 import os
-import time
+import platform
 import subprocess
 import sys
-import platform
-from datetime import datetime, timezone
+import time
+from datetime import UTC, datetime
 
 import duckdb
 import pandas as pd
@@ -149,14 +149,14 @@ def main() -> None:
              & (rem.dataset == "v2_FimaNfipPolicies")].set_index("ym")["count"]
     for ym in [f"2024-{m:02d}" for m in range(1, 13)]:
         if ym in lc.index and ym in rc.index:
-            l, r_ = int(lc[ym]), int(rc[ym])
-            add("C3", ym, "cancellations dated in month, LOCAL", l, "duckdb", V_LOCAL)
+            n_loc, r_ = int(lc[ym]), int(rc[ym])
+            add("C3", ym, "cancellations dated in month, LOCAL", n_loc, "duckdb", V_LOCAL)
             add("C3", ym, "cancellations dated in month, REMOTE v2", r_,
                 "OpenFEMA $inlinecount", V_API2)
-            add("C3", ym, "late-arriving cancellations (remote - local)", r_ - l,
+            add("C3", ym, "late-arriving cancellations (remote - local)", r_ - n_loc,
                 "difference", "cross-vintage")
             add("C3", ym, "late-arriving share of remote (%)",
-                round(100 * (r_ - l) / r_, 3), "difference", "cross-vintage")
+                round(100 * (r_ - n_loc) / r_, 3), "difference", "cross-vintage")
     add("C3", "", "local extract pull date", "NOT RECORDED",
         "no data/provenance.json; no stage-00 or stage-07 manifest at this commit; "
         "the only dated facts are the file mtime and production's inferred "
@@ -243,11 +243,12 @@ def main() -> None:
     df.to_csv(out_csv, index=False, lineterminator="\n")
     print(f"wrote {os.path.relpath(out_csv, REPO)}  ({len(df)} rows)")
 
-    git = lambda *a: subprocess.run(["git", *a], cwd=REPO, capture_output=True,
-                                    text=True).stdout.strip()
+    def git(*a):
+        return subprocess.run(["git", *a], cwd=REPO, capture_output=True,
+                              text=True, check=False).stdout.strip()
     man = {
         "analysis": "SQ2 snapshot 2025 / ACS 2024 feasibility check (READ-ONLY)",
-        "generated_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "generated_utc": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_commit": git("rev-parse", "HEAD"),
         "git_branch": git("rev-parse", "--abbrev-ref", "HEAD"),
         "anchor_commit": "f0d04cb948cd517966d58a57a43329b24481679d",

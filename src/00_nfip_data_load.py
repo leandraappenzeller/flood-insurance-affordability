@@ -39,14 +39,12 @@ All further filters — motivated by findings in 01_nfip_explore.py and
 # 1  IMPORTS
 # #####################################################################
 import argparse
-import sys
 import os
+import sys
 import time
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from config import NFIP_PATH, PROCESSED_DATA_DIR, YEARS, OCCUPANCY_TYPE
-
 import duckdb
 
 # The neutral provenance layer - files, hashes, git, console.
@@ -55,6 +53,7 @@ import core_io
 # The one definition of what each universe is; stage 03 reads the same
 # module for filters 13-26.
 import nfip_universes
+from config import NFIP_PATH, OCCUPANCY_TYPE, PROCESSED_DATA_DIR
 
 # The one universe (owner-occupied SFH); FIA_UNIVERSE was removed in CL-4.1.
 UNIVERSE: str = nfip_universes.PRIMARY_UNIVERSE

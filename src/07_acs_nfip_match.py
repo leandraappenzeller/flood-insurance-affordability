@@ -232,32 +232,32 @@ LIMITATION
 # #####################################################################
 # 1  IMPORTS AND RUN CONTEXT
 # #####################################################################
-import sys
-import os
-import time
 import argparse
 import glob
+import os
+import sys
+import time
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config import (
-    YEARS,
-    RAW_DATA_DIR,
-    PROCESSED_DATA_DIR,
-    MIN_POLICIES_PER_TRACT,
-    IN_FORCE_MODE,
-    IN_FORCE_SNAPSHOT_MONTH_DAY,
-    EXCLUDE_CANCELLED_AT_SNAPSHOT,
-)
-
+import duckdb
 import numpy as np
 import pandas as pd
-import duckdb
 
 # The neutral provenance layer - files, hashes, git, console.
 import core_io
+
 # The neutral numerical layer: the B19001 bracket bounds the vintage rescue
 # interpolates on, defined once (core_stats.B19001_BOUNDS).
 import core_stats
+from config import (
+    EXCLUDE_CANCELLED_AT_SNAPSHOT,
+    IN_FORCE_MODE,
+    IN_FORCE_SNAPSHOT_MONTH_DAY,
+    MIN_POLICIES_PER_TRACT,
+    PROCESSED_DATA_DIR,
+    RAW_DATA_DIR,
+)
+
 # YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
 # pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
 # list type — so the primary run is unchanged (core_io.PAIR_YEARS).
@@ -425,7 +425,8 @@ RUN_ROOT: str = core_io.run_root()
 # #####################################################################
 # 4  PROVENANCE AND STAGE INPUTS
 # #####################################################################
-ANALYSIS_NAME: str = ("ACS x NFIP tract match: the matched per-tract panel, one set per income basis")
+ANALYSIS_NAME: str = ("ACS x NFIP tract match: the matched per-tract panel, one set per income "
+                      "basis")
 LOG_PATH: str = os.path.join("output", "logs", "acs_nfip_match.log")
 OUT_MANIFEST: str = os.path.join("output", "tables", "provenance",
                                  "acs_nfip_match_manifest.json")
@@ -501,7 +502,8 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
 # Territory state FIPS codes: ACS 5-year publishes no tract-level income
 # estimates for these. American Samoa (60), Guam (66), N. Mariana Is. (69),
 # Puerto Rico (72), U.S. Virgin Islands (78).
-TERRITORY_STATE_FIPS: set[str] = {"60", "66", "69", "72", "78"}   # Census definitions -- do not edit
+# Census definitions -- do not edit
+TERRITORY_STATE_FIPS: set[str] = {"60", "66", "69", "72", "78"}
 
 # Connecticut's 8 legacy counties (FIPS 09001-09015: Fairfield, Hartford,
 # Litchfield, Middlesex, New Haven, New London, Tolland, Windham). The Census
@@ -862,7 +864,8 @@ def compute_per_year_passing_tracts(
     passing_by_year: dict[int, set[str]] = {}
     for year, df in df_tracts_by_year.items():
         passing = set(df.loc[df["n_policies"] >= min_policies, "fips11"])
-        print(f"  Year {year}: {len(passing):,} tracts pass >= {min_policies} policies on their own")
+        print(f"  Year {year}: {len(passing):,} tracts pass >= {min_policies} "
+              "policies on their own")
         passing_by_year[year] = passing
     return passing_by_year
 
@@ -1114,9 +1117,9 @@ def rescue_vintage_tracts(
     required_cols = [c for c in acs_rescue_cols if c != "fips11"]
     sub_with_acs = sub[sub[required_cols].notna().all(axis=1)].copy()
     expected_successors = sub.groupby("GEOID_TRACT_10")["GEOID_TRACT_20"].apply(
-        lambda g: frozenset(g))
+        frozenset)
     usable_successors = sub_with_acs.groupby("GEOID_TRACT_10")["GEOID_TRACT_20"].apply(
-        lambda g: frozenset(g))
+        frozenset)
     complete = {f for f, exp in expected_successors.items()
                 if usable_successors.get(f, frozenset()) == exp}
     # WHY each refused tract was refused, keyed by legacy GEOID, so the caller
@@ -1437,7 +1440,8 @@ def verify_vintage_orphan_hypothesis(df_unmatched_all: pd.DataFrame) -> None:
 
     print(f"\n  Retired-2010 tracts {y0}:              {len(tracts_y0):>6,}")
     print(f"  Retired-2010 tracts {y1}:              {len(tracts_y1):>6,}")
-    print(f"  In BOTH years (stable overlap):       {len(overlap):>6,}  ({pct_overlap:.1f}% of {y0})")
+    print(f"  In BOTH years (stable overlap):       {len(overlap):>6,}  ({pct_overlap:.1f}% of "
+          f"{y0})")
     print(f"  Only in {y0}:                        {len(only_y0):>6,}")
     print(f"  Only in {y1}:                        {len(only_y1):>6,}")
 
@@ -1461,26 +1465,32 @@ def verify_vintage_orphan_hypothesis(df_unmatched_all: pd.DataFrame) -> None:
                      if cond3 else "some tracts entered the set in the later year")
         print(f"\n  RESULT: evidence consistent with the re-geocoding hypothesis, "
               f"and {stability}.")
-        print(f"    {len(overlap):,} of {len(tracts_y0):,} {y0} tracts ({pct_overlap:.1f}%) are present "
+        print(f"    {len(overlap):,} of {len(tracts_y0):,} {y0} tracts ({pct_overlap:.1f}%) are "
+              f"present "
               f"in both years (observation 1 ✓).")
         print(f"    Policies in force in the stable set fell by {abs(pct_change):.1f}% "
               f"(observation 2 ✓).")
         if not cond3:
             print(f"    NOTE: {len(only_y1):,} tracts appear in {y1} that were absent in {y0} "
                   f"(observation 3 ✗).")
-            print("    Entrants are not expected under simple progressive re-geocoding — inspect only_y1.")
+            print("    Entrants are not expected under simple progressive re-geocoding — inspect "
+                  "only_y1.")
         print("    The pattern is consistent with FEMA re-geocoding 2010-GEOID policies onto 2020 "
               "boundaries; it does not establish that mechanism.")
         n_rescued_shown = int((df_unmatched_all["category"] == "vintage_rescued").sum())
         if n_rescued_shown:
-            print(f"    Vintage reconstruction (Step D) already applied: {n_rescued_shown:,} vintage "
+            print(f"    Vintage reconstruction (Step D) already applied: {n_rescued_shown:,} "
+                  f"vintage "
                   f"tract-year observations reconstructed via the 2020<->2010 Census Tract "
                   f"Relationship File.")
         else:
-            print("    No reconstruction applied for this basis; retired-2010 tracts leave at Step D.")
+            print("    No reconstruction applied for this basis; retired-2010 tracts leave at Step "
+                  "D.")
     else:
-        print("\n  RESULT: the two observations do not jointly support the re-geocoding hypothesis.")
-        print(f"    Stable overlap: {len(overlap):,}/{len(tracts_y0):,} (obs 1 {'✓' if cond1 else '✗'}),  "
+        print("\n  RESULT: the two observations do not jointly support the "
+          "re-geocoding hypothesis.")
+        print(f"    Stable overlap: {len(overlap):,}/{len(tracts_y0):,} (obs 1 "
+              f"{'✓' if cond1 else '✗'}),  "
               f"change in policies in force={pct_change:+.1f}% (obs 2 {'✓' if cond2 else '✗'}),  "
               f"entrants in {y1}={len(only_y1):,} (obs 3 {'✓' if cond3 else '✗'})")
 
@@ -1656,7 +1666,7 @@ def match_acs(
     # The retired-2010 GEOIDs, from the same official file the reconstruction
     # reads. Only Connecticut consults them (see diagnose_unmatched_tracts).
     crosswalk_2010_fips: set[str] = set()
-    vintage_topology: "pd.DataFrame | None" = None
+    vintage_topology: pd.DataFrame | None = None
     if crosswalk_path and os.path.exists(crosswalk_path):
         crosswalk_2010_fips = set(
             pd.read_csv(crosswalk_path, sep="|", dtype=str,
@@ -1754,16 +1764,15 @@ def match_acs(
     # report's per-filter rows and its Total line stay arithmetically
     # consistent. Outside the if/elif because a basis that reconstructs nothing
     # still has to reach it with n_rescued == 0.
-    if crosswalk_path and os.path.exists(crosswalk_path):
-        if n_rescued:
-            n_after_rescue = len(df_tract) + n_rescued
-            attrition_log.append((
-                "D_rescue",
-                f"vintage rescue, exact-partition geography "
-                f"({n_rescued:,} tracts reconstructed)",
-                -n_rescued,
-                n_after_rescue,
-            ))
+    if crosswalk_path and os.path.exists(crosswalk_path) and n_rescued:
+        n_after_rescue = len(df_tract) + n_rescued
+        attrition_log.append((
+            "D_rescue",
+            f"vintage rescue, exact-partition geography "
+            f"({n_rescued:,} tracts reconstructed)",
+            -n_rescued,
+            n_after_rescue,
+        ))
 
     # Guard: duplicate fips11 in df_acs would silently multiply rows on merge.
     dup = df_acs["fips11"].duplicated().sum()
@@ -1914,7 +1923,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             attrition_log,
         )
         if len(df_rescued):
-            print(f"    Cross-year retention ({year}): {len(df_rescued):,} of the tracts just kept have")
+            print(f"    Cross-year retention ({year}): {len(df_rescued):,} of the tracts just kept "
+                  f"have")
             print(f"      < {MIN_POLICIES_PER_TRACT} policies in force in {year} alone "
                   f"({int(df_rescued['n_policies'].sum()):,} in total) — retained only")
             print("      because they passed the threshold in another analysis year.")

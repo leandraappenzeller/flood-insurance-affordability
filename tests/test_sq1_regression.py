@@ -166,8 +166,8 @@ def read_baseline_manifest() -> dict[str, str]:
             "run `python tests/capture_sq1_baseline.py` after running the chain.")
     out: dict[str, str] = {}
     with open(BASELINE_MANIFEST, encoding="utf-8") as fh:
-        for line in fh:
-            line = line.strip()
+        for raw_line in fh:
+            line = raw_line.strip()
             if not line or line.startswith("#"):
                 continue
             digest, path = line.split("  ", 1)

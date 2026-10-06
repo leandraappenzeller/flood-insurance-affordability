@@ -35,18 +35,21 @@ Each section is self-contained and can be run independently.
 # #####################################################################
 # 1  IMPORTS
 # #####################################################################
-import sys
-import os
 import argparse
+import os
+import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config import PROCESSED_DATA_DIR, NFIP_PATH, YEARS
+from config import NFIP_PATH, PROCESSED_DATA_DIR
+
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 # The neutral provenance layer - files, hashes, git, console.
 import core_io
+
 # The NFIP schema layer: the one deductible code -> USD table (F-125).
 import nfip_universes
+
 # YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
 # pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
 # list type — so the primary run is unchanged (core_io.PAIR_YEARS).
@@ -297,9 +300,11 @@ def check_policy_cost(df: pd.DataFrame, con: duckdb.DuckDBPyConnection,
         WHERE occupancyType IN (1, 11)
         AND NOT (occupancyType = 1 AND numberOfFloorsInInsuredBuilding = {MOBILE_HOME_FLOOR_CODE})
         AND (
-            (policyEffectiveDate <= '{year_min}-12-31' AND policyTerminationDate >= '{year_min}-01-01')
+            (policyEffectiveDate <= '{year_min}-12-31'
+             AND policyTerminationDate >= '{year_min}-01-01')
             OR
-            (policyEffectiveDate <= '{year_max}-12-31' AND policyTerminationDate >= '{year_max}-01-01')
+            (policyEffectiveDate <= '{year_max}-12-31'
+             AND policyTerminationDate >= '{year_max}-01-01')
         )
     """
     row = con.execute(diff_query).fetchone()
@@ -614,8 +619,8 @@ def check_floodproofed_indicator(df: pd.DataFrame) -> None:
     print(df['floodproofedIndicator'].value_counts(dropna=False))
 
     both_true = df[
-        (df['floodproofedIndicator'] == True) &
-        (df['elevatedBuildingIndicator'] == True)
+        df['floodproofedIndicator'].eq(True) &
+        df['elevatedBuildingIndicator'].eq(True)
     ]
     print(f"\nBoth floodproofed AND elevated: {len(both_true):,}")
     # floodproofedIndicator = true very rare (96 policies).
@@ -846,7 +851,8 @@ def check_cancellation_voidance_reason_code(df: pd.DataFrame) -> None:
     else:
         print("  None — all defined codes are present.")
 
-    print(f"\nNon-null reason codes:       {df['cancellationVoidanceReasonCode'].notnull().sum():,}")
+    print(f"\nNon-null reason codes:       "
+          f"{df['cancellationVoidanceReasonCode'].notnull().sum():,}")
     print(f"Non-null cancellation dates: {df['cancellationDateOfFloodPolicy'].notnull().sum():,}")
 
     # Affordability-relevant cancellation codes

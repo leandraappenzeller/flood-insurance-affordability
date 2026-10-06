@@ -112,7 +112,8 @@ class TestCLSE:
 
     def test_shape_contract(self):
         rng = np.random.default_rng(1)
-        q = rng.normal(0, 1, 100); y = rng.normal(0, 1, 100)
+        q = rng.normal(0, 1, 100)
+        y = rng.normal(0, 1, 100)
         with pytest.raises(ValueError):
             H.clse_gamma_tilde(y, q[:-1], np.empty((100, 0)), np.array([0.0]))
         with pytest.raises(ValueError):
@@ -252,6 +253,7 @@ class TestBuildGrid:
 def cells():
     """The twelve cells rebuilt through 10's own builders (the 10d route)."""
     import duckdb
+
     import core_io
     tr = core_io.load_sibling("10_SQ2_threshold.py", "_tr_for_hls_tests")
     dirs = tr.resolve_out_dirs("final", REPO)

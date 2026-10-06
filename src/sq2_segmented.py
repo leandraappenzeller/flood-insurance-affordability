@@ -72,9 +72,11 @@ import importlib.metadata
 import os
 import sys
 import time
-from typing import Any, Callable, Optional
+from collections.abc import Callable
+from typing import Any
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
@@ -186,7 +188,7 @@ def lr_set_components(profile: pd.DataFrame) -> list[tuple[float, float]]:
     gamma = p["gamma"].to_numpy(dtype=float)
     acc = p["accepted_robust"].to_numpy(dtype=bool)
     comps: list[tuple[float, float]] = []
-    start: Optional[float] = None
+    start: float | None = None
     for g, a, prev in zip(gamma, acc, np.r_[np.nan, gamma[:-1]]):
         if a and start is None:
             start = g

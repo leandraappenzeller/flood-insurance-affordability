@@ -70,19 +70,21 @@ DEFINITIONS
                   snapshots here are the same six snapshots 03b reports.
 """
 
-import os
-import time
 import argparse
+import os
 import sys
+import time
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from config import YEARS, PROCESSED_DATA_DIR
+from config import PROCESSED_DATA_DIR
+
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 # The neutral provenance layer - files, hashes, git, console.
 import core_io
+
 # YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
 # pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
 # list type — so the primary run is unchanged (core_io.PAIR_YEARS).
@@ -278,7 +280,7 @@ def report(df_cohorts: pd.DataFrame, df_comp: pd.DataFrame) -> None:
     print("  Same six snapshots as 03b. Shares are of the records in force on")
     print("  that date; every cohort present is written to the CSV, the console")
     print("  shows the largest five per snapshot.")
-    for (year, date), grp in df_comp.groupby(["year", "snapshot_date"], sort=True):
+    for (_year, date), grp in df_comp.groupby(["year", "snapshot_date"], sort=True):
         total = int(grp["n_records_snapshot_total"].iloc[0])
         n_cohorts = int(len(grp))
         print(f"\n  {date}   {total:,} records in force, {n_cohorts} cohorts present")
@@ -312,7 +314,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     _git = core_io.require_clean_working_tree(_base, allow_dirty, "03c_rate_generation_cohorts.py")
     _inputs = stage_inputs(_base)
     _declared = core_io.validate_inputs(_inputs, _base)
-    _stale = core_io.assert_inputs_not_stale(_inputs, _base, force, "03c_rate_generation_cohorts.py")
+    _stale = core_io.assert_inputs_not_stale(_inputs, _base, force,
+                                             "03c_rate_generation_cohorts.py")
     nfip_path = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, NFIP_FILENAME)
     if not os.path.exists(nfip_path):
         raise FileNotFoundError(

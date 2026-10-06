@@ -177,7 +177,7 @@ def _read_ct_universes(crosswalk_path: str, ct_relationship_path: str):
     use. Reading less also means a caller can hand in any file carrying the
     GEOID column -- which is what the crosswalk unit tests do.
     """
-    import pandas as pd                                # local: see IMPORT CONTRACT
+    import pandas as pd  # local: see IMPORT CONTRACT
 
     legacy = pd.read_csv(
         crosswalk_path, sep="|", dtype=str, encoding="utf-8-sig",
@@ -287,7 +287,7 @@ def ct_tract_map(crosswalk_path: str, ct_relationship_path: str) -> dict[str, st
 
 
 def harmonize_ct_tracts(fips11, crosswalk_path: str, ct_relationship_path: str,
-                        mapping: "dict[str, str] | None" = None):
+                        mapping: dict[str, str] | None = None):
     """Rename legacy Connecticut tract GEOIDs to their planning-region GEOIDs.
 
     *fips11* is a pandas Series of 11-digit tract GEOIDs. Every value outside
@@ -314,7 +314,7 @@ def harmonize_ct_tracts(fips11, crosswalk_path: str, ct_relationship_path: str,
     aggregation and owns that decision -- but for Connecticut it cannot collide,
     because the mapping is injective (asserted in build_ct_tract_map).
     """
-    import pandas as pd                                # local: see IMPORT CONTRACT
+    import pandas as pd  # local: see IMPORT CONTRACT
 
     if mapping is None:
         mapping = ct_tract_map(crosswalk_path, ct_relationship_path)
@@ -404,7 +404,7 @@ EXACT_PARTITION_TOPOLOGIES: frozenset[str] = frozenset(
 EXHAUSTION_ABS_M2: float = 1.0
 EXHAUSTION_REL: float = 1e-9
 
-_TOPOLOGY_CACHE: dict[str, "pd.DataFrame"] = {}   # noqa: F821
+_TOPOLOGY_CACHE: dict[str, pd.DataFrame] = {}   # noqa: F821
 
 
 def _load_relationship(crosswalk_path: str):
@@ -414,7 +414,7 @@ def _load_relationship(crosswalk_path: str):
     statement, and a duplicated row would inflate a predecessor count and silently
     turn a pure split into a many-to-many.
     """
-    import pandas as pd                                # local: see IMPORT CONTRACT
+    import pandas as pd  # local: see IMPORT CONTRACT
 
     rel = pd.read_csv(
         crosswalk_path, sep="|", dtype=str, encoding="utf-8-sig",
@@ -447,7 +447,7 @@ def _load_relationship(crosswalk_path: str):
 
 
 def classify_vintage_topology(crosswalk_path: str,
-                              ct_relationship_path: "str | None" = None):
+                              ct_relationship_path: str | None = None):
     """Classify every 2010 tract's relationship to the 2020 tract universe.
 
     Returns a DataFrame indexed by nothing, one row per legacy tract, with:
@@ -489,7 +489,7 @@ def classify_vintage_topology(crosswalk_path: str,
     Nothing here is a judgement call. Every branch is a cardinality read off the
     official file, plus one arithmetic identity.
     """
-    import pandas as pd                                # local: see IMPORT CONTRACT
+    import pandas as pd  # local: see IMPORT CONTRACT
 
     key = f"{crosswalk_path}||{ct_relationship_path or ''}"
     if key in _TOPOLOGY_CACHE:
@@ -563,7 +563,7 @@ def geoids(values, level: str):
     Values already held as strings are padded as they are, so a missing value
     stays missing; any other dtype is converted with astype(str) first.
     """
-    import pandas as pd                                # local: see IMPORT CONTRACT
+    import pandas as pd  # local: see IMPORT CONTRACT
 
     s = pd.Series(values)
     if not pd.api.types.is_string_dtype(s):
@@ -575,7 +575,7 @@ def parent_geoid(values, level: str):
     """The *level* prefix of already-padded GEOIDs: a str for a str, else a
     Series (a tract's county is its first five digits, its state the first
     two)."""
-    import pandas as pd                                # local: see IMPORT CONTRACT
+    import pandas as pd  # local: see IMPORT CONTRACT
 
     width = GEOID_WIDTH[level]
     if isinstance(values, str):

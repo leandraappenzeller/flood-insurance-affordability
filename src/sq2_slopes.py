@@ -75,7 +75,7 @@ and pass in all twelve on round-trip. See the note at 13_figures._read_exact.
 from __future__ import annotations
 
 import os
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -194,19 +194,19 @@ def read_exact(path: str, **kwargs: Any) -> pd.DataFrame:
     return pd.read_csv(path, float_precision="round_trip", **kwargs)
 
 
-def cell_key(row: Any) -> Tuple[str, str, str]:
+def cell_key(row: Any) -> tuple[str, str, str]:
     """The (threshold_variable, outcome, specification) identity of one cell."""
     return (str(row["threshold_variable"]), str(row["outcome"]),
             str(row["specification"]))
 
 
-_THRESHOLD_MODULE: Optional[Any] = None
+_THRESHOLD_MODULE: Any | None = None
 
 
 def _threshold_module() -> Any:
     """10_SQ2_threshold, loaded once. core_io.load_sibling executes the module on
     every call, so the loaded module is kept."""
-    global _THRESHOLD_MODULE
+    global _THRESHOLD_MODULE  # noqa: PLW0603 - module state set once by main()
     if _THRESHOLD_MODULE is None:
         import core_io
         _THRESHOLD_MODULE = core_io.load_sibling(
@@ -232,7 +232,7 @@ def intermediates_stem(row: Any) -> str:
 def accepted_set_for_cell(
     hls_mod: Any, set_row: Any, summary_row: Any, grid_sub: pd.DataFrame,
     proc_dir: str,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Rebuild ONE cell's full-grid HLS acceptance, and pin it to the set table.
 
     THE ROUTE IS PART E's, NOT A NEW ONE (13_figures.py, sq2t Figure 6):
@@ -314,8 +314,8 @@ def accepted_set_for_cell(
 
 
 def component_ids(gamma: np.ndarray, accepted: np.ndarray,
-                  comps: List[Tuple[float, float, int]],
-                  key: Tuple[str, str, str]) -> np.ndarray:
+                  comps: list[tuple[float, float, int]],
+                  key: tuple[str, str, str]) -> np.ndarray:
     """1-based component number per grid point, 0 where the point is rejected.
 
     Ordered by gamma, which is the order `mask_components` walks the mask in, so
@@ -346,8 +346,8 @@ def component_ids(gamma: np.ndarray, accepted: np.ndarray,
 
 
 def _cross_check_grid_view(g_sub: pd.DataFrame,
-                           comps: List[Tuple[float, float, int]],
-                           key: Tuple[str, str, str]) -> None:
+                           comps: list[tuple[float, float, int]],
+                           key: tuple[str, str, str]) -> None:
     """Every accepted row of the 49-point bootstrap view must fall inside one of
     the full-grid components (author decision D5, 2026-08-24).
 
@@ -375,7 +375,7 @@ def _cross_check_grid_view(g_sub: pd.DataFrame,
 #: The nine slope columns a refit at tau_hat must reproduce from
 #: threshold_h3_summary.csv. Named here so the runner, the artefact and the test
 #: compare the SAME list.
-PIN_COLUMNS: Tuple[str, ...] = (
+PIN_COLUMNS: tuple[str, ...] = (
     "beta_below", "beta_above", "delta_beta",
     "delta_beta_se", "delta_beta_z", "slope_p_one_sided",
     "beta_above_se", "beta_above_z", "beta_above_p_one_sided",
@@ -384,7 +384,7 @@ PIN_TOLERANCE: float = 1e-10
 
 
 def cell_design(tr: Any, df: pd.DataFrame, summary_row: Any
-                ) -> Dict[str, Any]:
+                ) -> dict[str, Any]:
     """The cell's estimation sample and design, from 10's own builders.
 
     prepare_cell_sample -> controls_for -> the (y, q, X) the production run fit.
@@ -393,19 +393,19 @@ def cell_design(tr: Any, df: pd.DataFrame, summary_row: Any
     outcome = str(summary_row["outcome"])
     q_col = str(summary_row["threshold_variable_column"])
     spec = str(summary_row["specification"])
-    controls: List[str] = tr.controls_for(outcome, spec)
+    controls: list[str] = tr.controls_for(outcome, spec)
     sub, _meta = tr.prepare_cell_sample(df, outcome, q_col, controls)
     y = sub[outcome].to_numpy(dtype=float)
     q = sub[q_col].to_numpy(dtype=float)
     X = (sub[controls].to_numpy(dtype=float) if controls
          else np.empty((len(sub), 0), dtype=float))
-    x_names: Optional[List[str]] = controls or None
+    x_names: list[str] | None = controls or None
     return {"sub": sub, "y": y, "q": q, "X": X, "x_names": x_names,
             "controls": controls, "outcome": outcome, "q_col": q_col}
 
 
-def assert_matches_committed_panel(design: Dict[str, Any], summary_row: Any,
-                                   proc_dir: str) -> Dict[str, Any]:
+def assert_matches_committed_panel(design: dict[str, Any], summary_row: Any,
+                                   proc_dir: str) -> dict[str, Any]:
     """STOP-assert (author decision D2, 2026-08-24): the rebuilt sample IS the
     committed one.
 
@@ -452,7 +452,7 @@ def assert_matches_committed_panel(design: Dict[str, Any], summary_row: Any,
     return {"n_tracts": len(sub)}
 
 
-def slope_row_at(tr: Any, design: Dict[str, Any], gamma: float) -> Dict[str, Any]:
+def slope_row_at(tr: Any, design: dict[str, Any], gamma: float) -> dict[str, Any]:
     """Refit the cell's production model at ONE gamma and read off the slopes.
 
     fit_regime_ols -> hc0_vcov -> regime_relationship, all 10's own. The slope
@@ -465,7 +465,7 @@ def slope_row_at(tr: Any, design: Dict[str, Any], gamma: float) -> Dict[str, Any
     vcov = tr.hc0_vcov(fit["Z"], fit["resid"])
     rel = tr.regime_relationship(fit, vcov, gamma)
     below = design["q"] <= gamma
-    row: Dict[str, Any] = {
+    row: dict[str, Any] = {
         "gamma": float(gamma),
         "n_below": int(below.sum()),
         "n_above": int((~below).sum()),
@@ -480,8 +480,8 @@ def slope_row_at(tr: Any, design: Dict[str, Any], gamma: float) -> Dict[str, Any
     return row
 
 
-def slopes_over_set_for_cell(tr: Any, design: Dict[str, Any],
-                             accepted: Dict[str, Any], summary_row: Any,
+def slopes_over_set_for_cell(tr: Any, design: dict[str, Any],
+                             accepted: dict[str, Any], summary_row: Any,
                              ) -> pd.DataFrame:
     """Scope A for ONE cell: refit at every accepted gamma.
 
@@ -496,8 +496,8 @@ def slopes_over_set_for_cell(tr: Any, design: Dict[str, Any],
     idx = np.flatnonzero(mask)
     i_tau = int(np.argmin(np.abs(gamma - tau_hat)))
 
-    rows: List[Dict[str, Any]] = []
-    failures: List[str] = []
+    rows: list[dict[str, Any]] = []
+    failures: list[str] = []
     for i in idx:
         g = float(gamma[i])
         ok = True
@@ -533,7 +533,7 @@ def slopes_over_set_for_cell(tr: Any, design: Dict[str, Any],
 
 
 def summarise_cell(over_set: pd.DataFrame, set_row: Any, summary_row: Any,
-                   accepted: Dict[str, Any]) -> Dict[str, Any]:
+                   accepted: dict[str, Any]) -> dict[str, Any]:
     """Scope A artefact 2: ONE row per cell.
 
     Values at tau_hat, the envelope over the accepted set, and the two
@@ -552,7 +552,7 @@ def summarise_cell(over_set: pd.DataFrame, set_row: Any, summary_row: Any,
               & (over_set["slope_p_one_sided"] < 0.05))
     n_acc = int(len(over_set))
 
-    out: Dict[str, Any] = {
+    out: dict[str, Any] = {
         "threshold_variable": str(summary_row["threshold_variable"]),
         "outcome": str(summary_row["outcome"]),
         "specification": str(summary_row["specification"]),
@@ -583,7 +583,7 @@ def summarise_cell(over_set: pd.DataFrame, set_row: Any, summary_row: Any,
 
 
 def assert_tau_hat_pin(over_set: pd.DataFrame, summary_row: Any,
-                       tol: float = PIN_TOLERANCE) -> Dict[str, float]:
+                       tol: float = PIN_TOLERANCE) -> dict[str, float]:
     """The refit at tau_hat must reproduce threshold_h3_summary.csv.
 
     Nine slope columns to *tol* (default 1e-10), n_below and n_above exactly.
@@ -592,7 +592,7 @@ def assert_tau_hat_pin(over_set: pd.DataFrame, summary_row: Any,
     """
     row = over_set[over_set["is_tau_hat"]].iloc[0]
     key = cell_key(summary_row)
-    worst: Dict[str, float] = {}
+    worst: dict[str, float] = {}
     for c in PIN_COLUMNS:
         got, want = float(row[c]), float(summary_row[c])
         d = abs(got - want)
@@ -613,8 +613,8 @@ def assert_tau_hat_pin(over_set: pd.DataFrame, summary_row: Any,
 # SCOPE B: A SECOND THRESHOLD IN THE UPPER REGIME
 # =============================================================
 
-def second_threshold_for_cell(tr: Any, design: Dict[str, Any], summary_row: Any,
-                              n_boot: int, seed: int) -> Dict[str, Any]:
+def second_threshold_for_cell(tr: Any, design: dict[str, Any], summary_row: Any,
+                              n_boot: int, seed: int) -> dict[str, Any]:
     """Production Stage-1 existence test on the sub-sample q > tau_hat.
 
     Same statistic, same wild heteroskedasticity-consistent bootstrap and the
@@ -631,7 +631,7 @@ def second_threshold_for_cell(tr: Any, design: Dict[str, Any], summary_row: Any,
     upper = q_all > tau_hat
     n_upper = int(upper.sum())
 
-    out: Dict[str, Any] = {
+    out: dict[str, Any] = {
         "threshold_variable": str(summary_row["threshold_variable"]),
         "outcome": str(summary_row["outcome"]),
         "specification": str(summary_row["specification"]),

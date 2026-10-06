@@ -173,7 +173,7 @@ def cap_aggregate_year(con: duckdb.DuckDBPyConnection, nfip_path: str, year: int
         AVG(CASE WHEN COALESCE(totalContentsInsuranceCoverage, 0) > 0
                  THEN CASE WHEN totalContentsInsuranceCoverage = {CONTENTS_CAP}
                            THEN 1.0 ELSE 0.0 END
-                 ELSE NULL END)                               AS share_at_contents_cap_among_contents,
+                 ELSE NULL END) AS share_at_contents_cap_among_contents,
         SUM(CASE WHEN COALESCE(totalContentsInsuranceCoverage, 0) > 0
                  THEN 1 ELSE 0 END)                           AS n_with_contents,
         SUM(CASE WHEN totalBuildingInsuranceCoverage = {BUILDING_CAP}
@@ -191,7 +191,7 @@ def cap_aggregate_year(con: duckdb.DuckDBPyConnection, nfip_path: str, year: int
                       AND buildingReplacementCost > 0
                  THEN CASE WHEN buildingReplacementCost <= {BUILDING_CAP}
                            THEN 1.0 ELSE 0.0 END
-                 ELSE NULL END)                               AS share_capped_at_or_above_replacement,
+                 ELSE NULL END) AS share_capped_at_or_above_replacement,
         SUM(CASE WHEN totalBuildingInsuranceCoverage = {BUILDING_CAP}
                       AND buildingReplacementCost > 0
                  THEN 1 ELSE 0 END)                           AS n_at_cap_with_replacement_cost
@@ -443,7 +443,8 @@ def make_figure(t2: pd.DataFrame, t3: pd.DataFrame, sub: pd.DataFrame,
     top = ax2.get_ylim()[1]
     for i, o in enumerate(present):
         r = t3[t3["cap_bin"] == o].iloc[0]
-        ax2.annotate(f"n={int(r['n_tracts']):,}\n{100 * float(r['share_CDI_positive_decline']):.0f}% > 0",
+        ax2.annotate(f"n={int(r['n_tracts']):,}\n"
+                     f"{100 * float(r['share_CDI_positive_decline']):.0f}% > 0",
                      xy=(i + 1, top), xytext=(0, -24), textcoords="offset points",
                      ha="center", fontsize=7.5)
 
@@ -644,7 +645,8 @@ def main() -> None:
     print("=" * 74)
     rows: list[dict[str, Any]] = [{
         "sample": "PRIMARY (frozen run, FINAL_N_BOOT)", "outcome": "CDI",
-        "note": "read from output/tables/sq2/primary/threshold_h3_summary.csv; NOT re-estimated here",
+        "note": "read from output/tables/sq2/primary/threshold_h3_summary.csv; NOT re-estimated "
+                "here",
         "estimand": VARIANT_ESTIMAND["CDI"],
         **{k: fz.get(k, np.nan) for k in _RESULT_KEYS},
         "tau_hat_pct": 100.0 * tau_frozen}]

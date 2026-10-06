@@ -45,9 +45,8 @@ SRC = os.path.join(REPO_ROOT, "src")
 if SRC not in sys.path:
     sys.path.insert(0, SRC)
 
-import core_io      # noqa: E402  - path set above
-import sq1_core     # noqa: E402
-
+import core_io  # noqa: E402  - path set above
+import sq1_core  # noqa: E402
 
 # =============================================================
 # 3. THE PANDAS-3 FACT, PINNED

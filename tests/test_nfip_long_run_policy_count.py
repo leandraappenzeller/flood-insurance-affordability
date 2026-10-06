@@ -273,6 +273,7 @@ def test_effective_on_the_snapshot_is_in_force(mod, synthetic) -> None:
 
 def test_cancellation_boundary_follows_the_canonical_rule(mod, synthetic) -> None:
     import duckdb
+
     from config import EXCLUDE_CANCELLED_AT_SNAPSHOT
     if not EXCLUDE_CANCELLED_AT_SNAPSHOT:
         pytest.skip("cancellation exclusion is disabled in config")
@@ -428,7 +429,8 @@ def test_the_stage_writes_only_to_its_own_trees(mod) -> None:
     assert mod.OUT_DIR == os.path.join("output", "tables", "pipeline", "nfip_long_run")
     assert mod.FIG_DIR == os.path.join("output", "figures", "diagnostics")
     assert mod.LOG_PATH.startswith(os.path.join("output", "logs"))
-    assert mod.OUT_MANIFEST.startswith(os.path.join("output", "tables", "pipeline", "nfip_long_run"))
+    assert mod.OUT_MANIFEST.startswith(os.path.join("output", "tables", "pipeline",
+                                                    "nfip_long_run"))
 
 
 def test_the_diagnostic_figure_lands_in_the_diagnostics_tree(mod) -> None:

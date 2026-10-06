@@ -114,20 +114,21 @@ import sys
 import time
 from typing import Any
 
+import matplotlib
 import numpy as np
 import pandas as pd
 
-import matplotlib
 matplotlib.use("Agg")                       # no display; write PNG only
-import matplotlib.pyplot as plt             # noqa: E402
+import matplotlib.pyplot as plt  # noqa: E402
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC_DIR = os.path.join(BASE_DIR, "src")
 if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
-import core_io                              # noqa: E402
-import labels as GL                         # noqa: E402
+import core_io  # noqa: E402
+import labels as GL  # noqa: E402
+
 # The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
 # set, in which case this stage's data/processed,
 # output/tables and output/logs move under the pass tree
@@ -491,7 +492,8 @@ def make_figure(tr, profiles: dict[str, pd.DataFrame], minima: pd.DataFrame,
         ax.set_ylim(0, top)
         ax.set_xlim(float(g.min()), float(g.max()))
         ax.set_ylabel("LR$_{homosk}$ above global min")
-        ax.set_title(f"{GL.title(outcome) if outcome in GL.LABEL else outcome} — SSE profile over the 1 % support "
+        ax.set_title(f"{GL.title(outcome) if outcome in GL.LABEL else outcome} — SSE profile over "
+                     f"the 1 % support "
                      f"(n = {int(p['n_low'].iloc[0] + p['n_high'].iloc[0]):,})",
                      loc="left", fontsize=11)
         ax.grid(alpha=0.25, lw=0.5)
@@ -543,7 +545,8 @@ def main(write: bool = True) -> int:
         p = profiles[outcome]
         j = int(np.argmin(p["sse"].to_numpy()))
         inside = bool(p["inside_trim_0.15"].to_numpy()[j])
-        lr_at_primary = float(minima[minima["outcome"] == outcome]["lr_at_tau_hat_trim_0.15"].iloc[0])
+        lr_at_primary = float(minima[minima["outcome"]
+                                     == outcome]["lr_at_tau_hat_trim_0.15"].iloc[0])
         print(f"{outcome}: global minimum over the 1 % support at gamma="
               f"{float(p['gamma'].to_numpy()[j]):.6g}; inside the 15 % window: "
               f"{'yes' if inside else 'no'}; LR distance to the trim-0.15 argmin = "

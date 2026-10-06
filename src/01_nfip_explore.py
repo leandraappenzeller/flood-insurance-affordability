@@ -76,17 +76,19 @@ Reads only the raw extract; 00_nfip_data_load.py need not have run.
 # #####################################################################
 # 1  IMPORTS
 # #####################################################################
+import argparse
+import os
 import re
 import sys
-import os
-import argparse
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config import NFIP_PATH, YEARS
+from config import NFIP_PATH
+
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 # The neutral provenance layer - files, hashes, git, console.
 import core_io
+
 # YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
 # pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
 # list type — so the primary run is unchanged (core_io.PAIR_YEARS).
@@ -229,7 +231,8 @@ def run_checks(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
     # ------------------------------------------------------------------
     # CHECK: basementEnclosureCrawlspaceType
     # ------------------------------------------------------------------
-    print_skip("basementEnclosureCrawlspaceType", "variable is too property-specific for this analysis")
+    print_skip("basementEnclosureCrawlspaceType", "variable is too property-specific for this "
+                                                  "analysis")
 
     # ------------------------------------------------------------------
     # CHECK: condominiumCoverageTypeCode
@@ -281,7 +284,8 @@ def run_checks(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
     # ------------------------------------------------------------------
     # CHECK: locationOfContents
     # ------------------------------------------------------------------
-    print_skip("locationOfContents", "location of contents is a technical rating input; dollar coverage is captured in totalContentsInsuranceCoverage")
+    print_skip("locationOfContents", "location of contents is a technical rating input; dollar "
+                                     "coverage is captured in totalContentsInsuranceCoverage")
 
     # ------------------------------------------------------------------
     # CHECK: lowestAdjacentGrade
@@ -323,7 +327,8 @@ def run_checks(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
     # ------------------------------------------------------------------
     # CHECK: obstructionType
     # ------------------------------------------------------------------
-    print_skip("obstructionType", "technical building characteristic not relevant for this analysis")
+    print_skip("obstructionType",
+               "technical building characteristic not relevant for this analysis")
 
     # ------------------------------------------------------------------
     # CHECK: originalConstructionDate
@@ -333,7 +338,8 @@ def run_checks(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
     # ------------------------------------------------------------------
     # CHECK: originalNBDate
     # ------------------------------------------------------------------
-    print_skip("originalNBDate", "temporal dimension already captured by policyEffectiveDate / policyTerminationDate")
+    print_skip("originalNBDate", "temporal dimension already captured by policyEffectiveDate / "
+                                 "policyTerminationDate")
 
     # ------------------------------------------------------------------
     # CHECK: policyCount
@@ -471,7 +477,8 @@ def run_checks(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
         ("femaRegion",      "broad administrative classification not required for the analysis"),
         ("reportedCity",    "geographic identification is conducted at the census-tract level"),
         ("censusBlockGroups", "block groups are a smaller unit than the census-tract level used"),
-        ("latitude / longitude", "geographic identification is conducted at the census-tract level"),
+        ("latitude / longitude",
+         "geographic identification is conducted at the census-tract level"),
     ]:
         print(f"\n--- {var.upper()} ---")
         print(f"No check performed: {reason}.")

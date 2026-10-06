@@ -110,19 +110,19 @@ applied to both products. This script therefore applies its own CV check.
 # #####################################################################
 # 1  SETUP
 # #####################################################################
-import sys
-import os
 import argparse
+import os
+import sys
 from typing import cast
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from config import YEARS, RAW_DATA_DIR
-
 import pandas as pd
 
 # The neutral provenance layer - files, hashes, git, console.
 import core_io
+from config import RAW_DATA_DIR
+
 # YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
 # pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
 # list type — so the primary run is unchanged (core_io.PAIR_YEARS).
@@ -341,7 +341,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
 
         # Confirm valid-with-flag tracts are exclusively boundary values
         boundary_flags = {EA_BOUNDARY_MINUS, EA_BOUNDARY_PLUS}
-        non_boundary = df[~nan_e_mask & has_flag & ~df["median_hh_income_flag"].isin(boundary_flags)]
+        non_boundary = df[~nan_e_mask & has_flag
+                          & ~df["median_hh_income_flag"].isin(boundary_flags)]
         if not non_boundary.empty:
             print(f"  ERROR: {len(non_boundary):,} valid E values carry non-boundary flags:")
             print(non_boundary[["fips11","state_abbr","median_hh_income",
@@ -867,7 +868,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # median- tracts of B19013.
         # ----------------------------------------------------------
         if n_zero > 0:
-            print(f"\n--- CHECK 5b: Zero-population tracts | example per state | Analysis Year {year} ---")
+            print(f"\n--- CHECK 5b: Zero-population tracts | example per state | Analysis Year "
+                  f"{year} ---")
             zero_df: pd.DataFrame = df.loc[zero_mask, ["fips11", "state_abbr"]]
             for st in states.index:
                 state_tracts = cast(pd.DataFrame, zero_df[zero_df["state_abbr"] == st])
@@ -1824,9 +1826,11 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print(f"  Tracts compared (inner join):        {len(merged):>10,}")
             print(f"  Both estimates non-null:             {len(both):>10,}")
             print(f"  B25119_001 non-null, B19013 NaN:     "
-                  f"{int((merged['median_hh_income_tenure_total'].notna() & merged['median_hh_income'].isna()).sum()):>10,}")
+                  f"{int((merged['median_hh_income_tenure_total'].notna()
+                          & merged['median_hh_income'].isna()).sum()):>10,}")
             print(f"  B19013 non-null, B25119_001 NaN:     "
-                  f"{int((merged['median_hh_income'].notna() & merged['median_hh_income_tenure_total'].isna()).sum()):>10,}")
+                  f"{int((merged['median_hh_income'].notna()
+                          & merged['median_hh_income_tenure_total'].isna()).sum()):>10,}")
             if both.empty:
                 print("  No tract has both estimates — no difference to describe.")
             else:
@@ -1881,7 +1885,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         else:
             df_b19013 = pd.read_parquet(b19013_path, columns=["fips11", "median_hh_income"])
             df_b25003 = pd.read_parquet(
-                b25003_path, columns=["fips11", "tenure_total", "owner_occupied", "renter_occupied"])
+                b25003_path, columns=["fips11", "tenure_total", "owner_occupied",
+                                      "renter_occupied"])
 
             retained_fips = set(df_b19013.loc[df_b19013["median_hh_income"].notna(), "fips11"])
             in_sample = df[df["fips11"].isin(retained_fips)]
@@ -2242,7 +2247,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         diff = mortgage_sum - df["owner_units_total"]
         n_mismatch = (diff != 0).sum()
 
-        print("\n--- CHECK 3: Additivity (with_mortgage + without_mortgage == owner_units_total) ---")
+        print("\n--- CHECK 3: Additivity (with_mortgage + without_mortgage == owner_units_total) "
+              "---")
         print(f"  Tracts checked:                 {len(df):>10,}")
         print(f"  Mismatches (should be 0):       {n_mismatch:>10,}")
         print(f"  Max absolute difference:        {diff.abs().max():>10.0f}")
@@ -2299,7 +2305,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         ).all()
 
         print("\n--- CHECK 5: Zero-owner tracts (owner_units_total == 0) ---")
-        print(f"  Tracts with owner_units_total == 0: {n_zero:>10,}  ({n_zero / len(df) * 100:.2f}%)")
+        print(f"  Tracts with owner_units_total == 0: {n_zero:>10,}  "
+              f"({n_zero / len(df) * 100:.2f}%)")
         print(f"  with + without mortgage also 0 (consistent): {components_also_zero}")
 
         if n_zero > 0:
@@ -2331,7 +2338,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print(f"  SKIPPED - {os.path.basename(b25003_path)} not found.")
             df_b25003 = None
         else:
-            df_b25003 = pd.read_parquet(b25003_path, columns=["fips11", "tenure_total", "owner_occupied"])
+            df_b25003 = pd.read_parquet(b25003_path, columns=["fips11", "tenure_total",
+                                                              "owner_occupied"])
 
             zero_owner_fips = set(df.loc[zero_mask, "fips11"])
             zero_tenure_fips = set(df_b25003.loc[df_b25003["tenure_total"] == 0, "fips11"])
@@ -2404,7 +2412,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # no filtering is applied based on these values.
         # ----------------------------------------------------------
         df_ratio = df.loc[~zero_mask].copy()
-        df_ratio["free_and_clear_ratio"] = df_ratio["without_mortgage"] / df_ratio["owner_units_total"]
+        df_ratio["free_and_clear_ratio"] = (df_ratio["without_mortgage"]
+                                            / df_ratio["owner_units_total"])
         ratio = df_ratio["free_and_clear_ratio"]
 
         print("\n--- CHECK 6: Empirical distribution (without_mortgage / owner_units_total) ---")
@@ -2553,7 +2562,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
 
         if n_violation > 0:
             print("  ERROR — affected tracts:")
-            viol = df.loc[diff > 0, ["fips11", "state_abbr", "poverty_total", "below_poverty"]].copy()
+            viol = df.loc[diff > 0, ["fips11", "state_abbr", "poverty_total",
+                                     "below_poverty"]].copy()
             viol["diff"] = diff[diff > 0]
             print(viol.to_string(index=False))
 
@@ -2701,7 +2711,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
 
             poverty_zero_fips = set(df.loc[zero_mask, "fips11"])
             hh_zero_fips      = set(df_b19001_hh.loc[df_b19001_hh["hh_total"] == 0, "fips11"])
-            suppressed_fips   = set(df_b19013_med.loc[df_b19013_med["median_hh_income"].isna(), "fips11"])
+            suppressed_fips   = set(df_b19013_med.loc[df_b19013_med["median_hh_income"].isna(),
+                                                      "fips11"])
 
             print(f"  B17001 poverty_total == 0 tracts:   {len(poverty_zero_fips):>6,}")
             print(f"  B19001 hh_total == 0 tracts:        {len(hh_zero_fips):>6,}")

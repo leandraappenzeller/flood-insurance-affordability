@@ -45,23 +45,26 @@ Run this script once. Re-run only if you need to refresh ACS data.
 # #####################################################################
 # 1  IMPORTS
 # #####################################################################
-import sys
-import os
-import time
 import argparse
+import os
+import sys
+import time
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config import CENSUS_API_KEY, YEARS, RAW_DATA_DIR
+from config import CENSUS_API_KEY, RAW_DATA_DIR
+
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 # The neutral provenance layer - files, hashes, git, console.
 import core_io
+
 # YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
 # pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
 # list type — so the primary run is unchanged (core_io.PAIR_YEARS).
 YEARS = list(core_io.run_context().years)
 
 import glob
+
 import pandas as pd
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -92,11 +95,12 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     of an input that never existed on disk.
     """
     return []
-from census import Census # type: ignore[import-untyped]
-# provides FIPS codes and state metadata for all 50 states + DC 
-import us # type: ignore[import-untyped]
-from typing import Any
 from collections.abc import Sequence
+from typing import Any
+
+# provides FIPS codes and state metadata for all 50 states + DC
+import us  # type: ignore[import-untyped]
+from census import Census  # type: ignore[import-untyped]
 
 # #####################################################################
 # 3  CONSTANTS
@@ -567,7 +571,8 @@ def compare_table_coverage(out_dir: str) -> None:
     for analysis_year in YEARS:
         ref_path = os.path.join(out_dir, f"acs_{ref_table}_{analysis_year}.parquet")
         if not os.path.exists(ref_path):
-            print(f"\n  {analysis_year}: SKIPPED — acs_{ref_table}_{analysis_year}.parquet not found.")
+            print(f"\n  {analysis_year}: SKIPPED — acs_{ref_table}_{analysis_year}.parquet not "
+                  f"found.")
             continue
         ref_fips = set(pd.read_parquet(ref_path, columns=["fips11"])["fips11"].astype(str))
 

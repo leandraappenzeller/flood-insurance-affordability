@@ -127,7 +127,8 @@ def test_ladder_row_at_trim_015_reproduces_the_summary(diag, stage, summary, out
 @pytest.mark.parametrize("outcome", OUTCOMES)
 def test_wide_grid_is_a_superset_of_the_production_grid(diag, stage, outcome) -> None:
     _y, q, _X = diag.load_panel(outcome)
-    wide = stage.build_threshold_grid_hansen_trim(q, diag.DIAG_TRIM, None, diag.DIAG_MIN_REGIME_FRAC)
+    wide = stage.build_threshold_grid_hansen_trim(q, diag.DIAG_TRIM, None,
+                                                  diag.DIAG_MIN_REGIME_FRAC)
     production = stage.build_threshold_grid_hansen_trim(q, diag.LEGACY_TRIM, stage.GRID_MAX_POINTS,
                                             stage.MIN_REGIME_FRAC)
     missing = np.setdiff1d(production, wide, assume_unique=False)
@@ -139,11 +140,14 @@ def test_wide_grid_is_a_superset_of_the_production_grid(diag, stage, outcome) ->
 @pytest.mark.parametrize("outcome", OUTCOMES)
 def test_every_ladder_grid_is_inside_the_wide_grid(diag, stage, outcome) -> None:
     _y, q, _X = diag.load_panel(outcome)
-    wide = stage.build_threshold_grid_hansen_trim(q, diag.DIAG_TRIM, None, diag.DIAG_MIN_REGIME_FRAC)
+    wide = stage.build_threshold_grid_hansen_trim(q, diag.DIAG_TRIM, None,
+                                                  diag.DIAG_MIN_REGIME_FRAC)
     for trim in diag.TRIM_LADDER:
-        g = stage.build_threshold_grid_hansen_trim(q, trim, None, diag._diag_min_regime_frac(stage, trim))
+        g = stage.build_threshold_grid_hansen_trim(q, trim, None, diag._diag_min_regime_frac(stage,
+                                                                                             trim))
         missing = np.setdiff1d(g, wide, assume_unique=False)
-        assert missing.size == 0, f"{outcome} trim={trim}: {missing.size} candidates outside the 1 % grid"
+        assert missing.size == 0, (f"{outcome} trim={trim}: {missing.size} candidates outside the "
+                                   f"1 % grid")
 
 
 # ---------------------------------------------------------------------------
@@ -170,7 +174,8 @@ def test_local_minimum_indices_edge_cases(diag, seq, expected) -> None:
     assert list(diag.local_minimum_indices(seq)) == expected
 
 
-def test_local_minima_are_a_subset_of_the_profile_and_rank_1_is_the_argmin(diag, stage, summary) -> None:
+def test_local_minima_are_a_subset_of_the_profile_and_rank_1_is_the_argmin(diag, stage,
+                                                                           summary) -> None:
     """On the real CDI profile: rank 1 must be the global argmin of SSE."""
     profile = diag.build_profile(stage, "CDI")
     tau_primary = float(summary.loc["CDI", "tau_hat"])

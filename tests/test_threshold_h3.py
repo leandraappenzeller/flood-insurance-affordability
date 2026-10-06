@@ -235,14 +235,16 @@ class TestWeakIdFlags:
         assert f["weak_identification_hard"] is False
 
     def test_grid_boundary_flag_is_hard(self):
-        kw = self._clean(); kw["tau_hat"] = kw["grid"][-1]
+        kw = self._clean()
+        kw["tau_hat"] = kw["grid"][-1]
         f = tr.compute_weak_id_flags(**kw)
         assert f["threshold_at_grid_boundary"] is True
         assert f["weak_identification_hard"] is True
         assert "candidate-support boundary" in f["weak_identification_reason"]
 
     def test_flat_profile_flag_is_hard(self):
-        kw = self._clean(); kw["sse_seq"] = np.full(50, 2.0)  # no improvement
+        kw = self._clean()
+        kw["sse_seq"] = np.full(50, 2.0)  # no improvement
         f = tr.compute_weak_id_flags(**kw)
         assert f["objective_profile_flat"] is True
         assert f["weak_identification_hard"] is True
@@ -368,7 +370,8 @@ def _fake_result(outcome, verdict, **over):
         slope_change_p_raw_one_sided=0.001, slope_change_p_holm_one_sided=0.002,
         slope_decrease_p_raw_one_sided=0.999, slope_decrease_p_holm_one_sided=0.999,
         slope_change_contradicted=False,
-        slope_change_supported=True, shape_label="Upward slope shift: positive relationship becomes steeper",
+        slope_change_supported=True, shape_label="Upward slope shift: positive relationship "
+                                                 "becomes steeper",
         outcome_h3_verdict=verdict, n_below=400, n_above=600, counties_below=50, counties_above=60,
         weak_identification_flag=False, weak_identification_reason="", bootstrap_draws_valid=2000,
     )
@@ -381,7 +384,8 @@ class TestSummarySchema:
         results = {
             "CER": _fake_result("CER", tr.H3_VERDICT_SUPPORTED),
             "CDI": _fake_result("CDI", tr.H3_VERDICT_NO_THRESHOLD, threshold_supported=False),
-            "DII": _fake_result("DII", tr.H3_VERDICT_NO_SLOPE_INCREASE, slope_change_supported=False),
+            "DII": _fake_result("DII", tr.H3_VERDICT_NO_SLOPE_INCREASE,
+                                slope_change_supported=False),
         }
         df = tr.build_h3_summary(list(results.values()), mode="final", n_boot=2000, seed=42)
         for col in REQUIRED_H3_SUMMARY_COLUMNS:
@@ -424,11 +428,11 @@ class TestControlExclusionDecomposition:
         # 3 clean, 2 ACS join misses (all ACS raw NaN), 1 present-but-suppressed
         # (row present -> tenure_total=0 so homeownership_rate = NaN via 0/0).
         rows = []
-        for i in range(3):  # clean
+        for _ in range(3):  # clean
             rows.append(dict(homeownership_rate=0.6, poverty_rate=0.1, sfha_share=0.5,
                              prefirm_share=0.2, tenure_total=100.0, owner_occupied=60.0,
                              poverty_total=100.0, below_poverty=10.0))
-        for i in range(2):  # join miss: no ACS row -> all raw NaN, rates NaN
+        for _ in range(2):  # join miss: no ACS row -> all raw NaN, rates NaN
             rows.append(dict(homeownership_rate=np.nan, poverty_rate=np.nan, sfha_share=0.5,
                              prefirm_share=0.2, tenure_total=np.nan, owner_occupied=np.nan,
                              poverty_total=np.nan, below_poverty=np.nan))
@@ -513,7 +517,8 @@ class TestSingularPlural:
         assert "have a supported threshold" not in s
 
     def test_two_thresholds_is_plural(self):
-        r = self._res({"CER": tr.H3_VERDICT_NO_SLOPE_INCREASE, "CDI": tr.H3_VERDICT_NO_SLOPE_INCREASE,
+        r = self._res({"CER": tr.H3_VERDICT_NO_SLOPE_INCREASE,
+                       "CDI": tr.H3_VERDICT_NO_SLOPE_INCREASE,
                        "DII": tr.H3_VERDICT_NO_THRESHOLD},
                       {"CER": True, "CDI": True, "DII": False})
         s = tr._overall_h3_conclusion(r)
@@ -538,7 +543,8 @@ class TestUnsupportedRetentionAndFamilySize:
                                 tau_ci_disconnected=True),
             "DII": _fake_result("DII", tr.H3_VERDICT_NO_THRESHOLD, threshold_supported=False),
         }
-        df = tr.build_h3_summary(list(results.values()), mode="final", n_boot=2000, seed=1).set_index("outcome")
+        df = tr.build_h3_summary(list(results.values()), mode="final", n_boot=2000,
+                                 seed=1).set_index("outcome")
         assert not df.loc["CDI", "threshold_supported"]
         assert df.loc["CDI", "tau_hat"] == pytest.approx(0.009)      # retained
         # The Stage-2b set is retained too, WITH the qualifiers: the bounds say
@@ -581,7 +587,8 @@ class TestSampleDefinition:
 
     def test_cer_positive_full_exit_reports_retained(self):
         s = tr._sample_definition_string("CER", n_tracts=40052,
-                                         n_before_completeness_filter=40052, n_full_exit_retained=3552)
+                                         n_before_completeness_filter=40052,
+                                         n_full_exit_retained=3552)
         assert "3,552 full-market-exit tracts (CER=1) retained" in s
 
     def test_intensive_margin_has_no_exit_clause(self):

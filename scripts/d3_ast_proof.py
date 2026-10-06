@@ -849,11 +849,11 @@ def prove(repo: str, anchor: str, rel: str) -> tuple[bool, str]:
         else:
             new_rest = [s for s in new_rest if s is not hit[0]]
             notes.append(f"  added non-def   {base}: {text}")
-    for q in replaced:
+    for q_spec in replaced:
         # "name*": the signature was approved to change too (CL-4.12: a fixture
         # that now requests the shared conftest fixture); it is printed.
-        sig = q.endswith("*")
-        q = q.rstrip("*")
+        sig = q_spec.endswith("*")
+        q = q_spec.rstrip("*")
         o, n = _find_def(old_defs, q), _find_def(new_defs, q)
         if o is None or n is None:
             fails.append(f"replaced {q}: missing in the {'anchor' if o is None else 'new'} file")
@@ -938,7 +938,8 @@ def prove(repo: str, anchor: str, rel: str) -> tuple[bool, str]:
     n_c = [ast.dump(s, include_attributes=False) for s in new_rest]
     if o_c != n_c:
         i = next((j for j, (x, y) in enumerate(zip(o_c, n_c)) if x != y), min(len(o_c), len(n_c)))
-        fails.append(f"C: non-def sequence differs at position {i} (old {len(o_c)}, new {len(n_c)})")
+        fails.append(f"C: non-def sequence differs at position {i} "
+                     f"(old {len(o_c)}, new {len(n_c)})")
 
     for f in fails:
         print(f"  FAIL {base}: {f}")

@@ -40,7 +40,6 @@ than its main(), so the repository's no-writes guard stays green.
 
 from __future__ import annotations
 
-import io
 import json
 import os
 import sys
@@ -119,7 +118,8 @@ class TestReferenceSample:
         (GRID_MAX_POINTS is None), so nothing can truncate Hansen's candidate set
         here. Kept as an assertion rather than deleted: if a cap is ever
         reintroduced, this replication must be the first thing to notice."""
-        assert tr.GRID_MAX_POINTS is None or             len(np.unique(design["q_model"])) < tr.GRID_MAX_POINTS
+        assert (tr.GRID_MAX_POINTS is None
+                or len(np.unique(design["q_model"])) < tr.GRID_MAX_POINTS)
 
 
 # =============================================================
@@ -342,7 +342,7 @@ class TestValidationProvenanceAndScope:
         path = os.path.join(hv.BASE_DIR, "hansen", "growth.R")
         if not os.path.exists(path):
             pytest.skip("hansen/growth.R absent")
-        assert "863" in io.open(path, encoding="utf-8", errors="replace").read()
+        assert "863" in open(path, encoding="utf-8", errors="replace").read()
 
     def test_literacy_targets_stay_blocked_in_the_artefact(self, vtable):
         blocked = vtable[vtable["verdict"] == "blocked"]
@@ -383,7 +383,7 @@ class TestValidationArtefactOnDisk:
         path = os.path.join(hv.BASE_DIR, hv.VALIDATION_OUT_DIR, hv.VALIDATION_CSV)
         if not os.path.exists(path):
             pytest.skip("hansen_validation.csv absent")
-        head = io.open(path, encoding="utf-8").read(6000)
+        head = open(path, encoding="utf-8").read(6000)
         assert "PAGE-VERIFIED" in head
         assert "863" in head
         assert "not held in this repository" in head
@@ -392,7 +392,7 @@ class TestValidationArtefactOnDisk:
         path = os.path.join(hv.BASE_DIR, hv.VALIDATION_OUT_DIR, hv.VALIDATION_MANIFEST)
         if not os.path.exists(path):
             pytest.skip("hansen_validation_manifest.json absent")
-        man = json.load(io.open(path, encoding="utf-8"))
+        man = json.load(open(path, encoding="utf-8"))
         rel = (hv.VALIDATION_OUT_DIR.replace(os.sep, "/") + "/" + hv.VALIDATION_CSV)
         assert man["outputs"] == [rel]
         assert man["n_boot"] == hv.FINAL_N_BOOT

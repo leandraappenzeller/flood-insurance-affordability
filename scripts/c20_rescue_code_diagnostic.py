@@ -386,6 +386,7 @@ def _figure(units: pd.DataFrame, path: str, y0: int, y1: int) -> None:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+
     import labels as GL
 
     fig, ax = plt.subplots(figsize=(8.5, 7.5))
@@ -417,6 +418,7 @@ def _figure(units: pd.DataFrame, path: str, y0: int, y1: int) -> None:
 
 def main(allow_dirty: bool = False) -> None:
     import duckdb
+
     import core_geo
     import core_io
 
@@ -512,7 +514,8 @@ def main(allow_dirty: bool = False) -> None:
     ivr = panel.set_index("fips11")["income_vintage_rescued"] \
         if "income_vintage_rescued" in panel else pd.Series(dtype=object)
     tab_b["income_vintage_rescued"] = tab_b["rescue_fips11"].map(ivr)
-    tab_b["in_part_c"] = tab_b["in_panel_2023"] & tab_b["is_exact_partition"].fillna(False).astype(bool)
+    tab_b["in_part_c"] = (tab_b["in_panel_2023"]
+                          & tab_b["is_exact_partition"].fillna(False).astype(bool))
     st = panel.set_index("fips11")["propertyState"]
     tab_b["propertyState"] = tab_b["rescue_fips11"].map(st)
     order_b = ["rescue_fips11", "state_fips", "propertyState", "vintage_topology",
@@ -625,7 +628,8 @@ def main(allow_dirty: bool = False) -> None:
                        "n_successor_found": np.nan}
                 if row["file_present"]:
                     sq2_inputs.append(path)
-                    f = pd.read_parquet(path, columns=["unit_id"])["unit_id"].astype(str).str.zfill(11)
+                    f = pd.read_parquet(path,
+                                        columns=["unit_id"])["unit_id"].astype(str).str.zfill(11)
                     row.update(n_rows=int(len(f)), n_rescue_found=int(f.isin(c_codes).sum()),
                                n_successor_found=int(f.isin(c_succ).sum()))
                 rows_q.append(row)
@@ -674,7 +678,7 @@ def main(allow_dirty: bool = False) -> None:
                             "policies_2024"]].to_dict("records")
 
     comp_rows, in_comp = [], set()
-    for cid, (c10, c20) in comps.items():
+    for _cid, (c10, c20) in comps.items():
         codes = sorted(set(c10) | set(c20))
         if not any(c in panel_codes for c in codes):
             continue

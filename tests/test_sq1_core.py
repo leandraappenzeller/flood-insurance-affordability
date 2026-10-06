@@ -40,7 +40,6 @@ Grouped by what they protect:
  11  downstream schema stability
 """
 
-import io
 import json
 import os
 import re
@@ -77,7 +76,7 @@ def _load(filename: str, alias: str):
 
 
 def _source(filename: str) -> str:
-    return io.open(os.path.join(_SRC, filename), encoding="utf-8").read()
+    return open(os.path.join(_SRC, filename), encoding="utf-8").read()
 
 
 def _has_primary_outputs() -> bool:
@@ -147,7 +146,8 @@ class TestWeightedQuantiles:
 
     def test_equal_weighting_odd_n_returns_the_middle_order_statistic(self):
         v = np.array([5.0, 1.0, 3.0])
-        assert core_stats.weighted_quantiles(v, core.equal_weights(3), [50])[0] == pytest.approx(3.0)
+        assert core_stats.weighted_quantiles(v, core.equal_weights(3),
+                                             [50])[0] == pytest.approx(3.0)
 
     def test_equal_and_policy_weighting_give_different_answers(self):
         """The whole point of reporting both: they are different estimands."""
@@ -578,7 +578,8 @@ class TestValidation:
     @pytest.mark.parametrize("mutate,pattern", [
         (lambda d: d.assign(fips11=["1208600010", "12086000102"]), "not 11 digits"),
         (lambda d: d.assign(fips11=["12086000101", "12086000101"]), "duplicated"),
-        (lambda d: d.assign(median_hh_income=[0.0, 60_000.0]), "non-positive median household income"),
+        (lambda d: d.assign(median_hh_income=[0.0, 60_000.0]), "non-positive median household "
+                                                               "income"),
         (lambda d: d.assign(n_policies=[0, 20]), "non-positive policy weight"),
         (lambda d: d.assign(median_premium=[-1.0, 600.0]), "negative or non-finite"),
         (lambda d: d.drop(columns=[core.FIAR_DEF_CBO]), "missing required column"),
@@ -734,7 +735,8 @@ class TestModuleHygiene:
         m3b = re.search(r'\("ROB3b",.*?\n.*?dict\((.*?)\)', src, re.S)
         assert m3b and "min_policies=MIN_POLICIES_PER_TRACT" in m3b.group(1)
 
-    @pytest.mark.skipif(not os.path.exists(os.path.join(ROBUSTNESS_DIR, "r03_minimum_policy_floor.csv")),
+    @pytest.mark.skipif(not os.path.exists(os.path.join(ROBUSTNESS_DIR,
+                                                        "r03_minimum_policy_floor.csv")),
                         reason="requires a completed 09b run")
     def test_min25_output_records_the_rescues_as_held_constant(self):
         r3 = pd.read_csv(os.path.join(ROBUSTNESS_DIR, "r03_minimum_policy_floor.csv"))
@@ -987,7 +989,8 @@ class TestPrimaryOutputContract:
                              - float(r["reference_band_share"])))
                 # Empty on a comparable row. An empty CSV cell round-trips as
                 # NaN, so both spellings of "nothing to say" are accepted.
-                assert pd.isna(r["non_comparability_reason"]) or                     not str(r["non_comparability_reason"]).strip()
+                assert (pd.isna(r["non_comparability_reason"])
+                        or not str(r["non_comparability_reason"]).strip())
             else:
                 assert pd.isna(r["share_difference_percentage_points"]), (
                     "a share of policies was differenced against CBO's share of "
@@ -1056,8 +1059,9 @@ class TestPrimaryOutputContract:
             assert phrase not in text
 
     def test_the_manifest_is_valid_and_free_of_absolute_user_paths(self):
-        path = os.path.join(_ROOT, "output", "tables", "sq1", "primary", "sq1_primary_manifest.json")
-        m = json.load(io.open(path, encoding="utf-8"))
+        path = os.path.join(_ROOT, "output", "tables", "sq1", "primary",
+                            "sq1_primary_manifest.json")
+        m = json.load(open(path, encoding="utf-8"))
         for key in ("analysis", "research_question", "hypothesis", "executed_utc",
                     "environment", "git", "inputs", "benchmarks", "inference",
                     "outputs", "warnings", "runtime_seconds"):
@@ -1084,7 +1088,7 @@ class TestRobustnessOutputContract:
             assert col in s.columns, f"r06 missing {col}"
 
     def test_the_summary_states_no_second_h1_verdict(self):
-        blob = io.open(os.path.join(ROBUSTNESS_DIR, "r06_robustness_summary.csv"),
+        blob = open(os.path.join(ROBUSTNESS_DIR, "r06_robustness_summary.csv"),
                        encoding="utf-8").read().lower()
         for phrase in ("h1 supported", "h1 not supported", "h1 partially supported"):
             assert phrase not in blob
@@ -1106,8 +1110,9 @@ class TestRobustnessOutputContract:
             assert not name.startswith("r0"), f"robustness file {name} leaked into primary/"
 
     def test_the_robustness_manifest_records_the_primary_hashes_it_depends_on(self):
-        path = os.path.join(_ROOT, "output", "tables", "sq1", "robustness", "sq1_robustness_manifest.json")
-        m = json.load(io.open(path, encoding="utf-8"))
+        path = os.path.join(_ROOT, "output", "tables", "sq1", "robustness",
+                            "sq1_robustness_manifest.json")
+        m = json.load(open(path, encoding="utf-8"))
         dep = m["depends_on_primary"]
         assert dep["sha256"] and all(len(h) == 64 for h in dep["sha256"].values())
         assert "primary_h1_verdict" in dep
@@ -1426,7 +1431,8 @@ class TestProducerGuardWiring:
         for i in rob.stage_inputs(base, proc, nfip):
             _touch(i.path)
         acs = os.path.join(proc, rob.ACS_ANALYSIS_FILENAME_TMPL.format(year=rob.YEARS[0]))
-        (primary_manifest, primary_script), (match_manifest, match_script) = rob.producer_manifests(base)
+        (primary_manifest, primary_script), (match_manifest,
+                                             match_script) = rob.producer_manifests(base)
         _write_manifest_json(primary_manifest, primary_script, [
             ("data/processed/nfip_sfh_analysis.parquet", core_io.sha256_file(nfip))])
         _write_manifest_json(match_manifest, match_script, [
@@ -1508,7 +1514,8 @@ class TestProducerGuardWiring:
         with pytest.raises(RuntimeError, match="no input in common"):
             mod.assert_shared_inputs_agree([a, b], str(tmp_path), False, "t.py")
 
-    def test_09e_main_checks_three_manifests_then_their_agreement_then_stops(self, tmp_path, monkeypatch):
+    def test_09e_main_checks_three_manifests_then_their_agreement_then_stops(self, tmp_path,
+                                                                             monkeypatch):
         mod = _load("09e_income_basis_comparison.py", "_09e_guard_wiring")
         calls: list[tuple] = []
         agreed: list[list[str]] = []

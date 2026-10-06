@@ -70,27 +70,26 @@ from collections.abc import Callable
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from config import (
-    YEARS,
-    PROCESSED_DATA_DIR,
-    RAW_DATA_DIR,
-    MIN_POLICIES_PER_TRACT,
-    IN_FORCE_MODE,
-    IN_FORCE_SNAPSHOT_MONTH_DAY,
-    EXCLUDE_CANCELLED_AT_SNAPSHOT,
-)
+import argparse
 
+import duckdb
 import numpy as np
 import pandas as pd
-import duckdb
-from scipy import stats          # W6 slope diagnostics: the RESET F distribution
-
-import argparse
+from scipy import stats  # W6 slope diagnostics: the RESET F distribution
 
 # --- the shared SQ1 library is a NORMAL import: it carries no pipeline number,
 #     because a library has no position in the stage ordering. ---
 import core_geo
 import core_io
+from config import (
+    EXCLUDE_CANCELLED_AT_SNAPSHOT,
+    IN_FORCE_MODE,
+    IN_FORCE_SNAPSHOT_MONTH_DAY,
+    MIN_POLICIES_PER_TRACT,
+    PROCESSED_DATA_DIR,
+    RAW_DATA_DIR,
+)
+
 # YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
 # pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
 # list type — so the primary run is unchanged (core_io.PAIR_YEARS).
@@ -100,11 +99,12 @@ YEARS = list(core_io.run_context().years)
 # output/tables and output/logs move under the pass tree (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 import core_stats
+import labels as GL  # noqa: E402
+
 # The deductible code -> USD table (F-125). nfip_universes is the NFIP schema
 # layer and imports nothing from SQ1 or SQ2, so F-60 holds.
 import nfip_universes
 import sq1_core as _core
-import labels as GL  # noqa: E402
 
 # --- 07_acs_nfip_match, by file path, for THREE DEFINITION HELPERS AND NOTHING
 #     ELSE: in_force_predicate(), in_force_snapshot_date() and
@@ -159,7 +159,8 @@ FIAR_TRACT_FILENAME_TMPL = _core.fiar_tract_filename_tmpl(ANALYSIS_INCOME_BASIS)
 # (CER/CDI/DII) rise MONOTONICALLY with affordability burden (FIAR) at all,
 # before 10_SQ2_threshold.py asks whether that rise is a DISCONTINUITY at a
 # threshold tau*?
-BASELINE_YEAR: int = min(YEARS)                            # burden + weight year (= response denominator year)
+# burden + weight year (= response denominator year)
+BASELINE_YEAR: int = min(YEARS)
 OUTCOME_YEARS: tuple[int, int] = (min(YEARS), max(YEARS))  # (earlier, later) for the responses
 
 # Which FIAR definition(s) to run the whole link on. "CBO" (FIAR_median) is the
@@ -197,7 +198,8 @@ OUTCOME_META: dict[str, dict[str, str]] = {
                 adverse="share buying contents cover fell (extensive contents margin)",
                 sample="survivors - >=1 in-force policy in both years"),
 }
-CER_OUTCOME: str = "CER"   # the one outcome that keeps full-exit tracts + the re-geocoding safeguard
+# the one outcome that keeps full-exit tracts + the re-geocoding safeguard
+CER_OUTCOME: str = "CER"
 
 # Dose-response reporting scope. This file never adds a state code: it is
 # NATIONAL. 14_casestudies.py (appendix case studies) rebinds RESPONSE_SCOPES at
@@ -208,7 +210,8 @@ RESPONSE_SCOPES: list[str] = ["NATIONAL"]
 N_BINS: int = 10                                 # FIAR quantile bins for the gradient (deciles)
 N_BOOT: int = 2_000                              # county-cluster bootstrap replicates
 N_PERM: int = 999                                # Spearman permutation replicates
-MIN_POLICIES: int = MIN_POLICIES_PER_TRACT       # = 10; already imposed upstream — diagnostic check only
+# = 10; already imposed upstream — diagnostic check only
+MIN_POLICIES: int = MIN_POLICIES_PER_TRACT
 
 # Re-geocoding safeguard (verbatim from 10_SQ2_threshold.py, Section 3.5): a near-1
 # |CER| swing offset within its own county is a 2010-vs-2020 boundary artifact, not
@@ -919,15 +922,18 @@ def build_link_panel(proc_dir: str, crosswalk_path: "str | None" = None,
     # CER on the full sample (exits retained at 1.0); the intensive/contents margins
     # on survivors only — their _y1 means are NaN for exits.
     panel["CER"] = (panel["n_policies"] - panel["n_policies_y1"]) / panel["n_policies"]
-    panel["CDI"] = (panel["mean_coverage_y0"] - panel["mean_coverage_y1"]) / panel["mean_coverage_y0"]
-    panel["DII"] = (panel["mean_deductible_y1"] - panel["mean_deductible_y0"]) / panel["mean_deductible_y0"]
+    panel["CDI"] = (panel["mean_coverage_y0"]
+                    - panel["mean_coverage_y1"]) / panel["mean_coverage_y0"]
+    panel["DII"] = (panel["mean_deductible_y1"]
+                    - panel["mean_deductible_y0"]) / panel["mean_deductible_y0"]
     panel["CTU"] = panel["share_contents_y0"] - panel["share_contents_y1"]
     exits = ~panel["survivor"]
     panel.loc[exits, ["CDI", "DII", "CTU"]] = np.nan
 
     panel["regeocode_flag"] = flag_regeocoding_risk(panel)
 
-    attrition_log: AttritionLog = [("A", f"unit_panel {y0}_{y1} (in_fiar_panel) x responses link built",
+    attrition_log: AttritionLog = [("A", f"unit_panel {y0}_{y1} (in_fiar_panel) x responses link "
+                                         f"built",
                                     0, len(panel))]
 
     n_exit = int(exits.sum())
@@ -935,7 +941,8 @@ def build_link_panel(proc_dir: str, crosswalk_path: "str | None" = None,
     n_flag = int(panel["regeocode_flag"].sum())
     below_min = int((panel["n_policies"] < MIN_POLICIES).sum())
     if below_min:
-        print(f"  NOTE: {below_min:,} units carry n_policies < {MIN_POLICIES} (cross-year retention) -- kept, as upstream.")
+        print(f"  NOTE: {below_min:,} units carry n_policies < {MIN_POLICIES} (cross-year "
+              f"retention) -- kept, as upstream.")
     print(f"  Outcomes built: CER retains {n_exit:,} full-exit units (CER=1.0); "
           f"CDI/DII/CTU defined on {n_surv:,} survivor units (>=1 in-force policy in {y1}); "
           f"{n_flag:,} re-geocoding-flagged (Section 3.5, CER only).")
@@ -974,7 +981,8 @@ def compute_gradient(
         fiar_bin = sub[fiar_col].to_numpy(dtype=float)
         lo, hi, se = cluster_bootstrap_ci(
             sub, "county5",
-            lambda d: weighted_mean(d[y_col].to_numpy(dtype=float), d["n_policies"].to_numpy(dtype=float)),
+            lambda d: weighted_mean(d[y_col].to_numpy(dtype=float),
+                                    d["n_policies"].to_numpy(dtype=float)),
             N_BOOT, RANDOM_SEED + b,
         )
         rows.append({
@@ -1191,12 +1199,14 @@ def _dose_response_estimates(
 
             for scope in RESPONSE_SCOPES:
                 df_scope = panel if scope == "NATIONAL" else panel[panel["propertyState"] == scope]
-                df_scope = df_scope[np.isfinite(df_scope[fiar_col]) & np.isfinite(df_scope[outcome])].copy()
+                df_scope = df_scope[np.isfinite(df_scope[fiar_col])
+                                    & np.isfinite(df_scope[outcome])].copy()
                 if len(df_scope) < N_BINS:
                     say(f"\n  [{outcome} | {scope}] only {len(df_scope):,} tracts -- skipped "
                         f"(need >= N_BINS={N_BINS}).")
                     continue
-                say(f"\n--- Gradient and association: outcome={outcome}  scope={scope}  ({len(df_scope):,} tracts, "
+                say(f"\n--- Gradient and association: outcome={outcome}  scope={scope}  "
+                    f"({len(df_scope):,} tracts, "
                     f"{df_scope['county5'].nunique():,} counties) ---")
 
                 grad = compute_gradient(df_scope, fiar_col, outcome, scope, fiar_definition)
@@ -1209,7 +1219,8 @@ def _dose_response_estimates(
                 for sample, dfs in _samples_for_outcome(df_scope, outcome):
                     if len(dfs) < 3:
                         continue
-                    assoc = compute_association(dfs, fiar_col, outcome, scope, fiar_definition, sample)
+                    assoc = compute_association(dfs, fiar_col, outcome, scope, fiar_definition,
+                                                sample)
                     all_assoc_rows.append(assoc)
                     # --- W6: the same two slopes, diagnosed (no re-estimation:
                     #     weighted_bivariate_fit reproduces weighted_ols_slope's
@@ -1218,10 +1229,13 @@ def _dose_response_estimates(
                         dfs, fiar_col, outcome, scope, fiar_definition, sample)
                     all_diag_rows.extend(d_rows)
                     all_diag_obs.extend(d_obs)
-                    sig = "**" if (np.isfinite(assoc["rho_perm_p"]) and assoc["rho_perm_p"] < 0.05) else \
-                          ("*" if (np.isfinite(assoc["rho_perm_p"]) and assoc["rho_perm_p"] < 0.10) else "")
+                    sig = "**" if (np.isfinite(assoc["rho_perm_p"]) and assoc["rho_perm_p"]
+                                   < 0.05) else \
+                          ("*" if (np.isfinite(assoc["rho_perm_p"]) and assoc["rho_perm_p"] < 0.10)
+                           else "")
                     say(f"    [{sample:<22}] rho={assoc['spearman_rho']:+.3f} "
-                        f"[{assoc['rho_ci_lo']:+.3f},{assoc['rho_ci_hi']:+.3f}] p={assoc['rho_perm_p']:.3f}{sig}  "
+                        f"[{assoc['rho_ci_lo']:+.3f},{assoc['rho_ci_hi']:+.3f}] "
+                        f"p={assoc['rho_perm_p']:.3f}{sig}  "
                         f"slope/pp={assoc['slope_per_pp_fiar']:+.4f} "
                         f"[{assoc['slope_ci_lo']:+.4f},{assoc['slope_ci_hi']:+.4f}]  "
                         f"semi-elast/doubling={assoc['semi_elasticity_per_doubling']:+.4f} "
@@ -1356,7 +1370,8 @@ def run_dose_response(proc_dir: str, verbose: bool = True) -> None:
     all_gradient_rows, all_assoc_rows, all_diag_rows, all_diag_obs = (
         _dose_response_estimates(panel, say))
 
-    df_gradient = pd.concat(all_gradient_rows, ignore_index=True) if all_gradient_rows else pd.DataFrame()
+    df_gradient = pd.concat(all_gradient_rows,
+                            ignore_index=True) if all_gradient_rows else pd.DataFrame()
     df_assoc = pd.DataFrame(all_assoc_rows)
     res_dir = _write_response_tables(df_gradient, df_assoc, say)
     _write_slope_diagnostics(all_diag_rows, all_diag_obs, res_dir, say)

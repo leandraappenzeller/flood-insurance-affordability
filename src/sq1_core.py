@@ -447,7 +447,7 @@ FIAR_NUMERATOR_PHRASE: dict[str, str] = {
 }
 
 
-def fiar_formula(definition: str, spec: "BasisSpec") -> str:
+def fiar_formula(definition: str, spec: BasisSpec) -> str:
     """The formula string for one FIAR definition under one income basis.
 
     This is a FUNCTION rather than a constant because the denominator is not
@@ -469,7 +469,7 @@ def fiar_formula(definition: str, spec: "BasisSpec") -> str:
             f"{spec.fiar_denominator_phrase}")
 
 
-def fiar_formulas(spec: "BasisSpec") -> dict[str, str]:
+def fiar_formulas(spec: BasisSpec) -> dict[str, str]:
     """Every FIAR definition's formula string under one basis: the manifest's
     `fiar_definitions` block."""
     return {d: fiar_formula(d, spec) for d in FIAR_NUMERATOR_PHRASE}
@@ -1448,7 +1448,8 @@ def validate_fiar_frame(df: pd.DataFrame, label: str) -> None:
         if col in df.columns:
             bad = ~np.isfinite(df[col].to_numpy(dtype=float)) | (df[col] < 0)
             if bad.any():
-                raise ValueError(f"[{label}] {int(bad.sum())} tract(s) with negative or non-finite {col}")
+                raise ValueError(f"[{label}] {int(bad.sum())} tract(s) with negative or non-finite "
+                                 f"{col}")
 
     for col in (FIAR_DEF_CBO, FIAR_DEF_MEAN):
         v = df[col].to_numpy(dtype=float)

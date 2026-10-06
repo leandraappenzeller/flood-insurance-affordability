@@ -152,7 +152,8 @@ def _place_h() -> list[str]:
         variables = node.values[keys.index("variables")]
         if any(isinstance(e, ast.Constant) and e.value == "B19001_002E" for e in variables.elts):
             labels = ast.literal_eval(node.values[keys.index("labels")])
-            return [c for c in labels if c.startswith("hh_") and c not in ("hh_total", "hh_total_moe")]
+            return [c for c in labels if c.startswith("hh_") and c not in ("hh_total",
+                                                                           "hh_total_moe")]
     raise AssertionError("04 declares no table whose variables include B19001_002E")
 
 
@@ -217,8 +218,10 @@ class TestTheClosedClasses:
             assert lo < hi, f"{source} {cls}: lower {lo} is not below upper {hi}"
         for earlier, later in zip(EXPECTED_COLS, EXPECTED_COLS[1:]):
             assert bounds[earlier][1] == bounds[later][0], (
-                f"{source}: {earlier} ends at {bounds[earlier][1]} but {later} starts at {bounds[later][0]}")
-        assert bounds[EXPECTED_COLS[0]][0] == 0.0, f"{source}: the first class does not start at zero"
+                f"{source}: {earlier} ends at {bounds[earlier][1]} but {later} starts at "
+                f"{bounds[later][0]}")
+        assert bounds[EXPECTED_COLS[0]][0] == 0.0, (f"{source}: the first class does not start at "
+                                                    f"zero")
 
     @pytest.mark.parametrize("cls", EXPECTED_COLS)
     def test_core_stats_midpoint_is_the_centre_of_the_class(self, cls):
@@ -278,7 +281,8 @@ class TestTheOpenTop:
         row = {col: 0.0 for col in TR.B19001_COLS}
         row.update({OPEN_CLASS: 40.0, "hh_total": 40.0, "unit_id": "12086010200",
                     "propertyState": "FL", "median_premium": 1_000.0})
-        y_star = OPEN_CLASS_OPENS_AT + 60_000.0            # inside the open class under either convention
+        # inside the open class under either convention
+        y_star = OPEN_CLASS_OPENS_AT + 60_000.0
         out = TR.compute_hbs(pd.DataFrame([row]), 1_000.0 / y_star)
         assert out.loc[0, "HBS"] == pytest.approx(1.0)
         assert out.loc[0, "HBS_interp"] == pytest.approx(out.loc[0, "HBS"])

@@ -186,8 +186,6 @@ import urllib.request
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from config import IN_FORCE_MODE, IN_FORCE_SNAPSHOT_MONTH_DAY
-
 import duckdb
 import pandas as pd
 
@@ -195,6 +193,7 @@ import core_io
 import core_stats
 import labels as GL
 import nfip_universes
+from config import IN_FORCE_MODE, IN_FORCE_SNAPSHOT_MONTH_DAY
 
 # The project's single in-force definition. Reached through the wrapper below,
 # never called anywhere else in this file.
@@ -334,8 +333,9 @@ FEMA_PUBLISHED_SOURCE: str = (
 # jurisdiction split is reported rather than chosen silently: FEMA's published
 # series turns out to match the ALL-jurisdiction total more closely, which is
 # evidence about what that series counts.
+# The split string is kept on purpose (SIM905): 51 codes read as a list here.
 STATES_50_DC: frozenset[str] = frozenset(
-    "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN "
+    "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN "  # noqa: SIM905
     "MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA "
     "WV WI WY".split())
 TERRITORIES: frozenset[str] = frozenset({"PR", "VI", "GU", "AS", "MP"})
@@ -677,7 +677,7 @@ class OpenFemaClient:
 # #####################################################################
 
 def local_series(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
-                 years: "tuple[int, ...] | list[int]") -> pd.DataFrame:
+                 years: tuple[int, ...] | list[int]) -> pd.DataFrame:
     """Per-jurisdiction active rows and policyCount for every year, in ONE scan.
 
     The parquet is 4.7 GB. Seventeen separate scans would read it seventeen
@@ -800,7 +800,7 @@ def sfh_where_sql() -> str:
 
 
 def sfh_safety_check(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
-                     years: "tuple[int, ...] | list[int]") -> pd.DataFrame:
+                     years: tuple[int, ...] | list[int]) -> pd.DataFrame:
     """policyCount inside the thesis SFH universe, per year.
 
     This is a code-safety check on the EXISTING analyses, not a historical
@@ -812,8 +812,8 @@ def sfh_safety_check(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
 
 
 def sfh_safety_and_premium(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
-                           years: "tuple[int, ...] | list[int]"
-                           ) -> "tuple[pd.DataFrame, pd.DataFrame]":
+                           years: tuple[int, ...] | list[int]
+                           ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """sfh_safety_check, plus the SFH median premium from the SAME per-snapshot
     queries (CL-4.11).
 
@@ -887,8 +887,8 @@ def _portfolio_stats(n: int, r) -> dict[str, float]:
 
 
 def _sfh_snapshot_queries(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
-                          years: "tuple[int, ...] | list[int]", sfh_where: "str | None"
-                          ) -> "tuple[pd.DataFrame, pd.DataFrame | None]":
+                          years: tuple[int, ...] | list[int], sfh_where: str | None
+                          ) -> tuple[pd.DataFrame, pd.DataFrame | None]:
     rows, prem = [], []
     safety = ["sfh_active_rows", "sfh_sum_policyCount", "min_policyCount",
               "max_policyCount", "n_rows_policycount_ne_1"]
@@ -931,7 +931,7 @@ def _sfh_snapshot_queries(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
 
 def sfh_analysis_medians(con: duckdb.DuckDBPyConnection, analysis_sql_path: str,
                          sfh: pd.DataFrame,
-                         years: "tuple[int, ...]" = SFH_PREMIUM_CHECK_YEARS
+                         years: tuple[int, ...] = SFH_PREMIUM_CHECK_YEARS
                          ) -> dict[int, float]:
     """median(policyCost) of 03's nfip_sfh_analysis.parquet at each check year,
     under the in-force predicate the scan used (read from *sfh*, never rebuilt)
@@ -963,7 +963,7 @@ def assert_sfh_matches_analysis(sfh: pd.DataFrame, reference: dict[int, float]) 
 
 def sfh_portfolio_reference(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
                             analysis_sql_path: str, sfh: pd.DataFrame,
-                            years: "tuple[int, ...]" = SFH_PREMIUM_CHECK_YEARS
+                            years: tuple[int, ...] = SFH_PREMIUM_CHECK_YEARS
                             ) -> dict[int, dict[str, dict]]:
     """At each check year, the portfolio statistics of THE SAME ROWS twice: the
     extract's owner_sfh rows that 03's nfip_sfh_analysis.parquet holds (joined
@@ -1018,7 +1018,7 @@ def assert_portfolio_matches_analysis(reference: dict[int, dict[str, dict]]) -> 
             "against 10_SQ2_indicators before publishing this series.")
 
 
-def load_sfh_cpi(base_dir: str, years: "list[int]") -> dict[int, float]:
+def load_sfh_cpi(base_dir: str, years: list[int]) -> dict[int, float]:
     """The CPI-U annual averages the real column needs, or a stop with the fix.
 
     No silent nominal-only series: every year of the table needs its BLS annual
@@ -1039,7 +1039,7 @@ def load_sfh_cpi(base_dir: str, years: "list[int]") -> dict[int, float]:
 
 def sfh_premium_table(sfh: pd.DataFrame, cpi: dict[int, float],
                       cbo_value: float = CBO_2016_MEDIAN_PREMIUM,
-                      withheld: "dict[int, str] | None" = None) -> pd.DataFrame:
+                      withheld: dict[int, str] | None = None) -> pd.DataFrame:
     """The published table: one row per snapshot, real values through
     core_stats.deflate_to, the notes a reader needs in each row. A year in
     *withheld* (2025 without its API check) is NA with the reason as its note."""
@@ -1106,7 +1106,7 @@ _PORTFOLIO_REAL: dict[str, str] = {
 }
 
 
-def portfolio_gap_note(gap: "dict[int, dict] | None") -> str:
+def portfolio_gap_note(gap: dict[int, dict] | None) -> str:
     """The universe-gap sentence (F-130) for a notes cell or a footnote."""
     if not gap:
         return ""
@@ -1117,8 +1117,8 @@ def portfolio_gap_note(gap: "dict[int, dict] | None") -> str:
 
 
 def sfh_portfolio_table(sfh: pd.DataFrame, cpi: dict[int, float],
-                        gap: "dict[int, dict] | None" = None,
-                        withheld: "dict[int, str] | None" = None) -> pd.DataFrame:
+                        gap: dict[int, dict] | None = None,
+                        withheld: dict[int, str] | None = None) -> pd.DataFrame:
     """The published portfolio table (PORTFOLIO_COLUMNS), one row per snapshot
     2009-2025, from the same per-snapshot queries as the premium table; real
     columns through core_stats.deflate_to. *gap* (the 2023/2024 universe gap
@@ -1161,7 +1161,7 @@ def sfh_portfolio_table(sfh: pd.DataFrame, cpi: dict[int, float],
 
 
 def monthly_effective_completeness(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
-                                   client: "OpenFemaClient | None",
+                                   client: OpenFemaClient | None,
                                    first_month: str, last_month: str) -> pd.DataFrame:
     """Records by effective month in each source, side by side.
 
@@ -1302,15 +1302,15 @@ def bridge_table(local: pd.DataFrame, api: pd.DataFrame) -> pd.DataFrame:
     question the bridge answers — are these two sources the same statistical
     object — is answered far better by sixteen agreements than by one.
     """
-    l = local.set_index("year")
+    loc_y = local.set_index("year")
     a = api.set_index("year")
     rows = []
-    for y in sorted(set(l.index) & set(a.index)):
-        lp, ap = int(l.at[y, "policies_in_force"]), int(a.at[y, "policies_in_force"])
-        lr, ar = int(l.at[y, "active_rows"]), int(a.at[y, "active_rows"])
+    for y in sorted(set(loc_y.index) & set(a.index)):
+        lp, ap = int(loc_y.at[y, "policies_in_force"]), int(a.at[y, "policies_in_force"])
+        lr, ar = int(loc_y.at[y, "active_rows"]), int(a.at[y, "active_rows"])
         rows.append({
             "year": y,
-            "snapshot_date": l.at[y, "snapshot_date"],
+            "snapshot_date": loc_y.at[y, "snapshot_date"],
             "local_policies_in_force": lp,
             "api_policies_in_force": ap,
             "policies_absolute_difference": ap - lp,
@@ -1328,7 +1328,7 @@ def bridge_table(local: pd.DataFrame, api: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def gate_verdicts(bridge: pd.DataFrame) -> dict[int, "bool | None"]:
+def gate_verdicts(bridge: pd.DataFrame) -> dict[int, bool | None]:
     """Each GATE_YEARS date: True/False if both sources answered there, None if
     the bridge has no row for it (no API answer). The stage stops on a False,
     and publishes LAST_YEAR only on a True."""
@@ -1351,7 +1351,8 @@ def reproduction_table(new: pd.DataFrame, prior_csv: str) -> pd.DataFrame:
         ["year", "n_policies_in_force", "n_contracts_rows_after_cancellation"]]
     prior.columns = ["year", "diagnostic_policies_in_force", "diagnostic_active_rows"]
     m = new.merge(prior, on="year", how="inner")
-    m["policies_difference"] = (m.policies_in_force - m.diagnostic_policies_in_force).astype("Int64")
+    m["policies_difference"] = (m.policies_in_force
+                                - m.diagnostic_policies_in_force).astype("Int64")
     m["rows_difference"] = (m.active_rows - m.diagnostic_active_rows).astype("Int64")
     m["exact_match"] = (m.policies_difference == 0) & (m.rows_difference == 0)
     return m[["year", "snapshot_date", "policies_in_force", "diagnostic_policies_in_force",
@@ -1423,7 +1424,8 @@ def write_diagnostic_figure(series: pd.DataFrame, path: str,
     missing = series[series.policies_in_force.isna()]
 
     fig, ax = plt.subplots(figsize=(10, 5.5))
-    ax.plot(obs.year, obs.policies_in_force / 1e6, marker="o", label="Reconstructed (OpenFEMA microdata)")
+    ax.plot(obs.year, obs.policies_in_force / 1e6, marker="o", label="Reconstructed (OpenFEMA "
+                                                                     "microdata)")
     off_years = [y for y in FEMA_PUBLISHED_PIF if y in set(series.year)]
     if with_published and off_years:
         ax.plot(off_years, [FEMA_PUBLISHED_PIF[y] / 1e6 for y in off_years],
@@ -1451,7 +1453,7 @@ def write_diagnostic_figure(series: pd.DataFrame, path: str,
 
 
 def _sfh_footnote(prem_tbl: pd.DataFrame, statistic: str,
-                  gap: "dict[int, dict] | None" = None, extra: str = "") -> str:
+                  gap: dict[int, dict] | None = None, extra: str = "") -> str:
     """The footnote the two SFH figures share: universe, snapshot, *statistic*,
     deflator, source, the NULL buildingDescriptionCode range (read from the
     premium table's notes), *extra*, the 2025 rule and the universe gap."""
@@ -1476,7 +1478,7 @@ def _sfh_footnote(prem_tbl: pd.DataFrame, statistic: str,
 
 
 def write_sfh_premium_figure(tbl: pd.DataFrame, path: str,
-                             gap: "dict[int, dict] | None" = None) -> bool:
+                             gap: dict[int, dict] | None = None) -> bool:
     """The SFH median premium, nominal (solid) and real 2024 USD (dashed),
     y from 0, values printed at SFH_PREMIUM_LABEL_YEARS, the two RR 2.0 dates
     marked. Years without a value are not drawn."""
@@ -1533,7 +1535,7 @@ def write_sfh_premium_figure(tbl: pd.DataFrame, path: str,
 
 
 def write_sfh_portfolio_figure(tbl: pd.DataFrame, prem_tbl: pd.DataFrame, path: str,
-                               gap: "dict[int, dict] | None" = None) -> bool:
+                               gap: dict[int, dict] | None = None) -> bool:
     """Three panels: coverage per policy and the combined deductible per policy,
     nominal (solid) and real 2024 USD (dashed), and the share with contents
     cover; y from 0 in every panel, the two RR 2.0 dates marked. Years without a
@@ -1881,8 +1883,10 @@ def main(allow_dirty: bool = False, force: bool = False,
         100 * scope_tbl.policies_in_force_territories / scope_tbl.policies_in_force).round(4)
     scope_tbl["fema_published_matches_scope"] = [
         ("all jurisdictions closer" if y in FEMA_PUBLISHED_PIF and
-         abs(scope_tbl.loc[scope_tbl.year == y, "policies_in_force"].iloc[0] - FEMA_PUBLISHED_PIF[y])
-         < abs(scope_tbl.loc[scope_tbl.year == y, "policies_in_force_50_states_dc"].iloc[0] - FEMA_PUBLISHED_PIF[y])
+         abs(scope_tbl.loc[scope_tbl.year == y,
+                           "policies_in_force"].iloc[0] - FEMA_PUBLISHED_PIF[y])
+         < abs(scope_tbl.loc[scope_tbl.year == y,
+                             "policies_in_force_50_states_dc"].iloc[0] - FEMA_PUBLISHED_PIF[y])
          else ("50+DC closer" if y in FEMA_PUBLISHED_PIF else "no official comparator"))
         for y in scope_tbl.year]
     pr = puerto_rico_table(juris_local, nat_local)

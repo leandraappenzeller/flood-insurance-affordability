@@ -53,28 +53,29 @@ import os
 import sys
 from typing import Any
 
+import duckdb
 import numpy as np
 import pandas as pd
-import duckdb
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from config import IN_FORCE_MODE
-
-# The neutral provenance layer, for load_sibling only. core_io knows about files,
-# hashes, git and the console and nothing about any question family.
-import core_io
-# The glossary (core layer): the indicator names below are read from it.
-import labels as GL
-
 # The neutral geography layer. core_geo declares itself "the CORE layer, beside
 # core_io and core_stats: importable by anything, importing nothing from the
 # project", so this is the same layering relationship as core_io above. It is
 # needed by aggregate_outcome_year_ct_harmonised() below, and by nothing else
 # here: this module knows what a policy is, not what a planning region is.
 import core_geo
+
+# The neutral provenance layer, for load_sibling only. core_io knows about files,
+# hashes, git and the console and nothing about any question family.
+import core_io
+
+# The glossary (core layer): the indicator names below are read from it.
+import labels as GL
+
 # The NFIP schema layer: the one deductible code -> USD table (F-125).
 import nfip_universes
+from config import IN_FORCE_MODE
 
 # =============================================================
 # 1  THE IN-FORCE PREDICATE
@@ -182,7 +183,8 @@ def aggregate_outcome_year(
     postFIRMConstructionIndicator are NEVER NULL -- 0 of 7,696,049 rows in the
     file, and 0 in each in-force year -- so sfha_share's ELSE branch and
     prefirm_share's ELSE branch impute nothing. postFIRMConstructionIndicator
-    is a two-valued boolean (3,910,187 False / 3,785,862 True). The HEADLINE deductible is per-policy
+    is a two-valued boolean (3,910,187 False / 3,785,862 True). The HEADLINE deductible is
+    per-policy
     TOTAL (combined) deductible = building$ + (contents$ if contents coverage
     > 0), matching 10_SQ2_indicators's DII_combined/Dk (see the CASE-builder comment below);
     mean_deductible_building (building code only) is carried alongside as the
@@ -226,7 +228,8 @@ def aggregate_outcome_year(
     # (== 10_SQ2_indicators's DII_building).
     def _deductible_case(code_col: str) -> str:
         return "CASE " + " ".join(
-            f"WHEN {code_col} = '{code}' THEN {amt}" for code, amt in nfip_universes.DEDUCTIBLE_USD.items()
+            f"WHEN {code_col} = '{code}' THEN {amt}" for code,
+            amt in nfip_universes.DEDUCTIBLE_USD.items()
         ) + " ELSE NULL END"
 
     # Escape single quotes in the parquet path before interpolating it into the
@@ -266,7 +269,8 @@ def aggregate_outcome_year(
         AVG({combined_ded_case}) AS mean_deductible_combined,
         -- contents take-up: share of in-force policies that carry contents
         -- coverage, for the CTU margin (CTU = share_contents_y0 - share_contents_y1).
-        AVG(CASE WHEN totalContentsInsuranceCoverage > 0 THEN 1.0 ELSE 0.0 END) AS share_contents{extra_cols_sql}
+        AVG(CASE WHEN totalContentsInsuranceCoverage > 0 THEN 1.0 ELSE 0.0 END)
+            AS share_contents{extra_cols_sql}
     FROM read_parquet('{nfip_path_sql}')
     WHERE {where_sql}
     GROUP BY censusTract
@@ -288,7 +292,7 @@ def aggregate_outcome_year(
 def aggregate_outcome_year_ct_harmonised(
     con: duckdb.DuckDBPyConnection, nfip_path: str, year: int, include_controls: bool,
     crosswalk_path: str, ct_relationship_path: str, context: str = "",
-) -> "tuple[pd.DataFrame, dict[str, Any]]":
+) -> tuple[pd.DataFrame, dict[str, Any]]:
     """aggregate_outcome_year(), with the tract key on the SAME Connecticut
     identifier vintage as 07_acs_nfip_match.py's fiar_tract panel.
 
@@ -499,17 +503,27 @@ def indicators_from_component_sums(cer_p0: Any, cer_p1: Any, sums: Any,
     """
     p0, p1 = sums["n_policies_y0"], sums["n_policies_y1"]
     cov_mean0, cov_mean1 = safe_ratio(sums["cov_sum_y0"], p0),   safe_ratio(sums["cov_sum_y1"], p1)
-    ded_bldg0, ded_bldg1 = safe_ratio(sums["ded_b_sum_y0"], sums["n_ded_b_y0"]), safe_ratio(sums["ded_b_sum_y1"], sums["n_ded_b_y1"])
-    ded_cont0, ded_cont1 = safe_ratio(sums["ded_c_sum_y0"], sums["n_ded_c_y0"]), safe_ratio(sums["ded_c_sum_y1"], sums["n_ded_c_y1"])
-    ded_comb0, ded_comb1 = safe_ratio(sums["ded_k_sum_y0"], sums["n_ded_b_y0"]), safe_ratio(sums["ded_k_sum_y1"], sums["n_ded_b_y1"])
-    takeup0,   takeup1   = safe_ratio(sums["n_contents_y0"], p0), safe_ratio(sums["n_contents_y1"], p1)
+    ded_bldg0, ded_bldg1 = safe_ratio(sums["ded_b_sum_y0"],
+                                      sums["n_ded_b_y0"]), safe_ratio(sums["ded_b_sum_y1"],
+                                                                      sums["n_ded_b_y1"])
+    ded_cont0, ded_cont1 = safe_ratio(sums["ded_c_sum_y0"],
+                                      sums["n_ded_c_y0"]), safe_ratio(sums["ded_c_sum_y1"],
+                                                                      sums["n_ded_c_y1"])
+    ded_comb0, ded_comb1 = safe_ratio(sums["ded_k_sum_y0"],
+                                      sums["n_ded_b_y0"]), safe_ratio(sums["ded_k_sum_y1"],
+                                                                      sums["n_ded_b_y1"])
+    takeup0,   takeup1   = safe_ratio(sums["n_contents_y0"], p0), safe_ratio(sums["n_contents_y1"],
+                                                                             p1)
     return {
-        "CER":          _signed_rel_change(cer_p0, cer_p1, sign=-1.0),        # fewer policies = erosion
-        "CDI":          _signed_rel_change(cov_mean0, cov_mean1, sign=-1.0),  # thinner coverage = positive
+        # fewer policies = erosion
+        "CER":          _signed_rel_change(cer_p0, cer_p1, sign=-1.0),
+        # thinner coverage = positive
+        "CDI":          _signed_rel_change(cov_mean0, cov_mean1, sign=-1.0),
         "DII_building": dii_sign * _signed_rel_change(ded_bldg0, ded_bldg1, sign=1.0),
         "DII_contents": dii_sign * _signed_rel_change(ded_cont0, ded_cont1, sign=1.0),
         "DII_combined": dii_sign * _signed_rel_change(ded_comb0, ded_comb1, sign=1.0),
-        "CTU":          takeup0 - takeup1,                                    # take-up fall positive
+        # take-up fall positive
+        "CTU":          takeup0 - takeup1,
     }
 
 
@@ -702,7 +716,8 @@ def mwu_normal_approx(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     13_figures.py only consumes the p-values from the CSVs and computes no MWU
     of its own.
     """
-    x = x[np.isfinite(x)]; y = y[np.isfinite(y)]
+    x = x[np.isfinite(x)]
+    y = y[np.isfinite(y)]
     nx, ny = len(x), len(y)
     if nx == 0 or ny == 0:
         return float("nan"), float("nan")
@@ -768,14 +783,17 @@ def print_comparison(df: pd.DataFrame, key_col: str, groups: list[str],
         cells = ""
         for g in groups:
             row = sub[sub[key_col] == g]
-            v = float(row[agg_col].iloc[0]) if len(row) and pd.notna(row[agg_col].iloc[0]) else float("nan")
+            v = (float(row[agg_col].iloc[0]) if len(row) and pd.notna(row[agg_col].iloc[0])
+                 else float("nan"))
             cells += f"{v:>+{gw}.4f}" if np.isfinite(v) else f"{'--':>{gw}}"
         trow = sub[sub[key_col] == test_row]
-        p = float(trow[p_col].iloc[0]) if len(trow) and pd.notna(trow[p_col].iloc[0]) else float("nan")
+        p = (float(trow[p_col].iloc[0]) if len(trow) and pd.notna(trow[p_col].iloc[0])
+             else float("nan"))
         if np.isfinite(p):
             sig = " *" if p < 0.05 else "  "
             ptxt = f"{p:>14.3f}{sig}"
         else:
             ptxt = f"{'--':>16}"
         print(indent + f"{name:<14}" + cells + ptxt)
-    print(indent + "values = pooled ratio-of-sums per group;  '*' = p < 0.05 (full detail in the CSV)")
+    print(indent + "values = pooled ratio-of-sums per group;  '*' = p < 0.05 (full detail in the "
+                   "CSV)")

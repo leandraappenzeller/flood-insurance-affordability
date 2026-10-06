@@ -366,25 +366,44 @@ SAMPLE_NAME: dict[str, str] = {
 # controls: True = CONTROLS plus State fixed effects
 RACE_POV: tuple[str, ...] = (*RACE_SHARES, "poverty")
 MODELS: tuple[tuple[str, str, str, tuple[str, ...], str, str, bool], ...] = (
-    ("H4a", GL.label("presence", False),            "has_policy",        ("poverty",), "binomial",   "owner_units_excl", True),
-    ("H4b", GL.label("coverage_max_share", False),  "max_share_y1",      ("poverty",), "fractional", "observed", True),
-    ("H4b-USD", GL.label("coverage", False),        "mean_cov_y1",       ("poverty",), "gamma",      "observed", True),
-    ("H4c", GL.label("contents", False),            "share_contents_y1", ("poverty",), "fractional", "observed", True),
-    ("H4d", GL.label("deductible_building", False), "mean_dedb_y1",      ("poverty",), "gamma",      "observed", True),
-    ("H5a", GL.label("CER", False),                 "CER",               ("poverty",), "ols",        "cer",      True),
-    ("H5b", GL.label("CDI", False),                 "CDI",               ("poverty",), "ols",        "cdidii",   True),
-    ("H5b-MAX", GL.label("max_share_change", False), "max_share_decline", ("poverty",), "ols",     "cdidii",   True),
-    ("H5c", GL.label("CTU", False),                 "CTU",               ("poverty",), "ols",        "cdidii",   True),
-    ("H5d", GL.label("DII_building", False),        "DII_building",      ("poverty",), "ols",        "cdidii",   True),
-    ("H6a", GL.label("presence", False),            "has_policy",        RACE_SHARES,  "binomial",   "owner_units_excl", True),
-    ("H6b", GL.label("coverage_max_share", False),  "max_share_y1",      RACE_SHARES,  "fractional", "observed", True),
-    ("H6b-USD", GL.label("coverage", False),        "mean_cov_y1",       RACE_SHARES,  "gamma",      "observed", True),
-    ("H6c", GL.label("contents", False),            "share_contents_y1", RACE_SHARES,  "fractional", "observed", True),
-    ("H6d", GL.label("deductible_building", False), "mean_dedb_y1",      RACE_SHARES,  "gamma",      "observed", True),
-    ("H6a-P", GL.label("presence", False),          "has_policy",        RACE_POV,     "binomial",   "owner_units_excl", True),
-    ("H6b-P", GL.label("coverage_max_share", False), "max_share_y1",     RACE_POV,     "fractional", "observed", True),
-    ("H6c-P", GL.label("contents", False),          "share_contents_y1", RACE_POV,     "fractional", "observed", True),
-    ("H6d-P", GL.label("deductible_building", False), "mean_dedb_y1",    RACE_POV,     "gamma",      "observed", True),
+    ("H4a", GL.label("presence", False),            "has_policy",        ("poverty",), "binomial",
+     "owner_units_excl", True),
+    ("H4b", GL.label("coverage_max_share", False),  "max_share_y1",      ("poverty",), "fractional",
+     "observed", True),
+    ("H4b-USD", GL.label("coverage", False),        "mean_cov_y1",       ("poverty",), "gamma",
+     "observed", True),
+    ("H4c", GL.label("contents", False),            "share_contents_y1", ("poverty",), "fractional",
+     "observed", True),
+    ("H4d", GL.label("deductible_building", False), "mean_dedb_y1",      ("poverty",), "gamma",
+     "observed", True),
+    ("H5a", GL.label("CER", False),                 "CER",               ("poverty",), "ols",
+     "cer",      True),
+    ("H5b", GL.label("CDI", False),                 "CDI",               ("poverty",), "ols",
+     "cdidii",   True),
+    ("H5b-MAX", GL.label("max_share_change", False), "max_share_decline", ("poverty",), "ols",
+     "cdidii",   True),
+    ("H5c", GL.label("CTU", False),                 "CTU",               ("poverty",), "ols",
+     "cdidii",   True),
+    ("H5d", GL.label("DII_building", False),        "DII_building",      ("poverty",), "ols",
+     "cdidii",   True),
+    ("H6a", GL.label("presence", False),            "has_policy",        RACE_SHARES,  "binomial",
+     "owner_units_excl", True),
+    ("H6b", GL.label("coverage_max_share", False),  "max_share_y1",      RACE_SHARES,  "fractional",
+     "observed", True),
+    ("H6b-USD", GL.label("coverage", False),        "mean_cov_y1",       RACE_SHARES,  "gamma",
+     "observed", True),
+    ("H6c", GL.label("contents", False),            "share_contents_y1", RACE_SHARES,  "fractional",
+     "observed", True),
+    ("H6d", GL.label("deductible_building", False), "mean_dedb_y1",      RACE_SHARES,  "gamma",
+     "observed", True),
+    ("H6a-P", GL.label("presence", False),          "has_policy",        RACE_POV,     "binomial",
+     "owner_units_excl", True),
+    ("H6b-P", GL.label("coverage_max_share", False), "max_share_y1",     RACE_POV,     "fractional",
+     "observed", True),
+    ("H6c-P", GL.label("contents", False),          "share_contents_y1", RACE_POV,     "fractional",
+     "observed", True),
+    ("H6d-P", GL.label("deductible_building", False), "mean_dedb_y1",    RACE_POV,     "gamma",
+     "observed", True),
 )
 
 #: hypothesis -> role of its rows; every model not listed is "primary".
@@ -853,8 +872,7 @@ def diagnostics(res, d: pd.DataFrame, ycol: str, xcols: Sequence[str],
     n_reg = len(xcols) + len(controls)
     if n_reg > 1:
         try:
-            from statsmodels.stats.outliers_influence import (
-                variance_inflation_factor as vif)
+            from statsmodels.stats.outliers_influence import variance_inflation_factor as vif
             out["vif_max"] = float(max(vif(X, j + 1)
                                        for j in range(n_reg)))
             if vif_each:
@@ -1122,7 +1140,7 @@ def draw_share_panels(t: pd.DataFrame, hyps: Sequence[str], title: str,
     fig, axes = plt.subplots(1, len(rows), figsize=(3.9 * len(rows), 3.8))
     axes = np.atleast_1d(axes)
     pos = np.arange(len(SHARE_LABELS))
-    for ax, (hyp, _lab, ycol, _x, _fam, samp, _ctl) in zip(axes, rows):
+    for ax, (_hyp, _lab, ycol, _x, _fam, samp, _ctl) in zip(axes, rows):
         name, k, unit = PANEL_UNITS[ycol]
         base = select_sample(t, samp)
         shown = [s for s in GROUP_LABEL if s in base.columns]
@@ -1276,6 +1294,7 @@ def policy_counts_2024(base_dir: str, context: str = SCRIPT
     codes renamed: sq2_core.aggregate_outcome_year_ct_harmonised, the call
     11b_SQ3_coverage_gaps makes. Returns (fips11 + n_policies, the CT report)."""
     import duckdb
+
     import sq2_core
     con = duckdb.connect()
     try:
@@ -1300,7 +1319,7 @@ def rescue_successor_set(counts: pd.DataFrame, base_dir: str) -> set[str]:
     return m11b.rescue_successors(rel, set(counts.loc[counts["n_policies"] > 0, "fips11"]))
 
 
-def stage_inputs(base_dir: str, run_root: "str | None" = None
+def stage_inputs(base_dir: str, run_root: str | None = None
                  ) -> list[core_io.StageInput]:
     """PASS-1: in a pass only the two change-model files, under *run_root*
     (R4: the level inputs belong to the primary run's H4/H6/H7)."""

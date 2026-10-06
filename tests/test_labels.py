@@ -21,7 +21,7 @@ SRC = os.path.join(REPO_ROOT, "src")
 if SRC not in sys.path:
     sys.path.insert(0, SRC)
 
-import labels as GL                                               # noqa: E402
+import labels as GL  # noqa: E402
 
 
 def test_every_key_has_label_unit_and_definition():

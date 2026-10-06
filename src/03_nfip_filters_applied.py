@@ -32,18 +32,25 @@ nfip_sfh_primary.parquet.
 Each filter block documents the source script and finding that motivated it.
 
 Filter history:
-  Filter  1: policyEffectiveDate — entries before min(YEARS) - 1 (2022 on the primary run) — source: 02_nfip_quality_check.py
-  Filter  2: policyTerminationDate — policies longer than 366 days — source: 02_nfip_quality_check.py
+  Filter  1: policyEffectiveDate — entries before min(YEARS) - 1 (2022 on the primary run) — source:
+             02_nfip_quality_check.py
+  Filter  2: policyTerminationDate — policies longer than 366 days — source:
+             02_nfip_quality_check.py
   Filter  3: censusTract — missing values — source: 02_nfip_quality_check.py
   Filter  4: nfipRatedCommunityNumber — missing values — source: 02_nfip_quality_check.py
   Filter  5: policyCost — zero or negative values — source: 02_nfip_quality_check.py
-  Filter  6: totalBuildingInsuranceCoverage — above NFIP maximum of $250,000 — source: 02_nfip_quality_check.py
-  Filter  7: totalContentsInsuranceCoverage — above NFIP maximum of $100,000 — source: 02_nfip_quality_check.py
+  Filter  6: totalBuildingInsuranceCoverage — above NFIP maximum of $250,000 — source:
+             02_nfip_quality_check.py
+  Filter  7: totalContentsInsuranceCoverage — above NFIP maximum of $100,000 — source:
+             02_nfip_quality_check.py
   Filter  8: buildingDeductibleCode — code H — source: 02_nfip_quality_check.py
-  Filter  9: ratedFloodZone — null entries without floodZoneCurrent fallback — source: 02_nfip_quality_check.py
-  Filter 10: subsidizedRateType — emergency program entries (code E) — source: 02_nfip_quality_check.py
+  Filter  9: ratedFloodZone — null entries without floodZoneCurrent fallback — source:
+             02_nfip_quality_check.py
+  Filter 10: subsidizedRateType — emergency program entries (code E) — source:
+             02_nfip_quality_check.py
   Filter 11: rateMethod — deprecated code I — source: 02_nfip_quality_check.py
-  Filter 12: disasterAssistanceCoverageRequiredCode — undefined code 3 (28 entries) — source: 02_nfip_quality_check.py
+  Filter 12: disasterAssistanceCoverageRequiredCode — undefined code 3 (28 entries) — source:
+             02_nfip_quality_check.py
   Filter 13: agricultureStructureIndicator = false — source: 01_nfip_explore.py
   Filter 14: condominiumCoverageTypeCode = 'N' — source: 01_nfip_explore.py
   Filter 15: construction = false — source: 01_nfip_explore.py
@@ -65,18 +72,19 @@ Filter history:
 # #####################################################################
 # 1  IMPORTS
 # #####################################################################
-import sys
-import os
-import time
 import argparse
-from typing import List, Tuple
+import os
+import sys
+import time
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config import NFIP_PATH, PROCESSED_DATA_DIR, YEARS
+from config import NFIP_PATH, PROCESSED_DATA_DIR
+
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 # The neutral provenance layer - files, hashes, git, console.
 import core_io
+
 # YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
 # pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
 # list type — so the primary run is unchanged (core_io.PAIR_YEARS).
@@ -136,7 +144,7 @@ NFIP_MAX_CONTENTS_COVERAGE: float = 100_000
 MOBILE_HOME_FLOOR_CODE: int = 5
 
 # Type alias for the attrition log entries: (filter_id, description, n_removed, n_remaining)
-AttritionLog = List[Tuple[str, str, int, int]]
+AttritionLog = list[tuple[str, str, int, int]]
 
 
 # #####################################################################

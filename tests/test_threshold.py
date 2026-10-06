@@ -28,10 +28,9 @@ import duckdb
 import numpy as np
 import pandas as pd
 import pytest
+from conftest import make_df, make_policy
 
 import helpers
-
-from conftest import make_policy, make_df
 
 _SRC_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
@@ -47,7 +46,6 @@ _spec.loader.exec_module(tr)
 # are unchanged; these tests are pointed at the definition, not at a re-export.
 sys.path.insert(0, _SRC_DIR)
 import sq2_core
-
 
 # =============================================================
 # SYNTHETIC DATA FACTORY (Section 8 of the brief)
@@ -329,7 +327,8 @@ class TestStage2bHansenLrConfidenceSet:
         # concentration sweep and the final refit -- so they differ in the last
         # bits; the tolerance is scaled to eta because the gap is divided by it.
         assert out["lr_robust"][i_tau] == pytest.approx(0.0, abs=1e-6)
-        assert bool(out["accepted_robust"][i_tau]),             "tau_hat must lie in its own confidence set"
+        assert bool(out["accepted_robust"][i_tau]),             ("tau_hat must lie in its own "
+                                                                 "confidence set")
         assert out["lr_robust"][i_tau] <= tr.LR_CRITICAL_VALUE
 
     # --- F: Hansen-style bounds are min/max of the accepted candidates -----
@@ -416,7 +415,8 @@ class TestHC0MatchesHansensWhiteSandwich:
         e = rng.normal(0, 1.0 + 2.0 * np.abs(Z[:, 1]), n)
         got = tr.hc0_vcov(Z, e)
         want = self._hansen_white(Z, e)
-        assert np.allclose(got, want, rtol=0, atol=1e-13),             f"max |diff| = {np.abs(got - want).max():.3e}"
+        assert np.allclose(got, want, rtol=0, atol=1e-13), (
+            f"max |diff| = {np.abs(got - want).max():.3e}")
         assert np.allclose(np.sqrt(np.diag(got)), np.sqrt(np.diag(want)))
 
     def test_no_small_sample_correction_is_applied(self):
@@ -522,7 +522,8 @@ class TestEtaHatSq:
     homoskedasticity it should be close to sighat=SSE(tau_hat)/n itself."""
 
     def test_close_to_sighat_under_homoskedasticity(self) -> None:
-        y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0, noise_sd=0.002)
+        y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0,
+                                                      noise_sd=0.002)
         grid = tr.build_threshold_grid(q, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
         tau_hat, _, fit = tr.estimate_threshold(y, q, X, grid)
         eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat,
@@ -674,7 +675,8 @@ class TestSlopeInference:
         assert "discontinuity_se" not in result
 
     def test_one_sided_p_small_when_beta2_clearly_above_beta1(self) -> None:
-        y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0, noise_sd=0.0015)
+        y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0,
+                                                      noise_sd=0.0015)
         grid = tr.build_threshold_grid(q, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
         tau_hat, _, fit = tr.estimate_threshold(y, q, X, grid)
         vcov = tr.hc0_vcov(fit["Z"], fit["resid"])
@@ -924,7 +926,7 @@ class TestIncomeTercileSingleSource:
         assert np.array_equal(masks["high"], has_inc & (inc > hi_cut))
         # A value sitting EXACTLY on lo_cut is "low" under this rule but bin 1
         # ("medium") under np.digitize -- the boundary divergence the fix removes.
-        assert bool(lo_cut <= lo_cut)                              # masks: low
+        assert bool(lo_cut <= lo_cut)  # noqa: PLR0124 - the boundary case, stated
         assert int(np.digitize([lo_cut], [lo_cut, hi_cut])[0]) == 1  # digitize: medium
 
     def test_nan_income_excluded_from_all_bands(self) -> None:
@@ -993,7 +995,8 @@ class TestThresholdSampleTooThin:
         assert res["estimation_ok"] is False
         assert "ThresholdSampleTooThin" in res["estimation_error"]
         # and the row is still usable downstream: the verdict says so in words
-        assert tr.assign_h3_verdict(False, False, False, False, False) ==             tr.H3_VERDICT_INSUFFICIENT
+        assert tr.assign_h3_verdict(False, False, False, False,
+                                    False) ==             tr.H3_VERDICT_INSUFFICIENT
 
     def test_plain_valueerror_still_propagates(self, monkeypatch) -> None:
         """The whole point of the dedicated subclass: estimate_outcome_h3 catches

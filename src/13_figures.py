@@ -86,19 +86,17 @@ import functools
 import os
 import sys
 import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
-from typing import Callable, Mapping
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from config import MIN_POLICIES_PER_TRACT, IN_FORCE_MODE
-
 import json
 
 import duckdb
 import matplotlib
-import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
+import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
 import numpy as np
 import pandas as pd
@@ -111,6 +109,7 @@ from scipy import stats
 import core_geo
 import core_io
 import labels as GL
+from config import IN_FORCE_MODE, MIN_POLICIES_PER_TRACT
 
 SCRIPT = "13_figures.py"
 ANALYSIS_NAME = "Figures - methods and data, SQ1 and SQ2"
@@ -280,19 +279,19 @@ def _per_year(key: str, inp: Input, years=None) -> dict[str, Input]:
 # 4  LOADED DEFINITIONS (code, not data; loaded on first use)
 # #####################################################################
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _match_module():
     """07_acs_nfip_match.py, for its in-force predicate."""
     return core_io.load_sibling("07_acs_nfip_match.py", "_acsnfip_match_for_figures")
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def sq2_threshold_module():
     """10_SQ2_threshold.py, for its verdict string, alpha and cell stems."""
     return core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_figures")
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _hls_module():
     """sq2_hls.py, for the accepted-set component rule."""
     return core_io.load_sibling("sq2_hls.py", "_sq2_hls_for_figures")
@@ -1787,8 +1786,8 @@ def draw_fiar_response(inputs: dict, out_path: str, *, outcome: str,
         raise ValueError(f"the gradient table has no rows for {definition} x {outcome}")
 
     fig, ax = plt.subplots(figsize=(8.5, 5.5))
-    for scope, g in g_all.groupby("scope"):
-        g = g.sort_values("fiar_pw_median")
+    for scope, grp in g_all.groupby("scope"):
+        g = grp.sort_values("fiar_pw_median")
         x = g["fiar_pw_median"].to_numpy() * 100.0
         y = g["y_pw_mean"].to_numpy() * 100.0
         lo = (g["y_pw_mean"] - g["y_pw_ci_lo"]).abs().to_numpy() * 100.0
@@ -1873,7 +1872,8 @@ def draw_headline_forest(inputs: dict, out_path: str) -> None:
     ax.tick_params(labelsize=9)
     ax.spines[["top", "right", "left"]].set_visible(False)
     ax.tick_params(axis="y", length=0)
-    ax.set_title(f"Headline {GL.label('change_indicators', False)}, national aggregate  ·  {n_tracts:,} "
+    ax.set_title(f"Headline {GL.label('change_indicators', False)}, national aggregate  ·  "
+                 f"{n_tracts:,} "
                  f"{GL.label('tract_unit_plural', False)} (of which {n_merged:,} merged)",
                  fontsize=STYLE_TITLE, pad=8)
     ax.legend(handles=[mpatches.Patch(color=c_sig, label="95 % CI excludes zero"),
@@ -1987,7 +1987,7 @@ def draw_indicator_ridgeline(inputs: dict, out_path: str) -> None:
 
     fig, ax = plt.subplots(figsize=(9.5, 6.8))
     nrow = len(rows)
-    for i, (col, lbl, desc) in enumerate(rows):
+    for i, (col, lbl, _unused_desc) in enumerate(rows):
         base = (nrow - 1 - i) * spacing
         full = d[col].dropna().to_numpy(dtype=float)
         erode_sh = 100.0 * float((full > 0).mean())
@@ -2301,7 +2301,8 @@ def draw_national_rates(inputs: dict, out_path: str) -> None:
     ax.tick_params(axis="y", labelsize=STYLE_TICK)
     fig.suptitle(f"National {GL.label('change_indicators', False)}", fontsize=STYLE_TITLE,
                  y=0.985)
-    _footnote(fig, f"Ratio-of-sums aggregates over {GL.label('tract_unit_plural', False)} (C20)  ·  "
+    _footnote(fig, f"Ratio-of-sums aggregates over {GL.label('tract_unit_plural', False)} (C20)  · "
+                   f" "
                    f"whiskers: {GL.ci('county_bootstrap')}",
               y=0.932, va="top", fontsize=STYLE_SUBTITLE, color="#6b7178")
     h = _footnote(fig, "Hollow bar = 95 % CI covers zero. Income-tercile split of these same "
@@ -2550,7 +2551,7 @@ def draw_spec_curve_cer(inputs: dict, out_path: str) -> None:
         spans.append((albl, start, yy - 1.0))
         yy += 0.8
     ytot = yy
-    for col, albl, levmap in axes_spec:
+    for col, _albl, levmap in axes_spec:
         for lev in levmap:
             act = rs[col].to_numpy() == lev
             ax_l.scatter(x[act], np.full(int(act.sum()), yp_of[(col, lev)]), s=3.0,
@@ -2640,7 +2641,8 @@ def draw_lowincome_cdi_map(inputs: dict, out_path: str) -> None:
                  fontsize=STYLE_TITLE, pad=10)
     key = (f"Grey = not in the top-10.  Darker green = faster growth.  "
            f"{GL.abbr('CDI')} < 0 means the mean {GL.label('coverage', False)} rose "
-           f"{GL.period(min(YEARS), max(YEARS))} in the {GL.label('tract_unit_plural', False)} of the "
+           f"{GL.period(min(YEARS), max(YEARS))} in the {GL.label('tract_unit_plural', False)} of "
+           f"the "
            f"{GL.label('tercile_low')} (census-tract terciles).")
     if off_window:
         key += (f"  {' and '.join(off_window)} rank in the top-10 but fall "
@@ -2713,7 +2715,8 @@ def draw_bldg_contents_concordance(inputs: dict, out_path: str) -> None:
     ax.set_ylim(2.5, -0.95)
     fig.suptitle(f"Building vs. contents {GL.label('coverage', False)}", fontsize=STYLE_TITLE,
                  y=0.98)
-    _footnote(fig, f"Building GREW while contents THINNED in {bg_ct:,} {GL.label('tract_unit_plural', False)} (outlined); "
+    _footnote(fig, f"Building GREW while contents THINNED in {bg_ct:,} "
+                   f"{GL.label('tract_unit_plural', False)} (outlined); "
                    f"the reverse in only {bt_cg:,}", y=0.925, va="top",
               fontsize=STYLE_SUBTITLE, color="#4a545d")
     fig.subplots_adjust(left=0.13, right=0.93, top=0.86, bottom=0.10)
@@ -3726,7 +3729,8 @@ _HLS_SET = Input("output/tables/sq2/primary/threshold_h3_hls_set.csv",
 _HLS_GRID = Input("output/tables/sq2/primary/threshold_h3_hls_grid.csv",
                   ("gamma_j", "bootstrap_q95", "qlr_scaled"), _P10T)
 _HLS_B999 = Input("output/tables/sq2/robustness/threshold_h3_hls_set_b999.csv", (), _P10B)
-_MANDATORY = Input("output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
+_MANDATORY = Input("output/tables/sq2/diagnostics/hls_mandatory_points/"
+                   "sq2_hls_mandatory_points.csv",
                    ("gamma", "kind"), "sq2_hls.py (Part B mandatory points)")
 
 #: The regime panels of the drawn cell (FIAR x bivariate), one per outcome.

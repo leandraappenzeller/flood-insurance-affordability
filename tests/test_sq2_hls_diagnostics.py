@@ -31,8 +31,8 @@ _SRC = os.path.join(_ROOT, "src")
 if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
-import sq2_hls_mc as M             # noqa: E402
-import sq2_hls_diagnostics as D    # noqa: E402
+import sq2_hls_diagnostics as D  # noqa: E402
+import sq2_hls_mc as M  # noqa: E402
 
 
 def _artefact(name):

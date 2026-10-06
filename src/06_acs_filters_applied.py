@@ -80,18 +80,19 @@ to document the exact tract counts removed per vintage.
 # #####################################################################
 # 1  IMPORTS
 # #####################################################################
-import sys
-import os
-import time
 import argparse
-from typing import Dict, List, Tuple
+import os
+import sys
+import time
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config import YEARS, RAW_DATA_DIR, PROCESSED_DATA_DIR
+from config import PROCESSED_DATA_DIR, RAW_DATA_DIR
+
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 # The neutral provenance layer - files, hashes, git, console.
 import core_io
+
 # YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
 # pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
 # list type — so the primary run is unchanged (core_io.PAIR_YEARS).
@@ -133,7 +134,7 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
 # #####################################################################
 # ACS tables merged on fips11. B19013 is the base table (provides the
 # FIAR denominator, median_hh_income, used for the quality filter).
-ACS_TABLES: List[str] = ["B19013", "B19001", "B25003", "B25091", "B17001", "B25119",
+ACS_TABLES: list[str] = ["B19013", "B19001", "B25003", "B25091", "B17001", "B25119",
                          "B25032", "B25118"]
 
 # Join type per table, applied when merging onto the B19013 base. Tables not
@@ -148,19 +149,19 @@ ACS_TABLES: List[str] = ["B19013", "B19001", "B25003", "B25091", "B17001", "B251
 # analysis sample behind the existing FIAR results. A left join makes the
 # missing rows NaN instead of dropping the tract, and load_and_merge() asserts
 # the row count is unchanged, so a duplicate-key join cannot inflate it either.
-JOIN_TYPES: Dict[str, str] = {
+JOIN_TYPES: dict[str, str] = {
     "B25119": "left",
 }
 
 # Columns duplicated across tables (added per-table in 04_acs_data_load.py);
 # dropped from all but the base table before merging.
-DUPLICATE_COLS: List[str] = [
+DUPLICATE_COLS: list[str] = [
     "name", "state_abbr", "analysis_year", "acs_vintage",
     "state_fips", "county_fips", "tract_fips",
 ]
 
 # Type alias for the attrition log entries: (filter_id, description, n_removed, n_remaining)
-AttritionLog = List[Tuple[str, str, int, int]]
+AttritionLog = list[tuple[str, str, int, int]]
 
 
 # #####################################################################

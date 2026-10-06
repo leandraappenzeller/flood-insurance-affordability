@@ -188,9 +188,9 @@ def _parse_reference_cells(text: str) -> list[dict[str, Any]]:
     lines = text.split("\n")
 
     def rows(a: str, z: str) -> list[str]:
-        i = next(k for k, l in enumerate(lines) if a in l)
-        j = next(k for k, l in enumerate(lines[i:], i) if z in l)
-        return [l for l in lines[i:j] if l.startswith("|") and "---" not in l]
+        i = next(k for k, txt in enumerate(lines) if a in txt)
+        j = next(k for k, txt in enumerate(lines[i:], i) if z in txt)
+        return [txt for txt in lines[i:j] if txt.startswith("|") and "---" not in txt]
 
     def parse(rs: list[str], design: str, has_phi: bool) -> list[dict[str, Any]]:
         out = []
@@ -239,7 +239,7 @@ def assert_cells_match_reference(base_dir: str) -> str:
 # ---------------------------------------------------------------------------
 # A.7 — data generation
 # ---------------------------------------------------------------------------
-def simulate(design: str, phi: "str | None", gamma0_pos: str, n: int,
+def simulate(design: str, phi: str | None, gamma0_pos: str, n: int,
              rng: np.random.Generator, production_structure: bool = False
              ) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
     """One A.7 sample. Returns (y, q, W, gamma_0), W the FULL regressor matrix.
@@ -300,7 +300,7 @@ def simulate(design: str, phi: "str | None", gamma0_pos: str, n: int,
     return y, q, W, gamma0
 
 
-def estimation_grid(q: np.ndarray, n_points: "int | None" = None,
+def estimation_grid(q: np.ndarray, n_points: int | None = None,
                     trim: float = TRIM_PER_SIDE) -> np.ndarray:
     """A.7: n/2 equidistant points after discarding the extreme q."""
     lo, hi = np.quantile(q, trim), np.quantile(q, 1.0 - trim)
@@ -411,7 +411,7 @@ def _xi_star_by_group(q, W, Y, grid, i_star, a):
     return xi
 
 
-def one_replication(design: str, phi: "str | None", gamma0_pos: str, n: int,
+def one_replication(design: str, phi: str | None, gamma0_pos: str, n: int,
                     rng: np.random.Generator, trim: float = TRIM_PER_SIDE,
                     n_boot: int = B_BOOTSTRAP, c: float = H.ROT_C,
                     production_structure: bool = False,
@@ -609,7 +609,7 @@ COVERAGE_MANIFEST_RELPATH: str = os.path.join(
 
 
 def _rows_for(cell: dict[str, Any], res: dict[str, Any],
-              published: "list[float] | None",
+              published: list[float] | None,
               block: str = "gated") -> list[dict[str, Any]]:
     """One row per nominal level, in ZETAS order.
 
@@ -647,7 +647,7 @@ def _rows_for(cell: dict[str, Any], res: dict[str, Any],
     return rows
 
 
-def main(argv: "list[str] | None" = None) -> None:
+def main(argv: list[str] | None = None) -> None:
     """Run the A.7 cells plus the large-n check and write the coverage table.
 
     `--trim` exists because 10 % per side is a READING of A.7 (see

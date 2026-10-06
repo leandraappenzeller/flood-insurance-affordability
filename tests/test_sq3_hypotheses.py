@@ -43,8 +43,8 @@ SQ3 = core_io.load_sibling("11_SQ3_equity.py", "_sq3_under_test")
 
 def _panel_row(p0, p1, cov0, cov1, dedb0, dedb1, ndb0, ndb1, sc0, sc1):
     return {"n_policies_y0": p0, "n_policies_y1": p1,
-            "n_contents_y0": sc0 * p0 if sc0 == sc0 else 0.0,
-            "n_contents_y1": sc1 * p1 if sc1 == sc1 else 0.0,
+            "n_contents_y0": sc0 * p0 if not np.isnan(sc0) else 0.0,
+            "n_contents_y1": sc1 * p1 if not np.isnan(sc1) else 0.0,
             "cov_sum_y0": cov0, "cov_sum_y1": cov1,
             "ded_b_sum_y0": dedb0, "ded_b_sum_y1": dedb1,
             "n_ded_b_y0": ndb0, "n_ded_b_y1": ndb1,

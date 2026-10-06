@@ -40,6 +40,7 @@ RUN
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import inspect
 import os
@@ -136,11 +137,9 @@ class TestTheReportingPathExecutes:
             params = list(inspect.signature(fn).parameters)
             if len(params) != 1:
                 continue
-            try:
+            # A missing column in this synthetic frame is this test's
+            # problem, not the module's. A NameError is NOT excused.
+            with contextlib.suppress(KeyError, IndexError, ValueError, TypeError):
                 fn(df)
-            except (KeyError, IndexError, ValueError, TypeError):
-                # A missing column in this synthetic frame is this test's
-                # problem, not the module's. A NameError is NOT excused.
-                pass
             called += 1
         assert called >= 1, "no single-argument reporter was exercised"

@@ -346,7 +346,7 @@ def run_pipeline(root: str, scripts: tuple[str, ...]) -> None:
         proc = subprocess.run(
             cmd, cwd=root, env=env, capture_output=True, text=True,
             encoding="utf-8", errors="replace",
-        )
+            check=False)
         if proc.returncode != 0:
             raise AssertionError(
                 f"{script} failed in {root} (exit {proc.returncode}).\n"

@@ -184,7 +184,8 @@ def build(base_dir: str) -> tuple[pd.DataFrame, dict[str, object]]:
             f"filters until this passes and then call the result validated -- find the "
             f"discrepancy against hansen/growth.R first. Per-step counts: "
             f"{[(s['step'], s['remaining']) for s in steps]}")
-    if not np.isfinite(out[["diff", "gdp60", "iony", "pgro", "sch", "q", "lit"]].to_numpy(float)).all():
+    if not np.isfinite(out[["diff", "gdp60", "iony", "pgro", "sch", "q",
+                            "lit"]].to_numpy(float)).all():
         raise ValueError("Non-finite value in a model column after the transforms.")
     print(f"\nRebuilt sample: {len(out)} rows -- matches Hansen's published n = {HANSEN_N}.")
 
@@ -215,7 +216,8 @@ def main() -> None:
         "source": {
             "path": RAW_PATH.replace(os.sep, "/"),
             "sha256": core_io.sha256_file(raw_abs),
-            "preparation_transcribed_from": "hansen/growth.R L25-51; column meanings hansen/dj_readme.R",
+            "preparation_transcribed_from": "hansen/growth.R L25-51; column meanings "
+                                            "hansen/dj_readme.R",
         },
         "audit": audit,
         "git": core_io.git_state(BASE_DIR),

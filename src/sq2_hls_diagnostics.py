@@ -69,14 +69,15 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
-import core_io                     # noqa: E402
+import core_io  # noqa: E402
+
 # The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
 # set, in which case this stage's data/processed,
 # output/tables and output/logs move under the pass tree
 # while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
-import sq2_hls as H                # noqa: E402
-import sq2_hls_mc as M             # noqa: E402
+import sq2_hls as H  # noqa: E402
+import sq2_hls_mc as M  # noqa: E402
 
 OUT_DIR = os.path.join("output", "tables", "sq2", "diagnostics", "hls_mc")
 
@@ -274,8 +275,8 @@ def _e7_replications(cell, r, c, n_boot, scale="kernel",
 
 
 def run_e7(r: int = E7_R, c: float = H.ROT_C, progress: bool = True,
-           cell: "dict[str, Any] | None" = None,
-           n_boot: "int | None" = None, scale: str = "kernel"):
+           cell: dict[str, Any] | None = None,
+           n_boot: int | None = None, scale: str = "kernel"):
     # `cell` and `n_boot` exist so the suite can exercise this path in
     # seconds. The committed artefact is always E7_CELL at B_BOOTSTRAP.
     # `scale` is "kernel" (the committed E7) or "none"; the two-arm form is
@@ -337,8 +338,8 @@ def e8_cells():
 
 
 def run_e8(r: int = E8_R, c_values=E8_C_VALUES, progress: bool = True,
-           cells: "list[dict[str, Any]] | None" = None,
-           n_boot: "int | None" = None):
+           cells: list[dict[str, Any]] | None = None,
+           n_boot: int | None = None):
     rows, seeds = [], {}
     for c_val in c_values:
         for cell in (cells if cells is not None else e8_cells()):
@@ -411,7 +412,7 @@ def run_e9_cell(cell, r, variant, law, c=H.ROT_C, n_boot=None, scale="kernel"):
 
 
 def run_e9(r: int = E9_R, progress: bool = True,
-           plan: "list | None" = None, n_boot: "int | None" = None):
+           plan: list | None = None, n_boot: int | None = None):
     def pick(design, phi=None):
         return [c for c in M.A7_CELLS if c["design"] == design
                 and c["n"] in (250, 500) and (phi is None or c["phi"] == phi)]
@@ -500,7 +501,7 @@ def validate(base_dir: str) -> int:
     """Recompute each committed CSV's sha256 and compare with its manifest."""
     import json
     bad = 0
-    for name, (csv_name, _fn, what) in sorted(DIAGS.items()):
+    for name, (csv_name, _fn, _what) in sorted(DIAGS.items()):
         csv_path = os.path.join(base_dir, OUT_DIR, csv_name)
         man_path = csv_path.replace(".csv", "_manifest.json")
         if not os.path.exists(csv_path) or not os.path.exists(man_path):
@@ -576,7 +577,7 @@ def _sc_key(c) -> tuple[str, str, str, str]:
             str(c.get("gamma0", c.get("gamma0_pos"))), str(int(c["n"])))
 
 
-def _sc_published(spec) -> "list[float] | None":
+def _sc_published(spec) -> list[float] | None:
     for c in M.A7_CELLS:
         if _sc_key(c) == _sc_key(spec):
             return list(c["cov"])
@@ -874,7 +875,7 @@ def scale_comparison_main(argv, base_dir, plan=SC_PLAN, n_boot=None) -> None:
                  os.path.join(out_dir, SC_CSV)), flush=True)
 
 
-def main(argv: "list[str] | None" = None) -> None:
+def main(argv: list[str] | None = None) -> None:
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     argv = list(sys.argv[1:] if argv is None else argv)
     base_dir = os.path.dirname(_HERE)

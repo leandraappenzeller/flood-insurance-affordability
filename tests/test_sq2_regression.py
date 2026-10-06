@@ -101,9 +101,9 @@ _TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _TESTS_DIR not in sys.path:
     sys.path.insert(0, _TESTS_DIR)
 
-from capture_sq2_baseline import (        # noqa: E402 — path set immediately above
-    ARTEFACTS,
+from capture_sq2_baseline import (  # noqa: E402 — path set immediately above
     ARTEFACT_DIR,
+    ARTEFACTS,
     COPY_ARTEFACTS,
     HASH_SHAPE,
     HASH_SHAPE_ARTEFACTS,

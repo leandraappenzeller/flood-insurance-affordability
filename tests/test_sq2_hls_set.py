@@ -28,8 +28,8 @@ _SRC = os.path.join(_ROOT, "src")
 if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
-import core_io                 # noqa: E402
-import sq2_hls as H            # noqa: E402
+import core_io  # noqa: E402
+import sq2_hls as H  # noqa: E402
 
 TR = core_io.load_sibling("10_SQ2_threshold.py", "_t_for_hls_set_tests")
 

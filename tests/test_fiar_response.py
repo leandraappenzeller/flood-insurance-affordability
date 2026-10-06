@@ -39,7 +39,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-
 # =============================================================
 # LOAD THE MODULE UNDER TEST (numeric filename -> importlib by path)
 # =============================================================
@@ -212,7 +211,8 @@ class TestOutcomeFormulas:
         assert pd.isna(b["CTU"])
 
     def test_deductible_code_mapping_drives_dii(self, proc_dir: str) -> None:
-        """DII = 1.5 is only correct if codes 1/3/5 mapped to 1000/3000/5000 (nfip_universes.DEDUCTIBLE_USD)."""
+        """DII = 1.5 is only correct if codes 1/3/5 mapped to 1000/3000/5000
+    (nfip_universes.DEDUCTIBLE_USD)."""
         assert nfip_universes.DEDUCTIBLE_USD["1"] == 1_000.0
         assert nfip_universes.DEDUCTIBLE_USD["3"] == 3_000.0
         assert nfip_universes.DEDUCTIBLE_USD["5"] == 5_000.0

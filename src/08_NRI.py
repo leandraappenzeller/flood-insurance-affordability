@@ -94,20 +94,19 @@ once, here, and every consumer reads that one value.
 # 1  SETUP
 # #####################################################################
 import argparse
-import sys
 import os
+import sys
 import time
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from config import RAW_DATA_DIR, PROCESSED_DATA_DIR
-
+import duckdb
 import numpy as np
 import pandas as pd
-import duckdb
 
 # The neutral provenance layer — files, hashes, git, console.
 import core_io
+from config import PROCESSED_DATA_DIR, RAW_DATA_DIR
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
@@ -286,7 +285,8 @@ def build_state_rollup(df_tract: pd.DataFrame) -> pd.DataFrame:
     # largest state-level EAL. Tsunami is excluded here — it is robustness-only and
     # its coverage gap would make a "dominant tsunami" state meaningless.
     indicator_cols = [f"{p}_EALT" for p in FLOOD_INDICATOR_PREFIXES]
-    grp["dominant_hazard"] = grp[indicator_cols].idxmax(axis=1).str.replace("_EALT", "", regex=False)
+    grp["dominant_hazard"] = grp[indicator_cols].idxmax(axis=1).str.replace("_EALT", "",
+                                                                            regex=False)
     grp["dominant_hazard_label"] = grp["dominant_hazard"].map(FLOOD_HAZARD_LABELS)
     return grp.sort_values("FLOOD_EALT", ascending=False).reset_index(drop=True)
 
@@ -398,7 +398,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     print("  " + "-" * (len(header) - 2))
     for i in range(5):
         cells = "".join(
-            f"{comp_top[c].at[i, 'STATEABBRV'] + ' ${:,.0f}'.format(comp_top[c].at[i, c]):<32}"
+            f"{comp_top[c].at[i, 'STATEABBRV'] + f' ${comp_top[c].at[i, c]:,.0f}':<32}"
             for c in comp_cols
         )
         print(f"  {i + 1:>4}  {cells}")

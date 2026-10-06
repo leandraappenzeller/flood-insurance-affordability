@@ -134,7 +134,8 @@ T_ALPHA: float = 0.10
 # A SECOND EMITTER, NOT A SECOND RUN. build_validation_table() below reads the
 # same estimator through the same blocks main() uses and reshapes the result into
 # the target/ours/diff/verdict form the validation brief asks for. main()'s own
-# path and schema are UNTOUCHED, so output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv
+# path and schema are UNTOUCHED, so
+# output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv
 # keeps its bytes and its readers.
 
 VALIDATION_OUT_DIR = os.path.join("output", "tables", "sq2", "diagnostics",
@@ -429,7 +430,8 @@ def run(mode: str) -> tuple[pd.DataFrame, dict[str, Any]]:
     df = load_reference(BASE_DIR)
     d = hansen_design(df)
     n = len(df)
-    print(f"Hansen (2000) Section 5 replication (mode={mode}, n_boot={n_boot}, spec={tr.MODEL_SPECIFICATION})")
+    print(f"Hansen (2000) Section 5 replication (mode={mode}, n_boot={n_boot}, "
+          f"spec={tr.MODEL_SPECIFICATION})")
     print(f"  sample n = {n}; unique GDP1960 = {len(np.unique(d['q_level']))}; "
           f"grid cap = {tr.GRID_MAX_POINTS} (does not bind)")
 
@@ -466,7 +468,8 @@ def run(mode: str) -> tuple[pd.DataFrame, dict[str, Any]]:
     manifest = {
         "analysis": "Hansen (2000) Section 5 replication of the SQ2 threshold estimator",
         "script": "sq2_validate_hansen.py",
-        "config": {"mode": mode, "n_boot": n_boot, "spec": tr.MODEL_SPECIFICATION, "seeds": list(SEEDS),
+        "config": {"mode": mode, "n_boot": n_boot, "spec": tr.MODEL_SPECIFICATION,
+                   "seeds": list(SEEDS),
                    "test_trim": TEST_TRIM, "estimation_trim": EST_TRIM,
                    "min_regime_frac": _min_regime_frac(n, d["X"].shape[1])},
         # Both inputs are hashed, not just the raw file. The reference CSV
@@ -753,7 +756,8 @@ def main_validation(n_boot: int | None = None) -> None:
     print("  " + ", ".join("%s: %d" % (k, v) for k, v in sorted(counts.items())))
     print("\nSaved %s (%d rows) and %s"
           % (VALIDATION_CSV, len(frame), VALIDATION_MANIFEST))
-    print("Legacy artefact output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv NOT touched.")
+    print("Legacy artefact output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv "
+          "NOT touched.")
 
 
 def main(mode: str = "smoke") -> None:
@@ -791,7 +795,9 @@ if __name__ == "__main__":
     # touches the other's file, and --emit is the ONLY switch between them.
     parser.add_argument("--emit", choices=["legacy", "validation"],
                         default="legacy",
-                        help="legacy: output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv "
+                        help="legacy: "
+                             "output/tables/sq2/diagnostics/hansen_replication/"
+                             "hansen_replication.csv "
                              "(unchanged); validation: the tolerance-checked "
                              "validation artefact under output/tables/sq2/diagnostics/")
     parser.add_argument("--n-boot", type=int, default=None,

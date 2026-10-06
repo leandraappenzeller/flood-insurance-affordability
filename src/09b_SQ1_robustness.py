@@ -82,33 +82,32 @@ import time
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from config import (
-    YEARS,
-    PROCESSED_DATA_DIR,
-    RAW_DATA_DIR,
-    MIN_POLICIES_PER_TRACT,
-    IN_FORCE_MODE,
-    IN_FORCE_SNAPSHOT_MONTH_DAY,
-    EXCLUDE_CANCELLED_AT_SNAPSHOT,
-)
-
+import duckdb
 import numpy as np
 import pandas as pd
-import duckdb
 
 import core_geo
 import core_io
+from config import (
+    EXCLUDE_CANCELLED_AT_SNAPSHOT,
+    IN_FORCE_MODE,
+    IN_FORCE_SNAPSHOT_MONTH_DAY,
+    MIN_POLICIES_PER_TRACT,
+    PROCESSED_DATA_DIR,
+    RAW_DATA_DIR,
+)
+
 # YEARS and RUN_ROOT come from the run context (core_io). 09b is primary-only
 # (core_io.PRIMARY_ONLY_STAGES), so whenever it runs they equal config.YEARS and
 # the repository root (core_io.repo_root()).
 YEARS = list(core_io.run_context().years)
 RUN_ROOT: str = core_io.run_root()
 import core_stats
+import labels as GL  # noqa: E402
+
 # --- the shared SQ1 library is a NORMAL import: it carries no pipeline number,
 #     because a library has no position in the stage ordering. ---
 import sq1_core as core
-import labels as GL  # noqa: E402
-
 
 # --- 07_acs_nfip_match IS a numbered pipeline stage, so it keeps its position in
 #     the ordering and must still be imported BY FILE PATH ("07_acs_nfip_match" is
@@ -203,7 +202,7 @@ PATHS: core.BasisPaths = core.basis_paths(DEFAULT_INCOME_BASIS)
 def set_income_basis(basis: str) -> None:
     """Resolve *basis* for this run. Must be called before main(); the log path
     and every input path this battery reads depend on it."""
-    global BASIS, PATHS
+    global BASIS, PATHS  # noqa: PLW0603 - module state set once by main()
     BASIS = core.basis_spec(basis, _MATCH.INCOME_DEFINITIONS)
     PATHS = core.basis_paths(basis)
 
@@ -412,7 +411,8 @@ def load_and_validate_primary(base_dir: str) -> dict[str, object]:
             "before this script.")
 
     tables = {name: pd.read_csv(os.path.join(primary_dir, name)) for name in REQUIRED_PRIMARY}
-    hashes = {name: core_io.sha256_file(os.path.join(primary_dir, name)) for name in REQUIRED_PRIMARY}
+    hashes = {name: core_io.sha256_file(os.path.join(primary_dir,
+                                                     name)) for name in REQUIRED_PRIMARY}
 
     bench = tables[PRIMARY_BENCHMARK]
     for required_col in ("benchmark_id", "estimate", "ci_low", "ci_high",
@@ -1494,7 +1494,8 @@ def run_rob3_policy_floor(
     rows: list[dict[str, object]] = []
     rebuilt_by_variant: dict[str, dict[int, pd.DataFrame]] = {}
     for rid, label, kwargs, held in variants:
-        rebuilt = _rebuild_sample(con, nfip_path, proc_dir, raw_dir, **kwargs)  # type: ignore[arg-type]
+        rebuilt = _rebuild_sample(con, nfip_path, proc_dir, raw_dir,
+                                  **kwargs)  # type: ignore[arg-type]
         # Kept so build_band_robustness can recompute table 07's statistics on
         # the SAME rebuilt samples instead of rebuilding them a second time.
         rebuilt_by_variant[rid] = rebuilt
@@ -2376,7 +2377,8 @@ def _summary_rows_rob1b(_row, r01b: pd.DataFrame) -> None:
 
 
 def _summary_rows_rob2(_row, cbo: dict[str, float], r02: pd.DataFrame) -> None:
-    """ROB2's four r06 rows: two levels and two differences. `_row` is build_summary's row writer (see _summary_rows_rob1)."""
+    """ROB2's four r06 rows: two levels and two differences. `_row` is
+    build_summary's row writer (see _summary_rows_rob1)."""
     # ROB2
     # A DECOMPOSITION, not one confounded row. The two LEVEL rows are compared
     # against the primary estimate; the two DIFFERENCE rows are differences
@@ -2389,7 +2391,8 @@ def _summary_rows_rob2(_row, cbo: dict[str, float], r02: pd.DataFrame) -> None:
             if str(r["row_kind"]) == "difference":
                 interp = (f"{r['assumption_changed']}: "
                           f"{100 * float(r['estimate']):+.4f} pp "
-                          f"({GL.ci('county_block_bootstrap', n_draws=int(r.get('bootstrap_draws', N_BOOT)))}: "
+                          f"({GL.ci('county_block_bootstrap',
+                                    n_draws=int(r.get('bootstrap_draws', N_BOOT)))}: "
                           f"{100 * float(r['difference_ci_low']):+.4f} to "
                           f"{100 * float(r['difference_ci_high']):+.4f} pp; "
                           f"{r['difference_interval_kind']})")
@@ -2418,7 +2421,8 @@ def _summary_rows_rob2(_row, cbo: dict[str, float], r02: pd.DataFrame) -> None:
 
 
 def _summary_rows_rob3(_row, r03: pd.DataFrame) -> None:
-    """The r06 rows of ROB3 and ROB3b. `_row` is build_summary's row writer (see _summary_rows_rob1)."""
+    """The r06 rows of ROB3 and ROB3b. `_row` is build_summary's row writer
+    (see _summary_rows_rob1)."""
     # ROB3 / ROB3b
     for rid, label in (("ROB3", GL.label("rob_ROB3")),
                        ("ROB3b", GL.label("rob_ROB3b"))):
@@ -2439,7 +2443,8 @@ def _summary_rows_rob3(_row, r03: pd.DataFrame) -> None:
 
 
 def _summary_rows_rob4(_row, cbo: dict[str, float], r04: pd.DataFrame) -> None:
-    """ROB4's r06 row: an audit row, never an estimate. `_row` is build_summary's row writer (see _summary_rows_rob1)."""
+    """ROB4's r06 row: an audit row, never an estimate. `_row` is build_summary's
+    row writer (see _summary_rows_rob1)."""
     # ROB4 — an AUDIT, not an estimate. Both estimate columns stay pd.NA and the
     # number goes to audit_value beside the criterion that actually judges it, so
     # a classification measure can never be read as a FIAR ratio.
@@ -2474,7 +2479,8 @@ def _summary_rows_rob4(_row, cbo: dict[str, float], r04: pd.DataFrame) -> None:
 
 def _summary_rows_rob5(_row, cbo: dict[str, float], primary: dict[str, object],
                        r05: pd.DataFrame) -> None:
-    """ROB5's r06 rows, one per ratio. `_row` is build_summary's row writer (see _summary_rows_rob1)."""
+    """ROB5's r06 rows, one per ratio. `_row` is build_summary's row writer
+    (see _summary_rows_rob1)."""
     # ROB5 — one row per ratio, never a combined p-value. The contrast is the
     # composition one: the primary estimate is the full-cross-section level read
     # from the PRIMARY distribution table; the robustness estimate is the same
@@ -2511,7 +2517,8 @@ def _summary_rows_rob5(_row, cbo: dict[str, float], primary: dict[str, object],
 
 
 def _summary_rows_bands(_row, r07: pd.DataFrame) -> None:
-    """The r06 rows of the burden-band comparison. `_row` is build_summary's row writer (see _summary_rows_rob1)."""
+    """The r06 rows of the burden-band comparison. `_row` is build_summary's row
+    writer (see _summary_rows_rob1)."""
     # BAND COMPARISON — its own row family: these rows recompute primary table
     # 07's three statistics on the two rebuilt ROB3 samples. Descriptive, like the
     # primary band comparison: point estimates only, no interval and no test.
@@ -2815,7 +2822,8 @@ def remove_stale_robustness_outputs(base_dir: str, warnings: list[str]) -> None:
         if os.path.exists(path):
             os.remove(path)
             warnings.append(f"removed stale output data/processed/{name} "
-                            f"(superseded by {PATHS.robustness_dir.replace(os.sep, '/')}/{replacement})")
+                            f"(superseded by "
+                            f"{PATHS.robustness_dir.replace(os.sep, '/')}/{replacement})")
 
 
 # Deliberately NOT core_io.write_table: this copy skips empty frames, so a

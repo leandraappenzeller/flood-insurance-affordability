@@ -51,7 +51,7 @@ SRC = os.path.join(REPO_ROOT, "src")
 if SRC not in sys.path:
     sys.path.insert(0, SRC)
 
-import core_io                                                    # noqa: E402
+import core_io  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -717,7 +717,7 @@ class TestStage03AttritionReconciles:
         can disagree."""
         duckdb = pytest.importorskip("duckdb")
         sys.path.insert(0, SRC)
-        import nfip_universes as U                              # noqa: PLC0415
+        import nfip_universes as U  # noqa: PLC0415
 
         clauses = U.explore_filter_clauses(universe, alias="r")
         cols = sorted({m for _, c in clauses

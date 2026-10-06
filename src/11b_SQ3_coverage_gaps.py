@@ -109,6 +109,7 @@ import time
 from typing import Any
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
@@ -383,7 +384,7 @@ def draw_profile(profile: pd.DataFrame, n_zero: int, n_pos: int, n_succ: int,
         ax.set_visible(False)
     for ax, (var, label) in zip(axes.flat, PROFILE_VARS):
         mult, ylab = PROFILE_FIGURE[var]
-        for i, (grp, glab) in enumerate(groups):
+        for i, (grp, _glab) in enumerate(groups):
             r = profile[(profile["variable"] == var) & (profile["group"] == grp)].iloc[0]
             ax.errorbar([i], [mult * r["mean"]],
                         yerr=[[mult * (r["mean"] - r["ci_low"])],
@@ -469,6 +470,7 @@ def main(allow_dirty: bool = False) -> int:
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     core_io.require_primary_run("11b_SQ3_coverage_gaps")
     import duckdb
+
     import sq2_core
 
     started = time.time()

@@ -74,7 +74,8 @@ import nfip_universes  # noqa: E402
 
 DIAG_TABLES = os.path.join(REPO_ROOT, "output", "tables", "sq2", "diagnostics", "dii")
 NFIP_PATH = os.path.join(REPO_ROOT, "data", "processed", "nfip_sfh_analysis.parquet")
-FROZEN_SUMMARY = os.path.join(REPO_ROOT, "output", "tables", "sq2", "primary", "threshold_h3_summary.csv")
+FROZEN_SUMMARY = os.path.join(REPO_ROOT, "output", "tables", "sq2", "primary",
+                              "threshold_h3_summary.csv")
 
 N_TRACT_SAMPLE = 50
 SAMPLE_SEED = 20260820

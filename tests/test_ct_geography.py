@@ -553,7 +553,8 @@ class TestTheRescueRenamesItsSuccessors:
         df_acs = pd.read_parquet(acs_path, columns=cols)
         df_acs["fips11"] = df_acs["fips11"].astype(str)
         topo = core_geo.classify_vintage_topology(XWALK, CTREL)
-        pure = set(topo.loc[topo["is_exact_partition"], "legacy_fips11"])             & set(CT_RESIDUAL_VINTAGE_TRACTS)
+        pure = set(topo.loc[topo["is_exact_partition"],
+                            "legacy_fips11"])             & set(CT_RESIDUAL_VINTAGE_TRACTS)
         assert len(pure) == 3, f"expected 3 exact-partition CT tracts, got {sorted(pure)}"
         policies = {"09001050300": 10.0, "09007680100": 23.0,
                     "09009180100": 24.0, "09009194100": 31.0}

@@ -65,11 +65,11 @@ import subprocess
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:                    # annotations only; False at runtime, so the
-    import pandas as pd             # IMPORT CONTRACT above is not weakened
+    import pandas as pd  # IMPORT CONTRACT above is not weakened
 
 _SRC_DIR: str = os.path.dirname(os.path.abspath(__file__))
 
@@ -220,7 +220,7 @@ def _resolve_years(pair: str) -> tuple[int, ...]:
     fixed = PAIR_YEARS[pair]
     if fixed is not None:
         return fixed
-    import config                                    # noqa: PLC0415 — see above
+    import config  # noqa: PLC0415 — see above
     return tuple(config.YEARS)
 
 
@@ -283,7 +283,7 @@ def primary_years() -> tuple[int, ...]:
     return _resolve_years("primary")
 
 
-def assert_not_primary_tree(path: str, ctx: "RunContext | None" = None) -> str:
+def assert_not_primary_tree(path: str, ctx: RunContext | None = None) -> str:
     """Refuse a path that a pass would resolve into the primary tree.
 
     The last line of defence behind the root split: if a stage builds a path from
@@ -373,7 +373,7 @@ def primary_reads_extra(paths: Sequence[str]) -> dict[str, object]:
     return {"primary_tree_reads": [file_provenance(p, repo_root()) for p in shared]}
 
 
-def require_primary_run(stage_name: str, ctx: "RunContext | None" = None) -> None:
+def require_primary_run(stage_name: str, ctx: RunContext | None = None) -> None:
     """Abort *stage_name* when a pass is configured.
 
     Called at the top of `main()` in every stage listed in PRIMARY_ONLY_STAGES.
@@ -431,7 +431,7 @@ def content_digest_eligible(relpath: str) -> bool:
     return in_processed and rel.endswith(_CONTENT_DIGEST_SUFFIXES)
 
 
-def _canonical_column(series: "pd.Series") -> "pd.Series":
+def _canonical_column(series: pd.Series) -> pd.Series:
     """One column in the content-v1 canonical form.
 
     Numbers (bool included) become float64, so a value written as int 3 and as
@@ -846,7 +846,7 @@ def file_provenance(path: str, base_dir: str) -> dict[str, object]:
         "sha256": digest,
         "size_bytes": int(st.st_size),
         "modified_utc": datetime.fromtimestamp(
-            st.st_mtime, tz=timezone.utc).isoformat(timespec="seconds"),
+            st.st_mtime, tz=UTC).isoformat(timespec="seconds"),
         "status": "read",
     }
     if content_digest_eligible(rel):
@@ -1053,10 +1053,10 @@ def assert_inputs_not_stale(
                     # reading "X (12:00:01) is older than Y (12:00:01)" looks
                     # like the guard is wrong when it is right.
                     "input_modified_utc": datetime.fromtimestamp(
-                        own, tz=timezone.utc).isoformat(timespec="milliseconds"),
+                        own, tz=UTC).isoformat(timespec="milliseconds"),
                     "newer_dependency": project_relative(dep, base_dir),
                     "dependency_modified_utc": datetime.fromtimestamp(
-                        dep_mtime, tz=timezone.utc).isoformat(timespec="milliseconds"),
+                        dep_mtime, tz=UTC).isoformat(timespec="milliseconds"),
                     "produced_by": i.produced_by,
                 })
 
@@ -1263,7 +1263,7 @@ def stage_manifest(
         # so it cannot be forgotten by a stage, and BEFORE `extra` is merged so
         # a stage may still override it deliberately.
         **run_context().as_pass_block(),
-        "executed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "executed_utc": datetime.now(UTC).isoformat(timespec="seconds"),
         "runtime_seconds": round(float(runtime_seconds), 3),
         "environment": environment_info(),
         "git": git,
@@ -1301,7 +1301,7 @@ def write_table(df: pd.DataFrame, directory: str, filename: str, written: list[s
     written.append(project_relative(path, base_dir))
 
 
-def write_csv(df: "pd.DataFrame", path_or_handle, **kwargs) -> None:
+def write_csv(df: pd.DataFrame, path_or_handle, **kwargs) -> None:
     """*df* to CSV at *path_or_handle* without the index and with LF line
     endings on every platform (F-49: pandas otherwise writes CRLF on Windows,
     so a re-run there rewrote every byte of a table whose numbers had not
@@ -1352,7 +1352,7 @@ def is_text_column(series: pd.Series) -> bool:
     guards. tests/test_text_column_predicate.py fails if a dtype-based text
     filter appears anywhere else.
     """
-    import pandas as pd                                  # local: see IMPORT CONTRACT
+    import pandas as pd  # local: see IMPORT CONTRACT
 
     return bool(pd.api.types.is_object_dtype(series)
                 or pd.api.types.is_string_dtype(series))
@@ -1407,7 +1407,7 @@ def load_cpi_u(base_dir: str, required_years: Sequence[int] = ()) -> dict[int, f
     monthly values; the two differ in the last digit and only the published one
     is citable.
     """
-    import pandas as pd                                  # local: see IMPORT CONTRACT
+    import pandas as pd  # local: see IMPORT CONTRACT
 
     path = os.path.join(base_dir, CPI_U_REFERENCE_PATH)
     rel = CPI_U_REFERENCE_PATH.replace(os.sep, "/")

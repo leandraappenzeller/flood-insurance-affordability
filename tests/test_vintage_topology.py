@@ -211,7 +211,8 @@ class TestTheGate:
         ids = self._examples(topology)
         rescued, rest = self._run(ids)
         assert len(rescued) == len(ids), (
-            f"{topology} tracts were not reconstructed: {sorted(set(ids) - set(rescued['fips11']))}")
+            f"{topology} tracts were not reconstructed: "
+            f"{sorted(set(ids) - set(rescued['fips11']))}")
         assert rescued["median_hh_income"].notna().all()
         assert (rescued["income_rescue_method"]
                 == eq_method()).all()

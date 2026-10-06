@@ -50,28 +50,28 @@ import time
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from config import (
-    YEARS,
-    PROCESSED_DATA_DIR,
-    IN_FORCE_MODE,
-    IN_FORCE_SNAPSHOT_MONTH_DAY,
-    EXCLUDE_CANCELLED_AT_SNAPSHOT,
-)
-
 import numpy as np
 import pandas as pd
 
 import core_io
+from config import (
+    EXCLUDE_CANCELLED_AT_SNAPSHOT,
+    IN_FORCE_MODE,
+    IN_FORCE_SNAPSHOT_MONTH_DAY,
+    PROCESSED_DATA_DIR,
+)
+
 # YEARS and RUN_ROOT come from the run context (core_io). 09e is primary-only
 # (core_io.PRIMARY_ONLY_STAGES), so whenever it runs they equal config.YEARS and
 # the repository root (core_io.repo_root()).
 YEARS = list(core_io.run_context().years)
 RUN_ROOT: str = core_io.run_root()
 import core_stats
+import labels as GL  # noqa: E402
+
 # The shared SQ1 library is a NORMAL import: it carries no pipeline number,
 # because a library has no position in the stage ordering.
 import sq1_core as core
-import labels as GL  # noqa: E402
 
 # 07 IS a numbered pipeline stage and guards its module-level code, so this
 # runs no analysis, prints nothing and writes nothing.
@@ -328,7 +328,8 @@ def _equal_weighted_median(values: np.ndarray) -> float:
     return core_stats.weighted_quantiles(values, core.equal_weights(len(values)), [50])[0]
 
 
-def _paired_medians(ref: np.ndarray, alt: np.ndarray, idx: np.ndarray) -> tuple[float, float, float]:
+def _paired_medians(ref: np.ndarray, alt: np.ndarray, idx: np.ndarray) -> tuple[float, float,
+                                                                                float]:
     """(reference median, alternative median, alternative − reference) on one
     index set. Returned together so ONE bootstrap replicate serves all three and
     the interval on the DIFFERENCE reflects the fact that both medians were
@@ -565,7 +566,7 @@ def report(df: pd.DataFrame, df_excl: pd.DataFrame, mode: str) -> None:
                   f"{float(r['difference_percentage_points']):>+9.3f} {ci:>18}")
 
         r_all = sub[sub["row_kind"] == ROW_ALL].iloc[0]
-        r_un  = sub[sub["row_kind"] == ROW_UNRESCUED].iloc[0]
+        _r_un = sub[sub["row_kind"] == ROW_UNRESCUED].iloc[0]   # raises if the row is missing
         if pd.isna(r_all["rescue_confound_pp"]):
             print(f"\n  Rescue confound: {r_all['rescue_confound_note']}.")
         else:
@@ -573,7 +574,7 @@ def report(df: pd.DataFrame, df_excl: pd.DataFrame, mode: str) -> None:
                   f"({ROW_ALL} minus {ROW_UNRESCUED}).")
             print("    That is the magnitude of the IMPUTATION-ESTIMATOR difference, not a")
             print("    second denominator effect. It must not be added to the denominator")
-            print("    effect, which is the {0} row alone.".format(ROW_UNRESCUED))
+            print(f"    effect, which is the {ROW_UNRESCUED} row alone.")
 
         print(f"\n  Two quantities that are easy to confuse, {int(year)}:")
         for _, r in sub.iterrows():

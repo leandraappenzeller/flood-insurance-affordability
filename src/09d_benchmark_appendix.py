@@ -65,31 +65,30 @@ import time
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from config import (
-    YEARS,
-    PROCESSED_DATA_DIR,
-    MIN_POLICIES_PER_TRACT,
-    IN_FORCE_MODE,
-    IN_FORCE_SNAPSHOT_MONTH_DAY,
-    EXCLUDE_CANCELLED_AT_SNAPSHOT,
-)
-
 import numpy as np
 import pandas as pd
 
 import core_io
+from config import (
+    EXCLUDE_CANCELLED_AT_SNAPSHOT,
+    IN_FORCE_MODE,
+    IN_FORCE_SNAPSHOT_MONTH_DAY,
+    MIN_POLICIES_PER_TRACT,
+    PROCESSED_DATA_DIR,
+)
+
 # YEARS and RUN_ROOT come from the run context (core_io). 09d is primary-only
 # (core_io.PRIMARY_ONLY_STAGES), so whenever it runs they equal config.YEARS and
 # the repository root (core_io.repo_root()).
 YEARS = list(core_io.run_context().years)
 RUN_ROOT: str = core_io.run_root()
 import core_stats
+import labels as GL  # noqa: E402
+
 # --- the shared SQ1 library is a NORMAL import: it carries no pipeline number,
 #     because a library has no position in the stage ordering. This file imports
 #     no numbered stage, so it needs no file-path import shim at all. ---
 import sq1_core as core
-import labels as GL  # noqa: E402
-
 
 # =============================================================
 # 2  CONSTANTS
@@ -255,7 +254,7 @@ def _counting_unit_from_primary_manifest(base_dir: str) -> dict[str, object]:
 
 def set_basis_from_primary_manifest(base_dir: str) -> core.BasisSpec:
     """Resolve the income basis of the primary run this appendix reads."""
-    global BASIS, SAMPLE_DEFINITION
+    global BASIS, SAMPLE_DEFINITION  # noqa: PLW0603 - module state set once by main()
     path = os.path.join(base_dir, PRIMARY_MANIFEST_PATH)
     if not os.path.exists(path):
         raise FileNotFoundError(

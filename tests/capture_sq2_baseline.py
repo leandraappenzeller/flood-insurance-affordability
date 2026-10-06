@@ -89,6 +89,7 @@ THIS FILE MAY NEVER
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import platform
@@ -96,7 +97,7 @@ import shutil
 import subprocess
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SRC = os.path.join(REPO_ROOT, "src")
@@ -104,6 +105,7 @@ if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
 from core_io import sha256_file  # noqa: E402 - one copy of the file digest
+
 BASELINE_DIR = os.path.join(REPO_ROOT, "tests", "baseline", "sq2_current")
 ARTEFACT_DIR = os.path.join(BASELINE_DIR, "artefacts")
 MANIFEST_PATH = os.path.join(BASELINE_DIR, "MANIFEST.json")
@@ -291,14 +293,10 @@ def clear_artefact_dir() -> None:
                     else:
                         time.sleep(0.25)
         for name in dirs:
-            try:
+            with contextlib.suppress(OSError):   # empty and harmless -- see the docstring
                 os.rmdir(os.path.join(root, name))
-            except OSError:
-                pass                             # empty and harmless -- see the docstring
-    try:
+    with contextlib.suppress(OSError):
         os.rmdir(ARTEFACT_DIR)
-    except OSError:
-        pass
     if stubborn:
         raise PermissionError(
             "Could not delete these frozen artefact file(s), so the baseline would "
@@ -330,7 +328,7 @@ def capture() -> int:
         "baseline": "sq2_current",
         "purpose": ("frozen SQ2 final artefacts; the change ledger that reads them "
                     "is tests/test_sq2_regression.py"),
-        "captured_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "captured_utc": datetime.now(UTC).isoformat(timespec="seconds"),
         "git": git,
         "environment": env,
         "environment_source": env_source,

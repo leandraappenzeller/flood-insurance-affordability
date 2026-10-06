@@ -67,7 +67,7 @@ def test_stage_imports_without_pythonpath_help(stage: str, tmp_path) -> None:
            if k not in ("PYTHONPATH", "FIA_PAIR", "FIA_UNIVERSE")}
     r = subprocess.run(
         [sys.executable, "-I", "-c", _PROBE, os.path.join(_SRC, stage)],
-        cwd=str(tmp_path), env=env, capture_output=True, text=True, timeout=300)
+        cwd=str(tmp_path), env=env, capture_output=True, text=True, timeout=300, check=False)
     assert r.returncode == 0, (
         f"{stage} cannot be imported from a clean interpreter:\n{r.stderr[-2000:]}\n"
         "Append the repo root to sys.path before the stage's imports, as every "
@@ -101,6 +101,6 @@ def test_11_gets_past_stage_inputs_from_the_repo_root() -> None:
     r = subprocess.run(
         [sys.executable, "-I", "-c", _STAGE_INPUTS_PROBE,
          os.path.join(_SRC, "11_SQ3_equity.py")],
-        cwd=_REPO, env=env, capture_output=True, text=True, timeout=300)
+        cwd=_REPO, env=env, capture_output=True, text=True, timeout=300, check=False)
     assert r.returncode == 0 and "STAGE_INPUTS_OK" in r.stdout, (
         f"11_SQ3_equity.py did not get past stage_inputs:\n{r.stderr[-2000:]}")

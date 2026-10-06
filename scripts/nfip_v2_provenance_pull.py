@@ -131,8 +131,9 @@ import json
 import os
 import sys
 import time
-from datetime import datetime, timezone
-from typing import Any, Iterable, Sequence
+from collections.abc import Iterable, Sequence
+from datetime import UTC, datetime
+from typing import Any
 
 import requests
 
@@ -192,7 +193,7 @@ METADATA_KEYS: tuple[str, ...] = (
 
 def utc_now_iso() -> str:
     """Current UTC instant, ISO-8601, second resolution."""
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def parse_dataset_metadata(payload: dict[str, Any]) -> dict[str, Any]:
@@ -686,7 +687,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "STOP: the API no longer declares field(s) stages 00/03 read: "
             f"{absent}. Stage 00 would fail mid-run. Report before pulling.")
 
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
+    stamp = datetime.now(UTC).strftime("%Y%m%d")
     dest = os.path.join(staging, f"FimaNfipPoliciesV2_pulled-{stamp}.parquet")
     sidecar = os.path.join(
         staging, f"FimaNfipPoliciesV2_pulled-{stamp}.provenance.json")

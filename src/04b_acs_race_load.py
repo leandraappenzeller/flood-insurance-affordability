@@ -58,17 +58,19 @@ separately as `aian_nh` for descriptive transparency only.
 # #####################################################################
 # 1  IMPORTS
 # #####################################################################
-import sys
-import os
-import time
 import argparse
+import os
+import sys
+import time
 from typing import Any
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config import CENSUS_API_KEY, YEARS, RAW_DATA_DIR, PROCESSED_DATA_DIR
+from config import CENSUS_API_KEY, PROCESSED_DATA_DIR, RAW_DATA_DIR
+
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 import core_io
+
 # YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
 # pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
 # list type — so the primary run is unchanged (core_io.PAIR_YEARS).

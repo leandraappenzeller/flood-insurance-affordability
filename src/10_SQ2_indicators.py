@@ -106,33 +106,33 @@ REGISTER  Entry 5 (preregistration_sq2); D-A; D-zone; D1; W4; W5; C20; PASS-1
 # #####################################################################
 
 # --- IMPORTS ---
-from __future__ import annotations   # all annotations deferred -> bare (unquoted) forms
+from __future__ import annotations  # all annotations deferred -> bare (unquoted) forms
 
 import argparse
-import sys
-import os
-import io
-import functools
 import contextlib
+import functools
+import io
+import os
+import sys
 import time
 from typing import Any, cast
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from config import (
-    RAW_DATA_DIR,
-    PROCESSED_DATA_DIR,
-    MIN_POLICIES_PER_TRACT,
-)
-
+import duckdb
 import numpy as np
 import pandas as pd
-import duckdb
 
 # The neutral provenance layer. core_io knows about files, hashes, git and the
 # console and nothing about SQ1, so importing it here does not make SQ2 depend on
 # SQ1 (see the layering rule in core_io's docstring).
 import core_io
+from config import (
+    MIN_POLICIES_PER_TRACT,
+    PROCESSED_DATA_DIR,
+    RAW_DATA_DIR,
+)
+
 # YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
 # pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
 # list type — so the primary run is unchanged (core_io.PAIR_YEARS).
@@ -143,13 +143,15 @@ YEARS = list(core_io.run_context().years)
 # while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 # The neutral numerical layer: THE canonical national income-tercile cut (Step I3).
-import core_stats
 # The project's single Census-geography harmonisation. 07_acs_nfip_match and this
 # stage are the two paths that finalise a tract key, and they call the SAME
 # mapping from here rather than each carrying a copy of the CT rule.
 import core_geo
+import core_stats
+
 # The NFIP schema layer: the one deductible code -> USD table (F-125).
 import nfip_universes
+
 # 07b, the C20 unit stage: its tract_units map and unit panel carry every
 # CHANGE output of this stage (treatment A; see STEP B'). Import-side-effect free.
 _UNITS = core_io.load_sibling("07b_tract_units.py", "_tract_units_for_indicators")
@@ -166,21 +168,21 @@ _UNITS = core_io.load_sibling("07b_tract_units.py", "_tract_units_for_indicators
 # definition.py requires the qualified spelling at every site.
 import sq2_core
 from sq2_core import (
-    SUM_COLS,
     DII_SIGN,
     INDICATOR_META,
     INDICATORS,
-    safe_ratio,
-    indicators_from_component_sums,
-    ratio_of_sums_indicators,
-    rollup_geo,
-    rollup_cache,
-    rows_by_group,
+    SUM_COLS,
     average_ranks,
-    mwu_normal_approx,
     holm_pvalues,
-    state_county_bootstrap,
+    indicators_from_component_sums,
+    mwu_normal_approx,
     print_comparison,
+    ratio_of_sums_indicators,
+    rollup_cache,
+    rollup_geo,
+    rows_by_group,
+    safe_ratio,
+    state_county_bootstrap,
 )
 
 # --- The in-force predicate comes from sq2_core.in_force_sql, which is the SQ2
@@ -249,7 +251,7 @@ def _shared_input(proc_dir: str, name: str) -> str:
 CUT_FILE: str = f"fiar_tract_B19013_{min(core_io.primary_years())}.parquet"
 
 
-def stage_inputs(base_dir: str, run_root: "str | None" = None) -> list[core_io.StageInput]:
+def stage_inputs(base_dir: str, run_root: str | None = None) -> list[core_io.StageInput]:
     """Every file this stage declares it reads, the script that produces it, and
     the files it is derived FROM.
 
@@ -822,7 +824,7 @@ def aggregate_year(
 
 # --- STEP B — 2010->2020 crosswalk harmonisation (P1 headline) ---
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _load_crosswalk(crosswalk_path: str) -> tuple[pd.DataFrame, frozenset[str], frozenset[str]]:
     """
     Parse the Census 2020<->2010 tract relationship file ONCE, cached by path. The
@@ -1592,7 +1594,7 @@ def zone_contrast(zpanel: pd.DataFrame, mask_cer: pd.Series,
 
 def _zone_income_labels(zpanel: pd.DataFrame, income_df: pd.DataFrame,
                         mask_cer: pd.Series, basis: str,
-                        cuts: "tuple[float, float] | None",
+                        cuts: tuple[float, float] | None,
                         ) -> tuple[pd.Series, dict[str, tuple[float, float]]]:
     """
     Income-tercile label per (tract, zone) cell, under one cut *basis*.
@@ -1829,7 +1831,7 @@ def zone_premium_drift(zpanel: pd.DataFrame, labels: pd.Series, mask_cer: pd.Ser
 
 
 def zone_extensions(zpanel: pd.DataFrame, income_df: pd.DataFrame,
-                    cuts: "tuple[float, float] | None") -> dict[str, Any]:
+                    cuts: tuple[float, float] | None) -> dict[str, Any]:
     """
     Build every W5 row: the two national zone rows per floor, the E1 matrix under
     both cut bases and both floors, the composition rows, and the E3 drift rows.
@@ -1942,9 +1944,11 @@ def deductible_distribution(con: duckdb.DuckDBPyConnection, nfip_path: str) -> p
         # building: value distribution over all policies with a non-null code
         for variant, expr, extra in [
             ("building", ded_b, "AND (" + ded_b + ") IS NOT NULL"),
-            ("contents", ded_c, "AND totalContentsInsuranceCoverage > 0 AND (" + ded_c + ") IS NOT NULL"),
+            ("contents", ded_c, "AND totalContentsInsuranceCoverage > 0 AND (" + ded_c + ") IS NOT "
+                                                                                         "NULL"),
             ("combined",
-             f"({ded_b} + CASE WHEN totalContentsInsuranceCoverage > 0 THEN COALESCE({ded_c},0) ELSE 0 END)",
+             f"({ded_b} + CASE WHEN totalContentsInsuranceCoverage > 0 THEN COALESCE({ded_c},0) "
+             f"ELSE 0 END)",
              "AND (" + ded_b + ") IS NOT NULL"),
         ]:
             dist = con.execute(f"""
@@ -1964,7 +1968,8 @@ def deductible_distribution(con: duckdb.DuckDBPyConnection, nfip_path: str) -> p
                 })
             # Deterministic modal deductible: break count ties toward the LOWER dollar
             # level, so the reported mode never depends on incidental row order.
-            modal = float(dist.sort_values(["n", "ded_amt"], ascending=[False, True])["ded_amt"].iloc[0])
+            modal = float(dist.sort_values(["n", "ded_amt"], ascending=[False,
+                                                                        True])["ded_amt"].iloc[0])
             for thr in HIGH_DEDUCTIBLE_THRESHOLDS:
                 hi = float(dist.loc[dist["ded_amt"] >= thr, "n"].sum()) / total
                 rows.append({
@@ -2082,7 +2087,8 @@ def morans_i_county_block(tract_ind: pd.DataFrame, panel: pd.DataFrame,
     exactly the dependence the county-clustered bootstrap corrects for.
     """
     sub = panel[mask].copy()
-    sub = sub.assign(CER=tract_ind.set_index("geo_key").reindex(sub["fips11_2020"])["CER"].to_numpy())
+    sub = sub.assign(
+        CER=tract_ind.set_index("geo_key").reindex(sub["fips11_2020"])["CER"].to_numpy())
     sub = sub[np.isfinite(sub["CER"].to_numpy(dtype=float))]
     # Only counties with >= 2 tracts contribute a defined lag.
     sizes = sub.groupby("county_fips")["county_fips"].transform("size")
@@ -2126,7 +2132,7 @@ def morans_i_county_block(tract_ind: pd.DataFrame, panel: pd.DataFrame,
 
 # --- STEP I3 — income-group split (low / medium / high, tract-level) ---
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _load_tract_income(acs_path: str) -> pd.DataFrame:
     """
     Tract median household income (B19013), cached by path. Keyed on the 11-digit fips11
@@ -2140,8 +2146,8 @@ def _load_tract_income(acs_path: str) -> pd.DataFrame:
               .drop_duplicates("fips11_2020").reset_index(drop=True))
 
 
-@functools.lru_cache(maxsize=None)
-def _canonical_income_cuts(proc_dir: str) -> "tuple[float, float] | None":
+@functools.cache
+def _canonical_income_cuts(proc_dir: str) -> tuple[float, float] | None:
     """
     CANONICAL income-tercile cut points: core_stats.national_income_tercile_cuts()
     — policy-weighted national terciles of baseline-{Y0} tract median household income
@@ -2173,7 +2179,7 @@ def _canonical_income_cuts(proc_dir: str) -> "tuple[float, float] | None":
 
 def assign_income_groups(panel: pd.DataFrame, income_df: pd.DataFrame,
                          ref_mask: pd.Series,
-                         cuts: "tuple[float, float] | None" = None,
+                         cuts: tuple[float, float] | None = None,
                          ) -> tuple[pd.Series, dict[str, Any]]:
     """
     Attach tract median household income to the panel and cut every tract into
@@ -2251,7 +2257,8 @@ def income_group_tests(panel: pd.DataFrame, mask_cer: pd.Series, mask_cdidii: pd
     "low-income group" = low-median-income tracts, not individual low-income households.
     """
     rng = np.random.default_rng(seed)
-    roll = rollup_cache(panel)   # per (sample, income group) county / national rollups, shared across indicators
+    # per (sample, income group) county / national rollups, shared across indicators
+    roll = rollup_cache(panel)
     bands = {
         "low":    (float("-inf"), info["income_cut_low_medium"]),
         "medium": (info["income_cut_low_medium"], info["income_cut_medium_high"]),
@@ -2276,8 +2283,10 @@ def income_group_tests(panel: pd.DataFrame, mask_cer: pd.Series, mask_cdidii: pd
                 "county_mean": float(np.mean(vals)) if len(vals) else np.nan,
                 "pooled_aggregate": point, "agg_ci_lo": lo, "agg_ci_hi": hi,
             })
-        low_vals = roll(f"{stag}:low", samp & (group == "low"), "county")[name].to_numpy(dtype=float)
-        high_vals = roll(f"{stag}:high", samp & (group == "high"), "county")[name].to_numpy(dtype=float)
+        low_vals = roll(f"{stag}:low", samp & (group == "low"),
+                        "county")[name].to_numpy(dtype=float)
+        high_vals = roll(f"{stag}:high", samp & (group == "high"),
+                         "county")[name].to_numpy(dtype=float)
         u, p = mwu_normal_approx(low_vals, high_vals)
         rows.append({"indicator": name, "group": "low_vs_high_MWU",
                      "n_counties": int(np.isfinite(low_vals).sum() + np.isfinite(high_vals).sum()),
@@ -2303,7 +2312,8 @@ def _spearman_rho(x: np.ndarray, y: np.ndarray) -> tuple[float, int]:
     """Spearman rank correlation as Pearson-of-average-ranks (reuses average_ranks; no
     scipy). Returns (rho, n) over the pairwise-finite subset; NaN if n < 3 or a side is
     constant."""
-    x = np.asarray(x, dtype=float); y = np.asarray(y, dtype=float)
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
     m = np.isfinite(x) & np.isfinite(y)
     x, y = x[m], y[m]
     n = len(x)
@@ -2415,7 +2425,8 @@ def low_income_cdi_focus(panel: pd.DataFrame, mask_cdidii: pd.Series,
     tt["state"] = tt["fips11_2020"].str[:2].map(abbr).fillna(tt["fips11_2020"].str[:2])
     tt = tt.sort_values("CDI").reset_index(drop=True)
     tracts_out = tt[["fips11_2020", "state", "CDI", "P_y0", "FIAR_median", "poverty_share"]]
-    print("\n    tracts with the most-NEGATIVE low-income CDI (smallest tracts move most -> see P_y0):")
+    print("\n    tracts with the most-NEGATIVE low-income CDI (smallest tracts move most -> see "
+          "P_y0):")
     _print_df(_round_p_y0(tracts_out.head(top_n)),
               ["fips11_2020", "state", "CDI", "P_y0", "FIAR_median", "poverty_share"])
     print("      (P_y0 = baseline in-force policies, rounded to whole policies for display)")
@@ -2424,13 +2435,17 @@ def low_income_cdi_focus(panel: pd.DataFrame, mask_cdidii: pd.Series,
     qs = np.percentile(cdi, [10, 25, 50, 75, 90])
     print("\n    low-income CDI distribution (per tract, + = thinned / - = grew):")
     print(f"      mean={cdi.mean():+.4f}  sd={cdi.std(ddof=1):.4f}   "
-          f"P10={qs[0]:+.4f}  P25={qs[1]:+.4f}  median={qs[2]:+.4f}  P75={qs[3]:+.4f}  P90={qs[4]:+.4f}")
+          f"P10={qs[0]:+.4f}  P25={qs[1]:+.4f}  median={qs[2]:+.4f}  P75={qs[3]:+.4f}  "
+          f"P90={qs[4]:+.4f}")
     print(f"      min={cdi.min():+.4f}  max={cdi.max():+.4f}")
 
     # 5) rank correlations with FIAR (affordability burden) and below-poverty share
-    rho_f, n_f = _spearman_rho(tt["CDI"].to_numpy(dtype=float), tt["FIAR_median"].to_numpy(dtype=float))
-    rho_p, n_p = _spearman_rho(tt["CDI"].to_numpy(dtype=float), tt["poverty_share"].to_numpy(dtype=float))
-    print("\n    rank correlations (Spearman, per low-income tract; + = more burden goes with more THINNING):")
+    rho_f, n_f = _spearman_rho(tt["CDI"].to_numpy(dtype=float),
+                               tt["FIAR_median"].to_numpy(dtype=float))
+    rho_p, n_p = _spearman_rho(tt["CDI"].to_numpy(dtype=float),
+                               tt["poverty_share"].to_numpy(dtype=float))
+    print("\n    rank correlations (Spearman, per low-income tract; + = more burden goes with more "
+          "THINNING):")
     print(f"      CDI vs FIAR_median    rho = {rho_f:+.3f}  (n={n_f:,})")
     print(f"      CDI vs poverty share  rho = {rho_p:+.3f}  (n={n_p:,})")
 
@@ -2457,10 +2472,14 @@ def low_income_cdi_focus(panel: pd.DataFrame, mask_cdidii: pd.Series,
         # n_policies is identical across scopes, so these masks pick the same tracts as the
         # total-coverage low_mask -- we simply re-read building-only vs contents-only coverage.
         low_fips = set(panel.loc[low_mask, "fips11_2020"])
-        mb = sample_mask(panel_bldg, PANEL_CDIDII, MIN_POLICIES) & panel_bldg["fips11_2020"].isin(low_fips)
-        mc = sample_mask(panel_cont, PANEL_CDIDII, MIN_POLICIES) & panel_cont["fips11_2020"].isin(low_fips)
-        agg_b = float(rollup_geo(panel_bldg, mb, "national")["CDI"].iloc[0]) if mb.any() else float("nan")
-        agg_c = float(rollup_geo(panel_cont, mc, "national")["CDI"].iloc[0]) if mc.any() else float("nan")
+        mb = sample_mask(panel_bldg, PANEL_CDIDII,
+                         MIN_POLICIES) & panel_bldg["fips11_2020"].isin(low_fips)
+        mc = sample_mask(panel_cont, PANEL_CDIDII,
+                         MIN_POLICIES) & panel_cont["fips11_2020"].isin(low_fips)
+        agg_b = float(rollup_geo(panel_bldg, mb,
+                                 "national")["CDI"].iloc[0]) if mb.any() else float("nan")
+        agg_c = float(rollup_geo(panel_cont, mc,
+                                 "national")["CDI"].iloc[0]) if mc.any() else float("nan")
         # per-tract building-only and contents-only CDI, merged so each tract carries both
         tb = (tract_level_indicators(panel_bldg, mb)[["geo_key", "CDI", "P_y0"]]
               .rename(columns={"CDI": "CDI_building"}))
@@ -2474,7 +2493,8 @@ def low_income_cdi_focus(panel: pd.DataFrame, mask_cdidii: pd.Series,
         cb, cc = cb[keep], cc[keep]
         nbc = len(bc)
         bldg_cont_out = bc[["fips11_2020", "P_y0", "CDI_building", "CDI_contents"]]
-        print("\n    building-only vs contents-only coverage change, low-income tracts (Step 6, adapted):")
+        print("\n    building-only vs contents-only coverage change, low-income tracts (Step 6, "
+              "adapted):")
         print(f"      pooled CDI on BUILDING only = {agg_b:>+9.4f}   (contents excluded)")
         print(f"      pooled CDI on CONTENTS only = {agg_c:>+9.4f}   (building excluded)")
         print("      sign: CDI < 0 = coverage per policy GREW;  CDI > 0 = THINNED")
@@ -2485,21 +2505,26 @@ def low_income_cdi_focus(panel: pd.DataFrame, mask_cdidii: pd.Series,
             cmarg = {c: int((cdir == c).sum()) for c in _DIRS}
             # 3x3 count table: building on rows, contents on columns, with margins
             w = 11
-            print(f"\n      how many of the {nbc:,} low-income tracts grew / stayed flat / thinned:")
+            print(f"\n      how many of the {nbc:,} low-income tracts grew / stayed flat / "
+          "thinned:")
             print(f"        {'':<20}" + "contents ->")
-            print(f"        {'building v':<20}" + "".join(f"{c:>{w}}" for c in _DIRS) + f"{'row tot':>{w}}")
+            print(f"        {'building v':<20}" + "".join(f"{c:>{w}}" for c in _DIRS)
+                  + f"{'row tot':>{w}}")
             for b in _DIRS:
                 cells = "".join(f"{cell[(b, c)]:>{w},}" for c in _DIRS)
                 print(f"        {b:<20}" + cells + f"{bmarg[b]:>{w},}")
-            print(f"        {'col tot':<20}" + "".join(f"{cmarg[c]:>{w},}" for c in _DIRS) + f"{nbc:>{w},}")
+            print(f"        {'col tot':<20}" + "".join(f"{cmarg[c]:>{w},}" for c in _DIRS)
+                  + f"{nbc:>{w},}")
             bc_stats.update({
-                "bc_n_tracts": nbc, "bc_cdi_building_pooled": agg_b, "bc_cdi_contents_pooled": agg_c,
+                "bc_n_tracts": nbc, "bc_cdi_building_pooled": agg_b,
+                "bc_cdi_contents_pooled": agg_c,
                 **{f"bc_bldg_{b}": bmarg[b] for b in _DIRS},
                 **{f"bc_cont_{c}": cmarg[c] for c in _DIRS},
                 **{f"bc_bldg_{b}_cont_{c}": cell[(b, c)] for b in _DIRS for c in _DIRS},
             })
         else:
-            print("      (no low-income tract has a finite building AND contents CDI -- cross-tab skipped)")
+            print("      (no low-income tract has a finite building AND contents CDI -- cross-tab "
+                  "skipped)")
 
     summary_out = pd.DataFrame([{
         "n_tracts": n, "n_grew": grew, "share_grew": grew / n,
@@ -2677,7 +2702,8 @@ def robustness_grid(panel_by_scope: dict[tuple[str, str], pd.DataFrame],
 
                 # --- ratio-of-sums (policy-weighted) aggregate + bootstrap CI ---
                 agg  = aggregate_indicators(panel, m_cer, m_cdi)
-                boot = county_bootstrap(panel, m_cer, m_cdi, N_BOOT_GRID, seed).set_index("indicator")
+                boot = county_bootstrap(panel, m_cer, m_cdi, N_BOOT_GRID,
+                                        seed).set_index("indicator")
                 row = {**base, "weighting": "policy", "central_stat": "ratio_of_sums",
                        "geo_level": "national"}
                 for name in INDICATORS:
@@ -2738,7 +2764,8 @@ def _run_header() -> None:
     print(f"    robust stat    : {ROBUST_STAT} (primary; median/trim10 reported)")
     print(f"    coverage scope : {COVERAGE_SCOPE} (P3)      contents cap : {CONTENTS_CAP} (V5)")
     print(f"    DII sign       : {DII_SIGN:+d} (LOCKED: positive = deductible increase)")
-    print(f"    min policies   : {MIN_POLICIES}   panel_cer : {PANEL_CER}   panel_cdidii : {PANEL_CDIDII}")
+    print(f"    min policies   : {MIN_POLICIES}   panel_cer : {PANEL_CER}   panel_cdidii : "
+          f"{PANEL_CDIDII}")
     print(f"    vintage mode   : {VINTAGE_MODE}   crosswalk weight : {XWALK_WEIGHT} (V6)")
     print(f"    inference      : n_boot={N_BOOT}   n_perm={N_PERM}   seed={RANDOM_SEED}")
     print()
@@ -2841,7 +2868,8 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
 
     # ---- Step 1: build the two-year tract panel (brief A-C; COVERAGE_SCOPE, VINTAGE_MODE) ----
     _step("1", "Build the two-year tract panel",
-          "aggregate policies to tracts each year -> crosswalk to 2020 geography -> outer-join the years",
+          "aggregate policies to tracts each year -> crosswalk to 2020 geography -> outer-join the "
+          "years",
           f"scope='{scope}', vintage='{VINTAGE_MODE}', coverage='{COVERAGE_SCOPE}'")
     # The TRACT panel (area allocation) is kept for the LEVEL outputs only:
     # dyn_panel_tract.parquet and dyn_income_levels (Step 4). See STEP B'.
@@ -2877,7 +2905,8 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
     cdi_desc  = f">= {MIN_POLICIES} policies in BOTH {Y0} & {Y1}"
     print(f"    from {n_panel:,} units, keep:")
     print(f"      {'CER sample':<16}{cer_desc:<42}{n_cer:>8,} tracts  ({n_cer / n_panel:5.1%})")
-    print(f"      {'CDI/DII sample':<16}{cdi_desc:<42}{n_cdidii:>8,} tracts  ({n_cdidii / n_panel:5.1%})")
+    print(f"      {'CDI/DII sample':<16}{cdi_desc:<42}{n_cdidii:>8,} tracts  "
+          f"({n_cdidii / n_panel:5.1%})")
     print( "    why two: CER measures extensive erosion (exits retained); "
            "CDI/DII need stable both-year means.")
 
@@ -2917,7 +2946,8 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
 
     agg = aggregate_indicators(panel, mask_cer, mask_cdidii)
     n_states_in = int(panel["state_fips"].nunique())
-    print(f"    Headline = one number per indicator, whole scope='{scope}' ({n_states_in} states pooled). "
+    print(f"    Headline = one number per indicator, whole scope='{scope}' ({n_states_in} states "
+          f"pooled). "
           f"The income split (Step 8) and 14_casestudies.py (FL/AZ) "
           f"break it down.")
     print()
@@ -2927,11 +2957,15 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
     b = 1e9  # report the coverage components in $ billions
     print()
     print("    What drove the total coverage change?  (baseline sample, includes exits)")
-    print(f"      total change            = ${decomp['total_coverage_change'] / b:>+7.2f}B   (+ = coverage fell overall)")
-    print(f"      - fewer policies  (ext) = ${decomp['extensive_component'] / b:>+7.2f}B   ({decomp['extensive_share']:>+6.1%} of the change)")
-    print(f"      - thinner policies(int) = ${decomp['intensive_component'] / b:>+7.2f}B   ({decomp['intensive_share']:>+6.1%} of the change)")
+    print(f"      total change            = ${decomp['total_coverage_change'] / b:>+7.2f}B   (+ = "
+          f"coverage fell overall)")
+    print(f"      - fewer policies  (ext) = ${decomp['extensive_component'] / b:>+7.2f}B   "
+          f"({decomp['extensive_share']:>+6.1%} of the change)")
+    print(f"      - thinner policies(int) = ${decomp['intensive_component'] / b:>+7.2f}B   "
+          f"({decomp['intensive_share']:>+6.1%} of the change)")
     if decomp["intensive_share"] < 0:
-        print("      note: intensive < 0 -> coverage-per-policy actually GREW, partly offsetting the lost policies")
+        print("      note: intensive < 0 -> coverage-per-policy actually GREW, partly offsetting "
+              "the lost policies")
 
     # ---- Step 5.2: the SAME decomposition inside each income tercile (SQ4 H8a) ----
     # Additive to Step 5, never a substitute for it: the ALL row below IS the decomp
@@ -3050,33 +3084,45 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
 
     # ---- Step 6: contents take-up + building-only CDI for the interpretive link (brief E2) ----
     _step("6", "Is the coverage decline (CDI) about building cover, or contents take-up?")
-    with _quiet():   # rebuild the panel on building-only, then contents-only coverage (same log as Step 1, hidden)
+    # rebuild the panel on building-only, then contents-only coverage (same log as Step 1, hidden)
+    with _quiet():
         panel_bldg = _unit_panel_for(con, nfip_path, "building", tu, VINTAGE_MODE)
         panel_cont = _unit_panel_for(con, nfip_path, "contents", tu, VINTAGE_MODE)
     m_cdi_b = sample_mask(panel_bldg, PANEL_CDIDII, MIN_POLICIES)
     m_cdi_c = sample_mask(panel_cont, PANEL_CDIDII, MIN_POLICIES)
-    cdi_building = aggregate_indicators(panel_bldg, sample_mask(panel_bldg, PANEL_CER, MIN_POLICIES), m_cdi_b)["CDI"]
-    cdi_contents = aggregate_indicators(panel_cont, sample_mask(panel_cont, PANEL_CER, MIN_POLICIES), m_cdi_c)["CDI"]
+    cdi_building = aggregate_indicators(panel_bldg, sample_mask(panel_bldg, PANEL_CER,
+                                                                MIN_POLICIES), m_cdi_b)["CDI"]
+    cdi_contents = aggregate_indicators(panel_cont, sample_mask(panel_cont, PANEL_CER,
+                                                                MIN_POLICIES), m_cdi_c)["CDI"]
     # Baseline-coverage weights: S_total = S_building + S_contents, and n_policies is the
     # SAME across scopes (count-based sample), so CDI_total == w_b*CDI_bldg + w_c*CDI_cont
     # EXACTLY with w = baseline coverage shares -- an exact identity, printed as a check.
     s_b0 = float(panel_bldg.loc[m_cdi_b, "cov_sum_y0"].sum())
     s_c0 = float(panel_cont.loc[m_cdi_c, "cov_sum_y0"].sum())
-    w_b, w_c = (s_b0 / (s_b0 + s_c0), s_c0 / (s_b0 + s_c0)) if (s_b0 + s_c0) else (float("nan"), float("nan"))
+    w_b, w_c = (s_b0 / (s_b0 + s_c0), s_c0 / (s_b0 + s_c0)) if (s_b0 + s_c0) else (float("nan"),
+                                                                                   float("nan"))
     recon = w_b * cdi_building + w_c * cdi_contents
-    _cdi_dir = lambda v: "thinned" if v > 0 else "grew"   # + = adverse (coverage fell); - = coverage grew
-    print(f"      CTU  contents take-up fall  = {agg['CTU']:>+9.4f}   fewer policies buy contents cover, {Y0}->{Y1}")
-    print(f"      CDI  on TOTAL coverage      = {agg['CDI']:>+9.4f}   coverage $ per policy {_cdi_dir(agg['CDI'])}")
-    print(f"      CDI  on BUILDING only       = {cdi_building:>+9.4f}   building coverage $ per policy {_cdi_dir(cdi_building)} (contents excluded)")
-    print(f"      CDI  on CONTENTS only       = {cdi_contents:>+9.4f}   contents coverage $ per policy {_cdi_dir(cdi_contents)} (building excluded)")
+    def _cdi_dir(v):   # + = adverse (coverage fell); - = coverage grew
+        return "thinned" if v > 0 else "grew"
+    print(f"      CTU  contents take-up fall  = {agg['CTU']:>+9.4f}   fewer policies buy contents "
+          f"cover, {Y0}->{Y1}")
+    print(f"      CDI  on TOTAL coverage      = {agg['CDI']:>+9.4f}   coverage $ per policy "
+          f"{_cdi_dir(agg['CDI'])}")
+    print(f"      CDI  on BUILDING only       = {cdi_building:>+9.4f}   building coverage $ per "
+          f"policy {_cdi_dir(cdi_building)} (contents excluded)")
+    print(f"      CDI  on CONTENTS only       = {cdi_contents:>+9.4f}   contents coverage $ per "
+          f"policy {_cdi_dir(cdi_contents)} (building excluded)")
     print(f"      difference (total - bldg)   = {agg['CDI'] - cdi_building:>+9.4f}   "
-          f"<- contents contribution: how much including contents shifts the CDI vs building-only (index pts, + = more adverse)")
-    print(f"      identity check              = {recon:>+9.4f}   w_b*bldg + w_c*contents (w_b={w_b:.3f}, w_c={w_c:.3f}); "
+          f"<- contents contribution: how much including contents shifts the CDI vs building-only "
+          f"(index pts, + = more adverse)")
+    print(f"      identity check              = {recon:>+9.4f}   w_b*bldg + w_c*contents "
+          f"(w_b={w_b:.3f}, w_c={w_c:.3f}); "
           f"should equal CDI on TOTAL ({agg['CDI']:+.4f})")
 
     # ---- Step 7: cross-tract distributions + deductible levels (brief F) ----
     _step("7", "Cross-tract distribution of each indicator",
-          "spread across tracts;  share_eroding = fraction of tracts with a positive (adverse) value")
+          "spread across tracts;  share_eroding = fraction of tracts with a positive (adverse) "
+          "value")
     t_cer = tract_level_indicators(panel, mask_cer)
     t_cdi = tract_level_indicators(panel, mask_cdidii)
     dist = indicator_distribution(t_cer, t_cdi)
@@ -3128,7 +3174,8 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
 
     # ---- Step 10: robustness grid (three vintages: crosswalk headline, stable, all) (brief G) ----
     _step("10", "Robustness grid  (full parameter sweep -> dyn_robustness_grid_*.csv)",
-          "varies min-policies floor, panel rule, central stat, geo level, vintage & coverage scope")
+          "varies min-policies floor, panel rule, central stat, geo level, vintage & "
+          "coverage scope")
     panel_by_scope: dict[tuple[str, str], pd.DataFrame] = {
         (VINTAGE_MODE, "total"): panel,
         (VINTAGE_MODE, "building"): panel_bldg,
@@ -3242,7 +3289,8 @@ def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> list[str]:
     ded_dist.to_csv(ded_out, index=False, lineterminator="\n")
     grid.to_csv(grid_out, index=False, lineterminator="\n")
     pd.DataFrame([{**moran, "n_boot": N_BOOT, "eff_clusters": eff,
-                   "weight": "county-block-proxy (no tract geometry)"}]).to_csv(spat_out, index=False,
+                   "weight": "county-block-proxy (no tract geometry)"}]).to_csv(spat_out,
+                                                                                index=False,
                                                                                 lineterminator="\n")
     if income_tests is not None:
         income_tests.to_csv(inc_out, index=False, lineterminator="\n")

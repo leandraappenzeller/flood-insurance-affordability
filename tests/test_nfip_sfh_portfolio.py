@@ -28,11 +28,10 @@ import os
 import duckdb
 import pandas as pd
 import pytest
-
-import helpers
 from test_nfip_sfh_median_premium import OWNER_SFH
 
 import core_stats  # noqa: E402  (src/ is on the path once a stage is loaded)
+import helpers
 
 
 @pytest.fixture(scope="module")

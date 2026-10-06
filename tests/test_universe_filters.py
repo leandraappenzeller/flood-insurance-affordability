@@ -45,7 +45,7 @@ SRC = os.path.join(REPO_ROOT, "src")
 if SRC not in sys.path:
     sys.path.insert(0, SRC)
 
-import nfip_universes as U                                        # noqa: E402
+import nfip_universes as U  # noqa: E402
 
 
 def _norm(sql: str) -> str:

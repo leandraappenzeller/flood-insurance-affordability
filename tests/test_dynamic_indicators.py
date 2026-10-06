@@ -32,7 +32,6 @@ import pytest
 # rest of the suite exercises, rather than a second hand-built record shape.
 from conftest import make_policy
 
-
 # =============================================================
 # LOAD THE MODULE UNDER TEST (numeric filename -> importlib by path)
 # =============================================================
@@ -664,7 +663,8 @@ class TestIncomeGroupTests:
         res = dyn.income_group_tests(panel, mask, mask, group, info, n_boot=50, seed=0)
         for grp in ("low", "high"):
             direct = dyn.rollup_geo(panel, mask & (group == grp), "national")["CER"].iloc[0]
-            got = res[(res["indicator"] == "CER") & (res["group"] == grp)]["pooled_aggregate"].iloc[0]
+            got = res[(res["indicator"] == "CER") & (res["group"]
+                                                     == grp)]["pooled_aggregate"].iloc[0]
             assert got == pytest.approx(float(direct))
 
     def test_mwu_row_present_and_low_vs_high_significant_direction(self) -> None:

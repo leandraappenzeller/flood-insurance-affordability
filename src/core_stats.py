@@ -38,7 +38,6 @@ from collections.abc import Sequence
 
 import numpy as np
 
-
 # =============================================================
 # 1  WEIGHTED QUANTILES  (one implementation, used for EVERY estimand)
 # =============================================================
@@ -209,7 +208,7 @@ B19001_COLS: list[str] = list(B19001_BOUNDS.keys())
 #     What these do NOT bring with them is any benchmark, verdict or FIAR
 #     definition, so the layering rule is unchanged in substance.
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def national_income_tercile_cuts(fiar_tract_path: str) -> tuple[float, float]:
     """
     (lo_cut, hi_cut): THE canonical project-wide low/medium/high income bands.
@@ -250,7 +249,7 @@ def national_income_tercile_cuts(fiar_tract_path: str) -> tuple[float, float]:
     tie order numpy happens to produce among tracts sharing an income value; an
     unstable sort is not a reproducible basis for a project-wide classification.
     """
-    import pandas as pd                                # local: see IMPORT CONTRACT
+    import pandas as pd  # local: see IMPORT CONTRACT
 
     if not os.path.exists(fiar_tract_path):
         raise FileNotFoundError(
@@ -303,8 +302,8 @@ def morans_i_block_residuals(values, blocks):
     zero — i.e. this proxy is CONSERVATIVE. The strict convention drops islands;
     they are kept here so the statistic uses the full vector it was handed.
     """
-    import pandas as pd                                # local: see IMPORT CONTRACT
-    from scipy import stats                            # local: see IMPORT CONTRACT
+    import pandas as pd  # local: see IMPORT CONTRACT
+    from scipy import stats  # local: see IMPORT CONTRACT
 
     values = np.asarray(values, dtype=float)
     z = values - values.mean()
@@ -318,7 +317,7 @@ def morans_i_block_residuals(values, blocks):
     S0 = float(mc.sum())
     if S0 == 0 or z2_tot == 0:
         return np.nan, np.nan, np.nan, np.nan
-    I = (n / S0) * (cross / z2_tot)
+    I = (n / S0) * (cross / z2_tot)  # noqa: E741 - Moran's I
     E = -1.0 / (n - 1)
     S1 = 2.0 * float((mc / (mc - 1)).sum())          # symmetric block weights
     S2 = 4.0 * S0
@@ -346,7 +345,7 @@ def deflate_to(
     value: float,
     from_year: int,
     to_year: int,
-    cpi_u: "dict[int, float]",
+    cpi_u: dict[int, float],
 ) -> float:
     """*value*, expressed in *from_year* dollars, restated in *to_year* dollars.
 

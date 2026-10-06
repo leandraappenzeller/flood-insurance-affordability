@@ -81,9 +81,9 @@ class TestRobustnessInputResolution:
 
 
     def test_a_missing_rank_summary_raises_and_names_the_producer(self):
-        with tempfile.TemporaryDirectory() as d:
-            with pytest.raises(rob.MissingUpstreamArtefact) as exc:
-                rob._require_state_rank_summary(d)
+        with tempfile.TemporaryDirectory() as d, \
+                pytest.raises(rob.MissingUpstreamArtefact) as exc:
+            rob._require_state_rank_summary(d)
         msg = str(exc.value)
         assert "14_casestudies.py" in msg, "the error must name the producer"
         assert "run order" in msg.lower(), "the error must state the execution order"

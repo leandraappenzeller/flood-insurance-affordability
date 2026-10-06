@@ -60,7 +60,7 @@ import argparse
 import os
 import sys
 import time
-from typing import Any, Dict, List
+from typing import Any
 
 import pandas as pd
 
@@ -68,6 +68,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(os.path.join(BASE_DIR, "src"))
 
 import core_io  # noqa: E402
+
 # The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
 # set, in which case this stage's data/processed,
 # output/tables and output/logs move under the pass tree
@@ -87,7 +88,7 @@ LOG_PATH: str = os.path.join("output", "logs", "sq2_slopes.log")
 
 #: Scope B runs on the thesis primaries only, named here rather than inferred, so
 #: a change to the primary set is a visible edit and not a silent re-scoping.
-SECOND_THRESHOLD_CELLS: List[tuple] = [
+SECOND_THRESHOLD_CELLS: list[tuple] = [
     ("FIAR", "CER", "bivariate"),
     ("FIAR", "CDI", "censoring_controls"),
     ("FIAR", "DII", "censoring_controls"),
@@ -98,7 +99,7 @@ SECOND_THRESHOLD_CELLS: List[tuple] = [
 # 2  READING 10's TABLES
 # #####################################################################
 
-def _read_inputs(tr: Any, results_dir: str) -> Dict[str, Any]:
+def _read_inputs(tr: Any, results_dir: str) -> dict[str, Any]:
     """10's summary, HLS set and HLS grid tables, read round-trip exact.
 
     STOPS if any of the three is missing: this stage sweeps the fits and sets
@@ -151,8 +152,8 @@ def _summary_row_for(summary: pd.DataFrame, key: tuple,
 # #####################################################################
 
 def _run_scope_a(tr: Any, hls_mod: Any, df: pd.DataFrame,
-                 inputs: Dict[str, Any], proc_dir: str,
-                 results_dir: str) -> Dict[str, Any]:
+                 inputs: dict[str, Any], proc_dir: str,
+                 results_dir: str) -> dict[str, Any]:
     """SCOPE A: refit every accepted gamma of every cell, write both artefacts.
 
     Returns what Scope B and the manifest need: the per-cell designs (Scope B
@@ -161,10 +162,10 @@ def _run_scope_a(tr: Any, hls_mod: Any, df: pd.DataFrame,
     summary, hls_set, hls_grid = inputs["summary"], inputs["hls_set"], inputs["hls_grid"]
     print("\n%s\nSCOPE A: slopes over the HLS accepted set, %d cells\n%s"
           % ("=" * 70, len(hls_set), "=" * 70))
-    over_set_frames: List[pd.DataFrame] = []
-    summary_rows: List[Dict[str, Any]] = []
-    designs: Dict[tuple, Dict[str, Any]] = {}
-    pin_worst: Dict[str, float] = {}
+    over_set_frames: list[pd.DataFrame] = []
+    summary_rows: list[dict[str, Any]] = []
+    designs: dict[tuple, dict[str, Any]] = {}
+    pin_worst: dict[str, float] = {}
 
     for _, set_row in hls_set.iterrows():
         key = slopes.cell_key(set_row)
@@ -218,8 +219,8 @@ def _run_scope_a(tr: Any, hls_mod: Any, df: pd.DataFrame,
             "ssum_path": ssum_path, "pin_worst": pin_worst}
 
 
-def _run_scope_b(tr: Any, inputs: Dict[str, Any],
-                 designs: Dict[tuple, Dict[str, Any]], n_boot: int, seed: int,
+def _run_scope_b(tr: Any, inputs: dict[str, Any],
+                 designs: dict[tuple, dict[str, Any]], n_boot: int, seed: int,
                  results_dir: str) -> tuple:
     """SCOPE B: the second-threshold extension on SECOND_THRESHOLD_CELLS.
 
@@ -229,7 +230,7 @@ def _run_scope_b(tr: Any, inputs: Dict[str, Any],
     print("\n%s\nSCOPE B: second threshold in the upper regime, %d cells "
           "(labelled extension)\n%s"
           % ("=" * 70, len(SECOND_THRESHOLD_CELLS), "=" * 70))
-    second_rows: List[Dict[str, Any]] = []
+    second_rows: list[dict[str, Any]] = []
     for key in SECOND_THRESHOLD_CELLS:
         summary_row = _summary_row_for(inputs["summary"], key,
                                        inputs["summary_filename"])
@@ -272,9 +273,9 @@ def _write_csv_with_header(df: pd.DataFrame, path: str, header: str) -> None:
         df.to_csv(fh, index=False, lineterminator="\n")
 
 
-def _write_manifest(inputs: Dict[str, Any], nfip_path: str, proc_dir: str,
-                    results_dir: str, scope_a: Dict[str, Any], second_path: str,
-                    n_boot: int, seed: int, git: Dict[str, Any], tr: Any,
+def _write_manifest(inputs: dict[str, Any], nfip_path: str, proc_dir: str,
+                    results_dir: str, scope_a: dict[str, Any], second_path: str,
+                    n_boot: int, seed: int, git: dict[str, Any], tr: Any,
                     t0: float) -> None:
     """MANIFEST -- every output declared (the Part C lesson)."""
     slopes_summary, over_all = scope_a["slopes_summary"], scope_a["over_all"]

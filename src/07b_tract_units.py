@@ -52,19 +52,18 @@ import time
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from config import (  # noqa: E402
-    PROCESSED_DATA_DIR,
-    RAW_DATA_DIR,
-    MIN_POLICIES_PER_TRACT,
-    IN_FORCE_MODE,
-)
-
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 import core_geo  # noqa: E402
 import core_io  # noqa: E402
 import core_stats  # noqa: E402
+from config import (  # noqa: E402
+    IN_FORCE_MODE,
+    MIN_POLICIES_PER_TRACT,
+    PROCESSED_DATA_DIR,
+    RAW_DATA_DIR,
+)
 
 # =============================================================
 # 1  CONFIGURATION
@@ -566,7 +565,7 @@ def _acs_years(years) -> tuple[int, ...]:
     return tuple(years) if core_io.run_context().is_primary else (min(years),)
 
 
-def stage_inputs(base_dir: str, years, run_root: "str | None" = None
+def stage_inputs(base_dir: str, years, run_root: str | None = None
                  ) -> list[core_io.StageInput]:
     """Every file this stage reads. The NFIP file is the run's own (*run_root*,
     *base_dir* when omitted); the shared inputs are the primary tree's

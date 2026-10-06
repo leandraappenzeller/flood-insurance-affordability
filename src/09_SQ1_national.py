@@ -79,32 +79,31 @@ from collections.abc import Sequence
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from config import (
-    YEARS,
-    PROCESSED_DATA_DIR,
-    MIN_POLICIES_PER_TRACT,
-    IN_FORCE_MODE,
-    IN_FORCE_SNAPSHOT_MONTH_DAY,
-    EXCLUDE_CANCELLED_AT_SNAPSHOT,
-)
-
+import duckdb
 import numpy as np
 import pandas as pd
-import duckdb
 
 import core_io
+from config import (
+    EXCLUDE_CANCELLED_AT_SNAPSHOT,
+    IN_FORCE_MODE,
+    IN_FORCE_SNAPSHOT_MONTH_DAY,
+    MIN_POLICIES_PER_TRACT,
+    PROCESSED_DATA_DIR,
+)
+
 # YEARS and RUN_ROOT come from the run context (core_io). 09 is primary-only
 # (core_io.PRIMARY_ONLY_STAGES; main() calls require_primary_run), so whenever it
 # runs they equal config.YEARS and the repository root (core_io.repo_root()).
 YEARS = list(core_io.run_context().years)
 RUN_ROOT: str = core_io.run_root()
 import core_stats
-from core_stats import B19001_MIDPOINTS, B19001_COLS
+import labels as GL  # noqa: E402
+
 # --- the shared SQ1 library is a NORMAL import: it carries no pipeline number,
 #     because a library has no position in the stage ordering. ---
 import sq1_core as core
-import labels as GL  # noqa: E402
-
+from core_stats import B19001_COLS, B19001_MIDPOINTS
 
 # --- 07_acs_nfip_match IS a numbered pipeline stage, so it keeps its position in
 #     the ordering and must still be imported BY FILE PATH ("07_acs_nfip_match" is
@@ -268,7 +267,7 @@ def set_income_basis(basis: str) -> None:
     """Resolve *basis* for this run: its definition (from 07) and its output
     tree (from core). Must be called before main(); calling it twice in one
     process is safe and simply re-resolves."""
-    global BASIS, PATHS, SAMPLE_DEFINITION
+    global BASIS, PATHS, SAMPLE_DEFINITION  # noqa: PLW0603 - module state set once by main()
     BASIS = core.basis_spec(basis, _MATCH.INCOME_DEFINITIONS)
     PATHS = core.basis_paths(basis)
     SAMPLE_DEFINITION = _sample_definition(BASIS)
@@ -437,9 +436,11 @@ def build_sample_audit(
             n_entering = int(rec["n_tracts"]) + n_dropped          # type: ignore[arg-type]
             rec["n_tracts_entering_acs_join"] = n_entering
             rec["n_tracts_dropped_no_acs"]    = n_dropped
-            rec["acs_match_rate"]             = rec["n_tracts"] / n_entering if n_entering else float("nan")  # type: ignore[operator]
+            rec["acs_match_rate"] = (  # type: ignore[operator]
+        rec["n_tracts"] / n_entering if n_entering else float("nan"))
             rec["n_tracts_vintage_rescued"]   = n_rescued
-            rec["share_tracts_vintage_rescued"] = n_rescued / rec["n_tracts"] if rec["n_tracts"] else float("nan")  # type: ignore[operator]
+            rec["share_tracts_vintage_rescued"] = (  # type: ignore[operator]
+        n_rescued / rec["n_tracts"] if rec["n_tracts"] else float("nan"))
             if rec["raw_in_force_totals_status"] == "measured":
                 rec["n_tracts_removed_by_policy_floor"] = (
                     int(rec["n_tracts_in_force_raw"]) - n_entering)  # type: ignore[arg-type]
@@ -1702,7 +1703,8 @@ def build_context_table(
             "fiar_cbo_policy_weighted_p50": core_stats.weighted_quantiles(cbo_vals, w, [50])[0],
             "policy_level_median_premium_nominal": nominal_median,
             "policy_level_median_premium_real": nominal_median * deflator,
-            "policy_level_mean_premium_nominal": prem.get("policy_level_mean_premium", float("nan")),
+            "policy_level_mean_premium_nominal": prem.get("policy_level_mean_premium",
+                                                          float("nan")),
             "policy_weighted_mean_of_tract_median_premiums": pw_mean_of_tract_medians,
             # Coverage is NOT deflated: the $250,000 statutory limit is a nominal
             # cap, so a real-terms coverage series would drift away from the very
@@ -2338,7 +2340,7 @@ def report_band(df_band: pd.DataFrame, mode: str) -> None:
     other      = df_band[~df_band["comparable_to_reference"].astype(bool)]
 
     header = (f"\n  {'Weighting':<14} {'In CBO range':>13} {'vs CBO':>8}   "
-              f"{'Central 2/3 ({0})'.format(str(r0['central_mass_percentiles'])):>26} "
+              f"{'Central 2/3 ({})'.format(str(r0['central_mass_percentiles'])):>26} "
               f"{'Width':>7} {'Overlap':>8}")
 
     def _row(r: pd.Series) -> None:
@@ -2419,7 +2421,8 @@ def report_context(df_ctx: pd.DataFrame, mode: str) -> None:
     ctx_rows = df_ctx[df_ctx["year"] == CONTEXT_YEAR]
     ctx_label = (str(ctx_rows.iloc[0]["role"]).replace("context year - ", "")
                  if len(ctx_rows) else "context year")
-    print(f"\n{'-' * 70}\n[full] Earlier-year context ({CONTEXT_YEAR} -> {PRIMARY_YEAR})\n{'-' * 70}")
+    print(f"\n{'-' * 70}\n[full] Earlier-year context ({CONTEXT_YEAR} -> "
+          f"{PRIMARY_YEAR})\n{'-' * 70}")
     print(f"  Context only. {CONTEXT_YEAR} measures as: {ctx_label}.")
     print(f"  Nothing here identifies an RR 2.0 effect, because "
           f"{NO_PRE_REFORM_YEAR_REASON}.")

@@ -86,20 +86,22 @@ sample, and states no verdict on any hypothesis. It is a measurement of the
 input data, and its numbers belong in the methods appendix.
 """
 
-import os
-import time
 import argparse
+import os
 import sys
+import time
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from config import YEARS, PROCESSED_DATA_DIR, MIN_POLICIES_PER_TRACT
+from config import MIN_POLICIES_PER_TRACT, PROCESSED_DATA_DIR
+
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 # The neutral provenance layer - files, hashes, git, console.
 import core_io
 import labels as GL
+
 # YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
 # pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
 # list type — so the primary run is unchanged (core_io.PAIR_YEARS).
@@ -118,11 +120,12 @@ import pandas as pd
 # ratio and states no conclusion. The alternative was to retype four numbers CBO
 # printed, which is how the wrong page reference survived in this project for a
 # month.
-from core_io import CPI_U_REFERENCE_PATH, load_cpi_u             # noqa: E402
+from core_io import CPI_U_REFERENCE_PATH, load_cpi_u  # noqa: E402
+
 # The deflator arithmetic is neutral and lives in the numerical layer, not in
 # sq1_core: it computes, and the SQ1 exception below is for published facts only.
-from core_stats import deflate_to                                # noqa: E402
-from sq1_core import (                                          # noqa: E402
+from core_stats import deflate_to  # noqa: E402
+from sq1_core import (  # noqa: E402
     CBO_FLOOR_MIN_POLICIES,
     CBO_FLOOR_POLICY_LOSS_PHRASE,
     CBO_FLOOR_POLICY_LOSS_SHARE,
@@ -903,7 +906,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     _git = core_io.require_clean_working_tree(_base, allow_dirty, "03b_counting_unit_diagnostic.py")
     _inputs = stage_inputs(_base)
     _declared = core_io.validate_inputs(_inputs, _base)
-    _stale = core_io.assert_inputs_not_stale(_inputs, _base, force, "03b_counting_unit_diagnostic.py")
+    _stale = core_io.assert_inputs_not_stale(_inputs, _base, force,
+                                             "03b_counting_unit_diagnostic.py")
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     nfip_path = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, NFIP_FILENAME)
     if not os.path.exists(nfip_path):

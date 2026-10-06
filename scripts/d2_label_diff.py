@@ -125,7 +125,8 @@ def compare(path: str, max_text: int, quiet: bool) -> bool:
         if not cols_equal:
             problems.append(f"columns differ: {len(h_old)} -> {len(h_new)}; "
                             f"first difference at "
-                            f"{next((i for i, (a, b) in enumerate(zip(mapped, h_new)) if a != b), min(len(h_old), len(h_new)))}")
+                            f"{next((i for i, (a, b) in enumerate(zip(mapped, h_new))
+                                     if a != b), min(len(h_old), len(h_new)))}")
             ok = False
         rows_equal = len(old) == len(new)
         if not rows_equal:

@@ -164,7 +164,7 @@ def test_utf8_console_makes_a_cp1252_stream_print_the_arrow(monkeypatch):
     core_io.utf8_console()
     print("tau-hat τ → done")
     stream.flush()
-    assert "→".encode("utf-8") in buf.getvalue()
+    assert "→".encode() in buf.getvalue()
 
 
 def test_utf8_console_leaves_an_unconfigurable_stream_alone(monkeypatch):

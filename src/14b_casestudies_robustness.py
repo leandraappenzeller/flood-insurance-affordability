@@ -58,12 +58,12 @@ from pathlib import Path
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from config import PROCESSED_DATA_DIR, YEARS
-
 import pandas as pd
 
 # The neutral provenance layer — files, hashes, git, console; nothing about SQ1.
 import core_io
+from config import PROCESSED_DATA_DIR
+
 # YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
 # pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
 # list type — so the primary run is unchanged (core_io.PAIR_YEARS).
@@ -109,8 +109,10 @@ CASESTUDY_LOG_SUBDIR         = _CS.CASESTUDY_LOG_SUBDIR
 
 # NRI flood-risk primitives reused for the tsunami-robustness check. Both margins
 # are read from 08_NRI.py's prepared artefacts, never re-derived from the raw CSV.
-NRI_FLOOD_PRIMARY_PREFIXES       = _CS.NRI_FLOOD_HAZARD_PREFIXES         # CFLD+IFLD (primary indicator)
-NRI_FLOOD_TSUN_ROBUST_PREFIXES   = _CS.NRI_FLOOD_TSUN_ROBUST_PREFIXES    # CFLD+IFLD+TSUN (robustness variant)
+# CFLD+IFLD (primary indicator)
+NRI_FLOOD_PRIMARY_PREFIXES       = _CS.NRI_FLOOD_HAZARD_PREFIXES
+# CFLD+IFLD+TSUN (robustness variant)
+NRI_FLOOD_TSUN_ROBUST_PREFIXES   = _CS.NRI_FLOOD_TSUN_ROBUST_PREFIXES
 FIAR_H4_STATE_RANK_FILENAME      = _CS.FIAR_H4_STATE_RANK_FILENAME
 # The canonical resolver, not a locally-rebuilt path — see the docstring on
 # 14_casestudies.state_rank_summary_path for why this file in particular
@@ -271,7 +273,8 @@ def print_tsunami_robustness_section(res: "dict | None") -> None:
     print("  NRI Flood Risk Indicator Tsunami Robustness variant (coastal + inland + tsunami,")
     print("  CFLD+IFLD+TSUN) and asks whether the headline state flood-risk ranking moves.")
 
-    print_subsection("2.1", f"{', '.join(COMPARED_STATES)} flood-risk rank: primary vs tsunami-robust")
+    print_subsection("2.1", f"{', '.join(COMPARED_STATES)} flood-risk rank: primary vs "
+                            f"tsunami-robust")
     st = res["state_table"]
     rows = []
     for _, r in st.iterrows():
@@ -297,7 +300,8 @@ def print_tsunami_robustness_section(res: "dict | None") -> None:
             rows.append([str(r["definition"]), str(int(r["year"])), str(int(r["n_states"])),
                          fmt_signed(r["spearman_rho"], 4), fmt_p(r["p_value"]),
                          significance_label(r["p_value"])])
-        _print_table(rows, ["Definition", "Year", "n units", "Spearman rho", "p-value", "Conclusion"])
+        _print_table(rows, ["Definition", "Year", "n units", "Spearman rho", "p-value",
+                            "Conclusion"])
         print_note("Same Spearman machinery as case-study section 2.3; only the "
                "flood-risk margin changes.")
 
@@ -335,7 +339,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     prepared state rollup (for both flood-EAL margins).
 
     The 08_NRI.py artefacts are validated as required inputs first; the skip of a
-    missing one is a defensive fallback. A missing state-rank summary RAISES MissingUpstreamArtefact — it would
+    missing one is a defensive fallback. A missing state-rank summary RAISES MissingUpstreamArtefact
+    — it would
     otherwise produce a report that silently omits half of itself.
     """
     # Author decision 3, 2026-08-25: this stage is defined for the primary

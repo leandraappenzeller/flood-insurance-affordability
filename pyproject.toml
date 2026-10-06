@@ -1,0 +1,40 @@
+# D4.3 (2026-10-06): the linter configuration, so `ruff check src scripts tests`
+# is reproducible. pytest reads pytest.ini (which takes precedence) and pyright
+# reads pyrightconfig.json; this file holds ruff only.
+[tool.ruff]
+line-length = 100            # the width the code already keeps (D4 Part A: 298
+                             # lines over 100 against 2,300 over ruff's 88)
+target-version = "py312"     # the conda env python_course (environment.yml)
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "PL"]
+ignore = [
+    # On purpose (D4 Part A, table 2.2):
+    "E402",      # sys.path setup precedes the sibling imports in every stage
+    "PLC0415",   # lazy imports are the import contract (clean-interpreter import,
+                 # core_io.load_sibling; tests/test_stage_import_from_clean_interpreter.py)
+    "PLR2004",   # flags every `n > 1`; the real parameters are handled by meaning (D4.2)
+    "PLR0913",   # keyword-heavy stage functions
+    "PLR0911", "PLR0912", "PLR0915",
+                 # size and branch counts: the function splits were cut by author
+                 # ruling 2026-10-06 (refactor risk on stage mains whose identity
+                 # only a stage re-run can prove); README section 6 lists them
+    "UP031",     # printf-style formatting in report text: equivalent output, and
+                 # 103 rewrites of print templates are churn without a defect
+    "SIM300",    # "yoda" order: ruff counts an ALL_CAPS attribute as a constant and
+                 # rewrites `tr.LR_CRITICAL_VALUE == pytest.approx(x)` into the reversed,
+                 # harder-to-read form; the remaining sites compare two names
+    # Behavioural, fixed with their tests in D4.4, which removes these lines:
+    "B905",      # zip() without strict=
+    "SIM115",    # open() without a context manager
+    "B023",      # closure over a loop variable (every site is called in-loop)
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["core_io", "core_stats", "core_geo", "labels", "sq1_core",
+                     "sq2_core", "nfip_universes", "sq2_hls", "sq2_hls_mc",
+                     "sq2_slopes", "helpers", "regression_compare", "config"]
+
+[tool.ruff.format]
+quote-style = "preserve"     # D4.3 wraps long statements with `ruff format --range`
+                             # and must not rewrite the quoting of code it touches

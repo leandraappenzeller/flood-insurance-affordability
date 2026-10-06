@@ -157,7 +157,7 @@ def main() -> None:
                    "dataset": "acs/acs5 (5-year detailed tables)",
                    "geography": "census tract (state x county x tract wildcard)",
                    "estimates_and_moe": True,
-                   "retrieved_utc": _dt.datetime.now(_dt.timezone.utc)
+                   "retrieved_utc": _dt.datetime.now(_dt.UTC)
                    .isoformat(timespec="seconds")}, fh, indent=2)
     print("  metadata written to 03_b25032_official_metadata.csv")
 

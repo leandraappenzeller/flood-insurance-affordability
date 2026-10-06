@@ -120,23 +120,23 @@ here (there is no per-state Hansen arm, author decision D-E3).
 # 1  SETUP
 # #####################################################################
 import argparse
-import sys
-import os
+import contextlib
 import io
 import logging
-import contextlib
+import os
+import sys
 import time
 from pathlib import Path
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))   # for sibling modules
-from config import YEARS, PROCESSED_DATA_DIR, RAW_DATA_DIR
-
 import numpy as np
 import pandas as pd
 
 # The neutral provenance layer — files, hashes, git, console; nothing about SQ1.
 import core_io
+from config import PROCESSED_DATA_DIR, RAW_DATA_DIR
+
 # YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
 # pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
 # list type — so the primary run is unchanged (core_io.PAIR_YEARS).
@@ -161,6 +161,7 @@ _SQ1 = core_io.load_sibling("09c_FIAR_response_link.py", "_sq1_response_link")
 # silently attributed to the state contrast rather than to the code. That drift
 # is what the shared modules were created to end.
 import core_stats
+
 policy_weighted_quantiles = core_stats.weighted_quantiles
 
 # 10_SQ2_indicators.py computes the national change indicators and writes
@@ -174,11 +175,14 @@ policy_weighted_quantiles = core_stats.weighted_quantiles
 # the LOCAL spelling: they mark, at every call site in this file, that the
 # machinery is shared with the national run rather than defined here.
 import sq2_core
+
 _ind_rollup_cache        = sq2_core.rollup_cache
 _ind_state_county_boot   = sq2_core.state_county_bootstrap
-_ind_mwu_normal_approx   = sq2_core.mwu_normal_approx   # NaN-filtering variant the dynamic tests need
+# NaN-filtering variant the dynamic tests need
+_ind_mwu_normal_approx   = sq2_core.mwu_normal_approx
 _IND_INDICATORS          = sq2_core.INDICATORS
-_IND_INDICATOR_META      = sq2_core.INDICATOR_META   # (code -> (name, one-line meaning)); + = adverse / erosion
+# (code -> (name, one-line meaning)); + = adverse / erosion
+_IND_INDICATOR_META      = sq2_core.INDICATOR_META
 
 # 10_SQ2_indicators is STILL loaded, for two public run-configuration constants —
 # N_BOOT_GRID and RANDOM_SEED — so the FL/AZ contrast bootstraps with the same
@@ -312,7 +316,8 @@ _PAIR_SLUG_US: str = "_".join(COMPARED_STATES).lower()      # "fl_az_il"
 
 # Filenames (relative to PROCESSED_DATA_DIR)
 FIAR_TRACT_FILENAME_TMPL = "fiar_tract_B19013_{year}.parquet"
-STATE_FLOOD_PROFILE_FILENAME = f"casestudies_{_PAIR_SLUG}_flood_risk_profile.csv"   # section 1 (NRI flood risk)
+# section 1 (NRI flood risk)
+STATE_FLOOD_PROFILE_FILENAME = f"casestudies_{_PAIR_SLUG}_flood_risk_profile.csv"
 # H4 is the LEGACY analytical label for this rank/correlation test. It is NOT a
 # core current subquestion hypothesis since the 2026-08-14 restructure: the
 # filenames keep it, and the prose reads it as an illustrative case-study test.
@@ -784,8 +789,10 @@ def describe_state_flood_risk_profile(
     n_ref        = len(ref)
     national_eal = float(ref["FLOOD_EALT"].sum())
     # method="min": ties share the best (lowest) rank; 1 = highest flood risk.
-    ref["eal_rank"]           = ref["FLOOD_EALT"].rank(ascending=False, method="min").astype("Int64")
-    ref["eal_per_tract_rank"] = ref["FLOOD_EALT_per_tract"].rank(ascending=False, method="min").astype("Int64")
+    ref["eal_rank"]           = ref["FLOOD_EALT"].rank(ascending=False,
+                                                       method="min").astype("Int64")
+    ref["eal_per_tract_rank"] = ref["FLOOD_EALT_per_tract"].rank(ascending=False,
+                                                                 method="min").astype("Int64")
 
     rows = []
     for st in states:
@@ -832,11 +839,17 @@ def print_flood_risk_section(results: dict[str, pd.DataFrame]) -> None:
 
     metrics: list[tuple[str, callable]] = [
         ("Total flood EAL",        lambda r: fmt_dollar(r.get("FLOOD_EALT", np.nan))),
-        ("  national rank",        lambda r: fmt_rank(r.get("eal_rank", np.nan), r.get("n_states_ref", np.nan))),
-        ("  share of national EAL", lambda r: "n/a" if not np.isfinite(r.get("eal_share_pct", np.nan)) else f"{r['eal_share_pct']:.2f}%"),
+        ("  national rank",        lambda r: fmt_rank(r.get("eal_rank", np.nan),
+                                                      r.get("n_states_ref", np.nan))),
+        ("  share of national EAL",
+         lambda r: ("n/a" if not np.isfinite(r.get("eal_share_pct", np.nan))
+                    else f"{r['eal_share_pct']:.2f}%")),
         ("Flood EAL per tract",    lambda r: fmt_dollar(r.get("FLOOD_EALT_per_tract", np.nan))),
-        ("  national rank",        lambda r: fmt_rank(r.get("eal_per_tract_rank", np.nan), r.get("n_states_ref", np.nan))),
-        ("NRI census tracts",      lambda r: "n/a" if not np.isfinite(r.get("n_tracts_nri", np.nan)) else f"{int(r['n_tracts_nri']):,}"),
+        ("  national rank",        lambda r: fmt_rank(r.get("eal_per_tract_rank", np.nan),
+                                                      r.get("n_states_ref", np.nan))),
+        ("NRI census tracts",
+         lambda r: ("n/a" if not np.isfinite(r.get("n_tracts_nri", np.nan))
+                    else f"{int(r['n_tracts_nri']):,}")),
         ("Classification",         lambda r: ("coastal" if bool(r.get("coastal")) else "inland")),
     ]
     headers = ["Metric"] + [f"{st} ({STATE_ROLE_LABEL[st]})" for st in COMPARED_STATES]
@@ -878,7 +891,8 @@ def _flood_risk_key_result(by_state: dict) -> str:
     return (
         f"the states occupy different physical flood-risk profiles — "
         f"{CASE_STATE} carries the larger state-total flood EAL "
-        f"(rank {fmt_rank(hi['eal_rank'], hi['n_states_ref'])}, {hi['eal_share_pct']:.2f}% of the national total; {hi_coast}; "
+        f"(rank {fmt_rank(hi['eal_rank'], hi['n_states_ref'])}, {hi['eal_share_pct']:.2f}% of the "
+        f"national total; {hi_coast}; "
         f"per-tract rank {fmt_rank(hi['eal_per_tract_rank'], hi['n_states_ref'])}), "
         f"while " + "; ".join(cmp_parts) + "."
     )
@@ -1478,12 +1492,14 @@ def dyn_fl_az_tests(panel: pd.DataFrame, mask_cer: pd.Series, mask_cdidii: pd.Se
     print_indicator_section.
     """
     rng = np.random.default_rng(seed)
-    roll = _ind_rollup_cache(panel)   # one groupby per (sample, state, level), shared across indicators
+    # one groupby per (sample, state, level), shared across indicators
+    roll = _ind_rollup_cache(panel)
     fips = {st: STATE_ABBR_TO_FIPS[st] for st in COMPARED_STATES}
     fips_high = fips[CASE_STATE]
     rows = []
     for name, stag, indicator_sample in ([("CER", "cer", mask_cer)] +
-                                         [(n, "cdidii", mask_cdidii) for n in _IND_INDICATORS if n != "CER"]):
+                                         [(n, "cdidii",
+                                           mask_cdidii) for n in _IND_INDICATORS if n != "CER"]):
         # per-state aggregate rows: the case state and every partner state
         for state in COMPARED_STATES:
             state_fips = fips[state]
@@ -1603,7 +1619,8 @@ def print_indicator_section(results: dict[str, pd.DataFrame]) -> None:
     # -- 3.1 definitions + sign interpretation --
     print_subsection("3.1", "Indicator definitions and sign interpretation")
     print("  All coverage-response indicators share one locked sign convention:")
-    print("  POSITIVE = adverse (coverage erosion);  NEGATIVE = improvement (coverage strengthened).")
+    print("  POSITIVE = adverse (coverage erosion);  NEGATIVE = improvement (coverage "
+          "strengthened).")
     print()
     rows = []
     for code in _IND_INDICATORS:
@@ -1703,7 +1720,8 @@ def _dose_response_key_result(assoc: pd.DataFrame) -> str:
         if sub.empty:
             continue
         r = sub.iloc[0]
-        all_include_zero = all_include_zero and not ci_excludes_zero(r["slope_ci_lo"], r["slope_ci_hi"])
+        all_include_zero = all_include_zero and not ci_excludes_zero(r["slope_ci_lo"],
+                                                                     r["slope_ci_hi"])
         parts.append(f"{st} {r['slope_per_pp_fiar']:+.4f}/pp")
     if not parts:
         return "dose-response slope unavailable."
@@ -1812,7 +1830,8 @@ def _load_dyn_panel(proc_dir: str) -> "pd.DataFrame | None":
     """
     panel_path = os.path.join(proc_dir, DYN_PANEL_FILENAME)
     if not os.path.exists(panel_path):
-        log.warning("dynamic-indicator contrasts skipped: %s not found -- run 10_SQ2_indicators.py first.",
+        log.warning("dynamic-indicator contrasts skipped: %s not found -- run 10_SQ2_indicators.py "
+                    "first.",
                     DYN_PANEL_FILENAME)
         return None
     return pd.read_parquet(panel_path)
@@ -1959,7 +1978,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     for year in YEARS:
         log.info("%s: loaded %d FIAR tracts", year, len(df_fiar_by_year[year]))
     # Both come off 08_NRI.py's prepared artefacts — one flood definition project-wide.
-    df_nri = load_fema_nri_state_eal(proc_dir)         # reused by section 1 profile + section 2 correlation
+    # reused by section 1 profile + section 2 correlation
+    df_nri = load_fema_nri_state_eal(proc_dir)
     coastal_states = _coastal_states_from_nri(proc_dir)
     dyn_panel = _load_dyn_panel(proc_dir)
 

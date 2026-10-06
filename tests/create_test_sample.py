@@ -57,14 +57,19 @@ def sample_nfip(base_dir: str) -> tuple[pd.DataFrame, set[str]]:
     rng = np.random.default_rng(RANDOM_SEED)
 
     all_tracts:   list[str] = df["censusTract"].dropna().unique().tolist()
-    fl_tracts:    list[str] = df[df["propertyState"] == "FL"]["censusTract"].dropna().unique().tolist()
-    az_tracts:    list[str] = df[df["propertyState"] == "AZ"]["censusTract"].dropna().unique().tolist()
+    fl_tracts:    list[str] = df[df["propertyState"]
+                                 == "FL"]["censusTract"].dropna().unique().tolist()
+    az_tracts:    list[str] = df[df["propertyState"]
+                                 == "AZ"]["censusTract"].dropna().unique().tolist()
     other_tracts: list[str] = list(set(all_tracts) - set(fl_tracts) - set(az_tracts))
 
-    sampled_fl:    list[str] = rng.choice(fl_tracts,    size=min(N_FL_MIN, len(fl_tracts)),    replace=False).tolist()
-    sampled_az:    list[str] = rng.choice(az_tracts,    size=min(N_AZ_MIN, len(az_tracts)),    replace=False).tolist()
+    sampled_fl:    list[str] = rng.choice(fl_tracts,    size=min(N_FL_MIN, len(fl_tracts)),
+                                          replace=False).tolist()
+    sampled_az:    list[str] = rng.choice(az_tracts,    size=min(N_AZ_MIN, len(az_tracts)),
+                                          replace=False).tolist()
     n_remaining:   int       = N_TRACTS - len(sampled_fl) - len(sampled_az)
-    sampled_other: list[str] = rng.choice(other_tracts, size=min(n_remaining, len(other_tracts)), replace=False).tolist()
+    sampled_other: list[str] = rng.choice(other_tracts, size=min(n_remaining, len(other_tracts)),
+                                          replace=False).tolist()
 
     sampled_tracts: set[str] = set(sampled_fl) | set(sampled_az) | set(sampled_other)
     df_sample = df[df["censusTract"].isin(sampled_tracts)].copy()

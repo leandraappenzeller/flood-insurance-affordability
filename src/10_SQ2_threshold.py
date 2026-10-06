@@ -99,32 +99,33 @@ REGISTER  D-A..D-F; D2-D9; C2; C20; CL-1 B4; PASS-1; docs/decisions_sq2.md
 # --- IMPORTS ---
 import argparse
 import hashlib
-import sys
-import os
 import math
+import os
+import sys
 import time
-from typing import List, Tuple, Optional, Union, Any
+from typing import Any
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from config import (PROCESSED_DATA_DIR, RAW_DATA_DIR, IN_FORCE_MODE,
-                    MIN_POLICIES_PER_TRACT)
-
+import duckdb
 import numpy as np
 import pandas as pd
-import duckdb
 from scipy import stats
+
 import core_io
+from config import IN_FORCE_MODE, MIN_POLICIES_PER_TRACT, PROCESSED_DATA_DIR, RAW_DATA_DIR
+
 # The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
 # set, in which case this stage's data/processed,
 # output/tables and output/logs move under the pass tree
 # while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
-import core_stats
-from core_stats import B19001_MIDPOINTS, B19001_COLS
-from sq2_core import aggregate_outcome_year_ct_harmonised
 import core_geo
+import core_stats
 import labels as GL  # noqa: E402
+from core_stats import B19001_COLS, B19001_MIDPOINTS
+from sq2_core import aggregate_outcome_year_ct_harmonised
+
 # 07b, the C20 unit stage: its unit panel is this stage's analysis universe
 # (treatment A). Import-side-effect free; 07b reads this module's censoring
 # constants lazily, inside its own main(), so the two loads do not cycle.
@@ -140,7 +141,7 @@ ANALYSIS_NAME: str = ("SQ2 primary H3 — Hansen threshold in the FIAR burden "
 LOG_PATH: str = os.path.join("output", "logs", "sq2_threshold.log")
 
 # --- CONSTANTS ---
-ANALYSIS_STATES: Union[str, List[str]] = "ALL"   # "ALL", or a list of 2-letter state codes
+ANALYSIS_STATES: str | list[str] = "ALL"   # "ALL", or a list of 2-letter state codes
 # The change window, derived from the RUN CONTEXT rather than written down.
 # Under the primary pass this is exactly (2023, 2024) — the values these two
 # constants held as literals until 2026-08-25 — and under the [2024, 2025] pass
@@ -148,9 +149,9 @@ ANALYSIS_STATES: Union[str, List[str]] = "ALL"   # "ALL", or a list of 2-letter 
 # different interval, not a second test that happens to look similar. Pinning
 # them as literals would have run the replication on the primary's years and
 # labelled the result 2024→2025.
-_CTX_YEARS: Tuple[int, ...] = tuple(core_io.run_context().years)
+_CTX_YEARS: tuple[int, ...] = tuple(core_io.run_context().years)
 BASELINE_YEAR: int = min(_CTX_YEARS)
-OUTCOME_YEARS: Tuple[int, int] = (min(_CTX_YEARS), max(_CTX_YEARS))  # (earlier, later)
+OUTCOME_YEARS: tuple[int, int] = (min(_CTX_YEARS), max(_CTX_YEARS))  # (earlier, later)
 # ADMISSIBILITY IS A REGIME-SIZE FLOOR, AND NOTHING ELSE (D-B, 2026-08-20).
 # TRIM_FRACTION was deleted with the quantile-trim rule it parameterised; see
 # build_threshold_grid() for the measurement that retired it and
@@ -162,7 +163,8 @@ OUTCOME_YEARS: Tuple[int, int] = (min(_CTX_YEARS), max(_CTX_YEARS))  # (earlier,
 # still carries ~1,170 tracts on the CDI/DII samples and ~1,275 on CER's --
 # ample for a two-parameter line -- while still rejecting CER's 329-tract
 # (1.29%) growth tail, where the global SSE minimum sits.
-MIN_REGIME_FRAC: float = 0.05                 # every candidate split must leave >= this share of tracts per regime
+# every candidate split must leave >= this share of tracts per regime
+MIN_REGIME_FRAC: float = 0.05
 
 # What the threshold grid's admissibility rule IS, carried into every manifest so
 # the artefact states it rather than leaving a reader to infer it from the
@@ -179,7 +181,7 @@ ADMISSIBILITY_RULE: str = (
 # approximation, not an equivalent: it moved tau_hat for ALL THREE outcomes and
 # always to a strictly worse SSE (relative penalty 6e-7 to 1.3e-5). At a fifth of
 # a second per outcome there is no reason to keep approximating.
-GRID_MAX_POINTS: Optional[int] = None
+GRID_MAX_POINTS: int | None = None
 
 # The EXISTENCE test's grid. THIS IS NOT A RUNTIME KNOB. The statistic is a
 # SUPREMUM over the candidate set, so reducing that set changes the statistic
@@ -199,7 +201,7 @@ GRID_MAX_POINTS: Optional[int] = None
 # robustness battery is ~13 minutes. A dormant approximation with no live use case
 # is an invitation to reach for it under time pressure, so there is none to reach
 # for: any future reduction has to be added deliberately and justified then.
-EXISTENCE_GRID_MAX_POINTS: Optional[int] = None
+EXISTENCE_GRID_MAX_POINTS: int | None = None
 # --- H3 unit of analysis and inference assumptions (D4) ------------------
 # Written into every artefact so a reader never has to infer them from a column
 # name. ANALYSIS_UNIT is the estimand; REGRESSION_WEIGHTING states that
@@ -212,10 +214,13 @@ DEPENDENCE_ASSUMPTION: str = "independent tracts for primary inference"
 HETEROSKEDASTICITY: str = "allowed"
 WEIGHTING: str = REGRESSION_WEIGHTING         # legacy column name, equal-tract since D4
 RANDOM_SEED: int = 42                         # reuse the pipeline-wide seed
-INCOME_TERCILES_NATIONAL: bool = True         # take the national income terciles used by the other files
-MODEL_SPECIFICATION: str = "fully_switching"  # Hansen's own spec, the only one implemented; recorded in every output
+# take the national income terciles used by the other files
+INCOME_TERCILES_NATIONAL: bool = True
+# Hansen's own spec, the only one implemented; recorded in every output
+MODEL_SPECIFICATION: str = "fully_switching"
 LR_CONF_LEVEL: float = 0.95                   # Hansen (2000) confidence level for the LR region
-LR_CRITICAL_VALUE: float = -2.0 * math.log(1.0 - math.sqrt(LR_CONF_LEVEL)) #At conf=0.95 this is 7.3522767, i.e. his Table I value 7.35.
+# At conf=0.95 this is 7.3522767, i.e. his Table I value 7.35.
+LR_CRITICAL_VALUE: float = -2.0 * math.log(1.0 - math.sqrt(LR_CONF_LEVEL))
 # --- STAGE 2b NUISANCE-SCALE METHOD (Hansen thr_est.R `nonpar`) -------------
 # Hansen's thr_est.R offers BOTH, and this project uses both -- but not in the
 # roles his file's own default suggests. AUTHOR DECISION, 2026-08-10 (D8):
@@ -274,7 +279,8 @@ ETA_METHOD_LABEL: dict[int, str] = {
 }
 
 REGEOCODE_CER_THRESHOLD: float = 0.80         # |CER| at/above this is "near 1" (S3.5 safeguard)
-REGEOCODE_OFFSET_RATIO: float = 0.50          # county net change below this fraction of the tract's own swing -> flagged
+# county net change below this fraction of the tract's own swing -> flagged
+REGEOCODE_OFFSET_RATIO: float = 0.50
 
 # CDI/DII intensive-margin floor: minimum in-force policies a tract must carry
 # in BOTH years to enter the CDI/DII estimation sample. Not a new knob -- it is
@@ -286,17 +292,17 @@ MIN_POLICIES_BOTH_YEARS: int = MIN_POLICIES_PER_TRACT
 
 
 # B19001 income-bracket midpoints (USD) and their column order are imported from
-# core_stats at the top of this file -- ONE copy for the repo. 
-HBS_LOW_COLS:  List[str] = [c for c, m in B19001_MIDPOINTS.items() if m < 35_000]
-HBS_MID_COLS:  List[str] = [c for c, m in B19001_MIDPOINTS.items() if 35_000 <= m < 100_000]
-HBS_HIGH_COLS: List[str] = [c for c, m in B19001_MIDPOINTS.items() if m >= 100_000]
-CONTROL_COLS: List[str] = ["homeownership_rate", "poverty_rate", "sfha_share", "prefirm_share"]
+# core_stats at the top of this file -- ONE copy for the repo.
+HBS_LOW_COLS:  list[str] = [c for c, m in B19001_MIDPOINTS.items() if m < 35_000]
+HBS_MID_COLS:  list[str] = [c for c, m in B19001_MIDPOINTS.items() if 35_000 <= m < 100_000]
+HBS_HIGH_COLS: list[str] = [c for c, m in B19001_MIDPOINTS.items() if m >= 100_000]
+CONTROL_COLS: list[str] = ["homeownership_rate", "poverty_rate", "sfha_share", "prefirm_share"]
 
 #   "CBO"  -> FIAR_median = median_premium / median_hh_income (CBO 2017
 #             analog; this project's main indicator, the default below).
 #   "Choi" -> FIAR_mean   = mean_premium   / median_hh_income (Choi et al.
 #             2024 analog).
-FIAR_DEFINITION_COLS: dict[str, Tuple[str, str]] = {
+FIAR_DEFINITION_COLS: dict[str, tuple[str, str]] = {
     "CBO":  ("FIAR_median", "median_premium"),
     "Choi": ("FIAR_mean",   "mean_premium"),
 }
@@ -316,7 +322,7 @@ ACS_ANALYSIS_FILENAME_TMPL = "acs_analysis_{year}.parquet"
 CROSSWALK_FILENAME = "tab20_tract20_tract10_natl.txt"
 CT_RELATIONSHIP_FILENAME = core_geo.CT_RELATIONSHIP_FILENAME
 
-AttritionLog = List[Tuple[str, str, int, int]]
+AttritionLog = list[tuple[str, str, int, int]]
 
 # #####################################################################
 # 2  SAMPLES, PANELS AND OUTCOMES (frame, censoring, controls, cell samples)
@@ -380,7 +386,7 @@ def print_attrition_report(
 
 # --- ANALYSIS-UNIVERSE PANEL ---
 
-def build_base_panel(proc_dir: str) -> Tuple[pd.DataFrame, AttritionLog]:
+def build_base_panel(proc_dir: str) -> tuple[pd.DataFrame, AttritionLog]:
     """
     The threshold-regression analysis universe: 07b's unit_panel_{pair}.parquet
     restricted to in_fiar_panel (C20 treatment A), then to ANALYSIS_STATES (or
@@ -416,7 +422,8 @@ def build_base_panel(proc_dir: str) -> Tuple[pd.DataFrame, AttritionLog]:
     )
     df = apply_filter(
         df, state_mask,
-        "A", "national coverage (ALL)" if ANALYSIS_STATES == "ALL" else f"propertyState not in {ANALYSIS_STATES}",
+        "A", "national coverage (ALL)" if ANALYSIS_STATES == "ALL" else f"propertyState not in "
+                                                                        f"{ANALYSIS_STATES}",
         attrition_log,
     )
     print_attrition_report(attrition_log, n_start, len(df))
@@ -439,11 +446,11 @@ def build_base_panel(proc_dir: str) -> Tuple[pd.DataFrame, AttritionLog]:
 # C20: the baseline-snapshot columns of 07b's unit panel that keep this file's
 # historical names (suffix _y0 dropped), and the censoring shares that take the
 # baseline year as their suffix.
-_UNIT_Y0_COLUMNS: Tuple[str, ...] = (
+_UNIT_Y0_COLUMNS: tuple[str, ...] = (
     "n_policies", "mean_premium", "median_premium", "mean_coverage",
     "mean_coverage_building", "mean_coverage_ratio", "mean_deductible_building",
     "mean_deductible_combined", "share_contents", "sfha_share", "prefirm_share")
-_UNIT_CENSORING_COLUMNS: Tuple[str, ...] = (
+_UNIT_CENSORING_COLUMNS: tuple[str, ...] = (
     "share_at_building_cap", "share_at_min_deductible", "share_at_max_deductible",
     "share_below_mode")
 
@@ -555,8 +562,8 @@ def _unit_basecheck(df: pd.DataFrame, agg: pd.DataFrame, tu: pd.DataFrame) -> pd
     return df["unit_id"].map(per_unit)
 
 
-def _geo_paths(crosswalk_path: Optional[str],
-               ct_relationship_path: Optional[str]) -> Tuple[str, str]:
+def _geo_paths(crosswalk_path: str | None,
+               ct_relationship_path: str | None) -> tuple[str, str]:
     """Resolve the two Census geography files, defaulting to data/raw/.
 
     Defaulted rather than required so that assemble_outcomes()'s callers -
@@ -606,8 +613,8 @@ CENSORING_DED_CEILING_USD: float = 10_000.0   # highest observed, NOT a statutor
 
 def assemble_outcomes(
     df_base: pd.DataFrame, con: duckdb.DuckDBPyConnection, nfip_path: str,
-    crosswalk_path: Optional[str] = None, ct_relationship_path: Optional[str] = None,
-) -> Tuple[pd.DataFrame, AttritionLog]:
+    crosswalk_path: str | None = None, ct_relationship_path: str | None = None,
+) -> tuple[pd.DataFrame, AttritionLog]:
     """
     Build CER (extensive margin, full-exit tracts retained), CDI
     (headline = total building+contents coverage decline, matching 10_SQ2_indicators's
@@ -632,7 +639,8 @@ def assemble_outcomes(
     """
     y0, y1 = OUTCOME_YEARS
     if y0 != BASELINE_YEAR:
-        raise ValueError("OUTCOME_YEARS[0] must equal BASELINE_YEAR for this script's CER construction")
+        raise ValueError("OUTCOME_YEARS[0] must equal BASELINE_YEAR for this script's CER "
+                         "construction")
 
     # --- C20 treatment A: the unit is the geography --------------------------
     # df_base is 07b's unit panel: every outcome input below (the pooled means of
@@ -669,15 +677,19 @@ def assemble_outcomes(
     # CDI_building (building-only) and CDI_ratio (coverage/replacement-cost) are
     # sensitivity variants. All three: positive = coverage fell.
     df["CDI"] = (df["mean_coverage"] - df["mean_coverage_y1"]) / df["mean_coverage"]
-    df["CDI_building"] = (df["mean_coverage_building"] - df["mean_coverage_building_y1"]) / df["mean_coverage_building"]
-    df["CDI_ratio"] = (df["mean_coverage_ratio"] - df["mean_coverage_ratio_y1"]) / df["mean_coverage_ratio"]
+    df["CDI_building"] = (df["mean_coverage_building"]
+                          - df["mean_coverage_building_y1"]) / df["mean_coverage_building"]
+    df["CDI_ratio"] = (df["mean_coverage_ratio"]
+                       - df["mean_coverage_ratio_y1"]) / df["mean_coverage_ratio"]
     # DII headline = COMBINED (building+contents$) deductible increase, matching
     # 10_SQ2_indicators's
     # DII_combined/Dk and this script's total-coverage CDI. Positive = deductible rose (adverse).
-    df["DII"] = (df["mean_deductible_combined_y1"] - df["mean_deductible_combined"]) / df["mean_deductible_combined"]
+    df["DII"] = (df["mean_deductible_combined_y1"]
+                 - df["mean_deductible_combined"]) / df["mean_deductible_combined"]
     # DII_building = building-only sensitivity (== the pre-C1 headline DII;
     # 10_SQ2_indicators's DII_building).
-    df["DII_building"] = (df["mean_deductible_building_y1"] - df["mean_deductible_building"]) / df["mean_deductible_building"]
+    df["DII_building"] = (df["mean_deductible_building_y1"]
+                          - df["mean_deductible_building"]) / df["mean_deductible_building"]
     # CTU (contents take-up change) = share_contents_y0 - share_contents_y1; positive =
     # contents take-up fell. Intensive-margin only (share_contents_y1 is undefined for
     # full-exit tracts, so CTU is NaN there and excluded from the H2 CTU test).
@@ -712,9 +724,11 @@ def assemble_outcomes(
         "C", "no in-force policies in the later year (CDI/DII intensive-margin selection)",
         attrition_log,
     )
-    print(f"\n  Intensive-margin selection (Section 3.2 honesty note): {int(df['intensive_margin_sample'].sum()):,} "
+    print(f"\n  Intensive-margin selection (Section 3.2 honesty note): "
+          f"{int(df['intensive_margin_sample'].sum()):,} "
           f"of {n_start:,} CER-sample tracts have >= 1 in-force policy in {y1}; full-exit tracts "
-          f"(n={int((~df['intensive_margin_sample']).sum()):,}) are retained in CER but necessarily "
+          f"(n={int((~df['intensive_margin_sample']).sum()):,}) are retained in CER but "
+          f"necessarily "
           f"absent from CDI/DII. CDI/DII additionally require >= {MIN_POLICIES_BOTH_YEARS} "
           f"policies in BOTH {OUTCOME_YEARS[0]} and {y1} (apply_outcome_base_filters, "
           f"logged per outcome as S2/S3).")
@@ -771,7 +785,7 @@ def build_controls(df: pd.DataFrame, proc_dir: str) -> pd.DataFrame:
 # ACS raw columns that a control filter's exclusions are diagnosed against. A
 # left-merged tract that never matched the ACS extract has ALL of these NaN
 # (a join miss); a matched-but-suppressed tract has the row but a NaN value.
-_ACS_RAW_COLS: List[str] = ["tenure_total", "owner_occupied", "poverty_total", "below_poverty"]
+_ACS_RAW_COLS: list[str] = ["tenure_total", "owner_occupied", "poverty_total", "below_poverty"]
 
 
 def _report_control_exclusions(df: pd.DataFrame) -> dict[str, Any]:
@@ -804,7 +818,8 @@ def _report_control_exclusions(df: pd.DataFrame) -> dict[str, Any]:
         print(f"  Control completeness: {out['n_missing_any_control']:,} of {n:,} tracts miss >=1 "
               f"control (excluded by the per-outcome drop_incomplete, not here). By variable:")
         for c in CONTROL_COLS:
-            src = "ACS B25003/B17001" if c in ("homeownership_rate", "poverty_rate") else "NFIP baseline aggregate"
+            src = ("ACS B25003/B17001" if c in ("homeownership_rate", "poverty_rate")
+                   else "NFIP baseline aggregate")
             print(f"     {c:20s} missing: {per_var[c]:>6,}   ({src})")
         print(f"     ACS-control missing = {out['acs_control_missing']:,} tracts: "
               f"{join_miss:,} are ACS JOIN MISSES (no member tract in the {BASELINE_YEAR} ACS "
@@ -812,12 +827,14 @@ def _report_control_exclusions(df: pd.DataFrame) -> dict[str, Any]:
               f"zero-denominator.")
         if join_miss and not present_but_missing:
             print("     -> ALL are join misses: tracts in the FIAR panel (income rescued by "
-                  "07_acs_nfip_match's crosswalk) but absent from the ACS tract universe -- a VINTAGE/"
+                  "07_acs_nfip_match's crosswalk) but absent from the ACS tract universe -- a "
+                  "VINTAGE/"
                   "UNIVERSE mismatch, NOT value suppression.")
     return out
 
 
-def drop_incomplete(df: pd.DataFrame, cols: List[str], label: str, attrition_log: AttritionLog) -> pd.DataFrame:
+def drop_incomplete(df: pd.DataFrame, cols: list[str], label: str,
+                    attrition_log: AttritionLog) -> pd.DataFrame:
     """Drop rows with any NaN among *cols*, logged under filter id *label*."""
     mask = df[cols].notna().all(axis=1) & np.isfinite(df[cols].to_numpy(dtype=float)).all(axis=1)
     return apply_filter(df, mask, label, f"missing/non-finite value in {cols}", attrition_log)
@@ -849,7 +866,7 @@ def write_pair_eligibility_delta(proc_dir: str, results_dir: str,
     if ctx.is_primary:
         return None
 
-    import pandas as pd                                  # local: see 10's header
+    import pandas as pd  # local: see 10's header
 
     primary_years = tuple(sorted(core_io.primary_years()))
     pass_years = tuple(sorted(OUTCOME_YEARS))
@@ -999,7 +1016,7 @@ def _print_floor_weight(
 
 def prepare_outcome_sample(
     df: pd.DataFrame, outcome: str, q_col: str,
-) -> Tuple[pd.DataFrame, dict[str, int]]:
+) -> tuple[pd.DataFrame, dict[str, int]]:
     """Outcome-specific analysis sample (Section 5). CER starts from the extensive
     margin (full-exit tracts included); CDI/DII start from survivors carrying at
     least MIN_POLICIES_BOTH_YEARS policies in BOTH years -- BEFORE dropping rows
@@ -1026,11 +1043,12 @@ def prepare_outcome_sample(
     n_before = len(base)
     sub = drop_incomplete(base, [outcome, q_col], f"H3-{outcome}", log)
     n_full_exit_retained = int((~sub["intensive_margin_sample"].to_numpy(dtype=bool)).sum())
-    meta = {"n_before_completeness_filter": int(n_before), "n_full_exit_retained": n_full_exit_retained}
+    meta = {"n_before_completeness_filter": int(n_before),
+            "n_full_exit_retained": n_full_exit_retained}
     return sub, meta
 
 
-def controls_for(outcome: str, specification: str) -> List[str]:
+def controls_for(outcome: str, specification: str) -> list[str]:
     """The control set for one (outcome, specification) cell.
 
     SPEC_BIVARIATE is always the empty set -- that is what makes it the
@@ -1050,8 +1068,8 @@ def controls_for(outcome: str, specification: str) -> List[str]:
 
 
 def prepare_cell_sample(
-    df: pd.DataFrame, outcome: str, q_col: str, controls: List[str],
-) -> Tuple[pd.DataFrame, dict[str, int]]:
+    df: pd.DataFrame, outcome: str, q_col: str, controls: list[str],
+) -> tuple[pd.DataFrame, dict[str, int]]:
     """prepare_outcome_sample(), then drop rows missing a control THIS cell uses.
 
     THE FILTER NAMES ONLY WHAT THE MODEL USES -- the same rule the bivariate
@@ -1151,7 +1169,7 @@ def _null_design(q: np.ndarray, X: np.ndarray) -> np.ndarray:
 
 
 def _design_matrix(q: np.ndarray, X: np.ndarray, gamma: float,
-                   x_names: Optional[List[str]] = None) -> Tuple[np.ndarray, List[str]]:
+                   x_names: list[str] | None = None) -> tuple[np.ndarray, list[str]]:
     """
     Build the regime-switching design matrix at threshold *gamma*, plus the
     matching coefficient names.
@@ -1243,7 +1261,7 @@ def _regime_difference(q: np.ndarray, X: np.ndarray, coef: np.ndarray) -> np.nda
 
 def fit_regime_ols(
     y: np.ndarray, q: np.ndarray, X: np.ndarray, gamma: float,
-    x_names: Optional[List[str]] = None,
+    x_names: list[str] | None = None,
 ) -> dict[str, Any]:
     """
     Fit the two-regime model at threshold *gamma* by ORDINARY least squares --
@@ -1309,7 +1327,7 @@ def low_regime_counts(q: np.ndarray, candidates: np.ndarray) -> np.ndarray:
 
 def build_threshold_grid(
     q: np.ndarray,
-    max_points: Optional[int], min_regime_frac: float,
+    max_points: int | None, min_regime_frac: float,
 ) -> np.ndarray:
     """
     Candidate thresholds: THE PIPELINE RULE. Observed values, admissible by a
@@ -1409,7 +1427,7 @@ def build_threshold_grid(
 
 def build_threshold_grid_hansen_trim(
     q: np.ndarray,
-    trim_fraction: float, max_points: Optional[int], min_regime_frac: float,
+    trim_fraction: float, max_points: int | None, min_regime_frac: float,
 ) -> np.ndarray:
     """
     Candidate thresholds under HANSEN'S OWN symmetric quantile trim, kept for the
@@ -1442,7 +1460,8 @@ def build_threshold_grid_hansen_trim(
     cqq = low_regime_counts(q, qs)
 
     # His trim, with his flooring and his inclusive bounds.
-    admissible = (cqq >= math.floor(n * trim_fraction)) & (cqq <= math.floor(n * (1.0 - trim_fraction)))
+    admissible = (cqq >= math.floor(n * trim_fraction)) & (cqq <= math.floor(n * (1.0
+                                                                                  - trim_fraction)))
     # The regime floor still applies underneath, so a rung below the floor
     # cannot silently produce a one-observation regime.
     admissible &= (cqq >= min_regime_frac * n) & ((n - cqq) >= min_regime_frac * n)
@@ -1451,7 +1470,7 @@ def build_threshold_grid_hansen_trim(
     return _apply_max_points(candidates, max_points)
 
 
-def _apply_max_points(candidates: np.ndarray, max_points: Optional[int]) -> np.ndarray:
+def _apply_max_points(candidates: np.ndarray, max_points: int | None) -> np.ndarray:
     """The computational cap, shared by both grid rules so they cannot diverge.
 
     An evenly spaced subset BY RANK of the admissible observed values. np.unique
@@ -1481,7 +1500,8 @@ def _prepare_incremental_concentration(
     separately -- which is Hansen's own case, where his one-term concentration
     formula applies exactly.
     """
-    # PROVENANCE: Hansen thr_est.R L122-139, thr_test.R L104-118 — generalised; see the header's deviation table.
+    # PROVENANCE: Hansen thr_est.R L122-139, thr_test.R L104-118 — generalised; see the header's
+    # deviation table.
     Z_common = _null_design(q, X)
     U = Z_common
     # STABLE, matching the existence sweep (L1098) and sq2_hls (L243, L985): q
@@ -1497,7 +1517,7 @@ def _prepare_incremental_concentration(
     }
 
 
-def _incremental_sse_sequence(prep: dict[str, Any], y: np.ndarray) -> Tuple[np.ndarray, float]:
+def _incremental_sse_sequence(prep: dict[str, Any], y: np.ndarray) -> tuple[np.ndarray, float]:
     """
     SSE(gamma) for every gamma in the grid *prep* was built for, via Hansen's
     concentration trick (thr_est.R/thr_test.R). Written through the
@@ -1537,7 +1557,8 @@ def _incremental_sse_sequence(prep: dict[str, Any], y: np.ndarray) -> Tuple[np.n
         SSE for this y (needed by existence_test()'s bootstrap loop, which
         would otherwise have to refit the null model separately).
     """
-    # PROVENANCE: Hansen thr_est.R L122-139, thr_test.R L104-118 — generalised; see the header's deviation table.
+    # PROVENANCE: Hansen thr_est.R L122-139, thr_test.R L104-118 — generalised; see the header's
+    # deviation table.
     Z_sorted, U_sorted, mi = prep["Z_sorted"], prep["U_sorted"], prep["mi"]
     cutoff_idx, order = prep["cutoff_idx"], prep["order"]
 
@@ -1572,8 +1593,8 @@ def _incremental_sse_sequence(prep: dict[str, Any], y: np.ndarray) -> Tuple[np.n
 # --- LOCATION (point estimate) -------------------------------
 def estimate_threshold(
     y: np.ndarray, q: np.ndarray, X: np.ndarray, grid: np.ndarray,
-    x_names: Optional[List[str]] = None,
-) -> Tuple[float, np.ndarray, dict[str, Any]]:
+    x_names: list[str] | None = None,
+) -> tuple[float, np.ndarray, dict[str, Any]]:
     """
     tau_hat = argmin SSE(gamma) over *grid*, with SSE(gamma) = sum_i e_i(gamma)^2
     over the TRACTS (Hansen 2000, Section 2 -- concentration), via the fast
@@ -1922,7 +1943,8 @@ def hansen_kernel_eta_hat_sq(
     PROVENANCE: transcribed 2026-07-29 into sq2_validate_hansen.hansen_kernel_eta2,
     where it was validated against Hansen (2000) Section 5 — his published 95% LR
     interval [594, 1794] and 40 countries inside it, both reproduced (rows 6-7 of
-    output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv). Moved HERE on 2026-08-10 so
+    output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv). Moved HERE on
+    2026-08-10 so
     the estimator owns its own primary method and the validator imports it rather
     than keeping a second copy.
 
@@ -2156,7 +2178,7 @@ def estimate_eta_hat_sq(
             "ok": True, "failure_reason": "", "nonpar": ETA_NONPAR_QUADRATIC}
 
 
-def _format_components(comps: List[Tuple[float, float, int]], max_shown: int = 8) -> str:
+def _format_components(comps: list[tuple[float, float, int]], max_shown: int = 8) -> str:
     """Compact, lossless-enough rendering of the components for one CSV cell.
 
     The AUTHORITATIVE representation is the per-candidate acceptance flag in
@@ -2175,7 +2197,7 @@ def _format_components(comps: List[Tuple[float, float, int]], max_shown: int = 8
 
 def accepted_set_components(
     grid: np.ndarray, lr: np.ndarray, crit: float = LR_CRITICAL_VALUE,
-) -> List[Tuple[float, float, int]]:
+) -> list[tuple[float, float, int]]:
     """The accepted set {gamma : LR(gamma) <= crit}, as CONNECTED COMPONENTS over
     the candidate grid: a list of (lo, hi, n_candidates), in ascending order.
 
@@ -2191,8 +2213,8 @@ def accepted_set_components(
     data. Read the components; do not interpret how many there are.
     """
     ok = np.asarray(lr) <= crit
-    comps: List[Tuple[float, float, int]] = []
-    start: Optional[int] = None
+    comps: list[tuple[float, float, int]] = []
+    start: int | None = None
     for i, flag in enumerate(ok):
         if flag and start is None:
             start = i
@@ -2287,7 +2309,7 @@ def lr_sequence_and_ci(
 
 # Bracket (lower, upper) USD boundaries, in B19001_MIDPOINTS order -- used
 # only by the linear-interpolation sensitivity variant of HBS.
-B19001_BOUNDS: dict[str, Tuple[float, float]] = {
+B19001_BOUNDS: dict[str, tuple[float, float]] = {
     col: (lo, hi) for col, (lo, hi) in core_stats.B19001_BOUNDS.items()}
 # This variant leaves the top class OPEN, unlike the closure core_stats names for
 # the midpoint and the rescue: a class with no upper edge has nothing to interpolate
@@ -2299,10 +2321,10 @@ B19001_BOUNDS[core_stats.B19001_OPEN_CLASS] = (
 # Set once by main() so the scope-free tercile helper can locate fiar_tract without
 # threading proc_dir through every _income_tercile_masks() caller. None until main()
 # runs (the local-cut fallback in _income_tercile_masks() then applies).
-_PROC_DIR: Optional[str] = None
+_PROC_DIR: str | None = None
 
 
-def _national_income_tercile_cuts(proc_dir: str) -> Tuple[float, float]:
+def _national_income_tercile_cuts(proc_dir: str) -> tuple[float, float]:
     """
     THE canonical project-wide income-tercile cut, MOVED to
     core_stats.national_income_tercile_cuts on 2026-07-29 and kept here only as
@@ -2329,7 +2351,7 @@ def shared_input(proc_dir: str, name: str) -> str:
     return core_io.primary_input(PROCESSED_DATA_DIR + name)
 
 
-def tercile_cut_source(proc_dir: str) -> Tuple[str, dict]:
+def tercile_cut_source(proc_dir: str) -> tuple[str, dict]:
     """The ONE file the income terciles are cut on, and the record of why.
 
     THE CUTS ARE NATIONAL-PRIMARY IN EVERY PASS.
@@ -2373,7 +2395,7 @@ def tercile_cut_source(proc_dir: str) -> Tuple[str, dict]:
 
 def _income_tercile_masks(
     inc: np.ndarray, w: np.ndarray,
-) -> Tuple[dict[str, np.ndarray], float, float]:
+) -> tuple[dict[str, np.ndarray], float, float]:
     """
     Policy-weighted terciles of tract median household income (B19013), cut EXACTLY as
     10_SQ2_indicators.py's assign_income_groups() does (weight = baseline
@@ -2416,7 +2438,8 @@ def _income_tercile_masks(
     return masks, float(lo_cut), float(hi_cut)
 
 
-def compute_hbs(df: pd.DataFrame, tau_hat: float, premium_col: str = "median_premium") -> pd.DataFrame:
+def compute_hbs(df: pd.DataFrame, tau_hat: float,
+                premium_col: str = "median_premium") -> pd.DataFrame:
     """
     Translate tau_hat to the household level (proposal Section 3.3).
     Y* = premium / tau_hat, where *premium_col* MUST match the premium
@@ -2469,7 +2492,7 @@ def compute_hbs(df: pd.DataFrame, tau_hat: float, premium_col: str = "median_pre
 
 def hbs_by_income_tercile(
     hbs: np.ndarray, inc: np.ndarray, w: np.ndarray,
-) -> Tuple[pd.DataFrame, np.ndarray, float, float]:
+) -> tuple[pd.DataFrame, np.ndarray, float, float]:
     """
     HBS on the SAME groups as 10_SQ2_indicators.py: policy-weighted national
     terciles of tract median household income. This is a DIFFERENT cut from compute_hbs()'s
@@ -2486,7 +2509,8 @@ def hbs_by_income_tercile(
     """
     # PROVENANCE: no Hansen analogue — own addition (HBS by income tercile).
     masks, lo_cut, hi_cut = _income_tercile_masks(inc, w)
-    bands = {"low": (float("-inf"), lo_cut), "medium": (lo_cut, hi_cut), "high": (hi_cut, float("inf"))}
+    bands = {"low": (float("-inf"), lo_cut), "medium": (lo_cut, hi_cut), "high": (hi_cut,
+                                                                                  float("inf"))}
     labels = np.full(len(hbs), "", dtype=object)
     rows = []
     for g in ("low", "medium", "high"):
@@ -2505,7 +2529,7 @@ def hbs_by_income_tercile(
 
 def build_hbs_table(
     df: pd.DataFrame, results: dict[str, dict[str, Any]], q_col: str, premium_col: str,
-) -> Optional[Tuple[pd.DataFrame, pd.DataFrame]]:
+) -> tuple[pd.DataFrame, pd.DataFrame] | None:
     """
     For the primary run: HBS(tau_hat) per tract, at CER's OWN estimated
     threshold, on CER's OWN estimation sample.
@@ -2538,7 +2562,8 @@ def build_hbs_table(
 
     sub, _ = prepare_outcome_sample(df, "CER", q_col)
     sub = sub.reset_index(drop=True)
-    needed = [premium_col, "hh_total", "median_hh_income", "unit_id", "propertyState"] + list(B19001_COLS)
+    needed = [premium_col, "hh_total", "median_hh_income", "unit_id",
+              "propertyState"] + list(B19001_COLS)
     missing = [col for col in needed if col not in sub.columns]
     if missing:
         raise KeyError(
@@ -2577,7 +2602,8 @@ def print_hbs_report(hbs: pd.DataFrame, tercile_summary: pd.DataFrame) -> None:
     wv = hbs["weight"].to_numpy(dtype=float)
     hv = hbs["HBS"].to_numpy(dtype=float)
     ok = np.isfinite(hv) & np.isfinite(wv)
-    overall_pw = float(np.sum(hv[ok] * wv[ok]) / np.sum(wv[ok])) if ok.any() and wv[ok].sum() > 0 else float("nan")
+    overall_pw = float(np.sum(hv[ok] * wv[ok])
+                       / np.sum(wv[ok])) if ok.any() and wv[ok].sum() > 0 else float("nan")
     print(f"\nHousehold burden share at CER's threshold "
           f"(tau_hat = {fiar_ratio_to_pct(tau):.2f}% of income)")
     print(f"   Y* = {hbs['premium_column'].iloc[0]} / tau_hat: the income below which a "
@@ -2673,7 +2699,7 @@ SPEC_CENSORING: str = "censoring_controls"
 # estimation, unchanged by this decision: those change the estimand rather
 # than removing a mechanical bound (author decision 2026-08-10).
 # PASS-1: the baseline year of the run (2023 primary, 2024 in the pass).
-CENSORING_CONTROLS: dict[str, List[str]] = {
+CENSORING_CONTROLS: dict[str, list[str]] = {
     "CER": [],
     "CDI": [f"share_at_building_cap_{BASELINE_YEAR}"],
     "DII": [f"share_at_min_deductible_{BASELINE_YEAR}",
@@ -2684,7 +2710,7 @@ CENSORING_CONTROLS: dict[str, List[str]] = {
 # "does this control matter here?" rather than "does this outcome need it?".
 # CER takes the cap share so the one outcome with no censoring control of its
 # own is still shown against one; DII takes it for the same reason CDI does.
-COMPARISON_CONTROLS: dict[str, List[str]] = {
+COMPARISON_CONTROLS: dict[str, list[str]] = {
     "CER": [f"share_at_building_cap_{BASELINE_YEAR}"],
     "CDI": [],
     "DII": [f"share_at_building_cap_{BASELINE_YEAR}"],
@@ -2769,7 +2795,7 @@ def slope_per_tenth_pp(beta: float) -> float:
     return beta * FIAR_TENTH_PP_IN_RATIO * OUTCOME_RATIO_TO_PP
 
 
-PLUS_ONE_SIDES: Tuple[str, str, str] = ("two_sided", "greater", "less")
+PLUS_ONE_SIDES: tuple[str, str, str] = ("two_sided", "greater", "less")
 
 
 def _plus_one_bootstrap_p(diffs: np.ndarray, null_value: float = 0.0,
@@ -2799,7 +2825,8 @@ def _plus_one_bootstrap_p(diffs: np.ndarray, null_value: float = 0.0,
     from the CSV without being reported as if it decided anything.
 
     """
-    # PROVENANCE: Hansen thr_test.R L196, thr_het.R L227 — generalised; see the header's deviation table.
+    # PROVENANCE: Hansen thr_test.R L196, thr_het.R L227 — generalised; see the header's deviation
+    # table.
     if side not in PLUS_ONE_SIDES:
         raise ValueError(f"side must be one of {PLUS_ONE_SIDES}, got {side!r}")
     d = diffs[np.isfinite(diffs)]
@@ -2942,7 +2969,8 @@ def describe_slope_pattern(beta_below: float, beta_above: float) -> str:
     if not (np.isfinite(beta_below) and np.isfinite(beta_above)):
         return "n/a"
     # "near-zero" if the above slope is small relative to the below slope (or ~0).
-    near_zero = (abs(beta_above) < 0.5 * abs(beta_below)) if beta_below != 0 else (abs(beta_above) < 1e-9)
+    near_zero = (abs(beta_above) < 0.5 * abs(beta_below)) if beta_below != 0 else (abs(beta_above)
+                                                                                   < 1e-9)
     above = f"near-zero/slightly {sign(beta_above)}" if near_zero and beta_above != 0 else (
         "near zero" if near_zero else sign(beta_above))
     return GL.label("slope_pattern").format(below=sign(beta_below), above=above)
@@ -2986,15 +3014,15 @@ H3_VERDICT_SLOPE_UP_BUT_NOT_ADVERSE = (
     f"not rise with the threshold variable (beta_above <= 0)")
 H3_VERDICT_INSUFFICIENT = "Threshold estimate not interpretable / estimation failed"
 
-H3_VERDICTS: Tuple[str, str, str, str, str] = (
+H3_VERDICTS: tuple[str, str, str, str, str] = (
     H3_VERDICT_SUPPORTED, H3_VERDICT_NO_THRESHOLD,
     H3_VERDICT_NO_SLOPE_INCREASE, H3_VERDICT_SLOPE_UP_BUT_NOT_ADVERSE,
     H3_VERDICT_INSUFFICIENT)
 
 
 def compute_weak_id_flags(
-    tau_hat: float, grid: Optional[np.ndarray], sse_seq: Optional[np.ndarray],
-    sse_null: Optional[float], n_low: int, n_high: int,
+    tau_hat: float, grid: np.ndarray | None, sse_seq: np.ndarray | None,
+    sse_null: float | None, n_low: int, n_high: int,
 ) -> dict[str, Any]:
     """
     Identification diagnostics read off the THRESHOLD OBJECTIVE itself.
@@ -3096,7 +3124,7 @@ def assign_h3_verdict(
 # building_only -- plus the H2 year-change test; see its module docstring.
 # =============================================================
 
-H3_OUTCOMES: List[str] = ["CER", "CDI", "DII"]
+H3_OUTCOMES: list[str] = ["CER", "CDI", "DII"]
 # D2 (2026-10-01): the glossary names; the margin lives in sample_definition and
 # realised_estimand, not in the label.
 H3_OUTCOME_LABEL: dict[str, str] = {k: GL.label(k, False) for k in ("CER", "CDI", "DII")}
@@ -3323,7 +3351,8 @@ FINAL_N_BOOT: int = 2000     # final mode: thesis-grade bootstrap draws
 # misreading.
 #
 # Specification here is carried by the sup-LM existence test, which asks whether
-# a threshold exists at all against the no-threshold null. There is no second restriction to test: the
+# a threshold exists at all against the no-threshold null. There is no second restriction to test:
+# the
 # model is bivariate and fully switching, so it imposes none.
 #
 # What IS computed below is the part of the canon that transfers unchanged:
@@ -3335,10 +3364,11 @@ FINAL_N_BOOT: int = 2000     # final mode: thesis-grade bootstrap draws
 #
 # Normality is not tested here. Stage 4A's one-sided p is a large-sample HC0
 # normal approximation and Stage 1's p comes from a wild bootstrap, so neither
-# assumes Gaussian errors; the per-observation export exists as an OUTLIER screen. The per-observation export exists so the later
+# assumes Gaussian errors; the per-observation export exists as an OUTLIER screen. The per-
+# observation export exists so the later
 # 13_figures step can draw a PER-REGIME QQ plot as an outlier screen.
 #
-# Diagnostics are REPORTED. 
+# Diagnostics are REPORTED.
 
 def vif(target: np.ndarray, X: np.ndarray) -> float:
     """VIF of *target* in the weighted design [1, X]: 1/(1 - R2_weighted).
@@ -3415,7 +3445,7 @@ def regime_residual_diagnostics(fit: dict, below: np.ndarray,
 
 def regime_vif_table(q: np.ndarray, X: np.ndarray,
                      below: np.ndarray, outcome: str, tau_hat: float,
-                     x_names: Optional[List[str]] = None,
+                     x_names: list[str] | None = None,
                      q_name: str = "fiar",
                      ) -> pd.DataFrame:
     """Per-regime VIF for FIAR **and for every control**, one row per predictor.
@@ -3468,8 +3498,8 @@ def regime_vif_table(q: np.ndarray, X: np.ndarray,
 
 def estimate_outcome_h3(
     outcome: str, sub: pd.DataFrame, q_col: str, n_boot: int, seed: int,
-    sample_meta: Optional[dict[str, int]] = None,
-    control_cols: Optional[List[str]] = None,
+    sample_meta: dict[str, int] | None = None,
+    control_cols: list[str] | None = None,
     specification: str = SPEC_BIVARIATE,
     threshold_variable: str = "FIAR",
 ) -> dict[str, Any]:
@@ -3519,7 +3549,7 @@ def estimate_outcome_h3(
 
 
 def _cell_design(sub: pd.DataFrame, outcome: str, q_col: str,
-                 control_cols: Optional[List[str]]):
+                 control_cols: list[str] | None):
     """(y, q, X, x_names, controls) for one cell, read straight off *sub*."""
     y = sub[outcome].to_numpy(dtype=float)
     q = sub[q_col].to_numpy(dtype=float)
@@ -3538,15 +3568,15 @@ def _cell_design(sub: pd.DataFrame, outcome: str, q_col: str,
     # np.empty((n, 0)) and sub[[]].to_numpy() are both (n, 0) float arrays and
     # every downstream column-stack treats them the same. tests/
     # test_sq2_controls.py pins that against the b52e8de freeze.
-    controls: List[str] = list(control_cols or [])
+    controls: list[str] = list(control_cols or [])
     X = (sub[controls].to_numpy(dtype=float) if controls
          else np.empty((len(sub), 0), dtype=float))
-    x_names: Optional[List[str]] = controls or None
+    x_names: list[str] | None = controls or None
     return y, q, X, x_names, controls
 
 
 def _cell_row_header(outcome: str, q_col: str, n_boot: int, seed: int,
-                     meta: dict[str, int], controls: List[str], c: np.ndarray,
+                     meta: dict[str, int], controls: list[str], c: np.ndarray,
                      n: int, specification: str,
                      threshold_variable: str) -> dict[str, Any]:
     """The keys every cell row carries, whether or not estimation succeeds."""
@@ -3560,7 +3590,8 @@ def _cell_row_header(outcome: str, q_col: str, n_boot: int, seed: int,
         "n_before_completeness_filter": meta["n_before_completeness_filter"],
         "n_full_exit_retained": meta["n_full_exit_retained"],
         "n_tracts": n, "n_counties": int(len(np.unique(c))),
-        "model_specification": MODEL_SPECIFICATION, "weighting": WEIGHTING, "fiar_definition": "CBO",
+        "model_specification": MODEL_SPECIFICATION, "weighting": WEIGHTING,
+        "fiar_definition": "CBO",
         "bootstrap_draws_requested": n_boot, "seed": seed,
         # WHAT WAS ESTIMATED, on the row itself (C2.3/C2.4, 2026-08-20).
         "specification": specification,
@@ -3573,7 +3604,7 @@ def _cell_row_header(outcome: str, q_col: str, n_boot: int, seed: int,
 
 
 def _estimate_cell_stages(outcome: str, y: np.ndarray, q: np.ndarray,
-                          X: np.ndarray, x_names: Optional[List[str]], n: int,
+                          X: np.ndarray, x_names: list[str] | None, n: int,
                           n_boot: int, seed: int, threshold_variable: str,
                           specification: str) -> dict[str, Any]:
     """Stages 1-4 for one cell, computed in the order they always ran.
@@ -3644,7 +3675,7 @@ def _estimate_cell_stages(outcome: str, y: np.ndarray, q: np.ndarray,
 
 def _cell_success_keys(stages: dict[str, Any], sub: pd.DataFrame, y: np.ndarray,
                        q: np.ndarray, X: np.ndarray,
-                       x_names: Optional[List[str]], c: np.ndarray, n: int,
+                       x_names: list[str] | None, c: np.ndarray, n: int,
                        outcome: str, q_col: str) -> dict[str, Any]:
     """The success row, block by block, in the original key order."""
     return {
@@ -3748,7 +3779,8 @@ def _nonpar2_diagnostic_keys(stages: dict[str, Any]) -> dict[str, Any]:
         "tau_ci_high_diagnostic_nonpar2": lr_diag["tau_ci_high"] if lr_diag else float("nan"),
         "tau_ci_n_accepted_diagnostic_nonpar2": lr_diag["n_accepted_robust"] if lr_diag else 0,
         "tau_ci_n_components_diagnostic_nonpar2": lr_diag["n_components_robust"] if lr_diag else 0,
-        "tau_ci_disconnected_diagnostic_nonpar2": lr_diag["disconnected_robust"] if lr_diag else False,
+        "tau_ci_disconnected_diagnostic_nonpar2": lr_diag["disconnected_robust"] if lr_diag
+        else False,
         "tau_ci_covers_full_support_diagnostic_nonpar2": (
             lr_diag["covers_full_support_robust"] if lr_diag else False),
     }
@@ -3790,7 +3822,7 @@ def _regime_and_slope_keys(stages: dict[str, Any]) -> dict[str, Any]:
 
 def _cell_diagnostic_frames(stages: dict[str, Any], sub: pd.DataFrame,
                             y: np.ndarray, q: np.ndarray, X: np.ndarray,
-                            x_names: Optional[List[str]], c: np.ndarray,
+                            x_names: list[str] | None, c: np.ndarray,
                             outcome: str, q_col: str) -> dict[str, Any]:
     """The four per-cell frames and the residual diagnostics, in original order."""
     fit, below, lr, grid = stages["fit"], stages["below"], stages["lr"], stages["grid"]
@@ -3904,7 +3936,7 @@ _CELL_ESTIMATOR_PARTS: tuple = (
 
 def run_h3_analysis(
     df: pd.DataFrame, q_col: str, n_boot: int, seed: int, out_dir: str,
-) -> Tuple[dict[str, dict[str, Any]], List[dict[str, Any]]]:
+) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]]]:
     """
     Estimate all three outcomes and assign each H3 verdict. Each outcome's
     Stage-1 existence test and Stage-4A one-sided slope-change test
@@ -3932,7 +3964,7 @@ def run_h3_analysis(
     # specification. Writing twelve of each would either multiply the figure
     # stage's inputs or overwrite them in loop order, and 13_figures reads these
     # by outcome alone. Which cell wrote them is recorded on the row.
-    all_rows: List[dict[str, Any]] = []
+    all_rows: list[dict[str, Any]] = []
     results: dict[str, dict[str, Any]] = {}
 
     for cand_name, cand_col in THRESHOLD_CANDIDATES.items():
@@ -4073,7 +4105,7 @@ def run_h3_analysis(
 
 def build_candidate_comparison(
     df: pd.DataFrame, n_boot: int, seed: int,
-) -> Tuple[pd.DataFrame, pd.DataFrame]:
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """C2.4: FIAR against poverty_rate, per outcome, ON THE COMMON SAMPLE.
 
     WHY THE COMMON SAMPLE, AND WHY ONLY HERE. poverty_rate is NaN for 644 of the
@@ -4097,7 +4129,7 @@ def build_candidate_comparison(
     """
     fiar_col = THRESHOLD_CANDIDATES["FIAR"]
     pov_col = THRESHOLD_CANDIDATES["poverty"]
-    rows: List[dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
 
     for outcome in H3_OUTCOMES:
         base, _meta = prepare_outcome_sample(df, outcome, fiar_col)
@@ -4386,7 +4418,7 @@ def _report_hls_sets(hls_set: pd.DataFrame) -> None:
               + ("  FULL SUPPORT (no localisation)" if r["hls_full_support"] else ""))
 
 
-def build_hls_set_table(all_rows: List[dict[str, Any]]) -> pd.DataFrame:
+def build_hls_set_table(all_rows: list[dict[str, Any]]) -> pd.DataFrame:
     """One row per cell: the HLS set beside the Hansen set it supersedes.
 
     COLUMN DEFINITIONS THE NAMES DO NOT CARRY (author decision, 2026-08-23):
@@ -4405,7 +4437,7 @@ def build_hls_set_table(all_rows: List[dict[str, Any]]) -> pd.DataFrame:
     cv_at_edge: the leave-one-out CV rule was withdrawn on 2026-08-21 (A.3), so
     there is no c to search and no edge to sit on.
     """
-    rows: List[dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
     for r in all_rows:
         h = r.get("_hls") or {}
         rows.append({
@@ -4448,10 +4480,10 @@ def build_hls_set_table(all_rows: List[dict[str, Any]]) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def build_hls_grid_table(all_rows: List[dict[str, Any]]) -> pd.DataFrame:
+def build_hls_grid_table(all_rows: list[dict[str, Any]]) -> pd.DataFrame:
     """One row per (cell, bootstrap grid point). The components of the set are
     derivable from here, which is why the set table carries only their count."""
-    rows: List[dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
     for r in all_rows:
         h = r.get("_hls") or {}
         for g in h.get("grid_rows", []):
@@ -4479,7 +4511,7 @@ def _format_dropped(dropped: Any) -> str:
         return str(dropped)
 
 
-def build_h3_summary(all_rows: List[dict[str, Any]], mode: str, n_boot: int,
+def build_h3_summary(all_rows: list[dict[str, Any]], mode: str, n_boot: int,
                      seed: int) -> pd.DataFrame:
     """
     One thesis-ready row per outcome, laid out in the FIVE-STAGE order the
@@ -4506,7 +4538,7 @@ def build_h3_summary(all_rows: List[dict[str, Any]], mode: str, n_boot: int,
     percentage-point / per-0.1pp-FIAR) are appended so the reader never has to
     convert units.
     """
-    rows: List[dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
     for r in all_rows:
         outcome = r["outcome"]
         nan = float("nan")
@@ -4697,7 +4729,7 @@ def _overall_h3_conclusion(results: dict[str, dict[str, Any]]) -> str:
     failed = [o for o in H3_OUTCOMES
               if results[o]["outcome_h3_verdict"] == H3_VERDICT_INSUFFICIENT]
 
-    parts: List[str] = []
+    parts: list[str] = []
     if len(supported) == 3:
         parts.append("H3 supported for all three outcomes (CER, CDI, DII).")
     elif supported:
@@ -4796,7 +4828,8 @@ def print_candidate_comparison(cand: pd.DataFrame, pov_missing: pd.DataFrame) ->
               f"(median {r['policies_median']:.0f}/tract)")
 
 
-def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, n_boot: int) -> None:
+def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str,
+                     n_boot: int) -> None:
     """The primary H3 console report, in the five-stage order. Reporting only --
     reads the stored, already-computed statistics and never recalculates.
 
@@ -4822,7 +4855,8 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
     _report_h3_stage5(results)
 
     if mode == "smoke":
-        print("\n   *** SMOKE MODE -- these numbers are for wiring/tests only and are NOT valid for inference. ***")
+        print("\n   *** SMOKE MODE -- these numbers are for wiring/tests only and are NOT valid "
+              "for inference. ***")
 
 
 def _report_pct(x: float) -> str:
@@ -4842,7 +4876,8 @@ def _report_h3_design(q_col: str) -> None:
     print(f"   Regression weight  : {REGRESSION_WEIGHTING}")
     print(f"   Dependence         : {DEPENDENCE_ASSUMPTION}")
     print(f"   Heteroskedasticity : {HETEROSKEDASTICITY}")
-    print(f"   Baseline FIAR year : {BASELINE_YEAR}   Outcome period: {OUTCOME_YEARS[0]}->{OUTCOME_YEARS[1]}")
+    print(f"   Baseline FIAR year : {BASELINE_YEAR}   Outcome period: "
+          f"{OUTCOME_YEARS[0]}->{OUTCOME_YEARS[1]}")
     print(f"   FIAR definition    : CBO ({q_col} = median_premium / median_hh_income)")
     print(f"   Model              : fully switching (spec={MODEL_SPECIFICATION})")
     print(f"   Slope hypothesis   : {SLOPE_HYPOTHESIS}")
@@ -4973,9 +5008,9 @@ def _report_h3_stage5(results: dict[str, dict[str, Any]]) -> None:
 
 def write_run_manifest(
     manifest_path: str, base_dir: str, inputs: dict[str, str], config: dict[str, Any],
-    outputs: List[str], runtime_s: float, warnings: List[str],
-    git: dict[str, Any], stale: List[dict[str, Any]],
-    declared: List[dict[str, Any]],
+    outputs: list[str], runtime_s: float, warnings: list[str],
+    git: dict[str, Any], stale: list[dict[str, Any]],
+    declared: list[dict[str, Any]],
 ) -> None:
     """Reproducibility manifest (Section 16): environment, git state, input SHA-256
     hashes, configuration, seeds, runtime and outputs -- written as JSON.
@@ -5053,7 +5088,7 @@ def stage_inputs(base_dir: str, run_root: "str | None" = None) -> list[core_io.S
 # #####################################################################
 
 
-def main(mode: str = "final", n_boot: Optional[int] = None,
+def main(mode: str = "final", n_boot: int | None = None,
          allow_dirty: bool = False, force: bool = False) -> None:
     """
     Primary H3 analysis entry point. Loads/builds the panel once (Steps A-C),
@@ -5068,7 +5103,7 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
                      flagged NOT valid for inference (cannot overwrite canonical).
     """
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
-    global _PROC_DIR
+    global _PROC_DIR  # noqa: PLW0603 - module state set once by main()
     if mode not in ("smoke", "final"):
         raise ValueError(f"mode must be 'smoke' or 'final', got {mode!r}")
     t0 = time.perf_counter()
@@ -5099,9 +5134,11 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
                                             "10_SQ2_threshold.py")
 
     q_col, premium_col = FIAR_DEFINITION_COLS["CBO"]
-    print(f"Script started (mode={mode}, n_boot={n_boot}, spec={MODEL_SPECIFICATION}, FIAR=CBO/{q_col}).")
+    print(f"Script started (mode={mode}, n_boot={n_boot}, spec={MODEL_SPECIFICATION}, "
+          f"FIAR=CBO/{q_col}).")
     if mode == "smoke":
-        print("  *** SMOKE MODE: reduced bootstrap, outputs -> data/processed/smoke, NOT valid for inference. ***")
+        print("  *** SMOKE MODE: reduced bootstrap, outputs -> data/processed/smoke, NOT valid for "
+              "inference. ***")
 
     df = build_analysis_frame(proc_dir, nfip_path, announce=True)
 
@@ -5158,7 +5195,7 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     # are -- the same sample being reconstructed -- instead of as fresh attrition.
     print(f"\n{'=' * 70}\nHousehold translation of CER's threshold "
           f"(re-deriving CER's estimation sample)\n{'=' * 70}")
-    hbs_path: Optional[str] = None
+    hbs_path: str | None = None
     hbs_built = build_hbs_table(df, results, q_col, premium_col)
     if hbs_built is not None:
         hbs_frame, hbs_terciles = hbs_built
@@ -5168,7 +5205,8 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
         print(f"\nSaved {THRESHOLD_H3_HBS_FILENAME} ({len(hbs_frame):,} tracts) to "
               f"{os.path.relpath(hbs_path, base_dir)}")
     else:
-        print("\nHousehold translation skipped: CER did not estimate, so there is no threshold to translate.")
+        print("\nHousehold translation skipped: CER did not estimate, so there is no threshold to "
+              "translate.")
 
     # Every ESTIMATED cell wrote a set, so every one is declared. Walking
     # all_rows rather than H3_OUTCOMES is the point: the manifest names the
@@ -5221,9 +5259,11 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
 if __name__ == "__main__":
     # D2: the glossary's tau-hat and arrow reach the verdict and pattern lines this
     # stage prints; a redirected Windows console (cp1252) cannot encode them.
-    parser = argparse.ArgumentParser(description="SQ2/H3 FIAR threshold analysis (CER/CDI/DII own thresholds).")
+    parser = argparse.ArgumentParser(description="SQ2/H3 FIAR threshold analysis (CER/CDI/DII own "
+                                                 "thresholds).")
     parser.add_argument("--mode", choices=["smoke", "final"], default="final",
-                        help="smoke = fast/invalid-for-inference (data/processed/smoke); final = thesis outputs.")
+                        help="smoke = fast/invalid-for-inference (data/processed/smoke); final = "
+                             "thesis outputs.")
     parser.add_argument("--n-boot", type=int, default=None,
                         help="override bootstrap draws (default: 100 smoke / 2000 final).")
     parser.add_argument("--allow-dirty", action="store_true",

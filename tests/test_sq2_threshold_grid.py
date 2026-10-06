@@ -182,7 +182,7 @@ class TestTiesAreNeverSplit:
         for g in _grid(q):
             for v in np.unique(q):
                 members = q == v
-                sides = np.unique((q[members] <= g))
+                sides = np.unique(q[members] <= g)
                 assert len(sides) == 1, f"value {v} straddles gamma={g}"
 
     def test_a_candidate_equal_to_a_tied_value_takes_all_of_it(self) -> None:

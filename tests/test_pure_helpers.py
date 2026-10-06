@@ -117,7 +117,7 @@ def test_summ_stat_variants_and_errors():
     assert np.isnan(sq2._summ_stat(np.array([]), "mean"))
     try:
         sq2._summ_stat(a, "bogus")
-        assert False, "expected ValueError"
+        raise AssertionError("expected ValueError")
     except ValueError:
         pass
 
@@ -149,7 +149,7 @@ def test_sample_mask_rules_nest():
     assert np.all(both <= base) and np.all(base <= union)   # both <= baseline <= union
     try:
         sq2.sample_mask(panel, "bogus", 10)
-        assert False, "expected ValueError"
+        raise AssertionError("expected ValueError")
     except ValueError:
         pass
 

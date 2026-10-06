@@ -59,7 +59,7 @@ import importlib.util
 import os
 import sys
 import time
-from typing import Any, Optional
+from typing import Any
 
 import duckdb
 import numpy as np
@@ -482,7 +482,7 @@ def build_panel(th: Any, core_geo: Any, sq2_core: Any, capmod: Any,
 
 
 def new_business_aggregate(con: duckdb.DuckDBPyConnection, nfip_path: str, year: int,
-                           th: Any, core_geo: Any, sq2_core: Any) -> Optional[pd.DataFrame]:
+                           th: Any, core_geo: Any, sq2_core: Any) -> pd.DataFrame | None:
     """D6: new-business share and renewals-only mean combined deductible.
 
     THE ASSUMPTION, STATED. The OpenFEMA API user guide is not in this project
@@ -610,7 +610,8 @@ def by_tercile(sub: pd.DataFrame, key_col: str, variables: list[str],
         if not m.any():
             continue
         row: dict[str, Any] = {"grouping": label, "group": g, "n_tracts": int(m.sum()),
-                               f"{key_col}_mean": float(np.nanmean(k[m])) if np.isfinite(k[m]).any() else np.nan}
+                               f"{key_col}_mean": float(np.nanmean(k[m]))
+                               if np.isfinite(k[m]).any() else np.nan}
         for v in variables:
             if v not in sub.columns:
                 continue
@@ -755,7 +756,7 @@ def main() -> None:
     print("\n" + "=" * 76)
     print("D2 -- floor and ceiling shares by FIAR")
     print("=" * 76)
-    for year, tag in ((y0, "y0"), (y1, "y1")):
+    for year, _tag in ((y0, "y0"), (y1, "y1")):
         d = built["ded"][year]
         n = d["n_ded_b"].to_numpy(dtype=float)
         print(f"  {year}: {len(d):,} tracts | pooled floor share "
@@ -802,7 +803,8 @@ def main() -> None:
     print("D3 -- discreteness and granularity")
     print("=" * 76)
     ladder = np.array(sorted({v for c, v in nfip_universes.DEDUCTIBLE_USD.items()
-                              if c in set(codes.loc[codes["kind"] == "building", "code"].dropna())}))
+                              if c in set(codes.loc[codes["kind"] == "building",
+                                                    "code"].dropna())}))
     global_steps = np.diff(ladder) if len(ladder) >= 2 else np.array([np.nan])
     print(f"  observed building ladder (USD): {ladder.tolist()}")
     print(f"  adjacent steps: {global_steps.tolist()}  -> smallest = {np.min(global_steps):,.0f}")

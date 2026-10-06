@@ -54,7 +54,6 @@ import duckdb
 import numpy as np
 import pandas as pd
 import pytest
-
 from conftest import make_df, make_policy
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -63,8 +62,8 @@ _RAW = os.path.join(_ROOT, "data", "raw")
 sys.path.insert(0, _ROOT)
 sys.path.insert(0, _SRC)
 
-import core_geo          # noqa: E402
-import sq2_core          # noqa: E402
+import core_geo  # noqa: E402
+import sq2_core  # noqa: E402
 
 XWALK = os.path.join(_RAW, "tab20_tract20_tract10_natl.txt")
 CTREL = os.path.join(_RAW, core_geo.CT_RELATIONSHIP_FILENAME)

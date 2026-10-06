@@ -43,7 +43,6 @@ sys.path.insert(0, os.path.join(REPO_ROOT, "src"))
 sys.path.insert(0, REPO_ROOT)
 
 import duckdb  # noqa: E402
-
 import test_pass_invariance as tpi  # noqa: E402
 import test_sq2_tract_inputs_frozen as tfz  # noqa: E402
 
@@ -123,7 +122,7 @@ def main() -> None:
     if duckdb.__version__ != tpi.DUCKDB_AT_CAPTURE:
         raise SystemExit(f"STOP: DuckDB {duckdb.__version__} != {tpi.DUCKDB_AT_CAPTURE}, "
                          "the version the pass-invariance pins are defined under")
-    stamp = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    stamp = _dt.datetime.now(_dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     out = [f"# c20_measure_pins.py - C20 re-pin (CL-4.7); HEAD {_head()}; "
            f"duckdb {duckdb.__version__}; python {sys.version.split()[0]}; {stamp}",
            *frozen_block(), "", *pins_block()]

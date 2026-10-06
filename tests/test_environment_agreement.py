@@ -68,14 +68,14 @@ SRC_DIR = os.path.join(REPO_ROOT, "src")
 
 # output/ is where the brief asks this check to look. data/processed/ is included
 # because several stages still file their manifest with the intermediates — a
-# manifest is a manifest wherever it was written, and restricting the check to one directory would have missed the
+# manifest is a manifest wherever it was written, and restricting the check to one directory would
+# have missed the
 # only real disagreement in the repository.
 SEARCH_DIRS: tuple[str, ...] = (os.path.join(REPO_ROOT, "output"),
                                 os.path.join(REPO_ROOT, "data"))
 
 sys.path.insert(0, SRC_DIR)
-import core_io                                            # noqa: E402
-
+import core_io  # noqa: E402
 
 # Smoke runs mirror the whole output layout under data/processed/smoke/, so they
 # write manifests too. Those are EXCLUDED from this check, for the reason the
@@ -165,7 +165,7 @@ RUNNING = core_io.environment_info()
 
 
 @pytest.mark.skipif(not MANIFESTS, reason="no manifests under output/ yet")
-@pytest.mark.parametrize("path", MANIFESTS, ids=lambda p: os.path.basename(p))
+@pytest.mark.parametrize("path", MANIFESTS, ids=os.path.basename)
 def test_manifest_records_the_running_interpreter(path: str) -> None:
     """The artefact's interpreter must be the one running these tests."""
     with open(path, encoding="utf-8") as fh:
@@ -190,7 +190,7 @@ def test_manifest_records_the_running_interpreter(path: str) -> None:
 
 
 @pytest.mark.skipif(not MANIFESTS, reason="no manifests under output/ yet")
-@pytest.mark.parametrize("path", MANIFESTS, ids=lambda p: os.path.basename(p))
+@pytest.mark.parametrize("path", MANIFESTS, ids=os.path.basename)
 def test_manifest_records_the_running_package_versions(path: str) -> None:
     """Every package version the artefact recorded must be the one installed.
 

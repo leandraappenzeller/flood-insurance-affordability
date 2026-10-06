@@ -35,7 +35,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
-from typing import Iterable
+from collections.abc import Iterable
 
 import numpy as np
 

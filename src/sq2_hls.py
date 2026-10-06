@@ -613,9 +613,9 @@ def build_reference_grid(q_support: np.ndarray, g_ref: int = 38) -> np.ndarray:
 
 
 def build_hls_grid(q: np.ndarray, gamma_hat: float, gamma_tilde: float,
-                   mandatory_points: "list[dict[str, Any]]",
+                   mandatory_points: list[dict[str, Any]],
                    min_regime_frac: float, g_ref: int = 38,
-                   admissible: "np.ndarray | None" = None) -> dict[str, Any]:
+                   admissible: np.ndarray | None = None) -> dict[str, Any]:
     """The bootstrap grid of A.6 (i)-(iii), dated paragraph of 2026-08-21.
 
     `mandatory_points` is a list of dicts carrying at least `gamma`, `sse` and
@@ -697,13 +697,15 @@ def build_hls_grid(q: np.ndarray, gamma_hat: float, gamma_tilde: float,
 #: core_io.stage_manifest, so it carries executed_utc, the environment, the git
 #: state, per-input SHA-256 and the runtime - the block a bespoke dict omits.
 MANDATORY_POINTS_MANIFEST_RELPATH: str = os.path.join(
-    "output", "tables", "sq2", "diagnostics", "hls_mandatory_points", "sq2_hls_mandatory_points_manifest.json")
+    "output", "tables", "sq2", "diagnostics", "hls_mandatory_points",
+    "sq2_hls_mandatory_points_manifest.json")
 
 #: Written by main() below and read by the grid builder. Never hard-coded:
 #: the dated A.6 paragraph requires the points to come from each cell's OWN
 #: Stage-2 SSE profile, which only a run over the twelve cells can produce.
 MANDATORY_POINTS_RELPATH: str = os.path.join(
-    "output", "tables", "sq2", "diagnostics", "hls_mandatory_points", "sq2_hls_mandatory_points.csv")
+    "output", "tables", "sq2", "diagnostics", "hls_mandatory_points",
+    "sq2_hls_mandatory_points.csv")
 
 #: A.6: "the ten lowest-SSE survivors are the mandatory local minima".
 N_MANDATORY_LOCAL_MINIMA: int = 10
@@ -964,14 +966,13 @@ def load_mandatory_points(base_dir: str, threshold_variable: str, outcome: str,
     of the same rule, free to drift from the one the artefact records.
     """
     import csv
-    import io as _io
     path = os.path.join(base_dir, MANDATORY_POINTS_RELPATH)
     if not os.path.exists(path):
         raise FileNotFoundError(
             "mandatory-point artefact missing: %s. Run sq2_hls.main() (Part B) "
             "before Stage 2b." % MANDATORY_POINTS_RELPATH)
     rows = []
-    with _io.open(path, encoding="utf-8", newline="") as fh:
+    with open(path, encoding="utf-8", newline="") as fh:
         for r in csv.DictReader(fh):
             if (r["threshold_variable"] == threshold_variable
                     and r["outcome"] == outcome
@@ -1176,7 +1177,7 @@ def hls_confidence_set(
     lo, hi = float(grid[0]), float(grid[-1])
     hull_lo = float(grid[accepted].min()) if accepted.any() else float("nan")
     hull_hi = float(grid[accepted].max()) if accepted.any() else float("nan")
-    measure = float(sum(h - l for l, h, _ in comps))
+    measure = float(sum(h - c_lo for c_lo, h, _ in comps))
 
     grid_rows = [{"gamma_j": float(bgrid[j]),
                   "bootstrap_q95": float(fstar[j]),

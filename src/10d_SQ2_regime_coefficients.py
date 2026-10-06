@@ -56,7 +56,7 @@ import argparse
 import os
 import sys
 import time
-from typing import Any, List, Optional
+from typing import Any
 
 import duckdb
 import numpy as np
@@ -67,6 +67,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(os.path.join(BASE_DIR, "src"))
 
 import core_io  # noqa: E402
+
 # The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
 # set, in which case this stage's data/processed,
 # output/tables and output/logs move under the pass tree
@@ -97,7 +98,7 @@ def _coefficient_rows(tr, row: pd.Series, df: pd.DataFrame) -> tuple[list, list,
     q_col = str(row["threshold_variable_column"])
     spec = str(row["specification"])
     tau = float(row["tau_hat"])
-    controls: List[str] = tr.controls_for(outcome, spec)
+    controls: list[str] = tr.controls_for(outcome, spec)
 
     # THE SAMPLE AND THE DESIGN COME FROM 10, NOT FROM HERE.
     sub, _meta = tr.prepare_cell_sample(df, outcome, q_col, controls)
@@ -105,7 +106,7 @@ def _coefficient_rows(tr, row: pd.Series, df: pd.DataFrame) -> tuple[list, list,
     q = sub[q_col].to_numpy(dtype=float)
     X = (sub[controls].to_numpy(dtype=float) if controls
          else np.empty((len(sub), 0), dtype=float))
-    x_names: Optional[List[str]] = controls or None
+    x_names: list[str] | None = controls or None
 
     fit = tr.fit_regime_ols(y, q, X, tau, x_names)
     vcov = tr.hc0_vcov(fit["Z"], fit["resid"])

@@ -64,6 +64,7 @@ if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
 from core_io import sha256_file  # noqa: E402 - one copy of the file digest
+
 BASELINE_DIR = os.path.join(REPO_ROOT, "tests", "baseline", "sq1_current")
 ARTEFACT_DIR = os.path.join(BASELINE_DIR, "artefacts")
 MANIFEST_PATH = os.path.join(BASELINE_DIR, "MANIFEST.sha256")
@@ -137,8 +138,8 @@ def read_manifest() -> dict[str, str]:
             "Run `python tests/capture_sq1_baseline.py` to create one.")
     out: dict[str, str] = {}
     with open(MANIFEST_PATH, encoding="utf-8") as fh:
-        for line in fh:
-            line = line.strip()
+        for raw_line in fh:
+            line = raw_line.strip()
             if not line or line.startswith("#"):
                 continue
             digest, path = line.split("  ", 1)

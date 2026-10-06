@@ -77,11 +77,11 @@ import argparse
 import os
 import sys
 import time
-from typing import Any, List, Optional
+from typing import Any
 
+import duckdb
 import numpy as np
 import pandas as pd
-import duckdb
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(os.path.join(BASE_DIR, "src"))
@@ -91,6 +91,7 @@ sys.path.append(os.path.join(BASE_DIR, "src"))
 # used to keep its own copy of (one of nine in the repo).
 import core_io
 import labels as GL  # noqa: E402
+
 # The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
 # set, in which case this stage's data/processed,
 # output/tables and output/logs move under the pass tree
@@ -154,7 +155,7 @@ def _build_panel(tr, proc_dir: str, nfip_path: str) -> pd.DataFrame:
 
 
 def _variant_sample(tr, df: pd.DataFrame, outcome_col: str, q_col: str,
-                    controls: Optional[List[str]] = None) -> pd.DataFrame:
+                    controls: list[str] | None = None) -> pd.DataFrame:
     """
     THE estimation sample for one outcome in this file: every variant in the
     battery takes it from here, so no two variants can silently describe
@@ -182,7 +183,7 @@ def _variant_sample(tr, df: pd.DataFrame, outcome_col: str, q_col: str,
     threshold variable. The rule is kept as written because it is the reason a
     future controlled variant would still be estimated on its own tracts.
     """
-    log: List[Any] = []
+    log: list[Any] = []
     cols = [outcome_col, q_col] + list(controls or [])
     base = tr.apply_outcome_base_filters(df, outcome_col, log).copy()
     return tr.drop_incomplete(base, cols, "ROB", log)
@@ -191,9 +192,9 @@ def _variant_sample(tr, df: pd.DataFrame, outcome_col: str, q_col: str,
 def _variant_estimate(
     tr, df: pd.DataFrame, outcome_col: str, q_col: str,
     min_regime_frac: float, n_boot: int, seed: int,
-    fixed_tau: Optional[float] = None,
-    control_cols: Optional[List[str]] = None,
-    legacy_trim: Optional[float] = None,
+    fixed_tau: float | None = None,
+    control_cols: list[str] | None = None,
+    legacy_trim: float | None = None,
 ) -> dict[str, Any]:
     """One outcome under one variant. Mirrors estimate_outcome_h3() but with the
     knobs (regime floor / q_col / fixed_tau / building-only outcome column /
@@ -215,7 +216,7 @@ def _variant_estimate(
     names the controls this variant conditions on; the completeness filter then
     covers exactly those (see _variant_sample).
     """
-    controls: List[str] = list(control_cols or [])
+    controls: list[str] = list(control_cols or [])
     sub = _variant_sample(tr, df, outcome_col, q_col, controls)
     y = sub[outcome_col].to_numpy(dtype=float)
     q = sub[q_col].to_numpy(dtype=float)
@@ -363,8 +364,8 @@ def _variant_estimate(
                     "tau_ci_n_accepted": 0, "tau_ci_n_components": 0,
                     "tau_ci_disconnected": False, "tau_ci_covers_full_support": False,
                     "bootstrap_draws_valid": 0,
-                    **{k: (True if k in ("weak_identification_flag", "weak_identification_hard")
-                           else False) for k in WEAK_ID_BOOL_COLUMNS},
+                    **{k: k in ("weak_identification_flag", "weak_identification_hard")
+                       for k in WEAK_ID_BOOL_COLUMNS},
                     "weak_identification_reason": f"estimation failed ({type(exc).__name__})"})
     return out
 
@@ -385,7 +386,8 @@ def _threshold_support_is_determined(r: dict[str, Any]) -> bool:
     return isinstance(r.get("threshold_supported"), bool)
 
 
-def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) -> List[dict[str, Any]]:
+def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) -> list[dict[str,
+                                                                                             Any]]:
     """Decide each outcome's support flags within a variant and assign each
     verdict, exactly as run_h3_analysis() does for the primary.
 
@@ -394,7 +396,7 @@ def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) 
     or a variant's verdict would differ from the primary's for a reason that has
     nothing to do with what the variant varies."""
     # --- existence, over the outcomes that ran their OWN test -----------------
-    for o, r in per_outcome.items():
+    for _o, r in per_outcome.items():
         r["threshold_support_inherited_from"] = ""
         r["inherited_existence_p_raw"] = float("nan")
         if r.get("imposed_tau"):
@@ -420,7 +422,7 @@ def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) 
         inherited_p = cer.get("existence_p_raw", float("nan"))
     else:
         inherited, inherited_p = float("nan"), float("nan")
-    for o, r in per_outcome.items():
+    for _o, r in per_outcome.items():
         if not r.get("imposed_tau"):
             continue
         r["threshold_supported"] = inherited
@@ -431,8 +433,8 @@ def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) 
     # Each outcome on its own raw p at alpha, uncorrected (D-A). There is no
     # family and no exploratory downward mirror; failing to reject yields
     # NO_SLOPE_INCREASE, never a "contradicted" verdict.
-    rows: List[dict[str, Any]] = []
-    for o, r in per_outcome.items():
+    rows: list[dict[str, Any]] = []
+    for _o, r in per_outcome.items():
         r["slope_hypothesis"] = tr.SLOPE_HYPOTHESIS
         r["multiplicity_correction"] = tr.MULTIPLICITY_CORRECTION
         r["slope_increase_supported"] = bool(r["estimation_ok"]
@@ -565,7 +567,7 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
          f"{GL.label('DII_building', False)}"),
     ]
 
-    all_rows: List[dict[str, Any]] = []
+    all_rows: list[dict[str, Any]] = []
     verdict_by_variant: dict[str, dict[str, str]] = {}
     for label, omap, q_col, mrf, use_imposed, ctrl, legacy_trim, description in variants:
         rule = (f"floor={mrf}" if legacy_trim is None
@@ -703,9 +705,13 @@ def _print_robustness(frame: pd.DataFrame) -> None:
         tau = f"{r['tau_hat_pct']:.2f}" if np.isfinite(r["tau_hat_pct"]) else " n/a"
         eph = f"{r['existence_p_raw']:.4f}" if np.isfinite(r["existence_p_raw"]) else "  n/a"
         sph = f"{r['slope_p_one_sided']:.4f}" if np.isfinite(r["slope_p_one_sided"]) else "  n/a"
-        weak = "HARD" if r["weak_identification_hard"] else ("soft" if r["weak_identification_flag"] else "")
-        inherit = "  (threshold support inherited from CER)" if r["threshold_support_inherited_from"] else ""
-        print(f"  {r['variant']:<18} {r['outcome']:<6} {tau:>6} {eph:>12} {sph:>12} {weak:>6} {changed:>9}  "
+        weak = "HARD" if r["weak_identification_hard"] else ("soft"
+                                                             if r["weak_identification_flag"]
+                                                             else "")
+        inherit = ("  (threshold support inherited from CER)"
+                   if r["threshold_support_inherited_from"] else "")
+        print(f"  {r['variant']:<18} {r['outcome']:<6} {tau:>6} {eph:>12} {sph:>12} {weak:>6} "
+              f"{changed:>9}  "
               f"{r['verdict']}{inherit}")
     weak_rows = frame[frame["weak_identification_hard"]]
     if len(weak_rows):
@@ -715,14 +721,17 @@ def _print_robustness(frame: pd.DataFrame) -> None:
             print(f"     - {r['variant']}/{r['outcome']}: {r['weak_identification_reason']}")
 
     n_changed = int(frame["verdict_changed_vs_primary"].sum())
-    print(f"\n  {n_changed} of {len(frame) - 3} non-primary (variant, outcome) cells change verdict vs the primary.")
+    print(f"\n  {n_changed} of {len(frame) - 3} non-primary (variant, outcome) cells change "
+          f"verdict vs the primary.")
     if n_changed == 0:
         print("  => The substantive H3 conclusion is ROBUST to every alternative tested.")
     else:
         chg = frame[frame["verdict_changed_vs_primary"]]
         for _, r in chg.iterrows():
-            print(f"     - {r['variant']}/{r['outcome']}: primary '{r['primary_verdict']}' -> '{r['verdict']}'")
-        print("  => H3 conclusion is SPECIFICATION-SENSITIVE for the cells listed above; interpret with care.")
+            print(f"     - {r['variant']}/{r['outcome']}: primary '{r['primary_verdict']}' -> "
+                  f"'{r['verdict']}'")
+        print("  => H3 conclusion is SPECIFICATION-SENSITIVE for the cells listed above; interpret "
+              "with care.")
 
 
 # #####################################################################
@@ -744,8 +753,8 @@ H2_FILENAME: str = "threshold_h2_year_change.csv"
 
 # The three CONFIRMATORY outcomes, each concluded on its own raw two-sided p at
 # alpha (no correction, D-A), and the descriptive companion, which takes NO verdict.
-H2_FAMILY: List[str] = ["CER", "CDI", "DII"]
-H2_DESCRIPTIVE: List[str] = ["CTU"]
+H2_FAMILY: list[str] = ["CER", "CDI", "DII"]
+H2_DESCRIPTIVE: list[str] = ["CTU"]
 
 H2_VERDICT_SUPPORTED: str = "supported"
 H2_VERDICT_CONTRADICTED: str = "contradicted"
@@ -856,7 +865,7 @@ def h2_year_change(
     Returns one row per outcome. Writes nothing.
     """
     alpha = tr.H3_ALPHA
-    rows: List[dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
     raw_two: dict[str, float] = {}
 
     for outcome in H2_FAMILY + H2_DESCRIPTIVE:
@@ -953,7 +962,8 @@ def _print_h2(frame: pd.DataFrame) -> None:
     alpha = float(frame["alpha"].iloc[0])
     p_floor = 2.0 / (1.0 + n_boot)
     if p_floor >= alpha:
-        print(f"\n  *** RESOLUTION FLOOR: with {n_boot} draws the smallest attainable two-sided p is")
+        print(f"\n  *** RESOLUTION FLOOR: with {n_boot} draws the smallest attainable two-sided p "
+              f"is")
         print(f"      {p_floor:.4f} >= alpha={alpha}.")
         print("      NO outcome can be 'supported' at this draw count. The verdict column above is")
         print("      uninformative about the data; the effect sizes and intervals are not.")
@@ -970,7 +980,7 @@ def _print_h2(frame: pd.DataFrame) -> None:
 # 6  MAIN
 # #####################################################################
 
-def main(mode: str = "final", n_boot: Optional[int] = None,
+def main(mode: str = "final", n_boot: int | None = None,
          allow_dirty: bool = False, force: bool = False) -> None:
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     started = time.time()
@@ -990,7 +1000,8 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     os.makedirs(out_dir, exist_ok=True)
     nfip_path = os.path.join(proc_dir, tr.NFIP_ANALYSIS_FILENAME)
     tr._PROC_DIR = proc_dir  # so tr._income_tercile_masks() can reach the national panel if used
-    n_boot = n_boot if n_boot is not None else (tr.SMOKE_N_BOOT if mode == "smoke" else ROB_N_BOOT_DEFAULT)
+    n_boot = n_boot if n_boot is not None else (tr.SMOKE_N_BOOT if mode == "smoke"
+                                                else ROB_N_BOOT_DEFAULT)
 
     # Artefacts that correspond to no commit cannot support a reproducibility
     # claim; an input superseded by something it was derived from produces

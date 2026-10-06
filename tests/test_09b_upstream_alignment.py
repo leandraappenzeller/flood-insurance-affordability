@@ -478,7 +478,7 @@ class TestInputAndOutputContract:
         """Requirement 20."""
         src = inspect.getsource(ROB.assert_robustness_only)
         assert "robustness" in src
-        with pytest.raises(Exception):
+        with pytest.raises(RuntimeError):
             ROB.assert_robustness_only(["output/tables/sq1/primary/02_fiar_distribution.csv"])
 
 
