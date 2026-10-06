@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-05T08:03:49+00:00",
-  "runtime_seconds": 52.564,
+  "executed_utc": "2026-10-05T14:53:22+00:00",
+  "runtime_seconds": 37.541,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "5a80cffc2d44bdc19d384cc60f6e173a968f41a5",
+    "commit": "2f524c5acf36f3a9c42528d7ffd46af7fd6d37df",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -59,35 +59,35 @@
         "path": "data/processed/matched_tract_B25119_owner_2023.parquet",
         "sha256": "398bba810faad7684fca8c201422f7a75f7c33c1a0197404ddbeba3be51d206c",
         "size_bytes": 1357753,
-        "modified_utc": "2026-09-14T17:21:01+00:00",
+        "modified_utc": "2026-10-05T14:51:48+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/matched_tract_B25119_owner_2024.parquet",
         "sha256": "943b767f252023b8ba18b0b2ef79bb42128970a99d7ee50c659d07a7f2121abc",
         "size_bytes": 1362249,
-        "modified_utc": "2026-09-14T17:21:12+00:00",
+        "modified_utc": "2026-10-05T14:51:52+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_sample_counts_B25119_owner.csv",
         "sha256": "8d6619c5a035741f3b1bd21bca55cc4085c1c59c470c32223f84de357a73647f",
         "size_bytes": 161,
-        "modified_utc": "2026-09-14T17:21:12+00:00",
+        "modified_utc": "2026-10-05T14:51:52+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_unmatched_tracts_B25119_owner.csv",
         "sha256": "50a1ae0e7e3933a7a82dfe325b3cb09bc975b69bfde88ed471464182d459fcad",
         "size_bytes": 353625,
-        "modified_utc": "2026-09-14T17:21:12+00:00",
+        "modified_utc": "2026-10-05T14:51:52+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/nfip_sfh_analysis.parquet",
         "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
         "size_bytes": 271887983,
-        "modified_utc": "2026-09-14T15:24:56+00:00",
+        "modified_utc": "2026-10-05T14:48:46+00:00",
         "status": "read"
       },
       {

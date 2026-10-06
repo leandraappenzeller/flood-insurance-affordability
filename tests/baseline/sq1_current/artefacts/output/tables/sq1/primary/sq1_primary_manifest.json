@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-05T08:02:54+00:00",
-  "runtime_seconds": 45.203,
+  "executed_utc": "2026-10-05T14:52:43+00:00",
+  "runtime_seconds": 39.71,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "131efbe7a3bd71373eaacc2dc725ec83300b0291",
+    "commit": "d43885d5b44c68e355d0b0fb5ddbb3f61876d3cf",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -59,35 +59,35 @@
         "path": "data/processed/matched_tract_B19013_2023.parquet",
         "sha256": "92e06ce88063d1e5f40b11bc9bda7729e002abd1cf5613bfc55d64cf96161a4a",
         "size_bytes": 1401336,
-        "modified_utc": "2026-09-14T17:20:57+00:00",
+        "modified_utc": "2026-10-05T14:51:47+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/matched_tract_B19013_2024.parquet",
         "sha256": "444846dfc35bf7b86faac23f03295054a384af41c7e2c0c8e52b9592f2dcaecb",
         "size_bytes": 1408291,
-        "modified_utc": "2026-09-14T17:21:07+00:00",
+        "modified_utc": "2026-10-05T14:51:50+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_sample_counts_B19013.csv",
         "sha256": "fb2082cedae06217e9ad3ad6847b42a7908e637def03b588ac07ab8d4154b0fc",
         "size_bytes": 161,
-        "modified_utc": "2026-09-14T17:21:12+00:00",
+        "modified_utc": "2026-10-05T14:51:52+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_unmatched_tracts_B19013.csv",
         "sha256": "bbc0393ec244a9029c0fbcd1cc9f0c038a67701bda8ec2121d8c41bcea91c958",
         "size_bytes": 244036,
-        "modified_utc": "2026-09-14T17:21:12+00:00",
+        "modified_utc": "2026-10-05T14:51:52+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/nfip_sfh_analysis.parquet",
         "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
         "size_bytes": 271887983,
-        "modified_utc": "2026-09-14T15:24:56+00:00",
+        "modified_utc": "2026-10-05T14:48:46+00:00",
         "status": "read"
       },
       {

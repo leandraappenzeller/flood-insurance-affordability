@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-05T08:06:09+00:00",
-  "runtime_seconds": 65.608,
+  "executed_utc": "2026-10-05T14:55:02+00:00",
+  "runtime_seconds": 47.088,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "5a3d99fb2c708fa27c3e5e341a0cd5afd6e34cad",
+    "commit": "70190e916e03156260b7d0010b4ed9f17659940f",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -83,7 +83,7 @@
         "path": "data/processed/nfip_sfh_analysis.parquet",
         "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
         "size_bytes": 271887983,
-        "modified_utc": "2026-09-14T15:24:56+00:00",
+        "modified_utc": "2026-10-05T14:48:46+00:00",
         "status": "read"
       },
       {
@@ -104,7 +104,7 @@
         "path": "data/processed/fiar_unmatched_tracts_B25119_owner.csv",
         "sha256": "50a1ae0e7e3933a7a82dfe325b3cb09bc975b69bfde88ed471464182d459fcad",
         "size_bytes": 353625,
-        "modified_utc": "2026-09-14T17:21:12+00:00",
+        "modified_utc": "2026-10-05T14:51:52+00:00",
         "status": "read"
       },
       {
@@ -125,28 +125,28 @@
         "path": "data/processed/fiar_tract_B25119_owner_2023.parquet",
         "sha256": "3a81bdb7910a888271a463367f6aa93dfdf4757edfe9b8fd89b1fd1ed25c8ce1",
         "size_bytes": 5584364,
-        "modified_utc": "2026-10-05T08:02:57+00:00",
+        "modified_utc": "2026-10-05T14:52:45+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_tract_B25119_owner_2024.parquet",
         "sha256": "95fdf410e586f0456f072d365e4f2b8c3f0f50ce9a1e64d7e73e82516c37df54",
         "size_bytes": 5603945,
-        "modified_utc": "2026-10-05T08:02:57+00:00",
+        "modified_utc": "2026-10-05T14:52:45+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/acs_analysis_2023.parquet",
         "sha256": "0fff6da759613d7988243df8b313dc89d6ef39a8e27fc0aa10007825e07ab2c5",
         "size_bytes": 9508481,
-        "modified_utc": "2026-09-14T17:20:31+00:00",
+        "modified_utc": "2026-10-05T14:51:41+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/acs_analysis_2024.parquet",
         "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3",
         "size_bytes": 9457683,
-        "modified_utc": "2026-09-14T17:20:33+00:00",
+        "modified_utc": "2026-10-05T14:51:41+00:00",
         "status": "read"
       },
       {

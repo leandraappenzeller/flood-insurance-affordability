@@ -1,13 +1,20 @@
 {
   "baseline": "sq2_current",
   "purpose": "frozen SQ2 final artefacts; the change ledger that reads them is tests/test_sq2_regression.py",
-  "captured_utc": "2026-10-01T13:23:36+00:00",
+  "captured_utc": "2026-10-06T06:14:55+00:00",
   "git": {
-    "commit": "e833d9b9cc0270305bc92564750cada9c57acd96",
+    "commit": "837ace3fe8d700a748ba84634ac4f5018a29acb7",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      "M tests/test_sq2_regression.py"
+      "M tests/baseline/sq1_current/MANIFEST.sha256",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/diagnostics/sq1_income_basis_manifest.json",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/owner_income_B25119/robustness/sq1_robustness_manifest.json",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/primary/response/sq1_response_link_manifest.json",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/primary/sq1_primary_manifest.json",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/robustness/sq1_robustness_manifest.json"
     ],
     "excluded_from_dirty_check": "tests/baseline/sq2_current"
   },
@@ -36,12 +43,12 @@
     },
     "output/tables/sq2/primary/sq2_indicators_manifest.json": {
       "strategy": "copy",
-      "sha256": "0caa952be9c8afd1c01a1c5ea4497c8682492e20f7d98c3871915d25fa29dc13",
+      "sha256": "1ee2bc5d1f8f997a8a0bf9039b04c47e95b62a64e2cbe8dd6f8080207c3400ca",
       "bytes": 43749
     },
     "output/tables/sq2/robustness/sq2_robustness_manifest.json": {
       "strategy": "copy",
-      "sha256": "98f40b713a1a586840a6aac982df79c34288b7f2fb9a625842d263973694d7f0",
+      "sha256": "7a72d71da02faacbe0145e43bee2917af75125c931dbe85b7ddc887d42322518",
       "bytes": 41253
     },
     "output/tables/sq2/primary/threshold_h3_summary.csv": {
@@ -197,7 +204,7 @@
     },
     "output/tables/provenance/tract_units_manifest.json": {
       "strategy": "copy",
-      "sha256": "fcbced83cf161cd750eb6bf3bdeae709464220cee6f8be60f53967657bdd0261",
+      "sha256": "9d6a7df789a11ebcaf44b72bfb75c7a213f819c0ea8b047094c39f0ed068535e",
       "bytes": 46167
     },
     "data/processed/fiar_tract_B19013_2023.parquet": {
