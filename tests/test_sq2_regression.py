@@ -1870,6 +1870,46 @@ RETIRED = RETIRED + _retire(
             "SQ2 baseline re-captured by the author in c0f9b30"),
 )
 
+# ===============================================================
+# D4.2 (2026-10-06) - STAGED, SWITCHED OFF: the content digests realised
+# ===============================================================
+# D4.1 (f537a7b, F-134/F-135) records a content digest beside the byte digest
+# of every untracked intermediate a stage reads (core_io.content_digest_eligible:
+# data/processed/*.parquet|csv). No stage has run since, so the frozen manifests
+# below carry no content_sha256 yet; the author's next chain run adds the key to
+# each eligible input record, in both input lists, and that is the ONLY change
+# these entries license. Every manifest named here holds at least one eligible
+# record in /inputs and in /provenance/inputs (counted on the frozen copies).
+#
+# The switch, not a PENDING tuple: an entry in LEDGER that did not happen fails
+# test_ledger_entries_are_live, so the entries wait until the run has made them
+# true. The author's procedure (CH-1):
+#   1. run the chain;
+#   2. set D42_CONTENT_DIGEST_LIVE = True and run this module: it proves the run
+#      added the key and changed nothing else (cannot be done after step 3);
+#   3. re-capture the baseline;
+#   4. retire: move the tuple into RETIRED with _retire(), dated, naming the
+#      capture, and set the switch back to False.
+D42_CONTENT_DIGEST_LIVE: bool = False
+_D42_CONTENT_DIGEST: tuple[LedgerEntry, ...] = tuple(
+    LedgerEntry(
+        artefact=path,
+        columns=("/inputs[*]/content_sha256", "/provenance/inputs[*]/content_sha256"),
+        change="added",
+        task="D4.2, content digests of D4.1 (F-134/F-135) realised by a chain run",
+        reason=("D4.1 records the content-v1 digest of every untracked intermediate "
+                "a stage reads beside its byte digest; the first run after it adds "
+                "the key to each eligible input record. Nothing else in the "
+                "manifest is licensed."),
+    )
+    for path in (
+        "output/tables/provenance/tract_units_manifest.json",
+        "output/tables/sq2/primary/sq2_indicators_manifest.json",
+        "output/tables/sq2/robustness/sq2_robustness_manifest.json",
+    )
+)
+LEDGER = LEDGER + (_D42_CONTENT_DIGEST if D42_CONTENT_DIGEST_LIVE else ())
+
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

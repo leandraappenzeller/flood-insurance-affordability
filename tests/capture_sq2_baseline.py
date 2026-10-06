@@ -49,7 +49,8 @@ TWO STRATEGIES, DECLARED PER ARTEFACT
 WHAT IS CAPTURED
 ----------------
 The SQ2 final artefacts named in the Phase-2 brief: the H2 year-change table, the
-two SQ2 run manifests, the collinearity diagnostic, the three threshold tables,
+two SQ2 run manifests and (D4.2) 10_SQ2_threshold's own manifest, the
+collinearity diagnostic, the three threshold tables,
 the dynamic-indicator panel and its two national CSVs, and the two B19013 tract
 files the SQ2 stages read.
 
@@ -135,6 +136,10 @@ ARTEFACTS: tuple[tuple[str, str], ...] = (
     # bootstrap, primary since 2026-08-22) joins the frozen set, captured with
     # the X-019 column mandatory_points_coincident.
     ("output/tables/sq2/primary/threshold_h3_hls_set.csv", COPY),
+    # D4.2 (2026-10-06): 10_SQ2_threshold's own manifest joins the frozen set,
+    # so the inputs, digests and settings behind the three threshold tables
+    # are compared too, not only the tables.
+    ("output/tables/sq2/primary/threshold_h3_manifest.json", COPY),
     ("data/processed/dyn_income_group_national.csv", COPY),
     ("data/processed/dyn_income_levels_national.csv", COPY),
     ("data/processed/dyn_decomposition_tercile_national.csv", COPY),

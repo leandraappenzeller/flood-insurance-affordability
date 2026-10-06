@@ -103,6 +103,69 @@ class TestContentDigest:
                                                     "content_sha256": "content-v1:bogus"}}))
         assert core_io.cached_content_digest(str(p), "sha-1") == d
 
+    def test_session_cache_and_memo_spare_the_recomputation(self, tmp_path, monkeypatch):
+        # D4.2: equal bytes at another path (a stage subprocess's isolated root)
+        # come from the session cache; nothing is written beside either file.
+        a, b = tmp_path / "a" / "x.parquet", tmp_path / "b" / "x.parquet"
+        a.parent.mkdir()
+        b.parent.mkdir()
+        _frame().to_parquet(a, index=False)
+        b.write_bytes(a.read_bytes())
+        session = tmp_path / "session.json"
+        monkeypatch.setenv(core_io.CONTENT_DIGEST_CACHE_ENV, "off")
+        monkeypatch.setenv(core_io.CONTENT_DIGEST_SESSION_CACHE_ENV, str(session))
+        monkeypatch.setattr(core_io, "_CONTENT_DIGEST_MEMO", {})
+        d = core_io.cached_content_digest(str(a), "sha-1")
+        assert json.loads(session.read_text()) == {".parquet:sha-1": d}
+
+        def _no_compute(path, batch_rows=500_000):
+            raise AssertionError("recomputed")
+        monkeypatch.setattr(core_io, "table_content_digest", _no_compute)
+        assert core_io.cached_content_digest(str(a), "sha-1") == d       # memo
+        monkeypatch.setattr(core_io, "_CONTENT_DIGEST_MEMO", {})
+        assert core_io.cached_content_digest(str(b), "sha-1") == d       # session
+        assert not (a.parent / core_io.CONTENT_DIGEST_CACHE).exists()
+        assert not (b.parent / core_io.CONTENT_DIGEST_CACHE).exists()
+        # another byte digest is not served from either cache
+        with pytest.raises(AssertionError, match="recomputed"):
+            core_io.cached_content_digest(str(b), "sha-2")
+
+    def test_the_session_is_seeded_from_a_sidecar_that_is_only_read(self, tmp_path,
+                                                                    monkeypatch):
+        proc = tmp_path / "processed"
+        proc.mkdir()
+        p = proc / "x.parquet"
+        _frame().to_parquet(p, index=False)
+        d = core_io.table_content_digest(str(p))
+        sidecar = proc / core_io.CONTENT_DIGEST_CACHE
+        sidecar.write_text(json.dumps({
+            "x.parquet": {"sha256": "sha-1", "content_sha256": d},
+            "old.parquet": {"sha256": "sha-0", "content_sha256": "md5:not-content-v1"}}))
+        before = sidecar.read_bytes()
+        session = tmp_path / "session.json"
+        assert core_io.seed_content_digest_session(
+            str(session), [str(sidecar), str(tmp_path / "missing.json")]) == 1
+        assert sidecar.read_bytes() == before
+        # another directory, same bytes: served from the seeded session
+        other = tmp_path / "root" / "x.parquet"
+        other.parent.mkdir()
+        other.write_bytes(p.read_bytes())
+        monkeypatch.setenv(core_io.CONTENT_DIGEST_CACHE_ENV, "off")
+        monkeypatch.setenv(core_io.CONTENT_DIGEST_SESSION_CACHE_ENV, str(session))
+        monkeypatch.setattr(core_io, "_CONTENT_DIGEST_MEMO", {})
+        monkeypatch.setattr(core_io, "table_content_digest",
+                            lambda *a, **k: pytest.fail("recomputed"))
+        assert core_io.cached_content_digest(str(other), "sha-1") == d
+
+    def test_conftest_points_the_session_cache_outside_the_tree(self):
+        path = os.path.abspath(os.environ[core_io.CONTENT_DIGEST_SESSION_CACHE_ENV])
+        repo = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir))
+        try:
+            inside = os.path.commonpath([path, repo]) == repo
+        except ValueError:          # different drives: outside by construction
+            inside = False
+        assert not inside
+
     @pytest.mark.parametrize("rel,eligible", [
         ("data/processed/unit_panel_2023_2024.parquet", True),
         ("data/processed/dyn_income_group_national.csv", True),

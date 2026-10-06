@@ -17,7 +17,9 @@ OUTPUTS   1 run context   RunContext, run_context, run_root, repo_root,
                           PRIMARY_ONLY_STAGES, ARTEFACT_TREES
           2 file identity sha256_file, project_relative, tracked_digest,
                           table_content_digest, cached_content_digest,
-                          content_digest_eligible, CONTENT_DIGEST_VERSION
+                          content_digest_eligible, CONTENT_DIGEST_VERSION,
+                          seed_content_digest_session,
+                          CONTENT_DIGEST_SESSION_CACHE_ENV
           3 layering      load_sibling
           4 git state     git_state, require_clean_working_tree
           5 environment   environment_info, ENVIRONMENT_FILES, PROVENANCE_FILE
@@ -423,7 +425,18 @@ CONTENT_DIGEST_CACHE: str = ".content_digest.json"
 #: test that builds a manifest over real inputs - or starts a stage that does,
 #: as test_sq1_appendix starts 09d - never writes under data/.
 CONTENT_DIGEST_CACHE_ENV: str = "FIA_CONTENT_DIGEST_CACHE"
+#: D4.2: a second cache, one JSON file named by this environment variable and
+#: kept OUTSIDE the project tree, keyed by (file suffix, byte digest) rather than
+#: by directory. tests/conftest.py points it at a pytest temp file, so a file
+#: version is digested once per test session even when the reader is a stage
+#: subprocess in an isolated temporary root, where no sidecar exists and none
+#: may be written. Unset, nothing is read or written there.
+CONTENT_DIGEST_SESSION_CACHE_ENV: str = "FIA_CONTENT_DIGEST_SESSION_CACHE"
 _CONTENT_NA: str = "\x00NA"
+#: In-process memo in front of table_content_digest, keyed by (absolute path,
+#: size, mtime_ns, byte digest): a stage that digests the same input for its
+#: producer guard and again for its manifest pays once.
+_CONTENT_DIGEST_MEMO: dict[tuple[str, int, int, str], str] = {}
 
 
 def content_digest_eligible(relpath: str) -> bool:
@@ -505,19 +518,19 @@ def cached_content_digest(path: str, byte_sha256: str) -> str:
     CONTENT_DIGEST_CACHE under (file name, *byte_sha256*): a file version is
     digested once, and a rewrite with new bytes is digested again. A cache that
     cannot be read or written is ignored, never trusted half-way; with
-    CONTENT_DIGEST_CACHE_ENV set to "off" nothing is written."""
+    CONTENT_DIGEST_CACHE_ENV set to "off" nothing is written.
+
+    Before computing, the session cache (CONTENT_DIGEST_SESSION_CACHE_ENV, when
+    set) and the in-process memo are consulted; a computed digest is added to
+    both. Neither lives under the project tree."""
     cache_path = os.path.join(os.path.dirname(os.path.abspath(path)), CONTENT_DIGEST_CACHE)
     name = os.path.basename(path)
-    try:
-        with open(cache_path, encoding="utf-8") as fh:
-            cache = json.load(fh)
-    except (OSError, ValueError):
-        cache = {}
+    cache = _read_json_or_empty(cache_path)
     hit = cache.get(name)
     if isinstance(hit, dict) and hit.get("sha256") == byte_sha256 \
             and str(hit.get("content_sha256", "")).startswith(CONTENT_DIGEST_VERSION + ":"):
         return hit["content_sha256"]
-    digest = table_content_digest(path)
+    digest = _session_or_memo_digest(path, byte_sha256)
     if os.environ.get(CONTENT_DIGEST_CACHE_ENV, "on") == "off":
         return digest
     cache[name] = {"sha256": byte_sha256, "content_sha256": digest}
@@ -526,6 +539,70 @@ def cached_content_digest(path: str, byte_sha256: str) -> str:
             json.dump(cache, fh, indent=1, sort_keys=True)
     except OSError:
         pass        # an unwritable cache costs a recomputation, nothing else
+    return digest
+
+
+def _read_json_or_empty(path: str) -> dict:
+    """The JSON object at *path*, or {} when it is missing or unreadable."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _session_key(name: str, byte_sha256: str) -> str:
+    """The session-cache key of a file version: (suffix, byte digest)."""
+    return f"{os.path.splitext(name)[1].lower()}:{byte_sha256}"
+
+
+def seed_content_digest_session(session_path: str, sidecars: Sequence[str]) -> int:
+    """Write the session cache at *session_path* from the CONTENT_DIGEST_CACHE
+    sidecars in *sidecars*, which are only READ (a missing one is skipped).
+    tests/conftest.py seeds it from the primary tree's data/processed, so a
+    stage run in an isolated test root finds the digests the real runs left.
+    Returns the number of entries written."""
+    session = _read_json_or_empty(session_path)
+    for sidecar in sidecars:
+        for name, hit in _read_json_or_empty(sidecar).items():
+            if isinstance(hit, dict) and isinstance(hit.get("sha256"), str) \
+                    and str(hit.get("content_sha256", "")).startswith(
+                        CONTENT_DIGEST_VERSION + ":"):
+                session[_session_key(name, hit["sha256"])] = hit["content_sha256"]
+    with open(session_path, "w", encoding="utf-8", newline="\n") as fh:
+        json.dump(session, fh, indent=1, sort_keys=True)
+    return len(session)
+
+
+def _session_or_memo_digest(path: str, byte_sha256: str) -> str:
+    """table_content_digest(*path*) through the session cache and the
+    in-process memo (see CONTENT_DIGEST_SESSION_CACHE_ENV, _CONTENT_DIGEST_MEMO).
+    The session key is (suffix, byte digest): equal bytes read the same way have
+    one content digest wherever the file lies."""
+    st = os.stat(path)
+    memo_key = (os.path.abspath(path), st.st_size, st.st_mtime_ns, byte_sha256)
+    session_path = os.environ.get(CONTENT_DIGEST_SESSION_CACHE_ENV, "")
+    session_key = _session_key(path, byte_sha256)
+    if memo_key in _CONTENT_DIGEST_MEMO:
+        return _CONTENT_DIGEST_MEMO[memo_key]
+    if session_path:
+        got = _read_json_or_empty(session_path).get(session_key)
+        if isinstance(got, str) and got.startswith(CONTENT_DIGEST_VERSION + ":"):
+            _CONTENT_DIGEST_MEMO[memo_key] = got
+            return got
+    digest = table_content_digest(path)
+    _CONTENT_DIGEST_MEMO[memo_key] = digest
+    if session_path:
+        session = _read_json_or_empty(session_path)
+        session[session_key] = digest
+        tmp = f"{session_path}.{os.getpid()}.tmp"
+        try:
+            with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+                json.dump(session, fh, indent=1, sort_keys=True)
+            os.replace(tmp, session_path)
+        except OSError:
+            pass        # a lost session entry costs a recomputation, nothing else
     return digest
 
 

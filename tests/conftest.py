@@ -14,6 +14,9 @@ pytest loads this file automatically before any test module.
 from __future__ import annotations
 
 import os
+import shutil
+import sys
+import tempfile
 from typing import Any
 
 import pandas as pd
@@ -38,11 +41,41 @@ _TREE_AT_SESSION_START: dict[str, tuple[int, int, str]] = {}
 # stage that does (test_sq1_appendix starts 09d), would write that cache; the
 # variable switches the cache WRITE off for this process and its children.
 os.environ["FIA_CONTENT_DIGEST_CACHE"] = "off"
+# D4.2: with that write off, every manifest over a large intermediate recomputed
+# its content digest (63 s for nfip_sfh_analysis.parquet), once per stage
+# subprocess. The session cache is one JSON file in a temp directory OUTSIDE the
+# project tree, inherited by every child process, so a file version is digested
+# once per session. It is seeded from the primary tree's sidecar, which is only
+# READ, so the digests the real runs left are reused. Removed at session finish.
+_DIGEST_SESSION_DIR = tempfile.mkdtemp(prefix="fia_content_digest_")
+os.environ["FIA_CONTENT_DIGEST_SESSION_CACHE"] = os.path.join(
+    _DIGEST_SESSION_DIR, "session_content_digest.json")
+
+
+def _seed_digest_session() -> None:
+    """core_io.seed_content_digest_session over the primary tree's sidecar.
+    core_io is loaded under a private name, so sys.path and sys.modules stay
+    as the test modules expect them."""
+    import importlib.util
+    src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
+    spec = importlib.util.spec_from_file_location("_conftest_core_io",
+                                                  os.path.join(src, "core_io.py"))
+    core_io = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = core_io        # its dataclasses look themselves up there
+    try:
+        spec.loader.exec_module(core_io)                        # type: ignore[union-attr]
+        core_io.seed_content_digest_session(
+            os.environ[core_io.CONTENT_DIGEST_SESSION_CACHE_ENV],
+            [os.path.join(core_io.repo_root(), "data", "processed",
+                          core_io.CONTENT_DIGEST_CACHE)])
+    finally:
+        sys.modules.pop(spec.name, None)
 
 
 def pytest_sessionstart(session: pytest.Session) -> None:
     from test_no_writes_to_data_or_output import _fingerprint_tree
     _TREE_AT_SESSION_START.update(_fingerprint_tree())
+    _seed_digest_session()
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
@@ -53,6 +86,7 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     window. It reports through the session exit status because there is no test
     left to fail at this point.
     """
+    shutil.rmtree(_DIGEST_SESSION_DIR, ignore_errors=True)
     if not _TREE_AT_SESSION_START:
         return
     from test_no_writes_to_data_or_output import _describe, _fingerprint_tree

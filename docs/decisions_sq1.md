@@ -4903,3 +4903,11 @@ AUTHOR CONFIRMATIONS of D4.1: 10b stays FIAR-only, the poverty candidate a
 stated limitation (the battery answers the question the pre-registration
 asked of FIAR); the controlled regime-fit figure is abandoned, not cited;
 sq2_segmented's single-string figure hash stays.
+
+HASH CORRECTION (D4.2, 2026-10-06). The author cherry-picked the agent's
+commits onto threshold-cleanup: 45b1632 became f537a7b (D4.1), acafb5c
+became 4d14fbb (D4.1b) and 76b3933 became e058364 (D4.3); the three old
+hashes are in no branch. Every mention of 45b1632, acafb5c or 76b3933
+refers to f537a7b, 4d14fbb and e058364 respectively: in this register the
+MC-U result entry's process notes (the D4.1 and D4.1b entries name none),
+and the commit messages of 4d14fbb and e058364. Neither is edited.
