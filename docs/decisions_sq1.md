@@ -4629,3 +4629,56 @@ Findings:
 - F-135 the regression baselines pin input-file hashes of untracked
   parquet files; any re-run of a producer forces a re-capture even when
   nothing downstream moves. Pin content digests instead (with F-134).
+
+
+## MC-U (2026-10-06) - grid bootstrap without the kernel scale: hypothesis and decision rule, fixed before the run
+
+Anchor ce198a6. Question (SfS consultation, 22.09.): why is the kernel
+scale xi-hat needed in the grid bootstrap? HLS (2019) prove validity
+for the SCALED statistic xi^-1 QLR (Thm 4); Thm 3 and Prop 2 imply the
+unscaled bootstrap statistic QLR* has the same limit c * max(2W-|g|) as
+QLR itself (same constants sigma^2(gamma0), f(gamma0), delta30 or V,
+D), so the scale cancels at first order. Gong & Seo (2025, J.
+Econometrics, arXiv 2211.04027) use the unscaled statistic
+D_n*(gamma) = n(min_alpha Q*(alpha,gamma) - min_theta Q*(theta)) in
+their grid bootstrap.
+
+Design: both arms (scaled, unscaled) on the SAME bootstrap draws in one
+pass (paired; the kernel arm's random stream equals a kernel-only run,
+proved by a golden fixture captured at ce198a6). Cells: (i) HLS designs
+A, B (phi = 1/4; median and third quartile) and C (kink, delta = 2) at
+n = 500, R = 1,000, B = 399, the HLS 10-point grid, against HLS Tables
+1-3; (ii) design C, third quartile, n = 23,000, 10-point grid and the
+production grid, R = 400, E7's seed; (iii) if time allows, design A at
+n = 23,000, production grid, R = 200. Runner:
+`python src/sq2_hls_diagnostics.py --scale-comparison`; output
+output/tables/sq2/diagnostics/hls_mc/sq2_hls_mc_unscaled_coverage.csv,
+sq2_hls_mc_unscaled_verdict.csv and a manifest. The production stage
+10_SQ2_threshold and the committed MC tables are not touched; the result
+is not used in the talk of 07.10.
+
+Hypothesis, fixed before the run: the unscaled variant covers at least
+as well as the scaled one, and under the kink design at n = 23,000 on
+the production grid it is within +/- 3 pp of nominal (about 2 Monte
+Carlo standard errors at R = 400). For reference, the scaled set gave
+65 / 76 / 92 % on the 10-point grid (sq2_hls_mc_coverage.csv, large-n
+row; E7's own 10-point run on another stream: 62 / 76.5 / 92 %) and
+84 / 91.5 / 97.5 % on the production grid (E7, G2).
+
+Decision rule, fixed before the run, applied by code
+(sq2_hls_mc_unscaled_verdict.csv):
+- Limb 1 (n = 23,000, design C, production grid): coverage_unscaled
+  within +/- 3 pp of nominal at each of the three levels.
+- Limb 2 (n = 500): per design (A, B, C), the mean deviation of
+  coverage_unscaled from the HLS published value over that design's
+  cells, at each nominal level, within +/- 3 pp (the form of the
+  existing gate's limb ii; the scaled set itself misses +/- 3 pp
+  pointwise in C/median, 0.841 vs 0.805 and 0.926 vs 0.889, a cell the
+  algorithm doc calls Monte Carlo noise); and pointwise, in no cell may
+  |coverage_unscaled - published| exceed |coverage_scaled - published|
+  by more than 3 pp.
+If both limbs pass, the author may adopt the unscaled set as the
+reported primary set for the threshold location, labelled post hoc in
+the thesis; otherwise nothing changes and the table goes to the
+appendix. A result within the noise band on one limb only is reported
+as such, not adopted.
