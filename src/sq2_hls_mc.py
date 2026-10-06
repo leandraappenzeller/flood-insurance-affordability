@@ -27,7 +27,12 @@ CONTRACT  The designs, jump sizes, grids, replication count and published
           coverage targets are A.7's; the statistic and the bootstrap are A.3
           to A.5; the scale estimator comes from sq2_hls (Part A). Imported by
           sq2_hls_diagnostics; tests/test_sq2_hls_mc.py checks the matrix
-          bootstrap against a per-draw computation.
+          bootstrap against a per-draw computation. `scale` (SCALES, MC-U
+          2026-10-06) on one_replication and run_cell: "kernel" (default) is
+          the validated statistic unchanged, "none" drops xi_hat on both
+          sides, "both" runs the two on the same draws;
+          tests/test_sq2_hls_unscaled.py holds the kernel path to a golden
+          fixture captured before the switch existed.
 REGISTER  A.3-A.7 of docs/sq2_hls_grid_bootstrap_algorithm.md; CL-1 B3
 
 WHAT IS BEING VALIDATED, AND AGAINST WHAT
@@ -86,6 +91,18 @@ N_BOOTSTRAP_GRID: int = 10
 ZETAS: tuple[float, ...] = (0.90, 0.95, 0.99)
 #: A.7 (author decision): +-0.02 around the published bootstrap coverage.
 TOLERANCE: float = 0.02
+
+#: MC-U (2026-10-06): which statistic the region compares. "kernel" is A.4 as
+#: validated, xi_hat^-1 QLR_n against the quantiles of xi_hat*^-1 QLR*, and the
+#: default everywhere. "none" drops the scale on BOTH sides: QLR_n against the
+#: quantiles of the raw QLR* (Gong & Seo 2025). "both" evaluates the two on the
+#: SAME draws; its kernel arm is a kernel-only run, draw for draw.
+SCALES: tuple[str, ...] = ("kernel", "none", "both")
+
+
+def _check_scale(scale: str) -> None:
+    if scale not in SCALES:
+        raise ValueError("scale must be one of %s, not %r" % (", ".join(SCALES), scale))
 
 #: A.7: "10 % extreme q discarded". READING, reported with the results: the
 #: companion sentence in the same section says "after 10 % trimming", and both
@@ -397,8 +414,18 @@ def _xi_star_by_group(q, W, Y, grid, i_star, a):
 def one_replication(design: str, phi: "str | None", gamma0_pos: str, n: int,
                     rng: np.random.Generator, trim: float = TRIM_PER_SIDE,
                     n_boot: int = B_BOOTSTRAP, c: float = H.ROT_C,
-                    production_structure: bool = False) -> dict[str, Any]:
-    """A.5 STEP 1-5 plus the A.4 region, for one sample. Returns per-zeta hits."""
+                    production_structure: bool = False,
+                    scale: str = "kernel") -> dict[str, Any]:
+    """A.5 STEP 1-5 plus the A.4 region, for one sample. Returns per-zeta hits.
+
+    `scale` (SCALES): "kernel" returns exactly what it always returned. "none"
+    returns the raw arm's hits under "hits" and never computes xi_hat, so a
+    degenerate scale cannot drop the replication. "both" returns the kernel
+    dict plus "hits_unscaled"; a failed xi_hat drops the replication for both
+    arms, before any multiplier is drawn, as in a kernel-only run. "none" and
+    "both" also return "qlr_g0", the raw QLR_n at gamma_0.
+    """
+    _check_scale(scale)
     y, q, W, gamma0 = simulate(design, phi, gamma0_pos, n, rng,
                                production_structure=production_structure)
     grid = estimation_grid(q, trim=trim)
@@ -414,11 +441,14 @@ def one_replication(design: str, phi: "str | None", gamma0_pos: str, n: int,
     # reused unchanged in every draw. The CV rule is withdrawn; `cv_bandwidth`
     # is retained in sq2_hls but not called here.
     a = H.rot_bandwidth(q, c)
-    xi = H.xi_hat(q, W, delta_hat, resid, float(np.mean(resid ** 2)), gamma_hat, a)
-    if not xi["ok"]:
-        return {"ok": False, "reason": f"xi_hat: {xi['failure_reason']}",
-                "a": a, "at_edge": False}
-    xi_hat_val = float(xi["xi_hat"])
+    if scale == "none":
+        xi_hat_val = float("nan")
+    else:
+        xi = H.xi_hat(q, W, delta_hat, resid, float(np.mean(resid ** 2)), gamma_hat, a)
+        if not xi["ok"]:
+            return {"ok": False, "reason": f"xi_hat: {xi['failure_reason']}",
+                    "a": a, "at_edge": False}
+        xi_hat_val = float(xi["xi_hat"])
 
     # QLR_n at gamma_0 itself, exactly (not read off the grid): coverage asks
     # whether gamma_0 is in the region, so the curve is evaluated there.
@@ -428,6 +458,7 @@ def one_replication(design: str, phi: "str | None", gamma0_pos: str, n: int,
     # STEP 2-5 -------------------------------------------------------------
     bgrid = bootstrap_grid(grid)
     fstar = np.empty((bgrid.size, len(ZETAS)))
+    fraw = np.empty((bgrid.size, len(ZETAS)))      # the "none" arm's F*
     for jb, gj in enumerate(bgrid):
         # STEP 2 under the V1 deviation (A.5, 2026-08-21): alpha_hat is
         # RE-ESTIMATED at the null gamma_j; the residuals stay those of the
@@ -440,29 +471,51 @@ def one_replication(design: str, phi: "str | None", gamma0_pos: str, n: int,
         sse_min = sse_star[i_star, np.arange(n_boot)]
         sse_j = sse_sweep(q, W, Ystar, np.array([gj]))[0]   # (B,)
         qlr_star = n * (sse_j - sse_min) / sse_min
-        xi_star = _xi_star_by_group(q, W, Ystar, grid, i_star, a)
-        ok = np.isfinite(xi_star) & (xi_star > 0) & np.isfinite(qlr_star)
-        scaled = qlr_star[ok] / xi_star[ok]
-        if scaled.size < 2:
-            fstar[jb, :] = np.inf
-        else:
-            fstar[jb, :] = np.quantile(scaled, ZETAS)
+        if scale != "none":
+            xi_star = _xi_star_by_group(q, W, Ystar, grid, i_star, a)
+            ok = np.isfinite(xi_star) & (xi_star > 0) & np.isfinite(qlr_star)
+            scaled = qlr_star[ok] / xi_star[ok]
+            if scaled.size < 2:
+                fstar[jb, :] = np.inf
+            else:
+                fstar[jb, :] = np.quantile(scaled, ZETAS)
+        if scale != "kernel":
+            raw = qlr_star[np.isfinite(qlr_star)]
+            fraw[jb, :] = np.inf if raw.size < 2 else np.quantile(raw, ZETAS)
 
     # A.4: linear interpolation of F* between bootstrap grid points
+    hits_raw = [bool(qlr_g0 <= float(np.interp(gamma0, bgrid, fraw[:, zi])))
+                for zi in range(len(ZETAS))] if scale != "kernel" else []
+    if scale == "none":
+        return {"ok": True, "hits": hits_raw, "a": a, "at_edge": False,
+                "n_a3": n * a ** 3, "xi_hat": xi_hat_val, "gamma_hat": gamma_hat,
+                "qlr_g0": qlr_g0}
     hits = []
     for zi in range(len(ZETAS)):
         crit = float(np.interp(gamma0, bgrid, fstar[:, zi]))
         hits.append(bool(qlr_g0 / xi_hat_val <= crit))
-    return {"ok": True, "hits": hits, "a": a, "at_edge": False,
-            "n_a3": n * a ** 3, "xi_hat": xi_hat_val, "gamma_hat": gamma_hat}
+    out = {"ok": True, "hits": hits, "a": a, "at_edge": False,
+           "n_a3": n * a ** 3, "xi_hat": xi_hat_val, "gamma_hat": gamma_hat}
+    if scale == "both":
+        out.update(hits_unscaled=hits_raw, qlr_g0=qlr_g0)
+    return out
 
 
 def run_cell(cell: dict[str, Any], seed: int, r: int = R_REPLICATIONS,
              trim: float = TRIM_PER_SIDE, n_boot: int = B_BOOTSTRAP,
-             progress: bool = False, c: float = H.ROT_C) -> dict[str, Any]:
-    """One A.7 cell: `r` replications, coverage at each zeta."""
+             progress: bool = False, c: float = H.ROT_C,
+             scale: str = "kernel") -> dict[str, Any]:
+    """One A.7 cell: `r` replications, coverage at each zeta.
+
+    `scale` is passed to one_replication. With "kernel" the result is what it
+    always was; otherwise it also carries "scale" and "n_dropped_xi", and with
+    "both" "coverage" is the kernel arm and "coverage_unscaled" the raw arm,
+    over the same valid replications.
+    """
+    _check_scale(scale)
     rng = np.random.default_rng(seed)
     hits = np.zeros(len(ZETAS), dtype=int)
+    hits_u = np.zeros(len(ZETAS), dtype=int)
     n_valid, n_edge, avals, reasons = 0, 0, [], {}
     na3 = []
     prod = bool(cell.get("production_structure", False))
@@ -470,7 +523,7 @@ def run_cell(cell: dict[str, Any], seed: int, r: int = R_REPLICATIONS,
     for i in range(r):
         res = one_replication(cell["design"], cell["phi"], cell["gamma0"],
                               cell["n"], rng, trim=trim, n_boot=n_boot, c=c,
-                              production_structure=prod)
+                              production_structure=prod, scale=scale)
         if np.isfinite(res.get("a", np.nan)):
             avals.append(res["a"])
             na3.append(res.get("n_a3", np.nan))
@@ -480,10 +533,20 @@ def run_cell(cell: dict[str, Any], seed: int, r: int = R_REPLICATIONS,
             continue
         n_valid += 1
         hits += np.array(res["hits"], dtype=int)
+        if scale == "both":
+            hits_u += np.array(res["hits_unscaled"], dtype=int)
         if progress and (i + 1) % 100 == 0:
             print(f"      {i + 1}/{r}  {time.perf_counter() - t0:.1f}s", flush=True)
     cov = hits / n_valid if n_valid else np.full(len(ZETAS), np.nan)
-    return {
+    extra: dict[str, Any] = {}
+    if scale != "kernel":
+        extra = {"scale": scale,
+                 "n_dropped_xi": sum(k for why, k in reasons.items()
+                                     if why.startswith("xi_hat"))}
+    if scale == "both":
+        extra["coverage_unscaled"] = (hits_u / n_valid if n_valid
+                                      else np.full(len(ZETAS), np.nan))
+    return {**extra,
         "coverage": cov, "n_valid": n_valid, "R": r,
         "median_a": float(np.median(avals)) if avals else float("nan"),
         "median_n_a3": float(np.nanmedian(na3)) if na3 else float("nan"),
