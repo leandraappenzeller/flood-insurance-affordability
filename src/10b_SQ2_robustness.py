@@ -81,6 +81,7 @@ from typing import Any, List, Optional
 
 import numpy as np
 import pandas as pd
+import duckdb
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(os.path.join(BASE_DIR, "src"))
@@ -138,9 +139,10 @@ WEAK_ID_BOOL_COLUMNS: tuple[str, ...] = (
 
 def _build_panel(tr, proc_dir: str, nfip_path: str) -> pd.DataFrame:
     """Steps A-C exactly as 10_SQ2_threshold.main() builds them, once."""
-    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
+    con = duckdb.connect()
     try:
         con.execute("SET memory_limit='3GB'")
+        con.execute("SET threads=2")
         df_base, _ = tr.build_base_panel(proc_dir)
         df, _ = tr.assemble_outcomes(df_base, con, nfip_path)
         df = tr.build_controls(df, proc_dir)

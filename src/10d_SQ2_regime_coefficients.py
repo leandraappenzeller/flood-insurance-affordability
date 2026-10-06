@@ -58,6 +58,7 @@ import sys
 import time
 from typing import Any, List, Optional
 
+import duckdb
 import numpy as np
 import pandas as pd
 from scipy import stats
@@ -272,9 +273,10 @@ def main(allow_dirty: bool = False) -> None:
     print(f"Read {SUMMARY_FILENAME}: {len(summary)} cells.")
 
     print(f"\n{'=' * 70}\nRebuilding the panel (10's own builders)\n{'=' * 70}")
-    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
+    con = duckdb.connect()
     try:
         con.execute("SET memory_limit='3GB'")
+        con.execute("SET threads=2")
         df_base, _ = tr.build_base_panel(proc_dir)
         df, _ = tr.assemble_outcomes(df_base, con, nfip_path)
         df = tr.build_controls(df, proc_dir)

@@ -47,6 +47,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from config import NFIP_PATH, PROCESSED_DATA_DIR, YEARS, OCCUPANCY_TYPE
 
+import duckdb
 
 # The neutral provenance layer - files, hashes, git, console.
 import core_io
@@ -120,9 +121,9 @@ def load_and_filter(nfip_path: str, output_path: str) -> int:
     int
         Number of records in the pre-filtered output.
     """
-    # row-level scans only: insertion order holds at 2 threads (D4.1)
-    con = core_io.duckdb_connect(threads=2)
+    con = duckdb.connect()
     con.execute("SET memory_limit='3GB'")
+    con.execute("SET threads=2")
 
     print(f"Reading from: {nfip_path}")
 

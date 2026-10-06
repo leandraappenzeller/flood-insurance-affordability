@@ -475,9 +475,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     filtered_path = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, "nfip_sfh_primary.parquet")
     output_path   = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, "nfip_sfh_analysis.parquet")
 
-    # row-level scans only: insertion order holds at 2 threads (D4.1)
-    con = core_io.duckdb_connect(threads=2)
+    con = duckdb.connect()
     con.execute("SET memory_limit='3GB'")
+    con.execute("SET threads=2")
 
     print("Setup complete.")
 

@@ -3393,8 +3393,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     _validate_config()   # fail fast on a bad config before any expensive work
     paths = _resolve_paths()
     _run_header()
-    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
+    con = duckdb.connect()
     con.execute("SET memory_limit='3GB'")
+    con.execute("SET threads=2")
     results = _run_pipeline(con, paths)
     written = _write_outputs(results, paths)
 

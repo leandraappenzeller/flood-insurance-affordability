@@ -1275,8 +1275,9 @@ def policy_counts_2024(base_dir: str, context: str = SCRIPT
     """In-force policies per tract code at the POLICY_YEAR snapshot, Connecticut
     codes renamed: sq2_core.aggregate_outcome_year_ct_harmonised, the call
     11b_SQ3_coverage_gaps makes. Returns (fips11 + n_policies, the CT report)."""
+    import duckdb
     import sq2_core
-    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
+    con = duckdb.connect()
     try:
         counts, report = sq2_core.aggregate_outcome_year_ct_harmonised(
             con, os.path.join(base_dir, IN_NFIP), POLICY_YEAR, False,

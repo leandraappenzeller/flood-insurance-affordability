@@ -1650,8 +1650,9 @@ def main(allow_dirty: bool = False, force: bool = False,
     print(f"  not observable       {NOT_OBSERVABLE_YEARS[0]}-{NOT_OBSERVABLE_YEARS[-1]}"
           f" — {FIRST_OBSERVABLE_REASON}")
 
-    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
+    con = duckdb.connect()
     con.execute("SET memory_limit='6GB'")
+    con.execute("SET threads=4")
 
     # --- the local extract, one pass -------------------------------------
     print("\n[1] local extract — one pass, all years")

@@ -361,7 +361,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         )
 
     nri_path_sql = NRI_CSV_PATH.replace("\\", "/")
-    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
+    con = duckdb.connect()
 
     print_nan_diagnostics(con, nri_path_sql)
 

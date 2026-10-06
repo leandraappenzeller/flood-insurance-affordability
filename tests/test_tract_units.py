@@ -3,7 +3,7 @@
 COVERS    07_acs_nfip_match.interpolate_median_from_b19001;
           07b_tract_units.{build_units, locate_units, unit_aggregates,
           unit_income, with_written_dtypes, write_unit_file};
-          core_io.{load_sibling, duckdb_connect}; core_stats;
+          core_io.load_sibling; core_stats;
           sq1_core.compute_fiar_ratios
 PINS      -
 FIXTURES  -
@@ -180,12 +180,15 @@ def _many_policies(path, n_codes=400, per_code=25, seed=11):
 
 
 def test_aggregation_and_write_are_byte_identical_across_runs(tmp_path):
+    """F-134: two runs on DuckDB's DEFAULT thread count (D4.1b: the threads
+    stay as they were) give the same unit-panel bytes."""
+    import duckdb
     nfip = str(tmp_path / "nfip.parquet")
     codes = _many_policies(nfip)
     code_map = pd.DataFrame({"nfip_code": codes, "unit_id": codes})
     outs = []
     for run in range(2):
-        con = core_io.duckdb_connect()
+        con = duckdb.connect()          # DuckDB's default threads
         try:
             frame = U.unit_aggregates(con, nfip, code_map, 2023, CAPS)
         finally:
@@ -197,10 +200,11 @@ def test_aggregation_and_write_are_byte_identical_across_runs(tmp_path):
 
 
 def test_unit_aggregates_come_back_ordered(tmp_path):
+    import duckdb
     nfip = str(tmp_path / "nfip.parquet")
     codes = _many_policies(nfip, n_codes=60, per_code=5)
     code_map = pd.DataFrame({"nfip_code": codes, "unit_id": codes})
-    con = core_io.duckdb_connect()
+    con = duckdb.connect()
     try:
         frame = U.unit_aggregates(con, nfip, code_map, 2024, CAPS)
     finally:

@@ -467,8 +467,10 @@ def with_written_dtypes(df: pd.DataFrame) -> pd.DataFrame:
 def write_unit_file(df: pd.DataFrame, path: str) -> None:
     """Write one unit file (tract_units or unit_panel) to the parquet at *path*
     in the stated dtypes (with_written_dtypes), without an index. The parquet
-    writer is byte-deterministic for an identical frame (F-134); the dtypes and
-    the single-threaded, ordered aggregation make the frame identical."""
+    writer is byte-deterministic for an identical frame (F-134); the stated
+    dtypes and the ORDER BY on both aggregates keep the frame identical
+    (tests/test_tract_units.py writes it twice under DuckDB's default
+    threads and compares bytes)."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with_written_dtypes(df).to_parquet(path, index=False)
 
@@ -490,11 +492,12 @@ def build_unit_sums(nfip_path: str, rel: pd.DataFrame, years, caps: dict[str, fl
     file; GEOID_TRACT_20 is Connecticut-renamed here. Returns (tract_units frame,
     per-unit panel of sums and means indexed by unit_id, per-unit location frame,
     the CT report of the policy codes). No income, FIAR or covariate yet."""
+    import duckdb
     y0, y1 = sorted(years)[:2]
     rel = rel[["GEOID_TRACT_10", "GEOID_TRACT_20"]].copy()
     rel["GEOID_TRACT_20"], _ = core_geo.harmonize_ct_tracts(rel["GEOID_TRACT_20"], xw, ctrel)
     rel["GEOID_TRACT_20"] = rel["GEOID_TRACT_20"].to_numpy()
-    con = core_io.duckdb_connect()
+    con = duckdb.connect()
     try:
         cc = code_counts(con, nfip_path, (y0, y1))
         cc["code"], ct_report = core_geo.harmonize_ct_tracts(cc["nfip_code"], xw, ctrel)
@@ -720,7 +723,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # The y0 in-force equality (F-46): the pass shares y0 with the primary
         # run, so its NFIP file must count exactly the primary file's in-force
         # policies at y0.
-        con = core_io.duckdb_connect()
+        import duckdb
+        con = duckdb.connect()
         try:
             n_pass = int(code_counts(con, nfip, (y0,))["n"].sum())
             n_prim = int(code_counts(con, core_io.primary_input(

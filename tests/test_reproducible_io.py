@@ -2,7 +2,7 @@
 
 COVERS    core_io.{table_content_digest, cached_content_digest,
           content_digest_eligible, stage_manifest, file_provenance,
-          duckdb_connect, write_csv, write_table, figure_hashes, utf8_console}
+          write_csv, write_table, figure_hashes, utf8_console}
 PINS      -
 FIXTURES  tmp_path for every file
 DATA      synthetic only
@@ -16,8 +16,6 @@ What each helper promises, each test failing on the opposite:
   * the digest cache is keyed by the byte digest, and FIA_CONTENT_DIGEST_CACHE
     =off (set by conftest for the whole session) stops it from being written;
   * a manifest records content_sha256 for untracked intermediates only;
-  * duckdb_connect runs single-threaded, so an aggregate over doubles gives
-    the same bits every time;
   * write_csv / write_table write LF on every platform; figure_hashes hashes
     what exists; utf8_console makes a cp1252 stream print the glossary arrow.
 """
@@ -137,30 +135,7 @@ class TestContentDigest:
 
 
 # =============================================================
-# 2  DETERMINISTIC DUCKDB
-# =============================================================
-def test_duckdb_connect_is_single_threaded_and_repeatable(tmp_path):
-    rng = np.random.default_rng(9)
-    n = 200_000
-    p = tmp_path / "v.parquet"
-    pd.DataFrame({"g": rng.integers(0, 50, n), "v": rng.normal(0, 1e6, n)}).to_parquet(p)
-    q = (f"SELECT g, SUM(v) AS s, AVG(v) AS a FROM read_parquet('{p.as_posix()}') "
-         "GROUP BY g ORDER BY g")
-    runs = []
-    for _ in range(3):
-        con = core_io.duckdb_connect()
-        try:
-            assert con.execute("SELECT current_setting('threads')").fetchone()[0] == 1
-            runs.append(con.execute(q).df())
-        finally:
-            con.close()
-    for r in runs[1:]:
-        assert r["s"].to_numpy().tobytes() == runs[0]["s"].to_numpy().tobytes()
-        assert r["a"].to_numpy().tobytes() == runs[0]["a"].to_numpy().tobytes()
-
-
-# =============================================================
-# 3  LINE ENDINGS, FIGURE HASHES, CONSOLE
+# 2  LINE ENDINGS, FIGURE HASHES, CONSOLE
 # =============================================================
 def test_write_csv_and_write_table_write_lf(tmp_path):
     df = _frame(5)

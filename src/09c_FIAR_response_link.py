@@ -879,7 +879,7 @@ def build_link_panel(proc_dir: str, crosswalk_path: "str | None" = None,
 
     # --- cross-check 1: the unit counts against this stage's own aggregate ----
     xw, ctrel = _geo_paths(crosswalk_path, ct_relationship_path)
-    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
+    con = duckdb.connect()
     try:
         agg_base = _harmonise_ct_key(
             aggregate_year_outcomes(con, nfip_path, y0), y0, xw, ctrel)

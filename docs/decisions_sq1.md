@@ -4842,3 +4842,64 @@ buildingDescriptionCode count, the content-digest timing (unit_panel,
 nfip_sfh_analysis, dyn_income_group_national.csv, fiar_tract_B19013_2024)
 and the 07b dtype proof (unit_panel and tract_units read, rewritten copies
 only under scratchpad/, then deleted).
+
+
+## D4.1b - review of D4.1: the thread limit reverted, the ORDER BY sites checked against committed bytes, two process deviations recorded (2026-10-06)
+
+DEVIATIONS (recorded by author ruling; the night-run constraints stay
+binding until the author says the MC-U run finished: no suite beyond the
+touched modules, no reads of C:\thesis\Code\data; a third breach ends the
+batch series for the day).
+- D4.1 ran 76 of 78 test modules (all but the two that start a stage) while
+  the night run was active: about 97 s of CPU next to MC-U, against the
+  brief's "the test MODULES a batch touches".
+- D4.1 read the author's data beyond the three Part A queries: one count of
+  buildingDescriptionCode = 0 (raw extract), the content-digest timing on
+  four processed files, and the 07b dtype proof (two files read, copies
+  written to scratchpad/ and deleted).
+
+CORRECTION - the one-thread DuckDB connection is REVERTED. D4.1 called
+parallel aggregation the likely root cause of F-134; that was a hypothesis,
+and the measured facts contradict it as the cause: the full chain of
+2026-10-05 reproduced every analysis table byte for byte under multi-threaded
+DuckDB, and the D4.1 dtype proof reproduced both 07b parquet files exactly
+on the current code. The cost of one thread across the chain was NOT timed
+(no stage was run single-threaded), so the regression it would have caused
+is unknown, which is a second reason not to keep it. All 22 connection sites
+are back to their af94c55 lines (content-identical to af94c55 in every
+connection line), core_io.duckdb_connect and its test are removed.
+What stands: ORDER BY on the seven aggregates that feed a written file or a
+figure, 07b's stated dtypes, and the write-twice test, which now runs under
+DuckDB's DEFAULT threads: byte-identical in 15 of 15 repetitions.
+Measured, synthetic (no project data): a SUM/AVG over 3,000,000 doubles in
+200 groups at 12 threads, 10 runs - NOT bit-identical (252 group sums
+differed across runs). The mechanism exists in DuckDB; no STAGE output has
+been observed to vary under threads, so no stage is single-threaded. If one
+ever is, that stage alone gets one thread, with the failing case recorded.
+
+THE SEVEN ORDER BY SITES against committed bytes (read from the code):
+| site | feeds | row order reaches a committed file? |
+|---|---|---|
+| 07b code_counts | tract_units / unit_panel (data/processed, untracked) | no: re-grouped by pandas groupby (sorted keys) |
+| 07b unit_aggregates | unit_panel (untracked) | no: set_index + outer join (sorted index); the written panel is unit_id-sorted (5e85290b reproduced) |
+| 09c aggregate_year_outcomes | the unit-count cross-check only | no: mapped per unit and compared, nothing written |
+| sq2_core aggregate_outcome_year | 10_SQ2_threshold base check, 11 presence count, 11b tables | no: mapped (10, 11) or left-merged onto the ACS frame and grouped by state (11b) |
+| 13 policies-per-tract figure | a histogram of counts | no: order-free |
+| 13 coverage pie | pie by income tercile | no: left join onto the income frame, value_counts |
+| 13 median-premium map | core_geo.successor_rescue | no: inner merge keeps the relationship file's order |
+None of the seven moves a committed table, figure or depends_on pin; no
+ledger entry is needed for them at the D4.2 night. Supporting fact: the
+chain's 13 run (31ac0af) reproduced all 60 figure hashes under
+multi-threaded, unordered aggregation.
+
+THE DIGEST CACHE. Path: data/processed/.content_digest.json beside the files
+it describes (pairs/<pair>/data/processed/ in a pass), ignored by .gitignore
+lines 31 (data/*) and 108 (pairs/*/data/). A stale entry cannot be read for a
+changed file: the entry is used only when its recorded sha256 equals the
+sha256 of the file computed in the same call, so new bytes are always
+digested afresh (size and mtime are not used).
+
+AUTHOR CONFIRMATIONS of D4.1: 10b stays FIAR-only, the poverty candidate a
+stated limitation (the battery answers the question the pre-registration
+asked of FIAR); the controlled regime-fit figure is abandoned, not cited;
+sq2_segmented's single-string figure hash stays.

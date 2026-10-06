@@ -1079,9 +1079,10 @@ def build_analysis_frame(proc_dir: str, nfip_path: str,
     *announce* prints the three section banners main() has always printed; 10e
     prints its own single banner and passes False.
     """
-    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
+    con = duckdb.connect()
     try:
         con.execute("SET memory_limit='3GB'")
+        con.execute("SET threads=2")
         if announce:
             print(f"\n{'=' * 70}\nBase panel (national, baseline {BASELINE_YEAR})\n{'=' * 70}")
         df_base, _ = build_base_panel(proc_dir)

@@ -29,7 +29,6 @@ OUTPUTS   1 run context   RunContext, run_context, run_root, repo_root,
           9 manifest      stage_manifest, write_table, write_csv,
                           figure_hashes, write_manifest, is_text_column
           10 references   load_cpi_u, CPI_U_REFERENCE_PATH, CPI_U_SERIES_ID
-          11 duckdb       duckdb_connect
 CONTENTS  1 RUN CONTEXT                                    RunContext
           2 FILE IDENTITY                                  sha256_file
           3 THE LAYERING RULE AND SIBLING-STAGE IMPORT     load_sibling
@@ -40,7 +39,6 @@ CONTENTS  1 RUN CONTEXT                                    RunContext
           8 INPUT DECLARATION, VALIDATION AND STALENESS    StageInput
           9 MANIFEST SCAFFOLDING AND TABLE WRITING         stage_manifest
           10 VERSIONED REFERENCE TABLES                    load_cpi_u
-          11 DUCKDB CONNECTIONS                            duckdb_connect
 CONTRACT  Importing this module MUST NOT print anything, read or write any
           file, run a subprocess or mutate global state; every helper touches
           the filesystem, git or the console only when CALLED. Holds THE
@@ -1451,28 +1449,3 @@ def load_cpi_u(base_dir: str, required_years: Sequence[int] = ()) -> dict[int, f
             f"published annual average, with its retrieval date, before running "
             f"an analysis that deflates to or from them.")
     return table
-
-
-# =============================================================
-# 11  DUCKDB CONNECTIONS
-# =============================================================
-
-def duckdb_connect(threads: int = 1):
-    """A DuckDB connection whose results do not depend on scheduling.
-
-    F-134 (D4.1, 2026-10-06): with several threads, a GROUP BY returns its rows
-    in the order the threads finish, and a SUM or AVG over DOUBLE adds its
-    partial sums in that order too, so two runs on identical input can differ
-    in the last bit of a float and in the row order of a frame that is then
-    written. One thread makes both reproducible; the queries that feed a
-    written file also carry an ORDER BY. A row-level scan without aggregation
-    (stages 00-03) keeps insertion order under any thread count and may pass
-    threads=2, the setting those stages used for memory.
-
-    Imports duckdb only when called (the IMPORT CONTRACT); returns the open
-    connection, which the caller closes."""
-    import duckdb
-    con = duckdb.connect()
-    con.execute(f"SET threads={int(threads)}")
-    con.execute("SET preserve_insertion_order=true")
-    return con

@@ -812,6 +812,7 @@ def main() -> None:
     """
     import time
 
+    import duckdb
     import pandas as pd
 
     _started = time.time()
@@ -829,9 +830,10 @@ def main() -> None:
     proc_dir = dirs["proc_dir"]
     nfip_path = os.path.join(proc_dir, tr.NFIP_ANALYSIS_FILENAME)
 
-    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
+    con = duckdb.connect()
     try:
         con.execute("SET memory_limit='3GB'")
+        con.execute("SET threads=2")
         df_base, _ = tr.build_base_panel(proc_dir)
         df, _ = tr.assemble_outcomes(df_base, con, nfip_path)
         df = tr.build_controls(df, proc_dir)

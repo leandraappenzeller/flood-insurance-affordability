@@ -1854,8 +1854,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     print("Script started.")
     print(f"\nNFIP analysis file: {nfip_path}")
 
-    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
+    con = duckdb.connect()
     con.execute("SET memory_limit='3GB'")
+    con.execute("SET threads=2")
 
     # ------------------------------------------------------------------
     # Steps A+B (all years up front): Step C's cross-year rescue below

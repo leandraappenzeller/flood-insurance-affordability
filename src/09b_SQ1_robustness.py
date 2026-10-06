@@ -3020,8 +3020,9 @@ def _run_checks(
     primary: dict[str, object],
 ) -> tuple[pd.DataFrame, ...]:
     """The battery, in its fixed order; the DuckDB connection lives and dies in here."""
-    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
+    con = duckdb.connect()
     con.execute("SET memory_limit='3GB'")
+    con.execute("SET threads=2")
     try:
         r01 = run_rob1_income_vintage(df_fiar_by_year, df_reference)
         r01b = run_rob1b_income_vintage_tract_level(proc_dir, raw_dir, df_fiar_by_year,

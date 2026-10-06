@@ -902,9 +902,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     core_io.assert_inputs_not_stale(_inputs, base_dir, force,
                                     "02_nfip_quality_check.py")
 
-    # row-level scans only: insertion order holds at 2 threads (D4.1)
-    con = core_io.duckdb_connect(threads=2)
+    con = duckdb.connect()
     con.execute("SET memory_limit='3GB'")
+    con.execute("SET threads=2")
 
     print("Loading filtered dataset...")
     df = con.execute(f"SELECT * FROM read_parquet('{filtered_path}')").df()

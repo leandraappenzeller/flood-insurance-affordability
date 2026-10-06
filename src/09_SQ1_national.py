@@ -2862,8 +2862,9 @@ def _policy_level_block(
     # The policy-level premium/coverage record is read FIRST: the benchmark
     # table reports the coverage behind its ratio, so the query has to precede
     # it.
-    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
+    con = duckdb.connect()
     con.execute("SET memory_limit='3GB'")
+    con.execute("SET threads=2")
     try:
         premium_by_year = {
             year: policy_level_premium_and_coverage(con, nfip_path, df["fips11"], year)

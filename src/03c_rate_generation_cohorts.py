@@ -149,8 +149,9 @@ SNAPSHOT_SQL = ("policyEffectiveDate <= DATE '{d}' "
 
 def connect() -> duckdb.DuckDBPyConnection:
     """Same DuckDB settings as the rest of the pipeline."""
-    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
+    con = duckdb.connect()
     con.execute("SET memory_limit='3GB'")
+    con.execute("SET threads=2")
     return con
 
 

@@ -95,6 +95,7 @@ from config import MIN_POLICIES_PER_TRACT, IN_FORCE_MODE
 
 import json
 
+import duckdb
 import matplotlib
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
@@ -658,7 +659,7 @@ def draw_policies_per_tract(inputs: dict, out_path: str) -> None:
 
     counts_by_year: dict[int, np.ndarray] = {}
     for year in YEARS:
-        con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
+        con = duckdb.connect()
         df = con.execute(f"""
         SELECT COUNT(*) AS n_policies
         FROM read_parquet('{path_sql}')
@@ -1623,7 +1624,7 @@ def draw_coverage_by_income_tercile(inputs: dict, out_path: str, *, year: int) -
     inc["fips11"] = core_geo.geoids(inc["fips11"], "tract")
 
     nfip_sql = inputs["nfip"].replace("\\", "/")
-    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
+    con = duckdb.connect()
     pc = con.execute(f"""
         SELECT censusTract, COUNT(*) AS n_policies
         FROM read_parquet('{nfip_sql}')
@@ -1685,7 +1686,7 @@ def draw_premium_map(inputs: dict, out_path: str, *, scope_label: str, figsize,
     filter, which is why the colour bar says "per year" and names no year.
     """
     nfip_sql = inputs["nfip"].replace("\\", "/")
-    con = core_io.duckdb_connect()     # one thread: reproducible (D4.1)
+    con = duckdb.connect()
     mprem = con.execute(f"""
         SELECT censusTract AS geoid, COUNT(*) AS n, median(policyCost) AS med
         FROM read_parquet('{nfip_sql}')
