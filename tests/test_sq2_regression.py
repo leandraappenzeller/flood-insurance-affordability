@@ -1820,6 +1820,32 @@ RETIRED = RETIRED + _retire(
             "stage), then realised in the SQ2 baseline re-captured the same day"),
 )
 
+# ===============================================================
+# CH-1 (2026-10-06) - the full-chain confirmation run, LIVE
+# ===============================================================
+# The run re-wrote the 07b panel that 10_SQ2_indicators reads. The file record
+# moves in three keys, licensed one by one: the sha256 in both input lists, and
+# size_bytes (20669954 -> 20669962, +8 bytes), which the provenance list carries
+# too. Index [7] is the panel's position in both lists; nothing else in the
+# manifest moves. STEP 3, after the author re-captures the baseline from this
+# run: retire the entry and drop it from LEDGER.
+_CHAIN_2026_10: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq2/primary/sq2_indicators_manifest.json",
+        columns=("/inputs[7]/sha256",
+                 "/provenance/inputs[7]/sha256",
+                 "/provenance/inputs[7]/size_bytes"),
+        change="modified",
+        task="CH-1, full-chain confirmation run 2026-10-05 (b5f2d9e)",
+        reason=(
+            "full-chain confirmation run 2026-10-05 (b5f2d9e): 07b rewrote "
+            "unit_panel_2023_2024.parquet; parquet bytes not stable across "
+            "writes; content identical (09c and 10_SQ2_indicators "
+            "byte-identical)"),
+    ),
+)
+LEDGER = LEDGER + _CHAIN_2026_10
+
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

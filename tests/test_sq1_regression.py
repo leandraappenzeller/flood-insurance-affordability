@@ -143,6 +143,29 @@ class LedgerEntry:
 # every artefact, and nothing is licensed to differ.
 LEDGER: tuple[LedgerEntry, ...] = ()
 
+# CH-1 (2026-10-06): the full-chain confirmation run re-wrote the 07b panel that
+# 09c reads. The file record moves in three keys, licensed one by one: the
+# sha256 in both input lists, and size_bytes (20669954 -> 20669962, +8 bytes),
+# which the provenance list carries too. Index [4] is the panel's position in
+# both lists; nothing else in the manifest moves. Retired once the baseline is
+# re-captured from this run.
+_CHAIN_2026_10: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq1/primary/response/sq1_response_link_manifest.json",
+        columns=("/inputs[4]/sha256",
+                 "/provenance/inputs[4]/sha256",
+                 "/provenance/inputs[4]/size_bytes"),
+        change="modified",
+        task="CH-1, full-chain confirmation run 2026-10-05 (b5f2d9e)",
+        reason=(
+            "full-chain confirmation run 2026-10-05 (b5f2d9e): 07b rewrote "
+            "unit_panel_2023_2024.parquet; parquet bytes not stable across "
+            "writes; content identical (09c and 10_SQ2_indicators "
+            "byte-identical)"),
+    ),
+)
+LEDGER = LEDGER + _CHAIN_2026_10
+
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:
     """Every ledger entry covering *artefact*."""
