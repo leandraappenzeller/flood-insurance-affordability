@@ -1393,3 +1393,71 @@ RETIRED = RETIRED + _retire(
 # Nothing is live again: the test file's LEDGER returns to the empty tuple.
 LEDGER = ()
 ```
+
+## Retired 2026-10-06 — CH-1, the full-chain run's unit_panel record
+
+**What it declared.** One entry, on
+`output/tables/sq1/primary/response/sq1_response_link_manifest.json`, at key
+level: `/inputs[4]/sha256`, `/provenance/inputs[4]/sha256` and
+`/provenance/inputs[4]/size_bytes`, the record of
+`data/processed/unit_panel_2023_2024.parquet` (07b), which 09c reads. The
+full-chain confirmation run of 2026-10-05 (b5f2d9e) re-wrote the panel:
+sha256 `844e65bb…` -> `5e85290b…`, 20669954 -> 20669962 bytes. Nothing else in
+the manifest moved, and no SQ1 table moved. The SQ2 twin, on
+`sq2_indicators_manifest.json` at index `[7]`, is retired in
+`tests/test_sq2_regression.py` under the same name.
+
+**Why it is spent.** Committed live in `837ace3` (CH-1 step 1), where
+`test_ledger_entries_are_live` measured all three keys LIVE against the
+baseline before the re-capture. The author re-captured the SQ1 baseline from
+the same run in `c0f9b30`. With the entry still live there, the same test
+reported all three keys "did not change": the transition had happened. The
+test file's `LEDGER` returns to `()`, byte for byte its state at `31ac0af`.
+
+**One deliberate departure from verbatim.** The reason text below is
+corrected, by author instruction of 2026-10-06, from the one committed with
+the live entry in `837ace3`, which read: "full-chain confirmation run
+2026-10-05 (b5f2d9e): 07b rewrote unit_panel_2023_2024.parquet; parquet bytes
+not stable across writes; content identical (09c and 10_SQ2_indicators
+byte-identical)". Every other line is that of `837ace3`.
+
+**F-134, as measured (2026-10-06).** The panel on disk, read back and
+re-written three times with 07b's own call (`df.to_parquet(path,
+index=False)`) into a scratch directory, reproduced its sha256 `5e85290b…`
+and its 20669962 bytes each time. The writer is byte-deterministic, and the
+bytes moved because 07b built a different frame. 07b changed in four commits
+between the two writes (`78e0bdf`, `4ff9c9f`, `0bd5889`, `ad28dee`), while
+07b's own manifest is unchanged apart from run time, duration and code commit.
+The old file cannot be recovered, because only its sha256, size and mtime are
+frozen, so WHICH bytes differ cannot be shown. Post hand-in fix: a content
+digest of the table next to the file sha256 in the manifests' input records,
+so that a byte move with identical content does not move them.
+
+```python
+_CHAIN_2026_10: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq1/primary/response/sq1_response_link_manifest.json",
+        columns=("/inputs[4]/sha256",
+                 "/provenance/inputs[4]/sha256",
+                 "/provenance/inputs[4]/size_bytes"),
+        change="modified",
+        task="CH-1, full-chain confirmation run 2026-10-05 (b5f2d9e)",
+        reason=(
+            "full-chain run 2026-10-05 (b5f2d9e): 07b re-ran on four intervening "
+            "code commits incl. 0bd5889 (F-125, deductible table as ints); "
+            "to_parquet is byte-deterministic (F-134), so the panel's bytes "
+            "changed (+8 bytes, likely a dtype of the deductible-sum columns); "
+            "every table reading the panel (09c, 10_SQ2_indicators, 11, 14) is "
+            "byte-identical."),
+    ),
+)
+RETIRED = RETIRED + _retire(
+    _CHAIN_2026_10,
+    on="2026-10-06",
+    reason=("spent: verified LIVE at 837ace3 by test_ledger_entries_are_live "
+            "against the pre-capture baseline (CH-1 step 1), then realised in the "
+            "SQ1 baseline re-captured by the author in c0f9b30"),
+)
+# Nothing is live again: the test file's LEDGER returns to the empty tuple.
+LEDGER = ()
+```

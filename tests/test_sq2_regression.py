@@ -1821,14 +1821,24 @@ RETIRED = RETIRED + _retire(
 )
 
 # ===============================================================
-# CH-1 (2026-10-06) - the full-chain confirmation run, LIVE
+# CH-1 (2026-10-06) - the full-chain confirmation run, RETIRED
 # ===============================================================
 # The run re-wrote the 07b panel that 10_SQ2_indicators reads. The file record
-# moves in three keys, licensed one by one: the sha256 in both input lists, and
+# moved in three keys, licensed one by one: the sha256 in both input lists, and
 # size_bytes (20669954 -> 20669962, +8 bytes), which the provenance list carries
 # too. Index [7] is the panel's position in both lists; nothing else in the
-# manifest moves. STEP 3, after the author re-captures the baseline from this
-# run: retire the entry and drop it from LEDGER.
+# manifest moved.
+#
+# The reason below is corrected from the one committed with the live entry
+# (837ace3), which read "parquet bytes not stable across writes". F-134,
+# measured 2026-10-06: the panel on disk, read back and re-written three times
+# with 07b's own call (df.to_parquet(path, index=False)) into a scratch
+# directory, reproduced its sha256 5e85290b... and its 20669962 bytes each
+# time. The writer is byte-deterministic; the bytes moved because 07b built a
+# different frame. The old file is not recoverable (only its sha256, size and
+# mtime are frozen), so WHICH bytes differ cannot be shown. Post hand-in fix: a
+# content digest of the table next to the file sha256 in the manifests'
+# input records, so a byte move with identical content does not move them.
 _CHAIN_2026_10: tuple[LedgerEntry, ...] = (
     LedgerEntry(
         artefact="output/tables/sq2/primary/sq2_indicators_manifest.json",
@@ -1838,13 +1848,27 @@ _CHAIN_2026_10: tuple[LedgerEntry, ...] = (
         change="modified",
         task="CH-1, full-chain confirmation run 2026-10-05 (b5f2d9e)",
         reason=(
-            "full-chain confirmation run 2026-10-05 (b5f2d9e): 07b rewrote "
-            "unit_panel_2023_2024.parquet; parquet bytes not stable across "
-            "writes; content identical (09c and 10_SQ2_indicators "
-            "byte-identical)"),
+            "full-chain run 2026-10-05 (b5f2d9e): 07b re-ran on four intervening "
+            "code commits incl. 0bd5889 (F-125, deductible table as ints); "
+            "to_parquet is byte-deterministic (F-134), so the panel's bytes "
+            "changed (+8 bytes, likely a dtype of the deductible-sum columns); "
+            "every table reading the panel (09c, 10_SQ2_indicators, 11, 14) is "
+            "byte-identical."),
     ),
 )
-LEDGER = LEDGER + _CHAIN_2026_10
+
+# STEP 3 (2026-10-06). Step 1 (837ace3) put the entry in LEDGER and measured it
+# LIVE against the pre-capture baseline; the author re-captured the SQ2 baseline
+# from the same run in c0f9b30. With the entry still live there,
+# test_ledger_entries_are_live reports all three keys "did not change": spent.
+# LEDGER is back to the two C2 new_file entries.
+RETIRED = RETIRED + _retire(
+    _CHAIN_2026_10,
+    on="2026-10-06",
+    reason=("spent: verified LIVE at 837ace3 by test_ledger_entries_are_live "
+            "against the pre-capture baseline (CH-1 step 1), then realised in the "
+            "SQ2 baseline re-captured by the author in c0f9b30"),
+)
 
 
 
