@@ -2,11 +2,12 @@
 
 COVERS    15_nfip_long_run_policy_count.{assert_sfh_matches_analysis,
           load_sfh_cpi, sfh_premium_table, sfh_safety_and_premium,
-          sfh_safety_check}; core_stats.deflate_to
+          sfh_safety_check, CBO_2016_MEDIAN_PREMIUM,
+          CBO_2016_MEDIAN_PREMIUM_YEAR}; core_stats.deflate_to
 PINS      -
 FIXTURES  mod, extract
 DATA      synthetic only
-REGISTER  CL-4.11
+REGISTER  CL-4.11; D4.2c
 
 CL-4.11: stage 15's median annual premium of owner-occupied single-family
 policies, on a synthetic extract.
@@ -18,7 +19,8 @@ What is pinned is behaviour, not numbers from the real file:
   * the safety table the same queries feed is unchanged by the addition;
   * the real column is core_stats.deflate_to of the nominal one;
   * the 2023/2024 consistency check stops on a planted mismatch;
-  * a missing CPI-U year stops the stage instead of a nominal-only series.
+  * a missing CPI-U year stops the stage instead of a nominal-only series;
+  * 15's CBO cross-check note carries sq1_core's CBO year and premium.
 """
 from __future__ import annotations
 
@@ -129,3 +131,13 @@ def test_a_missing_cpi_year_stops_the_stage(mod, tmp_path):
         os.path.join(ref, "cpi_u_reference.csv"), index=False)
     with pytest.raises(SystemExit, match="cpi_u_fetch.py"):
         mod.load_sfh_cpi(str(tmp_path), [2016, 2017, 2024])
+
+
+def test_the_cbo_note_matches_sq1_core(mod):
+    """D4.2c. 15 may not import sq1_core (core_io's LAYERING RULE), so it
+    restates the CBO (2017) figure its 2016 note cites. The two copies cannot
+    drift: the year is sq1_core's data year, the premium sq1_core's primary
+    single-family non-condo median."""
+    import sq1_core
+    assert mod.CBO_2016_MEDIAN_PREMIUM_YEAR == sq1_core.CBO_BENCHMARK_YEAR
+    assert mod.CBO_2016_MEDIAN_PREMIUM == sq1_core.CBO_PREMIUM_PRIMARY_SF_NONCONDO
