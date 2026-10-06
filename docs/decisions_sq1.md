@@ -4560,3 +4560,72 @@ Findings:
   (footnote; post hand-in).
 - 15 now loads 10_SQ2_indicators for its definitions; "15 is independent
   of the other stages" holds for data, not for code.
+
+## Full-chain confirmation run on the hand-in code (2026-10-05/06)
+
+Anchor b5f2d9e (README state). 42 data commits ee140cd..31ac0af: the
+primary pass 00, 03, 03b, 03c, 06, 07, 08, 09 x2, 09b x2, 07b, 09c,
+09d, 09e, 10_SQ2_indicators, sq2_hls, 10 --mode final, 10b, 10d, 10e,
+sq2_segmented, 11, 11b, 11c, 14, 14b, 15 --offline --api-all-years, 13
+--force; then the 2024_2025 pass 00, 03, 07b, 09c, 10_SQ2_indicators,
+sq2_hls, 10 --mode final, 10b, 10d, 10e, sq2_segmented, 11, 13 --force
+(C:\cl1_runs\run_chain.cmd; 16:46-23:08, three restarts after the
+guard stopped). Guard per stage: git status may show manifest.json
+(15: + provenance.json) only; one commit per stage. Result: EVERY
+analysis table of both passes is byte-identical to its committed
+version [run] - F-126 closed (09c and 10_SQ2_indicators with INTEGER
+deductible literals: byte-identical). Every manifest now records the
+hand-in code.
+
+Three stops, none a code defect:
+- 03c (48f631b): tables last captured 2026-07-28, before the 25.08.
+  re-pull; counts per cohort month differ by about 0.03 %, medians
+  unchanged; first committed manifest. F-132.
+- 14b (86dedaf): tables last captured 2026-08-14; Spearman rho
+  FIAR-rank vs flood EAL 0.077 -> 0.068 (2023), 0.044 -> 0.030 (2024),
+  all p > 0.5, verdict unchanged; ranks file line endings only (F-49).
+  F-133.
+- 15 (dba0fd7): --api-all-years adds the 2009-2018 cross-check rows to
+  the bridge table; local = API in every year, difference 0; series
+  unchanged.
+
+Afterwards two regression tests failed (test_only_declared_changes on
+the 09c and 10_SQ2_indicators manifests): the only differing field was
+the sha256 and size (+8 bytes) of data/processed/unit_panel_2023_2024.parquet,
+which 07b rewrote. CH-1 (837ace3 ledger on, c0f9b30 re-capture of the
+SQ1 and SQ2 baselines - manifests only, no result table moved -
+3aaaf88 retire; SQ1 entry retired into
+docs/sq1_regression_ledger_retired_2026-09-17.md, SQ2 entry in the
+module's RETIRED tuple): the baselines learn the new hash. F-134
+(agent, measured): 07b's to_parquet is byte-deterministic (three
+writes of the current panel reproduce the file byte for byte), so the
+panel's CONTENT changed - most likely a dtype of the deductible-sum
+columns after 0bd5889 (F-125: the one deductible table holds ints);
+07b's recorded counts are unchanged and every table reading the panel
+(09c, 10_SQ2_indicators, 10_SQ2_threshold, 10d, 11, 11c; 14 via its
+load_sibling copies) is byte-identical, so no number moved. The
+old file is not recoverable (only its hash is frozen). Post hand-in:
+a content digest of the table in the manifests beside the file sha256,
+so a harmless byte change does not move downstream records.
+
+Process notes: the chain's commit messages say "after D3" (the
+author ran the earlier generator; each manifest carries the true
+commit, so nothing is lost). Author's suite after CH-1 at 3aaaf88:
+1988 passed, 1 xfailed, 4 warnings in 211.62s [run]; the two ids
+above the hand-in count (1986) are test_environment_agreement's two
+per-manifest tests for 03c's first committed manifest (48f631b),
+both green. New reference count: 1989 collected / 1988 passed /
+1 xfailed. Pushed: 3aaaf88, both branches (b5f2d9e..3aaaf88).
+
+Findings:
+- F-132 03c tables stale since the re-pull (closed by 48f631b).
+- F-133 14b tables stale since 2026-08-14 (closed by 86dedaf); 14b is
+  not re-run when 14 is - the README order says "14 and 14b", the chain
+  shows it must be enforced (post hand-in: 14b reads 14's manifest and
+  refuses when older).
+- F-134 unit_panel parquet content changed without any downstream
+  effect; writer deterministic; content digest as the fix (post
+  hand-in).
+- F-135 the regression baselines pin input-file hashes of untracked
+  parquet files; any re-run of a producer forces a re-capture even when
+  nothing downstream moves. Pin content digests instead (with F-134).
