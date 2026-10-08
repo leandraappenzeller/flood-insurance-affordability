@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-05T14:55:56+00:00",
-  "runtime_seconds": 52.346,
+  "executed_utc": "2026-10-08T06:49:18+00:00",
+  "runtime_seconds": 76.763,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "32a9fb1b32d72eb219c5e026251cdc3631bf6317",
+    "commit": "43e63763e83e60f92585990a1bd2ed961cd91845",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -30,23 +30,28 @@
   "inputs": [
     {
       "path": "data/processed/nfip_sfh_analysis.parquet",
-      "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a"
+      "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
+      "content_sha256": "content-v1:a1785efcc64712ef69695710d85e108c512ab2d4ab65e585985feaafeb93f8c3"
     },
     {
       "path": "data/processed/acs_analysis_2023.parquet",
-      "sha256": "0fff6da759613d7988243df8b313dc89d6ef39a8e27fc0aa10007825e07ab2c5"
+      "sha256": "0fff6da759613d7988243df8b313dc89d6ef39a8e27fc0aa10007825e07ab2c5",
+      "content_sha256": "content-v1:744106b7bb0843116d76cba74fdfbf3cdb0fa4525986c02020d20d445db7530b"
     },
     {
       "path": "data/processed/acs_analysis_2024.parquet",
-      "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3"
+      "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3",
+      "content_sha256": "content-v1:92e419da451f3f958ca03ebf1e328c9d28d203c31dfc9d62483cee6469dd3d12"
     },
     {
       "path": "data/processed/matched_tract_B19013_2023.parquet",
-      "sha256": "92e06ce88063d1e5f40b11bc9bda7729e002abd1cf5613bfc55d64cf96161a4a"
+      "sha256": "92e06ce88063d1e5f40b11bc9bda7729e002abd1cf5613bfc55d64cf96161a4a",
+      "content_sha256": "content-v1:49d5573a3b34f6072d4ad8efb99153e8d82caeb6156d72c88f0fec19b3249cb1"
     },
     {
       "path": "data/processed/nri_flood_index_tract.parquet",
-      "sha256": "df8dd93518f9726663df6072f36bc1374bd9efbd36ac28187a334c8328aecac2"
+      "sha256": "df8dd93518f9726663df6072f36bc1374bd9efbd36ac28187a334c8328aecac2",
+      "content_sha256": "content-v1:cf1aa4060d3460b3f6c86b7715ea78bc8acdcc04440d4cd9d1bfbe7187aaf45f"
     },
     {
       "path": "data/raw/tab20_tract20_tract10_natl.txt",
@@ -63,36 +68,41 @@
         "path": "data/processed/nfip_sfh_analysis.parquet",
         "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
         "size_bytes": 271887983,
-        "modified_utc": "2026-10-05T14:48:46+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T06:10:26+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:a1785efcc64712ef69695710d85e108c512ab2d4ab65e585985feaafeb93f8c3"
       },
       {
         "path": "data/processed/acs_analysis_2023.parquet",
         "sha256": "0fff6da759613d7988243df8b313dc89d6ef39a8e27fc0aa10007825e07ab2c5",
         "size_bytes": 9508481,
-        "modified_utc": "2026-10-05T14:51:41+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T06:43:06+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:744106b7bb0843116d76cba74fdfbf3cdb0fa4525986c02020d20d445db7530b"
       },
       {
         "path": "data/processed/acs_analysis_2024.parquet",
         "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3",
         "size_bytes": 9457683,
-        "modified_utc": "2026-10-05T14:51:41+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T06:43:07+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:92e419da451f3f958ca03ebf1e328c9d28d203c31dfc9d62483cee6469dd3d12"
       },
       {
         "path": "data/processed/matched_tract_B19013_2023.parquet",
         "sha256": "92e06ce88063d1e5f40b11bc9bda7729e002abd1cf5613bfc55d64cf96161a4a",
         "size_bytes": 1401336,
-        "modified_utc": "2026-10-05T14:51:47+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T06:43:14+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:49d5573a3b34f6072d4ad8efb99153e8d82caeb6156d72c88f0fec19b3249cb1"
       },
       {
         "path": "data/processed/nri_flood_index_tract.parquet",
         "sha256": "df8dd93518f9726663df6072f36bc1374bd9efbd36ac28187a334c8328aecac2",
         "size_bytes": 5054745,
-        "modified_utc": "2026-10-05T14:52:01+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T06:43:40+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:cf1aa4060d3460b3f6c86b7715ea78bc8acdcc04440d4cd9d1bfbe7187aaf45f"
       },
       {
         "path": "data/raw/tab20_tract20_tract10_natl.txt",
