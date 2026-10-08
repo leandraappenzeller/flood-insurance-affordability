@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-05T15:48:04+00:00",
-  "runtime_seconds": 70.271,
+  "executed_utc": "2026-10-08T08:55:32+00:00",
+  "runtime_seconds": 99.627,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "58f3f9fda37a95cc03d51d3e8e10c4a9f2657a7d",
+    "commit": "549523dae7faf0680db2df57c1e8e2ad7a10fcbb",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -30,31 +30,37 @@
   "inputs": [
     {
       "path": "data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet",
-      "sha256": "6be695bf6fd76673d00213b5f134317583e63221ce4aea58e7b14b46113c4bec"
+      "sha256": "6be695bf6fd76673d00213b5f134317583e63221ce4aea58e7b14b46113c4bec",
+      "content_sha256": "content-v1:0e21cb8b189bf02a947df3cb69968f6a02d3ea7575c1159718607be5639838cb"
     },
     {
       "path": "data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet",
-      "sha256": "03b9db9266822ed1fced091d46424d894732b638aaed202e2259b6a5e72ade65"
+      "sha256": "03b9db9266822ed1fced091d46424d894732b638aaed202e2259b6a5e72ade65",
+      "content_sha256": "content-v1:ef8fdc7785aac6c79e23d84d510e2fe25ed6399c86064831652420d20ac70032"
     },
     {
       "path": "data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet",
-      "sha256": "439ac2744f62cccd2887e7dc3ce9146907921aa5428c00723f136d8997f702b6"
+      "sha256": "439ac2744f62cccd2887e7dc3ce9146907921aa5428c00723f136d8997f702b6",
+      "content_sha256": "content-v1:de1505c2accba934bec49f5c3b4183699bf040c103d1a46543bb53e2a034ff4f"
     },
     {
       "path": "data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet",
-      "sha256": "9157e074d1a05db7f25673c51e0a357660a5c228992b50cb2f07134f4227c233"
+      "sha256": "9157e074d1a05db7f25673c51e0a357660a5c228992b50cb2f07134f4227c233",
+      "content_sha256": "content-v1:2e3b356441c25d1383744c2e4a145f7066227a8f4482b498b369bc348b398fb3"
     },
     {
       "path": "data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet",
-      "sha256": "b226f8d9a593eec0612fe5c3a9b1d2845c415d8ba11b246b8020aa806b2baf31"
+      "sha256": "b226f8d9a593eec0612fe5c3a9b1d2845c415d8ba11b246b8020aa806b2baf31",
+      "content_sha256": "content-v1:47affc6bacfdc659df43b5cbbe745ffe822639abe3518ad005012a94dff0add8"
     },
     {
       "path": "data/processed/threshold_h3_lr_profile_DII_FIAR_bivariate.parquet",
-      "sha256": "df8ea30dbb6b4da6ecbd341de1c94c3040e568f806f1098422f4cab50ec6679b"
+      "sha256": "df8ea30dbb6b4da6ecbd341de1c94c3040e568f806f1098422f4cab50ec6679b",
+      "content_sha256": "content-v1:3959624532ca33b2bd33fd4983b80ac8ae7b91e49e1fc9cfd3f9b621e7e1e3ad"
     },
     {
       "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
-      "sha256": "32d0d11d859e01b29237d67c92d30698aa21529920be0187bcf5274eecce82fc"
+      "sha256": "54315f19596bbedebf6d35de00b690f0733552d4ec4c5a08ea20c6e80735f16f"
     }
   ],
   "provenance": {
@@ -63,49 +69,55 @@
         "path": "data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet",
         "sha256": "6be695bf6fd76673d00213b5f134317583e63221ce4aea58e7b14b46113c4bec",
         "size_bytes": 627667,
-        "modified_utc": "2026-10-05T15:02:07+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T06:58:35+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:0e21cb8b189bf02a947df3cb69968f6a02d3ea7575c1159718607be5639838cb"
       },
       {
         "path": "data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet",
         "sha256": "03b9db9266822ed1fced091d46424d894732b638aaed202e2259b6a5e72ade65",
         "size_bytes": 742137,
-        "modified_utc": "2026-10-05T15:02:07+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T06:58:35+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:ef8fdc7785aac6c79e23d84d510e2fe25ed6399c86064831652420d20ac70032"
       },
       {
         "path": "data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet",
         "sha256": "439ac2744f62cccd2887e7dc3ce9146907921aa5428c00723f136d8997f702b6",
         "size_bytes": 720849,
-        "modified_utc": "2026-10-05T15:06:29+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T07:05:07+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:de1505c2accba934bec49f5c3b4183699bf040c103d1a46543bb53e2a034ff4f"
       },
       {
         "path": "data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet",
         "sha256": "9157e074d1a05db7f25673c51e0a357660a5c228992b50cb2f07134f4227c233",
         "size_bytes": 707285,
-        "modified_utc": "2026-10-05T15:06:29+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T07:05:07+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:2e3b356441c25d1383744c2e4a145f7066227a8f4482b498b369bc348b398fb3"
       },
       {
         "path": "data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet",
         "sha256": "b226f8d9a593eec0612fe5c3a9b1d2845c415d8ba11b246b8020aa806b2baf31",
         "size_bytes": 712874,
-        "modified_utc": "2026-10-05T15:10:41+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T07:11:23+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:47affc6bacfdc659df43b5cbbe745ffe822639abe3518ad005012a94dff0add8"
       },
       {
         "path": "data/processed/threshold_h3_lr_profile_DII_FIAR_bivariate.parquet",
         "sha256": "df8ea30dbb6b4da6ecbd341de1c94c3040e568f806f1098422f4cab50ec6679b",
         "size_bytes": 693539,
-        "modified_utc": "2026-10-05T15:10:41+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T07:11:23+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:3959624532ca33b2bd33fd4983b80ac8ae7b91e49e1fc9cfd3f9b621e7e1e3ad"
       },
       {
         "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
-        "sha256": "32d0d11d859e01b29237d67c92d30698aa21529920be0187bcf5274eecce82fc",
-        "size_bytes": 46071,
-        "modified_utc": "2026-10-05T15:26:52+00:00",
+        "sha256": "54315f19596bbedebf6d35de00b690f0733552d4ec4c5a08ea20c6e80735f16f",
+        "size_bytes": 46058,
+        "modified_utc": "2026-10-08T07:35:00+00:00",
         "status": "read"
       }
     ],
