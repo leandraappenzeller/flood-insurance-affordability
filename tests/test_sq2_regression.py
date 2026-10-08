@@ -1871,7 +1871,7 @@ RETIRED = RETIRED + _retire(
 )
 
 # ===============================================================
-# D4.2 (2026-10-06) - STAGED, SWITCHED OFF: the content digests realised
+# D4.2 (2026-10-06) - the content digests realised; RETIRED 2026-10-08
 # ===============================================================
 # D4.1 (f537a7b, F-134/F-135) records a content digest beside the byte digest
 # of every untracked intermediate a stage reads (core_io.content_digest_eligible:
@@ -1909,7 +1909,6 @@ RETIRED = RETIRED + _retire(
 # change. The top-level /inputs of the 09 / 09b / 09e manifests carry no
 # content_sha256 (those stages hash their inputs themselves), so only the
 # /provenance list is licensed there (the live check of 9b6fcbb failed on it).
-D42_CONTENT_DIGEST_LIVE: bool = True
 _D42_CONTENT_DIGEST: tuple[LedgerEntry, ...] = tuple(
     LedgerEntry(
         artefact=path,
@@ -1939,7 +1938,16 @@ _D42_CONTENT_DIGEST: tuple[LedgerEntry, ...] = tuple(
                 "content digest recorded from this run on"),
     ),
 )
-LEDGER = LEDGER + (_D42_CONTENT_DIGEST if D42_CONTENT_DIGEST_LIVE else ())
+# RETIRED 2026-10-08: verified LIVE with the switch on against the pre-capture
+# baseline, then realised in the re-capture f300218. The switch is gone;
+# LEDGER is back to the two C2 new_file entries.
+RETIRED = RETIRED + _retire(
+    _D42_CONTENT_DIGEST,
+    on="2026-10-08",
+    reason=("spent: verified LIVE by test_ledger_entries_are_live against the "
+            "pre-capture baseline (D4 night run, 9b6fcbb+), then realised in "
+            "the SQ2 baseline re-captured by the author in f300218"),
+)
 
 
 

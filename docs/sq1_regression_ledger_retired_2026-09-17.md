@@ -1461,3 +1461,173 @@ RETIRED = RETIRED + _retire(
 # Nothing is live again: the test file's LEDGER returns to the empty tuple.
 LEDGER = ()
 ```
+
+## Retired 2026-10-08 — D4.2, the content digests realised
+
+**What it declared.** Twelve entries. Seven, one per frozen SQ1 manifest that
+carries an eligible input record (a `data/processed/*.parquet|csv` file,
+`core_io.content_digest_eligible`), licence the added `content_sha256` -
+`/provenance/inputs[*]/content_sha256` everywhere, and `/inputs[*]/...` too
+where that list carries it (09c's and 09d's; 09, 09b and 09e hash their own
+top-level inputs without it). D4.1 (`f537a7b`, F-134/F-135) records a content
+digest beside the byte digest of every such input; the first chain run after
+it adds the key. Five more (D4.2f) licence, by name, the byte rewrites of
+unchanged content the night run made: the `fiar_sample_counts_*` /
+`fiar_unmatched_tracts_*` inputs (LF writers of D4.1; the CRLF form of each new
+file reproduces the frozen sha256), the SQ1 tables pinned in 09b's
+`depends_on_primary` and 09d's `input_hashes` (renormalised to LF, F-49; same
+check), and 07b's `unit_panel_2023_2024.parquet` (+39 bytes, written ORDER BY
+unit_id since D4.1; every table reading it byte-identical in the run). The SQ2
+twin (three content entries and one unit-panel entry) is retired in
+`tests/test_sq2_regression.py` under the same name.
+
+**Why it is spent.** Staged switched off in `9b6fcbb` (D4.2). After the D4
+night run (`9b6fcbb+`) the switch was set on and `test_ledger_entries_are_live`
+measured every entry LIVE against the baseline before the re-capture; the
+author re-captured the SQ1 baseline from the same run in `f300218`. The test
+file's `LEDGER` returns to `()`, byte for byte its state at `1146f28`.
+
+```python
+_D42_CONTENT_DIGEST: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
+        columns=("/inputs[*]/content_sha256",
+                 "/provenance/inputs[*]/content_sha256",),
+        change="added",
+        task="D4.2, content digests of D4.1 (F-134/F-135) realised by a chain run",
+        reason=("D4.1 records the content-v1 digest of every untracked intermediate a "
+                "stage reads beside its byte digest; the first run after it adds the "
+                "key to each eligible input record."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/diagnostics/sq1_income_basis_manifest.json",
+        columns=("/provenance/inputs[*]/content_sha256",),
+        change="added",
+        task="D4.2, content digests of D4.1 (F-134/F-135) realised by a chain run",
+        reason=("D4.1 records the content-v1 digest of every untracked intermediate a "
+                "stage reads beside its byte digest; the first run after it adds the "
+                "key to each eligible input record."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json",
+        columns=("/provenance/inputs[*]/content_sha256",),
+        change="added",
+        task="D4.2, content digests of D4.1 (F-134/F-135) realised by a chain run",
+        reason=("D4.1 records the content-v1 digest of every untracked intermediate a "
+                "stage reads beside its byte digest; the first run after it adds the "
+                "key to each eligible input record."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/owner_income_B25119/robustness/sq1_robustness_manifest.json",
+        columns=("/provenance/inputs[*]/content_sha256",),
+        change="added",
+        task="D4.2, content digests of D4.1 (F-134/F-135) realised by a chain run",
+        reason=("D4.1 records the content-v1 digest of every untracked intermediate a "
+                "stage reads beside its byte digest; the first run after it adds the "
+                "key to each eligible input record."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/primary/response/sq1_response_link_manifest.json",
+        columns=("/inputs[*]/content_sha256",
+                 "/provenance/inputs[*]/content_sha256",),
+        change="added",
+        task="D4.2, content digests of D4.1 (F-134/F-135) realised by a chain run",
+        reason=("D4.1 records the content-v1 digest of every untracked intermediate a "
+                "stage reads beside its byte digest; the first run after it adds the "
+                "key to each eligible input record."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/primary/sq1_primary_manifest.json",
+        columns=("/provenance/inputs[*]/content_sha256",),
+        change="added",
+        task="D4.2, content digests of D4.1 (F-134/F-135) realised by a chain run",
+        reason=("D4.1 records the content-v1 digest of every untracked intermediate a "
+                "stage reads beside its byte digest; the first run after it adds the "
+                "key to each eligible input record."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/robustness/sq1_robustness_manifest.json",
+        columns=("/provenance/inputs[*]/content_sha256",),
+        change="added",
+        task="D4.2, content digests of D4.1 (F-134/F-135) realised by a chain run",
+        reason=("D4.1 records the content-v1 digest of every untracked intermediate a "
+                "stage reads beside its byte digest; the first run after it adds the "
+                "key to each eligible input record."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/primary/sq1_primary_manifest.json",
+        columns=("/inputs[2]/sha256",
+                 "/inputs[3]/sha256",
+                 "/provenance/inputs[2]/sha256",
+                 "/provenance/inputs[2]/size_bytes",
+                 "/provenance/inputs[3]/sha256",
+                 "/provenance/inputs[3]/size_bytes",),
+        change="modified",
+        task="D4.2f, the D4 night run's byte rewrites of unchanged content",
+        reason=("LF rewrite by the D4.1 writers; content digest recorded from this run "
+                "on (data/processed/fiar_sample_counts_B19013.csv [2], "
+                "fiar_unmatched_tracts_B19013.csv [3])"),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json",
+        columns=("/inputs[2]/sha256",
+                 "/inputs[3]/sha256",
+                 "/provenance/inputs[2]/sha256",
+                 "/provenance/inputs[2]/size_bytes",
+                 "/provenance/inputs[3]/sha256",
+                 "/provenance/inputs[3]/size_bytes",),
+        change="modified",
+        task="D4.2f, the D4 night run's byte rewrites of unchanged content",
+        reason=("LF rewrite by the D4.1 writers; content digest recorded from this run "
+                "on (data/processed/fiar_sample_counts_B25119_owner.csv [2], "
+                "fiar_unmatched_tracts_B25119_owner.csv [3])"),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/robustness/sq1_robustness_manifest.json",
+        columns=("/inputs[3]/sha256",
+                 "/provenance/inputs[3]/sha256",
+                 "/provenance/inputs[3]/size_bytes",
+                 "/depends_on_primary/sha256/*",),
+        change="modified",
+        task="D4.2f, the D4 night run's byte rewrites of unchanged content",
+        reason=("LF rewrite by the D4.1 writers; content digest recorded from this run "
+                "on (data/processed/fiar_unmatched_tracts_B19013.csv [3]); "
+                "depends_on_primary: the seven primary tables renormalised to LF (F-49)"),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/owner_income_B25119/robustness/sq1_robustness_manifest.json",
+        columns=("/inputs[3]/sha256",
+                 "/provenance/inputs[3]/sha256",
+                 "/provenance/inputs[3]/size_bytes",
+                 "/depends_on_primary/sha256/*",),
+        change="modified",
+        task="D4.2f, the D4 night run's byte rewrites of unchanged content",
+        reason=("LF rewrite by the D4.1 writers; content digest recorded from this run "
+                "on (data/processed/fiar_unmatched_tracts_B25119_owner.csv [3]); "
+                "depends_on_primary: the seven primary tables renormalised to LF (F-49)"),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
+        columns=("/input_hashes/output/tables/sq1/primary/01_sample_and_rr2_audit.csv",
+                 "/input_hashes/output/tables/sq1/primary/03_benchmark_comparison_2024.csv",
+                 "/input_hashes/output/tables/sq1/robustness/r02_no_contents_coverage_subsample.csv",
+                 "/input_hashes/output/tables/sq1/robustness/r03_minimum_policy_floor.csv",),
+        change="modified",
+        task="D4.2f, the D4 night run's byte rewrites of unchanged content",
+        reason=("the four SQ1 tables 09d reads, renormalised to LF (F-49); content "
+                "unchanged (the CRLF form reproduces each frozen hash)"),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/primary/response/sq1_response_link_manifest.json",
+        columns=("/inputs[4]/sha256",
+                 "/provenance/inputs[4]/sha256",
+                 "/provenance/inputs[4]/size_bytes",),
+        change="modified",
+        task="D4.2f, the D4 night run's byte rewrites of unchanged content",
+        reason=("07b rewrote unit_panel_2023_2024.parquet (+39 bytes) ORDER BY unit_id "
+                "(D4.1); every table reading it byte-identical in the night run; "
+                "content digest recorded from this run on"),
+    ),
+)
+# retired 2026-10-08: spent: verified LIVE by test_ledger_entries_are_live against the pre-capture baseline (D4 night run, 9b6fcbb+), then realised in the baselines re-captured by the author in f300218
+```
