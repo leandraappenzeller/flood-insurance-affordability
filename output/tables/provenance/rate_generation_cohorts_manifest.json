@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-05T14:48:57+00:00",
-  "runtime_seconds": 1.562,
+  "executed_utc": "2026-10-08T06:43:04+00:00",
+  "runtime_seconds": 1.588,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "11d357901093ba2224d40fb33212595480314f9f",
+    "commit": "25c3288581eb8b23346a3e789e91850c70e77a5f",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -30,7 +30,8 @@
   "inputs": [
     {
       "path": "data/processed/nfip_sfh_analysis.parquet",
-      "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a"
+      "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
+      "content_sha256": "content-v1:a1785efcc64712ef69695710d85e108c512ab2d4ab65e585985feaafeb93f8c3"
     }
   ],
   "provenance": {
@@ -39,8 +40,9 @@
         "path": "data/processed/nfip_sfh_analysis.parquet",
         "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
         "size_bytes": 271887983,
-        "modified_utc": "2026-10-05T14:48:46+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T06:10:26+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:a1785efcc64712ef69695710d85e108c512ab2d4ab65e585985feaafeb93f8c3"
       }
     ],
     "environment_files": [
