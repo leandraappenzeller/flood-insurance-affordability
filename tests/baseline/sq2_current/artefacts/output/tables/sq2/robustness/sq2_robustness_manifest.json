@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-05T15:42:59+00:00",
-  "runtime_seconds": 349.142,
+  "executed_utc": "2026-10-08T07:59:20+00:00",
+  "runtime_seconds": 518.667,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "aa2398c3d5103a84f7d332c48cbae161a2838205",
+    "commit": "a66a6abbe395b0b716897170e1719346840cae1e",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -30,15 +30,18 @@
   "inputs": [
     {
       "path": "data/processed/nfip_sfh_analysis.parquet",
-      "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a"
+      "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
+      "content_sha256": "content-v1:a1785efcc64712ef69695710d85e108c512ab2d4ab65e585985feaafeb93f8c3"
     },
     {
       "path": "data/processed/fiar_tract_B19013_2023.parquet",
-      "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11"
+      "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
+      "content_sha256": "content-v1:fbcc1c370f9b5730024e9168af9d63bb182d7ae59690b136d53a4fd40c113288"
     },
     {
       "path": "data/processed/acs_analysis_2023.parquet",
-      "sha256": "0fff6da759613d7988243df8b313dc89d6ef39a8e27fc0aa10007825e07ab2c5"
+      "sha256": "0fff6da759613d7988243df8b313dc89d6ef39a8e27fc0aa10007825e07ab2c5",
+      "content_sha256": "content-v1:744106b7bb0843116d76cba74fdfbf3cdb0fa4525986c02020d20d445db7530b"
     },
     {
       "path": "data/raw/tab20_tract20_tract10_natl.txt",
@@ -55,22 +58,25 @@
         "path": "data/processed/nfip_sfh_analysis.parquet",
         "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
         "size_bytes": 271887983,
-        "modified_utc": "2026-10-05T14:48:46+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T06:10:26+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:a1785efcc64712ef69695710d85e108c512ab2d4ab65e585985feaafeb93f8c3"
       },
       {
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
         "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
         "size_bytes": 5768457,
-        "modified_utc": "2026-10-05T14:52:04+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T06:43:43+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:fbcc1c370f9b5730024e9168af9d63bb182d7ae59690b136d53a4fd40c113288"
       },
       {
         "path": "data/processed/acs_analysis_2023.parquet",
         "sha256": "0fff6da759613d7988243df8b313dc89d6ef39a8e27fc0aa10007825e07ab2c5",
         "size_bytes": 9508481,
-        "modified_utc": "2026-10-05T14:51:41+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T06:43:06+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:744106b7bb0843116d76cba74fdfbf3cdb0fa4525986c02020d20d445db7530b"
       },
       {
         "path": "data/raw/tab20_tract20_tract10_natl.txt",
