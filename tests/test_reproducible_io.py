@@ -261,3 +261,23 @@ def test_environment_info_records_an_absent_package_and_raises_on_a_bug(monkeypa
     monkeypatch.setattr(builtins, "__import__", broken)
     with pytest.raises(RuntimeError, match="a bug"):
         core_io.environment_info()
+
+
+def test_attrition_report_formats_and_a_zero_start(capsys):
+    """D4.4: core_io's attrition pair (03, 06, 07, 10_SQ2_threshold). The
+    formatting choices that differed between the copies are parameters."""
+    import pandas as pd
+    log: list = []
+    df = core_io.apply_filter(pd.DataFrame({"x": range(10)}),
+                              pd.Series([True] * 7 + [False] * 3), "1", "keep seven", log)
+    assert len(df) == 7 and log == [("1", "keep seven", 3, 7)]
+    log.append(("C", "rescue adds rows", -2, 9))
+    capsys.readouterr()
+    core_io.print_attrition_report(log, unit="records")
+    plain = capsys.readouterr().out
+    assert "Starting sample: 10 records" in plain and "30.0000%" in plain
+    core_io.print_attrition_report(log, removed_pct_decimals=2, signed_removed=True)
+    signed = capsys.readouterr().out
+    assert "30.00%" in signed and "-2" in signed and "+" not in plain.split("rescue")[1][:20]
+    core_io.print_attrition_report([("1", "empty", 0, 0)], n_start=0, n_final=0)
+    assert "0.00%" in capsys.readouterr().out          # no ZeroDivisionError

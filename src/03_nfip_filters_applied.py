@@ -144,49 +144,15 @@ NFIP_MAX_CONTENTS_COVERAGE: float = nfip_universes.NFIP_MAX_CONTENTS_COVERAGE_US
 MOBILE_HOME_FLOOR_CODE: int = 5
 
 # Type alias for the attrition log entries: (filter_id, description, n_removed, n_remaining)
-AttritionLog = list[tuple[str, str, int, int]]
+AttritionLog = core_io.AttritionLog
 
 
 # #####################################################################
 # 4  HELPERS
 # #####################################################################
 
-def apply_filter(
-    df: pd.DataFrame,
-    mask: "pd.Series[bool]",
-    filter_id: str,
-    description: str,
-    attrition_log: AttritionLog,
-) -> pd.DataFrame:
-    """
-    Apply *mask* to *df*, log attrition, and print a summary line.
-
-    Parameters
-    ----------
-    df : pd.DataFrame
-        Current working dataset.
-    mask : pd.Series
-        Boolean mask — True = row is retained.
-    filter_id : str
-        Unique filter identifier (e.g. "1", "12-25").
-    description : str
-        Short human-readable description of the filter criterion.
-    attrition_log : AttritionLog
-        Mutable list; each call appends a (filter_id, description,
-        n_removed, n_remaining) tuple.
-
-    Returns
-    -------
-    pd.DataFrame
-        Filtered dataset.
-    """
-    n_before = len(df)
-    df = df[mask]
-    n_removed = n_before - len(df)
-    attrition_log.append((filter_id, description, n_removed, len(df)))
-    print(f"Filter {filter_id:<3} | {description:<48} "
-          f"removed {n_removed:>8,} | remaining {len(df):,}")
-    return df
+#: core_io's (D4.4: one copy for 03, 06, 07 and 10_SQ2_threshold).
+apply_filter = core_io.apply_filter
 
 
 def apply_quality_filters(
@@ -433,40 +399,6 @@ def apply_explore_filters(
     return df
 
 
-def print_attrition_report(
-    attrition_log: AttritionLog,
-    n_start: "int | None" = None,
-    n_final: "int | None" = None,
-) -> None:
-    """Print the full attrition report table to stdout. When omitted, *n_start*/*n_final*
-    default to the log's own first pre-filter count and last remaining count, so the
-    table is internally consistent by construction."""
-    if n_start is None:
-        n_start = (attrition_log[0][2] + attrition_log[0][3]) if attrition_log else 0
-    if n_final is None:
-        n_final = attrition_log[-1][3] if attrition_log else n_start
-    w = 100
-    print(f"\n{'=' * w}")
-    print(f"{'ATTRITION REPORT':^{w}}")
-    print(f"{'=' * w}")
-    print(f"  Starting sample: {n_start:,} records")
-    print(f"{'=' * w}")
-    print(f"  {'Filter':<8} {'Description':<50} {'Removed':>10} "
-          f"{'% of Start':>11} {'Remaining':>12} {'% of Start':>11}")
-    print(f"  {'-' * 96}")
-    for fid, desc, removed, remaining in attrition_log:
-        pct_removed   = 100 * removed / n_start
-        pct_remaining = 100 * remaining / n_start
-        print(f"  {fid:<8} {desc:<50} {removed:>10,} "
-              f"{pct_removed:>10.4f}% {remaining:>12,} {pct_remaining:>10.2f}%")
-    print(f"  {'-' * 96}")
-    total_removed = n_start - n_final
-    print(f"  {'Total':<8} {'':<50} {total_removed:>10,} "
-          f"{100 * total_removed / n_start:>10.2f}% "
-          f"{n_final:>12,} {100 * n_final / n_start:>10.2f}%")
-    print(f"{'=' * w}")
-
-
 def main(allow_dirty: bool = False, force: bool = False) -> None:
     """Entry point: load, filter, report, and save the analysis-ready dataset."""
     # Artefacts that correspond to no commit cannot support a
@@ -499,7 +431,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     df = apply_quality_filters(df, attrition_log)
     df = apply_explore_filters(df, con, NFIP_PATH, attrition_log)
 
-    print_attrition_report(attrition_log, n_start, len(df))
+    core_io.print_attrition_report(attrition_log, n_start, len(df), unit="records")
 
     print(f"\nSaving analysis dataset to {output_path}...")
     df.to_parquet(output_path, index=False)

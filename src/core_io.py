@@ -1596,3 +1596,69 @@ SQ2_HLS_MANDATORY_POINTS_TABLE: str = "sq2_hls_mandatory_points.csv"     # sq2_h
 # --- docs -------------------------------------------------------------------
 #: The written algorithm the HLS grid bootstrap implements (docs/).
 HLS_ALGORITHM_DOC: str = "sq2_hls_grid_bootstrap_algorithm.md"
+
+
+# =============================================================
+# 12. FILTER ATTRITION
+# =============================================================
+# D4.4: the filter-and-report pair four stages carried as copies (03, 06, 07,
+# 10_SQ2_threshold). A stage applies its filters through apply_filter, which
+# logs each step, and prints the table once with print_attrition_report. The
+# three formatting choices that differed between the copies are parameters, so
+# every stage prints exactly what it printed before.
+
+#: One row per filter step: (filter_id, description, n_removed, n_remaining).
+AttritionLog = list[tuple[str, str, int, int]]
+
+
+def apply_filter(df: pd.DataFrame, mask: pd.Series, filter_id: str, description: str,
+                 attrition_log: AttritionLog) -> pd.DataFrame:
+    """*df* restricted to the rows where *mask* is True; appends (filter_id,
+    description, n_removed, n_remaining) to *attrition_log* and prints one
+    summary line."""
+    n_before = len(df)
+    df = df[mask]
+    n_removed = n_before - len(df)
+    attrition_log.append((filter_id, description, n_removed, len(df)))
+    print(f"Filter {filter_id:<3} | {description:<48} "
+          f"removed {n_removed:>8,} | remaining {len(df):,}")
+    return df
+
+
+def print_attrition_report(attrition_log: AttritionLog, n_start: int | None = None,
+                           n_final: int | None = None, unit: str = "tracts",
+                           removed_pct_decimals: int = 4,
+                           signed_removed: bool = False) -> None:
+    """Print the attrition table of *attrition_log*. *n_start* / *n_final*
+    default to the log's own first pre-filter count and last remaining count,
+    so the table is internally consistent by construction. *unit* names what is
+    counted ("tracts", "records"); *removed_pct_decimals* is the precision of
+    the removed share; *signed_removed* prints a negative removal (a step that
+    ADDS rows, 07's vintage rescue) with its sign. A zero start prints 0 %."""
+    if n_start is None:
+        n_start = (attrition_log[0][2] + attrition_log[0][3]) if attrition_log else 0
+    if n_final is None:
+        n_final = attrition_log[-1][3] if attrition_log else n_start
+    w = 100
+    print(f"\n{'=' * w}")
+    print(f"{'ATTRITION REPORT':^{w}}")
+    print(f"{'=' * w}")
+    print(f"  Starting sample: {n_start:,} {unit}")
+    print(f"{'=' * w}")
+    print(f"  {'Filter':<8} {'Description':<50} {'Removed':>10} "
+          f"{'% of Start':>11} {'Remaining':>12} {'% of Start':>11}")
+    print(f"  {'-' * 96}")
+    for fid, desc, removed, remaining in attrition_log:
+        pct_removed = 100 * removed / n_start if n_start else 0.0
+        pct_remaining = 100 * remaining / n_start if n_start else 0.0
+        removed_str = (f"{removed:+,}" if signed_removed and removed < 0
+                       else f"{removed:,}")
+        print(f"  {fid:<8} {desc:<50} {removed_str:>10} "
+              f"{pct_removed:>10.{removed_pct_decimals}f}% {remaining:>12,} "
+              f"{pct_remaining:>10.2f}%")
+    print(f"  {'-' * 96}")
+    total_removed = n_start - n_final
+    print(f"  {'Total':<8} {'':<50} {total_removed:>10,} "
+          f"{100 * total_removed / n_start if n_start else 0:>10.2f}% "
+          f"{n_final:>12,} {100 * n_final / n_start if n_start else 0:>10.2f}%")
+    print(f"{'=' * w}")

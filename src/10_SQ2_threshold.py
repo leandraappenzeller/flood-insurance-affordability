@@ -324,7 +324,7 @@ ACS_ANALYSIS_FILENAME_TMPL = core_io.ACS_ANALYSIS_FILENAME_TMPL
 CROSSWALK_FILENAME = core_io.CROSSWALK_FILENAME
 CT_RELATIONSHIP_FILENAME = core_geo.CT_RELATIONSHIP_FILENAME
 
-AttritionLog = list[tuple[str, str, int, int]]
+AttritionLog = core_io.AttritionLog
 
 # #####################################################################
 # 2  SAMPLES, PANELS AND OUTCOMES (frame, censoring, controls, cell samples)
@@ -333,57 +333,8 @@ AttritionLog = list[tuple[str, str, int, int]]
 
 # --- HELPERS ---
 
-def apply_filter(
-    df: pd.DataFrame,
-    mask: "pd.Series[bool]",
-    filter_id: str,
-    description: str,
-    attrition_log: AttritionLog,
-) -> pd.DataFrame:
-    """Apply *mask* to *df*, log attrition, and print a summary line. Copy of
-    07_acs_nfip_match.py's apply_filter() -- see that file for the parameter docs."""
-    n_before = len(df)
-    df = df[mask]
-    n_removed = n_before - len(df)
-    attrition_log.append((filter_id, description, n_removed, len(df)))
-    print(f"Filter {filter_id:<3} | {description:<48} "
-          f"removed {n_removed:>8,} | remaining {len(df):,}")
-    return df
-
-
-def print_attrition_report(
-    attrition_log: AttritionLog,
-    n_start: "int | None" = None,
-    n_final: "int | None" = None,
-    unit: str = "tracts",
-) -> None:
-    """Print the full attrition report table to stdout. Copy of 07_acs_nfip_match.py's; when
-    omitted, n_start/n_final default to the log's own first pre-filter count and last
-    remaining count, so the table is internally consistent by construction."""
-    if n_start is None:
-        n_start = (attrition_log[0][2] + attrition_log[0][3]) if attrition_log else 0
-    if n_final is None:
-        n_final = attrition_log[-1][3] if attrition_log else n_start
-    w = 100
-    print(f"\n{'=' * w}")
-    print(f"{'ATTRITION REPORT':^{w}}")
-    print(f"{'=' * w}")
-    print(f"  Starting sample: {n_start:,} {unit}")
-    print(f"{'=' * w}")
-    print(f"  {'Filter':<8} {'Description':<50} {'Removed':>10} "
-          f"{'% of Start':>11} {'Remaining':>12} {'% of Start':>11}")
-    print(f"  {'-' * 96}")
-    for fid, desc, removed, remaining in attrition_log:
-        pct_removed   = 100 * removed   / n_start if n_start else 0.0
-        pct_remaining = 100 * remaining / n_start if n_start else 0.0
-        print(f"  {fid:<8} {desc:<50} {removed:>10,} "
-              f"{pct_removed:>10.4f}% {remaining:>12,} {pct_remaining:>10.2f}%")
-    print(f"  {'-' * 96}")
-    total_removed = n_start - n_final
-    print(f"  {'Total':<8} {'':<50} {total_removed:>10,} "
-          f"{100 * total_removed / n_start if n_start else 0:>10.2f}% "
-          f"{n_final:>12,} {100 * n_final / n_start if n_start else 0:>10.2f}%")
-    print(f"{'=' * w}")
+#: core_io's (D4.4: one copy for 03, 06, 07 and 10_SQ2_threshold).
+apply_filter = core_io.apply_filter
 
 
 # --- ANALYSIS-UNIVERSE PANEL ---
@@ -428,7 +379,7 @@ def build_base_panel(proc_dir: str) -> tuple[pd.DataFrame, AttritionLog]:
                                                                         f"{ANALYSIS_STATES}",
         attrition_log,
     )
-    print_attrition_report(attrition_log, n_start, len(df))
+    core_io.print_attrition_report(attrition_log, n_start, len(df))
     print(f"\n  C20 units: {len(df):,} panel units, {int(df['is_merged'].sum()):,} of them "
           f"merged tract units ({int(df.loc[df['is_merged'], 'n_tracts_2020'].sum()):,} "
           f"2020 tracts); diagnostic only: {int((df['n_policies_y1'] > 0).sum()):,} "
