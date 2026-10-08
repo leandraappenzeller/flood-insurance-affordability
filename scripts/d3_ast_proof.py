@@ -702,7 +702,7 @@ def _delete_entries(rest: list[ast.stmt], name: str, keys: tuple[str, ...]) -> i
             continue
         v = stmt.value
         if isinstance(v, ast.Dict):
-            keep = [(k, x) for k, x in zip(v.keys, v.values)
+            keep = [(k, x) for k, x in zip(v.keys, v.values, strict=True)
                     if not (isinstance(k, ast.Constant) and k.value in keys)]
             gone += len(v.keys) - len(keep)
             v.keys, v.values = [k for k, _ in keep], [x for _, x in keep]
@@ -937,7 +937,8 @@ def prove(repo: str, anchor: str, rel: str) -> tuple[bool, str]:
     o_c = [ast.dump(s, include_attributes=False) for s in old_rest]
     n_c = [ast.dump(s, include_attributes=False) for s in new_rest]
     if o_c != n_c:
-        i = next((j for j, (x, y) in enumerate(zip(o_c, n_c)) if x != y), min(len(o_c), len(n_c)))
+        i = next((j for j, (x, y) in enumerate(zip(o_c, n_c, strict=False)) if x != y),
+                 min(len(o_c), len(n_c)))
         fails.append(f"C: non-def sequence differs at position {i} "
                      f"(old {len(o_c)}, new {len(n_c)})")
 

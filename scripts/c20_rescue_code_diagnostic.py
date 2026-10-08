@@ -185,7 +185,7 @@ def classify_codes(codes, codes20: set[str], rescue: set[str]) -> pd.Series:
 def successor_lists(topo: pd.DataFrame) -> dict[str, list[str]]:
     """legacy code -> its 2020 successors, from classify_vintage_topology."""
     return {k: [x for x in str(v).split(", ") if x]
-            for k, v in zip(topo["legacy_fips11"], topo["successors"])}
+            for k, v in zip(topo["legacy_fips11"], topo["successors"], strict=True)}
 
 
 def rescue_unit_table(rescue_codes, succ: dict[str, list[str]],
@@ -292,7 +292,7 @@ def connected_components(edges: pd.DataFrame) -> dict[str, list[list[str]]]:
             x = parent[x]
         return x
 
-    for a, b in zip(edges["GEOID_TRACT_10"], edges["GEOID_TRACT_20"]):
+    for a, b in zip(edges["GEOID_TRACT_10"], edges["GEOID_TRACT_20"], strict=True):
         ra, rb = find(("10", a)), find(("20", b))
         if ra != rb:
             parent[max(ra, rb)] = min(ra, rb)
@@ -715,7 +715,7 @@ def main(allow_dirty: bool = False) -> None:
                  for n in AD_TABLES}
     with tempfile.TemporaryDirectory(prefix="c20_ad_") as tmp:
         scratch: list[str] = []
-        for df, name in zip(ad_frames, AD_TABLES):
+        for df, name in zip(ad_frames, AD_TABLES, strict=True):
             core_io.write_table(df, tmp, name, scratch, tmp)
         ad_new = {n: core_io.sha256_file(os.path.join(tmp, n)) for n in AD_TABLES}
     diff = {n: (ad_before[n], ad_new[n]) for n in AD_TABLES if ad_before[n] != ad_new[n]}
@@ -725,7 +725,7 @@ def main(allow_dirty: bool = False) -> None:
 
     # --- write --------------------------------------------------------------
     written: list[str] = []
-    for df, name in zip(ad_frames, AD_TABLES):
+    for df, name in zip(ad_frames, AD_TABLES, strict=True):
         core_io.write_table(df, OUT_TABLES, name, written, BASE_DIR)
     ad_after = {n: core_io.sha256_file(os.path.join(OUT_TABLES, n)) for n in AD_TABLES}
     if ad_after != ad_before:

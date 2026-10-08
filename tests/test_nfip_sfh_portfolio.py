@@ -199,7 +199,7 @@ def test_the_2009_and_the_whole_thousands_notes(mod, analysis):
     tbl = mod.sfh_portfolio_table(pd.concat(rows, ignore_index=True),
                                   {2009: 214.537, 2020: 258.811, 2023: 304.702,
                                    2024: 313.689, 2025: 321.0})
-    notes = dict(zip(tbl.year, tbl.notes))
+    notes = dict(zip(tbl.year, tbl.notes, strict=True))
     assert mod.DEDUCTIBLE_2009_NOTE in notes[2009]
     assert "1 October 2009" in notes[2009]
     assert mod.COVERAGE_THOUSANDS_NOTE in notes[2023]

@@ -946,7 +946,7 @@ def distribution_stats(
 
     qs   = list(percentiles)
     vals = core_stats.weighted_quantiles(values, weights, qs)
-    out: dict[str, float] = {f"P{q}": v for q, v in zip(qs, vals)}
+    out: dict[str, float] = {f"P{q}": v for q, v in zip(qs, vals, strict=True)}
 
     p25 = out.get("P25", float("nan"))
     p50 = out.get("P50", float("nan"))

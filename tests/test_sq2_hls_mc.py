@@ -65,9 +65,9 @@ class TestRotBandwidth:
         rng = np.random.default_rng(3)
         na3 = [n * H.rot_bandwidth(rng.normal(0.0, 1.0, n)) ** 3
                for n in (250, 1000, 4000, 16000)]
-        assert all(b > a for a, b in zip(na3, na3[1:])), na3
+        assert all(b > a for a, b in zip(na3, na3[1:], strict=False)), na3
         # the ratio per 4x in n approaches 4^(2/5) = 1.741
-        ratios = [b / a for a, b in zip(na3, na3[1:])]
+        ratios = [b / a for a, b in zip(na3, na3[1:], strict=False)]
         assert all(1.4 < r < 2.2 for r in ratios), ratios
 
     def test_degenerate_threshold_variable_raises_rather_than_returning_zero(self):

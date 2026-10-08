@@ -711,7 +711,7 @@ class TestCountingUnitSelfDescription:
         assert set(r03["in_force_mode"]) == {"snapshot"}
         assert set(r03["snapshot_date"]) == {"2023-12-31", "2024-12-31"}
         assert set(r03["counting_unit"]) <= {_snapshot_label(2023), _snapshot_label(2024)}
-        for date, label in zip(r03["snapshot_date"], r03["counting_unit"]):
+        for date, label in zip(r03["snapshot_date"], r03["counting_unit"], strict=True):
             assert label == _snapshot_label(int(str(date)[:4])), (date, label)
 
     def test_the_regenerated_year_label_carries_the_measured_share(self) -> None:

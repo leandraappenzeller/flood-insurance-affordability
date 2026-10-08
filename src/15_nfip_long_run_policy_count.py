@@ -1801,7 +1801,7 @@ def main(allow_dirty: bool = False, force: bool = False,
         "validated against FEMA published series" if y in FEMA_PUBLISHED_PIF
         else ("not observed" if pd.isna(v)
               else "no official FEMA aggregate located for this year")
-        for y, v in zip(series.year, series.policies_in_force)]
+        for y, v in zip(series.year, series.policies_in_force, strict=True)]
 
     series = add_derived_columns(series)
     series["counting_method"] = "SUM(policyCount)"
@@ -1950,7 +1950,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     core_io.write_table(pf_tbl, out_dir, SFH_PORTFOLIO_TABLE, written, base_dir)
 
     fig_written: list[str] = []
-    for fig_name, with_published in zip(FIG_FILES, (True, False)):
+    for fig_name, with_published in zip(FIG_FILES, (True, False), strict=True):
         fig_path = os.path.join(base_dir, FIG_DIR, fig_name)
         if write_diagnostic_figure(series, fig_path, with_published=with_published):
             written.append(core_io.project_relative(fig_path, base_dir))

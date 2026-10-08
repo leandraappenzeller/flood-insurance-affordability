@@ -383,10 +383,10 @@ def draw_profile(profile: pd.DataFrame, n_zero: int, n_pos: int, n_succ: int,
     nrow = -(-len(PROFILE_VARS) // 3)
     fig, axes = plt.subplots(nrow, 3, figsize=(13, 3.7 * nrow))
     groups = tuple(zip(PROFILE_DRAWN_GROUPS,
-                       (GL.label("presence_none"), GL.label("presence_any"))))
+                       (GL.label("presence_none"), GL.label("presence_any")), strict=True))
     for ax in axes.flat[len(PROFILE_VARS):]:
         ax.set_visible(False)
-    for ax, (var, label) in zip(axes.flat, PROFILE_VARS):
+    for ax, (var, label) in zip(axes.flat, PROFILE_VARS, strict=False):
         mult, ylab = PROFILE_FIGURE[var]
         for i, (grp, _glab) in enumerate(groups):
             r = profile[(profile["variable"] == var) & (profile["group"] == grp)].iloc[0]

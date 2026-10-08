@@ -233,7 +233,7 @@ def fingerprint(path: str, key: tuple[str, ...]) -> dict[str, object]:
             for c in names) + f" FROM {src}").fetchone()
     finally:
         con.close()
-    per_column = dict(zip(names, sums))
+    per_column = dict(zip(names, sums, strict=True))
     return {
         "n_rows": int(n_rows),
         "n_keys": int(n_keys),

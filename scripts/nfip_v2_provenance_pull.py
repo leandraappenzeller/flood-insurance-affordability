@@ -549,7 +549,7 @@ def column_facts(path: str, columns: Sequence[str]) -> dict[str, Any]:
         f'SUM(CASE WHEN "{c}" IS NULL THEN 1 ELSE 0 END) AS "{c}"'
         for c in columns)
     row = con.execute(f"SELECT {nulls} FROM read_parquet('{safe}')").fetchone()
-    null_counts = {c: int(v) for c, v in zip(columns, row or [])}
+    null_counts = {c: int(v) for c, v in zip(columns, row or [], strict=False)}
 
     dates: dict[str, dict[str, Any]] = {}
     for col in ("policyEffectiveDate", "policyTerminationDate",

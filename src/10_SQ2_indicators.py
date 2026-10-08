@@ -2333,7 +2333,7 @@ def _load_state_abbr(proc_dir: str) -> dict[str, str]:
     p = _shared_input(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=Y0))
     df = pd.read_parquet(p, columns=["state_fips", "state_abbr"]).dropna().drop_duplicates()
     df["state_fips"] = df["state_fips"].astype(str).str.zfill(2)
-    return dict(zip(df["state_fips"], df["state_abbr"]))
+    return dict(zip(df["state_fips"], df["state_abbr"], strict=True))
 
 
 def _load_tract_fiar(proc_dir: str) -> pd.DataFrame:

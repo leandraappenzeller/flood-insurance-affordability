@@ -125,7 +125,7 @@ def compare(path: str, max_text: int, quiet: bool) -> bool:
         if not cols_equal:
             problems.append(f"columns differ: {len(h_old)} -> {len(h_new)}; "
                             f"first difference at "
-                            f"{next((i for i, (a, b) in enumerate(zip(mapped, h_new))
+                            f"{next((i for i, (a, b) in enumerate(zip(mapped, h_new, strict=False))
                                      if a != b), min(len(h_old), len(h_new)))}")
             ok = False
         rows_equal = len(old) == len(new)
@@ -134,13 +134,13 @@ def compare(path: str, max_text: int, quiet: bool) -> bool:
             ok = False
         n_num = 0
         if cols_equal and rows_equal:
-            for r, (ro, rn) in enumerate(zip(old[1:], new[1:]), start=1):
+            for r, (ro, rn) in enumerate(zip(old[1:], new[1:], strict=True), start=1):
                 if len(ro) != len(rn):
                     problems.append(f"row {r}: {len(ro)} -> {len(rn)} cells")
                     ok = False
                     continue
                 key = ro[0] if ro else ""
-                for c, (a, b) in enumerate(zip(ro, rn)):
+                for c, (a, b) in enumerate(zip(ro, rn, strict=True)):
                     if a == b:
                         continue
                     fa, fb = as_float(a), as_float(b)

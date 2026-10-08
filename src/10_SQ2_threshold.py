@@ -3818,7 +3818,7 @@ def _cell_diagnostic_frames(stages: dict[str, Any], sub: pd.DataFrame,
         # estimator absorbing it. Same statistic as family A and B.
         **dict(zip(("resid_moran_I", "resid_moran_E", "resid_moran_z",
                     "resid_moran_p"),
-                   core_stats.morans_i_block_residuals(fit["resid"], c))),
+                   core_stats.morans_i_block_residuals(fit["resid"], c), strict=True)),
         # sum_i r_i^2 / (n - k). The "_weighted" suffix is a LEGACY NAME
         # kept so the diagnostics schema does not move mid-thesis; the fit
         # is unweighted OLS and this is its ordinary residual variance.

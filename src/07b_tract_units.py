@@ -202,7 +202,7 @@ def build_units(rel: pd.DataFrame, codes_with_policies: set[str]) -> pd.DataFram
             x = parent[x]
         return x
 
-    for a, b in zip(edges["GEOID_TRACT_10"], edges["GEOID_TRACT_20"]):
+    for a, b in zip(edges["GEOID_TRACT_10"], edges["GEOID_TRACT_20"], strict=True):
         ra, rb = find(("10", a)), find(("20", b))
         if ra != rb:
             parent[max(ra, rb)] = min(ra, rb)

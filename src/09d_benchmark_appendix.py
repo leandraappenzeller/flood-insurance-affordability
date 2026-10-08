@@ -908,7 +908,7 @@ def build_distribution(df: pd.DataFrame, year: int) -> pd.DataFrame:
         }
 
     quantiles = core_stats.weighted_quantiles(values, w_equal, list(APPENDIX_PERCENTILES))
-    by_pct = dict(zip(APPENDIX_PERCENTILES, quantiles))
+    by_pct = dict(zip(APPENDIX_PERCENTILES, quantiles, strict=True))
 
     rows: list[dict[str, object]] = [
         _row(f"P{q}", by_pct[q], core.WEIGHT_EQUAL, "share of household income",

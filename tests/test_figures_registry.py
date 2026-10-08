@@ -116,7 +116,7 @@ def test_successor_rescue_keeps_the_highest_rank():
                         "GEOID_TRACT_20": ["X", "X", "Y"]})
     frame = pd.DataFrame({"GEOID_TRACT_10": ["A", "B"], "n": [3, 9], "med": [100.0, 200.0]})
     out = core_geo.successor_rescue(rel, frame, rank="n")
-    assert dict(zip(out["GEOID_TRACT_20"], out["med"])) == {"X": 200.0}
+    assert dict(zip(out["GEOID_TRACT_20"], out["med"], strict=True)) == {"X": 200.0}
 
 
 

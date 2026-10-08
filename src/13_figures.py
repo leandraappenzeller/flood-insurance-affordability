@@ -507,7 +507,7 @@ def _read_tract_shapes(shp_path: str):
     sf = shapefile.Reader(shp_path)
     gi = [f[0] for f in sf.fields[1:]].index("GEOID")
     out = []
-    for shp, rec in zip(sf.iterShapes(), sf.iterRecords()):
+    for shp, rec in zip(sf.iterShapes(), sf.iterRecords(), strict=True):
         if shp is None or rec is None:
             continue
         pts = shp.points
@@ -588,7 +588,7 @@ def draw_owner_vs_free_and_clear(inputs: dict, out_path: str) -> None:
     if len(YEARS) == 1:
         axes = [axes]
 
-    for ax, year in zip(axes, YEARS):
+    for ax, year in zip(axes, YEARS, strict=False):
         b25003 = pd.read_parquet(inputs[f"b25003_{year}"],
                                  columns=["fips11", "tenure_total", "owner_occupied"])
         b25091 = pd.read_parquet(inputs[f"b25091_{year}"],
@@ -647,7 +647,7 @@ def draw_policies_per_tract(inputs: dict, out_path: str) -> None:
     if len(YEARS) == 1:
         axes = [axes]
 
-    for ax, year in zip(axes, YEARS):
+    for ax, year in zip(axes, YEARS, strict=False):
         n = counts_by_year[year]
         bar_counts = [int((n == v).sum()) for v in range(1, individual_max + 1)]
         bar_counts += [int(((n > individual_max) & (n <= 50)).sum())]
@@ -656,7 +656,7 @@ def draw_policies_per_tract(inputs: dict, out_path: str) -> None:
                alpha=0.75, width=0.8)
         y_top = max(bar_counts)
 
-        for thresh, lc in zip(thresholds, thresh_colors):
+        for thresh, lc in zip(thresholds, thresh_colors, strict=False):
             # The line sits at the left edge of the bar for `thresh` policies.
             x_cut = thresh - 1.5
             pct_tracts = 100.0 * float((n >= thresh).sum()) / float(len(n))
@@ -874,7 +874,7 @@ def draw_attrition_waterfall(inputs: dict, out_path: str) -> None:
     ax_in.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}k"))
     ax_in.tick_params(labelsize=7)
     ax_in.grid(axis="y", lw=0.4, alpha=0.35)
-    for bi, (yv, col) in enumerate(zip(ib, ic)):
+    for bi, (yv, col) in enumerate(zip(ib, ic, strict=False)):
         ax_in.text(bi, yv + max(ib) * 0.03, f"{yv:.0f}k", ha="center", va="bottom",
                    fontsize=7.5, color=col, fontweight="bold")
     ax_in.set_ylim(0, max(ib) * 1.20)
@@ -1006,7 +1006,7 @@ def draw_income_vs_fiar(inputs: dict, out_path: str, *, fiar_col: str, color: st
     if len(YEARS) == 1:
         axes = [axes]
 
-    for ax, year in zip(axes, YEARS):
+    for ax, year in zip(axes, YEARS, strict=False):
         fiar = pd.read_parquet(inputs[f"fiar_{year}"],
                                columns=["fips11", "median_hh_income", fiar_col])
         fiar = fiar.dropna(subset=["median_hh_income", fiar_col])
@@ -1052,7 +1052,7 @@ def draw_income_vs_fiar_by_contents(inputs: dict, out_path: str, *, fiar_col: st
     if len(YEARS) == 1:
         axes = [axes]
 
-    for ax, year in zip(axes, YEARS):
+    for ax, year in zip(axes, YEARS, strict=False):
         fiar = pd.read_parquet(inputs[f"fiar_{year}"],
                                columns=["fips11", "median_hh_income", fiar_col,
                                         "share_with_contents"])
@@ -1157,7 +1157,7 @@ def draw_premium_and_income(inputs: dict, out_path: str) -> None:
     fig, axes = plt.subplots(1, 2, figsize=(12.0, 4.8))
     panels = (("premium_policy_median", prem, xs, "#c0392b"),
               ("income_policy_median", inc, yrs, "#2166ac"))
-    for ax, (key, vals, px, col) in zip(axes, panels):
+    for ax, (key, vals, px, col) in zip(axes, panels, strict=False):
         ax.plot(px, [vals[x] for x in px], "-", color=col, lw=2.0, zorder=2)
         if y16 in px:
             ax.plot([y16], [vals[y16]], "o", ms=8, mfc="white", mec=col, mew=1.8,
@@ -1619,7 +1619,7 @@ def draw_coverage_by_income_tercile(inputs: dict, out_path: str, *, year: int) -
                                         ">10 policies"))
 
     fig, axes = plt.subplots(1, 3, figsize=(15, 6))
-    for ax, terc in zip(axes, ["Low", "Medium", "High"]):
+    for ax, terc in zip(axes, ["Low", "Medium", "High"], strict=False):
         sub = pie[pie["income_tercile"] == terc]
         counts = sub["coverage"].value_counts().reindex(order, fill_value=0)
         total = int(counts.sum())
@@ -1668,7 +1668,7 @@ def draw_premium_map(inputs: dict, out_path: str, *, scope_label: str, figsize,
     """).df()
     con.close()
     mprem["geoid"] = core_geo.geoids(mprem["geoid"], "tract")
-    pmap = dict(zip(mprem["geoid"], mprem["med"]))
+    pmap = dict(zip(mprem["geoid"], mprem["med"], strict=True))
 
     rel = pd.read_csv(inputs["crosswalk"], sep="|", dtype=str,
                       usecols=["GEOID_TRACT_10", "GEOID_TRACT_20"])
@@ -1676,7 +1676,7 @@ def draw_premium_map(inputs: dict, out_path: str, *, scope_label: str, figsize,
     rel["GEOID_TRACT_20"] = core_geo.geoids(rel["GEOID_TRACT_20"], "tract")
     resc = core_geo.successor_rescue(rel, mprem.rename(columns={"geoid": "GEOID_TRACT_10"}),
                                      rank="n")
-    succ = dict(zip(resc["GEOID_TRACT_20"], resc["med"]))
+    succ = dict(zip(resc["GEOID_TRACT_20"], resc["med"], strict=True))
 
     bbox, shapes = _read_tract_shapes(inputs["shp"])
     if projection == "latcorr":
@@ -1818,7 +1818,7 @@ def draw_headline_forest(inputs: dict, out_path: str) -> None:
     fig, ax = plt.subplots(figsize=(9, 5.6))
     ys = list(range(len(rows)))[::-1]
     xmax = 0.0
-    for (key, _lbl, _desc), yy in zip(rows, ys):
+    for (key, _lbl, _desc), yy in zip(rows, ys, strict=False):
         est = float(ind_row[f"{key}_agg"]) * 100.0
         lo = float(ind_row[f"{key}_ci_lo"]) * 100.0
         hi = float(ind_row[f"{key}_ci_hi"]) * 100.0
@@ -2081,8 +2081,8 @@ def draw_policy_change_tract_map(inputs: dict, out_path: str) -> None:
     tu = pd.read_parquet(inputs["units"],
                          columns=["unit_id", "code", "nfip_code", "code_side"])
     members = tu[(tu["code_side"] != "2010") & (tu["nfip_code"] == tu["code"])]
-    unit_chg = dict(zip(dpc["geo_key"], dpc["net_change"]))
-    chg_map = {c: unit_chg[u] for c, u in zip(members["code"], members["unit_id"])
+    unit_chg = dict(zip(dpc["geo_key"], dpc["net_change"], strict=True))
+    chg_map = {c: unit_chg[u] for c, u in zip(members["code"], members["unit_id"], strict=True)
                if u in unit_chg}
     nat_net = float(dpc["P_y1"].sum()) - float(dpc["P_y0"].sum())
 
@@ -2261,7 +2261,7 @@ def draw_national_rates(inputs: dict, out_path: str) -> None:
     ax.set_ylim(nr_lo - 1.0, nr_hi + 1.3)
     ax.set_xticks(np.arange(len(nr_ind)))
     ax.set_xticklabels([lbl for _, _, lbl, _ in nr_ind], fontsize=9.5)
-    for tick, (_, short, _, _) in zip(ax.get_xticklabels(), nr_ind):
+    for tick, (_, short, _, _) in zip(ax.get_xticklabels(), nr_ind, strict=False):
         tick.set_color(MARGIN_COLORS[short])
         tick.set_fontweight("bold")
     for xi, (_, _, _, mean) in enumerate(nr_ind):
@@ -2315,7 +2315,7 @@ def draw_income_levels_by_tercile(inputs: dict, out_path: str) -> None:
     fig, axes = plt.subplots(2, 3, figsize=(15, 8.5))
     x = np.arange(len(groups))
     bw = 0.38
-    for ax, (key, title, scale, unit, vfmt) in zip(axes.flat, panels):
+    for ax, (key, title, scale, unit, vfmt) in zip(axes.flat, panels, strict=False):
         b0 = np.array([lvl.loc[g, f"{key}_y0"] for g in groups], dtype=float) / scale
         b1 = np.array([lvl.loc[g, f"{key}_y1"] for g in groups], dtype=float) / scale
         ax.bar(x - bw / 2, b0, bw, label=str(y0), color=year_cols["y0"], alpha=0.90)
@@ -2335,7 +2335,7 @@ def draw_income_levels_by_tercile(inputs: dict, out_path: str) -> None:
         ax.set_xticklabels([GL.label({"low": "tercile_low", "medium": "tercile_middle",
                                       "high": "tercile_high"}[g]).replace(" income tercile", "")
                             for g in groups])
-        for tick, g in zip(ax.get_xticklabels(), groups):
+        for tick, g in zip(ax.get_xticklabels(), groups, strict=False):
             tick.set_color(TERCILE_COLORS[g])
             tick.set_fontweight("bold")
         ax.set_ylabel(unit)
@@ -2370,7 +2370,7 @@ def draw_national_levels(inputs: dict, out_path: str) -> None:
 
     fig, axes = plt.subplots(1, 3, figsize=(13.5, 5.6))
     xs = np.array([0.0, 1.0])
-    for ax, (key, aggcol, title, scale, unit, vfmt, indname) in zip(axes, panels):
+    for ax, (key, aggcol, title, scale, unit, vfmt, indname) in zip(axes, panels, strict=False):
         v0 = float(nl_all[f"{key}_y0"])
         v1 = float(nl_all[f"{key}_y1"])
         b0, b1 = v0 / scale, v1 / scale
@@ -2387,7 +2387,7 @@ def draw_national_levels(inputs: dict, out_path: str) -> None:
         lo_v, hi_v = min(b0, b1), max(b0, b1)
         gap = max(hi_v - lo_v, hi_v * 1e-4)          # guard a zero-change panel
         ax.set_ylim(lo_v - gap * 2.2, hi_v + gap * 4.2)
-        for xi, bv in zip(xs, (b0, b1)):
+        for xi, bv in zip(xs, (b0, b1), strict=False):
             ax.text(xi, bv, vfmt.format(bv), ha="center", va="bottom",
                     fontsize=GL.STYLE_ANNOT + 0.7, fontweight="bold", color="#333333", zorder=5)
         ax.annotate("", xy=(xs[1], hi_v + gap * 1.35), xytext=(xs[0], hi_v + gap * 1.35),
@@ -2404,7 +2404,7 @@ def draw_national_levels(inputs: dict, out_path: str) -> None:
         ax.set_ylabel(unit, fontsize=GL.STYLE_AXIS_LABEL)
         ax.set_xticks(xs)
         ax.set_xticklabels([str(y0), str(y1)], fontsize=GL.STYLE_TICK, fontweight="bold")
-        for tick, yr in zip(ax.get_xticklabels(), (y0, y1)):
+        for tick, yr in zip(ax.get_xticklabels(), (y0, y1), strict=False):
             tick.set_color(year_color(yr))
         ax.set_xlim(-0.62, 1.62)
         ax.tick_params(axis="y", labelsize=GL.STYLE_TICK)
@@ -2560,8 +2560,8 @@ def draw_lowincome_cdi_map(inputs: dict, out_path: str) -> None:
     st_cdi = pd.read_csv(inputs["states_cdi"], dtype={"state_fips": str})
     top = st_cdi.sort_values("CDI").head(10)
     top_fips = [core_geo.geoid(f, "state") for f in top["state_fips"]]
-    cdi_by_fips = dict(zip(top_fips, top["CDI"].astype(float)))
-    ab_by_fips = dict(zip(top_fips, top["state"].astype(str)))
+    cdi_by_fips = dict(zip(top_fips, top["CDI"].astype(float), strict=True))
+    ab_by_fips = dict(zip(top_fips, top["state"].astype(str), strict=True))
     skip = {"02", "15", "72"}                       # AK, HI, PR
     off_window = [ab_by_fips[f] for f in top_fips if f in skip]
 
@@ -3000,7 +3000,7 @@ def draw_sign_specification(inputs: dict, out_path: str) -> None:
         raise ValueError(f"the artefact's variants differ from the figure's: "
                          f"missing {sorted(requested - produced)}, "
                          f"unrequested {sorted(produced - requested)}")
-    pairs = set(zip(rob["variant"], rob["outcome"]))
+    pairs = set(zip(rob["variant"], rob["outcome"], strict=True))
     absent = sorted(f"{v}/{o}" for v in _SQ2T_VARIANT_ORDER for o in _SQ2T_OUTCOMES
                     if (v, o) not in pairs)
     if absent:
@@ -3009,10 +3009,10 @@ def draw_sign_specification(inputs: dict, out_path: str) -> None:
     fig, axes = plt.subplots(1, 3, figsize=(16.4, 5.4), sharex=True, sharey=True)
     n_pos_neg = {}
     ys = np.arange(len(_SQ2T_VARIANT_ORDER))[::-1]
-    for ax, o in zip(axes, _SQ2T_OUTCOMES):
+    for ax, o in zip(axes, _SQ2T_OUTCOMES, strict=False):
         sub = rob[rob["outcome"] == o]
         drawn, counted = 0, []
-        for y, v in zip(ys, _SQ2T_VARIANT_ORDER):
+        for y, v in zip(ys, _SQ2T_VARIANT_ORDER, strict=False):
             hit = sub[sub["variant"] == v]
             if hit.empty:
                 continue
@@ -3091,7 +3091,7 @@ def draw_margin_consistency(inputs: dict, out_path: str) -> None:
     ax_strip = fig.add_subplot(gs[1, :])
 
     tau_rows = []
-    for ax, o in zip(axes, _SQ2T_OUTCOMES):
+    for ax, o in zip(axes, _SQ2T_OUTCOMES, strict=False):
         r = _sq2t_summary_row(summary, o)
         if r is None:
             ax.set_title(f"{GL.cap(_SQ2T_MARGIN[o])} — estimation failed",
@@ -3142,7 +3142,7 @@ def draw_margin_consistency(inputs: dict, out_path: str) -> None:
 
     if tau_rows:
         ys = np.arange(len(tau_rows))[::-1]
-        for y, (o, t, supp) in zip(ys, tau_rows):
+        for y, (o, t, supp) in zip(ys, tau_rows, strict=False):
             ax_strip.plot([t], [y], marker="o", ls="none", color=MARGIN_COLORS[o], ms=9,
                           alpha=(1.0 if supp else 0.4), zorder=3)
             ax_strip.annotate(f"{t:.2f}%", xy=(t, y), xytext=(0, 9), textcoords="offset points",
@@ -3227,18 +3227,18 @@ def draw_household_burden_share(inputs: dict, out_path: str) -> None:
         vals = np.array(vals)
         ax_b.bar(xs, vals, bottom=bottom, color=cb, edgecolor="white", linewidth=0.9,
                  zorder=3, label=f"households earning {lab}")
-        for x, v, b in zip(xs, vals, bottom):
+        for x, v, b in zip(xs, vals, bottom, strict=False):
             if v > 0.03:
                 ax_b.text(x, b + v / 2, f"{v:.2f}", ha="center", va="center", fontsize=8.4,
                           color="white", fontweight="bold", zorder=4)
         bottom = bottom + vals
         totals = bottom
-    for x, t in zip(xs, totals):
+    for x, t in zip(xs, totals, strict=False):
         ax_b.text(x, t, f"HBS = {t:.2f}", ha="center", va="bottom", fontsize=9,
                   fontweight="bold")
     ax_b.set_xticks(xs)
     ax_b.set_xticklabels([_SQ2T_TERCILE_LABEL[g] for g in groups], fontsize=GL.STYLE_TICK)
-    for tick, g in zip(ax_b.get_xticklabels(), groups):
+    for tick, g in zip(ax_b.get_xticklabels(), groups, strict=False):
         tick.set_color(TERCILE_COLORS[g])
         tick.set_fontweight("bold")
     ax_b.set_ylim(0, max(float(totals.max()) * 1.20, 0.1) if totals.size else 1.0)
@@ -3512,7 +3512,7 @@ def draw_raw_relationship(inputs: dict, out_path: str, *, variable: str) -> dict
 
     fig, axes = plt.subplots(1, len(_SQ2T_OUTCOMES), figsize=(15.0, 5.4))
     drawn: dict[str, dict] = {}
-    for ax, o in zip(axes, _SQ2T_OUTCOMES):
+    for ax, o in zip(axes, _SQ2T_OUTCOMES, strict=False):
         path = inputs[f"panel_{o}"]
         _check_cell_file(path, core_io.THRESHOLD_H3_PANEL_FILENAME_TMPL.format(
             stem=f"{o}_{variable}_bivariate"))
@@ -3590,7 +3590,7 @@ def draw_raw_relationship(inputs: dict, out_path: str, *, variable: str) -> dict
     # One legend for the three panels: a band appears only in some of them.
     entries: dict[str, object] = {}
     for ax in axes:
-        for handle, text in zip(*ax.get_legend_handles_labels()):
+        for handle, text in zip(*ax.get_legend_handles_labels(), strict=True):
             entries.setdefault(text, handle)
 
     # --- footnote ----------------------------------------------------------

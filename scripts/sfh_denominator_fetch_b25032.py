@@ -132,7 +132,7 @@ def fetch_year(year: int) -> tuple[pd.DataFrame, list[dict]]:
 
     raw = pd.concat(frames, ignore_index=True)
     out = pd.DataFrame({"fips11": raw["fips11"], "name": raw["NAME"]})
-    for name, e, m in zip(names, est, moe):
+    for name, e, m in zip(names, est, moe, strict=True):
         out[name] = pd.to_numeric(raw[e], errors="coerce")
         out[f"{name}_moe"] = pd.to_numeric(raw[m], errors="coerce")
     out["acs_vintage"] = year

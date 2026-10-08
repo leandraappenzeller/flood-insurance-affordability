@@ -447,7 +447,7 @@ def make_figure(tr, profiles: dict[str, pd.DataFrame], minima: pd.DataFrame,
     crit = float(tr.LR_CRITICAL_VALUE)
     fig, axes = plt.subplots(len(OUTCOMES), 1, figsize=(11, 12), sharex=False)
 
-    for ax, outcome in zip(np.atleast_1d(axes), OUTCOMES):
+    for ax, outcome in zip(np.atleast_1d(axes), OUTCOMES, strict=False):
         p = profiles[outcome]
         g = p["gamma"].to_numpy()
         lr = p["lr_homosk"].to_numpy()

@@ -459,7 +459,7 @@ class TestDeductibleMapping:
         con.execute("CREATE TABLE t(code VARCHAR)")
         con.execute("INSERT INTO t VALUES ('5'), ('A'), ('F'), ('Z'), (NULL)")
         got = con.execute(f"SELECT code, {expr} AS amt FROM t ORDER BY code NULLS LAST").df()
-        amt = dict(zip(got["code"].fillna("NULL"), got["amt"]))
+        amt = dict(zip(got["code"].fillna("NULL"), got["amt"], strict=True))
         assert amt["5"] == 5_000
         assert amt["A"] == 10_000
         assert amt["F"] == 1_250
@@ -558,7 +558,7 @@ class TestAssignIncomeGroups:
         inc = _income_df({self._FA: 30_000, self._FB: 60_000, self._FC: 90_000})
         ref = pd.Series([True] * len(panel), index=panel.index)
         group, info = dyn.assign_income_groups(panel, inc, ref)
-        by_fips = dict(zip(panel["fips11_2020"], group))
+        by_fips = dict(zip(panel["fips11_2020"], group, strict=True))
         assert by_fips[self._FA] == "low"
         assert by_fips[self._FB] == "medium"
         assert by_fips[self._FC] == "high"
@@ -583,7 +583,7 @@ class TestAssignIncomeGroups:
         inc = _income_df({self._FA: 30_000, self._FC: 90_000})
         ref = pd.Series([True] * len(panel), index=panel.index)
         group, info = dyn.assign_income_groups(panel, inc, ref)
-        by_fips = dict(zip(panel["fips11_2020"], group))
+        by_fips = dict(zip(panel["fips11_2020"], group, strict=True))
         assert by_fips[self._FB] == "unknown"
         assert info["n_unmatched_in_ref"] == 1
         assert info["n_tracts_low"] + info["n_tracts_medium"] + info["n_tracts_high"] == 2
@@ -597,7 +597,7 @@ class TestAssignIncomeGroups:
         inc = _income_df({self._FA: 30_000, self._FB: 60_000, self._FC: 90_000})
         ref = pd.Series([True] * len(panel), index=panel.index)
         group, info = dyn.assign_income_groups(panel, inc, ref, cuts=(59_000.0, 61_000.0))
-        by_fips = dict(zip(panel["fips11_2020"], group))
+        by_fips = dict(zip(panel["fips11_2020"], group, strict=True))
         # local cut would say 30->low/60->medium/90->high at 45k/75k; the explicit
         # cuts move the bands: 30->low, 60->medium (59k < 60k <= 61k), 90->high
         assert by_fips[self._FA] == "low"
@@ -608,7 +608,7 @@ class TestAssignIncomeGroups:
         assert info["income_cut_source"].startswith("canonical national")
         # boundary rule identical to sq2._income_tercile_masks: <= is inclusive
         group2, _ = dyn.assign_income_groups(panel, inc, ref, cuts=(60_000.0, 61_000.0))
-        assert dict(zip(panel["fips11_2020"], group2))[self._FB] == "low"
+        assert dict(zip(panel["fips11_2020"], group2, strict=True))[self._FB] == "low"
 
     def test_local_fallback_labelled_non_canonical(self) -> None:
         panel = self._panel()
@@ -1043,7 +1043,7 @@ class TestZoneClassification:
         con.register("t", pd.DataFrame({"ratedFloodZone": codes}))
         got = con.execute(
             f"SELECT ratedFloodZone AS z, {dyn.zone_expr_sql()} AS zone FROM t").df()
-        assert dict(zip(got["z"], got["zone"])) == expected
+        assert dict(zip(got["z"], got["zone"], strict=True)) == expected
 
     def test_only_two_zone_labels_exist(self) -> None:
         assert dyn.ZONES == [dyn.ZONE_SFHA, dyn.ZONE_NON_SFHA]

@@ -25,7 +25,6 @@ ignore = [
                  # rewrites `tr.LR_CRITICAL_VALUE == pytest.approx(x)` into the reversed,
                  # harder-to-read form; the remaining sites compare two names
     # Behavioural, fixed with their tests in D4.4, which removes these lines:
-    "B905",      # zip() without strict=
     "SIM115",    # open() without a context manager
     "B023",      # closure over a loop variable (every site is called in-loop)
 ]

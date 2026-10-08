@@ -1092,7 +1092,7 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
     rows = [m for m in MODELS if m[0] in hyps]
     fig, axes = plt.subplots(1, len(rows), figsize=(3.9 * len(rows), 3.8))
     axes = np.atleast_1d(axes)
-    for ax, (hyp, _lab, ycol, _x, _fam, samp, _ctl) in zip(axes, rows):
+    for ax, (hyp, _lab, ycol, _x, _fam, samp, _ctl) in zip(axes, rows, strict=False):
         name, k, unit = PANEL_UNITS[ycol]
         d = select_sample(t, samp)[["poverty", "county", ycol]].replace(
             [np.inf, -np.inf], np.nan).dropna()
@@ -1163,7 +1163,7 @@ def draw_share_panels(t: pd.DataFrame, hyps: Sequence[str], title: str,
     fig, axes = plt.subplots(1, len(rows), figsize=(3.9 * len(rows), 3.8))
     axes = np.atleast_1d(axes)
     pos = np.arange(len(SHARE_LABELS))
-    for ax, (_hyp, _lab, ycol, _x, _fam, samp, _ctl) in zip(axes, rows):
+    for ax, (_hyp, _lab, ycol, _x, _fam, samp, _ctl) in zip(axes, rows, strict=False):
         name, k, unit = PANEL_UNITS[ycol]
         base = select_sample(t, samp)
         shown = [s for s in GROUP_LABEL if s in base.columns]
@@ -1540,7 +1540,7 @@ def main(allow_dirty: bool = False, force: bool = False,
         # the form per panel is read from the table this run wrote, not re-fitted
         written_diag = pd.read_csv(os.path.join(tables_dir, OUT_DIAG))
         best = {h: s for h, s in zip(written_diag["hypothesis"],
-                                     written_diag["best_spec_by_aic"])
+                                     written_diag["best_spec_by_aic"], strict=True)
                 if h in h4_panels and isinstance(s, str)}
         draw_poverty_panels(t, fits, h4_panels,
                             f"Observed NFIP protection in 2024 by "

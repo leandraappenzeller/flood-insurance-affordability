@@ -261,7 +261,7 @@ def bin_counts(x, edges: Sequence[float]) -> np.ndarray:
     """Tracts per left-closed bin [edges[i], edges[i+1])."""
     x = np.asarray(x, dtype=float)
     return np.array([int(((x >= lo) & (x < hi)).sum())
-                     for lo, hi in zip(edges[:-1], edges[1:])])
+                     for lo, hi in zip(edges[:-1], edges[1:], strict=True)])
 
 
 def merge_bins(x, edges: Sequence[float] | None = None,
@@ -281,7 +281,7 @@ def merge_bins(x, edges: Sequence[float] | None = None,
         else:
             del edges[i]          # bin i into its left neighbour
             i -= 1
-    merged = [(lo, hi) for lo, hi in zip(edges[:-1], edges[1:])
+    merged = [(lo, hi) for lo, hi in zip(edges[:-1], edges[1:], strict=True)
               if np.isfinite(hi) and hi - lo > BIN_WIDTH + 1e-9
               or not np.isfinite(hi) and lo < BIN_TOP - 1e-9]
     return edges, merged
@@ -340,7 +340,7 @@ def bin_rows(samples: dict, hyps: Sequence[str], figure: str) -> tuple[list[dict
         d, ycol = samples[hyp], MODEL[hyp][2]
         edges, merged = merge_bins(d["poverty"])
         merges[hyp] = merged
-        for lo, hi in zip(edges[:-1], edges[1:]):
+        for lo, hi in zip(edges[:-1], edges[1:], strict=True):
             sub = d[(d["poverty"] >= lo) & (d["poverty"] < hi)]
             rows.append({"figure": figure, "panel": hyp, "bin_lo": lo, "bin_hi": hi,
                          **mean_row(sub, ycol), "_x": float(sub["poverty"].mean())})
@@ -355,7 +355,7 @@ def lowess_rows(samples: dict, hyps: Sequence[str], figure: str) -> list[dict]:
         curve = lowess_curve(d["poverty"], d[ycol], grid)
         rows.extend({"figure": figure, "panel": hyp, "poverty_share": float(p),
                      "lowess": float(v), "n": len(d), "frac": LOWESS_FRAC}
-                    for p, v in zip(grid, curve))
+                    for p, v in zip(grid, curve, strict=True))
     return rows
 
 
@@ -408,7 +408,7 @@ def _bars(ax, rows: list[dict], ticks: Sequence[str], ycol: str,
     ax.bar(pos, m, color=[f"C{j}" for j in range(len(rows))], alpha=0.75, width=0.7)
     ax.errorbar(pos, m, yerr=err, fmt="none", ecolor="0.2", lw=1.0, capsize=3)
     span = np.nanmax(np.abs(np.r_[lo, hi, m])) if len(rows) else 1.0
-    for x, r, mv, l_, h_ in zip(pos, rows, m, lo, hi):
+    for x, r, mv, l_, h_ in zip(pos, rows, m, lo, hi, strict=True):
         up = not (mv < 0)
         yv = (h_ if np.isfinite(h_) else mv) if up else (l_ if np.isfinite(l_) else mv)
         ax.text(x, yv + (0.03 if up else -0.03) * span,
@@ -450,7 +450,7 @@ def draw_terciles(rows: list[dict], samples: dict, hyps: Sequence[str], title: s
     import matplotlib.pyplot as plt
     fig, axes = plt.subplots(1, len(hyps), figsize=(4.6 * len(hyps), 4.4))
     ticks = [_tick(GL.tercile(key, lo, hi)) for key in TERCILE_KEYS]
-    for ax, hyp in zip(np.atleast_1d(axes), hyps):
+    for ax, hyp in zip(np.atleast_1d(axes), hyps, strict=False):
         _bars(ax, [r for r in rows if r["panel"] == panel_name(hyp)], ticks,
               MODEL[hyp][2], zero_line)
     fig.suptitle(title, fontsize=11)
@@ -472,7 +472,7 @@ def draw_majority(rows: list[dict], hyps: Sequence[str], title: str, foot: str,
     names = [group_name(g) for g in MAJORITY_ORDER]
     head = {r["group"]: r for r in rows if r["panel"] == panel_name(hyps[0])}
     cells = [[nm, f"{head[g]['n_tracts']:,}", f"{head[g]['population']:,.0f}"]
-             for nm, g in zip(names, MAJORITY_ORDER)]
+             for nm, g in zip(names, MAJORITY_ORDER, strict=True)]
     tab = top.table(cellText=cells, colLabels=["group", "tracts", "population"],
                     cellLoc="right", colLoc="right", edges="horizontal",
                     bbox=(0.0, 0.0, 0.42, 1.0))
@@ -502,7 +502,7 @@ def draw_bins(rows: list[dict], hyps: Sequence[str], title: str, foot: str,
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     fig, axes = plt.subplots(1, len(hyps), figsize=(3.9 * len(hyps), 3.9))
-    for ax, hyp in zip(np.atleast_1d(axes), hyps):
+    for ax, hyp in zip(np.atleast_1d(axes), hyps, strict=False):
         name, k, unit = _panel(MODEL[hyp][2])
         rr = [r for r in rows if r["panel"] == hyp]
         x = 100 * np.array([r["_x"] for r in rr])
@@ -542,7 +542,7 @@ def draw_lowess(rows: list[dict], samples: dict, hyps: Sequence[str], title: str
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     fig, axes = plt.subplots(1, len(hyps), figsize=(3.9 * len(hyps), 3.9))
-    for ax, hyp in zip(np.atleast_1d(axes), hyps):
+    for ax, hyp in zip(np.atleast_1d(axes), hyps, strict=False):
         ycol = MODEL[hyp][2]
         name, k, unit = _panel(ycol)
         d = samples[hyp]

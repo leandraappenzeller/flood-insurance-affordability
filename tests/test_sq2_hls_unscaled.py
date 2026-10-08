@@ -239,7 +239,7 @@ class TestE7Stream:
     def test_both_carries_the_kernel_records_unchanged(self):
         k = self._recs(scale="kernel", grids=("G2",), burn=("G0", "G1"))
         b = self._recs(scale="both", grids=("G2",), burn=("G0", "G1"))
-        for rk, rb in zip(k, b):
+        for rk, rb in zip(k, b, strict=True):
             assert rb["G2"]["hits"]["kernel"] == rk["G2"]["hits"]["kernel"]
             assert rb["G2"]["width"]["kernel"] == rk["G2"]["width"]["kernel"]
 
@@ -313,7 +313,7 @@ class TestRunner:
         rows = _read(tmp_path / D.SC_CSV)
         pub = [c for c in M.A7_CELLS if c["design"] == "A" and c["phi"] == "1/4"
                and c["gamma0"] == "median" and c["n"] == 100][0]["cov"]
-        for r, p in zip(rows, pub):
+        for r, p in zip(rows, pub, strict=True):
             assert float(r["hls_published"]) == p
             assert float(r["diff_unscaled"]) == pytest.approx(
                 float(r["coverage_unscaled"]) - p, abs=1e-4)

@@ -1817,7 +1817,7 @@ def run_rob4_vintage_crosswalk(
         # than the row having acquired its income some other way.
         method_of: dict[str, str] = {}
         if retained is not None and "income_rescue_method" in retained.columns:
-            method_of = dict(zip(retained["fips11"], retained["income_rescue_method"]))
+            method_of = dict(zip(retained["fips11"], retained["income_rescue_method"], strict=True))
 
         n_by_outcome: dict[str, int] = {}
         year_violations: list[str] = []

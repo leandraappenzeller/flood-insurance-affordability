@@ -1524,7 +1524,7 @@ def load_cpi_u(base_dir: str, required_years: Sequence[int] = ()) -> dict[int, f
         raise ValueError(f"{rel} has more than one row for year(s) {duplicated}")
 
     table: dict[int, float] = {}
-    for year, value in zip(years, df["index_value"].astype(float)):
+    for year, value in zip(years, df["index_value"].astype(float), strict=True):
         if not (value > 0):
             raise ValueError(f"{rel}: non-positive index value {value!r} for {year}")
         table[int(year)] = float(value)

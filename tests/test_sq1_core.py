@@ -319,7 +319,7 @@ class TestCountyBlockBootstrap:
 
         def stat(idx):
             vals, cnt = np.unique(counties[idx], return_counts=True)
-            seen.append(dict(zip(vals.tolist(), cnt.tolist())))
+            seen.append(dict(zip(vals.tolist(), cnt.tolist(), strict=True)))
             return float(len(idx))
 
         core.county_block_bootstrap(counties, stat, n_boot=40, seed=1)

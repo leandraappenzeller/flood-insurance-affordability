@@ -214,7 +214,7 @@ class TestTheClosedClasses:
         for cls in EXPECTED_COLS:
             lo, hi = bounds[cls]
             assert lo < hi, f"{source} {cls}: lower {lo} is not below upper {hi}"
-        for earlier, later in zip(EXPECTED_COLS, EXPECTED_COLS[1:]):
+        for earlier, later in zip(EXPECTED_COLS, EXPECTED_COLS[1:], strict=False):
             assert bounds[earlier][1] == bounds[later][0], (
                 f"{source}: {earlier} ends at {bounds[earlier][1]} but {later} starts at "
                 f"{bounds[later][0]}")

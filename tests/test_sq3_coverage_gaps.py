@@ -29,7 +29,7 @@ G = core_io.load_sibling("11b_SQ3_coverage_gaps.py", "_coverage_gaps_under_test"
 
 def _synthetic(n: int = 400, seed: int = 0):
     rng = np.random.default_rng(seed)
-    fips = [f"12{c:03d}{i:06d}" for i, c in zip(range(n), rng.integers(1, 30, n))]
+    fips = [f"12{c:03d}{i:06d}" for i, c in zip(range(n), rng.integers(1, 30, n), strict=True)]
     acs = pd.DataFrame({
         "fips11": fips, "state_fips": "12", "county_fips": [f[2:5] for f in fips],
         "state_abbr": "FL", "owner_occupied": rng.integers(0, 900, n),

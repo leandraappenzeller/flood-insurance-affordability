@@ -198,7 +198,7 @@ def _parse_reference_cells(text: str) -> list[dict[str, Any]]:
         for r in rs[1:]:
             c = [x.strip() for x in r.strip("|").split("|")]
             phi, g0, cells = (c[0], c[1], c[2:]) if has_phi else (None, c[0], c[1:])
-            for n, cell in zip((100, 250, 500), cells):
+            for n, cell in zip((100, 250, 500), cells, strict=True):
                 out.append({"design": design, "phi": phi, "gamma0": g0, "n": n,
                             "cov": [float(v.strip()) for v in cell.split("/")]})
         return out
@@ -229,7 +229,7 @@ def assert_cells_match_reference(base_dir: str) -> str:
     for a, b in zip(sorted(parsed, key=lambda d: (d["design"], str(d["phi"]),
                                                   d["gamma0"], d["n"])),
                     sorted(A7_CELLS, key=lambda d: (d["design"], str(d["phi"]),
-                                                    d["gamma0"], d["n"]))):
+                                                    d["gamma0"], d["n"])), strict=True):
         if (a["design"], a["phi"], a["gamma0"], a["n"]) != \
            (b["design"], b["phi"], b["gamma0"], b["n"]) or \
            [round(x, 6) for x in a["cov"]] != [round(x, 6) for x in b["cov"]]:

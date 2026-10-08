@@ -633,7 +633,7 @@ def fetch_state_table(
         df_state = pd.DataFrame(raw)
 
         # Rename variable codes → labels; geography codes → _fips suffixes
-        rename_map = dict(zip(table_def["variables"], table_def["labels"]))
+        rename_map = dict(zip(table_def["variables"], table_def["labels"], strict=True))
         rename_map["state"]  = "state_fips"
         rename_map["county"] = "county_fips"
         rename_map["tract"]  = "tract_fips"

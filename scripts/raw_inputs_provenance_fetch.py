@@ -314,7 +314,7 @@ def compare_frames(old: pd.DataFrame, new: pd.DataFrame,
     agg_o, agg_n = _numeric_aggregates(old[shared]), _numeric_aggregates(new[shared])
     common = sorted(set(agg_o) & set(agg_n))
     disagree = [c for c in common
-                if not all(_close(a, b) for a, b in zip(agg_o[c], agg_n[c]))]
+                if not all(_close(a, b) for a, b in zip(agg_o[c], agg_n[c], strict=True))]
     add(f"numeric aggregates within {NUMERIC_RTOL:g} relative tolerance",
         f"{len(common)} numeric columns agree", f"{len(disagree)} disagree",
         not disagree, ", ".join(disagree))
@@ -415,7 +415,7 @@ def fetch_acs(staging: str, main_raw: str,
             "size_bytes": os.path.getsize(dest),
             "row_count": int(len(df)),
             "schema_hash": pull.schema_hash(
-                {c: str(t) for c, t in zip(df.columns, df.dtypes)}),
+                {c: str(t) for c, t in zip(df.columns, df.dtypes, strict=True)}),
             "verdict": verdict,
             "staged_as": fname,
             "filter": (f"for=tract:*; in=state:<each of "

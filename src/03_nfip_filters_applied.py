@@ -370,7 +370,7 @@ def apply_explore_filters(
     """).df()
 
     flags_working = flags_df.copy()
-    for (filter_id, clause), flag_col in zip(_clauses, _flag_cols):
+    for (filter_id, clause), flag_col in zip(_clauses, _flag_cols, strict=True):
         n_before = len(flags_working)
         # the flag is already "removed"; no fillna, because NULL was resolved
         # in SQL by the same rule the WHERE used

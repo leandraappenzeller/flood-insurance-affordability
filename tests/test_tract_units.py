@@ -55,7 +55,7 @@ def _acs(rows):
     out = []
     for code, counts, median in rows:
         r = {"fips11": code, "median_hh_income": median,
-             **{c: float(v) for c, v in zip(BRACKETS, counts)}}
+             **{c: float(v) for c, v in zip(BRACKETS, counts, strict=True)}}
         r["hh_total"] = float(sum(counts))
         out.append(r)
     return pd.DataFrame(out)
@@ -105,7 +105,7 @@ def test_a_pure_split_is_one_unit_with_summed_policies_and_interpolated_income(t
     acs = _acs([(B, b_counts, 51_000.0), (C, c_counts, 43_000.0)])
     members = units.loc[units["code_side"] != "2010", ["unit_id", "code", "is_merged"]]
     inc = U.unit_income(members, acs).set_index("unit_id")
-    summed = {c: float(b + d) for c, b, d in zip(BRACKETS, b_counts, c_counts)}
+    summed = {c: float(b + d) for c, b, d in zip(BRACKETS, b_counts, c_counts, strict=True)}
     assert inc.loc[A, "median_hh_income"] == pytest.approx(
         M07.interpolate_median_from_b19001(summed))
     assert inc.loc[A, "income_method"] == U.INCOME_UNIT

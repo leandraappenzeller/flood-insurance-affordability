@@ -189,7 +189,7 @@ def lr_set_components(profile: pd.DataFrame) -> list[tuple[float, float]]:
     acc = p["accepted_robust"].to_numpy(dtype=bool)
     comps: list[tuple[float, float]] = []
     start: float | None = None
-    for g, a, prev in zip(gamma, acc, np.r_[np.nan, gamma[:-1]]):
+    for g, a, prev in zip(gamma, acc, np.r_[np.nan, gamma[:-1]], strict=True):
         if a and start is None:
             start = g
         elif not a and start is not None:
@@ -292,7 +292,7 @@ def make_figure(figure_data: dict[str, dict[str, Any]], path: str) -> None:
     draws both in percent (x 100), as its axis labels say."""
     y0, y1 = (min(core_io.run_context().years), max(core_io.run_context().years))
     fig, axes = plt.subplots(1, len(OUTCOMES), figsize=(15, 4.8))
-    for ax, outcome in zip(axes, OUTCOMES):
+    for ax, outcome in zip(axes, OUTCOMES, strict=False):
         d = figure_data[outcome]
         panel, fit, row = d["panel"], d["fit"], d["row"]
         bins = pd.qcut(panel["fiar"], N_BINS, duplicates="drop")

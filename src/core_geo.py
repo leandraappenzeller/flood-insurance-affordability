@@ -253,7 +253,7 @@ def build_ct_tract_map(crosswalk_path: str,
     # The pairing itself: each legacy GEOID to the single 2022 GEOID carrying the
     # same tract code. Conditions 1-3 above are what make that single.
     by_code = nw.set_index("tract6")["geoid"]
-    mapping = dict(zip(leg["geoid"], leg["tract6"].map(by_code)))
+    mapping = dict(zip(leg["geoid"], leg["tract6"].map(by_code), strict=True))
 
     if len(mapping) != len(set(mapping.values())):
         raise ValueError("CT geography: the mapping is not injective.")
