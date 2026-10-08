@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-05T15:49:18+00:00",
-  "runtime_seconds": 6.876,
+  "executed_utc": "2026-10-08T08:57:05+00:00",
+  "runtime_seconds": 8.778,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "4bb822bf44d22e2beb19655dee23c0306d51a291",
+    "commit": "a88803f46419f7d5349811d59c43e29271629a9d",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -30,35 +30,43 @@
   "inputs": [
     {
       "path": "data/processed/nfip_sfh_analysis.parquet",
-      "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a"
+      "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
+      "content_sha256": "content-v1:a1785efcc64712ef69695710d85e108c512ab2d4ab65e585985feaafeb93f8c3"
     },
     {
       "path": "data/processed/acs_analysis_2024.parquet",
-      "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3"
+      "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3",
+      "content_sha256": "content-v1:92e419da451f3f958ca03ebf1e328c9d28d203c31dfc9d62483cee6469dd3d12"
     },
     {
       "path": "data/processed/acs_race_2024.parquet",
-      "sha256": "864ae8e9a7acf5509f26ae90f56ee593cfa883f6620810537b900ea0ab6331d1"
+      "sha256": "864ae8e9a7acf5509f26ae90f56ee593cfa883f6620810537b900ea0ab6331d1",
+      "content_sha256": "content-v1:44e55589887751e1931d752a388e929fbff8fd3c92fa9bf3f06025a1c7363ce1"
     },
     {
       "path": "data/processed/dyn_panel_tract.parquet",
-      "sha256": "c6ed9751da065fed9fdeb2dfe4d1928b257f881720b7451f80d210a5772ca161"
+      "sha256": "c6ed9751da065fed9fdeb2dfe4d1928b257f881720b7451f80d210a5772ca161",
+      "content_sha256": "content-v1:f59a8ea3cc8294ecfd3a986cbcd9108d6c7aef647c794a259dc1c9c3e8a0d038"
     },
     {
       "path": "data/processed/dyn_panel_unit.parquet",
-      "sha256": "7952d93374f43854db771002b2f473652e24aa3ff8c026ea43128e738e2050af"
+      "sha256": "7952d93374f43854db771002b2f473652e24aa3ff8c026ea43128e738e2050af",
+      "content_sha256": "content-v1:f1bcbac3515fa90ac76a1c5ca75508ab11f22f30ae24c235d117539c6c3ef67b"
     },
     {
       "path": "data/processed/unit_panel_2023_2024.parquet",
-      "sha256": "5e85290b3f1d36cd0a2bc5c32ec6776cd181334a05b20b2371b180edee92802a"
+      "sha256": "e110b7ab3df0da6a2c6e878d23a2e86bd2c258b07470ce774ea1bcc9766b8b85",
+      "content_sha256": "content-v1:e8465b769368e945238a1fb93c8ec50cdc43e73c37cd6c3673c9472b135afaac"
     },
     {
       "path": "data/processed/fiar_tract_B19013_2024.parquet",
-      "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba"
+      "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
+      "content_sha256": "content-v1:80b013dcdeaa1e7ff9f63832ec4e328b32a7860c6c3b6a8f04e322a77b2befab"
     },
     {
       "path": "data/processed/nri_flood_index_tract.parquet",
-      "sha256": "df8dd93518f9726663df6072f36bc1374bd9efbd36ac28187a334c8328aecac2"
+      "sha256": "df8dd93518f9726663df6072f36bc1374bd9efbd36ac28187a334c8328aecac2",
+      "content_sha256": "content-v1:cf1aa4060d3460b3f6c86b7715ea78bc8acdcc04440d4cd9d1bfbe7187aaf45f"
     },
     {
       "path": "data/raw/tab20_tract20_tract10_natl.txt",
@@ -75,57 +83,65 @@
         "path": "data/processed/nfip_sfh_analysis.parquet",
         "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
         "size_bytes": 271887983,
-        "modified_utc": "2026-10-05T14:48:46+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T06:10:26+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:a1785efcc64712ef69695710d85e108c512ab2d4ab65e585985feaafeb93f8c3"
       },
       {
         "path": "data/processed/acs_analysis_2024.parquet",
         "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3",
         "size_bytes": 9457683,
-        "modified_utc": "2026-10-05T14:51:41+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T06:43:07+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:92e419da451f3f958ca03ebf1e328c9d28d203c31dfc9d62483cee6469dd3d12"
       },
       {
         "path": "data/processed/acs_race_2024.parquet",
         "sha256": "864ae8e9a7acf5509f26ae90f56ee593cfa883f6620810537b900ea0ab6331d1",
         "size_bytes": 6063913,
         "modified_utc": "2026-09-14T17:19:38+00:00",
-        "status": "read"
+        "status": "read",
+        "content_sha256": "content-v1:44e55589887751e1931d752a388e929fbff8fd3c92fa9bf3f06025a1c7363ce1"
       },
       {
         "path": "data/processed/dyn_panel_tract.parquet",
         "sha256": "c6ed9751da065fed9fdeb2dfe4d1928b257f881720b7451f80d210a5772ca161",
         "size_bytes": 4626276,
-        "modified_utc": "2026-10-05T14:59:57+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T06:55:13+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:f59a8ea3cc8294ecfd3a986cbcd9108d6c7aef647c794a259dc1c9c3e8a0d038"
       },
       {
         "path": "data/processed/dyn_panel_unit.parquet",
         "sha256": "7952d93374f43854db771002b2f473652e24aa3ff8c026ea43128e738e2050af",
         "size_bytes": 2115515,
-        "modified_utc": "2026-10-05T14:59:57+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T06:55:13+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:f1bcbac3515fa90ac76a1c5ca75508ab11f22f30ae24c235d117539c6c3ef67b"
       },
       {
         "path": "data/processed/unit_panel_2023_2024.parquet",
-        "sha256": "5e85290b3f1d36cd0a2bc5c32ec6776cd181334a05b20b2371b180edee92802a",
-        "size_bytes": 20669962,
-        "modified_utc": "2026-10-05T14:55:56+00:00",
-        "status": "read"
+        "sha256": "e110b7ab3df0da6a2c6e878d23a2e86bd2c258b07470ce774ea1bcc9766b8b85",
+        "size_bytes": 20670001,
+        "modified_utc": "2026-10-08T06:49:18+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:e8465b769368e945238a1fb93c8ec50cdc43e73c37cd6c3673c9472b135afaac"
       },
       {
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
         "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
         "size_bytes": 5783846,
-        "modified_utc": "2026-10-05T14:52:04+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T06:43:43+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:80b013dcdeaa1e7ff9f63832ec4e328b32a7860c6c3b6a8f04e322a77b2befab"
       },
       {
         "path": "data/processed/nri_flood_index_tract.parquet",
         "sha256": "df8dd93518f9726663df6072f36bc1374bd9efbd36ac28187a334c8328aecac2",
         "size_bytes": 5054745,
-        "modified_utc": "2026-10-05T14:52:01+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T06:43:40+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:cf1aa4060d3460b3f6c86b7715ea78bc8acdcc04440d4cd9d1bfbe7187aaf45f"
       },
       {
         "path": "data/raw/tab20_tract20_tract10_natl.txt",
@@ -903,10 +919,10 @@
     }
   ],
   "output_sha256": {
-    "output/tables/sq3/primary/sq3_group_means_terciles.csv": "bc8a7447c3779ce7bd597ba36175699fed0c269f9440e6df8f19aa26e276074b",
-    "output/tables/sq3/primary/sq3_group_means_majority.csv": "306c2473951275cfb4f541eebf4a1dac76b63de830f4b46e24d11f9706e79d6e",
-    "output/tables/sq3/primary/sq3_raw_bins.csv": "a7ab744fc0773a2cc32027a0eaaf6cd718fca65f4405d7bb018019182946d5c5",
-    "output/tables/sq3/primary/sq3_raw_lowess.csv": "ae8bb4d34da9444203dd5f8451c7d096472f47a4e833cfffaadb8a9ec60bdc4e",
+    "output/tables/sq3/primary/sq3_group_means_terciles.csv": "598d634f743e72914e8162d6fb05bda9d6d4605286a350893950dab0249e087b",
+    "output/tables/sq3/primary/sq3_group_means_majority.csv": "4d4e52b9273679b13db2c4d4f502b6dc750db0d5058bf7f552129898c926d2ef",
+    "output/tables/sq3/primary/sq3_raw_bins.csv": "363842b20cfd31c3690c16cb771d0977a4148cfbee1971f1876e199fb6e6167d",
+    "output/tables/sq3/primary/sq3_raw_lowess.csv": "9c02af44d98caa44f6194115651e83d30ec3d298a1a4af85ae46e86274c89aa8",
     "output/figures/sq3/sq3_H4_terciles.png": "24f40cae83be4719d2a9e38edb80774eeeff4b550bbb28138a5baa293e7b868e",
     "output/figures/sq3/sq3_H5_terciles.png": "6aa24dfcb61d8c3e5e3cbade4f7d65992f0cf5773e0d7bf75c29f27879fafabd",
     "output/figures/sq3/sq3_H6_majority.png": "a8de6bbc044203c5aa86ce8f389beeb0296a3ab18e74493d200327edee91c1b9",
