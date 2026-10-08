@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-05T14:58:08+00:00",
-  "runtime_seconds": 4.536,
+  "executed_utc": "2026-10-08T06:52:36+00:00",
+  "runtime_seconds": 6.803,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "17c3d4518308829aec817a0fe657594974e92396",
+    "commit": "2e47d21229fa719e7a4998643695866910d1b9c4",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -30,11 +30,13 @@
   "inputs": [
     {
       "path": "data/processed/fiar_tract_B19013_2023.parquet",
-      "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11"
+      "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
+      "content_sha256": "content-v1:fbcc1c370f9b5730024e9168af9d63bb182d7ae59690b136d53a4fd40c113288"
     },
     {
       "path": "data/processed/fiar_tract_B19013_2024.parquet",
-      "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba"
+      "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
+      "content_sha256": "content-v1:80b013dcdeaa1e7ff9f63832ec4e328b32a7860c6c3b6a8f04e322a77b2befab"
     }
   ],
   "provenance": {
@@ -43,15 +45,17 @@
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
         "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
         "size_bytes": 5768457,
-        "modified_utc": "2026-10-05T14:52:04+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T06:43:43+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:fbcc1c370f9b5730024e9168af9d63bb182d7ae59690b136d53a4fd40c113288"
       },
       {
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
         "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
         "size_bytes": 5783846,
-        "modified_utc": "2026-10-05T14:52:04+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T06:43:43+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:80b013dcdeaa1e7ff9f63832ec4e328b32a7860c6c3b6a8f04e322a77b2befab"
       }
     ],
     "environment_files": [
@@ -761,10 +765,10 @@
   "input_hashes": {
     "data/processed/fiar_tract_B19013_2023.parquet": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
     "data/processed/fiar_tract_B19013_2024.parquet": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
-    "output/tables/sq1/primary/01_sample_and_rr2_audit.csv": "60aeb760d1b54557045d6f1a8f51df158862d3dbead98d68edac45d2287649ad",
-    "output/tables/sq1/primary/03_benchmark_comparison_2024.csv": "e4d1d6fbc9467e8fd66090136d8c0858b31b5426d3970fb35b3e13faeb70eecc",
-    "output/tables/sq1/robustness/r02_no_contents_coverage_subsample.csv": "81dc87f461a3a8860db7599a42852fde801a35c2a06b56af70a75905dfc4240d",
-    "output/tables/sq1/robustness/r03_minimum_policy_floor.csv": "a21c5a409e0c444548aa67e9a2e431472c4e5a89aaea46a554ac062a5edc3efa"
+    "output/tables/sq1/primary/01_sample_and_rr2_audit.csv": "0c59990f7199ccde0108de1d3c57d92f09ab4f19d2627d852ae1539dd794a2d6",
+    "output/tables/sq1/primary/03_benchmark_comparison_2024.csv": "ccd607b884fb8997f702c48551bcab284dbbee38025721b777fc2b4a55bf9509",
+    "output/tables/sq1/robustness/r02_no_contents_coverage_subsample.csv": "d5f49fce1e64d9dcf8c2b501a59056a75d4ebebb4fe0db4156786df91989e2af",
+    "output/tables/sq1/robustness/r03_minimum_policy_floor.csv": "a2884474e901640b68033a90a70bfd5faa88540ff36402e97910792e4d211d65"
   },
   "counting_unit": {
     "in_force_mode": "snapshot",
