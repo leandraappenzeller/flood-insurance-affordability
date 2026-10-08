@@ -8,7 +8,7 @@ PINS      monkeypatched: FIGURE_DIR, TABLE_DIR, savefig, to_csv,
           write_manifest, write_table
 FIXTURES  mod
 DATA      needs 10's threshold_h3 artefacts; 3 of 13 ids skip without it
-REGISTER  -
+REGISTER  D4.4 (runs_stage on the main() run)
 
 tests for sq2_eta_diagnostics.py -- the eta^2 bandwidth sweep.
 
@@ -201,6 +201,7 @@ def _artefacts_present() -> bool:
                for o in ("CER",))
 
 
+@pytest.mark.runs_stage
 @pytest.mark.skipif(not _artefacts_present(),
                     reason="threshold_h3 artefacts not present")
 def test_script_writes_only_into_the_two_diagnostic_dirs(mod, monkeypatch, tmp_path):

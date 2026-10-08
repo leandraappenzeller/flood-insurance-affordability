@@ -4,7 +4,7 @@ COVERS    11_SQ3_equity
 PINS      runs a Python subprocess
 FIXTURES  -
 DATA      synthetic only
-REGISTER  PASS-1; X-018
+REGISTER  PASS-1; X-018; D4.4 (runs_stage)
 
 `sq3_equity_core` resolves the run's years at IMPORT, through
 `core_io.run_context().years`, which imports `config` — and `config.py` lives at the
@@ -37,6 +37,9 @@ import subprocess
 import sys
 
 import pytest
+
+# D4.4: every test here starts a pipeline stage (pytest.ini: runs_stage).
+pytestmark = pytest.mark.runs_stage
 
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SRC = os.path.join(_REPO, "src")

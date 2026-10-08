@@ -15,7 +15,7 @@ PINS      source text read by the tests (text pins); monkeypatched: FORCE,
 FIXTURES  -
 DATA      needs fiar_tract_B19013_{YEAR}.parquet from 09; 7 of 53 ids skip
           without it
-REGISTER  -
+REGISTER  D4.4 (runs_stage on the two 09d runs)
 
 These tests guard the properties that moving the Choi comparison out of the
 primary analysis was carried out to establish. They import the SHIPPED code
@@ -331,6 +331,7 @@ class TestIsolationFromUpstream:
         assert not (appendix & primary)
         assert not (appendix & robust)
 
+    @pytest.mark.runs_stage
     @needs_appendix
     def test_running_the_appendix_leaves_every_upstream_hash_untouched(self, tmp_path):
         """Requirements 20, 21, 22 — executed for real, not asserted in prose."""
@@ -552,6 +553,7 @@ class TestImportPurityAndReproducibility:
         assert appendix_before == appendix_after
 
 
+    @pytest.mark.runs_stage
     @needs_tracts
     def test_repeated_runs_with_the_same_inputs_reproduce_identical_outputs(self, tmp_path):
         """Requirement 19. The seed is fixed, so the bootstrap interval - the only

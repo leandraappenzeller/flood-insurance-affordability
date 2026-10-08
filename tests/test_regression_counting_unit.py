@@ -6,7 +6,7 @@ PINS      runs a Python subprocess
 FIXTURES  snapshot_run
 DATA      needs data/processed and the canonical fiar_tract; 19 of 42 ids skip
           without it
-REGISTER  C4-R; D-CU; D5
+REGISTER  C4-R; D-CU; D5; D4.4 (runs_stage on the snapshot_run class)
 
 Three things are tested, and they answer three different questions.
 
@@ -780,6 +780,7 @@ class TestCountingUnitSelfDescription:
 
 @requires_nfip
 @requires_inputs
+@pytest.mark.runs_stage     # D4.4: snapshot_run starts 07 -> 09
 class TestSnapshotModeDirection:
     """
     DIRECTIONAL ONLY. These assertions must hold under the corrected definition
