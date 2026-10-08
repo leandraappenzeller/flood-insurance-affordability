@@ -44,6 +44,7 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -1061,7 +1062,7 @@ class TestPrimaryOutputContract:
     def test_the_manifest_is_valid_and_free_of_absolute_user_paths(self):
         path = os.path.join(_ROOT, "output", "tables", "sq1", "primary",
                             "sq1_primary_manifest.json")
-        m = json.load(open(path, encoding="utf-8"))
+        m = json.loads(Path(path).read_text(encoding="utf-8"))
         for key in ("analysis", "research_question", "hypothesis", "executed_utc",
                     "environment", "git", "inputs", "benchmarks", "inference",
                     "outputs", "warnings", "runtime_seconds"):
@@ -1088,8 +1089,8 @@ class TestRobustnessOutputContract:
             assert col in s.columns, f"r06 missing {col}"
 
     def test_the_summary_states_no_second_h1_verdict(self):
-        blob = open(os.path.join(ROBUSTNESS_DIR, "r06_robustness_summary.csv"),
-                       encoding="utf-8").read().lower()
+        blob = Path(os.path.join(ROBUSTNESS_DIR, "r06_robustness_summary.csv")).read_text(
+            encoding="utf-8").lower()
         for phrase in ("h1 supported", "h1 not supported", "h1 partially supported"):
             assert phrase not in blob
 
@@ -1112,7 +1113,7 @@ class TestRobustnessOutputContract:
     def test_the_robustness_manifest_records_the_primary_hashes_it_depends_on(self):
         path = os.path.join(_ROOT, "output", "tables", "sq1", "robustness",
                             "sq1_robustness_manifest.json")
-        m = json.load(open(path, encoding="utf-8"))
+        m = json.loads(Path(path).read_text(encoding="utf-8"))
         dep = m["depends_on_primary"]
         assert dep["sha256"] and all(len(h) == 64 for h in dep["sha256"].values())
         assert "primary_h1_verdict" in dep

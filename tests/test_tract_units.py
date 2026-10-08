@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import os
 import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -195,7 +196,7 @@ def test_aggregation_and_write_are_byte_identical_across_runs(tmp_path):
             con.close()
         path = str(tmp_path / f"run{run}" / "unit_panel.parquet")
         U.write_unit_file(frame, path)
-        outs.append(open(path, "rb").read())
+        outs.append(Path(path).read_bytes())
     assert outs[0] == outs[1]
 
 

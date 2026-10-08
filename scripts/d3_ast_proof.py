@@ -53,6 +53,7 @@ import re
 import subprocess
 import sys
 import tokenize
+from pathlib import Path
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ANCHOR = "5f60330"
@@ -554,7 +555,7 @@ def _split(text: str, rel: str, edits, reverse: bool):
 
 def _code_text(path: str) -> str:
     """The file with comments and string tokens blanked (code text only)."""
-    src = open(path, encoding="utf-8", errors="replace").read()
+    src = Path(path).read_text(encoding="utf-8", errors="replace")
     out = []
     try:
         for tok in tokenize.generate_tokens(io.StringIO(src).readline):
@@ -583,7 +584,7 @@ def _own_definition(repo: str, ref: str, name: str, rel: str) -> bool:
     """True when *ref* defines its OWN top-level def/class *name* and does not
     load the module *rel*: its uses are of its own copy, not of the deleted one
     (03, 06, 07 and 10 each define an apply_filter)."""
-    text = open(os.path.join(repo, ref), encoding="utf-8", errors="replace").read()
+    text = Path(os.path.join(repo, ref)).read_text(encoding="utf-8", errors="replace")
     tree = ast.parse(text)
     if not any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
                and n.name == name for n in tree.body):
@@ -733,7 +734,7 @@ def _module_references(repo: str, rel: str, new_text: str, name: str) -> list[st
                 if not f.endswith(".py") or os.path.abspath(p) == os.path.abspath(
                         os.path.join(repo, rel)):
                     continue
-                text = open(p, encoding="utf-8", errors="replace").read()
+                text = Path(p).read_text(encoding="utf-8", errors="replace")
                 if stem not in text:
                     continue
                 # "loads the module": its file name is a string argument of a call
@@ -776,7 +777,7 @@ def prove(repo: str, anchor: str, rel: str) -> tuple[bool, str]:
     base = os.path.basename(rel)
     lists = _batch(anchor)
     old_text = _git_show(repo, anchor, rel)
-    new_text = open(os.path.join(repo, rel), encoding="utf-8").read()
+    new_text = Path(os.path.join(repo, rel)).read_text(encoding="utf-8")
     s_edits = lists["strings"].get(base, ())
     d_edits = set(lists["docstrings"].get(base, ()))
     deleted = set(lists["defs"].get(base, ()))

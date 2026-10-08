@@ -701,7 +701,7 @@ def run_rob1_income_vintage(
         agg_mean_premium = float(np.dot(df["mean_premium"].to_numpy(dtype=float), w) / w.sum())
 
         for geo in ROB1_GEOGRAPHIES:
-            def _value(product: str) -> float:
+            def _value(product: str, geo: str = geo, year: int = year) -> float:
                 sel = df_reference[(df_reference["geography"] == geo)
                                    & (df_reference["year"] == year)
                                    & (df_reference["acs_product"] == product)]
@@ -1860,7 +1860,8 @@ def _rob5_full_sample_levels(
         point90, point95 = concentration_ratios(values, w)
 
         boot = core.county_block_bootstrap(
-            counties, lambda idx: concentration_ratios(values[idx], w[idx]), n_boot, seed)
+            counties, lambda idx, values=values, w=w: concentration_ratios(
+                values[idx], w[idx]), n_boot, seed)
         n_valid = core.valid_draws(boot)
         if n_valid < MIN_VALID_DRAW_SHARE * n_boot:
             raise ValueError(f"ROB5 {year}: only {n_valid}/{n_boot} finite bootstrap draws")
@@ -1900,7 +1901,8 @@ def _rob5_balanced_panel_levels(
         counties = core.county_codes(sub["fips11"])
         pt90, pt95 = concentration_ratios(values, w)
         boot = core.county_block_bootstrap(
-            counties, lambda idx: concentration_ratios(values[idx], w[idx]), n_boot, seed)
+            counties, lambda idx, values=values, w=w: concentration_ratios(
+                values[idx], w[idx]), n_boot, seed)
         for ratio, point, col in (("P90/P50", pt90, 0), ("P95/P50", pt95, 1)):
             lo, hi = core.percentile_ci(boot[:, col], 95.0)
             rows.append({

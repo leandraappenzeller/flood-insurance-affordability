@@ -71,6 +71,7 @@ import math
 import os
 import sys
 import time
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -216,7 +217,7 @@ def assert_cells_match_reference(base_dir: str) -> str:
     markdown does not trip it but changing a number does.
     """
     path = os.path.join(base_dir, REFERENCE_RELPATH)
-    parsed = _parse_reference_cells(open(path, encoding="utf-8").read())
+    parsed = _parse_reference_cells(Path(path).read_text(encoding="utf-8"))
     chk = hashlib.sha256(json.dumps(parsed, sort_keys=True,
                                     separators=(",", ":")).encode()).hexdigest()
     if chk != A7_CHECKSUM:

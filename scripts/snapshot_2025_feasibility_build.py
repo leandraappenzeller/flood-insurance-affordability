@@ -45,6 +45,7 @@ import subprocess
 import sys
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 
 import duckdb
 import pandas as pd
@@ -78,8 +79,9 @@ def add(check, period, measure, value, source, vintage):
 def main() -> None:
     _started = time.time()
     os.makedirs(OUTDIR, exist_ok=True)
-    meas = json.load(open(os.path.join(TMP, "measured.json"), encoding="utf-8"))
-    ext = json.load(open(os.path.join(TMP, "local_date_extremes.json"), encoding="utf-8"))
+    meas = json.loads(Path(os.path.join(TMP, "measured.json")).read_text(encoding="utf-8"))
+    ext = json.loads(Path(os.path.join(TMP, "local_date_extremes.json")).read_text(
+        encoding="utf-8"))
     loc = pd.read_csv(os.path.join(TMP, "local_monthly.csv"))
     rem = pd.read_csv(os.path.join(TMP, "remote_monthly.csv"))
 

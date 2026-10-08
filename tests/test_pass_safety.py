@@ -43,6 +43,7 @@ import importlib.util
 import os
 import re
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -88,7 +89,7 @@ class TestUnsetIsIdentity:
         root = core_io.repo_root()
         checked = 0
         for path in sorted(glob.glob(os.path.join(SRC, "*.py"))):
-            text = open(path, encoding="utf-8").read()
+            text = Path(path).read_text(encoding="utf-8")
             if "RUN_ROOT" not in text:
                 continue
             # read the declaration statically: importing 47 stages here would
@@ -127,7 +128,7 @@ def test_no_base_dir_left_in_a_rerooted_path():
     for path in sorted(glob.glob(os.path.join(SRC, "*.py"))):
         if os.path.basename(path) == "core_io.py":
             continue                       # defines the mechanism
-        text = open(path, encoding="utf-8").read()
+        text = Path(path).read_text(encoding="utf-8")
         for m in pat.finditer(text):
             line = text[:m.start()].count("\n") + 1
             offenders.append(f"{os.path.basename(path)}:{line}")
@@ -273,7 +274,7 @@ class TestPrimaryOnlyStages:
         """The guard is only worth anything if the stage actually calls it."""
         missing = []
         for name in core_io.PRIMARY_ONLY_STAGES:
-            text = open(os.path.join(SRC, f"{name}.py"), encoding="utf-8").read()
+            text = Path(os.path.join(SRC, f"{name}.py")).read_text(encoding="utf-8")
             if f'core_io.require_primary_run("{name}")' not in text:
                 missing.append(name)
         assert missing == [], f"stages not calling the guard: {missing}"
@@ -425,7 +426,7 @@ def test_no_call_site_requests_a_reused_vintage_outside_the_pass_path():
             continue          # the definition's own signature and docstring
         if name in ALLOW_REUSE_CALL_SITES:
             continue
-        text = open(path, encoding="utf-8").read()
+        text = Path(path).read_text(encoding="utf-8")
         for m in pat.finditer(text):
             offenders.append(f"{name}:{text[:m.start()].count(chr(10)) + 1}")
     assert offenders == [], (
@@ -566,7 +567,7 @@ class TestPairEligibilityDelta:
             os.path.join(ctx.run_root, "data", "processed"), str(results))
         assert path is not None
         assert os.path.basename(path) == tr.PAIR_ELIGIBILITY_DELTA_FILENAME
-        text = open(path, encoding="utf-8").read()
+        text = Path(path).read_text(encoding="utf-8")
         assert "replication_2024_2025" in text
         assert "pass_specific" in text
         assert "RULED (PASS-1 R2" in text
@@ -636,7 +637,7 @@ class TestPairEligibilityDelta:
         tr = _load_threshold()
         path = tr.write_pair_eligibility_delta(
             str(tmp_path / "nonexistent_proc"), str(tmp_path))
-        text = open(path, encoding="utf-8").read()
+        text = Path(path).read_text(encoding="utf-8")
         assert "NOT COMPARABLE" in text
         assert "has no such file" in text
 
@@ -666,7 +667,7 @@ class TestSq1PrimaryYearIsPinned:
 
     @staticmethod
     def _primary_year(path: str) -> int:
-        src = open(os.path.join(SRC, path), encoding="utf-8").read()
+        src = Path(os.path.join(SRC, path)).read_text(encoding="utf-8")
         m = re.search(r"^PRIMARY_YEAR: int = (\d+)$", src, re.M)
         assert m, f"{path}: PRIMARY_YEAR is not a pinned literal"
         return int(m.group(1))
@@ -675,7 +676,7 @@ class TestSq1PrimaryYearIsPinned:
                                        "09b_SQ1_robustness.py",
                                        "09d_benchmark_appendix.py"])
     def test_it_is_a_literal_not_max_years(self, stage):
-        src = open(os.path.join(SRC, stage), encoding="utf-8").read()
+        src = Path(os.path.join(SRC, stage)).read_text(encoding="utf-8")
         assert "PRIMARY_YEAR: int = max(YEARS)" not in src, (
             f"{stage} still derives PRIMARY_YEAR from YEARS; a [2024, 2025] "
             f"pass would re-point H1 to 2025 — a different hypothesis under the "
@@ -692,7 +693,7 @@ class TestSq1PrimaryYearIsPinned:
     def test_the_pin_is_checked_against_the_primary_pair(self):
         """The stages assert the pin is in YEARS under the primary run, so a
         config change makes a sentence rather than a silent mismatch."""
-        src = open(os.path.join(SRC, "09_SQ1_national.py"), encoding="utf-8").read()
+        src = Path(os.path.join(SRC, "09_SQ1_national.py")).read_text(encoding="utf-8")
         assert "_ctx.is_primary and PRIMARY_YEAR not in YEARS" in src
 
     def test_2024_is_in_the_primary_pair(self):
@@ -705,8 +706,7 @@ class TestStage03AttritionReconciles:
     caught EQ22-004"."""
 
     def test_the_reconciliation_assertion_exists_in_the_stage(self):
-        src = open(os.path.join(SRC, "03_nfip_filters_applied.py"),
-                   encoding="utf-8").read()
+        src = Path(os.path.join(SRC, "03_nfip_filters_applied.py")).read_text(encoding="utf-8")
         assert "does not reconcile with the applied filter" in src
         assert "raise AssertionError" in src
 
@@ -776,20 +776,19 @@ class TestSq1RefusesAnInvalidLevelYear:
     valid level statistic, and every table stage 09 writes is a level."""
 
     def test_the_refusal_is_in_the_loader(self):
-        src = open(os.path.join(SRC, "09_SQ1_national.py"), encoding="utf-8").read()
+        src = Path(os.path.join(SRC, "09_SQ1_national.py")).read_text(encoding="utf-8")
         assert "fiar_level_valid" in src
         assert "refusing to compute a LEVEL statistic" in src
 
     def test_it_reads_the_flag_from_the_data_not_a_registry(self):
         """09's module-hygiene contract pins the siblings it may load by path to
         07 alone; the flag therefore travels in the file."""
-        src = open(os.path.join(SRC, "09_SQ1_national.py"), encoding="utf-8").read()
+        src = Path(os.path.join(SRC, "09_SQ1_national.py")).read_text(encoding="utf-8")
         assert "load_sibling(\"04_acs_data_load.py\"" not in src
         assert 'df["fiar_level_valid"]' in src
 
     def test_stage_07_writes_the_flag_that_09_reads(self):
-        src = open(os.path.join(SRC, "07_acs_nfip_match.py"),
-                   encoding="utf-8").read()
+        src = Path(os.path.join(SRC, "07_acs_nfip_match.py")).read_text(encoding="utf-8")
         assert 'df_matched["fiar_level_valid"]' in src
         assert '"fiar_level_valid": _acs.acs_level_is_valid(year)' in src
 

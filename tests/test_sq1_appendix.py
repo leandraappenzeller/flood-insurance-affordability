@@ -38,6 +38,7 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -258,7 +259,7 @@ class TestReferenceAndComparability:
 
     @needs_appendix
     def test_the_manifest_records_the_known_source_differences(self):
-        m = json.load(open(MANIFEST, encoding="utf-8"))
+        m = json.loads(Path(MANIFEST).read_text(encoding="utf-8"))
         diffs = " ".join(m["comparability"]["known_source_differences"]).lower()
         assert "non-sfha" in diffs
         assert "totalinsurancepremium" in diffs
@@ -460,7 +461,7 @@ class TestGeneratedWording:
         assert not numeric_p
         log = os.path.join(_ROOT, "output", "logs", "sq1_choi_appendix.log")
         if os.path.exists(log):
-            assert "p = 0.0000" not in open(log, encoding="utf-8").read()
+            assert "p = 0.0000" not in Path(log).read_text(encoding="utf-8")
 
 
 # =============================================================
@@ -584,7 +585,7 @@ class TestImportPurityAndReproducibility:
 
     @needs_appendix
     def test_the_manifest_is_complete_and_free_of_absolute_user_paths(self):
-        m = json.load(open(MANIFEST, encoding="utf-8"))
+        m = json.loads(Path(MANIFEST).read_text(encoding="utf-8"))
         for key in ("analysis", "script", "role", "purpose", "executed_utc",
                     "runtime_seconds", "environment", "git", "input_hashes",
                     "years", "measure", "reference", "comparability", "inference",
@@ -601,7 +602,7 @@ class TestImportPurityAndReproducibility:
 
     @needs_appendix
     def test_the_validation_report_records_a_count_for_every_check(self):
-        m = json.load(open(MANIFEST, encoding="utf-8"))
+        m = json.loads(Path(MANIFEST).read_text(encoding="utf-8"))
         v = m["validation"]
         assert v["n_checks"] == len(v["checks"]) > 0
         assert v["n_passed"] == v["n_checks"], "a validation check did not pass"

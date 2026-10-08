@@ -43,6 +43,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -342,7 +343,7 @@ class TestValidationProvenanceAndScope:
         path = os.path.join(hv.BASE_DIR, "hansen", "growth.R")
         if not os.path.exists(path):
             pytest.skip("hansen/growth.R absent")
-        assert "863" in open(path, encoding="utf-8", errors="replace").read()
+        assert "863" in Path(path).read_text(encoding="utf-8", errors="replace")
 
     def test_literacy_targets_stay_blocked_in_the_artefact(self, vtable):
         blocked = vtable[vtable["verdict"] == "blocked"]
@@ -383,7 +384,7 @@ class TestValidationArtefactOnDisk:
         path = os.path.join(hv.BASE_DIR, hv.VALIDATION_OUT_DIR, hv.VALIDATION_CSV)
         if not os.path.exists(path):
             pytest.skip("hansen_validation.csv absent")
-        head = open(path, encoding="utf-8").read(6000)
+        head = Path(path).read_text(encoding="utf-8")[:6000]
         assert "PAGE-VERIFIED" in head
         assert "863" in head
         assert "not held in this repository" in head
@@ -392,7 +393,7 @@ class TestValidationArtefactOnDisk:
         path = os.path.join(hv.BASE_DIR, hv.VALIDATION_OUT_DIR, hv.VALIDATION_MANIFEST)
         if not os.path.exists(path):
             pytest.skip("hansen_validation_manifest.json absent")
-        man = json.load(open(path, encoding="utf-8"))
+        man = json.loads(Path(path).read_text(encoding="utf-8"))
         rel = (hv.VALIDATION_OUT_DIR.replace(os.sep, "/") + "/" + hv.VALIDATION_CSV)
         assert man["outputs"] == [rel]
         assert man["n_boot"] == hv.FINAL_N_BOOT

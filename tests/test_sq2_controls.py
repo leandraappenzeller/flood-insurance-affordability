@@ -50,6 +50,7 @@ from __future__ import annotations
 
 import os
 import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -181,7 +182,7 @@ def test_deductible_shares_reproduce_the_dii_diagnostic(unit_shares):
 def test_the_floor_is_documented_as_a_mode_not_a_bound(tr):
     """The $1,250 floor is the empirical mode; the manual is not in the project.
     A control described as a statutory minimum would be a false claim."""
-    src = open(os.path.join(SRC_DIR, "10_SQ2_threshold.py"), encoding="utf-8").read()
+    src = Path(os.path.join(SRC_DIR, "10_SQ2_threshold.py")).read_text(encoding="utf-8")
     assert "EMPIRICAL MODE" in src
     assert "NOT a statutory minimum" in src
     assert tr.CENSORING_DED_FLOOR_USD == 1250.0

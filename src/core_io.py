@@ -1014,7 +1014,8 @@ class Tee:
     def __init__(self, stream, path: str) -> None:
         self._stream = stream
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        self._fh = open(path, "w", encoding="utf-8")
+        # a handle that lives as long as the Tee: close() closes it (SIM115 by design)
+        self._fh = open(path, "w", encoding="utf-8")  # noqa: SIM115
 
     def write(self, data: str) -> int:
         self._stream.write(data)

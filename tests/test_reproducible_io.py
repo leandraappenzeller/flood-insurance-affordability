@@ -26,6 +26,7 @@ import io
 import json
 import os
 import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -61,7 +62,7 @@ class TestContentDigest:
         shuffled = df.sample(frac=1.0, random_state=1)[list(reversed(df.columns))]
         shuffled = shuffled.assign(n_policies=shuffled["n_policies"].astype(float))
         shuffled.to_parquet(b, index=False, compression="gzip")
-        assert open(a, "rb").read() != open(b, "rb").read()
+        assert Path(a).read_bytes() != Path(b).read_bytes()
         assert core_io.table_content_digest(str(a)) == core_io.table_content_digest(str(b))
 
     def test_sees_a_moved_value_and_a_renamed_column(self, tmp_path):

@@ -45,6 +45,7 @@ import ast
 import json
 import os
 import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -293,7 +294,7 @@ def identifiers() -> set:
     functions it must not call, in order to say that it does not call them. Only
     the parsed identifiers distinguish a call from a disclaimer.
     """
-    tree = ast.parse(open(STAGE_PATH, encoding="utf-8").read())
+    tree = ast.parse(Path(STAGE_PATH).read_text(encoding="utf-8"))
     out: set = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Name):
@@ -317,7 +318,7 @@ class TestScopeOfTheStage:
     def test_manifest_declares_exactly_the_two_tables(self):
         if not os.path.exists(MANIFEST_PATH):
             pytest.skip("manifest absent; run 10d first")
-        man = json.load(open(MANIFEST_PATH, encoding="utf-8"))
+        man = json.loads(Path(MANIFEST_PATH).read_text(encoding="utf-8"))
         outs = [os.path.basename(str(p)) for p in man["outputs"]]
         assert sorted(outs) == ["threshold_h3_control_means.csv",
                                 "threshold_h3_regime_coefficients.csv"]
@@ -327,7 +328,7 @@ class TestScopeOfTheStage:
     def test_manifest_carries_the_caveat(self, mod):
         if not os.path.exists(MANIFEST_PATH):
             pytest.skip("manifest absent; run 10d first")
-        man = json.load(open(MANIFEST_PATH, encoding="utf-8"))
+        man = json.loads(Path(MANIFEST_PATH).read_text(encoding="utf-8"))
         assert man.get("caveat") == mod.POST_SELECTION_CAVEAT
 
     def test_importable_without_running(self, mod):

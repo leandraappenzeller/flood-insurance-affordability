@@ -4731,7 +4731,7 @@ def print_cell_matrix(summary: pd.DataFrame) -> None:
         star = " *" if r.get("is_thesis_primary_cell") else "  "
         tau = (f"{fiar_ratio_to_pct(r['tau_hat']):.3f}"
                if np.isfinite(r.get("tau_hat", float("nan"))) else "  n/a")
-        def _p(col: str) -> str:
+        def _p(col: str, r=r) -> str:
             v = r.get(col, float("nan"))
             return f"{v:.4f}" if np.isfinite(v) else "   n/a"
         print(f"{star}{r['threshold_variable']:<8} {r['outcome']:<5} "

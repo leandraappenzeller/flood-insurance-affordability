@@ -170,7 +170,7 @@ class TestModuleShape:
             monkeypatch.setitem(
                 D.DIAGS, name,
                 (D.DIAGS[name][0],
-                 lambda *a, **k: called.append(name) or ([], {}),
+                 lambda *a, _name=name, **k: called.append(_name) or ([], {}),
                  D.DIAGS[name][2]))
         with pytest.raises(SystemExit) as exc:
             D.main([])

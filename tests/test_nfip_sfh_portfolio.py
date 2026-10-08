@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import ast
 import os
+from pathlib import Path
 
 import duckdb
 import pandas as pd
@@ -122,7 +123,7 @@ def test_the_portfolio_columns_are_the_briefs(mod):
 def test_the_definitions_are_10s(mod):
     """The has-contents rule is the string 10_SQ2_indicators.aggregate_year
     uses; the high-deductible levels are its HIGH_DEDUCTIBLE_THRESHOLDS."""
-    src = open(os.path.join(helpers.SRC, "10_SQ2_indicators.py"), encoding="utf-8").read()
+    src = Path(os.path.join(helpers.SRC, "10_SQ2_indicators.py")).read_text(encoding="utf-8")
     fn = next(n for n in ast.parse(src).body
               if isinstance(n, ast.FunctionDef) and n.name == "aggregate_year")
     assert f'has_c = "{mod.HAS_CONTENTS_SQL}"' in ast.get_source_segment(src, fn)

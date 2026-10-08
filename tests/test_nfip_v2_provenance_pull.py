@@ -46,6 +46,7 @@ import importlib.util
 import json
 import os
 import re
+from pathlib import Path
 
 import pytest
 
@@ -416,7 +417,7 @@ class TestRequiredFields:
         for path in (s00, s03):
             assert os.path.exists(path), f"{path} is missing"
 
-        text00 = open(s00, encoding="utf-8").read()
+        text00 = Path(s00).read_text(encoding="utf-8")
         select = text00.split("SELECT", 1)[1].split("FROM read_parquet", 1)[0]
         derived00 = re.findall(r"^\s{8}([a-zA-Z][a-zA-Z0-9]*),?\s*$",
                                select, re.MULTILINE)
@@ -437,7 +438,7 @@ class TestRequiredFields:
         # `id` comes back too: it is the join key (`ON k.id = r.id`), not a
         # filter variable, and it is carried in the stage-00 list, so the union
         # is what has to cover it.
-        text03 = open(s03, encoding="utf-8").read()
+        text03 = Path(s03).read_text(encoding="utf-8")
         assert "nfip_universes.explore_filter_clauses" in text03, (
             "stage 03 no longer builds its filters from nfip_universes, so this "
             "test is deriving the fields from the wrong place")
@@ -488,8 +489,8 @@ class TestPullConstants:
 
     def test_the_provenance_path_matches_core_io(self):
         """`core_io.PROVENANCE_FILE` is what stage manifests embed."""
-        core_io_text = open(os.path.join(REPO_ROOT, "src", "core_io.py"),
-                            encoding="utf-8").read()
+        core_io_text = Path(os.path.join(REPO_ROOT, "src", "core_io.py")).read_text(
+            encoding="utf-8")
         assert 'PROVENANCE_FILE' in core_io_text
         assert '"data", "provenance.json"' in core_io_text
         assert pull.PROVENANCE_RELPATH == os.path.join("data", "provenance.json")

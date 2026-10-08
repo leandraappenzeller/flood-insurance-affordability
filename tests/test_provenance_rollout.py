@@ -30,6 +30,7 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -116,8 +117,7 @@ class TestEveryStageDeclaresTheStandard:
     def test_the_download_stage_force_goes_through_the_guard(self) -> None:
         """F-28 (D1): --force reaches core_io.assert_inputs_not_stale like every
         stage's; with no declared inputs the guard returns [] either way."""
-        src = open(os.path.join(_REPO, "src", "04_acs_data_load.py"),
-                   encoding="utf-8").read()
+        src = Path(os.path.join(_REPO, "src", "04_acs_data_load.py")).read_text(encoding="utf-8")
         assert "core_io.assert_inputs_not_stale(_inputs, _base, force," in src
         assert "_stale: list = []" not in src
         for force in (False, True):
