@@ -35,6 +35,7 @@ OUTPUTS   1 run context   RunContext, run_context, run_root, repo_root,
           11 names        the file names more than one module types:
                           *_FILENAME, *_FILENAME_TMPL, *_TABLE,
                           SQ1_*_MANIFEST, HLS_ALGORITHM_DOC
+          12 attrition    apply_filter, print_attrition_report, AttritionLog
 CONTENTS  1 RUN CONTEXT                                    RunContext
           2 FILE IDENTITY                                  sha256_file
           3 THE LAYERING RULE AND SIBLING-STAGE IMPORT     load_sibling
@@ -46,6 +47,7 @@ CONTENTS  1 RUN CONTEXT                                    RunContext
           9 MANIFEST SCAFFOLDING AND TABLE WRITING         stage_manifest
           10 VERSIONED REFERENCE TABLES                    load_cpi_u
           11 ARTEFACT NAMES                                NFIP_ANALYSIS_FILENAME
+          12 FILTER ATTRITION                              apply_filter
 CONTRACT  Importing this module MUST NOT print anything, read or write any
           file, run a subprocess or mutate global state; every helper touches
           the filesystem, git or the console only when CALLED. Holds THE
@@ -58,7 +60,7 @@ CONTRACT  Importing this module MUST NOT print anything, read or write any
           file's text for PROVENANCE_FILE; test_pass_safety exempts it from the
           BASE_DIR sweep by name and pins require_primary_run's message.
 REGISTER  D9; A3 (run context); X-023; X-025; C24; A8.5; CL-4.1; PASS-1;
-          D4.1 (F-134, F-135, F-48, F-49, F-50); D4.2
+          D4.1 (F-134, F-135, F-48, F-49, F-50); D4.2; D4.4
 """
 
 from __future__ import annotations
