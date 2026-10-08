@@ -403,7 +403,7 @@ def _get_json(sess: requests.Session, url: str,
             r = sess.get(url, params=params, timeout=HTTP_TIMEOUT)
             r.raise_for_status()
             return r.json()
-        except Exception as exc:                        # noqa: BLE001 — reported
+        except (requests.RequestException, ValueError) as exc:   # D4.4: HTTP or JSON
             last = f"{type(exc).__name__}: {exc}"
             if attempt < HTTP_TRIES - 1:
                 time.sleep(delay)

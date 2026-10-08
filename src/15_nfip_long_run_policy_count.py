@@ -176,6 +176,7 @@ is withdrawn.
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import sys
@@ -568,7 +569,8 @@ class OpenFemaClient:
                 self.requests += 1
                 self._last_call = time.time()
                 return body
-            except Exception as exc:                       # noqa: BLE001 - reported below
+            # D4.4: network, HTTP, timeout and decode failures retry; a bug raises.
+            except (OSError, ValueError, http.client.HTTPException) as exc:
                 self._last_call = time.time()
                 code = getattr(exc, "code", None)
                 last = f"{type(exc).__name__}{f' {code}' if code else ''}"
@@ -1427,7 +1429,7 @@ def write_diagnostic_figure(series: pd.DataFrame, path: str,
         import matplotlib
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
-    except Exception as exc:                               # noqa: BLE001
+    except ImportError as exc:     # D4.4: only a missing matplotlib skips the figure
         print(f"  figure skipped: matplotlib unavailable ({type(exc).__name__}: {exc})")
         return False
 
@@ -1498,7 +1500,7 @@ def write_sfh_premium_figure(tbl: pd.DataFrame, path: str,
         matplotlib.use("Agg")
         import matplotlib.dates as mdates  # noqa: F401
         import matplotlib.pyplot as plt
-    except Exception as exc:                               # noqa: BLE001
+    except ImportError as exc:     # D4.4: only a missing matplotlib skips the figure
         print(f"  figure skipped: matplotlib unavailable ({type(exc).__name__}: {exc})")
         return False
 
@@ -1557,7 +1559,7 @@ def write_sfh_portfolio_figure(tbl: pd.DataFrame, prem_tbl: pd.DataFrame, path: 
         import matplotlib
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
-    except Exception as exc:                               # noqa: BLE001
+    except ImportError as exc:     # D4.4: only a missing matplotlib skips the figure
         print(f"  figure skipped: matplotlib unavailable ({type(exc).__name__}: {exc})")
         return False
 

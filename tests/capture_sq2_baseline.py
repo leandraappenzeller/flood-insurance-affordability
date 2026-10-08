@@ -190,7 +190,7 @@ def environment_info() -> tuple[dict[str, object], str]:
     try:
         import core_io
         return core_io.environment_info(), "core_io.environment_info"
-    except Exception as exc:                      # noqa: BLE001 — any failure falls back
+    except (ImportError, AttributeError) as exc:  # D4.4: an unimportable core_io only
         return ({"python_version": sys.version.split()[0],
                  "platform": platform.platform()},
                 f"sys+platform fallback ({type(exc).__name__})")
@@ -224,7 +224,7 @@ def git_info() -> dict[str, object]:
             "dirty_entries": entries,
             "excluded_from_dirty_check": baseline_rel,
         }
-    except Exception as exc:                      # noqa: BLE001 — git may be absent
+    except (OSError, subprocess.CalledProcessError) as exc:   # git absent or failing
         return {"commit": None, "branch": None, "working_tree_dirty": None,
                 "error": f"{type(exc).__name__}: {exc}"}
 

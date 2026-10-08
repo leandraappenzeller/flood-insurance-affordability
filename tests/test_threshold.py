@@ -1029,3 +1029,34 @@ class TestThresholdSampleTooThin:
 
     def test_is_a_valueerror_subclass(self) -> None:
         assert issubclass(tr.ThresholdSampleTooThin, ValueError)
+
+
+# =============================================================
+# D4.4: AN HLS CELL RECORDS ITS NUMERICAL FAILURE, A BUG RAISES
+# =============================================================
+
+class TestHlsCellFailures:
+    """_hls_set_for_cell disables the HLS set of a cell whose computation
+    fails, and records why. Since D4.4 that holds for the failures sq2_hls
+    raises on purpose (ValueError, a missing points artefact) and numerical
+    ones; any other exception is a programming error and raises."""
+
+    @staticmethod
+    def _cell(monkeypatch, exc):
+        def boom(*args, **kwargs):
+            raise exc
+        monkeypatch.setattr(tr.sq2_hls, "load_mandatory_points", boom)
+        rng = np.random.default_rng(0)
+        y, q = rng.normal(size=50), rng.uniform(size=50)
+        grid = np.linspace(0.2, 0.8, 7)
+        return tr._hls_set_for_cell(y, q, np.empty((50, 0)), grid, np.ones(7), 0.5,
+                                    "FIAR", "CER", "bivariate", seed=1)
+
+    def test_a_missing_artefact_is_recorded(self, monkeypatch) -> None:
+        out = self._cell(monkeypatch, FileNotFoundError("no mandatory points"))
+        assert out["ok"] is False
+        assert out["failure_reason"] == "FileNotFoundError: no mandatory points"
+
+    def test_a_programming_error_raises(self, monkeypatch) -> None:
+        with pytest.raises(TypeError, match="not a numerical failure"):
+            self._cell(monkeypatch, TypeError("not a numerical failure"))

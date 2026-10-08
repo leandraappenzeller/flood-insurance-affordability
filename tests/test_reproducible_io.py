@@ -240,3 +240,24 @@ def test_utf8_console_leaves_an_unconfigurable_stream_alone(monkeypatch):
     monkeypatch.setattr(sys, "stdout", Plain())
     monkeypatch.setattr(sys, "stderr", Plain())
     core_io.utf8_console()          # must not raise
+
+
+def test_environment_info_records_an_absent_package_and_raises_on_a_bug(monkeypatch):
+    """D4.4: environment_info catches (ImportError, AttributeError) only."""
+    import builtins
+    real = builtins.__import__
+
+    def fake(name, *args, **kwargs):
+        if name == "scipy":
+            raise ImportError("no scipy here")
+        return real(name, *args, **kwargs)
+    monkeypatch.setattr(builtins, "__import__", fake)
+    assert core_io.environment_info()["packages"]["scipy"] == "not installed"
+
+    def broken(name, *args, **kwargs):
+        if name == "scipy":
+            raise RuntimeError("a bug")
+        return real(name, *args, **kwargs)
+    monkeypatch.setattr(builtins, "__import__", broken)
+    with pytest.raises(RuntimeError, match="a bug"):
+        core_io.environment_info()

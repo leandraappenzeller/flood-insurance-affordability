@@ -1,11 +1,12 @@
 """test_nfip_long_run_policy_count.py - 15's national policies-in-force series
 
 COVERS    15_nfip_long_run_policy_count.{_in_force_sql, add_derived_columns,
-          bridge_table, gate_verdicts, local_series} and its constants
+          bridge_table, gate_verdicts, local_series, OpenFemaClient._get}
+          and its constants
 PINS      -
 FIXTURES  mod, source, series, synthetic, synth_result
 DATA      reads tracked output/ tables
-REGISTER  F-105; CL-4.12; F-127
+REGISTER  F-105; CL-4.12; F-127; D4.4
 
 PURPOSE
 -------
@@ -466,3 +467,34 @@ def test_scope_columns_report_both_jurisdiction_definitions(series) -> None:
         assert c in series.columns, (
             f"{c} missing: an all-jurisdiction total must never be published "
             f"without the 50-states-plus-DC alternative beside it.")
+
+
+# =============================================================
+# D4.4: THE API RETRY CATCHES NETWORK FAILURES ONLY
+# =============================================================
+
+def _client(mod, tmp_path, monkeypatch, fail):
+    calls = []
+
+    def urlopen(req, timeout):
+        calls.append(req)
+        raise fail
+    monkeypatch.setattr(mod.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(mod.time, "sleep", lambda s: None)
+    return mod.OpenFemaClient(str(tmp_path / "cache.json")), calls
+
+
+def test_a_network_failure_is_retried_then_reported(mod, tmp_path, monkeypatch) -> None:
+    client, calls = _client(mod, tmp_path, monkeypatch,
+                            mod.urllib.error.URLError("connection reset"))
+    with pytest.raises(RuntimeError, match="failed after"):
+        client._get({"$top": "1"})
+    assert len(calls) == mod.API_TRIES
+
+
+def test_a_programming_error_in_the_request_is_not_retried(mod, tmp_path,
+                                                            monkeypatch) -> None:
+    client, calls = _client(mod, tmp_path, monkeypatch, TypeError("bad argument"))
+    with pytest.raises(TypeError, match="bad argument"):
+        client._get({"$top": "1"})
+    assert len(calls) == 1

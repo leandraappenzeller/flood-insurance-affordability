@@ -895,7 +895,7 @@ def environment_info() -> dict[str, object]:
     for name in ("numpy", "pandas", "duckdb", "pyarrow", "scipy", "matplotlib"):
         try:
             versions[name] = __import__(name).__version__
-        except Exception:                   # not installed — record the absence
+        except (ImportError, AttributeError):   # not installed (or no __version__)
             versions[name] = "not installed"
     return {
         "python_version": sys.version.split()[0],

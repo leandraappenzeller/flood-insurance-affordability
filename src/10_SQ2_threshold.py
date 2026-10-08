@@ -4341,7 +4341,10 @@ def _hls_set_for_cell(
         out = sq2_hls.hls_confidence_set(
             y, q, X, grid, sse_seq, tau_hat, mandatory, MIN_REGIME_FRAC,
             seed=cell_seed, b=b)
-    except Exception as exc:                      # noqa: BLE001 - reported, not swallowed
+    # D4.4: the failures sq2_hls raises on purpose (ValueError, a missing points
+    # artefact) and numerical ones are recorded; a programming error raises.
+    except (ValueError, OSError, np.linalg.LinAlgError, FloatingPointError,
+            ZeroDivisionError) as exc:
         out = {"ok": False, "failure_reason": f"{type(exc).__name__}: {exc}",
                "bandwidth_a": float("nan"), "xi_hat": float("nan"),
                "gamma_tilde": float("nan"), "G": 0, "B": int(b),
