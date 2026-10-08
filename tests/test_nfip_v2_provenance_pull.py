@@ -50,6 +50,8 @@ from pathlib import Path
 
 import pytest
 
+import helpers
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT_PATH = os.path.join(REPO_ROOT, "scripts", "nfip_v2_provenance_pull.py")
 
@@ -408,20 +410,19 @@ class TestRequiredFields:
     def test_field_lists_match_the_stages(self):
         """Re-derive both lists from src/ and fail if the transcription drifted.
 
-        A parse, not an import: importing stage 00 pulls in `config`, which is
-        gitignored, and the point is to read what the stage SAYS rather than what
-        it can be made to run.
+        D4.4: stage 00's columns are its SELECT_COLUMNS constant, read from the
+        loaded module (00's pipeline is behind __main__), not parsed out of the
+        query text.
         """
         s00 = os.path.join(REPO_ROOT, "src", "00_nfip_data_load.py")
         s03 = os.path.join(REPO_ROOT, "src", "03_nfip_filters_applied.py")
         for path in (s00, s03):
             assert os.path.exists(path), f"{path} is missing"
 
-        text00 = Path(s00).read_text(encoding="utf-8")
-        select = text00.split("SELECT", 1)[1].split("FROM read_parquet", 1)[0]
-        derived00 = re.findall(r"^\s{8}([a-zA-Z][a-zA-Z0-9]*),?\s*$",
-                               select, re.MULTILINE)
+        stage00 = helpers.load_stage("00_nfip_data_load.py", "_stage00_for_pull_fields")
+        derived00 = list(stage00.SELECT_COLUMNS)
         # plus the one the WHERE clause reads and the SELECT list does not
+        text00 = Path(s00).read_text(encoding="utf-8")
         assert "numberOfFloorsInInsuredBuilding" in text00
         derived00.append("numberOfFloorsInInsuredBuilding")
 

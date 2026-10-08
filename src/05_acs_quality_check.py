@@ -178,6 +178,29 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
         produced_by="04_acs_data_load.py")
         for year in YEARS for table in CHECKED_ACS_TABLES]
 
+# Bin columns in ascending income order, with their B19001 dollar ranges. A
+# module constant (D4.4), so tests/test_b19001_definitions_agree.py reads the
+# value rather than this file's text.
+BIN_COLS: list[str] = [
+    "hh_lt10k",     # < $10,000
+    "hh_10k_15k",   # $10,000-$14,999
+    "hh_15k_20k",   # $15,000-$19,999
+    "hh_20k_25k",   # $20,000-$24,999
+    "hh_25k_30k",   # $25,000-$29,999
+    "hh_30k_35k",   # $30,000-$34,999
+    "hh_35k_40k",   # $35,000-$39,999
+    "hh_40k_45k",   # $40,000-$44,999
+    "hh_45k_50k",   # $45,000-$49,999
+    "hh_50k_60k",   # $50,000-$59,999
+    "hh_60k_75k",   # $60,000-$74,999
+    "hh_75k_100k",  # $75,000-$99,999
+    "hh_100k_125k", # $100,000-$124,999
+    "hh_125k_150k", # $125,000-$149,999
+    "hh_150k_200k", # $150,000-$199,999
+    "hh_200k_plus", # >= $200,000
+]
+
+
 def main(allow_dirty: bool = False, force: bool = False) -> None:
     """Run every ACS variable-level quality check, table by table.
 
@@ -679,25 +702,6 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # total and does not assess the reliability of individual income-class counts.
     # =============================================================
 
-    # Bin columns in ascending income order, with their B19001 dollar ranges:
-    BIN_COLS = [
-        "hh_lt10k",     # < $10,000
-        "hh_10k_15k",   # $10,000-$14,999
-        "hh_15k_20k",   # $15,000-$19,999
-        "hh_20k_25k",   # $20,000-$24,999
-        "hh_25k_30k",   # $25,000-$29,999
-        "hh_30k_35k",   # $30,000-$34,999
-        "hh_35k_40k",   # $35,000-$39,999
-        "hh_40k_45k",   # $40,000-$44,999
-        "hh_45k_50k",   # $45,000-$49,999
-        "hh_50k_60k",   # $50,000-$59,999
-        "hh_60k_75k",   # $60,000-$74,999
-        "hh_75k_100k",  # $75,000-$99,999
-        "hh_100k_125k", # $100,000-$124,999
-        "hh_125k_150k", # $125,000-$149,999
-        "hh_150k_200k", # $150,000-$199,999
-        "hh_200k_plus", # >= $200,000
-    ]
 
     for year in YEARS:
 

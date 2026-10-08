@@ -103,6 +103,49 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     )]
 
 
+#: The columns stage 00 keeps from the raw extract, in output order (D4.4: a
+#: constant, so scripts/nfip_v2_provenance_pull.py's field list is tested
+#: against the value, not a parse of the query text).
+SELECT_COLUMNS: tuple[str, ...] = (
+    # Sample Definition (pre-filter variables — loaded for verification only)
+    "occupancyType",
+    "policyEffectiveDate",
+    "policyTerminationDate",
+    # Identification & Geography
+    "id",
+    "censusTract",
+    "countyCode",
+    "propertyState",
+    "reportedZipCode",
+    "nfipRatedCommunityNumber",
+    # Premium & Coverage
+    "policyCost",
+    "totalBuildingInsuranceCoverage",
+    "totalContentsInsuranceCoverage",
+    "buildingReplacementCost",
+    "buildingDeductibleCode",
+    "contentsDeductibleCode",
+    # Temporal
+    "cancellationDateOfFloodPolicy",
+    # Risk & Zone
+    "ratedFloodZone",
+    "floodZoneCurrent",
+    "crsClassCode",
+    # Control Variables
+    "postFIRMConstructionIndicator",
+    "elevatedBuildingIndicator",
+    "floodproofedIndicator",
+    "mandatoryPurchaseFlag",
+    "grandfatheringTypeCode",
+    "subsidizedRateType",
+    "rateMethod",
+    "rolloverTransferCode",
+    "disasterAssistanceCoverageRequiredCode",
+    "cancellationVoidanceReasonCode",
+    "communityProbationSurcharge",
+)
+
+
 def load_and_filter(nfip_path: str, output_path: str) -> int:
     """
     Apply structural pre-filters to the raw NFIP parquet file and write
@@ -129,50 +172,10 @@ def load_and_filter(nfip_path: str, output_path: str) -> int:
     # The universe selector, from the single definition site.
     _occupancy_sql = nfip_universes.occupancy_predicate(UNIVERSE)
 
+    select_sql = ",\n        ".join(SELECT_COLUMNS)
     query = f"""
     SELECT
-        -- Sample Definition (pre-filter variables — loaded for verification only)
-        occupancyType,
-        policyEffectiveDate,
-        policyTerminationDate,
-
-        -- Identification & Geography
-        id,
-        censusTract,
-        countyCode,
-        propertyState,
-        reportedZipCode,
-        nfipRatedCommunityNumber,
-
-        -- Premium & Coverage
-        policyCost,
-        totalBuildingInsuranceCoverage,
-        totalContentsInsuranceCoverage,
-        buildingReplacementCost,
-        buildingDeductibleCode,
-        contentsDeductibleCode,
-
-        -- Temporal
-        cancellationDateOfFloodPolicy,
-
-        -- Risk & Zone
-        ratedFloodZone,
-        floodZoneCurrent,
-        crsClassCode,
-
-        -- Control Variables
-        postFIRMConstructionIndicator,
-        elevatedBuildingIndicator,
-        floodproofedIndicator,
-        mandatoryPurchaseFlag,
-        grandfatheringTypeCode,
-        subsidizedRateType,
-        rateMethod,
-        rolloverTransferCode,
-        disasterAssistanceCoverageRequiredCode,
-        cancellationVoidanceReasonCode,
-        communityProbationSurcharge
-
+        {select_sql}
     FROM read_parquet('{nfip_path}')
 
     -- PRE-FILTER 1: the universe's occupancy selector, from the ONE place that

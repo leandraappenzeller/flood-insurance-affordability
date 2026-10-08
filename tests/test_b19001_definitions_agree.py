@@ -137,11 +137,10 @@ def _place_d():
 
 
 def _place_g() -> list[str]:
-    # 05's BIN_COLS is local to a function, so its text is the only place to read it
-    # (D4.2d sweep: listed, not converted; lifting it to module level is the fix).
+    # D4.4: 05's BIN_COLS is a module constant now; the loaded module's value
     values = _assigned(_tree("src/05_acs_quality_check.py"), "BIN_COLS")
     assert len(values) == 1, "05 must define BIN_COLS exactly once"
-    return list(ast.literal_eval(values[0]))
+    return list(_load_stage("05_acs_quality_check.py", "_b19001_guard_quality").BIN_COLS)
 
 
 def _place_h() -> list[str]:
