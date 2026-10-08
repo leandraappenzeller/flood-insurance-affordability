@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-05T18:04:16+00:00",
-  "runtime_seconds": 55.675,
+  "executed_utc": "2026-10-08T11:20:45+00:00",
+  "runtime_seconds": 93.239,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "86dedaf727cc637df6fb1deba527cec34b5d626f",
+    "commit": "3c5e0cda8f6a841d2e385d9853eb611ac4bb6941",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -34,7 +34,8 @@
     },
     {
       "path": "data/processed/nfip_sfh_analysis.parquet",
-      "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a"
+      "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
+      "content_sha256": "content-v1:a1785efcc64712ef69695710d85e108c512ab2d4ab65e585985feaafeb93f8c3"
     },
     {
       "path": "data/reference/cpi_u_reference.csv",
@@ -54,8 +55,9 @@
         "path": "data/processed/nfip_sfh_analysis.parquet",
         "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
         "size_bytes": 271887983,
-        "modified_utc": "2026-10-05T14:48:46+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T06:10:26+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:a1785efcc64712ef69695710d85e108c512ab2d4ab65e585985feaafeb93f8c3"
       },
       {
         "path": "data/reference/cpi_u_reference.csv",
@@ -896,9 +898,9 @@
       "http_requests_made": 0,
       "cache_hits": 1095,
       "cache_path": "data/raw/openfema_v2_api/nfip_snapshot_partitions.json",
-      "cache_sha256": "1f6b4f2c0b27e455bf524998ea0a5bd85890b401702425554099064161a266f2",
+      "cache_sha256": "aadb3d2062539e58124d3ede8b497b7d2ee421ae11375a68a928e4a61e617345",
       "cache_entries": 1095,
-      "queried_utc": "2026-10-05T18:04:16.129663+00:00",
+      "queried_utc": "2026-10-08T11:20:45.727479+00:00",
       "deprecation": "v2 frozen 2026-06-01; withdrawn 2026-10-15; successor v3",
       "filter_shape": "canonical in-force rule translated to OData and asserted against 07's SQL predicate; snapshot partitioned by effective-date month, partition sum checked against an independent total",
       "lookback_months": 48,
@@ -998,7 +1000,7 @@
     "output/figures/diagnostics/nfip_policies_in_force_2009_2025.png": "e263bde7bf2865e84446f069704a8e436977407302dbdfb6b082d8be3c602c71",
     "output/figures/diagnostics/nfip_policies_in_force_2009_2025_plain.png": "54b1e835e155cf48230274ca41d0e02e1a1356113a14d1cd703394e0499dc116",
     "output/figures/diagnostics/nfip_sfh_median_premium_2009_2025.png": "6fbf3e2a19ddb42e0383909ed2c7744731fd0c5afee3b2dba727dd2a1285782d",
-    "output/figures/diagnostics/nfip_sfh_portfolio_2009_2025.png": "1bb93dd4b21543f4a373f097e8b3c2d81d40692e97d012d5fddcf6a99680bf81"
+    "output/figures/diagnostics/nfip_sfh_portfolio_2009_2025.png": "ebd5592739b54f6bbf80dec5baa7735861744da5981abc644fbf02ca1bd7de9b"
   },
   "manifest_path": "output/tables/pipeline/nfip_long_run/provenance.json"
 }
