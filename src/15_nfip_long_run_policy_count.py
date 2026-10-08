@@ -595,7 +595,7 @@ class OpenFemaClient:
 
     def save(self) -> None:
         os.makedirs(os.path.dirname(self.cache_path), exist_ok=True)
-        with open(self.cache_path, "w", encoding="utf-8") as fh:
+        with open(self.cache_path, "w", encoding="utf-8", newline="\n") as fh:
             json.dump(self.cache, fh, indent=1, sort_keys=True)
 
     # --- queries ----------------------------------------------------------

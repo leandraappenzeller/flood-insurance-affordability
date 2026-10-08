@@ -768,7 +768,7 @@ def main(mode: str = "smoke") -> None:
     csv_path = os.path.join(out_dir, OUT_CSV)
     frame.to_csv(csv_path, index=False, lineterminator="\n")
     man_path = os.path.join(out_dir, OUT_MANIFEST)
-    with open(man_path, "w", encoding="utf-8") as fh:
+    with open(man_path, "w", encoding="utf-8", newline="\n") as fh:
         json.dump(manifest, fh, indent=2)
 
     print(f"\n{'=' * 100}\nCOMPARISON AGAINST HANSEN (2000) SECTION 5\n{'=' * 100}")

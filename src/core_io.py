@@ -1409,7 +1409,9 @@ def write_manifest(path: str, manifest: dict[str, object], base_dir: str) -> str
     which the caller appends to its own output list."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     manifest["manifest_path"] = project_relative(path, base_dir)
-    with open(path, "w", encoding="utf-8") as fh:
+    # D4.2e: LF on every platform, as write_csv (F-49); a manifest written CRLF
+    # differs from its LF index blob only in line endings.
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
         json.dump(manifest, fh, indent=2, default=str)
     return project_relative(path, base_dir)
 

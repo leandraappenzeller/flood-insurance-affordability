@@ -152,7 +152,7 @@ def main() -> None:
         os.path.join(OUT_DIR, "..", "03_b25032_official_metadata.csv"), index=False,
         lineterminator="\n")
     with open(os.path.join(OUT_DIR, "b25032_retrieval.json"), "w",
-              encoding="utf-8") as fh:
+              encoding="utf-8", newline="\n") as fh:
         json.dump({"table": "B25032", "years": list(YEARS),
                    "dataset": "acs/acs5 (5-year detailed tables)",
                    "geography": "census tract (state x county x tract wildcard)",

@@ -636,7 +636,7 @@ def write_markdown(records: Sequence[dict[str, Any]], path: str,
         for note in STANDING_NOTES:
             lines.append(f"- {note}")
     lines.append("")
-    with open(path, "w", encoding="utf-8") as fh:
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(lines))
 
 
@@ -756,7 +756,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     doc = pull.merge_provenance(existing, to_provenance_entries(records),
                                 generated)
     os.makedirs(os.path.dirname(prov), exist_ok=True)
-    with open(prov, "w", encoding="utf-8") as fh:
+    with open(prov, "w", encoding="utf-8", newline="\n") as fh:
         json.dump(doc, fh, indent=1)
         fh.write("\n")
     print(f"[6] provenance -> {prov}  ({len(doc['entries'])} entries)")

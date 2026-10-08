@@ -784,7 +784,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
 
     print(f"\n[6] sidecar -> {sidecar}")
-    with open(sidecar, "w", encoding="utf-8") as fh:
+    with open(sidecar, "w", encoding="utf-8", newline="\n") as fh:
         json.dump({"schema_version": PROVENANCE_SCHEMA_VERSION,
                    "generated_utc": completed,
                    "entries": {RAW_RELPATH: entry}}, fh, indent=1)
@@ -797,7 +797,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         with open(prov_path, encoding="utf-8") as fh:
             existing = json.load(fh)
     doc = merge_provenance(existing, {RAW_RELPATH: entry}, completed)
-    with open(prov_path, "w", encoding="utf-8") as fh:
+    with open(prov_path, "w", encoding="utf-8", newline="\n") as fh:
         json.dump(doc, fh, indent=1)
         fh.write("\n")
     n = len(doc["entries"])

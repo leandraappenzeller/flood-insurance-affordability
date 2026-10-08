@@ -237,7 +237,7 @@ def main() -> None:
                  f"a tuned parameter."),
     }
     man_path = os.path.join(out_dir, OUT_MANIFEST)
-    with open(man_path, "w", encoding="utf-8") as fh:
+    with open(man_path, "w", encoding="utf-8", newline="\n") as fh:
         json.dump(manifest, fh, indent=2)
     print(f"Saved {OUT_MANIFEST} to {os.path.relpath(man_path, BASE_DIR)}")
 
