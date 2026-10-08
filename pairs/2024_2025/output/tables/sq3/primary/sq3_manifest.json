@@ -4,8 +4,8 @@
   "pair": "2024_2025",
   "universe": "owner_sfh",
   "pass_role": "replication_2024_2025",
-  "executed_utc": "2026-10-05T21:08:25+00:00",
-  "runtime_seconds": 6.071,
+  "executed_utc": "2026-10-08T10:21:26+00:00",
+  "runtime_seconds": 7.205,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "0ded4990cf5476a846bc192702844f61c58f0d5b",
+    "commit": "3f59c1b34091c62acb23bf0d2b7f3150b9cc4f97",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -30,11 +30,13 @@
   "inputs": [
     {
       "path": "pairs/2024_2025/data/processed/dyn_panel_unit.parquet",
-      "sha256": "ed4c5ec2062cc82901a32e6d68e677f14e40766b037791f9047099dbbaaa48c9"
+      "sha256": "ed4c5ec2062cc82901a32e6d68e677f14e40766b037791f9047099dbbaaa48c9",
+      "content_sha256": "content-v1:08001e53d061c1749fcd8c5ed332aa6801129a59bfec424b725b4ba89493912a"
     },
     {
       "path": "pairs/2024_2025/data/processed/unit_panel_2024_2025.parquet",
-      "sha256": "cf49bfa7965a03405b3e637ea272d8edc112fec267ef37d1e44050ef78af8335"
+      "sha256": "e5a8737a991cab25fb843bc17d93c3aa83e01cf8b8fec6d599d43e2c426f378a",
+      "content_sha256": "content-v1:7c54622004d6bc1044dbb9ab9db4d83676895171c46e385a01c71361330ef7bf"
     }
   ],
   "provenance": {
@@ -43,15 +45,17 @@
         "path": "pairs/2024_2025/data/processed/dyn_panel_unit.parquet",
         "sha256": "ed4c5ec2062cc82901a32e6d68e677f14e40766b037791f9047099dbbaaa48c9",
         "size_bytes": 2211795,
-        "modified_utc": "2026-10-05T20:20:26+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T09:10:11+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:08001e53d061c1749fcd8c5ed332aa6801129a59bfec424b725b4ba89493912a"
       },
       {
         "path": "pairs/2024_2025/data/processed/unit_panel_2024_2025.parquet",
-        "sha256": "cf49bfa7965a03405b3e637ea272d8edc112fec267ef37d1e44050ef78af8335",
-        "size_bytes": 20013339,
-        "modified_utc": "2026-10-05T20:17:04+00:00",
-        "status": "read"
+        "sha256": "e5a8737a991cab25fb843bc17d93c3aa83e01cf8b8fec6d599d43e2c426f378a",
+        "size_bytes": 20013374,
+        "modified_utc": "2026-10-08T09:04:27+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:7c54622004d6bc1044dbb9ab9db4d83676895171c46e385a01c71361330ef7bf"
       }
     ],
     "environment_files": [
@@ -922,5 +926,13 @@
     0.05,
     0.1
   ],
+  "figure_sha256": {
+    "pairs/2024_2025/output/figures/sq3/diagnostics/H5a_CER.png": "9ad03f535d750f973d28711a4a635d5565d49b3874ec2213dfd3f0fd6d34fc13",
+    "pairs/2024_2025/output/figures/sq3/diagnostics/H5b_CDI.png": "628380fbd8d3a9ccc6db2d7b0a34060759c6cd48ff2d9fcb7a19c80d08626228",
+    "pairs/2024_2025/output/figures/sq3/diagnostics/H5b-MAX_max_share_decline.png": "8d8041659fcc09ddd3235576517c9c58ebaa78f040c1998ba9b044e6e66a3a7b",
+    "pairs/2024_2025/output/figures/sq3/diagnostics/H5c_CTU.png": "a3e12855a17b86ceaa4536132e346e231b002af807db77d037a822f95decf461",
+    "pairs/2024_2025/output/figures/sq3/diagnostics/H5d_DII_building.png": "b8ce0ca679dcb6528a9311f9427225700da5082ea5e52145b4e3de52dd07c40b",
+    "pairs/2024_2025/output/figures/sq3/sq3_H5_poverty.png": "bdd856d5ca227e19e52df3c7c2ab42c042439cab39ddf9b948392afd90c72557"
+  },
   "manifest_path": "pairs/2024_2025/output/tables/sq3/primary/sq3_manifest.json"
 }
