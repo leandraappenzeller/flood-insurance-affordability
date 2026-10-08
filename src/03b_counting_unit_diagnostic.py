@@ -215,28 +215,33 @@ def _assert_contents_cap_matches_filter_03(base_dir: str) -> None:
 
     Part E asks whether Filter 7 creates the observed coverage maximum. That
     question is only meaningful if the number measured here is the number 03
-    filters on, so the value is read out of 03's source rather than assumed. A
-    silent divergence would make the diagnostic answer a question nobody asked.
+    filters on, so 03's EFFECTIVE value is compared, never assumed. A silent
+    divergence would make the diagnostic answer a question nobody asked.
+
+    D4.2d: the value is read from 03's loaded module (core_io.load_sibling on
+    base_dir's src/), not parsed out of its source text. The text parse read a
+    literal and broke the day 03 took the cap from nfip_universes (D4.2); the
+    module attribute is the value whatever expression defines it.
     """
-    path = os.path.join(base_dir, "src", "03_nfip_filters_applied.py")
+    src_dir = os.path.join(base_dir, "src")
+    path = os.path.join(src_dir, "03_nfip_filters_applied.py")
     if not os.path.exists(path):
         raise FileNotFoundError(
             f"Missing {path}; part E cannot verify that its contents cap is the "
             f"one Filter 7 applies.")
-    with open(path, encoding="utf-8") as fh:
-        for line in fh:
-            if line.startswith("NFIP_MAX_CONTENTS_COVERAGE"):
-                declared = float(line.split("=", 1)[1].split("#")[0].strip().replace("_", ""))
-                if declared != NFIP_MAX_CONTENTS_COVERAGE:
-                    raise ValueError(
-                        f"03_nfip_filters_applied.NFIP_MAX_CONTENTS_COVERAGE is "
-                        f"{declared:,.0f} but this file measures "
-                        f"{NFIP_MAX_CONTENTS_COVERAGE:,.0f}. Part E would report on a "
-                        f"cap the pipeline does not apply.")
-                return
-    raise ValueError(
-        "03_nfip_filters_applied.py declares no NFIP_MAX_CONTENTS_COVERAGE, so "
-        "part E cannot verify which contents cap Filter 7 applies.")
+    filters_03 = core_io.load_sibling("03_nfip_filters_applied.py",
+                                      "_filters_03_for_03b_cap_check", src_dir=src_dir)
+    if not hasattr(filters_03, "NFIP_MAX_CONTENTS_COVERAGE"):
+        raise ValueError(
+            "03_nfip_filters_applied.py declares no NFIP_MAX_CONTENTS_COVERAGE, so "
+            "part E cannot verify which contents cap Filter 7 applies.")
+    declared = float(filters_03.NFIP_MAX_CONTENTS_COVERAGE)
+    if declared != NFIP_MAX_CONTENTS_COVERAGE:
+        raise ValueError(
+            f"03_nfip_filters_applied.NFIP_MAX_CONTENTS_COVERAGE is "
+            f"{declared:,.0f} but this file measures "
+            f"{NFIP_MAX_CONTENTS_COVERAGE:,.0f}. Part E would report on a "
+            f"cap the pipeline does not apply.")
 
 
 def connect() -> duckdb.DuckDBPyConnection:

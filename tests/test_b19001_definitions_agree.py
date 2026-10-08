@@ -137,30 +137,28 @@ def _place_d():
 
 
 def _place_g() -> list[str]:
+    # 05's BIN_COLS is local to a function, so its text is the only place to read it
+    # (D4.2d sweep: listed, not converted; lifting it to module level is the fix).
     values = _assigned(_tree("src/05_acs_quality_check.py"), "BIN_COLS")
     assert len(values) == 1, "05 must define BIN_COLS exactly once"
     return list(ast.literal_eval(values[0]))
 
 
 def _place_h() -> list[str]:
-    for node in ast.walk(_tree("src/04_acs_data_load.py")):
-        if not isinstance(node, ast.Dict):
-            continue
-        keys = [k.value for k in node.keys if isinstance(k, ast.Constant)]
-        if "variables" not in keys or "labels" not in keys:
-            continue
-        variables = node.values[keys.index("variables")]
-        if any(isinstance(e, ast.Constant) and e.value == "B19001_002E" for e in variables.elts):
-            labels = ast.literal_eval(node.values[keys.index("labels")])
-            return [c for c in labels if c.startswith("hh_") and c not in ("hh_total",
-                                                                           "hh_total_moe")]
+    # D4.2d: 04's TABLE_DEFINITIONS as loaded, not a literal read out of its text
+    acs = _load_stage("04_acs_data_load.py", "_b19001_guard_acs_load")
+    for table in acs.TABLE_DEFINITIONS.values():
+        if "B19001_002E" in table["variables"]:
+            return [c for c in table["labels"] if c.startswith("hh_")
+                    and c not in ("hh_total", "hh_total_moe")]
     raise AssertionError("04 declares no table whose variables include B19001_002E")
 
 
 def _place_i() -> list[str]:
+    # D4.2d: the value of the loaded module, not a literal read out of its text
     values = _assigned(_tree("src/13_figures.py"), "B19001_BINS")
     assert len(values) == 1, "13 must define B19001_BINS exactly once"
-    return list(ast.literal_eval(values[0]).keys())
+    return list(_load_stage("13_figures.py", "_b19001_guard_figures").B19001_BINS.keys())
 
 
 A_COLS, A_MID, A_BOUNDS, A_CLOSURE = _place_a()
