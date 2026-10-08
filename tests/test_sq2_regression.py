@@ -116,7 +116,6 @@ from capture_sq2_baseline import (  # noqa: E402 — path set immediately above
 
 # The comparison primitives are shared with the SQ1 ledger (tests/regression_compare.py).
 from regression_compare import (  # noqa: E402 - the path is set above
-    _flatten,
     diff_csv,
     diff_json,
     is_licensed,
@@ -2166,36 +2165,6 @@ def test_baseline_covers_every_listed_artefact() -> None:
 # THE COMPARISON ITSELF - what diff_json can and cannot see
 # =============================================================
 
-def _scalar_leaves(obj: object, prefix: str = "") -> dict[str, object]:
-    """The scalar leaves only, without the empty-container rule: the reference the
-    footprint test measures _flatten against."""
-    return helpers.scalar_leaves(obj, prefix)
-
-
-def _empty_container_paths(obj: object, prefix: str = "") -> list[str]:
-    return helpers.empty_container_paths(obj, prefix)
-
-
-class TestEmptyContainersAreLeaves:
-    """The footprint of the empty-container rule on this module's pinned
-    manifests: every scalar leaf of a pinned manifest is still there with its
-    value, and the only other leaves are the empty containers themselves. The
-    rule's behaviour on synthetic manifests is held in
-    tests/test_regression_compare.py."""
-
-    @pytest.mark.parametrize("artefact", [a for a in COPY_ARTEFACTS if a.endswith(".json")])
-    def test_a_pinned_manifest_gains_exactly_its_empty_containers(self, artefact):
-        """The footprint of the rule on the real manifests: every scalar leaf is
-        still there with its value, and the only other leaves are the empty
-        containers themselves."""
-        path = os.path.join(REPO_ROOT, artefact)
-        if not os.path.exists(path):
-            pytest.skip("covered by test_artefact_present")
-        with open(path, encoding="utf-8") as fh:
-            manifest = json.load(fh)
-        flat = _flatten(manifest)
-        scalars = _scalar_leaves(manifest)
-        empties = _empty_container_paths(manifest)
-        assert set(flat) == set(scalars) | set(empties)
-        assert all(flat[k] is scalars[k] or flat[k] == scalars[k] for k in scalars)
-        assert all(flat[p] in ({}, []) for p in empties)
+# One class for both regression modules (D4.4); this module's pinned manifests.
+TestEmptyContainersAreLeaves = helpers.empty_container_footprint_class(
+    [a for a in COPY_ARTEFACTS if a.endswith(".json")])

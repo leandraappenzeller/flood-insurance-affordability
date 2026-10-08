@@ -4,7 +4,7 @@ COVERS    -
 PINS      -
 FIXTURES  -
 DATA      -
-REGISTER  D3.5; CL-4.12 (F-123)
+REGISTER  D3.5; CL-4.12 (F-123); D4.4
 
 One copy of each helper that two or more test modules used to define
 identically (D3.5, author's WEITER of 2026-10-05). The modules keep their own
@@ -20,6 +20,8 @@ fixtures: pytest.ini puts tests/ on the path, so a module imports them with
                              over the ledger the caller passes
   scalar_leaves,             the two reference walks of the empty-container
   empty_container_paths      footprint tests in the same two modules
+  empty_container_footprint_class
+                             those tests themselves, one class (D4.4)
   write_crosswalk            the Census relationship file fixture of
                              stage07_repair and vintage_topology
   make_synthetic_threshold_data
@@ -154,3 +156,43 @@ def make_synthetic_threshold_data(
     w = np.ones(n)
     cluster_ids = np.array([f"c{i % n_clusters:03d}" for i in range(n)])
     return y, q, X, w, cluster_ids
+
+
+# =============================================================
+# EMPTY-CONTAINER FOOTPRINT (D4.4)
+# =============================================================
+
+def empty_container_footprint_class(artefacts: Iterable[str], repo_root: str = REPO_ROOT):
+    """The TestEmptyContainersAreLeaves class of test_sq1_regression and
+    test_sq2_regression, which carried two identical copies (D4.4). A module
+    binds the result under that name with ITS pinned JSON manifests, so pytest
+    collects it there with the same ids as before."""
+    import pytest
+
+    from regression_compare import _flatten
+
+    class TestEmptyContainersAreLeaves:
+        """The footprint of the empty-container rule on this module's pinned
+        manifests: every scalar leaf of a pinned manifest is still there with its
+        value, and the only other leaves are the empty containers themselves. The
+        rule's behaviour on synthetic manifests is held in
+        tests/test_regression_compare.py."""
+
+        @pytest.mark.parametrize("artefact", list(artefacts))
+        def test_a_pinned_manifest_gains_exactly_its_empty_containers(self, artefact):
+            """The footprint of the rule on the real manifests: every scalar leaf is
+            still there with its value, and the only other leaves are the empty
+            containers themselves."""
+            path = os.path.join(repo_root, artefact)
+            if not os.path.exists(path):
+                pytest.skip("covered by test_artefact_present")
+            with open(path, encoding="utf-8") as fh:
+                manifest = json.load(fh)
+            flat = _flatten(manifest)
+            scalars = scalar_leaves(manifest)
+            empties = empty_container_paths(manifest)
+            assert set(flat) == set(scalars) | set(empties)
+            assert all(flat[k] is scalars[k] or flat[k] == scalars[k] for k in scalars)
+            assert all(flat[p] in ({}, []) for p in empties)
+
+    return TestEmptyContainersAreLeaves
