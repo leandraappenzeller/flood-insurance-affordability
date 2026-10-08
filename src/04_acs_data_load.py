@@ -9,6 +9,7 @@ OUTPUTS   data/raw/acs_{TABLE}_{YEAR}.parquet -> 05, 06, 07 and 09/09b (the raw
             output/tables/provenance/acs_data_load_manifest.json;
             log output/logs/acs_data_load.log
 RUN       python src/04_acs_data_load.py [--allow-dirty] [--force] [--tables ...]
+          [--allow-missing-states]
           --force is accepted for a uniform command line; the stage has no file
           inputs, so it has no effect (F-28).
 CONTENTS   1 IMPORTS                                 (imports)
@@ -21,7 +22,7 @@ CONTRACT  The Census API key is CENSUS_API_KEY in the gitignored config.py;
           it is passed to the API client and never printed or written.
           04b, 06 and 07 load this module (04b for the API idiom; 06 and 07
           for the vintage registry, acs_level_is_valid).
-REGISTER  F-28; PASS-1 (the 2025 denominator rule)
+REGISTER  F-28; PASS-1 (the 2025 denominator rule); D4.4
 
 Tables loaded:
   B19013 — Median Household Income
@@ -609,8 +610,10 @@ def fetch_state_table(
     """
     Pull one ACS table for one state, for all of its tracts.
 
-    Returns None (and logs a warning/error) if no data could be retrieved —
-    callers must skip such states without aborting the overall run.
+    Returns None (and logs a warning/error) if no data could be retrieved.
+    One failed state does not stop the loop over the others, but run_downloads
+    refuses to SAVE a table any state is missing from (D4.4), unless
+    --allow-missing-states says otherwise.
     """
     try:
         # Pull all tracts for this state.
@@ -650,7 +653,8 @@ def fetch_state_table(
         return df_state
 
     except Exception as e:
-        # Log and continue — one failed state must not abort the run
+        # Log and continue: the loop collects every failed state, and
+        # run_downloads decides whether the table may be saved without them.
         print(f"  ERROR {state.abbr}: {e}")
         return None
 
@@ -686,7 +690,8 @@ def save_table(df: pd.DataFrame, table_id: str, analysis_year: int, out_dir: str
 
 
 def run_downloads(c: Census, out_dir: str,
-                  tables: "tuple[str, ...] | None" = None) -> None:
+                  tables: "tuple[str, ...] | None" = None,
+                  allow_missing_states: bool = False) -> dict[str, list[str]]:
     """
     Execute the outer (year × table × state) download loop.
 
@@ -707,6 +712,14 @@ def run_downloads(c: Census, out_dir: str,
         frozen results, and rewriting them as a side effect of adding a new
         table would put every downstream artefact on a file that changed for no
         recorded reason. Callers that want a genuine refresh pass nothing.
+    allow_missing_states : bool
+        D4.4. A table is national: by default it is saved only when EVERY state
+        of ALL_STATES returned data, and the run stops (SystemExit, nothing
+        written for that table) when one did not. True saves the incomplete
+        table anyway, with a warning.
+
+    Returns {"<table_id> <analysis_year>": [missing state abbreviations]} for
+    every table saved without some states - empty on a complete run.
     """
     print(f"States to process: {len(ALL_STATES)}")
     if tables is not None:
@@ -724,6 +737,7 @@ def run_downloads(c: Census, out_dir: str,
               f"reuses {[ACS_DENOMINATOR_REUSE[y] for y in skipped]} "
               f"(change outcomes only, no level statistic).")
 
+    missing: dict[str, list[str]] = {}
     for analysis_year in download_years:
         acs_vintage = acs_vintage_for(analysis_year)
         dataset: Any = c.acs5  # 5-year estimates
@@ -734,17 +748,33 @@ def run_downloads(c: Census, out_dir: str,
             print(f"\nLoading {table_id} ({table_def['description']}) "
                   f"— ACS {acs_vintage} — analysis year {analysis_year}")
 
-            state_frames = [
-                df_state for state in ALL_STATES
-                if (df_state := fetch_state_table(
-                    dataset, state, table_def, analysis_year, acs_vintage
-                )) is not None
-            ]
+            state_frames = []
+            missing_here: list[str] = []
+            for state in ALL_STATES:
+                df_state = fetch_state_table(dataset, state, table_def,
+                                             analysis_year, acs_vintage)
+                if df_state is None:
+                    missing_here.append(state.abbr)
+                else:
+                    state_frames.append(df_state)
 
             if not state_frames:
                 print(f"  ERROR: No data collected for {table_id} "
                       f"{analysis_year} — skipping save.")
                 continue
+            if missing_here:
+                what = (f"{table_id} {analysis_year}: {len(missing_here)} of "
+                        f"{len(ALL_STATES)} states returned no data "
+                        f"({', '.join(missing_here)})")
+                if not allow_missing_states:
+                    raise SystemExit(
+                        f"[04_acs_data_load.py] refusing to save {what}. A national "
+                        f"table without them would be read downstream as complete. "
+                        f"Re-run (the Census API failure is usually transient), or "
+                        f"pass --allow-missing-states to save it anyway; the manifest "
+                        f"then records the missing states.")
+                print(f"  WARNING: saving {what} (--allow-missing-states)")
+                missing[f"{table_id} {analysis_year}"] = missing_here
 
             df_all = pd.concat(state_frames, ignore_index=True)
             df_all = convert_numeric_columns(df_all)
@@ -753,10 +783,12 @@ def run_downloads(c: Census, out_dir: str,
             print_annotation_values(df_all)
 
             save_table(df_all, table_id, analysis_year, out_dir)
+    return missing
 
 
 def main(allow_dirty: bool = False, force: bool = False,
-         tables: "tuple[str, ...] | None" = None) -> None:
+         tables: "tuple[str, ...] | None" = None,
+         allow_missing_states: bool = False) -> None:
     """Entry point: initialise API client, run downloads, then compare tract coverage."""
     # Artefacts that correspond to no commit cannot support a
     # reproducibility claim; an input superseded by something it was
@@ -779,7 +811,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     c = Census(CENSUS_API_KEY)
 
     print("Script started.")
-    run_downloads(c, out_dir, tables)
+    missing = run_downloads(c, out_dir, tables, allow_missing_states)
     compare_tract_coverage(out_dir)
     compare_table_coverage(out_dir)
     print("\nScript finished.")
@@ -802,6 +834,9 @@ def main(allow_dirty: bool = False, force: bool = False,
             "role": "ACS raw-table download (stage 04)",
             "declared_inputs": _declared,
             "config": {"years": list(YEARS), "api": "Census ACS 5-year"},
+            # D4.4: only on the --allow-missing-states path; a complete run's
+            # manifest is unchanged.
+            **({"missing_states": missing} if missing else {}),
         },
     )
     _manifest_rel = core_io.write_manifest(
@@ -825,6 +860,9 @@ if __name__ == "__main__":
                               "Use this when ADDING a table: the raw files of the tables "
                               "not named are left exactly as they are, so frozen results "
                               "keep the inputs they were computed from.")
+    _parser.add_argument("--allow-missing-states", action="store_true",
+                         help="save a national table even though some states returned "
+                              "no data (default: refuse). The manifest records which.")
     _args = _parser.parse_args()
     _tables = (tuple(t.strip() for t in _args.tables.split(",") if t.strip())
                if _args.tables else None)
@@ -832,7 +870,8 @@ if __name__ == "__main__":
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
     try:
-        main(allow_dirty=_args.allow_dirty, force=_args.force, tables=_tables)
+        main(allow_dirty=_args.allow_dirty, force=_args.force, tables=_tables,
+             allow_missing_states=_args.allow_missing_states)
     finally:
         sys.stdout = _orig
         _tee.close()
