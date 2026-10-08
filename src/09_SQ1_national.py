@@ -2526,7 +2526,8 @@ def write_manifest(
         "research_question": RESEARCH_QUESTION,
         "hypothesis": HYPOTHESIS,
         "hypothesis_direction": "one-sided (above benchmark), approved 2026-07-27",
-        "inputs": [{"path": p, "sha256": h} for p, h in inputs.items()],
+        # D4.4: with content_sha256 for an untracked intermediate (F-135)
+        "inputs": [core_io.input_record(p, h, base_dir) for p, h in inputs.items()],
         "years": {"primary_h1_year": PRIMARY_YEAR, "context_year": CONTEXT_YEAR},
         # WHICH DENOMINATOR this run used. Recorded because the FIAR numerator
         # and the aggregation are identical across bases: without this block, two

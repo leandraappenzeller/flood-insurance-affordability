@@ -282,3 +282,20 @@ def test_attrition_report_formats_and_a_zero_start(capsys):
     assert "30.00%" in signed and "-2" in signed and "+" not in plain.split("rescue")[1][:20]
     core_io.print_attrition_report([("1", "empty", 0, 0)], n_start=0, n_final=0)
     assert "0.00%" in capsys.readouterr().out          # no ZeroDivisionError
+
+
+def test_input_record_adds_the_content_digest_for_intermediates_only(tmp_path):
+    """D4.4: input_record (09, 09b, 09e build their /inputs with it) carries
+    content_sha256 for data/processed tables, not for raw files, and is what
+    _input_record returns."""
+    proc, raw = tmp_path / "data" / "processed", tmp_path / "data" / "raw"
+    proc.mkdir(parents=True)
+    raw.mkdir(parents=True)
+    _frame().to_parquet(proc / "x.parquet", index=False)
+    _frame().to_parquet(raw / "r.parquet", index=False)
+    rec = core_io.input_record("data/processed/x.parquet",
+                               core_io.sha256_file(str(proc / "x.parquet")), str(tmp_path))
+    assert rec["content_sha256"].startswith(core_io.CONTENT_DIGEST_VERSION + ":")
+    assert rec == core_io._input_record(str(proc / "x.parquet"), str(tmp_path))
+    raw_rec = core_io.input_record("data/raw/r.parquet", "abc", str(tmp_path))
+    assert raw_rec == {"path": "data/raw/r.parquet", "sha256": "abc"}

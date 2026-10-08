@@ -28,7 +28,7 @@ OUTPUTS   1 run context   RunContext, run_context, run_root, repo_root,
           8 inputs        StageInput, validate_inputs, assert_inputs_not_stale,
                           recorded_input_hashes, assert_producer_inputs_current,
                           TRACKED_REFERENCE_ORIGIN
-          9 manifest      stage_manifest, write_table, write_csv,
+          9 manifest      stage_manifest, input_record, write_table, write_csv,
                           figure_hashes, write_manifest, is_text_column
           10 references   load_cpi_u, CPI_U_REFERENCE_PATH,
                           CPI_U_REFERENCE_FILENAME, CPI_U_SERIES_ID
@@ -1303,16 +1303,25 @@ def assert_producer_inputs_current(
 # 9  MANIFEST SCAFFOLDING AND TABLE WRITING
 # =============================================================
 
-def _input_record(path: str, base_dir: str) -> dict[str, object]:
-    """One /inputs record: path and SHA-256, plus content_sha256 for an untracked
-    intermediate (F-135), so the regression ledgers can compare the content of
-    an input whose bytes a producer re-run is free to change."""
-    rel = project_relative(path, base_dir)
-    digest = sha256_file(path)
-    rec: dict[str, object] = {"path": rel, "sha256": digest}
-    if content_digest_eligible(rel):
-        rec["content_sha256"] = cached_content_digest(path, digest)
+def input_record(rel_path: str, sha256: str, base_dir: str) -> dict[str, object]:
+    """One /inputs record for a project-relative *rel_path* whose byte digest the
+    caller has already computed: path and SHA-256, plus content_sha256 for an
+    untracked intermediate (F-135), so the regression ledgers can compare the
+    content of an input whose bytes a producer re-run is free to change.
+
+    D4.4: the stages that pass their own "inputs" list through stage_manifest's
+    `extra` (09, 09b, 09e) build it with this, so their top-level list carries
+    the content digest as stage_manifest's own does."""
+    rec: dict[str, object] = {"path": rel_path, "sha256": sha256}
+    if content_digest_eligible(rel_path):
+        rec["content_sha256"] = cached_content_digest(os.path.join(base_dir, rel_path),
+                                                      sha256)
     return rec
+
+
+def _input_record(path: str, base_dir: str) -> dict[str, object]:
+    """input_record for an absolute *path*, hashed here."""
+    return input_record(project_relative(path, base_dir), sha256_file(path), base_dir)
 
 
 def stage_manifest(

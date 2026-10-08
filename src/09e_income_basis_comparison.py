@@ -640,7 +640,8 @@ def write_manifest(base_dir: str, inputs: dict[str, str], outputs: list[str],
     extra: dict[str, object] = {
         "role": "diagnostic",
         "states_hypothesis_verdict": False,
-        "inputs": [{"path": p, "sha256": h} for p, h in inputs.items()],
+        # D4.4: with content_sha256 for an untracked intermediate (F-135)
+        "inputs": [core_io.input_record(p, h, base_dir) for p, h in inputs.items()],
         # What ONE counted record is. Every SQ1 manifest carries this: n_policies
         # keeps its name across the counting-unit correction, so a manifest
         # without this block cannot tell a reader whether its counts are policies

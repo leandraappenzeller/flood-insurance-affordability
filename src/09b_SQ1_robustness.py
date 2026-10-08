@@ -2877,7 +2877,8 @@ def write_manifest(
             "note": ("read-only. This run states no H1 verdict of its own and "
                      "writes no primary output."),
         },
-        "inputs": [{"path": p, "sha256": h} for p, h in inputs.items()],
+        # D4.4: with content_sha256 for an untracked intermediate (F-135)
+        "inputs": [core_io.input_record(p, h, base_dir) for p, h in inputs.items()],
         # What ONE counted record is, in this run AND in the primary artefacts it
         # compares against. assert_counting_unit_matches_config() has already
         # proven the two agree; recording it here is what lets a reader confirm
