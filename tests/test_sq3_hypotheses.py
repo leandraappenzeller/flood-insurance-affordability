@@ -1,12 +1,12 @@
 """test_sq3_hypotheses.py - 11's own functions (outcomes, samples, H7)
 
 COVERS    11_SQ3_equity.{add_outcomes, build_tract_table, coefficient_rows,
-          design, fit_model, flag_rescue_successors} +8 more;
+          design, diagnostics, fit_model, flag_rescue_successors} +8 more;
           core_io.load_sibling
 PINS      -
 FIXTURES  -
 DATA      synthetic only
-REGISTER  CL-4.10; CL-4.9
+REGISTER  CL-4.10; CL-4.9; D4.4
 
 11_SQ3_equity.py estimates H4-H7 with standard statsmodels models. What this
 file pins is the part of that stage that is this project's own: how the
@@ -392,3 +392,52 @@ class TestMarginalEffects:
                                         len(frame))
         assert [r["term"] for r in rows] == ["poverty"]
         assert rows[0]["scale"].endswith("total effect, linear + quadratic")
+
+
+# =============================================================
+# D4.4: A DIAGNOSTIC THAT FAILS IS NAMED, A BUG RAISES
+# =============================================================
+
+class TestDiagnosticsNameTheirFailures:
+    """diagnostics() used to swallow every exception of four checks. Now a
+    numerical failure (diagnostic_errors) leaves the check's numbers NaN and is
+    named in diag_failures; any other exception is a programming error and
+    raises."""
+
+    @staticmethod
+    def _fit():
+        rng = np.random.default_rng(1)
+        d = pd.DataFrame({"county": [f"{i % 20:05d}" for i in range(400)],
+                          "x": rng.normal(size=400), "c": rng.normal(size=400)})
+        d["y"] = 1.0 + 0.3 * d["x"] + rng.normal(size=400)
+        (res, frame, g), why = SQ3.fit_model(d, "y", ("x",), "ols", ("c",))
+        assert why is None
+        return res, frame, g
+
+    def test_a_clean_fit_records_no_failure(self):
+        res, frame, g = self._fit()
+        out, _ = SQ3.diagnostics(res, frame, "y", ("x",), "ols", g, ("c",))
+        assert out["diag_failures"] == ""
+        assert np.isfinite(out["vif_max"]) and np.isfinite(out["cooks_max"])
+
+    def test_a_numerical_failure_is_named_and_its_numbers_are_nan(self, monkeypatch):
+        import statsmodels.stats.outliers_influence as oi
+
+        def singular(*args, **kwargs):
+            raise np.linalg.LinAlgError("Singular matrix")
+        monkeypatch.setattr(oi, "variance_inflation_factor", singular)
+        res, frame, g = self._fit()
+        out, _ = SQ3.diagnostics(res, frame, "y", ("x",), "ols", g, ("c",))
+        assert out["diag_failures"] == "vif: LinAlgError: Singular matrix"
+        assert np.isnan(out["vif_max"])
+        assert np.isfinite(out["cooks_max"])          # the other checks still ran
+
+    def test_a_programming_error_raises(self, monkeypatch):
+        import statsmodels.stats.outliers_influence as oi
+
+        def bug(*args, **kwargs):
+            raise TypeError("not a numerical failure")
+        monkeypatch.setattr(oi, "variance_inflation_factor", bug)
+        res, frame, g = self._fit()
+        with pytest.raises(TypeError, match="not a numerical failure"):
+            SQ3.diagnostics(res, frame, "y", ("x",), "ols", g, ("c",))

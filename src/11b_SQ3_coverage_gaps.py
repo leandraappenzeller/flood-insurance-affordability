@@ -201,7 +201,7 @@ LOGIT_COLUMNS: tuple[str, ...] = (
     "pseudo_r2_mcfadden", "n_eal_zero", "r2", "deviance", "dispersion",
     "resid_share_top1", "resid_share_top10", "resid_share_top100", "cooks_max",
     "cooks_n_above_4n", "form_test", "form_stat", "form_p", "vif_max",
-    "calibration_max_rel_gap")
+    "calibration_max_rel_gap", "diag_failures")
 
 
 # ===========================================================================
@@ -315,6 +315,8 @@ def logit_table(t: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
             r["odds_ratio"] = float(np.exp(r["coef"])) if r["term"] == "const" else np.nan
             r["ame"] = np.nan
     dg, _ = E11.diagnostics(res, d, "zero_policy", LOGIT_X, "binomial", g)
+    if dg["diag_failures"]:
+        print(f"  WARNING Q1 zero_policy: diagnostics failed ({dg['diag_failures']})")
     model = {"row_kind": "model", "hypothesis": "Q1", "outcome": "zero_policy",
              "outcome_label": label, "model": E11.FAMILY_LABEL["binomial"],
              "n": n, "n_counties": nc,

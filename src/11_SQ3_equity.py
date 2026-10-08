@@ -807,15 +807,29 @@ def coefficient_rows(hyp: str, label: str, ycol: str, xcols: Sequence[str],
     return rows
 
 
+def diagnostic_errors() -> tuple[type[BaseException], ...]:
+    """D4.4: the numerical failures a diagnostic may meet on a fitted design - a
+    singular matrix, a perfectly separated or degenerate auxiliary fit, a
+    decile split that cannot be made. diagnostics() records these in
+    diag_failures; anything else is a programming error and raises."""
+    from statsmodels.tools.sm_exceptions import MissingDataError, PerfectSeparationError
+    return (np.linalg.LinAlgError, ValueError, ZeroDivisionError, FloatingPointError,
+            PerfectSeparationError, MissingDataError)
+
+
 def diagnostics(res, d: pd.DataFrame, ycol: str, xcols: Sequence[str],
                 family: str, g: np.ndarray, controls: Sequence[str] = (),
                 fe_col: str | None = None,
                 vif_each: bool = False) -> tuple[dict, dict]:
     """The six checks, on the full design the model was fitted on. VIF covers
     the focal regressors and the controls, not the fixed-effect dummies;
-    *vif_each* adds one vif_<regressor> per focal regressor. Returns
-    (numbers, arrays-for-the-figure)."""
+    *vif_each* adds one vif_<regressor> per focal regressor. A check that fails
+    numerically (diagnostic_errors) leaves its numbers NaN and is named, with
+    the error, in diag_failures ("" when every check ran). Returns (numbers,
+    arrays-for-the-figure)."""
     import statsmodels.api as sm
+    errors = diagnostic_errors()
+    failures: list[str] = []
     y = d[ycol].to_numpy(dtype=float)
     X, _ = design(d, xcols, controls, fe_col)
     n = len(y)
@@ -847,9 +861,10 @@ def diagnostics(res, d: pd.DataFrame, ycol: str, xcols: Sequence[str],
         cook = np.asarray(plain.get_influence().cooks_distance[0], dtype=float)
         out["cooks_max"] = float(np.nanmax(cook))
         out["cooks_n_above_4n"] = int(np.nansum(cook > 4.0 / n))
-    except Exception:  # noqa: BLE001
+    except errors as exc:
         out["cooks_max"] = np.nan
         out["cooks_n_above_4n"] = np.nan
+        failures.append(f"cooks: {type(exc).__name__}: {exc}")
 
     try:
         if family == "ols":
@@ -870,8 +885,9 @@ def diagnostics(res, d: pd.DataFrame, ycol: str, xcols: Sequence[str],
             out["form_test"] = "Pregibon link"
             out["form_stat"] = float(aux.params[2])
             out["form_p"] = float(aux.pvalues[2])
-    except Exception:  # noqa: BLE001
+    except errors as exc:
         out["form_test"], out["form_stat"], out["form_p"] = "n/a", np.nan, np.nan
+        failures.append(f"form: {type(exc).__name__}: {exc}")
 
     out["vif_max"] = np.nan
     n_reg = len(xcols) + len(controls)
@@ -883,8 +899,8 @@ def diagnostics(res, d: pd.DataFrame, ycol: str, xcols: Sequence[str],
             if vif_each:
                 for j, nm in enumerate(xcols):
                     out[f"vif_{nm}"] = float(vif(X, j + 1))
-        except Exception:  # noqa: BLE001
-            pass
+        except errors as exc:
+            failures.append(f"vif: {type(exc).__name__}: {exc}")
 
     cal = None
     try:
@@ -895,9 +911,11 @@ def diagnostics(res, d: pd.DataFrame, ycol: str, xcols: Sequence[str],
         gap = (np.abs(cal["obs"] - cal["pred"])
                / np.where(np.abs(cal["pred"]) > 0, np.abs(cal["pred"]), np.nan))
         out["calibration_max_rel_gap"] = float(np.nanmax(gap))
-    except Exception:  # noqa: BLE001
+    except errors as exc:
         out["calibration_max_rel_gap"] = np.nan
+        failures.append(f"calibration: {type(exc).__name__}: {exc}")
 
+    out["diag_failures"] = "; ".join(failures)
     return out, {"fitted": fitted, "resid": resid, "cook": cook, "cal": cal,
                  "n": n}
 
@@ -1461,6 +1479,9 @@ def main(allow_dirty: bool = False, force: bool = False,
                                                  fits[hyp]["linear"]["X"], n, controls))
         dg, arrays = diagnostics(res, d, ycol, xcols, family, g, controls, fe_col,
                                  vif_each=True)
+        if dg["diag_failures"]:
+            warnings.append(f"{hyp} {ycol}: diagnostics failed ({dg['diag_failures']})")
+            print(f"  WARNING {hyp} {ycol}: diagnostics failed ({dg['diag_failures']})")
         dg = {"hypothesis": hyp, "role": role(hyp), "outcome": ycol,
               "model": FAMILY_LABEL[family], "n": n, "n_counties": nc, **dg}
         if hyp.startswith("H4"):
