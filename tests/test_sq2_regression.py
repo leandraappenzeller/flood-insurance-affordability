@@ -1890,7 +1890,26 @@ RETIRED = RETIRED + _retire(
 #   3. re-capture the baseline;
 #   4. retire: move the tuple into RETIRED with _retire(), dated, naming the
 #      capture, and set the switch back to False.
-D42_CONTENT_DIGEST_LIVE: bool = False
+#
+# D4.2f (2026-10-08). The night run moved more than content_sha256; every
+# extra key is licensed below by name, measured in the author's tree:
+# - data/processed CSV inputs (fiar_sample_counts_*, fiar_unmatched_tracts_*,
+#   both bases): sha256 and size_bytes. 07 rewrote them with the D4.1 LF
+#   writers; sha256 of each file with LF turned back into CRLF equals the
+#   frozen sha256, so the content is unchanged.
+# - the SQ1 primary / robustness tables pinned by hash in 09b's
+#   depends_on_primary and 09d's input_hashes: renormalised to LF by the
+#   renormalise commit (F-49); the same CRLF check reproduces every frozen hash.
+# - data/processed/unit_panel_2023_2024.parquet (09c, 10_SQ2_indicators):
+#   sha256 and size_bytes (+39 bytes). 07b now writes its aggregates ORDER BY
+#   unit_id (D4.1, F-134); the new file is sorted by unit_id, the old one is
+#   not recoverable, and every table that reads the panel was byte-identical
+#   in the night run.
+# modified_utc is not licensed: it is volatile (regression_compare), never a
+# change. The top-level /inputs of the 09 / 09b / 09e manifests carry no
+# content_sha256 (those stages hash their inputs themselves), so only the
+# /provenance list is licensed there (the live check of 9b6fcbb failed on it).
+D42_CONTENT_DIGEST_LIVE: bool = True
 _D42_CONTENT_DIGEST: tuple[LedgerEntry, ...] = tuple(
     LedgerEntry(
         artefact=path,
@@ -1907,6 +1926,18 @@ _D42_CONTENT_DIGEST: tuple[LedgerEntry, ...] = tuple(
         "output/tables/sq2/primary/sq2_indicators_manifest.json",
         "output/tables/sq2/robustness/sq2_robustness_manifest.json",
     )
+) + (
+    LedgerEntry(
+        artefact="output/tables/sq2/primary/sq2_indicators_manifest.json",
+        columns=("/inputs[7]/sha256",
+                 "/provenance/inputs[7]/sha256",
+                 "/provenance/inputs[7]/size_bytes",),
+        change="modified",
+        task="D4.2f, the D4 night run's byte rewrites of unchanged content",
+        reason=("07b rewrote unit_panel_2023_2024.parquet (+39 bytes) ORDER BY unit_id "
+                "(D4.1); every table reading it byte-identical in the night run; "
+                "content digest recorded from this run on"),
+    ),
 )
 LEDGER = LEDGER + (_D42_CONTENT_DIGEST if D42_CONTENT_DIGEST_LIVE else ())
 
