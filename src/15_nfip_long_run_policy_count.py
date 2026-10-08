@@ -433,34 +433,9 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
 # 5  THE IN-FORCE RULE  (one wrapper, checked, used at every site)
 # #####################################################################
 
-def _in_force_sql(year: int, alias: str = "") -> str:
-    """07's in-force predicate for *year*, checked against config before use.
-
-    The condition itself is defined once, in 07_acs_nfip_match.in_force_predicate,
-    and is never written out here. This wrapper only ASSERTS that what came back
-    is the condition config.IN_FORCE_MODE declares: under "snapshot" it must name
-    the resolved snapshot date and must not carry the annual window's year-open
-    bound, and under "window" the reverse.
-
-    The check exists because the failure it catches is SILENT. This stage reports
-    a national stock; a predicate that drifted back to the annual window would
-    roughly double it, and the result would still look like a plausible policy
-    count. Nothing downstream would flag it.
-    """
-    predicate = _MATCH.in_force_predicate(year, alias=alias)
-    window_bound = f">= '{year}-01-01'"
-    if IN_FORCE_MODE == "snapshot":
-        required, forbidden = f"DATE '{_MATCH.in_force_snapshot_date(year)}'", window_bound
-    else:
-        required, forbidden = window_bound, "DATE '"
-    if required not in predicate or forbidden in predicate:
-        raise RuntimeError(
-            f"in-force predicate disagrees with config.IN_FORCE_MODE = "
-            f"{IN_FORCE_MODE!r}: expected it to contain {required!r} and not "
-            f"{forbidden!r}.\n    predicate: {predicate}\n"
-            f"  07_acs_nfip_match.in_force_predicate and config have diverged; this "
-            f"run would report a national stock under a counting unit nobody chose.")
-    return predicate
+#: 07's checked in-force wrapper (D4.4: the one copy). The name stays, so the
+#: call sites below and the callers outside this file keep reading it.
+_in_force_sql = _MATCH.in_force_sql_checked
 
 
 def _require_snapshot_mode() -> None:

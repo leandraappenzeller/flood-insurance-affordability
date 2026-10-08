@@ -59,7 +59,6 @@ import core_geo  # noqa: E402
 import core_io  # noqa: E402
 import core_stats  # noqa: E402
 from config import (  # noqa: E402
-    IN_FORCE_MODE,
     MIN_POLICIES_PER_TRACT,
     PROCESSED_DATA_DIR,
     RAW_DATA_DIR,
@@ -329,21 +328,9 @@ def size_distribution(tu: pd.DataFrame) -> pd.DataFrame:
 # matched_tract_B19013_{first year} (the rows 09 turns into fiar_tract) and
 # records the counts and the first 50 codes of each difference in the manifest.
 
-def _in_force_sql(year: int) -> str:
-    """07's in-force predicate for *year*, checked against config before use
-    (the form of 09c._in_force_sql). The condition is never written here."""
-    predicate = _MATCH.in_force_predicate(year)
-    window_bound = f">= '{year}-01-01'"
-    if IN_FORCE_MODE == "snapshot":
-        required, forbidden = f"DATE '{_MATCH.in_force_snapshot_date(year)}'", window_bound
-    else:
-        required, forbidden = window_bound, "DATE '"
-    if required not in predicate or forbidden in predicate:
-        raise RuntimeError(
-            f"in-force predicate disagrees with config.IN_FORCE_MODE = "
-            f"{IN_FORCE_MODE!r}: expected {required!r} and not {forbidden!r}.\n"
-            f"    predicate: {predicate}")
-    return predicate
+#: 07's checked in-force wrapper (D4.4: the one copy). The name stays, so the
+#: call sites below and the callers outside this file keep reading it.
+_in_force_sql = _MATCH.in_force_sql_checked
 
 
 

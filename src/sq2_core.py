@@ -76,7 +76,6 @@ import labels as GL
 
 # The NFIP schema layer: the one deductible code -> USD table (F-125).
 import nfip_universes
-from config import IN_FORCE_MODE
 
 # =============================================================
 # 1  THE IN-FORCE PREDICATE
@@ -111,39 +110,9 @@ from config import IN_FORCE_MODE
 _MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_acsnfip_match_for_sq2_core")
 
 
-def in_force_sql(year: int, alias: str = "") -> str:
-    """07's in-force predicate for *year*, checked against config before use.
-
-    The condition itself is defined once, in 07_acs_nfip_match.in_force_predicate,
-    and is never written out here. This wrapper only ASSERTS that what came back
-    is the condition config.IN_FORCE_MODE declares: under "snapshot" it must name
-    the resolved snapshot date and must not carry the annual window's year-open
-    bound, and under "window" the reverse.
-
-    The check exists because the failure it catches is SILENT. The aggregates
-    built below are joined to 07's fiar_tract panel; a predicate that drifted
-    back to the window would count policy TERMS on one side of that join and
-    policies in force on the other, and nothing in the numbers would look wrong.
-
-    Called by aggregate_outcome_year here and by 10_SQ2_indicators directly;
-    11_SQ3_equity and 11b reach it through aggregate_outcome_year_ct_harmonised.
-    tests/test_in_force_single_definition.py counts the definition at THIS
-    address and fails if a second one appears at any other.
-    """
-    predicate = _MATCH.in_force_predicate(year, alias=alias)
-    window_bound = f">= '{year}-01-01'"
-    if IN_FORCE_MODE == "snapshot":
-        required, forbidden = f"DATE '{_MATCH.in_force_snapshot_date(year)}'", window_bound
-    else:
-        required, forbidden = window_bound, "DATE '"
-    if required not in predicate or forbidden in predicate:
-        raise RuntimeError(
-            f"in-force predicate disagrees with config.IN_FORCE_MODE = "
-            f"{IN_FORCE_MODE!r}: expected it to contain {required!r} and not "
-            f"{forbidden!r}.\n    predicate: {predicate}\n"
-            f"  07_acs_nfip_match.in_force_predicate and config have diverged; this "
-            f"run would mix two counting units.")
-    return predicate
+#: 07's checked in-force wrapper (D4.4: the one copy). The name stays, so the
+#: call sites below and the callers outside this file keep reading it.
+in_force_sql = _MATCH.in_force_sql_checked
 
 
 # =============================================================

@@ -664,36 +664,9 @@ def flag_regeocoding_risk(df: pd.DataFrame) -> "pd.Series":
 # 5  THE LINK PANEL (the contract with 07b)
 # =============================================================
 
-def _in_force_sql(year: int, alias: str = "") -> str:
-    """07's in-force predicate for *year*, checked against config before use.
-
-    The condition itself is defined once, in 07_acs_nfip_match.in_force_predicate,
-    and is never written out here. This wrapper only ASSERTS that what came back
-    is the condition config.IN_FORCE_MODE declares: under "snapshot" it must name
-    the resolved snapshot date and must not carry the annual window's year-open
-    bound, and under "window" the reverse.
-
-    The check exists because the failure it catches is SILENT. This file reads
-    07b's unit files and 09's fiar_tract, both built under the snapshot
-    definition; a predicate that
-    drifted back to the window would select policy TERMS on one side of the join
-    and policies in force on the other, and nothing in the numbers would look
-    wrong.
-    """
-    predicate = _MATCH.in_force_predicate(year, alias=alias)
-    window_bound = f">= '{year}-01-01'"
-    if IN_FORCE_MODE == "snapshot":
-        required, forbidden = f"DATE '{_MATCH.in_force_snapshot_date(year)}'", window_bound
-    else:
-        required, forbidden = window_bound, "DATE '"
-    if required not in predicate or forbidden in predicate:
-        raise RuntimeError(
-            f"in-force predicate disagrees with config.IN_FORCE_MODE = "
-            f"{IN_FORCE_MODE!r}: expected it to contain {required!r} and not "
-            f"{forbidden!r}.\n    predicate: {predicate}\n"
-            f"  07_acs_nfip_match.in_force_predicate and config have diverged; this "
-            f"run would mix two counting units.")
-    return predicate
+#: 07's checked in-force wrapper (D4.4: the one copy). The name stays, so the
+#: call sites below and the callers outside this file keep reading it.
+_in_force_sql = _MATCH.in_force_sql_checked
 
 
 

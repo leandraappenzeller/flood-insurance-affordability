@@ -728,6 +728,38 @@ def in_force_predicate(year: int, alias: str = "") -> str:
     return predicate
 
 
+def in_force_sql_checked(year: int, alias: str = "") -> str:
+    """in_force_predicate(*year*, alias=*alias*), checked against config before use.
+
+    The ONE checked wrapper of the project (D4.4; before, five private copies in
+    07b, 09c, 13, 15 and sq2_core). It never writes the condition out: it asserts
+    that what in_force_predicate returned is the condition config.IN_FORCE_MODE
+    declares - under "snapshot" the resolved snapshot date and not the annual
+    window's year-open bound, under "window" the reverse - and raises otherwise.
+
+    The check exists because the failure it catches is SILENT: a predicate that
+    drifted back to the window would count policy TERMS on one side of a join
+    with the tract files and policies in force on the other (or report a
+    national stock roughly twice the size), and nothing in the numbers would
+    look wrong. tests/test_in_force_single_definition.py holds it as the only
+    definition and counts its call sites per module.
+    """
+    predicate = in_force_predicate(year, alias=alias)
+    window_bound = f">= '{year}-01-01'"
+    if IN_FORCE_MODE == "snapshot":
+        required, forbidden = f"DATE '{in_force_snapshot_date(year)}'", window_bound
+    else:
+        required, forbidden = window_bound, "DATE '"
+    if required not in predicate or forbidden in predicate:
+        raise RuntimeError(
+            f"in-force predicate disagrees with config.IN_FORCE_MODE = "
+            f"{IN_FORCE_MODE!r}: expected it to contain {required!r} and not "
+            f"{forbidden!r}.\n    predicate: {predicate}\n"
+            f"  07_acs_nfip_match.in_force_predicate and config have diverged; this "
+            f"run would mix two counting units.")
+    return predicate
+
+
 def counting_unit_label(year: int) -> str:
     """A short, self-describing statement of what ONE retained record is, carried
     into every artefact as the `counting_unit` column and into every manifest.

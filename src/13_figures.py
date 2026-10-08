@@ -109,7 +109,7 @@ from scipy import stats
 import core_geo
 import core_io
 import labels as GL
-from config import IN_FORCE_MODE, MIN_POLICIES_PER_TRACT
+from config import MIN_POLICIES_PER_TRACT
 
 SCRIPT = "13_figures.py"
 ANALYSIS_NAME = "Figures - methods and data, SQ1 and SQ2"
@@ -291,27 +291,7 @@ def _hls_module():
     return core_io.load_sibling("sq2_hls.py", "_sq2_hls_for_figures")
 
 
-def _in_force_sql(year: int, alias: str = "") -> str:
-    """07's in-force predicate for *year*, checked against config before use.
 
-    The condition is defined once, in 07_acs_nfip_match.in_force_predicate.
-    This only asserts that what came back is the condition config.IN_FORCE_MODE
-    declares, because a figure drawn under one counting unit beside a table
-    computed under another looks exactly like one that agrees with it.
-    """
-    _MATCH = _match_module()
-    predicate = _MATCH.in_force_predicate(year, alias=alias)
-    window_bound = f">= '{year}-01-01'"
-    if IN_FORCE_MODE == "snapshot":
-        required, forbidden = f"DATE '{_MATCH.in_force_snapshot_date(year)}'", window_bound
-    else:
-        required, forbidden = window_bound, "DATE '"
-    if required not in predicate or forbidden in predicate:
-        raise RuntimeError(
-            f"in-force predicate disagrees with config.IN_FORCE_MODE = "
-            f"{IN_FORCE_MODE!r}: expected it to contain {required!r} and not "
-            f"{forbidden!r}.\n    predicate: {predicate}")
-    return predicate
 
 
 def _n_draws(frame: pd.DataFrame) -> int:
@@ -656,7 +636,7 @@ def draw_policies_per_tract(inputs: dict, out_path: str) -> None:
         df = con.execute(f"""
         SELECT COUNT(*) AS n_policies
         FROM read_parquet('{path_sql}')
-        WHERE {_in_force_sql(year)}
+        WHERE {_match_module().in_force_sql_checked(year)}
         GROUP BY censusTract
         ORDER BY censusTract
     """).df()
@@ -1621,7 +1601,7 @@ def draw_coverage_by_income_tercile(inputs: dict, out_path: str, *, year: int) -
     pc = con.execute(f"""
         SELECT censusTract, COUNT(*) AS n_policies
         FROM read_parquet('{nfip_sql}')
-        WHERE {_in_force_sql(year)}
+        WHERE {_match_module().in_force_sql_checked(year)}
         GROUP BY censusTract
         ORDER BY censusTract
     """).df()

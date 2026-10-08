@@ -1,20 +1,27 @@
-"""test_in_force_single_definition.py - one in-force definition, one copy of it
+"""test_in_force_single_definition.py - one in-force definition, one checked wrapper
 
-COVERS    07_acs_nfip_match.in_force_predicate and every src/ module that calls
-          it
+COVERS    07_acs_nfip_match.{in_force_predicate, in_force_sql_checked} and every
+          src/ module that reaches them
 PINS      source text of src/ (call-site counts)
 FIXTURES  -
 DATA      synthetic only
-REGISTER  C20
+REGISTER  C20; D4.4
 
 PURPOSE
 -------
 "In force in year Y" has exactly one definition in this project:
 `07_acs_nfip_match.in_force_predicate`, controlled by `config.IN_FORCE_MODE`,
 `config.IN_FORCE_SNAPSHOT_MONTH_DAY` and `config.EXCLUDE_CANCELLED_AT_SNAPSHOT`.
+And it has exactly one CHECKED wrapper (D4.4): `07_acs_nfip_match.
+in_force_sql_checked`, which asserts the predicate against config.IN_FORCE_MODE
+before it is used. Until D4.4 five stages carried a private copy of that check
+(07b, 09c, 13, 15, sq2_core); now they bind the one wrapper to their old name
+(`_in_force_sql = _MATCH.in_force_sql_checked`, sq2_core's public
+`in_force_sql` likewise) or, in 13 (which loads 07 lazily), call it through
+the loader.
 
-Four downstream scripts aggregate raw NFIP records themselves. Any of them that
-re-typed the SUPERSEDED annual window
+Several downstream scripts aggregate raw NFIP records themselves. Any of them
+that re-typed the SUPERSEDED annual window
 
     policyEffectiveDate <= 'Y-12-31' AND policyTerminationDate >= 'Y-01-01'
 
@@ -26,46 +33,23 @@ such a failure would be visible in the output.
 
 WHAT IS TESTED
 --------------
-  1. each module that OWNS a wrapper reaches the shared predicate, and reaches
-     it as often as it has SQL sites;
-  2. each of them checks the predicate it received against config, so a future
-     divergence raises instead of silently counting a different unit;
-  3. a module that CONSUMES someone else's wrapper defines none of its own and
-     names the module it borrows from at every site;
-  4. no other file under src/ defines a wrapper at all, and no other file calls
-     07's predicate directly;
-  5. no file under src/ restates the window condition, except the small,
-     enumerated set that is ALLOWED to — the definition itself and the stages
-     whose job is the raw file or the comparison between the two definitions.
+  1. the checked wrapper is defined once, in 07, asks in_force_predicate for
+     the condition, checks it against config.IN_FORCE_MODE and raises;
+  2. no file under src/ defines any other in-force wrapper;
+  3. each module that BINDS the wrapper binds exactly 07's, once, and uses it
+     at exactly its known number of SQL sites; 13 calls it through its loader
+     at its sites;
+  4. a module that CONSUMES sq2_core's binding defines and binds none of its
+     own and names sq2_core at every site;
+  5. no other file binds or calls the wrapper, and nothing outside 07 and the
+     one enumerated exception calls 07's predicate directly;
+  6. no file under src/ restates the window condition, except the small,
+     enumerated set that is ALLOWED to.
 
 This is deliberately a TEXT-level test. The failure it has to catch is someone
 re-typing the condition into a new query, and that is a property of the source,
 not of a run: a behavioural test would only see it once the offending script had
 been executed and its results published.
-
-THE SHARED WRAPPER, AND WHY THE GUARANTEE HOLDS ACROSS IT
----------------------------------------------------------
-`in_force_sql` is public in `sq2_core.py`, the SQ2 family core, together with
-its caller (`aggregate_outcome_year`); the SQ3 code borrows it from there
-instead of reaching into a PRIVATE symbol of another stage.
-
-The site accounting follows the wrapper, and three things keep the claim at
-least as strong as one site per script:
-
-  * the accounting is split into wrapper OWNERS and wrapper CONSUMERS, so a
-    consumer such as 11_SQ3_equity is checked explicitly, and a stage with no
-    wrapper, no site and no direct call (10_SQ2_threshold) is on neither list
-    because it genuinely owns nothing, not because an expectation was relaxed;
-  * test_no_other_file_defines_an_in_force_wrapper sweeps every file under src/
-    and fails on a wrapper definition anywhere outside the four owners: a fifth
-    script cannot grow its own wrapper unnoticed, because the sweep does not
-    depend on a list of scripts already known;
-  * test_only_the_owners_call_07_directly does the same for direct calls, with
-    one documented non-owner (09_SQ1_national.py, below).
-
-A shared core makes the "single site" claim cleaner rather than looser: the
-SQ2/SQ3 branch of the pipeline has ONE wrapper serving two question
-families.
 
 RUN
 ---
@@ -89,54 +73,59 @@ SRC_DIR = os.path.join(REPO_ROOT, "src")
 # scripts advertised the wrong counting unit while their SQL agreed with it.
 WINDOW_BOUND = re.compile(r"policyTerminationDate\s*>=")
 
-# The wrapper, in both spellings it legitimately has: `_in_force_sql` inside a
-# stage that owns a private one, `in_force_sql` in sq2_core where it is shared
-# API. The lookbehind stops `_in_force_sql(` being counted twice by the second
-# spelling, and stops a longer identifier ending in the name from matching.
-WRAPPER_CALL = re.compile(r"(?<![A-Za-z0-9_])_?in_force_sql\(")
-# Prose mentions name the wrapper with EMPTY parentheses — `_in_force_sql()`.
-WRAPPER_PROSE = re.compile(r"(?<![A-Za-z0-9_])_?in_force_sql\(\)")
-WRAPPER_DEF = re.compile(r"^\s*def\s+_?in_force_sql\(", re.M)
-# A call that goes through the module it belongs to: `sq2_core.in_force_sql(`.
-WRAPPER_QUALIFIED_CALL = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\._?in_force_sql\(")
+DEFINER = "07_acs_nfip_match.py"
+CHECKED_DEF = re.compile(r"^def in_force_sql_checked\(", re.M)
+# Any other function definition that looks like an in-force wrapper.
+ANY_WRAPPER_DEF = re.compile(r"^\s*def\s+_?in_force_sql(?!_checked\()\w*\(", re.M)
+# The binding of a stage's old name to the one wrapper.
+BINDING = re.compile(r"^(_?in_force_sql) = _MATCH\.in_force_sql_checked$", re.M)
+ANY_BINDING = re.compile(r"^\s*_?in_force_sql\s*=", re.M)
+# Uses of a bound name: `_in_force_sql(` / `in_force_sql(`, not part of a longer
+# identifier; prose mentions carry EMPTY parentheses and are not uses.
+NAME_CALL = re.compile(r"(?<![A-Za-z0-9_.])_?in_force_sql\(")
+NAME_PROSE = re.compile(r"(?<![A-Za-z0-9_.])_?in_force_sql\(\)")
+# Calls, not prose mentions (those carry empty parentheses).
+LOADER_CALL = re.compile(r"_match_module\(\)\.in_force_sql_checked\((?!\))")
+SQ2_CORE_CALL = re.compile(r"\bsq2_core\.in_force_sql\((?!\))")
 DIRECT_07_CALL = re.compile(r"_MATCH\.in_force_predicate\(")
 
-# Modules that OWN a routed wrapper: they call 07's predicate exactly once,
-# inside a wrapper that checks it against config, and use that wrapper at every
-# SQL site they have. The site count is asserted so that a module which grows a
-# new aggregate cannot satisfy this file by having one routed query and one
+# Modules that BIND the wrapper to their old name, with the number of SQL sites
+# that use it. The count is asserted so that a module which grows a new
+# aggregate cannot satisfy this file by having one routed query and one
 # re-typed one.
-WRAPPER_OWNERS: dict[str, int] = {
+BINDERS: dict[str, int] = {
     # C20 treatment A: the per-code count and the per-unit aggregate.
     "07b_tract_units.py": 2,
     "09c_FIAR_response_link.py": 1,
-    "13_figures.py": 2,
     # The national long-run stock series. Four sites: the single-pass local
     # aggregation, the counting-unit diagnostic, the SFH counting-unit safety
-    # check, and the OData translation for the OpenFEMA API — which does not
+    # check, and the OData translation for the OpenFEMA API - which does not
     # restate the rule but ASSERTS the canonical SQL predicate's clauses
-    # against the filter it builds, so a drift between 07 and the API query
-    # fails instead of quietly counting something else.
+    # against the filter it builds.
     "15_nfip_long_run_policy_count.py": 4,
+    # The SQ2 family core: the public in_force_sql, used once here
+    # (aggregate_outcome_year) and borrowed by the consumers below.
     "sq2_core.py": 1,
 }
 
-# Modules that CONSUME a wrapper owned elsewhere. They may call it — that is the
-# point of a shared core — but they may not define one and may not call 07
-# directly, because a second call is a call the owner's config check has not seen.
-WRAPPER_CONSUMERS: dict[str, int] = {
-    "10_SQ2_indicators.py": 2,  # sq2_core.in_force_sql
-    # 10_SQ2_indicators' two sites are the tract-level pass (aggregate_year)
-    # and the deductible-level pass (deductible_distribution). The SQ3 stage
-    # issues no in-force SQL at all: since its 2026-09-28 rebuild it reads the
-    # tract panel 10 already wrote and aggregates no policy record itself.
+# 13 loads 07 lazily (a figure run must not pay for 07 at import), so it calls
+# the wrapper through its loader instead of binding it.
+LOADER_CALLERS: dict[str, int] = {"13_figures.py": 2}
+
+# Modules that CONSUME sq2_core's binding: no definition, no binding, no direct
+# call of 07, every site qualified `sq2_core.in_force_sql(...)`.
+CONSUMERS: dict[str, int] = {
+    # The tract-level pass (aggregate_year) and the deductible-level pass
+    # (deductible_distribution). The SQ3 stage issues no in-force SQL at all:
+    # since its 2026-09-28 rebuild it reads the tract panel 10 already wrote.
+    "10_SQ2_indicators.py": 2,
     "11_SQ3_equity.py": 0,
 }
 
-# The one file that calls 07's predicate directly WITHOUT owning an
-# `_in_force_sql` wrapper, and why it may. Enumerated rather than exempted by
-# omission: without this list the sweep below could not run at all, and a new
-# script calling 07 directly would go unnoticed exactly as it did before.
+# The one file that calls 07's predicate directly WITHOUT the checked wrapper,
+# and why it may. Enumerated rather than exempted by omission: without this list
+# the sweep below could not run at all, and a new script calling 07 directly
+# would go unnoticed exactly as it did before.
 DIRECT_CALLERS_WITHOUT_A_WRAPPER: dict[str, str] = {
     "09_SQ1_national.py": (
         "it has a DIFFERENT checked helper, in_force_predicate_at(), because "
@@ -186,151 +175,139 @@ def _hits(text: str) -> list[tuple[int, str]]:
             if WINDOW_BOUND.search(line)]
 
 
-def _call_sites(text: str) -> int:
-    """Real uses of the wrapper: every occurrence, less the prose mentions
-    (empty parentheses) and less its own `def` line."""
-    return (len(WRAPPER_CALL.findall(text))
-            - len(WRAPPER_PROSE.findall(text))
-            - len(WRAPPER_DEF.findall(text)))
+def _name_sites(text: str) -> int:
+    """Real uses of a bound name: every call, less the prose mentions."""
+    return len(NAME_CALL.findall(text)) - len(NAME_PROSE.findall(text))
 
 
-@pytest.mark.parametrize("script,n_sites", sorted(WRAPPER_OWNERS.items()))
-def test_wrapper_owner_asks_07_for_the_predicate(script: str, n_sites: int) -> None:
-    """The module calls 07's predicate, once, through one wrapper — and uses that
-    wrapper at every SQL site it has."""
+def _line(text: str, pos: int) -> int:
+    return text[:pos].count("\n") + 1
+
+
+def test_the_checked_wrapper_is_defined_once_in_07_and_raises() -> None:
+    text = _read(DEFINER)
+    defs = CHECKED_DEF.findall(text)
+    assert len(defs) == 1, f"{DEFINER} defines in_force_sql_checked {len(defs)} times."
+    body = text[CHECKED_DEF.search(text).end():]
+    body = body[:body.find("\ndef ")]
+    assert "in_force_predicate(year, alias=alias)" in body, (
+        "in_force_sql_checked does not ask in_force_predicate for the condition.")
+    assert "IN_FORCE_MODE" in body, (
+        "in_force_sql_checked does not check the predicate against "
+        "config.IN_FORCE_MODE.")
+    assert "raise RuntimeError" in body, (
+        "in_force_sql_checked does not raise on a mismatch. A divergence between "
+        "07 and config must stop the run, not annotate it.")
+
+
+def test_no_file_defines_another_in_force_wrapper() -> None:
+    """The definition sweep: the one wrapper is 07's, and no file under src/
+    has a function that looks like a second one."""
+    offenders = [f"src/{name}:{_line(text, m.start())}"
+                 for name in _src_files()
+                 for text in (_read(name),)
+                 for m in ANY_WRAPPER_DEF.finditer(text)]
+    assert not offenders, (
+        "An in-force wrapper is defined outside 07_acs_nfip_match.in_force_sql_checked:\n"
+        + "\n".join(f"    {o}" for o in offenders)
+        + "\n\n  Bind the one wrapper instead (`_in_force_sql = "
+          "_MATCH.in_force_sql_checked`), or borrow sq2_core.in_force_sql.")
+
+
+@pytest.mark.parametrize("script,n_sites", sorted(BINDERS.items()))
+def test_a_binder_binds_07s_wrapper_and_uses_it_at_its_sites(script: str,
+                                                              n_sites: int) -> None:
     text = _read(script)
-
     assert "07_acs_nfip_match.py" in text, (
         f"{script} does not load 07_acs_nfip_match, so it cannot be using the "
         f"project's in-force definition.")
-    n_direct = len(DIRECT_07_CALL.findall(text))
-    assert n_direct == 1, (
-        f"{script} calls 07's in_force_predicate {n_direct} times. It should call "
-        f"it exactly once, inside its in-force wrapper, so the config check below "
-        f"cannot be bypassed by a second, unchecked call.")
-
-    n_defs = len(WRAPPER_DEF.findall(text))
-    assert n_defs == 1, (
-        f"{script} defines the in-force wrapper {n_defs} times; exactly one is "
-        f"expected. Two definitions in one file is the failure this whole file "
-        f"exists to prevent, at the smallest possible scale.")
-
-    calls = _call_sites(text)
-    assert calls == n_sites, (
-        f"{script} uses its in-force wrapper at {calls} site(s); {n_sites} "
-        f"expected. Either a SQL site was added without routing it through the "
-        f"shared predicate, or one was removed and this expectation is stale.")
+    bindings = BINDING.findall(text)
+    assert len(bindings) == 1, (
+        f"{script} binds 07's in_force_sql_checked {len(bindings)} times; exactly "
+        f"one binding is expected.")
+    assert len(ANY_BINDING.findall(text)) == 1, (
+        f"{script} assigns its in-force name more than once; a second assignment "
+        f"could replace the checked wrapper.")
+    assert not DIRECT_07_CALL.search(text), (
+        f"{script} calls 07's in_force_predicate directly, bypassing the check.")
+    sites = _name_sites(text)
+    assert sites == n_sites, (
+        f"{script} uses its in-force name at {sites} site(s); {n_sites} expected. "
+        f"Either a SQL site was added without routing it through the shared "
+        f"predicate, or one was removed and this expectation is stale.")
 
 
-@pytest.mark.parametrize("script", sorted(WRAPPER_OWNERS))
-def test_wrapper_owner_checks_the_predicate_against_config(script: str) -> None:
-    """The predicate is asserted against config.IN_FORCE_MODE before it is used,
-    and the assertion RAISES. A check that only warns is not a check: the run
-    that ignores it still writes its artefacts."""
+@pytest.mark.parametrize("script,n_sites", sorted(LOADER_CALLERS.items()))
+def test_a_lazy_loader_calls_07s_wrapper_at_its_sites(script: str, n_sites: int) -> None:
     text = _read(script)
-    match = WRAPPER_DEF.search(text)
-    assert match is not None, f"{script} has no in-force wrapper."
-    wrapper = text[match.end():match.end() + 3000]
-
-    assert "IN_FORCE_MODE" in wrapper, (
-        f"{script}'s in-force wrapper does not mention config.IN_FORCE_MODE, so "
-        f"it cannot be checking the predicate against the declared mode.")
-    assert "raise RuntimeError" in wrapper, (
-        f"{script}'s in-force wrapper does not raise on a mismatch. A divergence "
-        f"between 07 and config must stop the run, not annotate it.")
-
-
-@pytest.mark.parametrize("script,n_sites", sorted(WRAPPER_CONSUMERS.items()))
-def test_consumer_borrows_a_wrapper_it_does_not_own(script: str, n_sites: int) -> None:
-    """A consumer defines no wrapper, calls 07 through nobody, and names the
-    module it borrows from at every site.
-
-    The qualification matters: an unqualified `in_force_sql(...)` would mean the
-    name had become local again, which is how a shared definition quietly turns
-    back into a private copy.
-    """
-    text = _read(script)
-
-    assert not WRAPPER_DEF.search(text), (
-        f"{script} defines its own in-force wrapper. It is listed as a CONSUMER "
-        f"of one; a consumer that defines its own has created a second site, and "
-        f"the config check in the owner's wrapper no longer covers its queries.")
-    n_direct = len(DIRECT_07_CALL.findall(text))
-    assert n_direct == 0, (
-        f"{script} calls 07's in_force_predicate directly {n_direct} time(s). It "
-        f"must go through the wrapper it borrows, so the config check is applied "
-        f"to the predicate it actually uses.")
-
-    calls = _call_sites(text)
+    assert not DIRECT_07_CALL.search(text) and "in_force_predicate(" not in text, (
+        f"{script} calls 07's in_force_predicate directly, bypassing the check.")
+    assert not ANY_BINDING.search(text), f"{script} binds an in-force name of its own."
+    calls = len(LOADER_CALL.findall(text))
     assert calls == n_sites, (
-        f"{script} uses an in-force wrapper at {calls} site(s); {n_sites} "
-        f"expected. Either a SQL site was added or removed, or this expectation "
-        f"is stale.")
-    qualified = len(WRAPPER_QUALIFIED_CALL.findall(text))
-    assert qualified == calls, (
-        f"{script} has {calls} wrapper call(s) but only {qualified} of them name "
-        f"the module they come from. Every call must read "
-        f"`sq2_core.in_force_sql(...)`, so the source of the definition is "
-        f"visible at the site that depends on it.")
+        f"{script} calls in_force_sql_checked through its loader at {calls} "
+        f"site(s); {n_sites} expected.")
+    assert _name_sites(text) == 0, f"{script} calls an unbound in-force name."
 
 
-def test_no_other_file_defines_an_in_force_wrapper() -> None:
-    """The definition sweep. A wrapper may exist ONLY in a listed owner.
+@pytest.mark.parametrize("script,n_sites", sorted(CONSUMERS.items()))
+def test_a_consumer_borrows_sq2_cores_binding(script: str, n_sites: int) -> None:
+    """A consumer defines and binds nothing, calls 07 through nobody, and names
+    sq2_core at every site, so the source of the definition is visible where it
+    is used."""
+    text = _read(script)
+    assert not ANY_BINDING.search(text), f"{script} binds an in-force name of its own."
+    assert not DIRECT_07_CALL.search(text), (
+        f"{script} calls 07's in_force_predicate directly; it must go through "
+        f"sq2_core.in_force_sql, so the config check sees the predicate it uses.")
+    calls = len(SQ2_CORE_CALL.findall(text))
+    assert calls == n_sites, (
+        f"{script} calls sq2_core.in_force_sql at {calls} site(s); {n_sites} expected.")
+    assert _name_sites(text) == 0, (
+        f"{script} calls an unqualified in-force name; every call must read "
+        f"`sq2_core.in_force_sql(...)`.")
 
-    This is what makes "one definition site" a property of the repository rather
-    than of the four files someone happened to write a test for. It fails on a
-    wrapper anywhere else — a new script, or the location a wrapper was moved
-    OUT of, if a copy were ever restored there.
-    """
-    offenders: list[str] = []
+
+def test_no_other_file_binds_or_calls_the_wrapper() -> None:
+    """The use sweep: binding, loader calls and consumer calls happen only in
+    the listed modules, so a new SQL site in a new file is seen here."""
+    listed = set(BINDERS) | set(LOADER_CALLERS) | set(CONSUMERS) | {DEFINER}
+    offenders = []
     for name in _src_files():
-        if name in WRAPPER_OWNERS:
+        if name in listed:
             continue
         text = _read(name)
-        for m in WRAPPER_DEF.finditer(text):
-            line_no = text[:m.start()].count("\n") + 1
-            offenders.append(f"src/{name}:{line_no}")
-
+        for rx in (ANY_BINDING, LOADER_CALL, SQ2_CORE_CALL):
+            offenders += [f"src/{name}:{_line(text, m.start())}" for m in rx.finditer(text)]
+        if _name_sites(text):
+            offenders.append(f"src/{name}: {_name_sites(text)} in-force name call(s)")
     assert not offenders, (
-        "An in-force wrapper is defined outside the modules that own one:\n"
+        "The in-force wrapper is bound or used outside the listed modules:\n"
         + "\n".join(f"    {o}" for o in offenders)
-        + "\n\n  The wrapper checks 07's predicate against config before use, and "
-          "a second copy of it is a second thing to keep in step with config. "
-          "Import the existing one — sq2_core.in_force_sql for the SQ2/SQ3/SQ3 "
-          "family — rather than writing another.\n  Owners: "
-        + ", ".join(sorted(WRAPPER_OWNERS)))
+        + "\n\n  List the module and its site count in this file.")
 
 
-def test_only_the_owners_call_07_directly() -> None:
-    """07's predicate is called from the wrapper that checks it, and nowhere else.
-
-    The single documented exception is enumerated in
-    DIRECT_CALLERS_WITHOUT_A_WRAPPER with its reason; every other file must go
-    through a wrapper, so no query can run under a predicate the config check
-    never saw.
-    """
-    licensed = set(WRAPPER_OWNERS) | set(DIRECT_CALLERS_WITHOUT_A_WRAPPER)
-    offenders: list[str] = []
+def test_only_07_and_the_exemption_call_the_predicate_directly() -> None:
+    licensed = set(DIRECT_CALLERS_WITHOUT_A_WRAPPER)
+    offenders = []
     for name in _src_files():
-        if name in licensed:
+        if name in licensed or name == DEFINER:
             continue
         text = _read(name)
-        for m in DIRECT_07_CALL.finditer(text):
-            line_no = text[:m.start()].count("\n") + 1
-            offenders.append(f"src/{name}:{line_no}")
-
+        offenders += [f"src/{name}:{_line(text, m.start())}"
+                      for m in DIRECT_07_CALL.finditer(text)]
     assert not offenders, (
         "07_acs_nfip_match.in_force_predicate is called directly from "
-        f"{len(offenders)} place(s) that own no checked wrapper:\n"
+        f"{len(offenders)} place(s) that are not the checked wrapper:\n"
         + "\n".join(f"    {o}" for o in offenders)
-        + "\n\n  A direct call is a predicate the config check has not seen. Ask "
-          "an existing wrapper for it instead.")
+        + "\n\n  A direct call is a predicate the config check has not seen. Use "
+          "in_force_sql_checked instead.")
 
 
 @pytest.mark.parametrize("name", sorted(DIRECT_CALLERS_WITHOUT_A_WRAPPER))
 def test_the_direct_caller_exemption_stays_needed(name: str) -> None:
     """An exemption for a file that has stopped calling 07 directly is removed,
-    not kept — same rule as the window allowlist below."""
+    not kept - same rule as the window allowlist below."""
     assert os.path.exists(os.path.join(SRC_DIR, name)), (
         f"{name} is exempted from the direct-call sweep but does not exist. "
         f"Remove the entry.")
