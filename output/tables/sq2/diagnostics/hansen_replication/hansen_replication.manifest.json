@@ -16,15 +16,16 @@
   },
   "inputs": {
     "reference_csv": "data/reference/dur_john_python.csv",
+    "reference_csv_sha256": "eb755d4a698bb45bc93f099e754fb77cb63ca63e6c134ac591c17c968509e65c",
     "raw": "hansen/dur_john.dat",
     "raw_sha256": "8f125c0d060ea140e5955c31b390b96832e6dab463e667f5c55ea63a1c24d87a"
   },
   "git": {
-    "commit": "71a92c26645221f53f704a8bd437420db3aed5bd",
-    "branch": "h3-threshold-leveljump",
+    "commit": "0443b2bfda26edddb4e17e8c4b3b6612aefadaeb",
+    "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
-    "untracked_artefacts_ignored": 2
+    "untracked_artefacts_ignored": 0
   },
   "environment": {
     "python_version": "3.12.13",
@@ -38,6 +39,6 @@
       "matplotlib": "3.11.0"
     }
   },
-  "runtime_seconds": 39.265886100009084,
+  "runtime_seconds": 2.60561090009287,
   "note": "Targets are as reported (author-confirmed); the paper is deliberately not held in this repository. Citability is governed by docs/decisions_sq1.md D9; the producing environment and git state are recorded in this manifest."
 }
