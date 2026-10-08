@@ -1,4 +1,4 @@
-# threshold_h3_hls_set.csv - Hidalgo, Lee & Seo (2019) grid-bootstrap 95 % confidence set for the threshold, one row per cell.
+# threshold_h3_hls_set_b999.csv - Hidalgo, Lee & Seo (2019) grid-bootstrap 95 % confidence set for the threshold, one row per cell.
 # Definitions (author decision 2026-08-23):
 #   hls_set_low / hls_set_high  OUTER HULL: min and max of the accepted gamma, the Hansen LR convention already used by tau_ci_low/high. When hls_n_components > 1 some gamma between them was REJECTED.
 #   hls_set_width_pp            MEASURE of the accepted region: the sum of the component widths, NOT hls_set_high - hls_set_low. The two differ on a disconnected set and the measure is the honest one.
