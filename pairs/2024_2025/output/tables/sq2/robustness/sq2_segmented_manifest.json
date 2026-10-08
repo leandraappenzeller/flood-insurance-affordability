@@ -4,8 +4,8 @@
   "pair": "2024_2025",
   "universe": "owner_sfh",
   "pass_role": "replication_2024_2025",
-  "executed_utc": "2026-10-05T21:08:18+00:00",
-  "runtime_seconds": 109.047,
+  "executed_utc": "2026-10-08T10:21:17+00:00",
+  "runtime_seconds": 160.004,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "fc2fe36db6a0d6a799d529ffe5d6879c6865aeeb",
+    "commit": "95c42dafa7a36b706b8f5982333989f97a393cf6",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -30,31 +30,37 @@
   "inputs": [
     {
       "path": "pairs/2024_2025/data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet",
-      "sha256": "c8b1585bc696a6cc935ef8747815595753e83c6c032cc917a90adc69288d465d"
+      "sha256": "c8b1585bc696a6cc935ef8747815595753e83c6c032cc917a90adc69288d465d",
+      "content_sha256": "content-v1:f8706d2e266fbbe7043ee02fcd2ed9727a3450e0354d2df295d93f9a9db01941"
     },
     {
       "path": "pairs/2024_2025/data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet",
-      "sha256": "2b432044f7355a1102520a7a4ab5cc3314e536829286d08a10ac5db3d5c2cc9f"
+      "sha256": "2b432044f7355a1102520a7a4ab5cc3314e536829286d08a10ac5db3d5c2cc9f",
+      "content_sha256": "content-v1:a511323c7fcfd87e1826ce0501c40aeb537705faad7b73aa009894aaca6ca9d2"
     },
     {
       "path": "pairs/2024_2025/data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet",
-      "sha256": "585f78ec034436fa4c0207007a9cef21d9226de03c310c4af1a7d63ddc6222a2"
+      "sha256": "585f78ec034436fa4c0207007a9cef21d9226de03c310c4af1a7d63ddc6222a2",
+      "content_sha256": "content-v1:4edb1aecd7c049bab84721171179a995956e6eadfc20281fef1c621978479463"
     },
     {
       "path": "pairs/2024_2025/data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet",
-      "sha256": "629fa3030e54980839336242cc1f374555b2083c8e9ebb0a6b79673864cb6ad4"
+      "sha256": "629fa3030e54980839336242cc1f374555b2083c8e9ebb0a6b79673864cb6ad4",
+      "content_sha256": "content-v1:fba3cc552dc9378b8da86aaab3e298f6ae890566766c6df80e49be226526efc6"
     },
     {
       "path": "pairs/2024_2025/data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet",
-      "sha256": "16f8eff2f2230967da5e2ffdf8b63e5c953773e04e551ac884cb5db64b827a9d"
+      "sha256": "16f8eff2f2230967da5e2ffdf8b63e5c953773e04e551ac884cb5db64b827a9d",
+      "content_sha256": "content-v1:0d5cdd24048d09b02ffe1e22991d543e43e70005fb2a58575e96ef5e195e1863"
     },
     {
       "path": "pairs/2024_2025/data/processed/threshold_h3_lr_profile_DII_FIAR_bivariate.parquet",
-      "sha256": "9e757f4dc8855136c6d2d62d7c4b256e7b3cde0f521bccb9fb8caa9889215918"
+      "sha256": "9e757f4dc8855136c6d2d62d7c4b256e7b3cde0f521bccb9fb8caa9889215918",
+      "content_sha256": "content-v1:e50fe4e91babf391f87b63b20febabca23020eb6ff26589aae489cf340847f13"
     },
     {
       "path": "pairs/2024_2025/output/tables/sq2/primary/threshold_h3_summary.csv",
-      "sha256": "976f8fab6ec8039bd3ba42462bf448f1f35e0713e8599e6e057db65282366b3b"
+      "sha256": "b4dbad1b9311f400a166a869fccf820ef36510f86a68c98b4aeeb7e56f78ccf9"
     }
   ],
   "provenance": {
@@ -63,49 +69,55 @@
         "path": "pairs/2024_2025/data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet",
         "sha256": "c8b1585bc696a6cc935ef8747815595753e83c6c032cc917a90adc69288d465d",
         "size_bytes": 624509,
-        "modified_utc": "2026-10-05T20:22:34+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T09:13:24+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:f8706d2e266fbbe7043ee02fcd2ed9727a3450e0354d2df295d93f9a9db01941"
       },
       {
         "path": "pairs/2024_2025/data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet",
         "sha256": "2b432044f7355a1102520a7a4ab5cc3314e536829286d08a10ac5db3d5c2cc9f",
         "size_bytes": 739623,
-        "modified_utc": "2026-10-05T20:22:34+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T09:13:24+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:a511323c7fcfd87e1826ce0501c40aeb537705faad7b73aa009894aaca6ca9d2"
       },
       {
         "path": "pairs/2024_2025/data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet",
         "sha256": "585f78ec034436fa4c0207007a9cef21d9226de03c310c4af1a7d63ddc6222a2",
         "size_bytes": 718361,
-        "modified_utc": "2026-10-05T20:26:48+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T09:19:34+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:4edb1aecd7c049bab84721171179a995956e6eadfc20281fef1c621978479463"
       },
       {
         "path": "pairs/2024_2025/data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet",
         "sha256": "629fa3030e54980839336242cc1f374555b2083c8e9ebb0a6b79673864cb6ad4",
         "size_bytes": 702833,
-        "modified_utc": "2026-10-05T20:26:48+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T09:19:34+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:fba3cc552dc9378b8da86aaab3e298f6ae890566766c6df80e49be226526efc6"
       },
       {
         "path": "pairs/2024_2025/data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet",
         "sha256": "16f8eff2f2230967da5e2ffdf8b63e5c953773e04e551ac884cb5db64b827a9d",
         "size_bytes": 708472,
-        "modified_utc": "2026-10-05T20:30:46+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T09:25:32+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:0d5cdd24048d09b02ffe1e22991d543e43e70005fb2a58575e96ef5e195e1863"
       },
       {
         "path": "pairs/2024_2025/data/processed/threshold_h3_lr_profile_DII_FIAR_bivariate.parquet",
         "sha256": "9e757f4dc8855136c6d2d62d7c4b256e7b3cde0f521bccb9fb8caa9889215918",
         "size_bytes": 343745,
-        "modified_utc": "2026-10-05T20:30:46+00:00",
-        "status": "read"
+        "modified_utc": "2026-10-08T09:25:32+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:e50fe4e91babf391f87b63b20febabca23020eb6ff26589aae489cf340847f13"
       },
       {
         "path": "pairs/2024_2025/output/tables/sq2/primary/threshold_h3_summary.csv",
-        "sha256": "976f8fab6ec8039bd3ba42462bf448f1f35e0713e8599e6e057db65282366b3b",
-        "size_bytes": 44997,
-        "modified_utc": "2026-10-05T20:46:16+00:00",
+        "sha256": "b4dbad1b9311f400a166a869fccf820ef36510f86a68c98b4aeeb7e56f78ccf9",
+        "size_bytes": 44984,
+        "modified_utc": "2026-10-08T09:48:21+00:00",
         "status": "read"
       }
     ],
