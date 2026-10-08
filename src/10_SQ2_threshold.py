@@ -88,7 +88,7 @@ CONTRACT  ONE FILE, ON PURPOSE. Siblings and tests load this file by path
           own; his Section 5 is replicated in sq2_validate_hansen.py. The
           redacted NFIP data carry no stable property identifier (limitation
           inherited from 07_acs_nfip_match.py).
-REGISTER  D-A..D-F; D2-D9; C2; C20; CL-1 B4; PASS-1; docs/decisions_sq2.md
+REGISTER  D-A..D-F; D2-D9; C2; C20; CL-1 B4; PASS-1; D4.4; docs/decisions_sq2.md
 """
 
 
@@ -2322,7 +2322,8 @@ B19001_BOUNDS[core_stats.B19001_OPEN_CLASS] = (
 
 # Set once by main() so the scope-free tercile helper can locate fiar_tract without
 # threading proc_dir through every _income_tercile_masks() caller. None until main()
-# runs (the local-cut fallback in _income_tercile_masks() then applies).
+# runs; _income_tercile_masks() then RAISES unless its caller passes local_ok=True
+# (D4.4: the local cut is asked for, never fallen into).
 _PROC_DIR: str | None = None
 
 
@@ -2396,7 +2397,7 @@ def tercile_cut_source(proc_dir: str) -> tuple[str, dict]:
 
 
 def _income_tercile_masks(
-    inc: np.ndarray, w: np.ndarray,
+    inc: np.ndarray, w: np.ndarray, *, local_ok: bool = False,
 ) -> tuple[dict[str, np.ndarray], float, float]:
     """
     Policy-weighted terciles of tract median household income (B19013), cut EXACTLY as
@@ -2411,17 +2412,19 @@ def _income_tercile_masks(
     cuts), NOT from the *inc*/*w* passed in, whenever INCOME_TERCILES_NATIONAL is set and
     main() has recorded proc_dir. That makes the bands scope-free: the FL/AZ/IL re-run
     (14_casestudies.py) reuses the SAME national dollar cuts instead of re-cutting
-    on its FL/AZ/IL subsample. With the flag off (or before main() sets _PROC_DIR), the cut
-    falls back to the terciles of the *inc*/*w* actually passed (the active scope/sample).
+    on its FL/AZ/IL subsample. With the flag off the cut is the terciles of the *inc*/*w*
+    actually passed (the active scope/sample). With the flag on but _PROC_DIR unset (main()
+    not run, or a caller that forgot tr._PROC_DIR) the function RAISES, unless the caller
+    passes local_ok=True and so asks for the local cut (D4.4): before, it silently became
+    the subsample's own terciles - a second cut, against the one-cut rule.
     Either way membership uses inc <= lo_cut (low), lo_cut < inc <= hi_cut (medium), inc >
     hi_cut (high); NaN income falls in NO group.
 
     BOTH branches now cut with core_stats.weighted_quantiles (changed 2026-07-29,
     preregistration entry 3): the canonical branch reaches it through
     _national_income_tercile_cuts, and the fallback calls it directly, so both
-    cuts share one tie order. The fallback STAYS: it is the branch taken on a
-    plain import, before main() records _PROC_DIR, which is how tests reach this
-    function.
+    cuts share one tie order. The local branch STAYS, but only on request
+    (local_ok=True): that is how tests reach this function on a plain import.
 
     Returns ({"low","medium","high"} -> boolean tract mask, lo_cut, hi_cut). Tracts with
     a missing (NaN) income fall in NO group (the caller reports the drop count).
@@ -2429,6 +2432,11 @@ def _income_tercile_masks(
     has_inc = np.isfinite(inc)
     if INCOME_TERCILES_NATIONAL and _PROC_DIR is not None:
         lo_cut, hi_cut = _national_income_tercile_cuts(_PROC_DIR)
+    elif INCOME_TERCILES_NATIONAL and not local_ok:
+        raise RuntimeError(
+            "_income_tercile_masks: INCOME_TERCILES_NATIONAL is set but _PROC_DIR is None, "
+            "so the one national tercile cut cannot be read. Set tr._PROC_DIR (main() does), "
+            "or pass local_ok=True to cut this sample on its own terciles deliberately.")
     else:
         lo_cut, hi_cut = core_stats.weighted_quantiles(
             inc[has_inc], w[has_inc], [100.0 / 3.0, 200.0 / 3.0])

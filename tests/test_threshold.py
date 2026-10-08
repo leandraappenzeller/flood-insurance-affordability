@@ -896,7 +896,8 @@ class TestIncomeTercileSingleSource:
     boundary, NaN and quantile-engine contracts below still hold the line.
 
     These tests reach _income_tercile_masks() on a plain import, so _PROC_DIR is
-    None and the LOCAL-CUT FALLBACK is the branch under test. That branch is a
+    None and the LOCAL CUT is the branch under test, asked for with local_ok=True
+    (D4.4: without it the call raises, last two tests). That branch is a
     contract, not an accident, and it stays; preregistration entry 3 changed only
     its quantile engine, which test_fallback_cut_uses_the_canonical_quantile_engine
     below pins."""
@@ -919,7 +920,7 @@ class TestIncomeTercileSingleSource:
         # data is unsafe -- the quantile cut points shift with the data -- so we
         # verify the returned masks against their own returned cut points).
         y, q, X, w, c, inc = self._fixture()
-        masks, lo_cut, hi_cut = tr._income_tercile_masks(inc, w)
+        masks, lo_cut, hi_cut = tr._income_tercile_masks(inc, w, local_ok=True)
         has_inc = np.isfinite(inc)
         assert np.array_equal(masks["low"], has_inc & (inc <= lo_cut))
         assert np.array_equal(masks["medium"], has_inc & (inc > lo_cut) & (inc <= hi_cut))
@@ -932,7 +933,7 @@ class TestIncomeTercileSingleSource:
     def test_nan_income_excluded_from_all_bands(self) -> None:
         y, q, X, w, c, inc = self._fixture()
         inc[5] = np.nan
-        masks, _lo, _hi = tr._income_tercile_masks(inc, w)
+        masks, _lo, _hi = tr._income_tercile_masks(inc, w, local_ok=True)
         assert not (masks["low"][5] or masks["medium"][5] or masks["high"][5])
         # ... and it is excluded by being NaN, not by silently landing in a band:
         # the three masks must still partition every tract that DOES have income.
@@ -955,8 +956,25 @@ class TestIncomeTercileSingleSource:
         has_inc = np.isfinite(inc)
         expected = tr.core_stats.weighted_quantiles(
             inc[has_inc], w[has_inc], [100.0 / 3.0, 200.0 / 3.0])
-        _masks, lo_cut, hi_cut = tr._income_tercile_masks(inc, w)
+        _masks, lo_cut, hi_cut = tr._income_tercile_masks(inc, w, local_ok=True)
         assert (lo_cut, hi_cut) == (expected[0], expected[1])
+
+    def test_without_proc_dir_and_without_local_ok_the_cut_raises(self) -> None:
+        # D4.4: the silent fallback is gone. A caller that forgot tr._PROC_DIR
+        # (10b, 14) gets an error, not its own sample's terciles.
+        _y, _q, _X, w, _c, inc = self._fixture()
+        assert tr.INCOME_TERCILES_NATIONAL
+        with pytest.raises(RuntimeError, match="_PROC_DIR is None"):
+            tr._income_tercile_masks(inc, w)
+
+    def test_with_proc_dir_the_national_cut_is_used(self, monkeypatch) -> None:
+        _y, _q, _X, w, _c, inc = self._fixture()
+        seen = []
+        monkeypatch.setattr(tr, "_PROC_DIR", "proc")
+        monkeypatch.setattr(tr, "_national_income_tercile_cuts",
+                            lambda proc_dir: seen.append(proc_dir) or (50_000.0, 90_000.0))
+        _masks, lo_cut, hi_cut = tr._income_tercile_masks(inc, w)
+        assert seen == ["proc"] and (lo_cut, hi_cut) == (50_000.0, 90_000.0)
 
 
 # =============================================================
