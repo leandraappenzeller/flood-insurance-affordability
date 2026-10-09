@@ -45,7 +45,7 @@ CONTRACT  Reads 11 through core_io.load_sibling (MODELS, SAMPLE_NAME,
           from labels.py (author ruling C4). IMPORT CONTRACT: importing this
           module reads no file, prints nothing and writes nothing (loading 11
           is side-effect free); the pipeline runs from main().
-REGISTER  CL-4.4 (ruling S1); CL-4.9; CL-4.10; C20
+REGISTER  CL-4.4 (ruling S1); CL-4.9; CL-4.10; C20; D4.9 (H4e terciles)
 
 SAMPLES
 -------
@@ -54,7 +54,7 @@ and built by 11's own functions in 11's main() order:
 build_tract_table -> add_outcomes -> add_controls -> add_poverty_forms, then
 select_sample(t, sample) per model of 11.MODELS. The complete-case rule of
 11.fit_model (its dropna over county, the outcome, the focal
-regressors, 11.CONTROLS and 11.FE_COL) is not callable on its own and is the
+regressors, 11.model_controls and 11.FE_COL) is not callable on its own and is the
 ONE line stated again here, in estimation_sample(), with the column list built
 from 11's constants (author ruling S1, CL-4.4). Samples per panel:
     H4a        ACS tracts with owner-occupied units, rescue successors
@@ -65,6 +65,10 @@ from 11's constants (author ruling S1, CL-4.4). Samples per panel:
     (C20: H5 runs on 11's unit table, E11.load_unit_table; one row per unit)
     H4b-share  11's H4b, the max-coverage share, sample 'observed' (CL-4.10):
                tercile and majority tables and figures only, rows appended
+    H4e-share, H4e-depth  11's H4e (D4.9; the CRS class used to rate the
+               policy; samples 'observed' and 'observed_crs'): the tercile table
+               only, rows appended after every earlier row (D-SPEC H9's tercile
+               descriptives)
 The H5 samples are 11's, not the FIAR-2024 tracts: the CER sample keeps exits.
 The coverage panel is 11's H4b-USD (mean coverage per policy in USD; since
 CL-4.9 11's H4b is the max-coverage share). The rescue successors are flagged
@@ -163,6 +167,11 @@ SHARE_PANEL: tuple[str, ...] = ("H4b",)
 H4_GROUPS: tuple[str, ...] = ("H4a", "H4b-USD", "H4b", "H4c", "H4d")
 #: model code -> panel name in the tables, where the two differ.
 PANEL_NAME: dict[str, str] = {"H4b": "H4b-share"}
+#: D4.9: H4e's tercile descriptives (D-SPEC H9: "gradient regression + tercile
+#: descriptives"), the share and the depth. Rows APPENDED to the tercile table,
+#: after every earlier row; no figure (the model panels are 11's panel e).
+CRS_PANELS: tuple[str, ...] = ("H4e-share", "H4e-depth")
+CRS_TABLE_ONLY: str = "table only (H4e, D-SPEC tercile descriptives)"
 
 
 def panel_name(hyp: str) -> str:
@@ -180,6 +189,8 @@ OUTCOME: dict[str, tuple[str, float]] = {
     "CDI": ("CDI", 100.0),
     "CTU": ("CTU", 100.0),
     "DII_building": ("DII_building", 100.0),
+    "crs_discount_share": ("crs_discount_share", 100.0),
+    "crs_depth": ("crs_class_depth", 1.0),
 }
 DOLLAR_UNITS: tuple[str, ...] = (GL.USD,)
 
@@ -215,7 +226,7 @@ def estimation_sample(t: pd.DataFrame, hyp: str) -> pd.DataFrame:
     All columns of *t* are kept."""
     _h, _lab, ycol, xcols, _fam, samp, ctl = MODEL[hyp]
     frame = E11.select_sample(t, samp)
-    controls = E11.CONTROLS if ctl else ()
+    controls = E11.model_controls(hyp, ctl)
     fe = [E11.FE_COL] if ctl else []
     cols = ["county", ycol, *xcols, *controls, *fe]
     ok = frame[cols].replace([np.inf, -np.inf], np.nan).notna().all(axis=1)
@@ -698,7 +709,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     t = t.merge(pop, on="fips11", how="left", validate="many_to_one")
     t["_major"] = majority_group(t).to_numpy()
 
-    samples = {h: estimation_sample(t, h) for h in (*H4, *SHARE_PANEL)}
+    samples = {h: estimation_sample(t, h) for h in (*H4, *SHARE_PANEL, *CRS_PANELS)}
     # C20: the change panels use 11's unit table, as 11 fits H5a-d on it.
     t_units = E11.load_unit_table(base_dir)
     samples.update({h: estimation_sample(t_units, h) for h in H5})
@@ -714,7 +725,8 @@ def main(allow_dirty: bool = False, force: bool = False,
 
     terc = (tercile_rows(samples, H4, FIG_H4_TERCILES, lo, hi)
             + tercile_rows(samples, H5, FIG_H5_TERCILES, lo, hi)
-            + tercile_rows(samples, SHARE_PANEL, FIG_H4_TERCILES, lo, hi))
+            + tercile_rows(samples, SHARE_PANEL, FIG_H4_TERCILES, lo, hi)
+            + tercile_rows(samples, CRS_PANELS, CRS_TABLE_ONLY, lo, hi))
     major = (majority_rows(samples, H4)
              + majority_rows(samples, SHARE_PANEL, head_from="H4a"))
     b4, m4 = bin_rows(samples, H4, FIG_H4_BINS)

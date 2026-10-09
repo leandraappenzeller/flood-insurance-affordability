@@ -119,8 +119,32 @@ in_force_sql = _MATCH.in_force_sql_checked
 # 2  THE THRESHOLD-FAMILY OUTCOME AGGREGATION
 # =============================================================
 
+#: D-M1 (docs/decisions_sq4.md): crsClassCode is the CRS class used to rate the
+#: policy; 1-9 carry a discount, 10 participates without one, NULL is outside
+#: the CRS. Both no-discount forms are one group.
+CRS_FIELD: str = "crsClassCode"
+CRS_DISCOUNT_CLASSES: tuple[int, int] = (1, 9)
+CRS_NO_DISCOUNT_CLASS: int = 10
+
+
+def _crs_columns_sql() -> str:
+    """D4.9 (H4e): the CRS class counts of include_crs, in policies per tract.
+    crs_class_mean_discount is the policy-weighted mean class among class 1-9
+    policies (preregistration_sq4.md A2: lower class = deeper discount); NULL
+    where the tract has none."""
+    lo, hi = CRS_DISCOUNT_CLASSES
+    f = CRS_FIELD
+    return f""",
+        COUNT(CASE WHEN {f} BETWEEN {lo} AND {hi} THEN 1 END)      AS n_crs_discount,
+        COUNT(CASE WHEN {f} = {CRS_NO_DISCOUNT_CLASS} THEN 1 END)  AS n_crs_class10,
+        COUNT(CASE WHEN {f} IS NULL THEN 1 END)                    AS n_crs_null,
+        AVG(CASE WHEN {f} BETWEEN {lo} AND {hi}
+                 THEN CAST({f} AS DOUBLE) END)                     AS crs_class_mean_discount"""
+
+
 def aggregate_outcome_year(
     con: duckdb.DuckDBPyConnection, nfip_path: str, year: int, include_controls: bool,
+    include_crs: bool = False,
 ) -> pd.DataFrame:
     """
     Tract-level coverage/deductible/(SFHA/pre-FIRM) aggregates for
@@ -173,6 +197,12 @@ def aggregate_outcome_year(
         If True, also compute sfha_share and prefirm_share (only needed for
         BASELINE_YEAR -- these are predetermined controls, not outcome-year
         aggregates).
+    include_crs : bool
+        D4.9 (H4e): if True, also the CRS class counts of _crs_columns_sql
+        (n_crs_discount, n_crs_class10, n_crs_null, crs_class_mean_discount) -
+        on the same rows and the same in-force predicate as n_policies, so H4e
+        has no second counting definition. Off by default: no other caller's
+        query changes.
 
     Returns
     -------
@@ -224,6 +254,8 @@ def aggregate_outcome_year(
         AVG(CASE WHEN ratedFloodZone LIKE 'A%' OR ratedFloodZone LIKE 'V%'
                  THEN 1.0 ELSE 0.0 END)                          AS sfha_share,
         AVG(CASE WHEN postFIRMConstructionIndicator THEN 0.0 ELSE 1.0 END) AS prefirm_share"""
+    if include_crs:
+        extra_cols_sql += _crs_columns_sql()
 
     query = f"""
     SELECT
@@ -262,6 +294,7 @@ def aggregate_outcome_year(
 def aggregate_outcome_year_ct_harmonised(
     con: duckdb.DuckDBPyConnection, nfip_path: str, year: int, include_controls: bool,
     crosswalk_path: str, ct_relationship_path: str, context: str = "",
+    include_crs: bool = False,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     """aggregate_outcome_year(), with the tract key on the SAME Connecticut
     identifier vintage as 07_acs_nfip_match.py's fiar_tract panel.
@@ -329,7 +362,7 @@ def aggregate_outcome_year_ct_harmonised(
         two aggregates silently claiming one tract, which is the one way a pure
         relabel could corrupt a count.
     """
-    df = aggregate_outcome_year(con, nfip_path, year, include_controls)
+    df = aggregate_outcome_year(con, nfip_path, year, include_controls, include_crs)
     predicate = df.attrs.get("in_force_predicate", "")
 
     harmonised, report = core_geo.harmonize_ct_tracts(

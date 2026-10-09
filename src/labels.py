@@ -126,6 +126,21 @@ _GLOSSARY: dict[str, tuple[str, str, str]] = {
                      "tract with at least one NFIP policy in force at year end"),
     "policies_in_force": ("policies in force", NO_UNIT,
                           "NFIP single-family policies in force at 31 December"),
+    # H4e (D4.9): the CRS class used to rate the policy - never "community
+    # participation" (the field is the rating credit, not the published class)
+    "crs_discount_share": ("share of policies rated with a CRS discount class", PCT,
+                           "in-force policies whose CRS class used to rate the policy "
+                           "is 1-9, over policies in force; NULL and class 10 carry "
+                           "no discount (D-M1)"),
+    "crs_class_depth": ("CRS class used to rate the policy, mean", "class, lower = deeper",
+                        "policy-weighted mean CRS class among policies rated with "
+                        "class 1-9; class units, no percentage mapping "
+                        "(preregistration_sq4.md A2)"),
+    # H5e (D4.9)
+    "presence_exit": ("tract units losing every policy", PCT,
+                      "tract units with at least one policy in force at the first "
+                      "year end and none at the second, over those with at least one "
+                      "at the first"),
     # merged tract units: the observation of every change outcome
     "tract_unit": ("merged tract unit", NO_UNIT,
                    "a retired 2010 census-tract code carrying NFIP policies together "
@@ -382,6 +397,7 @@ _ADVERSE: dict[str, str] = {
     "CER": "policies lost", "CDI": "coverage fell", "DII": "deductible rose",
     "DII_building": "deductible rose", "DII_contents": "deductible rose",
     "DII_combined": "deductible rose", "CTU": "contents take-up fell",
+    "presence_exit": "every policy lost",
 }
 
 

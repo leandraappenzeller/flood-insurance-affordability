@@ -63,7 +63,8 @@ def test_every_headed_src_file_is_indexed_or_excused():
 def test_every_correction_names_a_finding():
     """The corrections to the record stay tied to the findings that explain them."""
     assert set(ix.FINDINGS) == {f"D4.6-{n}" for n in range(1, 6)}
-    corrected = set(ix.EXTRA_INPUTS) | set(ix.EXTRA_OUTPUTS) | set(ix.EXCLUDE_OUTPUTS)
+    corrected = (set(ix.EXTRA_INPUTS) | set(ix.EXTRA_OUTPUTS) | set(ix.EXTRA_OUTPUTS_PRIMARY)
+                 | set(ix.EXCLUDE_OUTPUTS))
     assert corrected <= set(ix.MODULES)
 
 

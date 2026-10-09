@@ -226,10 +226,11 @@ class TestH7CountsHouseholdsInBothDirections:
 
 class TestTheModelTable:
 
-    def test_twelve_primary_models_four_per_family(self):
+    def test_fifteen_primary_models(self):
+        """H4a-d and H4e's two measures, H5a-e, H6a-d (D4.9 added H4e and H5e)."""
         hyps = [m[0] for m in SQ3.MODELS if SQ3.role(m[0]) == "primary"]
-        assert len(hyps) == 12
-        assert sorted(h[:2] for h in hyps) == ["H4"] * 4 + ["H5"] * 4 + ["H6"] * 4
+        assert len(hyps) == 15
+        assert sorted(h[:2] for h in hyps) == ["H4"] * 6 + ["H5"] * 5 + ["H6"] * 4
         assert len({m[0] for m in SQ3.MODELS}) == len(SQ3.MODELS)
 
     def test_the_change_margins_are_ols_and_the_shares_fractional(self):
