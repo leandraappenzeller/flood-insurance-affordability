@@ -277,12 +277,19 @@ MATCH_STAGE_MANIFEST_PATH: str = _MATCH.OUT_MANIFEST
 
 
 def fiar_tract_filename(year: int) -> str:
-    """The tract file this battery reads, for the resolved basis. Written by 09."""
+    """The tract file this battery reads, for the resolved basis. Written by 09.
+
+    *year* is the analysis year; the basis is the module's BASIS, set from the
+    command line before main runs. Returns the file name
+    fiar_tract_<basis>_<year>.parquet (no directory)."""
     return core.FIAR_TRACT_FILENAME_TMPL.format(basis=BASIS.basis, year=year)
 
 
 def unmatched_tracts_filename() -> str:
-    """07's unmatched-tract log for the resolved basis (read by ROB4)."""
+    """07's unmatched-tract log for the resolved basis (read by ROB4).
+
+    No argument; the basis is the module's BASIS. Returns the file name
+    fiar_unmatched_tracts_<basis>.csv (no directory)."""
     return core.UNMATCHED_TRACTS_FILENAME_TMPL.format(basis=BASIS.basis)
 
 
@@ -386,6 +393,9 @@ def stage_inputs(base_dir: str, proc_dir: str, nfip_path: str) -> list[core_io.S
     primary manifest (the reference of a producer-input check, not an input to
     hash). _hashed_inputs stays the list the manifest hashes, in its order; this
     is the list a producer-input check and validate_inputs work from.
+
+    *base_dir* is the repository root, *proc_dir* the run's data/processed,
+    *nfip_path* the analysis extract. Returns the StageInputs.
     """
     primary_dir = os.path.join(base_dir, PATHS.primary_dir)
     primary_run = f"{PRIMARY_STAGE_SCRIPT} --income-basis {BASIS.basis}"
@@ -428,6 +438,9 @@ def load_and_validate_primary(base_dir: str) -> dict[str, object]:
     record a SHA-256 for each so the end of the run can prove none of them was
     modified. Missing or malformed primary input is a hard failure: a robustness
     battery with nothing to compare against has no meaning.
+
+    *base_dir* is the repository root. Returns {tables: {name: frame},
+    hashes: {name: sha256}, dir}.
     """
     primary_dir = os.path.join(base_dir, PATHS.primary_dir)
     missing = [f for f in REQUIRED_PRIMARY
@@ -573,7 +586,10 @@ def assert_robustness_only(written: list[str]) -> None:
 
 def primary_estimate(primary: dict[str, object], benchmark_id: str) -> dict[str, float]:
     """The primary point estimate and interval for one benchmark, read from
-    03_benchmark_comparison — never recomputed here."""
+    03_benchmark_comparison — never recomputed here.
+
+    *primary* is load_and_validate_primary's result, *benchmark_id* the
+    benchmark ("CBO"). Returns {estimate, ci_low, ci_high, benchmark_value, ...}."""
     bench: pd.DataFrame = primary["tables"][PRIMARY_BENCHMARK]        # type: ignore[index]
     r = bench[bench["benchmark_id"] == benchmark_id].iloc[0]
     return {
@@ -590,7 +606,11 @@ def primary_estimate(primary: dict[str, object], benchmark_id: str) -> dict[str,
 def primary_distribution_stat(primary: dict[str, object], weighting: str,
                               statistic: str,
                               definition: str = core.FIAR_DEF_CBO) -> float:
-    """One statistic from the primary distribution table 02."""
+    """One statistic from the primary distribution table 02.
+
+    *primary* is load_and_validate_primary's result; *weighting*, *statistic* and
+    *definition* (default the CBO analog) select the row. Returns its estimate,
+    or NaN when table 02 has no such row."""
     dist: pd.DataFrame = primary["tables"][PRIMARY_DISTRIB]           # type: ignore[index]
     sel = dist[(dist["fiar_definition"] == definition)
                & (dist["weighting"] == weighting)
@@ -611,7 +631,11 @@ def equal_weighted_median(values: np.ndarray) -> float:
 
 
 def concentration_ratios(values: np.ndarray, weights: np.ndarray) -> tuple[float, float]:
-    """(P90/P50, P95/P50) under the given weights."""
+    """(P90/P50, P95/P50) under the given weights.
+
+    *values* are FIAR ratios, *weights* their weights (unit weights = equal
+    tracts), through core_stats.weighted_quantiles. Returns the two ratios, or
+    (NaN, NaN) when the weighted median is zero."""
     p50, p90, p95 = core_stats.weighted_quantiles(values, weights, [50, 90, 95])
     if not p50:
         return (float("nan"), float("nan"))
@@ -1026,6 +1050,10 @@ def run_rob1b_income_vintage_tract_level(
 
     If the earlier vintage's ACS file is absent, the check is SKIPPED with a
     warning. It is never fabricated and no new data are pulled.
+
+    *proc_dir* and *raw_dir* are the run's data directories, *df_fiar_by_year*
+    the primary FIAR frames, *warnings* is extended in place, *cpi_u* holds the
+    CPI-U averages. Returns the ROB1b row(s), or an empty frame when skipped.
     """
     prior_year = PRIMARY_YEAR - 1
     acs_path = os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=prior_year))
@@ -1334,6 +1362,10 @@ def run_rob2_no_contents(
     the approved exact-partition income, so no vintage rule is re-implemented
     here and none can drift from 07's. A tract still enters T only by clearing
     the floor in the no-contents subsample AND being in the primary sample.
+
+    *con* is an open DuckDB connection, *nfip_path* the analysis extract,
+    *raw_dir* data/raw, *df_fiar_by_year* the primary FIAR frames. Returns the
+    ROB2a, ROB2b and difference rows.
     """
     rows: list[dict[str, object]] = []
     for year in YEARS:
@@ -1505,6 +1537,9 @@ def run_rob3_policy_floor(
 
     Reporting the two separately keeps a floor effect from absorbing the rescue
     rules.
+
+    *con*, *nfip_path* and *df_fiar_by_year* as for run_rob2_no_contents;
+    *proc_dir* and *raw_dir* are the data directories of the rebuild.
     """
     variants = [
         ("ROB3", "minimum-policy floor 10 -> 25",
@@ -1798,6 +1833,9 @@ def run_rob4_vintage_crosswalk(
     a new sensitivity model.
 
     Returns (per-year summary, per-tract diagnostic, warnings).
+
+    *proc_dir* and *raw_dir* are the data directories, *df_fiar_by_year* the
+    primary FIAR frames.
     """
     warnings: list[str] = []
     unmatched_path = os.path.join(proc_dir, unmatched_tracts_filename())
@@ -2060,6 +2098,9 @@ def run_rob5_concentration(
     and makes the tail proportion a valid p-value. It carries a plus-one
     correction and is never allowed to print as 0.0000. Holm correction is
     applied across the two ratios.
+
+    *df_fiar_by_year* are the primary FIAR frames, *n_boot* and *seed* the
+    county-block bootstrap. Returns one row per kind, year and ratio.
     """
     rows: list[dict[str, object]] = []
 
@@ -2616,6 +2657,10 @@ def build_summary(
     to flip the verdict, holding sampling variability fixed. It does not
     re-estimate an interval, and a robustness row never gains an interval it did
     not compute.
+
+    *primary* is load_and_validate_primary's result; *r01*, *r01b*, *r02*,
+    *r03*, *r04*, *r05* and *r07* are the check tables. Returns table r06, one
+    row per check and statistic.
     """
     cbo = primary_estimate(primary, "CBO")
     rows: list[dict[str, object]] = []
@@ -2700,6 +2745,10 @@ def build_summary(
 # =============================================================
 
 def report_validation(primary: dict[str, object]) -> None:
+    """Print section 1: every primary input validated with its digest, and 09's
+    H1 verdict, which this battery reads and never re-decides.
+
+    *primary* is load_and_validate_primary's result. Returns nothing."""
     print("=" * 70)
     print("SQ1 ROBUSTNESS - stability of the national FIAR results")
     print("=" * 70)
@@ -2771,6 +2820,12 @@ def report_checks(df_summary: pd.DataFrame) -> None:
 
 
 def report_stability(df_summary: pd.DataFrame, primary: dict[str, object]) -> None:
+    """Print section 3, do the substantive conclusions hold: each summary row's
+    interpretation, then the count of stable rows among those the tolerance
+    judges (audit and descriptive rows are counted apart).
+
+    *df_summary* is table r06, *primary* load_and_validate_primary's result.
+    Returns nothing."""
     print("\n3. Do the substantive conclusions hold?")
     for _, r in df_summary.iterrows():
         print(f"   [{str(r['robustness_id']):<14}] {r['interpretation']}")
@@ -2797,6 +2852,9 @@ def report_stability(df_summary: pd.DataFrame, primary: dict[str, object]) -> No
 
 
 def report_warnings(warnings: list[str]) -> None:
+    """Print section 4: the warnings requiring interpretation, or "none".
+
+    *warnings* are the run's warning lines. Returns nothing."""
     print(f"\n4. Warnings requiring interpretation ({len(warnings)})")
     if not warnings:
         print("   none")
@@ -2805,6 +2863,11 @@ def report_warnings(warnings: list[str]) -> None:
 
 
 def report_outputs(written: list[str], manifest_path: str, runtime: float) -> None:
+    """Print section 5: every robustness output written, the manifest, the log
+    and the runtime.
+
+    *written* are the files written (project-relative), *manifest_path* the
+    manifest's path, *runtime* in seconds. Returns nothing."""
     print("\n5. Robustness outputs")
     for p in written:
         print(f"   {p}")
@@ -2814,6 +2877,10 @@ def report_outputs(written: list[str], manifest_path: str, runtime: float) -> No
 
 
 def report_detail(tables: dict[str, pd.DataFrame], mode: str) -> None:
+    """Print every check table in full - full and debug modes only.
+
+    *tables* maps each table name to its frame (empty frames are skipped);
+    *mode* is one of REPORT_MODES ("summary", "full", "debug"). Returns nothing."""
     if mode not in ("full", "debug"):
         return
     for name, df in tables.items():
@@ -2861,6 +2928,11 @@ def remove_stale_robustness_outputs(base_dir: str, warnings: list[str]) -> None:
 # manifest. The shared writer has no such guard and would emit a header-only CSV.
 def write_table(df: pd.DataFrame, directory: str, filename: str,
                 written: list[str], base_dir: str) -> None:
+    """Write one check table as CSV (LF line endings) and record it.
+
+    *df* is the table (an empty frame is not written), *directory* and
+    *filename* say where, *written* is extended with the project-relative path
+    (relative to *base_dir*). Returns nothing."""
     if df.empty:
         return
     os.makedirs(directory, exist_ok=True)
@@ -2876,6 +2948,15 @@ def write_manifest(
     input_paths_abs: list[str],
     producer_stale: list[dict[str, object]] | None = None,
 ) -> str:
+    """This run's provenance record, with the primary tables compared against
+    under depends_on_primary and the stability summary.
+
+    *inputs* maps each input's project-relative path to its sha256 (recorded
+    through core_io.input_record), *input_paths_abs* lists them absolute;
+    *primary* gives the depends_on_primary digests; *outputs*, *warnings*,
+    *runtime_s*, *git* and *producer_stale* are recorded as given; *df_summary*
+    and *r08* give the result blocks. Writes the basis's
+    sq1_robustness_manifest.json and returns its project-relative path."""
     path = os.path.join(base_dir, PATHS.robustness_manifest)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     h1: pd.DataFrame = primary["tables"][PRIMARY_H1]             # type: ignore[index]
@@ -3142,6 +3223,16 @@ def _print_report(
 
 
 def main(report_mode: str = "summary") -> None:
+    """Entry point: the SQ1 robustness battery for one income basis (primary run
+    only).
+
+    Refuses to run in a pass. Checks 09's producer record and that 09's tables
+    are current, runs ROB1-ROB5, ROB7 (the income-precision grid, r08) and the
+    band coverage of primary table 07 (r07), writes the r0x tables and the r06
+    summary under the
+    basis's robustness directory, proves no primary table was modified, prints
+    the report in *report_mode* (one of REPORT_MODES) and writes the manifest.
+    Returns nothing."""
     # X-025 / PASS-1: defined for the primary pass only; raises before
     # anything is read or any log is opened.
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set

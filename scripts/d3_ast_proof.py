@@ -516,6 +516,14 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
         "report_h1", "report_header", "report_illustrations", "report_manifest",
         "report_robustness_pointer", "report_sample_and_definitions", "write_manifest",
     ),
+    "09b_SQ1_robustness.py": (
+        "build_summary", "concentration_ratios", "fiar_tract_filename",
+        "load_and_validate_primary", "main", "primary_distribution_stat", "primary_estimate",
+        "report_detail", "report_outputs", "report_stability", "report_validation",
+        "report_warnings", "run_rob1b_income_vintage_tract_level", "run_rob2_no_contents",
+        "run_rob3_policy_floor", "run_rob4_vintage_crosswalk", "run_rob5_concentration",
+        "stage_inputs", "unmatched_tracts_filename", "write_manifest", "write_table",
+    ),
     "09c_FIAR_response_link.py": (
         "build_link_panel", "compute_association", "compute_gradient",
         "spearman_permutation_pvalue", "weighted_bivariate_influence", "weighted_mean",
