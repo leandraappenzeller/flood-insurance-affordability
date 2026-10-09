@@ -78,7 +78,11 @@ LOG_PATH: str = os.path.join("output", "logs", "nfip_quality_check.log")
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
-    """The pre-filtered extract this stage checks, and the raw file behind it."""
+    """The pre-filtered extract this stage checks, and the raw file behind it.
+
+    *base_dir* is the repository root. Returns one StageInput:
+    data/processed/nfip_sfh_primary.parquet, produced by 00 and derived from the
+    raw extract (NFIP_PATH), which the staleness guard compares it against."""
     proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
     return [core_io.StageInput(
         path=os.path.join(proc, core_io.NFIP_PRIMARY_FILENAME),
@@ -112,7 +116,11 @@ MOBILE_HOME_FLOOR_CODE = 5
 # #####################################################################
 
 def check_occupancy_type(df: pd.DataFrame) -> None:
-    """Verify that occupancyType contains only values 1 and 11 after pre-filtering."""
+    """Verify that occupancyType contains only values 1 and 11 after pre-filtering.
+
+    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
+    Prints the null count, the value distribution and the share rated by
+    the Rating Engine per value; returns nothing."""
     print("\n--- OCCUPANCY TYPE CHECK ---")
     missing = df['occupancyType'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -179,7 +187,12 @@ def check_policy_termination_date(df: pd.DataFrame) -> None:
 
 
 def check_id(df: pd.DataFrame) -> None:
-    """Verify uniqueness of the policy ID field."""
+    """Verify uniqueness of the policy ID field.
+
+    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
+    Prints the null and duplicate counts of id, each with its share of
+    records; returns nothing. (The id is regenerated with every OpenFEMA
+    release and links no two extracts.)"""
     print("\n--- ID CHECK ---")
     missing = df['id'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -208,7 +221,11 @@ def check_census_tract(df: pd.DataFrame) -> None:
 
 
 def check_county_code(df: pd.DataFrame) -> None:
-    """Check county code completeness and 5-digit format."""
+    """Check county code completeness and 5-digit format.
+
+    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
+    Prints the null count, the codes that are not five digits, and how
+    many records without a county carry a census tract; returns nothing."""
     print("\n--- COUNTY CODE CHECK ---")
     missing = df['countyCode'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -228,7 +245,11 @@ def check_county_code(df: pd.DataFrame) -> None:
 
 
 def check_property_state(df: pd.DataFrame) -> None:
-    """Verify that all state codes are valid 2-letter US codes."""
+    """Verify that all state codes are valid 2-letter US codes.
+
+    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
+    Prints the null count, the number of distinct codes and every code
+    with its record count; returns nothing."""
     print("\n--- PROPERTY STATE CHECK ---")
     missing = df['propertyState'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -239,7 +260,11 @@ def check_property_state(df: pd.DataFrame) -> None:
 
 
 def check_zip_code(df: pd.DataFrame) -> None:
-    """Verify 5-digit ZIP code format."""
+    """Verify 5-digit ZIP code format.
+
+    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
+    Prints the null count of reportedZipCode and the codes that are not
+    five characters long; returns nothing."""
     print("\n--- ZIP CODE CHECK ---")
     missing = df['reportedZipCode'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -282,6 +307,10 @@ def check_policy_cost(df: pd.DataFrame, con: duckdb.DuckDBPyConnection,
     Compare policyCost against totalInsurancePremiumOfThePolicy and detect
     zero/negative entries.
     Finding motivates Filter 5.
+
+    *df* is the pre-filtered extract; *con* an open DuckDB connection and
+    *nfip_path* the raw extract, which carries totalInsurancePremiumOfThePolicy.
+    Prints the comparison and the zero / negative counts; returns nothing.
     """
     print("\n--- POLICY COST CHECK ---")
 
@@ -384,7 +413,12 @@ def check_total_contents_coverage(df: pd.DataFrame) -> None:
 
 
 def check_building_replacement_cost(df: pd.DataFrame) -> None:
-    """Inspect null rate and compute coverage ratios for buildingReplacementCost."""
+    """Inspect null rate and compute coverage ratios for buildingReplacementCost.
+
+    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
+    Prints the null and zero counts, the share of coverage above
+    replacement cost (expected: the USD 250,000 cap), the null rate by
+    policy year and in Florida and Arizona; returns nothing."""
     print("\n--- BUILDING REPLACEMENT COST CHECK ---")
     missing = df['buildingReplacementCost'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -448,9 +482,12 @@ def check_building_deductible_code(df: pd.DataFrame) -> None:
 
 
 def check_contents_deductible_code(df: pd.DataFrame) -> None:
-    """
-    Map contents deductible codes to dollar amounts and flag code H (Group Flood only).
-    """
+    """Map contents deductible codes to dollar amounts and flag code H (Group Flood only).
+
+    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
+    Prints the null count and, per code, its dollar amount
+    (nfip_universes.DEDUCTIBLE_USD), record count and share; returns
+    nothing."""
     print("\n--- CONTENTS DEDUCTIBLE CODE CHECK ---")
     missing = df['contentsDeductibleCode'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -472,7 +509,11 @@ def check_contents_deductible_code(df: pd.DataFrame) -> None:
 
 
 def check_cancellation_date(df: pd.DataFrame) -> None:
-    """Check logical consistency of cancellation date against policy period."""
+    """Check logical consistency of cancellation date against policy period.
+
+    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
+    Prints the share of cancelled records, the cancellation years and the
+    dates outside the policy period; returns nothing."""
     print("\n--- CANCELLATION DATE CHECK ---")
     missing = df['cancellationDateOfFloodPolicy'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -531,7 +572,11 @@ def check_rated_flood_zone(df: pd.DataFrame) -> None:
 
 
 def check_flood_zone_current(df: pd.DataFrame) -> None:
-    """Validate floodZoneCurrent codes and check consistency with ratedFloodZone."""
+    """Validate floodZoneCurrent codes and check consistency with ratedFloodZone.
+
+    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
+    Prints the codes outside the FEMA zone prefixes and how often the
+    current zone differs from the rated one; returns nothing."""
     print("\n--- FLOOD ZONE CURRENT CHECK ---")
     missing = df['floodZoneCurrent'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -564,7 +609,11 @@ def check_flood_zone_current(df: pd.DataFrame) -> None:
 
 
 def check_crs_class_code(df: pd.DataFrame) -> None:
-    """Check CRS class code completeness and validity (range 1–10)."""
+    """Check CRS class code completeness and validity (classes 1 to 10).
+
+    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
+    Prints the null rates in Florida and Arizona and the distribution of
+    the classes present (NULL = outside the CRS, D-M1); returns nothing."""
     print("\n--- CRS CLASS CODE CHECK ---")
     missing = df[df['crsClassCode'].isnull()]
     print(f"Null values: {len(missing):,} ({100 * len(missing) / len(df):.2f}%)")
@@ -591,7 +640,10 @@ def check_crs_class_code(df: pd.DataFrame) -> None:
 
 
 def check_post_firm_indicator(df: pd.DataFrame) -> None:
-    """Verify postFIRMConstructionIndicator completeness."""
+    """Verify postFIRMConstructionIndicator completeness.
+
+    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
+    Prints its value distribution, nulls included; returns nothing."""
     print("\n--- POST-FIRM CONSTRUCTION INDICATOR CHECK ---")
     missing = df['postFIRMConstructionIndicator'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -600,7 +652,10 @@ def check_post_firm_indicator(df: pd.DataFrame) -> None:
 
 
 def check_elevated_building(df: pd.DataFrame) -> None:
-    """Verify elevatedBuildingIndicator completeness."""
+    """Verify elevatedBuildingIndicator completeness.
+
+    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
+    Prints its value distribution, nulls included; returns nothing."""
     print("\n--- ELEVATED BUILDING INDICATOR CHECK ---")
     missing = df['elevatedBuildingIndicator'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -628,7 +683,11 @@ def check_floodproofed_indicator(df: pd.DataFrame) -> None:
 
 
 def check_mandatory_purchase_flag(df: pd.DataFrame) -> None:
-    """Cross-check mandatory purchase flag against SFHA zone classification."""
+    """Cross-check mandatory purchase flag against SFHA zone classification.
+
+    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
+    Prints the flag's distribution and the flag by SFHA (A and V zones)
+    against non-SFHA rated zones; returns nothing."""
     print("\n--- MANDATORY PURCHASE FLAG CHECK ---")
     missing = df['mandatoryPurchaseFlag'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -646,9 +705,12 @@ def check_mandatory_purchase_flag(df: pd.DataFrame) -> None:
 
 
 def check_grandfathering_type_code(df: pd.DataFrame) -> None:
-    """
-    Analyse grandfathering codes and consistency with rated vs. current flood zone.
-    """
+    """Analyse grandfathering codes and consistency with rated vs. current flood zone.
+
+    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
+    Prints the code distribution and, for grandfathered records (codes 2
+    and 3), how often the rated zone differs from the current one;
+    returns nothing."""
     print("\n--- GRANDFATHERING TYPE CODE CHECK ---")
     missing = df['grandfatheringTypeCode'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -754,7 +816,11 @@ def check_rate_method(df: pd.DataFrame) -> None:
 
 
 def check_rollover_transfer_code(df: pd.DataFrame) -> None:
-    """Check for deprecated rollover/transfer codes E and O."""
+    """Check for deprecated rollover/transfer codes E and O.
+
+    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
+    Prints their counts and code O by policy effective date around the
+    2022-03-31 cutoff; returns nothing."""
     print("\n--- ROLLOVER TRANSFER CODE CHECK ---")
     missing = df['rolloverTransferCode'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")

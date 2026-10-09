@@ -478,7 +478,11 @@ def handle_sentinels(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def print_suppression_summary(df: pd.DataFrame) -> None:
-    """Print a count of flagged values per _flag column."""
+    """Print a count of flagged values per _flag column.
+
+    *df* is one ACS table as fetched; every column ending in _flag holds the
+    suppression or sentinel reason of a value. Prints each reason with its count
+    and share of rows; returns nothing."""
     flag_cols = [col for col in df.columns if col.endswith("_flag")]
     for fcol in flag_cols:
         counts = df[fcol].value_counts(dropna=True)
@@ -697,7 +701,12 @@ def convert_numeric_columns(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def save_table(df: pd.DataFrame, table_id: str, analysis_year: int, out_dir: str) -> None:
-    """Write the combined table to parquet and print a save summary."""
+    """Write the combined table to parquet and print a save summary.
+
+    *df* is the table of one *table_id* (e.g. "B19013") and ACS *analysis_year*
+    over every State; it is written to <out_dir>/acs_<table_id>_<year>.parquet.
+    Prints the tract count, the States covered and the file size; returns
+    nothing."""
     output_filename = f"acs_{table_id}_{analysis_year}.parquet"
     output_path = os.path.join(out_dir, output_filename)
     df.to_parquet(output_path, index=False)
@@ -808,7 +817,15 @@ def run_downloads(c: Census, out_dir: str,
 def main(allow_dirty: bool = False, force: bool = False,
          tables: "tuple[str, ...] | None" = None,
          allow_missing_states: bool = False) -> None:
-    """Entry point: initialise API client, run downloads, then compare tract coverage."""
+    """Entry point: initialise API client, run downloads, then compare tract coverage.
+
+    Downloads every table of TABLE_DEFINITIONS (or *tables*, a subset) for each
+    analysis year from the Census API into data/raw/, compares their tract
+    coverage and writes the manifest and log. A State missing from a table stops
+    the run unless *allow_missing_states* (D4.4; recorded in the manifest).
+    *allow_dirty* runs although the git tree is dirty (recorded in the manifest);
+    *force* is accepted for the shared CLI and changes nothing, as the stage
+    declares no file input. Returns nothing."""
     # Artefacts that correspond to no commit cannot support a
     # reproducibility claim; an input superseded by something it was
     # derived from produces numbers about a sample that no longer

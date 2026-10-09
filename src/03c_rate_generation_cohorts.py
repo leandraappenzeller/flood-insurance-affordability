@@ -117,7 +117,11 @@ OUT_MANIFEST: str = os.path.join("output", "tables", "provenance",
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
-    """The analysis extract the cohort series is built from."""
+    """The analysis extract the cohort series is built from.
+
+    *base_dir* is the repository root. Returns one StageInput:
+    data/processed/nfip_sfh_analysis.parquet, produced by 03 and derived from
+    nfip_sfh_primary.parquet, the file the staleness guard compares it against."""
     proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
     # depends_on (C25): 03 writes the analysis extract from the prefilter
     # (03:461-483). The prefilter only, exactly as 03b declares the same file
@@ -150,7 +154,9 @@ SNAPSHOT_SQL = ("policyEffectiveDate <= DATE '{d}' "
 # #####################################################################
 
 def connect() -> duckdb.DuckDBPyConnection:
-    """Same DuckDB settings as the rest of the pipeline."""
+    """A DuckDB connection with the pipeline's settings: memory_limit 3 GB and
+    two threads, as the other stages use. No argument; returns the open
+    connection, which the caller closes."""
     con = duckdb.connect()
     con.execute("SET memory_limit='3GB'")
     con.execute("SET threads=2")
@@ -243,6 +249,13 @@ def snapshot_composition(con: duckdb.DuckDBPyConnection, path: str) -> pd.DataFr
 # #####################################################################
 
 def report(df_cohorts: pd.DataFrame, df_comp: pd.DataFrame) -> None:
+    """Print the cohort report: the monthly renewal cohorts, then the snapshot's
+    cohort composition.
+
+    *df_cohorts* has one row per cohort month (records, median / mean / quartile
+    policy cost, the month-over-month change of the median, the median building
+    coverage, the Risk Rating 2.0 share); *df_comp* the composition of the
+    snapshot by cohort. Writes nothing and returns nothing."""
     print("=" * 78)
     print("03c - RATE-GENERATION COHORTS (read-only)")
     print("=" * 78)
@@ -300,6 +313,17 @@ def report(df_cohorts: pd.DataFrame, df_comp: pd.DataFrame) -> None:
 # #####################################################################
 
 def main(allow_dirty: bool = False, force: bool = False) -> None:
+    """Entry point: the rate-generation cohorts, on the primary run.
+
+    Refuses to run in a pass (require_primary_run). Reads the analysis extract
+    and writes 03c_rate_generation_cohorts.csv and
+    03c_snapshot_cohort_composition.csv under
+    output/tables/pipeline/rate_generation_cohorts/, prints the report and writes
+    the manifest and log.
+    *allow_dirty* runs although the git tree is dirty (recorded in the manifest);
+    *force* runs although a declared input is older than what it was derived from
+    (the overridden inputs are recorded).
+    Returns nothing."""
     # Artefacts that correspond to no commit cannot support a
     # reproducibility claim; an input superseded by something it was
     # derived from produces numbers about a sample that no longer

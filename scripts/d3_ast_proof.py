@@ -467,12 +467,26 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
     "01_nfip_explore.py": (
         "header_from_column", "main", "print_distribution", "print_skip",
     ),
+    "02_nfip_quality_check.py": (
+        "check_building_replacement_cost", "check_cancellation_date",
+        "check_contents_deductible_code", "check_county_code", "check_crs_class_code",
+        "check_elevated_building", "check_flood_zone_current", "check_grandfathering_type_code",
+        "check_id", "check_mandatory_purchase_flag", "check_occupancy_type", "check_policy_cost",
+        "check_post_firm_indicator", "check_property_state", "check_rollover_transfer_code",
+        "check_zip_code", "stage_inputs",
+    ),
     "03_nfip_filters_applied.py": (
         "main",
     ),
     "03b_counting_unit_diagnostic.py": (
         "connect", "main", "part_b_cancellation", "part_d_phantom_snapshot",
         "part_e_coverage_caps", "report", "scalar",
+    ),
+    "03c_rate_generation_cohorts.py": (
+        "connect", "main", "report", "stage_inputs",
+    ),
+    "04_acs_data_load.py": (
+        "main", "print_suppression_summary", "save_table",
     ),
     "core_geo.py": (
         "build_ct_tract_map", "ct_tract_map", "format_ct_report", "geoid", "join_tracts",

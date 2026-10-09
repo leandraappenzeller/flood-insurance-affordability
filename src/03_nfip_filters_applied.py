@@ -414,7 +414,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     *allow_dirty* runs although the git tree is dirty (recorded in the manifest);
     *force* runs although a declared input is older than what it was derived from
     (the overridden inputs are recorded).
-     Returns nothing."""
+    Returns nothing."""
     # Artefacts that correspond to no commit cannot support a
     # reproducibility claim; an input superseded by something it was
     # derived from produces numbers about a sample that no longer
