@@ -127,7 +127,10 @@ PHI_VALUE: dict[str, float] = {"1/4": 0.25, "1/8": 0.125}
 
 
 def assert_delta_literals(atol: float = 5e-5) -> None:
-    """The six literals of A.7 against delta = n^(-phi) sqrt(10)/4."""
+    """The six literals of A.7 against delta = n^(-phi) sqrt(10)/4.
+
+    *atol* is the tolerance. Raises AssertionError on a literal further off;
+    returns nothing."""
     for (phi, n), lit in sorted(DELTA_LITERALS.items()):
         formula = n ** (-PHI_VALUE[phi]) * math.sqrt(10.0) / 4.0
         if abs(formula - lit) > atol:
@@ -305,14 +308,20 @@ def simulate(design: str, phi: str | None, gamma0_pos: str, n: int,
 
 def estimation_grid(q: np.ndarray, n_points: int | None = None,
                     trim: float = TRIM_PER_SIDE) -> np.ndarray:
-    """A.7: n/2 equidistant points after discarding the extreme q."""
+    """A.7: n/2 equidistant points after discarding the extreme q.
+
+    *q* is the threshold variable, *n_points* the count (None: n // 2), *trim*
+    the share cut from each tail. Returns the grid."""
     lo, hi = np.quantile(q, trim), np.quantile(q, 1.0 - trim)
     m = int(q.size // 2) if n_points is None else int(n_points)
     return np.linspace(float(lo), float(hi), m)
 
 
 def bootstrap_grid(grid: np.ndarray, m: int = N_BOOTSTRAP_GRID) -> np.ndarray:
-    """A.6/A.7: `m` equidistant points of the realised support."""
+    """A.6/A.7: `m` equidistant points of the realised support.
+
+    *grid* is the estimation grid (its first and last point bound the
+    support). Returns the *m* points."""
     return np.linspace(float(grid[0]), float(grid[-1]), int(m))
 
 
@@ -514,6 +523,12 @@ def run_cell(cell: dict[str, Any], seed: int, r: int = R_REPLICATIONS,
     always was; otherwise it also carries "scale" and "n_dropped_xi", and with
     "both" "coverage" is the kernel arm and "coverage_unscaled" the raw arm,
     over the same valid replications.
+
+    *cell* is the A7 cell, *seed* its seed, *r* the replications, *trim*,
+    *n_boot* and *c* the estimator's settings, *progress* prints every 100
+    replications.
+    Returns coverage, n_valid, R, the bandwidth medians, the failures, the
+    runtime and the seed.
     """
     _check_scale(scale)
     rng = np.random.default_rng(seed)
@@ -563,6 +578,9 @@ def run_cell(cell: dict[str, Any], seed: int, r: int = R_REPLICATIONS,
 #: Seeds are a deterministic function of the cell, recorded in the manifest, so
 #: a rerun of one cell reproduces it without rerunning the other twenty-nine.
 def cell_seed(cell: dict[str, Any]) -> int:
+    """The cell's seed: the first 8 hex digits of sha256("design|phi|gamma0|n").
+
+    *cell* is the A7 cell. Returns the seed as an int."""
     key = f"{cell['design']}|{cell['phi']}|{cell['gamma0']}|{cell['n']}"
     return int(hashlib.sha256(key.encode()).hexdigest()[:8], 16)
 

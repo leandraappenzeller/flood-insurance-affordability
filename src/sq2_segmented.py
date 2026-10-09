@@ -139,7 +139,9 @@ COLUMNS: tuple[str, ...] = (
 # ===========================================================================
 def search_range(x: np.ndarray) -> tuple[float, float]:
     """The region the package lets the breakpoint take, computed the way the
-    package computes it (piecewise_regression 1.5.0, Muggeo's range check)."""
+    package computes it (piecewise_regression 1.5.0, Muggeo's range check).
+
+    *x* is the regressor. Returns (low, high) at EDGE_QUANTILE from each end."""
     x = np.asarray(x, dtype=float)
     return float(np.quantile(x, EDGE_QUANTILE)), float(np.quantile(x, 1.0 - EDGE_QUANTILE))
 
@@ -185,7 +187,10 @@ def fit_cell(x: np.ndarray, y: np.ndarray, start: float, seed: int) -> dict[str,
 # HANSEN'S SET
 # ===========================================================================
 def lr_set_components(profile: pd.DataFrame) -> list[tuple[float, float]]:
-    """Runs of consecutive accepted candidates, as (first, last) gamma."""
+    """Runs of consecutive accepted candidates, as (first, last) gamma.
+
+    *profile* holds gamma and accepted_robust. Returns the runs in ascending
+    order."""
     p = profile.sort_values("gamma")
     gamma = p["gamma"].to_numpy(dtype=float)
     acc = p["accepted_robust"].to_numpy(dtype=bool)
@@ -214,7 +219,11 @@ def _within(value: float, low: float, high: float) -> Any:
 # ===========================================================================
 def analyse_cell(panel: pd.DataFrame, profile: pd.DataFrame, summary_row: pd.Series,
                  seed: int) -> tuple[dict[str, Any], dict[str, Any]]:
-    """The output row for one cell, and the fit (for the figure)."""
+    """The output row for one cell, and the fit (for the figure).
+
+    *panel* holds the cell's fiar and outcome_value, *profile* its LR profile,
+    *summary_row* its threshold_h3_summary.csv row, *seed* the bootstrap seed.
+    Raises ValueError on a non-finite value. Returns (row, fit)."""
     x = panel["fiar"].to_numpy(dtype=float)
     y = panel["outcome_value"].to_numpy(dtype=float)
     if not (np.isfinite(x).all() and np.isfinite(y).all()):
@@ -257,7 +266,12 @@ def analyse_cell(panel: pd.DataFrame, profile: pd.DataFrame, summary_row: pd.Ser
 def build_table(proc_dir: str, summary: pd.DataFrame, seed: int,
                 stem_of: Callable[[str, str, str], str],
                 ) -> tuple[pd.DataFrame, dict[str, dict[str, Any]], list[str]]:
-    """Every cell's row, the fits and panels (for the figure), and the paths read."""
+    """Every cell's row, the fits and panels (for the figure), and the paths read.
+
+    *proc_dir* is where the cells' panels and profiles are read, *summary*
+    threshold_h3_summary.csv, *seed* the bootstrap seed and *stem_of* 10's
+    intermediates_stem. Raises ValueError unless the summary holds exactly one
+    row per cell with the expected stem."""
     rows, figure_data, inputs = [], {}, []
     for outcome in OUTCOMES:
         stem = stem_of(outcome, CANDIDATE, SPECIFICATION)
@@ -329,6 +343,12 @@ def make_figure(figure_data: dict[str, dict[str, Any]], path: str) -> None:
 
 # ===========================================================================
 def main(argv: list[str] | None = None) -> int:
+    """Entry point: segmented regression beside the Hansen threshold, the FIAR
+    bivariate cells (robustness; enters no verdict).
+
+    *argv* are the arguments (--allow-dirty). Writes
+    sq2_segmented_breakpoints.csv and the manifest beside 10's robustness
+    tables and the figure sq2r_segmented_vs_hansen.png. Returns 0."""
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     parser = argparse.ArgumentParser(description="Segmented regression beside the "
                                      "SQ2 Hansen threshold, FIAR bivariate cells.")

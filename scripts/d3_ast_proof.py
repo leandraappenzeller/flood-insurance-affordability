@@ -643,14 +643,28 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
     "sq2_eta_diagnostics.py": (
         "load_outcome", "main", "make_figure", "nadaraya_watson_eta",
     ),
+    "sq2_hls.py": (
+        "build_hls_grid", "cell_mandatory_points", "cv_grid", "load_mandatory_points",
+        "panel_input_paths", "threshold_design",
+    ),
     "sq2_hls_diagnostics.py": (
         "draw_eta", "e7_grids", "e8_cells", "main", "run_e7", "run_e8", "run_e9", "run_e9_cell",
         "sc_write", "scale_comparison_main", "sha256_of", "validate", "write_artefact",
+    ),
+    "sq2_hls_mc.py": (
+        "assert_delta_literals", "bootstrap_grid", "cell_seed", "estimation_grid", "run_cell",
+    ),
+    "sq2_segmented.py": (
+        "analyse_cell", "build_table", "lr_set_components", "main", "search_range",
     ),
     "sq2_slopes.py": (
         "accepted_set_for_cell", "assert_matches_committed_panel", "assert_tau_hat_pin",
         "cell_design", "cell_key", "component_ids", "second_threshold_for_cell",
         "slopes_over_set_for_cell", "summarise_cell",
+    ),
+    "sq2_trim_diagnostic.py": (
+        "build_profile", "deepest_local_minima", "load_panel", "main", "make_figure",
+        "sse_profile", "trim_ladder_row",
     ),
     "sq2_validate_hansen.py": (
         "block_blocked", "block_estimation_split1", "block_existence", "build_validation_table",

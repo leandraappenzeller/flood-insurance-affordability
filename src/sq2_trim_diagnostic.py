@@ -198,7 +198,9 @@ def load_threshold_stage():
 # ---------------------------------------------------------------------------
 def load_panel(outcome: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """(y, q, X) for *outcome* from the frozen panel. X is (n, 0): the primary
-    model is bivariate (10:3081), so there are no controls to carry."""
+    model is bivariate (10:3081), so there are no controls to carry.
+
+    *outcome* is CER, CDI or DII."""
     d = pd.read_parquet(PANEL_TMPL.format(outcome=outcome))
     q = d["fiar"].to_numpy(dtype=float)
     y = d["outcome_value"].to_numpy(dtype=float)
@@ -277,6 +279,9 @@ def sse_profile(tr, y: np.ndarray, q: np.ndarray, X: np.ndarray,
     This is the same pair of calls estimate_threshold() makes (10:869-870); it
     is spelled out here only because the sequence itself is the object of
     interest, not the argmin.
+
+    *tr* is the loaded 10_SQ2_threshold module, *y*, *q* and *X* the panel,
+    *grid* the candidates. Returns the SSE per candidate.
     """
     prep = tr._prepare_incremental_concentration(q, X, grid)
     sse_seq, _ = tr._incremental_sse_sequence(prep, y)
@@ -284,7 +289,11 @@ def sse_profile(tr, y: np.ndarray, q: np.ndarray, X: np.ndarray,
 
 
 def build_profile(tr, outcome: str) -> pd.DataFrame:
-    """Task 1: the per-candidate profile over the 1 % support."""
+    """Task 1: the per-candidate profile over the 1 % support.
+
+    *tr* is the loaded 10_SQ2_threshold module, *outcome* the outcome. Returns
+    one row per candidate: gamma, sse, lr_homosk, n_low, n_high and an
+    inside_trim_<t> flag per FLAG_TRIMS."""
     y, q, X = load_panel(outcome)
     n = len(q)
     _assert_production_grid_reproduced(tr, q, outcome)
@@ -358,6 +367,9 @@ def deepest_local_minima(profile: pd.DataFrame, outcome: str,
     on every row of the outcome so the file is readable on its own: the primary
     trim-0.15 tau_hat, and the LR height of the profile AT that tau_hat -- which
     is the LR distance from the 1 % global minimum to the primary estimate.
+
+    *profile* is build_profile's frame, *outcome* labels the rows,
+    *tau_hat_primary* is the trim-0.15 estimate. Returns up to *k* rows.
     """
     idx = local_minimum_indices(profile["sse"].to_numpy())
     sub = profile.iloc[idx].copy()
@@ -385,6 +397,11 @@ def trim_ladder_row(tr, outcome: str, trim: float, profile: pd.DataFrame,
     candidate, never on which grid the candidate was searched in. So restricting
     the profile gives the same numbers estimate_threshold() would, and the
     trim-0.15 rung is checked against the frozen summary by the test suite.
+
+    *tr* is the loaded 10_SQ2_threshold module, *outcome* and *trim* select
+    the rung, *profile* is build_profile's frame, *q* the threshold variable and
+    *eta_hat_sq* the primary run's. Returns the row as a dict: the estimate,
+    the bound contact, the LR set and whether it covers the full support.
     """
     n = len(q)
     grid_t = tr.build_threshold_grid_hansen_trim(q, trim, None, _diag_min_regime_frac(tr, trim))
@@ -447,6 +464,10 @@ def make_figure(tr, profiles: dict[str, pd.DataFrame], minima: pd.DataFrame,
     Every number plotted comes from the Task-1 profile and the Task-2 table. The
     only literals are layout and the critical value, which is read from the
     stage rather than typed.
+
+    *tr* is the loaded 10_SQ2_threshold module, *profiles* maps each outcome
+    to build_profile's frame, *minima* is deepest_local_minima's table, *path*
+    the PNG written. Returns nothing.
     """
     crit = float(tr.LR_CRITICAL_VALUE)
     fig, axes = plt.subplots(len(OUTCOMES), 1, figsize=(11, 12), sharex=False)
@@ -517,6 +538,12 @@ MANIFEST_NAME: str = "sq2_trim_diagnostic_manifest.json"
 
 
 def main(write: bool = True) -> int:
+    """Entry point: the trim diagnostic (diagnostic only).
+
+    Per outcome: the SSE profile over the 1 % support, its deepest local minima
+    and the trim-ladder rows, printed. With *write* (default) also the profile
+    parquets, sq2_trim_local_minima.csv, sq2_trim_sensitivity.csv, the figure
+    and the manifest. Returns 0."""
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     started = time.time()
     tr = load_threshold_stage()

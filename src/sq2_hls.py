@@ -136,6 +136,9 @@ def cv_grid(q: np.ndarray, c_low: float = CV_C_LOW, c_high: float = CV_C_HIGH,
     A.3 fixes the constant, the range of c and the number of points. `s_q` is
     the FULL-SAMPLE standard deviation of q (author decision 2026-08-21), not
     the standard deviation inside the admissible support.
+
+    *q* is the threshold variable, *c_low* and *c_high* the range of c,
+    *n_points* the count. Returns the bandwidths, ascending.
     """
     q = np.asarray(q, dtype=float)
     n = q.size
@@ -349,6 +352,9 @@ def threshold_design(q: np.ndarray, W: np.ndarray, gamma: float) -> np.ndarray:
     regime, and mixing them would silently impose continuity where A.5 says the
     resampling must not. One function so the estimation design and the bootstrap
     design cannot diverge; a test asserts they are identical at gamma_j = gamma_hat.
+
+    *q* is the threshold variable, *W* the base design, *gamma* the threshold.
+    Returns the n x 2k design.
     """
     q = np.asarray(q, dtype=float).ravel()
     W = np.asarray(W, dtype=float)
@@ -638,6 +644,12 @@ def build_hls_grid(q: np.ndarray, gamma_hat: float, gamma_tilde: float,
           so G = n_reference + n_survivors - mandatory_points_coincident, the
           last term counting survivors that sit exactly on a reference point
           (or on each other) and are therefore counted once (X-019, CL-1 B5).
+
+    *q* is the threshold variable, *gamma_hat* and *gamma_tilde* the two
+    protected points, *min_regime_frac* the regime floor and *g_ref* the
+    reference quantile count. Returns the grid with its bookkeeping: G,
+    n_reference, n_survivors, the dropped, merged and coincident points, the
+    support and whether gamma_tilde lies in it.
     """
     q = np.asarray(q, dtype=float).ravel()
     if admissible is None:
@@ -736,6 +748,12 @@ def cell_mandatory_points(tr, df, threshold_variable: str, q_col: str,
     DIFFERENT objective (continuity imposed), so recording its SSE in the same
     column would put two incomparable numbers under one heading — and (ii)'s
     merge compares SSE across points, so they must be commensurate.
+
+    *tr* is the loaded 10_SQ2_threshold module, *df* the analysis frame;
+    *threshold_variable*, *q_col*, *outcome* and *specification* name the cell
+    and *g_ref* the reference quantile count. Returns the rows with the cell's
+    counts, tau_hat, gamma_tilde, the SSE at both and their ratio, and the
+    grid, SSE sequence and q.
     """
     controls = tr.controls_for(outcome, specification)
     sub, _meta = tr.prepare_cell_sample(df, outcome, q_col, controls)
@@ -819,7 +837,11 @@ def panel_input_paths(tr: Any, proc_dir: str, nfip_path: str, run_root: str) -> 
     07b's two unit files, which build_base_panel reads (tr.unit_file_paths). If
     10 renames any of them this list follows rather than going stale. PASS-1:
     fiar_tract and acs through tr.shared_input (the primary tree's in a pass); a
-    pass has no fiar_tract of its later year, recorded as absent."""
+    pass has no fiar_tract of its later year, recorded as absent.
+
+    *tr* is the loaded 10_SQ2_threshold module, *proc_dir* the run's
+    data/processed, *nfip_path* the NFIP analysis file, *run_root* the run root.
+    Returns the paths."""
     xw, ctrel = tr._geo_paths(None, None)
     paths = [tr.shared_input(proc_dir, tr.FIAR_TRACT_FILENAME_TMPL.format(year=y))
              for y in tr.OUTCOME_YEARS]
@@ -978,6 +1000,11 @@ def load_mandatory_points(base_dir: str, threshold_variable: str, outcome: str,
     Stage-2 SSE profile, and Part B computed them once and wrote them to
     MANDATORY_POINTS_RELPATH. Recomputing here would be a second implementation
     of the same rule, free to drift from the one the artefact records.
+
+    *base_dir* is the repository root; *threshold_variable*, *outcome* and
+    *specification* name the cell. Returns [{gamma, sse, kind}]; raises
+    FileNotFoundError when the artefact is missing and ValueError when it holds
+    no row for the cell.
     """
     import csv
     path = os.path.join(base_dir, MANDATORY_POINTS_RELPATH)
