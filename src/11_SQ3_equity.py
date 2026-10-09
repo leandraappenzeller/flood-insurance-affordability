@@ -343,12 +343,17 @@ IN_DYN_UNIT = os.path.join("data", "processed", core_io.DYN_PANEL_UNIT_FILENAME)
 def run_years() -> tuple[int, ...]:
     """PASS-1: the run's pair - (2023, 2024) on the primary pass, (2024, 2025)
     in the pass. A function, not a constant: resolving the years reads config,
-    which a clean-interpreter import of this module must not need."""
+    which a clean-interpreter import of this module must not need.
+
+    No argument. Returns the pair's two years, ascending."""
     return tuple(sorted(core_io.run_context().years))
 
 
 def unit_panel_relpath() -> str:
-    """07b's unit panel of the run's pair (07b UNIT_PANEL_TMPL)."""
+    """07b's unit panel of the run's pair (07b UNIT_PANEL_TMPL).
+
+    No argument. Returns the project-relative path
+    data/processed/unit_panel_<y0>_<y1>.parquet."""
     y = run_years()
     return os.path.join("data", "processed", f"unit_panel_{y[0]}_{y[-1]}.parquet")
 
@@ -535,7 +540,10 @@ EXTRA_CONTROLS: dict[str, tuple[str, ...]] = {
 
 def model_controls(hyp: str, ctl: bool) -> tuple[str, ...]:
     """The control columns of model *hyp*: CONTROLS plus its EXTRA_CONTROLS when
-    the model is controlled (*ctl*), nothing otherwise."""
+    the model is controlled (*ctl*), nothing otherwise.
+
+    *hyp* is the model id, *ctl* whether it is controlled. Returns the column
+    names, in order."""
     return (*CONTROLS, *EXTRA_CONTROLS.get(hyp, ())) if ctl else ()
 #: The regressors the JOINT Wald row of a model tests: the four shares, also
 #: when poverty is a control (H6a-P..H6d-P). Default: all focal regressors.
@@ -543,6 +551,9 @@ JOINT_TERMS: dict[str, tuple[str, ...]] = {f"H6{x}-P": RACE_SHARES for x in "abc
 
 
 def role(hyp: str) -> str:
+    """The model's role in the tables: its ROLE entry, "primary" when it has none.
+
+    *hyp* is the model id. Returns the role string."""
     return ROLE.get(hyp, "primary")
 
 #: PASS-1 (R4): a pass fits the change models only. The SQ3 levels (H4, H6)
@@ -559,7 +570,10 @@ DYN_PRODUCER = "10_SQ2_indicators.py"
 # #####################################################################
 
 def safe_div(a, b) -> np.ndarray:
-    """Elementwise a/b with NaN where b is not a positive finite number."""
+    """Elementwise a/b with NaN where b is not a positive finite number.
+
+    *a* and *b* are aligned array-likes, coerced to float (unparseable values
+    become NaN). Returns the float array."""
     a = pd.to_numeric(pd.Series(a), errors="coerce").to_numpy(dtype=float)
     b = pd.to_numeric(pd.Series(b), errors="coerce").to_numpy(dtype=float)
     ok = np.isfinite(b) & (b > 0)
@@ -587,6 +601,9 @@ def build_tract_table(acs: pd.DataFrame, race: pd.DataFrame,
     *analysis_fips*, the 2024 FIAR tract set, decides in_fiar_sample, the
     H4b-d / H6b-d sample. dyn_panel_tract is wider than that and only supplies
     columns, never the sample.
+
+    *acs* holds the ACS tract variables, *race* the composition shares, *dyn*
+    dyn_panel_tract. Returns the tract table.
     """
     a = acs[["fips11", "state_fips", "county_fips", "poverty_total",
              "below_poverty"]].copy()
@@ -655,7 +672,10 @@ def max_coverage_share(cov_sum, n_policies, n_contents) -> np.ndarray:
     """cov_sum / (BLDG_MAX_USD * n_policies + CONT_MAX_USD * n_contents), NaN
     where the denominator is not positive. Raises ValueError when a share
     exceeds 1 + SHARE_TOL (coverage above the 44 CFR 61.6 limits is a data
-    defect, not rounding); the float excess below that is clipped to 1."""
+    defect, not rounding); the float excess below that is clipped to 1.
+
+    *cov_sum*, *n_policies* and *n_contents* are aligned per-tract sums.
+    Returns the share array."""
     den = (BLDG_MAX_USD * pd.to_numeric(pd.Series(n_policies), errors="coerce")
            + CONT_MAX_USD * pd.to_numeric(pd.Series(n_contents), errors="coerce"))
     share = safe_div(cov_sum, den)
@@ -701,7 +721,12 @@ def add_controls(t: pd.DataFrame, acs: pd.DataFrame, nri: pd.DataFrame,
                  crosswalk: str, ct_relationship: str) -> tuple[pd.DataFrame, dict]:
     """D1's B1 controls onto the tract table: log_owner_occ from ACS
     B25003_002E and flood_eal from 08's tract flood index, whose Connecticut
-    codes are renamed first (the join 11b_SQ3_coverage_gaps.py makes)."""
+    codes are renamed first (the join 11b_SQ3_coverage_gaps.py makes).
+
+    *t* is the tract table, *acs* the ACS tract variables (owner_occupied),
+    *nri* 08's tract flood index; *crosswalk* and *ct_relationship* are the
+    paths of the Census files of the Connecticut rename. Returns (the table
+    with log_owner_occ and flood_eal, the CT rename report)."""
     o = acs[["fips11", "owner_occupied"]].copy()
     o["fips11"] = o["fips11"].astype(str)
     e = nri[["fips11", "FLOOD_EALT"]].copy()
@@ -714,7 +739,10 @@ def add_controls(t: pd.DataFrame, acs: pd.DataFrame, nri: pd.DataFrame,
 
 
 def add_poverty_forms(t: pd.DataFrame) -> pd.DataFrame:
-    """The two extra poverty columns H4 is also fitted on."""
+    """The two extra poverty columns H4 is also fitted on.
+
+    *t* is the tract table (not modified). Returns a copy with log_poverty_pct1
+    = log(100 * poverty + 1) and poverty_sq = poverty^2."""
     t = t.copy()
     t["log_poverty_pct1"] = np.log(100.0 * t["poverty"] + 1.0)
     t["poverty_sq"] = t["poverty"] ** 2
@@ -769,7 +797,10 @@ def add_exit(t: pd.DataFrame) -> pd.DataFrame:
 
 
 def load_unit_table(base_dir: str) -> pd.DataFrame:
-    """build_unit_table on IN_DYN_UNIT and the run's unit panel."""
+    """build_unit_table on IN_DYN_UNIT and the run's unit panel.
+
+    *base_dir* is the root both are read under (the run root). Returns the unit
+    table the change models are fitted on."""
     return build_unit_table(pd.read_parquet(os.path.join(base_dir, IN_DYN_UNIT)),
                             pd.read_parquet(os.path.join(base_dir, unit_panel_relpath())))
 
@@ -797,6 +828,14 @@ def flag_rescue_successors(t: pd.DataFrame, successors) -> pd.DataFrame:
 
 
 def select_sample(t: pd.DataFrame, sample: str) -> pd.DataFrame:
+    """The rows of one named model sample.
+
+    *t* is the tract or unit table, *sample* one of owner_units,
+    owner_units_excl (rescue successors dropped), observed (the FIAR tracts),
+    cer, cdidii, observed_crs and observed_crs5 (FIAR tracts with at least one /
+    CRS_DEPTH_MIN_SENS CRS-discounted policies), exit and exit2 (at least one /
+    two baseline policies). Returns the selected rows; raises ValueError on an
+    unknown name."""
     if sample == "owner_units":
         return t[t["owner_occupied"] > 0]
     if sample == "owner_units_excl":
@@ -884,7 +923,11 @@ def _family(name: str):
 def design(d: pd.DataFrame, xcols: Sequence[str], controls: Sequence[str] = (),
            fe_col: str | None = None) -> tuple[np.ndarray, list[str]]:
     """The design matrix and its column names: const, the focal regressors,
-    the controls, then one dummy per value of *fe_col* with the first dropped."""
+    the controls, then one dummy per value of *fe_col* with the first dropped.
+
+    *d* is the sample, *xcols* the focal regressors, *controls* the controls
+    and *fe_col* the fixed-effect column (None: no fixed effects). Returns (X,
+    names)."""
     import statsmodels.api as sm
     Xdf = d[[*xcols, *controls]].astype(float)
     if fe_col is not None:
@@ -943,7 +986,12 @@ def coefficient_rows(hyp: str, label: str, ycol: str, xcols: Sequence[str],
     """One row per regressor (const, focal, controls), a JOINT Wald row over
     *joint_terms* (default: the focal regressors) when they are more than one,
     and a STATE_FE row, the joint Wald test of every fixed-effect dummy, when
-    the fit has any."""
+    the fit has any.
+
+    *hyp*, *label*, *ycol* and *spec* label the rows; *xcols* and *controls*
+    are the regressors in design order, *family* the model family, *res* the
+    fitted results, *n* and *n_counties* the sample sizes. Returns the rows as
+    dicts."""
     names = ["const", *xcols, *controls]
     rows = []
     for j, nm in enumerate(names):
@@ -988,7 +1036,9 @@ def diagnostic_errors() -> tuple[type[BaseException], ...]:
     """D4.4: the numerical failures a diagnostic may meet on a fitted design - a
     singular matrix, a perfectly separated or degenerate auxiliary fit, a
     decile split that cannot be made. diagnostics() records these in
-    diag_failures; anything else is a programming error and raises."""
+    diag_failures; anything else is a programming error and raises.
+
+    No argument. Returns the exception classes."""
     from statsmodels.tools.sm_exceptions import MissingDataError, PerfectSeparationError
     return (np.linalg.LinAlgError, ValueError, ZeroDivisionError, FloatingPointError,
             PerfectSeparationError, MissingDataError)
@@ -1111,6 +1161,13 @@ DIAG_SCALE: dict[str, tuple[float, str]] = {
 
 def draw_diagnostics(hyp: str, label: str, arrays: dict, path: str,
                      ycol: str | None = None) -> None:
+    """Draw one model's four diagnostic panels: residuals vs fitted, the normal
+    Q-Q of the residuals, calibration by decile and Cook's D (dashed at 4/n).
+
+    *hyp* and *label* name the model, *arrays* is diagnostics()' record
+    (fitted, resid, cal, cook, n), *path* the PNG written, *ycol* the outcome
+    (DIAG_SCALE sets its display unit). Records the file in FIGURES_WRITTEN;
+    returns nothing."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -1153,6 +1210,12 @@ def draw_diagnostics(hyp: str, label: str, arrays: dict, path: str,
 
 
 def draw_h7(h7: pd.DataFrame, path: str) -> None:
+    """Draw H7: the share of households the tract-median rule misses (H7a),
+    wrongly flags (H7b) and the absolute net difference, by burden threshold.
+    Descriptive.
+
+    *h7* is the H7 table, *path* the PNG written. Records the file in
+    FIGURES_WRITTEN; returns nothing."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -1248,7 +1311,10 @@ CURVE_NOTE: str = (f"Model curve: average prediction over the fitted sample with
 
 
 def h4_curve_note(best: dict) -> str:
-    """The H4 footnote: the form drawn in each panel and the AIC rule."""
+    """The H4 footnote: the form drawn in each panel and the AIC rule.
+
+    *best* maps each H4 panel's model to its lowest-AIC poverty form. Returns the
+    footnote text."""
     forms = ", ".join(f"{h} {best.get(h, 'none')}" for h in sorted(best))
     return (f"Model curve per panel: the {GL.label('poverty', False)} form (linear, "
             f"log, quadratic) with the lowest AIC, read from best_spec_by_aic in "
@@ -1346,7 +1412,11 @@ def draw_share_panels(t: pd.DataFrame, hyps: Sequence[str], title: str,
     tract, in four classes.
     White, non-Hispanic is drawn although it is the models' reference group and
     never a regressor. This is descriptive: the joint Wald tests are in the
-    coefficient table."""
+    coefficient table.
+
+    *t* is the tract table, *hyps* the models (one panel each), *title* the
+    figure title and *path* the PNG written. Records the file in
+    FIGURES_WRITTEN; returns nothing."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -1442,7 +1512,10 @@ def _ame_term_noun(term: str) -> str:
 def ame_scale(ycol: str, term: str, total: bool = False) -> tuple[float, str]:
     """(multiplier from the 0-1 dydx, scale text). The outcome is a 0-1 share or
     probability, written in pp; a share regressor is per pp of the share, which
-    leaves the 0-1 dydx unchanged; a log regressor is per log point (x 100)."""
+    leaves the 0-1 dydx unchanged; a log regressor is per log point (x 100).
+
+    *ycol* is the outcome, *term* the regressor, *total* marks the quadratic
+    total effect."""
     outcome = AME_OUTCOME_NOUN.get(ycol, ycol)
     if term in AME_LOG_TERMS:
         return 100.0, f"pp of {outcome} per log point of {_ame_term_noun(term)}"
@@ -1455,7 +1528,9 @@ def quadratic_total_ame(res, X: np.ndarray, p_col: int = 1,
     """The total derivative d mean / d poverty of a logit-link GLM with poverty
     in column *p_col* and poverty^2 in *q_col*, averaged over the fitted sample:
     mean(mu (1 - mu) (b_p + 2 b_q p)). SE by the delta method on the results'
-    own (county-clustered) covariance, with a central-difference gradient."""
+    own (county-clustered) covariance, with a central-difference gradient.
+
+    *res* is the fitted GLM, *X* its design. Returns (AME, SE)."""
     X = np.asarray(X, dtype=float)
     beta = np.asarray(res.params, dtype=float)
     p = X[:, p_col]
@@ -1482,7 +1557,11 @@ def marginal_effect_rows(hyp: str, spec: str, ycol: str, xcols: Sequence[str],
     GLM: statsmodels get_margeff(at="overall", method="dydx") on the GLM
     results (county-clustered covariance), except the quadratic poverty form,
     whose single poverty row is the total derivative (quadratic_total_ame).
-    Columns: hypothesis, spec, term, ame, se, p, n, scale."""
+    Columns: hypothesis, spec, term, ame, se, p, n, scale.
+
+    *hyp* and *spec* label the rows, *ycol* is the outcome, *xcols* and
+    *controls* the regressors in design order, *res* the fitted GLM, *X* its
+    design and *n* the sample size. Returns the rows as dicts."""
     from scipy import stats
     rows = []
     terms = [*xcols, *controls]
@@ -1514,7 +1593,10 @@ def policy_counts_2024(base_dir: str, context: str = SCRIPT
     codes renamed: sq2_core.aggregate_outcome_year_ct_harmonised, the call
     11b_SQ3_coverage_gaps makes - since D4.9 with include_crs, so H4e's CRS
     class counts come from the same rows and the same in-force predicate.
-    Returns (fips11, n_policies and the CRS_COUNTS columns, the CT report)."""
+    Returns (fips11, n_policies and the CRS_COUNTS columns, the CT report).
+
+    *base_dir* is the root the inputs are read under, *context* names the
+    caller in the CT rename's messages."""
     import duckdb
 
     import sq2_core
@@ -1568,6 +1650,17 @@ def stage_inputs(base_dir: str, run_root: str | None = None
 
 def main(allow_dirty: bool = False, force: bool = False,
          base_dir: str = BASE_DIR, run_root: str = RUN_ROOT) -> None:
+    """Entry point: SQ3 equity models.
+
+    Checks a clean working tree (unless *allow_dirty*) and the declared inputs
+    (stale ones refused unless *force*); *base_dir* is the repository root and
+    *run_root* the root outputs are written under (base_dir on the primary
+    pass). On the primary pass it fits MODELS, the level models included, and
+    writes the coefficient, diagnostics, H6-poverty, AME, H7 and sample tables
+    under output/tables/sq3/primary/ and the H4, H5, H6 and H7 figures under
+    output/figures/sq3/. A pass fits PASS_MODELS only: no level models, so no
+    H6-poverty or H7 table and only the H5 figure. Then writes the manifest.
+    Returns nothing."""
     core_io.utf8_console()
     FIGURES_WRITTEN.clear()
     started = time.time()

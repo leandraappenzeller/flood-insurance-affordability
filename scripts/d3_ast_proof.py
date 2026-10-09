@@ -563,6 +563,13 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
     "10e_SQ2_slopes.py": (
         "manifest_input_paths",
     ),
+    "11_SQ3_equity.py": (
+        "add_controls", "add_poverty_forms", "ame_scale", "build_tract_table",
+        "coefficient_rows", "design", "diagnostic_errors", "draw_diagnostics", "draw_h7",
+        "draw_share_panels", "h4_curve_note", "load_unit_table", "main", "marginal_effect_rows",
+        "max_coverage_share", "model_controls", "policy_counts_2024", "quadratic_total_ame",
+        "role", "run_years", "safe_div", "select_sample", "unit_panel_relpath",
+    ),
     "14b_casestudies_robustness.py": (
         "compute_tsunami_robustness", "print_tsunami_robustness_section",
     ),
