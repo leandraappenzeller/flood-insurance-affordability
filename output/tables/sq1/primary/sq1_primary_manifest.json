@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-09T06:20:16+00:00",
-  "runtime_seconds": 55.723,
+  "executed_utc": "2026-10-09T07:45:50+00:00",
+  "runtime_seconds": 55.41,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "5391a4b4f9a1ba3f6065b73993425f6dec85182c",
+    "commit": "5914dff57fac49100d3d8d9828d0444545d5fff4",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -64,7 +64,7 @@
         "path": "data/processed/matched_tract_B19013_2023.parquet",
         "sha256": "92e06ce88063d1e5f40b11bc9bda7729e002abd1cf5613bfc55d64cf96161a4a",
         "size_bytes": 1401336,
-        "modified_utc": "2026-10-08T06:43:14+00:00",
+        "modified_utc": "2026-10-09T07:44:47+00:00",
         "status": "read",
         "content_sha256": "content-v1:49d5573a3b34f6072d4ad8efb99153e8d82caeb6156d72c88f0fec19b3249cb1"
       },
@@ -72,7 +72,7 @@
         "path": "data/processed/matched_tract_B19013_2024.parquet",
         "sha256": "444846dfc35bf7b86faac23f03295054a384af41c7e2c0c8e52b9592f2dcaecb",
         "size_bytes": 1408291,
-        "modified_utc": "2026-10-08T06:43:19+00:00",
+        "modified_utc": "2026-10-09T07:44:51+00:00",
         "status": "read",
         "content_sha256": "content-v1:8f83ff0063e11a0d17ed41198353512483b8a89c9834fc28cf4469efba482670"
       },
@@ -80,7 +80,7 @@
         "path": "data/processed/fiar_sample_counts_B19013.csv",
         "sha256": "ebe6d0a15488a63ac24d7202719ca68616bcaf87521423c15f99f2dcb2db2cde",
         "size_bytes": 158,
-        "modified_utc": "2026-10-08T06:43:21+00:00",
+        "modified_utc": "2026-10-09T07:44:53+00:00",
         "status": "read",
         "content_sha256": "content-v1:6da8faef9db837c5a95003628176dc948c532230faa91e061edbe65674642bcb"
       },
@@ -88,7 +88,7 @@
         "path": "data/processed/fiar_unmatched_tracts_B19013.csv",
         "sha256": "22e892bbb32506835a2e95ed8c50ec2e4fc7e15cc565e7f51670f4434c58946b",
         "size_bytes": 240312,
-        "modified_utc": "2026-10-08T06:43:21+00:00",
+        "modified_utc": "2026-10-09T07:44:53+00:00",
         "status": "read",
         "content_sha256": "content-v1:c82f24acc5fcc53ba47687563a929bd3dae5422e4d5674df2acf3859417a4f7e"
       },
