@@ -590,11 +590,13 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
     ),
     "14_casestudies.py": (
         "OutputManifest.add", "OutputManifest.rel_items", "ci_excludes_zero",
-        "compute_flood_risk_results", "describe_state_flood_risk_profile", "fmt_ci",
-        "fmt_dollar", "fmt_rank", "fmt_signed", "is_debug_report", "is_full_report",
-        "print_flood_risk_section", "print_key_result", "print_note", "print_report_title",
-        "print_section", "print_subsection", "significance_label", "significant_yes_no",
-        "threshold_existence_conclusion",
+        "compute_fiar_results", "compute_flood_risk_results", "compute_state_fiar_levels",
+        "compute_state_rank_levels_ci", "describe_state_flood_risk_profile", "dyn_fl_az_tests",
+        "fmt_ci", "fmt_dollar", "fmt_rank", "fmt_signed", "is_debug_report", "is_full_report",
+        "load_fiar_by_year", "print_fiar_section", "print_final_summary",
+        "print_flood_risk_section", "print_indicator_section", "print_key_result", "print_note",
+        "print_output_manifest", "print_report_title", "print_section", "print_subsection",
+        "significance_label", "significant_yes_no", "threshold_existence_conclusion",
     ),
     "14b_casestudies_robustness.py": (
         "compute_tsunami_robustness", "print_tsunami_robustness_section",
@@ -631,6 +633,10 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
         "accepted_set_for_cell", "assert_matches_committed_panel", "assert_tau_hat_pin",
         "cell_design", "cell_key", "component_ids", "second_threshold_for_cell",
         "slopes_over_set_for_cell", "summarise_cell",
+    ),
+    "sq2_validate_hansen.py": (
+        "block_blocked", "block_estimation_split1", "block_existence", "build_validation_table",
+        "hansen_design", "main", "main_validation", "run", "run_validation_artefact",
     ),
 }
 # --- end D4.5 ---

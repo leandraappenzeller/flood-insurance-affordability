@@ -244,6 +244,9 @@ def hansen_design(df: pd.DataFrame) -> dict[str, np.ndarray]:
     variable; `q_level` is GDP60 itself and is used ONLY to map results back to
     the units Hansen publishes. The two are order-isomorphic, so every partition,
     SSE, LR value and score statistic is identical under either.
+
+    *df* is the reference data (load_reference). Returns {y, q_model, q_level,
+    lit, X, w, clusters}: unit weights and one cluster per row.
     """
     return {
         "y": df["diff"].to_numpy(float),
@@ -291,7 +294,11 @@ def _row(target: str, target_value: Any, realised: Any, tol_class: str,
 
 def block_existence(tr, d: dict[str, np.ndarray], label: str, sub: np.ndarray,
                     n_boot: int, target_p: float) -> list[dict[str, Any]]:
-    """Existence test on `sub`, under every declared seed. Hansen's thr_het trim."""
+    """Existence test on `sub`, under every declared seed. Hansen's thr_het trim.
+
+    *tr* is the loaded 10_SQ2_threshold module, *d* hansen_design's arrays,
+    *label* names the rows, *sub* indexes the sample, *n_boot* the draws and
+    *target_p* Hansen's published p. Returns the result rows."""
     y, q, X = d["y"][sub], d["q_model"][sub], d["X"][sub]
     # HIS rule, named explicitly (D-B, 2026-08-20): this block reproduces
     # Hansen's PUBLISHED numbers, which came from his quantile trim. The
@@ -324,7 +331,10 @@ def block_existence(tr, d: dict[str, np.ndarray], label: str, sub: np.ndarray,
 
 
 def block_estimation_split1(tr, d: dict[str, np.ndarray]) -> tuple[list[dict[str, Any]], float]:
-    """gamma-hat, regime counts, LR interval, countries inside. Deterministic."""
+    """gamma-hat, regime counts, LR interval, countries inside. Deterministic.
+
+    *tr* is the loaded 10_SQ2_threshold module, *d* hansen_design's arrays.
+    Returns (rows, gamma-hat on the model scale)."""
     y, q, X = d["y"], d["q_model"], d["X"]
     n = len(y)
     # thr_est.R takes no trim argument; EST_TRIM = 0.0 expresses that through
@@ -410,7 +420,9 @@ def block_estimation_split1(tr, d: dict[str, np.ndarray]) -> tuple[list[dict[str
 
 
 def block_blocked(reason: str) -> list[dict[str, Any]]:
-    """The literacy targets, recorded in the artefact rather than omitted."""
+    """The literacy targets, recorded in the artefact rather than omitted.
+
+    *reason* is the note every row carries. Returns the five BLOCKED rows."""
     out = []
     for name, tgt in (("existence p (split 1, literacy)", T_P_SPLIT1_LITERACY),
                       ("existence p (split 2, literacy)", T_P_SPLIT2_LITERACY),
@@ -423,6 +435,11 @@ def block_blocked(reason: str) -> list[dict[str, Any]]:
 
 
 def run(mode: str) -> tuple[pd.DataFrame, dict[str, Any]]:
+    """The legacy replication: existence tests on both splits, the split-1
+    estimation, the LR critical value and the blocked literacy rows.
+
+    *mode* is "smoke" or "final" (SMOKE_N_BOOT / FINAL_N_BOOT draws). Returns
+    (the comparison frame, the manifest dict); writes nothing."""
     t0 = time.perf_counter()
     n_boot = SMOKE_N_BOOT if mode == "smoke" else FINAL_N_BOOT
     tr = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_hansen_validation")
@@ -520,6 +537,9 @@ def build_validation_table(tr, d: dict[str, np.ndarray], n_boot: int,
     Variant-independent targets (gamma_hat, the regime split, the LR critical
     value, the existence p-values) are emitted ONCE with eta_variant '(none)'.
     Emitting them twice would double-count them in any pass/fail tally.
+
+    *tr* is the loaded 10_SQ2_threshold module, *d* hansen_design's arrays,
+    *n_boot* the draws and *seeds* the seeds (default SEEDS).
     """
     y, q, X = d["y"], d["q_model"], d["X"]
     n = len(y)
@@ -679,6 +699,9 @@ def run_validation_artefact(n_boot: int | None = None,
 
     Writes ONLY under output/tables/sq2/diagnostics/hansen_validation/. main()'s
     legacy artefact is not opened, let alone rewritten.
+
+    *n_boot* is the draws (None: FINAL_N_BOOT), *seeds* the seeds. Returns
+    (the table, the CSV path).
     """
     t0 = time.perf_counter()
     n_boot = FINAL_N_BOOT if n_boot is None else int(n_boot)
@@ -735,7 +758,10 @@ def run_validation_artefact(n_boot: int | None = None,
 
 
 def main_validation(n_boot: int | None = None) -> None:
-    """CLI entry for the validation artefact."""
+    """CLI entry for the validation artefact.
+
+    *n_boot* is the draws (None: FINAL_N_BOOT). Prints the table and the
+    verdict counts; returns nothing."""
     frame, csv_path = run_validation_artefact(n_boot)
     print("=" * 104)
     print("HANSEN (2000) SECTION 5 VALIDATION")
@@ -760,6 +786,11 @@ def main_validation(n_boot: int | None = None) -> None:
 
 
 def main(mode: str = "smoke") -> None:
+    """Entry point: the legacy replication artefact.
+
+    *mode* is "smoke" or "final". Runs run(), writes hansen_replication.csv and
+    its manifest under output/tables/sq2/diagnostics/hansen_replication/ and
+    prints the comparison. Returns nothing."""
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     frame, manifest = run(mode)
     out_dir = os.path.join(RUN_ROOT, OUT_DIR)

@@ -1028,6 +1028,9 @@ def compute_state_fiar_levels(
     pd.DataFrame
         One row per (year, state): fiar_median_equal_tract, fiar_median_policy_weighted
         (both raw FIAR ratios), n_tracts. Persisted to 02_fiar_levels.csv.
+
+    *df_fiar_by_year* maps each year to its tract FIAR frame, *years* are the
+    years, *states* the compared states.
     """
     rows = []
     for year in years:
@@ -1306,6 +1309,10 @@ def compute_state_rank_levels_ci(
     of those would be a different estimator, not a tidier one. The
     US_STATES_AND_DC filter keeps the reference universe identical to
     compute_state_rank_summary and test_fl_az_rank_gap.
+
+    *df_fiar_by_year*, *years* and *states* as for compute_state_fiar_levels
+    (the order of *states* fixes the draw sequence); *n_boot* and *seed* drive
+    the bootstrap. Returns one row per (year, state).
     """
     rows: list[dict] = []
     for year in years:
@@ -1359,6 +1366,10 @@ def compute_fiar_results(
     Section 2 computation: FIAR levels (2.1), national-distribution positions and the
     case-vs-each-comparison gap tests (2.2), and the FIAR-vs-flood-risk correlation
     (2.3). Returns the frames; prints nothing.
+
+    *df_fiar_by_year* maps each year to its tract FIAR frame, *years* are the
+    years, *df_nri* the state NRI frame. Returns {levels, rank_summary, gap,
+    rank_levels_ci, corr}.
     """
     levels       = compute_state_fiar_levels(df_fiar_by_year, years, COMPARED_STATES)
     rank_summary = compute_state_rank_summary(df_fiar_by_year, years, df_nri)
@@ -1377,7 +1388,9 @@ def compute_fiar_results(
 
 
 def print_fiar_section(results: dict[str, pd.DataFrame]) -> None:
-    """Render section 2 in the fixed order: levels -> distribution position -> correlation."""
+    """Render section 2 in the fixed order: levels -> distribution position -> correlation.
+
+    *results* is compute_fiar_results' dict. Returns nothing."""
     print_section(2, "Flood Insurance Affordability Ratio")
     print("  FIAR = annual flood-insurance premium / income (a ratio; 0.01 = 1% of income).")
     print("  Primary definition: median-premium / median-income per tract (CBO convention).")
@@ -1553,6 +1566,9 @@ def dyn_fl_az_tests(panel: pd.DataFrame, mask_cer: pd.Series, mask_cdidii: pd.Se
     COMPARED_STATES, and one Mann-Whitney row per (indicator, partner state)
     labelled "<HIGH>_vs_<comparison>_MWU". Prints nothing; rendering is done by
     print_indicator_section.
+
+    *panel* is 10's dynamic panel, *mask_cer* and *mask_cdidii* its two
+    samples; *n_boot* and *seed* drive the within-state bootstrap.
     """
     rng = np.random.default_rng(seed)
     # one groupby per (sample, state, level), shared across indicators
@@ -1676,7 +1692,9 @@ def compute_indicator_results(dyn_panel: "pd.DataFrame | None", proc_dir: str,
 
 
 def print_indicator_section(results: dict[str, pd.DataFrame]) -> None:
-    """Render section 3: definitions -> direct contrast -> dose-response."""
+    """Render section 3: definitions -> direct contrast -> dose-response.
+
+    *results* holds the dyn and assoc frames. Returns nothing."""
     print_section(3, "Coverage-response indicators")
 
     # -- 3.1 definitions + sign interpretation --
@@ -1799,7 +1817,11 @@ def _dose_response_key_result(assoc: pd.DataFrame) -> str:
 # #####################################################################
 
 def print_final_summary(flood: dict, fiar: dict, indicators: dict) -> None:
-    """One consolidated three-point summary, generated from the computed results."""
+    """One consolidated three-point summary, generated from the computed results.
+
+    *flood*, *fiar* and *indicators* are the three sections' result dicts;
+    the indicator point reads "unavailable" when 10's contrast is empty. Returns
+    nothing."""
     print("\n" + "=" * REPORT_WIDTH)
     print("FINAL SUMMARY")
     print("=" * REPORT_WIDTH)
@@ -1821,7 +1843,9 @@ def print_final_summary(flood: dict, fiar: dict, indicators: dict) -> None:
 
 
 def print_output_manifest(manifest: OutputManifest) -> None:
-    """The single OUTPUT FILES block, listing every artifact written this run."""
+    """The single OUTPUT FILES block, listing every artifact written this run.
+
+    *manifest* is the run's OutputManifest. Returns nothing."""
     print("\n" + "=" * REPORT_WIDTH)
     print("OUTPUT FILES")
     print("=" * REPORT_WIDTH)
@@ -1871,6 +1895,10 @@ def load_fiar_by_year(proc_dir: str, years: list[int]) -> dict[int, pd.DataFrame
     Load the SHARED per-tract FIAR file written by 09_SQ1_national.py, one per
     year. Section 2 is a re-slicing of this file by geography; nothing here
     recomputes FIAR.
+
+    *proc_dir* is the run's data/processed, *years* are the years. Returns
+    {year: frame}; raises FileNotFoundError naming 09 when a year's file is
+    missing.
     """
     df_fiar_by_year: dict[int, pd.DataFrame] = {}
     for year in years:
