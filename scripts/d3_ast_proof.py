@@ -472,6 +472,19 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
         "primary_years", "provenance_block", "recorded_input_hashes", "run_root",
         "stage_manifest",
     ),
+    "nfip_universes.py": (
+        "explore_filter_sql", "occupancy_predicate", "rule_set",
+    ),
+    "sq1_core.py": (
+        "band_comparison_metrics", "basis_paths", "benchmark_direction",
+        "benchmark_effect_sizes", "benchmark_inferential_status", "benchmark_inside_ci",
+        "central_mass_percentiles", "fiar_formulas", "percentile_ci", "sample_definition",
+        "share_above_keys", "weighted_share_above", "weighted_share_within",
+    ),
+    "sq2_core.py": (
+        "aggregate_outcome_year_ct_harmonised", "holm_pvalues", "indicators_from_component_sums",
+        "mwu_normal_approx", "rollup_geo", "rows_by_group", "state_county_bootstrap",
+    ),
 }
 # --- end D4.5 ---
 

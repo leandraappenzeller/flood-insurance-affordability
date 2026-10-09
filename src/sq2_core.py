@@ -361,6 +361,11 @@ def aggregate_outcome_year_ct_harmonised(
         bijection, so it is checked rather than assumed: a duplicate would mean
         two aggregates silently claiming one tract, which is the one way a pure
         relabel could corrupt a count.
+
+    The arguments are aggregate_outcome_year's (*con*, *nfip_path*, *year*,
+    *include_controls*, *include_crs*) plus *crosswalk_path* and
+    *ct_relationship_path*, the two Census files the rename is built from, and
+    *context*, which names the caller in an error message.
     """
     df = aggregate_outcome_year(con, nfip_path, year, include_controls, include_crs)
     predicate = df.attrs.get("in_force_predicate", "")
@@ -509,6 +514,9 @@ def indicators_from_component_sums(cer_p0: Any, cer_p1: Any, sums: Any,
     Db/Dc, and the "combined" variant in deductible_distribution which also drops NULL
     building codes); contents take-up = n_contents / n_policies. Every division is
     guarded (-> NaN) by safe_ratio.
+
+    Returns {CER, CDI, DII_building, DII_contents, DII_combined, CTU}, each a
+    scalar or a Series as the inputs are, positive = adverse.
     """
     p0, p1 = sums["n_policies_y0"], sums["n_policies_y1"]
     cov_mean0, cov_mean1 = safe_ratio(sums["cov_sum_y0"], p0),   safe_ratio(sums["cov_sum_y1"], p1)
@@ -591,7 +599,12 @@ def _geo_key(panel: pd.DataFrame, geo_level: str) -> pd.Series:
 
 
 def rollup_geo(panel: pd.DataFrame, mask: pd.Series, geo_level: str) -> pd.DataFrame:
-    """Sum SUM_COLS to the geo key over the masked panel, then compute indicators."""
+    """Sum SUM_COLS to the geo key over the masked panel, then compute indicators.
+
+    *panel* is the tract (or unit) panel of component sums, *mask* the rows to use
+    and *geo_level* the level the key is built at (_geo_key: tract, county,
+    State or national). Returns one row per key with the summed components,
+    n_tracts and the indicators of ratio_of_sums_indicators."""
     sub = panel[mask].copy()
     sub["geo_key"] = _geo_key(sub, geo_level)
     cols = [f"{c}_{y}" for c in SUM_COLS for y in ("y0", "y1")]
@@ -636,6 +649,9 @@ def rows_by_group(keys: np.ndarray) -> tuple[np.ndarray, dict[Any, np.ndarray]]:
     when there are thousands of groups (the county bootstrap runs once per grid cell).
     uniq is np.unique's sorted order and each key maps to exactly the row indices np.where
     would give, so the resampled draws and sums are byte-identical to the per-key version.
+
+    *keys* is the cluster key of every row. Returns (uniq_keys, {key: row
+    indices}).
     """
     uniq = np.unique(keys)
     order = np.argsort(keys, kind="stable")
@@ -680,7 +696,12 @@ def cluster_bootstrap_ci(sub: pd.DataFrame, cluster_col: str, indicator: str,
 
 def state_county_bootstrap(panel: pd.DataFrame, mask: pd.Series, indicator: str,
                            n_boot: int, rng: np.random.Generator) -> tuple[float, float]:
-    """Within-state county-cluster bootstrap CI for one state aggregate indicator."""
+    """Within-state county-cluster bootstrap CI for one state aggregate indicator.
+
+    *panel* is the tract panel of component sums, *mask* the rows of one State,
+    *indicator* the indicator name (CER, CDI, ...), *n_boot* the replicates and
+    *rng* the generator. Returns cluster_bootstrap_ci's 95 % percentile (lower,
+    upper), resampling counties (county_fips) within the State."""
     return cluster_bootstrap_ci(panel[mask], "county_fips", indicator, n_boot, rng)
 
 
@@ -724,6 +745,8 @@ def mwu_normal_approx(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     (income terciles) and 14_casestudies (the FL-vs-AZ contrasts) call it here.
     13_figures.py only consumes the p-values from the CSVs and computes no MWU
     of its own.
+
+    *x* and *y* are the two groups' values. Returns (U of x, two-sided p).
     """
     x = x[np.isfinite(x)]
     y = y[np.isfinite(y)]
@@ -746,6 +769,9 @@ def holm_pvalues(pvals: dict[str, float]) -> dict[str, float]:
     Holm-Bonferroni step-down adjusted p-values across a small fixed family of tests
     (monotone non-decreasing in sorted order, capped at 1.0). Non-finite p-values are
     excluded from the family and returned as NaN.
+
+    *pvals* maps each test to its raw p. Returns the same keys with Holm-adjusted
+    values (NaN for a non-finite input).
     """
     finite = {k: v for k, v in pvals.items() if np.isfinite(v)}
     items = sorted(finite.items(), key=lambda kv: kv[1])

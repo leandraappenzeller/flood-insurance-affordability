@@ -473,7 +473,10 @@ def fiar_formula(definition: str, spec: BasisSpec) -> str:
 
 def fiar_formulas(spec: BasisSpec) -> dict[str, str]:
     """Every FIAR definition's formula string under one basis: the manifest's
-    `fiar_definitions` block."""
+    `fiar_definitions` block.
+
+    *spec* is the income basis (BasisSpec). Returns {definition: formula} for
+    every key of FIAR_NUMERATOR_PHRASE."""
     return {d: fiar_formula(d, spec) for d in FIAR_NUMERATOR_PHRASE}
 
 # Which FIAR definition each comparison maps to. This mapping is enforced by
@@ -669,6 +672,11 @@ def sample_definition(spec: BasisSpec, *, min_policies: int, in_force_mode: str,
     string carries no counting-unit sentence. Window mode is never used for
     thesis outputs, and the counting_unit column written into every artefact
     states what it counts.
+
+    *spec* is the income basis; *min_policies* the policy floor, *in_force_mode*
+    "snapshot" or "window", *snapshot_month_day* the snapshot date text and
+    *exclude_cancelled* the cancellation rule, all from the caller's config.
+    Returns the definition as one string.
     """
     base = (
         f"US census tracts with >= {min_policies} in-force NFIP single-family "
@@ -734,7 +742,12 @@ class BasisPaths:
 
 
 def basis_paths(basis: str) -> BasisPaths:
-    """The output tree for *basis*. See BasisPaths."""
+    """The output tree for *basis*: output/tables/sq1/ for B19013,
+    output/tables/sq1/owner_income_B25119/ for the owner basis.
+
+    *basis* is an income-basis key; returns a BasisPaths whose attributes name the
+    primary, robustness, diagnostics and appendix directories and the manifest and
+    log files of that tree (see BasisPaths)."""
     return BasisPaths(basis)
 
 
@@ -833,7 +846,11 @@ def weighted_share_above(
 ) -> float:
     """Weighted share of observations STRICTLY above *threshold*, on the same
     valid-observation rule as weighted_quantiles(). With unit weights this is
-    the plain share of tracts."""
+    the plain share of tracts.
+
+    *values* and *weights* are aligned arrays (non-finite values and
+    non-positive weights are dropped), *threshold* a ratio. Returns the share in
+    [0, 1], or NaN when no positive weight is left."""
     values  = np.asarray(values,  dtype=float)
     weights = np.asarray(weights, dtype=float)
     valid = np.isfinite(values) & np.isfinite(weights) & (weights > 0)
@@ -858,6 +875,10 @@ def weighted_share_within(
     strict. On a continuous ratio the difference is immaterial; it is stated
     because a reader comparing a "share inside 0.5%-1.5%" with a "share above
     1.0%" is entitled to know that the two conventions differ.
+
+    *values* and *weights* as for weighted_share_above; *low* and *high* bound
+    the interval (ValueError when high < low). Returns the share in [0, 1], or
+    NaN when no positive weight is left.
     """
     if not (high >= low):
         raise ValueError(
@@ -881,6 +902,9 @@ def central_mass_percentiles(share: float = CENTRAL_MASS_SHARE) -> tuple[float, 
     the one whose EXCLUDED mass is split evenly, which is not the shortest
     interval holding that share on a skewed distribution. Stated here so the
     construction is readable from the number alone.
+
+    *share* is the central mass, in (0, 1) (ValueError otherwise; default
+    CENTRAL_MASS_SHARE). Returns (lower percentile, upper percentile), in percent.
     """
     if not 0.0 < share < 1.0:
         raise ValueError(f"central_mass_percentiles: share must be in (0, 1), got {share}")
@@ -917,7 +941,11 @@ def share_above_key(threshold: float) -> str:
 
 
 def share_above_keys(thresholds: Sequence[float] = BURDEN_THRESHOLDS) -> list[str]:
-    """Every exceedance-share key, in the order the thresholds are declared."""
+    """Every exceedance-share key, in the order the thresholds are declared.
+
+    *thresholds* are FIAR ratios (default BURDEN_THRESHOLDS); returns
+    [share_above_key(t) for each], the column names distribution_stats() writes,
+    so a consumer iterates the same keys the producer built."""
     return [share_above_key(t) for t in thresholds]
 
 
@@ -1078,7 +1106,12 @@ def valid_draws(boot: np.ndarray) -> int:
 
 
 def percentile_ci(boot: np.ndarray, level: float = 95.0) -> tuple[float, float]:
-    """Percentile bootstrap confidence interval, ignoring non-finite draws."""
+    """Percentile bootstrap confidence interval, ignoring non-finite draws.
+
+    *boot* holds the bootstrap draws of one statistic; *level* is the confidence
+    level in percent (default 95). Returns (lower, upper) - the (100 - level) / 2
+    and 100 - (100 - level) / 2 percentiles of the finite draws - or (NaN, NaN)
+    when no finite draw is left."""
     b = np.asarray(boot, dtype=float)
     b = b[np.isfinite(b)]
     if b.size == 0:
@@ -1124,6 +1157,10 @@ def benchmark_effect_sizes(estimate: float, benchmark: float) -> dict[str, float
 
     So: "1.00% of income, which is 0.20 percentage points — or 25% — above
     the 0.80% benchmark."
+
+    *estimate* and *benchmark* are FIAR ratios. Returns {absolute_difference,
+    difference_percentage_points, relative_difference_percent}; the relative
+    difference is NaN for a zero benchmark.
     """
     abs_diff = float(estimate) - float(benchmark)
     return {
@@ -1165,6 +1202,10 @@ def band_comparison_metrics(
     None of these is a test statistic: the reference band is a fixed published
     range with no sampling uncertainty attached, so a difference here is a
     described difference, never a rejected null.
+
+    *low*, *high* bound the project interval, *ref_low*, *ref_high* the
+    reference band. Returns {band_low_shift_pp, band_high_shift_pp,
+    band_width_ratio, band_midpoint_shift_pp, band_overlap_coefficient}.
     """
     width     = float(high) - float(low)
     ref_width = float(ref_high) - float(ref_low)
@@ -1192,12 +1233,21 @@ def band_comparison_metrics(
 
 
 def benchmark_inside_ci(ci_lo: float, ci_hi: float, benchmark: float) -> bool:
-    """Whether the fixed benchmark lies inside the estimate's interval."""
+    """Whether the fixed benchmark lies inside the estimate's interval.
+
+    *ci_lo* and *ci_hi* are the interval's bounds and *benchmark* the published
+    value, all FIAR ratios. Returns True when ci_lo <= benchmark <= ci_hi (bounds
+    included). The benchmark carries no uncertainty of its own (see
+    benchmark_inferential_status)."""
     return bool(ci_lo <= benchmark <= ci_hi)
 
 
 def benchmark_direction(estimate: float, benchmark: float) -> str:
-    """Direction of the point estimate relative to the benchmark."""
+    """Direction of the point estimate relative to the benchmark.
+
+    *estimate* and *benchmark* are FIAR ratios; returns "above", "below" or
+    "equal" - a description of the point estimate only, which says nothing about
+    whether the difference exceeds sampling variation."""
     if estimate > benchmark:
         return "above"
     if estimate < benchmark:
@@ -1214,6 +1264,10 @@ def benchmark_inferential_status(ci_lo: float, ci_hi: float, benchmark: float) -
     the sampling uncertainty of THIS study's estimate; a benchmark that is
     itself uncertain would widen any honest comparison further. This limitation
     is stated in every output that carries one of these strings.
+
+    *ci_lo* and *ci_hi* bound the estimate's 95 % interval, *benchmark* is the
+    fixed published value (FIAR ratios). Returns one of the three sentences
+    above, the one every SQ1 table writes.
     """
     if benchmark < ci_lo:
         return "estimate above benchmark; benchmark outside the 95 % CI"

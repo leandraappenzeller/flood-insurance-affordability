@@ -128,7 +128,11 @@ def _building_description_codes(universe: str) -> tuple[int, ...]:
 
 
 def occupancy_predicate(universe: str) -> str:
-    """Stage 00's occupancy pre-filter for *universe*."""
+    """Stage 00's occupancy pre-filter for *universe*, as a SQL boolean expression.
+
+    *universe* is one of UNIVERSES (since CL-4.1 only the owner-occupied SFH
+    universe is run); returns the WHERE-clause fragment 00 applies before writing
+    nfip_sfh_primary.parquet. An unknown universe raises in _occupancy_sql."""
     return _occupancy_sql(universe)
 
 
@@ -175,7 +179,11 @@ def explore_filter_clauses(universe: str,
 
 
 def explore_filter_sql(universe: str, alias: str = "r") -> str:
-    """Filters 13-26 for *universe*, as the SQL stage 03 joins on."""
+    """Filters 13-26 for *universe*, as the SQL stage 03 joins on.
+
+    *universe* selects the rule set, *alias* the table alias the clauses are
+    written against (default "r", the raw extract in 03's join). Returns the
+    clauses of explore_filter_clauses joined with AND, one per line."""
     return "\n          AND ".join(
         clause for _, clause in explore_filter_clauses(universe, alias))
 
@@ -220,6 +228,11 @@ FILTERS_INVERTED: dict[str, dict[str, str]] = {
 def rule_set(universe: str) -> dict[str, Any]:
     """The universe's rule set as data. No production reader: kept by author
     ruling U4 (CL-4.1) and read by tests/test_universe_filters.py.
+
+    *universe* is one of UNIVERSES (ValueError otherwise). Returns {universe,
+    label, occupancy_predicate, explore_filters_13_26,
+    building_description_codes_admitted, filters_not_applied, filters_inverted,
+    is_primary_universe, decision}.
     """
     if universe not in UNIVERSES:
         raise ValueError(f"unknown universe {universe!r}")
