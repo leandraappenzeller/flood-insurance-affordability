@@ -588,6 +588,14 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
         "draw_premium_map", "draw_state_share_bars", "h3_verdict_insufficient", "in_this_run",
         "main", "raw_bins", "run", "sq2_threshold_module", "unmet_inputs", "year_color",
     ),
+    "14_casestudies.py": (
+        "OutputManifest.add", "OutputManifest.rel_items", "ci_excludes_zero",
+        "compute_flood_risk_results", "describe_state_flood_risk_profile", "fmt_ci",
+        "fmt_dollar", "fmt_rank", "fmt_signed", "is_debug_report", "is_full_report",
+        "print_flood_risk_section", "print_key_result", "print_note", "print_report_title",
+        "print_section", "print_subsection", "significance_label", "significant_yes_no",
+        "threshold_existence_conclusion",
+    ),
     "14b_casestudies_robustness.py": (
         "compute_tsunami_robustness", "print_tsunami_robustness_section",
     ),

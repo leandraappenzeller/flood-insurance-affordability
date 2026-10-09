@@ -440,12 +440,16 @@ def _validate_report_mode() -> None:
 
 
 def is_full_report() -> bool:
-    """True when secondary results and robustness summaries should be shown."""
+    """True when secondary results and robustness summaries should be shown.
+
+    Reads REPORT_MODE ("full" or "debug"). No argument; returns the flag."""
     return REPORT_MODE in {"full", "debug"}
 
 
 def is_debug_report() -> bool:
-    """True when all diagnostics are shown and the reused modules print to console."""
+    """True when all diagnostics are shown and the reused modules print to console.
+
+    Reads REPORT_MODE ("debug"). No argument; returns the flag."""
     return REPORT_MODE == "debug"
 
 
@@ -476,46 +480,63 @@ def _configure_logging(log_path: Path) -> None:
 # ---- heading helpers -------------------------------------------------------
 
 def print_report_title(title: str) -> None:
-    """Level-0 banner at the very top of the case-study report."""
+    """Level-0 banner at the very top of the case-study report.
+
+    *title* is printed upper-case, centred between two REPORT_WIDTH rules.
+    Returns nothing."""
     print("\n" + "=" * REPORT_WIDTH)
     print(title.upper().center(REPORT_WIDTH))
     print("=" * REPORT_WIDTH)
 
 
 def print_section(number: int, title: str) -> None:
-    """Level-1 heading: one of the four numbered top-level sections."""
+    """Level-1 heading: one of the four numbered top-level sections.
+
+    *number* and *title* are printed as "<number>. <TITLE>" between two rules.
+    Returns nothing."""
     print("\n" + "=" * REPORT_WIDTH)
     print(f"{number}. {title.upper()}")
     print("=" * REPORT_WIDTH)
 
 
 def print_subsection(number: str, title: str) -> None:
-    """Level-2 heading: a numbered subsection such as '2.1'."""
+    """Level-2 heading: a numbered subsection such as '2.1'.
+
+    *number* and *title* are printed above a rule. Returns nothing."""
     print(f"\n{number}  {title}")
     print("-" * REPORT_WIDTH)
 
 
 def print_key_result(text: str) -> None:
-    """Level-3: the single headline takeaway that closes a section."""
+    """Level-3: the single headline takeaway that closes a section.
+
+    *text* is printed after "Key result:". Returns nothing."""
     print(f"\n  Key result: {text}")
 
 
 def print_note(text: str) -> None:
-    """Level-3: a short clarifying note."""
+    """Level-3: a short clarifying note.
+
+    *text* is printed after "Note:". Returns nothing."""
     print(f"  Note: {text}")
 
 
 # ---- value formatting ------------------------------------------------------
 
 def fmt_dollar(value: float) -> str:
-    """Whole-dollar-per-year, thousands-separated (e.g. $2,982,705,060/yr)."""
+    """Whole-dollar-per-year, thousands-separated (e.g. $2,982,705,060/yr).
+
+    *value* is the amount; returns "n/a" when it is not finite."""
     if not np.isfinite(value):
         return "n/a"
     return f"${value:,.0f}/yr"
 
 
 def fmt_rank(rank: "float | int", n_ref: "float | int") -> str:
-    """A national rank as 'r/n' (e.g. 3/51)."""
+    """A national rank as 'r/n' (e.g. 3/51).
+
+    *rank* and *n_ref* are the rank and the reference count; returns "n/a"
+    when either is not finite."""
     if not np.isfinite(rank) or not np.isfinite(n_ref):
         return "n/a"
     return f"{int(rank)}/{int(n_ref)}"
@@ -533,14 +554,19 @@ def fmt_ratio_pct(ratio: float, decimals: int = 2) -> str:
 
 
 def fmt_signed(value: float, decimals: int = 3) -> str:
-    """Signed fixed-point (e.g. +0.038, -1.053); 'n/a' for non-finite."""
+    """Signed fixed-point (e.g. +0.038, -1.053); 'n/a' for non-finite.
+
+    *value* is the number, *decimals* the places (default 3)."""
     if not np.isfinite(value):
         return "n/a"
     return f"{value:+.{decimals}f}"
 
 
 def fmt_ci(lo: float, hi: float, decimals: int = 3) -> str:
-    """A 95% CI as '[lo, hi]'."""
+    """A 95% CI as '[lo, hi]'.
+
+    *lo* and *hi* are the bounds, signed to *decimals* places (default 3);
+    returns "[n/a]" when either is not finite."""
     if not (np.isfinite(lo) and np.isfinite(hi)):
         return "[n/a]"
     return f"[{lo:+.{decimals}f}, {hi:+.{decimals}f}]"
@@ -580,26 +606,38 @@ def _print_table(rows: list[list[str]], headers: list[str], indent: int = 2) -> 
 # ---- significance / conclusion helpers ------------------------------------
 
 def significance_label(p_value: float, alpha: float = SIGNIFICANCE_ALPHA) -> str:
-    """'significant' / 'not significant' / 'n/a', at the given alpha."""
+    """'significant' / 'not significant' / 'n/a', at the given alpha.
+
+    *p_value* is the p ("n/a" when not finite), *alpha* the level (default
+    SIGNIFICANCE_ALPHA); significant means p < alpha."""
     if not np.isfinite(p_value):
         return "n/a"
     return "significant" if p_value < alpha else "not significant"
 
 
 def significant_yes_no(p_value: float, alpha: float = SIGNIFICANCE_ALPHA) -> str:
-    """'Yes' / 'No' / 'n/a' for a Significant? column."""
+    """'Yes' / 'No' / 'n/a' for a Significant? column.
+
+    *p_value* is the p ("n/a" when not finite), *alpha* the level (default
+    SIGNIFICANCE_ALPHA); Yes means p < alpha."""
     if not np.isfinite(p_value):
         return "n/a"
     return "Yes" if p_value < alpha else "No"
 
 
 def ci_excludes_zero(ci_low: float, ci_high: float) -> bool:
-    """True iff a 95% CI lies strictly on one side of zero."""
+    """True iff a 95% CI lies strictly on one side of zero.
+
+    *ci_low* and *ci_high* are the bounds; False when either is not
+    finite."""
     return bool(np.isfinite(ci_low) and np.isfinite(ci_high) and (ci_low > 0 or ci_high < 0))
 
 
 def threshold_existence_conclusion(p_value: float, alpha: float = SIGNIFICANCE_ALPHA) -> str:
-    """'Yes' / 'No' / 'not assessed' for the structural-threshold existence test."""
+    """'Yes' / 'No' / 'not assessed' for the structural-threshold existence test.
+
+    *p_value* is the existence test's p ("not assessed" when not finite),
+    *alpha* the level (default SIGNIFICANCE_ALPHA); Yes means p < alpha."""
     if not np.isfinite(p_value):
         return "not assessed"
     return "Yes" if p_value < alpha else "No"
@@ -624,12 +662,19 @@ class OutputManifest:
         self._items: list[tuple[str, str]] = []
 
     def add(self, label: str, path: "str | Path") -> str:
+        """Record one saved file and log it at INFO.
+
+        *label* names the artefact, *path* is where it was saved. Returns the path
+        as a string."""
         p = str(path)
         self._items.append((label, p))
         log.info("saved %s -> %s", label, p)
         return p
 
     def rel_items(self) -> list[tuple[str, str]]:
+        """Every recorded (label, path), the path relative to the base directory
+        (kept as given when it cannot be made relative, e.g. on another drive).
+        No argument; returns the list."""
         out = []
         for label, p in self._items:
             try:
@@ -793,6 +838,10 @@ def describe_state_flood_risk_profile(
     Prints nothing (diagnostics go to the module logger); the console rendering is
     done by print_flood_risk_section. Ranks are computed against the full 50-states-
     +-DC reference universe (US_STATES_AND_DC), not just the two profiled states.
+
+    *df_nri* is the state NRI frame (load_fema_nri_state_eal), *states* the
+    compared states, *coastal_states* the coastal set. Returns one row per
+    state in *states*.
     """
     ref = df_nri[df_nri["state_abbr"].isin(US_STATES_AND_DC)].copy()
     n_ref        = len(ref)
@@ -833,12 +882,17 @@ def compute_flood_risk_results(
     states: list[str],
     coastal_states: set[str],
 ) -> dict[str, pd.DataFrame]:
-    """Section 1 computation: bundle the flood-risk profile frame."""
+    """Section 1 computation: bundle the flood-risk profile frame.
+
+    *df_nri*, *states* and *coastal_states* as for
+    describe_state_flood_risk_profile. Returns {profile}."""
     return {"profile": describe_state_flood_risk_profile(df_nri, states, coastal_states)}
 
 
 def print_flood_risk_section(results: dict[str, pd.DataFrame]) -> None:
-    """Render section 1: a compact case-vs-comparison flood-risk table + key result."""
+    """Render section 1: a compact case-vs-comparison flood-risk table + key result.
+
+    *results* is compute_flood_risk_results' {profile}. Returns nothing."""
     print_section(1, "Flood-risk profile")
     print(f"  NRI Flood Risk Indicator = coastal + inland flood EAL (CFLD+IFLD); "
           f"ranked within {REFERENCE_UNIVERSE_LABEL}.")
