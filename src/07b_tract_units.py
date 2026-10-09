@@ -16,9 +16,9 @@ INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
             in a pass: the run's own NFIP file; acs_analysis and the baseline tract file from the
             primary tree, fiar_tract_B19013_<y0> (09) in place of matched_tract
 OUTPUTS   data/processed/tract_units_<year>_<year>.parquet
-              -> 09c, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold, 10b, 10d, 10e, 14, 13
+              -> 09c, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold, 10d, 10e, 14, 13
           data/processed/unit_panel_<year>_<year>.parquet
-              -> 09c, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold, 10b, 10d, 10e, 11, 11c, 14
+              -> 09c, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold, 10d, 10e, 11, 11c, 14
           output/tables/provenance/tract_units_manifest.json
             tract_units: one row per NFIP code form (code, nfip_code, code_side, unit_id,
             is_merged, n_codes_2010, n_tracts_2020, n_states, cross_state, state_fips, county);

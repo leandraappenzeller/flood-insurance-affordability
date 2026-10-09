@@ -24,8 +24,8 @@ INPUTS    data/processed/nfip_sfh_analysis.parquet  <- 03
           data/processed/unit_panel_<year>_<year>.parquet  <- 07b
           output/tables/sq2/primary/threshold_h3_summary.csv  <- 10_SQ2_threshold
             the summary gives the twelve cells and their tau_hat (READ, never re-estimated); the
-            panel is rebuilt through 10's builders; the two unit files are read through 10's
-            build_base_panel but not declared (D4.6-2)
+            panel is rebuilt through 10's builders; the two unit files, read through 10's
+            build_base_panel, are recorded from the D4.8 run on (D4.6-2)
 OUTPUTS   output/tables/sq2/primary/sq2_regime_coefficients_manifest.json
           output/tables/sq2/primary/threshold_h3_control_means.csv
           output/tables/sq2/primary/threshold_h3_regime_coefficients.csv
@@ -251,6 +251,14 @@ def _print_report(out: pd.DataFrame) -> None:
 # 4  MAIN
 # #####################################################################
 
+def manifest_read_paths(tr: Any, summary_path: str, nfip_path: str) -> list[str]:
+    """The files this stage reads, as its manifest records them (those that
+    exist): 10's summary, the NFIP analysis file and - D4.8 (D4.6-2) - 07b's two
+    unit files, which the panel rebuilt through 10's build_base_panel reads."""
+    return [p for p in (summary_path, nfip_path, *tr.unit_file_paths(RUN_ROOT))
+            if os.path.exists(p)]
+
+
 def main(allow_dirty: bool = False) -> None:
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     t0 = time.perf_counter()
@@ -316,18 +324,18 @@ def main(allow_dirty: bool = False) -> None:
     _print_report(out)
 
     runtime = time.perf_counter() - t0
+    read_paths = manifest_read_paths(tr, summary_path, nfip_path)
     manifest = core_io.stage_manifest(
         analysis=ANALYSIS_NAME,
         script="10d_SQ2_regime_coefficients.py",
         base_dir=BASE_DIR,
-        input_paths=[p for p in (summary_path, nfip_path) if os.path.exists(p)],
+        input_paths=read_paths,
         outputs=[core_io.project_relative(p, BASE_DIR) for p in (coef_path, means_path)],
         runtime_seconds=runtime,
         git=git,
         seed=None,
         extra={
-            **core_io.primary_reads_extra(
-                [p for p in (summary_path, nfip_path) if os.path.exists(p)]),   # PASS-1, ruling 2
+            **core_io.primary_reads_extra(read_paths),   # PASS-1, ruling 2
             "role": ("descriptive per-coefficient decomposition of the fitted "
                      "switching model at tau_hat; estimates nothing new"),
             "caveat": POST_SELECTION_CAVEAT,

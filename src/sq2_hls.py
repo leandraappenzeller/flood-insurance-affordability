@@ -29,10 +29,10 @@ INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
           data/processed/unit_panel_<year>_<year>.parquet  <- 07b
           data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
           data/raw/tab20_tract20_tract10_natl.txt  <- raw download
-            Part B builds the estimation frame through 10's own builders; the two unit files are
-            read through 10's build_base_panel but not declared (D4.6-2)
+            Part B builds the estimation frame through 10's own builders; the two unit files, read
+            through 10's build_base_panel, are recorded from the D4.8 run on (D4.6-2)
 OUTPUTS   output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
-              -> 10_SQ2_threshold, 10b, 13
+              -> 10_SQ2_threshold, 13
           output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points_manifest.json
             the mandatory points are read by 10 and 10b (load_mandatory_points);
             output/logs/hls_partB_diag.csv is the per-cell Part B transcript (F-30)
@@ -812,6 +812,24 @@ def cell_mandatory_points(tr, df, threshold_variable: str, q_col: str,
 HLS_PART_B_DIAG_RELPATH = os.path.join("output", "logs", "hls_partB_diag.csv")
 
 
+def panel_input_paths(tr: Any, proc_dir: str, nfip_path: str, run_root: str) -> list[str]:
+    """The files Part B's estimation frame is built from, DERIVED from 10's own
+    constants, never retyped: the two FIAR tract files, the NFIP analysis file,
+    the baseline ACS file, the two Census geography files and - D4.8 (D4.6-2) -
+    07b's two unit files, which build_base_panel reads (tr.unit_file_paths). If
+    10 renames any of them this list follows rather than going stale. PASS-1:
+    fiar_tract and acs through tr.shared_input (the primary tree's in a pass); a
+    pass has no fiar_tract of its later year, recorded as absent."""
+    xw, ctrel = tr._geo_paths(None, None)
+    paths = [tr.shared_input(proc_dir, tr.FIAR_TRACT_FILENAME_TMPL.format(year=y))
+             for y in tr.OUTCOME_YEARS]
+    paths += [nfip_path,
+              tr.shared_input(proc_dir,
+                              tr.ACS_ANALYSIS_FILENAME_TMPL.format(year=tr.BASELINE_YEAR)),
+              xw, ctrel, *tr.unit_file_paths(run_root)]
+    return paths
+
+
 def main() -> None:
     """Write sq2_hls_mandatory_points.csv for all twelve cells.
 
@@ -901,19 +919,7 @@ def main() -> None:
     pd.DataFrame(diag).to_csv(diag_path, index=False, lineterminator="\n")
 
     # --- provenance ------------------------------------------------------
-    # The input list is DERIVED from 10's own constants, never retyped: the
-    # panel builders read the two FIAR tract files, the NFIP analysis file, the
-    # baseline ACS file and the two Census geography files. If 10 renames any of
-    # them this list follows rather than going stale.
-    xw, ctrel = tr._geo_paths(None, None)
-    # PASS-1: fiar_tract and acs through tr.shared_input (the primary tree's in
-    # a pass); a pass has no fiar_tract of its later year, recorded as absent.
-    inputs = [tr.shared_input(proc_dir, tr.FIAR_TRACT_FILENAME_TMPL.format(year=y))
-              for y in tr.OUTCOME_YEARS]
-    inputs += [nfip_path,
-               tr.shared_input(proc_dir,
-                               tr.ACS_ANALYSIS_FILENAME_TMPL.format(year=tr.BASELINE_YEAR)),
-               xw, ctrel]
+    inputs = panel_input_paths(tr, proc_dir, nfip_path, run_root)
     manifest = core_io.stage_manifest(
         analysis=("HLS grid bootstrap, Part B: mandatory points per cell "
                   "(gamma_hat, gamma_tilde, local SSE minima) for the twelve H3 "

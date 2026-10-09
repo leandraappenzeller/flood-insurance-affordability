@@ -1948,6 +1948,36 @@ RETIRED = RETIRED + _retire(
             "the SQ2 baseline re-captured by the author in f300218"),
 )
 
+# ===============================================================
+# D4.8 (2026-10-09) - STAGED, SWITCHED OFF: 10 and 10b record every input they read
+# ===============================================================
+# D4.6-2 / D4.6-4: 10_SQ2_threshold's stage_inputs now declares 07b's two unit
+# files (read by build_base_panel) and sq2_hls's mandatory points (read by
+# Stage 2b), and its manifest hashes the whole declaration instead of a
+# hand-typed dict of three files (so the two declared Census files are hashed
+# too). 10b takes 10's declaration (tr.stage_inputs), so its lists grow the
+# same way. Each list changes length and order, so every index shifts: the
+# entries licence the three input subtrees, and nothing else in either manifest.
+# Procedure (CH-1): run 10 -> 10b (run_d48); set the switch on and run this
+# module (both entries LIVE, nothing else moved); re-capture; retire.
+D48_DECLARED_READS_LIVE: bool = False
+_D48_DECLARED_READS: tuple[LedgerEntry, ...] = tuple(
+    LedgerEntry(
+        artefact=path,
+        columns=("/inputs/*", "/provenance/inputs/*", "/declared_inputs/*"),
+        change="restructured",
+        task="D4.8, 10 / 10b declare and hash every input they read",
+        reason=("stage_inputs gains 07b's unit files and the HLS mandatory points, "
+                "and 10's manifest hashes the declaration (D4.6-2, D4.6-4); the "
+                "input lists grow and reorder. No output, table or other key moves."),
+    )
+    for path in (
+        "output/tables/sq2/primary/threshold_h3_manifest.json",
+        "output/tables/sq2/robustness/sq2_robustness_manifest.json",
+    )
+)
+LEDGER = LEDGER + (_D48_DECLARED_READS if D48_DECLARED_READS_LIVE else ())
+
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

@@ -14,7 +14,7 @@ INPUTS    data/processed/nfip_sfh_analysis.parquet  <- 03
             v2 API (frozen 2026-06-01) for the years the extract cannot support and the
             source-vintage bridge, every response cached under data/raw/openfema_v2_api/;
             nfip_sfh_analysis for the 2023/2024 median check - so 15 runs after 03. The feasibility
-            table is reproduced in section [6] but not declared (D4.6-2)
+            table is reproduced in section [6], declared since D4.8 (D4.6-2)
 OUTPUTS   output/figures/diagnostics/nfip_policies_in_force_<year>_<year>.png
           output/figures/diagnostics/nfip_policies_in_force_<year>_<year>_plain.png
           output/figures/diagnostics/nfip_sfh_median_premium_<year>_<year>.png
@@ -243,6 +243,11 @@ RAW_RELPATH: str = os.path.join("data", "raw", "FimaNfipPoliciesV2.parquet")
 ANALYSIS_RELPATH: str = os.path.join("data", "processed", core_io.NFIP_ANALYSIS_FILENAME)
 #: The CPI-U annual averages (BLS CUUR0000SA0), the series 03, 09 and 13 deflate with.
 CPI_RELPATH: str = core_io.CPI_U_REFERENCE_PATH
+#: The completed feasibility diagnostic section [6] reproduces (tracked; D4.8
+#: declares it, D4.6-2).
+FEASIBILITY_RELPATH: str = os.path.join(
+    "output", "tables", "pipeline", "nfip_long_run", "feasibility_2000_2025",
+    "annual_policy_snapshot_counts_2000_2025.csv")
 #: The universe: the owner-occupied single-family predicate stages 00 and 03 apply.
 SFH_UNIVERSE: str = "owner_sfh"
 #: Real values are stated in this year's dollars (core_stats.deflate_to).
@@ -403,9 +408,10 @@ API_OPTIONAL_BUDGET_S: float = 900.0
 # #####################################################################
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
-    """The local OpenFEMA extract, the only repository file this stage reads.
+    """Every repository file this stage reads: the local OpenFEMA extract, 03's
+    analysis file, the CPI-U reference and the feasibility table.
 
-    depends_on is empty: the extract is a downloaded OpenFEMA release, derived
+    The extract's depends_on is empty: it is a downloaded OpenFEMA release, derived
     from nothing inside this repository, so no upstream artefact can supersede
     it. The API is not a StageInput because it is not a file; its identity is
     recorded in the manifest instead, together with the digest of the cache the
@@ -423,6 +429,10 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
         core_io.StageInput(
             path=os.path.join(base_dir, CPI_RELPATH),
             produced_by="(tracked; BLS CPI-U annual averages, scripts/cpi_u_fetch.py)"),
+        # D4.8 (D4.6-2): section [6] reproduces this table; read, now declared.
+        core_io.StageInput(
+            path=os.path.join(base_dir, FEASIBILITY_RELPATH),
+            produced_by="(tracked; the completed 2000-2025 feasibility diagnostic)"),
     ]
 
 
@@ -1841,9 +1851,7 @@ def main(allow_dirty: bool = False, force: bool = False,
                   f"{val.pct_difference_if_rows_were_used.mean():+.2f}% on average)")
 
     print("\n[6] reproduction of the completed feasibility diagnostic")
-    prior_csv = os.path.join(RUN_ROOT, "output", "tables", "pipeline",
-                             "nfip_long_run", "feasibility_2000_2025",
-                             "annual_policy_snapshot_counts_2000_2025.csv")
+    prior_csv = os.path.join(RUN_ROOT, FEASIBILITY_RELPATH)
     repro = reproduction_table(nat_local, prior_csv)
     if "exact_match" in repro.columns:
         n_ok = int(repro.exact_match.sum())

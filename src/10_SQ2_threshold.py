@@ -45,10 +45,9 @@ INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
           data/raw/tab20_tract20_tract10_natl.txt  <- raw download
           output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
               <- sq2_hls
-            the two unit files are read through 10's build_base_panel but not declared (D4.6-2),
-            and the mandatory points through _hls_set_for_cell (D4.6-2). Its manifest's /inputs
-            come from a dict of three files, so the two declared Census files are not hashed there
-            (D4.6-4)
+            the unit files (build_base_panel) and the mandatory points (Stage 2b; optional, since
+            only --mode final reads them) are declared since D4.8 (D4.6-2), and the manifest hashes
+            every declared input (D4.6-4)
 OUTPUTS   data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet
               -> 10e, sq2_segmented, sq2_eta_diagnostics, 13
           data/processed/threshold_h3_lr_profile_CDI_FIAR_censoring_controls.parquet  -> 10e, 13
@@ -5128,7 +5127,33 @@ def stage_inputs(base_dir: str, run_root: "str | None" = None) -> list[core_io.S
             path=os.path.join(raw, CT_RELATIONSHIP_FILENAME),
             produced_by=("a manual Census download — acs22_cousub22_tract22_st09.txt, "
                          "the 2022 Connecticut relationship file")),
+        # D4.8 (D4.6-2): build_base_panel reads 07b's two unit files and
+        # _hls_set_for_cell reads sq2_hls's mandatory points, both from the run's
+        # own tree. The points are optional here because only Stage 2b of
+        # --mode final reads them, and it raises naming sq2_hls when they are
+        # absent; 10b and 10d see these through tr.stage_inputs or their own lists.
+        *(core_io.StageInput(path=p, produced_by="07b_tract_units.py", depends_on=(nfip,))
+          for p in unit_file_paths(run_root or base_dir)),
+        core_io.StageInput(
+            path=os.path.join(run_root or base_dir, sq2_hls.MANDATORY_POINTS_RELPATH),
+            produced_by="sq2_hls.py (Part B)", optional=True),
     ]
+
+
+def unit_file_paths(run_root: str) -> tuple[str, str]:
+    """07b's (tract_units, unit_panel) of the outcome pair under *run_root*: the
+    two files build_base_panel reads. stage_inputs declares them, and 10d, 10e
+    and sq2_hls, which build the panel through it, record them from here."""
+    return (_UNITS.tract_units_path(run_root, OUTCOME_YEARS),
+            _UNITS.unit_panel_path(run_root, OUTCOME_YEARS))
+
+
+def manifest_inputs(inputs: list[core_io.StageInput], base_dir: str) -> dict[str, str]:
+    """{project-relative path: path} of every declared input, in declaration
+    order: what write_run_manifest hashes (those that exist). One list for the
+    guard and the manifest, so the manifest cannot record less than the stage
+    declares (D4.6-4)."""
+    return {core_io.project_relative(i.path, base_dir): i.path for i in inputs}
 
 # #####################################################################
 # 9  CLI (main, argparse)
@@ -5278,15 +5303,12 @@ def main(mode: str = "final", n_boot: int | None = None,
         "admissibility_rule": ADMISSIBILITY_RULE, "min_regime_frac": MIN_REGIME_FRAC,
         "grid_max_points": GRID_MAX_POINTS, "controls": [], "alpha": H3_ALPHA,
     }
-    inputs = {
-        "fiar_tract": shared_input(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=BASELINE_YEAR)),
-        "nfip": nfip_path,
-        "acs": shared_input(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=BASELINE_YEAR)),
-    }
+    # D4.8 (D4.6-4): the manifest hashes exactly what stage_inputs declares (in a
+    # pass the income-tercile cut file included), not a hand-typed subset of it.
+    inputs = manifest_inputs(_stage_inputs, base_dir)
     # PASS-1 (R2): the pass's eligibility against the primary's, per unit_id.
     # None, and nothing written, on the primary run.
     if not core_io.run_context().is_primary:
-        inputs["income_tercile_cuts"] = tercile_cut_source(proc_dir)[0]
         delta_path = write_pair_eligibility_delta(proc_dir, results_dir)
         if delta_path:
             outputs.append(delta_path)

@@ -4,7 +4,8 @@ PURPOSE   Applies every filter motivated by the measurements in 01 and 02 and
           writes the analysis-ready single-family extract.
 INPUTS    data/processed/nfip_sfh_primary.parquet  <- 00
             also the raw extract, for the variables 00 does not carry (joined on id, within one
-            extract)
+            extract). In a pass it declares the pass tree's nfip_sfh_primary, the file it reads
+            (D4.8, D4.6-5)
 OUTPUTS   data/processed/nfip_sfh_analysis.parquet
               -> 03b, 03c, 07, 07b, 09, 09b, 09c, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold,
                  10b, 10d, 10e, 11, 11b, 11c, 14, 13, 15
@@ -110,9 +111,11 @@ OUT_MANIFEST: str = os.path.join("output", "tables", "provenance",
 
 
 
-def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
-    """The pre-filtered extract."""
-    proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
+def stage_inputs(base_dir: str, run_root: str | None = None) -> list[core_io.StageInput]:
+    """The pre-filtered extract of the run's own tree (*run_root*, *base_dir*
+    when omitted). D4.8 (D4.6-5): in a pass 03 read the pass tree's file but
+    declared, and so hashed, the primary tree's."""
+    proc = os.path.join(run_root or base_dir, PROCESSED_DATA_DIR)
     return [core_io.StageInput(
         path=os.path.join(proc, core_io.NFIP_PRIMARY_FILENAME),
         produced_by="00_nfip_data_load.py",
@@ -410,10 +413,11 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     _started = time.time()
     _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     _git = core_io.require_clean_working_tree(_base, allow_dirty, "03_nfip_filters_applied.py")
-    _inputs = stage_inputs(_base)
+    _inputs = stage_inputs(_base, RUN_ROOT)
     _declared = core_io.validate_inputs(_inputs, _base)
     _stale = core_io.assert_inputs_not_stale(_inputs, _base, force, "03_nfip_filters_applied.py")
-    filtered_path = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, core_io.NFIP_PRIMARY_FILENAME)
+    # The file read is the file declared (D4.6-5): one path, not two spellings.
+    filtered_path = _inputs[0].path
     output_path   = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, core_io.NFIP_ANALYSIS_FILENAME)
 
     con = duckdb.connect()

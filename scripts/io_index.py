@@ -126,47 +126,35 @@ NOT_INDEXED: dict[str, str] = {
     "core_geo": "library", "core_io": "library", "core_stats": "library",
     "labels": "library", "nfip_universes": "library", "sq1_core": "library",
 }
-# Inputs a stage reads that neither its stage_inputs() nor its manifest records,
-# so the staleness and producer guards cannot see them (finding D4.6-2). Listed
-# here so the header and the diagram tell the truth until the declaration does.
+# Corrections to the committed record, each under a finding (D4.6). D4.8 fixed
+# every finding in code; a correction stays only until the manifest it corrects
+# is rewritten by the stage's next run, and then goes (it is redundant in the
+# union from that run on).
 _UNIT_FILES = ("data/processed/tract_units_<year>_<year>.parquet",
                "data/processed/unit_panel_<year>_<year>.parquet")
-_HLS_POINTS = ("output/tables/sq2/diagnostics/hls_mandatory_points/"
-               "sq2_hls_mandatory_points.csv")
+# Inputs a stage reads that its manifest does not yet record and that it has no
+# stage_inputs() to declare (D4.6-2): 10d, 10e and sq2_hls record 07b's unit
+# files from their run under D4.8 (run_d48) on.
 EXTRA_INPUTS: dict[str, tuple[str, ...]] = {
-    # Part E measures the contents cap before Filter 7 and deflates with CPI-U
-    "03b_counting_unit_diagnostic": ("data/processed/nfip_sfh_primary.parquet",
-                                     "data/reference/cpi_u_reference.csv"),
-    # build_base_panel reads 07b's unit files; _hls_set_for_cell reads the points
-    "10_SQ2_threshold": (*_UNIT_FILES, _HLS_POINTS),
-    "10b_SQ2_robustness": (*_UNIT_FILES, _HLS_POINTS),
     "10d_SQ2_regime_coefficients": _UNIT_FILES,
     "10e_SQ2_slopes": _UNIT_FILES,       # build_analysis_frame -> build_base_panel
     "sq2_hls": _UNIT_FILES,
-    # section 3.3 re-runs 09c's run_dose_response, which reads 09c's inputs
-    "14_casestudies": (*_UNIT_FILES, "data/processed/nfip_sfh_analysis.parquet",
-                       "data/raw/tab20_tract20_tract10_natl.txt",
-                       "data/raw/acs22_cousub22_tract22_st09.txt"),
-    # section [6] reproduces the completed feasibility diagnostic from this table
-    "15_nfip_long_run_policy_count": (
-        "output/tables/pipeline/nfip_long_run/feasibility_<year>_<year>/"
-        "annual_policy_snapshot_counts_<year>_<year>.csv",),
 }
-# Outputs a manifest lists that the stage does not write (finding D4.6-3): 04's
-# /outputs globs data/raw/acs_*.parquet and so claims 04b's two raw pulls.
+# Outputs a manifest lists that the stage does not write (D4.6-3): 04's /outputs
+# globbed data/raw/acs_*.parquet and so claimed 04b's two raw pulls; until 04's
+# next run (an ACS re-pull) its committed manifest still does.
 EXCLUDE_OUTPUTS: dict[str, tuple[str, ...]] = {
     "04_acs_data_load": ("data/raw/acs_B01001_<year>.parquet",
                          "data/raw/acs_B03002_<year>.parquet"),
 }
 # Outputs a manifest does not list, with the reason.
 EXTRA_OUTPUTS: dict[str, tuple[str, ...]] = {
-    # 04b writes its raw pulls beside 04's; its /outputs lists the processed
-    # file only (finding D4.6-3)
+    # 04b writes its raw pulls beside 04's; its /outputs lists them from its next
+    # run (an ACS re-pull) on (D4.6-3)
     "04b_acs_race_load": ("data/raw/acs_B01001_<year>.parquet",
                           "data/raw/acs_B03002_<year>.parquet"),
     "07_acs_nfip_match": (
-        # 07's manifest /outputs globs matched_tract_*.parquet only (finding
-        # D4.6-1); both files are written per basis beside the tract files
+        # listed by 07's manifest from its run under D4.8 (run_d48) on (D4.6-1)
         "data/processed/fiar_unmatched_tracts_B19013.csv",
         "data/processed/fiar_unmatched_tracts_B25119_owner.csv",
         "data/processed/fiar_sample_counts_B19013.csv",
@@ -176,25 +164,31 @@ EXTRA_OUTPUTS: dict[str, tuple[str, ...]] = {
         # dict, no /outputs); the table it describes sits beside it
         "output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv",),
 }
-# Where the declarations and manifests miss what the code does (D4.6, 2026-10-09).
-# The EXTRA / EXCLUDE lists above correct the index for 1-3; 4 and 5 are drawn
-# as recorded. Each is a code fix for a later batch, not done here (text only).
+# Where the declarations and manifests missed what the code does (D4.6,
+# 2026-10-09), each fixed in code by D4.8 and realised in the record by the
+# stage's next run.
 FINDINGS: dict[str, str] = {
-    "D4.6-1": "07's manifest /outputs globs matched_tract_*.parquet only; "
+    "D4.6-1": "07's manifest /outputs globbed matched_tract_*.parquet only; "
               "fiar_unmatched_tracts_<basis>.csv and fiar_sample_counts_<basis>.csv "
-              "are written but not listed",
-    "D4.6-2": "reads that no declaration covers: 03b Part E (nfip_sfh_primary, "
+              "were written but not listed. D4.8: 07.manifest_outputs",
+    "D4.6-2": "reads that no declaration covered: 03b Part E (nfip_sfh_primary, "
               "cpi_u_reference); 07b's unit files through 10's build_base_panel in 10, "
               "10b, 10d, 10e and sq2_hls; the HLS mandatory points in 10 and 10b "
               "(_hls_set_for_cell); 09c's inputs in 14 (run_dose_response); the "
-              "feasibility table in 15",
-    "D4.6-3": "04's /outputs globs data/raw/acs_*.parquet and so lists 04b's B01001 "
-              "and B03002 pulls; 04b's /outputs lists its processed file only",
-    "D4.6-4": "10_SQ2_threshold's manifest /inputs come from a dict of three files, "
-              "so the two Census files its stage_inputs declares are not hashed",
-    "D4.6-5": "in a pass 03 reads the pass tree's nfip_sfh_primary.parquet but "
-              "declares and records the primary tree's (stage_inputs(_base)); the "
-              "S_00 -> P_03 edge of the diagram is that record",
+              "feasibility table in 15. D4.8: declared in stage_inputs (03b, 10 and "
+              "through it 10b, 14, 15) or recorded through 10's unit_file_paths "
+              "(10d, 10e, sq2_hls)",
+    "D4.6-3": "04's /outputs globbed data/raw/acs_*.parquet and so listed 04b's B01001 "
+              "and B03002 pulls; 04b's /outputs listed its processed file only. "
+              "D4.8: 04.own_outputs, 04b lists its raw pulls; realised at the next "
+              "ACS pull",
+    "D4.6-4": "10_SQ2_threshold's manifest /inputs came from a dict of three files, "
+              "so the two Census files its stage_inputs declares were not hashed. "
+              "D4.8: the manifest hashes the declaration (manifest_inputs)",
+    "D4.6-5": "in a pass 03 read the pass tree's nfip_sfh_primary.parquet but "
+              "declared and recorded the primary tree's (stage_inputs(_base)). D4.8: "
+              "stage_inputs(base_dir, run_root); until the pass 03 of run_d48 the "
+              "diagram's S_00 -> P_03 edge is that record",
 }
 # Stages whose manifest paths are relative to the run root (base_dir=RUN_ROOT),
 # so in a pass "data/..." is the pass tree's and "../../data/raw" the shared raw.

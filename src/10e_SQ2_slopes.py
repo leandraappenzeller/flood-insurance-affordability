@@ -59,8 +59,8 @@ INPUTS    data/processed/nfip_sfh_analysis.parquet  <- 03
           output/tables/sq2/primary/threshold_h3_summary.csv  <- 10_SQ2_threshold
             summary: cells, tau_hat and the pin; hls_set: xi_hat, hull, measure; hls_grid: the
             bootstrap q95 nodes; lr_profile: the full-grid SSE; panel: the panel pin. The frame is
-            rebuilt through 10's build_analysis_frame; the two unit files are read through 10's
-            build_base_panel but not declared (D4.6-2)
+            rebuilt through 10's build_analysis_frame; the two unit files, read through 10's
+            build_base_panel, are recorded from the D4.8 run on (D4.6-2)
 OUTPUTS   output/tables/sq2/primary/sq2_slopes_manifest.json
           output/tables/sq2/primary/threshold_h3_second_threshold.csv
           output/tables/sq2/primary/threshold_h3_slopes_over_set.parquet
@@ -311,6 +311,21 @@ def _write_csv_with_header(df: pd.DataFrame, path: str, header: str) -> None:
         df.to_csv(fh, index=False, lineterminator="\n")
 
 
+def manifest_input_paths(tr: Any, inputs: dict[str, Any], nfip_path: str,
+                         proc_dir: str) -> list[str]:
+    """Every file this stage reads, in the order its manifest records them: 10's
+    summary, HLS set and grid, the NFIP analysis file, 07b's two unit files -
+    D4.8 (D4.6-2): build_analysis_frame -> build_base_panel reads them - and
+    each HLS cell's LR profile and panel."""
+    paths = [inputs["summary_path"], inputs["set_path"], inputs["grid_path"],
+             nfip_path, *tr.unit_file_paths(RUN_ROOT)]
+    for _, r in inputs["hls_set"].iterrows():
+        stem = slopes.intermediates_stem(r)
+        paths.append(os.path.join(proc_dir, slopes.LR_PROFILE_TMPL.format(stem=stem)))
+        paths.append(os.path.join(proc_dir, slopes.PANEL_TMPL.format(stem=stem)))
+    return paths
+
+
 def _write_manifest(inputs: dict[str, Any], nfip_path: str, proc_dir: str,
                     results_dir: str, scope_a: dict[str, Any], second_path: str,
                     n_boot: int, seed: int, git: dict[str, Any], tr: Any,
@@ -319,14 +334,7 @@ def _write_manifest(inputs: dict[str, Any], nfip_path: str, proc_dir: str,
     slopes_summary, over_all = scope_a["slopes_summary"], scope_a["over_all"]
     pin_worst = scope_a["pin_worst"]
     runtime = time.perf_counter() - t0
-    input_paths = [inputs["summary_path"], inputs["set_path"],
-                   inputs["grid_path"], nfip_path]
-    for _, r in inputs["hls_set"].iterrows():
-        stem = slopes.intermediates_stem(r)
-        input_paths.append(os.path.join(
-            proc_dir, slopes.LR_PROFILE_TMPL.format(stem=stem)))
-        input_paths.append(os.path.join(
-            proc_dir, slopes.PANEL_TMPL.format(stem=stem)))
+    input_paths = manifest_input_paths(tr, inputs, nfip_path, proc_dir)
 
     digest = core_io.tracked_digest(BASE_DIR)
     manifest = core_io.stage_manifest(

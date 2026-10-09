@@ -8,7 +8,7 @@ INPUTS    data/processed/nfip_sfh_analysis.parquet  <- 03
           data/processed/nfip_sfh_primary.parquet  <- 00
           data/reference/cpi_u_reference.csv  <- reference
             Part E reads nfip_sfh_primary.parquet (the contents cap before Filter 7 removes the
-            records in question) and deflates with cpi_u_reference.csv; neither is declared
+            records in question) and deflates with cpi_u_reference.csv; both declared since D4.8
             (D4.6-2)
 OUTPUTS   output/tables/pipeline/counting_unit/03b_counting_unit_A_window_vs_snapshot.csv
           output/tables/pipeline/counting_unit/03b_counting_unit_B_cancellation.csv
@@ -181,12 +181,22 @@ OUT_MANIFEST: str = os.path.join("output", "tables", "provenance",
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
-    """The analysis extract this diagnostic measures, and the pre-filter."""
+    """The analysis extract this diagnostic measures, the pre-filter file Part E
+    reads (Filter 7's cap is measured BEFORE Filter 7) and the CPI-U reference
+    Part E2 deflates with. D4.8 (D4.6-2): the last two were read but not
+    declared, so neither guard nor manifest saw them."""
     proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
-    return [core_io.StageInput(
-        path=os.path.join(proc, NFIP_FILENAME),
-        produced_by="03_nfip_filters_applied.py",
-        depends_on=(os.path.join(proc, NFIP_PREFILTER_FILENAME),))]
+    prefilter = os.path.join(proc, NFIP_PREFILTER_FILENAME)
+    return [
+        core_io.StageInput(
+            path=os.path.join(proc, NFIP_FILENAME),
+            produced_by="03_nfip_filters_applied.py",
+            depends_on=(prefilter,)),
+        core_io.StageInput(path=prefilter, produced_by="00_nfip_data_load.py"),
+        core_io.StageInput(
+            path=os.path.join(base_dir, CPI_U_REFERENCE_PATH),
+            produced_by="(tracked; BLS CPI-U annual averages, scripts/cpi_u_fetch.py)"),
+    ]
 # Filter 7's cap and the statutory building limit. Asserted against
 # 03_nfip_filters_applied.NFIP_MAX_CONTENTS_COVERAGE at run time (see main), so
 # the two cannot drift silently.

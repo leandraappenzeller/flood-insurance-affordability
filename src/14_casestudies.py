@@ -18,8 +18,8 @@ INPUTS    data/processed/dyn_panel_unit.parquet  <- 10_SQ2_indicators
           data/raw/tab20_tract20_tract10_natl.txt  <- raw download
             fiar_tract: the shared per-tract FIAR file; dyn_panel_unit: the C20 change panel; the
             NRI files: the canonical flood risk indicator (never re-derived from FEMA's CSV here).
-            Section 3.3 re-runs 09c's run_dose_response and so reads 09c's inputs; those are not
-            declared (D4.6-2)
+            Section 3.3 re-runs 09c's run_dose_response and so reads 09c's inputs, declared through
+            09c's stage_inputs since D4.8 (D4.6-2)
 OUTPUTS   output/tables/casestudies/fl_az_il/01_flood_risk_profile.csv
           output/tables/casestudies/fl_az_il/02_fiar_levels.csv
           output/tables/casestudies/fl_az_il/02_fiar_percentile_comparison.csv
@@ -1904,9 +1904,11 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     """Every file this stage declares it reads, the script that produces it, and
     the files it is derived FROM (which the staleness guard compares against).
 
-    Shared with 14b_casestudies_robustness.py, which reads the same three
-    inputs through this module's own loaders. One list, so a second copy
-    cannot drift away from what is actually opened.
+    Shared with 14b_casestudies_robustness.py, which reads the tract and NRI
+    inputs through this module's own loaders and takes the whole list as the
+    upstream of 14's rank summary. One list, so a second copy cannot drift away
+    from what is actually opened. Since D4.8 it ends with 09c's own inputs,
+    which section 3.3 reads through 09c's run_dose_response.
     """
     proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
     raw = os.path.join(base_dir, RAW_DATA_DIR)
@@ -1930,6 +1932,11 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
             path=os.path.join(proc, filename),
             produced_by="08_NRI.py",
             depends_on=(nri_raw,)))
+    # D4.8 (D4.6-2): section 3.3 re-runs 09c's run_dose_response, which reads
+    # 09c's inputs (07b's unit files, the NFIP analysis file, the two Census
+    # files); declared through 09c's own list, never retyped here.
+    have = {i.path for i in inputs}
+    inputs += [i for i in _SQ1.stage_inputs(base_dir) if i.path not in have]
     return inputs
 
 

@@ -23,7 +23,8 @@ OUTPUTS   data/processed/fiar_sample_counts_B19013.csv  -> 09
           output/tables/provenance/acs_nfip_match_manifest.json
             one matched_tract file per basis and year; fiar_unmatched_tracts_<basis> (every
             tract-year that fails the ACS join, classified) and fiar_sample_counts_<basis> are
-            written beside them but are not in the manifest's /outputs (D4.6-1)
+            written beside them but are not in the manifest's /outputs until its D4.8 run (D4.6-1;
+            manifest_outputs)
             log output/logs/acs_nfip_match.log
 RUN       python src/07_acs_nfip_match.py [--allow-dirty] [--force]; after 03,
             04 and 06. Pass-capable.
@@ -244,7 +245,6 @@ LIMITATION
 # 1  IMPORTS AND RUN CONTEXT
 # #####################################################################
 import argparse
-import glob
 import os
 import sys
 import time
@@ -1803,6 +1803,18 @@ def _reorder_output(df: pd.DataFrame) -> pd.DataFrame:
 # 12  MAIN
 # #####################################################################
 
+def manifest_outputs(proc_dir: str) -> list[str]:
+    """Every file this stage writes under *proc_dir* and finds there: per income
+    basis the matched tract file of each year, the unmatched-tract table and the
+    per-year sample counts. D4.8 (D4.6-1): the manifest listed the tract files
+    only (a glob), so the two tables 09, 09b and 13 read had no record."""
+    paths = [os.path.join(proc_dir, MATCHED_TRACT_FILENAME_TMPL.format(basis=b, year=y))
+             for b in INCOME_DEFINITIONS for y in YEARS]
+    paths += [os.path.join(proc_dir, t.format(basis=b)) for b in INCOME_DEFINITIONS
+              for t in (FIAR_UNMATCHED_FILENAME_TMPL, FIAR_SAMPLE_COUNTS_FILENAME_TMPL)]
+    return sorted(p for p in paths if os.path.exists(p))
+
+
 def main(allow_dirty: bool = False, force: bool = False) -> None:
     """
     Entry point: run Steps A–D for all years and write one output set per income
@@ -2077,8 +2089,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         base_dir=_base,
         input_paths=[i.path for i in _inputs if os.path.exists(i.path)],
         outputs=[core_io.project_relative(p, _base)
-                 for p in sorted(glob.glob(os.path.join(
-                     RUN_ROOT, PROCESSED_DATA_DIR, "matched_tract_*.parquet")))],
+                 for p in manifest_outputs(os.path.join(RUN_ROOT, PROCESSED_DATA_DIR))],
         runtime_seconds=time.time() - _started,
         git=_git,
         seed=None,          # this stage draws no randomness

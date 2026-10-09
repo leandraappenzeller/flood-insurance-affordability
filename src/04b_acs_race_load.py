@@ -9,7 +9,7 @@ OUTPUTS   data/processed/acs_race_<year>.parquet  -> 11, 11b, 11c
           data/raw/acs_B01001_<year>.parquet  -> no stage (inspection artefact)
           data/raw/acs_B03002_<year>.parquet  -> no stage (inspection artefact)
           output/tables/provenance/acs_race_load_manifest.json
-            the two raw pulls are not in its manifest's /outputs (D4.6-3)
+            the two raw pulls enter its manifest's /outputs at its next run (D4.8, D4.6-3)
             log output/logs/acs_race_load.log
 RUN       python src/04b_acs_race_load.py [--allow-dirty] [--force]
 CONTENTS   1 IMPORTS                                 (imports)
@@ -150,6 +150,11 @@ SHARE_SUM_TOLERANCE: float = 1e-9
 # #####################################################################
 # 4  DOWNLOAD
 # #####################################################################
+def raw_path(raw_dir: str, table_id: str, analysis_year: int) -> str:
+    """Where download_table writes one raw pull: beside 04's tables, same naming."""
+    return os.path.join(raw_dir, f"acs_{table_id}_{analysis_year}.parquet")
+
+
 def download_table(c: Census, table_def: dict[str, Any], table_id: str,
                    analysis_year: int, out_dir: str) -> pd.DataFrame:
     """Pull one ACS table for every state + DC and write it to *out_dir*.
@@ -175,7 +180,7 @@ def download_table(c: Census, table_def: dict[str, Any], table_id: str,
     df = _acs.convert_numeric_columns(df)
     df = _acs.handle_sentinels(df)
 
-    path = os.path.join(out_dir, f"acs_{table_id}_{analysis_year}.parquet")
+    path = raw_path(out_dir, table_id, analysis_year)
     df.to_parquet(path, index=False)
     print(f"  Saved: {os.path.basename(path)}  ({len(df):,} tracts, "
           f"{df['state_abbr'].nunique()} states)")
@@ -295,6 +300,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     for analysis_year in YEARS:
         race = download_table(c, RACE_TABLE, "B03002", analysis_year, raw_dir)
         pop = download_table(c, POP_TABLE, "B01001", analysis_year, raw_dir)
+        # D4.8 (D4.6-3): the two raw pulls are this stage's outputs too (04's
+        # manifest no longer claims them).
+        written += [raw_path(raw_dir, t, analysis_year) for t in ("B03002", "B01001")]
 
         panel = build_race_panel(race, pop)
         rep = validate_race_panel(panel)

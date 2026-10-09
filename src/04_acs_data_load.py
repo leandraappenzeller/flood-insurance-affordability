@@ -15,7 +15,8 @@ OUTPUTS   data/raw/acs_B17001_<year>.parquet  -> 05, 06, 13
           data/raw/acs_B25119_<year>.parquet  -> 05, 06, 07, 09b
           output/tables/provenance/acs_data_load_manifest.json
             its manifest's /outputs globs data/raw/acs_*.parquet and so also lists 04b's B01001 and
-            B03002 pulls (D4.6-3); they are 04b's entries
+            B03002 pulls until 04's next run (D4.6-3, fixed in D4.8: own_outputs); they are 04b's
+            entries
             log output/logs/acs_data_load.log
 RUN       python src/04_acs_data_load.py [--allow-dirty] [--force] [--tables ...]
           [--allow-missing-states]
@@ -73,7 +74,6 @@ import core_io
 # list type — so the primary run is unchanged (core_io.PAIR_YEARS).
 YEARS = list(core_io.run_context().years)
 
-import glob
 
 import pandas as pd
 
@@ -215,6 +215,16 @@ def acs_download_years(years: "Sequence[int]") -> list[int]:
     confusion this registry exists to prevent.
     """
     return [y for y in years if y in ACS_VINTAGE]
+
+def own_outputs(out_dir: str) -> list[str]:
+    """The raw files THIS stage writes and finds on disk: one per table of
+    TABLE_DEFINITIONS and analysis year. D4.8 (D4.6-3): the manifest listed
+    every data/raw/acs_*.parquet and so claimed 04b's B03002 and B01001 pulls,
+    which share the directory and the naming."""
+    paths = [os.path.join(out_dir, f"acs_{t}_{y}.parquet")
+             for t in TABLE_DEFINITIONS for y in YEARS]
+    return sorted(p for p in paths if os.path.exists(p))
+
 
 # Table definitions: variables to pull and their human-readable labels.
 # 'E' suffix = estimate; 'M' suffix = margin of error (retained for QC).
@@ -833,8 +843,7 @@ def main(allow_dirty: bool = False, force: bool = False,
         script="04_acs_data_load.py",
         base_dir=_base,
         input_paths=[i.path for i in _inputs if os.path.exists(i.path)],
-        outputs=[core_io.project_relative(p, _base)
-                 for p in sorted(glob.glob(os.path.join(out_dir, "acs_*.parquet")))],
+        outputs=[core_io.project_relative(p, _base) for p in own_outputs(out_dir)],
         runtime_seconds=time.time() - _started,
         git=_git,
         seed=None,          # this stage draws no randomness

@@ -30,15 +30,11 @@ PURPOSE   Asks ONE question of H3: does the substantive per-outcome verdict for
 INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
           data/processed/fiar_tract_B19013_<year>.parquet  <- 09
           data/processed/nfip_sfh_analysis.parquet  <- 03
-          data/processed/tract_units_<year>_<year>.parquet  <- 07b
-          data/processed/unit_panel_<year>_<year>.parquet  <- 07b
           data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
           data/raw/tab20_tract20_tract10_natl.txt  <- raw download
-          output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
-              <- sq2_hls
             10_SQ2_threshold's declared inputs (tr.stage_inputs), the panel rebuilt through 10's
-            builders; the two unit files are read through 10's build_base_panel but not declared
-            (D4.6-2), the mandatory points through tr._hls_set_for_cell (D4.6-2)
+            builders; since D4.8 the declaration includes the unit files and the mandatory points
+            (D4.6-2)
 OUTPUTS   output/tables/sq2/robustness/sq2_robustness_manifest.json
           output/tables/sq2/robustness/threshold_h2_year_change.csv
           output/tables/sq2/robustness/threshold_h3_hls_set_b999.csv  -> 13
