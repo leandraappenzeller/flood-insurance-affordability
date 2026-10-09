@@ -293,7 +293,9 @@ def _apply_style() -> None:
 
 
 def year_color(year: int) -> str:
-    """YEAR_COLORS[year], failing loudly on a year nobody has given a colour."""
+    """YEAR_COLORS[year], failing loudly on a year nobody has given a colour.
+
+    *year* is the year. Returns the colour; raises KeyError on an unknown year."""
     try:
         return YEAR_COLORS[int(year)]
     except KeyError:
@@ -372,6 +374,7 @@ class Figure:
 
     @property
     def output(self) -> str:
+        """The figure's PNG, project-relative: FIGURE_ROOT/<group>/<stem>.png."""
         return "/".join((FIGURE_ROOT, self.group, self.stem + ".png"))
 
 
@@ -398,7 +401,9 @@ def _match_module():
 
 @functools.cache
 def sq2_threshold_module():
-    """10_SQ2_threshold.py, for its verdict string, alpha and cell stems."""
+    """10_SQ2_threshold.py, for its verdict string, alpha and cell stems.
+
+    Through core_io.load_sibling. No argument; returns the module."""
     return core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_figures")
 
 
@@ -427,7 +432,9 @@ def _cell_display(cell: tuple[str, str, str]) -> tuple[str, str, str]:
 
 
 def h3_verdict_insufficient() -> str:
-    """The producer's own INSUFFICIENT verdict string."""
+    """The producer's own INSUFFICIENT verdict string.
+
+    No argument. Returns the string."""
     return sq2_threshold_module().H3_VERDICT_INSUFFICIENT
 
 
@@ -489,7 +496,11 @@ UNMATCHED_VINTAGE_FAMILY: tuple[str, ...] = (
 
 
 def assert_unmatched_categories_supported(observed, source_path: str) -> None:
-    """Refuse a category this file does not style, instead of dropping it."""
+    """Refuse a category this file does not style, instead of dropping it.
+
+    *observed* are the categories in the input, *source_path* names the input in the
+    error. Raises ValueError on a category missing from UNMATCHED_CATEGORY_STYLE;
+    returns nothing."""
     unknown = sorted(set(observed) - set(UNMATCHED_CATEGORY_STYLE))
     if unknown:
         raise ValueError(
@@ -640,7 +651,10 @@ def _read_tract_shapes(shp_path: str):
 # #####################################################################
 
 def draw_income_distribution_national(inputs: dict, out_path: str) -> None:
-    """B19001 national household income distribution, one bar set per year."""
+    """B19001 national household income distribution, one bar set per year.
+
+    *inputs* maps each of the figure's declared inputs to its absolute path,
+    *out_path* is the PNG written. Reads b19001_<year> per year. Returns nothing."""
     bin_cols = list(B19001_BINS.keys())
     bar_width = 0.8 / len(YEARS)
     x = range(len(bin_cols))
@@ -666,7 +680,12 @@ def draw_income_distribution_national(inputs: dict, out_path: str) -> None:
 
 def draw_state_share_bars(inputs: dict, out_path: str, *, table: str,
                           total: str, part: str, xlabel: str, title: str) -> None:
-    """part / total summed per state, one bar per year, sorted on the last year."""
+    """part / total summed per state, one bar per year, sorted on the last year.
+
+    *inputs* maps each of the figure's declared inputs to its absolute path,
+    *out_path* is the PNG written. *table* names the inputs (<table>_<year>),
+    *total* and *part* the two summed columns, *xlabel* and *title* the figure's
+    text. Returns nothing."""
     state_ratios = {}
     for year in YEARS:
         df = pd.read_parquet(inputs[f"{table}_{year}"],
@@ -803,7 +822,11 @@ def draw_policies_per_tract(inputs: dict, out_path: str) -> None:
 
 
 def draw_acs_mismatch_by_state(inputs: dict, out_path: str, *, year: int) -> None:
-    """Step D ACS-unmatched tracts per state in *year*, stacked by cause."""
+    """Step D ACS-unmatched tracts per state in *year*, stacked by cause.
+
+    *inputs* maps each of the figure's declared inputs to its absolute path,
+    *out_path* is the PNG written. Reads the unmatched input; an unknown category
+    raises (assert_unmatched_categories_supported). Returns nothing."""
     df_unmatched = pd.read_csv(inputs["unmatched"])
     # Before the reindex below, which would silently drop an unknown category.
     assert_unmatched_categories_supported(df_unmatched["category"], inputs["unmatched"])
@@ -1118,7 +1141,13 @@ def draw_income_vs_fiar(inputs: dict, out_path: str, *, fiar_col: str, color: st
                         pin_origin: bool, panel_title_size: "float | None",
                         legend_size: float, ylabel: str, title: str) -> None:
     """Tract median household income against a FIAR column, OLS line with
-    Pearson r and p, one panel per year."""
+    Pearson r and p, one panel per year.
+
+    *inputs* maps each of the figure's declared inputs to its absolute path,
+    *out_path* is the PNG written. *fiar_col* is the FIAR column, read from
+    fiar_<year> per year; *color* the scatter colour, *pin_origin* starts both axes
+    at 0, *panel_title_size* the panel title size (None: default), *legend_size* the
+    legend size, *ylabel* and *title* the text. Returns nothing."""
     fig, axes = plt.subplots(1, len(YEARS), figsize=(6 * len(YEARS), 6), sharey=True)
     if len(YEARS) == 1:
         axes = [axes]
@@ -1160,7 +1189,11 @@ def draw_income_vs_fiar(inputs: dict, out_path: str, *, fiar_col: str, color: st
 def draw_income_vs_fiar_by_contents(inputs: dict, out_path: str, *, fiar_col: str,
                                     ylabel: str, title: str) -> None:
     """As draw_income_vs_fiar, split into building-only tracts and tracts with
-    any contents coverage, each with its own OLS line."""
+    any contents coverage, each with its own OLS line.
+
+    *inputs* maps each of the figure's declared inputs to its absolute path,
+    *out_path* is the PNG written. *fiar_col* is the FIAR column, *ylabel* and
+    *title* the text. Returns nothing."""
     palette = {
         "has_contents": (f"{GL.label('contents', False)} > 0", "#e07b39", 0.05),
         "no_contents":  (f"{GL.label('contents', False)} = 0", "steelblue", 0.45),
@@ -1774,6 +1807,14 @@ def draw_premium_map(inputs: dict, out_path: str, *, scope_label: str, figsize,
 
     The median is over the whole analysis file, with no year or in-force
     filter, which is why the colour bar says "per year" and names no year.
+
+    *inputs* maps each of the figure's declared inputs to its absolute path,
+    *out_path* is the PNG written. It reads nfip, crosswalk and shp. *scope_label*
+    names the map's scope in its text, *figsize* the canvas (recomputed from the
+    state's aspect under "latcorr"), *projection* is "latcorr" (upright
+    single-state) or anything else for Albers, *only_state* keeps one state FIPS,
+    *exclude_states* drops state FIPS, *edgecolor* and *linewidth* style the tract
+    edges. Returns nothing.
     """
     nfip_sql = inputs["nfip"].replace("\\", "/")
     con = duckdb.connect()
@@ -1870,7 +1911,11 @@ def draw_fiar_response(inputs: dict, out_path: str, *, outcome: str,
                        definition: str) -> None:
     """Policy-weighted mean response per FIAR decile bin against the bin's
     policy-weighted median FIAR, with county-cluster bootstrap CI whiskers; one
-    series per scope. Reads 09c's gradient table."""
+    series per scope. Reads 09c's gradient table.
+
+    *inputs* maps each of the figure's declared inputs to its absolute path,
+    *out_path* is the PNG written. *outcome* and *definition* select the gradient
+    rows (outcome and FIAR definition). Returns nothing."""
     grad = pd.read_csv(inputs["gradient"])
     g_all = grad[(grad["fiar_definition"] == definition) & (grad["outcome"] == outcome)]
     if g_all.empty:
@@ -2255,7 +2300,11 @@ def draw_policy_change_tract_map(inputs: dict, out_path: str) -> None:
 def draw_indicators_by_tercile(inputs: dict, out_path: str, *, indicators, figsize,
                                title: str) -> None:
     """Grouped bars per indicator for the three census-tract income terciles,
-    95% CI whiskers, low-vs-high Mann-Whitney stars (Holm across all six)."""
+    95% CI whiskers, low-vs-high Mann-Whitney stars (Holm across all six).
+
+    *inputs* maps each of the figure's declared inputs to its absolute path,
+    *out_path* is the PNG written. Reads income_groups. *indicators* are (column,
+    label) pairs, *figsize* the canvas, *title* the title. Returns nothing."""
     ig = pd.read_csv(inputs["income_groups"])
     # Band edges are the canonical cut points the artefact carries.
     cut_lo = float(ig.loc[ig["group"] == "medium", "income_lo"].iloc[0])
@@ -3578,7 +3627,9 @@ RAW_Z95: float = 1.96
 def cluster_mean_ci(y, cluster) -> "tuple[float, float, int]":
     """The mean of *y*, its CR1 county-clustered standard error and the number
     of clusters G: SE = sqrt(G/(G-1)) * sqrt(sum_g (sum_{i in g} (y_i - mean))^2) / n.
-    Unweighted, as 10 weights (one unit = one observation). SE is NaN when G < 2."""
+    Unweighted, as 10 weights (one unit = one observation). SE is NaN when G < 2.
+
+    *y* holds the values, *cluster* the county per value. Returns (mean, SE, G)."""
     y = np.asarray(y, dtype=float)
     g = pd.Series(np.asarray(cluster)).astype(str).to_numpy()
     mean = float(y.mean())
@@ -3590,7 +3641,10 @@ def cluster_mean_ci(y, cluster) -> "tuple[float, float, int]":
 
 
 def raw_bins(x, y, cluster, n_bins: int = RAW_N_BINS) -> pd.DataFrame:
-    """*n_bins* x-quantile bins: bin, x_mean, y_mean, se (CR1), n, n_counties."""
+    """*n_bins* x-quantile bins: bin, x_mean, y_mean, se (CR1), n, n_counties.
+
+    *x*, *y* and *cluster* are aligned; bins come from pd.qcut (duplicate edges
+    dropped, so fewer bins are possible). Returns one row per bin."""
     d = pd.DataFrame({"x": np.asarray(x, dtype=float), "y": np.asarray(y, dtype=float),
                       "c": np.asarray(cluster)})
     d["bin"] = pd.qcut(d["x"], n_bins, labels=False, duplicates="drop")
@@ -4165,7 +4219,9 @@ def _abs(base_dir: str, rel: str) -> str:
 
 
 def in_this_run(fig: "Figure") -> bool:
-    """Every figure on the primary pass; PASS_FIGURE_PREFIXES in a pass."""
+    """Every figure on the primary pass; PASS_FIGURE_PREFIXES in a pass.
+
+    *fig* is the registered figure. Returns whether it is drawn in this run."""
     return (core_io.run_context().is_primary
             or fig.stem.startswith(PASS_FIGURE_PREFIXES))
 
@@ -4192,7 +4248,11 @@ def _tabular_columns(path: str) -> set[str]:
 
 
 def unmet_inputs(fig: Figure, base_dir: str, schemas: dict) -> "str | None":
-    """Why *fig* cannot be drawn from what is on disk, or None."""
+    """Why *fig* cannot be drawn from what is on disk, or None.
+
+    *fig* is the registered figure, *base_dir* the root its inputs are under,
+    *schemas* a cache of column sets per input path (filled in place). Returns the
+    first reason (an absent input, then missing declared columns), or None."""
     for inp in fig.inputs.values():
         if not os.path.exists(_abs(base_dir, inp.path)):
             return f"input absent: {inp.path} (produced by {inp.produced_by})"
@@ -4209,7 +4269,13 @@ def unmet_inputs(fig: Figure, base_dir: str, schemas: dict) -> "str | None":
 
 def run(base_dir: str = RUN_ROOT, *, force: bool = False, allow_stale: bool = False,
         allow_dirty: bool = False) -> int:
-    """Draw every registered figure that can be drawn; return the exit code."""
+    """Draw every registered figure that can be drawn; return the exit code.
+
+    *base_dir* is the root inputs are read and figures written under; *force*
+    redraws existing PNGs, *allow_stale* runs over stale inputs (recorded) and
+    *allow_dirty* on a dirty working tree. A draw that raises or writes no PNG is
+    recorded as not drawn. Writes the manifest when at least one figure was drawn.
+    Returns 1 when a figure was not drawn for a non-benign reason, else 0."""
     started = time.time()
     # git lives at the repository root, not under a pass root (PASS-1).
     git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty, SCRIPT)
@@ -4279,6 +4345,9 @@ def run(base_dir: str = RUN_ROOT, *, force: bool = False, allow_stale: bool = Fa
 
 
 def main(argv: "list[str] | None" = None) -> int:
+    """Entry point: parse --force, --allow-stale and --allow-dirty and run().
+
+    *argv* are the arguments (None: sys.argv). Returns run()'s exit code."""
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     parser = argparse.ArgumentParser(description=ANALYSIS_NAME)
     parser.add_argument("--force", action="store_true",

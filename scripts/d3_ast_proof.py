@@ -581,6 +581,13 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
         "majority_rows", "mean_row", "panel_name", "panels_note", "period_note", "sign",
         "tercile_cuts", "tercile_rows", "universe_name",
     ),
+    "13_figures.py": (
+        "Figure.output", "assert_unmatched_categories_supported", "cluster_mean_ci",
+        "draw_acs_mismatch_by_state", "draw_fiar_response", "draw_income_distribution_national",
+        "draw_income_vs_fiar", "draw_income_vs_fiar_by_contents", "draw_indicators_by_tercile",
+        "draw_premium_map", "draw_state_share_bars", "h3_verdict_insufficient", "in_this_run",
+        "main", "raw_bins", "run", "sq2_threshold_module", "unmet_inputs", "year_color",
+    ),
     "14b_casestudies_robustness.py": (
         "compute_tsunami_robustness", "print_tsunami_robustness_section",
     ),
