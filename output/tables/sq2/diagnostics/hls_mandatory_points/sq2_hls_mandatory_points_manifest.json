@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-08T06:55:45+00:00",
-  "runtime_seconds": 29.073,
+  "executed_utc": "2026-10-09T07:47:12+00:00",
+  "runtime_seconds": 26.801,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,12 +19,10 @@
     }
   },
   "git": {
-    "commit": "a9dfd15c8a7c23045e68df3ee19ee668c10b2eaf",
+    "commit": "22a520e03a92095af14da145ebbe59722739c020",
     "branch": "sq-analysis",
-    "working_tree_dirty": true,
-    "dirty_entries": [
-      " M output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv"
-    ],
+    "working_tree_dirty": false,
+    "dirty_entries": [],
     "untracked_artefacts_ignored": 0
   },
   "inputs": [
@@ -55,6 +53,16 @@
     {
       "path": "data/raw/acs22_cousub22_tract22_st09.txt",
       "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591"
+    },
+    {
+      "path": "data/processed/tract_units_2023_2024.parquet",
+      "sha256": "7250aae5b7319fec807ad969b72c9d187bc100d2e400994e9d4d2121bacd7080",
+      "content_sha256": "content-v1:4ae725a39de019cab51277d3f31aa9dca037dd06e1151d4848e28e83236b650d"
+    },
+    {
+      "path": "data/processed/unit_panel_2023_2024.parquet",
+      "sha256": "e110b7ab3df0da6a2c6e878d23a2e86bd2c258b07470ce774ea1bcc9766b8b85",
+      "content_sha256": "content-v1:e8465b769368e945238a1fb93c8ec50cdc43e73c37cd6c3673c9472b135afaac"
     }
   ],
   "provenance": {
@@ -63,7 +71,7 @@
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
         "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
         "size_bytes": 5768457,
-        "modified_utc": "2026-10-08T06:43:43+00:00",
+        "modified_utc": "2026-10-09T07:44:55+00:00",
         "status": "read",
         "content_sha256": "content-v1:fbcc1c370f9b5730024e9168af9d63bb182d7ae59690b136d53a4fd40c113288"
       },
@@ -71,7 +79,7 @@
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
         "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
         "size_bytes": 5783846,
-        "modified_utc": "2026-10-08T06:43:43+00:00",
+        "modified_utc": "2026-10-09T07:44:55+00:00",
         "status": "read",
         "content_sha256": "content-v1:80b013dcdeaa1e7ff9f63832ec4e328b32a7860c6c3b6a8f04e322a77b2befab"
       },
@@ -104,6 +112,22 @@
         "size_bytes": 136368,
         "modified_utc": "2026-08-08T16:45:10+00:00",
         "status": "read"
+      },
+      {
+        "path": "data/processed/tract_units_2023_2024.parquet",
+        "sha256": "7250aae5b7319fec807ad969b72c9d187bc100d2e400994e9d4d2121bacd7080",
+        "size_bytes": 1743081,
+        "modified_utc": "2026-10-08T06:49:17+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:4ae725a39de019cab51277d3f31aa9dca037dd06e1151d4848e28e83236b650d"
+      },
+      {
+        "path": "data/processed/unit_panel_2023_2024.parquet",
+        "sha256": "e110b7ab3df0da6a2c6e878d23a2e86bd2c258b07470ce774ea1bcc9766b8b85",
+        "size_bytes": 20670001,
+        "modified_utc": "2026-10-08T06:49:18+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:e8465b769368e945238a1fb93c8ec50cdc43e73c37cd6c3673c9472b135afaac"
       }
     ],
     "environment_files": [
