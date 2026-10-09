@@ -575,9 +575,11 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
         "profile_table", "state_table",
     ),
     "11c_SQ3_group_means.py": (
-        "assign_tercile", "bin_counts", "bin_rows", "cluster_mean", "draw_bins", "draw_majority",
-        "draw_terciles", "initial_edges", "lowess_curve", "lowess_rows", "majority_rows",
-        "mean_row", "panel_name", "tercile_cuts", "tercile_rows", "universe_name",
+        "assign_tercile", "bin_counts", "bin_rows", "bins_note", "ci_note", "clip_limits",
+        "cluster_mean", "cut_note", "draw_bins", "draw_lowess", "draw_majority", "draw_terciles",
+        "group_name", "initial_edges", "lowess_curve", "lowess_note", "lowess_rows", "main",
+        "majority_rows", "mean_row", "panel_name", "panels_note", "period_note", "sign",
+        "tercile_cuts", "tercile_rows", "universe_name",
     ),
     "14b_casestudies_robustness.py": (
         "compute_tsunami_robustness", "print_tsunami_robustness_section",
@@ -609,6 +611,11 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
     "sq2_core.py": (
         "aggregate_outcome_year_ct_harmonised", "holm_pvalues", "indicators_from_component_sums",
         "mwu_normal_approx", "rollup_geo", "rows_by_group", "state_county_bootstrap",
+    ),
+    "sq2_slopes.py": (
+        "accepted_set_for_cell", "assert_matches_committed_panel", "assert_tau_hat_pin",
+        "cell_design", "cell_key", "component_ids", "second_threshold_for_cell",
+        "slopes_over_set_for_cell", "summarise_cell",
     ),
 }
 # --- end D4.5 ---

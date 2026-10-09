@@ -197,7 +197,9 @@ def read_exact(path: str, **kwargs: Any) -> pd.DataFrame:
 
 
 def cell_key(row: Any) -> tuple[str, str, str]:
-    """The (threshold_variable, outcome, specification) identity of one cell."""
+    """The (threshold_variable, outcome, specification) identity of one cell.
+
+    *row* is a set, summary or grid row. Returns the triple of strings."""
     return (str(row["threshold_variable"]), str(row["outcome"]),
             str(row["specification"]))
 
@@ -254,6 +256,13 @@ def accepted_set_for_cell(
     Four EXACT (==) asserts follow: hull low, hull high, component count and
     measure, each against threshold_h3_hls_set.csv. A slope sweep over a set that
     disagreed with the table defining it would be worse than no sweep.
+
+    *hls_mod* is the loaded sq2_hls module, *set_row* the cell's
+    threshold_h3_hls_set.csv row, *summary_row* its threshold_h3_summary.csv
+    row, *grid_sub* its 49 bootstrap grid rows and *proc_dir* where the LR
+    profile is read. Returns {gamma, accepted, components, component_id,
+    qlr_scaled, crit_on_grid, tau_hat, n_tracts, hull_low, hull_high, measure,
+    curve_max_abs_diff}.
     """
     stem = intermediates_stem(set_row)
     prof_path = os.path.join(proc_dir, LR_PROFILE_TMPL.format(stem=stem))
@@ -325,6 +334,9 @@ def component_ids(gamma: np.ndarray, accepted: np.ndarray,
     and then PINNED against mask_components' own (lo, hi, n) triples, so the two
     cannot drift: mask_components stays the single definition of a component and
     this function only labels rows with it.
+
+    *gamma* is the grid, *accepted* the acceptance per point, *comps*
+    mask_components' (lo, hi, n) triples and *key* the cell (in an error).
     """
     acc = np.asarray(accepted, dtype=bool)
     starts = acc & ~np.concatenate(([False], acc[:-1]))
@@ -391,6 +403,10 @@ def cell_design(tr: Any, df: pd.DataFrame, summary_row: Any
 
     prepare_cell_sample -> controls_for -> the (y, q, X) the production run fit.
     Nothing here selects rows or columns on its own.
+
+    *tr* is the loaded 10_SQ2_threshold module, *df* the analysis frame,
+    *summary_row* the cell's summary row. Returns {sub, y, q, X, x_names,
+    controls, outcome, q_col}.
     """
     outcome = str(summary_row["outcome"])
     q_col = str(summary_row["threshold_variable_column"])
@@ -416,6 +432,10 @@ def assert_matches_committed_panel(design: dict[str, Any], summary_row: Any,
     flight. So the sample has to be rebuilt to get a design at all, and the
     rebuild has to be proved identical to what was committed. Compared exactly,
     in row order: same tracts, same order, same y, same q.
+
+    *design* is cell_design's result, *summary_row* the cell's summary row and
+    *proc_dir* where the panel parquet is read. Raises AssertionError on any
+    difference; returns {n_tracts}.
     """
     stem = intermediates_stem(summary_row)
     panel = pd.read_parquet(
@@ -490,6 +510,11 @@ def slopes_over_set_for_cell(tr: Any, design: dict[str, Any],
     One row per accepted gamma. `is_tau_hat` marks the single row whose gamma is
     the cell's own tau_hat, which is what the summary's *_at_tau columns and the
     production-pin test read.
+
+    *tr* is the loaded 10_SQ2_threshold module, *design* cell_design's result,
+    *accepted* accepted_set_for_cell's, *summary_row* the cell's summary row. A
+    singular fit is recorded (fit_ok False, the message in attrs["failures"]),
+    not raised.
     """
     gamma = accepted["gamma"]
     mask = accepted["accepted"]
@@ -540,6 +565,10 @@ def summarise_cell(over_set: pd.DataFrame, set_row: Any, summary_row: Any,
 
     Values at tau_hat, the envelope over the accepted set, and the two
     descriptive shares. No verdict, and no restatement of one.
+
+    *over_set* is slopes_over_set_for_cell's frame, *set_row* and
+    *summary_row* the cell's rows, *accepted* accepted_set_for_cell's result.
+    Returns the row as a dict.
     """
     at_tau = over_set[over_set["is_tau_hat"]]
     if len(at_tau) != 1:
@@ -591,6 +620,9 @@ def assert_tau_hat_pin(over_set: pd.DataFrame, summary_row: Any,
     Nine slope columns to *tol* (default 1e-10), n_below and n_above exactly.
     This is what proves the sweep is the production model refitted at other
     thresholds rather than a lookalike.
+
+    *over_set* is slopes_over_set_for_cell's frame, *summary_row* the cell's
+    summary row. Raises AssertionError on a miss; returns {column: |diff|}.
     """
     row = over_set[over_set["is_tau_hat"]].iloc[0]
     key = cell_key(summary_row)
@@ -627,6 +659,10 @@ def second_threshold_for_cell(tr: Any, design: dict[str, Any], summary_row: Any,
     Testability is decided BEFORE any test runs, and a cell that fails the gate
     is reported as 'not testable' with every statistic left empty -- never
     tested and then withheld.
+
+    *tr* is the loaded 10_SQ2_threshold module, *design* cell_design's result,
+    *summary_row* the cell's summary row; *n_boot* and *seed* drive the
+    bootstrap. Returns the row as a dict.
     """
     tau_hat = float(summary_row["tau_hat"])
     q_all, y_all, X_all = design["q"], design["y"], design["X"]

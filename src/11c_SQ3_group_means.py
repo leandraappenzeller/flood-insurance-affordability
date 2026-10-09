@@ -612,7 +612,9 @@ def draw_bins(rows: list[dict], hyps: Sequence[str], title: str, foot: str,
 
 
 def clip_limits(y) -> tuple[float, float, int]:
-    """The 1st and 99th percentile of *y* and the number of values outside."""
+    """The 1st and 99th percentile of *y* and the number of values outside.
+
+    *y* holds the values. Returns (p1, p99, n outside)."""
     y = np.asarray(y, dtype=float)
     lo, hi = np.quantile(y, [0.01, 0.99])
     return float(lo), float(hi), int(((y < lo) | (y > hi)).sum())
@@ -627,6 +629,14 @@ def curve_end(poverty) -> float:
 def draw_lowess(rows: list[dict], samples: dict, hyps: Sequence[str], title: str,
                 foot: str, path: str, zero_line: bool, clips: dict,
                 ends: dict) -> None:
+    """Draw the LOWESS figure: one panel per model, every tract as a point (none
+    for the binary has_policy) and the stored LOWESS curve up to the panel's
+    curve end.
+
+    *rows* are lowess_rows' rows, *samples* maps each model to its sample, *hyps*
+    are the models, *title* and *foot* the figure's text, *path* the PNG written,
+    *zero_line* draws y = 0, *clips* maps a model to its clip_limits (y-axis
+    clipped) and *ends* each model to its curve_end. Returns nothing."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -656,6 +666,10 @@ def draw_lowess(rows: list[dict], samples: dict, hyps: Sequence[str], title: str
 
 
 def group_name(g: str) -> str:
+    """The display name of a majority group: "none of these" for NONE_GROUP,
+    the glossary label otherwise.
+
+    *g* is the group key. Returns the name."""
     return "none of these" if g == NONE_GROUP else GL.label(g, False)
 
 
@@ -672,29 +686,50 @@ def _pct(v: float) -> str:
 
 
 def cut_note(lo: float, hi: float, n: int) -> str:
+    """The footnote on the tercile cuts: cut once on the H4a estimation sample
+    and used in every panel.
+
+    *lo* and *hi* are the cuts, *n* the H4a sample size. Returns the text."""
     return (f"Terciles of the {GL.label('poverty', False)} cut once on the H4a "
             f"estimation sample (n = {n:,}) at {_pct(lo)} and {_pct(hi)}, and used "
             f"in every panel.")
 
 
 def ci_note() -> str:
+    """The footnote on the whiskers (the CI_KEY interval). No argument; returns
+    the text."""
     return f"Whiskers: {GL.ci(CI_KEY)}."
 
 
 def panels_note(hyps: Sequence[str]) -> str:
+    """The footnote naming the panels' models, left to right.
+
+    *hyps* are the models. Returns the text."""
     return f"Panels, left to right: models {', '.join(hyps)}."
 
 
 def period_note(hyps: Sequence[str]) -> str:
+    """The footnote on the period: the change period for H5 panels, the
+    observation year otherwise.
+
+    *hyps* are the models (the first decides). Returns the text."""
     return (f"Period {GL.period(Y0, Y1)}." if hyps[0].startswith("H5")
             else f"Period {Y1}.")
 
 
 def sign(hyps: Sequence[str]) -> str:
+    """The footnote on the outcomes' sign convention (GL.sign_note).
+
+    *hyps* are the models. Returns the text."""
     return GL.sign_note([MODEL[h][2] for h in hyps])
 
 
 def bins_note(rows: list[dict], merges: dict, hyps: Sequence[str]) -> str:
+    """The footnote on the bins: width, open top bin, the merge rule with the
+    bins it merged, and the range of bin n.
+
+    *rows* are bin_rows' rows, *merges* its merged bins per model, *hyps* the
+    models. Returns the text."""
     ns = [r["n"] for r in rows]
     merged = "; ".join(
         f"{h}: " + ", ".join(f"{_pct(lo)}-{_pct(hi)}" if np.isfinite(hi)
@@ -709,6 +744,11 @@ def bins_note(rows: list[dict], merges: dict, hyps: Sequence[str]) -> str:
 
 
 def lowess_note(samples: dict, hyps: Sequence[str], clips: dict, ends: dict) -> str:
+    """The footnote on the LOWESS figure: the smoother's settings, where each
+    curve ends, the clipped y-axes with the points outside, and the n per panel.
+
+    *samples* maps each model to its sample, *hyps* are the models, *clips* and
+    *ends* as for draw_lowess. Returns the text."""
     parts = [f"LOWESS (frac = {LOWESS_FRAC}, it = {LOWESS_IT}), no confidence band, "
              f"no model, unadjusted; every tract is one point, no jitter.",
              f"LOWESS drawn from 0 to the 99th percentile of the "
@@ -732,6 +772,15 @@ def lowess_note(samples: dict, hyps: Sequence[str], clips: dict, ends: dict) -> 
 
 def main(allow_dirty: bool = False, force: bool = False,
          base_dir: str = BASE_DIR, run_root: str = RUN_ROOT) -> None:
+    """Entry point: SQ3 group means - unadjusted descriptives beside 11's models
+    (primary run only).
+
+    Checks a clean working tree (unless *allow_dirty*) and 11's declared inputs
+    (stale ones refused unless *force*); *base_dir* is the repository root,
+    *run_root* the root the tables are written under. Rebuilds 11's samples,
+    writes the tercile, majority-group, raw-bin and LOWESS tables under
+    output/tables/sq3/primary/, the seven figures under output/figures/sq3/ and
+    the manifest. Returns nothing."""
     # PASS-1 (R3): outside the 2024->2025 pass.
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     core_io.require_primary_run("11c_SQ3_group_means")
