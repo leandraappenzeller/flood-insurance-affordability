@@ -4,8 +4,8 @@
   "pair": "2024_2025",
   "universe": "owner_sfh",
   "pass_role": "replication_2024_2025",
-  "executed_utc": "2026-10-08T10:21:26+00:00",
-  "runtime_seconds": 7.205,
+  "executed_utc": "2026-10-09T05:52:50+00:00",
+  "runtime_seconds": 9.462,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "3f59c1b34091c62acb23bf0d2b7f3150b9cc4f97",
+    "commit": "dcb05f84209b0203a882adafc2b222550c6fcfd1",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
