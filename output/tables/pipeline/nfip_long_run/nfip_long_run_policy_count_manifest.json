@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-08T11:20:45+00:00",
-  "runtime_seconds": 93.239,
+  "executed_utc": "2026-10-09T10:12:24+00:00",
+  "runtime_seconds": 95.078,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "3c5e0cda8f6a841d2e385d9853eb611ac4bb6941",
+    "commit": "6315d6eacd597d37e95599cb39a54979a3877720",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -40,6 +40,10 @@
     {
       "path": "data/reference/cpi_u_reference.csv",
       "sha256": "4285e9523042a225e85c8b23581d3fcd8ca1764648cdd6592c9b483f4137dd11"
+    },
+    {
+      "path": "output/tables/pipeline/nfip_long_run/feasibility_2000_2025/annual_policy_snapshot_counts_2000_2025.csv",
+      "sha256": "076fbf53e993baee18b376535ad95265990f404f0a685d5b2effcfced7cb154c"
     }
   ],
   "provenance": {
@@ -64,6 +68,13 @@
         "sha256": "4285e9523042a225e85c8b23581d3fcd8ca1764648cdd6592c9b483f4137dd11",
         "size_bytes": 3354,
         "modified_utc": "2026-10-05T07:55:09+00:00",
+        "status": "read"
+      },
+      {
+        "path": "output/tables/pipeline/nfip_long_run/feasibility_2000_2025/annual_policy_snapshot_counts_2000_2025.csv",
+        "sha256": "076fbf53e993baee18b376535ad95265990f404f0a685d5b2effcfced7cb154c",
+        "size_bytes": 8202,
+        "modified_utc": "2026-09-28T11:23:32+00:00",
         "status": "read"
       }
     ],
@@ -797,6 +808,11 @@
       "path": "data/reference/cpi_u_reference.csv",
       "produced_by": "(tracked; BLS CPI-U annual averages, scripts/cpi_u_fetch.py)",
       "status": "present"
+    },
+    {
+      "path": "output/tables/pipeline/nfip_long_run/feasibility_2000_2025/annual_policy_snapshot_counts_2000_2025.csv",
+      "produced_by": "(tracked; the completed 2000-2025 feasibility diagnostic)",
+      "status": "present"
     }
   ],
   "requested_years": [
@@ -900,7 +916,7 @@
       "cache_path": "data/raw/openfema_v2_api/nfip_snapshot_partitions.json",
       "cache_sha256": "aadb3d2062539e58124d3ede8b497b7d2ee421ae11375a68a928e4a61e617345",
       "cache_entries": 1095,
-      "queried_utc": "2026-10-08T11:20:45.727479+00:00",
+      "queried_utc": "2026-10-09T10:12:24.533296+00:00",
       "deprecation": "v2 frozen 2026-06-01; withdrawn 2026-10-15; successor v3",
       "filter_shape": "canonical in-force rule translated to OData and asserted against 07's SQL predicate; snapshot partitioned by effective-date month, partition sum checked against an independent total",
       "lookback_months": 48,
