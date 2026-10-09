@@ -570,6 +570,15 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
         "max_coverage_share", "model_controls", "policy_counts_2024", "quadratic_total_ame",
         "role", "run_years", "safe_div", "select_sample", "unit_panel_relpath",
     ),
+    "11b_SQ3_coverage_gaps.py": (
+        "build_tract_frame", "counts_table", "draw_states", "logit_table", "main",
+        "profile_table", "state_table",
+    ),
+    "11c_SQ3_group_means.py": (
+        "assign_tercile", "bin_counts", "bin_rows", "cluster_mean", "draw_bins", "draw_majority",
+        "draw_terciles", "initial_edges", "lowess_curve", "lowess_rows", "majority_rows",
+        "mean_row", "panel_name", "tercile_cuts", "tercile_rows", "universe_name",
+    ),
     "14b_casestudies_robustness.py": (
         "compute_tsunami_robustness", "print_tsunami_robustness_section",
     ),

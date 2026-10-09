@@ -175,6 +175,10 @@ CRS_TABLE_ONLY: str = "table only (H4e, D-SPEC tercile descriptives)"
 
 
 def panel_name(hyp: str) -> str:
+    """The panel name a model's rows carry: its PANEL_NAME entry, the model id
+    when it has none.
+
+    *hyp* is the model id. Returns the name."""
     return PANEL_NAME.get(hyp, hyp)
 
 
@@ -234,7 +238,10 @@ def estimation_sample(t: pd.DataFrame, hyp: str) -> pd.DataFrame:
 
 
 def cluster_mean(y, groups) -> tuple[int, float, float]:
-    """(n, mean, SE): OLS of *y* on a constant, cluster-robust on *groups*."""
+    """(n, mean, SE): OLS of *y* on a constant, cluster-robust on *groups*.
+
+    *y* holds the values, *groups* the cluster per value. Returns (0, NaN,
+    NaN) for no values, and a NaN SE for one value or a single cluster."""
     import statsmodels.api as sm
     y = np.asarray(y, dtype=float)
     n = len(y)
@@ -248,20 +255,28 @@ def cluster_mean(y, groups) -> tuple[int, float, float]:
 
 
 def mean_row(d: pd.DataFrame, ycol: str) -> dict:
-    """n, mean, se and the 95 % CI of *ycol* in *d*, clustered on county."""
+    """n, mean, se and the 95 % CI of *ycol* in *d*, clustered on county.
+
+    *d* is the sample (with a county column), *ycol* the outcome. Returns
+    {n, mean, se, ci_lo, ci_hi}."""
     n, m, se = cluster_mean(d[ycol], d["county"])
     return {"n": n, "mean": m, "se": se, "ci_lo": m - Z95 * se, "ci_hi": m + Z95 * se}
 
 
 def tercile_cuts(poverty) -> tuple[float, float]:
-    """The 1/3 and 2/3 quantiles of *poverty*."""
+    """The 1/3 and 2/3 quantiles of *poverty*.
+
+    *poverty* holds the poverty shares. Returns (lo, hi)."""
     lo, hi = np.quantile(np.asarray(poverty, dtype=float), [1 / 3, 2 / 3])
     return float(lo), float(hi)
 
 
 def assign_tercile(poverty, lo: float, hi: float) -> pd.Series:
     """'low' / 'middle' / 'high' by the cut points; a tract at a cut point
-    belongs to the lower tercile."""
+    belongs to the lower tercile.
+
+    *poverty* holds the poverty shares, *lo* and *hi* the cut points. Returns
+    the labels as strings."""
     return pd.cut(pd.Series(poverty, dtype=float), [-np.inf, lo, hi, np.inf],
                   right=True, labels=list(TERCILES)).astype(str)
 
@@ -277,13 +292,17 @@ def majority_group(shares: pd.DataFrame) -> pd.Series:
 
 
 def initial_edges() -> list[float]:
-    """0, 2, ..., 40 % and an open top."""
+    """0, 2, ..., 40 % and an open top.
+
+    Steps of BIN_WIDTH up to BIN_TOP. No argument; returns the edges."""
     n = int(round(BIN_TOP / BIN_WIDTH))
     return [round(i * BIN_WIDTH, 10) for i in range(n + 1)] + [np.inf]
 
 
 def bin_counts(x, edges: Sequence[float]) -> np.ndarray:
-    """Tracts per left-closed bin [edges[i], edges[i+1])."""
+    """Tracts per left-closed bin [edges[i], edges[i+1]).
+
+    *x* holds the values, *edges* the bin edges. Returns the counts per bin."""
     x = np.asarray(x, dtype=float)
     return np.array([int(((x >= lo) & (x < hi)).sum())
                      for lo, hi in zip(edges[:-1], edges[1:], strict=True)])
@@ -313,7 +332,10 @@ def merge_bins(x, edges: Sequence[float] | None = None,
 
 
 def lowess_curve(x, y, grid) -> np.ndarray:
-    """statsmodels LOWESS (frac, it as the module constants) evaluated on *grid*."""
+    """statsmodels LOWESS (frac, it as the module constants) evaluated on *grid*.
+
+    *x* and *y* are the aligned values, *grid* the evaluation points. Returns
+    the curve on *grid*."""
     from statsmodels.nonparametric.smoothers_lowess import lowess
     return np.asarray(lowess(np.asarray(y, dtype=float), np.asarray(x, dtype=float),
                              frac=LOWESS_FRAC, it=LOWESS_IT, xvals=np.asarray(grid)),
@@ -325,11 +347,20 @@ def lowess_curve(x, y, grid) -> np.ndarray:
 # =============================================================
 
 def universe_name(samp: str) -> str:
+    """The sample's name as the tables write it (11's SAMPLE_NAME).
+
+    *samp* is the sample key. Returns the name."""
     return E11.SAMPLE_NAME[samp]
 
 
 def tercile_rows(samples: dict, hyps: Sequence[str], figure: str,
                  lo: float, hi: float) -> list[dict]:
+    """The tercile means of each panel: per model and poverty tercile, n, mean,
+    se and 95 % CI of the outcome (mean_row).
+
+    *samples* maps each model to its estimation sample, *hyps* are the models,
+    *figure* labels the rows, *lo* and *hi* are the tercile cuts. Returns the
+    rows as dicts."""
     rows = []
     for hyp in hyps:
         ycol = MODEL[hyp][2]
@@ -344,7 +375,10 @@ def tercile_rows(samples: dict, hyps: Sequence[str], figure: str,
 def majority_rows(samples: dict, hyps: Sequence[str],
                   head_from: str | None = None) -> list[dict]:
     """Group means per panel; the tract and population counts of every row come
-    from the sample of *head_from* (default the first panel: H4a)."""
+    from the sample of *head_from* (default the first panel: H4a).
+
+    *samples* maps each model to its sample (with the _major column), *hyps*
+    are the models. Returns one row per model and group."""
     base = samples[head_from or hyps[0]]
     head = {g: (int((base["_major"] == g).sum()),
                 float(pd.to_numeric(base.loc[base["_major"] == g, POP_COL],
@@ -360,6 +394,12 @@ def majority_rows(samples: dict, hyps: Sequence[str],
 
 
 def bin_rows(samples: dict, hyps: Sequence[str], figure: str) -> tuple[list[dict], dict]:
+    """The poverty-bin means of each panel: per model, bins of BIN_WIDTH merged
+    until each holds MIN_BIN_N tracts (merge_bins), with the mean row and the
+    bin's mean poverty (_x, for the plot).
+
+    *samples* maps each model to its sample, *hyps* are the models, *figure*
+    labels the rows. Returns (rows, {model: the merged bins})."""
     rows, merges = [], {}
     for hyp in hyps:
         d, ycol = samples[hyp], MODEL[hyp][2]
@@ -373,6 +413,11 @@ def bin_rows(samples: dict, hyps: Sequence[str], figure: str) -> tuple[list[dict
 
 
 def lowess_rows(samples: dict, hyps: Sequence[str], figure: str) -> list[dict]:
+    """The LOWESS curve of each panel on LOWESS_GRID points from 0 to the
+    sample's highest poverty share.
+
+    *samples* maps each model to its sample, *hyps* are the models, *figure*
+    labels the rows. Returns one row per model and grid point."""
     rows = []
     for hyp in hyps:
         d, ycol = samples[hyp], MODEL[hyp][2]
@@ -470,6 +515,13 @@ def _tick(text: str) -> str:
 
 def draw_terciles(rows: list[dict], samples: dict, hyps: Sequence[str], title: str,
                   foot: str, path: str, lo: float, hi: float, zero_line: bool) -> None:
+    """Draw the tercile figure: one panel per model, the outcome mean with its
+    CI per poverty tercile.
+
+    *rows* are tercile_rows' rows, *hyps* the models, *title* and *foot* the
+    figure's text, *path* the PNG written, *lo* and *hi* the cuts (in the tick
+    labels), *zero_line* draws y = 0. *samples* is accepted but not read.
+    Returns nothing."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -487,6 +539,12 @@ def draw_terciles(rows: list[dict], samples: dict, hyps: Sequence[str], title: s
 
 def draw_majority(rows: list[dict], hyps: Sequence[str], title: str, foot: str,
                   path: str) -> None:
+    """Draw the majority-group figure: a table of tracts and population per
+    group (from the first model's rows) above one panel per model with the
+    outcome mean per group.
+
+    *rows* are majority_rows' rows, *hyps* the models, *title* and *foot* the
+    figure's text, *path* the PNG written. Returns nothing."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -523,6 +581,12 @@ def draw_majority(rows: list[dict], hyps: Sequence[str], title: str, foot: str,
 
 def draw_bins(rows: list[dict], hyps: Sequence[str], title: str, foot: str,
               path: str, zero_line: bool) -> None:
+    """Draw the bin figure: one panel per model, the outcome mean with its CI at
+    each bin's mean poverty.
+
+    *rows* are bin_rows' rows, *hyps* the models, *title* and *foot* the
+    figure's text, *path* the PNG written, *zero_line* draws y = 0. Returns
+    nothing."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt

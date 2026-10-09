@@ -227,7 +227,13 @@ def rescue_successors(rel: pd.DataFrame, codes_with_policies: set[str]) -> set[s
 # ===========================================================================
 def build_tract_frame(acs: pd.DataFrame, race: pd.DataFrame, nri: pd.DataFrame,
                       counts: pd.DataFrame, successors: set[str]) -> pd.DataFrame:
-    """One row per universe tract with its count, flags and profile variables."""
+    """One row per universe tract with its count, flags and profile variables.
+
+    *acs* holds the ACS tract variables (the universe: owner_occupied > 0),
+    *race* the composition shares, *nri* the CT-renamed tract flood EAL,
+    *counts* the 2024 policies per tract and *successors* the rescue-successor
+    codes. Returns the tract frame with zero_policy, rescue_successor and the
+    derived profile columns."""
     a = acs.loc[acs["owner_occupied"] > 0,
                 ["fips11", "state_fips", "county_fips", "state_abbr", "owner_occupied",
                  "tenure_total", "below_poverty", "poverty_total",
@@ -256,7 +262,9 @@ def build_tract_frame(acs: pd.DataFrame, race: pd.DataFrame, nri: pd.DataFrame,
 
 
 def counts_table(t: pd.DataFrame) -> pd.DataFrame:
-    """Universe, zero-policy and rescue-successor counts, for the US and by state."""
+    """Universe, zero-policy and rescue-successor counts, for the US and by state.
+
+    *t* is the tract frame. Returns the US row first, then one row per state."""
     def row(scope: str, g: pd.DataFrame) -> dict[str, Any]:
         n = len(g)
         n_zero = int(g["zero_policy"].sum())
@@ -281,7 +289,10 @@ def _groups(t: pd.DataFrame) -> dict[str, pd.DataFrame]:
 
 
 def profile_table(t: pd.DataFrame) -> pd.DataFrame:
-    """Mean with 95 % CI (normal, of the mean) and median, per variable and group."""
+    """Mean with 95 % CI (normal, of the mean) and median, per variable and group.
+
+    *t* is the tract frame; infinite values are dropped per variable. Returns
+    one row per variable and group."""
     rows = []
     for var, label in PROFILE_VARS:
         for grp, g in _groups(t).items():
@@ -297,7 +308,11 @@ def profile_table(t: pd.DataFrame) -> pd.DataFrame:
 
 
 def logit_table(t: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
-    """The zero-policy logit with odds ratios, AMEs and 11's six diagnostics."""
+    """The zero-policy logit with odds ratios, AMEs and 11's six diagnostics.
+
+    *t* is the tract frame; rescue successors are left out of the fit. Returns
+    (the term rows and one model row, None), or (an empty frame, the reason)
+    when the logit cannot be estimated."""
     frame = t[~t["rescue_successor"]]
     fitted, why = E11.fit_model(frame, "zero_policy", LOGIT_X, "binomial")
     if fitted is None:
@@ -333,7 +348,12 @@ def logit_table(t: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
 # ===========================================================================
 def state_table(counts: pd.DataFrame, acs: pd.DataFrame,
                 nri_state: pd.DataFrame) -> pd.DataFrame:
-    """Uptake and risk per state, their ranks (1 = highest) and the quadrant flag."""
+    """Uptake and risk per state, their ranks (1 = highest) and the quadrant flag.
+
+    *counts* are the 2024 policies per tract, *acs* the ACS tract variables
+    (owner units per state), *nri_state* 08's state flood index. Returns one row
+    per state, sorted by abbreviation; high_risk_low_uptake = risk above and
+    uptake below the state medians."""
     c = counts.assign(state_fips=counts["fips11"].astype(str).str[:2])
     pol = c.groupby("state_fips")["n_policies"].sum().rename("policies")
     units = (acs.assign(state_fips=acs["state_fips"].astype(str).str.zfill(2))
@@ -426,6 +446,12 @@ def _log_axis(values: pd.Series) -> bool:
 
 
 def draw_states(states: pd.DataFrame, path: str) -> None:
+    """Draw Q2: flood EAL per owner-occupied unit against policies per 1,000
+    owner-occupied units, one labelled point per State, the national medians
+    dashed and the high-risk / low-uptake quadrant shaded.
+
+    *states* is the state table (rows missing either measure are left out),
+    *path* the PNG written. Returns nothing."""
     s = states.dropna(subset=["risk_eal_per_owner_unit", "uptake_per_1000_units"])
     x, y = s["risk_eal_per_owner_unit"], s["uptake_per_1000_units"]
     mx, my = float(x.median()), float(y.median())
@@ -473,6 +499,14 @@ def _read_relationship(path: str, ct_relationship_path: str) -> pd.DataFrame:
 
 
 def main(allow_dirty: bool = False) -> int:
+    """Entry point: SQ3 addendum - the tracts without a policy and state risk vs
+    uptake (descriptive; primary run only).
+
+    Checks a clean working tree (unless *allow_dirty*); counts the 2024
+    policies per tract (CT renamed), flags the rescue successors, writes the
+    zero-policy counts, profile and logit and the state table under
+    output/tables/sq3/primary/, the three figures under output/figures/sq3/ and
+    the manifest. Returns 0."""
     # PASS-1 (R3): outside the 2024->2025 pass.
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     core_io.require_primary_run("11b_SQ3_coverage_gaps")
