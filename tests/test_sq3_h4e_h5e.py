@@ -195,6 +195,12 @@ def test_the_book_size_control_enters_the_design_and_the_coefficient_table():
     assert [r["term"] for r in rows][:5] == ["const", "poverty", "log_owner_occ",
                                              "flood_eal", "log_n_policies_y0"]
     assert rows[4]["coef"] < 0          # a bigger book exits less often
+    # D4.9b: the AME rows state the registration too, in both lanes
+    X = SQ3.design(dd, ("poverty",), controls, SQ3.FE_COL)[0]
+    ame = SQ3.marginal_effect_rows("H5e", "linear", "presence_exit", ("poverty",), res, X,
+                                   len(dd), controls)
+    assert SQ3.AME_COLUMNS[-1] == "registration"
+    assert {r["registration"] for r in ame} == {SQ3.H5E_REGISTRATION}
 
 
 def test_the_deviance_of_an_ols_fit_is_its_residual_sum_of_squares():

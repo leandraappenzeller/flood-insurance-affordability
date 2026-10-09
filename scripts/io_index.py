@@ -152,21 +152,10 @@ EXTRA_OUTPUTS: dict[str, tuple[str, ...]] = {
         # hansen_replication.manifest.json is the legacy format (inputs as a
         # dict, no /outputs); the table it describes sits beside it
         "output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv",),
-    # D4.9: H5e's diagnostic figures and (new in a pass) the AME table, until
-    # run_d49 writes 11's manifests in both lanes
-    "11_SQ3_equity": (
-        "output/figures/sq3/diagnostics/H5e_presence_exit.png",
-        "output/figures/sq3/diagnostics/H5e-nosize_presence_exit.png",
-        "output/figures/sq3/diagnostics/H5e-2_presence_exit.png",
-        "output/tables/sq3/primary/sq3_marginal_effects.csv"),
 }
-# The same, for outputs of the primary run only (a pass does not fit H4).
-EXTRA_OUTPUTS_PRIMARY: dict[str, tuple[str, ...]] = {
-    "11_SQ3_equity": (
-        "output/figures/sq3/diagnostics/H4e-share_crs_discount_share.png",
-        "output/figures/sq3/diagnostics/H4e-depth_crs_depth.png",
-        "output/figures/sq3/diagnostics/H4e-depth-5_crs_depth.png"),
-}
+# The same, for outputs of the primary run only. Empty since run_d49 (e85ea32)
+# wrote 11's manifests with the H4e / H5e outputs (D4.9 pre-listed them).
+EXTRA_OUTPUTS_PRIMARY: dict[str, tuple[str, ...]] = {}
 # Where the declarations and manifests missed what the code does (D4.6,
 # 2026-10-09), each fixed in code by D4.8 and realised in the record by the
 # stage's next run.

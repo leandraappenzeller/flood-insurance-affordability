@@ -157,9 +157,10 @@ sq3_coefficients.csv is unchanged.
 
 ROLE. Every model row carries role: primary, sensitivity (H4b-USD, H6b-USD,
 H5b-MAX, H4e-depth-5, H5e-nosize, H5e-2) or poverty control (H6a-P..H6d-P).
-REGISTRATION (D4.9). The coefficient and diagnostic rows of H4e and H5e carry
-registration: H4e "preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by
-author decision 2026-10-09", H5e "not preregistered (author decision
+REGISTRATION (D4.9). The coefficient, diagnostic and AME rows of H4e and H5e
+carry registration (the AME rows since D4.9b, in both lanes): H4e
+"preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision
+2026-10-09", H5e "not preregistered (author decision
 2026-10-09)"; empty for every other model, whose status is stated here and in
 the register.
 
@@ -379,7 +380,7 @@ OUT_H7 = "sq3_h7_misclassification.csv"
 OUT_H6_POVERTY = "sq3_h6_poverty.csv"
 OUT_AME = "sq3_marginal_effects.csv"
 AME_COLUMNS: tuple[str, ...] = ("hypothesis", "spec", "term", "ame", "se", "p", "n",
-                                "scale")
+                                "scale", "registration")
 OUT_SAMPLE = "sq3_sample.csv"
 OUT_MANIFEST = "sq3_manifest.json"
 
@@ -1498,7 +1499,8 @@ def marginal_effect_rows(hyp: str, spec: str, ycol: str, xcols: Sequence[str],
             k, scale = ame_scale(ycol, term)
             p = float(m.pvalues[j])
         rows.append({"hypothesis": hyp, "spec": spec, "term": term, "ame": k * a,
-                     "se": k * se, "p": p, "n": n, "scale": scale})
+                     "se": k * se, "p": p, "n": n, "scale": scale,
+                     "registration": REGISTRATION.get(hyp, "")})
     return rows
 
 
@@ -1746,6 +1748,17 @@ def main(allow_dirty: bool = False, force: bool = False,
     if level:
         h7 = h7_misclassification(fiar24)
         core_io.write_table(h7, tables_dir, OUT_H7, written, base_dir)
+    # D4.9b: the H5e samples' units without a control, dropped from the fit (the
+    # model n is read from the fitted results); appended after every earlier row
+    dropped = []
+    for samp, hyp in (("exit", "H5e"), ("exit2", "H5e-2")):
+        f = fits.get(hyp, {}).get("linear")
+        if f is not None:
+            n_samp = len(select_sample(tu_t, samp))
+            dropped.append({"set": f"of those ({SAMPLE_NAME[samp]}), dropped from {hyp} "
+                                   f"for a missing control (model n {int(f['res'].nobs):,})",
+                            "n": n_samp - int(f["res"].nobs)})
+    sample = pd.concat([sample, pd.DataFrame(dropped)], ignore_index=True)
     core_io.write_table(sample, tables_dir, OUT_SAMPLE, written, base_dir)
 
     # D4.9: panel e of each figure - H4e's two measures, H5e (author ruling)
