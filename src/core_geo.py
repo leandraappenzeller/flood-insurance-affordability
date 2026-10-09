@@ -222,6 +222,10 @@ def build_ct_tract_map(crosswalk_path: str,
     is exactly one way to pair the two universes, so no choice is made and no
     assumption about the GEOID's structure is introduced. 4 and 5 then confirm
     the object that came out is the object that was intended.
+
+    *crosswalk_path* is the Census 2020-2010 tract relationship file,
+    *ct_relationship_path* the 2022 Connecticut relationship file; both are read
+    through _read_ct_universes.
     """
     legacy, new = _read_ct_universes(crosswalk_path, ct_relationship_path)
     leg = legacy[~legacy["is_water"]]
@@ -279,6 +283,10 @@ def ct_tract_map(crosswalk_path: str, ct_relationship_path: str) -> dict[str, st
     files are ~18.7 MB and ~136 kB, so the cache is a runtime courtesy, not a
     correctness device: the builder is pure and returns the same mapping every
     time.
+
+    *crosswalk_path* and *ct_relationship_path* as for build_ct_tract_map.
+    Returns a copy of the cached {legacy_fips11: new_fips11}, so a caller cannot
+    change the cache.
     """
     key = (str(crosswalk_path), str(ct_relationship_path))
     if key not in _MAP_CACHE:
@@ -341,7 +349,12 @@ def harmonize_ct_tracts(fips11, crosswalk_path: str, ct_relationship_path: str,
 
 
 def format_ct_report(report: dict, context: str = "") -> str:
-    """One console line for a harmonisation report, in the stages' house style."""
+    """One console line for a harmonisation report, in the stages' house style.
+
+    *report* is the dict harmonize_ct_tracts returns (n_ct_legacy, n_ct_mapped,
+    n_non_ct, n_ct_unmapped, unmapped_geoids); *context* names the caller in the
+    label. Returns the line, with a second indented line listing up to six
+    unrenamed GEOIDs when some are left; nothing is printed here."""
     label = f"CT geography [{context}]" if context else "CT geography"
     if not report["n_ct_legacy"]:
         return f"  {label}: no legacy Connecticut GEOIDs present."
@@ -553,7 +566,11 @@ GEOID_WIDTH: dict[str, int] = {"state": 2, "county": 5, "tract": 11}
 
 
 def geoid(value, level: str) -> str:
-    """One GEOID as a string zero-padded to the width of *level*."""
+    """One GEOID as a string zero-padded to the width of *level*.
+
+    *value* is the code (int or str); *level* is "state", "county" or "tract"
+    (GEOID_WIDTH: 2, 5 and 11 digits). Returns str(value) padded with leading
+    zeros; a longer value is returned unchanged, never truncated."""
     return str(value).zfill(GEOID_WIDTH[level])
 
 
@@ -588,6 +605,9 @@ def join_tracts(left, right, on: str, how: str = "inner"):
 
     Both frames must carry the key in the same vintage and the same Connecticut
     coding; this function checks neither and changes neither.
+
+    *left* and *right* are the two frames, *how* the pandas merge type
+    (default "inner"). Returns the merged frame.
     """
     return left.merge(right, on=on, how=how)
 
@@ -601,6 +621,9 @@ def successor_rescue(relationship, frame, rank: str):
     sorted by *rank* descending, and each 2020 successor keeps its first row:
     where several 2010 tracts feed one successor, the one with the highest
     *rank* wins.
+
+    Returns one row per 2020 successor (GEOID_TRACT_20), with the columns of
+    *relationship* and *frame*.
     """
     return (relationship.merge(frame, on="GEOID_TRACT_10")
             .sort_values(rank, ascending=False)

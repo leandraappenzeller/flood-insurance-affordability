@@ -28,7 +28,8 @@ the working tree with the same file at the anchor commit (git show ANCHOR:FILE):
 The approved lists of each batch are keyed by its anchor (BATCHES): D3.0's by
 5f60330 (the default), D3.1's by 4246338, D3.2's by 917d6f7, D3.3's by
 4433e6e, D3.4's by 9962dc4, D3.5's by aa843b1, CL-4.12's by e56a0be, D4.6's
-by 5764061 and D4.8b's by a83b441 (module docstrings only, nothing approved).
+by 5764061 and D4.8b's by a83b441 (module docstrings only, nothing approved),
+D4.5's by 38d8f4d (function docstrings, D45_DOCSTRING_EDITS).
 A batch may also list approved non-def MOVES; the only one is "__main__"
 (check C then compares the anchor sequence with its main guard taken out and
 appended). D3.5 (tests/, scripts/)
@@ -455,6 +456,25 @@ CL412_RENAMES: dict[str, dict[str, str]] = {
     "07_acs_nfip_match.py": {"_" + _B19: _B19},
 }
 
+# --- D4.5 docstrings (generated from the batch lists; do not edit by hand) ---
+# D4.5 (anchor 38d8f4d): docstrings only, author ruling option (a) - every
+# function whose docstring a D4.5 commit added, replaced or extended. Check A
+# and C compare everything else; check B every other docstring.
+D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
+    "core_geo.py": (
+        "build_ct_tract_map", "ct_tract_map", "format_ct_report", "geoid", "join_tracts",
+        "successor_rescue",
+    ),
+    "core_io.py": (
+        "RunContext.as_pass_block", "RunContext.is_primary", "RunContext.years", "Tee.close",
+        "Tee.flush", "Tee.write", "apply_filter", "environment_info", "figure_hashes",
+        "file_provenance", "git_state", "input_record", "load_sibling", "primary_reads_extra",
+        "primary_years", "provenance_block", "recorded_input_hashes", "run_root",
+        "stage_manifest",
+    ),
+}
+# --- end D4.5 ---
+
 # The approved lists of each batch, keyed by its anchor (a commit-hash prefix).
 BATCHES: dict[str, dict[str, dict]] = {
     "5f60330": {"docstrings": DOCSTRING_EDITS, "strings": STRING_EDITS,
@@ -486,6 +506,9 @@ BATCHES: dict[str, dict[str, dict]] = {
     # D4.8b (anchor a83b441): the headers the run_d48 manifests changed - module
     # docstrings only, nothing approved.
     "a83b441": {"docstrings": {}, "strings": {}, "defs": {}, "nondefs": {}},
+    # D4.5 (anchor 38d8f4d): docstrings only (D45_DOCSTRING_EDITS).
+    "38d8f4d": {"docstrings": D45_DOCSTRING_EDITS, "strings": {}, "defs": {},
+                "nondefs": {}},
 }
 
 

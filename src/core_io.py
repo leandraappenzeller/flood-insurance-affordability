@@ -175,7 +175,12 @@ class RunContext:
 
     @property
     def years(self) -> tuple[int, ...]:
-        """The two analysis years. Resolved on access; validated here."""
+        """The two analysis years of this run's pair, as a sorted tuple.
+
+        Resolved on access from config (the primary pair) or the pass's pair name, and
+        validated here: anything but exactly two years raises ValueError, because the
+        pipeline reads min(YEARS) / max(YEARS) as baseline and current at many sites
+        and none of them is defined for a third year."""
         years = _resolve_years(self.pair)
         # The pipeline's many min/max(YEARS) sites assume exactly two years, so
         # a third year is refused rather than silently producing a design
@@ -190,7 +195,10 @@ class RunContext:
 
     @property
     def is_primary(self) -> bool:
-        """True only for the primary pair."""
+        """True when this run is the primary pair (no FIA_PAIR set), False in a pass.
+
+        The stages branch on it for what only the primary run does: the levels of SQ1
+        and SQ3, the primary-only stages (require_primary_run)."""
         return self.pair == "primary"
 
     def as_pass_block(self) -> dict[str, object]:
@@ -204,6 +212,8 @@ class RunContext:
         without a personal config. The years of a run are already recorded by
         the stages that have them (as `config.years` in their own `extra`).
         See `years` above for the same reasoning about `run_root()`.
+
+        Returns {pair, universe, pass_role}, read from this context; no argument.
         """
         return {"pair": self.pair, "universe": self.universe,
                 "pass_role": self.pass_role}
@@ -275,7 +285,10 @@ def run_context() -> RunContext:
 
 
 def run_root() -> str:
-    """The data/output root for this process. `repo_root()` when unset."""
+    """The data/output root of this process: repo_root() on the primary pass,
+    pairs/<pair> under a pass (FIA_PAIR). No argument; read from run_context(),
+    so a stage resolves its data/processed, output/tables and output/logs from the
+    same place as every other stage of the run."""
     return run_context().run_root
 
 
@@ -288,6 +301,8 @@ def primary_years() -> tuple[int, ...]:
     own baseline would put the same tract in different income groups depending
     on which pass looked at it, and the passes would stop being comparable,
     which is the only reason for running them side by side.
+
+    Takes no argument; returns the primary pair's years as a sorted tuple.
     """
     return _resolve_years("primary")
 
@@ -372,7 +387,10 @@ def primary_reads_extra(paths: Sequence[str]) -> dict[str, object]:
     into a stage manifest's ``extra``. Empty on the primary pass, whose manifest
     is unchanged. In a pass: one file_provenance record (path relative to the
     repository root, sha256, size, mtime) per declared input that lies OUTSIDE
-    the pass's run root - the files the pass reads from the primary tree."""
+    the pass's run root - the files the pass reads from the primary tree.
+
+    *paths* are the stage's declared input paths (absolute); returns {} or
+    {"primary_tree_reads": [file_provenance record, ...]}."""
     ctx = run_context()
     if ctx.is_primary:
         return {}
@@ -772,6 +790,10 @@ def load_sibling(filename: str, alias: str, src_dir: str | None = None):
     difference visible.
 
     Importing core_io itself still does none of those things.
+
+    *filename* is the stage file under *src_dir*, *alias* the module name it
+    is registered under; returns the executed module object, and raises
+    ImportError when the file cannot be loaded.
     """
     path = os.path.join(src_dir if src_dir is not None else _SRC_DIR, filename)
     spec = importlib.util.spec_from_file_location(alias, path)
@@ -788,7 +810,12 @@ def load_sibling(filename: str, alias: str, src_dir: str | None = None):
 
 def git_state(base_dir: str) -> dict[str, object]:
     """Current commit and working-tree cleanliness, for the run manifest.
-    Returns {'commit': None, ...} rather than raising when git is unavailable."""
+    Returns {'commit': None, ...} rather than raising when git is unavailable.
+
+    *base_dir* is the repository to ask. Returns {commit, branch,
+    working_tree_dirty, dirty_entries, untracked_artefacts_ignored}; untracked
+    files under ARTEFACT_TREES do not make the tree dirty (counted in the last
+    key), every other change does."""
     def _run(*args: str) -> str | None:
         try:
             out = subprocess.run(
@@ -892,7 +919,11 @@ PROVENANCE_FILE: str = os.path.join("data", "provenance.json")
 
 
 def environment_info() -> dict[str, object]:
-    """Python / package / OS versions for the run manifest."""
+    """The interpreter, platform and package versions of this process, for a manifest.
+
+    No argument. Returns {python_version, platform, packages}, packages mapping
+    numpy, pandas, duckdb, pyarrow, scipy and matplotlib to their __version__, or
+    "not installed" where the import fails."""
     versions: dict[str, str] = {}
     for name in ("numpy", "pandas", "duckdb", "pyarrow", "scipy", "matplotlib"):
         try:
@@ -919,6 +950,10 @@ def file_provenance(path: str, base_dir: str) -> dict[str, object]:
     are the same; a size and an mtime say WHICH file was on disk at run time, so
     a reader chasing a changed digest can tell a re-downloaded input apart from a
     re-derived one.
+
+    *path* is the file (absolute), *base_dir* the root its path is recorded
+    against. Returns {path, sha256, size_bytes, modified_utc, status: "read"} plus
+    content_sha256 where eligible, or {path, status: "absent"} for a missing file.
     """
     rel = project_relative(path, base_dir)
     if not os.path.exists(path):
@@ -954,6 +989,10 @@ def provenance_block(input_paths: Sequence[str], base_dir: str) -> dict[str, obj
     which facts are missing, explicitly, rather than leaving the absence to be
     inferred, because a provenance block that is silent about what it does not
     know reads as though it knows everything.
+
+    *input_paths* are the files read (absolute), *base_dir* the repository root
+    the records and data/provenance.json are resolved against. Returns
+    {inputs, environment, upstream}.
     """
     env: list[dict[str, object]] = []
     for name in ENVIRONMENT_FILES:
@@ -1018,15 +1057,19 @@ class Tee:
         self._fh = open(path, "w", encoding="utf-8")  # noqa: SIM115
 
     def write(self, data: str) -> int:
+        """Write *data* to the console stream and to the log file; return its length,
+        as a text stream's write() does."""
         self._stream.write(data)
         self._fh.write(data)
         return len(data)
 
     def flush(self) -> None:
+        """Flush the console stream and the log file; returns nothing."""
         self._stream.flush()
         self._fh.flush()
 
     def close(self) -> None:
+        """Close the log file (the console stream stays open); returns nothing."""
         self._fh.close()
 
 
@@ -1173,6 +1216,10 @@ def recorded_input_hashes(
     list, or an entry without both fields, is malformed for this purpose and
     raises rather than verifying nothing: an unverifiable claim of currency is
     worth less than an absent one.
+
+    *manifest* is the loaded JSON, *manifest_label* and *produced_by* name it
+    and its writer in the error message. Returns the list of (path, sha256) in
+    /inputs order; raises RuntimeError when the list or a field is missing.
     """
     if not isinstance(manifest, dict):
         raise RuntimeError(
@@ -1311,7 +1358,10 @@ def input_record(rel_path: str, sha256: str, base_dir: str) -> dict[str, object]
 
     D4.4: the stages that pass their own "inputs" list through stage_manifest's
     `extra` (09, 09b, 09e) build it with this, so their top-level list carries
-    the content digest as stage_manifest's own does."""
+    the content digest as stage_manifest's own does.
+
+    Returns {path, sha256} or {path, sha256, content_sha256}; *base_dir* is
+    the root *rel_path* is resolved against for the content digest."""
     rec: dict[str, object] = {"path": rel_path, "sha256": sha256}
     if content_digest_eligible(rel_path):
         rec["content_sha256"] = cached_content_digest(os.path.join(base_dir, rel_path),
@@ -1349,6 +1399,14 @@ def stage_manifest(
     `seed` is recorded as an explicit null when a stage draws no randomness.
     Omitting the key would make "this stage is deterministic" and "nobody wrote
     the seed down" look the same in the file.
+
+    The keyword arguments: *analysis* and *script* name the stage; *base_dir* is
+    the repository root every path is recorded against; *input_paths* the files
+    read (absolute; the ones that exist are hashed into /inputs and
+    /provenance/inputs); *outputs* the files written (project-relative);
+    *runtime_seconds*, *git* (git_state or require_clean_working_tree), *seed*,
+    *warnings* and *stale_inputs* (the staleness guard's overridden records) are
+    recorded as given. Returns the manifest dict; write_manifest writes it.
     """
     manifest: dict[str, object] = {
         "analysis": analysis,
@@ -1411,7 +1469,10 @@ def figure_hashes(paths: Sequence[str], base_dir: str) -> dict[str, str]:
     F-50: figures are untracked (output/figures/ is gitignored), so the manifest
     is the only record of which PNG a run produced; without the hash a
     superseded figure cannot be told from the current one. 11b, 15 and
-    sq2_segmented recorded this inline; every figure writer now calls this."""
+    sq2_segmented recorded this inline; every figure writer now calls this.
+
+    *paths* are the figure files (absolute), *base_dir* the root the keys are
+    relative to; a path that does not exist is left out of the returned dict."""
     return {project_relative(p, base_dir): sha256_file(p)
             for p in paths if os.path.exists(p)}
 
@@ -1627,7 +1688,10 @@ def apply_filter(df: pd.DataFrame, mask: pd.Series, filter_id: str, description:
                  attrition_log: AttritionLog) -> pd.DataFrame:
     """*df* restricted to the rows where *mask* is True; appends (filter_id,
     description, n_removed, n_remaining) to *attrition_log* and prints one
-    summary line."""
+    summary line.
+
+    Returns that restricted frame (*df* itself is not modified);
+    *attrition_log* is extended in place."""
     n_before = len(df)
     df = df[mask]
     n_removed = n_before - len(df)
