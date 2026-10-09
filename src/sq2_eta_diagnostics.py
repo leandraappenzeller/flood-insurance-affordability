@@ -225,6 +225,10 @@ def nadaraya_watson_eta(
     NO FLOOR AND NO GUARD. A bandwidth so small that nothing lies inside it
     gives g1 = g2 = 0 and eta^2 = nan, and that nan is REPORTED. Substituting a
     wider bandwidth at that point would erase the only thing worth measuring.
+
+    *q* is the threshold variable, *r1* and *r2* the two contrasts, *tau* the
+    evaluation point, *bandwidth* the kernel bandwidth. Returns {g1, g2,
+    eta_hat_sq, n_in_band, bandwidth}.
     """
     q = np.asarray(q, dtype=float)
     u2 = ((tau - q) / bandwidth) ** 2
@@ -266,6 +270,11 @@ def load_outcome(outcome: str, tr: Any, base_dir: str = BASE_DIR) -> dict[str, A
     reproduce, so they are reproduced and compared. A mismatch RAISES -- a
     diagnostic that quietly measured the wrong contrast would be worse than one
     that stopped.
+
+    *outcome* is CER, CDI or DII, *tr* the loaded 10_SQ2_threshold module,
+    *base_dir* the root the frozen artefacts are read under. Returns q, r1, r2,
+    resid, coef, X, tau_hat and n, with Cook's D, the unit ids and the LR
+    profile (gamma, sse, lr_critical_value).
     """
     panel = pd.read_parquet(os.path.join(base_dir, PANEL_SRC[0].format(outcome=outcome)))
     diag = pd.read_parquet(os.path.join(base_dir, RESID_SRC[0].format(outcome=outcome)))
@@ -501,6 +510,12 @@ def _quadratic_curve(q: np.ndarray, v: np.ndarray, xs: np.ndarray) -> np.ndarray
 
 
 def make_figure(data: dict[str, Any], frame: pd.DataFrame, path: str) -> None:
+    """Draw one outcome's four panels: g1 and g2 against q (bin means, the NW
+    curves at three c, the quadratic), eta-hat^2 against the bandwidth, and the
+    accepted LR set.
+
+    *data* is load_outcome's dict, *frame* the outcome's bandwidth sweep, *path*
+    the PNG written. Returns nothing."""
     q, r1, r2, tau = data["q"], data["r1"], data["r2"], data["tau_hat"]
     fig, ax = plt.subplots(2, 2, figsize=(15, 11))
     lo, hi = float(np.quantile(q, 0.01)), float(np.quantile(q, 0.99))
@@ -593,6 +608,13 @@ def make_figure(data: dict[str, Any], frame: pd.DataFrame, path: str) -> None:
 
 # ===========================================================================
 def main(argv: list[str] | None = None) -> int:
+    """Entry point: the eta-hat^2 bandwidth diagnostic (diagnostic only).
+
+    *argv* are the arguments (--outcomes, default all three). Per outcome:
+    sweep the bandwidth, assert scale invariance, write
+    sq2_eta_bandwidth_<outcome>.csv under
+    output/tables/sq2/diagnostics/eta_bandwidth/ and the figure under
+    output/figures/diagnostics/; then the manifest. Returns 0."""
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--outcomes", default=",".join(OUTCOMES),

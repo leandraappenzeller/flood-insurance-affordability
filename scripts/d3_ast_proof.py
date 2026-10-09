@@ -633,9 +633,19 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
         "central_mass_percentiles", "fiar_formulas", "percentile_ci", "sample_definition",
         "share_above_keys", "weighted_share_above", "weighted_share_within",
     ),
+    "sq2_build_durlauf_johnson.py": (
+        "apply_hansen_filters", "build", "load_raw", "main",
+    ),
     "sq2_core.py": (
         "aggregate_outcome_year_ct_harmonised", "holm_pvalues", "indicators_from_component_sums",
         "mwu_normal_approx", "rollup_geo", "rows_by_group", "state_county_bootstrap",
+    ),
+    "sq2_eta_diagnostics.py": (
+        "load_outcome", "main", "make_figure", "nadaraya_watson_eta",
+    ),
+    "sq2_hls_diagnostics.py": (
+        "draw_eta", "e7_grids", "e8_cells", "main", "run_e7", "run_e8", "run_e9", "run_e9_cell",
+        "sc_write", "scale_comparison_main", "sha256_of", "validate", "write_artefact",
     ),
     "sq2_slopes.py": (
         "accepted_set_for_cell", "assert_matches_committed_panel", "assert_tau_hat_pin",

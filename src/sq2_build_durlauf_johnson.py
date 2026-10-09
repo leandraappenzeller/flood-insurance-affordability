@@ -99,7 +99,10 @@ HANSEN_N: int = 96
 
 
 def load_raw(base_dir: str) -> pd.DataFrame:
-    """The raw file as a named frame. Whitespace-delimited, no header."""
+    """The raw file as a named frame. Whitespace-delimited, no header.
+
+    *base_dir* is the repository root. Raises FileNotFoundError when the file
+    is missing, ValueError on a column count other than RAW_COLUMNS'."""
     path = os.path.join(base_dir, RAW_PATH)
     if not os.path.exists(path):
         raise FileNotFoundError(
@@ -118,6 +121,9 @@ def apply_hansen_filters(raw: pd.DataFrame) -> tuple[pd.DataFrame, list[dict[str
     The order is preserved even though these filters commute, because the
     per-step counts are the audit trail: a reader comparing against growth.R
     should be able to follow it line by line.
+
+    *raw* is load_raw's frame. Returns (the filtered frame, one audit record
+    per step).
     """
     steps: list[dict[str, object]] = []
     df = raw
@@ -164,7 +170,10 @@ def hansen_transforms(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def build(base_dir: str) -> tuple[pd.DataFrame, dict[str, object]]:
-    """Raw file -> the 96-row analysis frame, with the per-step audit trail."""
+    """Raw file -> the 96-row analysis frame, with the per-step audit trail.
+
+    *base_dir* is the repository root. Raises ValueError when the sample is not
+    Hansen's 96 rows or a model column is not finite. Returns (frame, audit)."""
     raw = load_raw(base_dir)
     n_raw = len(raw)
     print(f"Read {RAW_PATH}: {n_raw} rows x {raw.shape[1]} columns")
@@ -200,6 +209,9 @@ def build(base_dir: str) -> tuple[pd.DataFrame, dict[str, object]]:
 
 
 def main() -> None:
+    """Entry point: build the Durlauf-Johnson reference sample and write it to
+    data/reference/ with its manifest (the raw file's sha256, the audit trail,
+    git state and environment). Returns nothing."""
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     out_dir = os.path.join(BASE_DIR, OUT_DIR)
     os.makedirs(out_dir, exist_ok=True)

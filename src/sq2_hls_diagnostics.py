@@ -113,6 +113,7 @@ E9_LAWS = ("normal", "rademacher")
 # shared helpers
 # ---------------------------------------------------------------------------
 def sha256_of(path: str) -> str:
+    """The sha256 hex digest of the file at *path* (read whole)."""
     with open(path, "rb") as fh:
         return hashlib.sha256(fh.read()).hexdigest()
 
@@ -122,6 +123,9 @@ def draw_eta(rng: np.random.Generator, n: int, b: int, law: str) -> np.ndarray:
 
     Rademacher has fourth moment 1 against the normal's 3, so the pair isolates
     the kurtosis of the multiplier and nothing else.
+
+    *rng* is the multiplier generator, *n* x *b* the shape, *law* "normal" or
+    "rademacher" (anything else raises ValueError). Returns the draws.
     """
     if law == "normal":
         return rng.standard_normal((n, b))
@@ -198,7 +202,11 @@ def _step1(y, q, W, c, need_xi=True):
 # E7
 # ---------------------------------------------------------------------------
 def e7_grids(q, grid, sse_seq, gamma_hat, y, W, g_ref=E7_G_REF):
-    """G0 (HLS 10 equidistant), G1 (G0 + gamma_hat), G2 (the A.6 grid)."""
+    """G0 (HLS 10 equidistant), G1 (G0 + gamma_hat), G2 (the A.6 grid).
+
+    *q* is the threshold variable, *grid* the Stage-2 candidates with their
+    *sse_seq*, *gamma_hat* the estimate, *y* and *W* the outcome and design,
+    *g_ref* the reference quantile count. Returns {G0, G1, G2}."""
     g0 = M.bootstrap_grid(grid)
     g1 = np.unique(np.concatenate([g0, [gamma_hat]]))
     clse = H.clse_gamma_tilde(y, q, np.empty((q.size, 0)), grid)
@@ -288,6 +296,14 @@ def _e7_replications(cell, r, c, n_boot, scale="kernel",
 def run_e7(r: int = E7_R, c: float = H.ROT_C, progress: bool = True,
            cell: dict[str, Any] | None = None,
            n_boot: int | None = None, scale: str = "kernel"):
+    """E7, grid resolution at production scale: coverage of the grid bootstrap
+    on G0, G1 and G2 for one cell.
+
+    *r* is the replications, *c* the bandwidth constant, *progress* prints
+    progress; *cell* and *n_boot* let the suite run it small (default
+    E7_CELL at B_BOOTSTRAP); *scale* is "kernel" (the committed E7) or "none"
+    (anything else raises ValueError). Returns (one row per grid and zeta, the
+    manifest extras)."""
     # `cell` and `n_boot` exist so the suite can exercise this path in
     # seconds. The committed artefact is always E7_CELL at B_BOOTSTRAP.
     # `scale` is "kernel" (the committed E7) or "none"; the two-arm form is
@@ -339,6 +355,8 @@ def run_e7(r: int = E7_R, c: float = H.ROT_C, progress: bool = True,
 # E8
 # ---------------------------------------------------------------------------
 def e8_cells():
+    """E8's cells from A7_CELLS: design A at phi 1/4, design C, and one design-B
+    control (n 250, median placement). No argument; returns the cell dicts."""
     def pick(design, phi=None, ns=(250, 500), placements=None):
         return [c for c in M.A7_CELLS
                 if c["design"] == design and c["n"] in ns
@@ -351,6 +369,12 @@ def e8_cells():
 def run_e8(r: int = E8_R, c_values=E8_C_VALUES, progress: bool = True,
            cells: list[dict[str, Any]] | None = None,
            n_boot: int | None = None):
+    """E8, the bandwidth constant: coverage per cell at every c in *c_values*
+    (design B only at c = 2, as a control).
+
+    *r* is the replications, *progress* prints per cell, *cells* and *n_boot*
+    override the plan and the draws. Returns (one row per c, cell and zeta, the
+    manifest extras)."""
     rows, seeds = [], {}
     for c_val in c_values:
         for cell in (cells if cells is not None else e8_cells()):
@@ -391,6 +415,11 @@ def run_e9_cell(cell, r, variant, law, c=H.ROT_C, n_boot=None, scale="kernel"):
     Split, every arm sees the identical sequence of samples.
 
     `scale` is "kernel" (the committed E9) or "none".
+
+    *cell* is the A7 cell, *r* the replications, *variant* the STEP 2 rule,
+    *law* the multiplier law, *c* the bandwidth constant and *n_boot* the draws
+    (default B_BOOTSTRAP); a scale other than the two raises ValueError. Returns
+    {cov, pin, F, valid}.
     """
     if scale not in ("kernel", "none"):
         raise ValueError("run_e9_cell writes one arm; scale must be 'kernel' or 'none'")
@@ -424,6 +453,12 @@ def run_e9_cell(cell, r, variant, law, c=H.ROT_C, n_boot=None, scale="kernel"):
 
 def run_e9(r: int = E9_R, progress: bool = True,
            plan: list | None = None, n_boot: int | None = None):
+    """E9, the STEP 2 rule and the multiplier law: coverage per arm, the sample
+    and the multipliers from separate generators.
+
+    *r* is the replications, *progress* prints per arm, *plan* overrides the
+    (design, cell, variant, law) arms and *n_boot* the draws. Returns (one row
+    per arm and zeta, the manifest extras)."""
     def pick(design, phi=None):
         return [c for c in M.A7_CELLS if c["design"] == design
                 and c["n"] in (250, 500) and (phi is None or c["phi"] == phi)]
@@ -473,6 +508,12 @@ DIAGS = {
 
 
 def write_artefact(name: str, rows, extra, base_dir: str, seconds: float) -> str:
+    """Write one E-series CSV (LF) and its manifest, which records the CSV's
+    sha256.
+
+    *name* is the diagnostic key in DIAGS, *rows* its rows, *extra* its manifest
+    extras, *base_dir* the repository root, *seconds* the runtime. Returns the
+    CSV's sha256."""
     import pandas as pd
     csv_name = DIAGS[name][0]
     rel = os.path.join(OUT_DIR, csv_name).replace(os.sep, "/")
@@ -508,7 +549,10 @@ def write_artefact(name: str, rows, extra, base_dir: str, seconds: float) -> str
 
 
 def validate(base_dir: str) -> int:
-    """Recompute each committed CSV's sha256 and compare with its manifest."""
+    """Recompute each committed CSV's sha256 and compare with its manifest.
+
+    *base_dir* is the repository root. Prints one line per artefact. Returns
+    the number missing or mismatched."""
     import json
     bad = 0
     for name, (csv_name, _fn, _what) in sorted(DIAGS.items()):
@@ -776,6 +820,11 @@ def sc_write(out_dir, new_rows, records, base_dir, plan=SC_PLAN,
     Called after EVERY cell, so a run stopped at any point leaves the cells it
     finished. Written with LF line endings: the recorded sha256 is of the bytes
     the repository holds (a57e50d).
+
+    *out_dir* is where the three files go, *new_rows* the cell's rows,
+    *records* {cell id: run record} merged into the manifest's cells, *base_dir*
+    the repository root, *plan* the MC-U plan, *runtime_seconds* recorded.
+    Returns {csv_sha256, verdict_sha256}.
     """
     import csv
     import json
@@ -853,7 +902,12 @@ def sc_write(out_dir, new_rows, records, base_dir, plan=SC_PLAN,
 
 
 def scale_comparison_main(argv, base_dir, plan=SC_PLAN, n_boot=None) -> None:
-    """--scale-comparison [--cells ID,ID] [--r N] [--out-dir DIR]"""
+    """--scale-comparison [--cells ID,ID] [--r N] [--out-dir DIR]
+
+    MC-U, the scaled-vs-unscaled runner: each selected plan cell run, both
+    arms, and written after it finishes (sc_write). *argv* holds the flags,
+    *base_dir* the repository root, *plan* the cells, *n_boot* the draws. An
+    unknown cell id raises SystemExit. Returns nothing."""
     ids = ([t.strip() for t in argv[argv.index("--cells") + 1].split(",") if t.strip()]
            if "--cells" in argv else [s["id"] for s in plan])
     known = [s["id"] for s in plan]
@@ -885,6 +939,11 @@ def scale_comparison_main(argv, base_dir, plan=SC_PLAN, n_boot=None) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Entry point. Without --run: validate the committed E-series artefacts and
+    exit 1 on a failure. --run e7|e8|e9|all [--r N]: recompute and rewrite
+    them. --scale-comparison: the MC-U runner.
+
+    *argv* are the arguments (None: sys.argv). Returns nothing."""
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     argv = list(sys.argv[1:] if argv is None else argv)
     base_dir = os.path.dirname(_HERE)
