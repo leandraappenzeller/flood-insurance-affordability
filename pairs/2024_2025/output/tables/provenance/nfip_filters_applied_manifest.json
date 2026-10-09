@@ -4,8 +4,8 @@
   "pair": "2024_2025",
   "universe": "owner_sfh",
   "pass_role": "replication_2024_2025",
-  "executed_utc": "2026-10-08T09:02:59+00:00",
-  "runtime_seconds": 139.434,
+  "executed_utc": "2026-10-09T08:59:35+00:00",
+  "runtime_seconds": 135.351,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "84e347e22451e21dc9b70458cbfc7c7e10f32ace",
+    "commit": "fa0a8f36c54188f5692c3088da41f872dc526db6",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -29,20 +29,20 @@
   },
   "inputs": [
     {
-      "path": "data/processed/nfip_sfh_primary.parquet",
-      "sha256": "fcb94ebb17f1d6b245969c58d46ba5f0a8a05abcea8747d879e7fc1ab574647e",
-      "content_sha256": "content-v1:b6ab60236c4dff4278d240bb3431be6da204d1fc9510a94f77415d2334d14f4d"
+      "path": "pairs/2024_2025/data/processed/nfip_sfh_primary.parquet",
+      "sha256": "65c98644e2e767129a5eff5df66e6800091efa383749b33452dacb08997871cb",
+      "content_sha256": "content-v1:b7e70bd73dd3dd2c0a84f1f71cae8c01b7e18ddcd74292d2a14ae2e7f3c0f8a3"
     }
   ],
   "provenance": {
     "inputs": [
       {
-        "path": "data/processed/nfip_sfh_primary.parquet",
-        "sha256": "fcb94ebb17f1d6b245969c58d46ba5f0a8a05abcea8747d879e7fc1ab574647e",
-        "size_bytes": 330069241,
-        "modified_utc": "2026-10-08T06:07:33+00:00",
+        "path": "pairs/2024_2025/data/processed/nfip_sfh_primary.parquet",
+        "sha256": "65c98644e2e767129a5eff5df66e6800091efa383749b33452dacb08997871cb",
+        "size_bytes": 313481374,
+        "modified_utc": "2026-10-08T09:00:28+00:00",
         "status": "read",
-        "content_sha256": "content-v1:b6ab60236c4dff4278d240bb3431be6da204d1fc9510a94f77415d2334d14f4d"
+        "content_sha256": "content-v1:b7e70bd73dd3dd2c0a84f1f71cae8c01b7e18ddcd74292d2a14ae2e7f3c0f8a3"
       }
     ],
     "environment_files": [
@@ -746,7 +746,7 @@
   "role": "analysis-sample construction (stage 03)",
   "declared_inputs": [
     {
-      "path": "data/processed/nfip_sfh_primary.parquet",
+      "path": "pairs/2024_2025/data/processed/nfip_sfh_primary.parquet",
       "produced_by": "00_nfip_data_load.py",
       "status": "present"
     }
