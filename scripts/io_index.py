@@ -130,16 +130,11 @@ NOT_INDEXED: dict[str, str] = {
 # every finding in code; a correction stays only until the manifest it corrects
 # is rewritten by the stage's next run, and then goes (it is redundant in the
 # union from that run on).
-_UNIT_FILES = ("data/processed/tract_units_<year>_<year>.parquet",
-               "data/processed/unit_panel_<year>_<year>.parquet")
-# Inputs a stage reads that its manifest does not yet record and that it has no
-# stage_inputs() to declare (D4.6-2): 10d, 10e and sq2_hls record 07b's unit
-# files from their run under D4.8 (run_d48) on.
-EXTRA_INPUTS: dict[str, tuple[str, ...]] = {
-    "10d_SQ2_regime_coefficients": _UNIT_FILES,
-    "10e_SQ2_slopes": _UNIT_FILES,       # build_analysis_frame -> build_base_panel
-    "sq2_hls": _UNIT_FILES,
-}
+#
+# Inputs a stage reads that its manifest does not record and that it has no
+# stage_inputs() to declare. Empty since run_d48 (fe75d70): 10d, 10e and sq2_hls
+# record 07b's unit files themselves (D4.6-2).
+EXTRA_INPUTS: dict[str, tuple[str, ...]] = {}
 # Outputs a manifest lists that the stage does not write (D4.6-3): 04's /outputs
 # globbed data/raw/acs_*.parquet and so claimed 04b's two raw pulls; until 04's
 # next run (an ACS re-pull) its committed manifest still does.
@@ -153,12 +148,6 @@ EXTRA_OUTPUTS: dict[str, tuple[str, ...]] = {
     # run (an ACS re-pull) on (D4.6-3)
     "04b_acs_race_load": ("data/raw/acs_B01001_<year>.parquet",
                           "data/raw/acs_B03002_<year>.parquet"),
-    "07_acs_nfip_match": (
-        # listed by 07's manifest from its run under D4.8 (run_d48) on (D4.6-1)
-        "data/processed/fiar_unmatched_tracts_B19013.csv",
-        "data/processed/fiar_unmatched_tracts_B25119_owner.csv",
-        "data/processed/fiar_sample_counts_B19013.csv",
-        "data/processed/fiar_sample_counts_B25119_owner.csv"),
     "sq2_validate_hansen": (
         # hansen_replication.manifest.json is the legacy format (inputs as a
         # dict, no /outputs); the table it describes sits beside it
