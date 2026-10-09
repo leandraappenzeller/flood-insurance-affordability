@@ -309,7 +309,12 @@ CI: dict[str, str] = {
 # 3  LOOKUPS AND FORMATTERS
 # ---------------------------------------------------------------------------
 def label(key: str, unit: bool = True) -> str:
-    """The canonical label of *key*, with its unit unless *unit* is False."""
+    """The canonical label of *key*, with its unit unless *unit* is False.
+
+    *key* is a glossary key (KeyError otherwise). Returns LABEL[key] alone when
+    *unit* is False or the key has no unit; otherwise the label with its unit
+    attached by the key's _FORMAT template, inside a closing parenthesis the name
+    already has ("net policy loss rate (CER, %)"), or in parentheses after it."""
     name, u = LABEL[key], UNIT[key]
     if not unit or u == NO_UNIT:
         return name
@@ -321,24 +326,37 @@ def label(key: str, unit: bool = True) -> str:
 
 
 def abbr(key: str) -> str:
-    """The short form after the first mention; the name when there is none."""
+    """The short form after the first mention; the name when there is none.
+
+    *key* is a glossary key; returns ABBR[key] (e.g. "CER") or, for a key without
+    an abbreviation, its full LABEL."""
     return ABBR.get(key, LABEL[key])
 
 
 def definition(key: str) -> str:
-    """The one-line definition of *key*."""
+    """The one-line definition of *key*: DEFINITION[key], the third field of the
+    glossary entry (KeyError for an unknown key), as the tables' footnotes and
+    the README quote it."""
     return DEFINITION[key]
 
 
 def period(y0: int, y1: int) -> str:
-    """A change window, written as "2023→2024"."""
+    """A change window, written with the glossary's arrow between the two years.
+
+    *y0* and *y1* are the first and second year of the pair; returns e.g.
+    "2023" + ARROW + "2024", the form every change axis and title uses."""
     return f"{y0}{ARROW}{y1}"
 
 
 def tercile(key: str, lo: float, hi: float) -> str:
     """A tercile with its cut points, for a legend, formatted by the key's unit:
     a % key takes *lo* and *hi* as shares and prints them in %; the income
-    terciles print their national cut points in USD thousand."""
+    terciles print their national cut points in USD thousand.
+
+    *key* is a tercile glossary key ending in _low, _middle or _high; *lo* and
+    *hi* are the two cut points (shares for a % key, USD for the income terciles).
+    Returns the label with its range, e.g. "low income tercile (up to USD <lo>
+    thousand)"."""
     pos = key.rsplit("_", 1)[1]
     if UNIT[key] == PCT:
         def k(v: float) -> str:
@@ -367,17 +385,28 @@ def ci(key: str, **fill) -> str:
 
 
 def cap(text: str) -> str:
-    """*text* with its first character upper-case (a title built from a label)."""
+    """*text* with its first character upper-case (a title built from a label).
+
+    Returns the string unchanged after the first character, so an abbreviation
+    or a unit inside it keeps its case; an empty string stays empty."""
     return text[:1].upper() + text[1:]
 
 
 def title(key: str, unit: bool = False) -> str:
-    """label(key, unit) as a title: the first character upper-case."""
+    """label(key, unit) as a title: the first character upper-case.
+
+    *key* is a glossary key, *unit* whether the unit is attached (default False,
+    as titles name the quantity and the axis carries the unit). Returns the
+    capitalised label."""
     return cap(label(key, unit))
 
 
 def name(key: str) -> str:
-    """The name without its abbreviation: "net policy loss rate" for CER."""
+    """The name without its abbreviation: "net policy loss rate" for CER.
+
+    *key* is a glossary key. Returns LABEL[key] with a trailing parenthesised
+    abbreviation removed when the key has one (ABBR); every other label is
+    returned unchanged."""
     base = LABEL[key]
     if key in ABBR and base.endswith(")"):
         return re.sub(r"\s*\([^()]*\)$", "", base)
@@ -385,7 +414,11 @@ def name(key: str) -> str:
 
 
 def tick(key: str) -> str:
-    """A category tick: the full name, the abbreviation on a second line."""
+    """A category tick: the full name, the abbreviation on a second line.
+
+    *key* is a glossary key. Returns the name, a line break and the abbreviation
+    in parentheses for a key that has one, else the label alone; the caller sets
+    it as a tick label."""
     return f"{name(key)}\n({ABBR[key]})" if key in ABBR else LABEL[key]
 
 
@@ -423,7 +456,9 @@ def wrap(text: str, width_in: float, fontsize: float = 8.0) -> str:
 
     A character budget, not a measurement: an average glyph is taken as half the
     font size wide, and 5 % of the width is left as margin. Existing line breaks
-    are kept."""
+    are kept.
+
+    Returns the wrapped text; *text* is not modified."""
     budget = max(20, int(0.95 * width_in * 72.0 / (0.5 * fontsize)))
     return "\n".join(textwrap.fill(line, budget) if line else line
                      for line in text.split("\n"))
@@ -431,7 +466,11 @@ def wrap(text: str, width_in: float, fontsize: float = 8.0) -> str:
 
 def text_height(text: str, height_in: float, fontsize: float = 8.0) -> float:
     """The height of *text* (already wrapped) as a fraction of a figure
-    *height_in* inches high, for a tight_layout rect."""
+    *height_in* inches high, for a tight_layout rect.
+
+    *text* is the wrapped footnote, *height_in* the figure height in inches,
+    *fontsize* in points (default 8). Returns the fraction of the figure height
+    the text needs (line count x fontsize x 1.3 / 72 / height_in)."""
     return (text.count("\n") + 1) * fontsize * 1.3 / 72.0 / height_in
 
 

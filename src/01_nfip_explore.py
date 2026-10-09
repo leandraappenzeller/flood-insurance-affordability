@@ -176,13 +176,21 @@ def filters_through(n: int) -> str:
 
 
 def header_from_column(column: str) -> str:
-    """Convert a camelCase column name into a 'SPACED UPPER CASE' section header."""
+    """Convert a camelCase column name into a 'SPACED UPPER CASE' section header.
+
+    *column* is an NFIP field name such as "rateMethod"; returns "RATE METHOD":
+    a space before every inner capital, then upper case."""
     return re.sub(r"(?<!^)(?=[A-Z])", " ", column).upper()
 
 
 def print_distribution(con: duckdb.DuckDBPyConnection, nfip_path: str,
                         column: str, where_clause: str) -> None:
-    """Print the value distribution of *column* under *where_clause*."""
+    """Print the value distribution of *column* under *where_clause*.
+
+    *con* is an open DuckDB connection, *nfip_path* the parquet file queried,
+    *column* the field counted and *where_clause* a full WHERE clause (or "").
+    Prints a section header and one row per value with its count and percentage,
+    most frequent first; returns nothing."""
     print(f"\n--- {header_from_column(column)} ---")
     print(con.execute(f"""
         SELECT {column}, COUNT(*) AS count,
@@ -194,7 +202,10 @@ def print_distribution(con: duckdb.DuckDBPyConnection, nfip_path: str,
 
 
 def print_skip(column: str, reason: str) -> None:
-    """Print a section header noting that no check was performed for *column*."""
+    """Print a section header noting that no check was performed for *column*.
+
+    *reason* completes the sentence "No check performed: ...". Returns nothing; the
+    skip is printed so the evidence log shows every column was considered."""
     print(f"\n--- {header_from_column(column)} ---")
     print(f"No check performed: {reason}.")
 
@@ -487,7 +498,11 @@ def run_checks(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
 
 
 def main(allow_dirty: bool = False) -> None:
-    """Entry point: set up DuckDB connection and run all exploratory checks."""
+    """Entry point: set up DuckDB connection and run all exploratory checks.
+
+    *allow_dirty* runs although the git tree is dirty. Opens a DuckDB connection
+    (3 GB, two threads) and runs run_checks on the raw extract (NFIP_PATH): the
+    printed evidence behind 03's filters. Writes no file and returns nothing."""
     # Clean-tree guard only: this stage reads the raw extract, which is
     # derived from nothing in the repository, so there is no upstream
     # artefact that could supersede it and nothing for a staleness check.

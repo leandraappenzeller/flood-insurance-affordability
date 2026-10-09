@@ -461,6 +461,19 @@ CL412_RENAMES: dict[str, dict[str, str]] = {
 # function whose docstring a D4.5 commit added, replaced or extended. Check A
 # and C compare everything else; check B every other docstring.
 D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
+    "00_nfip_data_load.py": (
+        "main",
+    ),
+    "01_nfip_explore.py": (
+        "header_from_column", "main", "print_distribution", "print_skip",
+    ),
+    "03_nfip_filters_applied.py": (
+        "main",
+    ),
+    "03b_counting_unit_diagnostic.py": (
+        "connect", "main", "part_b_cancellation", "part_d_phantom_snapshot",
+        "part_e_coverage_caps", "report", "scalar",
+    ),
     "core_geo.py": (
         "build_ct_tract_map", "ct_tract_map", "format_ct_report", "geoid", "join_tracts",
         "successor_rescue",
@@ -471,6 +484,10 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
         "file_provenance", "git_state", "input_record", "load_sibling", "primary_reads_extra",
         "primary_years", "provenance_block", "recorded_input_hashes", "run_root",
         "stage_manifest",
+    ),
+    "labels.py": (
+        "abbr", "cap", "definition", "label", "name", "period", "tercile", "text_height", "tick",
+        "title", "wrap",
     ),
     "nfip_universes.py": (
         "explore_filter_sql", "occupancy_predicate", "rule_set",

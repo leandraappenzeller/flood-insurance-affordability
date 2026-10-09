@@ -404,7 +404,17 @@ def apply_explore_filters(
 
 
 def main(allow_dirty: bool = False, force: bool = False) -> None:
-    """Entry point: load, filter, report, and save the analysis-ready dataset."""
+    """Entry point: load, filter, report, and save the analysis-ready dataset.
+
+    Reads the run's data/processed/nfip_sfh_primary.parquet (the file stage_inputs
+    declares) and the raw extract for the variables 00 does not carry, applies
+    the documented filters with their attrition report, and writes
+    data/processed/nfip_sfh_analysis.parquet under the run root, with its manifest
+    and log.
+    *allow_dirty* runs although the git tree is dirty (recorded in the manifest);
+    *force* runs although a declared input is older than what it was derived from
+    (the overridden inputs are recorded).
+     Returns nothing."""
     # Artefacts that correspond to no commit cannot support a
     # reproducibility claim; an input superseded by something it was
     # derived from produces numbers about a sample that no longer

@@ -260,7 +260,9 @@ def _assert_contents_cap_matches_filter_03(base_dir: str) -> None:
 
 
 def connect() -> duckdb.DuckDBPyConnection:
-    """Same DuckDB settings as the rest of the pipeline."""
+    """A DuckDB connection with the pipeline's settings: memory_limit 3 GB and
+    two threads, as the other stages use. No argument; returns the open
+    connection, which the caller closes."""
     con = duckdb.connect()
     con.execute("SET memory_limit='3GB'")
     con.execute("SET threads=2")
@@ -279,6 +281,8 @@ def describe_schema(con: duckdb.DuckDBPyConnection, path: str) -> pd.DataFrame:
 
 
 def scalar(con: duckdb.DuckDBPyConnection, sql: str) -> float:
+    """Run *sql*, a query returning one value, on *con* and return that value as
+    a float (the first column of the first row)."""
     return float(con.execute(sql).fetchone()[0])
 
 
@@ -365,6 +369,11 @@ def part_b_cancellation(
     Non-payment cancellations are counted and reported separately. They are an
     affordability outcome and a candidate SQ2 signal, so they must not be
     folded into a data-quality total.
+
+    *con* is an open DuckDB connection, *path* the analysis parquet, *columns*
+    its column names (a part whose fields are missing returns a one-row
+    status frame instead). Returns the part B table, one row per year and
+    quantity.
     """
     needed = {"cancellationDateOfFloodPolicy", "cancellationVoidanceReasonCode"}
     missing = needed - columns
@@ -610,6 +619,9 @@ def part_d_phantom_snapshot(
     Parametrised over YEARS x SNAPSHOT_MONTH_DAYS so the 31 December count is
     one row among several rather than a hard-coded date; the 31 August rows are
     the ones comparable to CBO (2017).
+
+    *con*, *path* and *columns* as for part_b_cancellation. Returns the part D
+    table, one row per year and snapshot date.
     """
     if "cancellationDateOfFloodPolicy" not in columns:
         return pd.DataFrame([{
@@ -714,6 +726,10 @@ def part_e_coverage_caps(
     reconstruction-cost index. Rebuilding costs have generally outpaced consumer
     prices, so this is a conservative LOWER BOUND on the erosion measured in
     rebuilding terms.
+
+    *con* is an open DuckDB connection, *prefiltered_path* the pre-Filter-7
+    file (nfip_sfh_primary.parquet), *cpi_u* the CPI-U annual averages by year
+    (core_io.load_cpi_u). Returns the part E table.
     """
     rows: list[dict[str, object]] = []
 
@@ -792,6 +808,11 @@ def part_e_coverage_caps(
 
 def report(df_a: pd.DataFrame, df_b: pd.DataFrame, df_c: pd.DataFrame,
            df_d: pd.DataFrame, df_e: pd.DataFrame) -> None:
+    """Print the counting-unit report: one section per part, A to E.
+
+    *df_a* to *df_e* are the five part tables (a part that could not run carries
+    a status column, printed as such). Writes nothing and returns nothing; the
+    tables themselves are written by main()."""
     print("=" * 74)
     print("03b - COUNTING UNIT DIAGNOSTIC (read-only)")
     print("=" * 74)
@@ -913,6 +934,17 @@ def report(df_a: pd.DataFrame, df_b: pd.DataFrame, df_c: pd.DataFrame,
 
 
 def main(allow_dirty: bool = False, force: bool = False) -> None:
+    """Entry point: the counting-unit diagnostic, parts A to E, on the primary run.
+
+    Refuses to run in a pass (require_primary_run). Reads the analysis extract,
+    the pre-Filter-7 file (part E) and the CPI-U reference, writes the six
+    03b_counting_unit_*.csv tables under output/tables/pipeline/counting_unit/,
+    prints the report and writes the manifest and log.
+    *allow_dirty* runs although the git tree is dirty (recorded in the manifest);
+    *force* runs although a declared input is older than what it was derived from
+    (the overridden inputs are recorded).
+
+    Returns nothing."""
     # Artefacts that correspond to no commit cannot support a
     # reproducibility claim; an input superseded by something it was
     # derived from produces numbers about a sample that no longer

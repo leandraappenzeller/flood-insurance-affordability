@@ -227,7 +227,17 @@ def load_and_filter(nfip_path: str, output_path: str) -> int:
 
 
 def main(allow_dirty: bool = False, force: bool = False) -> None:
-    """Entry point: resolve paths and run the load-and-filter pipeline."""
+    """Entry point: resolve paths and run the load-and-filter pipeline.
+
+    Reads the raw OpenFEMA extract (data/raw/FimaNfipPoliciesV2.parquet), keeps
+    the owner-occupied single-family universe (nfip_universes' occupancy
+    predicate and SELECT_COLUMNS) and writes data/processed/nfip_sfh_primary.parquet
+    under the run root, with its manifest and log.
+    *allow_dirty* runs although the git tree is dirty (recorded in the manifest);
+    *force* runs although a declared input is older than what it was derived from
+    (the overridden inputs are recorded).
+
+    Returns nothing."""
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     _started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
