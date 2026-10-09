@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-09T05:52:37+00:00",
-  "runtime_seconds": 11.879,
+  "executed_utc": "2026-10-09T13:18:28+00:00",
+  "runtime_seconds": 11.506,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "69cbc94c853f40c822442830497c72b7de9c3291",
+    "commit": "a26b346c6a741ea9884f801c2ff82f11675dbba2",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -131,7 +131,7 @@
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
         "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
         "size_bytes": 5783846,
-        "modified_utc": "2026-10-08T06:43:43+00:00",
+        "modified_utc": "2026-10-09T07:44:55+00:00",
         "status": "read",
         "content_sha256": "content-v1:80b013dcdeaa1e7ff9f63832ec4e328b32a7860c6c3b6a8f04e322a77b2befab"
       },
@@ -919,7 +919,7 @@
     }
   ],
   "output_sha256": {
-    "output/tables/sq3/primary/sq3_group_means_terciles.csv": "598d634f743e72914e8162d6fb05bda9d6d4605286a350893950dab0249e087b",
+    "output/tables/sq3/primary/sq3_group_means_terciles.csv": "89500f3f0b3c65b2399c2f40d641d4a05315e8e348b806f72340ef5a39aa63c1",
     "output/tables/sq3/primary/sq3_group_means_majority.csv": "4d4e52b9273679b13db2c4d4f502b6dc750db0d5058bf7f552129898c926d2ef",
     "output/tables/sq3/primary/sq3_raw_bins.csv": "363842b20cfd31c3690c16cb771d0977a4148cfbee1971f1876e199fb6e6167d",
     "output/tables/sq3/primary/sq3_raw_lowess.csv": "9c02af44d98caa44f6194115651e83d30ec3d298a1a4af85ae46e86274c89aa8",
@@ -957,6 +957,16 @@
       "sample": "observed",
       "outcome": "max_share_y1",
       "n": 24850
+    },
+    "H4e-share": {
+      "sample": "observed",
+      "outcome": "crs_discount_share",
+      "n": 24850
+    },
+    "H4e-depth": {
+      "sample": "observed_crs",
+      "outcome": "crs_depth",
+      "n": 14839
     },
     "H5a": {
       "sample": "cer",
