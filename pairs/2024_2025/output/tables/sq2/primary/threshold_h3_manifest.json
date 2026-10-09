@@ -4,8 +4,8 @@
   "pair": "2024_2025",
   "universe": "owner_sfh",
   "pass_role": "replication_2024_2025",
-  "executed_utc": "2026-10-08T10:03:21+00:00",
-  "runtime_seconds": 3156.7,
+  "executed_utc": "2026-10-09T09:55:16+00:00",
+  "runtime_seconds": 3185.844,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "5b0c56e9c175a478b410354a40f1ef6e1d46875d",
+    "commit": "76aa1923c820c50d488f3f294022d5ca6a5d4fdd",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -29,14 +29,19 @@
   },
   "inputs": [
     {
+      "path": "pairs/2024_2025/data/processed/nfip_sfh_analysis.parquet",
+      "sha256": "032f09ca3172ce777beec94ecf445391e65eddcb6b096bd2612950aa451f199b",
+      "content_sha256": "content-v1:7100bd46c4325938e1d56220c7e8dfde0db37a98cc344145cb92c7f8e1717caf"
+    },
+    {
       "path": "data/processed/fiar_tract_B19013_2024.parquet",
       "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
       "content_sha256": "content-v1:80b013dcdeaa1e7ff9f63832ec4e328b32a7860c6c3b6a8f04e322a77b2befab"
     },
     {
-      "path": "pairs/2024_2025/data/processed/nfip_sfh_analysis.parquet",
-      "sha256": "032f09ca3172ce777beec94ecf445391e65eddcb6b096bd2612950aa451f199b",
-      "content_sha256": "content-v1:7100bd46c4325938e1d56220c7e8dfde0db37a98cc344145cb92c7f8e1717caf"
+      "path": "data/processed/fiar_tract_B19013_2023.parquet",
+      "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
+      "content_sha256": "content-v1:fbcc1c370f9b5730024e9168af9d63bb182d7ae59690b136d53a4fd40c113288"
     },
     {
       "path": "data/processed/acs_analysis_2024.parquet",
@@ -44,28 +49,53 @@
       "content_sha256": "content-v1:92e419da451f3f958ca03ebf1e328c9d28d203c31dfc9d62483cee6469dd3d12"
     },
     {
-      "path": "data/processed/fiar_tract_B19013_2023.parquet",
-      "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
-      "content_sha256": "content-v1:fbcc1c370f9b5730024e9168af9d63bb182d7ae59690b136d53a4fd40c113288"
+      "path": "data/raw/tab20_tract20_tract10_natl.txt",
+      "sha256": "3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17"
+    },
+    {
+      "path": "data/raw/acs22_cousub22_tract22_st09.txt",
+      "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591"
+    },
+    {
+      "path": "pairs/2024_2025/data/processed/tract_units_2024_2025.parquet",
+      "sha256": "0caa967e8e6ab8a706e9bb3c28da7ce83266cb68dcee3f9735bcb9cebd248601",
+      "content_sha256": "content-v1:d34ba58824745e88128ee29378bb7aa2917f4fadc74bed702ef9bc2fda48ad4c"
+    },
+    {
+      "path": "pairs/2024_2025/data/processed/unit_panel_2024_2025.parquet",
+      "sha256": "e5a8737a991cab25fb843bc17d93c3aa83e01cf8b8fec6d599d43e2c426f378a",
+      "content_sha256": "content-v1:7c54622004d6bc1044dbb9ab9db4d83676895171c46e385a01c71361330ef7bf"
+    },
+    {
+      "path": "pairs/2024_2025/output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
+      "sha256": "0c6c2060d62ec4c0ee1b43a7eb0ae278e1c702aeb14ed6948117c5964c9ded7a"
     }
   ],
   "provenance": {
     "inputs": [
       {
+        "path": "pairs/2024_2025/data/processed/nfip_sfh_analysis.parquet",
+        "sha256": "032f09ca3172ce777beec94ecf445391e65eddcb6b096bd2612950aa451f199b",
+        "size_bytes": 258734519,
+        "modified_utc": "2026-10-09T08:59:35+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:7100bd46c4325938e1d56220c7e8dfde0db37a98cc344145cb92c7f8e1717caf"
+      },
+      {
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
         "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
         "size_bytes": 5783846,
-        "modified_utc": "2026-10-08T06:43:43+00:00",
+        "modified_utc": "2026-10-09T07:44:55+00:00",
         "status": "read",
         "content_sha256": "content-v1:80b013dcdeaa1e7ff9f63832ec4e328b32a7860c6c3b6a8f04e322a77b2befab"
       },
       {
-        "path": "pairs/2024_2025/data/processed/nfip_sfh_analysis.parquet",
-        "sha256": "032f09ca3172ce777beec94ecf445391e65eddcb6b096bd2612950aa451f199b",
-        "size_bytes": 258734519,
-        "modified_utc": "2026-10-08T09:02:59+00:00",
+        "path": "data/processed/fiar_tract_B19013_2023.parquet",
+        "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
+        "size_bytes": 5768457,
+        "modified_utc": "2026-10-09T07:44:55+00:00",
         "status": "read",
-        "content_sha256": "content-v1:7100bd46c4325938e1d56220c7e8dfde0db37a98cc344145cb92c7f8e1717caf"
+        "content_sha256": "content-v1:fbcc1c370f9b5730024e9168af9d63bb182d7ae59690b136d53a4fd40c113288"
       },
       {
         "path": "data/processed/acs_analysis_2024.parquet",
@@ -76,12 +106,41 @@
         "content_sha256": "content-v1:92e419da451f3f958ca03ebf1e328c9d28d203c31dfc9d62483cee6469dd3d12"
       },
       {
-        "path": "data/processed/fiar_tract_B19013_2023.parquet",
-        "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
-        "size_bytes": 5768457,
-        "modified_utc": "2026-10-08T06:43:43+00:00",
+        "path": "data/raw/tab20_tract20_tract10_natl.txt",
+        "sha256": "3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17",
+        "size_bytes": 18686287,
+        "modified_utc": "2026-06-19T11:31:32+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/acs22_cousub22_tract22_st09.txt",
+        "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591",
+        "size_bytes": 136368,
+        "modified_utc": "2026-08-08T16:45:10+00:00",
+        "status": "read"
+      },
+      {
+        "path": "pairs/2024_2025/data/processed/tract_units_2024_2025.parquet",
+        "sha256": "0caa967e8e6ab8a706e9bb3c28da7ce83266cb68dcee3f9735bcb9cebd248601",
+        "size_bytes": 1718534,
+        "modified_utc": "2026-10-09T09:01:39+00:00",
         "status": "read",
-        "content_sha256": "content-v1:fbcc1c370f9b5730024e9168af9d63bb182d7ae59690b136d53a4fd40c113288"
+        "content_sha256": "content-v1:d34ba58824745e88128ee29378bb7aa2917f4fadc74bed702ef9bc2fda48ad4c"
+      },
+      {
+        "path": "pairs/2024_2025/data/processed/unit_panel_2024_2025.parquet",
+        "sha256": "e5a8737a991cab25fb843bc17d93c3aa83e01cf8b8fec6d599d43e2c426f378a",
+        "size_bytes": 20013374,
+        "modified_utc": "2026-10-09T09:01:39+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:7c54622004d6bc1044dbb9ab9db4d83676895171c46e385a01c71361330ef7bf"
+      },
+      {
+        "path": "pairs/2024_2025/output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
+        "sha256": "0c6c2060d62ec4c0ee1b43a7eb0ae278e1c702aeb14ed6948117c5964c9ded7a",
+        "size_bytes": 10602,
+        "modified_utc": "2026-10-09T09:02:08+00:00",
+        "status": "read"
       }
     ],
     "environment_files": [
@@ -868,6 +927,21 @@
       "path": "data/raw/acs22_cousub22_tract22_st09.txt",
       "produced_by": "a manual Census download \u2014 acs22_cousub22_tract22_st09.txt, the 2022 Connecticut relationship file",
       "status": "present"
+    },
+    {
+      "path": "pairs/2024_2025/data/processed/tract_units_2024_2025.parquet",
+      "produced_by": "07b_tract_units.py",
+      "status": "present"
+    },
+    {
+      "path": "pairs/2024_2025/data/processed/unit_panel_2024_2025.parquet",
+      "produced_by": "07b_tract_units.py",
+      "status": "present"
+    },
+    {
+      "path": "pairs/2024_2025/output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
+      "produced_by": "sq2_hls.py (Part B)",
+      "status": "present"
     }
   ],
   "primary_tree_reads": [
@@ -875,9 +949,17 @@
       "path": "data/processed/fiar_tract_B19013_2024.parquet",
       "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
       "size_bytes": 5783846,
-      "modified_utc": "2026-10-08T06:43:43+00:00",
+      "modified_utc": "2026-10-09T07:44:55+00:00",
       "status": "read",
       "content_sha256": "content-v1:80b013dcdeaa1e7ff9f63832ec4e328b32a7860c6c3b6a8f04e322a77b2befab"
+    },
+    {
+      "path": "data/processed/fiar_tract_B19013_2023.parquet",
+      "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
+      "size_bytes": 5768457,
+      "modified_utc": "2026-10-09T07:44:55+00:00",
+      "status": "read",
+      "content_sha256": "content-v1:fbcc1c370f9b5730024e9168af9d63bb182d7ae59690b136d53a4fd40c113288"
     },
     {
       "path": "data/processed/acs_analysis_2024.parquet",
@@ -888,12 +970,18 @@
       "content_sha256": "content-v1:92e419da451f3f958ca03ebf1e328c9d28d203c31dfc9d62483cee6469dd3d12"
     },
     {
-      "path": "data/processed/fiar_tract_B19013_2023.parquet",
-      "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
-      "size_bytes": 5768457,
-      "modified_utc": "2026-10-08T06:43:43+00:00",
-      "status": "read",
-      "content_sha256": "content-v1:fbcc1c370f9b5730024e9168af9d63bb182d7ae59690b136d53a4fd40c113288"
+      "path": "data/raw/tab20_tract20_tract10_natl.txt",
+      "sha256": "3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17",
+      "size_bytes": 18686287,
+      "modified_utc": "2026-06-19T11:31:32+00:00",
+      "status": "read"
+    },
+    {
+      "path": "data/raw/acs22_cousub22_tract22_st09.txt",
+      "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591",
+      "size_bytes": 136368,
+      "modified_utc": "2026-08-08T16:45:10+00:00",
+      "status": "read"
     }
   ],
   "config": {
