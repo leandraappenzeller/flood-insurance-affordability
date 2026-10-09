@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-09T05:52:13+00:00",
-  "runtime_seconds": 79.548,
+  "executed_utc": "2026-10-09T13:18:02+00:00",
+  "runtime_seconds": 117.78,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "0c376564263ec75e0360f349bc4cbee62b18c896",
+    "commit": "af5e3e061ebb7e8617b9b009a71b210aba0ae56c",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -131,7 +131,7 @@
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
         "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
         "size_bytes": 5783846,
-        "modified_utc": "2026-10-08T06:43:43+00:00",
+        "modified_utc": "2026-10-09T07:44:55+00:00",
         "status": "read",
         "content_sha256": "content-v1:80b013dcdeaa1e7ff9f63832ec4e328b32a7860c6c3b6a8f04e322a77b2befab"
       },
@@ -1005,6 +1005,63 @@
       "sample": "observed"
     },
     {
+      "hypothesis": "H4e-share",
+      "role": "primary",
+      "outcome": "crs_discount_share",
+      "regressors": [
+        "poverty"
+      ],
+      "joint_terms": [
+        "poverty"
+      ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal"
+      ],
+      "state_fixed_effects": true,
+      "family": "fractional logit (Papke-Wooldridge)",
+      "sample": "observed",
+      "registration": "preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision 2026-10-09"
+    },
+    {
+      "hypothesis": "H4e-depth",
+      "role": "primary",
+      "outcome": "crs_depth",
+      "regressors": [
+        "poverty"
+      ],
+      "joint_terms": [
+        "poverty"
+      ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal"
+      ],
+      "state_fixed_effects": true,
+      "family": "OLS",
+      "sample": "observed_crs",
+      "registration": "preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision 2026-10-09"
+    },
+    {
+      "hypothesis": "H4e-depth-5",
+      "role": "sensitivity",
+      "outcome": "crs_depth",
+      "regressors": [
+        "poverty"
+      ],
+      "joint_terms": [
+        "poverty"
+      ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal"
+      ],
+      "state_fixed_effects": true,
+      "family": "OLS",
+      "sample": "observed_crs5",
+      "registration": "preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision 2026-10-09"
+    },
+    {
       "hypothesis": "H5a",
       "role": "primary",
       "outcome": "CER",
@@ -1093,6 +1150,65 @@
       "state_fixed_effects": true,
       "family": "OLS",
       "sample": "cdidii"
+    },
+    {
+      "hypothesis": "H5e",
+      "role": "primary",
+      "outcome": "presence_exit",
+      "regressors": [
+        "poverty"
+      ],
+      "joint_terms": [
+        "poverty"
+      ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal",
+        "log_n_policies_y0"
+      ],
+      "state_fixed_effects": true,
+      "family": "GLM Binomial (logit)",
+      "sample": "exit",
+      "registration": "not preregistered (author decision 2026-10-09)"
+    },
+    {
+      "hypothesis": "H5e-nosize",
+      "role": "sensitivity",
+      "outcome": "presence_exit",
+      "regressors": [
+        "poverty"
+      ],
+      "joint_terms": [
+        "poverty"
+      ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal"
+      ],
+      "state_fixed_effects": true,
+      "family": "GLM Binomial (logit)",
+      "sample": "exit",
+      "registration": "not preregistered (author decision 2026-10-09)"
+    },
+    {
+      "hypothesis": "H5e-2",
+      "role": "sensitivity",
+      "outcome": "presence_exit",
+      "regressors": [
+        "poverty"
+      ],
+      "joint_terms": [
+        "poverty"
+      ],
+      "controls": [
+        "log_owner_occ",
+        "flood_eal",
+        "log_n_policies_y0"
+      ],
+      "state_fixed_effects": true,
+      "family": "GLM Binomial (logit)",
+      "sample": "exit2",
+      "registration": "not preregistered (author decision 2026-10-09)"
     },
     {
       "hypothesis": "H6a",
@@ -1337,7 +1453,20 @@
     "fixed_effects": "state_fips",
     "h4a_d": "restores D1 B1 (preregistration_sq4.md A5, A8-A10; decisions_sq4.md:825-826, 1135, 1338)",
     "h5a_d_h6a_d": "new in CL-3.13, author decision 2026-09-29, not preregistered",
+    "h4e": "a choice: the preregistration (D-SPEC H9) names no controls; B1 + State FE as for H4a-d (author ruling 2026-10-09)",
+    "h5e": "B1 + State FE + log_n_policies_y0 (book size; H5e-nosize without it), author ruling 2026-10-09",
     "r1": "decisions_sq4.md:209-211 applies to no current model"
+  },
+  "h4e_crs": {
+    "field": "crsClassCode, the CRS class used to rate the policy (never community participation)",
+    "count": "sq2_core.aggregate_outcome_year_ct_harmonised(include_crs=True): the rows and in-force predicate of n_policies",
+    "share": "class 1-9 policies / policies in force; NULL and class 10 = no discount (D-M1)",
+    "depth": "policy-weighted mean class among class 1-9 policies, lower = deeper, class units (A2)",
+    "depth_sensitivity_floor": 5
+  },
+  "h5e_exit": {
+    "outcome": "1 = >= 1 policy in force at the first year end and none at the second; on 07b's merged tract units (C20)",
+    "universe": ">= 1 policy at the first year end (H5e-2: >= 2)"
   },
   "n_no_nri_eal": 0,
   "samples": {
@@ -1360,6 +1489,7 @@
         "H4b-USD",
         "H4c",
         "H4d",
+        "H4e-share",
         "H6b",
         "H6b-USD",
         "H6c",
@@ -1382,6 +1512,31 @@
         "H5b-MAX",
         "H5c",
         "H5d"
+      ]
+    },
+    "observed_crs": {
+      "name": "observed tracts with at least one policy rated with a CRS discount class (1-9)",
+      "hypotheses": [
+        "H4e-depth"
+      ]
+    },
+    "observed_crs5": {
+      "name": "observed tracts with at least 5 policies rated with a CRS discount class (1-9)",
+      "hypotheses": [
+        "H4e-depth-5"
+      ]
+    },
+    "exit": {
+      "name": "tract units with at least one policy in force at the first year end",
+      "hypotheses": [
+        "H5e",
+        "H5e-nosize"
+      ]
+    },
+    "exit2": {
+      "name": "tract units with at least two policies in force at the first year end",
+      "hypotheses": [
+        "H5e-2"
       ]
     }
   },
@@ -1417,9 +1572,6 @@
     "household_fiar": "median_premium / B19001 bracket midpoint (core_stats.B19001_MIDPOINTS; preregistration_sq4.md G1)",
     "inference": "descriptive; the pre-registered confirmatory test is not implemented"
   },
-  "not_estimated": [
-    "H4e: community premium relief - needs the in-force predicate of 07; see the docstring"
-  ],
   "vcov": "cluster-robust on five-digit county FIPS",
   "burden_grid": [
     0.01,
@@ -1434,11 +1586,17 @@
     "output/figures/sq3/diagnostics/H4b-USD_mean_cov_y1.png": "36b83870b023f13ad19b1de5ab3432c2fff8aa56e8e9e43323764a90fe10a8a1",
     "output/figures/sq3/diagnostics/H4c_share_contents_y1.png": "3a0fe68676aba1a23df6d87494c6bef970caa22fde09e42947513d89fe2b905b",
     "output/figures/sq3/diagnostics/H4d_mean_dedb_y1.png": "15a34f3d223597477c316f9f9259399ee532ec8c64841cd90eea5c97588a1dc7",
+    "output/figures/sq3/diagnostics/H4e-share_crs_discount_share.png": "00fc58ff18bb4b8e6cbc6ccfd94e5d1016a7e456922d0003ad69a1eebfecc550",
+    "output/figures/sq3/diagnostics/H4e-depth_crs_depth.png": "4f3e02249805af6396c56f936dd66a4b092b8d660b9fd2960663f25c1b4880f3",
+    "output/figures/sq3/diagnostics/H4e-depth-5_crs_depth.png": "4f150416d62317027a9f6aa0cc95b5a655e87553982d35a0443ddd45f175ec3a",
     "output/figures/sq3/diagnostics/H5a_CER.png": "c7f5d0a83aef0dcddf9d00b00ea07793d2d60210fd4f3cea5e79a2997c337bd4",
     "output/figures/sq3/diagnostics/H5b_CDI.png": "b782d81fdeec7a4a28830bf08559320081602a2cb9e49008757dc11d15407904",
     "output/figures/sq3/diagnostics/H5b-MAX_max_share_decline.png": "40088e116034fb03b1b58577460bad62d8e3d52a28c7a6985f143dc8257fcdea",
     "output/figures/sq3/diagnostics/H5c_CTU.png": "2666ccaf0a422dbd6e7736a6cb87887ea591f7d0b1d980fc5f06af9b7a2ddc71",
     "output/figures/sq3/diagnostics/H5d_DII_building.png": "60633518f637d09b4cef4cfe45b9e0e3e32c8be57749e8edff55a02fc38ce725",
+    "output/figures/sq3/diagnostics/H5e_presence_exit.png": "942a7610a07026ff7ebfda652f2e9d02d217a6fd25d437a7977d5c80f2bba0a7",
+    "output/figures/sq3/diagnostics/H5e-nosize_presence_exit.png": "e1744e0cde7ecb66da9e4a80747e3c5af3037b3c26f583971af9270780d14620",
+    "output/figures/sq3/diagnostics/H5e-2_presence_exit.png": "22e717288d177f760aadbf0a6a9bb85220182b2b3873f229269f9443efa8ec18",
     "output/figures/sq3/diagnostics/H6a_has_policy.png": "1a9b9ae2feaf71e1e0c3ef6ce896f0e79ee1c5b647f63ce0c70e67d1c9031edf",
     "output/figures/sq3/diagnostics/H6b_max_share_y1.png": "6d50eafbae303b0678a96195a83ebb02cd596e539623ea5d8cc72ca408ca158c",
     "output/figures/sq3/diagnostics/H6b-USD_mean_cov_y1.png": "aa3301fa516673c386382b04d627555fc0158b762b85e46091d093e87230da5b",
@@ -1449,8 +1607,8 @@
     "output/figures/sq3/diagnostics/H6c-P_share_contents_y1.png": "3b93ee9d3927b6295cd411e0981bb1299102ae9167efb88355cbe35552074747",
     "output/figures/sq3/diagnostics/H6d-P_mean_dedb_y1.png": "04257dac9313fd416f75a2011b7f42268ef2017f8025a6e10154d3e8c9decb01",
     "output/figures/sq3/sq3_H7_misclassification.png": "0bd11d60a53e4e72977b31486cf2f808cf8fd48937e37105295ccf2eb572ab05",
-    "output/figures/sq3/sq3_H4_poverty.png": "c383f41a31cd1444af6b3fa1782f4eee9ab40b2d4efbb6605fd7d4ad2ea0d82f",
-    "output/figures/sq3/sq3_H5_poverty.png": "a41041c9cddf4287f88b61e41d72f8f4c189664ee2c7caecad9434510808986d",
+    "output/figures/sq3/sq3_H4_poverty.png": "1d2ae694a98a6140b9271cb08346eb1bd369e384f03f626f551fabe7cab18a7e",
+    "output/figures/sq3/sq3_H5_poverty.png": "0fa1390f94ec44b53f0395ff230a8a7df764d6cbdad3e8830b2dc2912740ff8a",
     "output/figures/sq3/sq3_H6_shares.png": "09262e32c491374ecc25569469f186bcadf073a464cca118ae19daa7f03294bb"
   },
   "manifest_path": "output/tables/sq3/primary/sq3_manifest.json"
