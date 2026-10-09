@@ -1949,7 +1949,7 @@ RETIRED = RETIRED + _retire(
 )
 
 # ===============================================================
-# D4.8 (2026-10-09) - STAGED, SWITCHED OFF: 10 and 10b record every input they read
+# D4.8 (2026-10-09) - 10 and 10b record every input they read; RETIRED 2026-10-09
 # ===============================================================
 # D4.6-2 / D4.6-4: 10_SQ2_threshold's stage_inputs now declares 07b's two unit
 # files (read by build_base_panel) and sq2_hls's mandatory points (read by
@@ -1960,7 +1960,6 @@ RETIRED = RETIRED + _retire(
 # entries licence the three input subtrees, and nothing else in either manifest.
 # Procedure (CH-1): run 10 -> 10b (run_d48); set the switch on and run this
 # module (both entries LIVE, nothing else moved); re-capture; retire.
-D48_DECLARED_READS_LIVE: bool = True
 _D48_DECLARED_READS: tuple[LedgerEntry, ...] = tuple(
     LedgerEntry(
         artefact=path,
@@ -1976,7 +1975,16 @@ _D48_DECLARED_READS: tuple[LedgerEntry, ...] = tuple(
         "output/tables/sq2/robustness/sq2_robustness_manifest.json",
     )
 )
-LEDGER = LEDGER + (_D48_DECLARED_READS if D48_DECLARED_READS_LIVE else ())
+# RETIRED 2026-10-09: verified LIVE with the switch on against the pre-capture
+# baseline, then realised in the re-capture 8be98bc. The switch is gone;
+# LEDGER is back to the two C2 new_file entries.
+RETIRED = RETIRED + _retire(
+    _D48_DECLARED_READS,
+    on="2026-10-09",
+    reason=("spent: verified LIVE by test_ledger_entries_are_live against the "
+            "pre-capture baseline (run_d48), then realised in the SQ2 "
+            "baseline re-captured by the author in 8be98bc"),
+)
 
 
 
