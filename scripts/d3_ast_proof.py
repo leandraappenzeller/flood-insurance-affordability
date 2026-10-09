@@ -544,6 +544,16 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
         "unit_harmonize", "write_run_manifest", "zone_composition", "zone_expr_sql",
         "zone_extensions", "zone_premium_drift", "zone_tercile_matrix",
     ),
+    "10_SQ2_threshold.py": (
+        "accepted_set_components", "apply_outcome_base_filters", "assign_h3_verdict",
+        "build_analysis_frame", "build_base_panel", "build_candidate_comparison",
+        "build_h3_summary", "build_threshold_grid_hansen_trim", "compute_weak_id_flags",
+        "drop_incomplete", "fiar_ratio_to_pct", "fit_null_model", "hbs_by_income_tercile",
+        "intermediates_stem", "manifest_inputs", "outcome_ratio_to_pp", "prepare_cell_sample",
+        "print_candidate_comparison", "print_hbs_report", "regime_relationship",
+        "regime_residual_diagnostics", "regime_vif_table", "resolve_out_dirs", "run_h3_analysis",
+        "unit_file_paths",
+    ),
     "10b_SQ2_robustness.py": (
         "assign_h2_verdict", "main", "run_robustness",
     ),
