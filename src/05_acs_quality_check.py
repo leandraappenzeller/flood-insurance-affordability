@@ -179,7 +179,11 @@ CHECKED_ACS_TABLES: tuple[str, ...] = (
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
-    """Every raw ACS table this stage checks, one per (table, year)."""
+    """Every raw ACS table this stage checks, one per (table, year).
+
+    *base_dir* is the repository root. Returns one StageInput per table of
+    CHECKED_ACS_TABLES and analysis year: data/raw/acs_<table>_<year>.parquet,
+    produced by 04."""
     raw = os.path.join(base_dir, RAW_DATA_DIR)
     return [core_io.StageInput(
         path=os.path.join(raw, f"acs_{table}_{year}.parquet"),

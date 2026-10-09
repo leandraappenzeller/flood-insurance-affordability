@@ -104,7 +104,10 @@ OUT_MANIFEST: str = os.path.join("output", "tables", "provenance",
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
-    """No file inputs: this stage DOWNLOADS from the Census API."""
+    """No file inputs: this stage DOWNLOADS from the Census API.
+
+    *base_dir* is accepted for the shared stage_inputs signature and unused;
+    returns an empty list, so the staleness guard has nothing to compare."""
     return []
 
 
@@ -151,7 +154,11 @@ SHARE_SUM_TOLERANCE: float = 1e-9
 # 4  DOWNLOAD
 # #####################################################################
 def raw_path(raw_dir: str, table_id: str, analysis_year: int) -> str:
-    """Where download_table writes one raw pull: beside 04's tables, same naming."""
+    """Where download_table writes one raw pull: beside 04's tables, same naming.
+
+    *raw_dir* is data/raw, *table_id* the ACS table ("B03002", "B01001"),
+    *analysis_year* the year. Returns <raw_dir>/acs_<table_id>_<year>.parquet; main
+    lists the same path among this stage's outputs (D4.6-3)."""
     return os.path.join(raw_dir, f"acs_{table_id}_{analysis_year}.parquet")
 
 
@@ -162,6 +169,12 @@ def download_table(c: Census, table_def: dict[str, Any], table_id: str,
     Delegates to 04's fetch_state_table so the request shape, the FIPS
     construction and the failure semantics (log the state, keep going) are
     identical to the five tables already in the pipeline.
+
+    *c* is the census client, *table_def* the table's TABLE_DEFINITIONS-style
+    entry (variables and description), *table_id* the ACS table, *analysis_year*
+    the year (its ACS vintage from 04's registry) and *out_dir* data/raw. Returns
+    the national table as written; raises RuntimeError when no State returned
+    data.
     """
     acs_vintage = _acs.acs_vintage_for(analysis_year)
     print(f"\nLoading {table_id} ({table_def['description']}) "
@@ -232,7 +245,14 @@ def build_race_panel(race: pd.DataFrame, pop: pd.DataFrame) -> pd.DataFrame:
 
 
 def validate_race_panel(df: pd.DataFrame) -> dict[str, Any]:
-    """S33 composition validation. Reports; asserts only what is genuinely fatal."""
+    """S33 composition validation. Reports; asserts only what is genuinely fatal.
+
+    *df* is the tract race panel of one year (build_race_panel): the modelled
+    group shares, other_share, zero_population and the B01001 denominator check
+    in its attrs. Returns the report dict - tract counts, the largest share-sum
+    residual and the counts outside SHARE_SUM_TOLERANCE, negative or out-of-range
+    shares, missing shares and the denominator check - which main prints and
+    records in the manifest."""
     share_cols = [f"{g}_share" for g in MODELLED_GROUPS] + ["other_share"]
     pos = ~df["zero_population"]
     s = df.loc[pos, share_cols].sum(axis=1)
@@ -280,6 +300,16 @@ def validate_race_panel(df: pd.DataFrame) -> dict[str, Any]:
 # 6  MAIN
 # #####################################################################
 def main(allow_dirty: bool = False, force: bool = False) -> None:
+    """Entry point: the race and ethnicity panel (B03002, B01001) for each analysis year.
+
+    Downloads both tables from the Census API into data/raw/, builds and
+    validates the tract panel (build_race_panel, validate_race_panel) and writes
+    data/processed/acs_race_<year>.parquet under the run root, with its manifest
+    (the raw pulls listed among the outputs, D4.8) and log.
+    *allow_dirty* runs although the git tree is dirty (recorded in the manifest);
+    *force* runs although a declared input is older than what it was derived from
+    (the overridden inputs are recorded).
+    Returns nothing."""
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     _started = time.time()
     _git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty,

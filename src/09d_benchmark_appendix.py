@@ -254,7 +254,13 @@ def _counting_unit_from_primary_manifest(base_dir: str) -> dict[str, object]:
 
 
 def set_basis_from_primary_manifest(base_dir: str) -> core.BasisSpec:
-    """Resolve the income basis of the primary run this appendix reads."""
+    """Resolve the income basis of the primary run this appendix reads.
+
+    *base_dir* is the repository root. Reads 09's primary manifest, sets the
+    module's BASIS and SAMPLE_DEFINITION from its income_basis, and returns the
+    BasisSpec. Raises FileNotFoundError when the manifest is missing and
+    ValueError when its basis is not ANALYSIS_INCOME_BASIS, which this
+    appendix's prose describes."""
     global BASIS, SAMPLE_DEFINITION  # noqa: PLW0603 - module state set once by main()
     path = os.path.join(base_dir, PRIMARY_MANIFEST_PATH)
     if not os.path.exists(path):
@@ -1445,6 +1451,14 @@ def report(
     mode: str,
     log_rel: str | None = None,
 ) -> None:
+    """Print the appendix report: role and comparability, the definitions, the
+    benchmark comparison, the distribution, the robustness rows and the
+    conclusion.
+
+    *df_def*, *df_bench*, *df_dist* and *df_rob* are the appendix tables,
+    *conclusion* the derived conclusion, *written* the files written, *manifest*
+    the manifest, *validation* the input checks; *mode* "summary" or "full" sets
+    the detail and *log_rel* names the log. Writes nothing and returns nothing."""
     b = df_bench.iloc[0]
 
     print("=" * 70)
@@ -1687,6 +1701,13 @@ def _print_warnings(warnings: list[str]) -> None:
 
 
 def main(report_mode: str = "summary", output_dir: str | None = None) -> None:
+    """Entry point: the Choi et al. appendix (primary run only).
+
+    Checks 09's and 09b's producers, resolves the income basis from 09's
+    manifest, builds the five a0x_choi_* tables under output/tables/sq1/appendix/
+    (or *output_dir*, which moves every output and the log there), proves that no
+    upstream file was written, prints the report in *report_mode* and writes the
+    manifest. Returns nothing."""
     # This stage is defined for the primary pass only. Its paths would
     # resolve under a pass, which is exactly why the
     # refusal is explicit — a resolvable path is not a specified design.

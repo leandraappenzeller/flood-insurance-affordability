@@ -114,17 +114,31 @@ INCOME_NONE = "none"
 # 2  FILE NAMES AND THE UNIT READER
 # =============================================================
 def pair_label(years) -> str:
-    """'2023_2024' for years (2023, 2024)."""
+    """'2023_2024' for years (2023, 2024).
+
+    *years* is any iterable of years; the two smallest, sorted, are joined with
+    an underscore. Returns the pair label the unit files are named with
+    (TRACT_UNITS_TMPL, UNIT_PANEL_TMPL)."""
     y0, y1 = sorted(years)[:2]
     return f"{y0}_{y1}"
 
 
 def tract_units_path(run_root: str, years) -> str:
+    """The tract-units file of the pair: <run_root>/data/processed/
+    tract_units_<pair>.parquet.
+
+    *run_root* is the run's data root (the pass tree in a pass), *years* the pair
+    (pair_label). Returns the path; nothing is read or checked."""
     return os.path.join(run_root, PROCESSED_DATA_DIR,
                         TRACT_UNITS_TMPL.format(pair=pair_label(years)))
 
 
 def unit_panel_path(run_root: str, years) -> str:
+    """The unit-panel file of the pair: <run_root>/data/processed/
+    unit_panel_<pair>.parquet.
+
+    *run_root* and *years* as for tract_units_path. Returns the path; nothing is
+    read or checked."""
     return os.path.join(run_root, PROCESSED_DATA_DIR,
                         UNIT_PANEL_TMPL.format(pair=pair_label(years)))
 
@@ -132,7 +146,10 @@ def unit_panel_path(run_root: str, years) -> str:
 def read_unit_files(proc_dir: str, years) -> tuple[pd.DataFrame, pd.DataFrame]:
     """(tract_units, unit_panel) of the pair, from *proc_dir*: the reader 09c,
     10_SQ2_indicators and 10_SQ2_threshold use (11 and 13 read the files
-    directly). Raises, naming this stage, when absent."""
+    directly). Raises, naming this stage, when absent.
+
+    *proc_dir* is the run's data/processed, *years* the pair. Returns
+    (tract_units, unit_panel) with unit_id (and code) as strings."""
     pair = pair_label(years)
     paths = [os.path.join(proc_dir, t.format(pair=pair))
              for t in (TRACT_UNITS_TMPL, UNIT_PANEL_TMPL)]
@@ -277,7 +294,11 @@ def unit_income(members: pd.DataFrame, acs: pd.DataFrame) -> pd.DataFrame:
 def sum_covariates(members: pd.DataFrame, frame: pd.DataFrame, cols,
                    suffix: str) -> pd.DataFrame:
     """Per unit: *cols* of *frame* (keyed fips11) summed over the member codes
-    that have a row; NaN when none has. Columns renamed with *suffix*."""
+    that have a row; NaN when none has. Columns renamed with *suffix*.
+
+    *members* maps unit_id to its member codes (code), *frame* holds the
+    covariate *cols* keyed by fips11, *suffix* is appended to every column name.
+    Returns one row per unit_id."""
     f = frame[["fips11", *cols]].copy()
     f["fips11"] = f["fips11"].astype(str)
     j = members[["unit_id", "code"]].merge(f, left_on="code", right_on="fips11",
@@ -287,7 +308,11 @@ def sum_covariates(members: pd.DataFrame, frame: pd.DataFrame, cols,
 
 
 def size_distribution(tu: pd.DataFrame) -> pd.DataFrame:
-    """Units by n 2020 tracts in the SIZE_CLASSES, merged units only."""
+    """Units by n 2020 tracts in the SIZE_CLASSES, merged units only.
+
+    *tu* is the tract-units table (one row per code form, is_merged and
+    n_tracts_2020 per unit). Returns one row per size class: size_class, n_units
+    and the n_tracts_2020 they span, over the merged units counted once each."""
     u = tu[tu["is_merged"]].drop_duplicates("unit_id")
     rows = []
     for lab, lo, hi in SIZE_CLASSES:
@@ -343,7 +368,10 @@ def _ded_case(code_col: str) -> str:
 
 def code_counts(con, nfip_path: str, years) -> pd.DataFrame:
     """In-force policies per raw censusTract code and snapshot: nfip_code,
-    year, n. The key is normalised as 09c and 10 normalise it."""
+    year, n. The key is normalised as 09c and 10 normalise it.
+
+    *con* is an open DuckDB connection, *nfip_path* the analysis extract,
+    *years* the snapshots. Returns one row per (nfip_code, year) with n."""
     p = nfip_path.replace("'", "''")
     frames = []
     for y in years:
@@ -362,7 +390,12 @@ def unit_aggregates(con, nfip_path: str, code_map: pd.DataFrame, year: int,
                     caps: dict[str, float]) -> pd.DataFrame:
     """Per unit and snapshot: every sum and non-null count a change outcome
     needs, plus the unit's median and mean premium. *code_map* maps nfip_code
-    to unit_id."""
+    to unit_id.
+
+    *con* is an open DuckDB connection, *nfip_path* the analysis extract,
+    *year* the snapshot (07's in-force predicate), *caps* the censoring constants
+    (censoring_caps). Returns one row per unit_id with the sums, counts and
+    premium statistics named in the query."""
     con.register("_c20_code_map", code_map[["nfip_code", "unit_id"]])
     p = nfip_path.replace("'", "''")
     db, dc = _ded_case("buildingDeductibleCode"), _ded_case("contentsDeductibleCode")
@@ -465,7 +498,9 @@ def write_unit_file(df: pd.DataFrame, path: str) -> None:
 
 def censoring_caps() -> dict[str, float]:
     """10's censoring constants, read from 10 itself (lazily: 10 loads this
-    module at import, so a module-level load here would cycle)."""
+    module at import, so a module-level load here would cycle).
+
+    Takes no argument. Returns {building_cap, ded_floor, ded_ceiling} in USD."""
     th = core_io.load_sibling("10_SQ2_threshold.py", "_threshold_for_units")
     return {"building_cap": float(th.CENSORING_BUILDING_CAP_USD),
             "ded_floor": float(th.CENSORING_DED_FLOOR_USD),
@@ -558,7 +593,12 @@ def stage_inputs(base_dir: str, years, run_root: str | None = None
                  ) -> list[core_io.StageInput]:
     """Every file this stage reads. The NFIP file is the run's own (*run_root*,
     *base_dir* when omitted); the shared inputs are the primary tree's
-    (core_io.primary_input), which on the primary pass is the same path."""
+    (core_io.primary_input), which on the primary pass is the same path.
+
+    *base_dir* is the repository root, *years* the pair. Returns the
+    StageInputs: the NFIP analysis file, acs_analysis of each ACS year, the
+    membership file (07's matched_tract, or 09's fiar_tract in a pass), the NRI
+    tract index and the two Census relationship files."""
     proc = os.path.join(run_root or base_dir, PROCESSED_DATA_DIR)
     raw = os.path.join(base_dir, RAW_DATA_DIR)
     inputs = [core_io.StageInput(os.path.join(proc, NFIP_ANALYSIS_FILENAME),
@@ -609,6 +649,18 @@ def _membership_producer() -> str:
 # 6  CLI
 # =============================================================
 def main(allow_dirty: bool = False, force: bool = False) -> None:
+    """Entry point: the merged tract units of the run's pair (C20).
+
+    Builds the units - a retired 2010 code carrying policies merged with its
+    2020 successors over the Census relationship file - and writes
+    data/processed/tract_units_<pair>.parquet (one row per code form) and
+    unit_panel_<pair>.parquet (one row per unit with a policy at either snapshot:
+    sums, counts, premiums and covariates) under the run root, with the manifest
+    and log.
+    *allow_dirty* runs although the git tree is dirty (recorded in the manifest);
+    *force* runs although a declared input is older than what it was derived from
+    (the overridden inputs are recorded).
+    Returns nothing."""
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     import sq1_core
 

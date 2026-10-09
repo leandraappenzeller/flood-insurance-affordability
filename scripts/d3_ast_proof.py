@@ -488,6 +488,26 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
     "04_acs_data_load.py": (
         "main", "print_suppression_summary", "save_table",
     ),
+    "04b_acs_race_load.py": (
+        "download_table", "main", "raw_path", "stage_inputs", "validate_race_panel",
+    ),
+    "05_acs_quality_check.py": (
+        "stage_inputs",
+    ),
+    "06_acs_filters_applied.py": (
+        "main", "stage_inputs",
+    ),
+    "07b_tract_units.py": (
+        "censoring_caps", "code_counts", "main", "pair_label", "read_unit_files",
+        "size_distribution", "stage_inputs", "sum_covariates", "tract_units_path",
+        "unit_aggregates", "unit_panel_path",
+    ),
+    "08_NRI.py": (
+        "main", "verify",
+    ),
+    "09d_benchmark_appendix.py": (
+        "main", "report", "set_basis_from_primary_manifest",
+    ),
     "core_geo.py": (
         "build_ct_tract_map", "ct_tract_map", "format_ct_report", "geoid", "join_tracts",
         "successor_rescue",

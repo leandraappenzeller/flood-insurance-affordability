@@ -128,7 +128,11 @@ OUT_MANIFEST: str = os.path.join("output", "tables", "provenance",
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
-    """Every raw ACS table this stage merges, one per (table, year)."""
+    """Every raw ACS table this stage merges, one per (table, year).
+
+    *base_dir* is the repository root. Returns one StageInput per table of
+    ACS_TABLES and analysis year: data/raw/acs_<table>_<year>.parquet, produced
+    by 04."""
     raw = os.path.join(base_dir, RAW_DATA_DIR)
     return [core_io.StageInput(
         path=os.path.join(raw, f"acs_{table}_{year}.parquet"),
@@ -227,7 +231,16 @@ def load_and_merge(year: int, raw_dir: str) -> pd.DataFrame:
 
 
 def main(allow_dirty: bool = False, force: bool = False) -> None:
-    """Entry point: load, merge, filter, report, and save analysis-ready ACS datasets."""
+    """Entry point: load, merge, filter, report, and save analysis-ready ACS datasets.
+
+    Reads the raw ACS tables of each analysis year, merges them on the tract key,
+    applies the documented filters with their report and writes
+    data/processed/acs_analysis_<year>.parquet under the run root, with its
+    manifest and log.
+    *allow_dirty* runs although the git tree is dirty (recorded in the manifest);
+    *force* runs although a declared input is older than what it was derived from
+    (the overridden inputs are recorded).
+    Returns nothing."""
     # Artefacts that correspond to no commit cannot support a
     # reproducibility claim; an input superseded by something it was
     # derived from produces numbers about a sample that no longer

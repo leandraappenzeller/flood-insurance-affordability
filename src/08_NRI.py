@@ -300,7 +300,11 @@ def verify(con: duckdb.DuckDBPyConnection, nri_path_sql: str,
     """Independent cross-checks against the raw CSV: the 51-state total vs. the
     all-tracts (incl. territories) total should differ only by the territory
     tracts, and Florida's coastal-flood EAL recomputed from raw must match the
-    rollup exactly."""
+    rollup exactly.
+
+    *con* is an open DuckDB connection, *nri_path_sql* the raw CSV path as SQL
+    text, *df_tract* and *df_state* the two indices built from it. Asserts (raises
+    AssertionError on a mismatch), prints the checks and returns nothing."""
     assert len(df_state) == 51, f"Expected 51 states+DC, got {len(df_state)}."
 
     # Independent recompute of the coastal + inland indicator across ALL tracts
@@ -340,6 +344,17 @@ def verify(con: duckdb.DuckDBPyConnection, nri_path_sql: str,
 # #####################################################################
 
 def main(allow_dirty: bool = False, force: bool = False) -> None:
+    """Entry point: the NRI flood risk indicator (CFLD + IFLD), by tract and by State.
+
+    Reads FEMA's National Risk Index tract table (data/raw/NRI_Table_CensusTracts.csv,
+    a manual download), builds FLOOD_EALT = coastal + inland flood expected annual
+    loss, writes data/processed/nri_flood_index_tract.parquet and
+    nri_flood_index_state.parquet, verifies them against the raw file (verify) and
+    writes the manifest and log.
+    *allow_dirty* runs although the git tree is dirty (recorded in the manifest);
+    *force* runs although a declared input is older than what it was derived from
+    (the overridden inputs are recorded).
+    Returns nothing."""
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     _started = time.time()
     print("Script started.")
