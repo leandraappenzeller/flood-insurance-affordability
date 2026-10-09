@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-08T06:27:10+00:00",
-  "runtime_seconds": 5.283,
+  "executed_utc": "2026-10-09T07:44:40+00:00",
+  "runtime_seconds": 6.365,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "e3e811951cff8a37d64dda5677671cfd8ee75649",
+    "commit": "7281866c960665eaa8b2418e9127985c30dbe998",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -32,6 +32,15 @@
       "path": "data/processed/nfip_sfh_analysis.parquet",
       "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
       "content_sha256": "content-v1:a1785efcc64712ef69695710d85e108c512ab2d4ab65e585985feaafeb93f8c3"
+    },
+    {
+      "path": "data/processed/nfip_sfh_primary.parquet",
+      "sha256": "fcb94ebb17f1d6b245969c58d46ba5f0a8a05abcea8747d879e7fc1ab574647e",
+      "content_sha256": "content-v1:b6ab60236c4dff4278d240bb3431be6da204d1fc9510a94f77415d2334d14f4d"
+    },
+    {
+      "path": "data/reference/cpi_u_reference.csv",
+      "sha256": "4285e9523042a225e85c8b23581d3fcd8ca1764648cdd6592c9b483f4137dd11"
     }
   ],
   "provenance": {
@@ -43,6 +52,21 @@
         "modified_utc": "2026-10-08T06:10:26+00:00",
         "status": "read",
         "content_sha256": "content-v1:a1785efcc64712ef69695710d85e108c512ab2d4ab65e585985feaafeb93f8c3"
+      },
+      {
+        "path": "data/processed/nfip_sfh_primary.parquet",
+        "sha256": "fcb94ebb17f1d6b245969c58d46ba5f0a8a05abcea8747d879e7fc1ab574647e",
+        "size_bytes": 330069241,
+        "modified_utc": "2026-10-08T06:07:33+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:b6ab60236c4dff4278d240bb3431be6da204d1fc9510a94f77415d2334d14f4d"
+      },
+      {
+        "path": "data/reference/cpi_u_reference.csv",
+        "sha256": "4285e9523042a225e85c8b23581d3fcd8ca1764648cdd6592c9b483f4137dd11",
+        "size_bytes": 3354,
+        "modified_utc": "2026-10-05T07:55:09+00:00",
+        "status": "read"
       }
     ],
     "environment_files": [
@@ -753,6 +777,16 @@
     {
       "path": "data/processed/nfip_sfh_analysis.parquet",
       "produced_by": "03_nfip_filters_applied.py",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/nfip_sfh_primary.parquet",
+      "produced_by": "00_nfip_data_load.py",
+      "status": "present"
+    },
+    {
+      "path": "data/reference/cpi_u_reference.csv",
+      "produced_by": "(tracked; BLS CPI-U annual averages, scripts/cpi_u_fetch.py)",
       "status": "present"
     }
   ],
