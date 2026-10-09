@@ -17,8 +17,13 @@ PURPOSE   The robustness companion to the STATE COMPARISON of
           10b_SQ2_robustness.py.
 INPUTS    data/processed/dyn_panel_unit.parquet  <- 10_SQ2_indicators
           data/processed/fiar_tract_B19013_<year>.parquet  <- 09
+          data/processed/nfip_sfh_analysis.parquet  <- 03
           data/processed/nri_flood_index_state.parquet  <- 08
           data/processed/nri_flood_index_tract.parquet  <- 08
+          data/processed/tract_units_<year>_<year>.parquet  <- 07b
+          data/processed/unit_panel_<year>_<year>.parquet  <- 07b
+          data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
+          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
           output/tables/casestudies/fl_az_il/fiar_h4_state_rank_summary.csv  <- 14
             the rank summary (median FIAR ranks) and every input of 14 (its stage_inputs, all
             required); the state index for FLOOD_EALT and FLOOD_EALT_tsun_robust, the tract index

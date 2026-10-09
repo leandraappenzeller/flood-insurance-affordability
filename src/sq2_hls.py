@@ -32,7 +32,7 @@ INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
             Part B builds the estimation frame through 10's own builders; the two unit files, read
             through 10's build_base_panel, are recorded from the D4.8 run on (D4.6-2)
 OUTPUTS   output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
-              -> 10_SQ2_threshold, 13
+              -> 10_SQ2_threshold, 10b, 13
           output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points_manifest.json
             the mandatory points are read by 10 and 10b (load_mandatory_points);
             output/logs/hls_partB_diag.csv is the per-cell Part B transcript (F-30)

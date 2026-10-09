@@ -28,9 +28,10 @@ the working tree with the same file at the anchor commit (git show ANCHOR:FILE):
 The approved lists of each batch are keyed by its anchor (BATCHES): D3.0's by
 5f60330 (the default), D3.1's by 4246338, D3.2's by 917d6f7, D3.3's by
 4433e6e, D3.4's by 9962dc4, D3.5's by aa843b1, CL-4.12's by e56a0be, D4.6's
-by 5764061 (module docstrings only, nothing approved). A batch may also list approved
-non-def MOVES; the only one is "__main__" (check C then compares the anchor
-sequence with its main guard taken out and appended). D3.5 (tests/, scripts/)
+by 5764061 and D4.8b's by a83b441 (module docstrings only, nothing approved).
+A batch may also list approved non-def MOVES; the only one is "__main__"
+(check C then compares the anchor sequence with its main guard taken out and
+appended). D3.5 (tests/, scripts/)
 adds five kinds: RENAMES (old test name -> new, bodies compared, the old name
 unreferenced), REPLACED bodies (a helper now calls tests/helpers.py; signature
 and docstring still compared, the new body printed), container ENTRY deletions
@@ -482,6 +483,9 @@ BATCHES: dict[str, dict[str, dict]] = {
     # D4.6 (anchor 5764061): the INPUTS / OUTPUTS fields of the stage headers,
     # i.e. module docstrings only - nothing approved, every check runs bare.
     "5764061": {"docstrings": {}, "strings": {}, "defs": {}, "nondefs": {}},
+    # D4.8b (anchor a83b441): the headers the run_d48 manifests changed - module
+    # docstrings only, nothing approved.
+    "a83b441": {"docstrings": {}, "strings": {}, "defs": {}, "nondefs": {}},
 }
 
 
