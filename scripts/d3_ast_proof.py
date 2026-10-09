@@ -505,6 +505,17 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
     "08_NRI.py": (
         "main", "verify",
     ),
+    "09_SQ1_national.py": (
+        "build_band_comparison", "build_benchmark_comparison",
+        "build_cbo_premium_and_coverage_comparison", "build_context_table",
+        "build_distribution_table", "build_illustrative_tables",
+        "build_income_weighting_replication", "build_sample_audit", "build_unstable_ranking",
+        "in_force_predicate_at", "load_matched_tracts", "main",
+        "policy_level_premium_and_coverage", "producer_manifest", "report_band",
+        "report_benchmarks", "report_context", "report_debug", "report_distribution",
+        "report_h1", "report_header", "report_illustrations", "report_manifest",
+        "report_robustness_pointer", "report_sample_and_definitions", "write_manifest",
+    ),
     "09c_FIAR_response_link.py": (
         "build_link_panel", "compute_association", "compute_gradient",
         "spearman_permutation_pvalue", "weighted_bivariate_influence", "weighted_mean",

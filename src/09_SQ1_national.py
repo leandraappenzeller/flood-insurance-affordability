@@ -357,7 +357,10 @@ _Tee = core_io.Tee
 
 def load_matched_tracts(proc_dir: str, year: int, basis: str) -> pd.DataFrame:
     """Read one matched tract file from 07_acs_nfip_match.py, for one income
-    basis, and normalise the FIPS key. No FIAR is computed here."""
+    basis, and normalise the FIPS key. No FIAR is computed here.
+
+    *proc_dir* is the run's data/processed, *year* the analysis year, *basis*
+    the income basis. Returns the tract frame with fips11 as a padded string."""
     path = os.path.join(
         proc_dir, MATCHED_TRACT_FILENAME_TMPL.format(basis=basis, year=year))
     if not os.path.exists(path):
@@ -427,6 +430,10 @@ def build_sample_audit(
     07_acs_nfip_match.py's own attrition record; nothing is asserted. In
     particular share_policies_rr2 is what licenses (or refuses) the phrase
     "fully implemented" for a given year.
+
+    *df_fiar_by_year* maps each year to its retained FIAR frame;
+    *df_counts* and *df_unmatched* are 07's sample counts and unmatched-tract
+    table (None when absent). Returns table 01, one row per year.
     """
     rows: list[dict[str, object]] = []
     for year in sorted(df_fiar_by_year):
@@ -610,6 +617,10 @@ def build_distribution_table(
     interval columns use the same names as table 03 (ci_low, ci_high, ci_level,
     bootstrap_unit, bootstrap_draws, valid_draws, seed), so the two tables are
     read the same way.
+
+    *df* is the year's FIAR frame, *year* the analysis year, *n_boot* and
+    *seed* the county-block bootstrap. Returns table 02, one row per statistic and
+    weighting.
     """
     n_tracts   = int(len(df))
     n_policies = int(df["n_policies"].sum())
@@ -848,6 +859,11 @@ def build_cbo_premium_and_coverage_comparison(
 
     Both comparisons carry their limitations as columns rather than as prose in a
     docstring, because the table outlives this file.
+
+    *year* is the analysis year, *coverage* and *coverage_cbo_aligned* the
+    policy-level records at 31 December and 31 August
+    (policy_level_premium_and_coverage), *cpi_u* the CPI-U annual averages.
+    Returns the comparison as one dict of columns.
     """
     deflator_year = core.CBO_BENCHMARK_YEAR
     cbo_premium_nominal = core.CBO_PREMIUM_PRIMARY_SF_NONCONDO
@@ -1047,6 +1063,10 @@ def build_benchmark_comparison(
     to output/tables/sq1/appendix/ (09d_benchmark_appendix.py) and must not be
     added here, because a supplementary comparison sharing a table with the
     primary benchmark reads as a co-equal test of H1.
+
+    *df*, *year*, *n_boot* and *seed* as for build_distribution_table;
+    *coverage_cbo_aligned* and *cpi_u* feed build_cbo_premium_and_coverage_comparison.
+    Returns table 03 as a one-row frame.
     """
     counties = core.county_codes(df["fips11"])
     n_tracts = int(len(df))
@@ -1508,6 +1528,9 @@ def build_band_comparison(
     The CBO range, like the CBO median, is treated as a FIXED published quantity:
     the source attaches no sampling uncertainty to it, so a gap between the bands
     is described, never tested.
+
+    *df*, *year*, *n_boot* and *seed* as for build_distribution_table.
+    Returns table 07, one row per weighting.
     """
     counties = core.county_codes(df["fips11"])
     values   = df[core.FIAR_DEF_CBO].to_numpy(dtype=float)
@@ -1574,7 +1597,12 @@ def _snapshot_month_day(month_day: str):
 
 
 def in_force_predicate_at(year: int, month_day: str, alias: str = "") -> str:
-    """07's in-force predicate, evaluated at *month_day* of *year*."""
+    """07's in-force predicate, evaluated at *month_day* of *year*.
+
+    *year* is the analysis year, *month_day* the snapshot day ("12-31", "08-31")
+    and *alias* the table alias the columns are qualified with. Returns the SQL
+    condition 07's in_force_predicate builds for that date - the one counting
+    definition, asked of 07 rather than restated here."""
     with _snapshot_month_day(month_day):
         predicate = _MATCH.in_force_predicate(year, alias=alias)
     expected = f"{year}-{month_day}"
@@ -1623,6 +1651,11 @@ def policy_level_premium_and_coverage(
     statistics beside it. NFIP coverage is right-censored at the statutory limit,
     so the mean building coverage is reported alongside the median: on a censored
     variable the median can sit exactly on the cap while the mean still moves.
+
+    *con* is an open DuckDB connection, *nfip_path* the analysis extract,
+    *retained_fips* the retained tracts, *year* the analysis year and
+    *snapshot_month_day* the snapshot (default: config's). Returns the dict of
+    counts, premium and coverage statistics named above.
     """
     # snapshot_month_day=None is the project's primary snapshot, i.e. exactly the
     # predicate every other stage uses. A value moves ONLY the date; the sample,
@@ -1693,6 +1726,10 @@ def build_context_table(
     so the nominal and real movements are distinguishable. ACS 5-year income is
     already published in the final survey year's dollars, so the FIAR ratio
     needs no deflation within a year.
+
+    *df_fiar_by_year* maps each year to its FIAR frame, *premium_by_year* to
+    its policy-level record, *cpi_u* holds the CPI-U averages. Returns table 05,
+    one row per quantity.
     """
     ref_year = PRIMARY_YEAR
     rows: list[dict[str, object]] = []
@@ -1903,6 +1940,9 @@ def build_income_weighting_replication(
     table states no conclusion, and the FIAR figures are deliberately absent
     from it: putting a burden ratio in the same row as an income difference
     invites a reading of one against the other that nothing here supports.
+
+    *df_fiar_by_year* maps each year to its FIAR frame; *n_boot* and *seed*
+    the county-block bootstrap. Returns one row per year.
     """
     rows: list[dict[str, object]] = []
     for year in sorted(df_fiar_by_year):
@@ -2131,6 +2171,9 @@ def build_illustrative_tables(
     frame is already floored at 10). A no-floor ranking is also produced but is
     written only to diagnostics/ under an explicitly UNSTABLE name, because
     with one or two policies a tract "median" is a single contract.
+
+    *df* is the year's FIAR frame, *year* the analysis year, *top_n* the
+    rows per ranking. Returns {top_fiar, top_premium}.
     """
     cols = ["fips11", "propertyState", "n_policies", "median_premium",
             "mean_premium", "median_hh_income", core.FIAR_DEF_CBO]
@@ -2155,7 +2198,10 @@ def build_unstable_ranking(
 ) -> pd.DataFrame:
     """The no-policy-floor top-premium ranking, for diagnostics only. Labelled
     UNSTABLE in the filename and in a column, because most rows carry 1-4
-    policies and their 'median' is one contract."""
+    policies and their 'median' is one contract.
+
+    *con* is an open DuckDB connection, *nfip_path* the analysis extract,
+    *year* the analysis year, *top_n* the rows. Returns the ranking frame."""
     df = con.execute(f"""
         SELECT lpad(CAST(censusTract AS VARCHAR), 11, '0') AS fips11,
                any_value(propertyState)  AS propertyState,
@@ -2179,6 +2225,8 @@ def build_unstable_ranking(
 # =============================================================
 
 def report_header() -> None:
+    """Print the report header: the SQ1 research question and the hypothesis
+    (RESEARCH_QUESTION, HYPOTHESIS). No argument; returns nothing."""
     print("=" * 70)
     print("SQ1 - Post-RR 2.0 flood-insurance affordability burden")
     print("=" * 70)
@@ -2187,6 +2235,11 @@ def report_header() -> None:
 
 
 def report_sample_and_definitions(df_audit: pd.DataFrame) -> None:
+    """Print section 1, sample and definitions: per year its role (primary H1 year
+    or context), tracts and policies retained, the year description derived from
+    its Risk Rating 2.0 share and the ACS match rate.
+
+    *df_audit* is table 01. Returns nothing."""
     print(f"\n{'-' * 70}\n1. Sample and definitions\n{'-' * 70}")
     for _, a in df_audit.iterrows():
         role = "PRIMARY H1 YEAR" if a["is_primary_h1_year"] else "context"
@@ -2212,6 +2265,11 @@ def report_sample_and_definitions(df_audit: pd.DataFrame) -> None:
 
 
 def report_distribution(df_dist: pd.DataFrame, year: int, mode: str) -> None:
+    """Print section 2, the national FIAR distribution of *year*.
+
+    *df_dist* is table 02; *mode* is one of REPORT_MODES ("summary", "full", "debug"). The
+    summary shows the headline statistics with their intervals, full and debug every row.
+    Returns nothing."""
     print(f"\n{'-' * 70}\n2. National {year} FIAR distribution\n{'-' * 70}")
     print(f"  FIAR_CBO = {core.fiar_formula(core.FIAR_DEF_CBO, BASIS)}, as % of household income.")
 
@@ -2255,6 +2313,12 @@ def report_distribution(df_dist: pd.DataFrame, year: int, mode: str) -> None:
 
 
 def report_benchmarks(df_bench: pd.DataFrame, mode: str) -> None:
+    """Print section 3, the comparison with the CBO (2017) benchmark: the
+    aggregation, the inference and the fixed-benchmark caveat, then the
+    estimate, its interval, the benchmark and the effect sizes.
+
+    *df_bench* is table 03; *mode* is one of REPORT_MODES ("summary", "full", "debug"). Returns
+    nothing."""
     print(f"\n{'-' * 70}\n3. Comparison with the pre-reform benchmark\n{'-' * 70}")
     print("  Aggregation: equally-weighted median across retained tracts.")
     print(f"  {core.CBO_AGGREGATION_JUSTIFICATION}.")
@@ -2353,6 +2417,12 @@ def report_premium_and_coverage_benchmarks(df_bench: pd.DataFrame) -> None:
 
 
 def report_band(df_band: pd.DataFrame, mode: str) -> None:
+    """Print section 3b, where the bulk of the distribution sits: the share inside
+    CBO's band and the central two-thirds interval, with the unit (tracts) and
+    the reminder that this does not enter the H1 verdict.
+
+    *df_band* is table 07; *mode* is one of REPORT_MODES ("summary", "full", "debug"). Returns
+    nothing."""
     r0 = df_band.iloc[0]
     ref_lo, ref_hi = 100 * float(r0["reference_band_low"]), 100 * float(r0["reference_band_high"])
     unit = str(r0["reference_band_share_unit"])
@@ -2426,6 +2496,11 @@ def report_band(df_band: pd.DataFrame, mode: str) -> None:
 
 
 def report_h1(df_h1: pd.DataFrame) -> None:
+    """Print section 4, the H1 conclusion: the hypothesis, the CBO benchmark, the
+    verdict, the thesis-ready sentence, whether a causal claim is permitted and
+    the main limitation.
+
+    *df_h1* is table 04 (one row). Returns nothing."""
     r = df_h1.iloc[0]
     print(f"\n{'-' * 70}\n4. H1 conclusion\n{'-' * 70}")
     print(f"  {HYPOTHESIS}")
@@ -2440,6 +2515,11 @@ def report_h1(df_h1: pd.DataFrame) -> None:
 
 
 def report_context(df_ctx: pd.DataFrame, mode: str) -> None:
+    """Print the context on the earlier year (table 05): one line in summary
+    mode, every quantity otherwise.
+
+    *df_ctx* is table 05; *mode* is one of REPORT_MODES ("summary", "full", "debug"). Returns
+    nothing."""
     if mode == "summary":
         return
     # The heading names the earlier year by what its RR 2.0 share MEASURES, read
@@ -2479,6 +2559,11 @@ def report_context(df_ctx: pd.DataFrame, mode: str) -> None:
 
 
 def report_illustrations(tables: dict[str, pd.DataFrame], mode: str) -> None:
+    """Print the illustrative tract rankings - full and debug modes only; they
+    are illustration, not robustness and not part of H1.
+
+    *tables* is build_illustrative_tables' {top_fiar, top_premium}; *mode* is one of
+    REPORT_MODES ("summary", "full", "debug"). Returns nothing."""
     if mode not in ("full", "debug"):
         return
     print(f"\n{'-' * 70}\n[full] Illustrative tract rankings ({PRIMARY_YEAR}, min-"
@@ -2496,6 +2581,9 @@ def report_illustrations(tables: dict[str, pd.DataFrame], mode: str) -> None:
 
 
 def report_robustness_pointer() -> None:
+    """Print section 5: where the robustness checks (09b, for this basis) and the
+    Choi appendix (09d) live, and that this run neither executes nor reads them.
+    No argument; returns nothing."""
     print(f"\n{'-' * 70}\n5. Robustness and supplementary analyses\n{'-' * 70}")
     print("  Robustness checks are implemented separately in")
     print(f"      src/09b_SQ1_robustness.py --income-basis {BASIS.basis}")
@@ -2506,6 +2594,11 @@ def report_robustness_pointer() -> None:
 
 
 def report_manifest(manifest: dict[str, object], written: list[str]) -> None:
+    """Print section 6: every output written, the manifest, the log and the
+    runtime, flagging a dirty working tree.
+
+    *manifest* is the run's manifest, *written* the files written. Returns
+    nothing."""
     print(f"\n{'-' * 70}\n6. Primary outputs\n{'-' * 70}")
     for path in written:
         print(f"  {path}")
@@ -2517,6 +2610,11 @@ def report_manifest(manifest: dict[str, object], written: list[str]) -> None:
 
 
 def report_debug(df_attrition: pd.DataFrame, input_hashes: dict[str, str], mode: str) -> None:
+    """Print the attrition table and the input digests - debug mode only.
+
+    *df_attrition* is the sample attrition and reconciliation table, *input_hashes* maps each
+    input to its sha256; *mode* is one of REPORT_MODES ("summary", "full", "debug"). Returns
+    nothing."""
     if mode != "debug":
         return
     print(f"\n{'-' * 70}\n[debug] Sample attrition and reconciliation\n{'-' * 70}")
@@ -2545,7 +2643,13 @@ def write_manifest(
     producer_stale: list[dict[str, object]] | None = None,
 ) -> dict[str, object]:
     """Reproducibility manifest for the PRIMARY run. Contains no absolute user
-    paths: every path is project-relative."""
+    paths: every path is project-relative.
+
+    *inputs* maps each input's project-relative path to its sha256 (recorded
+    through core_io.input_record), *input_paths_abs* lists them absolute;
+    *outputs*, *warnings*, *runtime_s*, *stale_log*, *git* and *producer_stale*
+    are recorded as given; *df_bench*, *df_audit* and *df_band* give the result
+    blocks. Writes the basis's sq1_primary_manifest.json and returns it."""
     manifest_path = os.path.join(base_dir, PATHS.primary_manifest)
 
     extra: dict[str, object] = {
@@ -3029,7 +3133,10 @@ def stage_inputs(proc_dir: str, base_dir: str) -> list[core_io.StageInput]:
 
 def producer_manifest(root: str) -> tuple[str, str]:
     """The manifest a producer-input check reads for this stage, with the script
-    that writes it: 07's, under *root* (07 writes it under its run root)."""
+    that writes it: 07's, under *root* (07 writes it under its run root).
+
+    *root* is the run root 07 wrote under. Returns (manifest path, script
+    name)."""
     return os.path.join(root, MATCH_STAGE_MANIFEST_PATH), MATCH_STAGE_SCRIPT
 
 
@@ -3060,6 +3167,14 @@ def _print_report(
 
 
 def main(report_mode: str = "summary") -> None:
+    """Entry point: SQ1 for one income basis (primary run only).
+
+    Refuses to run in a pass. Checks 07's producer record, builds and writes the
+    basis's fiar_tract_<basis>_<year>.parquet files and tables 01-07 with the
+    appendix illustrations and the diagnostics under the basis's tree
+    (output/tables/sq1/ or sq1/owner_income_B25119/), prints the report in
+    *report_mode* (one of REPORT_MODES) and writes the manifest. The basis is set
+    from the command line before main runs. Returns nothing."""
     # PASS-1: defined for the primary pass only; raises before
     # anything is read or any log is opened.
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
