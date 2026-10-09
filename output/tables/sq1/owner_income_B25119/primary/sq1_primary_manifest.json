@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-09T06:21:10+00:00",
-  "runtime_seconds": 51.312,
+  "executed_utc": "2026-10-09T07:46:43+00:00",
+  "runtime_seconds": 50.302,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "3b144c671e49fb1c478925b6fc70f7cf10290de1",
+    "commit": "0b9a8ce5e83b1e90b6470aeb3558d0573c05879a",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -64,7 +64,7 @@
         "path": "data/processed/matched_tract_B25119_owner_2023.parquet",
         "sha256": "398bba810faad7684fca8c201422f7a75f7c33c1a0197404ddbeba3be51d206c",
         "size_bytes": 1357753,
-        "modified_utc": "2026-10-08T06:43:16+00:00",
+        "modified_utc": "2026-10-09T07:44:49+00:00",
         "status": "read",
         "content_sha256": "content-v1:235458ba4a93f8dd9bb78128a42dd7a7931b9d3a1467f82d489d930dfaede99d"
       },
@@ -72,7 +72,7 @@
         "path": "data/processed/matched_tract_B25119_owner_2024.parquet",
         "sha256": "943b767f252023b8ba18b0b2ef79bb42128970a99d7ee50c659d07a7f2121abc",
         "size_bytes": 1362249,
-        "modified_utc": "2026-10-08T06:43:21+00:00",
+        "modified_utc": "2026-10-09T07:44:53+00:00",
         "status": "read",
         "content_sha256": "content-v1:b438e46ee636996b5128e122ea545db9c530b0fa6ba0722a8cf717ef5ca6b664"
       },
@@ -80,7 +80,7 @@
         "path": "data/processed/fiar_sample_counts_B25119_owner.csv",
         "sha256": "8cf2219a873e52b2e695f8be3924a9891b2aecd914c492c3244442ba79b6e8e6",
         "size_bytes": 158,
-        "modified_utc": "2026-10-08T06:43:21+00:00",
+        "modified_utc": "2026-10-09T07:44:53+00:00",
         "status": "read",
         "content_sha256": "content-v1:a647ffec9eee06f013d87e65f561761646b6e442aff652f76e8946c9f98e39c6"
       },
@@ -88,7 +88,7 @@
         "path": "data/processed/fiar_unmatched_tracts_B25119_owner.csv",
         "sha256": "2614e283829ef8a4d4c8c46ffd901f12f439fe58fe4ef44c39c83bba5b93ffef",
         "size_bytes": 349454,
-        "modified_utc": "2026-10-08T06:43:21+00:00",
+        "modified_utc": "2026-10-09T07:44:53+00:00",
         "status": "read",
         "content_sha256": "content-v1:d71be8ff56ffd10d48b21676d03a8c39d8361dff0a37a87db9da84d0047df506"
       },
