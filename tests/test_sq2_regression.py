@@ -1960,7 +1960,7 @@ RETIRED = RETIRED + _retire(
 # entries licence the three input subtrees, and nothing else in either manifest.
 # Procedure (CH-1): run 10 -> 10b (run_d48); set the switch on and run this
 # module (both entries LIVE, nothing else moved); re-capture; retire.
-D48_DECLARED_READS_LIVE: bool = False
+D48_DECLARED_READS_LIVE: bool = True
 _D48_DECLARED_READS: tuple[LedgerEntry, ...] = tuple(
     LedgerEntry(
         artefact=path,
