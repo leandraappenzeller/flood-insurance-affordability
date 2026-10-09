@@ -4,14 +4,19 @@ PURPOSE   A DIAGNOSTIC: measures, rather than assumes, what `n_policies`
           counts (window vs snapshot, cancellations, phantom in-force records,
           the coverage caps). Its tables are methods-appendix evidence, re-run
           on the 2026-08 re-pull (2026-10-01).
-INPUTS    data/processed/nfip_sfh_analysis.parquet -> 03
-          data/processed/nfip_sfh_primary.parquet -> 00 (part E measures the
-            contents cap before Filter 7 removes the records in question)
-          data/reference/cpi_u_reference.csv (part E2's deflator)
-OUTPUTS   output/tables/pipeline/counting_unit/03b_counting_unit_{A_window_vs_
-            snapshot, B_cancellation, C_consequence, D_phantom_snapshot,
-            E_coverage_caps, schema}.csv; manifest
-            output/tables/provenance/counting_unit_diagnostic_manifest.json;
+INPUTS    data/processed/nfip_sfh_analysis.parquet  <- 03
+          data/processed/nfip_sfh_primary.parquet  <- 00
+          data/reference/cpi_u_reference.csv  <- reference
+            Part E reads nfip_sfh_primary.parquet (the contents cap before Filter 7 removes the
+            records in question) and deflates with cpi_u_reference.csv; neither is declared
+            (D4.6-2)
+OUTPUTS   output/tables/pipeline/counting_unit/03b_counting_unit_A_window_vs_snapshot.csv
+          output/tables/pipeline/counting_unit/03b_counting_unit_B_cancellation.csv
+          output/tables/pipeline/counting_unit/03b_counting_unit_C_consequence.csv
+          output/tables/pipeline/counting_unit/03b_counting_unit_D_phantom_snapshot.csv
+          output/tables/pipeline/counting_unit/03b_counting_unit_E_coverage_caps.csv
+          output/tables/pipeline/counting_unit/03b_counting_unit_schema.csv
+          output/tables/provenance/counting_unit_diagnostic_manifest.json
             log output/logs/counting_unit_diagnostic.log
 RUN       python src/03b_counting_unit_diagnostic.py [--allow-dirty] [--force]
 CONTENTS   1 CONSTANTS                               NFIP_FILENAME

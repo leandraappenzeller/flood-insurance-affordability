@@ -4,8 +4,16 @@ PURPOSE   EVIDENCE ONLY: prints the checks behind 06's single filter
           (suppression, structure, distributions, reliability, and the
           table-specific additivity and cross-table checks). Writes no
           artefact and no manifest; nothing reads it.
-INPUTS    data/raw/acs_{TABLE}_{YEAR}.parquet -> 04
-OUTPUTS   none (console; log output/logs/acs_quality_check.log)
+INPUTS    data/raw/acs_B17001_<year>.parquet  <- 04
+          data/raw/acs_B19001_<year>.parquet  <- 04
+          data/raw/acs_B19013_<year>.parquet  <- 04
+          data/raw/acs_B25003_<year>.parquet  <- 04
+          data/raw/acs_B25032_<year>.parquet  <- 04
+          data/raw/acs_B25091_<year>.parquet  <- 04
+          data/raw/acs_B25118_<year>.parquet  <- 04
+          data/raw/acs_B25119_<year>.parquet  <- 04
+OUTPUTS   (no file of the repository tree)
+            prints only; log output/logs/acs_quality_check.log
 RUN       python src/05_acs_quality_check.py [--allow-dirty] [--force]
 CONTENTS   1 SETUP                                   (imports)
            2 PROVENANCE                              LOG_PATH

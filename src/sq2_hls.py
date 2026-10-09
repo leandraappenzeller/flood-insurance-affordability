@@ -22,14 +22,20 @@ PURPOSE   The Stage-2b confidence set of 10_SQ2_threshold.py, in three parts:
           checked against the JoE accepted version on 2026-08-21. Nothing is
           re-derived from the paper, and nothing marked READING or DEVIATION
           there is re-opened here.
-INPUTS    (main, Part B) the estimation frame through 10's own builders
-            (build_base_panel, assemble_outcomes, build_controls; units -> 07b,
-            nfip_sfh_analysis -> 03)
-OUTPUTS   (main, Part B)
-          output/tables/sq2/diagnostics/hls_mandatory_points/
-            sq2_hls_mandatory_points.csv -> 10 (load_mandatory_points)
-            sq2_hls_mandatory_points_manifest.json
-          output/logs/hls_partB_diag.csv (the per-cell Part B transcript, F-30)
+INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
+          data/processed/fiar_tract_B19013_<year>.parquet  <- 09
+          data/processed/nfip_sfh_analysis.parquet  <- 03
+          data/processed/tract_units_<year>_<year>.parquet  <- 07b
+          data/processed/unit_panel_<year>_<year>.parquet  <- 07b
+          data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
+          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
+            Part B builds the estimation frame through 10's own builders; the two unit files are
+            read through 10's build_base_panel but not declared (D4.6-2)
+OUTPUTS   output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
+              -> 10_SQ2_threshold, 10b, 13
+          output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points_manifest.json
+            the mandatory points are read by 10 and 10b (load_mandatory_points);
+            output/logs/hls_partB_diag.csv is the per-cell Part B transcript (F-30)
 RUN       python src/sq2_hls.py (Part B only, all twelve cells); before 10.
           A library that can also be run: the rules and the artefact they
           produce live in one module.

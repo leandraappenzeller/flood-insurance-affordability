@@ -19,18 +19,20 @@ PURPOSE   Hansen's sup-LM existence test is computed on the FULLY SWITCHING
           is answered once, by Stage 1 of 10_SQ2_threshold.py. What these
           numbers support is a DESCRIPTIVE decomposition; the caveat
           (POST_SELECTION_CAVEAT) is written into every row of both outputs.
-INPUTS    output/tables/sq2/primary/threshold_h3_summary.csv -> 10 (the twelve
-            cells and their tau_hat; READ, never re-estimated)
-          data/processed/unit_panel_{pair}.parquet, tract_units_{pair}.parquet
-            -> 07b and nfip_sfh_analysis.parquet -> 03, through 10's own panel
-            builders (the manifest declares the summary and the NFIP file)
-OUTPUTS   output/tables/sq2/primary/threshold_h3_regime_coefficients.csv
-            one row per (cell, coefficient), plus one Wald row per cell
+INPUTS    data/processed/nfip_sfh_analysis.parquet  <- 03
+          data/processed/tract_units_<year>_<year>.parquet  <- 07b
+          data/processed/unit_panel_<year>_<year>.parquet  <- 07b
+          output/tables/sq2/primary/threshold_h3_summary.csv  <- 10_SQ2_threshold
+            the summary gives the twelve cells and their tau_hat (READ, never re-estimated); the
+            panel is rebuilt through 10's builders; the two unit files are read through 10's
+            build_base_panel but not declared (D4.6-2)
+OUTPUTS   output/tables/sq2/primary/sq2_regime_coefficients_manifest.json
           output/tables/sq2/primary/threshold_h3_control_means.csv
-            per-control regime means (the inputs a controlled regime-fit figure
-            would need to be drawn at control means)
-          manifest output/tables/sq2/primary/sq2_regime_coefficients_manifest.json
-          log output/logs/sq2_regime_coefficients.log
+          output/tables/sq2/primary/threshold_h3_regime_coefficients.csv
+            regime_coefficients: one row per (cell, coefficient) plus one Wald row per cell;
+            control_means: per-control regime means (what a controlled regime-fit figure would
+            need)
+            log output/logs/sq2_regime_coefficients.log
 RUN       python src/10d_SQ2_regime_coefficients.py [--allow-dirty]; after 10.
 CONTENTS  1 IMPORTS AND CONFIGURATION    ANALYSIS_NAME
           2 ONE CELL                     _coefficient_rows

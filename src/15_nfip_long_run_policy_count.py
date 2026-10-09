@@ -5,42 +5,39 @@ PURPOSE   Builds the annual national NFIP policies-in-force series at
           the thesis. It answers one question - how large was the NFIP book on
           31 December of each year - and nothing else. No hypothesis is tested
           here and no equity quantity is computed.
-INPUTS    data/raw/FimaNfipPoliciesV2.parquet - the local OpenFEMA v2 extract
-            (pulled 2026-08-25, dataset refreshed 2026-06-01)
-          https://www.fema.gov/api/open/v2/FimaNfipPolicies - the OpenFEMA v2
-            API, frozen 2026-06-01, for the years the local extract cannot
-            support and for the source-vintage bridge; every response cached
-            under data/raw/openfema_v2_api/
-          output/tables/pipeline/nfip_long_run/feasibility_2000_2025/
-            annual_policy_snapshot_counts_2000_2025.csv - the completed
-            feasibility diagnostic this stage reproduces (section [6])
-OUTPUTS   output/tables/pipeline/nfip_long_run/:
-            nfip_policies_in_force_2009_2025.csv          the series
-            nfip_policies_in_force_validation_2009_2018.csv  against FEMA's
-                                                          published series
-            nfip_policycount_counting_unit_diagnostic.csv why rows are not
-                                                          policies
-            nfip_2025_source_bridge.csv                   local vs API, same date
-            nfip_source_completeness.csv                  monthly effective-date
-                                                          coverage
-            nfip_jurisdiction_scope.csv                   50+DC vs territories
-            nfip_puerto_rico_diagnostic.csv               the 2013-2015 break
-            nfip_diagnostic_reproduction.csv              vs the prior diagnostic
-            nfip_sfh_counting_unit_safety_check.csv       why SQ1-SQ4 are
-                                                          unaffected
-            nfip_sfh_median_premium_2009_2025.csv         the median annual
-                                                          premium of owner-SFH
-                                                          policies (CL-4.11)
-            nfip_sfh_portfolio_2009_2025.csv              coverage, deductibles
-                                                          and contents take-up
-                                                          of owner-SFH policies
-                                                          (CL-4.12)
-            provenance.json (a copy of nfip_long_run_policy_count_manifest.json)
-          output/figures/diagnostics/nfip_policies_in_force_2009_2025.png,
-            nfip_policies_in_force_2009_2025_plain.png,
-            nfip_sfh_median_premium_2009_2025.png and
-            nfip_sfh_portfolio_2009_2025.png (drawn here, not by 13)
-          log output/logs/nfip_long_run_policy_count.log
+INPUTS    data/processed/nfip_sfh_analysis.parquet  <- 03
+          data/raw/FimaNfipPoliciesV2.parquet  <- raw download
+          data/reference/cpi_u_reference.csv  <- reference
+          output/tables/pipeline/nfip_long_run/feasibility_<year>_<year>/annual_policy_snapshot_counts_<year>_<year>.csv
+              <- tracked table
+            the local OpenFEMA v2 extract (pulled 2026-08-25, refreshed 2026-06-01); the OpenFEMA
+            v2 API (frozen 2026-06-01) for the years the extract cannot support and the
+            source-vintage bridge, every response cached under data/raw/openfema_v2_api/;
+            nfip_sfh_analysis for the 2023/2024 median check - so 15 runs after 03. The feasibility
+            table is reproduced in section [6] but not declared (D4.6-2)
+OUTPUTS   output/figures/diagnostics/nfip_policies_in_force_<year>_<year>.png
+          output/figures/diagnostics/nfip_policies_in_force_<year>_<year>_plain.png
+          output/figures/diagnostics/nfip_sfh_median_premium_<year>_<year>.png
+          output/figures/diagnostics/nfip_sfh_portfolio_<year>_<year>.png
+          output/tables/pipeline/nfip_long_run/nfip_<year>_source_bridge.csv
+          output/tables/pipeline/nfip_long_run/nfip_diagnostic_reproduction.csv
+          output/tables/pipeline/nfip_long_run/nfip_jurisdiction_scope.csv
+          output/tables/pipeline/nfip_long_run/nfip_long_run_policy_count_manifest.json
+          output/tables/pipeline/nfip_long_run/nfip_policies_in_force_<year>_<year>.csv
+          output/tables/pipeline/nfip_long_run/nfip_policies_in_force_validation_<year>_<year>.csv
+          output/tables/pipeline/nfip_long_run/nfip_policycount_counting_unit_diagnostic.csv
+          output/tables/pipeline/nfip_long_run/nfip_puerto_rico_diagnostic.csv
+          output/tables/pipeline/nfip_long_run/nfip_sfh_counting_unit_safety_check.csv
+          output/tables/pipeline/nfip_long_run/nfip_sfh_median_premium_<year>_<year>.csv
+          output/tables/pipeline/nfip_long_run/nfip_sfh_portfolio_<year>_<year>.csv
+          output/tables/pipeline/nfip_long_run/nfip_source_completeness.csv
+          output/tables/pipeline/nfip_long_run/provenance.json
+            the series 2009-2025; its validation against FEMA's published series 2009-2018; why
+            rows are not policies; local vs API at the same date; monthly effective-date coverage;
+            50+DC vs territories; Puerto Rico 2013-2015; the reproduction; why SQ1-SQ3 are
+            unaffected; the owner-SFH median premium (CL-4.11) and portfolio (CL-4.12).
+            provenance.json is a copy of the manifest. Figures drawn here, not by 13
+            log output/logs/nfip_long_run_policy_count.log
 RUN       python src/15_nfip_long_run_policy_count.py --allow-dirty
           python src/15_nfip_long_run_policy_count.py --allow-dirty --api-all-years
           python src/15_nfip_long_run_policy_count.py --allow-dirty --no-api

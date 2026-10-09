@@ -7,15 +7,28 @@ PURPOSE   STANDALONE DIAGNOSTIC, not a pipeline stage: no numeric prefix, never
           sq2_build_durlauf_johnson.py). It sweeps the bandwidth over a family
           that BRACKETS the sensible range and reports eta_hat^2 along it, at
           both q scales. It reports; it does not repair (see WHY IT EXISTS).
-INPUTS    the FIAR bivariate cell's frozen artefacts of 10_SQ2_threshold.py
-          --mode final (PANEL_SRC, RESID_SRC, LRPROF_SRC):
-            data/processed/threshold_h3_panel_{outcome}_FIAR_bivariate.parquet
-            data/processed/threshold_h3_residual_diagnostics_{...}.parquet
-            data/processed/threshold_h3_lr_profile_{...}.parquet
-OUTPUTS   (and NOWHERE else - no data/processed, no output/tables/sq2/primary)
-            output/tables/sq2/diagnostics/eta_bandwidth/sq2_eta_bandwidth_{outcome}.csv
-            output/figures/diagnostics/sq2_eta_diag_{outcome}.png
-            output/tables/sq2/diagnostics/eta_bandwidth/sq2_eta_diagnostics_manifest.json
+INPUTS    data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_lr_profile_DII_FIAR_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_residual_diagnostics_CDI_FIAR_bivariate.parquet
+              <- 10_SQ2_threshold
+          data/processed/threshold_h3_residual_diagnostics_CER_FIAR_bivariate.parquet
+              <- 10_SQ2_threshold
+          data/processed/threshold_h3_residual_diagnostics_DII_FIAR_bivariate.parquet
+              <- 10_SQ2_threshold
+            the FIAR bivariate cell's frozen artefacts of 10_SQ2_threshold.py --mode final
+            (PANEL_SRC, RESID_SRC, LRPROF_SRC)
+OUTPUTS   output/figures/diagnostics/sq2_eta_diag_CDI.png
+          output/figures/diagnostics/sq2_eta_diag_CER.png
+          output/figures/diagnostics/sq2_eta_diag_DII.png
+          output/tables/sq2/diagnostics/eta_bandwidth/sq2_eta_bandwidth_CDI.csv
+          output/tables/sq2/diagnostics/eta_bandwidth/sq2_eta_bandwidth_CER.csv
+          output/tables/sq2/diagnostics/eta_bandwidth/sq2_eta_bandwidth_DII.csv
+          output/tables/sq2/diagnostics/eta_bandwidth/sq2_eta_diagnostics_manifest.json
+            and nowhere else: nothing under data/processed or sq2/primary
 RUN       python src/sq2_eta_diagnostics.py [--outcomes CER,CDI,DII]; after 10.
 CONTENTS  THE ONE FORMULA THIS FILE OWNS   nadaraya_watson_eta
           READING THE FROZEN ARTEFACTS     load_outcome

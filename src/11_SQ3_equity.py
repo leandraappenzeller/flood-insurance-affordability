@@ -6,25 +6,52 @@ PURPOSE   How is observed NFIP protection distributed and changing across
           Standard models only: one statsmodels call per outcome type,
           cluster-robust on county, the same six diagnostics for every model,
           and no estimator of this project's own.
-INPUTS    data/processed/nfip_sfh_analysis.parquet -> 03 (the 2024 presence
-            count, policy_counts_2024)
-          data/processed/acs_analysis_2024.parquet -> 06;
-            acs_race_2024.parquet -> 04b
-          data/processed/dyn_panel_tract.parquet (levels) and
-            dyn_panel_unit.parquet (changes, C20) -> 10_SQ2_indicators
-          data/processed/unit_panel_{pair}.parquet -> 07b
-          data/processed/fiar_tract_B19013_2024.parquet -> 09
-          data/processed/nri_flood_index_tract.parquet -> 08
-          data/raw/tab20_tract20_tract10_natl.txt and the 2022 Connecticut
-            relationship file -> Census downloads
-          (in a pass only the two change-model files, under the run root: R4)
-OUTPUTS   output/tables/sq3/primary/: sq3_coefficients.csv, sq3_diagnostics.csv,
-            sq3_h6_poverty.csv, sq3_h7_misclassification.csv,
-            sq3_marginal_effects.csv, sq3_sample.csv, sq3_manifest.json
-          output/figures/sq3/: sq3_H4_poverty.png, sq3_H5_poverty.png,
-            sq3_H6_shares.png, sq3_H7_misclassification.png and
-            diagnostics/<hypothesis>_<outcome>.png (drawn here, not by 13)
-          log output/logs/11_SQ3_equity.log
+INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
+          data/processed/acs_race_<year>.parquet  <- 04b
+          data/processed/dyn_panel_tract.parquet  <- 10_SQ2_indicators
+          data/processed/dyn_panel_unit.parquet  <- 10_SQ2_indicators
+          data/processed/fiar_tract_B19013_<year>.parquet  <- 09
+          data/processed/nfip_sfh_analysis.parquet  <- 03
+          data/processed/nri_flood_index_tract.parquet  <- 08
+          data/processed/unit_panel_<year>_<year>.parquet  <- 07b
+          data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
+          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
+            nfip_sfh_analysis gives the 2024 presence count (policy_counts_2024); dyn_panel_tract
+            the levels, dyn_panel_unit the changes (C20). In a pass only the two change-model
+            files, under the run root (R4)
+OUTPUTS   output/figures/sq3/diagnostics/H4a_has_policy.png
+          output/figures/sq3/diagnostics/H4b-USD_mean_cov_y1.png
+          output/figures/sq3/diagnostics/H4b_max_share_y1.png
+          output/figures/sq3/diagnostics/H4c_share_contents_y1.png
+          output/figures/sq3/diagnostics/H4d_mean_dedb_y1.png
+          output/figures/sq3/diagnostics/H5a_CER.png
+          output/figures/sq3/diagnostics/H5b-MAX_max_share_decline.png
+          output/figures/sq3/diagnostics/H5b_CDI.png
+          output/figures/sq3/diagnostics/H5c_CTU.png
+          output/figures/sq3/diagnostics/H5d_DII_building.png
+          output/figures/sq3/diagnostics/H6a-P_has_policy.png
+          output/figures/sq3/diagnostics/H6a_has_policy.png
+          output/figures/sq3/diagnostics/H6b-P_max_share_y1.png
+          output/figures/sq3/diagnostics/H6b-USD_mean_cov_y1.png
+          output/figures/sq3/diagnostics/H6b_max_share_y1.png
+          output/figures/sq3/diagnostics/H6c-P_share_contents_y1.png
+          output/figures/sq3/diagnostics/H6c_share_contents_y1.png
+          output/figures/sq3/diagnostics/H6d-P_mean_dedb_y1.png
+          output/figures/sq3/diagnostics/H6d_mean_dedb_y1.png
+          output/figures/sq3/sq3_H4_poverty.png
+          output/figures/sq3/sq3_H5_poverty.png
+          output/figures/sq3/sq3_H6_shares.png
+          output/figures/sq3/sq3_H7_misclassification.png
+          output/tables/sq3/primary/sq3_coefficients.csv
+          output/tables/sq3/primary/sq3_diagnostics.csv
+          output/tables/sq3/primary/sq3_h6_poverty.csv
+          output/tables/sq3/primary/sq3_h7_misclassification.csv
+          output/tables/sq3/primary/sq3_manifest.json
+          output/tables/sq3/primary/sq3_marginal_effects.csv
+          output/tables/sq3/primary/sq3_sample.csv
+            the figures are drawn here, not by 13; their sha256 is under figure_sha256 in the
+            manifest (F-50)
+            log output/logs/11_SQ3_equity.log
 RUN       python src/11_SQ3_equity.py [--allow-dirty] [--force]; after 08, 09,
             10_SQ2_indicators and 07b. Pass-capable (fits H5a-d only, R4).
 CONTENTS  1 IMPORTS AND RUN CONTEXT        SCRIPT

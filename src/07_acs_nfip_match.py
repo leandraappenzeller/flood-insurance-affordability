@@ -6,14 +6,25 @@ PURPOSE   Builds the matched tract-level panel the SQ1 FIAR calculation reads.
           retention, the ACS income join, the classification of every tract
           that fails that join, and the reconstruction of retired 2010-vintage
           tracts from their 2020 successors. No FIAR ratio is computed here.
-INPUTS    nfip_sfh_analysis.parquet -> 03; acs_analysis_{YEAR}.parquet -> 06;
-          the raw acs_{TABLE}_{YEAR}.parquet -> 04; the Census 2020<->2010 and
-          2022 Connecticut relationship files (detail below)
-OUTPUTS   matched_tract_{BASIS}_{YEAR}.parquet -> 09;
-          fiar_unmatched_tracts_{BASIS}.csv -> 09, 09b, 13;
-          fiar_sample_counts_{BASIS}.csv (detail below); manifest
-          output/tables/provenance/acs_nfip_match_manifest.json;
-          log output/logs/acs_nfip_match.log
+INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
+          data/processed/nfip_sfh_analysis.parquet  <- 03
+          data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
+          data/raw/acs_B19013_<year>.parquet  <- 04
+          data/raw/acs_B25119_<year>.parquet  <- 04
+          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
+            the raw income tables are the matched bases' (B19013 and B25119); the two relationship
+            files drive the 2010-vintage reconstruction (step D)
+OUTPUTS   data/processed/fiar_sample_counts_B19013.csv  -> 09
+          data/processed/fiar_sample_counts_B25119_owner.csv  -> 09
+          data/processed/fiar_unmatched_tracts_B19013.csv  -> 09, 09b, 13
+          data/processed/fiar_unmatched_tracts_B25119_owner.csv  -> 09, 09b
+          data/processed/matched_tract_B19013_<year>.parquet  -> 07b, 09
+          data/processed/matched_tract_B25119_owner_<year>.parquet  -> 09
+          output/tables/provenance/acs_nfip_match_manifest.json
+            one matched_tract file per basis and year; fiar_unmatched_tracts_<basis> (every
+            tract-year that fails the ACS join, classified) and fiar_sample_counts_<basis> are
+            written beside them but are not in the manifest's /outputs (D4.6-1)
+            log output/logs/acs_nfip_match.log
 RUN       python src/07_acs_nfip_match.py [--allow-dirty] [--force]; after 03,
             04 and 06. Pass-capable.
 CONTENTS  1 IMPORTS AND RUN CONTEXT                 (imports)

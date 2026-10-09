@@ -3,10 +3,10 @@
 PURPOSE   One line: the rate-generation cohort composition of each in-force
           snapshot, so the step model and the trend model of the within-year
           median-premium difference can be told apart by the data.
-INPUTS    data/processed/nfip_sfh_analysis.parquet -> 03
-OUTPUTS   output/tables/pipeline/rate_generation_cohorts/
-            03c_rate_generation_cohorts.csv, 03c_snapshot_cohort_composition.csv;
-            manifest output/tables/provenance/rate_generation_cohorts_manifest.json;
+INPUTS    data/processed/nfip_sfh_analysis.parquet  <- 03
+OUTPUTS   output/tables/pipeline/rate_generation_cohorts/03c_rate_generation_cohorts.csv
+          output/tables/pipeline/rate_generation_cohorts/03c_snapshot_cohort_composition.csv
+          output/tables/provenance/rate_generation_cohorts_manifest.json
             log output/logs/rate_generation_cohorts.log
 RUN       python src/03c_rate_generation_cohorts.py [--allow-dirty] [--force]
 CONTENTS   1 CONSTANTS                               NFIP_FILENAME

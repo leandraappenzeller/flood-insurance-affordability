@@ -5,17 +5,31 @@ PURPOSE   Unadjusted group and bin means of the H4a-d and H5a-d outcomes, for
           poverty-share bins and LOWESS. No controls, no State fixed effects,
           no model: every number describes the sample and none is an effect.
           The models are in 11_SQ3_equity.py, which this stage does not change.
-INPUTS    11_SQ3_equity's own inputs, through its builders (11.stage_inputs:
-            ACS 2024 analysis and race files, dyn_panel_tract and
-            dyn_panel_unit, 07b's unit panel, fiar_tract 2024, the NRI tract
-            index, the NFIP extract, the two Census files)
-OUTPUTS   output/tables/sq3/primary/: sq3_group_means_terciles.csv,
-            sq3_group_means_majority.csv, sq3_raw_bins.csv, sq3_raw_lowess.csv,
-            sq3_group_means_manifest.json
-          output/figures/sq3/: sq3_H4_terciles.png, sq3_H5_terciles.png,
-            sq3_H6_majority.png, sq3_H4_raw_bins.png, sq3_H5_raw_bins.png,
-            sq3_H4_raw_lowess.png, sq3_H5_raw_lowess.png
-          log output/logs/11c_SQ3_group_means.log
+INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
+          data/processed/acs_race_<year>.parquet  <- 04b
+          data/processed/dyn_panel_tract.parquet  <- 10_SQ2_indicators
+          data/processed/dyn_panel_unit.parquet  <- 10_SQ2_indicators
+          data/processed/fiar_tract_B19013_<year>.parquet  <- 09
+          data/processed/nfip_sfh_analysis.parquet  <- 03
+          data/processed/nri_flood_index_tract.parquet  <- 08
+          data/processed/unit_panel_<year>_<year>.parquet  <- 07b
+          data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
+          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
+            11_SQ3_equity's own inputs (11.stage_inputs), through 11's builders
+OUTPUTS   output/figures/sq3/sq3_H4_raw_bins.png
+          output/figures/sq3/sq3_H4_raw_lowess.png
+          output/figures/sq3/sq3_H4_terciles.png
+          output/figures/sq3/sq3_H5_raw_bins.png
+          output/figures/sq3/sq3_H5_raw_lowess.png
+          output/figures/sq3/sq3_H5_terciles.png
+          output/figures/sq3/sq3_H6_majority.png
+          output/tables/sq3/primary/sq3_group_means_majority.csv
+          output/tables/sq3/primary/sq3_group_means_manifest.json
+          output/tables/sq3/primary/sq3_group_means_terciles.csv
+          output/tables/sq3/primary/sq3_raw_bins.csv
+          output/tables/sq3/primary/sq3_raw_lowess.csv
+            unadjusted group means, no model
+            log output/logs/11c_SQ3_group_means.log
 RUN       python src/11c_SQ3_group_means.py [--allow-dirty] [--force]; after 11's
             inputs exist.
 CONTENTS  PURE FUNCTIONS    panel_name .. lowess_curve

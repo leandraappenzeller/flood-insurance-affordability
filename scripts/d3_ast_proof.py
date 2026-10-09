@@ -27,7 +27,8 @@ the working tree with the same file at the anchor commit (git show ANCHOR:FILE):
 
 The approved lists of each batch are keyed by its anchor (BATCHES): D3.0's by
 5f60330 (the default), D3.1's by 4246338, D3.2's by 917d6f7, D3.3's by
-4433e6e, D3.4's by 9962dc4, D3.5's by aa843b1. A batch may also list approved
+4433e6e, D3.4's by 9962dc4, D3.5's by aa843b1, CL-4.12's by e56a0be, D4.6's
+by 5764061 (module docstrings only, nothing approved). A batch may also list approved
 non-def MOVES; the only one is "__main__" (check C then compares the anchor
 sequence with its main guard taken out and appended). D3.5 (tests/, scripts/)
 adds five kinds: RENAMES (old test name -> new, bodies compared, the old name
@@ -478,6 +479,9 @@ BATCHES: dict[str, dict[str, dict]] = {
                 "stmts": CL412_STMT_DELETIONS, "substitutions": CL412_SUBSTITUTIONS,
                 "moved_in": CL412_MOVED_IN, "replaced": CL412_REPLACED,
                 "new_defs": CL412_NEW_DEFS, "split_imports": True},
+    # D4.6 (anchor 5764061): the INPUTS / OUTPUTS fields of the stage headers,
+    # i.e. module docstrings only - nothing approved, every check runs bare.
+    "5764061": {"docstrings": {}, "strings": {}, "defs": {}, "nondefs": {}},
 }
 
 

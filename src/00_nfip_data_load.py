@@ -3,12 +3,13 @@
 PURPOSE   Reads the raw OpenFEMA extract and keeps (1) the owner single-family
           universe of nfip_universes and (2) the policy terms touching the
           analysis years. Every further filter is 03's.
-INPUTS    data/raw/FimaNfipPoliciesV2.parquet (raw NFIP dataset, 73,601,802
-            records, 2026-08 re-pull)
-OUTPUTS   data/processed/nfip_sfh_primary.parquet (~9.3M records) -> 01, 02,
-            03, 03b, 03c, 07; manifest
-            output/tables/provenance/nfip_data_load_manifest.json; log
-            output/logs/nfip_data_load.log
+INPUTS    data/raw/FimaNfipPoliciesV2.parquet  <- raw download
+            the OpenFEMA v2 extract (73,601,802 records, 2026-08 re-pull; provenance in
+            docs/raw_inputs_provenance.md)
+OUTPUTS   data/processed/nfip_sfh_primary.parquet  -> 02, 03, 03b
+          output/tables/provenance/nfip_data_load_manifest.json
+            nfip_sfh_primary.parquet: the owner-occupied SFH rows (~9.3M)
+            log output/logs/nfip_data_load.log
 RUN       python src/00_nfip_data_load.py [--allow-dirty] [--force]
 CONTENTS   1 IMPORTS                                 (imports)
            2 CONSTANTS                               MOBILE_HOME_FLOOR_CODE

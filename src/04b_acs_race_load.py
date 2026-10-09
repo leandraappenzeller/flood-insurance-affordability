@@ -3,12 +3,14 @@
 PURPOSE   Downloads ACS 5-year B03002 (+ B01001_001E as a cross-check) and
           writes validated race/ethnicity counts and shares per tract, for
           SQ3's composition models (11's H6).
-INPUTS    the Census API (api.census.gov); no file input
-OUTPUTS   data/raw/acs_B03002_{YEAR}.parquet (raw pull), data/raw/
-            acs_B01001_{YEAR}.parquet (denominator cross-check only),
-            data/processed/acs_race_{YEAR}.parquet -> 11, 11b, 11c; manifest
-            output/tables/provenance/acs_race_load_manifest.json; log
-            output/logs/acs_race_load.log
+INPUTS    (no file of the repository tree)
+            the Census API (api.census.gov): B03002, and B01001 for the denominator cross-check
+OUTPUTS   data/processed/acs_race_<year>.parquet  -> 11, 11b, 11c
+          data/raw/acs_B01001_<year>.parquet  -> no stage (inspection artefact)
+          data/raw/acs_B03002_<year>.parquet  -> no stage (inspection artefact)
+          output/tables/provenance/acs_race_load_manifest.json
+            the two raw pulls are not in its manifest's /outputs (D4.6-3)
+            log output/logs/acs_race_load.log
 RUN       python src/04b_acs_race_load.py [--allow-dirty] [--force]
 CONTENTS   1 IMPORTS                                 (imports)
            2 PROVENANCE                              ANALYSIS_NAME

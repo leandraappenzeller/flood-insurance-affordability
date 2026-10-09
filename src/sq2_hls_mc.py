@@ -10,11 +10,12 @@ PURPOSE   Part D of brief 3: the Monte Carlo validation of the HLS grid
           was withdrawn on 2026-08-21 for the Epanechnikov rule of thumb with
           c = 1 (sq2_hls.ROT_C); cv_bandwidth is kept as the superseded method
           record.
-INPUTS    docs/sq2_hls_grid_bootstrap_algorithm.md (the 30 cells, checked
-            against A7_CHECKSUM); everything is cited to that file at commit
-            109e056. Simulated data only.
-OUTPUTS   output/tables/sq2/diagnostics/hls_mc/sq2_hls_mc_coverage.csv and its
-            manifest - the A.7 record (never rewritten by a D3 batch)
+INPUTS    docs/sq2_hls_grid_bootstrap_algorithm.md  <- document
+            the 30 cells, checked against A7_CHECKSUM; everything is cited to that file at commit
+            109e056. Simulated data only
+OUTPUTS   output/tables/sq2/diagnostics/hls_mc/sq2_hls_mc_coverage.csv
+          output/tables/sq2/diagnostics/hls_mc/sq2_hls_mc_manifest.json
+            the A.7 record (never rewritten by a D3 batch)
 RUN       python src/sq2_hls_mc.py (not re-run; see PURPOSE)
 CONTENTS  A.7 - the designs                          R_REPLICATIONS
           A.7 - the 30 validation cells, as literals A7_CELLS

@@ -7,16 +7,20 @@ PURPOSE   STANDALONE DIAGNOSTIC, not a pipeline stage: no numeric prefix, never
           and sq2_build_durlauf_johnson.py). It measures the shape of SSE(gamma)
           over almost the whole support and reports where its minima are. It
           reports; it does not repair (see WHY IT EXISTS below).
-INPUTS    data/processed/threshold_h3_panel_{CER,CDI,DII}_FIAR_bivariate.parquet
-            -> 10 (the frozen panels)
-          output/tables/sq2/robustness/threshold_h3_robustness.csv, the
-            trim_0.15_legacy row (reference eta_hat_sq and tau_hat) -> 10b
-OUTPUTS   output/tables/sq2/diagnostics/trim/sq2_trim_sse_profile_{CER,CDI,DII}.parquet
+INPUTS    data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet  <- 10_SQ2_threshold
+          output/tables/sq2/robustness/threshold_h3_robustness.csv  <- 10b
+            the frozen FIAR bivariate panels; from the robustness table the trim_0.15_legacy row
+            (reference eta_hat_sq and tau_hat)
+OUTPUTS   output/figures/diagnostics/sq2_trim_lr_profile.png
+          output/tables/sq2/diagnostics/trim/sq2_trim_diagnostic_manifest.json
           output/tables/sq2/diagnostics/trim/sq2_trim_local_minima.csv
           output/tables/sq2/diagnostics/trim/sq2_trim_sensitivity.csv
-          output/figures/diagnostics/sq2_trim_lr_profile.png
-          output/tables/sq2/diagnostics/trim/sq2_trim_diagnostic_manifest.json
-            (D4.1, F-50: inputs, outputs, the figure's sha256)
+          output/tables/sq2/diagnostics/trim/sq2_trim_sse_profile_CDI.parquet
+          output/tables/sq2/diagnostics/trim/sq2_trim_sse_profile_CER.parquet
+          output/tables/sq2/diagnostics/trim/sq2_trim_sse_profile_DII.parquet
+            the manifest (D4.1, F-50) records inputs, outputs and the figure's sha256
 RUN       python src/sq2_trim_diagnostic.py
           python src/sq2_trim_diagnostic.py --no-write     # compute and print only
           after 10_SQ2_threshold.py --mode final AND 10b_SQ2_robustness.py (D-B):

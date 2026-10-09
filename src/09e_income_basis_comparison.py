@@ -6,16 +6,15 @@ PURPOSE   Reports the FIAR distribution built on the all-household median
           and how much of the gap survives once rescue-confounded tracts are
           removed. A DIAGNOSTIC: it states no hypothesis verdict and is no
           robustness check of H1, which 09_SQ1_national.py decides.
-INPUTS    data/processed/fiar_tract_B19013_<year>.parquet -> 09 (--income-basis B19013)
-          data/processed/fiar_tract_B25119_owner_<year>.parquet -> 09 (--income-basis
-            B25119_owner)
-          both 09 primary manifests and 07's manifest (producer-input check)
-OUTPUTS   output/tables/sq1/diagnostics/09e_income_basis_comparison.csv (one row
-            per year and row_kind) -> reported only
-          output/tables/sq1/diagnostics/09e_income_basis_excluded_tracts.csv (what
-            the both_unrescued row leaves out, per basis) -> reported only
-          manifest output/tables/sq1/diagnostics/sq1_income_basis_manifest.json
-          log output/logs/sq1_income_basis_comparison.log
+INPUTS    data/processed/fiar_tract_B19013_<year>.parquet  <- 09
+          data/processed/fiar_tract_B25119_owner_<year>.parquet  <- 09
+            both 09 primary manifests and 07's are read for the producer-input check
+OUTPUTS   output/tables/sq1/diagnostics/09e_income_basis_comparison.csv
+          output/tables/sq1/diagnostics/09e_income_basis_excluded_tracts.csv
+          output/tables/sq1/diagnostics/sq1_income_basis_manifest.json
+            comparison: one row per year and row_kind; excluded_tracts: what the both_unrescued row
+            leaves out, per basis. Reported only
+            log output/logs/sq1_income_basis_comparison.log
 RUN       python src/09e_income_basis_comparison.py [--report-mode summary|full]
             [--allow-dirty] [--force]; after 09 has run for both bases (07 once
             for both, then 09 per basis). Primary-only

@@ -11,12 +11,129 @@ PURPOSE   Draws every registered figure from declared inputs, one function per
           member tract with the unit's value - and a change figure states its
           counts in units (of which k merged). The LEVEL figures (FIAR, ACS)
           are untouched.
-INPUTS    declared per figure in FIGURES (section 12): tables of 03, 04, 07,
-          07b, 09, 09b, 09c, 10_SQ2_indicators, 10_SQ2_threshold and 10b;
-          the Census geometry and relationship files; data/reference/
-OUTPUTS   output/figures/<group>/<stem>.png, group in GROUPS
-          manifest output/tables/provenance/figures_manifest.json: the sha256 of
-          every PNG drawn and every registered figure not drawn, with the reason
+INPUTS    data/processed/dyn_distribution_tract_national.csv  <- 10_SQ2_indicators
+          data/processed/dyn_income_group_national.csv  <- 10_SQ2_indicators
+          data/processed/dyn_income_levels_national.csv  <- 10_SQ2_indicators
+          data/processed/dyn_indicators_tract_national.csv  <- 10_SQ2_indicators
+          data/processed/dyn_lowinc_cdi_states_national.csv  <- 10_SQ2_indicators
+          data/processed/dyn_lowinc_cdi_summary_national.csv  <- 10_SQ2_indicators
+          data/processed/dyn_robustness_grid_national.csv  <- 10_SQ2_indicators
+          data/processed/fiar_tract_B19013_<year>.parquet  <- 09
+          data/processed/fiar_unmatched_tracts_B19013.csv  <- 07
+          data/processed/nfip_sfh_analysis.parquet  <- 03
+          data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_lr_profile_CDI_FIAR_censoring_controls.parquet
+              <- 10_SQ2_threshold
+          data/processed/threshold_h3_lr_profile_CDI_poverty_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_lr_profile_CDI_poverty_censoring_controls.parquet
+              <- 10_SQ2_threshold
+          data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_lr_profile_CER_FIAR_censoring_controls.parquet
+              <- 10_SQ2_threshold
+          data/processed/threshold_h3_lr_profile_CER_poverty_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_lr_profile_CER_poverty_censoring_controls.parquet
+              <- 10_SQ2_threshold
+          data/processed/threshold_h3_lr_profile_DII_FIAR_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_lr_profile_DII_FIAR_censoring_controls.parquet
+              <- 10_SQ2_threshold
+          data/processed/threshold_h3_lr_profile_DII_poverty_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_lr_profile_DII_poverty_censoring_controls.parquet
+              <- 10_SQ2_threshold
+          data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_panel_CDI_poverty_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_panel_CER_poverty_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_panel_DII_poverty_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/tract_units_<year>_<year>.parquet  <- 07b
+          data/raw/acs_B17001_<year>.parquet  <- 04
+          data/raw/acs_B19001_<year>.parquet  <- 04
+          data/raw/acs_B19013_<year>.parquet  <- 04
+          data/raw/acs_B25003_<year>.parquet  <- 04
+          data/raw/acs_B25091_<year>.parquet  <- 04
+          data/raw/geo/fl_tracts/cb_<year>_12_tract_500k.shp  <- raw download
+          data/raw/geo/us_tracts/cb_<year>_us_tract_500k.shp  <- raw download
+          data/raw/geojson-counties-fips.json  <- raw download
+          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
+          data/raw/us-states.geojson  <- raw download
+          data/reference/cpi_u_reference.csv  <- reference
+          output/tables/sq1/primary/01_sample_and_rr2_audit.csv  <- 09
+          output/tables/sq1/primary/03_benchmark_comparison_<year>.csv  <- 09
+          output/tables/sq1/primary/05_context_change_<year>_<year>.csv  <- 09
+          output/tables/sq1/primary/06_fiar_percentiles_by_year.csv  <- 09
+          output/tables/sq1/primary/response/fiar_response_gradient.csv  <- 09c
+          output/tables/sq1/robustness/r05_upper_tail_concentration.csv  <- 09b
+          output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
+              <- sq2_hls
+          output/tables/sq2/primary/threshold_h3_hbs.csv  <- 10_SQ2_threshold
+          output/tables/sq2/primary/threshold_h3_hls_grid.csv  <- 10_SQ2_threshold
+          output/tables/sq2/primary/threshold_h3_hls_set.csv  <- 10_SQ2_threshold
+          output/tables/sq2/primary/threshold_h3_summary.csv  <- 10_SQ2_threshold
+          output/tables/sq2/robustness/threshold_h3_hls_set_b999.csv  <- 10b
+          output/tables/sq2/robustness/threshold_h3_robustness.csv  <- 10b
+            declared per figure in FIGURES (section 12)
+OUTPUTS   output/figures/data/acs_mismatch_by_state_<year>.png
+          output/figures/data/attrition_waterfall.png
+          output/figures/data/free_and_clear_share_by_state_B25091.png
+          output/figures/data/income_distribution_national.png
+          output/figures/data/nfip_policies_per_tract_distribution.png
+          output/figures/data/owner_occupied_share_by_state_B25003.png
+          output/figures/data/poverty_share_by_state_B17001.png
+          output/figures/data/tract_corr_owner_occupied_vs_free_and_clear.png
+          output/figures/data/unmatched_tracts_by_cause_and_state.png
+          output/figures/sq1/fiar_benchmark_comparison.png
+          output/figures/sq1/fiar_distribution_shift_<year>_<year>.png
+          output/figures/sq1/fiar_response_CDI_CBO.png
+          output/figures/sq1/fiar_response_CER_CBO.png
+          output/figures/sq1/fiar_response_DII_CBO.png
+          output/figures/sq1/fiar_upper_tail_concentration.png
+          output/figures/sq1/h1_fiar_burden_lorenz.png
+          output/figures/sq1/h1_fiar_distribution_vs_benchmarks.png
+          output/figures/sq1/nfip_coverage_by_income_tercile.png
+          output/figures/sq1/nfip_coverage_by_income_tercile_<year>.png
+          output/figures/sq1/nfip_premium_map_fl.png
+          output/figures/sq1/nfip_premium_map_us.png
+          output/figures/sq1/premium_and_income_<year>_<year>.png
+          output/figures/sq1/tract_corr_income_vs_fiar_choi.png
+          output/figures/sq1/tract_corr_income_vs_fiar_choi_by_contents.png
+          output/figures/sq1/tract_corr_income_vs_fiar_median.png
+          output/figures/sq1/tract_corr_income_vs_fiar_median_by_contents.png
+          output/figures/sq2/sq2I_dyn_income_levels_by_tercile.png
+          output/figures/sq2/sq2I_fig1_headline_indicators_forest.png
+          output/figures/sq2/sq2I_fig2_extensive_intensive_waterfall.png
+          output/figures/sq2/sq2I_fig3_indicator_ridgeline.png
+          output/figures/sq2/sq2I_fig4_cer_choropleth_county.png
+          output/figures/sq2/sq2I_fig4b_policy_net_change_tract_map.png
+          output/figures/sq2/sq2I_fig5_indicators_by_income_tercile.png
+          output/figures/sq2/sq2I_fig5b_cer_cdi_dii_by_income_tercile.png
+          output/figures/sq2/sq2I_fig6_spec_curve_CER.png
+          output/figures/sq2/sq2I_fig7_lowincome_cdi_top10_states_map.png
+          output/figures/sq2/sq2I_fig8_bldg_contents_concordance_matrix.png
+          output/figures/sq2/sq2I_national_levels_cer_cdi_dii.png
+          output/figures/sq2/sq2I_national_rates_cer_cdi_dii.png
+          output/figures/sq2/sq2_raw_by_fiar.png
+          output/figures/sq2/sq2_raw_by_poverty.png
+          output/figures/sq2/sq2t_fig1_hansen_lr_profile.png
+          output/figures/sq2/sq2t_fig2_cer_regime_level_shift.png
+          output/figures/sq2/sq2t_fig3_h3_sign_specification_artifact.png
+          output/figures/sq2/sq2t_fig4_margin_consistency_at_cer_break.png
+          output/figures/sq2/sq2t_fig5_household_burden_share_distribution.png
+          output/figures/sq2/sq2t_fig6_hls_set_cdi_fiar_bivariate.png
+          output/figures/sq2/sq2t_fig6_hls_set_cdi_fiar_censoring_controls.png
+          output/figures/sq2/sq2t_fig6_hls_set_cdi_poverty_bivariate.png
+          output/figures/sq2/sq2t_fig6_hls_set_cdi_poverty_censoring_controls.png
+          output/figures/sq2/sq2t_fig6_hls_set_cer_fiar_bivariate.png
+          output/figures/sq2/sq2t_fig6_hls_set_cer_fiar_censoring_controls.png
+          output/figures/sq2/sq2t_fig6_hls_set_cer_poverty_bivariate.png
+          output/figures/sq2/sq2t_fig6_hls_set_cer_poverty_censoring_controls.png
+          output/figures/sq2/sq2t_fig6_hls_set_dii_fiar_bivariate.png
+          output/figures/sq2/sq2t_fig6_hls_set_dii_fiar_censoring_controls.png
+          output/figures/sq2/sq2t_fig6_hls_set_dii_poverty_bivariate.png
+          output/figures/sq2/sq2t_fig6_hls_set_dii_poverty_censoring_controls.png
+          output/figures/sq2/sq2t_fig6b_hls_set_cdi_fiar_censoring_controls_b999.png
+          output/tables/provenance/figures_manifest.json
+            output/figures/<group>/<stem>.png, group in GROUPS; the manifest records the sha256 of
+            every PNG drawn and every registered figure not drawn, with the reason
 RUN       python src/13_figures.py [--force] [--allow-stale] [--allow-dirty]
             --force        overwrite PNGs that already exist; without it an
                            existing PNG is left in place and recorded as not

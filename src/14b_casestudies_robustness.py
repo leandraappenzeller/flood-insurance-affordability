@@ -15,21 +15,21 @@ PURPOSE   The robustness companion to the STATE COMPARISON of
           There is no threshold robustness here: there is no per-state Hansen
           fit (D-E3); threshold robustness is reported nationally by
           10b_SQ2_robustness.py.
-INPUTS    output/tables/casestudies/fl_az_il/fiar_h4_state_rank_summary.csv
-            -> 14_casestudies (median FIAR ranks)
-          data/processed/nri_flood_index_state.parquet -> 08 (FLOOD_EALT and
-            FLOOD_EALT_tsun_robust)
-          data/processed/nri_flood_index_tract.parquet -> 08 (CFLD_EALT, for
-            the coastal flag on the profile rows)
-          plus every input of 14_casestudies.py (declared through its
-            stage_inputs; all required)
-OUTPUTS   output/tables/casestudies/fl_az_il/06_tsunami_robustness_ranks.csv
-            (per-state EAL and national rank, primary vs +tsunami),
-            06_tsunami_robustness_correlation.csv (FIAR-risk Spearman rho under
-            both definitions), casestudies_robustness_manifest.json
-          output/logs/casestudies_fl_az_il_robustness_summary.txt (the rendered
-            report, teed) and casestudies_fl_az_il_robustness.log (the run
-            transcript) - LOGS, not tables (P2)
+INPUTS    data/processed/dyn_panel_unit.parquet  <- 10_SQ2_indicators
+          data/processed/fiar_tract_B19013_<year>.parquet  <- 09
+          data/processed/nri_flood_index_state.parquet  <- 08
+          data/processed/nri_flood_index_tract.parquet  <- 08
+          output/tables/casestudies/fl_az_il/fiar_h4_state_rank_summary.csv  <- 14
+            the rank summary (median FIAR ranks) and every input of 14 (its stage_inputs, all
+            required); the state index for FLOOD_EALT and FLOOD_EALT_tsun_robust, the tract index
+            for CFLD_EALT (the coastal flag)
+OUTPUTS   output/tables/casestudies/fl_az_il/06_tsunami_robustness_correlation.csv
+          output/tables/casestudies/fl_az_il/06_tsunami_robustness_ranks.csv
+          output/tables/casestudies/fl_az_il/casestudies_robustness_manifest.json
+            ranks: per-state EAL and national rank, primary vs +tsunami; correlation: the FIAR-risk
+            Spearman rho under both definitions
+            logs output/logs/casestudies_fl_az_il_robustness_summary.txt (the
+            rendered report) and casestudies_fl_az_il_robustness.log
 RUN       python src/14b_casestudies_robustness.py [--allow-dirty] [--force];
             run order 08 -> 14_casestudies (and its inputs) -> 14b.
             Primary-only (core_io.PRIMARY_ONLY_STAGES).

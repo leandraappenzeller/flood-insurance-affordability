@@ -27,27 +27,33 @@ PURPOSE   Asks ONE question of H3: does the substantive per-outcome verdict for
           PRIMARY hypothesis test, hosted here because it must run on exactly
           the estimation samples this file builds (rule: preregistration_sq2.md
           Entry 5; per-outcome verdict on the raw two-sided p; CTU descriptive).
-INPUTS    10_SQ2_threshold's declared inputs (tr.stage_inputs), the same panel
-            rebuilt through 10's builders (core_io.load_sibling)
-OUTPUTS   output/tables/sq2/robustness/ (the smoke mirror under --mode smoke):
-            threshold_h3_robustness.csv   one row per (variant, outcome):
-              verdict, existence and confirmatory slope p-values (raw), tau_hat
-              and its LR 95 % set (outer bounds, components, disconnected /
-              full-support flags), Delta-beta and its HC0 SE, the descriptive
-              fitted values at tau_hat, verdict_changed_vs_primary, the
-              weak-identification flags, the inherited threshold support of an
-              imposed-tau outcome, and four tau-comparison columns that no
-              current variant fills (always empty; a register finding)
-              -> 13, sq2_trim_diagnostic
-            threshold_h3_hls_set_b999.csv  one row: the HLS set of
-              HLS_B_SENS_CELL at B = 999, in threshold_h3_hls_set.csv's schema
-              -> 13
-            threshold_h2_year_change.csv   one row per outcome: the
-              policy-weighted 2023->2024 mean change with a county-block 95 % CI
-              in percentage points, the two-sided and one-sided-adverse p and a
-              PER-OUTCOME verdict; CTU as a descriptive row
-            sq2_robustness_manifest.json
-          log output/logs/sq2_robustness.log
+INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
+          data/processed/fiar_tract_B19013_<year>.parquet  <- 09
+          data/processed/nfip_sfh_analysis.parquet  <- 03
+          data/processed/tract_units_<year>_<year>.parquet  <- 07b
+          data/processed/unit_panel_<year>_<year>.parquet  <- 07b
+          data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
+          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
+          output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
+              <- sq2_hls
+            10_SQ2_threshold's declared inputs (tr.stage_inputs), the panel rebuilt through 10's
+            builders; the two unit files are read through 10's build_base_panel but not declared
+            (D4.6-2), the mandatory points through tr._hls_set_for_cell (D4.6-2)
+OUTPUTS   output/tables/sq2/robustness/sq2_robustness_manifest.json
+          output/tables/sq2/robustness/threshold_h2_year_change.csv
+          output/tables/sq2/robustness/threshold_h3_hls_set_b999.csv  -> 13
+          output/tables/sq2/robustness/threshold_h3_robustness.csv  -> sq2_trim_diagnostic, 13
+            output/tables/sq2/robustness/ (the smoke mirror under --mode smoke):
+            threshold_h3_robustness: one row per (variant, outcome) - verdict, the existence and
+            confirmatory slope p (raw), tau_hat and its LR 95 % set, Delta-beta with its HC0 SE,
+            the fitted values at tau_hat, verdict_changed_vs_primary, the weak-identification
+            flags, the inherited support of an imposed-tau outcome, and four tau-comparison columns
+            no variant fills (always empty; a register finding). threshold_h3_hls_set_b999: one
+            row, the HLS set of HLS_B_SENS_CELL at B = 999 in threshold_h3_hls_set.csv's schema.
+            threshold_h2_year_change: one row per outcome, the policy-weighted 2023->2024 mean
+            change with a county-block 95 % CI in pp, the two-sided and one-sided-adverse p, a
+            per-outcome verdict; CTU descriptive
+            log output/logs/sq2_robustness.log
 RUN       python src/10b_SQ2_robustness.py [--mode smoke|final] [--n-boot N]
             [--allow-dirty] [--force]; after 10. Robustness, not the headline:
             the default draw count (ROB_N_BOOT_DEFAULT) is below 10's final one.

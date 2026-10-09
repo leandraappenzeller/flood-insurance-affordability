@@ -3,10 +3,19 @@
 PURPOSE   Downloads the eight ACS 5-year tract tables for every analysis year,
           all 50 states + DC, and owns the ACS vintage registry (which
           analysis years have a level statistic at all - the 2025 rule).
-INPUTS    the Census API (api.census.gov); no file input
-OUTPUTS   data/raw/acs_{TABLE}_{YEAR}.parquet -> 05, 06, 07 and 09/09b (the raw
-            income extract), 13; manifest
-            output/tables/provenance/acs_data_load_manifest.json;
+INPUTS    (no file of the repository tree)
+            the Census API (api.census.gov), eight ACS 5-year tables per year
+OUTPUTS   data/raw/acs_B17001_<year>.parquet  -> 05, 06, 13
+          data/raw/acs_B19001_<year>.parquet  -> 05, 06, 13
+          data/raw/acs_B19013_<year>.parquet  -> 05, 06, 07, 09b, 13
+          data/raw/acs_B25003_<year>.parquet  -> 05, 06, 13
+          data/raw/acs_B25032_<year>.parquet  -> 05, 06
+          data/raw/acs_B25091_<year>.parquet  -> 05, 06, 13
+          data/raw/acs_B25118_<year>.parquet  -> 05, 06
+          data/raw/acs_B25119_<year>.parquet  -> 05, 06, 07, 09b
+          output/tables/provenance/acs_data_load_manifest.json
+            its manifest's /outputs globs data/raw/acs_*.parquet and so also lists 04b's B01001 and
+            B03002 pulls (D4.6-3); they are 04b's entries
             log output/logs/acs_data_load.log
 RUN       python src/04_acs_data_load.py [--allow-dirty] [--force] [--tables ...]
           [--allow-missing-states]

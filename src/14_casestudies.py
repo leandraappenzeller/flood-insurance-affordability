@@ -7,34 +7,42 @@ PURPOSE   ILLUSTRATIVE CASE STUDIES (appendix; NOT a core subquestion). It
           geographies - between a case state and one or more partner states (FL
           vs AZ and IL by default; CASE_STATE / PARTNER_STATES re-target the
           whole comparison) - rather than being uniform nationally?
-INPUTS    data/processed/fiar_tract_B19013_{YEAR}.parquet -> 09 (the SHARED
-            per-tract FIAR file: propertyState, FIAR_median, n_policies, ...)
-          data/processed/dyn_panel_unit.parquet -> 10_SQ2_indicators (the
-            dynamic-indicator panel on C20 units)
-          data/processed/nri_flood_index_tract.parquet,
-            nri_flood_index_state.parquet -> 08_NRI (the canonical NRI Flood
-            Risk Indicator; never re-derived from the raw FEMA CSV here)
-          through 09c (section 3.3): 09c's own inputs (07b's unit panel,
-            nfip_sfh_analysis, fiar_tract)
-OUTPUTS   (file names carry the comparison slug "flazil" / "fl_az_il", built
-          from the full comparison set; they re-slug when the config changes)
-          output/tables/casestudies/fl_az_il/:
-            casestudies_flazil_flood_risk_profile.csv          (section 1)
-            fiar_h4_state_rank_summary.csv -> 14b, fiar_h4_fl_az_il_rank_test.csv,
-            fiar_h4_state_rank_levels_ci.csv, fiar_h4_state_rank_eal_corr.csv
-                                                               (section 2)
-            dyn_fl_az_il.csv                                   (section 3)
-            the organised reporting layer: 01_flood_risk_profile.csv,
-            02_fiar_levels.csv, 02_fiar_percentile_comparison.csv,
-            02_fiar_risk_correlation.csv, 03_indicator_comparison.csv,
-            03_fiar_indicator_association.csv
-          written by 09c on this stage's behalf, into 09c's own results
-          directory output/tables/sq1/primary/response/ (see CONTRACT):
-            fiar_response_gradient_flazil.csv, fiar_response_association_flazil.csv,
-            fiar_response_slope_diagnostics_flazil.csv,
-            fiar_response_slope_residuals_flazil.parquet (git-ignored)
-          logs output/logs/casestudies_fl_az_il_summary.txt and
-            casestudies_fl_az_il_detailed.log
+INPUTS    data/processed/dyn_panel_unit.parquet  <- 10_SQ2_indicators
+          data/processed/fiar_tract_B19013_<year>.parquet  <- 09
+          data/processed/nfip_sfh_analysis.parquet  <- 03
+          data/processed/nri_flood_index_state.parquet  <- 08
+          data/processed/nri_flood_index_tract.parquet  <- 08
+          data/processed/tract_units_<year>_<year>.parquet  <- 07b
+          data/processed/unit_panel_<year>_<year>.parquet  <- 07b
+          data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
+          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
+            fiar_tract: the shared per-tract FIAR file; dyn_panel_unit: the C20 change panel; the
+            NRI files: the canonical flood risk indicator (never re-derived from FEMA's CSV here).
+            Section 3.3 re-runs 09c's run_dose_response and so reads 09c's inputs; those are not
+            declared (D4.6-2)
+OUTPUTS   output/tables/casestudies/fl_az_il/01_flood_risk_profile.csv
+          output/tables/casestudies/fl_az_il/02_fiar_levels.csv
+          output/tables/casestudies/fl_az_il/02_fiar_percentile_comparison.csv
+          output/tables/casestudies/fl_az_il/02_fiar_risk_correlation.csv
+          output/tables/casestudies/fl_az_il/03_fiar_indicator_association.csv
+          output/tables/casestudies/fl_az_il/03_indicator_comparison.csv
+          output/tables/casestudies/fl_az_il/casestudies_flazil_flood_risk_profile.csv
+          output/tables/casestudies/fl_az_il/casestudies_manifest.json
+          output/tables/casestudies/fl_az_il/dyn_fl_az_il.csv
+          output/tables/casestudies/fl_az_il/fiar_h4_fl_az_il_rank_test.csv
+          output/tables/casestudies/fl_az_il/fiar_h4_state_rank_eal_corr.csv
+          output/tables/casestudies/fl_az_il/fiar_h4_state_rank_levels_ci.csv
+          output/tables/casestudies/fl_az_il/fiar_h4_state_rank_summary.csv  -> 14b
+          output/tables/sq1/primary/response/fiar_response_association_flazil.csv
+          output/tables/sq1/primary/response/fiar_response_gradient_flazil.csv
+          output/tables/sq1/primary/response/fiar_response_slope_diagnostics_flazil.csv
+          output/tables/sq1/primary/response/fiar_response_slope_residuals_flazil.parquet
+            file names carry the comparison slug (flazil / fl_az_il) and re-slug when the
+            configured states change. Section 1: the flood-risk profile; 2: the fiar_h4 rank tables
+            (the summary is read by 14b); 3: dyn_fl_az_il; 01-03: the reporting layer. The four
+            *_flazil files under sq1/primary/response/ are written by 09c on this stage's behalf
+            (CONTRACT; the parquet is untracked)
+            logs output/logs/casestudies_fl_az_il_summary.txt, _detailed.log
 RUN       python src/14_casestudies.py [--allow-dirty] [--force]; run order 07 ->
             08_NRI -> 09 -> 10_SQ2_indicators -> 14 -> 14b. 10_SQ2_threshold is
             NOT an input (D-E3). Primary-only (core_io.PRIMARY_ONLY_STAGES).

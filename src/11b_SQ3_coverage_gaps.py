@@ -7,21 +7,24 @@ PURPOSE   Two descriptive questions, answered only from files the pipeline
             Q1  Which census tracts hold no NFIP policy, and what characterises
                 them?
             Q2  Which states combine high flood risk with few policies?
-INPUTS    data/processed/nfip_sfh_analysis.parquet -> 03
-          data/processed/acs_analysis_2024.parquet -> 06;
-            acs_race_2024.parquet -> 04b
-          data/processed/nri_flood_index_tract.parquet and
-            nri_flood_index_state.parquet -> 08
-          data/raw/tab20_tract20_tract10_natl.txt and the 2022 Connecticut
-            relationship file -> Census downloads
-OUTPUTS   output/tables/sq3/primary/: sq3_zero_policy_counts.csv,
-            sq3_zero_policy_profile.csv, sq3_zero_policy_logit.csv,
-            sq3_state_risk_vs_uptake.csv, sq3_coverage_gaps_manifest.json
-          output/figures/sq3/: sq3_zero_policy_profile.png,
-            sq3_zero_policy_profile_common.png (one common 0-to-bound y-axis
-            for every percentage panel, CL-4.6), sq3_state_risk_vs_uptake.png
-          Tables and manifest under the run root, figures under the
-          repository's output/figures/ (the sq2_eta_diagnostics split).
+INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
+          data/processed/acs_race_<year>.parquet  <- 04b
+          data/processed/nfip_sfh_analysis.parquet  <- 03
+          data/processed/nri_flood_index_state.parquet  <- 08
+          data/processed/nri_flood_index_tract.parquet  <- 08
+          data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
+          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
+OUTPUTS   output/figures/sq3/sq3_state_risk_vs_uptake.png
+          output/figures/sq3/sq3_zero_policy_profile.png
+          output/figures/sq3/sq3_zero_policy_profile_common.png
+          output/tables/sq3/primary/sq3_coverage_gaps_manifest.json
+          output/tables/sq3/primary/sq3_state_risk_vs_uptake.csv
+          output/tables/sq3/primary/sq3_zero_policy_counts.csv
+          output/tables/sq3/primary/sq3_zero_policy_logit.csv
+          output/tables/sq3/primary/sq3_zero_policy_profile.csv
+            sq3_zero_policy_profile_common.png: one common 0-to-bound y-axis for every percentage
+            panel (CL-4.6). Tables and manifest under the run root, figures under the repository's
+            output/figures/
 RUN       python src/11b_SQ3_coverage_gaps.py [--allow-dirty]; after 03, 06,
             04b and 08. Refuses a dirty working tree unless --allow-dirty is
             given; the manifest records which.

@@ -2,13 +2,14 @@
 
 PURPOSE   Applies every filter motivated by the measurements in 01 and 02 and
           writes the analysis-ready single-family extract.
-INPUTS    data/processed/nfip_sfh_primary.parquet (~9.3M records) -> 00; the
-            raw extract (the variables 00 does not carry, joined on id)
-OUTPUTS   data/processed/nfip_sfh_analysis.parquet -> 03b, 03c, 07, 07b, 09,
-            09b, 09c, 10_SQ2_indicators, 10, 10d, 10e, 11, 11b, 13, 14,
-            sq2_core, sq2_hls; manifest
-            output/tables/provenance/nfip_filters_applied_manifest.json; log
-            output/logs/nfip_filters_applied.log
+INPUTS    data/processed/nfip_sfh_primary.parquet  <- 00
+            also the raw extract, for the variables 00 does not carry (joined on id, within one
+            extract)
+OUTPUTS   data/processed/nfip_sfh_analysis.parquet
+              -> 03b, 03c, 07, 07b, 09, 09b, 09c, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold,
+                 10b, 10d, 10e, 11, 11b, 11c, 14, 13, 15
+          output/tables/provenance/nfip_filters_applied_manifest.json
+            log output/logs/nfip_filters_applied.log
 RUN       python src/03_nfip_filters_applied.py [--allow-dirty] [--force]
 CONTENTS   1 IMPORTS                                 (imports)
            2 PROVENANCE                              ANALYSIS_NAME

@@ -3,12 +3,18 @@
 PURPOSE   Merges the eight ACS tables on fips11 and applies the single filter
           motivated by 05 (median_hh_income suppressed); writes the
           analysis-ready ACS file per year.
-INPUTS    data/raw/acs_{TABLE}_{YEAR}.parquet -> 04 (B19013, B19001, B25003,
-            B25091, B17001, B25119, B25032, B25118)
-OUTPUTS   data/processed/acs_analysis_{YEAR}.parquet -> 07, 07b, 09b,
-            10_SQ2_indicators, 10, 11, 11b, sq1_core; manifest
-            output/tables/provenance/acs_filters_applied_manifest.json; log
-            output/logs/acs_filters_applied.log
+INPUTS    data/raw/acs_B17001_<year>.parquet  <- 04
+          data/raw/acs_B19001_<year>.parquet  <- 04
+          data/raw/acs_B19013_<year>.parquet  <- 04
+          data/raw/acs_B25003_<year>.parquet  <- 04
+          data/raw/acs_B25032_<year>.parquet  <- 04
+          data/raw/acs_B25091_<year>.parquet  <- 04
+          data/raw/acs_B25118_<year>.parquet  <- 04
+          data/raw/acs_B25119_<year>.parquet  <- 04
+OUTPUTS   data/processed/acs_analysis_<year>.parquet
+              -> 07, 07b, 09b, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold, 10b, 11, 11b, 11c
+          output/tables/provenance/acs_filters_applied_manifest.json
+            log output/logs/acs_filters_applied.log
 RUN       python src/06_acs_filters_applied.py [--allow-dirty] [--force]
 CONTENTS   1 IMPORTS                                 (imports)
            2 PROVENANCE                              ANALYSIS_NAME

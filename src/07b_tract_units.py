@@ -7,24 +7,24 @@ PURPOSE   Merges every retired 2010 tract code that carries policies with its
           every CHANGE outcome (CER, CDI, DII, CTU) is computed from. Level
           outcomes (09's FIAR levels, 11's H4/H6, 11b, 13's level figures) do
           not read these files.
-INPUTS    data/processed/nfip_sfh_analysis.parquet -> 03 (the run's own tree)
-          data/processed/acs_analysis_<year>.parquet -> 06 (primary tree)
-          data/processed/matched_tract_B19013_<y0>.parquet -> 07 (primary pass)
-            or fiar_tract_B19013_<y0>.parquet -> 09 (in a pass)
-          data/processed/nri_flood_index_tract.parquet -> 08
-          data/raw/tab20_tract20_tract10_natl.txt -> Census download
-          data/raw/acs22_cousub22_tract22_st09.txt -> Census download
-OUTPUTS   data/processed/tract_units_<pair>.parquet -> 09c, 10_SQ2_indicators,
-            10_SQ2_threshold, 13 (pair = the two analysis years, e.g. 2023_2024;
-            under RUN_ROOT). One row per NFIP code form: code, nfip_code (the raw
-            censusTract form; Connecticut legacy aliases get their own row),
-            code_side, unit_id, is_merged, n_codes_2010, n_tracts_2020,
-            n_states, cross_state, state_fips, county.
-          data/processed/unit_panel_<pair>.parquet -> 09c, 10_SQ2_indicators,
-            10_SQ2_threshold, 11. One row per unit with >= 1 policy at either
-            snapshot (columns built in build_unit_sums and main).
-          manifest output/tables/provenance/tract_units_manifest.json
-          log output/logs/tract_units.log
+INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
+          data/processed/matched_tract_B19013_<year>.parquet  <- 07
+          data/processed/nfip_sfh_analysis.parquet  <- 03
+          data/processed/nri_flood_index_tract.parquet  <- 08
+          data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
+          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
+            in a pass: the run's own NFIP file; acs_analysis and the baseline tract file from the
+            primary tree, fiar_tract_B19013_<y0> (09) in place of matched_tract
+OUTPUTS   data/processed/tract_units_<year>_<year>.parquet
+              -> 09c, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold, 10b, 10d, 10e, 14, 13
+          data/processed/unit_panel_<year>_<year>.parquet
+              -> 09c, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold, 10b, 10d, 10e, 11, 11c, 14
+          output/tables/provenance/tract_units_manifest.json
+            tract_units: one row per NFIP code form (code, nfip_code, code_side, unit_id,
+            is_merged, n_codes_2010, n_tracts_2020, n_states, cross_state, state_fips, county);
+            unit_panel: one row per unit with >= 1 policy at either snapshot (build_unit_sums,
+            main)
+            log output/logs/tract_units.log
 RUN       python src/07b_tract_units.py [--allow-dirty] [--force]; runs in a
           pass (FIA_PAIR set): the NFIP file from the pass tree, the shared
           inputs from the primary tree, recorded in the manifest (section 5).

@@ -8,21 +8,24 @@ PURPOSE   Establishes the first-order behavioural premise 10_SQ2_threshold.py's
           national scope. It is neither SQ1's distribution question (09) nor a
           robustness check (09b). 14_casestudies.py reuses run_dose_response for
           its state-level appendix case studies.
-INPUTS    data/processed/tract_units_<pair>.parquet, unit_panel_<pair>.parquet -> 07b
-          data/processed/fiar_tract_B19013_<baseline year>.parquet -> 09 (in a pass
-            the primary tree's copy, read through core_io.primary_input)
-          data/processed/nfip_sfh_analysis.parquet -> 03
-          data/raw/tab20_tract20_tract10_natl.txt, acs22_cousub22_tract22_st09.txt
-            -> Census downloads (the Connecticut tract-key rename)
-OUTPUTS   output/tables/sq1/primary/response/fiar_response_gradient.csv
-            (per-outcome FIAR-decile curves) -> 13_figures
-          .../fiar_response_association.csv (rank / slope / semi-elasticity)
-          .../fiar_response_slope_diagnostics.csv (W6: one row per reported slope;
-            weighted R2, influence, bivariate RESET, block Moran's I)
-          .../fiar_response_slope_residuals.parquet (W6 per-observation export for
-            the deferred W6 figures; nothing reads it; gitignored)
-          manifest .../sq1_response_link_manifest.json
-          log output/logs/sq1_response_link.log
+INPUTS    data/processed/fiar_tract_B19013_<year>.parquet  <- 09
+          data/processed/nfip_sfh_analysis.parquet  <- 03
+          data/processed/tract_units_<year>_<year>.parquet  <- 07b
+          data/processed/unit_panel_<year>_<year>.parquet  <- 07b
+          data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
+          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
+            in a pass: the run's own NFIP and unit files; fiar_tract of the baseline year from the
+            primary tree (core_io.primary_input). The relationship files carry the Connecticut
+            tract-key rename
+OUTPUTS   output/tables/sq1/primary/response/fiar_response_association.csv
+          output/tables/sq1/primary/response/fiar_response_gradient.csv  -> 13
+          output/tables/sq1/primary/response/fiar_response_slope_diagnostics.csv
+          output/tables/sq1/primary/response/fiar_response_slope_residuals.parquet
+          output/tables/sq1/primary/response/sq1_response_link_manifest.json
+            gradient: per-outcome FIAR-decile curves; association: rank, slope and semi-elasticity;
+            slope_diagnostics: W6, one row per reported slope; slope_residuals: W6 per-observation
+            export, untracked, read by nothing
+            log output/logs/sq1_response_link.log
 RUN       python src/09c_FIAR_response_link.py [--allow-dirty] [--force]; after 07,
             08, 07b and 09 --income-basis B19013. Runs in a pass (PASS-1 R3
             chain): the NFIP and unit files from the pass tree, the baseline

@@ -6,28 +6,56 @@ PURPOSE   Determines whether the SQ1 conclusions of 09_SQ1_national.py stay
           it holds constant, and compares its estimate with the corresponding
           primary estimate read from the primary tables (r06). It never decides
           H1.
-INPUTS    output/tables/sq1/primary/*.csv and sq1_primary_manifest.json -> 09
-          data/processed/fiar_tract_<basis>_<year>.parquet -> 09
-          data/processed/nfip_sfh_analysis.parquet -> 03
-          data/processed/acs_analysis_<year>.parquet -> 06
-          data/raw/<the basis's raw ACS income extract> -> 04 (07's Step D reads it)
-          data/processed/fiar_unmatched_tracts_<basis>.csv -> 07
-          data/reference/acs_income_reference.csv, cpi_u_reference.csv -> tracked
-          data/raw/tab20_tract20_tract10_natl.txt and the Connecticut relationship
-            file (core_geo.CT_RELATIONSHIP_FILENAME) -> Census downloads
-          EVERY input is REQUIRED (see CONTRACT).
-OUTPUTS   PATHS.robustness_dir (B19013: output/tables/sq1/robustness/):
-            r01_income_vintage.csv (ROB1, aggregate), r01b_income_vintage_tract_level.csv
-            (ROB1b), r02_no_contents_coverage_subsample.csv (ROB2a/ROB2b + two
-            differences), r03_minimum_policy_floor.csv (ROB3, ROB3b),
-            r04_vintage_crosswalk_audit.csv + r04_vintage_crosswalk_tract_diagnostic.csv
-            (ROB4, an AUDIT), r05_upper_tail_concentration.csv (ROB5) -> 13,
-            r06_robustness_summary.csv (one row per check and statistic) -> 09d,
-            r07_burden_band_robustness.csv (band coverage of primary table 07),
-            r08_income_denominator_precision.csv (ROB7, a GRID; no row is the result)
-          manifest PATHS.robustness_manifest (sq1_robustness_manifest.json)
-          log PATHS.robustness_log (B19013: output/logs/sq1_robustness.log)
-          It also removes superseded flat files from data/processed.
+INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
+          data/processed/fiar_tract_B19013_<year>.parquet  <- 09
+          data/processed/fiar_tract_B25119_owner_<year>.parquet  <- 09
+          data/processed/fiar_unmatched_tracts_B19013.csv  <- 07
+          data/processed/fiar_unmatched_tracts_B25119_owner.csv  <- 07
+          data/processed/nfip_sfh_analysis.parquet  <- 03
+          data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
+          data/raw/acs_B19013_<year>.parquet  <- 04
+          data/raw/acs_B25119_<year>.parquet  <- 04
+          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
+          data/reference/acs_income_reference.csv  <- reference
+          data/reference/cpi_u_reference.csv  <- reference
+          output/tables/sq1/primary/01_sample_and_rr2_audit.csv  <- 09
+          output/tables/sq1/primary/02_fiar_distribution_<year>.csv  <- 09
+          output/tables/sq1/primary/03_benchmark_comparison_<year>.csv  <- 09
+          output/tables/sq1/primary/04_h1_summary_<year>.csv  <- 09
+          output/tables/sq1/primary/05_context_change_<year>_<year>.csv  <- 09
+          output/tables/sq1/primary/06_fiar_percentiles_by_year.csv  <- 09
+          output/tables/sq1/primary/07_burden_band_comparison_<year>.csv  <- 09
+          output/tables/sq1/primary/sq1_primary_manifest.json  <- 09
+            every input is REQUIRED (CONTRACT); per basis the matching tract and unmatched files
+            and 09's tables of that tree (the B19013 tree listed; the primary tables' digests go
+            under depends_on_primary)
+OUTPUTS   output/tables/sq1/owner_income_B25119/robustness/r01_income_vintage.csv
+          output/tables/sq1/owner_income_B25119/robustness/r01b_income_vintage_tract_level.csv
+          output/tables/sq1/owner_income_B25119/robustness/r02_no_contents_coverage_subsample.csv
+          output/tables/sq1/owner_income_B25119/robustness/r03_minimum_policy_floor.csv
+          output/tables/sq1/owner_income_B25119/robustness/r04_vintage_crosswalk_audit.csv
+          output/tables/sq1/owner_income_B25119/robustness/r04_vintage_crosswalk_tract_diagnostic.csv
+          output/tables/sq1/owner_income_B25119/robustness/r05_upper_tail_concentration.csv
+          output/tables/sq1/owner_income_B25119/robustness/r06_robustness_summary.csv
+          output/tables/sq1/owner_income_B25119/robustness/r07_burden_band_robustness.csv
+          output/tables/sq1/owner_income_B25119/robustness/r08_income_denominator_precision.csv
+          output/tables/sq1/owner_income_B25119/robustness/sq1_robustness_manifest.json
+          output/tables/sq1/robustness/r01_income_vintage.csv
+          output/tables/sq1/robustness/r01b_income_vintage_tract_level.csv
+          output/tables/sq1/robustness/r02_no_contents_coverage_subsample.csv  -> 09d
+          output/tables/sq1/robustness/r03_minimum_policy_floor.csv  -> 09d
+          output/tables/sq1/robustness/r04_vintage_crosswalk_audit.csv
+          output/tables/sq1/robustness/r04_vintage_crosswalk_tract_diagnostic.csv
+          output/tables/sq1/robustness/r05_upper_tail_concentration.csv  -> 13
+          output/tables/sq1/robustness/r06_robustness_summary.csv
+          output/tables/sq1/robustness/r07_burden_band_robustness.csv
+          output/tables/sq1/robustness/r08_income_denominator_precision.csv
+          output/tables/sq1/robustness/sq1_robustness_manifest.json
+            per basis under PATHS.robustness_dir: r01/r01b income vintage, r02 no-contents
+            subsample, r03 policy floor, r04 vintage audit, r05 upper tail, r06 summary (one row
+            per check and statistic), r07 band coverage of primary table 07, r08 income-denominator
+            GRID (no row is the result). Also removes superseded flat files from data/processed.
+            logs output/logs/sq1_robustness.log (B25119_owner: its PATHS.robustness_log)
 RUN       python src/09b_SQ1_robustness.py --income-basis B19013
             [--report-mode summary|full|debug] [--allow-dirty] [--force]; after
             09 on the same basis (refuses a mismatch, checked against every
