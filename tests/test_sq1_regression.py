@@ -151,7 +151,7 @@ LEDGER: tuple[LedgerEntry, ...] = ()
 # The next run of these stages adds that key - and only that - to /inputs.
 # Procedure as for D4.2: run the stages; set the switch on and run this module
 # (the entries must be live, nothing else may move); re-capture; retire.
-D44_INPUT_DIGEST_LIVE: bool = False
+D44_INPUT_DIGEST_LIVE: bool = True
 _D44_INPUT_DIGEST: tuple[LedgerEntry, ...] = tuple(
     LedgerEntry(
         artefact=path,
