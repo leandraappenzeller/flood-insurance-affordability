@@ -47,6 +47,7 @@ sys.path.insert(0, os.path.join(BASE_DIR, "src"))
 
 @pytest.fixture(scope="module")
 def mod():
+    """src/sq2_eta_diagnostics.py, loaded once for the module."""
     import importlib.util
     path = os.path.join(BASE_DIR, "src", "sq2_eta_diagnostics.py")
     spec = importlib.util.spec_from_file_location("sq2_eta_diagnostics", path)

@@ -82,12 +82,14 @@ def hv():
 
 @pytest.fixture(scope="module")
 def tr(hv):
+    """10_SQ2_threshold.py, loaded once for the module."""
     import core_io
     return core_io.load_sibling("10_SQ2_threshold.py", "_threshold_for_hansen_test")
 
 
 @pytest.fixture(scope="module")
 def design(hv):
+    """Hansen's Section-5 design on the reference sample."""
     return hv.hansen_design(hv.load_reference(hv.BASE_DIR))
 
 

@@ -26,6 +26,7 @@ sys.path[:0] = [SRC, ROOT]
 
 @pytest.fixture()
 def fig(monkeypatch):
+    """13_figures.py with every registered draw replaced by a stub that writes a file."""
     spec = importlib.util.spec_from_file_location(
         "figures_full_run_probe", os.path.join(SRC, "13_figures.py"))
     module = importlib.util.module_from_spec(spec)

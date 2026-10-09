@@ -112,6 +112,7 @@ ALL_CANDIDATES = RESCUED + MISSING_SUCCESSOR + DEGENERATE + ALLOCATION
 
 @pytest.fixture()
 def crosswalk(tmp_path):
+    """A synthetic crosswalk file under tmp_path."""
     return helpers.write_crosswalk(tmp_path, _HEADER, _ROWS)
 
 
@@ -127,6 +128,7 @@ def _acs_row(fips, hh=10.0):
 
 @pytest.fixture()
 def acs_frame():
+    """Synthetic ACS rows: one successor absent, one missing a field."""
     rows = [
         _acs_row("30000000100"),
         _acs_row("30000000201"), _acs_row("30000000202"),

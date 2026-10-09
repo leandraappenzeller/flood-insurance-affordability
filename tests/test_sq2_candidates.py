@@ -64,6 +64,7 @@ POV_MISSING = os.path.join(TABLES, "threshold_h3_poverty_missing_profile.csv")
 
 @pytest.fixture(scope="module")
 def tr():
+    """10_SQ2_threshold.py, loaded once for the module."""
     return core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_cand_test")
 
 
@@ -75,16 +76,19 @@ def _read(path: str) -> pd.DataFrame:
 
 @pytest.fixture(scope="module")
 def summary() -> pd.DataFrame:
+    """threshold_h3_summary.csv."""
     return _read(SUMMARY)
 
 
 @pytest.fixture(scope="module")
 def cand() -> pd.DataFrame:
+    """The candidate-comparison table."""
     return _read(CANDIDATES)
 
 
 @pytest.fixture(scope="module")
 def pov_missing() -> pd.DataFrame:
+    """The profile of the tracts missing poverty_rate."""
     return _read(POV_MISSING)
 
 

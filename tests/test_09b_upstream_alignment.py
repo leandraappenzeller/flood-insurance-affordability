@@ -99,6 +99,7 @@ needs_pipeline = pytest.mark.skipif(
 # ---------------------------------------------------------------------------
 @pytest.fixture(scope="module")
 def con():
+    """A DuckDB connection for the module (3 GB, 2 threads), closed afterwards."""
     import duckdb
     c = duckdb.connect()
     c.execute("SET memory_limit='3GB'")
@@ -122,12 +123,14 @@ def rebuilt(con):
 
 @pytest.fixture(scope="module")
 def primary():
+    """09's primary tract files, one frame per year."""
     return {y: pd.read_parquet(os.path.join(_PROC, ROB.fiar_tract_filename(y)))
             for y in ROB.YEARS}
 
 
 @pytest.fixture(scope="module")
 def topology():
+    """The vintage topology of the crosswalk, indexed by legacy_fips11."""
     return core_geo.classify_vintage_topology(XWALK, CTREL).set_index("legacy_fips11")
 
 

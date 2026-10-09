@@ -92,18 +92,21 @@ def _load(name: str, path: str):
 
 @pytest.fixture(scope="module")
 def diag():
+    """scripts/sq2_dii_diagnostic.py, loaded once for the module."""
     return _load("_dii_diag_under_test",
                  os.path.join(REPO_ROOT, "scripts", "sq2_dii_diagnostic.py"))
 
 
 @pytest.fixture(scope="module")
 def sq2_core():
+    """The sq2_core module."""
     import sq2_core
     return sq2_core
 
 
 @pytest.fixture(scope="module")
 def frozen_dii() -> pd.Series:
+    """The DII row of the frozen threshold summary (skipped when absent)."""
     if not os.path.exists(FROZEN_SUMMARY):
         pytest.skip("frozen threshold_h3_summary.csv absent")
     t = pd.read_csv(FROZEN_SUMMARY)
@@ -112,6 +115,7 @@ def frozen_dii() -> pd.Series:
 
 @pytest.fixture(scope="module")
 def sensitivity() -> pd.DataFrame:
+    """The D8 sensitivity table (skipped when absent)."""
     p = os.path.join(DIAG_TABLES, "sq2_dii_sensitivity.csv")
     if not os.path.exists(p):
         pytest.skip("D8 artefact absent; run scripts/sq2_dii_diagnostic.py first")

@@ -96,6 +96,7 @@ def sample_acs(base_dir: str, sampled_tracts: set[str]) -> None:
 
 
 def main() -> None:
+    """Sample the NFIP and ACS fixtures and write them with their manifest."""
     os.makedirs(FIXTURE_DIR, exist_ok=True)
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 

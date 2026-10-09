@@ -54,6 +54,7 @@ OWNER_SFH = dict(occupancyType=11, agricultureStructureIndicator=False,
 
 @pytest.fixture(scope="module")
 def mod():
+    """15_nfip_long_run_policy_count.py, loaded once for the module."""
     spec = importlib.util.spec_from_file_location(
         "_longrun_sfh_premium", os.path.join(_SRC, "15_nfip_long_run_policy_count.py"))
     m = importlib.util.module_from_spec(spec)
@@ -71,6 +72,7 @@ def _row(cost, **over):
 
 @pytest.fixture
 def extract(tmp_path) -> str:
+    """A small synthetic extract: four kept SFH rows and four excluded ones."""
     rows = [_row(c) for c in (100, 200, 300)]                    # median 200
     rows += [_row(150, buildingDescriptionCode=None)]            # kept (NULL)
     rows += [_row(9000, condominiumCoverageTypeCode="U"),        # condo

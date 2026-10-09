@@ -76,26 +76,31 @@ def _read(path: str, label: str) -> pd.DataFrame:
 
 @pytest.fixture(scope="module")
 def tr():
+    """10_SQ2_threshold.py, loaded once for the module."""
     return core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_regime_coef_test")
 
 
 @pytest.fixture(scope="module")
 def mod():
+    """10d_SQ2_regime_coefficients.py, loaded once for the module."""
     return core_io.load_sibling("10d_SQ2_regime_coefficients.py", "_sq2_regime_coef_test")
 
 
 @pytest.fixture(scope="module")
 def summary() -> pd.DataFrame:
+    """threshold_h3_summary.csv."""
     return _read(SUMMARY_PATH, "threshold_h3_summary.csv")
 
 
 @pytest.fixture(scope="module")
 def coefs() -> pd.DataFrame:
+    """threshold_h3_regime_coefficients.csv."""
     return _read(COEF_PATH, "threshold_h3_regime_coefficients.csv")
 
 
 @pytest.fixture(scope="module")
 def means() -> pd.DataFrame:
+    """threshold_h3_control_means.csv."""
     return _read(MEANS_PATH, "threshold_h3_control_means.csv")
 
 

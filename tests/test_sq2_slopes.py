@@ -119,11 +119,13 @@ def inputs():
 
 @pytest.fixture(scope="module")
 def hls_mod():
+    """sq2_hls.py, loaded once for the module."""
     return core_io.load_sibling("sq2_hls.py", "_sq2_hls_for_slopes_tests")
 
 
 @pytest.fixture(scope="module")
 def threshold_mod():
+    """10_SQ2_threshold.py, loaded once for the module."""
     return core_io.load_sibling("10_SQ2_threshold.py", "_sq2_thr_for_slopes_tests")
 
 

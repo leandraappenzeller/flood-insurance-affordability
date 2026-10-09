@@ -85,11 +85,13 @@ def diag():
 
 @pytest.fixture(scope="module")
 def stage(diag):
+    """10_SQ2_threshold.py as the trim diagnostic loads it."""
     return diag.load_threshold_stage()
 
 
 @pytest.fixture(scope="module")
 def summary(diag) -> pd.DataFrame:
+    """The trim diagnostic's primary summary."""
     return diag.load_primary_summary()
 
 

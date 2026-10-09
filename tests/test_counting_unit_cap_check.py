@@ -33,6 +33,7 @@ sys.path[:0] = [_SRC, _REPO]
 
 @pytest.fixture(scope="module")
 def b03():
+    """03b_counting_unit_diagnostic.py, loaded once for the module."""
     spec = importlib.util.spec_from_file_location(
         "_counting_unit_for_cap_check", os.path.join(_SRC, "03b_counting_unit_diagnostic.py"))
     m = importlib.util.module_from_spec(spec)

@@ -98,11 +98,13 @@ def _load_diag():
 
 @pytest.fixture(scope="module")
 def diag():
+    """scripts/sq2_cap_diagnostic.py, loaded once for the module."""
     return _load_diag()
 
 
 @pytest.fixture(scope="module")
 def cap_2023() -> pd.DataFrame:
+    """The Task-1 tract cap shares of 2023 (skipped when absent)."""
     path = os.path.join(DIAG_TABLES, "sq2_cap_shares_tract_2023.parquet")
     if not os.path.exists(path):
         pytest.skip("Task-1 artefact absent; run scripts/sq2_cap_diagnostic.py first")

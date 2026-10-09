@@ -99,6 +99,7 @@ _ROWS = [
 
 @pytest.fixture()
 def fixture_crosswalk(tmp_path):
+    """A synthetic crosswalk file under tmp_path."""
     return helpers.write_crosswalk(tmp_path, _HEADER, _ROWS)
 
 
@@ -269,6 +270,7 @@ class TestTheGate:
 
 
 def eq_method():
+    """07's exact income-rescue method label."""
     eq = _load_stage("07_acs_nfip_match.py", "_vt_eq_m")
     return eq.INCOME_RESCUE_METHOD_EXACT
 

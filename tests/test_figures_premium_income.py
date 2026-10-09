@@ -34,6 +34,7 @@ import sq1_core  # noqa: E402
 
 @pytest.fixture(scope="module")
 def fig():
+    """13_figures.py, loaded once for the module."""
     spec = importlib.util.spec_from_file_location(
         "figures_premium_income_probe", os.path.join(SRC, "13_figures.py"))
     module = importlib.util.module_from_spec(spec)

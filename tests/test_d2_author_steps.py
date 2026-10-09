@@ -36,6 +36,7 @@ LEDGER = (
 
 @pytest.fixture
 def steps():
+    """scripts/d2_author_steps.py, freshly loaded."""
     spec = importlib.util.spec_from_file_location("_d2_author_steps", SCRIPT)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -44,6 +45,7 @@ def steps():
 
 @pytest.fixture
 def ledger(tmp_path, monkeypatch):
+    """A copy of the ledger file under tmp_path, which becomes the cwd."""
     (tmp_path / "tests").mkdir()
     path = tmp_path / "tests" / "test_sq2_regression.py"
     path.write_text(LEDGER, encoding="utf-8")

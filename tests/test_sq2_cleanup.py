@@ -62,6 +62,7 @@ SQ2_ROBUSTNESS_DIR = os.path.join(REPO_ROOT, "output", "tables", "sq2", "robustn
 
 @pytest.fixture(scope="module")
 def tr():
+    """10_SQ2_threshold.py, loaded once for the module."""
     return core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_cleanup_test")
 
 

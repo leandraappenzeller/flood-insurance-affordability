@@ -109,6 +109,7 @@ def datasets_payload() -> dict:
 
 @pytest.fixture
 def good_entry() -> dict:
+    """A valid provenance entry with placeholder digests."""
     return pull.build_entry(
         pull_timestamp_utc="2026-08-25T09:44:12+00:00",
         last_data_set_refresh="2026-06-01T23:31:01.731Z",
@@ -123,6 +124,7 @@ def good_entry() -> dict:
 
 @pytest.fixture
 def good_doc(good_entry) -> dict:
+    """A valid provenance document holding good_entry."""
     return {"schema_version": "1.0",
             "generated_utc": "2026-08-25T10:00:00+00:00",
             "entries": {pull.RAW_RELPATH: good_entry}}

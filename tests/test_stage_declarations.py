@@ -37,6 +37,7 @@ def _primary_run(monkeypatch):
 
 @pytest.fixture(scope="module")
 def tr():
+    """10_SQ2_threshold.py, loaded once for the module."""
     return helpers.load_stage("10_SQ2_threshold.py", "_tr_for_d48")
 
 

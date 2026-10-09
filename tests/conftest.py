@@ -73,6 +73,7 @@ def _seed_digest_session() -> None:
 
 
 def pytest_sessionstart(session: pytest.Session) -> None:
+    """Fingerprint data/ and output/ and seed the digest cache at session start."""
     from test_no_writes_to_data_or_output import _fingerprint_tree
     _TREE_AT_SESSION_START.update(_fingerprint_tree())
     _seed_digest_session()

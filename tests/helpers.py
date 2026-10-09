@@ -90,6 +90,7 @@ def scalar_leaves(obj: object, prefix: str = "") -> dict[str, object]:
 
 
 def empty_container_paths(obj: object, prefix: str = "") -> list[str]:
+    """The paths of every empty dict or list inside *obj*."""
     out: list[str] = []
     if isinstance(obj, dict):
         if not obj:

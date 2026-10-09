@@ -71,11 +71,13 @@ FIGURE_CELL = ("FIAR", "bivariate")
 
 @pytest.fixture(scope="module")
 def tr():
+    """10_SQ2_threshold.py, loaded once for the module."""
     return core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_intermediates_test")
 
 
 @pytest.fixture(scope="module")
 def summary() -> pd.DataFrame:
+    """threshold_h3_summary.csv (skipped when absent)."""
     if not os.path.exists(SUMMARY_PATH):
         pytest.skip("threshold_h3_summary.csv absent; run 10 first")
     return pd.read_csv(SUMMARY_PATH, float_precision="round_trip")
@@ -83,6 +85,7 @@ def summary() -> pd.DataFrame:
 
 @pytest.fixture(scope="module")
 def proc_dir(tr) -> str:
+    """10's final-mode data/processed."""
     return tr.resolve_out_dirs("final", REPO_ROOT)["proc_dir"]
 
 
@@ -149,6 +152,7 @@ def primary_row(summary) -> pd.Series:
 
 @pytest.fixture(scope="module")
 def fig_src() -> str:
+    """The source text of 13_figures.py."""
     return open(os.path.join(SRC_DIR, "13_figures.py"), encoding="utf-8").read()
 
 

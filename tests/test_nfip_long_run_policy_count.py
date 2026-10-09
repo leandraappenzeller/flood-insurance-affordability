@@ -73,6 +73,7 @@ SERIES_CSV = os.path.join(OUT_DIR, "nfip_policies_in_force_2009_2025.csv")
 
 @pytest.fixture(scope="module")
 def mod():
+    """15_nfip_long_run_policy_count.py, loaded once for the module."""
     spec = importlib.util.spec_from_file_location(
         "_longrun_stage", os.path.join(_SRC, MODULE))
     assert spec is not None and spec.loader is not None
@@ -84,12 +85,14 @@ def mod():
 
 @pytest.fixture(scope="module")
 def source(mod) -> str:
+    """The stage's source text."""
     with open(os.path.join(_SRC, MODULE), encoding="utf-8") as fh:
         return fh.read()
 
 
 @pytest.fixture
 def series() -> pd.DataFrame:
+    """The committed national series (skipped when not built)."""
     if not os.path.exists(SERIES_CSV):
         pytest.skip(f"{SERIES_CSV} not built yet; run the stage first")
     return pd.read_csv(SERIES_CSV)
@@ -156,6 +159,7 @@ def synthetic(tmp_path) -> str:
 
 @pytest.fixture
 def synth_result(mod, synthetic) -> pd.DataFrame:
+    """local_series on the synthetic extract for 2020."""
     import duckdb
     con = duckdb.connect()
     return mod.local_series(con, synthetic, [2020])
@@ -407,6 +411,7 @@ def test_index_base_year_is_2009_in_the_built_series(series) -> None:
 
 
 def mod_index_base() -> int:
+    """The year the series is indexed on (2009)."""
     return 2009
 
 

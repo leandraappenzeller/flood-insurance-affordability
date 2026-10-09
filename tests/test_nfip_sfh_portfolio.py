@@ -37,6 +37,7 @@ import helpers
 
 @pytest.fixture(scope="module")
 def mod():
+    """15_nfip_long_run_policy_count.py, loaded once for the module."""
     return helpers.load_stage("15_nfip_long_run_policy_count.py", "_longrun_sfh_portfolio")
 
 
@@ -93,6 +94,7 @@ def _write(tmp_path, rows, name) -> str:
 
 @pytest.fixture
 def extract(tmp_path) -> str:
+    """The synthetic extract plus one owner_sfh row 03 does not hold."""
     # one more owner_sfh policy that 03 does not hold: no censusTract (filter 3)
     return _write(tmp_path, ROWS + [_row("p5", 90_000, 0, "0", None, censusTract=None)],
                   "extract.parquet")

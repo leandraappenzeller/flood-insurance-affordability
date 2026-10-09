@@ -379,11 +379,13 @@ def snapshot_run(tmp_path_factory) -> str:
 # =============================================================
 
 def read_audit(root: str) -> pd.DataFrame:
+    """SQ1 table 01 under *root*."""
     return pd.read_csv(os.path.join(
         root, "output", "tables", "sq1", "primary", "01_sample_and_rr2_audit.csv"))
 
 
 def read_fiar_tract(root: str, year: int) -> pd.DataFrame:
+    """The regression basis's fiar_tract file of *year* under *root*."""
     return pd.read_parquet(os.path.join(
         root, "data", "processed",
         f"fiar_tract_{REGRESSION_INCOME_BASIS}_{year}.parquet"))

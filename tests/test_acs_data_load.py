@@ -35,6 +35,7 @@ TABLE = "B19013"
 
 @pytest.fixture(scope="module")
 def acs():
+    """04_acs_data_load.py, loaded once for the module."""
     spec = importlib.util.spec_from_file_location(
         "_acs_data_load_under_test", os.path.join(_SRC, "04_acs_data_load.py"))
     m = importlib.util.module_from_spec(spec)

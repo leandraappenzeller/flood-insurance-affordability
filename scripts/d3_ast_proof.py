@@ -618,6 +618,9 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
     "c20_rescue_code_diagnostic.py": (
         "main",
     ),
+    "conftest.py": (
+        "pytest_sessionstart",
+    ),
     "core_geo.py": (
         "build_ct_tract_map", "ct_tract_map", "format_ct_report", "geoid", "join_tracts",
         "successor_rescue",
@@ -632,11 +635,17 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
     "cpi_u_fetch.py": (
         "main", "user_agent",
     ),
+    "create_test_sample.py": (
+        "main",
+    ),
     "d2_author_steps.py": (
         "ledger_on", "ledger_retire", "read", "repin", "replace_once", "sha256", "write",
     ),
     "d2_label_diff.py": (
         "as_float", "git", "main", "modified_tables", "same_number", "show",
+    ),
+    "helpers.py": (
+        "empty_container_paths",
     ),
     "io_index.py": (
         "data_flow_md", "drift", "main", "mermaid", "module_docstring_lines", "readers",
@@ -709,6 +718,90 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
     "sq2_validate_hansen.py": (
         "block_blocked", "block_estimation_split1", "block_existence", "build_validation_table",
         "hansen_design", "main", "main_validation", "run", "run_validation_artefact",
+    ),
+    "test_09b_upstream_alignment.py": (
+        "con", "primary", "topology",
+    ),
+    "test_acs_data_load.py": (
+        "acs",
+    ),
+    "test_counting_unit_cap_check.py": (
+        "b03",
+    ),
+    "test_d2_author_steps.py": (
+        "ledger", "steps",
+    ),
+    "test_figures_full_run.py": (
+        "fig",
+    ),
+    "test_figures_premium_income.py": (
+        "fig",
+    ),
+    "test_figures_registry.py": (
+        "fig",
+    ),
+    "test_hansen_replication.py": (
+        "design", "tr",
+    ),
+    "test_nfip_long_run_policy_count.py": (
+        "mod", "mod_index_base", "series", "source", "synth_result",
+    ),
+    "test_nfip_sfh_median_premium.py": (
+        "extract", "mod",
+    ),
+    "test_nfip_sfh_portfolio.py": (
+        "extract", "mod",
+    ),
+    "test_nfip_v2_provenance_pull.py": (
+        "good_doc", "good_entry",
+    ),
+    "test_raw_inputs_provenance_fetch.py": (
+        "frame", "verdicts",
+    ),
+    "test_regression_counting_unit.py": (
+        "read_audit", "read_fiar_tract",
+    ),
+    "test_sq2_candidates.py": (
+        "cand", "pov_missing", "summary", "tr",
+    ),
+    "test_sq2_cap_diagnostic.py": (
+        "cap_2023", "diag",
+    ),
+    "test_sq2_cleanup.py": (
+        "tr",
+    ),
+    "test_sq2_controls.py": (
+        "summary", "tr",
+    ),
+    "test_sq2_dii_diagnostic.py": (
+        "diag", "frozen_dii", "sensitivity", "sq2_core",
+    ),
+    "test_sq2_eta_diagnostics.py": (
+        "mod",
+    ),
+    "test_sq2_intermediates.py": (
+        "fig_src", "proc_dir", "summary", "tr",
+    ),
+    "test_sq2_iut.py": (
+        "summary", "tr",
+    ),
+    "test_sq2_regime_coefficients.py": (
+        "coefs", "means", "mod", "summary", "tr",
+    ),
+    "test_sq2_slopes.py": (
+        "hls_mod", "threshold_mod",
+    ),
+    "test_sq2_trim_diagnostic.py": (
+        "stage", "summary",
+    ),
+    "test_stage07_repair.py": (
+        "acs_frame", "crosswalk",
+    ),
+    "test_stage_declarations.py": (
+        "tr",
+    ),
+    "test_vintage_topology.py": (
+        "eq_method", "fixture_crosswalk",
     ),
 }
 # --- end D4.5 ---

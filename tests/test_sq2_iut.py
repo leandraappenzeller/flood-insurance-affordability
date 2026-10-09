@@ -63,11 +63,13 @@ SUMMARY = os.path.join(SQ2_TABLE_DIR, "threshold_h3_summary.csv")
 
 @pytest.fixture(scope="module")
 def tr():
+    """10_SQ2_threshold.py, loaded once for the module."""
     return core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_iut_test")
 
 
 @pytest.fixture(scope="module")
 def summary(sq2_threshold_summary) -> pd.DataFrame:
+    """threshold_h3_summary.csv (the shared fixture)."""
     return sq2_threshold_summary
 
 

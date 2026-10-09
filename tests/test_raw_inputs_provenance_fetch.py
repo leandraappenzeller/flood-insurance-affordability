@@ -60,6 +60,7 @@ fetch = _load()
 
 
 def frame(**cols) -> pd.DataFrame:
+    """A DataFrame from keyword columns."""
     return pd.DataFrame(cols)
 
 
@@ -69,6 +70,7 @@ BASE = dict(fips11=["01001020100", "01001020200", "01001020300"],
 
 
 def verdicts(old, new, key="fips11") -> dict[str, str]:
+    """{check: verdict} of compare_frames on *old* and *new*."""
     rows = fetch.compare_frames(old, new, "unit test", key=key)
     return {r["check"]: r["verdict"] for r in rows}
 

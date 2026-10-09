@@ -31,6 +31,7 @@ import core_geo  # noqa: E402
 
 @pytest.fixture(scope="module")
 def fig():
+    """13_figures.py, loaded once for the module."""
     spec = importlib.util.spec_from_file_location("figures_registry_probe", FIG_PATH)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
