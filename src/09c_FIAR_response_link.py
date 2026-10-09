@@ -387,7 +387,11 @@ def print_attrition_report(attrition_log: AttritionLog, n_start: "int | None" = 
 
 
 def weighted_mean(values: np.ndarray, weights: np.ndarray) -> float:
-    """Weighted mean over finite (value, weight) pairs with positive weight."""
+    """Weighted mean over finite (value, weight) pairs with positive weight.
+
+    *values* and *weights* are aligned arrays; pairs with a non-finite value or
+    weight, or a weight not above zero, are dropped. Returns sum(v * w) / sum(w)
+    over the rest, or NaN when none is left."""
     valid = np.isfinite(values) & np.isfinite(weights) & (weights > 0)
     if not valid.any():
         return float("nan")
@@ -495,6 +499,9 @@ def weighted_bivariate_influence(fit: dict) -> dict:
         D_i     = (r*_i^2 / 2) * h_i / (1 - h_i)
 
     so a value here and a value there mean the same thing.
+
+    *fit* is a bivariate WLS fit dict (x, residuals, weights). Returns
+    {leverage, std_resid, cooks_d, sse_w, sigma2}, arrays over the fitted rows.
     """
     w, resid, x = fit["w"], fit["resid"], fit["x"]
     n = len(resid)
@@ -522,6 +529,10 @@ def weighted_reset(fit: dict) -> dict:
     Weighted F with df = (1, n - 3), comparing weighted SSE with and without the
     term. Classical/homoskedastic; 09c's reported interval
     is a county-cluster bootstrap and is unaffected by this screen.
+
+    *fit* as for weighted_bivariate_influence. Returns {reset_F, reset_df1,
+    reset_df2, reset_p}; NaN F and p when the design leaves no degrees of
+    freedom.
     """
     x, y, w, fitted = fit["x"], fit["y"], fit["w"], fit["fitted"]
     n = len(y)
@@ -603,6 +614,9 @@ def spearman_permutation_pvalue(
     permutation (conservative w.r.t. the positive county-level spatial correlation
     in this data — it does not preserve clustering, so it slightly OVER-states
     significance; the cluster-bootstrap CI is the spatially-honest companion).
+
+    *x* and *y* are aligned arrays, *n_perm* the permutations, *rng* the
+    generator. Returns (count + 1) / (n_perm + 1), or NaN when rho is undefined.
     """
     valid = np.isfinite(x) & np.isfinite(y)
     xv, yv = x[valid], y[valid]
@@ -814,6 +828,10 @@ def build_link_panel(proc_dir: str, crosswalk_path: "str | None" = None,
     Returns (panel, attrition_log). panel columns include: unit_id, is_merged,
     n_tracts_2020, county5, propertyState, FIAR_median, FIAR_mean, n_policies,
     n_policies_y1, CER, CDI, DII, CTU, regeocode_flag, survivor.
+
+    *proc_dir* is the run's data/processed; *crosswalk_path* and
+    *ct_relationship_path* are the Census files of the Connecticut rename
+    (default: data/raw).
     """
     y0, y1 = OUTCOME_YEARS
     if y0 != BASELINE_YEAR:
@@ -938,6 +956,9 @@ def compute_gradient(
     bootstrap 95% CI) plus equally-weighted mean/median response and the bin's
     policy-weighted median FIAR. One row per bin; the whole set is the dose-response
     curve for (outcome=y_col, scope, fiar_definition).
+
+    *df* is the link panel, *fiar_col* the FIAR column, *y_col* the response,
+    *scope* and *fiar_definition* label the rows. Returns one row per bin.
     """
     fiar = df[fiar_col].to_numpy(dtype=float)
     weights = df["n_policies"].to_numpy(dtype=float)
@@ -1001,6 +1022,11 @@ def compute_association(
       - Burden semi-elasticity: policy-weighted slope of response on ln(FIAR), times
         ln 2 = response change per DOUBLING of FIAR. Cluster CI. (A log-log elasticity
         is undefined: every response can be <= 0 — see the ENDOGENEITY CAVEAT above.)
+
+    *df* is the link panel, *fiar_col* the FIAR column, *y_col* the response;
+    *scope*, *fiar_definition* and *sample* label the result. Returns one dict:
+    n, rho with its interval and permutation p, the slope and the
+    semi-elasticity with their intervals.
     """
     rng = np.random.default_rng(RANDOM_SEED)
     fiar = df[fiar_col].to_numpy(dtype=float)
@@ -1367,7 +1393,11 @@ def write_manifest(base_dir: str, inputs: list[core_io.StageInput],
     """This run's provenance record. Built by core_io.stage_manifest, so the
     fixed part — environment, git, per-input SHA-256, outputs, seed — has the
     same shape here as in every other stage's manifest. Written under
-    *run_root* (PASS-1; *base_dir* when omitted)."""
+    *run_root* (PASS-1; *base_dir* when omitted).
+
+    *inputs* are the declared inputs, *outputs* the files written,
+    *runtime_s*, *git*, *stale* and *declared* as recorded. Returns the
+    manifest's project-relative path."""
     path = os.path.join(run_root or base_dir, OUT_MANIFEST)
     manifest = core_io.stage_manifest(
         analysis=ANALYSIS_NAME,

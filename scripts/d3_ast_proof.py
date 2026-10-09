@@ -505,8 +505,19 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
     "08_NRI.py": (
         "main", "verify",
     ),
+    "09c_FIAR_response_link.py": (
+        "build_link_panel", "compute_association", "compute_gradient",
+        "spearman_permutation_pvalue", "weighted_bivariate_influence", "weighted_mean",
+        "weighted_reset", "write_manifest",
+    ),
     "09d_benchmark_appendix.py": (
-        "main", "report", "set_basis_from_primary_manifest",
+        "assert_identical_samples", "build_benchmark_comparison", "build_distribution",
+        "derive_conclusion", "load_primary", "load_robustness", "load_tract_year", "main",
+        "report", "robustness_manifest_entries", "set_basis_from_primary_manifest",
+        "write_manifest",
+    ),
+    "09e_income_basis_comparison.py": (
+        "compare_one", "load_basis_year", "main", "report", "write_manifest",
     ),
     "core_geo.py": (
         "build_ct_tract_map", "ct_tract_map", "format_ct_report", "geoid", "join_tracts",

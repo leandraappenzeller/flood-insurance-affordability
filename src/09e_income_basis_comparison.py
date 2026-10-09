@@ -209,7 +209,10 @@ _Tee = core_io.Tee
 
 def load_basis_year(proc_dir: str, basis: str, year: int) -> pd.DataFrame:
     """One basis's tract file for one year, validated and checked against the
-    basis it claims to be. Never recomputes a FIAR ratio."""
+    basis it claims to be. Never recomputes a FIAR ratio.
+
+    *proc_dir* is the run's data/processed, *basis* the income basis, *year*
+    the analysis year. Returns the tract frame as read."""
     path = os.path.join(
         proc_dir, core.FIAR_TRACT_FILENAME_TMPL.format(basis=basis, year=year))
     if not os.path.exists(path):
@@ -351,6 +354,9 @@ def compare_one(
     the per-tract income ratio f.
 
     Reports NO verdict and NO preference between the bases.
+
+    *joined* holds both bases' FIAR per tract, *year* and *row_kind* label the
+    row, *n_boot* and *seed* the county-block bootstrap. Returns the row dict.
     """
     ref = joined["fiar_ref"].to_numpy(dtype=float)
     alt = joined["fiar_alt"].to_numpy(dtype=float)
@@ -540,6 +546,13 @@ def build_excluded_table(
 # =============================================================
 
 def report(df: pd.DataFrame, df_excl: pd.DataFrame, mode: str) -> None:
+    """Print the income-basis comparison: the two denominators and the inference
+    used, then per year one line per row kind (median FIAR under each basis,
+    their difference in pp with its interval) and the rescue-confound reading.
+
+    *df* is the comparison table, *df_excl* the excluded-tract table, *mode* one
+    of REPORT_MODES ("summary", "full"). States no verdict and no preference
+    between the bases; writes nothing and returns nothing."""
     print("=" * 78)
     print("SQ1 DIAGNOSTIC — income-basis comparison")
     print("=" * 78)
@@ -635,6 +648,15 @@ def write_manifest(base_dir: str, inputs: dict[str, str], outputs: list[str],
                    git: dict[str, object],
                    input_paths_abs: list[str],
                    producer_stale: list[dict[str, object]] | None = None) -> str:
+    """This run's provenance record, with the counting unit, the two bases
+    compared and the inference settings.
+
+    *inputs* maps each input's project-relative path to its sha256 (recorded
+    with content_sha256 through core_io.input_record, D4.4); *outputs* are the
+    files written; *runtime_s*, *df* (the comparison), *git*, *input_paths_abs*
+    and *producer_stale* as recorded. Writes
+    output/tables/sq1/diagnostics/sq1_income_basis_manifest.json and returns its
+    project-relative path."""
     path = os.path.join(base_dir, OUT_MANIFEST)
     extra: dict[str, object] = {
         "role": "diagnostic",
@@ -712,6 +734,13 @@ def write_manifest(base_dir: str, inputs: dict[str, str], outputs: list[str],
 # =============================================================
 
 def main(report_mode: str = "summary") -> None:
+    """Entry point: the income-basis comparison (primary run only).
+
+    Checks 09's manifests of both bases and 07's, and that the two 09 runs read
+    the same shared inputs; joins the two bases' tract files per year, writes
+    09e_income_basis_comparison.csv and 09e_income_basis_excluded_tracts.csv
+    under output/tables/sq1/diagnostics/, prints the report in *report_mode* and
+    writes the manifest. Returns nothing."""
     # This stage is defined for the primary pass only. Its paths would
     # resolve under a pass, which is exactly why the
     # refusal is explicit — a resolvable path is not a specified design.

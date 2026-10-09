@@ -410,6 +410,10 @@ def robustness_manifest_entries(
     records under depends_on_primary as a directory and a name-to-digest map. A
     robustness table is current only if both sets still hash as recorded: the
     files 09b read, and the primary tables its comparison was made against.
+
+    *manifest* is 09b's loaded manifest, *manifest_label* and *produced_by* name
+    it and its writer in an error. Returns the list of (path, sha256); raises
+    RuntimeError when depends_on_primary is missing or malformed.
     """
     pairs = core_io.recorded_input_hashes(manifest, manifest_label, produced_by)
     block = manifest.get("depends_on_primary")
@@ -447,6 +451,10 @@ def load_tract_year(proc_dir: str, year: int,
     Nothing is dropped here. If a row is unusable the run FAILS; an appendix that
     silently discarded tracts would report a different sample from the primary
     analysis while claiming to report the same one.
+
+    *proc_dir* is the run's data/processed, *year* the analysis year;
+    *validation* is extended in place with one record per check. Returns the
+    tract frame as read.
     """
     path = os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=year))
     if not os.path.exists(path):
@@ -533,6 +541,10 @@ def assert_identical_samples(df: pd.DataFrame, year: int,
     construction — which is exactly why it is worth asserting: it converts a
     structural property into a checked one, and it would fail immediately if the
     appendix were ever refactored to build the two sides separately.
+
+    *df* is one year's tract frame, *year* names it; *validation* is extended
+    with the check's record. Raises when the two analogs' tract sets differ;
+    returns nothing.
     """
     usable_cbo  = set(df.loc[np.isfinite(df[core.FIAR_DEF_CBO].to_numpy(dtype=float)),
                              "fips11"])
@@ -559,7 +571,11 @@ def assert_identical_samples(df: pd.DataFrame, year: int,
 def load_primary(base_dir: str) -> dict[str, object]:
     """Read the primary artefacts this appendix RECONCILES AGAINST and hash them,
     so the end of the run can prove none was modified. The appendix never writes
-    them; this is the mechanical guarantee, not a promise."""
+    them; this is the mechanical guarantee, not a promise.
+
+    *base_dir* is the repository root. Returns {tables: {name: frame},
+    hashes: {path: sha256}, dir}; raises FileNotFoundError naming 09 when a
+    required table is missing."""
     primary_dir = os.path.join(base_dir, PRIMARY_DIR)
     missing = [f for f in REQUIRED_PRIMARY
                if not os.path.exists(os.path.join(primary_dir, f))]
@@ -587,6 +603,10 @@ def load_robustness(base_dir: str, warnings: list[str]) -> dict[str, object]:
     Read 09b's outputs for the section-D synthesis. OPTIONAL: if 09b has not been
     run the appendix still produces every other section and says so, rather than
     failing or — worse — recomputing the robustness checks itself.
+
+    *base_dir* is the repository root; *warnings* is extended with a line per
+    absent or outdated table. Returns {tables, hashes, dir} over the tables
+    present.
     """
     rob_dir = os.path.join(base_dir, ROBUSTNESS_DIR)
     tables: dict[str, pd.DataFrame] = {}
@@ -790,6 +810,10 @@ def build_benchmark_comparison(
     the one inferential statement made, and it covers only this study's sampling
     uncertainty — Choi et al. publish no uncertainty for the 1% value, so it
     enters as a fixed constant and an honest comparison would be wider still.
+
+    *df* is the year's tract frame, *year* the appendix year, *n_boot* and
+    *seed* the county-block bootstrap settings. Returns table a02 as a one-row
+    frame.
     """
     core.assert_benchmark_definition("Choi", core.FIAR_DEF_CHOI)
 
@@ -890,6 +914,9 @@ def build_distribution(df: pd.DataFrame, year: int) -> pd.DataFrame:
 
     Percentiles and the IQR are reported under equal tract weighting only — the
     appendix's aggregation, matching the headline estimate in a02.
+
+    *df* is the year's tract frame, *year* the appendix year. Returns table a03,
+    one row per statistic.
     """
     values     = df[core.FIAR_DEF_CHOI].to_numpy(dtype=float)
     w_equal    = core.equal_weights(len(df))
@@ -1222,6 +1249,10 @@ def derive_conclusion(
       4. a sensitivity check flips the position  -> position changes
       5. above, but a check moves it > tolerance -> above but sensitive
       6. above, position held within the tolerance -> above and stable
+
+    *df_bench* is table a02, *df_rob* table a04, *sensitivity_tolerance_rel* the
+    relative tolerance in percent. Returns {category, conclusion,
+    robustness_reading, n_checks_assessed, ...}.
     """
     estimate, ci_lo, ci_hi, inside, n_assessed, any_flip, max_rel, any_large = (
         _conclusion_inputs(df_bench, df_rob, sensitivity_tolerance_rel))
@@ -1457,8 +1488,9 @@ def report(
 
     *df_def*, *df_bench*, *df_dist* and *df_rob* are the appendix tables,
     *conclusion* the derived conclusion, *written* the files written, *manifest*
-    the manifest, *validation* the input checks; *mode* "summary" or "full" sets
-    the detail and *log_rel* names the log. Writes nothing and returns nothing."""
+    the manifest, *validation* the input checks; *mode* is one of REPORT_MODES
+    ("summary", "full", "debug") and sets the detail, *log_rel* names the log.
+    Writes nothing and returns nothing."""
     b = df_bench.iloc[0]
 
     print("=" * 70)
@@ -1497,7 +1529,13 @@ def write_manifest(
     project-relative; no absolute user path is ever embedded.
 
     manifest_path defaults to the published location, so a caller that passes
-    nothing writes the published manifest."""
+    nothing writes the published manifest.
+
+    *input_hashes* and *input_paths_abs* are the inputs read (by
+    project-relative path and absolute), *outputs* the files written, *warnings*,
+    *validation*, *runtime_s* and *git* as recorded, *df_bench* and *conclusion*
+    the result, *producer_stale* the overridden producer checks. Writes the
+    manifest to *manifest_path* and returns it."""
     if manifest_path is None:
         manifest_path = os.path.join(base_dir, APPENDIX_MANIFEST)
     b = df_bench.iloc[0]
