@@ -4990,3 +4990,54 @@ ff-merges replace cherry-picks; D4.4 was finished stacked on 436f59d
 one in-force wrapper, one attrition helper, the runs_stage marker,
 B905/SIM115/B023, the two constants, and content_sha256 for the 09/09b/
 09e input lists - merged and re-run as the next step.
+
+
+## D4.4 (2026-10-08/09): silent failures, duplicates, lint rules with behaviour; re-runs; no diagnostic ever failed silently
+
+Code: 13 commits by the agent on d44-on-436f59d, cherry-picked onto the
+author's branch after the night-run register entry (413c064) as
+6fd820f..0c37656 (no conflict). Content: 11's four diagnostics catch only
+numerical failures and record them in a diag_failures column (a bug now
+raises); 04 refuses to save a national ACS table with a missing state
+unless --allow-missing-states (recorded in the manifest); the local
+income-tercile cut must be asked for (local_ok=True) and the national cut
+raises when _PROC_DIR is unset; the remaining broad excepts narrowed to
+the failures they were written for (core_io version probe, 15's
+matplotlib imports and API retries, 10's HLS failure record, 13's
+not_drawn, the two capture scripts); one checked in-force wrapper
+07.in_force_sql_checked for the five copies; apply_filter and
+print_attrition_report once, in core_io section 12; one
+TestEmptyContainersAreLeaves for both regression modules; runs_stage
+marker on the tests that execute a stage (`-m "not runs_stage"` is the
+run-safe selection); B905 (zip strict=), SIM115 (pathlib reads), B023
+(loop variables bound) - ruff clean under the committed config; 05's
+BIN_COLS and 00's SELECT list as module constants, the two tests read
+values instead of source text; content_sha256 in the top-level /inputs of
+09, 09b, 09e through core_io.input_record (closes the gap the night-run
+ledger exposed).
+
+Decisions: function splits, nesting and the five module-level states are
+NOT changed (D4 ruling, reason in the README); PLW0603 sites carry
+`# noqa` with the reason.
+
+Re-runs (author's tree, guard of the night run): run_d44.cmd - 11, 11b,
+11c, pass 11 (df11461, 69cbc94, dcb05f8, 5391a4b): sq3_diagnostics.csv
+(both passes) and sq3_zero_policy_logit.csv gain the diag_failures
+column, EMPTY in every row [run] - in none of the SQ3 models did Cook's
+D, RESET/Pregibon, VIF or the calibration ever fail silently; every
+other cell identical. run_d44b.cmd - 09 x2, 09b x2, 09e (five commits,
+manifests only): the four fiar_tract parquets byte-identical before and
+after (sha256 pinned outside git), so no downstream pin moved; 09c, 09d
+and 14 untouched (they pin by hash, not by time - verified in the code).
+SQ1 ledger cycle: on (20d70b5, 202 passed), capture 0c8b133 (one
+failure, the spent liveness check), retire 1fbe65c (202 passed). Suite
+at 1fbe65c: 2090 collected, 2089 passed, 1 xfailed [run]. Pushed, both
+branches.
+
+Process notes: the agent ran one `git checkout --` on a clean file in the
+author's tree (no effect; rule restated: no git command that writes the
+author's tree or index); the author's commit-message files had carried a
+Co-Authored-By trailer and were rewritten without one before use (the
+author's commits carry none); 03b's text-parse dependency (D4.2d) and
+the three listed source-text reads are the reason D4.4 moved 05's and
+00's lists to constants.
