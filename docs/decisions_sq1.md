@@ -4911,3 +4911,82 @@ hashes are in no branch. Every mention of 45b1632, acafb5c or 76b3933
 refers to f537a7b, 4d14fbb and e058364 respectively: in this register the
 MC-U result entry's process notes (the D4.1 and D4.1b entries name none),
 and the commit messages of 4d14fbb and e058364. Neither is edited.
+
+
+## D4 night run (2026-10-08, 08:06-13:21) and the baseline cycle: every table byte-identical except the declared lines; F-136 (eta/trim stale)
+
+Anchor eb43095 (D4.2 + D4.2c on 1146f28). Run in the author's tree by
+C:\cl1_runs\run_d4_night.cmd and its resumes (resume2 from 03c, resume3
+from 10d, resume4 from trim), 47 commit points: the renormalise commit
+(e35c243: 157 tracked CSVs under output/tables CRLF -> LF, insertions =
+deletions = 165,335, `git diff --cached --ignore-cr-at-eol --stat`
+empty; 16 more than the D4 inventory's 141 because the `-text` rule
+had caught further files since), the primary chain 00 .. 13, the
+2024_2025 pass, then eta, trim, sq2_validate_hansen (--mode final,
+--emit validation) and 15 --offline --api-all-years. Guard per stage
+(C:\cl1_runs\d4n_declared_check.py, from D4.2e): `git add --renormalize
+output/tables pairs`, then the index and the untracked files may hold
+only the stage's manifest plus the DECLARED changes, each verified
+line by line: 10b's b999 csv line 1 in both passes (the D4.1 parked
+fix: the header names its own file), 15's portfolio `notes` cells
+(F-47, F-131 texts), hansen_replication's two heteroskedastic sup-LM
+rows replacing four stale rows, hansen_validation's VERDICTS lines.
+Result: every other table of both passes byte-identical [run] - D4.1
+and D4.2 moved no number. Pushed 436f59d, both branches.
+
+Four stops:
+- 03b (08:11): D4.2 defect - 03b parsed 03's SOURCE TEXT for the
+  contents cap; after D4.2 the line holds a name. Fixed D4.2d
+  (e3e8119 in this tree: 03b compares 03's effective value through the
+  loaded module; new test tests/test_counting_unit_cap_check.py, 3
+  cases). Three further source-text reads listed; two fixed in D4.4
+  (05 BIN_COLS, 00 SELECT list as constants), PRIMARY_YEAR's text
+  check is deliberate. An AST proof cannot see a text dependency; the
+  run can.
+- 03b again (08:27): six CSVs content-identical but listed as M by
+  Windows git - 408 tracked files had LF in the index and CRLF on disk
+  after the renormalise commit. D4.2e (25c3288): the guard
+  renormalises before it judges; nine JSON/text writers get
+  newline="\n" (every manifest is LF from its next write; tests/
+  test_manifest_eol.py). 03b committed by hand (0f5f773, manifest only).
+- 10b (09:50): b999 header line - declared from resume3 on; committed
+  by hand (manifest + line 1).
+- eta (12:22): REAL FINDING F-136. The committed eta_bandwidth tables
+  dated from 7970c65 (2026-09-28), before 07b merged tract units
+  (a561336, C20): n_tracts 25,501 -> 21,013 (CER), 23,463 -> 19,607
+  (CDI, DII); tau_hat now equals the production set (CER 0.98 %, CDI
+  1.90 %, DII 0.84 %; the old DII table still carried 1.87 %). The same
+  for trim (five tables, 7970c65). Neither diagnostic was in a chain
+  list or the README run order. Closed by the re-runs (99356cc eta;
+  trim in resume4); the chain generator carries both from now on and
+  D4.6 adds them to the README order.
+
+Baseline cycle (CH-1 pattern): ledger on -> 10 failures, not 2.
+Causes, each licensed by name in D4.2f (ddbdaac) and proven: (1)
+data/processed CSV inputs fiar_sample_counts_* and fiar_unmatched_tracts_*
+rewritten with LF by the D4.1 writers (CRLF restored reproduces the old
+sha256 exactly); (2) 09b's depends_on_primary and 09d's input_hashes
+pin SQ1 tables that the renormalise commit converted (same proof);
+(3) 07b's unit_panel_2023_2024.parquet +39 bytes - written ORDER BY
+unit_id since D4.1, old file unrecoverable, every reader byte-identical
+in the run. modified_utc is volatile and not licensed. Live check: the
+top-level /inputs of 09, 09b (both bases) and 09e carry no
+content_sha256 (those stages hash their inputs themselves) - fixed in
+D4.4 (7ee2857), which needs one more 09/09b/09e run and capture.
+Re-capture f300218 (SQ2 now freezes threshold_h3_manifest.json);
+retire 436f59d. Suite at 436f59d: 2078 collected, 2077 passed,
+1 xfailed, 196 s (510 s at e058364: the content digest is cached
+in a sidecar data/processed/.content_digest.json, keyed by the file's
+sha256; the counting-unit fixture's two NFIP digests were 120 s of
+the difference). F-133's guard test is live (14b ran after 14).
+
+Process notes: the run was started at 08:06 instead of the evening
+(author); the agent's reads of the author's tree were allowed only
+while the run was stopped; the agent's branches for the author's tree
+(d42e-night, d42f-night, d44-on-436f59d) sit on her HEAD so that
+ff-merges replace cherry-picks; D4.4 was finished stacked on 436f59d
+(13 commits, 7ee2857) with 11's diag_failures column, 04's
+--allow-missing-states, the explicit tercile choice, narrowed excepts,
+one in-force wrapper, one attrition helper, the runs_stage marker,
+B905/SIM115/B023, the two constants, and content_sha256 for the 09/09b/
+09e input lists - merged and re-run as the next step.
