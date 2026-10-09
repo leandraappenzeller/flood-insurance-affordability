@@ -1631,3 +1631,46 @@ _D42_CONTENT_DIGEST: tuple[LedgerEntry, ...] = (
 )
 # retired 2026-10-08: spent: verified LIVE by test_ledger_entries_are_live against the pre-capture baseline (D4 night run, 9b6fcbb+), then realised in the baselines re-captured by the author in f300218
 ```
+
+## Retired 2026-10-09 — D4.4, the content digests in 09 / 09b / 09e /inputs
+
+**What it declared.** Five entries, one per SQ1 manifest whose top-level
+`/inputs` list 09, 09b or 09e build themselves: 09's `sq1_primary_manifest.json`
+and 09b's `sq1_robustness_manifest.json` on both income bases, and 09e's
+`sq1_income_basis_manifest.json`. Each licences `/inputs[*]/content_sha256`,
+added and nothing else. D4.2 retired the content digests everywhere
+`stage_manifest` builds the input records; these three stages pass their own
+list, which carried path and sha256 only, so F-135's content comparison did not
+reach it (found at the D4 night run, D4.2f). Since D4.4 they build it with
+`core_io.input_record`, which adds `content_sha256` for every `data/processed`
+input.
+
+**Why it is spent.** Staged switched off in `0c37656` (D4.4). `run_d44b`
+re-ran 09 and 09b on both bases and 09e under the night-run guard (manifests
+only) with a sha256 pin on 09's `fiar_tract_*.parquet` (byte-identical, so no
+stage that pins them moved). With the switch on, `test_ledger_entries_are_live`
+measured all five entries LIVE against the baseline before the re-capture; the
+author re-captured the SQ1 baseline from the same run in `0c8b133`. The test
+file's `LEDGER` returns to `()`, byte for byte its state before `0c37656`.
+
+```python
+_D44_INPUT_DIGEST: tuple[LedgerEntry, ...] = tuple(
+    LedgerEntry(
+        artefact=path,
+        columns=("/inputs[*]/content_sha256",),
+        change="added",
+        task="D4.4, content digests in the 09 / 09b / 09e top-level input lists",
+        reason=("09, 09b and 09e build their /inputs with core_io.input_record, "
+                "which records content_sha256 for every data/processed input; the "
+                "first run after D4.4 adds the key. Nothing else is licensed."),
+    )
+    for path in (
+        "output/tables/sq1/diagnostics/sq1_income_basis_manifest.json",
+        "output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json",
+        "output/tables/sq1/owner_income_B25119/robustness/sq1_robustness_manifest.json",
+        "output/tables/sq1/primary/sq1_primary_manifest.json",
+        "output/tables/sq1/robustness/sq1_robustness_manifest.json",
+    )
+)
+# retired 2026-10-09: spent: verified LIVE by test_ledger_entries_are_live against the pre-capture baseline (run_d44b), then realised in the SQ1 baseline re-captured by the author in 0c8b133
+```

@@ -141,37 +141,6 @@ class LedgerEntry:
 # every artefact, and nothing is licensed to differ.
 LEDGER: tuple[LedgerEntry, ...] = ()
 
-# ===============================================================
-# D4.4 (2026-10-08) - STAGED, SWITCHED OFF: content digests in 09/09b/09e /inputs
-# ===============================================================
-# 09, 09b and 09e pass their own top-level "inputs" list to stage_manifest; it
-# carried path and sha256 only, so F-135's content comparison did not reach it
-# (found at the D4 night run, D4.2f). They now build it with
-# core_io.input_record, which adds content_sha256 for each data/processed input.
-# The next run of these stages adds that key - and only that - to /inputs.
-# Procedure as for D4.2: run the stages; set the switch on and run this module
-# (the entries must be live, nothing else may move); re-capture; retire.
-D44_INPUT_DIGEST_LIVE: bool = True
-_D44_INPUT_DIGEST: tuple[LedgerEntry, ...] = tuple(
-    LedgerEntry(
-        artefact=path,
-        columns=("/inputs[*]/content_sha256",),
-        change="added",
-        task="D4.4, content digests in the 09 / 09b / 09e top-level input lists",
-        reason=("09, 09b and 09e build their /inputs with core_io.input_record, "
-                "which records content_sha256 for every data/processed input; the "
-                "first run after D4.4 adds the key. Nothing else is licensed."),
-    )
-    for path in (
-        "output/tables/sq1/diagnostics/sq1_income_basis_manifest.json",
-        "output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json",
-        "output/tables/sq1/owner_income_B25119/robustness/sq1_robustness_manifest.json",
-        "output/tables/sq1/primary/sq1_primary_manifest.json",
-        "output/tables/sq1/robustness/sq1_robustness_manifest.json",
-    )
-)
-LEDGER = LEDGER + (_D44_INPUT_DIGEST if D44_INPUT_DIGEST_LIVE else ())
-
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:
     """Every ledger entry covering *artefact*."""
