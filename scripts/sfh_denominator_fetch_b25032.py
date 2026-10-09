@@ -110,6 +110,7 @@ def resolve_variables(year: int) -> tuple[dict[str, str], str, str, list[dict]]:
 
 
 def fetch_year(year: int) -> tuple[pd.DataFrame, list[dict]]:
+    """B25032 per tract for one year, estimates and MOEs; (frame, metadata)."""
     resolved, owner_total, table_total, rows = resolve_variables(year)
     est = [table_total, owner_total] + list(resolved.values())
     moe = [v[:-1] + "M" for v in est]          # the MOE twin of each estimate
@@ -140,6 +141,7 @@ def fetch_year(year: int) -> tuple[pd.DataFrame, list[dict]]:
 
 
 def main() -> None:
+    """Fetch both years; write the parquets, the metadata CSV and the retrieval record."""
     os.makedirs(OUT_DIR, exist_ok=True)
     meta_rows = []
     for year in YEARS:

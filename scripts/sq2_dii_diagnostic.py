@@ -332,6 +332,7 @@ def _hc0_mean_ci(y: np.ndarray) -> tuple[float, float, float, float]:
 
 def binned_means(sub: pd.DataFrame, q_col: str, outcomes: list[str],
                  n_bins: int = N_VIGINTILES) -> pd.DataFrame:
+    """Mean and CI of each outcome per quantile bin of *q_col*."""
     rows: list[dict[str, Any]] = []
     q = sub[q_col].to_numpy(dtype=float)
     binid = pd.qcut(sub[q_col], n_bins, labels=False, duplicates="drop").to_numpy()
@@ -676,6 +677,7 @@ def _outputs_written(out_tables: str, figure: str, base_dir: str) -> list[str]:
 
 
 def main() -> None:
+    """Run the DII diagnostic tasks and write their tables and figure."""
     started = time.time()
     os.makedirs(OUT_TABLES, exist_ok=True)
     os.makedirs(OUT_FIGS, exist_ok=True)
@@ -1211,6 +1213,7 @@ def main() -> None:
 
 def make_figure(d2: pd.DataFrame, d4: pd.DataFrame, low: pd.DataFrame,
                 both: pd.DataFrame, tau: float, fz: pd.Series) -> str:
+    """Draw the three-panel DII figure and return its path."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt

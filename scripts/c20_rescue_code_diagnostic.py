@@ -417,6 +417,7 @@ def _figure(units: pd.DataFrame, path: str, y0: int, y1: int) -> None:
 
 
 def main(allow_dirty: bool = False) -> None:
+    """Run the C20 rescue-code diagnostic and write its tables, figure and manifest."""
     import duckdb
 
     import core_geo

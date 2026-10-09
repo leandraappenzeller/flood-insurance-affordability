@@ -53,16 +53,19 @@ PINS = [
 
 
 def read(p):
+    """The file's text, line endings kept."""
     with open(p, encoding="utf-8", newline="") as fh:
         return fh.read()
 
 
 def write(p, s):
+    """Write *s* to *p*, line endings kept."""
     with open(p, "w", encoding="utf-8", newline="") as fh:
         fh.write(s)
 
 
 def replace_once(text, old, new, what):
+    """Replace *old* by *new*, exiting unless it occurs exactly once."""
     n = text.count(old)
     if n != 1:
         sys.exit(f"ABORT {what}: expected exactly one match, found {n}")
@@ -70,6 +73,7 @@ def replace_once(text, old, new, what):
 
 
 def ledger_on():
+    """Switch the _D2_2026_10 ledger entries on (refused when on or retired)."""
     t = read(LEDGER_FILE)
     nl = "\r\n" if "\r\n" in t else "\n"
     if "LEDGER = LEDGER + _D2_2026_10" in t:
@@ -86,6 +90,7 @@ def ledger_on():
 
 
 def ledger_retire():
+    """Move the _D2_2026_10 entries to RETIRED."""
     t = read(LEDGER_FILE)
     nl = "\r\n" if "\r\n" in t else "\n"
     t = replace_once(t, ON_LINE.replace("\n", nl), RETIRE_BLOCK.replace("\n", nl),
@@ -95,6 +100,7 @@ def ledger_retire():
 
 
 def sha256(p):
+    """The sha256 hex digest of the file at *p*."""
     h = hashlib.sha256()
     with open(p, "rb") as fh:
         for chunk in iter(lambda: fh.read(1 << 20), b""):
@@ -103,6 +109,7 @@ def sha256(p):
 
 
 def repin():
+    """Re-measure the two D2 PINS entries and rewrite them in place."""
     sys.path[:0] = ["tests", "src", "."]
     import test_pass_invariance as tpi  # noqa: E402
     t = read(PIN_FILE)

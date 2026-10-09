@@ -69,11 +69,13 @@ TABLE_PATH = re.compile(r"^(output/tables/|pairs/[^/]+/output/tables/).*\.csv$")
 
 
 def git(*args: str) -> bytes:
+    """Run git in the repository and return its stdout."""
     return subprocess.run(["git", "-C", REPO_ROOT, *args], check=True,
                           capture_output=True).stdout
 
 
 def modified_tables() -> list[str]:
+    """The result tables git reports as modified against HEAD."""
     names = git("diff", "--name-only", "HEAD").decode("utf-8").splitlines()
     return sorted(n for n in names if TABLE_PATH.match(n)
                   and os.path.exists(os.path.join(REPO_ROOT, n)))
@@ -89,6 +91,7 @@ def split(raw: bytes) -> tuple[list[str], list[list[str]]]:
 
 
 def as_float(cell: str) -> float | None:
+    """The cell as a float, or None when it is not a number."""
     try:
         return float(cell)
     except ValueError:
@@ -96,10 +99,12 @@ def as_float(cell: str) -> float | None:
 
 
 def same_number(a: float, b: float) -> bool:
+    """Equal, counting two NaNs as equal."""
     return (math.isnan(a) and math.isnan(b)) or a == b
 
 
 def show(value: str, width: int = 140) -> str:
+    """The value as ascii(), cut to *width* characters."""
     out = ascii(value)
     return out if len(out) <= width else out[:width - 3] + "..."
 
@@ -179,6 +184,7 @@ def compare(path: str, max_text: int, quiet: bool) -> bool:
 
 
 def main() -> int:
+    """Compare every modified table with HEAD: numbers must not move."""
     parser = argparse.ArgumentParser(description="D2: numbers unchanged, text may move.")
     parser.add_argument("--max-text", type=int, default=50,
                         help="text differences listed per file (default 50)")

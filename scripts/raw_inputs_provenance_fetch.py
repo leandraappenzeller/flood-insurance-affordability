@@ -333,6 +333,7 @@ def _http_get(url: str, timeout: int = 600) -> bytes:
 
 
 def sha256_bytes(b: bytes) -> str:
+    """The sha256 hex digest of *b*."""
     return hashlib.sha256(b).hexdigest()
 
 
@@ -427,6 +428,7 @@ def fetch_acs(staging: str, main_raw: str,
 
 
 def fetch_relationship(staging: str, main_raw: str) -> list[dict[str, Any]]:
+    """Re-download the Census relationship files and compare them."""
     records: list[dict[str, Any]] = []
     for spec in REL_FILES:
         fname = spec["filename"]
@@ -498,6 +500,7 @@ def nri_version_from_pages() -> tuple[str | None, list[str]]:
 
 
 def fetch_nri(staging: str, main_raw: str) -> list[dict[str, Any]]:
+    """Re-download the NRI file if its version is the expected one, and compare."""
     version, notes = nri_version_from_pages()
     for n in notes:
         print(f"    {n}")
@@ -595,6 +598,7 @@ def fetch_nri(staging: str, main_raw: str) -> list[dict[str, Any]]:
 
 def write_markdown(records: Sequence[dict[str, Any]], path: str,
                    generated: str) -> None:
+    """Write the raw-inputs provenance register to *path*."""
     lines = [
         "# Raw inputs — provenance register",
         "",
@@ -671,6 +675,7 @@ def to_provenance_entries(records: Sequence[dict[str, Any]]) -> dict[str, Any]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Re-fetch the small raw inputs, compare, write the register and provenance."""
     ap = argparse.ArgumentParser(
         description="Date the small raw inputs and prove they still reproduce.")
     ap.add_argument("--staging", required=True)

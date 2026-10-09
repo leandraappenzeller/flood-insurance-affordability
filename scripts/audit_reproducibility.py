@@ -138,6 +138,7 @@ def strip_docstrings_and_comments(text: str) -> str:
 
 
 def audit_stage_features(base_dir: str) -> pd.DataFrame:
+    """Part A: one row per src/ script with its provenance features."""
     src = os.path.join(base_dir, SRC_DIR)
     if not os.path.isdir(src):
         raise FileNotFoundError(f"No {SRC_DIR}/ directory under {base_dir}")
@@ -202,6 +203,7 @@ def newest_input_mtime(base_dir: str) -> tuple[float, str, list[str]]:
 
 
 def audit_staleness(base_dir: str) -> tuple[pd.DataFrame, dict[str, object]]:
+    """Part B: every artefact against the newest input; (rows, meta)."""
     newest_t, newest_p, missing = newest_input_mtime(base_dir)
 
     rows: list[dict[str, object]] = []
@@ -243,6 +245,7 @@ def audit_staleness(base_dir: str) -> tuple[pd.DataFrame, dict[str, object]]:
 # =============================================================
 
 def report(df_a: pd.DataFrame, df_b: pd.DataFrame, meta: dict[str, object]) -> None:
+    """Print both parts of the audit and the staleness summary."""
     print("=" * 78)
     print("REPRODUCIBILITY AUDIT (read-only)")
     print("=" * 78)
@@ -289,6 +292,7 @@ def report(df_a: pd.DataFrame, df_b: pd.DataFrame, meta: dict[str, object]) -> N
 # =============================================================
 
 def main() -> None:
+    """Run both parts, write their CSVs and print the report."""
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     out_dir = os.path.join(base_dir, OUT_DIR)
     os.makedirs(out_dir, exist_ok=True)

@@ -72,11 +72,13 @@ rows: list[dict] = []
 
 
 def add(check, period, measure, value, source, vintage):
+    """Append one measured row to the counts table."""
     rows.append({"check": check, "period": period, "measure": measure,
                  "value": value, "source": source, "vintage": vintage})
 
 
 def main() -> None:
+    """Rebuild the feasibility counts table and manifest from the working files."""
     _started = time.time()
     os.makedirs(OUTDIR, exist_ok=True)
     meas = json.loads(Path(os.path.join(TMP, "measured.json")).read_text(encoding="utf-8"))

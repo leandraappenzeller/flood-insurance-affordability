@@ -514,6 +514,7 @@ def download_resumable(sess: requests.Session, url: str,
 # =============================================================
 
 def sha256_file(path: str, chunk: int = CHUNK_BYTES) -> str:
+    """The sha256 hex digest of the file at *path*, read in chunks."""
     h = hashlib.sha256()
     with open(path, "rb") as fh:
         for block in iter(lambda: fh.read(chunk), b""):
@@ -522,6 +523,7 @@ def sha256_file(path: str, chunk: int = CHUNK_BYTES) -> str:
 
 
 def parquet_schema_map(path: str) -> dict[str, str]:
+    """{column: type} of a parquet file, from its schema only."""
     import pyarrow.parquet as pq
     s = pq.read_schema(path)
     return canonical_schema_map((f.name, str(f.type)) for f in s)
@@ -622,6 +624,7 @@ def required_fields() -> list[str]:
 # =============================================================
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Pull the OpenFEMA v2 extract into staging, hash it, write the provenance."""
     ap = argparse.ArgumentParser(
         description="Dated, hashed OpenFEMA v2 re-pull with a provenance sidecar.")
     ap.add_argument("--staging", required=True,

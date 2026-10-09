@@ -107,6 +107,7 @@ USER_AGENT_BASE: str = ("flood-insurance-affordability research "
 
 
 def user_agent() -> str:
+    """The request User-Agent, with BLS_CONTACT appended when it is set."""
     contact = (os.environ.get("BLS_CONTACT") or "").strip()
     return f"{USER_AGENT_BASE}; contact {contact}" if contact else USER_AGENT_BASE
 
@@ -306,6 +307,7 @@ def fetch_bulk(tries: int = 5) -> list[str]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Print, verify or append CPI-U annual averages against the BLS bulk file."""
     ap = argparse.ArgumentParser(
         description="Fetch and verify CPI-U annual averages against BLS.")
     ap.add_argument("--year", type=int, action="append", default=[],

@@ -73,6 +73,7 @@ def _sha256(path: str) -> str:
 
 
 def frozen_block() -> list[str]:
+    """The paste-ready FROZEN block, measured on the final-mode H3 panels."""
     lines = ["FROZEN: dict[str, _Frozen] = {"]
     prov = []
     for outcome in sorted(tfz.FROZEN):
@@ -99,6 +100,7 @@ def frozen_block() -> list[str]:
 
 
 def pins_block() -> list[str]:
+    """The paste-ready PINS entries of the tables C20 moved."""
     lines = ["# PINS entries (tests/test_pass_invariance.py):"]
     for rel, key in PASS_INVARIANCE_TARGETS:
         path = os.path.join(REPO_ROOT, rel.replace("/", os.sep))
@@ -119,6 +121,7 @@ def pins_block() -> list[str]:
 
 
 def main() -> None:
+    """Check the DuckDB version, then print both blocks under a stamped header."""
     if duckdb.__version__ != tpi.DUCKDB_AT_CAPTURE:
         raise SystemExit(f"STOP: DuckDB {duckdb.__version__} != {tpi.DUCKDB_AT_CAPTURE}, "
                          "the version the pass-invariance pins are defined under")

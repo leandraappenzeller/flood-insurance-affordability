@@ -323,6 +323,7 @@ def task2_cap_share_by_fiar(sub: pd.DataFrame, q_col: str, tau_hat: float) -> pd
 # =============================================================
 
 def cap_bin(v: float) -> str:
+    """The CAP_BINS label of a cap share, or 'missing'."""
     if not np.isfinite(v):
         return "missing"
     for lo, hi, label in CAP_BINS:
@@ -394,6 +395,7 @@ def _row_from_result(r: dict[str, Any], sample: str, outcome_label: str,
 
 def make_figure(t2: pd.DataFrame, t3: pd.DataFrame, sub: pd.DataFrame,
                 tau: float) -> str:
+    """Draw the two-panel cap figure and return its path."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -548,6 +550,7 @@ def _outputs_written(out_tables: str, figure: str, base_dir: str) -> list[str]:
 
 
 def main() -> None:
+    """Run the cap diagnostic tasks and write their tables and figure."""
     started = time.time()
     os.makedirs(OUT_TABLES, exist_ok=True)
     os.makedirs(OUT_FIGS, exist_ok=True)

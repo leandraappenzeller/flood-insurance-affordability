@@ -609,6 +609,15 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
         "sfh_portfolio_table", "sfh_premium_table", "sfh_safety_and_premium", "sfh_safety_check",
         "write_diagnostic_figure", "write_sfh_portfolio_figure", "write_sfh_premium_figure",
     ),
+    "audit_reproducibility.py": (
+        "audit_stage_features", "audit_staleness", "main", "report",
+    ),
+    "c20_measure_pins.py": (
+        "frozen_block", "main", "pins_block",
+    ),
+    "c20_rescue_code_diagnostic.py": (
+        "main",
+    ),
     "core_geo.py": (
         "build_ct_tract_map", "ct_tract_map", "format_ct_report", "geoid", "join_tracts",
         "successor_rescue",
@@ -620,12 +629,37 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
         "primary_years", "provenance_block", "recorded_input_hashes", "run_root",
         "stage_manifest",
     ),
+    "cpi_u_fetch.py": (
+        "main", "user_agent",
+    ),
+    "d2_author_steps.py": (
+        "ledger_on", "ledger_retire", "read", "repin", "replace_once", "sha256", "write",
+    ),
+    "d2_label_diff.py": (
+        "as_float", "git", "main", "modified_tables", "same_number", "show",
+    ),
+    "io_index.py": (
+        "data_flow_md", "drift", "main", "mermaid", "module_docstring_lines", "readers",
+        "tracked",
+    ),
     "labels.py": (
         "abbr", "cap", "definition", "label", "name", "period", "tercile", "text_height", "tick",
         "title", "wrap",
     ),
     "nfip_universes.py": (
         "explore_filter_sql", "occupancy_predicate", "rule_set",
+    ),
+    "nfip_v2_provenance_pull.py": (
+        "main", "parquet_schema_map", "sha256_file",
+    ),
+    "raw_inputs_provenance_fetch.py": (
+        "fetch_nri", "fetch_relationship", "main", "sha256_bytes", "write_markdown",
+    ),
+    "sfh_denominator_fetch_b25032.py": (
+        "fetch_year", "main",
+    ),
+    "snapshot_2025_feasibility_build.py": (
+        "add", "main",
     ),
     "sq1_core.py": (
         "band_comparison_metrics", "basis_paths", "benchmark_direction",
@@ -636,9 +670,15 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
     "sq2_build_durlauf_johnson.py": (
         "apply_hansen_filters", "build", "load_raw", "main",
     ),
+    "sq2_cap_diagnostic.py": (
+        "cap_bin", "main", "make_figure",
+    ),
     "sq2_core.py": (
         "aggregate_outcome_year_ct_harmonised", "holm_pvalues", "indicators_from_component_sums",
         "mwu_normal_approx", "rollup_geo", "rows_by_group", "state_county_bootstrap",
+    ),
+    "sq2_dii_diagnostic.py": (
+        "binned_means", "main", "make_figure",
     ),
     "sq2_eta_diagnostics.py": (
         "load_outcome", "main", "make_figure", "nadaraya_watson_eta",

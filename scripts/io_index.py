@@ -216,6 +216,7 @@ def _git(*args: str) -> str:
 
 @cache
 def tracked() -> frozenset[str]:
+    """Every git-tracked path under output/ and pairs/."""
     return frozenset(_git("ls-files", "output", "pairs").split())
 
 
@@ -330,6 +331,7 @@ def producers(lane: str = "primary") -> dict[str, str]:
 
 @cache
 def readers() -> dict[str, tuple[str, ...]]:
+    """{path: the stages that read it}, from the index."""
     out: dict[str, list[str]] = {}
     for stage in MODULES:
         for p in stage_io(stage)[0]:
@@ -398,6 +400,7 @@ def header_entries(stage: str) -> tuple[list[str], list[str]]:
 
 
 def module_docstring_lines(stage: str) -> list[str]:
+    """The lines of a src stage's module docstring."""
     with open(os.path.join(REPO, "src", stage + ".py"), encoding="utf-8") as fh:
         text = fh.read()
     start = text.index('"""') + 3
@@ -420,6 +423,7 @@ def header_paths(stage: str) -> tuple[set[str], set[str]]:
 
 
 def drift(stage: str) -> list[str]:
+    """Where a stage's header INPUTS/OUTPUTS disagree with the index."""
     ins, outs = stage_io(stage)
     h_in, h_out = header_paths(stage)
     msgs = [f"INPUTS lacks {p}" for p in sorted(ins - h_in)]
@@ -456,6 +460,7 @@ def _sink(path: str) -> str | None:
 
 
 def mermaid() -> str:
+    """The data-flow diagram source and its edge rows, both lanes."""
     lines = ["flowchart LR"]
     edge_rows: list[tuple[str, str, str, str]] = []
     for lane, title in (("primary", "primary run (config.YEARS)"),
@@ -504,6 +509,7 @@ def mermaid() -> str:
 
 
 def data_flow_md() -> str:
+    """The text of docs/data_flow.md: diagram, edge table, findings."""
     head = _git("rev-parse", "--short", "HEAD").strip()
     diagram, rows = mermaid()
     out = [
@@ -546,6 +552,7 @@ def data_flow_md() -> str:
 
 
 def main() -> int:
+    """--headers STAGE, --mermaid, or (default) check every header; exit code."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--headers", metavar="STAGE")
