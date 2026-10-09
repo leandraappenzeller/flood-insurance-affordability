@@ -538,6 +538,24 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
     "09e_income_basis_comparison.py": (
         "compare_one", "load_basis_year", "main", "report", "write_manifest",
     ),
+    "10_SQ2_indicators.py": (
+        "aggregate_indicators", "build_panel", "county_bootstrap", "income_group_tests", "main",
+        "margin_decomposition", "morans_i_county_block", "sample_mask", "tract_level_indicators",
+        "unit_harmonize", "write_run_manifest", "zone_composition", "zone_expr_sql",
+        "zone_extensions", "zone_premium_drift", "zone_tercile_matrix",
+    ),
+    "10b_SQ2_robustness.py": (
+        "assign_h2_verdict", "main", "run_robustness",
+    ),
+    "10d_SQ2_regime_coefficients.py": (
+        "main", "manifest_read_paths",
+    ),
+    "10e_SQ2_slopes.py": (
+        "manifest_input_paths",
+    ),
+    "14b_casestudies_robustness.py": (
+        "compute_tsunami_robustness", "print_tsunami_robustness_section",
+    ),
     "core_geo.py": (
         "build_ct_tract_map", "ct_tract_map", "format_ct_report", "geoid", "join_tracts",
         "successor_rescue",

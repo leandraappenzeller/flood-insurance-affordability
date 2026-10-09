@@ -522,7 +522,11 @@ def hls_b_sensitivity(tr, df, seed: int):
 
 def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -> pd.DataFrame:
     """Run every variant, compare each per-outcome verdict to the primary, and
-    return the tidy robustness frame."""
+    return the tidy robustness frame.
+
+    *tr* is the loaded 10_SQ2_threshold module, *df* the panel, *n_boot* and
+    *seed* the bootstrap settings. *out_dir* is accepted but not read. Returns
+    one row per variant and outcome, with the primary verdict beside it."""
     cbo, _ = tr.FIAR_DEFINITION_COLS["CBO"]
     choi, _ = tr.FIAR_DEFINITION_COLS["Choi"]
 
@@ -800,6 +804,9 @@ def assign_h2_verdict(p_two_raw: float, mean_change: float, alpha: float) -> str
 
     Pure: no I/O, no state. Mirrors 10_SQ2_threshold.assign_h3_verdict's shape so
     the two verdict rules read alike.
+
+    *p_two_raw* is the raw two-sided p, *mean_change* the oriented point
+    estimate, *alpha* the level. Returns one of the three H2 verdict strings.
     """
     if not np.isfinite(p_two_raw) or not np.isfinite(mean_change):
         return H2_VERDICT_NOT_SUPPORTED
@@ -988,6 +995,15 @@ def _print_h2(frame: pd.DataFrame) -> None:
 
 def main(mode: str = "final", n_boot: int | None = None,
          allow_dirty: bool = False, force: bool = False) -> None:
+    """Entry point: the SQ2 robustness battery and the primary H2 test.
+
+    *mode* is "final" or "smoke" (smoke writes under the smoke mirror), *n_boot*
+    the bootstrap draws (default SMOKE_N_BOOT in smoke, ROB_N_BOOT_DEFAULT
+    otherwise). Checks a clean working tree (unless *allow_dirty*) and 10's
+    declared inputs (stale ones refused unless *force*), rebuilds 10's panel,
+    writes the H3 robustness table, the HLS B = 999 sensitivity and the H2
+    year-change table under output/tables/sq2/robustness/, prints them and writes
+    the manifest. Returns nothing."""
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     started = time.time()
     tr = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_robustness")

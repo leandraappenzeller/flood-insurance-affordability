@@ -198,6 +198,10 @@ def compute_tsunami_robustness(proc_dir: str, base_dir: str) -> "dict | None":
     NRI files are required inputs of 14_casestudies.py, whose stage_inputs this
     stage validates first, so this is a defensive fallback. The state-rank summary is NOT
     optional and RAISES; see _require_state_rank_summary.
+
+    *proc_dir* is the run's data/processed (08's NRI files), *base_dir* the
+    repository root (the state-rank summary). Returns {state_table,
+    corr_compare, n_changed, max_shift, n_states}, or None as above.
     """
     if not os.path.exists(os.path.join(proc_dir, _CS.NRI_STATE_INDEX_FILENAME)):
         log.warning("08_NRI.py's state index not found in %s — tsunami-robustness "
@@ -266,7 +270,10 @@ def compute_tsunami_robustness(proc_dir: str, base_dir: str) -> "dict | None":
 
 
 def print_tsunami_robustness_section(res: "dict | None") -> None:
-    """Section 2: render the NRI Flood Risk Indicator tsunami-robustness check."""
+    """Section 2: render the NRI Flood Risk Indicator tsunami-robustness check.
+
+    *res* is compute_tsunami_robustness's result; None prints the skip note.
+    Returns nothing."""
     print_section(2, "NRI Flood Risk Indicator — tsunami robustness")
     if res is None:
         print_note("08_NRI.py's state index not available — tsunami-robustness check "

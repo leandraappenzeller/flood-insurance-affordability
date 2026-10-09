@@ -316,7 +316,11 @@ def manifest_input_paths(tr: Any, inputs: dict[str, Any], nfip_path: str,
     """Every file this stage reads, in the order its manifest records them: 10's
     summary, HLS set and grid, the NFIP analysis file, 07b's two unit files -
     D4.8 (D4.6-2): build_analysis_frame -> build_base_panel reads them - and
-    each HLS cell's LR profile and panel."""
+    each HLS cell's LR profile and panel.
+
+    *tr* is the loaded 10_SQ2_threshold module, *inputs* the loaded inputs
+    (summary_path, set_path, grid_path, hls_set), *nfip_path* the NFIP analysis
+    file, *proc_dir* where the HLS intermediates live. Returns the paths."""
     paths = [inputs["summary_path"], inputs["set_path"], inputs["grid_path"],
              nfip_path, *tr.unit_file_paths(RUN_ROOT)]
     for _, r in inputs["hls_set"].iterrows():

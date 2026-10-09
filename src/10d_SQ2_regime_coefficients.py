@@ -254,12 +254,23 @@ def _print_report(out: pd.DataFrame) -> None:
 def manifest_read_paths(tr: Any, summary_path: str, nfip_path: str) -> list[str]:
     """The files this stage reads, as its manifest records them (those that
     exist): 10's summary, the NFIP analysis file and - D4.8 (D4.6-2) - 07b's two
-    unit files, which the panel rebuilt through 10's build_base_panel reads."""
+    unit files, which the panel rebuilt through 10's build_base_panel reads.
+
+    *tr* is the loaded 10_SQ2_threshold module, *summary_path* 10's summary,
+    *nfip_path* the NFIP analysis file. Returns the existing paths, in order."""
     return [p for p in (summary_path, nfip_path, *tr.unit_file_paths(RUN_ROOT))
             if os.path.exists(p)]
 
 
 def main(allow_dirty: bool = False) -> None:
+    """Entry point: the per-coefficient decomposition of 10's fitted switching
+    models at their own tau_hat (descriptive; estimates nothing new).
+
+    Checks a clean working tree (unless *allow_dirty*); raises RuntimeError when
+    10's summary is missing. Rebuilds the panel through 10's builders, writes
+    threshold_h3_regime_coefficients.csv and threshold_h3_control_means.csv
+    beside 10's results, prints the report and writes the manifest. Returns
+    nothing."""
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     t0 = time.perf_counter()
     git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty,

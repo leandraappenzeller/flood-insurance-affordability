@@ -696,7 +696,10 @@ E3_CAVEAT: str = (
 
 
 def zone_expr_sql(col: str = ZONE_COL) -> str:
-    """The SFHA CASE expression — the single SQL definition of the zone split."""
+    """The SFHA CASE expression - the single SQL definition of the zone split.
+
+    *col* is the flood-zone column (default ZONE_COL). Returns the SQL CASE that
+    maps an A or V zone to ZONE_SFHA and everything else to ZONE_NON_SFHA."""
     return (f"CASE WHEN {col} LIKE 'A%' OR {col} LIKE 'V%' "
             f"THEN '{ZONE_SFHA}' ELSE '{ZONE_NON_SFHA}' END")
 
@@ -1059,7 +1062,12 @@ def _collapse_to_2020_key(df_harm: pd.DataFrame,
 def unit_harmonize(df: pd.DataFrame, tu: pd.DataFrame, vintage_mode: str,
                    sum_cols: list[str] | None = None) -> pd.DataFrame:
     """Per-code sums of one year (aggregate_year, territories dropped) summed per
-    07b unit; the key column is fips11_2020 = unit_id (see STEP B')."""
+    07b unit; the key column is fips11_2020 = unit_id (see STEP B').
+
+    *df* is one year's per-code sums, *tu* 07b's code-to-unit table,
+    *vintage_mode* the vintage rule ("stable" drops merged units), *sum_cols* the
+    columns summed (default SUM_COLS; the zone path passes ZONE_SUM_COLS). Returns
+    one row per unit with state_fips and share_contents added."""
     cols = SUM_COLS if sum_cols is None else sum_cols
     code_unit = tu.drop_duplicates("nfip_code").set_index("nfip_code")["unit_id"]
     per_unit = tu.drop_duplicates("unit_id").set_index("unit_id")
@@ -1143,6 +1151,9 @@ def build_panel(y0: pd.DataFrame, y1: pd.DataFrame,
     premium_sum is zero-filled on the same rows as every other sum (W5/E3). A cell
     that exits therefore carries premium_sum_y1 = 0, not NaN — the same convention
     as its coverage.
+
+    *y0* and *y1* are the two harmonised years. Returns the panel, one row
+    per unit, with the _y0/_y1 columns and the margin label.
     """
     y0 = y0.add_suffix("_y0").rename(columns={f"{PANEL_TRACT_KEY}_y0": PANEL_TRACT_KEY})
     y1 = y1.add_suffix("_y1").rename(columns={f"{PANEL_TRACT_KEY}_y1": PANEL_TRACT_KEY})
@@ -1182,6 +1193,9 @@ def sample_mask(panel: pd.DataFrame, rule: str, min_policies: int) -> pd.Series:
       "baseline" — n_y0 >= min (exits retained; the extensive margin is complete)
       "both"     — n_y0 >= min AND n_y1 >= min (balanced; stable means)
       "union"    — n_y0 >= min OR  n_y1 >= min (robustness only)
+
+    *panel* is the panel, *rule* one of the three above, *min_policies* the
+    floor. Returns the mask aligned to the panel's index.
     """
     p0, p1 = panel["n_policies_y0"], panel["n_policies_y1"]
     if rule == "baseline":
@@ -1202,7 +1216,11 @@ def sample_mask(panel: pd.DataFrame, rule: str, min_policies: int) -> pd.Series:
 
 
 def tract_level_indicators(panel: pd.DataFrame, mask: pd.Series) -> pd.DataFrame:
-    """Per-tract indicators (geo_key = tract) for equal-weight summaries / distributions."""
+    """Per-tract indicators (geo_key = tract) for equal-weight summaries and
+    distributions.
+
+    *panel* is the panel, *mask* the sample. Returns one row per tract of the
+    sample, through ratio_of_sums_indicators."""
     sub = panel[mask].copy()
     sub["geo_key"] = sub[PANEL_TRACT_KEY]
     sub["n_tracts"] = 1
@@ -1215,6 +1233,10 @@ def aggregate_indicators(panel: pd.DataFrame, mask_cer: pd.Series,
     National (whole-sample) ratio-of-sums point estimates: CER from the CER
     sample, CDI/DII/CTU from the balanced CDI/DII sample. Used for the headline
     aggregate row and as the statistic resampled by the county-cluster bootstrap.
+
+    *panel* is the panel, *mask_cer* the CER sample and *mask_cdidii* the
+    balanced CDI/DII sample. Returns {CER, CDI, DII_building, DII_contents,
+    DII_combined, CTU}.
     """
     cer_row = rollup_geo(panel, mask_cer, "national").iloc[0]
     cdi_row = rollup_geo(panel, mask_cdidii, "national").iloc[0]
@@ -1242,6 +1264,10 @@ def margin_decomposition(panel: pd.DataFrame, mask_cer: pd.Series) -> dict[str, 
     Sum(extensive + intensive) = P_y0*Cbar_y0 - P_y1*Cbar_y1 = total coverage change.
     The headline CDI uses the BALANCED sample (clean intensive reading); this
     decomposition uses the baseline sample only to attribute the total coverage change.
+
+    *panel* is the panel, *mask_cer* the CER sample. Returns
+    {total_coverage_change, extensive_component, intensive_component,
+    extensive_share, intensive_share}; the shares are NaN when the total is zero.
     """
     sub = panel[mask_cer]
     P0 = sub["n_policies_y0"].to_numpy(dtype=float)
@@ -1656,6 +1682,11 @@ def zone_tercile_matrix(zpanel: pd.DataFrame, labels: pd.Series,
     same cells the zone row aggregates, and every indicator is a ratio of SUMS, so
     the tercile rows' component sums add back to the zone row's exactly.
     assert_zone_tercile_summability checks that rather than trusting it.
+
+    *zpanel* is the zone panel, *labels* the tercile label per cell, *mask_cer*
+    and *mask_cdidii* the two samples; *basis*, *floor_label* and *min_policies*
+    label the rows, *cut_by_zone* gives each zone's (or "ALL") cuts. Returns one
+    row per zone and tercile.
     """
     work = zpanel.copy()
     work["income_group"] = labels.to_numpy()
@@ -1726,6 +1757,10 @@ def zone_composition(zpanel: pd.DataFrame, labels: pd.Series, mask_cer: pd.Serie
     primary E1 rows). One row per zone x tercile; the shares sum to 1 within a zone.
     A "cell" is one (tract, zone) pair, so the cell share IS the share of the zone's
     tracts.
+
+    *zpanel* is the zone panel, *labels* the canonical tercile label per cell,
+    *mask_cer* the CER sample; *floor_label* and *min_policies* label the rows.
+    Returns one row per zone and tercile (including "unknown").
     """
     sub = zpanel[mask_cer].copy()
     sub["income_group"] = labels[mask_cer].to_numpy()
@@ -1815,6 +1850,10 @@ def zone_premium_drift(zpanel: pd.DataFrame, labels: pd.Series, mask_cer: pd.Ser
     change anywhere. A continuing-policy drift would need policy-level linkage the
     factory does not build; that is stated in the `caveat` cell, not left to a
     reader to reconstruct.
+
+    *zpanel*, *labels*, *mask_cer*, *floor_label* and *min_policies* as for
+    zone_composition. Returns per zone one national row, one row per canonical
+    tercile and one both_zones row.
     """
     sub = zpanel[mask_cer].copy()
     sub["income_group"] = labels[mask_cer].to_numpy()
@@ -1848,6 +1887,10 @@ def zone_extensions(zpanel: pd.DataFrame, income_df: pd.DataFrame,
     reused by everything at that floor; the pipeline floor comes first and its
     canonical/pipeline block is the primary. Returns the assembled frame plus the
     summability report and the both-zones counts the run log prints.
+
+    *zpanel* is the zone panel, *income_df* the unit income table and *cuts*
+    the canonical (low/medium, medium/high) cuts, or None for the local
+    fallback. Returns {rows, summability, both_zone_n}.
     """
     frames: list[pd.DataFrame] = []
     summability: dict[str, dict[str, float]] = {}
@@ -2007,6 +2050,11 @@ def county_bootstrap(panel: pd.DataFrame, mask_cer: pd.Series, mask_cdidii: pd.S
     indicator from the sums. Fractional crosswalk allocations stay within counties,
     so the bootstrap remains valid. B replicates, seed fixed. Reports the point
     estimate, 2.5/97.5 percentiles, and the effective cluster count.
+
+    *panel* is the panel, *mask_cer* and *mask_cdidii* the two samples,
+    *n_boot* the replicates and *seed* the generator seed. Returns one row per
+    indicator: point, ci_lo, ci_hi, boot_se, n_boot (finite draws),
+    n_counties_total and eff_clusters_cdidii.
     """
     point = aggregate_indicators(panel, mask_cer, mask_cdidii)
 
@@ -2093,6 +2141,11 @@ def morans_i_county_block(tract_ind: pd.DataFrame, panel: pd.DataFrame,
     permutation p-value uses a GLOBAL shuffle of z, so it tests "no structure at all";
     rejecting it (I=0.21, p=0.001 nationally) means counties differ in CER -- which is
     exactly the dependence the county-clustered bootstrap corrects for.
+
+    *tract_ind* holds the tract-level CER, *panel* supplies county_fips,
+    *mask* is the sample; *n_perm* and *seed* drive the permutations. Only
+    counties with at least two tracts enter. Returns {morans_I, p_perm, n,
+    n_counties}, with NaN I and p when fewer than three tracts remain.
     """
     sub = panel[mask].copy()
     sub = sub.assign(
@@ -2263,6 +2316,11 @@ def income_group_tests(panel: pd.DataFrame, mask_cer: pd.Series, mask_cdidii: pd
     the pooled aggregate is dominated by the largest tracts/counties -- read it beside the
     county median. Income here classifies TRACTS by their median household income, so
     "low-income group" = low-median-income tracts, not individual low-income households.
+
+    *panel* is the panel, *mask_cer* and *mask_cdidii* the two samples,
+    *group* the income group per tract and *info* assign_income_groups' record
+    (its two cuts give the bands); *n_boot* and *seed* drive the bootstrap.
+    Returns the group rows and the MWU rows in one frame.
     """
     rng = np.random.default_rng(seed)
     # per (sample, income group) county / national rollups, shared across indicators
@@ -3392,7 +3450,12 @@ def write_run_manifest(base_dir: str, inputs: list[core_io.StageInput],
                        stale: list[dict[str, object]],
                        declared: list[dict[str, object]]) -> str:
     """This run's provenance record. The fixed part comes from
-    core_io.stage_manifest, so it has the same shape as every other stage's."""
+    core_io.stage_manifest, so it has the same shape as every other stage's.
+
+    *base_dir* is the repository root, *inputs* the declared StageInputs,
+    *outputs* the files written; *runtime_s*, *git*, *stale* and *declared* are
+    recorded as given. Writes OUT_MANIFEST under RUN_ROOT and returns its
+    project-relative path."""
     # PASS-1 (F-30 class): under RUN_ROOT, the repository root on the primary pass.
     path = os.path.join(RUN_ROOT, OUT_MANIFEST)
     manifest = core_io.stage_manifest(
@@ -3432,7 +3495,12 @@ def write_run_manifest(base_dir: str, inputs: list[core_io.StageInput],
 
 
 def main(allow_dirty: bool = False, force: bool = False) -> None:
-    """Validate config, resolve paths, run the pipeline, write outputs."""
+    """Entry point: the SQ2 descriptive indicators.
+
+    Checks a clean working tree (unless *allow_dirty*) and that the declared
+    inputs are present and not stale (unless *force*), validates the config,
+    runs the pipeline (steps 1-11), writes the dyn_* tables under data/processed
+    and the manifest, and prints where they went. Returns nothing."""
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
