@@ -501,7 +501,10 @@ def _eff_window_odata(start: str, end: str) -> str:
 
 
 def month_windows(year: int, months_back: int) -> list[tuple[str, str]]:
-    """Half-open [start, end) month windows ending with *year*-12."""
+    """Half-open [start, end) month windows ending with *year*-12.
+
+    *year* is the last year, *months_back* the number of months. Returns the
+    (start, end) ISO dates, ascending."""
     out: list[tuple[str, str]] = []
     y, m = year, 12
     for _ in range(months_back):
@@ -578,13 +581,17 @@ class OpenFemaClient:
         return value
 
     def save(self) -> None:
+        """Write the response cache to its JSON file (sorted keys, LF), creating the
+        directory. No argument; returns nothing."""
         os.makedirs(os.path.dirname(self.cache_path), exist_ok=True)
         with open(self.cache_path, "w", encoding="utf-8", newline="\n") as fh:
             json.dump(self.cache, fh, indent=1, sort_keys=True)
 
     # --- queries ----------------------------------------------------------
     def count(self, filt: str) -> int:
-        """Number of records matching *filt*. One cheap request."""
+        """Number of records matching *filt*. One cheap request.
+
+        Cached; under --offline a miss raises RuntimeError. Returns the count."""
         def _run() -> int:
             body = self._get({"$inlinecount": "allpages", "$top": "1",
                               "$select": "id", "$filter": filt})
@@ -629,6 +636,11 @@ class OpenFemaClient:
         month and the parts are added up. The partition sum is then checked
         against an independently obtained total for the same snapshot: if the
         two agree, the windows demonstrably covered every active record.
+
+        *year* is the snapshot year. Raises RuntimeError when the partition leaves
+        records uncovered. Returns {year, snapshot_date, active_rows,
+        policies_in_force, rows_policycount_gt1, extra_units_from_policycount,
+        partition_residual_rows}.
         """
         base = _api_snapshot_filter(year)
         total_rows = self.count(base)
@@ -678,6 +690,10 @@ def local_series(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
     comparisons, so they can all be evaluated as FILTER clauses in a single
     grouped aggregate. Only the four columns the rule and the unit need are
     projected.
+
+    *con* is an open DuckDB connection, *raw_sql_path* the extract's path in
+    SQL form, *years* the snapshot years. Returns one row per (propertyState,
+    year) with any active row: active_rows, policies_in_force, year.
     """
     _require_snapshot_mode()
     parts = []
@@ -704,7 +720,11 @@ def local_series(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
 
 
 def national_from_jurisdictions(juris: pd.DataFrame) -> pd.DataFrame:
-    """Collapse the per-jurisdiction frame to national totals and scope splits."""
+    """Collapse the per-jurisdiction frame to national totals and scope splits.
+
+    *juris* is local_series' frame. Returns one row per year: totals, the 50
+    states + DC and territory splits, and the jurisdictions present or
+    missing."""
     def _scope(df: pd.DataFrame, keep) -> pd.Series:
         sub = df[df.propertyState.isin(keep)]
         return pd.Series({"active_rows": int(sub.active_rows.sum()),
@@ -743,6 +763,10 @@ def counting_unit_diagnostic(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
     Descriptive only. Nothing here becomes a filter — the whole point of the
     series is that condominium master policies are counted as the units they
     insure, not dropped for being awkward.
+
+    *con* is an open DuckDB connection, *raw_sql_path* the extract's path in
+    SQL form, *year* the snapshot year. Returns the integrity, distribution and
+    structure rows in one frame.
     """
     pred = _in_force_sql(year)
     dist = con.execute(f"""
@@ -800,6 +824,9 @@ def sfh_safety_check(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
     series: it shows that within occupancyType in (1, 11) the row count and the
     insured-unit count coincide, so the national counting-unit finding does not
     reach back into SQ1-SQ4. No trend is computed from it and none should be.
+
+    *con*, *raw_sql_path* and *years* as for local_series. Returns one row per
+    year.
     """
     return _sfh_snapshot_queries(con, raw_sql_path, years, sfh_where=None)[0]
 
@@ -819,6 +846,9 @@ def sfh_safety_and_premium(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
     frame also carries each year's in-force predicate, so the consistency check
     asks 03's file under the identical condition. The SFH portfolio (CL-4.12)
     rides in the same queries: its sums and counts are FILTER clauses too.
+
+    *con*, *raw_sql_path* and *years* as for local_series. Returns (the safety
+    table, the premium and portfolio frame).
     """
     return _sfh_snapshot_queries(con, raw_sql_path, years, sfh_where=sfh_where_sql())
 
@@ -929,7 +959,11 @@ def sfh_analysis_medians(con: duckdb.DuckDBPyConnection, analysis_sql_path: str,
     """median(policyCost) of 03's nfip_sfh_analysis.parquet at each check year,
     under the in-force predicate the scan used (read from *sfh*, never rebuilt)
     and the same 50 states + DC restriction. A query over 03's 2.5M-row file,
-    not a second pass over the extract."""
+    not a second pass over the extract.
+
+    *con* is an open DuckDB connection, *analysis_sql_path* 03's file in SQL
+    form, *sfh* the premium frame (its predicate column), *years* the check
+    years. Returns {year: median}."""
     states = ", ".join(f"'{s}'" for s in sorted(STATES_50_DC))
     pred = sfh.set_index("year")["predicate"]
     return {y: float(con.execute(
@@ -965,7 +999,12 @@ def sfh_portfolio_reference(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
     and the 50 states + DC restriction. Same rows, same formulas: the two must
     be equal (assert_portfolio_matches_analysis). Also the universe gap: the
     owner_sfh rows 03 does not hold, and how many of them have no censusTract
-    (03's filter 3)."""
+    (03's filter 3).
+
+    *con* is an open DuckDB connection, *raw_sql_path* and
+    *analysis_sql_path* the extract and 03's file in SQL form, *sfh* the premium
+    frame and *years* the check years. Returns {year: {extract_on_03_rows,
+    analysis_file, gap}}."""
     states = ", ".join(f"'{s}'" for s in sorted(STATES_50_DC))
     pred = sfh.set_index("year")["predicate"]
     ids = f"(SELECT id FROM read_parquet('{analysis_sql_path}'))"
@@ -1015,7 +1054,10 @@ def load_sfh_cpi(base_dir: str, years: list[int]) -> dict[int, float]:
     """The CPI-U annual averages the real column needs, or a stop with the fix.
 
     No silent nominal-only series: every year of the table needs its BLS annual
-    average in data/reference/cpi_u_reference.csv before the scan starts."""
+    average in data/reference/cpi_u_reference.csv before the scan starts.
+
+    *base_dir* is the repository root, *years* the table's years. Returns
+    {year: CPI-U annual average}."""
     need = sorted(set(years) | {SFH_PREMIUM_REAL_YEAR})
     try:
         return core_io.load_cpi_u(base_dir, required_years=need)
@@ -1035,7 +1077,10 @@ def sfh_premium_table(sfh: pd.DataFrame, cpi: dict[int, float],
                       withheld: dict[int, str] | None = None) -> pd.DataFrame:
     """The published table: one row per snapshot, real values through
     core_stats.deflate_to, the notes a reader needs in each row. A year in
-    *withheld* (2025 without its API check) is NA with the reason as its note."""
+    *withheld* (2025 without its API check) is NA with the reason as its note.
+
+    *sfh* is the premium frame, *cpi* the CPI-U averages, *cbo_value* the CBO
+    2016 median premium the rows are read against."""
     withheld = withheld or {}
     rows = []
     for _, r in sfh.iterrows():
@@ -1102,7 +1147,10 @@ _PORTFOLIO_REAL: dict[str, str] = {
 
 
 def portfolio_gap_note(gap: dict[int, dict] | None) -> str:
-    """The universe-gap sentence (F-130) for a notes cell or a footnote."""
+    """The universe-gap sentence (F-130) for a notes cell or a footnote.
+
+    *gap* maps a year to its universe gap (n_rows, pct, n_census_tract_null).
+    Returns the sentence, or "" when there is no gap."""
     if not gap:
         return ""
     return ("owner_sfh keeps the rows 03's quality filters 1-12 drop: "
@@ -1118,7 +1166,9 @@ def sfh_portfolio_table(sfh: pd.DataFrame, cpi: dict[int, float],
     2009-2025, from the same per-snapshot queries as the premium table; real
     columns through core_stats.deflate_to. *gap* (the 2023/2024 universe gap
     against 03's file) goes into those years' notes; a year in *withheld* is NA
-    with the reason as its note."""
+    with the reason as its note.
+
+    *sfh* is the premium and portfolio frame, *cpi* the CPI-U averages."""
     withheld = withheld or {}
     gap = gap or {}
     rows = []
@@ -1165,6 +1215,11 @@ def monthly_effective_completeness(con: duckdb.DuckDBPyConnection, raw_sql_path:
     receiving records shows a collapse in
     the months before its as-of date, and the comparison names which source it
     is happening in.
+
+    *con* is an open DuckDB connection, *raw_sql_path* the extract's path in
+    SQL form, *client* the API client (None: local column only, no API
+    columns), *first_month* and *last_month* the range. Returns one row per
+    effective month.
     """
     y0, m0 = (int(x) for x in first_month.split("-"))
     y1, m1 = (int(x) for x in last_month.split("-"))
@@ -1326,7 +1381,9 @@ def bridge_table(local: pd.DataFrame, api: pd.DataFrame) -> pd.DataFrame:
 def gate_verdicts(bridge: pd.DataFrame) -> dict[int, bool | None]:
     """Each GATE_YEARS date: True/False if both sources answered there, None if
     the bridge has no row for it (no API answer). The stage stops on a False,
-    and publishes LAST_YEAR only on a True."""
+    and publishes LAST_YEAR only on a True.
+
+    *bridge* is the local-vs-API bridge table (empty: every verdict None)."""
     rows = bridge.set_index("year") if not bridge.empty else pd.DataFrame()
     return {y: (bool(rows.at[y, "gate_passed"]) if y in rows.index else None)
             for y in GATE_YEARS}
@@ -1406,6 +1463,9 @@ def write_diagnostic_figure(series: pd.DataFrame, path: str,
     look at the numbers, and the thesis-facing version belongs to the figure
     refactor, not here. A year with no observation is shaded and annotated;
     the line itself joins the observed years (no year of 2009-2025 is missing).
+
+    *series* is the national series, *path* the PNG written. Returns False
+    when matplotlib is unavailable (the figure is skipped), True otherwise.
     """
     try:
         import matplotlib
@@ -1476,7 +1536,11 @@ def write_sfh_premium_figure(tbl: pd.DataFrame, path: str,
                              gap: dict[int, dict] | None = None) -> bool:
     """The SFH median premium, nominal (solid) and real 2024 USD (dashed),
     y from 0, values printed at SFH_PREMIUM_LABEL_YEARS, the two RR 2.0 dates
-    marked. Years without a value are not drawn."""
+    marked. Years without a value are not drawn.
+
+    *tbl* is the premium table, *path* the PNG written, *gap* the universe gap
+    for the footnote. Returns False when matplotlib is unavailable, True
+    otherwise."""
     try:
         import matplotlib
         matplotlib.use("Agg")
@@ -1536,7 +1600,11 @@ def write_sfh_portfolio_figure(tbl: pd.DataFrame, prem_tbl: pd.DataFrame, path: 
     nominal (solid) and real 2024 USD (dashed), and the share with contents
     cover; y from 0 in every panel, the two RR 2.0 dates marked. Years without a
     value are not drawn. The footnote is the premium figure's plus the
-    deductible-mapping sentence."""
+    deductible-mapping sentence.
+
+    *tbl* is the portfolio table, *prem_tbl* the premium table (for the
+    footnote), *path* the PNG written, *gap* the universe gap. Returns False
+    when matplotlib is unavailable, True otherwise."""
     try:
         import matplotlib
         matplotlib.use("Agg")
@@ -1608,7 +1676,15 @@ def write_sfh_portfolio_figure(tbl: pd.DataFrame, prem_tbl: pd.DataFrame, path: 
 def main(allow_dirty: bool = False, force: bool = False,
          use_api: bool = True, offline: bool = False,
          api_all_years: bool = False) -> None:
-    """Build the series, validate it, and write the tables. Orchestration only."""
+    """Build the series, validate it, and write the tables. Orchestration only.
+
+    Primary run only. Checks a clean working tree (unless *allow_dirty*) and
+    the declared inputs (stale ones refused unless *force*); stops before the
+    scan when a CPI-U year is missing. *use_api* runs the OpenFEMA pass (without
+    it the last year is written as NA), *offline* uses the cached responses
+    only, *api_all_years* also queries every year the extract covers. Writes the
+    tables under output/tables/pipeline/nfip_long_run/, the figures under
+    output/figures/diagnostics/ and the manifest. Returns nothing."""
     # Author decision 3, 2026-08-25: this stage is defined for the primary
     # pass on the primary universe only. Its paths would resolve under a
     # pass, which is exactly why the refusal is explicit — a resolvable

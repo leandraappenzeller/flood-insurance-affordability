@@ -601,6 +601,14 @@ D45_DOCSTRING_EDITS: dict[str, tuple[str, ...]] = {
     "14b_casestudies_robustness.py": (
         "compute_tsunami_robustness", "print_tsunami_robustness_section",
     ),
+    "15_nfip_long_run_policy_count.py": (
+        "OpenFemaClient.count", "OpenFemaClient.save", "OpenFemaClient.snapshot",
+        "counting_unit_diagnostic", "gate_verdicts", "load_sfh_cpi", "local_series", "main",
+        "month_windows", "monthly_effective_completeness", "national_from_jurisdictions",
+        "portfolio_gap_note", "sfh_analysis_medians", "sfh_portfolio_reference",
+        "sfh_portfolio_table", "sfh_premium_table", "sfh_safety_and_premium", "sfh_safety_check",
+        "write_diagnostic_figure", "write_sfh_portfolio_figure", "write_sfh_premium_figure",
+    ),
     "core_geo.py": (
         "build_ct_tract_map", "ct_tract_map", "format_ct_report", "geoid", "join_tracts",
         "successor_rescue",
