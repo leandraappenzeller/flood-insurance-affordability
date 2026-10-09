@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "acs_analysis_2024 tracts with owner_occupied > 0",
   "pass_role": "primary",
-  "executed_utc": "2026-10-09T05:52:23+00:00",
-  "runtime_seconds": 6.755,
+  "executed_utc": "2026-10-09T13:18:14+00:00",
+  "runtime_seconds": 6.826,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "df114614b9fb87d601b3e0b50fc235fb08e6c2cf",
+    "commit": "568888802c2355c49633f570e0d5e9a888eb2fa1",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
