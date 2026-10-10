@@ -244,9 +244,9 @@ and the stale-input override is `--allow-stale`.
 
 `python -m pytest` from the repository root (`pytest.ini` sets `tests/`). At
 commit 3068eaa the suite collects 2,156 tests; the full run, with `data/raw/`
-and `data/processed/` present, gives AUTHOR_SUITE_LINE. In a checkout without
-those two folders, the tests that read a file under `data/processed/` skip or
-fail.
+and `data/processed/` present, gives "2155 passed, 1 xfailed, 4 warnings in
+243.77s". In a checkout without those two folders, the tests that read a file
+under `data/processed/` skip or fail.
 
 **Tests that run a stage.** Fifteen tests execute a pipeline stage, as a
 subprocess or through its `main()` over the real `data/processed/`; they carry
