@@ -1,8 +1,0 @@
-stage,file,column,dtype,coding,missing_handling,n_rows,n_null,note
-OpenFEMA source,FIMA NFIP Redacted Policies v2 (API/bulk),mandatoryPurchaseFlag,boolean (declared),true/1 = required by mortgage lender; false/0 = not,no unknown category documented,71194889,0,0 NULL in the local extract
-raw parquet,data/raw/FimaNfipPoliciesV2.parquet,mandatoryPurchaseFlag,"bool (arrow, nullable=True)",TRUE / FALSE,"nullable, but 0 NULL present",71194889,0,"TRUE 5,682,087 (7.981%)"
-00 raw loader,src/00_nfip_data_load.py,mandatoryPurchaseFlag,bool,TRUE / FALSE,"selected verbatim in the SELECT list; no cast, no fill",9302012,0,policyCount is NOT selected here and never reaches downstream files
-02 quality check,src/02_nfip_quality_check.py,mandatoryPurchaseFlag,bool,TRUE / FALSE,"read-only check (isnull, value_counts, SFHA crosstab)",9302012,0,console only; writes nothing
-03 filters,src/03_nfip_filters_applied.py,mandatoryPurchaseFlag,bool,TRUE / FALSE,SELECT * passthrough; no filter references the flag,7696049,0,"TRUE 1,056,848 (13.732%)"
-snapshot construction,sq2_core.in_force_sql -> 07_acs_nfip_match.in_force_predicate,mandatoryPurchaseFlag,bool,TRUE / FALSE,not referenced by the predicate,2463139,0,2024-12-31 snapshot of nfip_sfh_analysis.parquet
-final Equity input,data/processed/nfip_sfh_analysis.parquet,mandatoryPurchaseFlag,"bool (arrow, nullable=True)",TRUE / FALSE,"no fillna, no cast anywhere in the pipeline",7696049,0,survives intact; NA->False conversion does NOT occur (no NA exists)

@@ -1,4 +1,0 @@
-measure,unit,n,mean,p25,median,p75,p90,p95,p99,max,note
-nearest-neighbour distance (tract to nearest other tract),km,64015,4.130245366180928,1.290340034213883,2.03414959926996,4.679199980159821,9.868814698232624,13.5607731983123,26.392111209362277,281.96831915336173,DIAGNOSTIC ONLY - describes the physical scale of the design; NOT a bandwidth-selection rule
-county mean within-county tract-pair distance,km,2664,20.039762892112776,14.225422391633536,17.906641741651267,22.645044077719586,29.10362029983943,37.9474028778979,63.62064590513102,422.7931042273462,DIAGNOSTIC ONLY - describes the physical scale of the design; NOT a bandwidth-selection rule
-county maximum within-county tract-pair distance (diameter),km,2664,41.33966591700322,25.95850632623324,36.11309001913477,49.947795195346266,67.07501707581913,81.96929256446988,133.81071575139674,718.523947923286,DIAGNOSTIC ONLY - describes the physical scale of the design; NOT a bandwidth-selection rule

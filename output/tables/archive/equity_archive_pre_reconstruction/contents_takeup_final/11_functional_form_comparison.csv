@@ -1,7 +1,0 @@
-model,n,r2,adj_r2,aic,fitted_min,fitted_max,n_fitted_outside_unit,max_abs_gap_vs_linear_share_points,no_cutoff_applied,note
-A_raw_share_ols/linear,64015,0.12895692134478187,0.1282351489652267,5733.407418193776,0.21866290394828103,1.5340133216303906,312,,True,"gaps are DESCRIPTIVE, in share points on the decile grid; no numeric threshold is applied to them"
-A_raw_share_ols/quadratic,64015,0.1359459033604533,0.1352164017779246,5219.699007404051,0.20651048759403245,1.5707427584057265,497,2.574446956809384,True,"gaps are DESCRIPTIVE, in share points on the decile grid; no numeric threshold is applied to them"
-A_raw_share_ols/decile,64015,0.13677951668673682,0.1359561550073456,5171.909455419038,0.22219727509277587,1.5819044260512867,596,3.9321870512222246,True,"gaps are DESCRIPTIVE, in share points on the decile grid; no numeric threshold is applied to them"
-B_fractional_logit/linear,64015,,,,0.0963268970073389,0.9996521799179757,0,,True,"gaps are DESCRIPTIVE, in share points on the decile grid; no numeric threshold is applied to them"
-B_fractional_logit/quadratic,64015,,,,0.08748859277813963,0.9997560708524632,0,2.821202430595282,True,"gaps are DESCRIPTIVE, in share points on the decile grid; no numeric threshold is applied to them"
-B_fractional_logit/decile,64015,,,,0.09693988082480194,0.9997905158119794,0,4.119857513524305,True,"gaps are DESCRIPTIVE, in share points on the decile grid; no numeric threshold is applied to them"

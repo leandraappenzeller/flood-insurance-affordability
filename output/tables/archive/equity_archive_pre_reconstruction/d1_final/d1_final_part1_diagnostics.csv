@@ -1,2 +1,0 @@
-n,clusters,singletons,median_size,p95_size,max_size,top10_share,morans_I_response_resid,morans_z,residual_type,vif_poverty_pct,vif_log_owner_occ,vif_flood_eal,max_vif,condition_number,design_rank,note
-82386,3142,228,8.0,108.94999999999982,2415,0.1190372150608113,0.10440322447076077,100.90776240182807,response residual (y - phat),1.3442810569222328,1.502193027118105,1.1694574647895064,1.502193027118105,1196.353007897951,54,DIAGNOSTIC ONLY

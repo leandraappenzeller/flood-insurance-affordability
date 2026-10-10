@@ -1,2 +1,0 @@
-n_positive_missing_sfha,share_of_positive,share_of_positive_coverage_dollars,mean_poverty_missing,median_poverty_missing,mean_poverty_matched,median_policies_missing,share_fractional_policy_count,reason
-583,0.009107240490510036,8.445251567033225e-05,15.171477519359414,12.165660051768766,11.863000362210371,0.26919863990778214,0.9965694682675815,"crosswalk-allocated fractional tracts with no raw NFIP censusTract row, so aggregate_outcome_year produces no sfha_share"

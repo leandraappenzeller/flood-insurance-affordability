@@ -1,5 +1,0 @@
-stage,n_tracts,note,n_counties,n_states,policies,contents_covered_policies,valid_contents_code_policies,mean_poverty,median_hh_income,mean_flood_eal,median_owner_occupied,median_n_policies,mean_contents_coverage_share,mechanism_B_no_contents_policy,mechanism_C_contents_but_no_valid_code,mechanism_C_policies_affected,mechanisms_conflated,final_estimation_sample
-A_all_eligible_tracts,82386,the SQ4 eligible universe,,,,,,,,,,,,2183,2,80.0,False,61830
-B_nfip_positive,64015,,2927.0,51.0,2456100.6864984212,2047724.051328976,2047644.051328976,11.893131459337887,81944.0,13.37757267243519,1053.0,6.0,0.7983717030323708,2183,2,80.0,False,61830
-C_has_contents_covered_policy,61832,,2869.0,51.0,2452414.9500536984,2047724.0513289757,2047644.0513289757,11.738280352841066,82792.0,13.37989311797084,1062.0,6.0,0.8265584902577502,2183,2,80.0,False,61830
-D_has_valid_contents_code,61830,,2869.0,51.0,2452411.9500536984,2047722.0513289757,2047644.0513289757,11.738051229029447,82796.0,13.379889693973984,1062.0,6.0,0.826560966676649,2183,2,80.0,False,61830

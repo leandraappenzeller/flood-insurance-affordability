@@ -1,7 +1,0 @@
-check,max_abs_diff,passed
-"policy count, 12 vs panel",0.0,True
-"contents count, D1 join vs panel",0.0,True
-"building-code count, D1 join vs panel",0.0,True
-"policy count, 12 vs re-aggregation",0.0,True
-"contents count, 12 vs re-aggregation",0.0,True
-"building-code count, 12 vs re-aggregation",0.0,True

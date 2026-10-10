@@ -1,7 +1,0 @@
-year,scope,n_tracts,n_policies,mandatory_share_mean,mandatory_share_median,p10,p25,p75,p90,tracts_share_exactly_0,pct_tracts_share_exactly_0,tracts_share_exactly_1,pct_tracts_share_exactly_1,tracts_mixed,median_policies_per_tract,missing_share
-2023,all_tracts_with_policies,71338,2497756,0.106516,0.0,0.0,0.0,0.166667,0.333333,38692,54.2376,1002,1.4046,31644,5.0,0.0
-2023,cer_sample,0,0,,,,,,,0,,0,,0,,0.0
-2023,cdidii_sample,0,0,,,,,,,0,,0,,0,,0.0
-2024,all_tracts_with_policies,68239,2463139,0.100021,0.0,0.0,0.0,0.16129,0.3,37778,55.3613,953,1.3966,29508,5.0,0.0
-2024,cer_sample,0,0,,,,,,,0,,0,,0,,0.0
-2024,cdidii_sample,0,0,,,,,,,0,,0,,0,,0.0

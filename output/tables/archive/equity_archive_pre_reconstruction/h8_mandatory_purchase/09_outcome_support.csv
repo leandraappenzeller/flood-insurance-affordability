@@ -1,5 +1,0 @@
-outcome_sample,eligible_tracts,tracts_with_usable_flag_both_years,pct_retained,policies_y0,policies_represented_2023,policies_represented_2024,counties,states,mandatory_share_2023_median,mandatory_share_2024_median,tracts_share_0_2024,tracts_share_1_2024,outcome,retention_is_driven_by
-CER,24528,24237,98.814,2351183,2234886,2281171,1976,50,0.1118,0.1053,4584,0,CER,"tract-key crosswalk (fips11_2020 vs raw censusTract), NOT by flag missingness, which is zero"
-CDI / DII_building / CTU,23386,23118,98.854,2338077,2223214,2272269,1920,50,0.1176,0.1053,4010,0,CDI,"tract-key crosswalk (fips11_2020 vs raw censusTract), NOT by flag missingness, which is zero"
-CDI / DII_building / CTU,23386,23118,98.854,2338077,2223214,2272269,1920,50,0.1176,0.1053,4010,0,DII_building,"tract-key crosswalk (fips11_2020 vs raw censusTract), NOT by flag missingness, which is zero"
-CDI / DII_building / CTU,23386,23118,98.854,2338077,2223214,2272269,1920,50,0.1176,0.1053,4010,0,CTU,"tract-key crosswalk (fips11_2020 vs raw censusTract), NOT by flag missingness, which is zero"

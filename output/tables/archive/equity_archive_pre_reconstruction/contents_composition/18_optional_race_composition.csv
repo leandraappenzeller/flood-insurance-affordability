@@ -1,2 +1,0 @@
-section,validated_variables_present_in_pipeline,matching_acs_columns_found,n_acs_columns_scanned,acs_file_scanned,action,race_regression_fitted,combined_minority_measure_used,race_control_added
-19_race_ethnicity_optional,False,(none),83,acs_analysis_2024.parquet,"SKIPPED as the brief instructs: the ACS pipeline carries income, tenure, mortgage and poverty variables only, so there is no validated racial or ethnic composition measure to describe",False,False,False
