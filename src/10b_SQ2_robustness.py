@@ -520,13 +520,13 @@ def hls_b_sensitivity(tr, df, seed: int):
 # 4  THE BATTERY AND ITS REPORT
 # #####################################################################
 
-def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -> pd.DataFrame:
+def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame:
     """Run every variant, compare each per-outcome verdict to the primary, and
     return the tidy robustness frame.
 
     *tr* is the loaded 10_SQ2_threshold module, *df* the panel, *n_boot* and
-    *seed* the bootstrap settings. *out_dir* is accepted but not read. Returns
-    one row per variant and outcome, with the primary verdict beside it."""
+    *seed* the bootstrap settings. Returns one row per variant and outcome, with
+    the primary verdict beside it."""
     cbo, _ = tr.FIAR_DEFINITION_COLS["CBO"]
     choi, _ = tr.FIAR_DEFINITION_COLS["Choi"]
 
@@ -1011,15 +1011,12 @@ def main(mode: str = "final", n_boot: int | None = None,
     # the primary pass, pairs/<pair> under a pass).
     proc_dir = os.path.join(RUN_ROOT, tr.PROCESSED_DATA_DIR)
     # D-RULE (2026-08-02): threshold_h3_robustness.csv is a canonical result
-    # table and follows the other two into output/tables/sq2/robustness/; smoke mirrors
-    # the layout under data/processed/smoke/, as everywhere else.
-    out_dir = os.path.join(proc_dir, "smoke") if mode == "smoke" else proc_dir
+    # table and follows the other two into output/tables/sq2/robustness/.
     # 10b's tables are robustness results: the robustness folder beside 10's
     # primary results folder, smoke mirrored the same way (CL-3.6).
     results_dir = os.path.join(
         os.path.dirname(tr.resolve_out_dirs(mode, RUN_ROOT)["results_dir"]), "robustness")
     os.makedirs(results_dir, exist_ok=True)
-    os.makedirs(out_dir, exist_ok=True)
     nfip_path = os.path.join(proc_dir, tr.NFIP_ANALYSIS_FILENAME)
     tr._PROC_DIR = proc_dir  # so tr._income_tercile_masks() can reach the national panel if used
     n_boot = n_boot if n_boot is not None else (tr.SMOKE_N_BOOT if mode == "smoke"
@@ -1044,7 +1041,7 @@ def main(mode: str = "final", n_boot: int | None = None,
     print(f"\n{'=' * 70}\nSteps A-C -- panel (national, baseline {tr.BASELINE_YEAR})\n{'=' * 70}")
     df = _build_panel(tr, proc_dir, nfip_path)
 
-    frame = run_robustness(tr, df, n_boot, tr.RANDOM_SEED, out_dir)
+    frame = run_robustness(tr, df, n_boot, tr.RANDOM_SEED)
     path = os.path.join(results_dir, ROBUSTNESS_FILENAME)
     frame.to_csv(path, index=False, lineterminator="\n")
     print(f"\nSaved {ROBUSTNESS_FILENAME} ({len(frame)} rows) to {os.path.relpath(path, BASE_DIR)}")

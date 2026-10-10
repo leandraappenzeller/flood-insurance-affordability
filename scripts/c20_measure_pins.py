@@ -46,6 +46,8 @@ import duckdb  # noqa: E402
 import test_pass_invariance as tpi  # noqa: E402
 import test_sq2_tract_inputs_frozen as tfz  # noqa: E402
 
+import core_io  # noqa: E402
+
 #: (project-relative path, row key) of every pass-invariance pin C20 moved or created.
 PASS_INVARIANCE_TARGETS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("data/processed/dyn_income_group_national.csv", ("indicator", "group")),
@@ -63,15 +65,6 @@ def _head() -> str:
         return "unknown"
 
 
-def _sha256(path: str) -> str:
-    import hashlib
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for block in iter(lambda: fh.read(1 << 20), b""):
-            h.update(block)
-    return h.hexdigest()
-
-
 def frozen_block() -> list[str]:
     """The paste-ready FROZEN block, measured on the final-mode H3 panels."""
     lines = ["FROZEN: dict[str, _Frozen] = {"]
@@ -83,7 +76,7 @@ def frozen_block() -> list[str]:
         df = tfz._load(outcome)
         if len(df) != df["unit_id"].nunique():
             raise SystemExit(f"STOP: {outcome} panel has duplicated unit_id")
-        prov.append(f"#   {outcome} {os.path.basename(path)}  {_sha256(path)}")
+        prov.append(f"#   {outcome} {os.path.basename(path)}  {core_io.sha256_file(path)}")
         lines += [
             f'    "{outcome}": _Frozen(',
             f"        n_units={len(df)},",
@@ -114,7 +107,7 @@ def pins_block() -> list[str]:
             f"n_columns={got['n_columns']},",
             f'        columns_sha256="{got["columns_sha256"]}",',
             f'        values_sha256="{got["values_sha256"]}",',
-            f'        file_sha256_at_capture="{_sha256(path)}",',
+            f'        file_sha256_at_capture="{core_io.sha256_file(path)}",',
             f'        mtime_at_capture="{mtime}"),',
         ]
     return lines

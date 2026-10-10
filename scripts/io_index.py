@@ -459,7 +459,7 @@ def _sink(path: str) -> str | None:
     return None
 
 
-def mermaid() -> str:
+def mermaid() -> tuple[str, list[tuple[str, str, str, str]]]:
     """The data-flow diagram source and its edge rows, both lanes."""
     lines = ["flowchart LR"]
     edge_rows: list[tuple[str, str, str, str]] = []

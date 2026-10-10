@@ -513,15 +513,14 @@ def _tick(text: str) -> str:
     return text.replace(", ", ",\n", 1).replace(" (", "\n(", 1)
 
 
-def draw_terciles(rows: list[dict], samples: dict, hyps: Sequence[str], title: str,
+def draw_terciles(rows: list[dict], hyps: Sequence[str], title: str,
                   foot: str, path: str, lo: float, hi: float, zero_line: bool) -> None:
     """Draw the tercile figure: one panel per model, the outcome mean with its
     CI per poverty tercile.
 
     *rows* are tercile_rows' rows, *hyps* the models, *title* and *foot* the
     figure's text, *path* the PNG written, *lo* and *hi* the cuts (in the tick
-    labels), *zero_line* draws y = 0. *samples* is accepted but not read.
-    Returns nothing."""
+    labels), *zero_line* draws y = 0. Returns nothing."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -858,13 +857,13 @@ def main(allow_dirty: bool = False, force: bool = False,
     cut = cut_note(lo, hi, n_cut)
     fig = lambda stem: os.path.join(figures_dir, f"{stem}.png")  # noqa: E731
 
-    draw_terciles(terc, samples, H4_GROUPS,
+    draw_terciles(terc, H4_GROUPS,
                   f"Observed NFIP protection in {Y1} by {pov} tercile",
                   " ".join([period_note(H4_GROUPS),
                             f"Universe: {_universes(samples, H4_GROUPS)}.",
                             cut, UNADJUSTED, ci_note(), panels_note(H4_GROUPS)]),
                   fig(FIG_H4_TERCILES), lo, hi, False)
-    draw_terciles(terc, samples, H5,
+    draw_terciles(terc, H5,
                   f"Change {GL.period(Y0, Y1)} by {pov} tercile",
                   " ".join([period_note(H5), f"Universe: {_universes(samples, H5)}.",
                             cut, UNADJUSTED, sign(H5), ci_note(), panels_note(H5)]),

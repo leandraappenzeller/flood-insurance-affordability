@@ -4045,7 +4045,7 @@ _CELL_ESTIMATOR_PARTS: tuple = (
 
 
 def run_h3_analysis(
-    df: pd.DataFrame, q_col: str, n_boot: int, seed: int, out_dir: str,
+    df: pd.DataFrame, n_boot: int, seed: int, out_dir: str,
 ) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]]]:
     """
     Estimate all three outcomes and assign each H3 verdict. Each outcome's
@@ -4064,20 +4064,13 @@ def run_h3_analysis(
       all_rows  all 12 cells, which is what build_h3_summary writes.
 
     *df* is the analysis frame; *n_boot* and *seed* are passed to every cell,
-    *out_dir* is where each cell's intermediates are written. *q_col* is
-    accepted but not read: the threshold columns come from THRESHOLD_CANDIDATES.
+    *out_dir* is where each cell's intermediates are written. The threshold
+    columns come from THRESHOLD_CANDIDATES.
     """
     # === THE 12 CELLS =======================================================
     # 2 threshold candidates (D-F) x 3 outcomes x 2 specifications (D-E). Every
     # cell runs the SAME five stages through estimate_outcome_h3; what varies is
     # the threshold variable, the control set, and nothing else.
-    #
-    # WHICH CELL OWNS THE INTERMEDIATE ARTEFACTS. The per-outcome regime panel,
-    # LR profile, residual diagnostics and regime VIF keep their existing single
-    # filenames and are written ONLY for the FIAR candidate's primary
-    # specification. Writing twelve of each would either multiply the figure
-    # stage's inputs or overwrite them in loop order, and 13_figures reads these
-    # by outcome alone. Which cell wrote them is recorded on the row.
     all_rows: list[dict[str, Any]] = []
     results: dict[str, dict[str, Any]] = {}
 
@@ -5300,7 +5293,7 @@ def main(mode: str = "final", n_boot: int | None = None,
     df = build_analysis_frame(proc_dir, nfip_path, announce=True)
 
     print(f"\n{'=' * 70}\nSteps 1-3 -- own-threshold H3 pipeline (CER/CDI/DII)\n{'=' * 70}")
-    results, all_rows = run_h3_analysis(df, q_col, n_boot, RANDOM_SEED, out_dir)
+    results, all_rows = run_h3_analysis(df, n_boot, RANDOM_SEED, out_dir)
 
     summary = build_h3_summary(all_rows, mode, n_boot, RANDOM_SEED)
     # D-RULE: the citable tables and the manifest go to results_dir.

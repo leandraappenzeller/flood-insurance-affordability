@@ -25,7 +25,6 @@ D2 author steps on tests/ files - exact-match edits, each must hit once.
 
 Run from C:\\thesis\\Code with FIA_PAIR unset. Writes nothing on a failed match.
 """
-import hashlib
 import json
 import os
 import re
@@ -99,19 +98,12 @@ def ledger_retire():
     print("ledger retired: _D2_2026_10 -> RETIRED (2026-10-01)")
 
 
-def sha256(p):
-    """The sha256 hex digest of the file at *p*."""
-    h = hashlib.sha256()
-    with open(p, "rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
 def repin():
     """Re-measure the two D2 PINS entries and rewrite them in place."""
     sys.path[:0] = ["tests", "src", "."]
     import test_pass_invariance as tpi  # noqa: E402
+
+    import core_io  # noqa: E402
     t = read(PIN_FILE)
     for path, key in PINS:
         fp = tpi.fingerprint(path, key)
@@ -128,7 +120,7 @@ def repin():
         for field in ("columns_sha256", "values_sha256"):
             new = re.sub(rf'{field}="[0-9a-f]{{64}}"', f'{field}="{fp[field]}"', new, count=1)
         new = re.sub(r'file_sha256_at_capture="[0-9a-f]{64}"',
-                     f'file_sha256_at_capture="{sha256(path)}"', new, count=1)
+                     f'file_sha256_at_capture="{core_io.sha256_file(path)}"', new, count=1)
         new = re.sub(r'mtime_at_capture="[^"]*"', f'mtime_at_capture="{mtime}"', new, count=1)
         if new == block:
             sys.exit(f"ABORT repin: nothing changed for {path}")

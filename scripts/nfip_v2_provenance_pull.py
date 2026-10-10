@@ -513,6 +513,8 @@ def download_resumable(sess: requests.Session, url: str,
 # FILE FACTS
 # =============================================================
 
+# Own copy; the reference copy is core_io.sha256_file. This script imports no
+# project code, so it stays runnable on a staging download without src/.
 def sha256_file(path: str, chunk: int = CHUNK_BYTES) -> str:
     """The sha256 hex digest of the file at *path*, read in chunks."""
     h = hashlib.sha256()

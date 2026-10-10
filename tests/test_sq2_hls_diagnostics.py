@@ -31,6 +31,7 @@ _SRC = os.path.join(_ROOT, "src")
 if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
+import core_io  # noqa: E402
 import sq2_hls_diagnostics as D  # noqa: E402
 import sq2_hls_mc as M  # noqa: E402
 
@@ -53,7 +54,7 @@ class TestCommittedArtefacts:
         csv, man = _artefact(name)
         with open(man, encoding="utf-8") as fh:
             m = json.load(fh)
-        assert m["csv_sha256"] == D.sha256_of(csv)
+        assert m["csv_sha256"] == core_io.sha256_file(csv)
         assert m["diagnostic"] == name.upper()
         # provenance a re-materialisation needs
         assert m["B_bootstrap"] == M.B_BOOTSTRAP

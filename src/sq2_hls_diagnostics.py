@@ -52,7 +52,7 @@ RUN       python src/sq2_hls_diagnostics.py            # validate committed CSVs
           about seven hours. Validation recomputes the sha256 of each committed
           CSV against its manifest, so a silently edited artefact is caught; it
           does NOT re-derive the numbers - only --run does.
-CONTENTS  shared helpers   sha256_of
+CONTENTS  shared helpers   draw_eta
           E7               e7_grids
           E8               e8_cells
           E9               run_e9_cell
@@ -67,7 +67,6 @@ REGISTER  A.3, A.5, A.6, A.7, A.10; CL-1 B3; D9 (parked)
 """
 from __future__ import annotations
 
-import hashlib
 import math
 import os
 import sys
@@ -112,12 +111,6 @@ E9_LAWS = ("normal", "rademacher")
 # ---------------------------------------------------------------------------
 # shared helpers
 # ---------------------------------------------------------------------------
-def sha256_of(path: str) -> str:
-    """The sha256 hex digest of the file at *path* (read whole)."""
-    with open(path, "rb") as fh:
-        return hashlib.sha256(fh.read()).hexdigest()
-
-
 def draw_eta(rng: np.random.Generator, n: int, b: int, law: str) -> np.ndarray:
     """A.5 STEP 2 admits any mean-0, variance-1, finite-4th-moment law.
 
@@ -520,7 +513,7 @@ def write_artefact(name: str, rows, extra, base_dir: str, seconds: float) -> str
     path = os.path.join(base_dir, OUT_DIR, csv_name)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     pd.DataFrame(rows).to_csv(path, index=False, lineterminator="\n")
-    digest = sha256_of(path)
+    digest = core_io.sha256_file(path)
     man_rel = rel.replace(".csv", "_manifest.json")
     manifest = core_io.stage_manifest(
         analysis="SQ2 HLS diagnostics, %s (%s)" % (name.upper(), DIAGS[name][2]),
@@ -564,7 +557,7 @@ def validate(base_dir: str) -> int:
             continue
         with open(man_path, encoding="utf-8") as fh:
             recorded = json.load(fh).get("csv_sha256", "")
-        actual = sha256_of(csv_path)
+        actual = core_io.sha256_file(csv_path)
         ok = actual == recorded
         bad += not ok
         print("  %-4s %-8s %s  %s" % (name.upper(), "OK" if ok else "MISMATCH",
@@ -858,8 +851,8 @@ def sc_write(out_dir, new_rows, records, base_dir, plan=SC_PLAN,
         cells[cid] = {**rec, "commit": git.get("commit"),
                       "finished_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     rel = lambda p: core_io.project_relative(p, base_dir)   # noqa: E731
-    digests = {"csv_sha256": sha256_of(csv_path),
-               "verdict_sha256": sha256_of(ver_path)}
+    digests = {"csv_sha256": core_io.sha256_file(csv_path),
+               "verdict_sha256": core_io.sha256_file(ver_path)}
     manifest = core_io.stage_manifest(
         analysis=("SQ2 HLS diagnostics, MC-U: grid bootstrap coverage with the "
                   "kernel scale (A.4) and without it, on the same draws"),

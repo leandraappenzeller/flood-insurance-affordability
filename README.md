@@ -243,14 +243,10 @@ and the stale-input override is `--allow-stale`.
 ## 5. The test suite
 
 `python -m pytest` from the repository root (`pytest.ini` sets `tests/`). At
-commit 1fbe65c the suite collects 2,090 tests and, with `data/raw/` and
-`data/processed/` present, gives 2,089 passed and 1 expected failure (xfail);
-D4.6 adds the 39 tests of `tests/test_header_io.py`. In a checkout without
-those two folders (measured on the D4.6 branch with `-m "not runs_stage"`,
-2,114 of 2,129 tests): 1,869 passed, 205 skipped, 1 xfailed, 37 failed and 2
-errors. Every failure and error is a file missing under `data/processed/`, and
-20 test modules skip tests without it (one, `test_sq2_tract_inputs_frozen.py`,
-entirely).
+commit 3068eaa the suite collects 2,156 tests; the full run, with `data/raw/`
+and `data/processed/` present, gives AUTHOR_SUITE_LINE. In a checkout without
+those two folders, the tests that read a file under `data/processed/` skip or
+fail.
 
 **Tests that run a stage.** Fifteen tests execute a pipeline stage, as a
 subprocess or through its `main()` over the real `data/processed/`; they carry
