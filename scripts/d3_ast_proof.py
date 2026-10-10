@@ -1136,6 +1136,7 @@ def _module_references(repo: str, rel: str, new_text: str, name: str) -> list[st
 
 
 def prove(repo: str, anchor: str, rel: str) -> tuple[bool, str]:
+    """Checks A-C for one file against *anchor*; (passed, the printed result line)."""
     base = os.path.basename(rel)
     lists = _batch(anchor)
     old_text = _git_show(repo, anchor, rel)
@@ -1328,6 +1329,7 @@ def prove(repo: str, anchor: str, rel: str) -> tuple[bool, str]:
 
 
 def main() -> int:
+    """Prove every file named on the command line against --anchor; exit 0 on PASS."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("files", nargs="+", help="paths relative to the repo, e.g. src/core_io.py")
     ap.add_argument("--anchor", default=ANCHOR)
