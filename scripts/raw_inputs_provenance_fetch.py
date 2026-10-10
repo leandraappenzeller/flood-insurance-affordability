@@ -602,7 +602,10 @@ def write_markdown(records: Sequence[dict[str, Any]], path: str,
     lines = [
         "# Raw inputs — provenance register",
         "",
-        f"Generated {generated} by `scripts/raw_inputs_provenance_fetch.py`.",
+        (f"Generated {generated} by `python scripts/raw_inputs_provenance_fetch.py --staging DIR "
+         "--main-tree DIR`, which regenerates it. It describes the raw files of that "
+         "retrieval run (data/raw/ is not tracked); the commit is the one that adds "
+         "this version."),
         "",
         "Every raw input other than the NFIP extract carried "
         "`Access date: NOT FOUND`. This table is the record that closes",

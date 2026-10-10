@@ -1,6 +1,6 @@
 # SQ2 decision record
 
-Decisions taken during the SQ2 consistency work, recorded here **as implemented**.
+Decisions taken during the SQ2 consistency work, recorded here **as implemented**. Not generated: appended by hand; each entry carries its date and, where it records code, the commit it describes (see below).
 
 | | |
 |---|---|

@@ -1,6 +1,6 @@
 # Raw inputs — provenance register
 
-Generated 2026-08-25T10:17:42+00:00 by `scripts/raw_inputs_provenance_fetch.py`.
+Generated 2026-08-25T10:17:42+00:00 by `python scripts/raw_inputs_provenance_fetch.py --staging DIR --main-tree DIR`, which regenerates it. It describes the raw files of that retrieval run (data/raw/ is not tracked); the commit is the one that adds this version.
 
 Every raw input other than the NFIP extract carried `Access date: NOT FOUND` in
 `docs/REPORT_data_methods_statusquo.md` §1.1. This table is the record that closes

@@ -1,6 +1,6 @@
 # SQ2 parked items — append-only
 
-**CLOSED RECORD (D4.1, 2026-10-06).** Under the author's rule of 2026-10-06
+**CLOSED RECORD (D4.1, 2026-10-06; closed in f537a7b, last row 4d14fbb; not generated).** Under the author's rule of 2026-10-06
 ("problem solving - nothing is parked as an open finding any more") every item
 below has a closing row in the last section. Nothing new is parked here: work
 that is not done is in the batch plan of D4 (docs/decisions_sq1.md), and the

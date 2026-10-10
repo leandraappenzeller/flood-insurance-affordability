@@ -1,6 +1,6 @@
 # SQ3 decision record
 
-> **RETIRED — 2026-08-14.** This document records the **former coastal/inland
+> **RETIRED — 2026-08-14 (12e46ac), frozen since; not generated.** This document records the **former coastal/inland
 > SQ3 analysis**, which was retired in the repository restructure of that date.
 > The thesis's SQ3 is now the **EQUITY** analysis (`src/11_SQ3_equity.py`), whose
 > decision record is `docs/decisions_sq4.md` — kept under its original name

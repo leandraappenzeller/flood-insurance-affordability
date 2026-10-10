@@ -1,7 +1,7 @@
 # SQ1 decision record
 
-Decisions D1–D9, fixed by the author before the SQ1 consistency, correctness and
-reproducibility pass, recorded here **as implemented**.
+The SQ1 decision record - D1–D9, fixed by the author before the SQ1 pass and recorded **as implemented** - and, appended since, the register of every later tranche (CL-, D3-, D4- entries). Not generated: written and appended by hand.
+Each entry carries its date and, where it records code, the commit it describes; an entry is true at that commit, and git history is the record of what came after.
 
 | | |
 |---|---|

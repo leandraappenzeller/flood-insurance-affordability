@@ -1,8 +1,8 @@
 # SQ4 decision record
 
 Companion to `decisions_sq1.md`, `decisions_sq2.md` and `decisions_sq3.md`.
-Records the author decisions taken for SQ4, and the measurements that settle
-them, **as ratified**.
+Records the author decisions taken for SQ4 (the equity analysis, SQ3 since 2026-08-14; its later decisions are in `decisions_sq1.md`), and the measurements that settle
+them, **as ratified**. Not generated: appended by hand; each entry carries its date and, where it records code, the commit it describes.
 
 | | |
 |---|---|
