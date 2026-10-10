@@ -14,3 +14,5 @@ observed tracts with at least one policy rated with a CRS discount class (1-9) (
 observed tracts with at least 5 policies rated with a CRS discount class (1-9) (H4e-depth-5),14037
 "tract units with at least one policy in force at the first year end (H5e, H5e-nosize; 5,440 merged; 1,300 exits)",53371
 "tract units with at least two policies in force at the first year end (H5e-2; 5,373 merged; 180 exits)",44392
+"of those (tract units with at least one policy in force at the first year end), dropped from H5e for a missing control (model n 53,250)",121
+"of those (tract units with at least two policies in force at the first year end), dropped from H5e-2 for a missing control (model n 44,321)",71
