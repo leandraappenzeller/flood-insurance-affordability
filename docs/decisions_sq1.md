@@ -5152,3 +5152,72 @@ Decision (author, 2026-10-10): the agent's commits keep the trailer the
 agent writes for itself (Co-Authored-By: Claude Opus 5.5 (1M context));
 the brief's "Fable 5.1" line is void; no history rewrite. The author's
 own commits carry no trailer.
+
+
+## D4.7 (2026-10-10): archive deleted; docs headers; two decisions on the HLS algorithm file; D4.7b scripts as index nodes
+
+Deletion (author's commit cc03850, 218 files: 217 deleted + README):
+output/tables/archive/equity_archive_pre_reconstruction/ and
+output/tables/archive/equity_baseline_vintage_patch/. Reader proof (agent,
+e92861e report): every tracked file searched for 229 terms (216 file
+names, 10 subdirectory names, the two directory names); 11 terms had
+hits, none a reader - register and evidence text describing the archive
+(decisions_sq1/sq2/sq4, docs/evidence/), same-named provenance.json files
+elsewhere (63 hits, none inside the archive), and the producer script
+scripts/equity_baseline_vintage_patch.py, deleted in CL-3.7 (5d6a49b).
+No code, test, figure or manifest read the 217 files. fe61fcb is the last
+commit holding them; the register's description of the archive resolves
+through git history. README's output/tables list says six folders
+(C:\cl1_runs\d47_readme_edit.py, exact match, one hit). hansen/readme.R
+stays (ruling).
+
+Docs header pass (D3.6; agent e92861e): decisions_sq1..sq4,
+sq2_parked_items, raw_inputs_provenance (and its generator
+scripts/raw_inputs_provenance_fetch.py, which emits the identical line)
+start with what the file is, which commit it describes, how it is
+regenerated. Every edit rewrote an existing opening line in place: 85
+references in the repo point at line numbers in these docs (five of them
+in 11_SQ3_equity.py and its manifests), so no file gained or lost a line.
+data_flow.md, the three preregistrations and the retired SQ1 ledger were
+already compliant.
+
+Decisions on docs/sq2_hls_grid_bootstrap_algorithm.md (author, 2026-10-10):
+(1) the file gets NO header and stays byte-identical: it is a declared,
+hash-pinned input of five committed manifests from about seven hours of
+HLS runs; a header would change its sha256 and put those artefacts out of
+agreement with their input for a cosmetic edit. (2) sq2_hls_mc_manifest.json
+records the file's older hash (1c468e26...) and that is correct history:
+94657f4 (author, 2026-08-22) appended that run's own E7-E9 results to the
+file AFTER the run. No action.
+
+The 28 unread processed writes: 3 headers name their reader (the
+regression baseline), 24 say "no stage (inspection artefact)" and are
+unread, 1 was wrong: threshold_h3_residual_diagnostics_DII_FIAR_
+censoring_controls.parquet is read by scripts/sq2_dii_diagnostic.py
+(DII's thesis-primary cell is the controlled one), and the script's
+manifest took its input list from 10's stage_inputs instead of its own
+reads - the D4.8 gap in a script. Ruling: a declaration fix, not a text
+fix.
+
+D4.7b (agent, 468c3c3, ff-merged): every script that calls
+core_io.stage_manifest is an index node - sq2_dii_diagnostic,
+sq2_cap_diagnostic (both now declare their own reads: 10's inputs, the
+raw extract and 10's summary; dii also the DII residual parquet, and
+main() refuses to run if the file it opens is not the declared one),
+c20_rescue_code_diagnostic (manifest already records its reads),
+snapshot_2025_feasibility_build (two recorded paths predate the CL-3.6
+layout; header note). Headers regenerated from the index (10's annotation
+for the DII file now "-> sq2_dii_diagnostic"; annotations in 03, 06, 07b,
+09, 09c, sq2_hls); data_flow.md regenerated; io_index --check 40 of 40;
+test_header_io covers the four scripts, a test asserts the manifest-
+writing scripts are exactly the indexed ones; test_stage_declarations
++2 (dii against the cell the committed summary flags; cap exactly 10's
+inputs plus the summary). Finding D4.7b-1: the dii manifest committed in
+CL-4.7 predates core_io.stage_manifest and lists no outputs; its outputs
+are pre-listed in io_index until run_d47b rewrites the manifest.
+run_d47b (author's tree, 10:02-10:11, night-run guard, declared change
+"manifest only"): cap d40e326, dii 9598181, each commit its manifest
+only, every output byte-identical [run]; the dii manifest is now in the
+stage format with 11 inputs (the DII residual parquet among them) and
+12 outputs, which closes D4.7b-1. Suite at 9598181: 2162 passed,
+1 xfailed, 2,163 collected (+7 tests) [run]. Pushed, both branches.
