@@ -64,20 +64,32 @@ OUTPUTS   data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet
           data/processed/threshold_h3_lr_profile_DII_poverty_bivariate.parquet  -> 10e, 13
           data/processed/threshold_h3_lr_profile_DII_poverty_censoring_controls.parquet  -> 10e, 13
           data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet
-              -> 10e, sq2_segmented, sq2_eta_diagnostics, sq2_trim_diagnostic, 13
-          data/processed/threshold_h3_panel_CDI_FIAR_censoring_controls.parquet  -> 10e
-          data/processed/threshold_h3_panel_CDI_poverty_bivariate.parquet  -> 10e, 13
-          data/processed/threshold_h3_panel_CDI_poverty_censoring_controls.parquet  -> 10e
+              -> 10e, sq2_segmented, sq2_eta_diagnostics, sq2_trim_diagnostic, 13,
+                 c20_rescue_code_diagnostic
+          data/processed/threshold_h3_panel_CDI_FIAR_censoring_controls.parquet
+              -> 10e, c20_rescue_code_diagnostic
+          data/processed/threshold_h3_panel_CDI_poverty_bivariate.parquet
+              -> 10e, 13, c20_rescue_code_diagnostic
+          data/processed/threshold_h3_panel_CDI_poverty_censoring_controls.parquet
+              -> 10e, c20_rescue_code_diagnostic
           data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet
-              -> 10e, sq2_segmented, sq2_eta_diagnostics, sq2_trim_diagnostic, 13
-          data/processed/threshold_h3_panel_CER_FIAR_censoring_controls.parquet  -> 10e
-          data/processed/threshold_h3_panel_CER_poverty_bivariate.parquet  -> 10e, 13
-          data/processed/threshold_h3_panel_CER_poverty_censoring_controls.parquet  -> 10e
+              -> 10e, sq2_segmented, sq2_eta_diagnostics, sq2_trim_diagnostic, 13,
+                 c20_rescue_code_diagnostic
+          data/processed/threshold_h3_panel_CER_FIAR_censoring_controls.parquet
+              -> 10e, c20_rescue_code_diagnostic
+          data/processed/threshold_h3_panel_CER_poverty_bivariate.parquet
+              -> 10e, 13, c20_rescue_code_diagnostic
+          data/processed/threshold_h3_panel_CER_poverty_censoring_controls.parquet
+              -> 10e, c20_rescue_code_diagnostic
           data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet
-              -> 10e, sq2_segmented, sq2_eta_diagnostics, sq2_trim_diagnostic, 13
-          data/processed/threshold_h3_panel_DII_FIAR_censoring_controls.parquet  -> 10e
-          data/processed/threshold_h3_panel_DII_poverty_bivariate.parquet  -> 10e, 13
-          data/processed/threshold_h3_panel_DII_poverty_censoring_controls.parquet  -> 10e
+              -> 10e, sq2_segmented, sq2_eta_diagnostics, sq2_trim_diagnostic, 13,
+                 c20_rescue_code_diagnostic
+          data/processed/threshold_h3_panel_DII_FIAR_censoring_controls.parquet
+              -> 10e, c20_rescue_code_diagnostic
+          data/processed/threshold_h3_panel_DII_poverty_bivariate.parquet
+              -> 10e, 13, c20_rescue_code_diagnostic
+          data/processed/threshold_h3_panel_DII_poverty_censoring_controls.parquet
+              -> 10e, c20_rescue_code_diagnostic
           data/processed/threshold_h3_regime_vif_CDI_FIAR_bivariate.csv
               -> no stage (inspection artefact)
           data/processed/threshold_h3_regime_vif_CDI_FIAR_censoring_controls.csv
@@ -121,7 +133,7 @@ OUTPUTS   data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet
           data/processed/threshold_h3_residual_diagnostics_DII_FIAR_bivariate.parquet
               -> sq2_eta_diagnostics
           data/processed/threshold_h3_residual_diagnostics_DII_FIAR_censoring_controls.parquet
-              -> no stage (inspection artefact)
+              -> sq2_dii_diagnostic
           data/processed/threshold_h3_residual_diagnostics_DII_poverty_bivariate.parquet
               -> no stage (inspection artefact)
           data/processed/threshold_h3_residual_diagnostics_DII_poverty_censoring_controls.parquet
@@ -132,7 +144,8 @@ OUTPUTS   data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet
           output/tables/sq2/primary/threshold_h3_hls_set.csv  -> 10e, 13
           output/tables/sq2/primary/threshold_h3_manifest.json
           output/tables/sq2/primary/threshold_h3_poverty_missing_profile.csv
-          output/tables/sq2/primary/threshold_h3_summary.csv  -> 10d, 10e, sq2_segmented, 13
+          output/tables/sq2/primary/threshold_h3_summary.csv
+              -> 10d, 10e, sq2_segmented, 13, sq2_cap_diagnostic, sq2_dii_diagnostic
             data/processed: the per-cell intermediates, stem
             {outcome}_{threshold_variable}_{specification}; a consumer picks its cell BY NAME. The
             manifest declares every input, output and intermediate; frozen copies under

@@ -3,9 +3,24 @@
 PURPOSE   Measures how many policies sit at the statutory building and contents
           caps and whether that censoring drives the threshold analysis.
           Measurement and labelled sensitivity only.
-INPUTS    data/processed/nfip_sfh_analysis.parquet; 07b's tract-unit map;
-          output/tables/sq2/primary/threshold_h3_summary.csv (frozen tau)
-OUTPUTS   output/tables/sq2/diagnostics/cap/; output/figures/diagnostics/
+INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
+          data/processed/fiar_tract_B19013_<year>.parquet  <- 09
+          data/processed/nfip_sfh_analysis.parquet  <- 03
+          data/processed/tract_units_<year>_<year>.parquet  <- 07b
+          data/processed/unit_panel_<year>_<year>.parquet  <- 07b
+          data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
+          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
+          output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
+              <- sq2_hls
+          output/tables/sq2/primary/threshold_h3_summary.csv  <- 10_SQ2_threshold
+            10_SQ2_threshold's own inputs (the panel through 10's builders) and its
+            summary (the frozen tau); stage_inputs (D4.7b)
+OUTPUTS   output/figures/diagnostics/sq2_cap_share_diagnostic.png
+          output/tables/sq2/diagnostics/cap/sq2_cap_diagnostic_manifest.json
+          output/tables/sq2/diagnostics/cap/sq2_cap_sensitivity.csv
+          output/tables/sq2/diagnostics/cap/sq2_cap_share_by_fiar.csv
+          output/tables/sq2/diagnostics/cap/sq2_cap_shares_tract_<year>.parquet
+          output/tables/sq2/diagnostics/cap/sq2_cdi_by_cap_bin.csv
 RUN       python scripts/sq2_cap_diagnostic.py - a measurement record, not
           re-run; test_sq2_controls compares 10's censoring shares with its
           tract file
@@ -549,6 +564,22 @@ def _outputs_written(out_tables: str, figure: str, base_dir: str) -> list[str]:
     return [core_io.project_relative(p, base_dir) for p in files + [figure]]
 
 
+def stage_inputs(base_dir: str = BASE_DIR) -> list[Any]:
+    """Every file this diagnostic reads (D4.7b), as core_io.StageInput records:
+    10_SQ2_threshold's own declaration - the panel and 07b's unit map are built
+    through 10's builders - plus 10's summary (the frozen CDI fit). The
+    manifest records the declaration."""
+    import core_io
+    th = _load_numeric_module("_th10_for_cap_inputs", "10_SQ2_threshold.py")
+    return [
+        *th.stage_inputs(base_dir),
+        core_io.StageInput(
+            path=os.path.join(base_dir, "output", "tables", "sq2", "primary",
+                              "threshold_h3_summary.csv"),
+            produced_by="10_SQ2_threshold.py"),
+    ]
+
+
 def main() -> None:
     """Run the cap diagnostic tasks and write their tables and figure."""
     started = time.time()
@@ -762,9 +793,7 @@ def main() -> None:
     manifest = core_io.stage_manifest(
         analysis="SQ2 coverage-cap diagnostic (measurement and labelled sensitivity)",
         script="scripts/sq2_cap_diagnostic.py", base_dir=BASE_DIR,
-        input_paths=[i.path for i in th.stage_inputs(BASE_DIR)]
-        + [os.path.join(BASE_DIR, "output", "tables", "sq2", "primary",
-                        "threshold_h3_summary.csv")],
+        input_paths=[i.path for i in stage_inputs(BASE_DIR) if os.path.exists(i.path)],
         outputs=_outputs_written(OUT_TABLES, fig_path, BASE_DIR),
         runtime_seconds=time.time() - started,
         git=core_io.git_state(BASE_DIR), seed=None,

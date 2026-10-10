@@ -18,7 +18,8 @@ INPUTS    data/processed/fiar_tract_B19013_<year>.parquet  <- 09
             primary tree (core_io.primary_input). The relationship files carry the Connecticut
             tract-key rename
 OUTPUTS   output/tables/sq1/primary/response/fiar_response_association.csv
-          output/tables/sq1/primary/response/fiar_response_gradient.csv  -> 13
+          output/tables/sq1/primary/response/fiar_response_gradient.csv
+              -> 13, c20_rescue_code_diagnostic
           output/tables/sq1/primary/response/fiar_response_slope_diagnostics.csv
           output/tables/sq1/primary/response/fiar_response_slope_residuals.parquet
           output/tables/sq1/primary/response/sq1_response_link_manifest.json

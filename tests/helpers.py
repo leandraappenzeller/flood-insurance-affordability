@@ -49,9 +49,10 @@ SRC = os.path.join(REPO_ROOT, "src")
 # STAGE LOADER
 # =============================================================
 
-def load_stage(filename: str, alias: str):
-    """Import a numbered src/ module by path (its name starts with a digit)."""
-    spec = importlib.util.spec_from_file_location(alias, os.path.join(SRC, filename))
+def load_stage(filename: str, alias: str, directory: str = SRC):
+    """Import a numbered src/ module by path (its name starts with a digit), or a
+    module of another *directory* (scripts/)."""
+    spec = importlib.util.spec_from_file_location(alias, os.path.join(directory, filename))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod

@@ -6,7 +6,8 @@ PURPOSE   One index of the pipeline's files: per stage, the inputs its
           OUTPUTS blocks of the stage headers (--headers), the Mermaid
           diagram in docs/data_flow.md (--mermaid), and the check that the
           two agree (tests/test_header_io.py imports this module).
-INPUTS    src/<stage>.py (imported; stage_inputs() is called, nothing runs);
+INPUTS    src/<stage>.py and the scripts/<name>.py in SCRIPTS (imported;
+          stage_inputs() is called, nothing runs);
           the tracked manifests named in MODULES and their pairs/2024_2025/
           copies; tests/capture_sq1_baseline.py, capture_sq2_baseline.py
           (which unread files a test pins)
@@ -14,7 +15,7 @@ OUTPUTS   none by default; --mermaid writes docs/data_flow.md
 RUN       python scripts/io_index.py --check          # headers vs index, exit 1 on drift
           python scripts/io_index.py --headers STAGE  # print the generated blocks
           python scripts/io_index.py --mermaid        # rewrite docs/data_flow.md
-REGISTER  D4.6
+REGISTER  D4.6; D4.7b
 
 THE INDEX
 ---------
@@ -37,6 +38,10 @@ line: the path starting in column 10, then an annotation (`<- producer` for an
 input, `-> readers` for an output). A line indented further is a NOTE and is
 not parsed. The set of entry paths must equal the index; tests/test_header_io.py
 asserts it for every stage in MODULES.
+
+SCRIPTS (D4.7b). A script that writes a core_io.stage_manifest is a node like a
+stage: its declaration and its manifests enter the index, so what it reads
+is named in its producers' headers, and its own header obeys the contract.
 """
 
 from __future__ import annotations
@@ -117,6 +122,27 @@ MODULES: dict[str, tuple[str, ...]] = {
         "output/tables/pipeline/nfip_long_run/nfip_long_run_policy_count_manifest.json",
         "output/tables/pipeline/nfip_long_run/provenance.json"),
 }
+# scripts/ that write a core_io.stage_manifest (D4.7b): reader and writer nodes
+# of the index like the stages, loaded from scripts/. tests/test_header_io.py
+# asserts that no other script writes one.
+SCRIPTS: dict[str, tuple[str, ...]] = {
+    "c20_rescue_code_diagnostic": (
+        "output/tables/sq1/diagnostics/c20_rescue/c20_rescue_manifest.json",),
+    "snapshot_2025_feasibility_build": (
+        "output/tables/pipeline/snapshot_2025_feasibility/manifest.json",),
+    "sq2_cap_diagnostic": (
+        "output/tables/sq2/diagnostics/cap/sq2_cap_diagnostic_manifest.json",),
+    "sq2_dii_diagnostic": (
+        "output/tables/sq2/diagnostics/dii/sq2_dii_diagnostic_manifest.json",),
+}
+MODULES.update(SCRIPTS)
+
+
+def _module_path(stage: str) -> str:
+    """The file of an indexed node: scripts/<name>.py for SCRIPTS, else src/."""
+    return os.path.join(REPO, "scripts" if stage in SCRIPTS else "src", stage + ".py")
+
+
 # The src/ files with the uniform header that are not in MODULES, and why.
 NOT_INDEXED: dict[str, str] = {
     "01_nfip_explore": "prints evidence only: no stage_inputs, no manifest",
@@ -153,9 +179,19 @@ EXTRA_OUTPUTS: dict[str, tuple[str, ...]] = {
         # dict, no /outputs); the table it describes sits beside it
         "output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv",),
 }
-# The same, for outputs of the primary run only. Empty since run_d49 (e85ea32)
-# wrote 11's manifests with the H4e / H5e outputs (D4.9 pre-listed them).
-EXTRA_OUTPUTS_PRIMARY: dict[str, tuple[str, ...]] = {}
+# The same, for outputs of the primary run only. Emptied by run_d49 (e85ea32),
+# which wrote 11's manifests with the H4e / H5e outputs (D4.9 pre-listed them).
+EXTRA_OUTPUTS_PRIMARY: dict[str, tuple[str, ...]] = {
+    # D4.7b-1: the committed DII manifest predates core_io.stage_manifest and
+    # lists no outputs; its next run (run_d47b) lists exactly these
+    "sq2_dii_diagnostic": tuple(
+        f"output/tables/sq2/diagnostics/dii/sq2_dii_{n}" for n in (
+            "binned_means.csv", "by_mortgage_share.csv", "cdi_substitution.csv",
+            "code_distribution.csv", "floor_ceiling_by_fiar.csv",
+            "floor_ceiling_tract_<year>.parquet", "granularity.csv", "lowess.csv",
+            "new_business.csv", "residual_structure.csv", "sensitivity.csv"))
+    + ("output/figures/diagnostics/sq2_dii_diagnostic.png",),
+}
 # Where the declarations and manifests missed what the code does (D4.6,
 # 2026-10-09), each fixed in code by D4.8 and realised in the record by the
 # stage's next run.
@@ -181,6 +217,11 @@ FINDINGS: dict[str, str] = {
               "declared and recorded the primary tree's (stage_inputs(_base)). D4.8: "
               "stage_inputs(base_dir, run_root); until the pass 03 of run_d48 the "
               "diagram's S_00 -> P_03 edge is that record",
+    "D4.7b-1": "scripts/sq2_dii_diagnostic.py read the DII thesis-primary residual "
+               "diagnostics of 10 and no declaration named the read; its committed "
+               "manifest (CL-4.7) predates core_io.stage_manifest and lists no inputs "
+               "and no outputs. D4.7b: stage_inputs of its own, recorded in the "
+               "manifest; the outputs pre-listed until run_d47b",
 }
 # Stages whose manifest paths are relative to the run root (base_dir=RUN_ROOT),
 # so in a pass "data/..." is the pass tree's and "../../data/raw" the shared raw.
@@ -257,7 +298,7 @@ def _load_stage(stage: str):
         if p not in sys.path:
             sys.path.insert(0, p)
     spec = importlib.util.spec_from_file_location(f"io_index_{stage}",
-                                                  os.path.join(src, stage + ".py"))
+                                                  _module_path(stage))
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
@@ -400,8 +441,8 @@ def header_entries(stage: str) -> tuple[list[str], list[str]]:
 
 
 def module_docstring_lines(stage: str) -> list[str]:
-    """The lines of a src stage's module docstring."""
-    with open(os.path.join(REPO, "src", stage + ".py"), encoding="utf-8") as fh:
+    """The lines of an indexed module's docstring (src/ or scripts/)."""
+    with open(_module_path(stage), encoding="utf-8") as fh:
         text = fh.read()
     start = text.index('"""') + 3
     return text[start:text.index('"""', start)].split("\n")

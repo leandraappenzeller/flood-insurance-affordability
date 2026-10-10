@@ -3,12 +3,13 @@
 COVERS    03.stage_inputs; 03b.stage_inputs; 04.own_outputs; 04b.raw_path;
           07.manifest_outputs; 10_SQ2_threshold.{stage_inputs, unit_file_paths,
           manifest_inputs}; 10d.manifest_read_paths; 10e.manifest_input_paths;
-          sq2_hls.panel_input_paths; 14.stage_inputs; 15.stage_inputs
+          sq2_hls.panel_input_paths; 14.stage_inputs; 15.stage_inputs;
+          scripts/sq2_dii_diagnostic.stage_inputs, sq2_cap_diagnostic.stage_inputs
 PINS      -
 FIXTURES  tmp_path, monkeypatch
 DATA      synthetic only (empty files under tmp_path); the tracked feasibility
-          table of stage 15
-REGISTER  D4.8
+          table of stage 15; the tracked threshold_h3_summary.csv (D4.7b)
+REGISTER  D4.8; D4.7b
 
 D4.6 found five places where a declaration or a manifest missed what the code
 does (D4.6-1..5): reads the staleness and producer guards could not see, two
@@ -28,6 +29,8 @@ import pytest
 import helpers
 
 REPO = helpers.REPO_ROOT
+SCRIPTS = os.path.join(REPO, "scripts")
+SUMMARY = os.path.join(REPO, "output", "tables", "sq2", "primary", "threshold_h3_summary.csv")
 
 
 @pytest.fixture(autouse=True)
@@ -175,3 +178,26 @@ def test_15_declares_the_feasibility_table():
     path = os.path.normpath(os.path.join(REPO, m.FEASIBILITY_RELPATH))
     assert path in _paths(m.stage_inputs(REPO))
     assert os.path.exists(path)
+
+
+def test_dii_diagnostic_declares_its_reads(tr):
+    """D4.7b-1: sq2_dii_diagnostic declares 10's inputs, the raw extract, 10's
+    summary and the residual diagnostics of the DII thesis-primary cell - the
+    cell the committed summary flags, so the declaration and D9 read one file."""
+    m = helpers.load_stage("sq2_dii_diagnostic.py", "_dii_for_d47b", SCRIPTS)
+    ours = _paths(m.stage_inputs(REPO))
+    assert set(_paths(tr.stage_inputs(REPO))) <= set(ours)
+    summary = pd.read_csv(SUMMARY)
+    (stem,) = summary.loc[summary["is_thesis_primary_cell"] & (summary["outcome"] == "DII"),
+                          "intermediates_stem"]
+    for rel in ("data/raw/FimaNfipPoliciesV2.parquet", SUMMARY,
+                f"data/processed/threshold_h3_residual_diagnostics_{stem}.parquet"):
+        assert os.path.normpath(os.path.join(REPO, rel)) in ours
+    assert len(ours) == len(set(ours))
+
+
+def test_cap_diagnostic_declares_its_reads(tr):
+    """D4.7b: sq2_cap_diagnostic declares exactly 10's inputs and 10's summary."""
+    m = helpers.load_stage("sq2_cap_diagnostic.py", "_cap_for_d47b", SCRIPTS)
+    ours = _paths(m.stage_inputs(REPO))
+    assert ours == _paths(tr.stage_inputs(REPO)) + [os.path.normpath(SUMMARY)]

@@ -1,13 +1,14 @@
 """test_header_io.py - every stage header lists what the stage reads and writes
 
-COVERS    the INPUTS / OUTPUTS fields of the stage headers in src/;
+COVERS    the INPUTS / OUTPUTS fields of the stage headers in src/ and of the
+          scripts that write a stage manifest (io_index.SCRIPTS, D4.7b);
           docs/data_flow.md; scripts/io_index.py (the index both are built from)
 PINS      the header entry set of every stage in io_index.MODULES; the Mermaid
           block of docs/data_flow.md
 FIXTURES  monkeypatch (FIA_PAIR unset: the headers describe the primary run)
 DATA      the tracked manifests and the stages' stage_inputs() declarations;
           no file under data/ is opened
-REGISTER  D4.6
+REGISTER  D4.6; D4.7b
 
 The headers used to say in prose what a stage reads; 20 of them omitted files
 the manifest records, 07's omitted three of its outputs, and two said only
@@ -60,9 +61,21 @@ def test_every_headed_src_file_is_indexed_or_excused():
     assert {s for s in ix.NOT_INDEXED if ix.NOT_INDEXED[s]} == set(ix.NOT_INDEXED)
 
 
+def test_every_script_writing_a_stage_manifest_is_indexed():
+    """D4.7b: a script that writes a core_io.stage_manifest is a node of the index
+    (io_index.SCRIPTS), so what it reads is named in its producers' headers and
+    its own header is checked like a stage's."""
+    writers = set()
+    for path in glob.glob(os.path.join(REPO, "scripts", "*.py")):
+        with open(path, encoding="utf-8") as fh:
+            if "core_io.stage_manifest(" in fh.read():
+                writers.add(os.path.basename(path)[:-3])
+    assert writers == set(ix.SCRIPTS)
+
+
 def test_every_correction_names_a_finding():
     """The corrections to the record stay tied to the findings that explain them."""
-    assert set(ix.FINDINGS) == {f"D4.6-{n}" for n in range(1, 6)}
+    assert set(ix.FINDINGS) == {f"D4.6-{n}" for n in range(1, 6)} | {"D4.7b-1"}
     corrected = (set(ix.EXTRA_INPUTS) | set(ix.EXTRA_OUTPUTS) | set(ix.EXTRA_OUTPUTS_PRIMARY)
                  | set(ix.EXCLUDE_OUTPUTS))
     assert corrected <= set(ix.MODULES)

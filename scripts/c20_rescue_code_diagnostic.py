@@ -4,11 +4,43 @@ PURPOSE   Measures how policies under retired 2010 tract codes move to their
           2020 successors between the snapshots, and how much that moves 09c's
           CER/CDI/DII. Measurement only; the committed tables are the
           pre-treatment record.
-INPUTS    nfip_sfh_analysis.parquet (03); fiar_tract_B19013_2023.parquet (09);
-          the Census relationship files in data/raw; 09c's
-          fiar_response_gradient.csv (detail below)
-OUTPUTS   output/tables/sq1/diagnostics/c20_rescue/;
-          output/figures/diagnostics/
+INPUTS    data/processed/fiar_tract_B19013_<year>.parquet  <- 09
+          data/processed/nfip_sfh_analysis.parquet  <- 03
+          data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_panel_CDI_FIAR_censoring_controls.parquet
+              <- 10_SQ2_threshold
+          data/processed/threshold_h3_panel_CDI_poverty_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_panel_CDI_poverty_censoring_controls.parquet
+              <- 10_SQ2_threshold
+          data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_panel_CER_FIAR_censoring_controls.parquet
+              <- 10_SQ2_threshold
+          data/processed/threshold_h3_panel_CER_poverty_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_panel_CER_poverty_censoring_controls.parquet
+              <- 10_SQ2_threshold
+          data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_panel_DII_FIAR_censoring_controls.parquet
+              <- 10_SQ2_threshold
+          data/processed/threshold_h3_panel_DII_poverty_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_panel_DII_poverty_censoring_controls.parquet
+              <- 10_SQ2_threshold
+          data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
+          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
+          output/tables/sq1/primary/response/fiar_response_gradient.csv  <- 09c
+            column-level detail in the INPUTS section below
+OUTPUTS   output/figures/diagnostics/c20_rescue_units.png
+          output/tables/sq1/diagnostics/c20_rescue/c20_by_state.csv
+          output/tables/sq1/diagnostics/c20_rescue/c20_code_population.csv
+          output/tables/sq1/diagnostics/c20_rescue/c20_component_sizes.csv
+          output/tables/sq1/diagnostics/c20_rescue/c20_components.csv
+          output/tables/sq1/diagnostics/c20_rescue/c20_full_exit_codes.csv
+          output/tables/sq1/diagnostics/c20_rescue/c20_outcome_effect.csv
+          output/tables/sq1/diagnostics/c20_rescue/c20_outcome_effect_ext.csv
+          output/tables/sq1/diagnostics/c20_rescue/c20_panel_tract_flags.csv
+          output/tables/sq1/diagnostics/c20_rescue/c20_rescue_manifest.json
+          output/tables/sq1/diagnostics/c20_rescue/c20_rescue_units.csv
+          output/tables/sq1/diagnostics/c20_rescue/c20_sq2_cells.csv
+          output/tables/sq1/diagnostics/c20_rescue/c20_successor_flags.csv
 RUN       python scripts/c20_rescue_code_diagnostic.py [--allow-dirty] - a
           measurement record, not re-run (a re-run measures units, see below)
 REGISTER  C20

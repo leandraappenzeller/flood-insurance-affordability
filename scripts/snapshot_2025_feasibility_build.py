@@ -2,10 +2,18 @@
 
 PURPOSE   Regenerates the two committed artefacts of the 2026-08-21
           snapshot-2025 feasibility check. A one-off diagnostic.
-INPUTS    the check's temp working files (%TEMP%\\eq25);
-          data/processed/nfip_sfh_analysis.parquet and the rest listed below
-OUTPUTS   output/tables/pipeline/snapshot_2025_feasibility/
-          (snapshot_2025_feasibility_counts.csv, manifest.json)
+INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
+          data/processed/nfip_sfh_analysis.parquet  <- 03
+          data/raw/FimaNfipPoliciesV2.parquet  <- raw download
+          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
+          output/tables/nfip_long_run/nfip_source_completeness.csv  <- tracked table
+          output/tables/provenance/nfip_long_run_policy_count_manifest.json  <- tracked table
+            and the check's temp working files (%TEMP%\\eq25), which are gone: the
+            manifest is the record of 2026-08-21 and this script is not re-run. Its two
+            output/tables paths are where 15 wrote before CL-3.6 (now under
+            output/tables/pipeline/nfip_long_run/)
+OUTPUTS   output/tables/pipeline/snapshot_<year>_feasibility/manifest.json
+          output/tables/pipeline/snapshot_<year>_feasibility/snapshot_<year>_feasibility_counts.csv
 RUN       python scripts/snapshot_2025_feasibility_build.py - a record, not
           re-run
 REGISTER  -

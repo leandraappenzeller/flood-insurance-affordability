@@ -3,10 +3,35 @@
 PURPOSE   Asks whether DII as measured could show a threshold: code scale,
           floor and ceiling, lender restrictions, panel turnover. Measurement
           only.
-INPUTS    data/processed/nfip_sfh_analysis.parquet;
-          data/raw/FimaNfipPoliciesV2.parquet; 07b's tract-unit map;
-          output/tables/sq2/primary/threshold_h3_summary.csv
-OUTPUTS   output/tables/sq2/diagnostics/dii/; output/figures/diagnostics/
+INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
+          data/processed/fiar_tract_B19013_<year>.parquet  <- 09
+          data/processed/nfip_sfh_analysis.parquet  <- 03
+          data/processed/threshold_h3_residual_diagnostics_DII_FIAR_censoring_controls.parquet
+              <- 10_SQ2_threshold
+          data/processed/tract_units_<year>_<year>.parquet  <- 07b
+          data/processed/unit_panel_<year>_<year>.parquet  <- 07b
+          data/raw/FimaNfipPoliciesV2.parquet  <- raw download
+          data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
+          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
+          output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
+              <- sq2_hls
+          output/tables/sq2/primary/threshold_h3_summary.csv  <- 10_SQ2_threshold
+            10_SQ2_threshold's own inputs (the panel through 10's builders), the raw
+            extract (D7), its summary and the DII thesis-primary residual diagnostics
+            (D9); stage_inputs (D4.7b)
+OUTPUTS   output/figures/diagnostics/sq2_dii_diagnostic.png
+          output/tables/sq2/diagnostics/dii/sq2_dii_binned_means.csv
+          output/tables/sq2/diagnostics/dii/sq2_dii_by_mortgage_share.csv
+          output/tables/sq2/diagnostics/dii/sq2_dii_cdi_substitution.csv
+          output/tables/sq2/diagnostics/dii/sq2_dii_code_distribution.csv
+          output/tables/sq2/diagnostics/dii/sq2_dii_diagnostic_manifest.json
+          output/tables/sq2/diagnostics/dii/sq2_dii_floor_ceiling_by_fiar.csv
+          output/tables/sq2/diagnostics/dii/sq2_dii_floor_ceiling_tract_<year>.parquet
+          output/tables/sq2/diagnostics/dii/sq2_dii_granularity.csv
+          output/tables/sq2/diagnostics/dii/sq2_dii_lowess.csv
+          output/tables/sq2/diagnostics/dii/sq2_dii_new_business.csv
+          output/tables/sq2/diagnostics/dii/sq2_dii_residual_structure.csv
+          output/tables/sq2/diagnostics/dii/sq2_dii_sensitivity.csv
 RUN       python scripts/sq2_dii_diagnostic.py - a measurement record, not
           re-run; test_sq2_controls compares 10's censoring shares with its
           tract file
@@ -676,6 +701,34 @@ def _outputs_written(out_tables: str, figure: str, base_dir: str) -> list[str]:
     return [core_io.project_relative(p, base_dir) for p in files + [figure]]
 
 
+def stage_inputs(base_dir: str = BASE_DIR) -> list[Any]:
+    """Every file this diagnostic reads (D4.7b), as core_io.StageInput records.
+
+    10_SQ2_threshold's own declaration - the panel is rebuilt through 10's
+    builders - plus the raw extract (D7, originalNBDate), 10's summary (the
+    frozen fit) and the residual diagnostics of the DII thesis-primary cell
+    (D9), whose stem is 10's own intermediates_stem at PRIMARY_SPECIFICATION.
+    main() refuses a run whose D9 file is not this one; the manifest records
+    the declaration."""
+    import core_io
+    th = _load_numeric_module("_th10_for_dii_inputs", "10_SQ2_threshold.py")
+    stem = th.intermediates_stem("DII", "FIAR", th.PRIMARY_SPECIFICATION["DII"])
+    return [
+        *th.stage_inputs(base_dir),
+        core_io.StageInput(
+            path=os.path.join(base_dir, "data", "raw", "FimaNfipPoliciesV2.parquet"),
+            produced_by="(downloaded from OpenFEMA - FimaNfipPoliciesV2)"),
+        core_io.StageInput(
+            path=os.path.join(base_dir, "output", "tables", "sq2", "primary",
+                              "threshold_h3_summary.csv"),
+            produced_by="10_SQ2_threshold.py"),
+        core_io.StageInput(
+            path=os.path.join(base_dir, th.PROCESSED_DATA_DIR,
+                              f"threshold_h3_residual_diagnostics_{stem}.parquet"),
+            produced_by="10_SQ2_threshold.py"),
+    ]
+
+
 def main() -> None:
     """Run the DII diagnostic tasks and write their tables and figure."""
     started = time.time()
@@ -1097,6 +1150,11 @@ def main() -> None:
     print(f"  reading the DII thesis-primary cell: {_prim['threshold_variable']}"
           f"/{_prim['specification']}  (stem {_stem})")
     rpath = os.path.join(proc_dir, f"threshold_h3_residual_diagnostics_{_stem}.parquet")
+    declared = stage_inputs(BASE_DIR)
+    if os.path.normpath(rpath) not in {os.path.normpath(i.path) for i in declared}:
+        raise RuntimeError(
+            f"D9: the summary's DII thesis-primary cell ({_stem}) is not the cell "
+            f"stage_inputs() declares; the declaration and the run must agree.")
     if not os.path.exists(rpath):
         raise RuntimeError(
             f"D9: {os.path.basename(rpath)} is absent. It is written by "
@@ -1197,11 +1255,7 @@ def main() -> None:
     manifest = core_io.stage_manifest(
         analysis="SQ2 DII diagnostic D1-D9 (measurement only)",
         script="scripts/sq2_dii_diagnostic.py", base_dir=BASE_DIR,
-        input_paths=[i.path for i in th.stage_inputs(BASE_DIR)]
-        + [os.path.join(BASE_DIR, "data", "raw", "FimaNfipPoliciesV2.parquet"),
-           os.path.join(BASE_DIR, "output", "tables", "sq2", "primary",
-                        "threshold_h3_summary.csv"),
-           rpath],
+        input_paths=[i.path for i in declared if os.path.exists(i.path)],
         outputs=_outputs_written(OUT_TABLES, fig_path, BASE_DIR),
         runtime_seconds=time.time() - started,
         git=core_io.git_state(BASE_DIR), seed=None,

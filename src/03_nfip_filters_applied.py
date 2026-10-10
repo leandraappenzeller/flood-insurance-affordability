@@ -8,7 +8,8 @@ INPUTS    data/processed/nfip_sfh_primary.parquet  <- 00
             (D4.8, D4.6-5)
 OUTPUTS   data/processed/nfip_sfh_analysis.parquet
               -> 03b, 03c, 07, 07b, 09, 09b, 09c, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold,
-                 10b, 10d, 10e, 11, 11b, 11c, 14, 14b, 13, 15
+                 10b, 10d, 10e, 11, 11b, 11c, 14, 14b, 13, 15, c20_rescue_code_diagnostic,
+                 snapshot_2025_feasibility_build, sq2_cap_diagnostic, sq2_dii_diagnostic
           output/tables/provenance/nfip_filters_applied_manifest.json
             log output/logs/nfip_filters_applied.log
 RUN       python src/03_nfip_filters_applied.py [--allow-dirty] [--force]

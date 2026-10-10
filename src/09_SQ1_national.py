@@ -25,7 +25,7 @@ INPUTS    data/processed/fiar_sample_counts_B19013.csv  <- 07
             check
 OUTPUTS   data/processed/fiar_tract_B19013_<year>.parquet
               -> 09b, 09c, 09d, 09e, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold, 10b, 11, 11c,
-                 14, 14b, 13
+                 14, 14b, 13, c20_rescue_code_diagnostic, sq2_cap_diagnostic, sq2_dii_diagnostic
           data/processed/fiar_tract_B25119_owner_<year>.parquet  -> 09b, 09e
           output/tables/sq1/appendix/illustrative/top_fiar_tracts_<year>.csv
           output/tables/sq1/appendix/illustrative/top_premium_tracts_<year>.csv
