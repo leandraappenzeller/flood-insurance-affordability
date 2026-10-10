@@ -340,7 +340,8 @@ are left as they are on purpose:
 - **Sorted manifest outputs.** The `/outputs` lists keep the order the stage
   writes them; sorting would churn every manifest once for a cosmetic diff.
 - **The per-figure font sizes.** Role sizes come from the `STYLE_*` constants;
-  the 128 per-figure tunings in `13_figures.py` stay literal, because each is a
+  per-figure tuning in `13_figures.py` stays literal (98 `fontsize=` keyword
+  arguments with a numeric literal, counted on the AST), because each is a
   layout decision for one figure, not a role.
 - **A household-income series 2009-2024** beside stage 15's premium series:
   it needs ACS vintages 2009-2022, per-year policy weights and a bridge over
