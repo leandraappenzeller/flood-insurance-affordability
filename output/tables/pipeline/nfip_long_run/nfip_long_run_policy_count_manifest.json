@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-12T12:43:58+00:00",
-  "runtime_seconds": 89.349,
+  "executed_utc": "2026-10-12T12:55:44+00:00",
+  "runtime_seconds": 98.541,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "71bce6ee8d13e493ea858ff8cc6705450ee34c36",
+    "commit": "c962ac00e2cb7e0c2576f47974dd1e58fda22ce4",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -951,7 +951,7 @@
       "cache_path": "data/raw/openfema_v2_api/nfip_snapshot_partitions.json",
       "cache_sha256": "aadb3d2062539e58124d3ede8b497b7d2ee421ae11375a68a928e4a61e617345",
       "cache_entries": 1095,
-      "queried_utc": "2026-10-12T12:43:58.672338+00:00",
+      "queried_utc": "2026-10-12T12:55:44.958367+00:00",
       "deprecation": "v2 frozen 2026-06-01; withdrawn 2026-10-15; successor v3",
       "filter_shape": "canonical in-force rule translated to OData and asserted against 07's SQL predicate; snapshot partitioned by effective-date month, partition sum checked against an independent total",
       "lookback_months": 48,
@@ -1052,7 +1052,7 @@
     "output/figures/diagnostics/nfip_policies_in_force_2009_2025_plain.png": "54b1e835e155cf48230274ca41d0e02e1a1356113a14d1cd703394e0499dc116",
     "output/figures/diagnostics/nfip_sfh_median_premium_2009_2025.png": "6fbf3e2a19ddb42e0383909ed2c7744731fd0c5afee3b2dba727dd2a1285782d",
     "output/figures/diagnostics/nfip_sfh_portfolio_2009_2025.png": "ebd5592739b54f6bbf80dec5baa7735861744da5981abc644fbf02ca1bd7de9b",
-    "output/figures/diagnostics/nfip_policies_in_force_1978_2025.png": "ce700b1b249ac226d3cc3d3702df783e72942f8953bfd0448eaf47c93ca3e130"
+    "output/figures/diagnostics/nfip_policies_in_force_1978_2025.png": "f9958ee0de253c0fecc706444ebade25659fff71b9cad473ca2afcff30e54226"
   },
   "manifest_path": "output/tables/pipeline/nfip_long_run/nfip_long_run_policy_count_manifest.json"
 }
