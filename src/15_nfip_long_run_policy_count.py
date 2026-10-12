@@ -1708,6 +1708,9 @@ LONG_RUN_PERIODS: tuple[tuple[str, str, str], ...] = (
     ("Part 1: 1968-2012", "1968-01-01", "2012-07-06"),
     ("Part 2: 2012-2021", "2012-07-06", "2021-10-01"),
     ("Part 3: 2021-present", "2021-10-01", "2026-01-01"))
+#: The header strip the period titles sit in (FIG-LR-d): its height as a share
+#: of the figure, directly on top of the plot.
+LONG_RUN_HEADER_FRAC: float = 0.05
 #: The x-limits: half a year of margin either side (FIG-LR-b).
 LONG_RUN_XLIM: tuple[str, str] = ("1967-07-01", "2026-07-01")
 #: The last year drawn from FEMA's published counts; the stage's series follows.
@@ -1756,24 +1759,17 @@ def long_run_table(fema: pd.DataFrame, series: pd.DataFrame) -> pd.DataFrame:
 
 
 def draw_long_run(ax, table: pd.DataFrame, events: pd.DataFrame) -> None:
-    """Draw the long-run figure on *ax*: the period titles (two lines, each
-    centred in its period) along the top, one line of the policies in force at
-    each year-end, a thin vertical line per event with its short label
+    """Draw the plot of the long-run figure on *ax*: one line of the policies in
+    force at each year-end, a thin vertical line per event with its short label
     staggered along the bottom - the two period boundaries (BW-12, Risk Rating
     2.0) drawn heavier - and the no-data span from the programme's start to the
-    first data point shaded, with the pre-1978 note inside it (FIG-LR-c).
+    first data point shaded, with the pre-1978 note inside it (FIG-LR-c). The
+    period titles are not drawn here: they sit in the header strip above the
+    plot (draw_period_header, FIG-LR-d).
 
     *table* is long_run_table's frame, *events* read_reform_events'. The data
     line carries gid "policies_in_force". Returns nothing."""
     x_lo, x_hi = (pd.Timestamp(d) for d in LONG_RUN_XLIM)
-    for k, (title, start, end) in enumerate(LONG_RUN_PERIODS):
-        a, b = pd.Timestamp(start), pd.Timestamp(end)
-        if k == len(LONG_RUN_PERIODS) - 1:
-            b = x_hi        # the open-ended period is centred in its visible span
-        # 7 pt: at 8 pt "2021-present" is wider than the span between the Risk
-        # Rating 2.0 line and the right spine (FIG-LR-c2)
-        ax.text(a + (b - a) / 2, 6.42, title.replace(": ", "\n"), ha="center", va="top",
-                fontsize=7.0, color="#333333", zorder=4)
     x = [pd.Timestamp(int(y), 12, 31) for y in table["year"]]
     ax.axvspan(pd.Timestamp(LONG_RUN_PERIODS[0][1]), x[0], color="#ececec", zorder=0, lw=0)
     ax.plot(x, table["policies_in_force"].astype(float) / 1e6, "-", color="#1f4e79",
@@ -1797,9 +1793,56 @@ def draw_long_run(ax, table: pd.DataFrame, events: pd.DataFrame) -> None:
     ax.grid(axis="x", visible=False)
 
 
+def draw_period_header(fig, ax) -> list[tuple]:
+    """The header strip of the long-run figure (FIG-LR-d): a thin axes of
+    LONG_RUN_HEADER_FRAC of the figure's height on top of *ax* (shared x, no
+    gap, no ticks, no spines), one box per period spanning exactly its dates -
+    the open-ended last period to the right x-limit - light grey with a thin
+    dark border, adjacent boxes sharing their border line, the title centred in
+    one line at GL.STYLE_ANNOT.
+
+    *fig* is the figure, *ax* the plot, already laid out. Returns one
+    (text, x0, x1, title) per period, x in date numbers, for fit_period_titles."""
+    import matplotlib.dates as mdates
+    from matplotlib.patches import Rectangle
+    pos = ax.get_position()
+    hax = fig.add_axes((pos.x0, pos.y1, pos.width, LONG_RUN_HEADER_FRAC), sharex=ax)
+    hax.set_ylim(0, 1)
+    hax.set_axis_off()
+    x_hi = pd.Timestamp(LONG_RUN_XLIM[1])
+    out = []
+    for k, (title, start, end) in enumerate(LONG_RUN_PERIODS):
+        last = k == len(LONG_RUN_PERIODS) - 1
+        x0 = mdates.date2num(pd.Timestamp(start))
+        x1 = mdates.date2num(x_hi if last else pd.Timestamp(end))
+        hax.add_patch(Rectangle((x0, 0), x1 - x0, 1, facecolor="#e8e8e8",
+                                edgecolor="#333333", lw=0.8, clip_on=False))
+        text = hax.text(x0 + (x1 - x0) / 2, 0.5, title.replace(": ", "  "), ha="center",
+                        va="center", fontsize=GL.STYLE_ANNOT, color="#333333")
+        out.append((text, x0, x1, title))
+    return out
+
+
+def fit_period_titles(header: list[tuple]) -> None:
+    """Fall back to two lines at 7 pt for each period title whose one 8 pt line
+    is wider than its box less a 3 pt pad on either side (measured on the drawn
+    figure, after layout).
+
+    *header* is draw_period_header's list. Returns nothing."""
+    for text, x0, x1, title in header:
+        fig = text.figure
+        r = fig.canvas.get_renderer()
+        hax = text.axes
+        box = abs(hax.transData.transform((x1, 0))[0] - hax.transData.transform((x0, 0))[0])
+        if text.get_window_extent(renderer=r).width > box - 2 * 3 * fig.dpi / 72:
+            text.set_text(title.replace(": ", "\n"))
+            text.set_fontsize(7.0)
+
+
 def write_long_run_figure(table: pd.DataFrame, events: pd.DataFrame, path: str) -> bool:
     """The chapter 2 background figure: NFIP policies in force 1978-2025 as one
-    line, the three periods shaded, the reforms marked (draw_long_run), the
+    line, the reforms marked (draw_long_run), the three periods titled in a
+    header strip on top of the plot (draw_period_header, fit_period_titles), the
     source note under the axes; no title (the caption carries it).
 
     *table* is long_run_table's frame, *events* read_reform_events', *path* the
@@ -1819,7 +1862,10 @@ def write_long_run_figure(table: pd.DataFrame, events: pd.DataFrame, path: str) 
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
     fig.text(0.01, 0.01, LONG_RUN_NOTE, ha="left", va="bottom", fontsize=7.0,
              color="#555555")
-    fig.tight_layout(rect=(0, 0.04, 1, 1))
+    # the plot is laid out first, leaving the strip's height free at the top;
+    # the strip is then placed on the plot's top spine (FIG-LR-d)
+    fig.tight_layout(rect=(0, 0.04, 1, 1 - LONG_RUN_HEADER_FRAC))
+    fit_period_titles(draw_period_header(fig, ax))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=150)
     plt.close(fig)
