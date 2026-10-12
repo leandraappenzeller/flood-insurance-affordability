@@ -1777,7 +1777,9 @@ def draw_long_run(ax, table: pd.DataFrame, events: pd.DataFrame) -> None:
                 va="bottom", fontsize=7.0, color="#333333", zorder=5)
     ax.text(pd.Timestamp("1969-03-01"), 5.6, "no published annual\nseries before 1978",
             fontsize=7.0, color="#555555", va="top")
-    ax.set_xlim(pd.Timestamp("1968-01-01"), pd.Timestamp("2026-01-01"))
+    # half a year of margin: the 2025 marker clears the right spine, NFIA 1968
+    # the left one (FIG-LR-b); the period bands keep their boundaries
+    ax.set_xlim(pd.Timestamp("1967-07-01"), pd.Timestamp("2026-07-01"))
     ax.set_ylim(0, 6.5)
     ax.set_ylabel("Policies in force (millions)", fontsize=GL.STYLE_AXIS_LABEL)
     ax.tick_params(labelsize=GL.STYLE_TICK)
