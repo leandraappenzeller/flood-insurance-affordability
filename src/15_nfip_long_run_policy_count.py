@@ -1754,31 +1754,34 @@ def long_run_table(fema: pd.DataFrame, series: pd.DataFrame) -> pd.DataFrame:
 
 
 def draw_long_run(ax, table: pd.DataFrame, events: pd.DataFrame) -> None:
-    """Draw the long-run figure on *ax*: the period bands with two-line titles
-    along the top, one line of the policies in force at each year-end, a thin
-    vertical line per event with its short label staggered along the bottom,
-    and the pre-1978 note at the top left.
+    """Draw the long-run figure on *ax*: the period titles (two lines, each
+    centred in its period) along the top, one line of the policies in force at
+    each year-end, a thin vertical line per event with its short label
+    staggered along the bottom - the two period boundaries (BW-12, Risk Rating
+    2.0) drawn heavier - and the no-data span from the programme's start to the
+    first data point shaded, with the pre-1978 note inside it (FIG-LR-c).
 
     *table* is long_run_table's frame, *events* read_reform_events'. The data
     line carries gid "policies_in_force". Returns nothing."""
-    bands = ("#f3f3f3", "#e4e4e4", "#f3f3f3")
-    for (title, start, end), colour in zip(LONG_RUN_PERIODS, bands, strict=True):
+    for title, start, end in LONG_RUN_PERIODS:
         a, b = pd.Timestamp(start), pd.Timestamp(end)
-        ax.axvspan(a, b, color=colour, zorder=0, lw=0)
         ax.text(a + (b - a) / 2, 6.42, title.replace(": ", "\n"), ha="center", va="top",
                 fontsize=GL.STYLE_ANNOT, color="#333333", zorder=4)
     x = [pd.Timestamp(int(y), 12, 31) for y in table["year"]]
+    ax.axvspan(pd.Timestamp(LONG_RUN_PERIODS[0][1]), x[0], color="#ececec", zorder=0, lw=0)
     ax.plot(x, table["policies_in_force"].astype(float) / 1e6, "-", color="#1f4e79",
             lw=1.8, marker="o", ms=3, zorder=3, gid="policies_in_force")
     for i, (_, e) in enumerate(events.iterrows()):
         d = event_date(e["date"])
-        ax.axvline(d, color="#666666", lw=0.7, zorder=2)
+        boundary = bool(e["period_boundary"])
+        ax.axvline(d, color="#444444" if boundary else "#666666",
+                   lw=1.3 if boundary else 0.7, zorder=2)
         ax.text(d, (0.12, 1.55)[i % 2], f"{e['short_label']} ", rotation=90, ha="right",
                 va="bottom", fontsize=7.0, color="#333333", zorder=5)
     ax.text(pd.Timestamp("1969-03-01"), 5.6, "no published annual\nseries before 1978",
             fontsize=7.0, color="#555555", va="top")
     # half a year of margin: the 2025 marker clears the right spine, NFIA 1968
-    # the left one (FIG-LR-b); the period bands keep their boundaries
+    # the left one (FIG-LR-b)
     ax.set_xlim(pd.Timestamp("1967-07-01"), pd.Timestamp("2026-07-01"))
     ax.set_ylim(0, 6.5)
     ax.set_ylabel("Policies in force (millions)", fontsize=GL.STYLE_AXIS_LABEL)
