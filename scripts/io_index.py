@@ -191,6 +191,10 @@ EXTRA_OUTPUTS_PRIMARY: dict[str, tuple[str, ...]] = {
             "floor_ceiling_tract_<year>.parquet", "granularity.csv", "lowess.csv",
             "new_business.csv", "residual_structure.csv", "sensitivity.csv"))
     + ("output/figures/diagnostics/sq2_dii_diagnostic.png",),
+    # FIG-LR-1: 15's next run (run_fig_lr) writes the events copy; the long-run
+    # table and figure normalise to paths its manifest already lists
+    "15_nfip_long_run_policy_count": (
+        "output/tables/pipeline/nfip_long_run/nfip_reform_events.csv",),
 }
 # Where the declarations and manifests missed what the code does (D4.6,
 # 2026-10-09), each fixed in code by D4.8 and realised in the record by the
@@ -222,6 +226,10 @@ FINDINGS: dict[str, str] = {
                "manifest (CL-4.7) predates core_io.stage_manifest and lists no inputs "
                "and no outputs. D4.7b: stage_inputs of its own, recorded in the "
                "manifest; the outputs pre-listed until run_d47b",
+    "FIG-LR-1": "15 draws the long-run figure 1978-2025 from two new tracked "
+                "references (declared in stage_inputs) and copies the reform "
+                "events beside its tables; until run_fig_lr its committed manifest "
+                "does not list the copy, so the copy is pre-listed",
 }
 # Stages whose manifest paths are relative to the run root (base_dir=RUN_ROOT),
 # so in a pass "data/..." is the pass tree's and "../../data/raw" the shared raw.

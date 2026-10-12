@@ -8,6 +8,8 @@ PURPOSE   Builds the annual national NFIP policies-in-force series at
 INPUTS    data/processed/nfip_sfh_analysis.parquet  <- 03
           data/raw/FimaNfipPoliciesV2.parquet  <- raw download
           data/reference/cpi_u_reference.csv  <- reference
+          data/reference/fema_policies_in_force_<year>_<year>.csv  <- reference
+          data/reference/nfip_reform_events.csv  <- reference
           output/tables/pipeline/nfip_long_run/feasibility_<year>_<year>/annual_policy_snapshot_counts_<year>_<year>.csv
               <- tracked table
             the local OpenFEMA v2 extract (pulled 2026-08-25, refreshed 2026-06-01); the OpenFEMA
@@ -27,6 +29,7 @@ OUTPUTS   output/figures/diagnostics/nfip_policies_in_force_<year>_<year>.png
           output/tables/pipeline/nfip_long_run/nfip_policies_in_force_validation_<year>_<year>.csv
           output/tables/pipeline/nfip_long_run/nfip_policycount_counting_unit_diagnostic.csv
           output/tables/pipeline/nfip_long_run/nfip_puerto_rico_diagnostic.csv
+          output/tables/pipeline/nfip_long_run/nfip_reform_events.csv
           output/tables/pipeline/nfip_long_run/nfip_sfh_counting_unit_safety_check.csv
           output/tables/pipeline/nfip_long_run/nfip_sfh_median_premium_<year>_<year>.csv
           output/tables/pipeline/nfip_long_run/nfip_sfh_portfolio_<year>_<year>.csv
@@ -56,7 +59,8 @@ CONTENTS  1 IMPORTS                       (imports)
           8 SERIES ASSEMBLY               sanity_check, gate_verdicts
           9 FIGURE                        write_diagnostic_figure,
                                           write_sfh_premium_figure,
-                                          write_sfh_portfolio_figure
+                                          write_sfh_portfolio_figure,
+                                          long_run_table, write_long_run_figure
           10 MAIN                         main
 CONTRACT  EVERY YEAR 2009-2025 COMES FROM THE LOCAL EXTRACT (author decision
           2026-10-05, closing F-105). 2025 is published only behind TWO
@@ -229,6 +233,11 @@ SFH_PREMIUM_FIG: str = "nfip_sfh_median_premium_2009_2025.png"
 # CL-4.12: coverage, deductibles and contents take-up of owner-SFH policies.
 SFH_PORTFOLIO_TABLE: str = "nfip_sfh_portfolio_2009_2025.csv"
 SFH_PORTFOLIO_FIG: str = "nfip_sfh_portfolio_2009_2025.png"
+# FIG-LR: policies in force 1978-2025, FEMA's published counts to 2008 and this
+# stage's series from 2009, one line; the reform events it marks, copied beside it.
+LONG_RUN_TABLE: str = "nfip_policies_in_force_1978_2025.csv"
+LONG_RUN_FIG: str = "nfip_policies_in_force_1978_2025.png"
+REFORM_EVENTS_COPY: str = "nfip_reform_events.csv"
 
 # #####################################################################
 # 3  CONSTANTS
@@ -328,13 +337,29 @@ INDEX_BASE_YEAR: int = 2009
 # FEMA, "Total Policies in Force by Calendar Year", measured at calendar
 # year-end. The page was retired from fema.gov during 2020; these values are
 # from the Internet Archive capture of 2020-06-01, whose own "Last Updated"
-# stamp is 05/08/2020. Only the overlap with the microdata is carried here: the
-# 1978-2008 part of that table is real and is discussed in the doc, but it is
-# not a validation target because no microdata exist to compare it against.
-FEMA_PUBLISHED_PIF: dict[int, int] = {
-    2009: 5700235, 2010: 5645436, 2011: 5646144, 2012: 5620017, 2013: 5568642,
-    2014: 5406725, 2015: 5205094, 2016: 5081470, 2017: 5133785, 2018: 5178978,
-}
+# stamp is 05/08/2020. The whole table, 1978-2018, is the tracked reference
+# FEMA_PIF_RELPATH (FIG-LR) - its one home. The validation reads the overlap with
+# the microdata, 2009-2018; 1978-2008 is drawn in the long-run figure only, since
+# no microdata exist to compare it against.
+FEMA_PIF_RELPATH: str = os.path.join("data", "reference",
+                                     "fema_policies_in_force_1978_2018.csv")
+#: The reform events the long-run figure marks (dates, labels, citations).
+REFORM_EVENTS_RELPATH: str = os.path.join("data", "reference", "nfip_reform_events.csv")
+#: The validation years: FEMA's published series overlaps the microdata here.
+FEMA_VALIDATION_YEARS: tuple[int, ...] = tuple(range(2009, 2019))
+
+
+def fema_published_pif(base_dir: str,
+                       years: tuple[int, ...] = FEMA_VALIDATION_YEARS) -> dict[int, int]:
+    """FEMA's published year-end counts of *years*, read from FEMA_PIF_RELPATH.
+
+    *base_dir* is the repository root. Returns {year: policies in force}."""
+    t = pd.read_csv(os.path.join(base_dir, FEMA_PIF_RELPATH))
+    t = t[t["year"].isin(years)]
+    return {int(y): int(v) for y, v in zip(t["year"], t["policies_in_force"], strict=True)}
+
+
+FEMA_PUBLISHED_PIF: dict[int, int] = fema_published_pif(BASE_DIR)
 FEMA_PUBLISHED_SOURCE: str = (
     "FEMA, 'Total Policies in Force by Calendar Year', "
     "https://www.fema.gov/total-policies-force-calendar-year "
@@ -409,7 +434,8 @@ API_OPTIONAL_BUDGET_S: float = 900.0
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     """Every repository file this stage reads: the local OpenFEMA extract, 03's
-    analysis file, the CPI-U reference and the feasibility table.
+    analysis file, the CPI-U reference, the feasibility table and, since FIG-LR,
+    FEMA's published counts and the reform events.
 
     The extract's depends_on is empty: it is a downloaded OpenFEMA release, derived
     from nothing inside this repository, so no upstream artefact can supersede
@@ -433,6 +459,13 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
         core_io.StageInput(
             path=os.path.join(base_dir, FEASIBILITY_RELPATH),
             produced_by="(tracked; the completed 2000-2025 feasibility diagnostic)"),
+        # FIG-LR: the validation counts 2009-2018 and the long-run figure.
+        core_io.StageInput(
+            path=os.path.join(base_dir, FEMA_PIF_RELPATH),
+            produced_by="(tracked; FEMA's published counts 1978-2018, archived page)"),
+        core_io.StageInput(
+            path=os.path.join(base_dir, REFORM_EVENTS_RELPATH),
+            produced_by="(tracked; the reform events of the chapter 2 figure)"),
     ]
 
 
@@ -1669,6 +1702,118 @@ def write_sfh_portfolio_figure(tbl: pd.DataFrame, prem_tbl: pd.DataFrame, path: 
     return True
 
 
+# --- FIG-LR: policies in force 1978-2025 (chapter 2 background) -------------
+#: The three narrative periods of the chapter: (title, start, end).
+LONG_RUN_PERIODS: tuple[tuple[str, str, str], ...] = (
+    ("Part 1: 1968-2012", "1968-01-01", "2012-07-06"),
+    ("Part 2: 2012-2021", "2012-07-06", "2021-10-01"),
+    ("Part 3: 2021-present", "2021-10-01", "2026-01-01"))
+#: The last year drawn from FEMA's published counts; the stage's series follows.
+LONG_RUN_FEMA_LAST_YEAR: int = 2008
+LONG_RUN_SOURCE_FEMA: str = "FEMA"
+LONG_RUN_SOURCE_OWN: str = "OpenFEMA reconstruction"
+LONG_RUN_NOTE: str = (
+    "1978-2008: FEMA, Total Policies in Force by Calendar Year; 2009-2025: OpenFEMA v2 "
+    "year-end snapshots (this thesis), about 2 % below FEMA's published counts in the "
+    "overlap years 2009-2018")
+
+
+def read_reform_events(path: str) -> pd.DataFrame:
+    """The reform events, every column as text (a month-precision date stays YYYY-MM).
+
+    *path* is the events file. Returns the frame."""
+    return pd.read_csv(path, dtype=str, keep_default_na=False)
+
+
+def event_date(date: str) -> pd.Timestamp:
+    """An event's date; a month-precision date (YYYY-MM) is drawn on the 15th.
+
+    *date* is the events file's date cell. Returns the timestamp."""
+    return pd.Timestamp(date if len(date) == 10 else f"{date}-15")
+
+
+def long_run_table(fema: pd.DataFrame, series: pd.DataFrame) -> pd.DataFrame:
+    """One row per year 1978-2025: FEMA's published count to LONG_RUN_FEMA_LAST_YEAR,
+    the stage's own series from the next year on, joined without any adjustment.
+
+    *fema* is the FEMA_PIF_RELPATH table, *series* the stage's series. Returns
+    year, policies_in_force, source and fema_published (FEMA's count in the
+    overlap years 2009-2018, empty elsewhere)."""
+    a = fema.loc[fema["year"] <= LONG_RUN_FEMA_LAST_YEAR, ["year", "policies_in_force"]]
+    a = a.assign(source=LONG_RUN_SOURCE_FEMA)
+    b = series.loc[series["year"] > LONG_RUN_FEMA_LAST_YEAR, ["year", "policies_in_force"]]
+    b = b.assign(source=LONG_RUN_SOURCE_OWN)
+    out = pd.concat([a, b], ignore_index=True)
+    out["year"] = out["year"].astype(int)
+    out["policies_in_force"] = out["policies_in_force"].astype("Int64")
+    overlap = fema.set_index("year")["policies_in_force"]
+    out["fema_published"] = [overlap[y] if y > LONG_RUN_FEMA_LAST_YEAR and y in overlap.index
+                             else pd.NA for y in out["year"]]
+    out["fema_published"] = out["fema_published"].astype("Int64")
+    return out.sort_values("year", ignore_index=True)
+
+
+def draw_long_run(ax, table: pd.DataFrame, events: pd.DataFrame) -> None:
+    """Draw the long-run figure on *ax*: the period bands with two-line titles
+    along the top, one line of the policies in force at each year-end, a thin
+    vertical line per event with its short label staggered along the bottom,
+    and the pre-1978 note at the top left.
+
+    *table* is long_run_table's frame, *events* read_reform_events'. The data
+    line carries gid "policies_in_force". Returns nothing."""
+    bands = ("#f3f3f3", "#e4e4e4", "#f3f3f3")
+    for (title, start, end), colour in zip(LONG_RUN_PERIODS, bands, strict=True):
+        a, b = pd.Timestamp(start), pd.Timestamp(end)
+        ax.axvspan(a, b, color=colour, zorder=0, lw=0)
+        ax.text(a + (b - a) / 2, 6.42, title.replace(": ", "\n"), ha="center", va="top",
+                fontsize=GL.STYLE_ANNOT, color="#333333", zorder=4)
+    x = [pd.Timestamp(int(y), 12, 31) for y in table["year"]]
+    ax.plot(x, table["policies_in_force"].astype(float) / 1e6, "-", color="#1f4e79",
+            lw=1.8, marker="o", ms=3, zorder=3, gid="policies_in_force")
+    for i, (_, e) in enumerate(events.iterrows()):
+        d = event_date(e["date"])
+        ax.axvline(d, color="#666666", lw=0.7, zorder=2)
+        ax.text(d, (0.12, 1.55)[i % 2], f"{e['short_label']} ", rotation=90, ha="right",
+                va="bottom", fontsize=7.0, color="#333333", zorder=5)
+    ax.text(pd.Timestamp("1969-03-01"), 5.6, "no published annual\nseries before 1978",
+            fontsize=7.0, color="#555555", va="top")
+    ax.set_xlim(pd.Timestamp("1968-01-01"), pd.Timestamp("2026-01-01"))
+    ax.set_ylim(0, 6.5)
+    ax.set_ylabel("Policies in force (millions)", fontsize=GL.STYLE_AXIS_LABEL)
+    ax.tick_params(labelsize=GL.STYLE_TICK)
+    ax.grid(axis="y", alpha=0.3)
+    ax.grid(axis="x", visible=False)
+
+
+def write_long_run_figure(table: pd.DataFrame, events: pd.DataFrame, path: str) -> bool:
+    """The chapter 2 background figure: NFIP policies in force 1978-2025 as one
+    line, the three periods shaded, the reforms marked (draw_long_run), the
+    source note under the axes; no title (the caption carries it).
+
+    *table* is long_run_table's frame, *events* read_reform_events', *path* the
+    PNG written. Returns False when matplotlib is unavailable, True otherwise."""
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.dates as mdates
+        import matplotlib.pyplot as plt
+    except ImportError as exc:     # D4.4: only a missing matplotlib skips the figure
+        print(f"  figure skipped: matplotlib unavailable ({type(exc).__name__}: {exc})")
+        return False
+
+    fig, ax = plt.subplots(figsize=(10, 5.6))
+    draw_long_run(ax, table, events)
+    ax.xaxis.set_major_locator(mdates.YearLocator(5))
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
+    fig.text(0.01, 0.01, LONG_RUN_NOTE, ha="left", va="bottom", fontsize=7.0,
+             color="#555555")
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+    return True
+
+
 # #####################################################################
 # 10  MAIN
 # #####################################################################
@@ -2029,6 +2174,19 @@ def main(allow_dirty: bool = False, force: bool = False,
                         written, base_dir)
     core_io.write_table(sfh_tbl, out_dir, SFH_PREMIUM_TABLE, written, base_dir)
     core_io.write_table(pf_tbl, out_dir, SFH_PORTFOLIO_TABLE, written, base_dir)
+    # FIG-LR: the long-run table and the events it marks, copied with LF line
+    # endings (the reference is CRLF in an autocrlf checkout; F-49).
+    fema_ref = pd.read_csv(os.path.join(base_dir, FEMA_PIF_RELPATH))
+    events = read_reform_events(os.path.join(base_dir, REFORM_EVENTS_RELPATH))
+    long_run = long_run_table(fema_ref, series)
+    core_io.write_table(long_run, out_dir, LONG_RUN_TABLE, written, base_dir)
+    events_copy = os.path.join(out_dir, REFORM_EVENTS_COPY)
+    with open(os.path.join(base_dir, REFORM_EVENTS_RELPATH), encoding="utf-8",
+              newline="") as fh:
+        events_text = fh.read().replace("\r\n", "\n")
+    with open(events_copy, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(events_text)
+    written.append(core_io.project_relative(events_copy, base_dir))
 
     fig_written: list[str] = []
     for fig_name, with_published in zip(FIG_FILES, (True, False), strict=True):
@@ -2042,6 +2200,10 @@ def main(allow_dirty: bool = False, force: bool = False,
         fig_written.append(fig_path)
     fig_path = os.path.join(base_dir, FIG_DIR, SFH_PORTFOLIO_FIG)
     if write_sfh_portfolio_figure(pf_tbl, sfh_tbl, fig_path, gap=pf_gap):
+        written.append(core_io.project_relative(fig_path, base_dir))
+        fig_written.append(fig_path)
+    fig_path = os.path.join(base_dir, FIG_DIR, LONG_RUN_FIG)
+    if write_long_run_figure(long_run, events, fig_path):
         written.append(core_io.project_relative(fig_path, base_dir))
         fig_written.append(fig_path)
 

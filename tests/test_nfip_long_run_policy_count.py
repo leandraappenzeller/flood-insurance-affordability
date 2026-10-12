@@ -1,12 +1,12 @@
 """test_nfip_long_run_policy_count.py - 15's national policies-in-force series
 
 COVERS    15_nfip_long_run_policy_count.{_in_force_sql, add_derived_columns,
-          bridge_table, gate_verdicts, local_series, OpenFemaClient._get}
-          and its constants
+          bridge_table, gate_verdicts, local_series, OpenFemaClient._get,
+          fema_published_pif, long_run_table, draw_long_run} and its constants
 PINS      -
 FIXTURES  mod, source, series, synthetic, synth_result
-DATA      reads tracked output/ tables
-REGISTER  F-105; CL-4.12; F-127; D4.4
+DATA      reads tracked output/ tables and data/reference/ files
+REGISTER  F-105; CL-4.12; F-127; D4.4; FIG-LR
 
 PURPOSE
 -------
@@ -503,3 +503,80 @@ def test_a_programming_error_in_the_request_is_not_retried(mod, tmp_path,
     with pytest.raises(TypeError, match="bad argument"):
         client._get({"$top": "1"})
     assert len(calls) == 1
+
+
+# =============================================================
+# FIG-LR: policies in force 1978-2025
+# =============================================================
+
+FEMA_REF = os.path.join(_REPO, "data", "reference", "fema_policies_in_force_1978_2018.csv")
+EVENTS_REF = os.path.join(_REPO, "data", "reference", "nfip_reform_events.csv")
+
+
+@pytest.fixture
+def long_run(mod, series) -> pd.DataFrame:
+    """long_run_table on the reference file and the committed series."""
+    return mod.long_run_table(pd.read_csv(FEMA_REF), series)
+
+
+def test_fema_published_pif_has_one_home(mod, source) -> None:
+    """FIG-LR (D4.2, one home per value): the validation counts are the reference
+    file's 2009-2018 rows, and no count is typed in the stage."""
+    ref = pd.read_csv(FEMA_REF).set_index("year")["policies_in_force"]
+    assert mod.FEMA_PUBLISHED_PIF == {y: int(ref[y]) for y in range(2009, 2019)}
+    for value in ref.loc[2009:2018]:
+        assert str(int(value)) not in source
+
+
+def test_long_run_table_fema_rows_equal_the_reference(long_run) -> None:
+    """1978-2008 is FEMA's published count, row for row; 2009-2018 carries FEMA's
+    count beside the stage's own as fema_published."""
+    ref = pd.read_csv(FEMA_REF).set_index("year")["policies_in_force"]
+    fema = long_run[long_run["source"] == "FEMA"].set_index("year")
+    assert list(fema.index) == list(range(1978, 2009))
+    assert (fema["policies_in_force"] == ref.loc[1978:2008]).all()
+    overlap = long_run.set_index("year").loc[2009:2018, "fema_published"]
+    assert (overlap == ref.loc[2009:2018]).all()
+    assert long_run.set_index("year")["fema_published"].drop(range(2009, 2019)).isna().all()
+
+
+def test_plotted_values_equal_the_two_sources(mod, series, long_run) -> None:
+    """The one line is FEMA's reference counts for 1978-2008 and the stage's own
+    series for 2009-2025, joined without any adjustment."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots()
+    mod.draw_long_run(ax, long_run, mod.read_reform_events(EVENTS_REF))
+    (line,) = [ln for ln in ax.get_lines() if ln.get_gid() == "policies_in_force"]
+    plotted = [round(v * 1e6) for v in line.get_ydata()]
+    plt.close(fig)
+    ref = pd.read_csv(FEMA_REF).set_index("year")["policies_in_force"]
+    own = series.set_index("year")["policies_in_force"]
+    expected = [int(ref[y]) for y in range(1978, 2009)] + [int(own[y]) for y in range(2009, 2026)]
+    assert plotted == expected
+
+
+def test_every_event_has_a_date_label_and_source() -> None:
+    """The reform events file: a full or month-precision date, a short label and
+    a source per row; the two period boundaries are BW-12 and Risk Rating 2.0."""
+    events = pd.read_csv(EVENTS_REF, dtype=str, keep_default_na=False)
+    assert events["date"].str.fullmatch(r"\d{4}-\d{2}(-\d{2})?").all()
+    assert (events["short_label"] != "").all() and (events["source"] != "").all()
+    bounds = events[events["period_boundary"] != ""].set_index("short_label")
+    assert bounds["period_boundary"].to_dict() == {"BW-12": "start of Part 2",
+                                                   "Risk Rating 2.0": "start of Part 3"}
+
+
+def test_the_long_run_figure_is_hashed_in_the_manifest(source) -> None:
+    """F-50: main appends the long-run figure to fig_written, the list whose
+    sha256 the manifest records under figure_sha256."""
+    import ast
+    main = next(n for n in ast.walk(ast.parse(source))
+                if isinstance(n, ast.FunctionDef) and n.name == "main")
+    hits = [n for n in ast.walk(main) if isinstance(n, ast.If)
+            and "write_long_run_figure" in ast.unparse(n.test)
+            and "fig_written.append(fig_path)" in ast.unparse(n)]
+    assert len(hits) == 1
+    assert "core_io.figure_hashes(fig_written" in ast.unparse(main)
+
