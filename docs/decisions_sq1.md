@@ -5221,3 +5221,84 @@ only, every output byte-identical [run]; the dii manifest is now in the
 stage format with 11 inputs (the DII residual parquet among them) and
 12 outputs, which closes D4.7b-1. Suite at 9598181: 2162 passed,
 1 xfailed, 2,163 collected (+7 tests) [run]. Pushed, both branches.
+
+
+## FIG-LR (2026-10-12): NFIP policies in force 1978-2025, one line, periods shaded, reforms marked
+
+Purpose: the Chapter 2 background figure - how large the NFIP book was
+at every calendar year-end from 1978 to 2025, with the chapter's three
+periods and the reforms it discusses. Descriptive context, no hypothesis.
+
+Data (values from tables, never read off a figure):
+- 1978-2008: FEMA, "Total Policies in Force by Calendar Year", calendar
+  year-end counts; the page was retired from fema.gov in 2020 and was
+  read from the Internet Archive capture of 2020-06-01 09:44:05 (page
+  "Last Updated: 05/08/2020") by the planning instance on 2026-10-12.
+  Stored as data/reference/fema_policies_in_force_1978_2018.csv (41
+  rows, 1978-2018). Checks [run]: rows 2000-2018 equal official_count in
+  feasibility_2000_2025/validation_against_official_nfip_statistics.csv
+  (19 of 19); rows 2009-2018 equal the values 15 validates against (10
+  of 10). Michel-Kerjan (2010) Figure 1 shows the same series 1978-2009
+  and is cited in the text, not used as data.
+- 2009-2025: the stage's own series nfip_policies_in_force_2009_2025.csv
+  (OpenFEMA v2 year-end snapshots, SUM(policyCount)), the same data as
+  SQ1-SQ3. Joined at 2009 WITHOUT adjustment (author ruling: one line,
+  keep it simple). In the overlap 2009-2018 the reconstruction sits 1.30
+  to 2.22 % below FEMA's published counts [run]; the figure's source note
+  and the thesis caption say so; the merged table carries fema_published
+  for 2009-2018 beside the plotted value.
+- Reform events: data/reference/nfip_reform_events.csv - NFIA 1968-08-01,
+  the 1969 emergency program 1969-12-24 (Pub. L. 91-152 sec. 408), FDPA
+  1973-12-31, EO 12127 1979-03-31, NFIRA 1994-09-23, Katrina landfall
+  2005-08-29 (marker for the 2005 hurricane season), BW-12 2012-07-06,
+  HFIAA 2014-03-21, FEMA affordability framework April 2018 (month
+  precision, drawn at 2018-04-15), Risk Rating 2.0 2021-10-01 (from 15's
+  RR2_NEW_POLICIES). Nine dates verified by the planning instance on
+  2026-10-12 against Cornell LII notes to 42 U.S.C. 4001 and 4056, the
+  Federal Register codification of EO 12127, and FEMA/PreventionWeb for
+  the April 2018 report; the author's chapter citations are copied into
+  the source column. 1968 was added to the author's list because Part 1
+  starts there; 1983 (WYO) and 1990 (CRS) are in the chapter text but
+  not on the author's list and are not drawn.
+
+Design (author rulings 2026-10-12): one solid line, small markers, no
+legend; values placed at 31 December of their year (so the 1978 value
+sits at the 1979 tick, and the Katrina line stands before the 2005->2006
+jump) - the caption states "values at calendar year-end"; x from
+1967-07-01 to 2026-07-01 (FIG-LR-b: half a year of margin so the 2025
+marker and the NFIA label clear the spines); y 0-6.5 million, horizontal
+grid only; three shaded bands with two-line titles - Part 1 1968-01-01
+to 2012-07-06, Part 2 to 2021-10-01, Part 3 to 2026-01-01 (boundaries at
+the BW-12 and Risk Rating 2.0 dates, which makes the chapter's
+"2021-present" and "2022-present" consistent); event labels staggered
+along the bottom (render A with labels near the top crossed the line);
+the note "no published annual series before 1978" top left; a one-line
+source note under the axes; no title in the image. FEMA_PUBLISHED_PIF
+now has one home - the reference file (values 2009-2018); the
+FEMA_PUBLISHED_SOURCE sentence stays in 15 so the validation table is
+byte-identical.
+
+Code and runs: 71bce6e (agent; two reference files declared in 15's
+stage_inputs, long_run_table / draw_long_run / write_long_run_figure in
+section 9, headers / io_index / data_flow regenerated, 5 tests in
+tests/test_nfip_long_run_policy_count.py: FEMA_PUBLISHED_PIF has one
+home, the merged table's FEMA rows equal the reference, plotted values
+equal the two sources, every event has date/label/source, the figure is
+hashed in the manifest; finding FIG-LR-1: the events copy pre-listed in
+io_index until the run). run_fig_lr (author's tree, 15 --offline
+--api-all-years, night-run guard): 76528ed - manifest + provenance.json,
+nfip_policies_in_force_1978_2025.csv (year, policies_in_force, source,
+fema_published) and nfip_reform_events.csv new; every other 15 output
+byte-identical [run]. FIG-LR-b c962ac0 (x margin) and its run 03bf6cd
+(manifest figure hash only [run]). Figures are untracked (gitignore
+output/*); the figure is pinned by its sha256 in the manifest like every
+other figure. Suite at 03bf6cd: 2167 passed, 1 xfailed, 2,168 collected
+[run]. Pushed, both branches.
+
+Caption for the thesis (proposal): "NFIP policies in force at calendar
+year-end, 1978-2025. 1978-2008: FEMA, Total Policies in Force by
+Calendar Year (page retired 2020; Internet Archive capture of 1 June
+2020); 2009-2025: year-end snapshots of the OpenFEMA v2 policy microdata
+(this thesis), which lie about 2 % below FEMA's published counts in the
+overlap years 2009-2018. Shading marks the three periods of this chapter;
+vertical lines mark the reforms at their enactment or effective dates."
