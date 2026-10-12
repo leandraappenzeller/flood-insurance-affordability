@@ -5302,3 +5302,31 @@ Calendar Year (page retired 2020; Internet Archive capture of 1 June
 (this thesis), which lie about 2 % below FEMA's published counts in the
 overlap years 2009-2018. Shading marks the three periods of this chapter;
 vertical lines mark the reforms at their enactment or effective dates."
+
+
+## FIG-LR-c (2026-10-12): the long-run figure without period bands; grey only where there are no data
+
+Author ruling after seeing the FIG-LR-b render: the grey shading must
+mean "no data", not "period", so the three period bands are gone and
+only the span from 1968-01-01 to the first data point (1978-12-31, read
+from the table) is shaded, with the note "no published annual series
+before 1978" inside it. The periods are now separated by the BW-12 and
+Risk Rating 2.0 lines drawn heavier (width 1.3, #444444; the other
+event lines 0.7, #666666 - which lines are heavier comes from the
+events file's period_boundary column) and by the two-line titles along
+the top. FIG-LR-c2: the Part 3 title touched the heavier Risk Rating
+2.0 line at 8 pt (title 74.7 px wide, visible span 73.6 px, measured in
+the figure); ruling: all three titles at 7 pt, wording unchanged, Part 3
+centred in its visible span (LONG_RUN_XLIM, one constant for the
+x-limits) - 4.2 px clear of the line, 5.1 px inside the spine.
+
+Code: 6023aee (bands, shading, heavier lines), 4de4605 (titles). Run
+c72159e (15 --offline --api-all-years, guard fig_lr_b): manifest figure
+hash and provenance.json only, every table byte-identical [run]. Suite
+at c72159e: 2167 passed, 1 xfailed, 2,168 collected [run]. Pushed, both
+branches. The caption proposal in the FIG-LR entry still holds, except
+its last sentence, which now reads: "The shaded area marks the years
+before FEMA's published series begins; the heavier vertical lines
+(BW-12, Risk Rating 2.0) separate the three periods of this chapter,
+the lighter ones mark the other reforms at their enactment or effective
+dates."
