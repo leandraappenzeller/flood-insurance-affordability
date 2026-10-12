@@ -1708,6 +1708,8 @@ LONG_RUN_PERIODS: tuple[tuple[str, str, str], ...] = (
     ("Part 1: 1968-2012", "1968-01-01", "2012-07-06"),
     ("Part 2: 2012-2021", "2012-07-06", "2021-10-01"),
     ("Part 3: 2021-present", "2021-10-01", "2026-01-01"))
+#: The x-limits: half a year of margin either side (FIG-LR-b).
+LONG_RUN_XLIM: tuple[str, str] = ("1967-07-01", "2026-07-01")
 #: The last year drawn from FEMA's published counts; the stage's series follows.
 LONG_RUN_FEMA_LAST_YEAR: int = 2008
 LONG_RUN_SOURCE_FEMA: str = "FEMA"
@@ -1763,10 +1765,15 @@ def draw_long_run(ax, table: pd.DataFrame, events: pd.DataFrame) -> None:
 
     *table* is long_run_table's frame, *events* read_reform_events'. The data
     line carries gid "policies_in_force". Returns nothing."""
-    for title, start, end in LONG_RUN_PERIODS:
+    x_lo, x_hi = (pd.Timestamp(d) for d in LONG_RUN_XLIM)
+    for k, (title, start, end) in enumerate(LONG_RUN_PERIODS):
         a, b = pd.Timestamp(start), pd.Timestamp(end)
+        if k == len(LONG_RUN_PERIODS) - 1:
+            b = x_hi        # the open-ended period is centred in its visible span
+        # 7 pt: at 8 pt "2021-present" is wider than the span between the Risk
+        # Rating 2.0 line and the right spine (FIG-LR-c2)
         ax.text(a + (b - a) / 2, 6.42, title.replace(": ", "\n"), ha="center", va="top",
-                fontsize=GL.STYLE_ANNOT, color="#333333", zorder=4)
+                fontsize=7.0, color="#333333", zorder=4)
     x = [pd.Timestamp(int(y), 12, 31) for y in table["year"]]
     ax.axvspan(pd.Timestamp(LONG_RUN_PERIODS[0][1]), x[0], color="#ececec", zorder=0, lw=0)
     ax.plot(x, table["policies_in_force"].astype(float) / 1e6, "-", color="#1f4e79",
@@ -1782,7 +1789,7 @@ def draw_long_run(ax, table: pd.DataFrame, events: pd.DataFrame) -> None:
             fontsize=7.0, color="#555555", va="top")
     # half a year of margin: the 2025 marker clears the right spine, NFIA 1968
     # the left one (FIG-LR-b)
-    ax.set_xlim(pd.Timestamp("1967-07-01"), pd.Timestamp("2026-07-01"))
+    ax.set_xlim(x_lo, x_hi)
     ax.set_ylim(0, 6.5)
     ax.set_ylabel("Policies in force (millions)", fontsize=GL.STYLE_AXIS_LABEL)
     ax.tick_params(labelsize=GL.STYLE_TICK)
