@@ -1796,8 +1796,9 @@ def draw_long_run(ax, table: pd.DataFrame, events: pd.DataFrame) -> None:
 def draw_period_header(fig, ax) -> list[tuple]:
     """The header strip of the long-run figure (FIG-LR-d): a thin axes of
     LONG_RUN_HEADER_FRAC of the figure's height on top of *ax* (shared x, no
-    gap, no ticks, no spines), one box per period spanning exactly its dates -
-    the open-ended last period to the right x-limit - light grey with a thin
+    gap, no ticks, no spines), one box per period spanning its dates - the first
+    from the left x-limit, the open-ended last to the right one, so the strip
+    spans the plot's full width - light grey with a thin
     dark border, adjacent boxes sharing their border line, the title centred in
     one line at GL.STYLE_ANNOT.
 
@@ -1809,11 +1810,13 @@ def draw_period_header(fig, ax) -> list[tuple]:
     hax = fig.add_axes((pos.x0, pos.y1, pos.width, LONG_RUN_HEADER_FRAC), sharex=ax)
     hax.set_ylim(0, 1)
     hax.set_axis_off()
-    x_hi = pd.Timestamp(LONG_RUN_XLIM[1])
+    x_lo, x_hi = (pd.Timestamp(d) for d in LONG_RUN_XLIM)
     out = []
     for k, (title, start, end) in enumerate(LONG_RUN_PERIODS):
         last = k == len(LONG_RUN_PERIODS) - 1
-        x0 = mdates.date2num(pd.Timestamp(start))
+        # the outer boxes run to the x-limits, so the strip spans the plot's full
+        # width, flush with both spines (FIG-LR-d2)
+        x0 = mdates.date2num(x_lo if k == 0 else pd.Timestamp(start))
         x1 = mdates.date2num(x_hi if last else pd.Timestamp(end))
         hax.add_patch(Rectangle((x0, 0), x1 - x0, 1, facecolor="#e8e8e8",
                                 edgecolor="#333333", lw=0.8, clip_on=False))
