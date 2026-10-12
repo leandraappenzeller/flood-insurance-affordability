@@ -5330,3 +5330,22 @@ before FEMA's published series begins; the heavier vertical lines
 (BW-12, Risk Rating 2.0) separate the three periods of this chapter,
 the lighter ones mark the other reforms at their enactment or effective
 dates."
+
+
+## FIG-LR-d (2026-10-12): the period titles in a header strip on top of the plot
+
+Author ruling: the three period titles sit in a strip of boxes directly
+above the plot, outside the axes, not among the lines. c44b040: a second
+thin axes sharing x (about 5 % of the figure height, 28 px at 100 dpi,
+no gap to the top spine), three light-grey boxes with thin dark borders
+spanning the period dates, titles centred - Part 1 and Part 2 one line
+at 8 pt, Part 3 two lines at 7 pt (box 75 px, one line would be 116 px;
+measured on the laid-out figure by fit_period_titles). c6e9087 (FIG-LR-
+d2): the Part 1 box starts at the left x-limit, so the strip is flush
+with both spines. Inside the plot nothing changed (heavier BW-12 and
+Risk Rating 2.0 lines, grey no-data span with its note, labels along the
+bottom, source note). Run 7d1dcec (15 --offline --api-all-years, guard
+fig_lr_b): manifest figure hash and provenance.json only, every table
+byte-identical [run]. Suite at 7d1dcec: 2167 passed, 1 xfailed, 2,168
+collected [run]. Pushed, both branches. Caption: the FIG-LR-c sentence
+holds; "the header strip names the three periods of this chapter".
