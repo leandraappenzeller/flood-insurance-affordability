@@ -5349,3 +5349,18 @@ fig_lr_b): manifest figure hash and provenance.json only, every table
 byte-identical [run]. Suite at 7d1dcec: 2167 passed, 1 xfailed, 2,168
 collected [run]. Pushed, both branches. Caption: the FIG-LR-c sentence
 holds; "the header strip names the three periods of this chapter".
+
+
+## FIG-LR-e (2026-10-12): the pre-1978 note in the header strip
+
+Author ruling: the note "no published annual series before 1978" sits
+in the header strip too - left-aligned inside the Part 1 box over the
+grey no-data span (left x-limit to the first year-end in the table), 7
+pt, two lines (one line 191.8 px against a 181.8 px span, measured),
+vertically centred; the Part 1 title stays centred. The grey span in the
+plot stays, now without text. Code 5ccf0bd (LONG_RUN_NO_DATA_NOTE, one
+home; draw_period_header takes the table). Run 8eb4d13 (15 --offline
+--api-all-years, guard fig_lr_b): manifest figure hash and
+provenance.json only, every table byte-identical [run]. Suite at
+8eb4d13: 2167 passed, 1 xfailed, 2,168 collected [run]. Pushed, both
+branches. The figure is final (author, 2026-10-12).
