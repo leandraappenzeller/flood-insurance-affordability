@@ -5364,3 +5364,83 @@ home; draw_period_header takes the table). Run 8eb4d13 (15 --offline
 provenance.json only, every table byte-identical [run]. Suite at
 8eb4d13: 2167 passed, 1 xfailed, 2,168 collected [run]. Pushed, both
 branches. The figure is final (author, 2026-10-12).
+
+
+## FIG-PR (2026-10-13): the premium figure - national mean measured and rejected; the owner-SFH median redrawn in the long-run layout (FIG-PR2)
+
+Question (author): a companion to FIG-LR for premiums, 1978-2025.
+
+Part A - what exists and how the sources fit (agent, branch
+figpr-on-776cc11, NOT merged, kept as the record):
+- Before 2009 FEMA published only a calendar-year FLOW, "Total Earned
+  Premium by Calendar Year" 1978-2018 (page retired; Internet Archive
+  capture 2019-11-19, "Last Updated 08/14/2019"), read by the planning
+  instance into data/reference/fema_earned_premium_1978_2018.csv on that
+  branch. No point-in-time premium series exists before 2009: FEMA's
+  "Policy Statistics" report (written premium in force at a date) has
+  archive captures only from November 2012. No series by building type
+  exists at all before the microdata.
+- Measurement 2009-2018, full extract, all jurisdictions: earned premium
+  reconstructed from the microdata (totalInsurancePremiumOfThePolicy x
+  days of the term inside the year / term days, pro rata to the
+  cancellation date, terms <= 0 days excluded) matches FEMA's totals
+  within -0.60 % to +0.30 % in 2010-2018 [run]; per policy the ratio to
+  FEMA earned premium / FEMA policies in force is 1.007-1.022, i.e. the
+  known ~2 % policies-in-force gap. 2009 cannot be reconstructed (no
+  terms before 2009-01-01 in the extract; 49.7 % of FEMA). Written
+  premium at year-end drifts from earned premium (ratio 0.992-1.044);
+  policyCost drifts to 1.36 from 2015 (HFIAA surcharge and fees). A
+  policyCount-weighted mean is wrong by a factor of ~6 (condominium
+  master policies) - the per-policy mean is SUM(field) / SUM(policyCount).
+- The national mean per policy in 2024 dollars dips after Risk Rating
+  2.0 (2021 ~833 -> 2023 ~740 USD): nominal earned premium per policy
+  was flat 2021-2023 (719 / 722 / 719) while CPI-U rose ~17 %; FEMA's
+  own fund statement shows premium revenue falling from 3.52 bn (FY2021)
+  to 3.24 bn (FY2022) on -2.7 % policies (Watermark Q4 FY2022). Decreases
+  under RR 2.0 took effect at once, increases are capped at 18 % a year,
+  high-premium policies left; the mean over ALL policies (condominium
+  master, non-residential, coastal decreases) moved differently from the
+  owner-SFH median, which rose 572 -> 688 -> 795 -> 906 USD nominal.
+
+Decision (author, 2026-10-13): the national-mean figure is NOT used -
+it needs more explanation than it gives, and its universe is not the
+thesis's. The thesis premium figure is stage 15's existing owner-SFH
+MEDIAN policyCost series 2009-2025 (owner_sfh, 50 states + DC - the
+SQ1-SQ3 universe; policyCost is what the household pays, fees and
+surcharge included), redrawn in FIG-LR's layout. Branch figpr-on-776cc11
+(fa97104 reference files + 30 CPI-U rows 1978-2008 from the author's
+saved BLS file; 413cd46 the national-mean build) stays unmerged;
+C:\cl1_runs\run_fig_pr.cmd and the fig_pr guard tag stay on disk, inert.
+
+FIG-PR2 (agent, 2e63311 + a455114, ff-merged): write_sfh_premium_figure
+draws through write_long_run_figure - header strip with the three
+periods, the four reform lines inside the range (BW-12 and Risk Rating
+2.0 heavier) from nfip_reform_events.csv through one helper
+draw_reform_events, labels along the bottom, year-end positions with
+ticks at the plotted year-ends labelled by year (author ruling), x
+2009-07-01 to 2026-07-01 (SFH_PREMIUM_XLIM), y "Median premium,
+owner-occupied single-family policies (USD 2024)" from 0, one line
+(median_premium_real_2024), nominal / value labels / legend / title
+dropped; source note "Median policyCost of owner-occupied single-family
+NFIP policies in force at calendar year-end, 50 states + DC, OpenFEMA v2
+(this thesis); CPI-U, 2024 dollars". Tables unchanged; one new test
+(the figure draws the real median only). The policies figure re-drawn
+through the shared helpers is byte-identical to its manifest hash. Run
+7fd50ef (15 --offline --api-all-years, guard fig_pr2): manifest figure
+hash and provenance.json only, every table byte-identical [run]; the
+committed figure's sha256 equals the dry render (95f3b973...). Suite at
+7fd50ef: 2168 passed, 1 xfailed, 2,169 collected [run]. Pushed, both
+branches.
+
+Values plotted (USD 2024, from nfip_sfh_median_premium_2009_2025.csv
+[run]): 2009 515, 2012 515, 2018 562, 2019 591, 2021 662, 2022 737,
+2023 818, 2024 906, 2025 983 (nominal 352 -> 1,009).
+
+Caption (proposal): "Median annual cost of an owner-occupied
+single-family NFIP policy, 2009-2025, in 2024 dollars (CPI-U). Policies
+in force at calendar year-end, 50 states and DC, from the OpenFEMA v2
+policy microdata (this thesis); policyCost includes the federal policy
+fee and the HFIAA surcharge. The header strip names the three periods
+of this chapter; the heavier vertical lines (BW-12, Risk Rating 2.0)
+separate them, the lighter ones mark HFIAA 2014 and FEMA's 2018
+affordability framework at their dates."
