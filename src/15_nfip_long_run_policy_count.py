@@ -1569,7 +1569,7 @@ def _sfh_footnote(prem_tbl: pd.DataFrame, statistic: str,
 #: FIG-PR2: the SFH median premium figure in the long-run layout. Its x-limits
 #: (half a year of margin either side of 2009-2025) and y-axis top; the event
 #: labels sit at the policies figure's shares of the axis (LONG_RUN_LABEL_Y).
-SFH_PREMIUM_XLIM: tuple[str, str] = ("2008-07-01", "2026-07-01")
+SFH_PREMIUM_XLIM: tuple[str, str] = ("2009-07-01", "2026-07-01")
 SFH_PREMIUM_Y_MAX: float = 1200.0
 SFH_PREMIUM_YLABEL: str = (f"Median premium, owner-occupied single-family policies "
                            f"(USD {SFH_PREMIUM_REAL_YEAR})")
