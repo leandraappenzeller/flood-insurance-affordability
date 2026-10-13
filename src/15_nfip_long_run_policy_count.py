@@ -60,7 +60,8 @@ CONTENTS  1 IMPORTS                       (imports)
           9 FIGURE                        write_diagnostic_figure,
                                           write_sfh_premium_figure,
                                           write_sfh_portfolio_figure,
-                                          long_run_table, write_long_run_figure
+                                          long_run_table, draw_reform_events,
+                                          write_long_run_figure
           10 MAIN                         main
 CONTRACT  EVERY YEAR 2009-2025 COMES FROM THE LOCAL EXTRACT (author decision
           2026-10-05, closing F-105). 2025 is published only behind TWO
@@ -88,7 +89,8 @@ CONTRACT  EVERY YEAR 2009-2025 COMES FROM THE LOCAL EXTRACT (author decision
           footnotes. Real columns need a CPI-U annual average for every year: a
           missing year stops the run before the scan (scripts/cpi_u_fetch.py).
 REGISTER  D2 (closed 2026-10-05: 2025 from the extract, F-105); D-CU; author
-          decision 3 (2026-08-25, primary-only); CL-4.11; CL-4.12; F-125; F-130
+          decision 3 (2026-08-25, primary-only); CL-4.11; CL-4.12; F-125; F-130;
+          FIG-LR; FIG-PR2 (the SFH premium figure in the long-run layout)
 
 WHAT THIS STAGE OWNS, AND WHAT IT DELIBERATELY DOES NOT
 -------------------------------------------------------
@@ -267,8 +269,6 @@ SFH_PREMIUM_REAL_COLUMN: str = f"median_premium_real_{SFH_PREMIUM_REAL_YEAR}"
 SFH_PREMIUM_CHECK_YEARS: tuple[int, ...] = (2023, 2024)
 #: Table 05 reports these for the FIAR sample only (09 joins the retained tracts).
 TABLE05_POLICY_LEVEL_MEDIAN: dict[int, float] = {2023: 797.0, 2024: 907.0}
-#: Values printed on the figure.
-SFH_PREMIUM_LABEL_YEARS: tuple[int, ...] = (2009, 2016, 2021, 2024)
 #: Risk Rating 2.0: new policies from 2021-10-01, renewals from 2022-04-01.
 RR2_NEW_POLICIES: str = "2021-10-01"
 RR2_RENEWALS: str = "2022-04-01"
@@ -1542,7 +1542,8 @@ def write_diagnostic_figure(series: pd.DataFrame, path: str,
 
 def _sfh_footnote(prem_tbl: pd.DataFrame, statistic: str,
                   gap: dict[int, dict] | None = None, extra: str = "") -> str:
-    """The footnote the two SFH figures share: universe, snapshot, *statistic*,
+    """The SFH portfolio figure's footnote (the premium figure carries
+    SFH_PREMIUM_NOTE since FIG-PR2): universe, snapshot, *statistic*,
     deflator, source, the NULL buildingDescriptionCode range (read from the
     premium table's notes), *extra*, the 2025 rule and the universe gap."""
     nulls = [n for n in prem_tbl.notes.dropna() if "NULL on" in n]
@@ -1565,66 +1566,35 @@ def _sfh_footnote(prem_tbl: pd.DataFrame, statistic: str,
         + (f" {gap_sentence[0].upper()}{gap_sentence[1:]} (F-130)." if gap_sentence else ""))
 
 
-def write_sfh_premium_figure(tbl: pd.DataFrame, path: str,
-                             gap: dict[int, dict] | None = None) -> bool:
-    """The SFH median premium, nominal (solid) and real 2024 USD (dashed),
-    y from 0, values printed at SFH_PREMIUM_LABEL_YEARS, the two RR 2.0 dates
-    marked. Years without a value are not drawn.
+#: FIG-PR2: the SFH median premium figure in the long-run layout. Its x-limits
+#: (half a year of margin either side of 2009-2025) and y-axis top; the event
+#: labels sit at the policies figure's shares of the axis (LONG_RUN_LABEL_Y).
+SFH_PREMIUM_XLIM: tuple[str, str] = ("2008-07-01", "2026-07-01")
+SFH_PREMIUM_Y_MAX: float = 1200.0
+SFH_PREMIUM_YLABEL: str = (f"Median premium, owner-occupied single-family policies "
+                           f"(USD {SFH_PREMIUM_REAL_YEAR})")
+SFH_PREMIUM_NOTE: str = (
+    "Median policyCost of owner-occupied single-family NFIP policies in force at "
+    "calendar year-end, 50 states + DC, OpenFEMA v2 (this thesis); CPI-U, "
+    f"{SFH_PREMIUM_REAL_YEAR} dollars")
 
-    *tbl* is the premium table, *path* the PNG written, *gap* the universe gap
-    for the footnote. Returns False when matplotlib is unavailable, True
-    otherwise."""
-    try:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.dates as mdates  # noqa: F401
-        import matplotlib.pyplot as plt
-    except ImportError as exc:     # D4.4: only a missing matplotlib skips the figure
-        print(f"  figure skipped: matplotlib unavailable ({type(exc).__name__}: {exc})")
-        return False
 
-    obs = tbl[tbl.median_premium_nominal.notna()]
-    fig, ax = plt.subplots(figsize=(10, 6.2))
-    ax.plot(obs.year, obs.median_premium_nominal, "-", marker="o", color="#c0392b",
-            label="nominal")
-    ax.plot(obs.year, getattr(obs, SFH_PREMIUM_REAL_COLUMN), "--", marker="o",
-            color="#c0392b",
-            mfc="white", label=f"real, {SFH_PREMIUM_REAL_YEAR} {GL.USD}")
-    for _, r in obs[obs.year.isin(SFH_PREMIUM_LABEL_YEARS)].iterrows():
-        # In the reference year the two series coincide: print the value once,
-        # on the real point.
-        if r.year != SFH_PREMIUM_REAL_YEAR:
-            ax.annotate(f"{r.median_premium_nominal:,.0f}",
-                        (r.year, r.median_premium_nominal), textcoords="offset points",
-                        xytext=(0, -14), ha="center", fontsize=GL.STYLE_ANNOT)
-        ax.annotate(f"{getattr(r, SFH_PREMIUM_REAL_COLUMN):,.0f}",
-                    (r.year, getattr(r, SFH_PREMIUM_REAL_COLUMN)),
-                    textcoords="offset points", xytext=(0, 8), ha="center", fontsize=GL.STYLE_ANNOT)
-    for date in (RR2_NEW_POLICIES, RR2_RENEWALS):
-        y, m, d = (int(x) for x in date.split("-"))
-        x = y + (m - 1) / 12 + (d - 1) / 365
-        ax.axvline(x, color="#555555", lw=0.8, ls=":")
-    ax.text(0.98, 0.98, "Risk Rating 2.0 (new policies Oct 2021, renewals Apr 2022)",
-            transform=ax.transAxes, ha="right", va="top", fontsize=GL.STYLE_ANNOT, color="#555555",
-            bbox=dict(facecolor="white", edgecolor="none", pad=1.5), zorder=5)
-    ax.set_ylim(0, 1.15 * float(obs[["median_premium_nominal",
-                                     SFH_PREMIUM_REAL_COLUMN]].max().max()))
-    ax.set_xticks(list(obs.year))
-    ax.tick_params(axis="x", rotation=45)
-    ax.set_xlabel("Year (snapshot at 31 December)")
-    ax.set_ylabel(GL.label("premium_policy_median"))
-    ax.set_title(f"NFIP {GL.label('premium_policy_median', False)}, owner-occupied "
-                 f"single-family policies, {int(obs.year.min())}-{int(obs.year.max())}")
-    ax.grid(alpha=0.3)
-    ax.legend(loc="upper left")
-    note = _sfh_footnote(tbl, "the median across policies of policyCost", gap)
-    fig.text(0.01, 0.01, GL.wrap(note, 0.94 * fig.get_figwidth(), 7.0), ha="left",
-             va="bottom", fontsize=7.0, color="#555555")
-    fig.tight_layout(rect=(0, 0.17, 1, 1))
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fig.savefig(path, dpi=150)
-    plt.close(fig)
-    return True
+def write_sfh_premium_figure(tbl: pd.DataFrame, events: pd.DataFrame, path: str) -> bool:
+    """The SFH median premium in 2024 dollars (SFH_PREMIUM_REAL_COLUMN), one solid
+    line with markers at the year-ends, in the long-run figure's layout
+    (write_long_run_figure, FIG-PR2): the three periods in the header strip, the
+    reform lines inside SFH_PREMIUM_XLIM with their labels along the bottom, y
+    from 0, horizontal grid only, no grey span (no year is missing), no title.
+    Nominal is not drawn (author ruling). Years without a value are not drawn.
+
+    *tbl* is the premium table, *events* read_reform_events', *path* the PNG
+    written. Returns write_long_run_figure's value."""
+    obs = tbl[tbl[SFH_PREMIUM_REAL_COLUMN].notna()].reset_index(drop=True)
+    return write_long_run_figure(
+        obs, events, path, note=SFH_PREMIUM_NOTE, xlim=SFH_PREMIUM_XLIM, no_data_note=None,
+        tick_years=None, column=SFH_PREMIUM_REAL_COLUMN, scale=1.0, y_max=SFH_PREMIUM_Y_MAX,
+        label_y=tuple(v / LONG_RUN_Y_MAX * SFH_PREMIUM_Y_MAX for v in LONG_RUN_LABEL_Y),
+        ylabel=SFH_PREMIUM_YLABEL)
 
 
 def write_sfh_portfolio_figure(tbl: pd.DataFrame, prem_tbl: pd.DataFrame, path: str,
@@ -1713,6 +1683,10 @@ LONG_RUN_PERIODS: tuple[tuple[str, str, str], ...] = (
 LONG_RUN_HEADER_FRAC: float = 0.05
 #: The x-limits: half a year of margin either side (FIG-LR-b).
 LONG_RUN_XLIM: tuple[str, str] = ("1967-07-01", "2026-07-01")
+#: The policies figure's y-axis top (millions) and the two heights its event
+#: labels alternate between; the SFH premium figure keeps the same shares.
+LONG_RUN_Y_MAX: float = 6.5
+LONG_RUN_LABEL_Y: tuple[float, float] = (0.12, 1.55)
 #: The last year drawn from FEMA's published counts; the stage's series follows.
 LONG_RUN_FEMA_LAST_YEAR: int = 2008
 #: The header note over the no-data span (FIG-LR-e).
@@ -1760,40 +1734,68 @@ def long_run_table(fema: pd.DataFrame, series: pd.DataFrame) -> pd.DataFrame:
     return out.sort_values("year", ignore_index=True)
 
 
-def draw_long_run(ax, table: pd.DataFrame, events: pd.DataFrame) -> None:
-    """Draw the plot of the long-run figure on *ax*: one line of the policies in
-    force at each year-end, a thin vertical line per event with its short label
-    staggered along the bottom - the two period boundaries (BW-12, Risk Rating
-    2.0) drawn heavier - and the no-data span from the programme's start to the
-    first data point shaded (FIG-LR-c). The period titles and the pre-1978 note
-    are not drawn here: they sit in the header strip above the plot
-    (draw_period_header, FIG-LR-d, FIG-LR-e).
+def draw_reform_events(ax, events: pd.DataFrame, label_y: tuple[float, float],
+                       xlim: tuple[str, str]) -> None:
+    """The reform lines of the long-run layout, one home for FIG-LR and the SFH
+    premium figure (FIG-PR2): a thin vertical line per event inside *xlim*, the
+    period boundaries (BW-12, Risk Rating 2.0) heavier, each short label rotated
+    and right-aligned against its line, alternating between the two heights of
+    *label_y* (data units) in date order.
 
-    *table* is long_run_table's frame, *events* read_reform_events'. The data
-    line carries gid "policies_in_force". Returns nothing."""
-    x_lo, x_hi = (pd.Timestamp(d) for d in LONG_RUN_XLIM)
-    x = [pd.Timestamp(int(y), 12, 31) for y in table["year"]]
-    ax.axvspan(pd.Timestamp(LONG_RUN_PERIODS[0][1]), x[0], color="#ececec", zorder=0, lw=0)
-    ax.plot(x, table["policies_in_force"].astype(float) / 1e6, "-", color="#1f4e79",
-            lw=1.8, marker="o", ms=3, zorder=3, gid="policies_in_force")
-    for i, (_, e) in enumerate(events.iterrows()):
+    *ax* is the plot, *events* read_reform_events' frame. Returns nothing."""
+    x_lo, x_hi = (pd.Timestamp(d) for d in xlim)
+    inside = [e for _, e in events.iterrows() if x_lo <= event_date(e["date"]) <= x_hi]
+    for i, e in enumerate(inside):
         d = event_date(e["date"])
         boundary = bool(e["period_boundary"])
         ax.axvline(d, color="#444444" if boundary else "#666666",
                    lw=1.3 if boundary else 0.7, zorder=2)
-        ax.text(d, (0.12, 1.55)[i % 2], f"{e['short_label']} ", rotation=90, ha="right",
+        ax.text(d, label_y[i % 2], f"{e['short_label']} ", rotation=90, ha="right",
                 va="bottom", fontsize=7.0, color="#333333", zorder=5)
+
+
+def draw_long_run(ax, table: pd.DataFrame, events: pd.DataFrame,
+                  column: str = "policies_in_force", scale: float = 1e6,
+                  y_max: float = LONG_RUN_Y_MAX,
+                  label_y: tuple[float, float] = LONG_RUN_LABEL_Y,
+                  ylabel: str = "Policies in force (millions)",
+                  xlim: tuple[str, str] = LONG_RUN_XLIM, shade_no_data: bool = True) -> None:
+    """Draw the plot of the long-run figure on *ax*: one line of the policies in
+    force at each year-end, a thin vertical line per event with its short label
+    staggered along the bottom - the two period boundaries (BW-12, Risk Rating
+    2.0) drawn heavier (draw_reform_events) - and the no-data span from the
+    programme's start to the first data point shaded (FIG-LR-c). The period
+    titles and the pre-1978 note are not drawn here: they sit in the header
+    strip above the plot (draw_period_header, FIG-LR-d, FIG-LR-e).
+
+    *table* is long_run_table's frame, *events* read_reform_events'. The rest
+    draws another series in the same layout (FIG-PR2, the SFH median premium):
+    *column* of *table* divided by *scale* is the line, *y_max* the top of the
+    y-axis, *label_y* the two event-label heights, *ylabel* the y-axis label,
+    *xlim* the x-limits, *shade_no_data* whether the no-data span is drawn; the
+    defaults are the policies figure's. The data line carries gid *column*.
+    Returns nothing."""
+    x_lo, x_hi = (pd.Timestamp(d) for d in xlim)
+    x = [pd.Timestamp(int(y), 12, 31) for y in table["year"]]
+    if shade_no_data:
+        ax.axvspan(pd.Timestamp(LONG_RUN_PERIODS[0][1]), x[0], color="#ececec", zorder=0,
+                   lw=0)
+    ax.plot(x, table[column].astype(float) / scale, "-", color="#1f4e79",
+            lw=1.8, marker="o", ms=3, zorder=3, gid=column)
+    draw_reform_events(ax, events, label_y, xlim)
     # half a year of margin: the 2025 marker clears the right spine, NFIA 1968
     # the left one (FIG-LR-b)
     ax.set_xlim(x_lo, x_hi)
-    ax.set_ylim(0, 6.5)
-    ax.set_ylabel("Policies in force (millions)", fontsize=GL.STYLE_AXIS_LABEL)
+    ax.set_ylim(0, y_max)
+    ax.set_ylabel(ylabel, fontsize=GL.STYLE_AXIS_LABEL)
     ax.tick_params(labelsize=GL.STYLE_TICK)
     ax.grid(axis="y", alpha=0.3)
     ax.grid(axis="x", visible=False)
 
 
-def draw_period_header(fig, ax, table: pd.DataFrame) -> list[tuple]:
+def draw_period_header(fig, ax, table: pd.DataFrame,
+                       xlim: tuple[str, str] = LONG_RUN_XLIM,
+                       no_data_note: str | None = LONG_RUN_NO_DATA_NOTE) -> list[tuple]:
     """The header strip of the long-run figure (FIG-LR-d): a thin axes of
     LONG_RUN_HEADER_FRAC of the figure's height on top of *ax* (shared x, no
     gap, no ticks, no spines), one box per period spanning its dates - the first
@@ -1805,8 +1807,10 @@ def draw_period_header(fig, ax, table: pd.DataFrame) -> list[tuple]:
     left-aligned at 7 pt (FIG-LR-e).
 
     *fig* is the figure, *ax* the plot, already laid out, *table* long_run_table's
-    frame (its first year-end bounds the note). Returns one (text, x0, x1,
-    fallback text, fallback size) per label, x in date numbers, for
+    frame (its first year-end bounds the note). *xlim* is the plot's x-limits
+    and *no_data_note* the note (None: no note, for a figure without a no-data
+    span - FIG-PR2); the defaults are the policies figure's. Returns one (text,
+    x0, x1, fallback text, fallback size) per label, x in date numbers, for
     fit_period_titles."""
     import matplotlib.dates as mdates
     import matplotlib.transforms as mtransforms
@@ -1815,7 +1819,7 @@ def draw_period_header(fig, ax, table: pd.DataFrame) -> list[tuple]:
     hax = fig.add_axes((pos.x0, pos.y1, pos.width, LONG_RUN_HEADER_FRAC), sharex=ax)
     hax.set_ylim(0, 1)
     hax.set_axis_off()
-    x_lo, x_hi = (pd.Timestamp(d) for d in LONG_RUN_XLIM)
+    x_lo, x_hi = (pd.Timestamp(d) for d in xlim)
     out = []
     for k, (title, start, end) in enumerate(LONG_RUN_PERIODS):
         last = k == len(LONG_RUN_PERIODS) - 1
@@ -1828,13 +1832,15 @@ def draw_period_header(fig, ax, table: pd.DataFrame) -> list[tuple]:
         text = hax.text(x0 + (x1 - x0) / 2, 0.5, title.replace(": ", "  "), ha="center",
                         va="center", fontsize=GL.STYLE_ANNOT, color="#333333")
         out.append((text, x0, x1, title.replace(": ", "\n"), 7.0))
+    if no_data_note is None:
+        return out
     # the pre-1978 note, left-aligned 3 pt inside the box, over the no-data span
     x0 = mdates.date2num(x_lo)
     x1 = mdates.date2num(pd.Timestamp(int(table["year"].min()), 12, 31))
     pad = mtransforms.ScaledTranslation(3 / 72, 0, fig.dpi_scale_trans)
-    note = hax.text(x0, 0.5, LONG_RUN_NO_DATA_NOTE, ha="left", va="center", fontsize=7.0,
+    note = hax.text(x0, 0.5, no_data_note, ha="left", va="center", fontsize=7.0,
                     color="#555555", transform=hax.transData + pad)
-    out.append((note, x0, x1, LONG_RUN_NO_DATA_NOTE.replace(" series", "\nseries"), 7.0))
+    out.append((note, x0, x1, no_data_note.replace(" series", "\nseries"), 7.0))
     return out
 
 
@@ -1855,14 +1861,23 @@ def fit_period_titles(header: list[tuple]) -> None:
             text.set_fontsize(fallback_size)
 
 
-def write_long_run_figure(table: pd.DataFrame, events: pd.DataFrame, path: str) -> bool:
+def write_long_run_figure(table: pd.DataFrame, events: pd.DataFrame, path: str,
+                          note: str = LONG_RUN_NOTE, xlim: tuple[str, str] = LONG_RUN_XLIM,
+                          no_data_note: str | None = LONG_RUN_NO_DATA_NOTE,
+                          tick_years: int | None = 5, **draw) -> bool:
     """The chapter 2 background figure: NFIP policies in force 1978-2025 as one
     line, the reforms marked (draw_long_run), the three periods titled in a
     header strip on top of the plot (draw_period_header, fit_period_titles), the
     source note under the axes; no title (the caption carries it).
 
     *table* is long_run_table's frame, *events* read_reform_events', *path* the
-    PNG written. Returns False when matplotlib is unavailable, True otherwise."""
+    PNG written. The rest draws another series in the same layout (FIG-PR2, the
+    SFH median premium): *note* is the source note, *xlim* the x-limits,
+    *no_data_note* the header note over the grey no-data span (None: neither is
+    drawn), *tick_years* the x-tick step in years (None: one tick at each
+    plotted year-end, labelled with its year), and *draw* passes on to
+    draw_long_run; the defaults are the policies figure's. Returns False when
+    matplotlib is unavailable, True otherwise."""
     try:
         import matplotlib
         matplotlib.use("Agg")
@@ -1873,15 +1888,20 @@ def write_long_run_figure(table: pd.DataFrame, events: pd.DataFrame, path: str) 
         return False
 
     fig, ax = plt.subplots(figsize=(10, 5.6))
-    draw_long_run(ax, table, events)
-    ax.xaxis.set_major_locator(mdates.YearLocator(5))
+    draw_long_run(ax, table, events, xlim=xlim, shade_no_data=no_data_note is not None,
+                  **draw)
+    if tick_years is None:
+        ax.set_xticks([pd.Timestamp(int(y), 12, 31) for y in table["year"]])
+    else:
+        ax.xaxis.set_major_locator(mdates.YearLocator(tick_years))
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
-    fig.text(0.01, 0.01, LONG_RUN_NOTE, ha="left", va="bottom", fontsize=7.0,
+    fig.text(0.01, 0.01, note, ha="left", va="bottom", fontsize=7.0,
              color="#555555")
     # the plot is laid out first, leaving the strip's height free at the top;
     # the strip is then placed on the plot's top spine (FIG-LR-d)
     fig.tight_layout(rect=(0, 0.04, 1, 1 - LONG_RUN_HEADER_FRAC))
-    fit_period_titles(draw_period_header(fig, ax, table))
+    fit_period_titles(draw_period_header(fig, ax, table, xlim=xlim,
+                                         no_data_note=no_data_note))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=150)
     plt.close(fig)
@@ -2269,7 +2289,7 @@ def main(allow_dirty: bool = False, force: bool = False,
             written.append(core_io.project_relative(fig_path, base_dir))
             fig_written.append(fig_path)
     fig_path = os.path.join(base_dir, FIG_DIR, SFH_PREMIUM_FIG)
-    if write_sfh_premium_figure(sfh_tbl, fig_path, gap=pf_gap):
+    if write_sfh_premium_figure(sfh_tbl, events, fig_path):
         written.append(core_io.project_relative(fig_path, base_dir))
         fig_written.append(fig_path)
     fig_path = os.path.join(base_dir, FIG_DIR, SFH_PORTFOLIO_FIG)

@@ -2,11 +2,12 @@
 
 COVERS    15_nfip_long_run_policy_count.{_in_force_sql, add_derived_columns,
           bridge_table, gate_verdicts, local_series, OpenFemaClient._get,
-          fema_published_pif, long_run_table, draw_long_run} and its constants
+          fema_published_pif, long_run_table, draw_long_run,
+          write_sfh_premium_figure} and its constants
 PINS      -
 FIXTURES  mod, source, series, synthetic, synth_result
 DATA      reads tracked output/ tables and data/reference/ files
-REGISTER  F-105; CL-4.12; F-127; D4.4; FIG-LR
+REGISTER  F-105; CL-4.12; F-127; D4.4; FIG-LR; FIG-PR2
 
 PURPOSE
 -------
@@ -580,3 +581,36 @@ def test_the_long_run_figure_is_hashed_in_the_manifest(source) -> None:
     assert len(hits) == 1
     assert "core_io.figure_hashes(fig_written" in ast.unparse(main)
 
+
+
+def test_the_sfh_premium_figure_draws_the_real_median_only(mod, monkeypatch) -> None:
+    """FIG-PR2: the SFH premium figure is one line, the committed table's 2024-dollar
+    median at every year with a value, in the long-run layout without a no-data
+    span; the nominal median is not drawn."""
+    path = os.path.join(OUT_DIR, mod.SFH_PREMIUM_TABLE)
+    if not os.path.exists(path):
+        pytest.skip(f"{path} not built yet; run the stage first")
+    tbl = pd.read_csv(path)
+    seen = {}
+
+    def capture(table, events, out, **kw):
+        seen.update(table=table, kw=kw)
+        return True
+
+    events = mod.read_reform_events(EVENTS_REF)
+    monkeypatch.setattr(mod, "write_long_run_figure", capture)
+    mod.write_sfh_premium_figure(tbl, events, "unused.png")
+    kw = seen["kw"]
+    assert kw["no_data_note"] is None and kw["xlim"] == mod.SFH_PREMIUM_XLIM
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots()
+    draw = {k: v for k, v in kw.items() if k not in ("note", "no_data_note", "tick_years")}
+    mod.draw_long_run(ax, seen["table"], events, shade_no_data=False, **draw)
+    lines = [ln for ln in ax.get_lines() if ln.get_gid()]
+    plt.close(fig)
+    assert [ln.get_gid() for ln in lines] == [mod.SFH_PREMIUM_REAL_COLUMN]
+    obs = tbl[tbl[mod.SFH_PREMIUM_REAL_COLUMN].notna()]
+    assert [float(v) for v in lines[0].get_ydata()] == list(
+        obs[mod.SFH_PREMIUM_REAL_COLUMN].astype(float))
