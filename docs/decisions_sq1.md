@@ -5444,3 +5444,82 @@ fee and the HFIAA surcharge. The header strip names the three periods
 of this chapter; the heavier vertical lines (BW-12, Risk Rating 2.0)
 separate them, the lighter ones mark HFIAA 2014 and FEMA's 2018
 affordability framework at their dates."
+
+
+## FIG-SM (2026-10-14): stakeholder map of the NFIP for the background chapter
+
+Purpose: one figure for Chapter 2 that puts every actor the chapter
+describes into relation - the author calls it the stakeholder map. No
+data: the figure is drawn by scripts/stakeholder_map.py from two
+reference tables, data/reference/stakeholder_map_nodes.csv (layout as
+data: id, title, subtitle, fill, historical, lane, x, y, w, h) and
+stakeholder_map_edges.csv (source, target, kind, label, historical,
+chapter_section, citation, route, label position). Every edge names the
+chapter section and the citation it rests on; nothing is drawn that the
+chapter does not state.
+
+Content, built actor by actor with the author on 2026-10-14 (her order,
+her rulings):
+- U.S. Congress (legislates); U.S. Treasury (lender, creditor);
+  Department of Housing and Urban Development (HUD) with the Federal
+  Insurance Administration (FIA), administrator 1968-1979 (historical,
+  dashed); Federal Emergency Management Agency (FEMA), administrator
+  since 1979; U.S. Army Corps of Engineers and other federal agencies
+  (drawn one level below FEMA - an input supplier, not an
+  administrator); National Flood Insurance Program (NFIP) and Flood
+  Insurance Rate Map (FIRM; SFHA, BFE) as white instrument boxes.
+- Lane "Policy delivery": National Flood Insurers Association (NFIA)
+  pool 1968-1978 and Government contractor 1978-1983 (both historical),
+  Write-Your-Own (WYO) insurers since 1983.
+- Lane "Oversight and evidence through reports / studies": Government
+  Accountability Office (GAO), Congressional Research Service (CRS),
+  National Academies / National Research Council (NRC) - sources are
+  drawn as actors because the author wants the reader to see where the
+  chapter's evidence comes from.
+- Local level: Property owners (policyholders); Communities (floodplain
+  regulation).
+- 14 edges in four relationship colours, labels of one to three words:
+  rules/administration (#1f4e79): Congress -> FEMA, Congress -> Treasury
+  (both unlabelled), HUD -> FEMA "1979" (dashed), FEMA -> NFIP
+  "administers", FEMA -> Property owners (unlabelled: rates, discounts),
+  Army Corps -> FIRM "maps", FIRM -> Communities "building standards",
+  Communities -> Property owners "eligibility"; money (#2a7f62):
+  Treasury -> NFIP "loans", NFIP -> Treasury "repayment; none since
+  2005", Property owners -> NFIP "premiums"; risk bearing / policy
+  service (#a0411f): delivery lane -> Property owners "sells, services",
+  delivery lane -> FEMA "risk transfer"; information (#c99a06, solid by
+  author ruling): oversight lane -> Congress "reports".
+
+Decisions (author, 2026-10-14): not drawn - academic research (footnote),
+private flood insurers (footnote), federal disaster assistance and the
+mandatory-purchase requirement through lenders (text only), Risk Rating
+2.0 (text only; a label and an instrument node were both tried and
+rejected), the CRS discounts, the 1994-2017 debt figures, the GAO
+high-risk list, the 2012 study mandate and the 2018 framework as edges
+(all text only). Abbreviations are written out with the short form in
+brackets; "USACE" is not used. Layout: Treasury and the oversight lane
+swapped sides against the draft because the money loop
+(Treasury-NFIP-FEMA-Congress) otherwise forces a crossing (agent's
+argument, verified); zero edge crossings, no label touches a box, all
+measured on the drawn figure and tested. Text sizes: legend
+STYLE_LEGEND, edge labels STYLE_ANNOT, node titles literal.
+
+Caption footnote (in the edges file's header): "Academic studies cited in
+the text (e.g. Gourevitch et al., 2025) also supply evidence but are not
+drawn; private flood insurers (about 6 % of residential policies in 2018,
+11 % in 2025) are an alternative to the NFIP and are not drawn; federal
+disaster assistance and the mandatory-purchase requirement through
+lenders are described in the text only."
+
+Code and run: e521ea4 (the two tables), afc241b (script, io_index node,
+data_flow, 15 tests in tests/test_stakeholder_map.py: edges reference
+existing nodes, every node has an edge, every edge has a section and a
+citation, colours by kind, route endpoints on their boxes, clearances,
+determinism, figure hashes in the manifest), ff-merged. Run afa9776
+(scripts/stakeholder_map.py --measure, guard fig_sm): manifest
+output/tables/provenance/stakeholder_map_manifest.json only; figures
+untracked, PNG 05ef9f4a... and PDF 931b7a3f... equal to the dry render
+[run]. Suite at afa9776: 2186 passed, 1 xfailed, 2,187 collected [run].
+Pushed, both branches. The planning instance's draft renders (v1-v14,
+matplotlib) are not in the repo; C:\cl1_runs\stakeholder_map_draft_v14.py
+is the approved content the agent reproduced.
