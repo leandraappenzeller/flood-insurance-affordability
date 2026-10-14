@@ -134,6 +134,7 @@ SCRIPTS: dict[str, tuple[str, ...]] = {
         "output/tables/sq2/diagnostics/cap/sq2_cap_diagnostic_manifest.json",),
     "sq2_dii_diagnostic": (
         "output/tables/sq2/diagnostics/dii/sq2_dii_diagnostic_manifest.json",),
+    "stakeholder_map": ("output/tables/provenance/stakeholder_map_manifest.json",),
 }
 MODULES.update(SCRIPTS)
 
@@ -195,6 +196,11 @@ EXTRA_OUTPUTS_PRIMARY: dict[str, tuple[str, ...]] = {
     # table and figure normalise to paths its manifest already lists
     "15_nfip_long_run_policy_count": (
         "output/tables/pipeline/nfip_long_run/nfip_reform_events.csv",),
+    # FIG-SM-1: the stakeholder map's first run (run_fig_sm) writes its manifest;
+    # until then the figures and the manifest are pre-listed
+    "stakeholder_map": ("output/figures/diagnostics/nfip_stakeholder_map.pdf",
+                        "output/figures/diagnostics/nfip_stakeholder_map.png",
+                        "output/tables/provenance/stakeholder_map_manifest.json"),
 }
 # Where the declarations and manifests missed what the code does (D4.6,
 # 2026-10-09), each fixed in code by D4.8 and realised in the record by the
@@ -230,6 +236,10 @@ FINDINGS: dict[str, str] = {
                 "references (declared in stage_inputs) and copies the reform "
                 "events beside its tables; until run_fig_lr its committed manifest "
                 "does not list the copy, so the copy is pre-listed",
+    "FIG-SM-1": "scripts/stakeholder_map.py draws the stakeholder map from two new "
+                "tracked references (declared in stage_inputs) and writes a stage "
+                "manifest; until run_fig_sm no manifest is committed, so its two "
+                "figures and the manifest itself are pre-listed",
 }
 # Stages whose manifest paths are relative to the run root (base_dir=RUN_ROOT),
 # so in a pass "data/..." is the pass tree's and "../../data/raw" the shared raw.
