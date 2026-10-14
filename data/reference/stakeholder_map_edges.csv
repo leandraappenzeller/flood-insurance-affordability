@@ -1,0 +1,20 @@
+# Caption footnote (the author's rulings, 2026-10-14): Academic studies cited in the
+# text (e.g. Gourevitch et al., 2025) also supply evidence but are not drawn; private
+# flood insurers (about 6 % of residential policies in 2018, 11 % in 2025) are an
+# alternative to the NFIP and are not drawn; federal disaster assistance and the
+# mandatory-purchase requirement through lenders are described in the text only.
+source,target,kind,label,historical,chapter_section,citation,route,label_x,label_y,label_ha,note
+congress,fema,rules,,False,Part 2,"BW-12 s.100236; HFIAA s.7, s.9",8.9 9.4; 8.9 8.025,,,,
+congress,treasury,rules,,False,Design; Unresolved debt,"NFIA ss. 4055, 4016 (Design); 2017 cancellation (Unresolved debt)",9.625 9.65; 12.1 9.65,,,,
+hud,fema,rules,1979,True,Federalisation,EO 12127,5.725 7.85; 7.375 7.85,6.55,8,center,
+fema,nfip,rules,administers,False,Federalisation,"Exec. Order No. 12127, 1979; Knowles & Kunreuther, 2014, p. 342",9.1 7.275; 9.1 5.475,9.2,6.35,left,
+fema,owners,rules,,False,Design; Part 2; Part 3,"National Flood Insurance Act, 1968, s. 4014(a); Hayes & Neal, 2010, p. 9; Homeowner Flood Insurance Affordability Act, 2014, s. 5; CRS, 2022; FEMA, 2026d",7.6 7.275; 7.6 1.25,,,,
+treasury,nfip,money,loans,False,Design; A balance built on average years,"National Flood Insurance Act, 1968, ss. 4055, 4016; NRC, 2015a, p. 27; CRS, 2026b",12.45 9.4; 12.45 5.33; 10.3 5.33,12.35,7.9,right,
+nfip,treasury,money,repayment; none since 2005,False,A balance built on average years; Unresolved debt,"CRS, 2026b; GAO, 2021",10.3 5.07; 13.1 5.07; 13.1 9.4,13.2,7.9,left,
+owners,nfip,money,premiums,False,Design,"Hayes & Neal, 2010, p. 5; Homeowner Flood Insurance Affordability Act, 2014, s. 8",8.9 1.25; 8.9 4.925,8.25,3,center,
+delivery,owners,risk,"sells, services",False,Design; Federalisation,"Michel-Kerjan, 2010, pp. 167-168; GAO, 1979, pp. 3, 15; FEMA, 2026b",3.625 3.2; 7.4 1,6.3,2.1,center,
+delivery,fema,risk,risk transfer,False,Design; Federalisation,"GAO, 1979, pp. 28, 32; GAO, 1978, pp. 9-10; Knowles & Kunreuther, 2014, p. 336; Michel-Kerjan, 2010, p. 168",2 5.475; 7.375 7.45,5.4,6.4,center,limited share 1968 -> federal 1978 -> FEMA bears all 1983
+corps,firm,rules,maps,False,Design,"Knowles & Kunreuther, 2014, p. 336; National Flood Insurance Act, 1968, s. 4101(c)",14.8 6.275; 14.8 4.45,14.9,5.36,left,
+firm,communities,rules,building standards,False,Part 3,"FEMA, 2026d",14.8 3.55; 14.8 1.275,14.7,2.4,right,
+communities,owners,rules,eligibility,False,Design; Failure of voluntary participation,"Knowles & Kunreuther, 2014, p. 337; Quinto, 2009, pp. 70-71",14.05 1; 9.1 1,11.55,1.15,center,
+oversight,congress,information,reports,False,Parts 1-3,"GAO, CRS and NRC reports cited in Parts 1-3",5.6 9.65; 8.175 9.65,6.9,9.8,center,

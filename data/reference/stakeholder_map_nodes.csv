@@ -1,0 +1,18 @@
+id,title,subtitle,fill,historical,lane,x,y,w,h
+congress,U.S. Congress,legislates,federal,False,,8.9,9.65,1.45,0.5
+treasury,U.S. Treasury,"lender, creditor",federal,False,,12.8,9.65,1.4,0.5
+oversight,Oversight and evidence through reports / studies,,lane,False,,2.925,9.475,5.35,1.75
+gao,Government Accountability|Office (GAO),,evidence,False,oversight,1.7,9.725,2.6,0.55
+crs,Congressional Research|Service (CRS),,evidence,False,oversight,4.3,9.725,2.3,0.55
+nrc,National Academies /|National Research Council (NRC),,evidence,False,oversight,1.925,9.025,3.05,0.55
+hud,Department of Housing and|Urban Development (HUD),Federal Insurance Administration (FIA)|administrator 1968-1979,federal,True,,4.4,7.85,2.65,0.9
+fema,Federal Emergency Management|Agency (FEMA),administrator since 1979,federal,False,,8.9,7.65,3.05,0.75
+corps,U.S. Army Corps of Engineers,and other federal agencies,federal,False,,14.8,6.55,2.8,0.55
+nfip,National Flood Insurance|Program (NFIP),,instrument,False,,9.1,5.2,2.4,0.55
+firm,Flood Insurance Rate Map|(FIRM),"Special Flood Hazard Area (SFHA),|base flood elevation (BFE)",instrument,False,,14.8,4,2.5,0.9
+delivery,Policy delivery,,lane,False,,2,4.175,3.25,2.6
+nfia,National Flood Insurers|Association (NFIA) pool,1968-1978,delivery,True,delivery,2,4.75,2.95,0.75
+contractor,Government contractor,1978-1983,delivery,True,delivery,2,3.975,2.95,0.5
+wyo,Write-Your-Own (WYO) insurers,since 1983,delivery,False,delivery,2,3.3,2.95,0.55
+owners,Property owners,(policyholders),local,False,,8.25,1,1.7,0.5
+communities,Communities,floodplain regulation,local,False,,14.8,1,1.5,0.55
