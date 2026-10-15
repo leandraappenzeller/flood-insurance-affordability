@@ -5699,3 +5699,110 @@ the author's tree.
 Thesis text: two numbers in the SQ1 chapter move - the median premium
 at the CBO date 853 -> 856 USD (B19013), the contents share 83.6 % ->
 83.5 %. FIAR, intervals and the H1 verdict unchanged.
+
+
+## SQ1-2020 RUN (2026-10-15): stage 09f built and run - the 31.12.2020 FIAR benchmark is 0.896 % [0.867, 0.922]
+
+Code (branch sq1f-on-40b9f96, ff-merged): f5fb814 SB-5 (06.load_and_
+merge(..., filename_tmpl='acs_{table}_{year}.parquet'), default today's
+name; 06 re-run in the worktree, 1 data file byte-identical, manifest
+git fields only); 77903ab SB-6 (sq1_core.sample_definition(...,
+rescue_clause=<today's text>), 32 of 32 combinations byte-identical,
+AST: only that function); 507f64c 09f_SQ1_benchmark_2020.py (622 lines)
++ tests/test_sq1_benchmark_2020.py (21 tests; 23 ids with the registry
+entries), io_index node, data_flow, PRIMARY_ONLY_STAGES, in-force
+registry (07.in_force_sql_checked(2020)). The stage composes: 00
+occupancy_predicate -> 03 apply_quality_filters(effective_date_min_
+year=2019) + apply_explore_filters -> 04 download_table_for_vintage
+(B19013, B19001, vintage 2020, 51 states, data/raw/benchmark_2020/
+sq1_benchmark_acs_<table>_2020.parquet, skipped when present) -> 06
+load_and_merge + apply_acs_filters(vintage 2020) -> 07 aggregate_year,
+apply_policy_floor(10, no cross-year retention), match_acs(ct_
+relationship_path="") with rescue and diagnosis -> 09 build_sample_
+audit, build_distribution_table(2020, 2000 draws, seed 42), build_
+benchmark_comparison (CT harmonised with the empty path). Rulings
+applied: h1_verdict_this_benchmark dropped from 09f's table 03 (not an
+H1 test); the 31.08. stock is loaded for the CBO-aligned premium only;
+Alaska 02261000300 (county split 2019, 11 policies) labelled "other"
+with a cause line in table 04 - it is many_to_many and would be
+excluded anyway. Suite before the run 2219 passed, 1 xfailed [run].
+
+Run run_sq1b (author, 19:1x) at 507f64c -> 7de9489: download of the
+two 2020 tables, 09f, guard sq1b (only the six new tracked files; in
+data/ only 09f's four own files), io_index --check clean. Outputs
+output/tables/sq1/benchmark_2020/sq1_benchmark_01..05 + manifest;
+data/processed/sq1_benchmark_fiar_tract_2020.parquet (untracked);
+log output/logs/sq1_benchmark_2020.log. Suite at 7de9489: 2221 passed,
+1 xfailed, 2,222 collected (two file-dependent ids appear once the
+outputs exist) [run]. Pushed, both branches.
+
+Sample 2020 (table 04) [run]: 4,044,670 rows in force at 2020-12-31
+(all occupancies) -> 3,420,564 owner single-family (00) -> 2,804,012
+after 03's 26 filters (largest: primaryResidenceIndicator 527,895;
+condominiumCoverageTypeCode 43,220; censusTract missing 10,726).
+Tracts: 73,371 with policies -> 28,403 at the floor of 10 -> 24,344
+matched directly -> +1,378 vintage-rescued = 25,722 tracts with
+2,354,334 policies (68.8 % of owner-SFH). Attrition by cause: vintage_
+requires_allocation 2,545 tracts / 279,702 policies (8.2 % of owner-
+SFH; topology many_to_many 2,425, merge 120), suppressed 66 / 6,779,
+territory 37 / 800, vintage_unrescued 32 / 3,979, other 1 / 11. For
+2024 the primary retains 25,483 tracts / 2,305,493 policies with 633
+rescued tracts; the ACS hit rate is 0.906 (2020) against 0.954 (2024).
+
+Result (tables 02 and 05; 95 % county-block percentile intervals,
+2,000 of 2,000 draws valid) [run]:
+- equal-tract FIAR_median: P50 0.896 % [0.867, 0.922] (2024: 1.023 %
+  [0.989, 1.060]); P10 0.436 (0.484); P25 0.612 (0.699); P75 1.334
+  (1.473); P90 2.027 (2.080); P95 2.569 (2.570); P99 3.879 (3.898);
+  p90/p50 2.26 [2.20, 2.34] (2.03 [1.98, 2.08]); share above 0.8 %
+  57.6 % [55.4, 60.0] (66.9 % [64.5, 69.5]); share above 1 % 42.2 %
+  [40.2, 44.3] (51.6 % [49.1, 54.2]).
+- policy-weighted: P50 0.780 % [0.738, 0.834] (2024: 0.962 % [0.906,
+  1.037]); share above 1 % 31.4 % (47.4 %).
+- Reading (pre-registered): a level benchmark for the 2024 FIAR, same
+  measure and sample rules; not a second H1 test. The lower half of the
+  distribution moved up between 2020 and 2024 while P90-P99 are
+  unchanged within their intervals, so relative dispersion fell
+  (p90/p50 2.26 -> 2.03). Attrition differs (above) and is reported,
+  not corrected.
+- Table 03 against CBO (2017): 0.896 % is +0.096 pp (+11.9 %) above
+  CBO's 0.8 %, benchmark outside the interval (2024: +0.223 pp,
+  +27.8 %). Policy-level median premium 516 USD at 31.12. and at the
+  CBO-aligned 31.08. (CBO 450 USD, 2016): +14.7 % nominal, +6.3 % real
+  (CPI-U 240.007 -> 258.811, deflator 1.078); median total coverage
+  350,000 against CBO's 280,000 (nominal only). Share at the 250,000
+  building limit 67.5 %, contents share 85.3 %.
+
+Diagnosis D-1 (agent, read-only, scripts outside the repo; asked
+because the median premium rises 516 -> 907 (+76 %) while the FIAR
+median rises +14 %): (a) 4,044,670 are rows; for owner-SFH rows and
+SUM(policyCount) coincide (3,420,564, no row with policyCount != 1).
+(b) 31 % of all 2020 policies cost exactly 516 USD; the 2020 median
+sits on that mass point, the other quantiles rise by 1.16-1.43
+(p10 1.18, p25 1.36, p75 1.43, p90 1.16); stage 15 confirms 516
+independently (625.41 USD in 2024 dollars x 258.811/313.689 = 516.00).
+(c) 22,990 tracts in both samples: ratio of medians 2024/2020 premium
+1.63, income 1.23 (nominal; CPI 1.21), FIAR 1.155; median of the
+per-tract ratios premium 1.51 [1.16, 1.76], income 1.23, FIAR 1.18
+[0.90, 1.44]; premium and income changes are uncorrelated across
+tracts (-0.005), so the middle of the FIAR distribution moves less
+than the typical tract and FIAR falls in about a quarter of the
+tracts. (d) FIAR_median on the common tracts 0.899 % -> 1.038 %
+(+15.5 %); tracts in one year only 0.862 % / 0.891 %, which damps the
+all-sample rise by about 1.3 points. (e) Both years use 09.build_fiar_
+tract -> sq1_core.compute_fiar_ratios; FIAR_median == median_premium /
+median_hh_income holds exactly in both files; the 2020 denominator is
+B19013_001E in 2020 dollars (sample median 67,900 against 83,908 in
+2024 dollars). Verdict: no finding; the +76 % at the median is a
+mass-point artefact and must not be quoted as premium growth - the
+thesis text reports the 516 USD mass point with the figure.
+
+Process notes: the agent reordered its own unpushed commits (SB-6 before
+09f) without rebase or amend; it used git checkout -- data once in the
+worktree (not the author's tree) - not to be repeated; the four
+reference files were verified byte-identical to the author's tree
+before and after.
+
+Open for the thesis: the SQ1 chapter gains the 2020 benchmark next to
+CBO (2017); figure of the two distributions (13) not yet drawn; the
+2020 vs 2024 attrition difference belongs in the limitations.
