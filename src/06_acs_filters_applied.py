@@ -183,9 +183,11 @@ AttritionLog = core_io.AttritionLog
 apply_filter = core_io.apply_filter
 
 
-def load_and_merge(year: int, raw_dir: str) -> pd.DataFrame:
+def load_and_merge(year: int, raw_dir: str,
+                   tables: list[str] | tuple[str, ...] = ACS_TABLES) -> pd.DataFrame:
     """
-    Load all ACS_TABLES for *year* and merge them on fips11.
+    Load all ACS_TABLES for *year* (or the subset *tables*, whose first entry is
+    the base table) and merge them on fips11.
 
     The base table (B19013) supplies fips11, state_abbr, analysis_year and
     acs_vintage. For all other tables, the duplicated metadata columns
@@ -204,17 +206,20 @@ def load_and_merge(year: int, raw_dir: str) -> pd.DataFrame:
         Analysis year.
     raw_dir : str
         Absolute path to the directory containing acs_{TABLE}_{year}.parquet files.
+    tables : list[str] | tuple[str, ...]
+        The tables to merge, base table first. Default: ACS_TABLES, all eight,
+        which is what main() merges.
 
     Returns
     -------
     pd.DataFrame
         Merged dataset, one row per census tract.
     """
-    base_path = os.path.join(raw_dir, f"acs_{ACS_TABLES[0]}_{year}.parquet")
+    base_path = os.path.join(raw_dir, f"acs_{tables[0]}_{year}.parquet")
     df = pd.read_parquet(base_path)
     df = df.drop(columns=["name"])
 
-    for table in ACS_TABLES[1:]:
+    for table in tables[1:]:
         table_path = os.path.join(raw_dir, f"acs_{table}_{year}.parquet")
         df_table = pd.read_parquet(table_path)
         df_table = df_table.drop(columns=[c for c in DUPLICATE_COLS if c in df_table.columns])
@@ -228,6 +233,35 @@ def load_and_merge(year: int, raw_dir: str) -> pd.DataFrame:
                 f"({n_before:,} -> {len(df):,}). The analysis sample must not "
                 f"change when a table is joined; fix the join before continuing.")
 
+    return df
+
+
+def apply_acs_filters(df: pd.DataFrame, attrition_log: AttritionLog,
+                      acs_vintage_source: int) -> pd.DataFrame:
+    """The documented ACS filter and the three vintage columns, on one merged year.
+
+    *df* is load_and_merge's frame, *attrition_log* the mutable log the filter
+    appends to, *acs_vintage_source* the ACS 5-year vintage the frame was built
+    from (main() passes acs_vintage_for(year)). Returns the filtered frame with
+    acs_vintage_reused=False, acs_vintage_source and fiar_level_valid=True.
+    """
+    # Filter 1: median_hh_income missing (suppressed, E = NaN)
+    # Source: 05_acs_quality_check.py — B19013 CHECK 2. Removes all
+    # tracts with an undefined FIAR denominator, which also covers the
+    # zero-population/zero-occupancy/zero-universe tracts of B19001,
+    # B25003, B25091 and B17001 (strict subsets, see 05 CHECKs 5c/5a/8).
+    df = apply_filter(
+        df,
+        df["median_hh_income"].notna(),
+        "1", "median_hh_income missing (suppressed)",
+        attrition_log,
+    )
+
+    # The same three columns on every frame, so a reader never has to know
+    # which kind of year they are looking at to ask the question.
+    df["acs_vintage_reused"] = False
+    df["acs_vintage_source"] = acs_vintage_source
+    df["fiar_level_valid"] = True
     return df
 
 
@@ -302,25 +336,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
 
         attrition_log: AttritionLog = []
 
-        # Filter 1: median_hh_income missing (suppressed, E = NaN)
-        # Source: 05_acs_quality_check.py — B19013 CHECK 2. Removes all
-        # tracts with an undefined FIAR denominator, which also covers the
-        # zero-population/zero-occupancy/zero-universe tracts of B19001,
-        # B25003, B25091 and B17001 (strict subsets, see 05 CHECKs 5c/5a/8).
-        df = apply_filter(
-            df,
-            df["median_hh_income"].notna(),
-            "1", "median_hh_income missing (suppressed)",
-            attrition_log,
-        )
+        df = apply_acs_filters(df, attrition_log, _acs.acs_vintage_for(year))
 
         core_io.print_attrition_report(attrition_log, n_start, len(df))
-
-        # The same three columns on every frame, so a reader never has to know
-        # which kind of year they are looking at to ask the question.
-        df["acs_vintage_reused"] = False
-        df["acs_vintage_source"] = _acs.acs_vintage_for(year)
-        df["fiar_level_valid"] = True
 
         output_path = os.path.join(out_dir,
                                    core_io.ACS_ANALYSIS_FILENAME_TMPL.format(year=year))
