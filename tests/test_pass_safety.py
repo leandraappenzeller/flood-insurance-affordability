@@ -261,6 +261,8 @@ class TestPrimaryOnlyStages:
             "03b_counting_unit_diagnostic", "03c_rate_generation_cohorts",
             "09_SQ1_national", "09b_SQ1_robustness",
             "09d_benchmark_appendix", "09e_income_basis_comparison",
+            # SQ1-2020 (2026-10-15): the 2020 benchmark, primary-only by design (D2)
+            "09f_SQ1_benchmark_2020",
             "11b_SQ3_coverage_gaps", "11c_SQ3_group_means", "14_casestudies",
             "14b_casestudies_robustness", "15_nfip_long_run_policy_count",
         }

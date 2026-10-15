@@ -97,6 +97,10 @@ BINDERS: dict[str, int] = {
     # C20 treatment A: the per-code count and the per-unit aggregate.
     "07b_tract_units.py": 2,
     "09c_FIAR_response_link.py": 1,
+    # SQ1-2020: the 2020-12-31 snapshot, one site (bound to `snapshot`, used in
+    # the count, the load and the snapshot flag); 08-31 goes through 09's
+    # in_force_predicate_at, which this file does not call directly.
+    "09f_SQ1_benchmark_2020.py": 1,
     # The national long-run stock series. Four sites: the single-pass local
     # aggregation, the counting-unit diagnostic, the SFH counting-unit safety
     # check, and the OData translation for the OpenFEMA API - which does not

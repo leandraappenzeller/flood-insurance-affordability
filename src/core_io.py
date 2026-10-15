@@ -360,6 +360,7 @@ PRIMARY_ONLY_STAGES: tuple[str, ...] = (
     "09b_SQ1_robustness",
     "09d_benchmark_appendix",
     "09e_income_basis_comparison",
+    "09f_SQ1_benchmark_2020",
     "11b_SQ3_coverage_gaps",
     "11c_SQ3_group_means",
     "14_casestudies",

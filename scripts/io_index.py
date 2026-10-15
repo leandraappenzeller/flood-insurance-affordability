@@ -88,6 +88,8 @@ MODULES: dict[str, tuple[str, ...]] = {
     "09d_benchmark_appendix": ("output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",),
     "09e_income_basis_comparison": (
         "output/tables/sq1/diagnostics/sq1_income_basis_manifest.json",),
+    "09f_SQ1_benchmark_2020": (
+        "output/tables/sq1/benchmark_2020/sq1_benchmark_manifest.json",),
     "10_SQ2_indicators": ("output/tables/sq2/primary/sq2_indicators_manifest.json",),
     "sq2_hls": (
         "output/tables/sq2/diagnostics/hls_mandatory_points/"
@@ -196,6 +198,19 @@ EXTRA_OUTPUTS_PRIMARY: dict[str, tuple[str, ...]] = {
     # table and figure normalise to paths its manifest already lists
     "15_nfip_long_run_policy_count": (
         "output/tables/pipeline/nfip_long_run/nfip_reform_events.csv",),
+    # SQ1-2020: 09f's first run (run_sq1b) writes its manifest; until then its
+    # outputs (prefixed sq1_benchmark_, register SQ1-2020 D2) are pre-listed
+    "09f_SQ1_benchmark_2020": (
+        "data/processed/sq1_benchmark_fiar_tract_<year>.parquet",
+        "data/raw/benchmark_<year>/sq1_benchmark_acs_B19001_<year>.parquet",
+        "data/raw/benchmark_<year>/sq1_benchmark_acs_B19013_<year>.parquet",
+        "data/raw/benchmark_<year>/sq1_benchmark_acs_retrieval_<year>.json",
+        "output/tables/sq1/benchmark_<year>/sq1_benchmark_01_sample_audit.csv",
+        "output/tables/sq1/benchmark_<year>/sq1_benchmark_02_fiar_distribution_<year>.csv",
+        "output/tables/sq1/benchmark_<year>/sq1_benchmark_03_benchmark_comparison_<year>.csv",
+        "output/tables/sq1/benchmark_<year>/sq1_benchmark_04_attrition_<year>.csv",
+        "output/tables/sq1/benchmark_<year>/sq1_benchmark_05_comparison_<year>_<year>.csv",
+        "output/tables/sq1/benchmark_<year>/sq1_benchmark_manifest.json"),
     # FIG-SM-1: the stakeholder map's first run (run_fig_sm) writes its manifest;
     # until then the figures and the manifest are pre-listed
     "stakeholder_map": ("output/figures/diagnostics/nfip_stakeholder_map.pdf",
