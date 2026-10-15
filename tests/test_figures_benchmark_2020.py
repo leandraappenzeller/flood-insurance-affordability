@@ -8,8 +8,8 @@ REGISTER  SQ1-2020; FIG-B20
 
 fiar_benchmark_2020_vs_2024 draws the pre-registered statistic, the
 equal-tract FIAR_median ECDF of each year. It reads every printed number from a
-table and computes none: the two P50 labels and their intervals come from 09f's
-table 05, the tract counts from table 05, the CBO line from 09f's table 03
+table and computes none: the two P50 values and their intervals in the legend
+come from 09f's table 05, the tract counts from table 05, the CBO line from 09f's table 03
 (checked against 09's), the excluded-tract count in the footnote from table 04.
 It refuses to draw when the ECDF median and the table disagree by more than
 0.005 pp, and it prints no difference between the years.
@@ -65,24 +65,27 @@ def _write_inputs(base, est20=0.0123, est24=0.0111, cbo20=0.008, cbo24=0.008):
     return p
 
 
-def _texts(fig, inputs, monkeypatch, tmp_path):
-    """Draw with _save captured; every text the figure carries."""
+def _texts(fig, inputs, monkeypatch, tmp_path, legend_only=False):
+    """Draw with _save captured; every text the figure carries (or the legend's)."""
     captured = []
     monkeypatch.setattr(fig, "_save", lambda f, out, tight=True: captured.append(f))
     fig.draw_benchmark_2020_vs_2024(inputs, str(tmp_path / "x.png"))
     f = captured[0]
-    out = [t.get_text() for t in f.findobj(matplotlib.text.Text)]
+    if legend_only:
+        out = [t.get_text() for t in f.axes[0].get_legend().get_texts()]
+    else:
+        out = [t.get_text() for t in f.findobj(matplotlib.text.Text)]
     matplotlib.pyplot.close(f)
     return out
 
 
 def test_every_printed_number_comes_from_a_table(fig, tmp_path, monkeypatch):
-    texts = _texts(fig, _write_inputs(str(tmp_path)), monkeypatch, tmp_path)
-    joined = "\n".join(texts)
-    assert "2020: 1.23 % [1.10, 1.40]" in texts
-    assert "2024: 1.11 % [1.01, 1.19]" in texts
-    assert "2020 (5 tracts)" in texts and "2024 (5 tracts)" in texts
-    assert "CBO 2017 benchmark (0.80 %)" in texts
+    inputs = _write_inputs(str(tmp_path))
+    legend = _texts(fig, inputs, monkeypatch, tmp_path, legend_only=True)
+    assert legend == ["CBO 2017 benchmark (0.80 %)",
+                      "2020 (5 tracts): median 1.23 % [1.10, 1.40]",
+                      "2024 (5 tracts): median 1.11 % [1.01, 1.19]"]
+    joined = "\n".join(_texts(fig, inputs, monkeypatch, tmp_path))
     assert "2020: 1,234 tracts needing a 2010-to-2020 allocation" in joined.replace("\n", " ")
 
 

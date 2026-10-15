@@ -1700,32 +1700,22 @@ def draw_benchmark_2020_vs_2024(inputs: dict, out_path: str) -> None:
     ax.axhline(50, color="gray", ls="--", lw=0.75, alpha=0.55, zorder=1)
     ax.axvline(cbo, color="#555555", lw=1.4, ls="-", zorder=2,
                label=f"CBO 2017 benchmark ({cbo:.2f} %)")
+    # The median and its interval are named in the legend, not in labels on the
+    # plot: the two points lie 0.13 pp apart between the curves, where no label
+    # with a leader fits without crossing the other year's curve.
     for y in (yr0, yr1):
         x, c = ecdf[y]
-        ax.step(x, c, where="post", color=year_color(y), lw=2.0, zorder=3,
-                label=f"{y} ({n_tracts[y]:,} tracts)")
-    # The labels sit in the two empty areas, the earlier year upper left of the
-    # curves and the later lower right, so the leader lines cannot cross; each
-    # leader leaves its label on the side facing its marker (relpos). The marker
-    # is smaller than the interval, whose bar ends in short vertical caps.
-    for y, xy_text, relpos in ((yr0, (0.04, 78.0), (0.60, 0.0)),
-                               (yr1, (1.50, 40.0), (0.0, 0.5))):
         est, lo, hi = p50[y]
         col = year_color(y)
+        ax.step(x, c, where="post", color=col, lw=2.0, zorder=3,
+                label=f"{y} ({n_tracts[y]:,} tracts): median {est:.2f} % [{lo:.2f}, {hi:.2f}]")
         # The interval crosses its own curve, in the same colour: a white
         # interval drawn first, wider, is the halo that keeps it visible as a bar.
+        # The marker is smaller than the interval, whose bar ends in short caps.
         for ecol, lw, cap, z in (("white", 5.0, 6.5, 5.5), (col, 2.2, 5.5, 6)):
             ax.errorbar([est], [50], xerr=[[est - lo], [hi - est]], fmt="none", ecolor=ecol,
                         elinewidth=lw, capsize=cap, capthick=lw - 0.4, zorder=z)
         ax.plot([est], [50], "o", ms=3.2, color=col, mec="white", mew=0.5, zorder=6.5)
-        ax.annotate(f"{y}: {est:.2f} % [{lo:.2f}, {hi:.2f}]", xy=(est, 50),
-                    xytext=xy_text, ha="left", va="center", fontsize=GL.STYLE_ANNOT,
-                    color=col, fontweight="bold",
-                    bbox=dict(boxstyle="round,pad=0.22", facecolor="white", edgecolor="none",
-                              alpha=0.9),
-                    arrowprops=dict(arrowstyle="-", color=col, lw=0.8, shrinkA=0, shrinkB=4,
-                                    relpos=relpos),
-                    zorder=7)
 
     ax.set_xlim(0.0, 5.5)
     ax.set_ylim(0, 100)
