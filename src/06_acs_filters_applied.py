@@ -184,7 +184,8 @@ apply_filter = core_io.apply_filter
 
 
 def load_and_merge(year: int, raw_dir: str,
-                   tables: list[str] | tuple[str, ...] = ACS_TABLES) -> pd.DataFrame:
+                   tables: list[str] | tuple[str, ...] = ACS_TABLES,
+                   filename_tmpl: str = "acs_{table}_{year}.parquet") -> pd.DataFrame:
     """
     Load all ACS_TABLES for *year* (or the subset *tables*, whose first entry is
     the base table) and merge them on fips11.
@@ -209,18 +210,21 @@ def load_and_merge(year: int, raw_dir: str,
     tables : list[str] | tuple[str, ...]
         The tables to merge, base table first. Default: ACS_TABLES, all eight,
         which is what main() merges.
+    filename_tmpl : str
+        The file name of one table, with {table} and {year} filled in. Default:
+        04's acs_{table}_{year}.parquet, which is what main() reads.
 
     Returns
     -------
     pd.DataFrame
         Merged dataset, one row per census tract.
     """
-    base_path = os.path.join(raw_dir, f"acs_{tables[0]}_{year}.parquet")
+    base_path = os.path.join(raw_dir, filename_tmpl.format(table=tables[0], year=year))
     df = pd.read_parquet(base_path)
     df = df.drop(columns=["name"])
 
     for table in tables[1:]:
-        table_path = os.path.join(raw_dir, f"acs_{table}_{year}.parquet")
+        table_path = os.path.join(raw_dir, filename_tmpl.format(table=table, year=year))
         df_table = pd.read_parquet(table_path)
         df_table = df_table.drop(columns=[c for c in DUPLICATE_COLS if c in df_table.columns])
 
