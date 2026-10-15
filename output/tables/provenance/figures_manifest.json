@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-15T15:21:00+00:00",
-  "runtime_seconds": 44.485,
+  "executed_utc": "2026-10-15T18:37:27+00:00",
+  "runtime_seconds": 42.347,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "e22afc45319a77fcfea7a040d60bb6ad9eae096a",
+    "commit": "d6fdb76ce3bf7fafe6fb772a146020d960e38a9d",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -103,6 +103,23 @@
     {
       "path": "output/tables/sq1/robustness/r05_upper_tail_concentration.csv",
       "sha256": "04e65a5e050f392914caeaf4af61b7fd29e0edd4986a4696231114f855f3111b"
+    },
+    {
+      "path": "data/processed/sq1_benchmark_fiar_tract_2020.parquet",
+      "sha256": "6d3275b3a3d9481e5a89cd8b5dc352298d3522799faa83ef213a6faca0a2e7bb",
+      "content_sha256": "content-v1:d8e13ece2602da2e48ecfcbd22b15269e7f54e871f3c5391302924894a6cda12"
+    },
+    {
+      "path": "output/tables/sq1/benchmark_2020/sq1_benchmark_05_comparison_2020_2024.csv",
+      "sha256": "ed6fdf48bc2deebf1884ab6cfb6eaa92f35bd303fdf8173529f9d58714248dc5"
+    },
+    {
+      "path": "output/tables/sq1/benchmark_2020/sq1_benchmark_03_benchmark_comparison_2020.csv",
+      "sha256": "f96d0d7cd84be1b8165ccb468ac98b9fa72c445d4a2ca23ca3707c782381d6b5"
+    },
+    {
+      "path": "output/tables/sq1/benchmark_2020/sq1_benchmark_04_attrition_2020.csv",
+      "sha256": "92fd5c835481df74087a49952f4f1c37e82753dc47c174bb33077daff8f339d7"
     },
     {
       "path": "data/raw/acs_B19013_2023.parquet",
@@ -425,6 +442,35 @@
         "sha256": "04e65a5e050f392914caeaf4af61b7fd29e0edd4986a4696231114f855f3111b",
         "size_bytes": 3732,
         "modified_utc": "2026-10-15T15:19:15+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/sq1_benchmark_fiar_tract_2020.parquet",
+        "sha256": "6d3275b3a3d9481e5a89cd8b5dc352298d3522799faa83ef213a6faca0a2e7bb",
+        "size_bytes": 5765818,
+        "modified_utc": "2026-10-15T17:18:52+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:d8e13ece2602da2e48ecfcbd22b15269e7f54e871f3c5391302924894a6cda12"
+      },
+      {
+        "path": "output/tables/sq1/benchmark_2020/sq1_benchmark_05_comparison_2020_2024.csv",
+        "sha256": "ed6fdf48bc2deebf1884ab6cfb6eaa92f35bd303fdf8173529f9d58714248dc5",
+        "size_bytes": 10138,
+        "modified_utc": "2026-10-15T17:18:52+00:00",
+        "status": "read"
+      },
+      {
+        "path": "output/tables/sq1/benchmark_2020/sq1_benchmark_03_benchmark_comparison_2020.csv",
+        "sha256": "f96d0d7cd84be1b8165ccb468ac98b9fa72c445d4a2ca23ca3707c782381d6b5",
+        "size_bytes": 6662,
+        "modified_utc": "2026-10-15T17:18:52+00:00",
+        "status": "read"
+      },
+      {
+        "path": "output/tables/sq1/benchmark_2020/sq1_benchmark_04_attrition_2020.csv",
+        "sha256": "92fd5c835481df74087a49952f4f1c37e82753dc47c174bb33077daff8f339d7",
+        "size_bytes": 5022,
+        "modified_utc": "2026-10-15T17:18:52+00:00",
         "status": "read"
       },
       {
@@ -1447,6 +1493,7 @@
     "output/figures/data/poverty_share_by_state_B17001.png",
     "output/figures/data/tract_corr_owner_occupied_vs_free_and_clear.png",
     "output/figures/data/unmatched_tracts_by_cause_and_state.png",
+    "output/figures/sq1/fiar_benchmark_2020_vs_2024.png",
     "output/figures/sq1/fiar_benchmark_comparison.png",
     "output/figures/sq1/fiar_distribution_shift_2023_2024.png",
     "output/figures/sq1/fiar_response_CDI_CBO.png",
@@ -1587,6 +1634,26 @@
     {
       "path": "output/tables/sq1/robustness/r05_upper_tail_concentration.csv",
       "produced_by": "09b_SQ1_robustness.py",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/sq1_benchmark_fiar_tract_2020.parquet",
+      "produced_by": "09f_SQ1_benchmark_2020.py",
+      "status": "present"
+    },
+    {
+      "path": "output/tables/sq1/benchmark_2020/sq1_benchmark_05_comparison_2020_2024.csv",
+      "produced_by": "09f_SQ1_benchmark_2020.py",
+      "status": "present"
+    },
+    {
+      "path": "output/tables/sq1/benchmark_2020/sq1_benchmark_03_benchmark_comparison_2020.csv",
+      "produced_by": "09f_SQ1_benchmark_2020.py",
+      "status": "present"
+    },
+    {
+      "path": "output/tables/sq1/benchmark_2020/sq1_benchmark_04_attrition_2020.csv",
+      "produced_by": "09f_SQ1_benchmark_2020.py",
       "status": "present"
     },
     {
@@ -1806,6 +1873,7 @@
     "output/figures/data/poverty_share_by_state_B17001.png": "3ae45f18da9bbba2f4387fb76fa79729c6bc2b526e0e39e945e0184c7a6a7610",
     "output/figures/data/tract_corr_owner_occupied_vs_free_and_clear.png": "7835d4098e225d03dbfa1cb38277a4da52bdb3d40c45cc851b2691de40b4b5ff",
     "output/figures/data/unmatched_tracts_by_cause_and_state.png": "a8454b8e45aee40aac6ea32a8b47b6fafb6ceb494e3f244c4e21c1bc5f8ae9a6",
+    "output/figures/sq1/fiar_benchmark_2020_vs_2024.png": "912e70164b57c364a310e7830c3aa8e582b8bb14bfac4099e95aa1bb34ceaa4a",
     "output/figures/sq1/fiar_benchmark_comparison.png": "fdd99c5fafc79b6926ccd9dbcacd68dcb0c7be8a2eb3d3401b70336e8db8525f",
     "output/figures/sq1/fiar_distribution_shift_2023_2024.png": "d3fefdfad21df2ce10feaa47ff6e1c30bdac9ebaf13925b1963b9dfe9fc9dacc",
     "output/figures/sq1/fiar_response_CDI_CBO.png": "4d1520c8a864802a9996e8fdd6a5f276218781b2eb371c37cfbc68b7c5b2e2e4",
@@ -1858,7 +1926,7 @@
     "output/figures/sq2/sq2t_fig6b_hls_set_cdi_fiar_censoring_controls_b999.png": "bc3cbc75e752112e3ae4388bfb5b022e5ee1a68e019beb59313ddcb33d07cb7b"
   },
   "figures_not_drawn": {},
-  "n_figures_registered": 60,
+  "n_figures_registered": 61,
   "figure_groups": {
     "income_distribution_national": "data",
     "owner_occupied_share_by_state_B25003": "data",
@@ -1879,6 +1947,7 @@
     "fiar_benchmark_comparison": "sq1",
     "fiar_upper_tail_concentration": "sq1",
     "fiar_distribution_shift_2023_2024": "sq1",
+    "fiar_benchmark_2020_vs_2024": "sq1",
     "h1_fiar_burden_lorenz": "sq1",
     "nfip_coverage_by_income_tercile_2023": "sq1",
     "nfip_coverage_by_income_tercile": "sq1",
