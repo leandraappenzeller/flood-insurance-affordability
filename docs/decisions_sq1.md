@@ -5644,3 +5644,58 @@ F-138 (reported, not fixed): with redirected stdout the Tee is installed
 before utf8_console() runs, so 07's console check mark raises
 UnicodeEncodeError under cp1252; PYTHONIOENCODING=utf-8 avoids it
 (the author's shell sets it). Outputs unaffected.
+
+
+## F-137 FIX (2026-10-15): the Connecticut join in 09's policy-level columns; run_f137; ledger
+
+Fix (ff87f82, branch f137-on-0f64e79): 09.policy_level_premium_and_
+coverage renames the policies' census tracts with core_geo.harmonize_
+ct_tracts before the join - the same function and the same two Census
+files as in 07, both now declared and hashed by 09 (two header lines
+and two edges added in docs/data_flow.md). An empty CT path switches
+the renaming off as in 07; a missing CT file aborts. Water tracts and
+2010-only codes pass unchanged; vintage-rescued tracts carry the same
+legacy code on both sides. Result equal to the M-1 measurement in all
+eight values (both bases, 2023 and 2024, 31.12. and 31.08.); the joined
+policy count now equals the tract sample: 2,281,315 / 2,305,493
+(B19013), 2,239,878 / 2,285,526 (B25119_owner). Only text change:
+coverage_context "83.6% carried contents cover" -> "83.5%", from
+share_policies_with_contents. Five tests in tests/test_sq1_policy_
+level_ct_join.py. Ledger entries prepared inactive in 8bd15eb (active
+before the run they would have been dead).
+
+Run run_f137 (author, 17:16-17:21) at 8bd15eb, guard tags f137_*:
+809179b 09 B19013, dd6a570 09 B25119_owner (tables 03 and 05 in the
+declared policy-level cells only - 7 columns in 03, 4 in 05, per tree -
+and the manifests), fiar_tract 4 files byte-identical [run]; 2e7258c /
+b6a081f 09b both bases, e22afc4 09d, 025e891 13 --force: manifests
+only, every figure byte-identical [run]; io_index --check clean, tree
+clean. Suite at 025e891: 9 failed (exactly test_sq1_regression::test_
+only_declared_changes for the 9 moved artefacts), 2184 passed, 1
+xfailed [run].
+
+Ledger (0b0b1a7): LEDGER = _F137_2026_10, nine entries, one per
+artefact (03 and 05 in both trees; both sq1_primary_manifest: inputs
+[6..7] and provenance/inputs[6..7] = the two Census files, sample_
+coverage/primary_year/*; both sq1_robustness_manifest: depends_on_
+primary digests of 03 and 05; sq1_choi_appendix_manifest: input hash
+of 03). Checked against the author's tree with the module's own test
+functions: 152 of 152 (75 artefacts present, only declared changes,
+both ledger tests). Suite at 0b0b1a7: 2193 passed, 1 xfailed, 0 failed
+[run]; pushed, both branches.
+
+Correction: the agent's Part-A note that this run would write a new
+CPI digest (CL-4.11) was wrong - the worktree checks the CPI file out
+with CRLF (sha 06f63e...), the author's file keeps the baseline hash
+(4285e9...), and the run did not change it. The four CL-4.11 ledger
+entries prepared for it were removed in 0b0b1a7 (they would have been
+dead); the phrase "CPI digest, CL-4.11" in the messages of 2e7258c and
+b6a081f is therefore wrong and stays as written (no rewrite). Lesson,
+recorded by the agent: a hash from a worktree run counts only after a
+byte comparison with the author's tree. Side observation, not a
+finding: data/reference/cpi_u_reference.csv has mixed line endings in
+the author's tree.
+
+Thesis text: two numbers in the SQ1 chapter move - the median premium
+at the CBO date 853 -> 856 USD (B19013), the contents share 83.6 % ->
+83.5 %. FIAR, intervals and the H1 verdict unchanged.
