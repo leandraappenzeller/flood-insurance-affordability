@@ -726,7 +726,7 @@ def counting_unit_label(year: int) -> str:
 
 def aggregate_year(
     con: duckdb.DuckDBPyConnection,
-    nfip_path: str,
+    nfip_path: "str | pd.DataFrame",
     year: int,
     building_only: bool = False,
 ) -> pd.DataFrame:
@@ -743,8 +743,9 @@ def aggregate_year(
     ----------
     con : duckdb.DuckDBPyConnection
         Active DuckDB connection.
-    nfip_path : str
-        Absolute path to nfip_sfh_analysis.parquet.
+    nfip_path : str | pd.DataFrame
+        Absolute path to nfip_sfh_analysis.parquet, or a frame with the same
+        columns (registered on *con* for the query and unregistered after).
     year : int
         Analysis year.
     building_only : bool
@@ -762,6 +763,11 @@ def aggregate_year(
         in match_acs() via FIPS_TO_STATE_ABBR.)
     """
     contents_filter = "AND totalContentsInsuranceCoverage = 0" if building_only else ""
+    if isinstance(nfip_path, pd.DataFrame):
+        con.register("_aggregate_year_frame", nfip_path)
+        source = "_aggregate_year_frame"
+    else:
+        source = f"read_parquet('{nfip_path}')"
     query = f"""
     SELECT
         censusTract                                          AS fips11,
@@ -784,13 +790,17 @@ def aggregate_year(
         SUM(CASE WHEN rateMethod = 'RatingEngine'
                  THEN 1.0 ELSE 0.0 END) / COUNT(*)          AS share_RR2,
         {year}                                               AS analysis_year
-    FROM read_parquet('{nfip_path}')
+    FROM {source}
     WHERE {in_force_predicate(year)}
       {contents_filter}
     GROUP BY censusTract
     ORDER BY censusTract
     """
-    df = con.execute(query).df()
+    try:
+        df = con.execute(query).df()
+    finally:
+        if isinstance(nfip_path, pd.DataFrame):
+            con.unregister("_aggregate_year_frame")
     # n_policies keeps its name (10/11/12/13/09b read it), so this column is what
     # carries the meaning of the count downstream.
     df["counting_unit"] = counting_unit_label(year)
@@ -841,6 +851,40 @@ def compute_per_year_passing_tracts(
               "policies on their own")
         passing_by_year[year] = passing
     return passing_by_year
+
+
+def apply_policy_floor(
+    df_tract: pd.DataFrame,
+    min_policies: int,
+    retained_keys: "set[str] | None" = None,
+    *,
+    attrition_log: "AttritionLog | None" = None,
+    description: str | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Step C on one year's tract aggregate: the minimum-policies floor.
+
+    A tract is kept when n_policies >= *min_policies*. With *retained_keys*
+    (main() passes the tracts that clear the floor in ANY OTHER analysis year:
+    the CROSS-YEAR RETENTION) a tract below the floor is kept too when its
+    fips11 is among them; with None, the floor alone decides. The removal is
+    logged as filter "C" in *attrition_log* (a throwaway list when None) under
+    *description* (default "n_policies < <min_policies>").
+
+    Returns (kept frame, the rows kept ONLY through *retained_keys*), the
+    second taken before the filter so main() can print the retention apart.
+    """
+    own_pass = df_tract["n_policies"] >= min_policies
+    if retained_keys is None:
+        rescued_mask = pd.Series(False, index=df_tract.index)
+    else:
+        rescued_mask = (~own_pass) & df_tract["fips11"].isin(retained_keys)
+    df_rescued = df_tract.loc[rescued_mask]
+    df_kept = apply_filter(
+        df_tract, own_pass | rescued_mask,
+        "C", description or f"n_policies < {min_policies}",
+        attrition_log if attrition_log is not None else [],
+    )
+    return df_kept, df_rescued
 
 
 # #####################################################################
@@ -1472,8 +1516,8 @@ def verify_vintage_orphan_hypothesis(df_unmatched_all: pd.DataFrame) -> None:
 
 def match_acs(
     df_tract: pd.DataFrame,
-    acs_path: str,
-    raw_acs_income_path: str,
+    acs_path: "str | pd.DataFrame",
+    raw_acs_income_path: "str | pd.DataFrame",
     year: int,
     attrition_log: AttritionLog,
     crosswalk_path: str = "",
@@ -1527,11 +1571,13 @@ def match_acs(
     ----------
     df_tract : pd.DataFrame
         Tract-level aggregate (from Step C).
-    acs_path : str
-        Absolute path to acs_analysis_{year}.parquet.
-    raw_acs_income_path : str
+    acs_path : str | pd.DataFrame
+        Absolute path to acs_analysis_{year}.parquet, or a frame with its
+        columns (only the columns read from the file are taken from it).
+    raw_acs_income_path : str | pd.DataFrame
         Absolute path to this basis's RAW income parquet (before
-        06_acs_filters_applied.py's median_hh_income filter) — passed through to
+        06_acs_filters_applied.py's median_hh_income filter), or a frame with
+        its fips11 column — passed through to
         diagnose_unmatched_tracts() to tell a genuine 2010-vs-2020 tract-vintage
         mismatch apart from a tract that exists in this ACS vintage but was
         dropped for suppressed income.
@@ -1564,7 +1610,8 @@ def match_acs(
     acs_cols = ["fips11", income_col] + B19001_COLS + ["hh_total"]
     if moe_col:
         acs_cols.append(moe_col)
-    df_acs = pd.read_parquet(acs_path, columns=acs_cols)
+    df_acs = (acs_path[acs_cols].copy() if isinstance(acs_path, pd.DataFrame)
+              else pd.read_parquet(acs_path, columns=acs_cols))
     if income_col != "median_hh_income":
         df_acs = df_acs.rename(columns={income_col: "median_hh_income"})
     if moe_col:
@@ -1634,7 +1681,9 @@ def match_acs(
         "D", "no ACS match (territory/CT/income/vintage)",
         attrition_log,
     )
-    raw_income = pd.read_parquet(raw_acs_income_path, columns=["fips11"])
+    raw_income = (raw_acs_income_path[["fips11"]]
+                  if isinstance(raw_acs_income_path, pd.DataFrame)
+                  else pd.read_parquet(raw_acs_income_path, columns=["fips11"]))
     raw_acs_fips = set(raw_income["fips11"].astype(str).str.split(".").str[0].str.zfill(11))
     # The retired-2010 GEOIDs, from the same official file the reconstruction
     # reads. Only Connecticut consults them (see diagnose_unmatched_tracts).
@@ -1897,15 +1946,12 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # despite failing on its own, printed separately so it never hides
         # inside Filter C's removed/remaining count).
         # ------------------------------------------------------------------
-        own_pass     = df_tract["fips11"].isin(passing_by_year[year])
         other_pass   = set().union(*(s for y, s in passing_by_year.items() if y != year))
-        rescued_mask = (~own_pass) & df_tract["fips11"].isin(other_pass)
-        df_rescued   = df_tract.loc[rescued_mask]
-
-        df_tract = apply_filter(
-            df_tract, own_pass | rescued_mask,
-            "C", f"n_policies < {MIN_POLICIES_PER_TRACT} in {year} AND every other year",
-            attrition_log,
+        df_tract, df_rescued = apply_policy_floor(
+            df_tract, MIN_POLICIES_PER_TRACT, other_pass,
+            attrition_log=attrition_log,
+            description=(f"n_policies < {MIN_POLICIES_PER_TRACT} in {year} "
+                         f"AND every other year"),
         )
         if len(df_rescued):
             print(f"    Cross-year retention ({year}): {len(df_rescued):,} of the tracts just kept "
