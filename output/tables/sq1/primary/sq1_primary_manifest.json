@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-09T07:45:50+00:00",
-  "runtime_seconds": 55.41,
+  "executed_utc": "2026-10-15T15:17:31+00:00",
+  "runtime_seconds": 45.997,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "5914dff57fac49100d3d8d9828d0444545d5fff4",
+    "commit": "8bd15eba272cac3ae27085463ec9cc54b7790e3c",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -56,6 +56,14 @@
     {
       "path": "data/reference/cpi_u_reference.csv",
       "sha256": "4285e9523042a225e85c8b23581d3fcd8ca1764648cdd6592c9b483f4137dd11"
+    },
+    {
+      "path": "data/raw/tab20_tract20_tract10_natl.txt",
+      "sha256": "3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17"
+    },
+    {
+      "path": "data/raw/acs22_cousub22_tract22_st09.txt",
+      "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591"
     }
   ],
   "provenance": {
@@ -105,6 +113,20 @@
         "sha256": "4285e9523042a225e85c8b23581d3fcd8ca1764648cdd6592c9b483f4137dd11",
         "size_bytes": 3354,
         "modified_utc": "2026-10-05T07:55:09+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/tab20_tract20_tract10_natl.txt",
+        "sha256": "3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17",
+        "size_bytes": 18686287,
+        "modified_utc": "2026-06-19T11:31:32+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/acs22_cousub22_tract22_st09.txt",
+        "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591",
+        "size_bytes": 136368,
+        "modified_utc": "2026-08-08T16:45:10+00:00",
         "status": "read"
       }
     ],
@@ -916,10 +938,10 @@
     "primary_year": {
       "year": 2024,
       "median_building_coverage": 250000.0,
-      "mean_building_coverage": 227147.33943913327,
+      "mean_building_coverage": 227168.13236908548,
       "median_total_coverage": 350000.0,
-      "share_policies_at_building_limit": 0.753904992124129,
-      "share_policies_with_contents": 0.8363167103730239
+      "share_policies_at_building_limit": 0.7542282713502058,
+      "share_policies_with_contents": 0.8351372136024703
     }
   },
   "distributional_comparison": {
