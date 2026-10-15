@@ -138,21 +138,21 @@ class LedgerEntry:
 # Each commit appends its own entries. An entry is a licence to change the named
 # columns of the named artefact — never a blanket exemption for the file. Empty
 # means what it says: the working tree currently matches the frozen baseline in
-# every artefact, and nothing is licensed to differ.
-LEDGER: tuple[LedgerEntry, ...] = ()
+# every artefact, and nothing is licensed to differ. LEDGER is bound below the
+# entries it holds (today: _F137_2026_10).
 
 # ---------------------------------------------------------------
-# STAGED, NOT LIVE: F-137 (run_f137)
+# LIVE: F-137 (run_f137, 809179b..025e891)
 # ---------------------------------------------------------------
-# The entries the F-137 run will need, measured on the worktree dry run of
-# 2026-10-15 (09 both bases -> 09b both bases -> 09d -> 13) against this
-# baseline. They are NOT in LEDGER: before the run nothing has changed, and
-# test_ledger_entries_are_live would fail on every one of them. After
-# run_f137 the author either moves them into LEDGER (the run's artefacts then
-# differ from the baseline in exactly these columns/keys) or re-freezes the
-# baseline from the run, which spends them. Two causes are recorded apart:
-# F-137 (the CT join) and CL-4.11 (the CPI table extended at 7fd4123 after
-# 09/09b last ran; recorded by the next 09/09b run, no table value moves).
+# The entries of the F-137 run, measured on the worktree dry run of 2026-10-15
+# (09 both bases -> 09b both bases -> 09d -> 13) against this baseline, staged
+# at 8bd15eb and made live after run_f137 (the run's artefacts differ from the
+# baseline in exactly these columns/keys). A re-freeze of the baseline from
+# that run spends them. The four CL-4.11 entries (CPI digest) staged with them
+# were dropped when the ledger went live: the CPI digest the dry run saw was
+# the worktree's CRLF checkout of the file, not a change, and the author's run
+# recorded the baseline's digest (test_ledger_entries_are_live would have
+# failed on all four).
 _F137_COLUMNS_03: tuple[str, ...] = (
     "coverage_context", "premium_difference_nominal_percent_cbo_aligned",
     "premium_difference_real_percent_cbo_aligned", "project_median_premium_cbo_aligned_usd",
@@ -170,8 +170,6 @@ _F137_PRIMARY_MANIFEST_KEYS: tuple[str, ...] = (
     "/sample_coverage/primary_year/mean_building_coverage",
     "/sample_coverage/primary_year/share_policies_at_building_limit",
     "/sample_coverage/primary_year/share_policies_with_contents")
-_CL411_PRIMARY_MANIFEST_KEYS: tuple[str, ...] = (
-    "/inputs[5]/sha256", "/provenance/inputs[5]/sha256", "/provenance/inputs[5]/size_bytes")
 _F137_REASON = (
     "F-137: 09's policy-level record renames the policies' Connecticut tract codes "
     "with core_geo.harmonize_ct_tracts before joining them to 07's renamed tract keys; "
@@ -180,9 +178,6 @@ _F137_REASON = (
 _F137_MANIFEST_REASON = (
     "F-137: 09 declares and hashes the two Census files of the CT rename "
     "(inputs 6 and 7) and records the corrected policy-level coverage")
-_CL411_REASON = (
-    "CL-4.11: data/reference/cpi_u_reference.csv was extended at 7fd4123 after 09/09b "
-    "last ran; the next run records its new digest and size, no table value moves")
 _F137_DEPENDS_REASON = (
     "F-137: 09b records the sha256 of the primary tables 03 and 05 it read, which "
     "the corrected policy-level record changed")
@@ -196,16 +191,10 @@ _F137_2026_10: tuple[LedgerEntry, ...] = tuple(
                     "modified", "F-137", _F137_REASON),
         LedgerEntry(f"{tree}/primary/sq1_primary_manifest.json",
                     _F137_PRIMARY_MANIFEST_KEYS, "modified", "F-137", _F137_MANIFEST_REASON),
-        LedgerEntry(f"{tree}/primary/sq1_primary_manifest.json",
-                    _CL411_PRIMARY_MANIFEST_KEYS, "modified", "CL-4.11", _CL411_REASON),
         LedgerEntry(f"{tree}/robustness/sq1_robustness_manifest.json",
                     ("/depends_on_primary/sha256/03_benchmark_comparison_2024.csv",
                      "/depends_on_primary/sha256/05_context_change_2023_2024.csv"),
                     "modified", "F-137", _F137_DEPENDS_REASON),
-        LedgerEntry(f"{tree}/robustness/sq1_robustness_manifest.json",
-                    ("/inputs[2]/sha256", "/provenance/inputs[2]/sha256",
-                     "/provenance/inputs[2]/size_bytes"),
-                    "modified", "CL-4.11", _CL411_REASON),
     )
 ) + (
     LedgerEntry("output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
@@ -214,6 +203,8 @@ _F137_2026_10: tuple[LedgerEntry, ...] = tuple(
                 "F-137: 09d records the sha256 of primary table 03 it read, which the "
                 "corrected policy-level record changed"),
 )
+
+LEDGER: tuple[LedgerEntry, ...] = _F137_2026_10
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:
