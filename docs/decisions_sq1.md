@@ -5806,3 +5806,65 @@ before and after.
 Open for the thesis: the SQ1 chapter gains the 2020 benchmark next to
 CBO (2017); figure of the two distributions (13) not yet drawn; the
 2020 vs 2024 attrition difference belongs in the limitations.
+
+
+## FIG-B20 (2026-10-15): the 2020 benchmark figure in 13 - equal-tract FIAR distributions 2020 and 2024; F-139
+
+Figure fiar_benchmark_2020_vs_2024 (group sq1, output/figures/sq1/
+fiar_benchmark_2020_vs_2024.png, untracked, pinned by sha256 in the
+figures manifest): ECDF of FIAR_median with each tract counted once
+(the pre-registered statistic, SQ1-2020), year-end 2020 against 2024,
+x 0-5.5 %, the CBO (2017) benchmark 0.80 % as a vertical line, the two
+medians with their 95 % county-block bootstrap intervals as points and
+capped bars on the 50 % line (white halo so the bar stays visible
+where it crosses its own curve). The medians stand in the legend, not
+in annotations: "2020 (25,722 tracts): median 0.90 % [0.87, 0.92]" and
+"2024 (25,483 tracts): median 1.02 % [0.99, 1.06]" - every printed
+number comes from sq1_benchmark_05_comparison_2020_2024.csv (equal_
+tract, P50), the CBO value from 09f's table 03 checked against 09's,
+the 2,545 excluded allocation tracts in the footnote from table 04;
+13 computes none of them and asserts that each year's ECDF median
+meets the table within 0.005 pp. No difference is printed (no second
+H1 test, no difference inference). Colour 2020: Okabe-Ito #CC79A7
+(YEAR_COLORS[2020]). Inputs declared: data/processed/sq1_benchmark_
+fiar_tract_2020.parquet (untracked, pinned), fiar_tract_B19013_2024.
+parquet, 09f tables 03, 04 and 05.
+
+Layout decisions (author, from three dry renders): annotation labels
+with leaders were tried twice - the first crossed leaders, the second
+put the 2020 label over the CBO line (its box interrupted the line);
+a two-line label left of the line does not fit (0.903 FIAR-% wide
+against 0.72 free) and a stacked layout forces the 2020 leader across
+the 2024 curve - so the numbers moved into the legend (bottom right,
+x 2.88-5.46 %, 4.5 pt from the axis edge, >= 194.8 pt from both
+curves). Footnote: sample rule in one sentence, "Points and bars:
+median with 95 % county-block bootstrap interval", "2020: 2,545 tracts
+needing a 2010-to-2020 allocation excluded (table 04)".
+
+Code: 97fde16 (figure, tests/test_figures_benchmark_2020.py, registry
+entry, io_index, data_flow, 09f header) and d6fdb76 (legend layout),
+branch figb20-on-ab71aab, ff-merged; 7 new test ids (values from the
+tables, no difference printed, abort on an ECDF-median or CBO
+mismatch, YEAR_COLORS[2020], two renders byte-identical). Run
+run_figb20 (author, 20:36-20:37, 13 --force) -> 9c84d69: 61 of 61
+figures drawn, the 60 existing figures byte-identical to the manifest
+at ab71aab, one new entry, PNG sha256 912e7016... equal to the dry
+render [run]; guard figb20 (passes the --force manifest, fails the two
+earlier dry renders and the run without --force). Suite at 9c84d69:
+2228 passed, 1 xfailed [run]. Pushed, both branches.
+
+F-139 (reported, not fixed): 13 without --force writes the figures
+manifest from the figures of its own run only - with one new figure
+registered, the 60 existing figures would appear as not drawn and
+without a hash (measured in the worktree: 60 -> 1). Until it is fixed
+as its own batch, every batch that adds a figure runs 13 --force.
+
+Caption (thesis): "Figure X. Distribution of the flood insurance
+affordability ratio (FIAR) across census tracts at year-end 2020
+(pre-reform) and 2024. Empirical cumulative distribution with each
+tract counted once; FIAR is the tract median annual premium divided by
+the ACS 5-year tract median household income of the same vintage.
+Points and bars mark the median with its 95 % county-block bootstrap
+interval; the vertical line is the CBO (2017) benchmark of 0.8 %. The
+2020 sample excludes 2,545 tracts whose 2010-vintage codes would need
+a geographic allocation to 2020 tracts."
