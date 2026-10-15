@@ -82,6 +82,54 @@ def test_one_failed_state_stops_the_run_before_the_table_is_written(acs, tmp_pat
     assert _written(tmp_path) == []
 
 
+def _recording_fetch(acs, monkeypatch):
+    """Replace fetch_state_table by a recorder that passes through to the real
+    one (with the fake client), so the frames are what the stage would build."""
+    calls = []
+    real = acs.fetch_state_table
+
+    def fake(dataset, state, table_def, analysis_year, acs_vintage):
+        table = next(t for t, d in acs.TABLE_DEFINITIONS.items() if d is table_def)
+        calls.append((table, state.abbr, analysis_year, acs_vintage))
+        return real(dataset, state, table_def, analysis_year, acs_vintage)
+
+    monkeypatch.setattr(acs, "fetch_state_table", fake)
+    return calls
+
+
+def test_run_downloads_calls_every_year_table_and_state_in_order(acs, tmp_path,
+                                                                 monkeypatch):
+    """SB-2: the table loop moved into download_table_for_vintage; the fetch
+    calls (year, then table, then State) and the files written are unchanged."""
+    calls = _recording_fetch(acs, monkeypatch)
+    missing = acs.run_downloads(FakeCensus(), str(tmp_path))
+    years = acs.acs_download_years(acs.YEARS)
+    assert missing == {}
+    assert calls == [(t, s.abbr, y, acs.acs_vintage_for(y))
+                     for y in years for t in acs.TABLE_DEFINITIONS
+                     for s in acs.ALL_STATES]
+    assert sorted(os.listdir(tmp_path)) == sorted(
+        f"acs_{t}_{y}.parquet" for y in years for t in acs.TABLE_DEFINITIONS)
+
+
+def test_download_table_for_vintage_needs_no_registered_year(acs, tmp_path,
+                                                             monkeypatch):
+    """The vintage is the caller's: a year outside ACS_VINTAGE downloads to the
+    named file, stamped with that vintage, and reports nothing missing."""
+    calls = _recording_fetch(acs, monkeypatch)
+    out = tmp_path / "any_name.parquet"
+    two = acs.ALL_STATES[:2]
+    missing = acs.download_table_for_vintage(
+        TABLE, 2020, two, str(out), dataset=FakeCensus().acs5)
+    assert missing == []
+    assert calls == [(TABLE, s.abbr, 2020, 2020) for s in two]
+    assert os.listdir(tmp_path) == ["any_name.parquet"]
+    import pandas as pd
+    df = pd.read_parquet(out)
+    assert set(df["acs_vintage"]) == {2020} and set(df["analysis_year"]) == {2020}
+    assert len(df) == 2 * len(two)
+
+
 def test_allow_missing_states_saves_and_returns_the_missing_states(acs, tmp_path):
     wy = next(s for s in acs.ALL_STATES if s.abbr == "WY")
     missing = acs.run_downloads(FakeCensus({wy.fips}), str(tmp_path), (TABLE,),

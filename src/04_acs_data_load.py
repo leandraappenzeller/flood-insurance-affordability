@@ -700,14 +700,16 @@ def convert_numeric_columns(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def save_table(df: pd.DataFrame, table_id: str, analysis_year: int, out_dir: str) -> None:
+def save_table(df: pd.DataFrame, table_id: str, analysis_year: int, out_dir: str,
+               filename: str | None = None) -> None:
     """Write the combined table to parquet and print a save summary.
 
     *df* is the table of one *table_id* (e.g. "B19013") and ACS *analysis_year*
-    over every State; it is written to <out_dir>/acs_<table_id>_<year>.parquet.
+    over every State; it is written to <out_dir>/acs_<table_id>_<year>.parquet,
+    or to <out_dir>/<filename> when *filename* is given.
     Prints the tract count, the States covered and the file size; returns
     nothing."""
-    output_filename = f"acs_{table_id}_{analysis_year}.parquet"
+    output_filename = filename or f"acs_{table_id}_{analysis_year}.parquet"
     output_path = os.path.join(out_dir, output_filename)
     df.to_parquet(output_path, index=False)
 
@@ -715,6 +717,77 @@ def save_table(df: pd.DataFrame, table_id: str, analysis_year: int, out_dir: str
     print(f"  Total tracts:   {len(df):>10,}")
     print(f"  States covered: {df['state_abbr'].nunique():>10,}")
     print(f"  File size:      {os.path.getsize(output_path) / 1e6:>9.1f} MB")
+
+
+def download_table_for_vintage(
+    table: str,
+    vintage: int,
+    states: "Sequence[Any]",
+    out_path: str,
+    api_key: str | None = None,
+    *,
+    analysis_year: int | None = None,
+    dataset: Any = None,
+    allow_missing_states: bool = False,
+) -> list[str] | None:
+    """Download ONE table of TABLE_DEFINITIONS for ONE ACS 5-year *vintage*.
+
+    The body of run_downloads' table loop: fetch_state_table for every State of
+    *states* -> convert_numeric_columns -> handle_sentinels -> save_table to
+    *out_path* (a file path). No YEARS and no vintage registry are read: the
+    caller names the vintage. *analysis_year* (default: *vintage*) is the year
+    stamped into the table and printed; *dataset* is an open Census acs5
+    client (run_downloads passes its own), otherwise one is opened with
+    *api_key* (default: config's CENSUS_API_KEY). *allow_missing_states* as for
+    run_downloads.
+
+    Returns the States that returned no data ([] on a complete download), or
+    None when no State returned data and nothing was saved.
+    """
+    table_def = TABLE_DEFINITIONS[table]
+    if analysis_year is None:
+        analysis_year = vintage
+    if dataset is None:
+        dataset = Census(api_key if api_key is not None else CENSUS_API_KEY).acs5
+    print(f"\nLoading {table} ({table_def['description']}) "
+          f"— ACS {vintage} — analysis year {analysis_year}")
+
+    state_frames = []
+    missing_here: list[str] = []
+    for state in states:
+        df_state = fetch_state_table(dataset, state, table_def,
+                                     analysis_year, vintage)
+        if df_state is None:
+            missing_here.append(state.abbr)
+        else:
+            state_frames.append(df_state)
+
+    if not state_frames:
+        print(f"  ERROR: No data collected for {table} "
+              f"{analysis_year} — skipping save.")
+        return None
+    if missing_here:
+        what = (f"{table} {analysis_year}: {len(missing_here)} of "
+                f"{len(states)} states returned no data "
+                f"({', '.join(missing_here)})")
+        if not allow_missing_states:
+            raise SystemExit(
+                f"[04_acs_data_load.py] refusing to save {what}. A national "
+                f"table without them would be read downstream as complete. "
+                f"Re-run (the Census API failure is usually transient), or "
+                f"pass --allow-missing-states to save it anyway; the manifest "
+                f"then records the missing states.")
+        print(f"  WARNING: saving {what} (--allow-missing-states)")
+
+    df_all = pd.concat(state_frames, ignore_index=True)
+    df_all = convert_numeric_columns(df_all)
+    df_all = handle_sentinels(df_all)
+    print_suppression_summary(df_all)
+    print_annotation_values(df_all)
+
+    save_table(df_all, table, analysis_year, os.path.dirname(out_path),
+               os.path.basename(out_path))
+    return missing_here
 
 
 def run_downloads(c: Census, out_dir: str,
@@ -770,47 +843,16 @@ def run_downloads(c: Census, out_dir: str,
         acs_vintage = acs_vintage_for(analysis_year)
         dataset: Any = c.acs5  # 5-year estimates
 
-        for table_id, table_def in TABLE_DEFINITIONS.items():
+        for table_id in TABLE_DEFINITIONS:
             if tables is not None and table_id not in tables:
                 continue
-            print(f"\nLoading {table_id} ({table_def['description']}) "
-                  f"— ACS {acs_vintage} — analysis year {analysis_year}")
-
-            state_frames = []
-            missing_here: list[str] = []
-            for state in ALL_STATES:
-                df_state = fetch_state_table(dataset, state, table_def,
-                                             analysis_year, acs_vintage)
-                if df_state is None:
-                    missing_here.append(state.abbr)
-                else:
-                    state_frames.append(df_state)
-
-            if not state_frames:
-                print(f"  ERROR: No data collected for {table_id} "
-                      f"{analysis_year} — skipping save.")
-                continue
+            missing_here = download_table_for_vintage(
+                table_id, acs_vintage, ALL_STATES,
+                os.path.join(out_dir, f"acs_{table_id}_{analysis_year}.parquet"),
+                analysis_year=analysis_year, dataset=dataset,
+                allow_missing_states=allow_missing_states)
             if missing_here:
-                what = (f"{table_id} {analysis_year}: {len(missing_here)} of "
-                        f"{len(ALL_STATES)} states returned no data "
-                        f"({', '.join(missing_here)})")
-                if not allow_missing_states:
-                    raise SystemExit(
-                        f"[04_acs_data_load.py] refusing to save {what}. A national "
-                        f"table without them would be read downstream as complete. "
-                        f"Re-run (the Census API failure is usually transient), or "
-                        f"pass --allow-missing-states to save it anyway; the manifest "
-                        f"then records the missing states.")
-                print(f"  WARNING: saving {what} (--allow-missing-states)")
                 missing[f"{table_id} {analysis_year}"] = missing_here
-
-            df_all = pd.concat(state_frames, ignore_index=True)
-            df_all = convert_numeric_columns(df_all)
-            df_all = handle_sentinels(df_all)
-            print_suppression_summary(df_all)
-            print_annotation_values(df_all)
-
-            save_table(df_all, table_id, analysis_year, out_dir)
     return missing
 
 
