@@ -163,6 +163,7 @@ apply_filter = core_io.apply_filter
 def apply_quality_filters(
     df: pd.DataFrame,
     attrition_log: AttritionLog,
+    effective_date_min_year: int = POLICY_EFFECTIVE_DATE_MIN_YEAR,
 ) -> pd.DataFrame:
     """
     Apply all filters derived from 02_nfip_quality_check.py (loaded variables).
@@ -173,6 +174,11 @@ def apply_quality_filters(
         Pre-filtered dataset (from nfip_sfh_primary.parquet).
     attrition_log : AttritionLog
         Mutable attrition log; rows are appended in place.
+    effective_date_min_year : int
+        Filter 1's lower bound on the policyEffectiveDate year. The default is
+        the run's POLICY_EFFECTIVE_DATE_MIN_YEAR (min(YEARS) - 1), which is what
+        main() uses; a caller filtering a single other snapshot year passes its
+        own bound.
 
     Returns
     -------
@@ -183,8 +189,8 @@ def apply_quality_filters(
     # Finding: 14 entries with policyEffectiveDate before 2022.
     df = apply_filter(
     df,
-    df['policyEffectiveDate'].dt.year >= POLICY_EFFECTIVE_DATE_MIN_YEAR,
-    "1", f"policyEffectiveDate < {POLICY_EFFECTIVE_DATE_MIN_YEAR}",
+    df['policyEffectiveDate'].dt.year >= effective_date_min_year,
+    "1", f"policyEffectiveDate < {effective_date_min_year}",
     attrition_log,
     )
 
