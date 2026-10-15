@@ -661,7 +661,9 @@ def basis_spec_from_manifest(block: dict, label: str) -> BasisSpec:
 
 
 def sample_definition(spec: BasisSpec, *, min_policies: int, in_force_mode: str,
-                      snapshot_month_day: str, exclude_cancelled: bool) -> str:
+                      snapshot_month_day: str, exclude_cancelled: bool,
+                      rescue_clause: str = ("(cross-year rescue: retained if the floor "
+                                            "is cleared in any analysis year)")) -> str:
     """The SQ1 sample definition, the ONE text 09 and 09d both write (F-115,
     CL-4.12). The caller passes its config values; this module reads no config.
 
@@ -676,12 +678,15 @@ def sample_definition(spec: BasisSpec, *, min_policies: int, in_force_mode: str,
     *spec* is the income basis; *min_policies* the policy floor, *in_force_mode*
     "snapshot" or "window", *snapshot_month_day* the snapshot date text and
     *exclude_cancelled* the cancellation rule, all from the caller's config.
+    *rescue_clause* is the parenthesis that says how a tract below the floor
+    may still be retained; the default is the primary pair's cross-year
+    retention (09, 09d), a single-year caller (09f) passes its own.
     Returns the definition as one string.
     """
     base = (
         f"US census tracts with >= {min_policies} in-force NFIP single-family "
-        "policies (cross-year rescue: retained if the floor is cleared in any analysis "
-        f"year), matched to ACS 5-year {spec.acs_table} {spec.fiar_denominator_phrase}, "
+        f"policies {rescue_clause}, "
+        f"matched to ACS 5-year {spec.acs_table} {spec.fiar_denominator_phrase}, "
         + ("with retired 2010-vintage tracts reconstructed only where the Census "
            "2020<->2010 relationship file defines a complete exact partition into "
            "available 2020 successors; tracts requiring geographic allocation, or "
