@@ -211,6 +211,9 @@ EXTRA_OUTPUTS_PRIMARY: dict[str, tuple[str, ...]] = {
         "output/tables/sq1/benchmark_<year>/sq1_benchmark_04_attrition_<year>.csv",
         "output/tables/sq1/benchmark_<year>/sq1_benchmark_05_comparison_<year>_<year>.csv",
         "output/tables/sq1/benchmark_<year>/sq1_benchmark_manifest.json"),
+    # FIG-B20: 13's next run (run_figb20) draws the SQ1-2020 figure; until its
+    # manifest lists it, the PNG is pre-listed
+    "13_figures": ("output/figures/sq1/fiar_benchmark_<year>_vs_<year>.png",),
     # FIG-SM-1: the stakeholder map's first run (run_fig_sm) writes its manifest;
     # until then the figures and the manifest are pre-listed
     "stakeholder_map": ("output/figures/diagnostics/nfip_stakeholder_map.pdf",

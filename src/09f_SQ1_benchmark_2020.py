@@ -13,7 +13,7 @@ INPUTS    data/raw/FimaNfipPoliciesV2.parquet  <- raw download
           output/tables/sq1/primary/02_fiar_distribution_<year>.csv  <- 09
             the raw extract is read directly, as in 15; ACS 2016-2020 B19013 and B19001 are
             downloaded by this stage (outputs below), from the Census API
-OUTPUTS   data/processed/sq1_benchmark_fiar_tract_<year>.parquet  -> no stage (inspection artefact)
+OUTPUTS   data/processed/sq1_benchmark_fiar_tract_<year>.parquet  -> 13
           data/raw/benchmark_<year>/sq1_benchmark_acs_B19001_<year>.parquet
               -> no stage (inspection artefact)
           data/raw/benchmark_<year>/sq1_benchmark_acs_B19013_<year>.parquet
@@ -23,8 +23,9 @@ OUTPUTS   data/processed/sq1_benchmark_fiar_tract_<year>.parquet  -> no stage (i
           output/tables/sq1/benchmark_<year>/sq1_benchmark_01_sample_audit.csv
           output/tables/sq1/benchmark_<year>/sq1_benchmark_02_fiar_distribution_<year>.csv
           output/tables/sq1/benchmark_<year>/sq1_benchmark_03_benchmark_comparison_<year>.csv
-          output/tables/sq1/benchmark_<year>/sq1_benchmark_04_attrition_<year>.csv
-          output/tables/sq1/benchmark_<year>/sq1_benchmark_05_comparison_<year>_<year>.csv
+              -> 13
+          output/tables/sq1/benchmark_<year>/sq1_benchmark_04_attrition_<year>.csv  -> 13
+          output/tables/sq1/benchmark_<year>/sq1_benchmark_05_comparison_<year>_<year>.csv  -> 13
           output/tables/sq1/benchmark_<year>/sq1_benchmark_manifest.json
             every file name carries the prefix sq1_benchmark_ (register SQ1-2020, D2), so the
             io_index year wildcard cannot merge it with 04's or 09's nodes; no existing file is

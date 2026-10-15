@@ -21,6 +21,7 @@ INPUTS    data/processed/dyn_distribution_tract_national.csv  <- 10_SQ2_indicato
           data/processed/fiar_tract_B19013_<year>.parquet  <- 09
           data/processed/fiar_unmatched_tracts_B19013.csv  <- 07
           data/processed/nfip_sfh_analysis.parquet  <- 03
+          data/processed/sq1_benchmark_fiar_tract_<year>.parquet  <- 09f
           data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet  <- 10_SQ2_threshold
           data/processed/threshold_h3_lr_profile_CDI_FIAR_censoring_controls.parquet
               <- 10_SQ2_threshold
@@ -57,6 +58,10 @@ INPUTS    data/processed/dyn_distribution_tract_national.csv  <- 10_SQ2_indicato
           data/raw/tab20_tract20_tract10_natl.txt  <- raw download
           data/raw/us-states.geojson  <- raw download
           data/reference/cpi_u_reference.csv  <- reference
+          output/tables/sq1/benchmark_<year>/sq1_benchmark_03_benchmark_comparison_<year>.csv
+              <- 09f
+          output/tables/sq1/benchmark_<year>/sq1_benchmark_04_attrition_<year>.csv  <- 09f
+          output/tables/sq1/benchmark_<year>/sq1_benchmark_05_comparison_<year>_<year>.csv  <- 09f
           output/tables/sq1/primary/01_sample_and_rr2_audit.csv  <- 09
           output/tables/sq1/primary/03_benchmark_comparison_<year>.csv  <- 09
           output/tables/sq1/primary/05_context_change_<year>_<year>.csv  <- 09
@@ -81,6 +86,7 @@ OUTPUTS   output/figures/data/acs_mismatch_by_state_<year>.png
           output/figures/data/poverty_share_by_state_B17001.png
           output/figures/data/tract_corr_owner_occupied_vs_free_and_clear.png
           output/figures/data/unmatched_tracts_by_cause_and_state.png
+          output/figures/sq1/fiar_benchmark_<year>_vs_<year>.png
           output/figures/sq1/fiar_benchmark_comparison.png
           output/figures/sq1/fiar_distribution_shift_<year>_<year>.png
           output/figures/sq1/fiar_response_CDI_CBO.png
@@ -266,8 +272,11 @@ BENIGN_NOT_DRAWN: tuple[str, ...] = (EXISTS_NO_FORCE, PASS_SKIPPED)
 
 # Okabe-Ito blue and orange: distinguishable under the common colour-vision
 # deficiencies and in greyscale. 2025 (the PASS-1 pass's later year) takes the
-# Okabe-Ito bluish green, so 2024 keeps its orange in both runs.
-YEAR_COLORS: dict[int, str] = {2023: "#0072B2", 2024: "#E69F00", 2025: "#009E73"}
+# Okabe-Ito bluish green, so 2024 keeps its orange in both runs. 2020 (the
+# SQ1-2020 benchmark, 09f) takes the Okabe-Ito reddish purple, which none of
+# the others uses and which sits apart from 2024's orange.
+YEAR_COLORS: dict[int, str] = {2020: "#CC79A7", 2023: "#0072B2", 2024: "#E69F00",
+                               2025: "#009E73"}
 
 # Red -> amber -> green, low to high. The tercile is always also written out in
 # words, so hue is never the only channel.
@@ -1650,6 +1659,98 @@ def draw_distribution_shift(inputs: dict, out_path: str) -> None:
     _save(fig, out_path)
     print(f"  P50 shift: {dp['P50']:+.4f} pp  P90 shift: {dp['P90']:+.4f} pp  "
           f"P95 shift: {dp['P95']:+.4f} pp")
+
+
+def draw_benchmark_2020_vs_2024(inputs: dict, out_path: str) -> None:
+    """SQ1-2020: equal-tract ECDFs of FIAR_median at year-end 2020 (09f, pre-
+    reform) and 2024 (09), the pre-registered statistic. The P50 of each year
+    and its 95 % interval are read from 09f's table 05, never recomputed here;
+    the drawn ECDF must cross 50 % within 0.005 pp of them. A level benchmark:
+    no difference is drawn or printed."""
+    figure = "fiar_benchmark_2020_vs_2024"
+    yr0, yr1 = 2020, max(YEARS)
+    comp = pd.read_csv(inputs["comparison"])
+    row = comp[(comp["fiar_definition"] == "FIAR_median")
+               & (comp["weighting"] == "equal_tract") & (comp["statistic"] == "P50")].iloc[0]
+    p50 = {y: tuple(100 * float(row[f"{k}_{y}"]) for k in ("estimate", "ci_low", "ci_high"))
+           for y in (yr0, yr1)}
+    n_tracts = {y: int(row[f"n_tracts_{y}"]) for y in (yr0, yr1)}
+
+    def benchmark(key: str) -> float:
+        b = pd.read_csv(inputs[key]).set_index("benchmark_id")
+        return 100 * float(b.loc["CBO", "benchmark_value"])
+
+    cbo = benchmark("bench_2020")
+    _assert_drawn(figure, "CBO 2017 benchmark (%)", cbo, benchmark("bench_2024"), tol=1e-9)
+    att = pd.read_csv(inputs["attrition"])
+    n_alloc = int(att.loc[(att["section"] == "match outcome")
+                          & (att["description"] == "vintage_requires_allocation"),
+                          "tracts"].iloc[0])
+
+    ecdf: dict[int, tuple[np.ndarray, np.ndarray]] = {}
+    for y, key in ((yr0, "fiar_2020"), (yr1, "fiar_2024")):
+        v = pd.read_parquet(inputs[key], columns=["FIAR_median"])["FIAR_median"]
+        v = np.sort(v[np.isfinite(v)].to_numpy(dtype=float)) * 100
+        n = len(v)
+        ecdf[y] = (v, np.arange(1, n + 1) / n * 100)
+        _assert_drawn(figure, f"{y} ECDF median (%)", float(v[int(np.ceil(0.5 * n)) - 1]),
+                      p50[y][0], tol=0.005)
+
+    fig, ax = plt.subplots(figsize=(8.5, 5.2))
+    ax.axhline(50, color="gray", ls="--", lw=0.75, alpha=0.55, zorder=1)
+    ax.axvline(cbo, color="#555555", lw=1.4, ls="-", zorder=2,
+               label=f"CBO 2017 benchmark ({cbo:.2f} %)")
+    for y in (yr0, yr1):
+        x, c = ecdf[y]
+        ax.step(x, c, where="post", color=year_color(y), lw=2.0, zorder=3,
+                label=f"{y} ({n_tracts[y]:,} tracts)")
+    # The labels sit in the two empty areas, the earlier year upper left of the
+    # curves and the later lower right, so the leader lines cannot cross; each
+    # leader leaves its label on the side facing its marker (relpos). The marker
+    # is smaller than the interval, whose bar ends in short vertical caps.
+    for y, xy_text, relpos in ((yr0, (0.04, 78.0), (0.60, 0.0)),
+                               (yr1, (1.50, 40.0), (0.0, 0.5))):
+        est, lo, hi = p50[y]
+        col = year_color(y)
+        # The interval crosses its own curve, in the same colour: a white
+        # interval drawn first, wider, is the halo that keeps it visible as a bar.
+        for ecol, lw, cap, z in (("white", 5.0, 6.5, 5.5), (col, 2.2, 5.5, 6)):
+            ax.errorbar([est], [50], xerr=[[est - lo], [hi - est]], fmt="none", ecolor=ecol,
+                        elinewidth=lw, capsize=cap, capthick=lw - 0.4, zorder=z)
+        ax.plot([est], [50], "o", ms=3.2, color=col, mec="white", mew=0.5, zorder=6.5)
+        ax.annotate(f"{y}: {est:.2f} % [{lo:.2f}, {hi:.2f}]", xy=(est, 50),
+                    xytext=xy_text, ha="left", va="center", fontsize=GL.STYLE_ANNOT,
+                    color=col, fontweight="bold",
+                    bbox=dict(boxstyle="round,pad=0.22", facecolor="white", edgecolor="none",
+                              alpha=0.9),
+                    arrowprops=dict(arrowstyle="-", color=col, lw=0.8, shrinkA=0, shrinkB=4,
+                                    relpos=relpos),
+                    zorder=7)
+
+    ax.set_xlim(0.0, 5.5)
+    ax.set_ylim(0, 100)
+    ax.set_xlabel(GL.label("FIAR_axis"), fontsize=GL.STYLE_AXIS_LABEL)
+    ax.set_ylabel(f"Share of tracts below the {GL.abbr('FIAR')} value ({GL.PCT})",
+                  fontsize=GL.STYLE_AXIS_LABEL)
+    ax.set_title(f"Equal-tract {GL.label('FIAR', False)} distribution,\n"
+                 f"year-end {yr0} (pre-reform) and {yr1}", fontsize=GL.STYLE_TITLE, pad=6)
+    ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
+    ax.xaxis.set_major_locator(mticker.MultipleLocator(1.0))
+    ax.xaxis.set_minor_locator(mticker.MultipleLocator(0.5))
+    ax.tick_params(axis="x", labelsize=GL.STYLE_TICK, which="both")
+    ax.tick_params(axis="y", labelsize=GL.STYLE_TICK)
+    ax.legend(fontsize=GL.STYLE_LEGEND, framealpha=0.88, edgecolor="none", loc="lower right")
+    ax.spines[["top", "right"]].set_visible(False)
+    foot = (f"Census tracts with at least 10 owner single-family policies in force on "
+            f"31 December, each counted once; {GL.abbr('FIAR')} = tract median premium / ACS "
+            f"5-year median household income of the same vintage. Points and bars: median "
+            f"with 95 % county-block bootstrap interval. {yr0}: {n_alloc:,} tracts needing a "
+            f"2010-to-{yr0} allocation excluded (table 04).")
+    h = _footnote(fig, foot, y=0.005, fontsize=7.5, color="#444444")
+    fig.tight_layout(rect=(0, h + 0.01, 1, 1))
+    _save(fig, out_path)
+    print(f"  P50 {yr0} {p50[yr0][0]:.4f} %  P50 {yr1} {p50[yr1][0]:.4f} %  "
+          f"(table 05; ECDF medians within 0.005 pp)")
 
 
 def draw_lorenz(inputs: dict, out_path: str) -> None:
@@ -3849,6 +3950,19 @@ _PCT = Input(f"output/tables/sq1/primary/{core_io.SQ1_PERCENTILES_TABLE}",
 _BENCH = Input(f"output/tables/sq1/primary/03_benchmark_comparison_{_MAX_YEAR}.csv", (), _P09)
 _CONTEXT = Input("output/tables/sq1/primary/"
                  f"05_context_change_{min(YEARS)}_{_MAX_YEAR}.csv", (), _P09)
+# SQ1-2020 (09f): the 2020 benchmark's tract file (untracked, like _FIAR) and tables.
+_P09F = "09f_SQ1_benchmark_2020.py"
+_BENCH2020_DIR = "output/tables/sq1/benchmark_2020/"
+_FIAR_2020 = Input("data/processed/sq1_benchmark_fiar_tract_2020.parquet", ("FIAR_median",),
+                   _P09F)
+_COMP_2020 = Input(_BENCH2020_DIR + "sq1_benchmark_05_comparison_2020_2024.csv",
+                   ("fiar_definition", "weighting", "statistic", "estimate_2020", "ci_low_2020",
+                    "ci_high_2020", "estimate_2024", "ci_low_2024", "ci_high_2024",
+                    "n_tracts_2020", "n_tracts_2024"), _P09F)
+_BENCH_2020 = Input(_BENCH2020_DIR + "sq1_benchmark_03_benchmark_comparison_2020.csv",
+                    ("benchmark_id", "benchmark_value"), _P09F)
+_ATTR_2020 = Input(_BENCH2020_DIR + "sq1_benchmark_04_attrition_2020.csv",
+                   ("section", "description", "tracts"), _P09F)
 _CPI = Input(f"data/reference/{core_io.CPI_U_REFERENCE_FILENAME}", ("year", "index_value"),
              core_io.TRACKED_REFERENCE_ORIGIN)
 _SQ1_CORE = Input("src/sq1_core.py", (), _CODE)
@@ -4055,6 +4169,15 @@ FIGURES: tuple[Figure, ...] = (
            {**_per_year("fiar", _cols(_FIAR, "FIAR_median", "n_policies")),
             "percentiles": _PCT},
            draw_distribution_shift),
+    # SQ1-2020: the pre-registered 2020 benchmark beside 2024, equal-tract (09f)
+    Figure("fiar_benchmark_2020_vs_2024", "sq1",
+           {"fiar_2020": _FIAR_2020,
+            "fiar_2024": _cols(_FIAR_MAX, "FIAR_median"),
+            "comparison": _COMP_2020,
+            "bench_2020": _BENCH_2020,
+            "bench_2024": _cols(_BENCH, "benchmark_id", "benchmark_value"),
+            "attrition": _ATTR_2020},
+           draw_benchmark_2020_vs_2024),
     Figure("h1_fiar_burden_lorenz", "sq1",
            {"fiar_max": _cols(_FIAR_MAX, "FIAR_median", "n_policies"), "percentiles": _PCT},
            draw_lorenz),

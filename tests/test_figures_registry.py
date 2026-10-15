@@ -47,6 +47,25 @@ def test_stems_unique_and_groups_allowed(fig):
         assert f.output == f"output/figures/{f.group}/{f.stem}.png"
 
 
+def test_the_2020_benchmark_figure_is_registered(fig):
+    """SQ1-2020 (FIG-B20): group sq1, its PNG, and exactly its six inputs - the
+    two tract files (equal-tract FIAR_median) and 09f's tables 03/04/05 beside
+    09's table 03."""
+    f = next(x for x in fig.FIGURES if x.stem == "fiar_benchmark_2020_vs_2024")
+    assert f.group == "sq1"
+    assert f.output == "output/figures/sq1/fiar_benchmark_2020_vs_2024.png"
+    assert {k: i.path for k, i in f.inputs.items()} == {
+        "fiar_2020": "data/processed/sq1_benchmark_fiar_tract_2020.parquet",
+        "fiar_2024": "data/processed/fiar_tract_B19013_2024.parquet",
+        "comparison": "output/tables/sq1/benchmark_2020/sq1_benchmark_05_comparison_2020_2024.csv",
+        "bench_2020": "output/tables/sq1/benchmark_2020/"
+                      "sq1_benchmark_03_benchmark_comparison_2020.csv",
+        "bench_2024": "output/tables/sq1/primary/03_benchmark_comparison_2024.csv",
+        "attrition": "output/tables/sq1/benchmark_2020/sq1_benchmark_04_attrition_2020.csv"}
+    assert f.inputs["fiar_2020"].produced_by == "09f_SQ1_benchmark_2020.py"
+    assert f.inputs["fiar_2020"].columns == ("FIAR_median",)
+
+
 def test_every_input_is_tracked_or_has_a_producer(fig):
     try:
         tracked = set(subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True,
