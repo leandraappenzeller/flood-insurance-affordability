@@ -19,6 +19,8 @@ INPUTS    data/processed/fiar_sample_counts_B19013.csv  <- 07
           data/processed/matched_tract_B19013_<year>.parquet  <- 07
           data/processed/matched_tract_B25119_owner_<year>.parquet  <- 07
           data/processed/nfip_sfh_analysis.parquet  <- 03
+          data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
+          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
           data/reference/cpi_u_reference.csv  <- reference
             one basis per run (--income-basis): B19013 reads the B19013 files, B25119_owner the
             B25119_owner files; both runs are listed. 07's manifest is read for the producer-input
@@ -117,6 +119,7 @@ from config import (
     IN_FORCE_SNAPSHOT_MONTH_DAY,
     MIN_POLICIES_PER_TRACT,
     PROCESSED_DATA_DIR,
+    RAW_DATA_DIR,
 )
 
 # YEARS and RUN_ROOT come from the run context (core_io). 09 is primary-only
@@ -124,6 +127,10 @@ from config import (
 # runs they equal config.YEARS and the repository root (core_io.repo_root()).
 YEARS = list(core_io.run_context().years)
 RUN_ROOT: str = core_io.run_root()
+# The project's one Census-geography harmonisation: the policy-level record
+# renames the policies' Connecticut tract codes exactly as 07 renamed the tract
+# keys it is joined to (F-137).
+import core_geo
 import core_stats
 import labels as GL  # noqa: E402
 import nfip_universes
@@ -1621,6 +1628,9 @@ def policy_level_premium_and_coverage(
     retained_fips: pd.Series,
     year: int,
     snapshot_month_day: str | None = None,
+    *,
+    crosswalk_path: str,
+    ct_relationship_path: str,
 ) -> dict[str, float]:
     """
     The TRUE policy-level premium AND coverage distribution for the retained
@@ -1652,6 +1662,16 @@ def policy_level_premium_and_coverage(
     so the mean building coverage is reported alongside the median: on a censored
     variable the median can sit exactly on the cap while the mean still moves.
 
+    THE POLICIES ON 07's TRACT KEYS (F-137). The retained tracts carry 07's
+    keys, on which Connecticut is renamed to the planning-region GEOIDs; the
+    policies carry the raw codes, on which it is not. The policies' codes are
+    therefore renamed with the SAME function and the SAME two Census files 07
+    uses (core_geo.harmonize_ct_tracts) before the join, so every policy of a
+    retained tract is counted and the policy count equals the sample's.
+    *crosswalk_path* and *ct_relationship_path* are those two files; an empty
+    *ct_relationship_path* runs without the rename, deliberately, exactly as
+    07.match_acs does.
+
     *con* is an open DuckDB connection, *nfip_path* the analysis extract,
     *retained_fips* the retained tracts, *year* the analysis year and
     *snapshot_month_day* the snapshot (default: config's). Returns the dict of
@@ -1664,7 +1684,25 @@ def policy_level_premium_and_coverage(
                  else in_force_predicate_at(year, snapshot_month_day, alias="p"))
 
     keys = pd.DataFrame({"fips11": pd.Series(retained_fips).astype(str).str.zfill(11)})
+    # The policies' raw tract codes, each with the key 07 gives it.
+    tract_keys = con.execute(f"""
+        SELECT DISTINCT lpad(CAST(p.censusTract AS VARCHAR), 11, '0') AS policy_fips11
+        FROM read_parquet('{nfip_path}') p
+        WHERE {predicate}
+    """).df()
+    if ct_relationship_path:
+        if not os.path.exists(ct_relationship_path):
+            raise FileNotFoundError(
+                f"Connecticut relationship file not found at {ct_relationship_path}. "
+                "Without it the policies' Connecticut codes cannot be renamed to "
+                "07's tract keys; pass ct_relationship_path='' to run without the "
+                "rename deliberately.")
+        tract_keys["fips11"], _ = core_geo.harmonize_ct_tracts(
+            tract_keys["policy_fips11"], crosswalk_path, ct_relationship_path)
+    else:
+        tract_keys["fips11"] = tract_keys["policy_fips11"]
     con.register("retained_tracts", keys)
+    con.register("policy_tract_keys", tract_keys)
     try:
         row = con.execute(f"""
             SELECT COUNT(*)             AS n_policies,
@@ -1685,12 +1723,15 @@ def policy_level_premium_and_coverage(
                             THEN 1.0 ELSE 0.0 END)
                        AS share_policies_with_contents
             FROM read_parquet('{nfip_path}') p
+            JOIN policy_tract_keys k
+              ON lpad(CAST(p.censusTract AS VARCHAR), 11, '0') = k.policy_fips11
             JOIN retained_tracts r
-              ON lpad(CAST(p.censusTract AS VARCHAR), 11, '0') = r.fips11
+              ON k.fips11 = r.fips11
             WHERE {predicate}
         """).df().iloc[0]
     finally:
         con.unregister("retained_tracts")
+        con.unregister("policy_tract_keys")
     return {name: float(row[name]) for name in (
         "n_policies",
         "policy_level_median_premium",
@@ -2992,9 +3033,12 @@ def _audit_primary_year(
 
 def _policy_level_block(
     nfip_path: str, df_fiar_by_year: dict[int, pd.DataFrame], primary: pd.DataFrame,
-    cpi_u: dict[int, float],
+    cpi_u: dict[int, float], geo_paths: tuple[str, str],
 ) -> tuple[dict, dict, pd.DataFrame, dict[str, pd.DataFrame], pd.DataFrame]:
-    """Everything that needs the policy-level file, inside ONE DuckDB connection."""
+    """Everything that needs the policy-level file, inside ONE DuckDB connection.
+    *geo_paths* is ct_geography_paths(): the two Census files the policy-level
+    record renames Connecticut with (F-137)."""
+    crosswalk_path, ct_relationship_path = geo_paths
     # The policy-level premium/coverage record is read FIRST: the benchmark
     # table reports the coverage behind its ratio, so the query has to precede
     # it.
@@ -3003,7 +3047,9 @@ def _policy_level_block(
     con.execute("SET threads=2")
     try:
         premium_by_year = {
-            year: policy_level_premium_and_coverage(con, nfip_path, df["fips11"], year)
+            year: policy_level_premium_and_coverage(
+                con, nfip_path, df["fips11"], year,
+                crosswalk_path=crosswalk_path, ct_relationship_path=ct_relationship_path)
             for year, df in df_fiar_by_year.items()
         }
         # The same statistics at CBO's snapshot date, for the premium comparison
@@ -3019,7 +3065,9 @@ def _policy_level_block(
             {
                 year: policy_level_premium_and_coverage(
                     con, nfip_path, df["fips11"], year,
-                    snapshot_month_day=CBO_ALIGNED_SNAPSHOT_MONTH_DAY)
+                    snapshot_month_day=CBO_ALIGNED_SNAPSHOT_MONTH_DAY,
+                    crosswalk_path=crosswalk_path,
+                    ct_relationship_path=ct_relationship_path)
                 for year, df in df_fiar_by_year.items()
             }
             if IN_FORCE_MODE == "snapshot" else
@@ -3091,7 +3139,8 @@ def _hashed_inputs(proc_dir: str, base_dir: str, counts_path: str, unmatched_pat
             basis=BASIS.basis, year=y))
         for y in YEARS
     ] + [counts_path, unmatched_path, nfip_path,
-         os.path.join(base_dir, core_io.CPI_U_REFERENCE_PATH)]
+         os.path.join(base_dir, core_io.CPI_U_REFERENCE_PATH),
+         *ct_geography_paths(base_dir)]
     input_hashes = {
         core_io.project_relative(p, base_dir): core_io.sha256_file(p)
         for p in input_paths if os.path.exists(p)
@@ -3099,15 +3148,26 @@ def _hashed_inputs(proc_dir: str, base_dir: str, counts_path: str, unmatched_pat
     return input_paths, input_hashes
 
 
+def ct_geography_paths(base_dir: str) -> tuple[str, str]:
+    """(crosswalk, Connecticut relationship file): the two Census files 07
+    renames Connecticut tract keys with, and therefore the two the policy-level
+    record renames the policies' codes with (F-137). *base_dir* is the
+    repository root; both live in its data/raw, as for 07."""
+    raw = os.path.join(base_dir, RAW_DATA_DIR)
+    return (os.path.join(raw, core_io.CROSSWALK_FILENAME),
+            os.path.join(raw, core_geo.CT_RELATIONSHIP_FILENAME))
+
+
 def stage_inputs(proc_dir: str, base_dir: str) -> list[core_io.StageInput]:
     """Every file this stage reads, with the script that produces it.
 
-    The same six files _hashed_inputs digests into the manifest, declared in the
-    project's StageInput form: the matched tract files and 07's two bookkeeping
-    tables (optional: their absence is a recorded warning, see
-    _read_match_bookkeeping), the NFIP analysis extract and the CPI-U reference
-    table. _hashed_inputs stays the list the manifest hashes, in its order; this
-    is the list a producer-input check and validate_inputs work from.
+    The same eight files _hashed_inputs digests into the manifest, declared in
+    the project's StageInput form: the matched tract files and 07's two
+    bookkeeping tables (optional: their absence is a recorded warning, see
+    _read_match_bookkeeping), the NFIP analysis extract, the CPI-U reference
+    table and the two Census files of the Connecticut rename (F-137).
+    _hashed_inputs stays the list the manifest hashes, in its order; this is the
+    list a producer-input check and validate_inputs work from.
     """
     basis = BASIS.basis
     inputs = [
@@ -3128,6 +3188,16 @@ def stage_inputs(proc_dir: str, base_dir: str) -> list[core_io.StageInput]:
     inputs.append(core_io.StageInput(
         path=os.path.join(base_dir, core_io.CPI_U_REFERENCE_PATH),
         produced_by=core_io.TRACKED_REFERENCE_ORIGIN))
+    crosswalk_path, ct_relationship_path = ct_geography_paths(base_dir)
+    # () by decision, as in 07: manual Census downloads nothing in src/ writes.
+    inputs.append(core_io.StageInput(
+        path=crosswalk_path,
+        produced_by="(downloaded from the Census tract relationship files)",
+        depends_on=()))
+    inputs.append(core_io.StageInput(
+        path=ct_relationship_path,
+        produced_by="(downloaded from the Census 2022 Connecticut relationship files)",
+        depends_on=()))
     return inputs
 
 
@@ -3215,7 +3285,8 @@ def main(report_mode: str = "summary") -> None:
                                             warnings)
 
     (premium_by_year, premium_cbo_aligned_by_year, df_ctx, illustrations,
-     df_unstable) = _policy_level_block(nfip_path, df_fiar_by_year, primary, cpi_u)
+     df_unstable) = _policy_level_block(nfip_path, df_fiar_by_year, primary, cpi_u,
+                                        ct_geography_paths(base_dir))
 
     (df_dist, df_bench, df_h1, df_band, df_pct, df_attrition, df_moe,
      df_incw) = _build_tables(primary, df_fiar_by_year, premium_by_year,
