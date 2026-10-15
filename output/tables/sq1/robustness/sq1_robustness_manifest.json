@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-09T06:22:25+00:00",
-  "runtime_seconds": 72.427,
+  "executed_utc": "2026-10-15T15:19:15+00:00",
+  "runtime_seconds": 53.293,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "ba25dd2b54b35280c50d2f61205daf717b0a15b3",
+    "commit": "dd6a570e76d3568227fefc6b0112719fa8025a35",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -111,7 +111,7 @@
         "path": "data/processed/fiar_unmatched_tracts_B19013.csv",
         "sha256": "22e892bbb32506835a2e95ed8c50ec2e4fc7e15cc565e7f51670f4434c58946b",
         "size_bytes": 240312,
-        "modified_utc": "2026-10-08T06:43:21+00:00",
+        "modified_utc": "2026-10-09T07:44:53+00:00",
         "status": "read",
         "content_sha256": "content-v1:c82f24acc5fcc53ba47687563a929bd3dae5422e4d5674df2acf3859417a4f7e"
       },
@@ -133,7 +133,7 @@
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
         "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
         "size_bytes": 5768457,
-        "modified_utc": "2026-10-09T06:19:21+00:00",
+        "modified_utc": "2026-10-15T15:16:46+00:00",
         "status": "read",
         "content_sha256": "content-v1:fbcc1c370f9b5730024e9168af9d63bb182d7ae59690b136d53a4fd40c113288"
       },
@@ -141,7 +141,7 @@
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
         "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
         "size_bytes": 5783846,
-        "modified_utc": "2026-10-09T06:19:21+00:00",
+        "modified_utc": "2026-10-15T15:16:46+00:00",
         "status": "read",
         "content_sha256": "content-v1:80b013dcdeaa1e7ff9f63832ec4e328b32a7860c6c3b6a8f04e322a77b2befab"
       },
@@ -904,9 +904,9 @@
     "sha256": {
       "01_sample_and_rr2_audit.csv": "0c59990f7199ccde0108de1d3c57d92f09ab4f19d2627d852ae1539dd794a2d6",
       "02_fiar_distribution_2024.csv": "ec148dac49cc6a50b36e2811b022da9d14371efbe1e892518ac500dc82acba9e",
-      "03_benchmark_comparison_2024.csv": "ccd607b884fb8997f702c48551bcab284dbbee38025721b777fc2b4a55bf9509",
+      "03_benchmark_comparison_2024.csv": "e9d3144e6dc7a1ae02c78316ba57d5b90c22bfb215dc95a2368f4b0919e0b8a8",
       "04_h1_summary_2024.csv": "dd8a506d1c2a718f58a3c6bebc87953a38d967b499d1e22becf9f5f5b5038789",
-      "05_context_change_2023_2024.csv": "002eae6b71283670f48f977ac55c7a1483b6657bcaf67e4f5a2a2935ac81f06a",
+      "05_context_change_2023_2024.csv": "4f10fe6b0292c722570747f8ffffac1efadbbdf1cbe7aaa3c3b429857529050e",
       "06_fiar_percentiles_by_year.csv": "385bd621b6fa761442f4e4f9781e70b123f834555c50637b72aa0ad3aec32e72",
       "07_burden_band_comparison_2024.csv": "5a30da0793f58a6134726ae8fc78d36b858634d00d9b081cc183c3af15244016"
     },
