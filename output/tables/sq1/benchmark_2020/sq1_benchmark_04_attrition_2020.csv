@@ -1,0 +1,47 @@
+section,step,description,tracts,policies,share_of_owner_sfh_policies,share_of_aggregate_tracts
+policies,raw,rows in force at 2020-12-31 (all occupancies),,4044670,1.1824570450954872,
+policies,00,00's owner single-family selector,,3420564,1.0,
+policies,03-1,policyEffectiveDate < 2019 (removed 0),,3420564,1.0,
+policies,03-2,policy duration > 366 days (removed 0),,3420564,1.0,
+policies,03-3,"censusTract missing (removed 10,726)",,3409838,0.9968642598121246,
+policies,03-4,nfipRatedCommunityNumber missing (removed 0),,3409838,0.9968642598121246,
+policies,03-5,"policyCost <= 0 (removed 1,094)",,3408744,0.9965444295151326,
+policies,03-6,"totalBuildingInsuranceCoverage > $250,000 (removed 28)",,3408716,0.996536243730566,
+policies,03-7,"totalContentsInsuranceCoverage > $100,000 (removed 0)",,3408716,0.996536243730566,
+policies,03-8,buildingDeductibleCode = 'H' (removed 0),,3408716,0.996536243730566,
+policies,03-9,ratedFloodZone null (no fallback) (removed 111),,3408605,0.9965037929417487,
+policies,03-10,subsidizedRateType = 'E' (removed 115),,3408490,0.9964701727551363,
+policies,03-11,rateMethod = 'I' (removed 0),,3408490,0.9964701727551363,
+policies,03-12,disasterAssistanceCoverageRequiredCode = 3 (removed 13),,3408477,0.9964663722123018,
+policies,03-13-26,"explore.py filters (14 variables) (removed 604,465)",,2804012,0.8197513626407809,
+policies (03 breakdown),03-13,fails: r.agricultureStructureIndicator = false (removed 131),,3408346,0.9964280744345084,
+policies (03 breakdown),03-14,"fails: r.condominiumCoverageTypeCode = 'N' (removed 43,220)",,3365126,0.9837927312571845,
+policies (03 breakdown),03-15,"fails: r.construction = false (removed 5,193)",,3359933,0.9822745605695435,
+policies (03 breakdown),03-16,fails: r.houseOfWorshipIndicator = false (removed 89),,3359844,0.9822485414686,
+policies (03 breakdown),03-17,"fails: r.nonProfitIndicator = false (removed 2,913)",,3356931,0.9813969275242328,
+policies (03 breakdown),03-18,fails: (r.numberOfFloorsInInsuredBuilding != 5 OR r.numberOfFloorsInInsuredBuilding IS NULL) (removed 0),,3356931,0.9813969275242328,
+policies (03 breakdown),03-19,fails: r.policyTermIndicator = 1 (removed 5),,3356926,0.9813954657769888,
+policies (03 breakdown),03-20,"fails: r.primaryResidenceIndicator = true (removed 527,895)",,2829031,0.8270656535004169,
+policies (03 breakdown),03-21,fails: r.regularEmergencyProgramIndicator = 'R' (removed 7),,2829024,0.8270636070542753,
+policies (03 breakdown),03-22,fails: r.smallBusinessIndicatorBuilding = false (removed 273),,2828751,0.8269837956547517,
+policies (03 breakdown),03-23,"fails: (r.buildingDescriptionCode IN (1, 20, 0) OR r.buildingDescriptionCode IS NULL) (removed 8,877)",,2819874,0.8243886095977154,
+policies (03 breakdown),03-24,"fails: r.rentalPropertyIndicator = false (removed 13,633)",,2806241,0.8204030095621657,
+policies (03 breakdown),03-25,"fails: r.tenantIndicator = false (removed 1,915)",,2804326,0.8198431603677054,
+policies (03 breakdown),03-26,fails: r.stateOwnedIndicator = false (removed 314),,2804012,0.8197513626407809,
+tracts,A+B,tracts with policies in force at 2020-12-31,73371,2804012,0.8197513626407809,1.0
+tracts,07-C,"n_policies < 10 in 2020 (removed 44,968 tracts)",28403,,,0.3871148001253901
+tracts,07-D,"no ACS match (territory/CT/income/vintage) (removed 4,059 tracts)",24344,,,0.3317932153030489
+tracts,07-D_rescue,"vintage rescue, exact-partition geography (1,378 tracts reconstructed) (removed -1,378 tracts)",25722,,,0.3505744776546592
+tracts,final,retained FIAR sample,25722,2354334,0.6882882472013387,0.3505744776546592
+match outcome,category,other,1,11,3.2158439368478413e-06,1.3629363099862343e-05
+match outcome,category,suppressed,66,6779,0.0019818369134446834,0.0008995379645909147
+match outcome,category,territory,37,800,0.00023387955904347938,0.0005042864346949068
+match outcome,category,vintage_requires_allocation,2545,279702,0.08177072552947409,0.034686729089149666
+match outcome,category,vintage_rescued,1378,136796,0.03999223519863976,0.01878126235161031
+match outcome,category,vintage_unrescued,32,3979,0.0011632584567925056,0.00043613961919559496
+vintage topology,topology,many_to_many,2425,272029,0.07952752820879831,0.033051205517166185
+vintage topology,topology,merge,120,7673,0.0022431973206757717,0.0016355235719834813
+vintage topology,topology,one_to_one,18,402,0.00011752447841934839,0.0002453285357975222
+vintage topology,topology,pure_split,1392,140373,0.04103796917701291,0.018972073435008383
+unrescued reason,reason,missing_successor_acs,32,3979,0.0011632584567925056,0.00043613961919559496
+other (cause),02261000300,"Valdez-Cordova Census Area (02261) was split in 2019 into 02063 and 02066, so 07's county proxy finds no county 02261 in ACS 2016-2020 and cannot route the tract to the vintage rescue; the Census relationship file holds it with 4 successors (02020002900, 02063000300, 02122001300, 02170000200), topology many_to_many: it would be excluded as vintage_requires_allocation anyway",1,11,3.2158439368478413e-06,1.3629363099862343e-05
