@@ -5523,3 +5523,124 @@ untracked, PNG 05ef9f4a... and PDF 931b7a3f... equal to the dry render
 Pushed, both branches. The planning instance's draft renders (v1-v14,
 matplotlib) are not in the repo; C:\cl1_runs\stakeholder_map_draft_v14.py
 is the approved content the agent reproduced.
+
+
+## SQ1-2020 (2026-10-15): the 31.12.2020 FIAR benchmark - feasibility, design, structure batch SB, pre-registration; F-137, F-138
+
+Purpose: a pre-reform FIAR benchmark from the thesis's own data, at the
+year-end 2020 stock (before the first RR 2.0 policies, October 2021),
+with a county-block bootstrap, next to the CBO (2017) benchmark of SQ1.
+
+Feasibility (agent, read-only measurements on the raw extract and the
+Census API metadata, scripts outside the repo; no run):
+- In force at 2020-12-31 by 07's predicate and SUM(policyCount):
+  4,966,780, equal to output/tables/pipeline/nfip_long_run/
+  nfip_policies_in_force_1978_2025.csv. After 00's two structural
+  pre-filters 3,420,564 policies; after 03's 26 filters 2,804,012 (the
+  re-enactment of 03 on the raw extract reproduces the 2024 primary file
+  per tract exactly).
+- Tract vintage: 15.75 % of the 2020 policies sit on codes that exist
+  only in the 2010 universe (2024: 1.13 %). By core_geo's topology
+  181,703 of them are rescuable (one_to_one / pure_split) and 355,358
+  need an allocation (merge / many_to_many); none is in neither
+  universe. Connecticut: 21,137 policies, 865 on 2010-only codes, all
+  in legacy county coding.
+- ACS 2016-2020 (acs/acs5 2020) is tabulated on 2020 tracts (Census,
+  "Geography Boundaries by Year": the vintage is the last year of the
+  estimate period) - the same direction as 07's step D today, verified
+  for Connecticut on the API: 883 tracts, exactly the 2020 universe of
+  the relationship file, legacy county coding. All 70 variables of 04's
+  TABLE_DEFINITIONS exist for 2020. 04 takes about 1,150-1,250 s per
+  year for eight tables (file times; its log has no timestamps).
+
+Design decisions (author, 15.10.):
+- D1 A pass 2020_2024 is REJECTED. Six findings against it: 09 writes
+  tables, manifest and log into the primary tree (X-025); 04 would
+  re-download the primary 2024 ACS files into the shared data/raw; 07's
+  step C (cross-year retention) would change the 2024 frame (3,243
+  tracts added, 311 removed), so no 2024 table would be byte-identical
+  to the primary; 07 declares its processed inputs in the primary tree;
+  09 writes table 02 for PRIMARY_YEAR only; NO_PRE_REFORM_YEAR_REASON
+  would be wrong. PASS-1 stays as it is.
+- D2 A dedicated stage 09f_SQ1_benchmark_2020.py, primary-only, after
+  the pattern of 15 (reads the raw extract itself), that COMPOSES the
+  existing functions - 00's occupancy predicate, 03's filters, 04's
+  download for one vintage, 06's merge and filters, 07's match and
+  vintage rescue, 09's distribution table and bootstrap - and re-enacts
+  nothing. Download B19013 and B19001 only (the two tables 07 and 09
+  need), vintage 2020, into data/raw/benchmark_2020/, never a primary
+  file name; 09f file names carry the prefix sq1_benchmark_ so the
+  io_index year wildcard cannot merge them with 04's or 09's nodes.
+  Connecticut: ct_relationship_path="" (the path 07 provides for a
+  vintage before the 2022 planning regions). 09f does not use
+  rr2_year_description; 2020 is labelled pre-reform.
+- D3 Structure first: the functions the composition needs that were
+  inline in main() are extracted in batch SB (below) with defaults that
+  keep today's behaviour; 09f is a separate content batch after it.
+
+Pre-registration of the benchmark (before any 09f run):
+- Statistic: the equal-weighted census-tract median of FIAR (B19013
+  basis, FIAR_median as in 07/09) at the year-end 2020 stock, with the
+  distribution table of 09 (the same percentiles and bands as table 02)
+  and a benchmark comparison as in table 03.
+- Sample: owner single-family policies in force at 2020-12-31, 00's two
+  structural pre-filters and 03's 26 filters unchanged, policy floor of
+  10 policies per tract as in 07 (step C without cross-year retention,
+  which is exactly n_policies >= 10 for a single year), income from ACS
+  2016-2020 B19013 in 2020 dollars against the nominal 2020 premium (no
+  CPI in the ratio; CPI 2016 and 2020 only for the CBO comparison as in
+  09). Vintage rule as in 07: rescuable 2010 tracts are reconstructed
+  from their 2020 successors' B19001 brackets; tracts that need an
+  allocation are NOT estimated and are reported as attrition with their
+  topology (the 2020 attrition table is part of the result).
+- Inference: county-block bootstrap of 09 (sq1_core.county_block_
+  bootstrap), 2,000 draws, seed 42, MIN_VALID_DRAW_SHARE 0.99, 95 %
+  percentile interval; no p-value, as in 09.
+- Reading: the 2020 value is a benchmark for the 2024 FIAR (level
+  comparison, same measure, same sample rules); it is not a second H1
+  test. Differences in attrition between 2020 and 2024 (the vintage
+  share above) are reported next to the comparison, not corrected.
+
+Batch SB (structure only, four commits on sq1-2020-on-fe7a80a,
+behaviour unchanged): 8257b3d 03 apply_quality_filters(...,
+effective_date_min_year=POLICY_EFFECTIVE_DATE_MIN_YEAR) (filter 1 sits
+there); 0650e47 04 download_table_for_vintage, run_downloads calls it,
+save_table(filename=), two tests; cc7e028 06 load_and_merge(tables=
+ACS_TABLES), apply_acs_filters(df, log, acs_vintage_source); 20b208c 07
+aggregate_year and match_acs take a path or a frame, apply_policy_floor
+(step C) returns the cross-year-retained tracts so 07's log line stays.
+Proof [agent]: AST diff limited to the named functions, four new, no
+module-level statement changed; one expression change in step C
+(n_policies >= min_policies instead of membership in the set built from
+that comparison; equivalent for a unique fips11 per year); 03 -> 06 ->
+07 run in the worktree before and after the change, all 11 data files
+byte-identical to the author's tree both times, console identical,
+manifests differ in git fields, timestamps and mtimes only; 04 not run,
+old and new 04 produce the same 816 mocked calls, 16 files (sha256),
+console and return in three scenarios; the frame branch of 07 equals
+the path branch on the 2024 data. ruff 0.
+
+F-137 (measured, not yet fixed): 09's policy_level_premium_and_coverage
+joins the policies' raw Connecticut codes against the renamed tract keys
+(planning-region codes, 281 of the 284 CT tracts in 2024), so about
+13,700 policies (0.60 %) drop out of the POLICY-level columns of tables
+03 and 05 in both income bases and both years (2024 B19013: 13,683;
+2023: 13,809). With the legacy codes added as keys the join hits the
+policy sum of the tract sample exactly. Affected in table 03 (2024): 7
+of 40 columns - the median premium at the CBO date 31.08. (853 -> 856
+B19013, 854 -> 856 B25119_owner), the nominal and real premium
+difference to CBO (+0.67 / +0.51 pp), mean building coverage
+(+0.009 %), the share at the 250,000 limit (+0.04 %), the contents
+share (83.6 % -> 83.5 %). Table 05: mean premium (+0.41 to +0.45 %) and
+three coverage columns, both years, both bases. NOT affected: the
+31.12. medians (premium 907, coverage 250,000 / 350,000), the FIAR
+estimates, their intervals and the H1 verdict - these come from the
+tract file, where CT is keyed correctly. Only 09 calls the function.
+Fix as its own content batch (F-137 FIX) with a re-run of 09 and of
+every reader of tables 03 and 05 (09b, 09d, 13) before 09f, so that 09f
+uses the corrected function.
+
+F-138 (reported, not fixed): with redirected stdout the Tee is installed
+before utf8_console() runs, so 07's console check mark raises
+UnicodeEncodeError under cp1252; PYTHONIOENCODING=utf-8 avoids it
+(the author's shell sets it). Outputs unaffected.
