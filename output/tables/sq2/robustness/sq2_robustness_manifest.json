@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-09T08:49:56+00:00",
-  "runtime_seconds": 504.691,
+  "executed_utc": "2026-10-17T17:28:33+00:00",
+  "runtime_seconds": 351.844,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "f303d4616442a5830ef66ead2b39cda731e7caf5",
+    "commit": "30065ea562db42f3950c4beb03752080760d4da6",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -63,7 +63,7 @@
     },
     {
       "path": "output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
-      "sha256": "995b44c97690180c5dcda7f7556b91a086019a1bc85ece1ff207c47ba220b305"
+      "sha256": "ca477df95fedcaa20c610312433be94da076084fd4c9de6a5fa90b6d2e088eda"
     }
   ],
   "provenance": {
@@ -80,7 +80,7 @@
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
         "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
         "size_bytes": 5768457,
-        "modified_utc": "2026-10-09T07:44:55+00:00",
+        "modified_utc": "2026-10-15T15:16:46+00:00",
         "status": "read",
         "content_sha256": "content-v1:fbcc1c370f9b5730024e9168af9d63bb182d7ae59690b136d53a4fd40c113288"
       },
@@ -124,9 +124,9 @@
       },
       {
         "path": "output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
-        "sha256": "995b44c97690180c5dcda7f7556b91a086019a1bc85ece1ff207c47ba220b305",
-        "size_bytes": 10625,
-        "modified_utc": "2026-10-09T07:47:12+00:00",
+        "sha256": "ca477df95fedcaa20c610312433be94da076084fd4c9de6a5fa90b6d2e088eda",
+        "size_bytes": 10626,
+        "modified_utc": "2026-10-17T16:13:14+00:00",
         "status": "read"
       }
     ],
@@ -824,8 +824,7 @@
   },
   "seed": 42,
   "warnings": [
-    "imposed_cer_tau/DII: verdict changed vs primary",
-    "building_only/DII: verdict changed vs primary"
+    "combined_deductible/DII: verdict changed vs primary"
   ],
   "stale_inputs_overridden": [],
   "outputs": [
@@ -886,7 +885,7 @@
     "mode": "final",
     "n_boot": 500,
     "primary_script": "10_SQ2_threshold.py",
-    "n_variants": 7
+    "n_variants": 8
   },
   "manifest_path": "output/tables/sq2/robustness/sq2_robustness_manifest.json"
 }
