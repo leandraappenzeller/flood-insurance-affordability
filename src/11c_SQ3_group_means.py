@@ -45,7 +45,7 @@ CONTRACT  Reads 11 through core_io.load_sibling (MODELS, SAMPLE_NAME,
           from labels.py (author ruling C4). IMPORT CONTRACT: importing this
           module reads no file, prints nothing and writes nothing (loading 11
           is side-effect free); the pipeline runs from main().
-REGISTER  CL-4.4 (ruling S1); CL-4.9; CL-4.10; C20; D4.9 (H4e terciles)
+REGISTER  CL-4.4 (ruling S1); CL-4.9; CL-4.10; C20; D4.9 (H7 terciles); SQ3-DIR
 
 SAMPLES
 -------
@@ -65,7 +65,7 @@ from 11's constants (author ruling S1, CL-4.4). Samples per panel:
     (C20: H5 runs on 11's unit table, E11.load_unit_table; one row per unit)
     H4b-share  11's H4b, the max-coverage share, sample 'observed' (CL-4.10):
                tercile and majority tables and figures only, rows appended
-    H4e-share, H4e-depth  11's H4e (D4.9; the CRS class used to rate the
+    H7a, H7b  11's H7 (D4.9, H4e until SQ3-DIR; the CRS class used to rate the
                policy; samples 'observed' and 'observed_crs'): the tercile table
                only, rows appended after every earlier row (D-SPEC H9's tercile
                descriptives)
@@ -167,11 +167,11 @@ SHARE_PANEL: tuple[str, ...] = ("H4b",)
 H4_GROUPS: tuple[str, ...] = ("H4a", "H4b-USD", "H4b", "H4c", "H4d")
 #: model code -> panel name in the tables, where the two differ.
 PANEL_NAME: dict[str, str] = {"H4b": "H4b-share"}
-#: D4.9: H4e's tercile descriptives (D-SPEC H9: "gradient regression + tercile
+#: D4.9: H7's tercile descriptives (D-SPEC H9: "gradient regression + tercile
 #: descriptives"), the share and the depth. Rows APPENDED to the tercile table,
 #: after every earlier row; no figure (the model panels are 11's panel e).
-CRS_PANELS: tuple[str, ...] = ("H4e-share", "H4e-depth")
-CRS_TABLE_ONLY: str = "table only (H4e, D-SPEC tercile descriptives)"
+CRS_PANELS: tuple[str, ...] = ("H7a", "H7b")
+CRS_TABLE_ONLY: str = "table only (H7, D-SPEC tercile descriptives)"
 
 
 def panel_name(hyp: str) -> str:

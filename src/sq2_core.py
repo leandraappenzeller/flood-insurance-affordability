@@ -128,7 +128,7 @@ CRS_NO_DISCOUNT_CLASS: int = 10
 
 
 def _crs_columns_sql() -> str:
-    """D4.9 (H4e): the CRS class counts of include_crs, in policies per tract.
+    """D4.9 (H7): the CRS class counts of include_crs, in policies per tract.
     crs_class_mean_discount is the policy-weighted mean class among class 1-9
     policies (preregistration_sq4.md A2: lower class = deeper discount); NULL
     where the tract has none."""
@@ -199,9 +199,9 @@ def aggregate_outcome_year(
         BASELINE_YEAR -- these are predetermined controls, not outcome-year
         aggregates).
     include_crs : bool
-        D4.9 (H4e): if True, also the CRS class counts of _crs_columns_sql
+        D4.9 (H7): if True, also the CRS class counts of _crs_columns_sql
         (n_crs_discount, n_crs_class10, n_crs_null, crs_class_mean_discount) -
-        on the same rows and the same in-force predicate as n_policies, so H4e
+        on the same rows and the same in-force predicate as n_policies, so H7
         has no second counting definition. Off by default: no other caller's
         query changes.
 

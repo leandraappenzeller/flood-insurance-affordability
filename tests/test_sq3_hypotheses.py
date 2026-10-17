@@ -1,4 +1,4 @@
-"""test_sq3_hypotheses.py - 11's own functions (outcomes, samples, H7)
+"""test_sq3_hypotheses.py - 11's own functions (outcomes, samples, MIS)
 
 COVERS    11_SQ3_equity.{add_outcomes, build_tract_table, coefficient_rows,
           design, diagnostics, fit_model, flag_rescue_successors} +8 more;
@@ -10,7 +10,7 @@ REGISTER  CL-4.10; CL-4.9; D4.4
 
 11_SQ3_equity.py estimates H4-H7 with standard statsmodels models. What this
 file pins is the part of that stage that is this project's own: how the
-outcomes are constructed, how the samples are selected, and how H7 counts
+outcomes are constructed, how the samples are selected, and how MIS counts
 households. The estimators themselves are statsmodels' and are not re-tested
 here.
 
@@ -170,7 +170,7 @@ class TestSampleSelection:
 
 
 # =============================================================
-# H7: THE HOUSEHOLD COUNT
+# MIS: THE HOUSEHOLD COUNT
 # =============================================================
 
 def _fiar24_two_tracts():
@@ -193,31 +193,31 @@ def _fiar24_two_tracts():
     return pd.DataFrame(rows)
 
 
-class TestH7CountsHouseholdsInBothDirections:
+class TestMisCountsHouseholdsInBothDirections:
 
     def test_missed_and_wrongly_flagged_are_counted_separately(self):
-        h7 = SQ3.h7_misclassification(_fiar24_two_tracts(), grid=(0.02,))
-        row = h7.iloc[0]
+        mis = SQ3.misclassification(_fiar24_two_tracts(), grid=(0.02,))
+        row = mis.iloc[0]
         assert row["households_total"] == 150.0
         assert row["hh_burdened_tract_rule"] == 50.0
         assert row["hh_burdened_household_rule"] == 100.0
-        assert row["hh_missed_H7a"] == 100.0
-        assert row["hh_wrongly_flagged_H7b"] == 50.0
+        assert row["hh_missed"] == 100.0
+        assert row["hh_wrongly_flagged"] == 50.0
         assert row["hh_net_difference"] == -50.0
 
     def test_the_net_hides_the_disagreement(self):
-        row = SQ3.h7_misclassification(_fiar24_two_tracts(), grid=(0.02,)).iloc[0]
-        disagreement = row["hh_missed_H7a"] + row["hh_wrongly_flagged_H7b"]
+        row = SQ3.misclassification(_fiar24_two_tracts(), grid=(0.02,)).iloc[0]
+        disagreement = row["hh_missed"] + row["hh_wrongly_flagged"]
         assert abs(row["hh_net_difference"]) < disagreement
 
     def test_shares_sum_to_the_counts(self):
-        row = SQ3.h7_misclassification(_fiar24_two_tracts(), grid=(0.02,)).iloc[0]
-        assert row["share_missed_H7a"] == pytest.approx(100 / 150)
-        assert row["share_wrongly_flagged_H7b"] == pytest.approx(50 / 150)
+        row = SQ3.misclassification(_fiar24_two_tracts(), grid=(0.02,)).iloc[0]
+        assert row["share_missed"] == pytest.approx(100 / 150)
+        assert row["share_wrongly_flagged"] == pytest.approx(50 / 150)
 
     def test_one_row_per_threshold_in_the_grid(self):
-        h7 = SQ3.h7_misclassification(_fiar24_two_tracts())
-        assert list(h7["threshold"]) == list(SQ3.BURDEN_GRID)
+        mis = SQ3.misclassification(_fiar24_two_tracts())
+        assert list(mis["threshold"]) == list(SQ3.BURDEN_GRID)
 
 
 # =============================================================
@@ -226,11 +226,15 @@ class TestH7CountsHouseholdsInBothDirections:
 
 class TestTheModelTable:
 
-    def test_fifteen_primary_models(self):
-        """H4a-d and H4e's two measures, H5a-e, H6a-d (D4.9 added H4e and H5e)."""
+    def test_fourteen_primary_models(self):
+        """H4a-d, H5a-d, H6a-d and H7a/H7b (SQ3-DIR: H4e became H7, EXIT - H5e
+        until then - is a robustness check of H5a)."""
         hyps = [m[0] for m in SQ3.MODELS if SQ3.role(m[0]) == "primary"]
-        assert len(hyps) == 15
-        assert sorted(h[:2] for h in hyps) == ["H4"] * 6 + ["H5"] * 5 + ["H6"] * 4
+        assert len(hyps) == 14
+        assert sorted(h[:2] for h in hyps) == (["H4"] * 4 + ["H5"] * 4 + ["H6"] * 4
+                                               + ["H7"] * 2)
+        assert {m[0] for m in SQ3.MODELS if SQ3.role(m[0]) == "robustness"} == {
+            "EXIT", "EXIT-nosize", "EXIT-2"}
         assert len({m[0] for m in SQ3.MODELS}) == len(SQ3.MODELS)
 
     def test_the_change_margins_are_ols_and_the_shares_fractional(self):
@@ -281,7 +285,7 @@ class TestTheModelTable:
 
 
 # =============================================================
-# CL-4.9: MAX-COVERAGE SHARE, RESCUE EXCLUSION, H7 G1
+# CL-4.9: MAX-COVERAGE SHARE, RESCUE EXCLUSION, MIS G1
 # =============================================================
 
 class TestMaxCoverageShare:
@@ -322,7 +326,7 @@ class TestRescueSuccessorsLeaveH4a:
         assert len(SQ3.select_sample(t, "owner_units")) == 3
 
 
-class TestH7HouseholdFiarIsMedianConsistent:
+class TestMisHouseholdFiarIsMedianConsistent:
 
     def test_household_fiar_is_median_premium_over_the_bracket_midpoint(self):
         f = _fiar24_two_tracts().assign(mean_premium=99_999.0)
@@ -333,8 +337,8 @@ class TestH7HouseholdFiarIsMedianConsistent:
         assert fh.shape == (2, len(SQ3.BRACKETS))
         assert fh[0, j] == pytest.approx(1650.0 / 55_000.0)
         assert fh[1, list(SQ3.BRACKETS).index("150k_200k")] == pytest.approx(0.010)
-        row = SQ3.h7_misclassification(f, grid=(0.02,)).iloc[0]
-        assert row["hh_missed_H7a"] == 100.0
+        row = SQ3.misclassification(f, grid=(0.02,)).iloc[0]
+        assert row["hh_missed"] == 100.0
 
 
 # =============================================================

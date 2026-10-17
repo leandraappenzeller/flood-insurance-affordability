@@ -170,6 +170,17 @@ EXTRA_INPUTS: dict[str, tuple[str, ...]] = {}
 EXCLUDE_OUTPUTS: dict[str, tuple[str, ...]] = {
     "04_acs_data_load": ("data/raw/acs_B01001_<year>.parquet",
                          "data/raw/acs_B03002_<year>.parquet"),
+    # SQ3-DIR: 11's committed manifests still list the files under their old
+    # labels (H4e -> H7a/H7b, H5e -> EXIT, H7 -> MIS) until its next run
+    # (run_sq3dir) writes the new names (EXTRA_OUTPUTS / _PRIMARY below)
+    "11_SQ3_equity": ("output/figures/sq3/diagnostics/H4e-share_crs_discount_share.png",
+                      "output/figures/sq3/diagnostics/H4e-depth_crs_depth.png",
+                      "output/figures/sq3/diagnostics/H4e-depth-5_crs_depth.png",
+                      "output/figures/sq3/diagnostics/H5e_presence_exit.png",
+                      "output/figures/sq3/diagnostics/H5e-nosize_presence_exit.png",
+                      "output/figures/sq3/diagnostics/H5e-2_presence_exit.png",
+                      "output/figures/sq3/sq3_H7_misclassification.png",
+                      "output/tables/sq3/primary/sq3_h7_misclassification.csv"),
 }
 # Outputs a manifest does not list, with the reason.
 EXTRA_OUTPUTS: dict[str, tuple[str, ...]] = {
@@ -181,6 +192,11 @@ EXTRA_OUTPUTS: dict[str, tuple[str, ...]] = {
         # hansen_replication.manifest.json is the legacy format (inputs as a
         # dict, no /outputs); the table it describes sits beside it
         "output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv",),
+    # SQ3-DIR: the EXIT diagnostics under their new names, both lanes, until
+    # 11's next run (run_sq3dir) lists them
+    "11_SQ3_equity": ("output/figures/sq3/diagnostics/EXIT_presence_exit.png",
+                      "output/figures/sq3/diagnostics/EXIT-nosize_presence_exit.png",
+                      "output/figures/sq3/diagnostics/EXIT-2_presence_exit.png"),
 }
 # The same, for outputs of the primary run only. Emptied by run_d49 (e85ea32),
 # which wrote 11's manifests with the H4e / H5e outputs (D4.9 pre-listed them).
@@ -219,6 +235,13 @@ EXTRA_OUTPUTS_PRIMARY: dict[str, tuple[str, ...]] = {
     "stakeholder_map": ("output/figures/diagnostics/nfip_stakeholder_map.pdf",
                         "output/figures/diagnostics/nfip_stakeholder_map.png",
                         "output/tables/provenance/stakeholder_map_manifest.json"),
+    # SQ3-DIR: 11's primary-only files under their new names (H7, MIS) until its
+    # next run (run_sq3dir) lists them
+    "11_SQ3_equity": ("output/figures/sq3/diagnostics/H7a_crs_discount_share.png",
+                      "output/figures/sq3/diagnostics/H7b_crs_depth.png",
+                      "output/figures/sq3/diagnostics/H7b-5_crs_depth.png",
+                      "output/figures/sq3/sq3_misclassification.png",
+                      "output/tables/sq3/primary/sq3_misclassification.csv"),
 }
 # Where the declarations and manifests missed what the code does (D4.6,
 # 2026-10-09), each fixed in code by D4.8 and realised in the record by the

@@ -1,4 +1,4 @@
-"""test_sq3_h4e_h5e.py - H4e (the CRS class used to rate the policy) and H5e (presence exit)
+"""test_sq3_h7_exit.py - H7 (the CRS class used to rate the policy) and EXIT (presence exit)
 
 COVERS    sq2_core.aggregate_outcome_year (include_crs); 11_SQ3_equity.{add_crs,
           add_exit, build_tract_table, select_sample, model_controls, deviance,
@@ -9,13 +9,14 @@ FIXTURES  make_policy, make_df (conftest); tmp_path
 DATA      synthetic only
 REGISTER  D4.9
 
-D4.9 (author decision 2026-10-09) estimates H4e - SQ4's preregistered H9
-(D-SPEC, D-M1, A2) - and H5e, which is not preregistered. These tests pin the
+D4.9 (author decision 2026-10-09) estimates H7 (labelled H4e, and EXIT H5e, until
+SQ3-DIR 2026-10-17) - SQ4's preregistered H9
+(D-SPEC, D-M1, A2) - and EXIT, which is not preregistered. These tests pin the
 parts that are this project's own: the CRS counts come from the same query and
 in-force predicate as n_policies; NULL and class 10 form the no-discount group;
 the depth is the mean class among class 1-9 policies, lower = deeper; exit is
->= 1 policy at the first year end and none at the second, on units; H5e carries
-the book-size control and its two sensitivities; every H4e / H5e row says how
+>= 1 policy at the first year end and none at the second, on units; EXIT carries
+the book-size control and its two sensitivities; every H7 / EXIT row says how
 it is registered.
 """
 
@@ -83,7 +84,7 @@ def test_include_crs_is_off_by_default_and_changes_no_other_column(tmp_path):
 
 
 # =============================================================
-# H4e: the two tract measures (D-M1, A2)
+# H7: the two tract measures (D-M1, A2)
 # =============================================================
 
 def _counts(**over) -> pd.DataFrame:
@@ -119,7 +120,7 @@ def test_the_depth_samples_need_one_and_five_discount_class_policies():
 
 
 # =============================================================
-# H5e: presence exit on units
+# EXIT: presence exit on units
 # =============================================================
 
 def test_exit_is_one_policy_or_more_then_none():
@@ -141,35 +142,36 @@ def test_the_exit_samples_are_one_and_two_policies_at_the_first_year_end():
 # THE MODEL TABLE (author rulings 2026-10-09)
 # =============================================================
 
-def test_h4e_is_a_fractional_share_and_an_ols_depth_with_its_sensitivity():
-    assert BY["H4e-share"][2:6] == ("crs_discount_share", ("poverty",), "fractional",
+def test_h7_is_a_fractional_share_and_an_ols_depth_with_its_sensitivity():
+    assert BY["H7a"][2:6] == ("crs_discount_share", ("poverty",), "fractional",
                                     "observed")
-    assert BY["H4e-depth"][4:6] == ("ols", "observed_crs")
-    assert BY["H4e-depth-5"][4:6] == ("ols", "observed_crs5")
-    assert SQ3.role("H4e-depth-5") == "sensitivity"
+    assert BY["H7b"][4:6] == ("ols", "observed_crs")
+    assert BY["H7b-5"][4:6] == ("ols", "observed_crs5")
+    assert SQ3.role("H7b-5") == "sensitivity"
 
 
-def test_h5e_is_a_logit_with_book_size_and_two_sensitivities():
-    for h in ("H5e", "H5e-nosize", "H5e-2"):
+def test_exit_is_a_logit_with_book_size_and_two_robustness_variants():
+    for h in ("EXIT", "EXIT-nosize", "EXIT-2"):
         assert BY[h][2] == "presence_exit" and BY[h][4] == "binomial"
-    assert SQ3.model_controls("H5e", True) == (*SQ3.CONTROLS, "log_n_policies_y0")
-    assert SQ3.model_controls("H5e-2", True) == (*SQ3.CONTROLS, "log_n_policies_y0")
-    assert SQ3.model_controls("H5e-nosize", True) == SQ3.CONTROLS
-    assert BY["H5e-2"][5] == "exit2"
-    assert {SQ3.role(h) for h in ("H5e-nosize", "H5e-2")} == {"sensitivity"}
+    assert SQ3.model_controls("EXIT", True) == (*SQ3.CONTROLS, "log_n_policies_y0")
+    assert SQ3.model_controls("EXIT-2", True) == (*SQ3.CONTROLS, "log_n_policies_y0")
+    assert SQ3.model_controls("EXIT-nosize", True) == SQ3.CONTROLS
+    assert BY["EXIT-2"][5] == "exit2"
+    # SQ3-DIR: presence exit is the robustness check of H5a, all three rows
+    assert {SQ3.role(h) for h in ("EXIT", "EXIT-nosize", "EXIT-2")} == {"robustness"}
 
 
-def test_h5e_runs_in_the_pass_and_h4e_does_not():
+def test_exit_runs_in_the_pass_and_h7_does_not():
     passed = {m[0] for m in SQ3.PASS_MODELS}
-    assert {"H5e", "H5e-nosize", "H5e-2"} <= passed
-    assert not {"H4e-share", "H4e-depth", "H4e-depth-5"} & passed
+    assert {"EXIT", "EXIT-nosize", "EXIT-2"} <= passed
+    assert not {"H7a", "H7b", "H7b-5"} & passed
 
 
-def test_every_h4e_and_h5e_model_states_its_registration():
+def test_every_h7_and_exit_model_states_its_registration():
     for h in BY:
-        if h.startswith("H4e"):
+        if h.startswith("H7"):
             assert SQ3.REGISTRATION[h].startswith("preregistered as SQ4 H9")
-        elif h.startswith("H5e"):
+        elif h.startswith("EXIT"):
             assert SQ3.REGISTRATION[h] == "not preregistered (author decision 2026-10-09)"
         else:
             assert h not in SQ3.REGISTRATION
@@ -186,21 +188,21 @@ def test_the_book_size_control_enters_the_design_and_the_coefficient_table():
                       "log_n_policies_y0": np.log(rng.integers(1, 30, n))})
     d["presence_exit"] = (rng.uniform(size=n)
                           < 1 / (1 + np.exp(d["log_n_policies_y0"]))).astype(float)
-    controls = SQ3.model_controls("H5e", True)
+    controls = SQ3.model_controls("EXIT", True)
     (res, dd, g), why = SQ3.fit_model(d, "presence_exit", ("poverty",), "binomial",
                                       controls, SQ3.FE_COL)
     assert why is None
-    rows = SQ3.coefficient_rows("H5e", "exit", "presence_exit", ("poverty",), "binomial",
+    rows = SQ3.coefficient_rows("EXIT", "exit", "presence_exit", ("poverty",), "binomial",
                                 res, len(dd), 40, controls)
     assert [r["term"] for r in rows][:5] == ["const", "poverty", "log_owner_occ",
                                              "flood_eal", "log_n_policies_y0"]
     assert rows[4]["coef"] < 0          # a bigger book exits less often
     # D4.9b: the AME rows state the registration too, in both lanes
     X = SQ3.design(dd, ("poverty",), controls, SQ3.FE_COL)[0]
-    ame = SQ3.marginal_effect_rows("H5e", "linear", "presence_exit", ("poverty",), res, X,
+    ame = SQ3.marginal_effect_rows("EXIT", "linear", "presence_exit", ("poverty",), res, X,
                                    len(dd), controls)
     assert SQ3.AME_COLUMNS[-1] == "registration"
-    assert {r["registration"] for r in ame} == {SQ3.H5E_REGISTRATION}
+    assert {r["registration"] for r in ame} == {SQ3.EXIT_REGISTRATION}
 
 
 def test_the_deviance_of_an_ols_fit_is_its_residual_sum_of_squares():
@@ -211,16 +213,16 @@ def test_the_deviance_of_an_ols_fit_is_its_residual_sum_of_squares():
 
 
 # =============================================================
-# 11c: H4e's tercile descriptives (D-SPEC)
+# 11c: H7's tercile descriptives (D-SPEC)
 # =============================================================
 
-def test_11c_reports_h4e_terciles_on_11s_samples():
-    assert GM.CRS_PANELS == ("H4e-share", "H4e-depth")
+def test_11c_reports_h7_terciles_on_11s_samples():
+    assert GM.CRS_PANELS == ("H7a", "H7b")
     t = pd.DataFrame({"county": ["1", "2", "3"], "state_fips": ["1", "1", "1"],
                       "poverty": [.1, .2, .3], "log_owner_occ": [5.0, 5.0, 5.0],
                       "flood_eal": [9.0, 9.0, 9.0], "in_fiar_sample": [True] * 3,
                       "n_crs_discount": [0, 2, 3], "crs_depth": [np.nan, 6.0, 7.0]})
-    assert GM.estimation_sample(t, "H4e-depth").index.tolist() == [1, 2]
+    assert GM.estimation_sample(t, "H7b").index.tolist() == [1, 2]
 
 
 def test_the_three_d49_glossary_keys_and_the_exit_sign():

@@ -19,22 +19,19 @@ INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
             nfip_sfh_analysis gives the 2024 presence count (policy_counts_2024); dyn_panel_tract
             the levels, dyn_panel_unit the changes (C20). In a pass only the two change-model
             files, under the run root (R4)
-OUTPUTS   output/figures/sq3/diagnostics/H4a_has_policy.png
+OUTPUTS   output/figures/sq3/diagnostics/EXIT-2_presence_exit.png
+          output/figures/sq3/diagnostics/EXIT-nosize_presence_exit.png
+          output/figures/sq3/diagnostics/EXIT_presence_exit.png
+          output/figures/sq3/diagnostics/H4a_has_policy.png
           output/figures/sq3/diagnostics/H4b-USD_mean_cov_y1.png
           output/figures/sq3/diagnostics/H4b_max_share_y1.png
           output/figures/sq3/diagnostics/H4c_share_contents_y1.png
           output/figures/sq3/diagnostics/H4d_mean_dedb_y1.png
-          output/figures/sq3/diagnostics/H4e-depth-5_crs_depth.png
-          output/figures/sq3/diagnostics/H4e-depth_crs_depth.png
-          output/figures/sq3/diagnostics/H4e-share_crs_discount_share.png
           output/figures/sq3/diagnostics/H5a_CER.png
           output/figures/sq3/diagnostics/H5b-MAX_max_share_decline.png
           output/figures/sq3/diagnostics/H5b_CDI.png
           output/figures/sq3/diagnostics/H5c_CTU.png
           output/figures/sq3/diagnostics/H5d_DII_building.png
-          output/figures/sq3/diagnostics/H5e-2_presence_exit.png
-          output/figures/sq3/diagnostics/H5e-nosize_presence_exit.png
-          output/figures/sq3/diagnostics/H5e_presence_exit.png
           output/figures/sq3/diagnostics/H6a-P_has_policy.png
           output/figures/sq3/diagnostics/H6a_has_policy.png
           output/figures/sq3/diagnostics/H6b-P_max_share_y1.png
@@ -44,24 +41,28 @@ OUTPUTS   output/figures/sq3/diagnostics/H4a_has_policy.png
           output/figures/sq3/diagnostics/H6c_share_contents_y1.png
           output/figures/sq3/diagnostics/H6d-P_mean_dedb_y1.png
           output/figures/sq3/diagnostics/H6d_mean_dedb_y1.png
+          output/figures/sq3/diagnostics/H7a_crs_discount_share.png
+          output/figures/sq3/diagnostics/H7b-5_crs_depth.png
+          output/figures/sq3/diagnostics/H7b_crs_depth.png
           output/figures/sq3/sq3_H4_poverty.png
           output/figures/sq3/sq3_H5_poverty.png
           output/figures/sq3/sq3_H6_shares.png
-          output/figures/sq3/sq3_H7_misclassification.png
+          output/figures/sq3/sq3_misclassification.png
           output/tables/sq3/primary/sq3_coefficients.csv
           output/tables/sq3/primary/sq3_diagnostics.csv
           output/tables/sq3/primary/sq3_h6_poverty.csv
-          output/tables/sq3/primary/sq3_h7_misclassification.csv
           output/tables/sq3/primary/sq3_manifest.json
           output/tables/sq3/primary/sq3_marginal_effects.csv
+          output/tables/sq3/primary/sq3_misclassification.csv
           output/tables/sq3/primary/sq3_sample.csv
             the figures are drawn here, not by 13; their sha256 is under figure_sha256 in the
-            manifest (F-50). D4.9: H4e and H5e are panel e of sq3_H4_poverty / sq3_H5_poverty and
-            add six diagnostic figures; a pass writes sq3_marginal_effects.csv for H5e; the
-            coefficient and diagnostic tables carry the column registration
+            manifest (F-50). D4.9: H7a/H7b and EXIT (H4e and H5e until SQ3-DIR) are panel e
+            of sq3_H4_poverty / sq3_H5_poverty and add six diagnostic figures; a pass writes
+            sq3_marginal_effects.csv for EXIT; the coefficient and diagnostic tables carry the
+            column registration
             log output/logs/11_SQ3_equity.log
 RUN       python src/11_SQ3_equity.py [--allow-dirty] [--force]; after 08, 09,
-            10_SQ2_indicators and 07b. Pass-capable (fits H5a-e only, R4).
+            10_SQ2_indicators and 07b. Pass-capable (fits H5a-d and EXIT only, R4).
 CONTENTS  1 IMPORTS AND RUN CONTEXT        SCRIPT
           2 INPUTS AND OUTPUTS             IN_ACS
           3 THE MODEL SPECIFICATION        RACE_SHARES
@@ -80,7 +81,7 @@ CONTRACT  READ BY 11b AND 11c through core_io.load_sibling, so these names are
           tests/test_sq3_hypotheses.py reads MODELS, select_sample, design,
           fit_model, coefficient_rows and the outcome builders.
           LAYERING: imports core_io, core_geo (the Connecticut rename for the
-          flood-risk join) and core_stats (the B19001 midpoints of H7); no
+          flood-risk join) and core_stats (the B19001 midpoints of MIS); no
           sq1_core. Inside functions called from main() only: sq2_core (the
           one 2024 policy count 11b also uses), 11b through load_sibling (for
           rescue_successors) and 11c through load_sibling (_cluster_mean, for
@@ -91,7 +92,7 @@ CONTRACT  READ BY 11b AND 11c through core_io.load_sibling, so these names are
           11c are imported inside functions called from main().
 REGISTER  D1 (B1 controls); D-CU; C20; CL-3.13; CL-3.14; CL-4.5; CL-4.9;
           CL-4.10 (F-38); PASS-1 (R4, F-23); preregistration_sq4.md A5, A8-A10, G1;
-          D4.9 (H4e = SQ4 H9: D-SPEC, D-M1, A2; H5e)
+          D4.9 (H7a/H7b = SQ4 H9: D-SPEC, D-M1, A2; EXIT); SQ3-DIR (numbering)
 
 HYPOTHESES AND MODELS
 ---------------------
@@ -105,36 +106,41 @@ HYPOTHESES AND MODELS
                  (sensitivity: the dollar form H4b had until CL-4.9)
         H4c  contents coverage share        fractional logit         observed
         H4d  mean building deductible       GLM Gamma (log link)     observed
-        H4e  community premium relief (D4.9; see H4e AND H5e below)
-             H4e-share   share rated with a CRS   fractional logit    observed
-                         discount class (1-9)
-             H4e-depth   mean CRS class among     OLS                 observed_crs
-                         class 1-9 policies
-             H4e-depth-5 the same, >= 5 such      OLS (sensitivity)   observed_crs5
-                         policies
     H5  2023->2024 changes against the poverty rate, positive = adverse
         H5a  CER   share of the 2023 base lost               OLS
         H5b  CDI   decline in mean coverage per policy       OLS
         H5b-MAX    decline in the max-coverage share         OLS (sensitivity)
         H5c  CTU   decline in the contents coverage share    OLS
         H5d  DII   change in the mean building deductible    OLS
-        H5e  presence exit (every policy lost)   GLM Binomial, + book size  exit
-             H5e-nosize  without the book-size control (sensitivity)      exit
-             H5e-2       units with >= 2 policies (sensitivity)          exit2
+    EXIT  presence exit (every policy lost), the robustness check of H5a
+          (methods 3.5, "complete exit"; role robustness, no verdict)
+        EXIT         GLM Binomial, + book size                     exit
+        EXIT-nosize  without the book-size control                 exit
+        EXIT-2       units with >= 2 policies                      exit2
     H6  2024 levels against racial and ethnic composition: the same outcomes
         as H4a-d (and H4b-USD) on four shares (Black NH, Hispanic, Asian NH,
         other; White NH omitted), each a JOINT Wald test of the four.
         H6a-P..H6d-P add the poverty share (linear, as in H4) as a control;
         the JOINT test stays over the four shares. sq3_h6_poverty.csv puts
         both specifications side by side.
-    H7  the tract-median affordability rule against the household brackets:
-        a household is burdened when the FIAR of its own income bracket,
-        median_premium / bracket midpoint (preregistration_sq4.md G1: the
-        median premium on both sides), exceeds the threshold; it is compared,
-        household by household, with the tract rule FIAR_median. Until CL-4.9
-        the bracket FIAR was 09's FIAR_hh_* (mean_premium / midpoint). H7 is
-        DESCRIPTIVE (table and figure): the pre-registered confirmatory test
-        is not implemented.
+    H7  community premium relief: the CRS class used to rate the policy, 2024
+        levels against the poverty rate (D4.9; see H7 AND EXIT below; labelled
+        H4e until SQ3-DIR)
+        H7a   share rated with a CRS   fractional logit    observed
+                  discount class (1-9)
+        H7b   mean CRS class among     OLS                 observed_crs
+                  class 1-9 policies
+        H7b-5 the same, >= 5 such      OLS (sensitivity)   observed_crs5
+                  policies
+    MIS the tract-median affordability rule against the household brackets
+        (the misclassification appendix; labelled H7 until SQ3-DIR, now without
+        a hypothesis number): a household is burdened when the FIAR of its own
+        income bracket, median_premium / bracket midpoint (preregistration_sq4.md
+        G1: the median premium on both sides), exceeds the threshold; it is
+        compared, household by household, with the tract rule FIAR_median.
+        Until CL-4.9 the bracket FIAR was 09's FIAR_hh_* (mean_premium /
+        midpoint). MIS is DESCRIPTIVE (table and figure): the pre-registered
+        confirmatory test is not implemented.
 
 MAX-COVERAGE SHARE (CL-4.9). cov_sum / (BLDG_MAX_USD * n_policies + CONT_MAX_USD
 * n_contents): the tract's building plus contents coverage in force over the
@@ -146,9 +152,9 @@ excess below it (apportioned tract counts, at most one ulp) is clipped to 1 and
 counted in the manifest.
 
 AVERAGE MARGINAL EFFECTS (F-38, CL-4.10). sq3_marginal_effects.csv carries the
-AME of every regressor of the binomial and fractional logits (H4a-c and H4e-share
-in all three poverty forms, H5e and its two sensitivities, H6a-c, H6a-P..H6c-P;
-a pass writes the table for H5e): statsmodels get_margeff(at="overall",
+AME of every regressor of the binomial and fractional logits (H4a-c and H7a
+in all three poverty forms, EXIT and its two sensitivities, H6a-c, H6a-P..H6c-P;
+a pass writes the table for EXIT): statsmodels get_margeff(at="overall",
 method="dydx") on the fitted GLM, on the same county-clustered covariance as the
 coefficients. In pp of the outcome per pp of a share regressor (the 0-1 dydx), or
 per log point of a log regressor (x 100). The quadratic form reports one poverty
@@ -156,11 +162,12 @@ row, the total derivative mean(mu (1 - mu) (b1 + 2 b2 p)) with a delta-method SE
 sq3_coefficients.csv is unchanged.
 
 ROLE. Every model row carries role: primary, sensitivity (H4b-USD, H6b-USD,
-H5b-MAX, H4e-depth-5, H5e-nosize, H5e-2) or poverty control (H6a-P..H6d-P).
-REGISTRATION (D4.9). The coefficient, diagnostic and AME rows of H4e and H5e
-carry registration (the AME rows since D4.9b, in both lanes): H4e
+H5b-MAX, H7b-5), robustness (EXIT, EXIT-nosize, EXIT-2; SQ3-DIR) or poverty
+control (H6a-P..H6d-P).
+REGISTRATION (D4.9). The coefficient, diagnostic and AME rows of H7a/H7b and EXIT
+carry registration (the AME rows since D4.9b, in both lanes): H7a/H7b
 "preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision
-2026-10-09", H5e "not preregistered (author decision
+2026-10-09", EXIT "not preregistered (author decision
 2026-10-09)"; empty for every other model, whose status is stated here and in
 the register.
 
@@ -193,13 +200,13 @@ SAMPLES (CL-4.5, 2026-09-30). SAMPLE_NAME holds the wording every reader uses.
                outcome.
   cer, cdidii  H5a, H5b-d: the in_cer_sample / in_cdidii_sample flags of
                dyn_panel_unit (C20, below): one row per tract UNIT.
-  observed_crs H4e-depth: observed tracts with at least one policy rated with a
+  observed_crs H7b: observed tracts with at least one policy rated with a
                CRS discount class (1-9); observed_crs5 at least CRS_DEPTH_MIN_SENS.
-  exit, exit2  H5e: tract units with at least one (two) policies in force at the
+  exit, exit2  EXIT: tract units with at least one (two) policies in force at the
                first year end.
 
-C20 - TREATMENT A (merged tract units, 2026-09-30). The CHANGE models H5a-e
-are fitted on 07b_tract_units.py's UNITS, not on tracts: a retired 2010
+C20 - TREATMENT A (merged tract units, 2026-09-30). The CHANGE models H5a-d
+and EXIT are fitted on 07b_tract_units.py's UNITS, not on tracts: a retired 2010
 tract code carrying policies is merged with its 2020 successors, because FEMA's
 re-geocoding between the snapshots otherwise reads as exit at the old code and
 gain at the new ones. build_unit_table reads the unit sums and sample flags of
@@ -216,26 +223,27 @@ rescue_successors, the set 11b excludes - are excluded from H4a and H6a since
 CL-4.9 (sample owner_units_excl); their number and the resulting n are in the
 manifest.
 
-H4e AND H5e (D4.9, author decision 2026-10-09; the first written decision -
-no earlier one exists). H4e is SQ4's preregistered H9 (D-SPEC, D-M1, A2):
+H7 AND EXIT (D4.9, author decision 2026-10-09; the first written decision -
+no earlier one exists; labelled H4e and H5e until SQ3-DIR, 2026-10-17). H7 is
+SQ4's preregistered H9 (D-SPEC, D-M1, A2):
 crsClassCode is the CRS class USED TO RATE THE POLICY, never "community
 participation". Its counts come from the call that counts has_policy
 (policy_counts_2024: sq2_core.aggregate_outcome_year_ct_harmonised with
 include_crs, 07's in-force predicate - one counting definition, D-CU). Two
-measures, reported separately: H4e-share, class 1-9 policies over policies in
+measures, reported separately: H7a, class 1-9 policies over policies in
 force (NULL and class 10 = no discount, D-M1), a fractional logit on the
-observed sample; H4e-depth, the policy-weighted mean class among class 1-9
+observed sample; H7b, the policy-weighted mean class among class 1-9
 policies (lower = deeper, class units, no percentage mapping, A2), OLS on the
 observed tracts with at least one such policy, and on at least five as the
 sensitivity. B1 + State FE are a CHOICE: the preregistration names no
-controls. H5e is NOT preregistered: presence exit on 07b's merged units,
+controls. EXIT is NOT preregistered: presence exit on 07b's merged units,
 1 = at least one policy at the first year end and none at the second, GLM
 Binomial on units with at least one policy, with B1 + State FE and the book
 size log_n_policies_y0 (without it the outcome is mostly book size: 1,120 of
-the 1,300 exits of 2023->2024 are one-policy units); H5e-nosize drops the
-book size, H5e-2 keeps it on units with at least two policies. Both run the
-six diagnostics, the three poverty forms (H4e) and the AMEs (the logits).
-11c reports H4e's tercile descriptives (D-SPEC).
+the 1,300 exits of 2023->2024 are one-policy units); EXIT-nosize drops the
+book size, EXIT-2 keeps it on units with at least two policies. Both run the
+six diagnostics, the three poverty forms (H7) and the AMEs (the logits).
+11c reports H7's tercile descriptives (D-SPEC).
 
 CONTROL SET (CL-3.13, 2026-09-29)
 ---------------------------------
@@ -264,7 +272,9 @@ H4a-d are fitted in three poverty forms with the same controls, family and
 sample: linear (poverty; the preregistered form, preregistration_sq4.md A5,
 A8-A10, and the primary), log (log(poverty_pct + 1), poverty in percent) and
 quadratic (poverty + poverty^2). All three are in sq3_coefficients.csv under
-the column spec (H5-H7 rows carry linear); each H4 row of sq3_diagnostics.csv
+the column spec; H7a, H7b and H7b-5 are fitted in the same three forms
+(POVERTY_FORM_HYPS), H5, EXIT and H6 rows carry linear; each such row of
+sq3_diagnostics.csv
 carries aic_ and deviance_ of the three and best_spec_by_aic. The six
 diagnostics are those of the linear primary. The H4 figure draws, per panel,
 the form with the lowest AIC, read from the best_spec_by_aic column of the
@@ -358,7 +368,7 @@ def unit_panel_relpath() -> str:
     return os.path.join("data", "processed", f"unit_panel_{y[0]}_{y[-1]}.parquet")
 
 
-#: The samples fitted on the unit table (the change models H5a-e).
+#: The samples fitted on the unit table (the change models H5a-d and EXIT).
 UNIT_SAMPLES: tuple[str, ...] = ("cer", "cdidii", "exit", "exit2")
 IN_FIAR24 = os.path.join(
     "data", "processed",
@@ -381,7 +391,7 @@ FIGURES_WRITTEN: list[str] = []
 OUT_LOG = os.path.join("output", "logs", "11_SQ3_equity.log")
 OUT_COEF = "sq3_coefficients.csv"
 OUT_DIAG = "sq3_diagnostics.csv"
-OUT_H7 = "sq3_h7_misclassification.csv"
+OUT_MIS = "sq3_misclassification.csv"
 OUT_H6_POVERTY = "sq3_h6_poverty.csv"
 OUT_AME = "sq3_marginal_effects.csv"
 AME_COLUMNS: tuple[str, ...] = ("hypothesis", "spec", "term", "ame", "se", "p", "n",
@@ -440,19 +450,19 @@ SAMPLE_NAME: dict[str, str] = {
     "cer": f"{GL.abbr('CER')} sample of {GL.label('tract_unit_plural', False)}",
     "cdidii": (f"{GL.abbr('CDI')}/{GL.abbr('DII')} sample of "
                f"{GL.label('tract_unit_plural', False)}"),
-    # D4.9 (H4e-depth): the observed tracts whose mean class exists, and the
+    # D4.9 (H7b): the observed tracts whose mean class exists, and the
     # sensitivity on at least CRS_DEPTH_MIN_SENS such policies
     "observed_crs": ("observed tracts with at least one policy rated with a CRS "
                      "discount class (1-9)"),
     "observed_crs5": ("observed tracts with at least 5 policies rated with a CRS "
                       "discount class (1-9)"),
-    # D4.9 (H5e): presence exit, on the merged tract units
+    # D4.9 (EXIT): presence exit, on the merged tract units
     "exit": (f"{GL.label('tract_unit_plural', False)} with at least one policy in "
              f"force at the first year end"),
     "exit2": (f"{GL.label('tract_unit_plural', False)} with at least two policies in "
               f"force at the first year end"),
 }
-#: H4e-depth's sensitivity floor: class 1-9 policies per tract (the floor of the
+#: H7b's sensitivity floor: class 1-9 policies per tract (the floor of the
 #: retired sq3_h9_core's H9b sensitivity, author ruling 2026-10-09).
 CRS_DEPTH_MIN_SENS: int = 5
 
@@ -471,11 +481,11 @@ MODELS: tuple[tuple[str, str, str, tuple[str, ...], str, str, bool], ...] = (
      "observed", True),
     ("H4d", GL.label("deductible_building", False), "mean_dedb_y1",      ("poverty",), "gamma",
      "observed", True),
-    ("H4e-share", GL.label("crs_discount_share", False), "crs_discount_share", ("poverty",),
+    ("H7a", GL.label("crs_discount_share", False), "crs_discount_share", ("poverty",),
      "fractional", "observed", True),
-    ("H4e-depth", GL.label("crs_class_depth", False), "crs_depth", ("poverty",), "ols",
+    ("H7b", GL.label("crs_class_depth", False), "crs_depth", ("poverty",), "ols",
      "observed_crs", True),
-    ("H4e-depth-5", GL.label("crs_class_depth", False), "crs_depth", ("poverty",), "ols",
+    ("H7b-5", GL.label("crs_class_depth", False), "crs_depth", ("poverty",), "ols",
      "observed_crs5", True),
     ("H5a", GL.label("CER", False),                 "CER",               ("poverty",), "ols",
      "cer",      True),
@@ -487,11 +497,11 @@ MODELS: tuple[tuple[str, str, str, tuple[str, ...], str, str, bool], ...] = (
      "cdidii",   True),
     ("H5d", GL.label("DII_building", False),        "DII_building",      ("poverty",), "ols",
      "cdidii",   True),
-    ("H5e", GL.label("presence_exit", False),       "presence_exit",     ("poverty",), "binomial",
+    ("EXIT", GL.label("presence_exit", False),       "presence_exit",     ("poverty",), "binomial",
      "exit",     True),
-    ("H5e-nosize", GL.label("presence_exit", False), "presence_exit",    ("poverty",), "binomial",
+    ("EXIT-nosize", GL.label("presence_exit", False), "presence_exit",    ("poverty",), "binomial",
      "exit",     True),
-    ("H5e-2", GL.label("presence_exit", False),     "presence_exit",     ("poverty",), "binomial",
+    ("EXIT-2", GL.label("presence_exit", False),     "presence_exit",     ("poverty",), "binomial",
      "exit2",    True),
     ("H6a", GL.label("presence", False),            "has_policy",        RACE_SHARES,  "binomial",
      "owner_units_excl", True),
@@ -517,24 +527,26 @@ MODELS: tuple[tuple[str, str, str, tuple[str, ...], str, str, bool], ...] = (
 ROLE: dict[str, str] = {
     "H4b-USD": "sensitivity", "H6b-USD": "sensitivity", "H5b-MAX": "sensitivity",
     **{f"H6{x}-P": "poverty control" for x in "abcd"},
-    "H4e-depth-5": "sensitivity", "H5e-nosize": "sensitivity", "H5e-2": "sensitivity",
+    "H7b-5": "sensitivity",
+    # SQ3-DIR: presence exit is the robustness check of H5a (methods 3.5)
+    "EXIT": "robustness", "EXIT-nosize": "robustness", "EXIT-2": "robustness",
 }
 #: hypothesis -> its registration status, written into the coefficient and
 #: diagnostic tables (column registration; empty for every other model, whose
 #: status is in the docstring and the register). Author rulings 2026-10-09.
-H4E_REGISTRATION: str = ("preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by "
+H7_REGISTRATION: str = ("preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by "
                          "author decision 2026-10-09")
-H5E_REGISTRATION: str = "not preregistered (author decision 2026-10-09)"
+EXIT_REGISTRATION: str = "not preregistered (author decision 2026-10-09)"
 REGISTRATION: dict[str, str] = {
-    **{h: H4E_REGISTRATION for h in ("H4e-share", "H4e-depth", "H4e-depth-5")},
-    **{h: H5E_REGISTRATION for h in ("H5e", "H5e-nosize", "H5e-2")},
+    **{h: H7_REGISTRATION for h in ("H7a", "H7b", "H7b-5")},
+    **{h: EXIT_REGISTRATION for h in ("EXIT", "EXIT-nosize", "EXIT-2")},
 }
-#: Controls a model adds to CONTROLS (author ruling 2026-10-09): H5e conditions
+#: Controls a model adds to CONTROLS (author ruling 2026-10-09): EXIT conditions
 #: on the unit's book size, since without it presence exit is mostly book size
-#: (1,120 of 1,300 exits in 2023->2024 are one-policy units); H5e-nosize is the
-#: sensitivity without it, H5e-2 keeps it on units with >= 2 policies.
+#: (1,120 of 1,300 exits in 2023->2024 are one-policy units); EXIT-nosize is the
+#: sensitivity without it, EXIT-2 keeps it on units with >= 2 policies.
 EXTRA_CONTROLS: dict[str, tuple[str, ...]] = {
-    "H5e": ("log_n_policies_y0",), "H5e-2": ("log_n_policies_y0",),
+    "EXIT": ("log_n_policies_y0",), "EXIT-2": ("log_n_policies_y0",),
 }
 
 
@@ -556,11 +568,17 @@ def role(hyp: str) -> str:
     *hyp* is the model id. Returns the role string."""
     return ROLE.get(hyp, "primary")
 
-#: PASS-1 (R4): a pass fits the change models only. The SQ3 levels (H4, H6)
-#: and H7 stay the primary run's 2024; the pass's manifest says so.
+#: PASS-1 (R4): a pass fits the change models only. The SQ3 levels (H4, H6,
+#: H7) and MIS stay the primary run's 2024; the pass's manifest says so.
 PASS_MODELS = tuple(m for m in MODELS if m[5] in UNIT_SAMPLES)
-PASS_SKIPPED_NOTE = ("H4, H6 and H7 skipped (PASS-1 R4): the SQ3 levels stay the "
-                     "primary run's 2024; a pass fits the change models H5a-e only")
+PASS_SKIPPED_NOTE = ("H4, H6, H7 and MIS skipped (PASS-1 R4): the SQ3 levels stay the "
+                     "primary run's 2024; a pass fits the change models H5a-d and EXIT "
+                     "only")
+#: The models fitted in the three poverty forms (CL-3.14): the LEVEL models on
+#: the poverty rate alone - H4a-d, H4b-USD and (D4.9) H7a, H7b, H7b-5. Derived,
+#: not a prefix test: H7 left the "H4" prefix with SQ3-DIR.
+POVERTY_FORM_HYPS: tuple[str, ...] = tuple(
+    m[0] for m in MODELS if m[3] == ("poverty",) and m[5] not in UNIT_SAMPLES)
 
 DYN_PRODUCER = "10_SQ2_indicators.py"
 
@@ -647,7 +665,7 @@ CRS_COUNTS: tuple[str, ...] = ("n_crs_discount", "n_crs_class10", "n_crs_null",
 
 
 def add_crs(t: pd.DataFrame, policy_counts: pd.DataFrame) -> pd.DataFrame:
-    """D4.9 (H4e): the two tract measures of the CRS class used to rate the
+    """D4.9 (H7): the two tract measures of the CRS class used to rate the
     policy, from the same 2024 snapshot as has_policy (D-M1, A2):
       crs_discount_share  class 1-9 policies over policies in force
       crs_depth           policy-weighted mean class among class 1-9 policies
@@ -750,7 +768,7 @@ def add_poverty_forms(t: pd.DataFrame) -> pd.DataFrame:
 
 
 def build_unit_table(dyn_unit: pd.DataFrame, unit_panel: pd.DataFrame) -> pd.DataFrame:
-    """C20: one row per tract unit for the change models H5a-e.
+    """C20: one row per tract unit for the change models H5a-d and EXIT.
 
     *dyn_unit* (dyn_panel_unit) supplies the pooled sums of both snapshots and the
     in_cer_sample / in_cdidii_sample flags; *unit_panel* (07b) supplies the
@@ -784,7 +802,7 @@ def build_unit_table(dyn_unit: pd.DataFrame, unit_panel: pd.DataFrame) -> pd.Dat
 
 
 def add_exit(t: pd.DataFrame) -> pd.DataFrame:
-    """D4.9 (H5e): presence exit on the unit table - 1 when the unit had at
+    """D4.9 (EXIT): presence exit on the unit table - 1 when the unit had at
     least one policy in force at the first year end and none at the second, 0
     when it kept at least one, NaN when it had none at the first - and the
     book-size control log_n_policies_y0 = log(policies at the first year end)."""
@@ -860,21 +878,21 @@ def select_sample(t: pd.DataFrame, sample: str) -> pd.DataFrame:
 def household_fiar(fiar24: pd.DataFrame) -> np.ndarray:
     """The household FIAR per tract and bracket (rows x BRACKETS): the tract's
     median_premium over the bracket's midpoint (core_stats.B19001_MIDPOINTS),
-    preregistration_sq4.md G1 - the median premium on both sides of H7."""
+    preregistration_sq4.md G1 - the median premium on both sides of MIS."""
     mp = pd.to_numeric(fiar24["median_premium"], errors="coerce").to_numpy(dtype=float)
     mid = np.array([core_stats.B19001_MIDPOINTS[f"hh_{b}"] for b in BRACKETS])
     return mp[:, None] / mid[None, :]
 
 
-def h7_misclassification(fiar24: pd.DataFrame,
+def misclassification(fiar24: pd.DataFrame,
                          grid: Sequence[float] = BURDEN_GRID) -> pd.DataFrame:
     """The tract-median rule against the household brackets, one row per
     burden threshold.
 
     A tract is burdened when FIAR_median exceeds the threshold; a household
     when the FIAR of its own income bracket does (household_fiar, G1). Weights
-    are the sixteen bracket counts. 'missed' is H7a (burdened households in
-    tracts the rule does not flag), 'wrongly_flagged' is H7b. Descriptive: no
+    are the sixteen bracket counts. 'missed' are burdened households in
+    tracts the rule does not flag, 'wrongly_flagged' the reverse. Descriptive: no
     test.
     """
     hh = fiar24[[f"hh_{b}" for b in BRACKETS]].to_numpy(dtype=float)
@@ -897,13 +915,13 @@ def h7_misclassification(fiar24: pd.DataFrame,
             "households_total": total,
             "hh_burdened_tract_rule": w_tract,
             "hh_burdened_household_rule": w_hh,
-            "hh_missed_H7a": fn,
-            "hh_wrongly_flagged_H7b": fp,
+            "hh_missed": fn,
+            "hh_wrongly_flagged": fp,
             "hh_net_difference": w_tract - w_hh,
             "share_tract_rule": w_tract / total if total else np.nan,
             "share_household_rule": w_hh / total if total else np.nan,
-            "share_missed_H7a": fn / total if total else np.nan,
-            "share_wrongly_flagged_H7b": fp / total if total else np.nan,
+            "share_missed": fn / total if total else np.nan,
+            "share_wrongly_flagged": fp / total if total else np.nan,
             "share_net_difference": (w_tract - w_hh) / total if total else np.nan,
         })
     return pd.DataFrame(rows)
@@ -966,7 +984,7 @@ def fit_model(frame: pd.DataFrame, ycol: str, xcols: Sequence[str],
 
 def deviance(res) -> float:
     """The deviance of a fit: a GLM's own, the residual sum of squares of an OLS
-    fit (the Gaussian deviance; D4.9, H4e-depth is the first OLS model in H4)."""
+    fit (the Gaussian deviance; D4.9, H7b is the first OLS level model)."""
     return float(res.deviance if hasattr(res, "deviance") else res.ssr)
 
 
@@ -1209,30 +1227,30 @@ def draw_diagnostics(hyp: str, label: str, arrays: dict, path: str,
     plt.close(fig)
 
 
-def draw_h7(h7: pd.DataFrame, path: str) -> None:
-    """Draw H7: the share of households the tract-median rule misses (H7a),
-    wrongly flags (H7b) and the absolute net difference, by burden threshold.
+def draw_misclassification(mis: pd.DataFrame, path: str) -> None:
+    """Draw MIS: the share of households the tract-median rule misses, wrongly
+    flags and the absolute net difference, by burden threshold.
     Descriptive.
 
-    *h7* is the H7 table, *path* the PNG written. Records the file in
+    *mis* is the MIS table, *path* the PNG written. Records the file in
     FIGURES_WRITTEN; returns nothing."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     fig, ax = plt.subplots(figsize=(7.2, 4.4))
-    x = h7["threshold"]
-    ax.plot(x, 100 * h7["share_missed_H7a"], "o-",
+    x = mis["threshold"]
+    ax.plot(x, 100 * mis["share_missed"], "o-",
             label="missed by the tract rule")
-    ax.plot(x, 100 * h7["share_wrongly_flagged_H7b"], "s-",
+    ax.plot(x, 100 * mis["share_wrongly_flagged"], "s-",
             label="wrongly flagged")
-    ax.plot(x, 100 * h7["share_net_difference"].abs(), "^--",
+    ax.plot(x, 100 * mis["share_net_difference"].abs(), "^--",
             label="net difference")
     ax.set_xlabel(f"burden threshold, {GL.abbr('FIAR')} (premium / income)")
     ax.set_ylabel(f"share of households ({GL.PCT})")
     ax.set_title("Households the tract-median rule misclassifies, "
                  "by burden threshold")
     ax.legend(frameon=False, fontsize=8)
-    foot = GL.wrap("Missed by the tract rule: H7a; wrongly flagged: H7b. Household "
+    foot = GL.wrap("Misclassification appendix (MIS). Household "
                    f"{GL.abbr('FIAR')}: tract median premium / income-bracket "
                    "midpoint (B19001). Descriptive.", fig.get_figwidth(), 8)
     fig.text(0.5, 0.005, foot, ha="center", va="bottom", fontsize=GL.STYLE_ANNOT)
@@ -1480,8 +1498,8 @@ def h6_side_by_side(coef: pd.DataFrame) -> pd.DataFrame:
 # 7  AVERAGE MARGINAL EFFECTS OF THE LOGITS (F-38, CL-4.10)
 # #####################################################################
 #: The binomial and fractional logits whose AMEs sq3_marginal_effects.csv carries.
-AME_HYPS: tuple[str, ...] = ("H4a", "H4b", "H4c", "H4e-share", "H5e", "H5e-nosize",
-                             "H5e-2", "H6a", "H6b", "H6c", "H6a-P", "H6b-P", "H6c-P")
+AME_HYPS: tuple[str, ...] = ("H4a", "H4b", "H4c", "H7a", "EXIT", "EXIT-nosize",
+                             "EXIT-2", "H6a", "H6b", "H6c", "H6a-P", "H6b-P", "H6c-P")
 #: The outcome as the scale text names it.
 AME_OUTCOME_NOUN: dict[str, str] = {
     "has_policy": "presence",
@@ -1591,7 +1609,7 @@ def policy_counts_2024(base_dir: str, context: str = SCRIPT
                        ) -> tuple[pd.DataFrame, dict]:
     """In-force policies per tract code at the POLICY_YEAR snapshot, Connecticut
     codes renamed: sq2_core.aggregate_outcome_year_ct_harmonised, the call
-    11b_SQ3_coverage_gaps makes - since D4.9 with include_crs, so H4e's CRS
+    11b_SQ3_coverage_gaps makes - since D4.9 with include_crs, so H7's CRS
     class counts come from the same rows and the same in-force predicate.
     Returns (fips11, n_policies and the CRS_COUNTS columns, the CT report).
 
@@ -1626,7 +1644,7 @@ def rescue_successor_set(counts: pd.DataFrame, base_dir: str) -> set[str]:
 def stage_inputs(base_dir: str, run_root: str | None = None
                  ) -> list[core_io.StageInput]:
     """PASS-1: in a pass only the two change-model files, under *run_root*
-    (R4: the level inputs belong to the primary run's H4/H6/H7)."""
+    (R4: the level inputs belong to the primary run's H4/H6/H7 and MIS)."""
     if not core_io.run_context().is_primary:
         r = lambda p: os.path.join(run_root or base_dir, p)  # noqa: E731
         return [core_io.StageInput(r(IN_DYN_UNIT), DYN_PRODUCER),
@@ -1656,10 +1674,10 @@ def main(allow_dirty: bool = False, force: bool = False,
     (stale ones refused unless *force*); *base_dir* is the repository root and
     *run_root* the root outputs are written under (base_dir on the primary
     pass). On the primary pass it fits MODELS, the level models included, and
-    writes the coefficient, diagnostics, H6-poverty, AME, H7 and sample tables
-    under output/tables/sq3/primary/ and the H4, H5, H6 and H7 figures under
+    writes the coefficient, diagnostics, H6-poverty, AME, MIS and sample tables
+    under output/tables/sq3/primary/ and the H4, H5, H6 and MIS figures under
     output/figures/sq3/. A pass fits PASS_MODELS only: no level models, so no
-    H6-poverty or H7 table and only the H5 figure. Then writes the manifest.
+    H6-poverty or MIS table and only the H5 figure. Then writes the manifest.
     Returns nothing."""
     core_io.utf8_console()
     FIGURES_WRITTEN.clear()
@@ -1727,13 +1745,13 @@ def main(allow_dirty: bool = False, force: bool = False,
                 f"{int(tu_t.loc[tu_t['in_cdidii_sample'], 'is_merged'].sum()):,} merged)",
          "n": int(tu_t["in_cdidii_sample"].sum())},
     ]
-    # D4.9: the H4e and H5e samples, appended so every earlier row keeps its place
+    # D4.9: the H7 and EXIT samples, appended so every earlier row keeps its place
     new_rows: list[dict] = []
     if level:
         new_rows += [{"set": f"{SAMPLE_NAME[s]} ({h})", "n": len(select_sample(t, s))}
-                     for s, h in (("observed_crs", "H4e-depth"),
-                                  ("observed_crs5", "H4e-depth-5"))]
-    for s, h in (("exit", "H5e, H5e-nosize"), ("exit2", "H5e-2")):
+                     for s, h in (("observed_crs", "H7b"),
+                                  ("observed_crs5", "H7b-5"))]
+    for s, h in (("exit", "EXIT, EXIT-nosize"), ("exit2", "EXIT-2")):
         u = select_sample(tu_t, s)
         new_rows.append({"set": f"{SAMPLE_NAME[s]} ({h}; {int(u['is_merged'].sum()):,} "
                                 f"merged; {int(u['presence_exit'].sum()):,} exits)",
@@ -1790,7 +1808,7 @@ def main(allow_dirty: bool = False, force: bool = False,
             print(f"  WARNING {hyp} {ycol}: diagnostics failed ({dg['diag_failures']})")
         dg = {"hypothesis": hyp, "role": role(hyp), "outcome": ycol,
               "model": FAMILY_LABEL[family], "n": n, "n_counties": nc, **dg}
-        if hyp.startswith("H4"):
+        if hyp in POVERTY_FORM_HYPS:
             aic = {"linear": float(res.aic)}
             dev = {"linear": deviance(res)}
             for spec in ("log", "quadratic"):
@@ -1835,16 +1853,16 @@ def main(allow_dirty: bool = False, force: bool = False,
         core_io.write_table(h6_side_by_side(coef), tables_dir, OUT_H6_POVERTY,
                             written, base_dir)
     if level or ame_rows:
-        # a pass has logit AMEs since D4.9 (H5e); before, it fitted OLS only
+        # a pass has logit AMEs since D4.9 (EXIT); before, it fitted OLS only
         core_io.write_table(pd.DataFrame(ame_rows, columns=list(AME_COLUMNS)),
                             tables_dir, OUT_AME, written, base_dir)
     if level:
-        h7 = h7_misclassification(fiar24)
-        core_io.write_table(h7, tables_dir, OUT_H7, written, base_dir)
-    # D4.9b: the H5e samples' units without a control, dropped from the fit (the
+        mis = misclassification(fiar24)
+        core_io.write_table(mis, tables_dir, OUT_MIS, written, base_dir)
+    # D4.9b: the EXIT samples' units without a control, dropped from the fit (the
     # model n is read from the fitted results); appended after every earlier row
     dropped = []
-    for samp, hyp in (("exit", "H5e"), ("exit2", "H5e-2")):
+    for samp, hyp in (("exit", "EXIT"), ("exit2", "EXIT-2")):
         f = fits.get(hyp, {}).get("linear")
         if f is not None:
             n_samp = len(select_sample(tu_t, samp))
@@ -1854,11 +1872,11 @@ def main(allow_dirty: bool = False, force: bool = False,
     sample = pd.concat([sample, pd.DataFrame(dropped)], ignore_index=True)
     core_io.write_table(sample, tables_dir, OUT_SAMPLE, written, base_dir)
 
-    # D4.9: panel e of each figure - H4e's two measures, H5e (author ruling)
-    h4_panels = ("H4a", "H4b", "H4c", "H4d", "H4e-share", "H4e-depth")
-    h5_panels = ("H5a", "H5b", "H5c", "H5d", "H5e")
+    # D4.9: panel e of each figure - H7's two measures, EXIT (author ruling)
+    h4_panels = ("H4a", "H4b", "H4c", "H4d", "H7a", "H7b")
+    h5_panels = ("H5a", "H5b", "H5c", "H5d", "EXIT")
     if level:
-        draw_h7(h7, os.path.join(figures_dir, "sq3_H7_misclassification.png"))
+        draw_misclassification(mis, os.path.join(figures_dir, "sq3_misclassification.png"))
         # the form per panel is read from the table this run wrote, not re-fitted
         written_diag = pd.read_csv(os.path.join(tables_dir, OUT_DIAG))
         best = {h: s for h, s in zip(written_diag["hypothesis"],
@@ -1881,8 +1899,8 @@ def main(allow_dirty: bool = False, force: bool = False,
                           "Observed NFIP protection in 2024 by the racial and ethnic "
                           "composition of the tract",
                           os.path.join(figures_dir, "sq3_H6_shares.png"))
-        print(f"  H7   tract-median rule vs household brackets  "
-              f"{len(h7)} thresholds")
+        print(f"  MIS  tract-median rule vs household brackets  "
+              f"{len(mis)} thresholds")
 
     level_extra = {} if not level else {
         "n_no_nri_eal": n_no_nri_eal,
@@ -1904,7 +1922,7 @@ def main(allow_dirty: bool = False, force: bool = False,
                                  if k != "unmapped_geoids"}},
         "ct_harmonisation_nri": {k: v for k, v in ct_report.items()
                                  if k != "unmapped_geoids"},
-        "h7": {"household_fiar": "median_premium / B19001 bracket midpoint "
+        "mis": {"household_fiar": "median_premium / B19001 bracket midpoint "
                                  "(core_stats.B19001_MIDPOINTS; preregistration_sq4.md "
                                  "G1)",
                "inference": "descriptive; the pre-registered confirmatory test "
@@ -1950,12 +1968,12 @@ def main(allow_dirty: bool = False, force: bool = False,
                          "decisions_sq4.md:825-826, 1135, 1338)",
                 "h5a_d_h6a_d": "new in CL-3.13, author decision 2026-09-29, "
                                "not preregistered",
-                "h4e": "a choice: the preregistration (D-SPEC H9) names no controls; "
+                "h7": "a choice: the preregistration (D-SPEC H9) names no controls; "
                        "B1 + State FE as for H4a-d (author ruling 2026-10-09)",
-                "h5e": "B1 + State FE + log_n_policies_y0 (book size; H5e-nosize "
+                "exit": "B1 + State FE + log_n_policies_y0 (book size; EXIT-nosize "
                        "without it), author ruling 2026-10-09",
                 "r1": "decisions_sq4.md:209-211 applies to no current model"},
-            "h4e_crs": {
+            "h7_crs": {
                 "field": "crsClassCode, the CRS class used to rate the policy "
                          "(never community participation)",
                 "count": "sq2_core.aggregate_outcome_year_ct_harmonised(include_crs="
@@ -1965,10 +1983,10 @@ def main(allow_dirty: bool = False, force: bool = False,
                 "depth": "policy-weighted mean class among class 1-9 policies, lower = "
                          "deeper, class units (A2)",
                 "depth_sensitivity_floor": CRS_DEPTH_MIN_SENS},
-            "h5e_exit": {
+            "exit": {
                 "outcome": "1 = >= 1 policy in force at the first year end and none at "
                            "the second; on 07b's merged tract units (C20)",
-                "universe": ">= 1 policy at the first year end (H5e-2: >= 2)"},
+                "universe": ">= 1 policy at the first year end (EXIT-2: >= 2)"},
             **({"n_no_nri_eal": level_extra.pop("n_no_nri_eal")} if level else {}),
             "samples": {k: {"name": v, "hypotheses": [m[0] for m in models if m[5] == k]}
                         for k, v in SAMPLE_NAME.items()},

@@ -127,7 +127,7 @@ _GLOSSARY: dict[str, tuple[str, str, str]] = {
                      "tract with at least one NFIP policy in force at year end"),
     "policies_in_force": ("policies in force", NO_UNIT,
                           "NFIP single-family policies in force at 31 December"),
-    # H4e (D4.9): the CRS class used to rate the policy - never "community
+    # H7a/H7b (D4.9; H4e until SQ3-DIR): the CRS class used to rate the policy - never "community
     # participation" (the field is the rating credit, not the published class)
     "crs_discount_share": ("share of policies rated with a CRS discount class", PCT,
                            "in-force policies whose CRS class used to rate the policy "
@@ -137,7 +137,7 @@ _GLOSSARY: dict[str, tuple[str, str, str]] = {
                         "policy-weighted mean CRS class among policies rated with "
                         "class 1-9; class units, no percentage mapping "
                         "(preregistration_sq4.md A2)"),
-    # H5e (D4.9)
+    # EXIT (D4.9; H5e until SQ3-DIR)
     "presence_exit": ("tract units losing every policy", PCT,
                       "tract units with at least one policy in force at the first "
                       "year end and none at the second, over those with at least one "
