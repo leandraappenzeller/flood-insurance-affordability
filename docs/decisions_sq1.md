@@ -6023,3 +6023,73 @@ Also closed in this entry, from the read-only diagnoses of 15.-17.10.:
   the next batch.
 - The agent's Part-A note of 15.10. that run_f137 would write a new CPI
   digest was wrong (see F-137 FIX); recorded there.
+
+
+## SQ3-DIR RUN (2026-10-17): thesis numbering in the code; the H4-H7 verdict table written; F-140 measured
+
+Code (branch sq3dir-on-831a0bf, ff-merged): de2b4d5 labels follow the
+thesis (H4e-share -> H7a, H4e-depth -> H7b, H4e-depth-5 -> H7b-5; the
+misclassification analysis H7 -> MIS with table sq3_misclassification.
+csv and figure sq3_misclassification, its columns hh_missed / hh_
+wrongly_flagged / share_missed / share_wrongly_flagged; H5e* -> EXIT*
+with role = robustness) in 11, 11c, 13, labels, io_index, data_flow,
+tests (test_sq3_h4e_h5e.py -> test_sq3_h7_exit.py); a latent defect
+caught while renaming: 11 selected the three poverty forms with
+hyp.startswith("H4"), which would have dropped the log and quadratic
+fits of H7a/H7b silently - now an explicit POVERTY_FORM_HYPS. 91edcea
+the verdict table: DIRECTION and VERDICT_ALPHA = 0.05 as constants,
+verdict words imported from 10b, sq3_verdicts.csv (hypothesis, role,
+outcome, term, expected_direction, coef, se, p, n, verdict,
+registration, rule), 16 tests. Comments in 04/05/06 that say "H7" for
+the old equity block were not touched. Suite after the merge 2255
+passed, 1 skipped, 1 xfailed [run].
+
+Run run_sq3dir (author, 23:17-23:19; 11 primary 79 s, 11c 9 s, 11 pass
+22 s): c95dfc2 (11: label cells, sq3_h7_misclassification.csv removed,
+sq3_misclassification.csv and sq3_verdicts.csv new, manifest), abfb5b6
+(11c: the CRS tercile panels as H7a/H7b), 9d21727 (11 pass: EXIT
+labels, sq3_verdicts.csv with the H5 and EXIT rows). Byte proof: zero
+numerical cells changed in any SQ3 table of either pair; only label
+cells, four column names and two file names; figures byte-identical
+except the footnotes that print a hypothesis label (six diagnostic
+figures, sq3_H4_poverty, sq3_H5_poverty) and the MIS figure whose
+footnote "H7a/H7b" was replaced. Every declared file exactly on its
+trial-run sha256 (guard sq3dir; explicit-path staging, no git add -A).
+Suite at 9d21727: 2256 passed, 1 xfailed [run]. Pushed, both branches.
+
+Verdicts (sq3_verdicts.csv, rule of methods 3.4) [run]:
+- Primary 2023->2024 / levels 2024: H4a supported (-2.879, p 1e-39),
+  H4b supported (-3.828, p 3e-237), H4c supported (-3.032, p 5e-52),
+  H4d supported (undirected; +0.416, p 4e-13); H5a not supported
+  (-0.010, p 0.61), H5b CONTRADICTED (-0.052, p 3e-29: the coverage
+  decline is smaller where poverty is higher), H5c not supported
+  (+0.003, p 0.41), H5d not supported (undirected; +0.003, p 0.66);
+  H6a-d supported on the joint Wald test (p 5e-37, 5e-57, 6e-12,
+  1e-9; per-share rows descriptive - Asian NH runs opposite to the
+  other groups in H6b and H6c); H7a supported (-1.979, p 6e-5), H7b
+  supported (+1.003, p 0.005).
+- Sensitivities: H4b-USD, H7b-5, H6b-USD, H6a-P..H6d-P supported;
+  H5b-MAX contradicted. Robustness EXIT supported (+1.695, p 7e-7),
+  EXIT-nosize supported, EXIT-2 supported (p 0.001).
+- Pass 2024->2025 (H5 and EXIT only, PASS-1 R4): H5a not supported
+  (p 0.83), H5b contradicted (-0.050, p 1e-36), H5b-MAX contradicted,
+  H5c not supported (p 0.73), H5d not supported (p 0.39); EXIT
+  supported (+0.912, p 0.010), EXIT-nosize supported, EXIT-2 NOT
+  supported (+0.376, p 0.75).
+
+F-140 (measured): the code 'I' of rateMethod is not in the OpenFEMA
+data dictionary; it occurs 534 times in the raw extract. The list in
+02_nfip_quality_check.py:757-778 invents a meaning for it
+("Intermediate Rates (no longer valid - post-2022)") and mislabels the
+letter codes (e.g. A, C); it has no code '7' (PRP, D-2). 03 filter 11
+(rateMethod = 'I') removes 0 policies in 2020, 2023 and 2024; the
+filter is defensible as the exclusion of an undefined code, but 03's
+docstring reason "deprecated code I" is wrong (the code comment
+"undocumented code I" is right). Text fix of 02's list and 03's
+docstring as a docs-only batch in the closing phase; no number
+changes.
+
+Thesis: results chapter takes the verdict table as is; the one-
+sentence disclosure of SQ3-DIR (rule fixed after estimation) stands in
+the methods; H5b's "contradicted" is to be read with the H2b result
+(coverage per policy fell everywhere, less so where poverty is higher).
