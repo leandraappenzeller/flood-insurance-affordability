@@ -142,7 +142,7 @@ def register_variant_outcomes(th: Any) -> None:
     intensive = (f"intensive margin: survivor tracts with >= {floor} "
                  f"in-force policies in BOTH {y0} and {y1}")
     for name, label in (
-        ("DII_building", "Deductible Increase Index, building only (DIAGNOSTIC)"),
+        ("DII_combined", "Deductible Increase Index, building plus contents (DIAGNOSTIC)"),
         ("DII_contents", "Deductible Increase Index, contents only (DIAGNOSTIC)"),
     ):
         th.H3_OUTCOME_LABEL.setdefault(name, label)
@@ -501,15 +501,15 @@ def build_panel(th: Any, core_geo: Any, sq2_core: Any, capmod: Any,
     if newbiz is not None:
         df = df.merge(newbiz, on="unit_id", how="left")
         df["DII_renewal"] = sq2_core.DII_SIGN * (
-            (df["mean_ded_combined_renewal_y1"] - df["mean_ded_combined_y0"])
-            / df["mean_ded_combined_y0"])
+            (df["mean_ded_building_renewal_y1"] - df["mean_ded_building_y0"])
+            / df["mean_ded_building_y0"])
 
     return {"df": df, "codes": codes, "ded": ded, "caps": caps}
 
 
 def new_business_aggregate(con: duckdb.DuckDBPyConnection, nfip_path: str, year: int,
                            th: Any, core_geo: Any, sq2_core: Any) -> pd.DataFrame | None:
-    """D6: new-business share and renewals-only mean combined deductible.
+    """D6: new-business share and renewals-only mean building deductible.
 
     THE ASSUMPTION, STATED. The OpenFEMA API user guide is not in this project
     (Phase 0.4), so no documented new/renewal indicator can be quoted. The raw
@@ -531,9 +531,6 @@ def new_business_aggregate(con: duckdb.DuckDBPyConnection, nfip_path: str, year:
     a = nfip_path.replace("'", "''")
     r = raw.replace("'", "''")
     bcase = _ded_case("a.buildingDeductibleCode", nfip_universes.DEDUCTIBLE_USD)
-    ccase = _ded_case("a.contentsDeductibleCode", nfip_universes.DEDUCTIBLE_USD)
-    kcase = (f"{bcase} + CASE WHEN a.totalContentsInsuranceCoverage > 0 "
-             f"THEN COALESCE({ccase}, 0) ELSE 0 END")
     q = f"""
     WITH nb AS (
         SELECT id, originalNBDate FROM read_parquet('{r}')
@@ -546,9 +543,9 @@ def new_business_aggregate(con: duckdb.DuckDBPyConnection, nfip_path: str, year:
                  ELSE 0.0 END)                            AS share_new_business,
         SUM(CASE WHEN nb.originalNBDate IS NULL THEN 1 ELSE 0 END) AS n_nb_date_missing,
         AVG(CASE WHEN nb.originalNBDate >= a.policyEffectiveDate
-                 THEN {kcase} ELSE NULL END)              AS mean_ded_combined_new_y1,
+                 THEN {bcase} ELSE NULL END)              AS mean_ded_building_new_y1,
         AVG(CASE WHEN nb.originalNBDate <  a.policyEffectiveDate
-                 THEN {kcase} ELSE NULL END)              AS mean_ded_combined_renewal_y1
+                 THEN {bcase} ELSE NULL END)              AS mean_ded_building_renewal_y1
     FROM read_parquet('{a}') a
     JOIN {_capmod().UNIT_MAP_VIEW} m
       ON m.nfip_code = lpad(split_part(CAST(a.censusTract AS VARCHAR), '.', 1), 11, '0')
@@ -840,7 +837,7 @@ def main() -> None:
         ("share_at_min_deductible_y0", "share_at_min_deductible"),
         ("share_at_max_deductible_y0", "share_at_max_deductible"),
         ("share_interior_y0", "share_interior"),
-        ("mean_ded_combined_y0", "mean_deductible_usd"),
+        ("mean_ded_building_y0", "mean_deductible_usd"),
     ])
     p2 = os.path.join(OUT_TABLES, "sq2_dii_floor_ceiling_by_fiar.csv")
     d2.to_csv(p2, index=False, lineterminator="\n")
@@ -873,7 +870,7 @@ def main() -> None:
     # it changes DII by that over the BASELINE mean -- the denominator DII uses.
     g["single_policy_dii"] = (g["min_step_usd"]
                               / (g["n_ded_b_y1"].to_numpy(dtype=float)
-                                 * g["mean_ded_combined_y0"].to_numpy(dtype=float)))
+                                 * g["mean_ded_building_y0"].to_numpy(dtype=float)))
     g["abs_dii"] = np.abs(g["DII"].to_numpy(dtype=float))
     g["dii_in_steps"] = g["abs_dii"] / g["single_policy_dii"]
 
@@ -916,7 +913,7 @@ def main() -> None:
     print("\n" + "=" * 76)
     print("D4 -- E[DII | FIAR]")
     print("=" * 76)
-    outcomes = ["DII", "DII_building", "DII_contents"]
+    outcomes = ["DII", "DII_combined", "DII_contents"]
     d4 = binned_means(sub_dii, q_col, outcomes)
     low = pd.concat([lowess_curve(sub_dii, q_col, o) for o in outcomes
                      if o in sub_dii.columns], ignore_index=True)
@@ -999,11 +996,11 @@ def main() -> None:
               f"median {np.nanmedian(s):.4f}  IQR "
               f"{np.nanpercentile(s, 25):.4f}-{np.nanpercentile(s, 75):.4f}")
         print(f"  mean deductible, new business  : "
-              f"{np.nanmean(sub_dii['mean_ded_combined_new_y1']):,.2f} USD")
+              f"{np.nanmean(sub_dii['mean_ded_building_new_y1']):,.2f} USD")
         print(f"  mean deductible, renewals      : "
-              f"{np.nanmean(sub_dii['mean_ded_combined_renewal_y1']):,.2f} USD")
+              f"{np.nanmean(sub_dii['mean_ded_building_renewal_y1']):,.2f} USD")
         print(f"  mean deductible, all {y1}       : "
-              f"{np.nanmean(sub_dii['mean_deductible_combined_y1']):,.2f} USD")
+              f"{np.nanmean(sub_dii['mean_deductible_building_y1']):,.2f} USD")
         d6 = by_fiar_table(sub_dii, q_col, tau_frozen, [
             ("share_new_business", "share_new_business"),
             ("DII_renewal", "DII_renewal"),
@@ -1030,7 +1027,7 @@ def main() -> None:
     print(f"  DII-panel tracts with no mortgage share: {n_miss:,} of {len(sub_dii):,}")
     d7 = by_tercile(sub_dii, "mortgage_share",
                     ["share_at_min_deductible_y0", "share_at_max_deductible_y0",
-                     "DII", "DII_building", "mean_ded_combined_y0"],
+                     "DII", "DII_combined", "mean_ded_building_y0"],
                     "mortgage_share_tercile")
     rho7, p7 = stats.spearmanr(*[x[np.isfinite(sub_dii["mortgage_share"].to_numpy(dtype=float))
                                    & np.isfinite(sub_dii["DII"].to_numpy(dtype=float))]
@@ -1094,8 +1091,9 @@ def main() -> None:
               f"exist_p={r['existence_p_raw']:.4f}")
 
     for tag, outcome, note in (
-        ("R-5: DII_building as outcome", "DII_building",
-         "building deductible only; bivariate"),
+        ("R-5: DII_combined as outcome", "DII_combined",
+         "building plus contents deductible (the DII headline from C1 until SQ2-DED); "
+         "bivariate"),
         ("R-6: DII_contents as outcome", "DII_contents",
          "contents deductible among CONTENTS HOLDERS (ded_c_sum / n_ded_c), which is what "
          "sq2_core.indicators_from_component_sums means by DII_contents; contents-as-$0 is "
@@ -1223,11 +1221,11 @@ def main() -> None:
                    "10_SQ2_threshold.py / 10b_SQ2_robustness.py changed"),
         "deductible_usd_map": nfip_universes.DEDUCTIBLE_USD,
         "dii_sign": sq2_core.DII_SIGN,
-        "dii_headline_definition": ("H3 'DII' = DII_combined = DII_SIGN * "
-                                    "(mean_deductible_combined_y1 - mean_deductible_combined_y0) "
-                                    "/ mean_deductible_combined_y0, where the per-policy combined "
-                                    "deductible is building$ + (contents$ only when contents "
-                                    "coverage > 0), NULL when the building code is NULL/unmapped"),
+        "dii_headline_definition": ("H3 'DII' = DII_building = DII_SIGN * "
+                                    "(mean_deductible_building_y1 - mean_deductible_building_y0) "
+                                    "/ mean_deductible_building_y0 (SQ2-DED, 2026-10-17); "
+                                    "NULL when the building code is NULL/unmapped. DII_combined "
+                                    "(building$ + contents$ when contents coverage > 0) is R-5"),
         "manual_available": False,
         "manual_note": ("The NFIP Flood Insurance Manual is not in this project; no PDF exists "
                         "anywhere in the tree. The statutory minimum by coverage amount and "

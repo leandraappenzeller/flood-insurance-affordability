@@ -571,11 +571,22 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame
         ("imposed_cer_tau",    std, cbo,  tr.MIN_REGIME_FRAC, True, None, None,
          f"{GL.label('CDI', False)} and {GL.label('DII', False)} evaluated at the "
          f"{GL.TAU_HAT} of the {GL.label('CER', False)} instead of their own break"),
-        ("building_only",      {"CER": "CER", "CDI": "CDI_building", "DII": "DII_building"},
+        # SQ2-DED (2026-10-17): the headline DII IS the building deductible, so
+        # building_only re-estimates CDI only (CER as every variant does); its
+        # DII row is the primary's, copied and marked (None), not a second
+        # estimate of the same column.
+        ("building_only",      {"CER": "CER", "CDI": "CDI_building", "DII": None},
                                cbo, tr.MIN_REGIME_FRAC, False, None, None,
          f"building outcomes: {GL.label('CDI_building', False)} and "
          f"{GL.label('DII_building', False)}"),
+        # DII alone: the building + contents deductible, the headline from C1
+        # (b9fa5f9) until SQ2-DED. No CER or CDI row: nothing else varies.
+        ("combined_deductible", {"DII": "DII_combined"},
+                               cbo, tr.MIN_REGIME_FRAC, False, None, None,
+         f"combined deductible: {GL.label('DII_combined', False)} (building plus "
+         f"contents deductible) instead of the building deductible"),
     ]
+    primary_rows: dict[str, dict[str, Any]] = {}
 
     all_rows: list[dict[str, Any]] = []
     verdict_by_variant: dict[str, dict[str, str]] = {}
@@ -585,14 +596,21 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame
         print(f"\n  [{label}] q={q_col} {rule}"
               f"{' imposed=CER tau' if use_imposed else ''}"
               f" controls={'+'.join(ctrl) if ctrl else 'NONE'} ...")
-        # CER first (its own tau may be needed for the imposed variant)
+        # CER first (its own tau may be needed for the imposed variant). An
+        # outcome absent from omap is not part of the variant; None copies the
+        # primary's row.
         per_outcome: dict[str, dict[str, Any]] = {}
-        r_cer = _variant_estimate(tr, df, omap["CER"], q_col, mrf, n_boot, seed,
-                                  control_cols=ctrl, legacy_trim=legacy_trim)
-        r_cer["reported_outcome"] = "CER"
-        per_outcome["CER"] = r_cer
-        cer_tau = r_cer.get("tau_hat", float("nan"))
+        cer_tau = float("nan")
+        if "CER" in omap:
+            r_cer = _variant_estimate(tr, df, omap["CER"], q_col, mrf, n_boot, seed,
+                                      control_cols=ctrl, legacy_trim=legacy_trim)
+            r_cer["reported_outcome"] = "CER"
+            per_outcome["CER"] = r_cer
+            cer_tau = r_cer.get("tau_hat", float("nan"))
+        copied = [rep for rep in ("CDI", "DII") if rep in omap and omap[rep] is None]
         for rep in ("CDI", "DII"):
+            if rep not in omap or omap[rep] is None:
+                continue
             fixed = cer_tau if use_imposed and np.isfinite(cer_tau) else None
             r = _variant_estimate(tr, df, omap[rep], q_col, mrf, n_boot, seed,
                                   fixed_tau=fixed, control_cols=ctrl,
@@ -603,8 +621,7 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame
             # after that result exists -- the imposition premise is a value, not
             # a default (Task 5).
             per_outcome[rep] = r
-        rows = _finalize_variant(tr, label, {"CER": per_outcome["CER"],
-                                             "CDI": per_outcome["CDI"], "DII": per_outcome["DII"]})
+        rows = _finalize_variant(tr, label, per_outcome)
         # DECIDED by docs/preregistration_sq2.md section 4 ("The imposed-tau
         # variant inherits CER's existence result, and is never gated"): NO GATE
         # is added. Imposing CER's tau on CDI/DII when CER's own existence test
@@ -624,6 +641,14 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame
         for row in rows:
             row["spec"] = tr.MODEL_SPECIFICATION
             row["variant_description"] = description
+        for rep in copied:
+            rows.append({**primary_rows[rep], "variant": label,
+                         "variant_description": (
+                             f"{description}; the {GL.abbr(rep)} row is identical to the "
+                             f"primary (the headline {GL.abbr(rep)} is the building "
+                             f"deductible since SQ2-DED) - copied, not re-estimated")})
+        if label == "primary":
+            primary_rows = {row["reported_outcome"]: row for row in rows}
         all_rows.extend(rows)
         verdict_by_variant[label] = {row["reported_outcome"]: row["verdict"] for row in rows}
 
@@ -765,6 +790,10 @@ H2_FILENAME: str = "threshold_h2_year_change.csv"
 # alpha (no correction, D-A), and the descriptive companion, which takes NO verdict.
 H2_FAMILY: list[str] = ["CER", "CDI", "DII"]
 H2_DESCRIPTIVE: list[str] = ["CTU"]
+# SQ2-DED (2026-10-17): DII is the building deductible; the combined (building +
+# contents) deductible runs beside it as a ROBUSTNESS row, role "robustness",
+# with a verdict by the same rule that confirms nothing.
+H2_ROBUSTNESS: list[str] = ["DII_combined"]
 
 H2_VERDICT_SUPPORTED: str = "supported"
 H2_VERDICT_CONTRADICTED: str = "contradicted"
@@ -881,8 +910,10 @@ def h2_year_change(
     rows: list[dict[str, Any]] = []
     raw_two: dict[str, float] = {}
 
-    for outcome in H2_FAMILY + H2_DESCRIPTIVE:
+    for outcome in H2_FAMILY + H2_DESCRIPTIVE + H2_ROBUSTNESS:
         confirmatory = outcome in H2_FAMILY
+        role = ("confirmatory" if confirmatory
+                else "robustness" if outcome in H2_ROBUSTNESS else "descriptive")
         if outcome not in df.columns:
             print(f"  H2: column {outcome} absent from the panel -- skipped.")
             continue
@@ -905,7 +936,7 @@ def h2_year_change(
 
         rows.append({
             "outcome": outcome,
-            "role": "confirmatory" if confirmatory else "descriptive",
+            "role": role,
             "n_tracts": int(len(v)),
             "n_counties": int(len(np.unique(clu))),
             "total_weight": float(w.sum()),
@@ -934,7 +965,7 @@ def h2_year_change(
     # stays descriptive and takes no verdict, as before -- that is about what the
     # margin means, not about multiplicity.
     for r in rows:
-        if r["role"] != "confirmatory":
+        if r["role"] not in ("confirmatory", "robustness"):
             continue
         r["verdict"] = assign_h2_verdict(r["p_two_raw"], r["mean_change"], alpha)
     return pd.DataFrame(rows)

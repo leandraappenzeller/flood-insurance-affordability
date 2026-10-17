@@ -662,6 +662,22 @@ CENSORING_DED_FLOOR_USD: float = 1_250.0      # empirical mode, NOT a statutory 
 CENSORING_DED_CEILING_USD: float = 10_000.0   # highest observed, NOT a statutory maximum
 
 
+def assign_deductible_outcomes(df: pd.DataFrame) -> None:
+    """The two deductible outcomes, written onto *df* in place; positive = the
+    deductible rose (adverse).
+
+    DII is the BUILDING deductible change (SQ2-DED, 2026-10-17; ==
+    10_SQ2_indicators's DII_building), the outcome H2 and H3 conclude on.
+    DII_combined is the building + contents deductible change (10_SQ2_indicators's
+    Dk), the headline from C1 (b9fa5f9) until SQ2-DED and now the robustness
+    outcome of 10b's combined_deductible variant and of its H2 row. Reads the
+    baseline and later-year means mean_deductible_{building,combined}[_y1]."""
+    df["DII"] = (df["mean_deductible_building_y1"]
+                 - df["mean_deductible_building"]) / df["mean_deductible_building"]
+    df["DII_combined"] = (df["mean_deductible_combined_y1"]
+                          - df["mean_deductible_combined"]) / df["mean_deductible_combined"]
+
+
 def assemble_outcomes(
     df_base: pd.DataFrame, con: duckdb.DuckDBPyConnection, nfip_path: str,
     crosswalk_path: str | None = None, ct_relationship_path: str | None = None,
@@ -732,22 +748,14 @@ def assemble_outcomes(
                           - df["mean_coverage_building_y1"]) / df["mean_coverage_building"]
     df["CDI_ratio"] = (df["mean_coverage_ratio"]
                        - df["mean_coverage_ratio_y1"]) / df["mean_coverage_ratio"]
-    # DII headline = COMBINED (building+contents$) deductible increase, matching
-    # 10_SQ2_indicators's
-    # DII_combined/Dk and this script's total-coverage CDI. Positive = deductible rose (adverse).
-    df["DII"] = (df["mean_deductible_combined_y1"]
-                 - df["mean_deductible_combined"]) / df["mean_deductible_combined"]
-    # DII_building = building-only sensitivity (== the pre-C1 headline DII;
-    # 10_SQ2_indicators's DII_building).
-    df["DII_building"] = (df["mean_deductible_building_y1"]
-                          - df["mean_deductible_building"]) / df["mean_deductible_building"]
+    assign_deductible_outcomes(df)
     # CTU (contents take-up change) = share_contents_y0 - share_contents_y1; positive =
     # contents take-up fell. Intensive-margin only (share_contents_y1 is undefined for
     # full-exit tracts, so CTU is NaN there and excluded from the H2 CTU test).
     df["CTU"] = df["share_contents"] - df["share_contents_y1"]
     df["intensive_margin_sample"] = df["n_policies_y1"] > 0
     df.loc[~df["intensive_margin_sample"],
-           ["CDI", "CDI_building", "CDI_ratio", "DII", "DII_building", "CTU"]] = np.nan
+           ["CDI", "CDI_building", "CDI_ratio", "DII", "DII_combined", "CTU"]] = np.nan
 
     # --- CENSORING-CONTROL SHARES (C2.3) --------------------------------
     # BASELINE YEAR ONLY, and deliberately: a control measured in the outcome
@@ -1011,7 +1019,7 @@ def apply_outcome_base_filters(
     year too (S3) -- so NEITHER per-policy mean the ratio is built on rests on a
     sample the tract's baseline regression weight is misrepresenting. The branch
     is on the literal outcome name "CER" rather than on a margin flag because the
-    battery passes variant columns (CDI_building, DII_building), all of which are
+    battery passes variant columns (CDI_building, DII_combined), all of which are
     intensive-margin.
 
     The baseline leg (S3) is preregistration entry 2
@@ -3283,7 +3291,7 @@ def _realised_estimand(outcome: str, n_full_exit_retained: int) -> str:
                 "represented (no full-exit tract survives the completeness filter)")
     if outcome == "CDI":
         return "per-policy coverage decline among survivor tracts (intensive margin)"
-    return "per-policy deductible increase among survivor tracts (intensive margin)"
+    return "per-policy building deductible increase among survivor tracts (intensive margin)"
 
 
 def _q_name(threshold_variable: str) -> str:

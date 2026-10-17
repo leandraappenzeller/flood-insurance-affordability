@@ -1986,6 +1986,76 @@ RETIRED = RETIRED + _retire(
             "baseline re-captured by the author in 8be98bc"),
 )
 
+# ---------------------------------------------------------------
+# STAGED, NOT LIVE: SQ2-DED (run_sq2ded)
+# ---------------------------------------------------------------
+# SQ2-DED (author ruling 2026-10-17): the DII of H2 and H3 is the BUILDING
+# deductible; the combined deductible becomes 10b's combined_deductible variant
+# (DII only) and an H2 row with role "robustness". The entries below were
+# measured on the worktree dry run of 2026-10-17 (sq2_hls -> 10 -> 10b -> 10d ->
+# 10e -> sq2_segmented -> the DII diagnostics -> 13) against this baseline. They
+# are NOT in LEDGER: before run_sq2ded nothing has changed, and
+# test_ledger_entries_are_live would fail on every one. After the run the author
+# sets SQ2DED_LIVE = True and runs this module (every entry live, nothing else
+# moved), re-captures the baseline, retires the tuple and sets the switch back.
+# Every CER and CDI row is byte-identical in the dry run; the column licences
+# below are what the four DII rows of each table move.
+_SQ2DED_SUMMARY_COLUMNS: tuple[str, ...] = (
+    "alpha_above", "alpha_below", "beta_above", "beta_above_p_one_sided",
+    "beta_above_per_0p1pp_fiar", "beta_above_se", "beta_above_z", "beta_below",
+    "beta_below_per_0p1pp_fiar", "delta_beta", "delta_beta_per_0p1pp_fiar", "delta_beta_se",
+    "delta_beta_z", "estimated_level_discontinuity", "estimated_level_discontinuity_pp",
+    "eta_diagnostic_nonpar2_bandwidth", "eta_hat_sq", "existence_p_raw",
+    "fitted_above_at_tau", "fitted_above_at_tau_pp", "fitted_below_at_tau",
+    "fitted_below_at_tau_pp", "fitted_pattern_descriptive", "level_jump_p_one_sided_jumpspec",
+    "level_jump_pp", "level_jump_se_jumpspec", "level_jump_z_jumpspec",
+    "level_shift_descriptive_note", "n_above", "n_below", "outcome_h3_verdict", "outcome_sd",
+    "pattern_label", "realised_estimand", "slope_p_one_sided", "tau_ci_components",
+    "tau_ci_covers_full_support", "tau_ci_disconnected", "tau_ci_high", "tau_ci_high_pct",
+    "tau_ci_low", "tau_ci_low_pct", "tau_ci_n_accepted", "tau_ci_n_components",
+    "tau_ci_readout", "tau_hat", "tau_hat_pct", "threshold_supported")
+_SQ2DED_HLS_SET_COLUMNS: tuple[str, ...] = (
+    "gamma_tilde", "hansen_set_high", "hansen_set_low", "hansen_set_n_components",
+    "hls_n_components", "hls_set_high", "hls_set_low", "hls_set_width_pp",
+    "hls_touches_floor_low", "sse_ratio_tilde_over_hat", "tau_hat", "xi_hat")
+_SQ2DED_MANDATORY_POINTS_KEYS: tuple[str, ...] = (
+    "/inputs[7]/sha256", "/provenance/inputs[7]/sha256", "/provenance/inputs[7]/size_bytes")
+_SQ2DED_TASK = "SQ2-DED, the H2/H3 DII is the building deductible"
+_SQ2DED_REASON = (
+    "SQ2-DED: 10's DII column is the building deductible change (was the combined "
+    "building + contents deductible since C1); the four DII rows move, every CER and "
+    "CDI row is byte-identical")
+_SQ2DED_2026_10: tuple[LedgerEntry, ...] = (
+    LedgerEntry("output/tables/sq2/primary/threshold_h3_summary.csv",
+                _SQ2DED_SUMMARY_COLUMNS, "modified", _SQ2DED_TASK, _SQ2DED_REASON),
+    LedgerEntry("output/tables/sq2/primary/threshold_h3_hls_set.csv",
+                _SQ2DED_HLS_SET_COLUMNS, "modified", _SQ2DED_TASK, _SQ2DED_REASON),
+    LedgerEntry("output/tables/sq2/robustness/threshold_h3_robustness.csv", ("*",),
+                "restructured", _SQ2DED_TASK,
+                "SQ2-DED: WHOLE-FILE BECAUSE THE ROW SET CHANGED (21 -> 22): the new "
+                "variant combined_deductible adds one DII row; every DII row moves "
+                "(building_only's DII is the primary's, copied); every CER and CDI row "
+                "is byte-identical"),
+    LedgerEntry("output/tables/sq2/robustness/threshold_h2_year_change.csv", ("*",),
+                "restructured", _SQ2DED_TASK,
+                "SQ2-DED: WHOLE-FILE BECAUSE THE ROW SET CHANGED (4 -> 5): the DII row is "
+                "the building deductible, a DII_combined row with role robustness is "
+                "appended; the CER, CDI and CTU rows are byte-identical"),
+    LedgerEntry("output/tables/sq2/primary/threshold_h3_manifest.json",
+                _SQ2DED_MANDATORY_POINTS_KEYS, "modified", _SQ2DED_TASK,
+                "SQ2-DED: 10 hashes sq2_hls's mandatory points (input 7), whose 44 DII "
+                "rows moved"),
+    LedgerEntry("output/tables/sq2/robustness/sq2_robustness_manifest.json",
+                _SQ2DED_MANDATORY_POINTS_KEYS + ("/config/n_variants", "/warnings[0]",
+                                                 "/warnings[1]"),
+                "modified", _SQ2DED_TASK,
+                "SQ2-DED: the mandatory points (input 7) as in 10's manifest; eight "
+                "variants (combined_deductible added); the verdict-change warnings "
+                "follow the new DII primary"),
+)
+SQ2DED_LIVE: bool = False
+if SQ2DED_LIVE:
+    LEDGER = LEDGER + _SQ2DED_2026_10
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

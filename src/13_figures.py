@@ -524,7 +524,12 @@ def assert_unmatched_categories_supported(observed, source_path: str) -> None:
 # differs from the artefact's.
 _SQ2T_VARIANT_ORDER: tuple[str, ...] = (
     "primary", "choi_fiar", "regime_floor_0.025", "regime_floor_0.10",
-    "trim_0.15_legacy", "imposed_cer_tau", "building_only")
+    "trim_0.15_legacy", "imposed_cer_tau", "building_only", "combined_deductible")
+# A variant that varies some outcomes only (SQ2-DED): its other panels carry no row.
+_SQ2T_VARIANT_OUTCOMES: dict[str, tuple[str, ...]] = {"combined_deductible": ("DII",)}
+# Rows that equal the primary by construction: drawn grey, not counted.
+_SQ2T_EQUALS_PRIMARY: frozenset[tuple[str, str]] = frozenset(
+    {("imposed_cer_tau", "CER"), ("building_only", "DII")})
 
 _SQ2T_VARIANT_LABEL: dict[str, str] = {
     "primary":            "primary  ★\n(bivariate, equal-tract, CBO)",
@@ -534,8 +539,9 @@ _SQ2T_VARIANT_LABEL: dict[str, str] = {
     "regime_floor_0.10":  "floor 10%\n(tighter grid)",
     "trim_0.15_legacy":   "trim 15% (retired)\n(pre-D-B rule)",
     "imposed_cer_tau":    f"{GL.abbr('CER')}'s {GL.TAU_HAT} imposed\n(no own break)",
-    "building_only":      f"building only\n({GL.abbr('CDI')}/{GL.abbr('DII')} on "
-                          f"building cover)",
+    "building_only":      f"building only\n({GL.abbr('CDI')} on building cover)",
+    "combined_deductible": f"combined deductible\n({GL.abbr('DII')}: building + "
+                           f"contents)",
 }
 
 _SQ2T_OUTCOMES: tuple[str, ...] = ("CER", "CDI", "DII")
@@ -588,7 +594,7 @@ SQ2T_FIG4_STRIP_TITLE: str = (
 _SQ2I_ALL_INDICATORS: tuple[tuple[str, str], ...] = (
     *((k, GL.abbr(k)) for k in ("CER", "CDI", "DII_building", "DII_contents",
                                  "DII_combined", "CTU")),)
-_SQ2I_CORE_KEYS: tuple[str, ...] = ("CER", "CDI", "DII_combined")
+_SQ2I_CORE_KEYS: tuple[str, ...] = ("CER", "CDI", "DII_building")
 _SQ2I_CORE_INDICATORS: tuple[tuple[str, str], ...] = tuple(
     next(p for p in _SQ2I_ALL_INDICATORS if p[0] == key) for key in _SQ2I_CORE_KEYS)
 
@@ -2483,12 +2489,12 @@ def draw_indicators_by_tercile(inputs: dict, out_path: str, *, indicators, figsi
 
 
 def draw_national_rates(inputs: dict, out_path: str) -> None:
-    """CER, CDI and DII (combined) as national bars with their 95% CIs; a bar
+    """CER, CDI and DII (building) as national bars with their 95% CIs; a bar
     whose CI covers zero is drawn hollow."""
     ind_row, _n_tracts = _indicator_headline(inputs["indicators"])
     nr_ind = [("CER", "CER", GL.tick("CER"), "extensive margin"),
               ("CDI", "CDI", GL.tick("CDI"), "intensive margin"),
-              ("DII_combined", "DII", GL.tick("DII_combined"), "intensive margin")]
+              ("DII_building", "DII", GL.tick("DII_building"), "intensive margin")]
 
     fig, ax = plt.subplots(figsize=(8.6, 6.0))
     for xi, (col, short, _lbl, _mean) in enumerate(nr_ind):
@@ -2620,9 +2626,9 @@ def draw_national_levels(inputs: dict, out_path: str) -> None:
          1e6, "million policies", "{:.2f}", GL.label("CER", False)),
         ("total_coverage", "CDI_agg",          GL.label("coverage_total", False).capitalize(),
          1e9, GL.USD_BILLION, "{:.1f}", GL.label("CDI", False)),
-        ("combined_ded",   "DII_combined_agg",
-         f"Total {GL.label('deductible_combined', False)}",
-         1e9, GL.USD_BILLION, "{:.2f}", GL.label("DII_combined", False)),
+        ("building_ded",   "DII_building_agg",
+         f"Total {GL.label('deductible_building', False)}",
+         1e9, GL.USD_BILLION, "{:.2f}", GL.label("DII_building", False)),
     ]
 
     fig, axes = plt.subplots(1, 3, figsize=(13.5, 5.6))
@@ -2681,10 +2687,10 @@ def draw_national_levels(inputs: dict, out_path: str) -> None:
     h = _footnote(fig, f"All three totals fall because the policy base itself shrank "
                        f"{pol_pct:+.2f}% — that contraction IS CER. Net of it, the surviving "
                        f"policies hold MORE coverage per policy (CDI < 0) against a HIGHER "
-                       f"mean deductible ({GL.abbr('DII_combined')} > 0). "
+                       f"mean building deductible ({GL.abbr('DII_building')} > 0). "
                        f"{GL.abbr('CER')} sample, {int(nl_all['n_tracts']):,} "
                        f"{GL.label('tract_unit_plural', False)}. "
-                       f"{GL.sign_note(['CER', 'CDI', 'DII_combined'])}",
+                       f"{GL.sign_note(['CER', 'CDI', 'DII_building'])}",
                   y=0.012, fontsize=GL.STYLE_ANNOT - 0.5, color="#6b7178")
     fig.legend(*axes[0].get_legend_handles_labels(), title="Analysis year",
                loc="upper right", bbox_to_anchor=(0.995, 0.985), fontsize=GL.STYLE_LEGEND,
@@ -3259,7 +3265,8 @@ def draw_sign_specification(inputs: dict, out_path: str) -> None:
                          f"unrequested {sorted(produced - requested)}")
     pairs = set(zip(rob["variant"], rob["outcome"], strict=True))
     absent = sorted(f"{v}/{o}" for v in _SQ2T_VARIANT_ORDER for o in _SQ2T_OUTCOMES
-                    if (v, o) not in pairs)
+                    if (v, o) not in pairs
+                    and o in _SQ2T_VARIANT_OUTCOMES.get(v, _SQ2T_OUTCOMES))
     if absent:
         raise ValueError(f"no row for {', '.join(absent)}: the panels share a row grid")
 
@@ -3280,9 +3287,10 @@ def draw_sign_specification(inputs: dict, out_path: str) -> None:
             se = float(h.get("delta_beta_se", float("nan")))
             cl, ch = (bd - 1.96 * se, bd + 1.96 * se)
             drawn += 1
-            # imposed_cer_tau leaves CER's own fit untouched: its CER row is the
-            # primary row, greyed and not counted.
-            if o == "CER" and v == "imposed_cer_tau":
+            # imposed_cer_tau leaves CER's own fit untouched, and building_only's
+            # DII is the headline since SQ2-DED: those rows are the primary row,
+            # greyed and not counted.
+            if (v, o) in _SQ2T_EQUALS_PRIMARY:
                 ax.plot([bd], [y], marker="o", ms=6, mfc="none", mec="0.65", mew=1.2, zorder=3)
                 ax.annotate("= primary by construction", xy=(bd, y), xytext=(9, 0),
                             textcoords="offset points", va="center", fontsize=6.3,
@@ -4243,8 +4251,8 @@ FIGURES: tuple[Figure, ...] = (
     Figure("sq2I_national_levels_cer_cdi_dii", "sq2",
            {"income_levels": _cols(_INCOME_LEVELS, "group", "n_tracts", "n_policies_y0",
                                    "n_policies_y1", "total_coverage_y0", "total_coverage_y1",
-                                   "combined_ded_y0", "combined_ded_y1"),
-            "indicators": _cols(_IND, "CER_agg", "CDI_agg", "DII_combined_agg")},
+                                   "building_ded_y0", "building_ded_y1"),
+            "indicators": _cols(_IND, "CER_agg", "CDI_agg", "DII_building_agg")},
            draw_national_levels),
     Figure("sq2I_fig6_spec_curve_CER", "sq2",
            {"grid": Input("data/processed/dyn_robustness_grid_national.csv",

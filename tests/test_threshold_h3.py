@@ -661,7 +661,7 @@ class TestOutcomeBaseFilters:
         assert log == []
 
     def test_intensive_outcomes_drop_below_the_floor(self):
-        for outcome in ("CDI", "DII", "CDI_building", "DII_building"):
+        for outcome in ("CDI", "DII", "CDI_building", "DII_combined"):
             df = self._panel()
             log = []
             out = tr.apply_outcome_base_filters(df, outcome, log)
