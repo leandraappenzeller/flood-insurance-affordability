@@ -5868,3 +5868,53 @@ Points and bars mark the median with its 95 % county-block bootstrap
 interval; the vertical line is the CBO (2017) benchmark of 0.8 %. The
 2020 sample excludes 2,545 tracts whose 2010-vintage codes would need
 a geographic allocation to 2020 tracts."
+
+
+## SQ3-DIR (2026-10-17): hypothesis numbering aligned with the thesis; verdict rule for H4-H7 as written in the methods chapter
+
+Numbering (author; the thesis chapter 3.4 is the authority, the code
+follows it): H4a-d levels against poverty; H5a-d changes against
+poverty; H6a-d levels against racial and ethnic composition; H7a/H7b
+the CRS measures (incidence, depth) - today labelled H4e-share /
+H4e-depth / H4e-depth-5 in 11 and its tables (register D4.9: "pre-
+registered as SQ4 H9"); the tract-median misclassification analysis -
+today labelled H7 in 11 (table sq3_h7_misclassification.csv, figure
+sq3_H7_misclassification) - is an appendix without a hypothesis number;
+the presence-exit logit (today H5e, H5e-nosize, H5e-2) is a robustness
+check of H5a (methods 3.5, "complete exit") without a verdict. Batch
+SQ3-DIR renames the code labels accordingly (H4e-share -> H7a, H4e-
+depth -> H7b, H4e-depth-5 -> H7b-5, H7 -> MIS, H5e* -> EXIT*), in
+tables, figure names, docstrings, io_index and data_flow; the register
+entries D4.9 and SQ1-2020 keep their historical labels with a note
+here. No estimate changes.
+
+Verdict rule (author, methods 3.4, written before this batch and
+applied as written): significance level 5 %, two-sided county-cluster
+p from the existing fits; a directional sub-hypothesis is supported
+when the coefficient has the stated sign and p < 0.05, contradicted
+when it has the opposite sign and p < 0.05, not supported otherwise;
+an undirected sub-hypothesis (H4d, H5d, H6a-d) is supported when the
+test rejects at 5 % whatever the sign, not supported otherwise (H6 on
+the joint Wald test over the four shares). Directions: H4a, H4b, H4c
+negative; H5a, H5b, H5c positive (all indicators signed so that
+positive = erosion); H7a negative, H7b positive (a higher CRS class is
+a smaller discount). No correction across hypotheses; every verdict is
+reported next to its effect size. Sensitivities (H4b-USD, H5b-MAX,
+H6x-P, H7b-5, EXIT*) carry the same column with role = sensitivity /
+robustness and enter no main verdict.
+
+Disclosure: the directions and the rule stand in the methods chapter;
+the rule is applied to estimates that already existed when it was
+written into the code, so the thesis says so in one sentence. D-E7
+("verdict language reserved for the preregistered Holm families")
+belonged to the retired coastal/inland SQ3 and is superseded for the
+rebuilt SQ3 by the methods chapter and this entry. The SQ4
+preregistration's H7a (household-level burden test) is not
+implemented; the misclassification appendix stays descriptive.
+
+Implementation: 11 writes output/tables/sq3/primary/sq3_verdicts.csv
+(hypothesis, role, outcome, term, expected_direction or "undirected",
+coef, p, n, verdict, registration; H6 rows with the joint Wald p); the
+pass writes its H5 rows. The renaming changes the hypothesis labels in
+the existing SQ3 tables and two figure names (declared); all numbers
+byte-identical.
