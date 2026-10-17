@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-10T08:11:33+00:00",
-  "runtime_seconds": 344.148,
+  "executed_utc": "2026-10-17T17:37:52+00:00",
+  "runtime_seconds": 238.713,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,14 +19,13 @@
     }
   },
   "git": {
-    "commit": "d40e326a917bb3c3cfd70453cab6236caf81b745",
+    "commit": "89e488ca8743f3a7ee60dccbc70986f0288271b6",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
       " M output/tables/sq2/diagnostics/dii/sq2_dii_binned_means.csv",
       " M output/tables/sq2/diagnostics/dii/sq2_dii_by_mortgage_share.csv",
       " M output/tables/sq2/diagnostics/dii/sq2_dii_cdi_substitution.csv",
-      " M output/tables/sq2/diagnostics/dii/sq2_dii_code_distribution.csv",
       " M output/tables/sq2/diagnostics/dii/sq2_dii_floor_ceiling_by_fiar.csv",
       " M output/tables/sq2/diagnostics/dii/sq2_dii_granularity.csv",
       " M output/tables/sq2/diagnostics/dii/sq2_dii_lowess.csv",
@@ -72,7 +71,7 @@
     },
     {
       "path": "output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
-      "sha256": "995b44c97690180c5dcda7f7556b91a086019a1bc85ece1ff207c47ba220b305"
+      "sha256": "ca477df95fedcaa20c610312433be94da076084fd4c9de6a5fa90b6d2e088eda"
     },
     {
       "path": "data/raw/FimaNfipPoliciesV2.parquet",
@@ -80,12 +79,12 @@
     },
     {
       "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
-      "sha256": "54315f19596bbedebf6d35de00b690f0733552d4ec4c5a08ea20c6e80735f16f"
+      "sha256": "09e5411aba84637842f78c5e3df25f8cf34f9d9c1039a742b537e0d719e1520f"
     },
     {
       "path": "data/processed/threshold_h3_residual_diagnostics_DII_FIAR_censoring_controls.parquet",
-      "sha256": "f60c04e615c5de30a243d4037becd3d660c168d56ba749b95a7e31423bf17764",
-      "content_sha256": "content-v1:c10a5ee661ee7106347afc3d834eb2fc20b37d60c8bfdbe78b84eff12524d701"
+      "sha256": "c0e60327feeb30fa24f099ec4302c994c2a1c855afb00e951b5143bc8f0e0856",
+      "content_sha256": "content-v1:79d413a1f3f6b011d6fd5fb590edfe684bbccc8f6b31e28da3906c198e882bec"
     }
   ],
   "provenance": {
@@ -102,7 +101,7 @@
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
         "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
         "size_bytes": 5768457,
-        "modified_utc": "2026-10-09T07:44:55+00:00",
+        "modified_utc": "2026-10-15T15:16:46+00:00",
         "status": "read",
         "content_sha256": "content-v1:fbcc1c370f9b5730024e9168af9d63bb182d7ae59690b136d53a4fd40c113288"
       },
@@ -146,9 +145,9 @@
       },
       {
         "path": "output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
-        "sha256": "995b44c97690180c5dcda7f7556b91a086019a1bc85ece1ff207c47ba220b305",
-        "size_bytes": 10625,
-        "modified_utc": "2026-10-09T07:47:12+00:00",
+        "sha256": "ca477df95fedcaa20c610312433be94da076084fd4c9de6a5fa90b6d2e088eda",
+        "size_bytes": 10626,
+        "modified_utc": "2026-10-17T16:13:14+00:00",
         "status": "read"
       },
       {
@@ -160,18 +159,18 @@
       },
       {
         "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
-        "sha256": "54315f19596bbedebf6d35de00b690f0733552d4ec4c5a08ea20c6e80735f16f",
-        "size_bytes": 46058,
-        "modified_utc": "2026-10-09T08:26:31+00:00",
+        "sha256": "09e5411aba84637842f78c5e3df25f8cf34f9d9c1039a742b537e0d719e1520f",
+        "size_bytes": 46162,
+        "modified_utc": "2026-10-17T17:12:16+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/threshold_h3_residual_diagnostics_DII_FIAR_censoring_controls.parquet",
-        "sha256": "f60c04e615c5de30a243d4037becd3d660c168d56ba749b95a7e31423bf17764",
-        "size_bytes": 1505271,
-        "modified_utc": "2026-10-09T08:06:59+00:00",
+        "sha256": "c0e60327feeb30fa24f099ec4302c994c2a1c855afb00e951b5143bc8f0e0856",
+        "size_bytes": 1501130,
+        "modified_utc": "2026-10-17T16:58:53+00:00",
         "status": "read",
-        "content_sha256": "content-v1:c10a5ee661ee7106347afc3d834eb2fc20b37d60c8bfdbe78b84eff12524d701"
+        "content_sha256": "content-v1:79d413a1f3f6b011d6fd5fb590edfe684bbccc8f6b31e28da3906c198e882bec"
       }
     ],
     "environment_files": [
@@ -902,19 +901,19 @@
     "H": 200
   },
   "dii_sign": 1,
-  "dii_headline_definition": "H3 'DII' = DII_combined = DII_SIGN * (mean_deductible_combined_y1 - mean_deductible_combined_y0) / mean_deductible_combined_y0, where the per-policy combined deductible is building$ + (contents$ only when contents coverage > 0), NULL when the building code is NULL/unmapped",
+  "dii_headline_definition": "H3 'DII' = DII_building = DII_SIGN * (mean_deductible_building_y1 - mean_deductible_building_y0) / mean_deductible_building_y0 (SQ2-DED, 2026-10-17); NULL when the building code is NULL/unmapped. DII_combined (building$ + contents$ when contents coverage > 0) is R-5",
   "manual_available": false,
   "manual_note": "The NFIP Flood Insurance Manual is not in this project; no PDF exists anywhere in the tree. The statutory minimum by coverage amount and pre-FIRM status is therefore NOT quoted and NOT reconstructed. The floor used is the empirical mode.",
   "floor_usd_empirical_mode": 1250.0,
   "ceiling_usd_observed_max": 10000.0,
   "api_user_guide_available": false,
   "new_renewal_field_note": "apiuserguide.pdf is not in the project, so no documented new/renewal indicator can be quoted. The raw schema carries originalNBDate, policyTermIndicator, waitingPeriodType and rolloverTransferCode. D6 uses originalNBDate under a STATED assumption (new business iff originalNBDate >= that record's policyEffectiveDate); the code meanings of the other three are undocumented here and are not used.",
-  "frozen_dii_tau_hat": 0.0083960652984896,
-  "frozen_dii_existence_p": 0.0979510244877561,
+  "frozen_dii_tau_hat": 0.0083959471766848,
+  "frozen_dii_existence_p": 0.0194902548725637,
   "n_dii_panel": 19607,
   "n_boot_diagnostic": 500,
   "figure_sha256": {
-    "output/figures/diagnostics/sq2_dii_diagnostic.png": "e50fad3d0d1bbd6009d1a616db5c37e3cefe01e88b018b0b5c9327a7c69c5b6e"
+    "output/figures/diagnostics/sq2_dii_diagnostic.png": "8c19faf3e344358213257834f092deafc86d3a2e8fa7096e2f03b6ef91cd2017"
   },
   "manifest_path": "output/tables/sq2/diagnostics/dii/sq2_dii_diagnostic_manifest.json"
 }
