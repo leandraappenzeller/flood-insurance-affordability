@@ -1,10 +1,10 @@
 {
   "baseline": "sq2_current",
   "purpose": "frozen SQ2 final artefacts; the change ledger that reads them is tests/test_sq2_regression.py",
-  "captured_utc": "2026-10-09T11:57:31+00:00",
+  "captured_utc": "2026-10-17T20:23:45+00:00",
   "git": {
-    "commit": "dcb775cc0fda04182b8f8146e75c31989235434d",
-    "branch": "sq-analysis",
+    "commit": "0c1ab4ac13f1caaefc8145f9c7d4177b86ccaf17",
+    "branch": "sq2dedc-on-0c1ab4a",
     "working_tree_dirty": false,
     "dirty_entries": [],
     "excluded_from_dirty_check": "tests/baseline/sq2_current"
@@ -29,8 +29,8 @@
   "artefacts": {
     "output/tables/sq2/robustness/threshold_h2_year_change.csv": {
       "strategy": "copy",
-      "sha256": "a7ddbf47810f5935cb2004c42dd565dc6809620781ebec71b3c5045bdfed23fa",
-      "bytes": 3467
+      "sha256": "2798864545f3ceb7d9f2017c2359703518ca1ffcd9247b695a8edaed40036194",
+      "bytes": 4280
     },
     "output/tables/sq2/primary/sq2_indicators_manifest.json": {
       "strategy": "copy",
@@ -39,13 +39,13 @@
     },
     "output/tables/sq2/robustness/sq2_robustness_manifest.json": {
       "strategy": "copy",
-      "sha256": "ec9d63de92f4bbfdb518db6ea4ba6252fbfccbd9794e24bf1c24e9304a4fb1cc",
-      "bytes": 43296
+      "sha256": "d1ddfa79302104e203dc96eb34cdca7552f78b9134c571542a77a93b659b7507",
+      "bytes": 43247
     },
     "output/tables/sq2/primary/threshold_h3_summary.csv": {
       "strategy": "copy",
-      "sha256": "54315f19596bbedebf6d35de00b690f0733552d4ec4c5a08ea20c6e80735f16f",
-      "bytes": 46058
+      "sha256": "09e5411aba84637842f78c5e3df25f8cf34f9d9c1039a742b537e0d719e1520f",
+      "bytes": 46162
     },
     "output/tables/sq2/primary/threshold_h3_hbs.csv": {
       "strategy": "copy",
@@ -54,17 +54,17 @@
     },
     "output/tables/sq2/robustness/threshold_h3_robustness.csv": {
       "strategy": "copy",
-      "sha256": "741473ab42c36467633cbe3d6e33ce76cd9c8c1eb05ef87376fde7edf129e5bf",
-      "bytes": 38539
+      "sha256": "33d3cfba64ab49f598d86dcbc4436e2968829140f0773fe93ca2adb43fb0fdac",
+      "bytes": 40418
     },
     "output/tables/sq2/primary/threshold_h3_hls_set.csv": {
       "strategy": "copy",
-      "sha256": "2bf6021f52a3d377ba007b4bff0e492a27d069798b2a3b5e376741e632fa9463",
-      "bytes": 5208
+      "sha256": "61dc39de91721bd94bdedac3ce09cdf81481324e2fbb7b1f3259f7270031d366",
+      "bytes": 5211
     },
     "output/tables/sq2/primary/threshold_h3_manifest.json": {
       "strategy": "copy",
-      "sha256": "bfb297153c2b40f57c74966d2ffcfa5ff35054599150c193fb47205ba3bdc8ff",
+      "sha256": "3d464dcb1ea2cd863be081a90a73cf1708b7045030a53b4548bcf933b7706ffa",
       "bytes": 47474
     },
     "data/processed/dyn_income_group_national.csv": {

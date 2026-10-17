@@ -1987,17 +1987,15 @@ RETIRED = RETIRED + _retire(
 )
 
 # ---------------------------------------------------------------
-# STAGED, NOT LIVE: SQ2-DED (run_sq2ded)
+# SQ2-DED (run_sq2ded) - the DII is the building deductible; RETIRED 2026-10-17
 # ---------------------------------------------------------------
 # SQ2-DED (author ruling 2026-10-17): the DII of H2 and H3 is the BUILDING
 # deductible; the combined deductible becomes 10b's combined_deductible variant
 # (DII only) and an H2 row with role "robustness". The entries below were
 # measured on the worktree dry run of 2026-10-17 (sq2_hls -> 10 -> 10b -> 10d ->
-# 10e -> sq2_segmented -> the DII diagnostics -> 13) against this baseline. They
-# are NOT in LEDGER: before run_sq2ded nothing has changed, and
-# test_ledger_entries_are_live would fail on every one. After the run the author
-# sets SQ2DED_LIVE = True and runs this module (every entry live, nothing else
-# moved), re-captures the baseline, retires the tuple and sets the switch back.
+# 10e -> sq2_segmented -> the DII diagnostics -> 13), staged in d3899e5 (as
+# 8e3985a on sq-analysis) and realised by the author's run_sq2ded
+# (76186db..0c1ab4a, every declared table on its dry-run sha256).
 # Every CER and CDI row is byte-identical in the dry run; the column licences
 # below are what the four DII rows of each table move.
 _SQ2DED_SUMMARY_COLUMNS: tuple[str, ...] = (
@@ -2053,9 +2051,18 @@ _SQ2DED_2026_10: tuple[LedgerEntry, ...] = (
                 "variants (combined_deductible added); the verdict-change warnings "
                 "follow the new DII primary"),
 )
-SQ2DED_LIVE: bool = False
-if SQ2DED_LIVE:
-    LEDGER = LEDGER + _SQ2DED_2026_10
+# RETIRED 2026-10-17: put in LEDGER and verified LIVE against the pre-capture
+# baseline on the author's run_sq2ded artefacts at 0c1ab4a (each entry covers
+# exactly its artefact's changes, none dead, nothing undeclared), then realised
+# in the SQ2 baseline re-captured from the same artefacts (commit 0c1ab4a, clean
+# tree). LEDGER is back to the two C2 new_file entries.
+RETIRED = RETIRED + _retire(
+    _SQ2DED_2026_10,
+    on="2026-10-17",
+    reason=("spent: verified LIVE by test_ledger_entries_are_live against the "
+            "pre-capture baseline (run_sq2ded, 0c1ab4a), then realised in the "
+            "SQ2 baseline re-captured from the same artefacts at 0c1ab4a"),
+)
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

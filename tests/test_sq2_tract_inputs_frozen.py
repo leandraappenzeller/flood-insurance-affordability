@@ -109,6 +109,12 @@ class _Frozen:
 # 6be695bf6fd76673d00213b5f134317583e63221ce4aea58e7b14b46113c4bec
 # DII threshold_h3_panel_DII_FIAR_bivariate.parquet
 # b226f8d9a593eec0612fe5c3a9b1d2845c415d8ba11b246b8020aa806b2baf31
+# RE-PINNED DII (SQ2-DED, 2026-10-17): DII is the BUILDING deductible change.
+# Measured with scripts/c20_measure_pins.py on the author's run_sq2ded
+# artefacts (HEAD 0c1ab4a, duckdb 1.5.4, python 3.12.13, 2026-10-17T20:21:10Z);
+# DII panel 24cccf8d516eefb825e409fb16caa1f955418753f53c91dda7220fd98793c146.
+# CER and CDI reproduced unchanged. Superseded DII: sha256 b3e66ce5...,
+# outcome_sum 218.47551443071845 (combined deductible, C1).
 # Superseded (pre-C20 tract pins, d3_measure_tract_inputs.py, HEAD 1d99e59,
 # 2026-09-15): 25,501 / 23,463 / 23,463 tracts, CER sha256 c68fe73f...,
 # CDI 646c6537..., DII 3180b9b0....
@@ -128,28 +134,12 @@ FROZEN: dict[str, _Frozen] = {
         outcome_min=-20.666666666666668, outcome_max=1.0),
     "DII": _Frozen(
         n_units=19607,
-        sha256="b3e66ce55c7db512fbbe5efd0fd2877952139ed14006246122958a99180db9b6",
-        fiar_sum=221.5713087429766, outcome_sum=218.47551443071845,
+        sha256="357009897725683ace7f6ae884ac1538c6ad26f8c91602f9ee2474d653b626c4",
+        fiar_sum=221.5713087429766, outcome_sum=269.8266212230788,
         fiar_min=0.001365994536021856, fiar_max=0.08954628362973097,
-        outcome_min=-0.4827586206896552, outcome_max=1.0037593984962407),
+        outcome_min=-0.44175422567382366, outcome_max=0.997835497835498),
 }
 
-# STAGED, NOT LIVE: SQ2-DED (run_sq2ded). From SQ2-DED the DII panel carries the
-# BUILDING deductible change, so the DII pin moves; same units, same FIAR, CER
-# and CDI unchanged. Measured with scripts/c20_measure_pins.py on the worktree
-# dry run (HEAD 51a1c66, duckdb 1.5.4, 2026-10-17T15:46:20Z), panel
-# threshold_h3_panel_DII_FIAR_bivariate.parquet 24cccf8d...93c146. After
-# run_sq2ded the author sets SQ2DED_REPIN = True (or pastes her own
-# c20_measure_pins.py output over the DII entry) and drops the old pin.
-_SQ2DED_FROZEN_DII = _Frozen(
-    n_units=19607,
-    sha256="357009897725683ace7f6ae884ac1538c6ad26f8c91602f9ee2474d653b626c4",
-    fiar_sum=221.5713087429766, outcome_sum=269.8266212230788,
-    fiar_min=0.001365994536021856, fiar_max=0.08954628362973097,
-    outcome_min=-0.44175422567382366, outcome_max=0.997835497835498)
-SQ2DED_REPIN: bool = False
-if SQ2DED_REPIN:
-    FROZEN["DII"] = _SQ2DED_FROZEN_DII
 
 
 def _threshold_module():

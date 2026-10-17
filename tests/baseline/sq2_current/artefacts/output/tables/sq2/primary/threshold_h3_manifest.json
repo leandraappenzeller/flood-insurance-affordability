@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-09T08:41:25+00:00",
-  "runtime_seconds": 3250.265,
+  "executed_utc": "2026-10-17T17:22:39+00:00",
+  "runtime_seconds": 2220.805,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "881d593536bf5e63f24dd846274a0e0baa0fa7cf",
+    "commit": "76186db8122a59f53511f6d6e26a07f884a42dae",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -63,7 +63,7 @@
     },
     {
       "path": "output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
-      "sha256": "995b44c97690180c5dcda7f7556b91a086019a1bc85ece1ff207c47ba220b305"
+      "sha256": "ca477df95fedcaa20c610312433be94da076084fd4c9de6a5fa90b6d2e088eda"
     }
   ],
   "provenance": {
@@ -80,7 +80,7 @@
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
         "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
         "size_bytes": 5768457,
-        "modified_utc": "2026-10-09T07:44:55+00:00",
+        "modified_utc": "2026-10-15T15:16:46+00:00",
         "status": "read",
         "content_sha256": "content-v1:fbcc1c370f9b5730024e9168af9d63bb182d7ae59690b136d53a4fd40c113288"
       },
@@ -124,9 +124,9 @@
       },
       {
         "path": "output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
-        "sha256": "995b44c97690180c5dcda7f7556b91a086019a1bc85ece1ff207c47ba220b305",
-        "size_bytes": 10625,
-        "modified_utc": "2026-10-09T07:47:12+00:00",
+        "sha256": "ca477df95fedcaa20c610312433be94da076084fd4c9de6a5fa90b6d2e088eda",
+        "size_bytes": 10626,
+        "modified_utc": "2026-10-17T16:13:14+00:00",
         "status": "read"
       }
     ],

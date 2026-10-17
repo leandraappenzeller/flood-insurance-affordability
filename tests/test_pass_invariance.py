@@ -197,29 +197,17 @@ PINS: dict[str, _Pin] = {
         values_sha256="610026c5e64b6f8b26d12b6d64136145efed490fe9d165513a040b0a33d7c81e",
         file_sha256_at_capture="58230d6e0f3107300aa8e98191101c7bd19d1cee7d2ce17d8a86c05677c71000",
         mtime_at_capture="2026-10-01 10:47:18"),
-    # RE-PINNED (C20, CL-4.7): c20_measure_pins.py at ff291c3, pasted verbatim.
-    # Superseded pre-C20 values_sha256 e32cd726..., file 2660cc79....
+    # RE-PINNED (SQ2-DED, 2026-10-17): c20_measure_pins.py on the author's
+    # run_sq2ded artefacts at 0c1ab4a, pasted verbatim; the four DII rows moved
+    # (DII = building deductible). Superseded values_sha256 bdbb4bfa... (C20,
+    # ff291c3), file 32d0d11d...; before that e32cd726..., file 2660cc79....
     "output/tables/sq2/primary/threshold_h3_summary.csv": _Pin(
         key=('threshold_variable', 'outcome', 'specification'), n_rows=12, n_keys=12, n_columns=102,
         columns_sha256="670ac215a741cc4cea656e9c55efa1145af55601325bfacd9b8468f0d599b65f",
-        values_sha256="bdbb4bfafe60df0200377134cebde0723cbc604ebb29b0ab45572bc36709796a",
-        file_sha256_at_capture="32d0d11d859e01b29237d67c92d30698aa21529920be0187bcf5274eecce82fc",
-        mtime_at_capture="2026-10-01 11:36:25"),
-}
-# STAGED, NOT LIVE: SQ2-DED (run_sq2ded). The four DII rows of the summary move
-# (DII = building deductible); columns and keys unchanged. Measured with
-# scripts/c20_measure_pins.py on the worktree dry run (HEAD 51a1c66, duckdb
-# 1.5.4, 2026-10-17T15:46:20Z). After run_sq2ded the author sets
-# SQ2DED_REPIN = True (or pastes her own measurement) and drops the old pin.
-SQ2DED_REPIN: bool = False
-if SQ2DED_REPIN:
-    PINS["output/tables/sq2/primary/threshold_h3_summary.csv"] = _Pin(
-        key=('threshold_variable', 'outcome', 'specification'), n_rows=12, n_keys=12,
-        n_columns=102,
-        columns_sha256="670ac215a741cc4cea656e9c55efa1145af55601325bfacd9b8468f0d599b65f",
         values_sha256="d90a61c97974129b7ad9f31e2466d4c4b84ff27d30bd698dbbabe08ca85f6552",
         file_sha256_at_capture="09e5411aba84637842f78c5e3df25f8cf34f9d9c1039a742b537e0d719e1520f",
-        mtime_at_capture="2026-10-17 17:32:36")
+        mtime_at_capture="2026-10-17 19:12:16"),
+}
 # ------------------------------------------------------------------------------
 
 
