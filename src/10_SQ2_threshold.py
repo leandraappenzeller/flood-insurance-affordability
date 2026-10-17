@@ -3238,7 +3238,8 @@ def assign_h3_verdict(
 # three steps. National scope, CBO FIAR only. What lives in
 # 10b_SQ2_robustness.py is its ACTUAL variant list -- choi_fiar,
 # regime_floor_0.025, regime_floor_0.10, trim_0.15_legacy, imposed_cer_tau,
-# building_only -- plus the H2 year-change test; see its module docstring.
+# building_only, combined_deductible (DII only, SQ2-DED) -- plus the H2
+# year-change test; see its module docstring.
 # =============================================================
 
 H3_OUTCOMES: list[str] = ["CER", "CDI", "DII"]

@@ -177,12 +177,13 @@ def aggregate_outcome_year(
     postFIRMConstructionIndicator are NEVER NULL -- 0 of 7,696,049 rows in the
     file, and 0 in each in-force year -- so sfha_share's ELSE branch and
     prefirm_share's ELSE branch impute nothing. postFIRMConstructionIndicator
-    is a two-valued boolean (3,910,187 False / 3,785,862 True). The HEADLINE deductible is
-    per-policy
-    TOTAL (combined) deductible = building$ + (contents$ if contents coverage
-    > 0), matching 10_SQ2_indicators's DII_combined/Dk (see the CASE-builder comment below);
-    mean_deductible_building (building code only) is carried alongside as the
-    building-only sensitivity (== 10_SQ2_indicators's DII_building). Deductible codes map
+    is a two-valued boolean (3,910,187 False / 3,785,862 True). The HEADLINE deductible
+    (SQ2-DED, 2026-10-17) is the per-policy BUILDING deductible, mean_deductible_building
+    (== 10_SQ2_indicators's DII_building). The per-policy TOTAL (combined) deductible =
+    building$ + (contents$ if contents coverage > 0), matching 10_SQ2_indicators's
+    DII_combined/Dk (see the CASE-builder comment below), is carried alongside as
+    mean_deductible_combined, the robustness outcome (the headline from C1 until
+    SQ2-DED). Deductible codes map
     through nfip_universes.DEDUCTIBLE_USD; a NULL/unmapped BUILDING code drops the policy from
     both deductible means (AVG-ignores-NULL), a NULL/unmapped CONTENTS code
     contributes $0 to the combined deductible -- both matching 10_SQ2_indicators.
@@ -209,7 +210,8 @@ def aggregate_outcome_year(
     pd.DataFrame
         One row per tract with fips11, n_policies, mean_coverage (total),
         mean_coverage_building, mean_coverage_ratio, mean_deductible_building
-        (building-only), mean_deductible_combined (headline building+contents),
+        (the headline, SQ2-DED), mean_deductible_combined (building+contents,
+        robustness),
         and (if include_controls) sfha_share, prefirm_share.
     """
     # Deductible-code -> USD CASE expressions, one per code column, built from
@@ -224,8 +226,9 @@ def aggregate_outcome_year(
     # "denominator-consistent count". A NULL/unmapped CONTENTS code contributes
     # $0 to Dk (COALESCE), never a fabricated dollar amount (283 such rows in
     # the real data). Contents 'H' does not occur; building 'H' removed upstream
-    # (03 Filter 8). mean_deductible_building is the building-only sensitivity
-    # (== 10_SQ2_indicators's DII_building).
+    # (03 Filter 8). mean_deductible_building is the headline since SQ2-DED
+    # (== 10_SQ2_indicators's DII_building); the combined mean is the robustness
+    # outcome.
     def _deductible_case(code_col: str) -> str:
         return "CASE " + " ".join(
             f"WHEN {code_col} = '{code}' THEN {amt}" for code,

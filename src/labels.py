@@ -81,7 +81,8 @@ _GLOSSARY: dict[str, tuple[str, str, str]] = {
     "CDI": ("coverage change rate (CDI)", PCT,
             "+ = mean coverage per policy fell"),
     "DII": ("deductible change rate (DII)", PCT,
-            "+ = mean deductible rose"),
+            "+ = mean building deductible rose (SQ2-DED: DII is the building "
+            "deductible)"),
     "DII_building": ("deductible change rate (DII, building)", PCT,
                      "+ = mean building deductible rose"),
     "DII_contents": ("deductible change rate (DII, contents)", PCT,

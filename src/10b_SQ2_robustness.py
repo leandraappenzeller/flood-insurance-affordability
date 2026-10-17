@@ -19,14 +19,19 @@ PURPOSE   Asks ONE question of H3: does the substantive per-outcome verdict for
                                 frozen pre-D-B primary bit-identically
             imposed_cer_tau     CDI/DII evaluated at CER's estimated tau (the
                                 former pre-registered headline); reports no set
-            building_only       CDI_building / DII_building instead of the
-                                total-coverage / combined-deductible outcomes
+            building_only       CDI_building instead of the total-coverage
+                                CDI; its DII row is the primary's, copied (the
+                                headline DII is the building deductible since
+                                SQ2-DED)
+            combined_deductible DII only: DII_combined, the building + contents
+                                deductible (the headline from C1 until SQ2-DED)
           Stage 2b (the Hansen LR confidence set) is computed by the primary
           module's own functions for every variant that estimates a threshold.
           Also here: the HLS B = 999 sensitivity on ONE cell (A.6), and H2 - a
           PRIMARY hypothesis test, hosted here because it must run on exactly
           the estimation samples this file builds (rule: preregistration_sq2.md
-          Entry 5; per-outcome verdict on the raw two-sided p; CTU descriptive).
+          Entry 5; per-outcome verdict on the raw two-sided p; CTU descriptive;
+          DII_combined a robustness row with a verdict by the same rule, SQ2-DED).
 INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
           data/processed/fiar_tract_B19013_<year>.parquet  <- 09
           data/processed/nfip_sfh_analysis.parquet  <- 03
@@ -52,7 +57,7 @@ OUTPUTS   output/tables/sq2/robustness/sq2_robustness_manifest.json
             row, the HLS set of HLS_B_SENS_CELL at B = 999 in threshold_h3_hls_set.csv's schema.
             threshold_h2_year_change: one row per outcome, the policy-weighted 2023->2024 mean
             change with a county-block 95 % CI in pp, the two-sided and one-sided-adverse p, a
-            per-outcome verdict; CTU descriptive
+            per-outcome verdict; CTU descriptive; DII_combined role robustness (SQ2-DED)
             log output/logs/sq2_robustness.log
 RUN       python src/10b_SQ2_robustness.py [--mode smoke|final] [--n-boot N]
             [--allow-dirty] [--force]; after 10. Robustness, not the headline:
