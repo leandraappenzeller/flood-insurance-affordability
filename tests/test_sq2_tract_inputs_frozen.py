@@ -134,6 +134,23 @@ FROZEN: dict[str, _Frozen] = {
         outcome_min=-0.4827586206896552, outcome_max=1.0037593984962407),
 }
 
+# STAGED, NOT LIVE: SQ2-DED (run_sq2ded). From SQ2-DED the DII panel carries the
+# BUILDING deductible change, so the DII pin moves; same units, same FIAR, CER
+# and CDI unchanged. Measured with scripts/c20_measure_pins.py on the worktree
+# dry run (HEAD 51a1c66, duckdb 1.5.4, 2026-10-17T15:46:20Z), panel
+# threshold_h3_panel_DII_FIAR_bivariate.parquet 24cccf8d...93c146. After
+# run_sq2ded the author sets SQ2DED_REPIN = True (or pastes her own
+# c20_measure_pins.py output over the DII entry) and drops the old pin.
+_SQ2DED_FROZEN_DII = _Frozen(
+    n_units=19607,
+    sha256="357009897725683ace7f6ae884ac1538c6ad26f8c91602f9ee2474d653b626c4",
+    fiar_sum=221.5713087429766, outcome_sum=269.8266212230788,
+    fiar_min=0.001365994536021856, fiar_max=0.08954628362973097,
+    outcome_min=-0.44175422567382366, outcome_max=0.997835497835498)
+SQ2DED_REPIN: bool = False
+if SQ2DED_REPIN:
+    FROZEN["DII"] = _SQ2DED_FROZEN_DII
+
 
 def _threshold_module():
     return core_io.load_sibling("10_SQ2_threshold.py", "_threshold_for_input_freeze")

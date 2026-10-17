@@ -41,8 +41,10 @@ bounds the difference by Monte-Carlo error at the smaller B rather than
 demanding equality, and reports both values so the comparison is visible.
 
 C20 (95b925a; CL-4.7). The DII panel is keyed by 07b's unit_id, so the
-reproduction below samples UNITS and rebuilds each unit's combined-deductible
-mean from its policy rows joined to 07b's tract_units map before GROUP BY: the
+reproduction below samples UNITS and rebuilds each unit's deductible mean from
+its policy rows joined to 07b's tract_units map before GROUP BY (SQ2-DED: the
+building deductible once the summary's realised_estimand says so, the combined
+one for artefacts written before; both are computed): the
 same arithmetic on the same rows, now including merged units. The R-0 tests read
 the frozen tau, slopes and n from threshold_h3_summary.csv, not from constants;
 after C20 they pass once scripts/sq2_dii_diagnostic.py (moved to unit_id in the
@@ -160,9 +162,11 @@ def test_manifest_records_that_the_manual_is_absent():
 
 @pytest.fixture(scope="module")
 def reproduction() -> pd.DataFrame:
-    """Re-derive the combined deductible mean for a random 50 UNITS (C20), both
-    years, straight from the policy rows, and pair it with the frozen regime
-    panel's own DII for those units."""
+    """Re-derive the deductible mean for a random 50 UNITS (C20), both years,
+    straight from the policy rows, and pair it with the frozen regime panel's own
+    DII for those units. SQ2-DED: the panel's DII is the building deductible
+    when threshold_h3_summary.csv's DII realised_estimand names it, else (an
+    artefact written before SQ2-DED) the combined deductible."""
     panel_path = os.path.join(REPO_ROOT, "data", "processed",
                               "threshold_h3_panel_DII_FIAR_bivariate.parquet")
     if not (os.path.exists(NFIP_PATH) and os.path.exists(panel_path)):
@@ -196,7 +200,7 @@ def reproduction() -> pd.DataFrame:
         out = {}
         for year, tag in ((2023, "y0"), (2024, "y1")):
             q = f"""
-            SELECT u.unit_id AS unit_id, AVG({kcase}) AS mean_k
+            SELECT u.unit_id AS unit_id, AVG({kcase}) AS mean_k, AVG({bcase}) AS mean_b
             FROM read_parquet('{NFIP_PATH.replace("'", "''")}') n
             JOIN _units u
               ON u.nfip_code = lpad(split_part(CAST(n.censusTract AS VARCHAR), '.', 1), 11, '0')
@@ -204,13 +208,18 @@ def reproduction() -> pd.DataFrame:
             GROUP BY u.unit_id
             HAVING u.unit_id IN ('{units_sql}')
             """
-            out[tag] = con.execute(q).df().rename(columns={"mean_k": f"mean_k_{tag}"})
+            out[tag] = con.execute(q).df().rename(
+                columns={"mean_k": f"mean_k_{tag}", "mean_b": f"mean_b_{tag}"})
     finally:
         con.close()
 
+    summary = pd.read_csv(os.path.join(REPO_ROOT, "output", "tables", "sq2", "primary",
+                                       "threshold_h3_summary.csv"))
+    est = summary.loc[summary["outcome"] == "DII", "realised_estimand"].iloc[0]
+    d = "b" if "building deductible" in est else "k"
     m = picked.merge(out["y0"], on="unit_id").merge(out["y1"], on="unit_id")
     m["DII_rebuilt"] = sq2_core.DII_SIGN * (
-        (m["mean_k_y1"] - m["mean_k_y0"]) / m["mean_k_y0"])
+        (m[f"mean_{d}_y1"] - m[f"mean_{d}_y0"]) / m[f"mean_{d}_y0"])
     return m
 
 
