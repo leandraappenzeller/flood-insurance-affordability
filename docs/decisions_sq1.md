@@ -5918,3 +5918,108 @@ coef, p, n, verdict, registration; H6 rows with the joint Wald p); the
 pass writes its H5 rows. The renaming changes the hypothesis labels in
 the existing SQ3 tables and two figure names (declared); all numbers
 byte-identical.
+
+
+## SQ2-DED (2026-10-17): the H2/H3 deductible margin is the BUILDING deductible; combined becomes a robustness variant
+
+Decision (author, 17.10.): DII in H2 (10b) and H3 (10) is the change in
+the mean building deductible. Reason: the combined deductible (building
+plus contents) moves mechanically when a policy drops or adds contents
+cover - a household that cancels its contents policy loses that
+deductible, the combined value falls, and the indicator reads as less
+risk retention although the household is less insured; contents take-up
+is already its own indicator (CTU, H5c). The combined deductible stays
+as robustness variant "combined_deductible" (H3) and as the H2 row
+DII_combined (role = robustness). SQ3/H5d was building already; 10_SQ2_
+indicators had labelled DII_building "H2c" all along; the DII censoring
+controls (share at min/max deductible) count the building deductible.
+History: the combined headline came from the author's commit b9fa5f9
+("C1", 06.07., "symmetric with the total-coverage CDI headline") with no
+register entry; preregistration_sq2.md says only "DII" and fixes no
+deductible definition (Entry 5), so this is a definitional choice made
+after seeing results, disclosed in the thesis as such. decisions_sq3
+D-E24, D-E26, D-E27 (DII_combined as confirmatory, Holm family of three)
+belong to the retired coastal/inland analysis and are superseded here.
+
+Code (Part A read-only report; Part B built and trial-run in the
+worktree, both pairs, every CER and CDI row byte-identical before the
+merge): 8a58b72 (10 assign_deductible_outcomes: DII = building, DII_
+combined kept as its own panel column; 10b building_only estimates
+CDI_building only and copies the DII headline row marked as such, new
+variant combined_deductible for DII, H2 row DII_combined; 13 DII
+figures and _SQ2I_CORE_KEYS on building; sq2_dii_diagnostic D3/D6/D7 on
+building, R-5 = DII_combined; tests/test_sq2_ded.py 12 tests), ec285c4
+(docstrings, labels, glossary), 8e3985a (frozen DII pins staged, DII
+diagnostic test). Cherry-picked onto 536a398 (hashes 0b28203 /
+51a1c66 / d3899e5 in the worktree). Suite after the merge 2239 passed,
+1 skipped, 1 xfailed [run].
+
+Run run_sq2ded (author, 18:12-20:26; aborted once at stage 10 by an
+untracked file "1---" the planning instance's read command had written
+into the repo root - clean-tree guard, log empty - deleted by the
+author, batch resumed at sq2ded_p_10): sq2_hls -> 10 -> 10b -> 10d ->
+10e -> sq2_segmented -> eta -> trim -> dii -> 13 --force for the primary
+pair (76186db..99d9853), then sq2_hls -> 10 -> 10b -> 10d -> 10e ->
+sq2_segmented -> 13 --force for 2024_2025 (1b3f8fb..0c1ab4a). 38 tracked
+tables changed, every one exactly on its trial-run sha256 (guard sq2ded,
+sq2ded_expected.json) [run]; every CER and CDI row, threshold_h3_hbs,
+hls_set_b999 (CDI), all of 10_SQ2_indicators, SQ1, SQ3 and the case
+studies byte-identical [run]. Suite at 0c1ab4a: 9 failed (6 ledger ids,
+2 DII pins, 1 pass-invariance pin), 2231 passed [run]. Part C 01d0fbf:
+DII pins re-measured with scripts/c20_measure_pins.py on the author's
+files (DII sha b3e66ce5 -> 35700989, outcome sum 218.4755 -> 269.8266,
+19,607 units and all FIAR moments unchanged; summary values_sha256
+bdbb4bfa -> d90a61c9), six ledger entries live and checked (48/48,
+12/12, 3/3, 6/6 keys; two whole-file rows), tests/baseline/sq2_current
+re-captured from the author's bytes at 0c1ab4a (18 files, 7 changed),
+tuple retired, switches removed. Suite after Part C: 2240 passed, 1
+xfailed [run]. Pushed, both branches.
+
+Results (author's run; old = combined, new = building) [run]:
+- H2 DII, 2023->2024: +1.579 pp [1.247, 1.926], supported (old +0.998
+  [0.832, 1.137], supported; now the DII_combined robustness row).
+  2024->2025: +1.498 pp [1.346, 1.671] (old +0.848 [0.705, 0.997]). No
+  verdict changes; the effect is 1.6-1.8 times the combined one, as the
+  take-up confound predicts. CER, CDI, CTU rows unchanged.
+- H3 DII, thesis cell FIAR + censoring controls, 2023->2024: tau_hat
+  0.840 % [0.756, 1.380], existence p 0.0005, beta_above +0.338 (p
+  0.0014), delta_beta -0.711 (p 0.90): not supported - no slope
+  steepening (old: tau 0.840, beta_above +0.246, delta_beta +0.035, same
+  verdict). 2024->2025: tau_hat 1.243 % [0.445, 1.569] (old 0.389 %),
+  existence p 0.0005, beta_above +0.197 (p 0.043), delta_beta -1.52 (p
+  1.0): not supported - no slope steepening (same verdict). Bivariate
+  FIAR cell 2023->2024: a threshold now exists (p 0.019; old 0.098) but
+  the slope does not steepen (delta_beta +0.098, p 0.43): not supported
+  (old: no threshold). Poverty cells: not supported in both pairs.
+- 10e: 2023->2024 thesis cell delta_beta over the HLS set [-1.65, -0.55]
+  with 0 % positive (old [-0.51, +0.05], 4.2 %); the 2024->2025 second
+  threshold (old p 0.040 at tau2 0.82 %) disappears (p 0.327); it was an
+  extension outside every verdict. sq2_segmented Davies p 2023->2024
+  0.650 -> 0.035 (no convergence in either run), 2024->2025 0.830 ->
+  0.324.
+- Consistency: the new variant combined_deductible reproduces the old
+  headline DII rows exactly; the copied building_only DII row equals the
+  old building_only estimate.
+
+Thesis: methods 3.3.2 already says "DII refers to the building
+deductible"; results chapter updates H2-DII (+1.58 pp) and the H3-DII
+cells (tau 1.24 % in 2024->2025); the combined deductible is reported as
+robustness with the take-up argument in one sentence.
+
+Also closed in this entry, from the read-only diagnoses of 15.-17.10.:
+- D-2 (SQ1-2020): the 516 USD mass point of 2020 (729,473 policies,
+  30.98 % of the 09f sample) is the Preferred Risk Policy: 99.81 %
+  rateMethod '7', 99.87 % 250,000/100,000 cover, 99.0 % no basement
+  among those reporting, premium 395 + reserve fund 71 + federal policy
+  fee 25 + HFIAA 25 = 516. 2024 has no mass point (top-5 values 11.95 %
+  against 45.92 % in 2020). CBO's 450 USD median of 2016 equals the PRP
+  total for 250k/100k without basement (brochure F-436, 04/2016: 425 +
+  25 HFIAA) - the two premium medians are list prices of one product.
+- F-140 (reported, measured next): the rateMethod code list in
+  02_nfip_quality_check.py:757-778 disagrees with the OpenFEMA
+  dictionary (no code '7' = PRP; letter codes mislabelled). 03 filter
+  11 (rateMethod = 'I') removes 0 policies in 2020 and in the primary
+  years; whether its rationale rests on the wrong list is measured in
+  the next batch.
+- The agent's Part-A note of 15.10. that run_f137 would write a new CPI
+  digest was wrong (see F-137 FIX); recorded there.
