@@ -1,0 +1,9 @@
+hypothesis,role,outcome,term,expected_direction,coef,se,p,n,verdict,registration,rule
+H5a,primary,CER,poverty,positive,-0.0033911258029486477,0.015930757000751975,0.831431028128257,20477,not supported,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H5b,primary,CDI,poverty,positive,-0.05021458591391585,0.0039699414023972425,1.1374560606687959e-36,19534,contradicted,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H5b-MAX,sensitivity,max_share_decline,poverty,positive,-0.027089178570100098,0.0020771509876395026,7.103913543483376e-39,19534,contradicted,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H5c,primary,CTU,poverty,positive,-0.0012647025300187202,0.0036447215617907945,0.7285945862405032,19534,not supported,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H5d,primary,DII_building,poverty,undirected,0.006065002831592638,0.007035178466065877,0.3886344094885751,19534,not supported,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+EXIT,robustness,presence_exit,poverty,positive,0.9124140269904215,0.35371824142807307,0.009894522149925146,56862,supported,not preregistered (author decision 2026-10-09),methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+EXIT-nosize,robustness,presence_exit,poverty,positive,1.794864957658708,0.3387194938325316,1.1645678331242249e-07,56862,supported,not preregistered (author decision 2026-10-09),methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+EXIT-2,robustness,presence_exit,poverty,positive,0.375505928323152,1.1678349407559292,0.7478010219794204,47001,not supported,not preregistered (author decision 2026-10-09),methods 3.4; two-sided county-cluster p; alpha 0.05; no correction

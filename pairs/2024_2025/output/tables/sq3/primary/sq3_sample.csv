@@ -1,7 +1,7 @@
 set,n
 "CER sample of tract units (H5a; 2,948 merged)",20506
 "CDI/DII sample of tract units (H5b-d; 2,880 merged)",19561
-"tract units with at least one policy in force at the first year end (H5e, H5e-nosize; 3,309 merged; 1,402 exits)",56991
-"tract units with at least two policies in force at the first year end (H5e-2; 3,286 merged; 103 exits)",47078
-"of those (tract units with at least one policy in force at the first year end), dropped from H5e for a missing control (model n 56,862)",129
-"of those (tract units with at least two policies in force at the first year end), dropped from H5e-2 for a missing control (model n 47,001)",77
+"tract units with at least one policy in force at the first year end (EXIT, EXIT-nosize; 3,309 merged; 1,402 exits)",56991
+"tract units with at least two policies in force at the first year end (EXIT-2; 3,286 merged; 103 exits)",47078
+"of those (tract units with at least one policy in force at the first year end), dropped from EXIT for a missing control (model n 56,862)",129
+"of those (tract units with at least two policies in force at the first year end), dropped from EXIT-2 for a missing control (model n 47,001)",77
