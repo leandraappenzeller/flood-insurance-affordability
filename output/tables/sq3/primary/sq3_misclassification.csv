@@ -1,4 +1,4 @@
-threshold,n_tracts,households_total,hh_burdened_tract_rule,hh_burdened_household_rule,hh_missed_H7a,hh_wrongly_flagged_H7b,hh_net_difference,share_tract_rule,share_household_rule,share_missed_H7a,share_wrongly_flagged_H7b,share_net_difference
+threshold,n_tracts,households_total,hh_burdened_tract_rule,hh_burdened_household_rule,hh_missed,hh_wrongly_flagged,hh_net_difference,share_tract_rule,share_household_rule,share_missed,share_wrongly_flagged,share_net_difference
 0.01,25483,44750441.0,21514746.0,22203310.0,7357908.0,6669344.0,-688564.0,0.48077170904304606,0.4961584624383925,0.16442090481298274,0.14903415141763632,-0.015386753395346429
 0.02,25483,44750441.0,4150167.0,11240748.0,8681089.0,1590508.0,-7090581.0,0.09274024807934295,0.25118742405242445,0.19398890393057802,0.035541727957496556,-0.15844717597308147
 0.03,25483,44750441.0,991018.0,7219034.0,6634449.0,406433.0,-6228016.0,0.0221454353935864,0.16131760578627594,0.14825438256574947,0.009082212173059925,-0.13917217039268953

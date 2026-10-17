@@ -1,0 +1,42 @@
+hypothesis,role,outcome,term,expected_direction,coef,se,p,n,verdict,registration,rule
+H4a,primary,has_policy,poverty,negative,-2.8793086757958886,0.21877272520925875,1.4676254702838905e-39,81792,supported,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H4b,primary,max_share_y1,poverty,negative,-3.827688768551404,0.11638289705863461,3.182504898509089e-237,24850,supported,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H4b-USD,sensitivity,mean_cov_y1,poverty,negative,-0.892362954248165,0.036153943281431594,1.656314703883003e-134,24850,supported,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H4c,primary,share_contents_y1,poverty,negative,-3.03183052007054,0.19982586892830403,5.390123101870558e-52,24850,supported,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H4d,primary,mean_dedb_y1,poverty,undirected,0.41593922531215277,0.05718474654042427,3.5001999253546435e-13,24850,supported,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H7a,primary,crs_discount_share,poverty,negative,-1.9792438840584725,0.4953787063223995,6.458082153748478e-05,24850,supported,"preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision 2026-10-09",methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H7b,primary,crs_depth,poverty,positive,1.0026611448084712,0.3538477286144562,0.004602762865857615,14839,supported,"preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision 2026-10-09",methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H7b-5,sensitivity,crs_depth,poverty,positive,0.9808731751388796,0.3563225964160767,0.005909389159833215,14037,supported,"preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision 2026-10-09",methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H5a,primary,CER,poverty,positive,-0.009533173251356993,0.01880844974230987,0.6122559480551173,20514,not supported,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H5b,primary,CDI,poverty,positive,-0.05207743871945177,0.004633062701041684,2.5823450428441524e-29,19599,contradicted,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H5b-MAX,sensitivity,max_share_decline,poverty,positive,-0.02928914109097199,0.0026793108611101154,8.140486423174992e-28,19599,contradicted,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H5c,primary,CTU,poverty,positive,0.0033998604994914697,0.004128995865418378,0.41027432563088595,19599,not supported,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H5d,primary,DII_building,poverty,undirected,0.003202407335689086,0.007296371706835722,0.6607310378672344,19599,not supported,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+EXIT,robustness,presence_exit,poverty,positive,1.6954665035823846,0.34120142056854597,6.726180928549882e-07,53250,supported,not preregistered (author decision 2026-10-09),methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+EXIT-nosize,robustness,presence_exit,poverty,positive,2.376795336729725,0.30123926926871775,3.0204588301626805e-15,53250,supported,not preregistered (author decision 2026-10-09),methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+EXIT-2,robustness,presence_exit,poverty,positive,3.0042050337096664,0.9147209525895342,0.0010224118455615008,44321,supported,not preregistered (author decision 2026-10-09),methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H6a,primary,has_policy,JOINT,undirected,,,4.733280109637229e-37,81792,supported,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H6a,primary,has_policy,black_nh_share,undirected,-0.636928941168203,0.14417677665297024,9.975932599253402e-06,81792,descriptive -- no verdict,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H6a,primary,has_policy,hispanic_share,undirected,-2.118956658213966,0.18505496916021413,2.3401567210596048e-30,81792,descriptive -- no verdict,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H6a,primary,has_policy,asian_nh_share,undirected,-1.6208702269110344,0.32201705136846975,4.816251197354334e-07,81792,descriptive -- no verdict,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H6a,primary,has_policy,other_share,undirected,-2.0031106182218434,0.3457726379279209,6.908090405946505e-09,81792,descriptive -- no verdict,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H6b,primary,max_share_y1,JOINT,undirected,,,5.38419648276757e-57,24850,supported,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H6b,primary,max_share_y1,black_nh_share,undirected,-0.7060084875816659,0.07321041615597852,5.2344468572890995e-22,24850,descriptive -- no verdict,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H6b,primary,max_share_y1,hispanic_share,undirected,-0.8517645361690211,0.13340936440604628,1.7185356334727314e-10,24850,descriptive -- no verdict,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H6b,primary,max_share_y1,asian_nh_share,undirected,3.853138322578059,0.3644207797275898,3.962053959231436e-26,24850,descriptive -- no verdict,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H6b,primary,max_share_y1,other_share,undirected,0.0011559875881139714,0.31361581228235896,0.9970590049215267,24850,descriptive -- no verdict,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H6b-USD,sensitivity,mean_cov_y1,JOINT,undirected,,,2.475933602789565e-36,24850,supported,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H6c,primary,share_contents_y1,JOINT,undirected,,,5.771511540220106e-12,24850,supported,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H6c,primary,share_contents_y1,black_nh_share,undirected,0.0533832007861223,0.10830143012100442,0.6220739441175582,24850,descriptive -- no verdict,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H6c,primary,share_contents_y1,hispanic_share,undirected,-0.8528153981182294,0.15308614179300808,2.535426221402517e-08,24850,descriptive -- no verdict,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H6c,primary,share_contents_y1,asian_nh_share,undirected,2.4970664490374954,1.0334512654452672,0.015681714434923746,24850,descriptive -- no verdict,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H6c,primary,share_contents_y1,other_share,undirected,0.9322361321890384,0.31270448999941086,0.0028711669306317744,24850,descriptive -- no verdict,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H6d,primary,mean_dedb_y1,JOINT,undirected,,,1.2430640500635135e-09,24850,supported,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H6d,primary,mean_dedb_y1,black_nh_share,undirected,-0.11220371088118969,0.030065637866374718,0.00018999685600829599,24850,descriptive -- no verdict,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H6d,primary,mean_dedb_y1,hispanic_share,undirected,0.05765348122331131,0.04957501592744062,0.24484801779050613,24850,descriptive -- no verdict,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H6d,primary,mean_dedb_y1,asian_nh_share,undirected,-0.57020148150795,0.15550022531199417,0.0002455229122717174,24850,descriptive -- no verdict,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H6d,primary,mean_dedb_y1,other_share,undirected,-0.34834450048125554,0.07856141561393308,9.248323071687392e-06,24850,descriptive -- no verdict,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H6a-P,sensitivity,has_policy,JOINT,undirected,,,1.0419457217828312e-26,81792,supported,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H6b-P,sensitivity,max_share_y1,JOINT,undirected,,,8.945039026785779e-34,24850,supported,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H6c-P,sensitivity,share_contents_y1,JOINT,undirected,,,6.132189168366197e-12,24850,supported,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction
+H6d-P,sensitivity,mean_dedb_y1,JOINT,undirected,,,4.238602154537603e-11,24850,supported,,methods 3.4; two-sided county-cluster p; alpha 0.05; no correction

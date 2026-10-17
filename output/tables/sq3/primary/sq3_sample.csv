@@ -10,9 +10,9 @@ in the 2024 analysis set,24850
 "tracts with at least 10 in-force policies in 2023 or 2024 (the FIAR-2024 set) (H4b-d, H6b-d)",24850
 "CER sample of tract units (H5a; 4,328 merged)",20542
 "CDI/DII sample of tract units (H5b-d; 4,192 merged)",19626
-observed tracts with at least one policy rated with a CRS discount class (1-9) (H4e-depth),14839
-observed tracts with at least 5 policies rated with a CRS discount class (1-9) (H4e-depth-5),14037
-"tract units with at least one policy in force at the first year end (H5e, H5e-nosize; 5,440 merged; 1,300 exits)",53371
-"tract units with at least two policies in force at the first year end (H5e-2; 5,373 merged; 180 exits)",44392
-"of those (tract units with at least one policy in force at the first year end), dropped from H5e for a missing control (model n 53,250)",121
-"of those (tract units with at least two policies in force at the first year end), dropped from H5e-2 for a missing control (model n 44,321)",71
+observed tracts with at least one policy rated with a CRS discount class (1-9) (H7b),14839
+observed tracts with at least 5 policies rated with a CRS discount class (1-9) (H7b-5),14037
+"tract units with at least one policy in force at the first year end (EXIT, EXIT-nosize; 5,440 merged; 1,300 exits)",53371
+"tract units with at least two policies in force at the first year end (EXIT-2; 5,373 merged; 180 exits)",44392
+"of those (tract units with at least one policy in force at the first year end), dropped from EXIT for a missing control (model n 53,250)",121
+"of those (tract units with at least two policies in force at the first year end), dropped from EXIT-2 for a missing control (model n 44,321)",71
