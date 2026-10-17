@@ -55,6 +55,7 @@ OUTPUTS   output/figures/sq3/diagnostics/EXIT-2_presence_exit.png
           output/tables/sq3/primary/sq3_marginal_effects.csv
           output/tables/sq3/primary/sq3_misclassification.csv
           output/tables/sq3/primary/sq3_sample.csv
+          output/tables/sq3/primary/sq3_verdicts.csv
             the figures are drawn here, not by 13; their sha256 is under figure_sha256 in the
             manifest (F-50). D4.9: H7a/H7b and EXIT (H4e and H5e until SQ3-DIR) are panel e
             of sq3_H4_poverty / sq3_H5_poverty and add six diagnostic figures; a pass writes
@@ -160,6 +161,17 @@ coefficients. In pp of the outcome per pp of a share regressor (the 0-1 dydx), o
 per log point of a log regressor (x 100). The quadratic form reports one poverty
 row, the total derivative mean(mu (1 - mu) (b1 + 2 b2 p)) with a delta-method SE.
 sq3_coefficients.csv is unchanged.
+
+VERDICTS (SQ3-DIR, 2026-10-17). sq3_verdicts.csv applies the rule of methods 3.4
+(THE VERDICT RULE, at DIRECTION): alpha 5 %, the two-sided county-cluster p of
+the fits above, no correction; directed models (H4a-c and H4b-USD negative,
+H5a-c, H5b-MAX and EXIT* positive, H7a negative, H7b and H7b-5 positive) are
+supported / contradicted / not supported by sign and p, undirected ones (H4d,
+H5d, H6a-d and their sensitivities) supported when p < 0.05. Focal estimate: the
+linear poverty slope; H6: the JOINT Wald p of sq3_h6_poverty.csv, with one info
+row per share (sign and p, no verdict). The words are 10b's (H2). Sensitivity
+and robustness rows carry their role and enter no main verdict; a pass writes
+its H5 and EXIT rows. No model is re-fitted.
 
 ROLE. Every model row carries role: primary, sensitivity (H4b-USD, H6b-USD,
 H5b-MAX, H7b-5), robustness (EXIT, EXIT-nosize, EXIT-2; SQ3-DIR) or poverty
@@ -397,6 +409,7 @@ OUT_AME = "sq3_marginal_effects.csv"
 AME_COLUMNS: tuple[str, ...] = ("hypothesis", "spec", "term", "ame", "se", "p", "n",
                                 "scale", "registration")
 OUT_SAMPLE = "sq3_sample.csv"
+OUT_VERDICTS = "sq3_verdicts.csv"
 OUT_MANIFEST = "sq3_manifest.json"
 
 
@@ -579,6 +592,39 @@ PASS_SKIPPED_NOTE = ("H4, H6, H7 and MIS skipped (PASS-1 R4): the SQ3 levels sta
 #: not a prefix test: H7 left the "H4" prefix with SQ3-DIR.
 POVERTY_FORM_HYPS: tuple[str, ...] = tuple(
     m[0] for m in MODELS if m[3] == ("poverty",) and m[5] not in UNIT_SAMPLES)
+
+# THE VERDICT RULE (SQ3-DIR, methods 3.4; register decisions_sq1.md SQ3-DIR).
+# Written in the methods chapter before this code and applied as written: alpha
+# 5 %, the two-sided county-cluster p of the existing fits, no correction across
+# hypotheses. A DIRECTED model is "supported" when its focal coefficient has the
+# stated sign and p < alpha, "contradicted" when it has the opposite sign and
+# p < alpha, "not supported" otherwise; an UNDIRECTED one is "supported" when
+# p < alpha whatever the sign, "not supported" otherwise. The focal estimate is
+# the linear poverty slope (the preregistered form, CL-3.14) for H4, H5, H7 and
+# EXIT, and the JOINT Wald test over the four shares for H6. Every model of
+# MODELS has its direction here; sensitivities (H4b-USD, H6b-USD, H5b-MAX,
+# H6x-P, H7b-5) and the robustness rows (EXIT*) take their parent's direction,
+# carry their role and enter no main verdict. Signs: every outcome is oriented
+# so that positive = erosion for H5; a higher CRS class is a smaller discount.
+NEGATIVE, POSITIVE, UNDIRECTED = "negative", "positive", "undirected"
+DIRECTION: dict[str, str] = {
+    "H4a": NEGATIVE, "H4b": NEGATIVE, "H4b-USD": NEGATIVE, "H4c": NEGATIVE,
+    "H4d": UNDIRECTED,
+    "H7a": NEGATIVE, "H7b": POSITIVE, "H7b-5": POSITIVE,
+    "H5a": POSITIVE, "H5b": POSITIVE, "H5b-MAX": POSITIVE, "H5c": POSITIVE,
+    "H5d": UNDIRECTED,
+    "EXIT": POSITIVE, "EXIT-nosize": POSITIVE, "EXIT-2": POSITIVE,
+    **{f"H6{x}{v}": UNDIRECTED for x in "abcd" for v in ("", "-P")},
+    "H6b-USD": UNDIRECTED,
+}
+VERDICT_ALPHA: float = 0.05
+VERDICT_RULE: str = "methods 3.4; two-sided county-cluster p; alpha 0.05; no correction"
+#: The verdict table's role: its model's role, the poverty-control models as the
+#: sensitivities they are (register SQ3-DIR).
+VERDICT_ROLE: dict[str, str] = {"poverty control": "sensitivity"}
+VERDICT_COLUMNS: tuple[str, ...] = (
+    "hypothesis", "role", "outcome", "term", "expected_direction", "coef", "se", "p",
+    "n", "verdict", "registration", "rule")
 
 DYN_PRODUCER = "10_SQ2_indicators.py"
 
@@ -1494,6 +1540,97 @@ def h6_side_by_side(coef: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+@functools.cache
+def verdict_words() -> dict[str, str]:
+    """The three verdict words and the no-verdict marker, imported from
+    10b_SQ2_robustness (H2's), so SQ2 and SQ3 say the same thing in the same
+    words. Loaded on first use, never at import (IMPORT CONTRACT).
+
+    Returns {"supported", "contradicted", "not supported", "descriptive"} ->
+    the words."""
+    rob = core_io.load_sibling("10b_SQ2_robustness.py", "_rob_for_sq3_verdicts")
+    return {"supported": rob.H2_VERDICT_SUPPORTED,
+            "contradicted": rob.H2_VERDICT_CONTRADICTED,
+            "not supported": rob.H2_VERDICT_NOT_SUPPORTED,
+            "descriptive": rob.H2_VERDICT_DESCRIPTIVE}
+
+
+def assign_verdict(coef: float, p: float, direction: str,
+                   alpha: float = VERDICT_ALPHA) -> str:
+    """The methods-3.4 verdict of one focal estimate (see THE VERDICT RULE).
+
+    *coef* is the focal coefficient (ignored when undirected; NaN for a joint
+    test), *p* its two-sided p, *direction* NEGATIVE, POSITIVE or UNDIRECTED,
+    *alpha* the level, applied strictly (p == alpha is not significant).
+    Returns one of the three verdict words."""
+    w = verdict_words()
+    if not np.isfinite(p) or p >= alpha:
+        return w["not supported"]
+    if direction == UNDIRECTED:
+        return w["supported"]
+    if direction not in (NEGATIVE, POSITIVE):
+        raise ValueError(f"unknown direction {direction!r}")
+    if not np.isfinite(coef) or coef == 0:
+        return w["not supported"]
+    stated = coef < 0 if direction == NEGATIVE else coef > 0
+    return w["supported"] if stated else w["contradicted"]
+
+
+def verdict_rows(coef: pd.DataFrame, h6: pd.DataFrame | None) -> pd.DataFrame:
+    """sq3_verdicts.csv: one verdict row per fitted model of MODELS, in MODELS
+    order, plus, for H6a-d, one row per share with its sign and p and no
+    verdict (info).
+
+    *coef* is the coefficient table this run wrote, *h6* the H6-poverty table
+    (None in a pass, which fits no H6 model). Focal estimate: the linear poverty
+    row (H4, H5, H7, EXIT); for H6a-d and H6a-P..H6d-P the JOINT Wald p of the
+    H6-poverty table (without / with poverty), which must equal the coefficient
+    table's JOINT row - it is copied from it; H6b-USD (not in that table) its
+    JOINT row. No model is re-fitted. Returns the frame in VERDICT_COLUMNS."""
+    lin = coef[coef["spec"] == "linear"]
+    fitted = set(lin["hypothesis"])
+    rows: list[dict] = []
+
+    def row(hyp: str, r: pd.Series, term: str, p: float, verdict: str) -> dict:
+        rl = role(hyp)
+        return {"hypothesis": hyp, "role": VERDICT_ROLE.get(rl, rl),
+                "outcome": r["outcome"], "term": term,
+                "expected_direction": DIRECTION[hyp],
+                "coef": float(r["coef"]), "se": float(r["se"]), "p": float(p),
+                "n": int(r["n"]), "verdict": verdict,
+                "registration": REGISTRATION.get(hyp, ""), "rule": VERDICT_RULE}
+
+    for hyp, _lab, _y, xcols, *_ in MODELS:
+        if hyp not in fitted:
+            continue
+        m = lin[lin["hypothesis"] == hyp].set_index("term")
+        if len(xcols) > 1:                             # H6: the joint Wald test
+            r = m.loc["JOINT"]
+            p = float(r["p_two_sided"])
+            base, pov = hyp.removesuffix("-P"), hyp.endswith("-P")
+            if h6 is not None and base in set(h6["hypothesis"]):
+                hit = h6[(h6["hypothesis"] == base) & (h6["term"] == "JOINT")].iloc[0]
+                p6 = float(hit["p_two_sided_with_poverty" if pov
+                               else "p_two_sided_without_poverty"])
+                if p6 != p:
+                    raise AssertionError(f"{hyp}: the H6-poverty table's JOINT p {p6} "
+                                         f"is not the coefficient table's {p}")
+                p = p6
+            rows.append(row(hyp, r, "JOINT", p,
+                            assign_verdict(np.nan, p, DIRECTION[hyp])))
+            if role(hyp) == "primary":                 # info: each share, no verdict
+                for share in RACE_SHARES:
+                    s_r = m.loc[share]
+                    rows.append(row(hyp, s_r, share, float(s_r["p_two_sided"]),
+                                    verdict_words()["descriptive"]))
+        else:
+            r = m.loc[xcols[0]]
+            rows.append(row(hyp, r, xcols[0], float(r["p_two_sided"]),
+                            assign_verdict(float(r["coef"]), float(r["p_two_sided"]),
+                                           DIRECTION[hyp])))
+    return pd.DataFrame(rows, columns=list(VERDICT_COLUMNS))
+
+
 # #####################################################################
 # 7  AVERAGE MARGINAL EFFECTS OF THE LOGITS (F-38, CL-4.10)
 # #####################################################################
@@ -1674,10 +1811,11 @@ def main(allow_dirty: bool = False, force: bool = False,
     (stale ones refused unless *force*); *base_dir* is the repository root and
     *run_root* the root outputs are written under (base_dir on the primary
     pass). On the primary pass it fits MODELS, the level models included, and
-    writes the coefficient, diagnostics, H6-poverty, AME, MIS and sample tables
+    writes the coefficient, diagnostics, H6-poverty, verdict, AME, MIS and sample tables
     under output/tables/sq3/primary/ and the H4, H5, H6 and MIS figures under
     output/figures/sq3/. A pass fits PASS_MODELS only: no level models, so no
-    H6-poverty or MIS table and only the H5 figure. Then writes the manifest.
+    H6-poverty or MIS table, verdicts for its H5 and EXIT rows and only the H5
+    figure. Then writes the manifest.
     Returns nothing."""
     core_io.utf8_console()
     FIGURES_WRITTEN.clear()
@@ -1849,9 +1987,12 @@ def main(allow_dirty: bool = False, force: bool = False,
     diag = pd.DataFrame(diag_rows)
     core_io.write_table(coef, tables_dir, OUT_COEF, written, base_dir)
     core_io.write_table(diag, tables_dir, OUT_DIAG, written, base_dir)
+    h6 = h6_side_by_side(coef) if level else None
     if level:
-        core_io.write_table(h6_side_by_side(coef), tables_dir, OUT_H6_POVERTY,
-                            written, base_dir)
+        core_io.write_table(h6, tables_dir, OUT_H6_POVERTY, written, base_dir)
+    # SQ3-DIR: the methods-3.4 verdicts (a pass: its H5 and EXIT rows)
+    verdicts = verdict_rows(coef, h6)
+    core_io.write_table(verdicts, tables_dir, OUT_VERDICTS, written, base_dir)
     if level or ame_rows:
         # a pass has logit AMEs since D4.9 (EXIT); before, it fitted OLS only
         core_io.write_table(pd.DataFrame(ame_rows, columns=list(AME_COLUMNS)),

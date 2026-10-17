@@ -192,11 +192,12 @@ EXTRA_OUTPUTS: dict[str, tuple[str, ...]] = {
         # hansen_replication.manifest.json is the legacy format (inputs as a
         # dict, no /outputs); the table it describes sits beside it
         "output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv",),
-    # SQ3-DIR: the EXIT diagnostics under their new names, both lanes, until
-    # 11's next run (run_sq3dir) lists them
+    # SQ3-DIR: the EXIT diagnostics under their new names and the new verdict
+    # table, both lanes, until 11's next run (run_sq3dir) lists them
     "11_SQ3_equity": ("output/figures/sq3/diagnostics/EXIT_presence_exit.png",
                       "output/figures/sq3/diagnostics/EXIT-nosize_presence_exit.png",
-                      "output/figures/sq3/diagnostics/EXIT-2_presence_exit.png"),
+                      "output/figures/sq3/diagnostics/EXIT-2_presence_exit.png",
+                      "output/tables/sq3/primary/sq3_verdicts.csv"),
 }
 # The same, for outputs of the primary run only. Emptied by run_d49 (e85ea32),
 # which wrote 11's manifests with the H4e / H5e outputs (D4.9 pre-listed them).
