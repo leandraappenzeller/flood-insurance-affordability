@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-18T10:12:34+00:00",
-  "runtime_seconds": 47.808,
+  "executed_utc": "2026-10-18T10:32:35+00:00",
+  "runtime_seconds": 35.841,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "09bfede1aef6adcc5858d5b742c9cb0ea496cfb1",
+    "commit": "4ed7cae51d617a9835bbf5a2bc0326704717dcdf",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -130,68 +130,8 @@
       "sha256": "2e4d3023b027bc49e0391339e65cc0eaa2b09ab3816e97a76fb372e62e09ba44"
     },
     {
-      "path": "data/raw/tab20_tract20_tract10_natl.txt",
-      "sha256": "3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17"
-    },
-    {
-      "path": "data/raw/geo/us_tracts/cb_2020_us_tract_500k.shp",
-      "sha256": "9d68e92f4a40a4823b0c8ef271aac386110f0f4f1ae2e1838dc74781e89768c3"
-    },
-    {
-      "path": "data/raw/geo/fl_tracts/cb_2020_12_tract_500k.shp",
-      "sha256": "8e835c4a5619df5e99a18c391101bc03ebc109a2b0eb0ce23c19579f88432515"
-    },
-    {
       "path": "output/tables/sq1/primary/response/fiar_response_gradient.csv",
       "sha256": "1053f3edf396bb2d1242f953b097a51585192ba871c5687ed6412aff524b3e0a"
-    },
-    {
-      "path": "data/processed/dyn_indicators_tract_national.csv",
-      "sha256": "852c7433c95fd1ebc339ed8e9aa3315ee1594f16cac80f4ea124c81ab7156e86",
-      "content_sha256": "content-v1:9bf9bd69ff914a9b04dbe6cf115e0b964aec0b5e5a8373e35ab8b679ef8978d5"
-    },
-    {
-      "path": "data/processed/tract_units_2023_2024.parquet",
-      "sha256": "7250aae5b7319fec807ad969b72c9d187bc100d2e400994e9d4d2121bacd7080",
-      "content_sha256": "content-v1:4ae725a39de019cab51277d3f31aa9dca037dd06e1151d4848e28e83236b650d"
-    },
-    {
-      "path": "data/processed/dyn_distribution_tract_national.csv",
-      "sha256": "ffe61a52a8712f17485bfbd39cf743a28fbf9e4d99d10b4e12360114db38338d",
-      "content_sha256": "content-v1:e8230bff8c272caa2fabb708ef10e45cada089e8e2a6a12f6f79f563dbbeb146"
-    },
-    {
-      "path": "data/raw/geojson-counties-fips.json",
-      "sha256": "e540149b7525e71ee6b6cab6dea2a95205f11e0c3e7374d27a7c9c47ea96e8c0"
-    },
-    {
-      "path": "data/raw/us-states.geojson",
-      "sha256": "6f23ed91fce2c25d57c01d83225342ba40258e9571c486c3999bd827c80d193b"
-    },
-    {
-      "path": "data/processed/dyn_income_group_national.csv",
-      "sha256": "51f7ec899cceea982138f2e8a5f61a22fdb591f2bd527b7ecaa182fd47505310",
-      "content_sha256": "content-v1:4482ce4b060366c92756943c53b4d0f6f94e64c23a1d391d7ba9fd1f00b84428"
-    },
-    {
-      "path": "data/processed/dyn_income_levels_national.csv",
-      "sha256": "175791d0044aa410f64cefe42eeae5f7773cfc16a057ad4830d4e5b671f51dcf",
-      "content_sha256": "content-v1:0e94d179de791388b81bcc28c978878746a1049e987f2eed7406ea897f763337"
-    },
-    {
-      "path": "data/processed/dyn_robustness_grid_national.csv",
-      "sha256": "405b046f78c6c78543249bc2a73b241737674803ae721acb3a69718bdf3469bd",
-      "content_sha256": "content-v1:a20ad0949c46621c8f05e9f01e128f429ccf5218d45cbf3825332ba140f18b4b"
-    },
-    {
-      "path": "data/processed/dyn_lowinc_cdi_states_national.csv",
-      "sha256": "a2537e217dc0410164ed3105292d24969a062ff31555fd10b8f034b0b44e9e84",
-      "content_sha256": "content-v1:da4c902b81a3a853c345aa576df05e25f4ce9827130b9a77a08ee8e2a41a84c2"
-    },
-    {
-      "path": "data/processed/dyn_lowinc_cdi_summary_national.csv",
-      "sha256": "50d3e3fba8244727531b11b06dce11c6430a1999ff8fd9aa1df94261b3dba760",
-      "content_sha256": "content-v1:cbdada838d074eb54d203c9e1694daea34c7e96b6c588ca9e0a399c7b0347870"
     },
     {
       "path": "data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet",
@@ -216,6 +156,11 @@
       "path": "data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet",
       "sha256": "6be695bf6fd76673d00213b5f134317583e63221ce4aea58e7b14b46113c4bec",
       "content_sha256": "content-v1:0e21cb8b189bf02a947df3cb69968f6a02d3ea7575c1159718607be5639838cb"
+    },
+    {
+      "path": "data/processed/tract_units_2023_2024.parquet",
+      "sha256": "7250aae5b7319fec807ad969b72c9d187bc100d2e400994e9d4d2121bacd7080",
+      "content_sha256": "content-v1:4ae725a39de019cab51277d3f31aa9dca037dd06e1151d4848e28e83236b650d"
     },
     {
       "path": "output/tables/sq2/robustness/threshold_h3_robustness.csv",
@@ -488,110 +433,11 @@
         "status": "read"
       },
       {
-        "path": "data/raw/tab20_tract20_tract10_natl.txt",
-        "sha256": "3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17",
-        "size_bytes": 18686287,
-        "modified_utc": "2026-06-19T11:31:32+00:00",
-        "status": "read"
-      },
-      {
-        "path": "data/raw/geo/us_tracts/cb_2020_us_tract_500k.shp",
-        "sha256": "9d68e92f4a40a4823b0c8ef271aac386110f0f4f1ae2e1838dc74781e89768c3",
-        "size_bytes": 89086688,
-        "modified_utc": "2026-07-08T09:16:24+00:00",
-        "status": "read"
-      },
-      {
-        "path": "data/raw/geo/fl_tracts/cb_2020_12_tract_500k.shp",
-        "sha256": "8e835c4a5619df5e99a18c391101bc03ebc109a2b0eb0ce23c19579f88432515",
-        "size_bytes": 3394780,
-        "modified_utc": "2026-07-08T09:01:37+00:00",
-        "status": "read"
-      },
-      {
         "path": "output/tables/sq1/primary/response/fiar_response_gradient.csv",
         "sha256": "1053f3edf396bb2d1242f953b097a51585192ba871c5687ed6412aff524b3e0a",
         "size_bytes": 7065,
         "modified_utc": "2026-10-08T06:52:25+00:00",
         "status": "read"
-      },
-      {
-        "path": "data/processed/dyn_indicators_tract_national.csv",
-        "sha256": "852c7433c95fd1ebc339ed8e9aa3315ee1594f16cac80f4ea124c81ab7156e86",
-        "size_bytes": 11167191,
-        "modified_utc": "2026-10-08T06:55:13+00:00",
-        "status": "read",
-        "content_sha256": "content-v1:9bf9bd69ff914a9b04dbe6cf115e0b964aec0b5e5a8373e35ab8b679ef8978d5"
-      },
-      {
-        "path": "data/processed/tract_units_2023_2024.parquet",
-        "sha256": "7250aae5b7319fec807ad969b72c9d187bc100d2e400994e9d4d2121bacd7080",
-        "size_bytes": 1743081,
-        "modified_utc": "2026-10-08T06:49:17+00:00",
-        "status": "read",
-        "content_sha256": "content-v1:4ae725a39de019cab51277d3f31aa9dca037dd06e1151d4848e28e83236b650d"
-      },
-      {
-        "path": "data/processed/dyn_distribution_tract_national.csv",
-        "sha256": "ffe61a52a8712f17485bfbd39cf743a28fbf9e4d99d10b4e12360114db38338d",
-        "size_bytes": 1892,
-        "modified_utc": "2026-10-08T06:55:13+00:00",
-        "status": "read",
-        "content_sha256": "content-v1:e8230bff8c272caa2fabb708ef10e45cada089e8e2a6a12f6f79f563dbbeb146"
-      },
-      {
-        "path": "data/raw/geojson-counties-fips.json",
-        "sha256": "e540149b7525e71ee6b6cab6dea2a95205f11e0c3e7374d27a7c9c47ea96e8c0",
-        "size_bytes": 3216816,
-        "modified_utc": "2026-07-07T12:25:43+00:00",
-        "status": "read"
-      },
-      {
-        "path": "data/raw/us-states.geojson",
-        "sha256": "6f23ed91fce2c25d57c01d83225342ba40258e9571c486c3999bd827c80d193b",
-        "size_bytes": 89263,
-        "modified_utc": "2026-07-07T12:25:44+00:00",
-        "status": "read"
-      },
-      {
-        "path": "data/processed/dyn_income_group_national.csv",
-        "sha256": "51f7ec899cceea982138f2e8a5f61a22fdb591f2bd527b7ecaa182fd47505310",
-        "size_bytes": 3405,
-        "modified_utc": "2026-10-08T06:55:13+00:00",
-        "status": "read",
-        "content_sha256": "content-v1:4482ce4b060366c92756943c53b4d0f6f94e64c23a1d391d7ba9fd1f00b84428"
-      },
-      {
-        "path": "data/processed/dyn_income_levels_national.csv",
-        "sha256": "175791d0044aa410f64cefe42eeae5f7773cfc16a057ad4830d4e5b671f51dcf",
-        "size_bytes": 1739,
-        "modified_utc": "2026-10-08T06:55:13+00:00",
-        "status": "read",
-        "content_sha256": "content-v1:0e94d179de791388b81bcc28c978878746a1049e987f2eed7406ea897f763337"
-      },
-      {
-        "path": "data/processed/dyn_robustness_grid_national.csv",
-        "sha256": "405b046f78c6c78543249bc2a73b241737674803ae721acb3a69718bdf3469bd",
-        "size_bytes": 108846,
-        "modified_utc": "2026-10-08T06:55:13+00:00",
-        "status": "read",
-        "content_sha256": "content-v1:a20ad0949c46621c8f05e9f01e128f429ccf5218d45cbf3825332ba140f18b4b"
-      },
-      {
-        "path": "data/processed/dyn_lowinc_cdi_states_national.csv",
-        "sha256": "a2537e217dc0410164ed3105292d24969a062ff31555fd10b8f034b0b44e9e84",
-        "size_bytes": 1985,
-        "modified_utc": "2026-10-08T06:55:13+00:00",
-        "status": "read",
-        "content_sha256": "content-v1:da4c902b81a3a853c345aa576df05e25f4ce9827130b9a77a08ee8e2a41a84c2"
-      },
-      {
-        "path": "data/processed/dyn_lowinc_cdi_summary_national.csv",
-        "sha256": "50d3e3fba8244727531b11b06dce11c6430a1999ff8fd9aa1df94261b3dba760",
-        "size_bytes": 988,
-        "modified_utc": "2026-10-08T06:55:13+00:00",
-        "status": "read",
-        "content_sha256": "content-v1:cbdada838d074eb54d203c9e1694daea34c7e96b6c588ca9e0a399c7b0347870"
       },
       {
         "path": "data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet",
@@ -631,6 +477,14 @@
         "modified_utc": "2026-10-17T16:47:27+00:00",
         "status": "read",
         "content_sha256": "content-v1:0e21cb8b189bf02a947df3cb69968f6a02d3ea7575c1159718607be5639838cb"
+      },
+      {
+        "path": "data/processed/tract_units_2023_2024.parquet",
+        "sha256": "7250aae5b7319fec807ad969b72c9d187bc100d2e400994e9d4d2121bacd7080",
+        "size_bytes": 1743081,
+        "modified_utc": "2026-10-08T06:49:17+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:4ae725a39de019cab51277d3f31aa9dca037dd06e1151d4848e28e83236b650d"
       },
       {
         "path": "output/tables/sq2/robustness/threshold_h3_robustness.csv",
@@ -1505,8 +1359,6 @@
     "output/figures/sq1/h1_fiar_distribution_vs_benchmarks.png",
     "output/figures/sq1/nfip_coverage_by_income_tercile.png",
     "output/figures/sq1/nfip_coverage_by_income_tercile_2023.png",
-    "output/figures/sq1/nfip_premium_map_fl.png",
-    "output/figures/sq1/nfip_premium_map_us.png",
     "output/figures/sq1/premium_and_income_2016_2024.png",
     "output/figures/sq1/premium_vs_income_linear.png",
     "output/figures/sq1/premium_vs_income_log.png",
@@ -1514,19 +1366,6 @@
     "output/figures/sq1/tract_corr_income_vs_fiar_choi_by_contents.png",
     "output/figures/sq1/tract_corr_income_vs_fiar_median.png",
     "output/figures/sq1/tract_corr_income_vs_fiar_median_by_contents.png",
-    "output/figures/sq2/sq2I_dyn_income_levels_by_tercile.png",
-    "output/figures/sq2/sq2I_fig1_headline_indicators_forest.png",
-    "output/figures/sq2/sq2I_fig2_extensive_intensive_waterfall.png",
-    "output/figures/sq2/sq2I_fig3_indicator_ridgeline.png",
-    "output/figures/sq2/sq2I_fig4_cer_choropleth_county.png",
-    "output/figures/sq2/sq2I_fig4b_policy_net_change_tract_map.png",
-    "output/figures/sq2/sq2I_fig5_indicators_by_income_tercile.png",
-    "output/figures/sq2/sq2I_fig5b_cer_cdi_dii_by_income_tercile.png",
-    "output/figures/sq2/sq2I_fig6_spec_curve_CER.png",
-    "output/figures/sq2/sq2I_fig7_lowincome_cdi_top10_states_map.png",
-    "output/figures/sq2/sq2I_fig8_bldg_contents_concordance_matrix.png",
-    "output/figures/sq2/sq2I_national_levels_cer_cdi_dii.png",
-    "output/figures/sq2/sq2I_national_rates_cer_cdi_dii.png",
     "output/figures/sq2/sq2_raw_by_fiar.png",
     "output/figures/sq2/sq2_raw_by_poverty.png",
     "output/figures/sq2/sq2t_fig1_hansen_lr_profile.png",
@@ -1670,73 +1509,8 @@
       "status": "present"
     },
     {
-      "path": "data/raw/tab20_tract20_tract10_natl.txt",
-      "produced_by": "manual download (Census cartographic boundaries / relationship file, GeoJSON)",
-      "status": "present"
-    },
-    {
-      "path": "data/raw/geo/us_tracts/cb_2020_us_tract_500k.shp",
-      "produced_by": "manual download (Census cartographic boundaries / relationship file, GeoJSON)",
-      "status": "present"
-    },
-    {
-      "path": "data/raw/geo/fl_tracts/cb_2020_12_tract_500k.shp",
-      "produced_by": "manual download (Census cartographic boundaries / relationship file, GeoJSON)",
-      "status": "present"
-    },
-    {
       "path": "output/tables/sq1/primary/response/fiar_response_gradient.csv",
       "produced_by": "09c_FIAR_response_link.py",
-      "status": "present"
-    },
-    {
-      "path": "data/processed/dyn_indicators_tract_national.csv",
-      "produced_by": "10_SQ2_indicators.py",
-      "status": "present"
-    },
-    {
-      "path": "data/processed/tract_units_2023_2024.parquet",
-      "produced_by": "07b_tract_units.py",
-      "status": "present"
-    },
-    {
-      "path": "data/processed/dyn_distribution_tract_national.csv",
-      "produced_by": "10_SQ2_indicators.py",
-      "status": "present"
-    },
-    {
-      "path": "data/raw/geojson-counties-fips.json",
-      "produced_by": "manual download (Census cartographic boundaries / relationship file, GeoJSON)",
-      "status": "present"
-    },
-    {
-      "path": "data/raw/us-states.geojson",
-      "produced_by": "manual download (Census cartographic boundaries / relationship file, GeoJSON)",
-      "status": "present"
-    },
-    {
-      "path": "data/processed/dyn_income_group_national.csv",
-      "produced_by": "10_SQ2_indicators.py",
-      "status": "present"
-    },
-    {
-      "path": "data/processed/dyn_income_levels_national.csv",
-      "produced_by": "10_SQ2_indicators.py",
-      "status": "present"
-    },
-    {
-      "path": "data/processed/dyn_robustness_grid_national.csv",
-      "produced_by": "10_SQ2_indicators.py",
-      "status": "present"
-    },
-    {
-      "path": "data/processed/dyn_lowinc_cdi_states_national.csv",
-      "produced_by": "10_SQ2_indicators.py",
-      "status": "present"
-    },
-    {
-      "path": "data/processed/dyn_lowinc_cdi_summary_national.csv",
-      "produced_by": "10_SQ2_indicators.py",
       "status": "present"
     },
     {
@@ -1762,6 +1536,11 @@
     {
       "path": "data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet",
       "produced_by": "10_SQ2_threshold.py",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/tract_units_2023_2024.parquet",
+      "produced_by": "07b_tract_units.py",
       "status": "present"
     },
     {
@@ -1888,8 +1667,6 @@
     "output/figures/sq1/h1_fiar_distribution_vs_benchmarks.png": "f1ca2828b92488c0eae636461afe8775ccb553f2c92cefbbfc464d68b6f431cd",
     "output/figures/sq1/nfip_coverage_by_income_tercile.png": "3239a778d1d92f6204375266bb21392e43d10c0f34d1e1c4a23f44aa832fb01d",
     "output/figures/sq1/nfip_coverage_by_income_tercile_2023.png": "904a364e9420703af2494ee2d07604a17d784406b1eb3f914622a36ce0bbc1a8",
-    "output/figures/sq1/nfip_premium_map_fl.png": "0fb0d3f50f5c9a6cadbad788a782dc780253a97022630ebd3ed56be8e529c5a0",
-    "output/figures/sq1/nfip_premium_map_us.png": "d64867a833821163038b7c73eade2c7fc9338490883e308d502a9dbdc1ca8e00",
     "output/figures/sq1/premium_and_income_2016_2024.png": "1fbf4d1212cafb6c1dd4216c975f5e9585da7d1af9687319f84b9f79688dd9ff",
     "output/figures/sq1/premium_vs_income_linear.png": "92df7b564b486c4b983c2ae966b7a607ca1ccd95b7aaeb0794f234945cddf76e",
     "output/figures/sq1/premium_vs_income_log.png": "f5ba5cf15bd0b57b57aac1614119c41ab12eb64b07da0a47f265c582843e8321",
@@ -1897,19 +1674,6 @@
     "output/figures/sq1/tract_corr_income_vs_fiar_choi_by_contents.png": "f6ce4174c2b9b212f7fdd39288b8f3ddad5ae652c062bd93c09b0c5359e77e43",
     "output/figures/sq1/tract_corr_income_vs_fiar_median.png": "f4569839333be38893fcde07937c80173e0ff5cac41d0cb0cd7d9809baf437c7",
     "output/figures/sq1/tract_corr_income_vs_fiar_median_by_contents.png": "872bb5a4cab97fe6cc246310e1b4be33fd1d49a12c786ff30f0b5d5af7ebdf34",
-    "output/figures/sq2/sq2I_dyn_income_levels_by_tercile.png": "08fe8b40dc8abc7390e7ab40714ce1d5130b784923bd0bc901a91161fa6a20a4",
-    "output/figures/sq2/sq2I_fig1_headline_indicators_forest.png": "dcd4414cd1b6b14b9471b11a520e94f03257b62fef185778f35dc8b0decc4763",
-    "output/figures/sq2/sq2I_fig2_extensive_intensive_waterfall.png": "1ab75bab2e2940a21b3b1be17c5cf18c29ce304dc8a6ac43732e0fe0ce2c4acc",
-    "output/figures/sq2/sq2I_fig3_indicator_ridgeline.png": "c16752223a24b0824227a8d5de9d035cfc2c0fabdf979fcb9e7b0fa354e1efda",
-    "output/figures/sq2/sq2I_fig4_cer_choropleth_county.png": "c502e5bdfa48e7a3cc64703552ccfc7d184a658c6b9d683e0d1c0840165309a0",
-    "output/figures/sq2/sq2I_fig4b_policy_net_change_tract_map.png": "678da9485092ca926784acfd7ecde32ecbb9f25327033184627362e926ea7847",
-    "output/figures/sq2/sq2I_fig5_indicators_by_income_tercile.png": "0a07fb6ebcdbdce4aadd9b023e4198fe7a3f9d7c7ab62756baa936cbc7373242",
-    "output/figures/sq2/sq2I_fig5b_cer_cdi_dii_by_income_tercile.png": "0371eb1683500b84871ce35e18167b1ec9e11d37465f8192c5ccc2c9540dbb47",
-    "output/figures/sq2/sq2I_fig6_spec_curve_CER.png": "b9175694ee253bcbf69bdb39c59f532fc8642a0ed27ed42f6fe34d353fdce227",
-    "output/figures/sq2/sq2I_fig7_lowincome_cdi_top10_states_map.png": "d659446fdc4975d02cb4b7170b182616b259ce2c4ad9e489e79f26731c5581f3",
-    "output/figures/sq2/sq2I_fig8_bldg_contents_concordance_matrix.png": "37b54db2f41e71317ed30141394e5c3d813cb599db4be08815b1acece06f86a5",
-    "output/figures/sq2/sq2I_national_levels_cer_cdi_dii.png": "1528fc88bc2bbc59b783cea74399636706ac6666f6420e08c67bc40c8fcb3b9b",
-    "output/figures/sq2/sq2I_national_rates_cer_cdi_dii.png": "4bbfd58b95e01865cb6a6dd7df07fb432da10a52c28baccda2f22e89855c88b0",
     "output/figures/sq2/sq2_raw_by_fiar.png": "f6d2fb2e76d5eb1ea827866eea45b2a8e0abd5e4ae2a2fc079e2a7df31e0e298",
     "output/figures/sq2/sq2_raw_by_poverty.png": "907fd52276aac7b1efa287710811a9f789eb4e2832a574d5c04fb60f1d0999bc",
     "output/figures/sq2/sq2t_fig1_hansen_lr_profile.png": "5e8bb1e0691e5b445aabbd4de9480a39a914508b1e70159fce961ae56e28376b",
@@ -1932,7 +1696,7 @@
     "output/figures/sq2/sq2t_fig6b_hls_set_cdi_fiar_censoring_controls_b999.png": "bc3cbc75e752112e3ae4388bfb5b022e5ee1a68e019beb59313ddcb33d07cb7b"
   },
   "figures_not_drawn": {},
-  "n_figures_registered": 64,
+  "n_figures_registered": 49,
   "figure_groups": {
     "income_distribution_national": "data",
     "owner_occupied_share_by_state_B25003": "data",
@@ -1960,24 +1724,9 @@
     "h1_fiar_burden_lorenz": "sq1",
     "nfip_coverage_by_income_tercile_2023": "sq1",
     "nfip_coverage_by_income_tercile": "sq1",
-    "nfip_premium_map_us": "sq1",
-    "nfip_premium_map_fl": "sq1",
     "fiar_response_CER_CBO": "sq1",
     "fiar_response_CDI_CBO": "sq1",
     "fiar_response_DII_CBO": "sq1",
-    "sq2I_fig1_headline_indicators_forest": "sq2",
-    "sq2I_fig2_extensive_intensive_waterfall": "sq2",
-    "sq2I_fig3_indicator_ridgeline": "sq2",
-    "sq2I_fig4_cer_choropleth_county": "sq2",
-    "sq2I_fig4b_policy_net_change_tract_map": "sq2",
-    "sq2I_fig5_indicators_by_income_tercile": "sq2",
-    "sq2I_fig5b_cer_cdi_dii_by_income_tercile": "sq2",
-    "sq2I_national_rates_cer_cdi_dii": "sq2",
-    "sq2I_dyn_income_levels_by_tercile": "sq2",
-    "sq2I_national_levels_cer_cdi_dii": "sq2",
-    "sq2I_fig6_spec_curve_CER": "sq2",
-    "sq2I_fig7_lowincome_cdi_top10_states_map": "sq2",
-    "sq2I_fig8_bldg_contents_concordance_matrix": "sq2",
     "sq2t_fig1_hansen_lr_profile": "sq2",
     "sq2t_fig2_cer_regime_level_shift": "sq2",
     "sq2t_fig3_h3_sign_specification_artifact": "sq2",
