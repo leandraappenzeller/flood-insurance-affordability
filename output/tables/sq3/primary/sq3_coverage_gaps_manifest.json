@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "acs_analysis_2024 tracts with owner_occupied > 0",
   "pass_role": "primary",
-  "executed_utc": "2026-10-09T13:18:14+00:00",
-  "runtime_seconds": 6.826,
+  "executed_utc": "2026-10-18T09:05:33+00:00",
+  "runtime_seconds": 20.072,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "568888802c2355c49633f570e0d5e9a888eb2fa1",
+    "commit": "e5650d719c967d00b57b8ccb5c1f28e88754b1e2",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -60,6 +60,18 @@
     {
       "path": "data/raw/acs22_cousub22_tract22_st09.txt",
       "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591"
+    },
+    {
+      "path": "data/raw/FimaNfipPoliciesV2.parquet",
+      "sha256": "99926636a25c017946aab4d4dec27788cd06139b67ebd06577ef0e12e9ff18f4"
+    },
+    {
+      "path": "data/raw/geo/us_tracts/cb_2020_us_tract_500k.shp",
+      "sha256": "9d68e92f4a40a4823b0c8ef271aac386110f0f4f1ae2e1838dc74781e89768c3"
+    },
+    {
+      "path": "data/raw/us-states.geojson",
+      "sha256": "6f23ed91fce2c25d57c01d83225342ba40258e9571c486c3999bd827c80d193b"
     }
   ],
   "provenance": {
@@ -116,6 +128,27 @@
         "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591",
         "size_bytes": 136368,
         "modified_utc": "2026-08-08T16:45:10+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/FimaNfipPoliciesV2.parquet",
+        "sha256": "99926636a25c017946aab4d4dec27788cd06139b67ebd06577ef0e12e9ff18f4",
+        "size_bytes": 4886972727,
+        "modified_utc": "2026-08-25T09:50:35+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/geo/us_tracts/cb_2020_us_tract_500k.shp",
+        "sha256": "9d68e92f4a40a4823b0c8ef271aac386110f0f4f1ae2e1838dc74781e89768c3",
+        "size_bytes": 89086688,
+        "modified_utc": "2026-07-08T09:16:24+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/us-states.geojson",
+        "sha256": "6f23ed91fce2c25d57c01d83225342ba40258e9571c486c3999bd827c80d193b",
+        "size_bytes": 89263,
+        "modified_utc": "2026-07-07T12:25:44+00:00",
         "status": "read"
       }
     ],
@@ -819,9 +852,20 @@
     "output/tables/sq3/primary/sq3_zero_policy_profile.csv",
     "output/tables/sq3/primary/sq3_zero_policy_logit.csv",
     "output/tables/sq3/primary/sq3_state_risk_vs_uptake.csv",
+    "output/tables/sq3/primary/sq3_overview_summary.csv",
+    "output/tables/sq3/primary/sq3_overview_income_brackets.csv",
+    "output/tables/sq3/primary/sq3_overview_profile.csv",
     "output/figures/sq3/sq3_zero_policy_profile.png",
     "output/figures/sq3/sq3_state_risk_vs_uptake.png",
-    "output/figures/sq3/sq3_zero_policy_profile_common.png"
+    "output/figures/sq3/sq3_zero_policy_profile_common.png",
+    "output/figures/sq3/sq3_map_presence_universe_2024.png",
+    "output/figures/sq3/sq3_map_poverty_universe_2024.png",
+    "output/figures/sq3/sq3_income_brackets_universe_2024.png",
+    "output/figures/sq3/sq3_profile_universe_2024.png",
+    "output/figures/sq3/sq3_map_presence_all_policies_2024.png",
+    "output/figures/sq3/sq3_map_poverty_all_policies_2024.png",
+    "output/figures/sq3/sq3_income_brackets_all_policies_2024.png",
+    "output/figures/sq3/sq3_profile_all_policies_2024.png"
   ],
   "descriptive_only": true,
   "snapshot_year": 2024,
@@ -839,10 +883,64 @@
     "method": "Connecticut legacy-county to planning-region tract GEOID rename, forced bijection over the official Census 2020 and 2022 tract universes (tab20_tract20_tract10_natl.txt x acs22_cousub22_tract22_st09.txt); no allocation, no weighting, no imputation"
   },
   "logit_not_estimated": null,
+  "overview": {
+    "count_unit_all_policies": "policyCount",
+    "ct_report_all_policies": {
+      "n_input": 75777,
+      "n_ct_legacy": 807,
+      "n_ct_mapped": 782,
+      "n_ct_unmapped": 25,
+      "n_non_ct": 74970,
+      "method": "Connecticut legacy-county to planning-region tract GEOID rename, forced bijection over the official Census 2020 and 2022 tract universes (tab20_tract20_tract10_natl.txt x acs22_cousub22_tract22_st09.txt); no allocation, no weighting, no imputation"
+    },
+    "counts": {
+      "universe": {
+        "policies_total": 2463842.0,
+        "policies_in_universe_tracts": 2429107.0,
+        "policies_retired_2010_code": 27824.0,
+        "policies_other_code_outside_universe": 6911.0,
+        "n_tracts_universe": 82386.0,
+        "n_tracts_with_policy": 63409.0,
+        "n_tracts_no_policy": 18977.0,
+        "n_tracts_no_policy_rescue_successor": 594.0,
+        "n_tracts_not_drawn_ak_hi": 576.0,
+        "policies_not_drawn_ak_hi": 8002.0,
+        "sfha_share_of_policies_in_universe_tracts": 0.5190887021444506,
+        "median_density_per_1000_tracts_with_policy": 5.780346820809249,
+        "median_income_policy_weighted": 91845.82051282052,
+        "median_income_unit_weighted": 85833.0
+      },
+      "all_policies": {
+        "policies_total": 4697854.0,
+        "policies_in_universe_tracts": 4600468.0,
+        "policies_retired_2010_code": 45858.0,
+        "policies_other_code_outside_universe": 27465.0,
+        "n_tracts_universe": 82386.0,
+        "n_tracts_with_policy": 69611.0,
+        "n_tracts_no_policy": 12775.0,
+        "n_tracts_no_policy_rescue_successor": 456.0,
+        "n_tracts_not_drawn_ak_hi": 576.0,
+        "policies_not_drawn_ak_hi": 63463.0,
+        "sfha_share_of_policies_in_universe_tracts": 0.6077599061660683,
+        "median_density_per_1000_tracts_with_policy": 5.366726296958855,
+        "median_income_policy_weighted": 89112.74999999999,
+        "median_income_unit_weighted": 80614.0,
+        "policies_no_tract_code": 24063.0
+      }
+    }
+  },
   "figure_sha256": {
     "output/figures/sq3/sq3_zero_policy_profile.png": "a04037f07bec6bf02167850f8db491a234cd8bd4b110911c6fa33f5e95f2f815",
     "output/figures/sq3/sq3_state_risk_vs_uptake.png": "ede5b0e6bcc10b5e529537387a4a4c4d59bfcf5f9afa1707960d900f0a96cc15",
-    "output/figures/sq3/sq3_zero_policy_profile_common.png": "4dd88291093f3848f8e9deeb7b03c9d756e2af289030389e469c360fd62badcf"
+    "output/figures/sq3/sq3_zero_policy_profile_common.png": "4dd88291093f3848f8e9deeb7b03c9d756e2af289030389e469c360fd62badcf",
+    "output/figures/sq3/sq3_map_presence_universe_2024.png": "507f378e9c3fe0503ac36ed70a5eaf46534e2577efc1197e0c3bd1264bd2e642",
+    "output/figures/sq3/sq3_map_poverty_universe_2024.png": "d89af99c362b440b9ec6a2c8ffee8ec1f01fbfa2118e753a7bfe262f235f94a4",
+    "output/figures/sq3/sq3_income_brackets_universe_2024.png": "a59e2d0a266b4f3668ef8a86cf85f0380d2ff559c9e2a6df1775dbb9e76b8a78",
+    "output/figures/sq3/sq3_profile_universe_2024.png": "e89a41e95d5016d973aa258034a81962a1a1fad1d1cc49951ba1e5015546ea03",
+    "output/figures/sq3/sq3_map_presence_all_policies_2024.png": "78141495dac3fd0a836483d81b56ee8865f86857fe63edb6b7ee0457ee59641d",
+    "output/figures/sq3/sq3_map_poverty_all_policies_2024.png": "e8e3da873baf096bc9850fe51ecfdca389299d0cf74a82270fd6001e7a43c64e",
+    "output/figures/sq3/sq3_income_brackets_all_policies_2024.png": "1741cdc1cfbb98f8a9750477343e4f1ed68d1dc6d3e6e131793c8a74e419d4b9",
+    "output/figures/sq3/sq3_profile_all_policies_2024.png": "b2ee74a087ac433a4014bf55861a893de480a036efc8af9e90ab609e678851f9"
   },
   "manifest_path": "output/tables/sq3/primary/sq3_coverage_gaps_manifest.json"
 }

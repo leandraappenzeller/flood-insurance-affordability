@@ -1,0 +1,21 @@
+version,variable,variable_label,statistic,insured,all
+universe,poverty_rate,Poverty share,weighted mean,0.10166486113560762,0.10703467511437281
+universe,white_nh_share,"White, non-Hispanic",weighted mean,0.6018639511012542,0.6397437256023347
+universe,black_nh_share,"Black, non-Hispanic",weighted mean,0.11197767793927257,0.09897341798718104
+universe,hispanic_share,Hispanic,weighted mean,0.19561754566699194,0.1560885697393627
+universe,asian_nh_share,"Asian, non-Hispanic",weighted mean,0.04352173913526566,0.05151727343126516
+universe,other_share,Other,weighted mean,0.04701908615721559,0.05367701323985648
+universe,owner_share,Share of households owning their home,weighted mean,0.7550403635155417,0.7364008428110602
+universe,sfh_share,Share of owner-occupied units in single-family structures,weighted mean,0.8974716754527291,0.8860205772178816
+universe,mortgage_share,Share of owner-occupied units with a mortgage,weighted mean,0.5845710151456902,0.6065604142519395
+universe,eal_per_owner_unit,Expected annual flood loss (flood EAL) per owner-occupied unit,weighted median,648.2956724636762,564.0128350010408
+all_policies,poverty_rate,Poverty share,weighted mean,0.10685369084118193,0.12478252966907462
+all_policies,white_nh_share,"White, non-Hispanic",weighted mean,0.6242907217415082,0.593256280812668
+all_policies,black_nh_share,"Black, non-Hispanic",weighted mean,0.0964725150389885,0.11812282747759567
+all_policies,hispanic_share,Hispanic,weighted mean,0.1886942033265298,0.17722137227479498
+all_policies,asian_nh_share,"Asian, non-Hispanic",weighted mean,0.04360708005425612,0.05661734800830922
+all_policies,other_share,Other,weighted mean,0.046935479838717424,0.05478217142663222
+all_policies,owner_share,Share of households owning their home,weighted mean,0.715604324490961,0.6549316121491923
+all_policies,sfh_share,Share of owner-occupied units in single-family structures,weighted mean,0.7724713247451719,0.8571291109177677
+all_policies,mortgage_share,Share of owner-occupied units with a mortgage,weighted mean,0.5480424262577459,0.605272723766434
+all_policies,eal_per_occupied_unit,Expected annual flood loss (flood EAL) per occupied housing unit,weighted median,464.9942425081353,382.89095941756193
