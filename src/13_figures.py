@@ -1665,19 +1665,11 @@ def draw_benchmark_timeline(inputs: dict, out_path: str) -> None:
         Line2D([0], [0], marker="D", color="w", markerfacecolor=bench_col, ms=8,
                label="published benchmark (fixed; no reported uncertainty)"),
     ], fontsize=7.5, loc="upper right", framealpha=0.95, edgecolor="none")
+    # The construction differences (2016 vs 2020/2024) belong in the thesis caption,
+    # not on the figure (author ruling 2026-10-18).
     fig.suptitle(f"Tract-median {GL.label('FIAR', False)}, 2016, 2020 and "
-                 f"{int(rows[1]['year'])}, against the pre-reform CBO benchmark",
-                 fontsize=GL.STYLE_TITLE, y=1.0)
-    h = _footnote(fig, "2020 and 2024: the same construction (primary single-family "
-                       "policies in force at 31 December, at least ten policies per tract, "
-                       "ACS five-year median household income of the release ending in that "
-                       "year), except that the 2020 floor applies to 2020 alone. 2016: CBO's "
-                       "tract-median ratio, built with a different denominator, snapshot "
-                       "date and policy floor (Section 3.4.1); a fixed reference, not a "
-                       "point on the same series. Descriptive; no comparison identifies an "
-                       "effect of the reform.",
-                  fontsize=GL.STYLE_ANNOT, color="#444444")
-    fig.tight_layout(rect=(0, h + 0.01, 1, 0.95))
+                 f"{int(rows[1]['year'])}", fontsize=GL.STYLE_TITLE, y=1.0)
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
     _save(fig, out_path)
 
 
