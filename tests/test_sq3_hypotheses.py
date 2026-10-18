@@ -272,6 +272,13 @@ class TestTheModelTable:
         quad = SQ3.coefficient_rows("H", "l", "y", ("x",), "ols", res, len(frame),
                                     len(set(g)), ("c",), "quadratic")
         assert {r["spec"] for r in quad} == {"quadratic"}
+        # the 95 % CI is the fit's own conf_int, normal as its p; none on Wald rows
+        ci = np.asarray(res.conf_int(alpha=0.05))
+        for j, r in enumerate(rows[:3]):
+            assert (r["ci95_low"], r["ci95_high"]) == pytest.approx(tuple(ci[j]))
+            assert r["ci95_low"] == pytest.approx(r["coef"] - 1.959964 * r["se"])
+            assert (r["ci95_low"] > 0 or r["ci95_high"] < 0) == (r["p_two_sided"] < 0.05)
+        assert np.isnan(rows[-1]["ci95_low"]) and np.isnan(rows[-1]["ci95_high"])
 
     def test_fit_model_returns_cluster_robust_results(self):
         rng = np.random.default_rng(0)
@@ -377,6 +384,13 @@ class TestMarginalEffects:
         # a log control is per log point: x 100 on the 0-1 dydx
         m = res.get_margeff(at="overall", method="dydx")
         assert rows[1]["ame"] == pytest.approx(100.0 * m.margeff[1])
+        # the AME CI is get_margeff's conf_int, on the row's scale
+        mci = np.asarray(m.conf_int(alpha=0.05))
+        assert (pov["ci95_low"], pov["ci95_high"]) == pytest.approx(tuple(mci[0]))
+        assert (rows[1]["ci95_low"], rows[1]["ci95_high"]) == pytest.approx(
+            tuple(100.0 * mci[1]))
+        assert pov["ci95_low"] == pytest.approx(pov["ame"] - 1.959964 * pov["se"])
+        assert list(rows[0]) == [c for c in SQ3.AME_COLUMNS]
 
     def test_the_quadratic_total_effect_is_the_derivative_of_the_mean(self):
         d = _presence_frame()
@@ -397,6 +411,8 @@ class TestMarginalEffects:
                                         len(frame))
         assert [r["term"] for r in rows] == ["poverty"]
         assert rows[0]["scale"].endswith("total effect, linear + quadratic")
+        assert rows[0]["ci95_low"] == pytest.approx(rows[0]["ame"] - 1.959964 * rows[0]["se"])
+        assert rows[0]["ci95_high"] == pytest.approx(rows[0]["ame"] + 1.959964 * rows[0]["se"])
 
 
 # =============================================================

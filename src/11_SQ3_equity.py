@@ -155,12 +155,14 @@ counted in the manifest.
 AVERAGE MARGINAL EFFECTS (F-38, CL-4.10). sq3_marginal_effects.csv carries the
 AME of every regressor of the binomial and fractional logits (H4a-c and H7a
 in all three poverty forms, EXIT and its two sensitivities, H6a-c, H6a-P..H6c-P;
-a pass writes the table for EXIT): statsmodels get_margeff(at="overall",
+a pass writes the table for EXIT; with a 95 % CI, ci95_low/ci95_high, from the
+same fit): statsmodels get_margeff(at="overall",
 method="dydx") on the fitted GLM, on the same county-clustered covariance as the
 coefficients. In pp of the outcome per pp of a share regressor (the 0-1 dydx), or
 per log point of a log regressor (x 100). The quadratic form reports one poverty
 row, the total derivative mean(mu (1 - mu) (b1 + 2 b2 p)) with a delta-method SE.
-sq3_coefficients.csv is unchanged.
+sq3_coefficients.csv carries the same 95 % CI per term, the results' own
+conf_int (normal, as the p; NaN on the JOINT and STATE_FE rows).
 
 VERDICTS (SQ3-DIR, 2026-10-17). sq3_verdicts.csv applies the rule of methods 3.4
 (THE VERDICT RULE, at DIRECTION): alpha 5 %, the two-sided county-cluster p of
@@ -406,8 +408,10 @@ OUT_DIAG = "sq3_diagnostics.csv"
 OUT_MIS = "sq3_misclassification.csv"
 OUT_H6_POVERTY = "sq3_h6_poverty.csv"
 OUT_AME = "sq3_marginal_effects.csv"
-AME_COLUMNS: tuple[str, ...] = ("hypothesis", "spec", "term", "ame", "se", "p", "n",
-                                "scale", "registration")
+AME_COLUMNS: tuple[str, ...] = ("hypothesis", "spec", "term", "ame", "se", "p",
+                                "ci95_low", "ci95_high", "n", "scale", "registration")
+#: Two-sided level of the confidence intervals of the coefficient and AME rows.
+CI_ALPHA: float = 0.05
 OUT_SAMPLE = "sq3_sample.csv"
 OUT_VERDICTS = "sq3_verdicts.csv"
 OUT_MANIFEST = "sq3_manifest.json"
@@ -1054,9 +1058,11 @@ def coefficient_rows(hyp: str, label: str, ycol: str, xcols: Sequence[str],
 
     *hyp*, *label*, *ycol* and *spec* label the rows; *xcols* and *controls*
     are the regressors in design order, *family* the model family, *res* the
-    fitted results, *n* and *n_counties* the sample sizes. Returns the rows as
-    dicts."""
+    fitted results, *n* and *n_counties* the sample sizes. ci95_low/ci95_high
+    are the results' own conf_int(CI_ALPHA) on the same county-clustered
+    covariance (NaN on the Wald rows). Returns the rows as dicts."""
     names = ["const", *xcols, *controls]
+    ci = np.asarray(res.conf_int(alpha=CI_ALPHA), dtype=float)
     rows = []
     for j, nm in enumerate(names):
         rows.append({
@@ -1065,6 +1071,7 @@ def coefficient_rows(hyp: str, label: str, ycol: str, xcols: Sequence[str],
             "coef": float(res.params[j]), "se": float(res.bse[j]),
             "z": float(res.params[j] / res.bse[j]) if res.bse[j] else np.nan,
             "p_two_sided": float(res.pvalues[j]),
+            "ci95_low": float(ci[j, 0]), "ci95_high": float(ci[j, 1]),
             "n": n, "n_counties": n_counties,
         })
     joint = list(xcols if joint_terms is None else joint_terms)
@@ -1078,7 +1085,8 @@ def coefficient_rows(hyp: str, label: str, ycol: str, xcols: Sequence[str],
             "hypothesis": hyp, "spec": spec, "outcome": ycol, "outcome_label": label,
             "model": FAMILY_LABEL[family], "term": "JOINT",
             "coef": np.nan, "se": np.nan, "z": float(w.statistic),
-            "p_two_sided": float(w.pvalue), "n": n, "n_counties": n_counties,
+            "p_two_sided": float(w.pvalue), "ci95_low": np.nan, "ci95_high": np.nan,
+            "n": n, "n_counties": n_counties,
         })
     k = len(res.params)
     first_fe = 1 + len(xcols) + len(controls)
@@ -1091,7 +1099,8 @@ def coefficient_rows(hyp: str, label: str, ycol: str, xcols: Sequence[str],
             "hypothesis": hyp, "spec": spec, "outcome": ycol, "outcome_label": label,
             "model": FAMILY_LABEL[family], "term": "STATE_FE",
             "coef": np.nan, "se": np.nan, "z": float(w.statistic),
-            "p_two_sided": float(w.pvalue), "n": n, "n_counties": n_counties,
+            "p_two_sided": float(w.pvalue), "ci95_low": np.nan, "ci95_high": np.nan,
+            "n": n, "n_counties": n_counties,
         })
     return rows
 
@@ -1712,7 +1721,9 @@ def marginal_effect_rows(hyp: str, spec: str, ycol: str, xcols: Sequence[str],
     GLM: statsmodels get_margeff(at="overall", method="dydx") on the GLM
     results (county-clustered covariance), except the quadratic poverty form,
     whose single poverty row is the total derivative (quadratic_total_ame).
-    Columns: hypothesis, spec, term, ame, se, p, n, scale.
+    Columns: AME_COLUMNS. ci95_low/ci95_high: get_margeff's conf_int(CI_ALPHA),
+    and for the quadratic total effect AME -/+ z(1 - CI_ALPHA/2) * SE (normal,
+    as its p).
 
     *hyp* and *spec* label the rows, *ycol* is the outcome, *xcols* and
     *controls* the regressors in design order, *res* the fitted GLM, *X* its
@@ -1721,6 +1732,8 @@ def marginal_effect_rows(hyp: str, spec: str, ycol: str, xcols: Sequence[str],
     rows = []
     terms = [*xcols, *controls]
     m = res.get_margeff(at="overall", method="dydx")
+    m_ci = np.asarray(m.conf_int(alpha=CI_ALPHA), dtype=float)
+    z_crit = float(stats.norm.ppf(1.0 - CI_ALPHA / 2.0))
     for j, term in enumerate(terms):
         if spec == "quadratic" and term == "poverty_sq":
             continue
@@ -1728,12 +1741,15 @@ def marginal_effect_rows(hyp: str, spec: str, ycol: str, xcols: Sequence[str],
             a, se = quadratic_total_ame(res, X, 1 + j, 1 + terms.index("poverty_sq"))
             k, scale = ame_scale(ycol, term, total=True)
             p = float(2.0 * stats.norm.sf(abs(a / se))) if se > 0 else np.nan
+            lo, hi = a - z_crit * se, a + z_crit * se
         else:
             a, se = float(m.margeff[j]), float(m.margeff_se[j])
             k, scale = ame_scale(ycol, term)
             p = float(m.pvalues[j])
+            lo, hi = float(m_ci[j, 0]), float(m_ci[j, 1])
         rows.append({"hypothesis": hyp, "spec": spec, "term": term, "ame": k * a,
-                     "se": k * se, "p": p, "n": n, "scale": scale,
+                     "se": k * se, "p": p, "ci95_low": k * lo, "ci95_high": k * hi,
+                     "n": n, "scale": scale,
                      "registration": REGISTRATION.get(hyp, "")})
     return rows
 
