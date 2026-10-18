@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-18T10:05:58+00:00",
-  "runtime_seconds": 47.121,
+  "executed_utc": "2026-10-18T10:12:34+00:00",
+  "runtime_seconds": 47.808,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "423d81b4cdf3b0ab63313b57208b714c0352cbfc",
+    "commit": "09bfede1aef6adcc5858d5b742c9cb0ea496cfb1",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -1876,7 +1876,7 @@
     "output/figures/data/poverty_share_by_state_B17001.png": "3ae45f18da9bbba2f4387fb76fa79729c6bc2b526e0e39e945e0184c7a6a7610",
     "output/figures/data/tract_corr_owner_occupied_vs_free_and_clear.png": "7835d4098e225d03dbfa1cb38277a4da52bdb3d40c45cc851b2691de40b4b5ff",
     "output/figures/data/unmatched_tracts_by_cause_and_state.png": "a8454b8e45aee40aac6ea32a8b47b6fafb6ceb494e3f244c4e21c1bc5f8ae9a6",
-    "output/figures/sq1/fiar_benchmark_2016_2020_2024.png": "38e6020e685b596d59b22df0005749e86316de0c90437c06fc75ecbc1e51b42a",
+    "output/figures/sq1/fiar_benchmark_2016_2020_2024.png": "f25a6baa520167a01e7c9de51ec5d93b25517ba05eca10213084b2bacd46bb99",
     "output/figures/sq1/fiar_benchmark_2020_vs_2024.png": "912e70164b57c364a310e7830c3aa8e582b8bb14bfac4099e95aa1bb34ceaa4a",
     "output/figures/sq1/fiar_benchmark_comparison.png": "fdd99c5fafc79b6926ccd9dbcacd68dcb0c7be8a2eb3d3401b70336e8db8525f",
     "output/figures/sq1/fiar_distribution_shift_2023_2024.png": "d3fefdfad21df2ce10feaa47ff6e1c30bdac9ebaf13925b1963b9dfe9fc9dacc",
