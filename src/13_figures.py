@@ -205,6 +205,7 @@ import matplotlib.ticker as mticker
 import numpy as np
 import pandas as pd
 from matplotlib.gridspec import GridSpec
+from matplotlib.legend_handler import HandlerTuple
 from matplotlib.lines import Line2D
 from scipy import stats
 
@@ -2934,6 +2935,16 @@ RAW_VARIABLES: dict[str, str] = {"FIAR": "FIAR_axis", "poverty": "poverty"}
 RAW_N_BINS: int = 20
 RAW_LOWESS_FRAC: float = 0.3
 RAW_Z95: float = 1.96
+#: Author rulings 2026-10-18: the LOWESS line takes the outcome's margin colour
+#: (MARGIN_COLORS, as in the H2 context bars); the bin means are neutral.
+RAW_BIN_COLOR: str = "#333333"
+
+
+def _raw_lowess_legend() -> "tuple[tuple, dict]":
+    """One LOWESS legend handle showing the three margin colours side by side,
+    and the handler_map that draws it."""
+    handle = tuple(Line2D([], [], color=MARGIN_COLORS[o], lw=2.0) for o in _SQ2T_OUTCOMES)
+    return handle, {tuple: HandlerTuple(ndivide=None, pad=0.4)}
 
 
 def cluster_mean_ci(y, cluster) -> "tuple[float, float, int]":
@@ -3042,16 +3053,17 @@ def draw_raw_relationship(inputs: dict, out_path: str, *, variable: str) -> dict
         whisk = bins["se"].notna()
         ax.errorbar(bins.loc[whisk, "x_mean"], bins.loc[whisk, "y_mean"],
                     yerr=RAW_Z95 * bins.loc[whisk, "se"], fmt="o", ms=4.5, lw=1.1,
-                    capsize=2, color="#0072B2", zorder=4,
+                    capsize=2, color=RAW_BIN_COLOR, zorder=4,
                     label=f"mean of {RAW_N_BINS} quantile bins, "
                           f"{GL.ci('mean_county_cluster')}")
         if (~whisk).any():
             ax.plot(bins.loc[~whisk, "x_mean"], bins.loc[~whisk, "y_mean"], "o", ms=4.5,
-                    color="#0072B2", zorder=4)
+                    color=RAW_BIN_COLOR, zorder=4)
         x_lo, x_hi = np.percentile(x, [1, 99])
         core = (x >= x_lo) & (x <= x_hi)
         curve = lowess(y[core], x[core], frac=RAW_LOWESS_FRAC, it=0, return_sorted=True)
-        ax.plot(curve[:, 0], curve[:, 1], color="#D55E00", lw=1.8, zorder=5, label="LOWESS")
+        ax.plot(curve[:, 0], curve[:, 1], color=MARGIN_COLORS[o], lw=1.8, zorder=5,
+                label="LOWESS")
 
         tau = 100.0 * float(row["tau_hat"])
         full = bool(row["tau_ci_covers_full_support"])
@@ -3116,7 +3128,7 @@ def draw_raw_relationship(inputs: dict, out_path: str, *, variable: str) -> dict
         + (" Bins spanning fewer than 2 counties have no whisker ("
            + ", ".join(no_whisk) + ")." if no_whisk else ""),
         f"Line: LOWESS (frac {RAW_LOWESS_FRAC}, no robustness iterations) over the "
-        f"1st-99th percentile of {xname}.",
+        f"1st-99th percentile of {xname}, in the colour of each margin.",
         f"Dashed line: {GL.TAU_HAT} of the bivariate cell of each outcome against "
         f"{xname} (threshold_h3_summary). " + "; ".join(sets) + ".",
         "y clipped to the 1st-99th percentile of each outcome; points outside not shown: "
@@ -3125,9 +3137,10 @@ def draw_raw_relationship(inputs: dict, out_path: str, *, variable: str) -> dict
         GL.sign_note(list(_SQ2T_OUTCOMES)),
     ])
     h = _footnote(fig, note, y=0.005, fontsize=GL.STYLE_ANNOT, color="#444444")
+    entries["LOWESS"], handler_map = _raw_lowess_legend()
     leg = fig.legend(list(entries.values()), list(entries.keys()), loc="lower center",
                      bbox_to_anchor=(0.5, h + 0.01), ncol=len(entries), fontsize=8.5,
-                     frameon=False)
+                     frameon=False, handler_map=handler_map)
     for handle in leg.legend_handles:          # the faint unit dots, legible
         if hasattr(handle, "set_sizes"):
             handle.set_sizes([18])
@@ -3163,16 +3176,17 @@ def draw_raw_relationship_zoom(inputs: dict, out_path: str, *, variable: str) ->
         whisk = bins["se"].notna()
         ax.errorbar(bins.loc[whisk, "x_mean"], bins.loc[whisk, "y_mean"],
                     yerr=RAW_Z95 * bins.loc[whisk, "se"], fmt="o", ms=5, lw=1.2,
-                    capsize=2.5, color="#0072B2", zorder=4,
+                    capsize=2.5, color=RAW_BIN_COLOR, zorder=4,
                     label=f"mean of {RAW_N_BINS} quantile bins, "
                           f"{GL.ci('mean_county_cluster')}")
         if (~whisk).any():
             ax.plot(bins.loc[~whisk, "x_mean"], bins.loc[~whisk, "y_mean"], "o", ms=5,
-                    color="#0072B2", zorder=4)
+                    color=RAW_BIN_COLOR, zorder=4)
         x_lo, x_hi = np.percentile(x, [1, 99])
         core = (x >= x_lo) & (x <= x_hi)
         curve = lowess(y[core], x[core], frac=RAW_LOWESS_FRAC, it=0, return_sorted=True)
-        ax.plot(curve[:, 0], curve[:, 1], color="#D55E00", lw=2.0, zorder=5, label="LOWESS")
+        ax.plot(curve[:, 0], curve[:, 1], color=MARGIN_COLORS[o], lw=2.0, zorder=5,
+                label="LOWESS")
         ax.axhline(0.0, color="0.45", lw=0.9, zorder=2)
 
         half = RAW_Z95 * bins["se"].fillna(0.0)
@@ -3191,12 +3205,16 @@ def draw_raw_relationship_zoom(inputs: dict, out_path: str, *, variable: str) ->
         drawn[o] = {"bins": bins, "n": len(x), "xlim": xlim, "ylim": ylim}
 
     handles, labels = axes[0].get_legend_handles_labels()
+    lowess_handle, handler_map = _raw_lowess_legend()
+    handles = [lowess_handle if lab == "LOWESS" else hd for hd, lab in zip(handles, labels,
+                                                                         strict=True)]
     note = " ".join([
         f"Dots: means of {RAW_N_BINS} {xname}-quantile bins of the tract units of each "
         "cell's estimation sample ("
         + "; ".join(f"{GL.abbr(o)} n = {d['n']:,}" for o, d in drawn.items())
         + f"), at the bin's mean {xname}; whiskers: {GL.ci('mean_county_cluster')} (CR1).",
-        f"Line: LOWESS (frac {RAW_LOWESS_FRAC}) over the 1st-99th percentile of {xname}.",
+        f"Line: LOWESS (frac {RAW_LOWESS_FRAC}) over the 1st-99th percentile of {xname}, "
+        "in the colour of each margin.",
         f"Detail view: x limited to the 1st-99th percentile of {xname}; each panel has "
         "its own y-scale. Unit-level dispersion and the estimated threshold: full-scale "
         "version in the appendix.",
@@ -3204,7 +3222,7 @@ def draw_raw_relationship_zoom(inputs: dict, out_path: str, *, variable: str) ->
     ])
     h = _footnote(fig, note, y=0.005, fontsize=GL.STYLE_ANNOT, color="#444444")
     fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, h + 0.01),
-               ncol=len(handles), fontsize=8.5, frameon=False)
+               ncol=len(handles), fontsize=8.5, frameon=False, handler_map=handler_map)
     fig.tight_layout(rect=(0, h + 0.07, 1, 1))
     _save(fig, out_path, tight=False)
     return drawn
