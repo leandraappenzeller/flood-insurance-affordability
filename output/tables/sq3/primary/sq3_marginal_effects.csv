@@ -1,87 +1,87 @@
-hypothesis,spec,term,ame,se,p,n,scale,registration
-H4a,linear,poverty,-0.3727266330146906,0.029037145359234618,1.0279643885359503e-37,81792,pp of presence per pp of poverty share,
-H4a,linear,log_owner_occ,12.764888195915495,0.6163241007404104,2.7382561241029548e-95,81792,pp of presence per log point of owner-occupied units (log1p),
-H4a,linear,flood_eal,7.350377716241965,0.7015961352136624,1.1059103446618452e-25,81792,pp of presence per log point of flood EAL (log1p),
-H4a,log,log_poverty_pct1,-6.899368395399598,0.4010798736590396,2.566062114343316e-66,81792,pp of presence per log point of (poverty share in % + 1),
-H4a,log,log_owner_occ,12.489149375844473,0.5860713133995338,9.179668702394013e-101,81792,pp of presence per log point of owner-occupied units (log1p),
-H4a,log,flood_eal,7.2185373227672285,0.6932179708314016,2.1610395861010463e-25,81792,pp of presence per log point of flood EAL (log1p),
-H4a,quadratic,poverty,-0.5425986141943548,0.03119488289435455,9.187744394860613e-68,81792,"pp of presence per pp of poverty share; total effect, linear + quadratic",
-H4a,quadratic,log_owner_occ,12.799344643427506,0.6021134081518861,2.817992585458395e-100,81792,pp of presence per log point of owner-occupied units (log1p),
-H4a,quadratic,flood_eal,7.158534321798508,0.6898133726223341,3.139060165060147e-25,81792,pp of presence per log point of flood EAL (log1p),
-H4b,linear,poverty,-0.4876002137810559,0.013266450633443777,9.895181246156693e-296,24850,pp of coverage as a share of the program maximum per pp of poverty share,
-H4b,linear,log_owner_occ,1.9774339534065506,0.41930825828043705,2.4059348570609934e-06,24850,pp of coverage as a share of the program maximum per log point of owner-occupied units (log1p),
-H4b,linear,flood_eal,-1.2702445552576525,0.3162928942775994,5.9184500377189405e-05,24850,pp of coverage as a share of the program maximum per log point of flood EAL (log1p),
-H4b,log,log_poverty_pct1,-7.544496466170364,0.2127328258320949,1.7243844986282487e-275,24850,pp of coverage as a share of the program maximum per log point of (poverty share in % + 1),
-H4b,log,log_owner_occ,1.9673437507443052,0.4130092594331357,1.9032267747224132e-06,24850,pp of coverage as a share of the program maximum per log point of owner-occupied units (log1p),
-H4b,log,flood_eal,-1.3393173268558125,0.3076676495459273,1.3420740928781574e-05,24850,pp of coverage as a share of the program maximum per log point of flood EAL (log1p),
-H4b,quadratic,poverty,-0.6711208328090579,0.0169033878610426,0.0,24850,"pp of coverage as a share of the program maximum per pp of poverty share; total effect, linear + quadratic",
-H4b,quadratic,log_owner_occ,1.9286465262543988,0.42307413121498777,5.148369705660452e-06,24850,pp of coverage as a share of the program maximum per log point of owner-occupied units (log1p),
-H4b,quadratic,flood_eal,-1.3347744509008224,0.30835290308613983,1.4997609883090011e-05,24850,pp of coverage as a share of the program maximum per log point of flood EAL (log1p),
-H4c,linear,poverty,-0.48764251972558254,0.0326230757780759,1.6103134798899418e-50,24850,pp of share of policies with contents cover per pp of poverty share,
-H4c,linear,log_owner_occ,5.12946200226202,0.8173699857295343,3.4835723839207957e-10,24850,pp of share of policies with contents cover per log point of owner-occupied units (log1p),
-H4c,linear,flood_eal,-5.07443667405557,0.7285021964529903,3.2706516447324122e-12,24850,pp of share of policies with contents cover per log point of flood EAL (log1p),
-H4c,log,log_poverty_pct1,-8.005279438760722,0.4183834361470417,1.3199817793045284e-81,24850,pp of share of policies with contents cover per log point of (poverty share in % + 1),
-H4c,log,log_owner_occ,4.688917649851227,0.7889053247872773,2.7887274967653836e-09,24850,pp of share of policies with contents cover per log point of owner-occupied units (log1p),
-H4c,log,flood_eal,-5.151760041848544,0.7203783813478251,8.585725500283141e-13,24850,pp of share of policies with contents cover per log point of flood EAL (log1p),
-H4c,quadratic,poverty,-0.7995083936633096,0.03771203246573951,9.478325797138806e-100,24850,"pp of share of policies with contents cover per pp of poverty share; total effect, linear + quadratic",
-H4c,quadratic,log_owner_occ,5.106735516847346,0.8108314070250632,3.012244889629521e-10,24850,pp of share of policies with contents cover per log point of owner-occupied units (log1p),
-H4c,quadratic,flood_eal,-5.184764893146479,0.7238955854039419,7.93285344894507e-13,24850,pp of share of policies with contents cover per log point of flood EAL (log1p),
-H7a,linear,poverty,-0.34741851732551765,0.08787732200027533,7.703266503752761e-05,24850,pp of share of policies rated with a CRS discount class per pp of poverty share,"preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision 2026-10-09"
-H7a,linear,log_owner_occ,-9.521227310689124,1.6983788716541053,2.0697476685264556e-08,24850,pp of share of policies rated with a CRS discount class per log point of owner-occupied units (log1p),"preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision 2026-10-09"
-H7a,linear,flood_eal,1.0707783214690199,2.047169915429188,0.6009373863604688,24850,pp of share of policies rated with a CRS discount class per log point of flood EAL (log1p),"preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision 2026-10-09"
-H7a,log,log_poverty_pct1,-4.627953876759392,1.06308546478751,1.3408966667120009e-05,24850,pp of share of policies rated with a CRS discount class per log point of (poverty share in % + 1),"preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision 2026-10-09"
-H7a,log,log_owner_occ,-9.373942044788148,1.7003741009934137,3.5302819911796835e-08,24850,pp of share of policies rated with a CRS discount class per log point of owner-occupied units (log1p),"preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision 2026-10-09"
-H7a,log,flood_eal,0.9991778134144018,2.054359269237361,0.6267051688657711,24850,pp of share of policies rated with a CRS discount class per log point of flood EAL (log1p),"preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision 2026-10-09"
-H7a,quadratic,poverty,-0.49645500338797843,0.11172106768751966,8.842453137021447e-06,24850,"pp of share of policies rated with a CRS discount class per pp of poverty share; total effect, linear + quadratic","preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision 2026-10-09"
-H7a,quadratic,log_owner_occ,-9.553421372152838,1.704740599052614,2.094216612340351e-08,24850,pp of share of policies rated with a CRS discount class per log point of owner-occupied units (log1p),"preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision 2026-10-09"
-H7a,quadratic,flood_eal,0.9983176738728946,2.057409288315476,0.6275128710868161,24850,pp of share of policies rated with a CRS discount class per log point of flood EAL (log1p),"preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision 2026-10-09"
-EXIT,linear,poverty,0.035302165286431014,0.007228111442484718,1.0395003867064838e-06,53250,pp of presence exit per pp of poverty share,not preregistered (author decision 2026-10-09)
-EXIT,linear,log_owner_occ,0.11535122586891114,0.12535326237842545,0.35746344515048745,53250,pp of presence exit per log point of owner-occupied units (log1p),not preregistered (author decision 2026-10-09)
-EXIT,linear,flood_eal,-0.006245900351294242,0.09155812387641299,0.945612200520754,53250,pp of presence exit per log point of flood EAL (log1p),not preregistered (author decision 2026-10-09)
-EXIT,linear,log_n_policies_y0,-5.884322240707064,0.29268477002874044,6.7204938111640885e-90,53250,pp of presence exit per log point of policies in force at the first year end (log),not preregistered (author decision 2026-10-09)
-EXIT-nosize,linear,poverty,0.054392372853612515,0.007234788688116304,5.5548152847472064e-14,53250,pp of presence exit per pp of poverty share,not preregistered (author decision 2026-10-09)
-EXIT-nosize,linear,log_owner_occ,-0.7738069110523396,0.1336079629946428,6.970960453072326e-09,53250,pp of presence exit per log point of owner-occupied units (log1p),not preregistered (author decision 2026-10-09)
-EXIT-nosize,linear,flood_eal,-1.2161645637024008,0.16920493715523083,6.597675927704577e-13,53250,pp of presence exit per log point of flood EAL (log1p),not preregistered (author decision 2026-10-09)
-EXIT-2,linear,poverty,0.011259504983111998,0.003723894722267922,0.002498004497644522,44321,pp of presence exit per pp of poverty share,not preregistered (author decision 2026-10-09)
-EXIT-2,linear,log_owner_occ,0.026095502000734985,0.05149079323147661,0.6122955925704343,44321,pp of presence exit per log point of owner-occupied units (log1p),not preregistered (author decision 2026-10-09)
-EXIT-2,linear,flood_eal,0.018971908435309683,0.03621806837759553,0.6004006711980541,44321,pp of presence exit per log point of flood EAL (log1p),not preregistered (author decision 2026-10-09)
-EXIT-2,linear,log_n_policies_y0,-1.2375811125009766,0.1946557010734838,2.0466988171482248e-10,44321,pp of presence exit per log point of policies in force at the first year end (log),not preregistered (author decision 2026-10-09)
-H6a,linear,black_nh_share,-0.08140714941558953,0.018630384936523203,1.2447985512782058e-05,81792,"pp of presence per pp of Black, non-Hispanic share",
-H6a,linear,hispanic_share,-0.27082804710365493,0.024393895904437794,1.2227359783503392e-28,81792,pp of presence per pp of Hispanic share,
-H6a,linear,asian_nh_share,-0.20716663385308376,0.04144399784820052,5.771435228229085e-07,81792,"pp of presence per pp of Asian, non-Hispanic share",
-H6a,linear,other_share,-0.2560215352978874,0.04390493879031977,5.50072222380334e-09,81792,pp of presence per pp of other share,
-H6a,linear,log_owner_occ,13.794631304467256,0.541839065423139,5.625207416036816e-143,81792,pp of presence per log point of owner-occupied units (log1p),
-H6a,linear,flood_eal,6.147688582782405,0.721482924834226,1.5830922968159923e-17,81792,pp of presence per log point of flood EAL (log1p),
-H6b,linear,black_nh_share,-0.09068505256810587,0.009066905582993948,1.4970575751849207e-23,24850,"pp of coverage as a share of the program maximum per pp of Black, non-Hispanic share",
-H6b,linear,hispanic_share,-0.10940705826741401,0.016939330629345547,1.0556490060357474e-10,24850,pp of coverage as a share of the program maximum per pp of Hispanic share,
-H6b,linear,asian_nh_share,0.49492613400735375,0.04772325085828597,3.368533211555513e-25,24850,"pp of coverage as a share of the program maximum per pp of Asian, non-Hispanic share",
-H6b,linear,other_share,0.00014848376052145862,0.04028296658071664,0.9970589893984948,24850,pp of coverage as a share of the program maximum per pp of other share,
-H6b,linear,log_owner_occ,4.184807012573663,0.4795075539275986,2.6082099952165657e-18,24850,pp of coverage as a share of the program maximum per log point of owner-occupied units (log1p),
-H6b,linear,flood_eal,-1.7270636727291886,0.3072255236949297,1.8932294086208292e-08,24850,pp of coverage as a share of the program maximum per log point of flood EAL (log1p),
-H6c,linear,black_nh_share,0.008602796784490928,0.017427378033967378,0.6215626392423683,24850,"pp of share of policies with contents cover per pp of Black, non-Hispanic share",
-H6c,linear,hispanic_share,-0.1374327027352587,0.024759675049556097,2.8458226784023316e-08,24850,pp of share of policies with contents cover per pp of Hispanic share,
-H6c,linear,asian_nh_share,0.4024066541926852,0.163762928939329,0.014000474978230155,24850,"pp of share of policies with contents cover per pp of Asian, non-Hispanic share",
-H6c,linear,other_share,0.15023149384603765,0.05065035495514358,0.003016512787527511,24850,pp of share of policies with contents cover per pp of other share,
-H6c,linear,log_owner_occ,7.51591890909585,0.8248333602058516,8.084331071949019e-20,24850,pp of share of policies with contents cover per log point of owner-occupied units (log1p),
-H6c,linear,flood_eal,-5.253527863964724,0.6920319208003841,3.163376932616902e-14,24850,pp of share of policies with contents cover per log point of flood EAL (log1p),
-H6a-P,linear,black_nh_share,-0.036622785277235254,0.01890657480215602,0.0527404952199357,81792,"pp of presence per pp of Black, non-Hispanic share",
-H6a-P,linear,hispanic_share,-0.23437877114928818,0.025839344558358734,1.183460759965315e-19,81792,pp of presence per pp of Hispanic share,
-H6a-P,linear,asian_nh_share,-0.2169452803362284,0.03869050052406638,2.05628893697897e-08,81792,"pp of presence per pp of Asian, non-Hispanic share",
-H6a-P,linear,other_share,-0.20146110917517657,0.04229798572523546,1.908296851139397e-06,81792,pp of presence per pp of other share,
-H6a-P,linear,poverty,-0.2747160225649384,0.027268279160232087,7.157756916762543e-24,81792,pp of presence per pp of poverty share,
-H6a-P,linear,log_owner_occ,12.065746487516424,0.5784448782584708,1.264452896847913e-96,81792,pp of presence per log point of owner-occupied units (log1p),
-H6a-P,linear,flood_eal,6.366382754979502,0.7397733536238317,7.574949107283024e-18,81792,pp of presence per log point of flood EAL (log1p),
-H6b-P,linear,black_nh_share,-0.023667737056655525,0.008976088119761819,0.008370348655854376,24850,"pp of coverage as a share of the program maximum per pp of Black, non-Hispanic share",
-H6b-P,linear,hispanic_share,-0.059593826193495535,0.011543035314933371,2.433457245229746e-07,24850,pp of coverage as a share of the program maximum per pp of Hispanic share,
-H6b-P,linear,asian_nh_share,0.39574019596364884,0.041015447598797564,4.9848562834397775e-22,24850,"pp of coverage as a share of the program maximum per pp of Asian, non-Hispanic share",
-H6b-P,linear,other_share,0.03551011515998511,0.035278726826228325,0.31414681141770806,24850,pp of coverage as a share of the program maximum per pp of other share,
-H6b-P,linear,poverty,-0.4122127135744448,0.015790003328441823,3.1223028801798025e-150,24850,pp of coverage as a share of the program maximum per pp of poverty share,
-H6b-P,linear,log_owner_occ,1.8689096365697462,0.3497288569699865,9.097695860864631e-08,24850,pp of coverage as a share of the program maximum per log point of owner-occupied units (log1p),
-H6b-P,linear,flood_eal,-1.521765658246183,0.25406359679578905,2.1022371763825512e-09,24850,pp of coverage as a share of the program maximum per log point of flood EAL (log1p),
-H6c-P,linear,black_nh_share,0.08488128953947637,0.01948951344270955,1.3292802166125444e-05,24850,"pp of share of policies with contents cover per pp of Black, non-Hispanic share",
-H6c-P,linear,hispanic_share,-0.08696917847796133,0.02562504502781822,0.0006890152849772214,24850,pp of share of policies with contents cover per pp of Hispanic share,
-H6c-P,linear,asian_nh_share,0.3340996258498277,0.153499113408229,0.02951360915600658,24850,"pp of share of policies with contents cover per pp of Asian, non-Hispanic share",
-H6c-P,linear,other_share,0.18611415446140878,0.049044653294988805,0.0001477685399511805,24850,pp of share of policies with contents cover per pp of other share,
-H6c-P,linear,poverty,-0.46340820382162634,0.033770053733960075,7.44945511962879e-43,24850,pp of share of policies with contents cover per pp of poverty share,
-H6c-P,linear,log_owner_occ,5.072061924271874,0.7301329904110968,3.7375889119523654e-12,24850,pp of share of policies with contents cover per log point of owner-occupied units (log1p),
-H6c-P,linear,flood_eal,-5.051744861805413,0.689165412562244,2.2974842383299265e-13,24850,pp of share of policies with contents cover per log point of flood EAL (log1p),
+hypothesis,spec,term,ame,se,p,ci95_low,ci95_high,n,scale,registration
+H4a,linear,poverty,-0.3727266330146906,0.029037145359234618,1.0279643885359503e-37,-0.4296383921326448,-0.3158148738967364,81792,pp of presence per pp of poverty share,
+H4a,linear,log_owner_occ,12.764888195915495,0.6163241007404104,2.7382561241029548e-95,11.556915155660255,13.972861236170736,81792,pp of presence per log point of owner-occupied units (log1p),
+H4a,linear,flood_eal,7.350377716241965,0.7015961352136624,1.1059103446618452e-25,5.9752745595306935,8.725480872953238,81792,pp of presence per log point of flood EAL (log1p),
+H4a,log,log_poverty_pct1,-6.899368395399598,0.4010798736590396,2.566062114343316e-66,-7.685470502695191,-6.113266288104005,81792,pp of presence per log point of (poverty share in % + 1),
+H4a,log,log_owner_occ,12.489149375844473,0.5860713133995338,9.179668702394013e-101,11.3404707092093,13.637828042479647,81792,pp of presence per log point of owner-occupied units (log1p),
+H4a,log,flood_eal,7.2185373227672285,0.6932179708314016,2.1610395861010463e-25,5.859855066501743,8.577219579032713,81792,pp of presence per log point of flood EAL (log1p),
+H4a,quadratic,poverty,-0.5425986141943548,0.03119488289435455,9.187744394860613e-68,-0.6037394611692344,-0.4814577672194753,81792,"pp of presence per pp of poverty share; total effect, linear + quadratic",
+H4a,quadratic,log_owner_occ,12.799344643427506,0.6021134081518861,2.817992585458395e-100,11.619224048841145,13.97946523801387,81792,pp of presence per log point of owner-occupied units (log1p),
+H4a,quadratic,flood_eal,7.158534321798508,0.6898133726223341,3.139060165060147e-25,5.806524955404625,8.510543688192392,81792,pp of presence per log point of flood EAL (log1p),
+H4b,linear,poverty,-0.4876002137810559,0.013266450633443777,9.895181246156693e-296,-0.5136019792252843,-0.4615984483368275,24850,pp of coverage as a share of the program maximum per pp of poverty share,
+H4b,linear,log_owner_occ,1.9774339534065506,0.41930825828043705,2.4059348570609934e-06,1.155604868756675,2.7992630380564263,24850,pp of coverage as a share of the program maximum per log point of owner-occupied units (log1p),
+H4b,linear,flood_eal,-1.2702445552576525,0.3162928942775994,5.9184500377189405e-05,-1.8901672366076823,-0.6503218739076227,24850,pp of coverage as a share of the program maximum per log point of flood EAL (log1p),
+H4b,log,log_poverty_pct1,-7.544496466170364,0.2127328258320949,1.7243844986282487e-275,-7.961445143130702,-7.127547789210026,24850,pp of coverage as a share of the program maximum per log point of (poverty share in % + 1),
+H4b,log,log_owner_occ,1.9673437507443052,0.4130092594331357,1.9032267747224132e-06,1.1578604769737997,2.7768270245148106,24850,pp of coverage as a share of the program maximum per log point of owner-occupied units (log1p),
+H4b,log,flood_eal,-1.3393173268558125,0.3076676495459273,1.3420740928781574e-05,-1.942334839173921,-0.7362998145377039,24850,pp of coverage as a share of the program maximum per log point of flood EAL (log1p),
+H4b,quadratic,poverty,-0.6711208328090579,0.0169033878610426,0.0,-0.7042508642334129,-0.6379908013847029,24850,"pp of coverage as a share of the program maximum per pp of poverty share; total effect, linear + quadratic",
+H4b,quadratic,log_owner_occ,1.9286465262543988,0.42307413121498777,5.148369705660452e-06,1.0994364662824498,2.757856586226348,24850,pp of coverage as a share of the program maximum per log point of owner-occupied units (log1p),
+H4b,quadratic,flood_eal,-1.3347744509008224,0.30835290308613983,1.4997609883090011e-05,-1.939135035478026,-0.7304138663236186,24850,pp of coverage as a share of the program maximum per log point of flood EAL (log1p),
+H4c,linear,poverty,-0.48764251972558254,0.0326230757780759,1.6103134798899418e-50,-0.5515825733155323,-0.4237024661356328,24850,pp of share of policies with contents cover per pp of poverty share,
+H4c,linear,log_owner_occ,5.12946200226202,0.8173699857295343,3.4835723839207957e-10,3.5274462681881156,6.7314777363359255,24850,pp of share of policies with contents cover per log point of owner-occupied units (log1p),
+H4c,linear,flood_eal,-5.07443667405557,0.7285021964529903,3.2706516447324122e-12,-6.502274741761754,-3.6465986063493854,24850,pp of share of policies with contents cover per log point of flood EAL (log1p),
+H4c,log,log_poverty_pct1,-8.005279438760722,0.4183834361470417,1.3199817793045284e-81,-8.825295905337036,-7.1852629721844075,24850,pp of share of policies with contents cover per log point of (poverty share in % + 1),
+H4c,log,log_owner_occ,4.688917649851227,0.7889053247872773,2.7887274967653836e-09,3.1426916260562896,6.2351436736461645,24850,pp of share of policies with contents cover per log point of owner-occupied units (log1p),
+H4c,log,flood_eal,-5.151760041848544,0.7203783813478251,8.585725500283141e-13,-6.563675724531541,-3.7398443591655464,24850,pp of share of policies with contents cover per log point of flood EAL (log1p),
+H4c,quadratic,poverty,-0.7995083936633096,0.03771203246573951,9.478325797138806e-100,-0.8734226190799643,-0.7255941682466549,24850,"pp of share of policies with contents cover per pp of poverty share; total effect, linear + quadratic",
+H4c,quadratic,log_owner_occ,5.106735516847346,0.8108314070250632,3.012244889629521e-10,3.5175351615442843,6.695935872150407,24850,pp of share of policies with contents cover per log point of owner-occupied units (log1p),
+H4c,quadratic,flood_eal,-5.184764893146479,0.7238955854039419,7.93285344894507e-13,-6.603574169105745,-3.7659556171872137,24850,pp of share of policies with contents cover per log point of flood EAL (log1p),
+H7a,linear,poverty,-0.34741851732551765,0.08787732200027533,7.703266503752761e-05,-0.5196549035038867,-0.17518213114714867,24850,pp of share of policies rated with a CRS discount class per pp of poverty share,"preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision 2026-10-09"
+H7a,linear,log_owner_occ,-9.521227310689124,1.6983788716541053,2.0697476685264556e-08,-12.849988731234946,-6.192465890143303,24850,pp of share of policies rated with a CRS discount class per log point of owner-occupied units (log1p),"preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision 2026-10-09"
+H7a,linear,flood_eal,1.0707783214690199,2.047169915429188,0.6009373863604688,-2.9416009830060967,5.0831576259441364,24850,pp of share of policies rated with a CRS discount class per log point of flood EAL (log1p),"preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision 2026-10-09"
+H7a,log,log_poverty_pct1,-4.627953876759392,1.06308546478751,1.3408966667120009e-05,-6.7115631002309355,-2.5443446532878484,24850,pp of share of policies rated with a CRS discount class per log point of (poverty share in % + 1),"preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision 2026-10-09"
+H7a,log,log_owner_occ,-9.373942044788148,1.7003741009934137,3.5302819911796835e-08,-12.706614042979913,-6.041270046596385,24850,pp of share of policies rated with a CRS discount class per log point of owner-occupied units (log1p),"preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision 2026-10-09"
+H7a,log,flood_eal,0.9991778134144018,2.054359269237361,0.6267051688657711,-3.0272923655968507,5.025647992425654,24850,pp of share of policies rated with a CRS discount class per log point of flood EAL (log1p),"preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision 2026-10-09"
+H7a,quadratic,poverty,-0.49645500338797843,0.11172106768751966,8.842453137021447e-06,-0.7154242723698785,-0.2774857344060783,24850,"pp of share of policies rated with a CRS discount class per pp of poverty share; total effect, linear + quadratic","preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision 2026-10-09"
+H7a,quadratic,log_owner_occ,-9.553421372152838,1.704740599052614,2.094216612340351e-08,-12.894651549279198,-6.212191195026477,24850,pp of share of policies rated with a CRS discount class per log point of owner-occupied units (log1p),"preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision 2026-10-09"
+H7a,quadratic,flood_eal,0.9983176738728946,2.057409288315476,0.6275128710868161,-3.034130432683623,5.030765780429412,24850,pp of share of policies rated with a CRS discount class per log point of flood EAL (log1p),"preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision 2026-10-09"
+EXIT,linear,poverty,0.035302165286431014,0.007228111442484718,1.0395003867064838e-06,0.02113532718291911,0.04946900338994292,53250,pp of presence exit per pp of poverty share,not preregistered (author decision 2026-10-09)
+EXIT,linear,log_owner_occ,0.11535122586891114,0.12535326237842545,0.35746344515048745,-0.13033665373740247,0.3610391054752247,53250,pp of presence exit per log point of owner-occupied units (log1p),not preregistered (author decision 2026-10-09)
+EXIT,linear,flood_eal,-0.006245900351294242,0.09155812387641299,0.945612200520754,-0.1856965256411205,0.17320472493853198,53250,pp of presence exit per log point of flood EAL (log1p),not preregistered (author decision 2026-10-09)
+EXIT,linear,log_n_policies_y0,-5.884322240707064,0.29268477002874044,6.7204938111640885e-90,-6.457973848786784,-5.310670632627345,53250,pp of presence exit per log point of policies in force at the first year end (log),not preregistered (author decision 2026-10-09)
+EXIT-nosize,linear,poverty,0.054392372853612515,0.007234788688116304,5.5548152847472064e-14,0.04021244758914677,0.06857229811807826,53250,pp of presence exit per pp of poverty share,not preregistered (author decision 2026-10-09)
+EXIT-nosize,linear,log_owner_occ,-0.7738069110523396,0.1336079629946428,6.970960453072326e-09,-1.0356737065695998,-0.5119401155350793,53250,pp of presence exit per log point of owner-occupied units (log1p),not preregistered (author decision 2026-10-09)
+EXIT-nosize,linear,flood_eal,-1.2161645637024008,0.16920493715523083,6.597675927704577e-13,-1.5478001465330162,-0.8845289808717851,53250,pp of presence exit per log point of flood EAL (log1p),not preregistered (author decision 2026-10-09)
+EXIT-2,linear,poverty,0.011259504983111998,0.003723894722267922,0.002498004497644522,0.0039608054452480845,0.01855820452097591,44321,pp of presence exit per pp of poverty share,not preregistered (author decision 2026-10-09)
+EXIT-2,linear,log_owner_occ,0.026095502000734985,0.05149079323147661,0.6122955925704343,-0.07482459826835797,0.12701560226982792,44321,pp of presence exit per log point of owner-occupied units (log1p),not preregistered (author decision 2026-10-09)
+EXIT-2,linear,flood_eal,0.018971908435309683,0.03621806837759553,0.6004006711980541,-0.05201420117438658,0.08995801804500594,44321,pp of presence exit per log point of flood EAL (log1p),not preregistered (author decision 2026-10-09)
+EXIT-2,linear,log_n_policies_y0,-1.2375811125009766,0.1946557010734838,2.0466988171482248e-10,-1.6190992759903995,-0.8560629490115537,44321,pp of presence exit per log point of policies in force at the first year end (log),not preregistered (author decision 2026-10-09)
+H6a,linear,black_nh_share,-0.08140714941558953,0.018630384936523203,1.2447985512782058e-05,-0.11792203290929255,-0.04489226592188651,81792,"pp of presence per pp of Black, non-Hispanic share",
+H6a,linear,hispanic_share,-0.27082804710365493,0.024393895904437794,1.2227359783503392e-28,-0.31863920451897215,-0.22301688968833772,81792,pp of presence per pp of Hispanic share,
+H6a,linear,asian_nh_share,-0.20716663385308376,0.04144399784820052,5.771435228229085e-07,-0.2883953770109123,-0.12593789069525524,81792,"pp of presence per pp of Asian, non-Hispanic share",
+H6a,linear,other_share,-0.2560215352978874,0.04390493879031977,5.50072222380334e-09,-0.34207363407034974,-0.16996943652542507,81792,pp of presence per pp of other share,
+H6a,linear,log_owner_occ,13.794631304467256,0.541839065423139,5.625207416036816e-143,12.73264625082106,14.85661635811345,81792,pp of presence per log point of owner-occupied units (log1p),
+H6a,linear,flood_eal,6.147688582782405,0.721482924834226,1.5830922968159923e-17,4.733608034646703,7.561769130918107,81792,pp of presence per log point of flood EAL (log1p),
+H6b,linear,black_nh_share,-0.09068505256810587,0.009066905582993948,1.4970575751849207e-23,-0.10845586096199915,-0.07291424417421259,24850,"pp of coverage as a share of the program maximum per pp of Black, non-Hispanic share",
+H6b,linear,hispanic_share,-0.10940705826741401,0.016939330629345547,1.0556490060357474e-10,-0.14260753622314748,-0.07620658031168054,24850,pp of coverage as a share of the program maximum per pp of Hispanic share,
+H6b,linear,asian_nh_share,0.49492613400735375,0.04772325085828597,3.368533211555513e-25,0.401390281099943,0.5884619869147645,24850,"pp of coverage as a share of the program maximum per pp of Asian, non-Hispanic share",
+H6b,linear,other_share,0.00014848376052145862,0.04028296658071664,0.9970589893984948,-0.07880467992811377,0.07910164744915668,24850,pp of coverage as a share of the program maximum per pp of other share,
+H6b,linear,log_owner_occ,4.184807012573663,0.4795075539275986,2.6082099952165657e-18,3.244989476560672,5.124624548586654,24850,pp of coverage as a share of the program maximum per log point of owner-occupied units (log1p),
+H6b,linear,flood_eal,-1.7270636727291886,0.3072255236949297,1.8932294086208292e-08,-2.329214634302708,-1.1249127111556692,24850,pp of coverage as a share of the program maximum per log point of flood EAL (log1p),
+H6c,linear,black_nh_share,0.008602796784490928,0.017427378033967378,0.6215626392423683,-0.02555423650704959,0.042759830076031444,24850,"pp of share of policies with contents cover per pp of Black, non-Hispanic share",
+H6c,linear,hispanic_share,-0.1374327027352587,0.024759675049556097,2.8458226784023316e-08,-0.18596077410130363,-0.08890463136921378,24850,pp of share of policies with contents cover per pp of Hispanic share,
+H6c,linear,asian_nh_share,0.4024066541926852,0.163762928939329,0.014000474978230155,0.08143721146880817,0.7233760969165621,24850,"pp of share of policies with contents cover per pp of Asian, non-Hispanic share",
+H6c,linear,other_share,0.15023149384603765,0.05065035495514358,0.003016512787527511,0.050958622329786374,0.24950436536228893,24850,pp of share of policies with contents cover per pp of other share,
+H6c,linear,log_owner_occ,7.51591890909585,0.8248333602058516,8.084331071949019e-20,5.899275229845228,9.132562588346474,24850,pp of share of policies with contents cover per log point of owner-occupied units (log1p),
+H6c,linear,flood_eal,-5.253527863964724,0.6920319208003841,3.163376932616902e-14,-6.609885504885551,-3.897170223043896,24850,pp of share of policies with contents cover per log point of flood EAL (log1p),
+H6a-P,linear,black_nh_share,-0.036622785277235254,0.01890657480215602,0.0527404952199357,-0.07367899096047356,0.0004334204060030475,81792,"pp of presence per pp of Black, non-Hispanic share",
+H6a-P,linear,hispanic_share,-0.23437877114928818,0.025839344558358734,1.183460759965315e-19,-0.2850229558677923,-0.18373458643078402,81792,pp of presence per pp of Hispanic share,
+H6a-P,linear,asian_nh_share,-0.2169452803362284,0.03869050052406638,2.05628893697897e-08,-0.2927772679072266,-0.1411132927652302,81792,"pp of presence per pp of Asian, non-Hispanic share",
+H6a-P,linear,other_share,-0.20146110917517657,0.04229798572523546,1.908296851139397e-06,-0.2843636378152274,-0.11855858053512575,81792,pp of presence per pp of other share,
+H6a-P,linear,poverty,-0.2747160225649384,0.027268279160232087,7.157756916762543e-24,-0.32816086763937735,-0.22127117749049938,81792,pp of presence per pp of poverty share,
+H6a-P,linear,log_owner_occ,12.065746487516424,0.5784448782584708,1.264452896847913e-96,10.932015359088165,13.199477615944682,81792,pp of presence per log point of owner-occupied units (log1p),
+H6a-P,linear,flood_eal,6.366382754979502,0.7397733536238317,7.574949107283024e-18,4.916453625154379,7.816311884804626,81792,pp of presence per log point of flood EAL (log1p),
+H6b-P,linear,black_nh_share,-0.023667737056655525,0.008976088119761819,0.008370348655854376,-0.04126054649344654,-0.006074927619864508,24850,"pp of coverage as a share of the program maximum per pp of Black, non-Hispanic share",
+H6b-P,linear,hispanic_share,-0.059593826193495535,0.011543035314933371,2.433457245229746e-07,-0.0822177596830389,-0.036969892703952165,24850,pp of coverage as a share of the program maximum per pp of Hispanic share,
+H6b-P,linear,asian_nh_share,0.39574019596364884,0.041015447598797564,4.9848562834397775e-22,0.31535139586021577,0.4761289960670819,24850,"pp of coverage as a share of the program maximum per pp of Asian, non-Hispanic share",
+H6b-P,linear,other_share,0.03551011515998511,0.035278726826228325,0.31414681141770806,-0.03363491883984945,0.10465514915981966,24850,pp of coverage as a share of the program maximum per pp of other share,
+H6b-P,linear,poverty,-0.4122127135744448,0.015790003328441823,3.1223028801798025e-150,-0.4431605514139583,-0.38126487573493123,24850,pp of coverage as a share of the program maximum per pp of poverty share,
+H6b-P,linear,log_owner_occ,1.8689096365697462,0.3497288569699865,9.097695860864631e-08,1.1834536725542126,2.5543656005852795,24850,pp of coverage as a share of the program maximum per log point of owner-occupied units (log1p),
+H6b-P,linear,flood_eal,-1.521765658246183,0.25406359679578905,2.1022371763825512e-09,-2.019721157748635,-1.0238101587437307,24850,pp of coverage as a share of the program maximum per log point of flood EAL (log1p),
+H6c-P,linear,black_nh_share,0.08488128953947637,0.01948951344270955,1.3292802166125444e-05,0.04668254511555641,0.12308003396339631,24850,"pp of share of policies with contents cover per pp of Black, non-Hispanic share",
+H6c-P,linear,hispanic_share,-0.08696917847796133,0.02562504502781822,0.0006890152849772214,-0.13719334383470222,-0.036745013121220436,24850,pp of share of policies with contents cover per pp of Hispanic share,
+H6c-P,linear,asian_nh_share,0.3340996258498277,0.153499113408229,0.02951360915600658,0.03324689191086955,0.6349523597887858,24850,"pp of share of policies with contents cover per pp of Asian, non-Hispanic share",
+H6c-P,linear,other_share,0.18611415446140878,0.049044653294988805,0.0001477685399511805,0.08998840036897703,0.2822399085538405,24850,pp of share of policies with contents cover per pp of other share,
+H6c-P,linear,poverty,-0.46340820382162634,0.033770053733960075,7.44945511962879e-43,-0.5295962928961705,-0.39722011474708224,24850,pp of share of policies with contents cover per pp of poverty share,
+H6c-P,linear,log_owner_occ,5.072061924271874,0.7301329904110968,3.7375889119523654e-12,3.6410275591415955,6.503096289402152,24850,pp of share of policies with contents cover per log point of owner-occupied units (log1p),
+H6c-P,linear,flood_eal,-5.051744861805413,0.689165412562244,2.2974842383299265e-13,-6.4024842498181,-3.7010054737927267,24850,pp of share of policies with contents cover per log point of flood EAL (log1p),
