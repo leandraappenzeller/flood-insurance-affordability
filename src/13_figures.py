@@ -86,6 +86,7 @@ OUTPUTS   output/figures/data/acs_mismatch_by_state_<year>.png
           output/figures/data/poverty_share_by_state_B17001.png
           output/figures/data/tract_corr_owner_occupied_vs_free_and_clear.png
           output/figures/data/unmatched_tracts_by_cause_and_state.png
+          output/figures/sq1/fiar_benchmark_<year>_<year>_<year>.png
           output/figures/sq1/fiar_benchmark_<year>_vs_<year>.png
           output/figures/sq1/fiar_benchmark_comparison.png
           output/figures/sq1/fiar_distribution_shift_<year>_<year>.png
