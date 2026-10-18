@@ -2070,6 +2070,13 @@ def _units_merged(units_path: str, geo_keys) -> int:
 #: that holds the 2025 snapshot; its 2023 and 2024 counts equal the primary file's.
 H2_CONTEXT_YEARS: tuple[int, ...] = (2023, 2024, 2025)
 
+#: One colour per quantity, the same in figures A and B (author ruling
+#: 2026-10-18: not one colour per year). Each quantity takes the colour of the
+#: H2 margin it underlies: policies -> CER, coverage -> CDI, deductible -> DII.
+H2_QUANTITY_COLORS: dict[str, str] = {"policies": MARGIN_COLORS["CER"],
+                                      "coverage": MARGIN_COLORS["CDI"],
+                                      "deductible": MARGIN_COLORS["DII"]}
+
 
 def _h2_universe_totals(nfip_path: str, years: tuple[int, ...]) -> pd.DataFrame:
     """Per 31 December of *years*, over every policy of the analysis universe in
@@ -2101,20 +2108,22 @@ def _h2_universe_totals(nfip_path: str, years: tuple[int, ...]) -> pd.DataFrame:
 
 def _draw_h2_bars(tot: pd.DataFrame, panels: tuple, title: str, note: str,
                   out_path: str) -> None:
-    """One bar panel per (column, scale, y label, value format) of *panels*: the
-    years of *tot* as bars from zero in their year colours, each value on its
+    """One bar panel per (column, scale, y label, value format, colour) of
+    *panels*: the years of *tot* as bars from zero, all in the panel's colour
+    (one colour per quantity, not per year), each value on its
     bar and the change from the previous year-end between the bars; *title*
     above, *note* as the grey footnote. Saves *out_path*."""
     fig, axes = plt.subplots(1, len(panels), figsize=(10, 4.6))
     x = np.arange(len(tot))
-    for ax, (col, scale, ylabel, fmt) in zip(np.atleast_1d(axes), panels, strict=True):
+    for ax, (col, scale, ylabel, fmt, colour) in zip(np.atleast_1d(axes), panels,
+                                                     strict=True):
         v = (tot[col] / scale).to_numpy()
-        ax.bar(x, v, width=0.6, color=[year_color(y) for y in tot["year"]], zorder=3)
+        ax.bar(x, v, width=0.6, color=colour, zorder=3)
         for xi, vi in zip(x, v, strict=True):
             ax.annotate(fmt.format(vi), (xi, vi), textcoords="offset points", xytext=(0, 3),
                         ha="center", va="bottom", fontsize=GL.STYLE_ANNOT, fontweight="bold")
         for i in range(1, len(v)):
-            ax.annotate(f"{100.0 * (v[i] / v[i - 1] - 1.0):+.1f} %",
+            ax.annotate(f"{100.0 * (v[i] / v[i - 1] - 1.0):+.1f} %".replace("-", "\u2212"),
                         ((x[i - 1] + x[i]) / 2.0, 1.10 * max(v[i - 1], v[i])),
                         ha="center", va="bottom", fontsize=GL.STYLE_ANNOT, color="#333333")
         ax.set_xticks(x)
@@ -2142,8 +2151,10 @@ def draw_h2_universe_totals(inputs: dict, out_path: str) -> None:
     """H2 context figure A: policies in force and total coverage at the three
     year-ends (all universe policies, not the H2 samples). Reads nfip."""
     _draw_h2_bars(_h2_universe_totals(inputs["nfip"], H2_CONTEXT_YEARS),
-                  (("policies", 1e6, "Policies in force (millions)", "{:.2f}"),
-                   ("coverage", 1e9, f"Total coverage ({GL.USD_BILLION})", "{:,.0f}")),
+                  (("policies", 1e6, "Policies in force (millions)", "{:.2f}",
+                    H2_QUANTITY_COLORS["policies"]),
+                   ("coverage", 1e9, f"Total coverage ({GL.USD_BILLION})", "{:,.0f}",
+                    H2_QUANTITY_COLORS["coverage"])),
                   f"NFIP policies in force and total coverage, {_H2_PERIOD}",
                   _H2_UNIVERSE_NOTE, out_path)
 
@@ -2154,9 +2165,11 @@ def draw_h2_per_policy(inputs: dict, out_path: str) -> None:
     behind CDI and DII, Section 3.3.2). Reads nfip."""
     _draw_h2_bars(_h2_universe_totals(inputs["nfip"], H2_CONTEXT_YEARS),
                   (("coverage_per_policy", 1e3,
-                    f"Mean coverage per policy ({GL.USD_THOUSAND})", "{:,.1f}"),
+                    f"Mean coverage per policy ({GL.USD_THOUSAND})", "{:,.1f}",
+                    H2_QUANTITY_COLORS["coverage"]),
                    ("building_deductible_per_policy", 1.0,
-                    f"Mean building deductible per policy ({GL.USD})", "{:,.0f}")),
+                    f"Mean building deductible per policy ({GL.USD})", "{:,.0f}",
+                    H2_QUANTITY_COLORS["deductible"])),
                   f"Coverage and building deductible per NFIP policy, {_H2_PERIOD}",
                   _H2_UNIVERSE_NOTE + " The building deductible is mapped from FEMA's "
                   "deductible codes (Section 3.3.2).", out_path)
