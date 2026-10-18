@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-18T13:49:02+00:00",
-  "runtime_seconds": 33.179,
+  "executed_utc": "2026-10-18T13:53:52+00:00",
+  "runtime_seconds": 54.857,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "99be704a9a19089c0cedda9acd642cce4eb0fb31",
+    "commit": "2083e47dc3071e4f9b5fb17756ca3b88e1987af9",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -1383,6 +1383,8 @@
     "output/figures/sq2/h2_policies_and_coverage_2023_2025.png",
     "output/figures/sq2/sq2_raw_by_fiar.png",
     "output/figures/sq2/sq2_raw_by_poverty.png",
+    "output/figures/sq2/sq2_raw_zoom_by_fiar.png",
+    "output/figures/sq2/sq2_raw_zoom_by_poverty.png",
     "output/figures/sq2/sq2t_fig1_hansen_lr_profile.png",
     "output/figures/sq2/sq2t_fig2_cer_regime_level_shift.png",
     "output/figures/sq2/sq2t_fig3_h3_sign_specification_artifact.png",
@@ -1698,6 +1700,8 @@
     "output/figures/sq2/h2_policies_and_coverage_2023_2025.png": "31fc16219aaebd822107693d6538193d15ab7f6fe6ba721b6e5199e78f08b45f",
     "output/figures/sq2/sq2_raw_by_fiar.png": "f6d2fb2e76d5eb1ea827866eea45b2a8e0abd5e4ae2a2fc079e2a7df31e0e298",
     "output/figures/sq2/sq2_raw_by_poverty.png": "907fd52276aac7b1efa287710811a9f789eb4e2832a574d5c04fb60f1d0999bc",
+    "output/figures/sq2/sq2_raw_zoom_by_fiar.png": "cbb3b85ea87f8d0eeb6a85368d6db0e78a831ea799df882e5eb7d868237aeee1",
+    "output/figures/sq2/sq2_raw_zoom_by_poverty.png": "227ae002155a7da0712ebfa74f856be167d39255ffdc69d44d5cb17b6e623531",
     "output/figures/sq2/sq2t_fig1_hansen_lr_profile.png": "5e8bb1e0691e5b445aabbd4de9480a39a914508b1e70159fce961ae56e28376b",
     "output/figures/sq2/sq2t_fig2_cer_regime_level_shift.png": "6db5ca2f811524b324f50b5c8c2ea2e0b89eed21491295729b890f5aa1586405",
     "output/figures/sq2/sq2t_fig3_h3_sign_specification_artifact.png": "aaa8447d2f343557e7281ebb9c7b00504dbf1aee1c3f9ab2fcc3ce35d5d4df03",
@@ -1718,7 +1722,7 @@
     "output/figures/sq2/sq2t_fig6b_hls_set_cdi_fiar_censoring_controls_b999.png": "bc3cbc75e752112e3ae4388bfb5b022e5ee1a68e019beb59313ddcb33d07cb7b"
   },
   "figures_not_drawn": {},
-  "n_figures_registered": 51,
+  "n_figures_registered": 53,
   "figure_groups": {
     "income_distribution_national": "data",
     "owner_occupied_share_by_state_B25003": "data",
@@ -1757,6 +1761,8 @@
     "sq2t_fig4_margin_consistency_at_cer_break": "sq2",
     "sq2_raw_by_fiar": "sq2",
     "sq2_raw_by_poverty": "sq2",
+    "sq2_raw_zoom_by_fiar": "sq2",
+    "sq2_raw_zoom_by_poverty": "sq2",
     "sq2t_fig5_household_burden_share_distribution": "sq2",
     "sq2t_fig6_hls_set_cer_fiar_bivariate": "sq2",
     "sq2t_fig6_hls_set_cer_fiar_censoring_controls": "sq2",
