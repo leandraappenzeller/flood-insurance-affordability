@@ -98,6 +98,8 @@ OUTPUTS   output/figures/data/acs_mismatch_by_state_<year>.png
           output/figures/sq2/h2_policies_and_coverage_<year>_<year>.png
           output/figures/sq2/sq2_raw_by_fiar.png
           output/figures/sq2/sq2_raw_by_poverty.png
+          output/figures/sq2/sq2_raw_zoom_by_fiar.png
+          output/figures/sq2/sq2_raw_zoom_by_poverty.png
           output/figures/sq2/sq2t_fig1_hansen_lr_profile.png
           output/figures/sq2/sq2t_fig2_cer_regime_level_shift.png
           output/figures/sq2/sq2t_fig3_h3_sign_specification_artifact.png
@@ -2924,7 +2926,8 @@ def draw_hls_set_b999(inputs: dict, out_path: str, *, cell: tuple[str, str, str]
 # #####################################################################
 # CER, CDI and DII against the threshold variable of the bivariate H3 cell,
 # per tract unit, before any model: every unit, 20 quantile-bin means with a
-# county-clustered 95 % CI, a LOWESS curve and the cell's tau_hat.
+# county-clustered 95 % CI, a LOWESS curve and the cell's tau_hat; and a detail
+# view of the same bins and LOWESS (sq2_raw_zoom_), without points or tau_hat.
 
 #: Threshold variable of the per-cell panel -> the labels key of its axis.
 RAW_VARIABLES: dict[str, str] = {"FIAR": "FIAR_axis", "poverty": "poverty"}
@@ -2976,6 +2979,42 @@ def _raw_summary_row(summary: pd.DataFrame, outcome: str, variable: str):
     return sel.iloc[0]
 
 
+def _raw_units(inputs: dict) -> pd.DataFrame:
+    """The unit map (county, is_merged) indexed by unit_id as text."""
+    units = (pd.read_parquet(inputs["units"], columns=["unit_id", "county", "is_merged"])
+             .drop_duplicates("unit_id"))
+    return units.set_index(units["unit_id"].astype(str))
+
+
+def _raw_cell(inputs: dict, o: str, variable: str, units: pd.DataFrame) -> dict:
+    """The (outcome *o*, *variable*) bivariate cell in percent: x, y and the
+    county per finite unit, n_merged among them. Checks the file name, the
+    variable, unique unit ids and a county for every unit."""
+    path = inputs[f"panel_{o}"]
+    _check_cell_file(path, core_io.THRESHOLD_H3_PANEL_FILENAME_TMPL.format(
+        stem=f"{o}_{variable}_bivariate"))
+    p = pd.read_parquet(path, columns=["unit_id", "fiar", "outcome_value",
+                                       "threshold_variable"])
+    # the column is named fiar in every cell; it holds the cell's variable
+    found = set(p["threshold_variable"].astype(str))
+    if found != {variable}:
+        raise ValueError(f"{os.path.basename(path)}: threshold_variable {found}, "
+                         f"expected {variable!r}")
+    if p["unit_id"].duplicated().any():
+        raise ValueError(f"{os.path.basename(path)}: unit_id is not unique")
+    uid = p["unit_id"].astype(str)
+    p["county"] = uid.map(units["county"])
+    p["is_merged"] = uid.map(units["is_merged"])
+    if p["county"].isna().any():
+        raise ValueError(f"{o}: {int(p['county'].isna().sum())} units have no county "
+                         "in the unit map")
+    x = 100.0 * p["fiar"].to_numpy(dtype=float)
+    y = 100.0 * p["outcome_value"].to_numpy(dtype=float)
+    ok = np.isfinite(x) & np.isfinite(y)
+    return {"x": x[ok], "y": y[ok], "county": p["county"].to_numpy()[ok],
+            "n_merged": int(p.loc[ok, "is_merged"].fillna(False).astype(bool).sum())}
+
+
 def draw_raw_relationship(inputs: dict, out_path: str, *, variable: str) -> dict:
     """Three panels (CER, CDI, DII) against *variable* ("FIAR" or "poverty").
 
@@ -2986,35 +3025,13 @@ def draw_raw_relationship(inputs: dict, out_path: str, *, variable: str) -> dict
     key = RAW_VARIABLES[variable]
     per = GL.period(min(YEARS), max(YEARS))
     summary = pd.read_csv(inputs["summary"])
-    units = (pd.read_parquet(inputs["units"], columns=["unit_id", "county", "is_merged"])
-             .drop_duplicates("unit_id"))
-    units = units.set_index(units["unit_id"].astype(str))
+    units = _raw_units(inputs)
 
     fig, axes = plt.subplots(1, len(_SQ2T_OUTCOMES), figsize=(15.0, 5.4))
     drawn: dict[str, dict] = {}
     for ax, o in zip(axes, _SQ2T_OUTCOMES, strict=False):
-        path = inputs[f"panel_{o}"]
-        _check_cell_file(path, core_io.THRESHOLD_H3_PANEL_FILENAME_TMPL.format(
-            stem=f"{o}_{variable}_bivariate"))
-        p = pd.read_parquet(path, columns=["unit_id", "fiar", "outcome_value",
-                                           "threshold_variable"])
-        # the column is named fiar in every cell; it holds the cell's variable
-        found = set(p["threshold_variable"].astype(str))
-        if found != {variable}:
-            raise ValueError(f"{os.path.basename(path)}: threshold_variable {found}, "
-                             f"expected {variable!r}")
-        if p["unit_id"].duplicated().any():
-            raise ValueError(f"{os.path.basename(path)}: unit_id is not unique")
-        uid = p["unit_id"].astype(str)
-        p["county"] = uid.map(units["county"])
-        p["is_merged"] = uid.map(units["is_merged"])
-        if p["county"].isna().any():
-            raise ValueError(f"{o}: {int(p['county'].isna().sum())} units have no county "
-                             "in the unit map")
-        x = 100.0 * p["fiar"].to_numpy(dtype=float)
-        y = 100.0 * p["outcome_value"].to_numpy(dtype=float)
-        ok = np.isfinite(x) & np.isfinite(y)
-        x, y, county = x[ok], y[ok], p["county"].to_numpy()[ok]
+        cell = _raw_cell(inputs, o, variable, units)
+        x, y, county = cell["x"], cell["y"], cell["county"]
         row = _raw_summary_row(summary, o, variable)
 
         y_lo, y_hi = np.percentile(y, [1, 99])
@@ -3059,8 +3076,7 @@ def draw_raw_relationship(inputs: dict, out_path: str, *, variable: str) -> dict
                      fontsize=GL.STYLE_PANEL)
         ax.grid(True, alpha=0.24, zorder=0)
         n_comp = row.get("tau_ci_n_components", np.nan)
-        drawn[o] = {"bins": bins, "n": int(ok.sum()),
-                    "n_merged": int(p.loc[ok, "is_merged"].fillna(False).astype(bool).sum()),
+        drawn[o] = {"bins": bins, "n": len(x), "n_merged": cell["n_merged"],
                     "n_outside": int((~inside).sum()), "tau_hat_pct": tau,
                     "tau_line_x": float(tau_line.get_xdata()[0]), "band": band,
                     "covers_full_support": full,
@@ -3117,6 +3133,79 @@ def draw_raw_relationship(inputs: dict, out_path: str, *, variable: str) -> dict
             handle.set_sizes([18])
             handle.set_alpha(0.8)
     fig.tight_layout(rect=(0, h + 0.08, 1, 1))
+    _save(fig, out_path, tight=False)
+    return drawn
+
+
+#: Detail view (author rulings 2026-10-18): no unit points, one y-scale per
+#: panel fitted to the bin CIs and the LOWESS curve (zero always inside), x
+#: limited to the 1st-99th percentile, no tau_hat and no LR set. The full view
+#: above stays (appendix): it alone shows the unit dispersion and tau_hat.
+RAW_ZOOM_PAD: float = 0.08
+
+
+def draw_raw_relationship_zoom(inputs: dict, out_path: str, *, variable: str) -> dict:
+    """Detail view of draw_raw_relationship: the same cells, bins and LOWESS,
+    on axes zoomed to them. Returns per outcome the bins, n, xlim and ylim."""
+    from statsmodels.nonparametric.smoothers_lowess import lowess
+
+    key = RAW_VARIABLES[variable]
+    per = GL.period(min(YEARS), max(YEARS))
+    units = _raw_units(inputs)
+    xname = GL.label(key, False)
+
+    fig, axes = plt.subplots(1, len(_SQ2T_OUTCOMES), figsize=(15.0, 4.9))
+    drawn: dict[str, dict] = {}
+    for ax, o in zip(axes, _SQ2T_OUTCOMES, strict=True):
+        cell = _raw_cell(inputs, o, variable, units)
+        x, y, county = cell["x"], cell["y"], cell["county"]
+        bins = raw_bins(x, y, county)
+        whisk = bins["se"].notna()
+        ax.errorbar(bins.loc[whisk, "x_mean"], bins.loc[whisk, "y_mean"],
+                    yerr=RAW_Z95 * bins.loc[whisk, "se"], fmt="o", ms=5, lw=1.2,
+                    capsize=2.5, color="#0072B2", zorder=4,
+                    label=f"mean of {RAW_N_BINS} quantile bins, "
+                          f"{GL.ci('mean_county_cluster')}")
+        if (~whisk).any():
+            ax.plot(bins.loc[~whisk, "x_mean"], bins.loc[~whisk, "y_mean"], "o", ms=5,
+                    color="#0072B2", zorder=4)
+        x_lo, x_hi = np.percentile(x, [1, 99])
+        core = (x >= x_lo) & (x <= x_hi)
+        curve = lowess(y[core], x[core], frac=RAW_LOWESS_FRAC, it=0, return_sorted=True)
+        ax.plot(curve[:, 0], curve[:, 1], color="#D55E00", lw=2.0, zorder=5, label="LOWESS")
+        ax.axhline(0.0, color="0.45", lw=0.9, zorder=2)
+
+        half = RAW_Z95 * bins["se"].fillna(0.0)
+        lo = min(0.0, float((bins["y_mean"] - half).min()), float(curve[:, 1].min()))
+        hi = max(0.0, float((bins["y_mean"] + half).max()), float(curve[:, 1].max()))
+        pad = RAW_ZOOM_PAD * (hi - lo)
+        ylim = (lo - pad, hi + pad)
+        xlim = (0.0, 1.03 * x_hi)
+        ax.set_ylim(*ylim)
+        ax.set_xlim(*xlim)
+        ax.set_xlabel(GL.label(key))
+        ax.set_ylabel(f"change {per} ({GL.PCT})")
+        ax.set_title(f"{GL.cap(GL.label(o, False))} against {xname}, {per}",
+                     fontsize=GL.STYLE_PANEL)
+        ax.grid(True, alpha=0.24, zorder=0)
+        drawn[o] = {"bins": bins, "n": len(x), "xlim": xlim, "ylim": ylim}
+
+    handles, labels = axes[0].get_legend_handles_labels()
+    note = " ".join([
+        f"Dots: means of {RAW_N_BINS} {xname}-quantile bins of the tract units of each "
+        "cell's estimation sample ("
+        + "; ".join(f"{GL.abbr(o)} n = {d['n']:,}" for o, d in drawn.items())
+        + f"), at the bin's mean {xname}; whiskers: {GL.ci('mean_county_cluster')} (CR1).",
+        f"Line: LOWESS (frac {RAW_LOWESS_FRAC}) over the 1st-99th percentile of {xname}.",
+        f"Detail view: x limited to the 1st-99th percentile of {xname}; each panel has "
+        "its own y-scale. Unit-level dispersion and the estimated threshold: full-scale "
+        "version in the appendix.",
+        GL.sign_note(list(_SQ2T_OUTCOMES)),
+    ])
+    h = _footnote(fig, note, y=0.005, fontsize=GL.STYLE_ANNOT, color="#444444")
+    fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, h + 0.01),
+               ncol=len(handles), fontsize=8.5, frameon=False)
+    fig.tight_layout(rect=(0, h + 0.07, 1, 1))
     _save(fig, out_path, tight=False)
     return drawn
 
@@ -3445,6 +3534,14 @@ FIGURES: tuple[Figure, ...] = (
                                "tau_ci_covers_full_support", "tau_ci_n_components"),
               "units": _cols(_UNITS, "unit_id", "county", "is_merged")},
              functools.partial(draw_raw_relationship, variable=v))
+      for v in RAW_VARIABLES),
+    *(Figure(f"sq2_raw_zoom_by_{v.lower()}", "sq2",
+             {**{f"panel_{o}": Input(
+                     _PANEL_PATH_TMPL.format(stem=f"{o}_{v}_bivariate"),
+                     ("unit_id", "fiar", "outcome_value", "threshold_variable"), _P10T)
+                 for o in _SQ2T_OUTCOMES},
+              "units": _cols(_UNITS, "unit_id", "county", "is_merged")},
+             functools.partial(draw_raw_relationship_zoom, variable=v))
       for v in RAW_VARIABLES),
     Figure("sq2t_fig5_household_burden_share_distribution", "sq2",
            {"hbs": Input(f"output/tables/sq2/primary/{core_io.THRESHOLD_H3_HBS_TABLE}",
