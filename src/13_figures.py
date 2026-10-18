@@ -1611,6 +1611,75 @@ def draw_benchmark_comparison(inputs: dict, out_path: str) -> None:
               f"-> {r['h1_verdict_this_benchmark']}")
 
 
+def draw_benchmark_timeline(inputs: dict, out_path: str) -> None:
+    """The H1 benchmark comparison with the 2020 snapshot added: CBO's published
+    2016 value (a fixed point) and this thesis's equal-tract median FIAR for 2020
+    (09f) and 2024 (09), each with its county-block CI, on one axis, with the
+    benchmark as a vertical reference line. Reads the two benchmark tables (one
+    CBO row each); the printed gaps come from their difference columns."""
+    est_col, bench_col = "#1d4e89", "#d35400"
+    rows = []
+    for key in ("bench_2020", "bench_2024"):
+        bc = pd.read_csv(inputs[key])
+        r = bc[bc["benchmark_id"] == "CBO"].iloc[0]
+        rows.append(r)
+    bm = 100 * float(rows[0]["benchmark_value"])
+    _assert_drawn("fiar_benchmark_2016_2020_2024", "benchmark (%)",
+                  100 * float(rows[1]["benchmark_value"]), bm, tol=1e-12)
+    labels = ["2016: CBO (2017), published benchmark",
+              f"{int(rows[0]['year'])}: this thesis, last snapshot before Risk Rating 2.0",
+              f"{int(rows[1]['year'])}: this thesis, every policy rated under Risk Rating 2.0"]
+    y = [2.0, 1.0, 0.0]
+
+    fig, ax = plt.subplots(figsize=(9.0, 3.9))
+    ax.axvline(bm, color=bench_col, lw=1.0, ls="--", zorder=1)
+    ax.plot([bm], [y[0]], marker="D", ms=8, color=bench_col, zorder=4)
+    ax.annotate(f"{bm:.2f}%", (bm, y[0]), textcoords="offset points", xytext=(0, 11),
+                ha="center", fontsize=GL.STYLE_ANNOT, color=bench_col, fontweight="bold")
+    for yi, r in zip(y[1:], rows, strict=True):
+        e, lo, hi = (100 * float(r[c]) for c in ("estimate", "ci_low", "ci_high"))
+        _assert_drawn("fiar_benchmark_2016_2020_2024", "difference (pp)", e - bm,
+                      float(r["difference_percentage_points"]), tol=0.005)
+        ax.plot([lo, hi], [yi, yi], color=est_col, lw=2.6, solid_capstyle="butt", zorder=3)
+        ax.plot([e], [yi], marker="o", ms=8, color=est_col, zorder=4)
+        ax.annotate(f"{e:.2f}%", (e, yi), textcoords="offset points", xytext=(0, 11),
+                    ha="center", fontsize=GL.STYLE_ANNOT, color=est_col, fontweight="bold")
+        ax.annotate(f"{float(r['difference_percentage_points']):+.2f} pp vs benchmark\n"
+                    f"{int(r['n_tracts']):,} tracts",
+                    (hi, yi), textcoords="offset points", xytext=(12, 0), ha="left",
+                    va="center", fontsize=7.6, color="#333333")
+    ax.set_yticks(y)
+    ax.set_yticklabels([GL.wrap(lab, 2.6, 8) for lab in labels], fontsize=8)
+    ax.set_ylim(-0.6, 2.7)
+    x_hi = max(100 * float(r["ci_high"]) for r in rows)
+    ax.set_xlim(bm - 0.08, x_hi + 0.17)
+    ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.2f}"))
+    ax.set_xlabel(GL.label("FIAR"), fontsize=9)
+    ax.grid(axis="x", color="#e8e8e8", lw=0.6, zorder=0)
+    ax.spines[["top", "right", "left"]].set_visible(False)
+    ax.legend(handles=[
+        Line2D([0], [0], marker="o", color="w", markerfacecolor=est_col, ms=8,
+               label=f"this thesis, equal-tract median; "
+                     f"{GL.ci('county_block_bootstrap', n_draws=_n_draws(rows[1].to_frame().T))}"),
+        Line2D([0], [0], marker="D", color="w", markerfacecolor=bench_col, ms=8,
+               label="published benchmark (fixed; no reported uncertainty)"),
+    ], fontsize=7.5, loc="upper right", framealpha=0.95, edgecolor="none")
+    fig.suptitle(f"Tract-median {GL.label('FIAR', False)}, 2016, 2020 and "
+                 f"{int(rows[1]['year'])}, against the pre-reform CBO benchmark",
+                 fontsize=GL.STYLE_TITLE, y=1.0)
+    h = _footnote(fig, "2020 and 2024: the same construction (primary single-family "
+                       "policies in force at 31 December, at least ten policies per tract, "
+                       "ACS five-year median household income of the release ending in that "
+                       "year), except that the 2020 floor applies to 2020 alone. 2016: CBO's "
+                       "tract-median ratio, built with a different denominator, snapshot "
+                       "date and policy floor (Section 3.4.1); a fixed reference, not a "
+                       "point on the same series. Descriptive; no comparison identifies an "
+                       "effect of the reform.",
+                  fontsize=GL.STYLE_ANNOT, color="#444444")
+    fig.tight_layout(rect=(0, h + 0.01, 1, 0.95))
+    _save(fig, out_path)
+
+
 def draw_upper_tail(inputs: dict, out_path: str) -> None:
     """ROB5: P90/P50 and P95/P50 levels per year (cross-section vs balanced
     panel) and the paired balanced-panel change with its CI and Holm p."""
@@ -4259,6 +4328,13 @@ FIGURES: tuple[Figure, ...] = (
                                "relative_difference_percent", "h1_verdict_this_benchmark",
                                "bootstrap_draws")},
            draw_benchmark_comparison),
+    # Section 4.2 (2026-10-18): the H1 comparison with the 2020 snapshot on one axis.
+    Figure("fiar_benchmark_2016_2020_2024", "sq1",
+           {key: _cols(inp, "benchmark_id", "benchmark_value", "year", "estimate", "ci_low",
+                       "ci_high", "difference_percentage_points", "n_tracts",
+                       "bootstrap_draws")
+            for key, inp in (("bench_2020", _BENCH_2020), ("bench_2024", _BENCH))},
+           draw_benchmark_timeline),
     Figure("fiar_upper_tail_concentration", "sq1", {"r05": _R05}, draw_upper_tail),
     Figure("fiar_distribution_shift_2023_2024", "sq1",
            {**_per_year("fiar", _cols(_FIAR, "FIAR_median", "n_policies")),
