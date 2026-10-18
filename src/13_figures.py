@@ -1387,6 +1387,96 @@ def draw_premium_and_income(inputs: dict, out_path: str) -> None:
         print(line)
 
 
+#: Section 4.1, Figure 4: the burden lines (shares of income), the bins and the
+#: ACS top code of B19013 (Section 3.3.1).
+PREMIUM_INCOME_FIAR_LINES: tuple[float, ...] = (0.01, 0.02, 0.05)
+PREMIUM_INCOME_LINE_STYLES: tuple[str, ...] = ("-", "--", ":")
+PREMIUM_INCOME_N_BINS: int = 20
+ACS_TOP_CODE_USD: float = 250_001.0
+ACS_SPAN_YEARS: int = 5
+_LOG_TICKS_X: tuple[float, ...] = (10, 25, 50, 100, 250)                  # USD thousand
+_LOG_TICKS_Y: tuple[float, ...] = (300, 500, 1_000, 2_000, 4_000)         # USD
+
+
+def draw_premium_vs_income(inputs: dict, out_path: str, *, log_axes: bool) -> None:
+    """Tract median annual premium against tract median household income: the
+    SQ1 sample of the last year, every tract once, as H1 weights them.
+
+    The black line is the median premium in PREMIUM_INCOME_N_BINS income bins
+    holding equal numbers of tracts, at each bin's median income; the red lines
+    are the premiums equal to 1, 2 and 5 % of income (a FIAR of that size). No
+    regression line: FIAR is premium over income, so a line fitted to it would
+    describe the definition. *log_axes* draws both axes logarithmic (the FIAR
+    lines are then parallel), else both linear from zero. *inputs* maps fiar to
+    its path, *out_path* is the PNG written. Returns nothing."""
+    year = max(YEARS)
+    d = pd.read_parquet(inputs["fiar"], columns=["median_premium", "median_hh_income"])
+    d = d[(d["median_premium"] > 0) & (d["median_hh_income"] > 0)]
+    x = d["median_hh_income"].to_numpy(dtype=float) / 1_000
+    y = d["median_premium"].to_numpy(dtype=float)
+    bins = pd.qcut(x, PREMIUM_INCOME_N_BINS, labels=False, duplicates="drop")
+    binned = pd.DataFrame({"x": x, "y": y, "bin": bins}).groupby("bin").median()
+    n_top = int((d["median_hh_income"] >= ACS_TOP_CODE_USD).sum())
+
+    fig, ax = plt.subplots(figsize=(10, 7.4))
+    ax.scatter(x, y, s=4, alpha=0.12, color="#0072B2", linewidths=0, rasterized=True,
+               label=f"census tract (n = {len(d):,})")
+    ax.plot(binned["x"], binned["y"], color="#1a1a1a", lw=2, marker="o", ms=4, zorder=4,
+            label=f"median premium in {len(binned)} income bins (equal numbers of tracts)")
+    if log_axes:
+        ax.set_xscale("log")
+        ax.set_yscale("log")
+        x_lo, x_hi, y_lo, y_hi = 0.9 * x.min(), 1.1 * x.max(), 0.9 * y.min(), 1.1 * y.max()
+        xs = np.geomspace(x_lo, x_hi, 400)
+    else:
+        x_lo, x_hi, y_lo, y_hi = 0.0, 1.05 * x.max(), 0.0, 1.05 * y.max()
+        xs = np.linspace(x_lo, x_hi, 400)
+    # a line's label sits where it leaves the plot, kept below the legend in the
+    # upper-left corner
+    label_top = y_hi / 1.8 if log_axes else 0.80 * y_hi
+    for share, style in zip(PREMIUM_INCOME_FIAR_LINES, PREMIUM_INCOME_LINE_STYLES, strict=True):
+        ys = share * 1_000 * xs
+        ax.plot(xs, ys, color="#c0392b", lw=1.1, ls=style, zorder=3)
+        shown = (ys >= y_lo) & (ys <= label_top)
+        if shown.any():
+            xi = float(xs[shown][-1])
+            ax.annotate(f"FIAR = {100 * share:.0f} %", (xi, share * 1_000 * xi),
+                        xytext=(-4, 4), textcoords="offset points", ha="right",
+                        va="bottom", fontsize=GL.STYLE_ANNOT, color="#c0392b")
+    ax.set_xlim(x_lo, x_hi)
+    ax.set_ylim(y_lo, y_hi)
+    if log_axes:
+        ax.set_xticks([t for t in _LOG_TICKS_X if x_lo <= t <= x_hi])
+        ax.set_yticks([t for t in _LOG_TICKS_Y if y_lo <= t <= y_hi])
+        ax.xaxis.set_minor_formatter(mticker.NullFormatter())
+        ax.yaxis.set_minor_formatter(mticker.NullFormatter())
+    ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    ax.set_xlabel(f"{GL.cap(GL.label('income', False))} ({GL.USD_THOUSAND})")
+    ax.set_ylabel(GL.cap(GL.label("premium")))
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    legend = ax.legend(loc="upper left", frameon=True, framealpha=0.95, edgecolor="none",
+                       fontsize=GL.STYLE_LEGEND, markerscale=3)
+    legend.set_zorder(5)
+    for handle in legend.legend_handles:
+        handle.set_alpha(1.0)
+    ax.set_title(f"Median annual premium and median household income, census tracts, {year}",
+                 fontsize=GL.STYLE_TITLE)
+    foot = (f"Points: the {len(d):,} tracts of the SQ1 sample (NFIP policies in force at "
+            f"31 December {year}; ACS {year - ACS_SPAN_YEARS + 1}\u2013{year} B19013), each "
+            f"tract once, as in H1. Black line: the median premium within {len(binned)} "
+            f"income bins holding equal numbers of tracts, at each bin's median income. Red "
+            f"lines: a premium equal to 1, 2 or 5 % of the tract's median household income "
+            f"(FIAR). {n_top:,} tracts carry the ACS top code (USD 250,001) and stand in a "
+            f"column at the right edge. "
+            + ("Both axes logarithmic." if log_axes else "Both axes linear from zero.")
+            + " Descriptive.")
+    h = _footnote(fig, foot, fontsize=GL.STYLE_ANNOT)
+    fig.tight_layout(rect=(0, h + 0.01, 1, 1))
+    _save(fig, out_path)
+
+
 def draw_h1_distribution(inputs: dict, out_path: str) -> None:
     """Policy-weighted KDE of FIAR_median in the headline year against the CBO
     benchmark and the published P50/P90/P95."""
@@ -4151,6 +4241,11 @@ FIGURES: tuple[Figure, ...] = (
                              "real_terms_reference_year"),
             "cpi": _CPI},
            draw_premium_and_income),
+    # Section 4.1, Figure 4 (author rulings 2026-10-18): one log and one linear version.
+    *(Figure(f"premium_vs_income_{scale}", "sq1",
+             {"fiar": _cols(_FIAR_MAX, "median_premium", "median_hh_income")},
+             functools.partial(draw_premium_vs_income, log_axes=scale == "log"))
+      for scale in ("log", "linear")),
     Figure("h1_fiar_distribution_vs_benchmarks", "sq1",
            {"fiar_max": _cols(_FIAR_MAX, "FIAR_median", "n_policies"),
             "percentiles": _PCT,
