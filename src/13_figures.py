@@ -94,6 +94,7 @@ OUTPUTS   output/figures/data/acs_mismatch_by_state_<year>.png
           output/figures/sq1/tract_corr_income_vs_fiar_choi_by_contents.png
           output/figures/sq1/tract_corr_income_vs_fiar_median.png
           output/figures/sq1/tract_corr_income_vs_fiar_median_by_contents.png
+          output/figures/sq2/h2_per_policy_coverage_deductible_<year>_<year>.png
           output/figures/sq2/h2_policies_and_coverage_<year>_<year>.png
           output/figures/sq2/sq2_raw_by_fiar.png
           output/figures/sq2/sq2_raw_by_poverty.png
@@ -208,6 +209,7 @@ from scipy import stats
 import core_geo
 import core_io
 import labels as GL
+import nfip_universes
 from config import MIN_POLICIES_PER_TRACT
 
 SCRIPT = "13_figures.py"
@@ -2070,38 +2072,42 @@ H2_CONTEXT_YEARS: tuple[int, ...] = (2023, 2024, 2025)
 
 
 def _h2_universe_totals(nfip_path: str, years: tuple[int, ...]) -> pd.DataFrame:
-    """Policies in force and their total coverage (building plus contents, the
-    CDI coverage of Section 3.3.2) at each 31 December of *years*, over every
-    policy of the analysis universe in *nfip_path*. Returns one row per year."""
+    """Per 31 December of *years*, over every policy of the analysis universe in
+    *nfip_path*: the policies in force, their total and mean coverage (building
+    plus contents, the CDI coverage of Section 3.3.2) and their mean building
+    deductible (the DII deductible; codes through nfip_universes.DEDUCTIBLE_USD,
+    an unmapped code drops out of the mean as in sq2_core). One row per year."""
     nfip_sql = nfip_path.replace("\\", "/")
+    coverage = "totalBuildingInsuranceCoverage + COALESCE(totalContentsInsuranceCoverage, 0)"
+    deductible = ("CASE " + " ".join(f"WHEN buildingDeductibleCode = '{code}' THEN {usd}"
+                                     for code, usd in nfip_universes.DEDUCTIBLE_USD.items())
+                  + " ELSE NULL END")
     con = duckdb.connect()
     rows = []
     for year in years:
-        n, coverage = con.execute(f"""
-            SELECT COUNT(*),
-                   SUM(totalBuildingInsuranceCoverage
-                       + COALESCE(totalContentsInsuranceCoverage, 0))
+        n, total, mean_cov, mean_ded = con.execute(f"""
+            SELECT COUNT(*), SUM({coverage}), AVG({coverage}), AVG({deductible})
             FROM read_parquet('{nfip_sql}')
             WHERE {_match_module().in_force_sql_checked(year)}
         """).fetchone()
         if not n:
             raise ValueError(f"no policy in force at 31 December {year} in {nfip_path}")
-        rows.append({"year": year, "policies": int(n), "coverage": float(coverage)})
+        rows.append({"year": year, "policies": int(n), "coverage": float(total),
+                     "coverage_per_policy": float(mean_cov),
+                     "building_deductible_per_policy": float(mean_ded)})
     con.close()
     return pd.DataFrame(rows)
 
 
-def draw_h2_universe_totals(inputs: dict, out_path: str) -> None:
-    """H2 context figure A: policies in force and total coverage at the three
-    year-ends, as bars from zero with the year-on-year change between them. All
-    policies of the analysis universe, not the H2 samples (the H2 estimates are
-    reported in the text). Reads nfip; returns nothing."""
-    tot = _h2_universe_totals(inputs["nfip"], H2_CONTEXT_YEARS)
-    panels = (("policies", 1e6, "Policies in force (millions)", "{:.2f}"),
-              ("coverage", 1e9, f"Total coverage ({GL.USD_BILLION})", "{:,.0f}"))
-    fig, axes = plt.subplots(1, 2, figsize=(10, 4.6))
+def _draw_h2_bars(tot: pd.DataFrame, panels: tuple, title: str, note: str,
+                  out_path: str) -> None:
+    """One bar panel per (column, scale, y label, value format) of *panels*: the
+    years of *tot* as bars from zero in their year colours, each value on its
+    bar and the change from the previous year-end between the bars; *title*
+    above, *note* as the grey footnote. Saves *out_path*."""
+    fig, axes = plt.subplots(1, len(panels), figsize=(10, 4.6))
     x = np.arange(len(tot))
-    for ax, (col, scale, ylabel, fmt) in zip(axes, panels, strict=True):
+    for ax, (col, scale, ylabel, fmt) in zip(np.atleast_1d(axes), panels, strict=True):
         v = (tot[col] / scale).to_numpy()
         ax.bar(x, v, width=0.6, color=[year_color(y) for y in tot["year"]], zorder=3)
         for xi, vi in zip(x, v, strict=True):
@@ -2118,16 +2124,42 @@ def draw_h2_universe_totals(inputs: dict, out_path: str) -> None:
         ax.tick_params(labelsize=GL.STYLE_TICK)
         ax.grid(axis="y", alpha=0.3, zorder=0)
         ax.grid(axis="x", visible=False)
-    fig.suptitle(f"NFIP policies in force and total coverage, "
-                 f"{H2_CONTEXT_YEARS[0]}\u2013{H2_CONTEXT_YEARS[-1]}", fontsize=GL.STYLE_TITLE)
-    note = GL.wrap("Owner-occupied single-family primary residences (Section 3.2.1) in force "
-                   "at 31 December of each year (Section 3.2.2); coverage is building plus "
-                   "contents coverage. All policies of the analysis universe, not the H2 "
-                   "samples; percentages: change from the previous year-end.",
-                   0.97 * fig.get_figwidth(), 7.0)
+    fig.suptitle(title, fontsize=GL.STYLE_TITLE)
+    note = GL.wrap(note, 0.97 * fig.get_figwidth(), 7.0)
     fig.text(0.01, 0.01, note, ha="left", va="bottom", fontsize=7.0, color="#555555")
     fig.tight_layout(rect=(0, 0.02 + GL.text_height(note, fig.get_figheight(), 7.0), 1, 1))
     _save(fig, out_path, tight=False)
+
+
+_H2_PERIOD = f"{H2_CONTEXT_YEARS[0]}\u2013{H2_CONTEXT_YEARS[-1]}"
+_H2_UNIVERSE_NOTE = ("Owner-occupied single-family primary residences (Section 3.2.1) in "
+                     "force at 31 December of each year (Section 3.2.2); coverage is building "
+                     "plus contents coverage. All policies of the analysis universe, not the "
+                     "H2 samples; percentages: change from the previous year-end.")
+
+
+def draw_h2_universe_totals(inputs: dict, out_path: str) -> None:
+    """H2 context figure A: policies in force and total coverage at the three
+    year-ends (all universe policies, not the H2 samples). Reads nfip."""
+    _draw_h2_bars(_h2_universe_totals(inputs["nfip"], H2_CONTEXT_YEARS),
+                  (("policies", 1e6, "Policies in force (millions)", "{:.2f}"),
+                   ("coverage", 1e9, f"Total coverage ({GL.USD_BILLION})", "{:,.0f}")),
+                  f"NFIP policies in force and total coverage, {_H2_PERIOD}",
+                  _H2_UNIVERSE_NOTE, out_path)
+
+
+def draw_h2_per_policy(inputs: dict, out_path: str) -> None:
+    """H2 context figure B: mean coverage and mean building deductible per policy
+    at the three year-ends (all universe policies, not the H2 samples; the means
+    behind CDI and DII, Section 3.3.2). Reads nfip."""
+    _draw_h2_bars(_h2_universe_totals(inputs["nfip"], H2_CONTEXT_YEARS),
+                  (("coverage_per_policy", 1e3,
+                    f"Mean coverage per policy ({GL.USD_THOUSAND})", "{:,.1f}"),
+                   ("building_deductible_per_policy", 1.0,
+                    f"Mean building deductible per policy ({GL.USD})", "{:,.0f}")),
+                  f"Coverage and building deductible per NFIP policy, {_H2_PERIOD}",
+                  _H2_UNIVERSE_NOTE + " The building deductible is mapped from FEMA's "
+                  "deductible codes (Section 3.3.2).", out_path)
 
 
 # #####################################################################
@@ -3363,6 +3395,8 @@ FIGURES: tuple[Figure, ...] = (
     # Section 4.3, H2 context (2026-10-18): universe totals at three year-ends.
     Figure("h2_policies_and_coverage_2023_2025", "sq2", {"nfip": _NFIP_PASS},
            draw_h2_universe_totals),
+    Figure("h2_per_policy_coverage_deductible_2023_2025", "sq2", {"nfip": _NFIP_PASS},
+           draw_h2_per_policy),
     Figure("sq2t_fig1_hansen_lr_profile", "sq2",
            {f"lr_profile_{o}": Input(_LR_PROFILE[(o, "FIAR", "bivariate")],
                                      ("gamma", "lr_robust", "tau_hat", "lr_critical_value",
