@@ -117,7 +117,8 @@ BINDERS: dict[str, int] = {
 
 # 13 loads 07 lazily (a figure run must not pay for 07 at import), so it calls
 # the wrapper through its loader instead of binding it.
-LOADER_CALLERS: dict[str, int] = {"13_figures.py": 2}
+# The third site (2026-10-18): the H2 context figure's three year-end counts.
+LOADER_CALLERS: dict[str, int] = {"13_figures.py": 3}
 
 # Modules that CONSUME sq2_core's binding: no definition, no binding, no direct
 # call of 07, every site qualified `sq2_core.in_force_sql(...)`.

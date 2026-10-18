@@ -11,14 +11,7 @@ PURPOSE   Draws every registered figure from declared inputs, one function per
           were removed on 2026-10-18 (they rested on 10_SQ2_indicators'
           24,520-unit aggregate, not the H2 samples of Section 3.4.2, and on
           the whole policy file without a snapshot date).
-INPUTS    data/processed/dyn_distribution_tract_national.csv  <- 10_SQ2_indicators
-          data/processed/dyn_income_group_national.csv  <- 10_SQ2_indicators
-          data/processed/dyn_income_levels_national.csv  <- 10_SQ2_indicators
-          data/processed/dyn_indicators_tract_national.csv  <- 10_SQ2_indicators
-          data/processed/dyn_lowinc_cdi_states_national.csv  <- 10_SQ2_indicators
-          data/processed/dyn_lowinc_cdi_summary_national.csv  <- 10_SQ2_indicators
-          data/processed/dyn_robustness_grid_national.csv  <- 10_SQ2_indicators
-          data/processed/fiar_tract_B19013_<year>.parquet  <- 09
+INPUTS    data/processed/fiar_tract_B19013_<year>.parquet  <- 09
           data/processed/fiar_unmatched_tracts_B19013.csv  <- 07
           data/processed/nfip_sfh_analysis.parquet  <- 03
           data/processed/sq1_benchmark_fiar_tract_<year>.parquet  <- 09f
@@ -52,11 +45,6 @@ INPUTS    data/processed/dyn_distribution_tract_national.csv  <- 10_SQ2_indicato
           data/raw/acs_B19013_<year>.parquet  <- 04
           data/raw/acs_B25003_<year>.parquet  <- 04
           data/raw/acs_B25091_<year>.parquet  <- 04
-          data/raw/geo/fl_tracts/cb_<year>_12_tract_500k.shp  <- raw download
-          data/raw/geo/us_tracts/cb_<year>_us_tract_500k.shp  <- raw download
-          data/raw/geojson-counties-fips.json  <- raw download
-          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
-          data/raw/us-states.geojson  <- raw download
           data/reference/cpi_u_reference.csv  <- reference
           output/tables/sq1/benchmark_<year>/sq1_benchmark_03_benchmark_comparison_<year>.csv
               <- 09f
@@ -76,6 +64,7 @@ INPUTS    data/processed/dyn_distribution_tract_national.csv  <- 10_SQ2_indicato
           output/tables/sq2/primary/threshold_h3_summary.csv  <- 10_SQ2_threshold
           output/tables/sq2/robustness/threshold_h3_hls_set_b999.csv  <- 10b
           output/tables/sq2/robustness/threshold_h3_robustness.csv  <- 10b
+          pairs/2024_2025/data/processed/nfip_sfh_analysis.parquet  <- 03
             declared per figure in FIGURES (section 12)
 OUTPUTS   output/figures/data/acs_mismatch_by_state_<year>.png
           output/figures/data/attrition_waterfall.png
@@ -105,6 +94,7 @@ OUTPUTS   output/figures/data/acs_mismatch_by_state_<year>.png
           output/figures/sq1/tract_corr_income_vs_fiar_choi_by_contents.png
           output/figures/sq1/tract_corr_income_vs_fiar_median.png
           output/figures/sq1/tract_corr_income_vs_fiar_median_by_contents.png
+          output/figures/sq2/h2_policies_and_coverage_<year>_<year>.png
           output/figures/sq2/sq2_raw_by_fiar.png
           output/figures/sq2/sq2_raw_by_poverty.png
           output/figures/sq2/sq2t_fig1_hansen_lr_profile.png
@@ -175,7 +165,7 @@ CONTRACT  THE REGISTRY IS THE CONTRACT. FIGURES (section 12) holds one
           Text pins: '_SQ2T_FIG_CANDIDATE = "FIAR"' and
           '_SQ2T_FIG_SPEC = "bivariate"' (test_sq2_intermediates);
           "require_clean_working_tree(BASE_DIR, allow_dirty, SCRIPT)"
-          (test_pass_safety); exactly two call sites of the in-force wrapper
+          (test_pass_safety); exactly three call sites of the in-force wrapper
           (test_in_force_single_definition); no path literal inside a function
           and no GEOID padding, slicing or joining outside core_geo
           (test_figures_registry, which scans this file's text, docstrings
@@ -2070,6 +2060,77 @@ def _units_merged(units_path: str, geo_keys) -> int:
 
 
 # #####################################################################
+# 10a  SQ2 FIGURES: H2 CONTEXT (h2_)
+# #####################################################################
+
+#: Section 4.3, H2 context (author rulings 2026-10-18): the snapshot years shown.
+#: All three are read from the 2024->2025 pass tree's analysis file, the one file
+#: that holds the 2025 snapshot; its 2023 and 2024 counts equal the primary file's.
+H2_CONTEXT_YEARS: tuple[int, ...] = (2023, 2024, 2025)
+
+
+def _h2_universe_totals(nfip_path: str, years: tuple[int, ...]) -> pd.DataFrame:
+    """Policies in force and their total coverage (building plus contents, the
+    CDI coverage of Section 3.3.2) at each 31 December of *years*, over every
+    policy of the analysis universe in *nfip_path*. Returns one row per year."""
+    nfip_sql = nfip_path.replace("\\", "/")
+    con = duckdb.connect()
+    rows = []
+    for year in years:
+        n, coverage = con.execute(f"""
+            SELECT COUNT(*),
+                   SUM(totalBuildingInsuranceCoverage
+                       + COALESCE(totalContentsInsuranceCoverage, 0))
+            FROM read_parquet('{nfip_sql}')
+            WHERE {_match_module().in_force_sql_checked(year)}
+        """).fetchone()
+        if not n:
+            raise ValueError(f"no policy in force at 31 December {year} in {nfip_path}")
+        rows.append({"year": year, "policies": int(n), "coverage": float(coverage)})
+    con.close()
+    return pd.DataFrame(rows)
+
+
+def draw_h2_universe_totals(inputs: dict, out_path: str) -> None:
+    """H2 context figure A: policies in force and total coverage at the three
+    year-ends, as bars from zero with the year-on-year change between them. All
+    policies of the analysis universe, not the H2 samples (the H2 estimates are
+    reported in the text). Reads nfip; returns nothing."""
+    tot = _h2_universe_totals(inputs["nfip"], H2_CONTEXT_YEARS)
+    panels = (("policies", 1e6, "Policies in force (millions)", "{:.2f}"),
+              ("coverage", 1e9, f"Total coverage ({GL.USD_BILLION})", "{:,.0f}"))
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4.6))
+    x = np.arange(len(tot))
+    for ax, (col, scale, ylabel, fmt) in zip(axes, panels, strict=True):
+        v = (tot[col] / scale).to_numpy()
+        ax.bar(x, v, width=0.6, color=[year_color(y) for y in tot["year"]], zorder=3)
+        for xi, vi in zip(x, v, strict=True):
+            ax.annotate(fmt.format(vi), (xi, vi), textcoords="offset points", xytext=(0, 3),
+                        ha="center", va="bottom", fontsize=GL.STYLE_ANNOT, fontweight="bold")
+        for i in range(1, len(v)):
+            ax.annotate(f"{100.0 * (v[i] / v[i - 1] - 1.0):+.1f} %",
+                        ((x[i - 1] + x[i]) / 2.0, 1.10 * max(v[i - 1], v[i])),
+                        ha="center", va="bottom", fontsize=GL.STYLE_ANNOT, color="#333333")
+        ax.set_xticks(x)
+        ax.set_xticklabels([str(y) for y in tot["year"]], fontsize=GL.STYLE_TICK)
+        ax.set_ylim(0, 1.25 * v.max())
+        ax.set_ylabel(ylabel, fontsize=GL.STYLE_AXIS_LABEL)
+        ax.tick_params(labelsize=GL.STYLE_TICK)
+        ax.grid(axis="y", alpha=0.3, zorder=0)
+        ax.grid(axis="x", visible=False)
+    fig.suptitle(f"NFIP policies in force and total coverage, "
+                 f"{H2_CONTEXT_YEARS[0]}\u2013{H2_CONTEXT_YEARS[-1]}", fontsize=GL.STYLE_TITLE)
+    note = GL.wrap("Owner-occupied single-family primary residences (Section 3.2.1) in force "
+                   "at 31 December of each year (Section 3.2.2); coverage is building plus "
+                   "contents coverage. All policies of the analysis universe, not the H2 "
+                   "samples; percentages: change from the previous year-end.",
+                   0.97 * fig.get_figwidth(), 7.0)
+    fig.text(0.01, 0.01, note, ha="left", va="bottom", fontsize=7.0, color="#555555")
+    fig.tight_layout(rect=(0, 0.02 + GL.text_height(note, fig.get_figheight(), 7.0), 1, 1))
+    _save(fig, out_path, tight=False)
+
+
+# #####################################################################
 # 10  SQ2 FIGURES: THE H3 THRESHOLD (sq2t_)
 # #####################################################################
 # FIAR on the x-axis in PERCENT of household income, outcomes in PERCENTAGE
@@ -3029,7 +3090,6 @@ _P07B = "07b_tract_units.py"
 _P09 = "09_SQ1_national.py"
 _P09B = "09b_SQ1_robustness.py"
 _P09C = "09c_FIAR_response_link.py"
-_P10I = "10_SQ2_indicators.py"
 _P10T = "10_SQ2_threshold.py"
 _P10B = "10b_SQ2_robustness.py"
 _CODE = "(source code; not a data input)"
@@ -3074,9 +3134,11 @@ _GRADIENT = Input(f"output/tables/sq1/primary/response/{core_io.FIAR_RESPONSE_GR
                   ("fiar_definition", "outcome", "scope", "fiar_pw_median", "y_pw_mean",
                    "y_pw_ci_lo", "y_pw_ci_hi"), _P09C)
 
-_IND = Input("data/processed/dyn_indicators_tract_national.csv", (), _P10I)
-# C20: since treatment A the rows of _IND are 07b tract UNITS (geo_key = unit_id).
-# The unit map gives each unit its county and its member 2020 tracts.
+# C20: the unit map gives each 07b tract UNIT its county and its member 2020 tracts.
+#: The 2024->2025 pass tree's analysis file: it holds the 2025 snapshot (H2 context).
+_REPLICATION_PAIR = "2024_2025"       # the core_io.PAIR_YEARS key of the replication window
+_NFIP_PASS = Input(f"pairs/{_REPLICATION_PAIR}/data/processed/"
+                   f"{core_io.NFIP_ANALYSIS_FILENAME}", (), _P03)
 _UNITS = Input(f"data/processed/tract_units_{min(YEARS)}_{max(YEARS)}.parquet",
                ("unit_id", "code", "nfip_code", "code_side", "is_merged", "county"), _P07B)
 
@@ -3298,6 +3360,9 @@ FIGURES: tuple[Figure, ...] = (
     # ---------------- sq2: indicators --------------------------------------
 
     # ---------------- sq2: the H3 threshold --------------------------------
+    # Section 4.3, H2 context (2026-10-18): universe totals at three year-ends.
+    Figure("h2_policies_and_coverage_2023_2025", "sq2", {"nfip": _NFIP_PASS},
+           draw_h2_universe_totals),
     Figure("sq2t_fig1_hansen_lr_profile", "sq2",
            {f"lr_profile_{o}": Input(_LR_PROFILE[(o, "FIAR", "bivariate")],
                                      ("gamma", "lr_robust", "tau_hat", "lr_critical_value",
