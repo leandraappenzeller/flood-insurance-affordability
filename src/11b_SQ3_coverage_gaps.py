@@ -15,12 +15,26 @@ INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
           data/processed/nfip_sfh_analysis.parquet  <- 03
           data/processed/nri_flood_index_state.parquet  <- 08
           data/processed/nri_flood_index_tract.parquet  <- 08
+          data/raw/FimaNfipPoliciesV2.parquet  <- raw download
           data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
+          data/raw/geo/us_tracts/cb_<year>_us_tract_500k.shp  <- raw download
           data/raw/tab20_tract20_tract10_natl.txt  <- raw download
-OUTPUTS   output/figures/sq3/sq3_state_risk_vs_uptake.png
+          data/raw/us-states.geojson  <- raw download
+OUTPUTS   output/figures/sq3/sq3_income_brackets_all_policies_<year>.png
+          output/figures/sq3/sq3_income_brackets_universe_<year>.png
+          output/figures/sq3/sq3_map_poverty_all_policies_<year>.png
+          output/figures/sq3/sq3_map_poverty_universe_<year>.png
+          output/figures/sq3/sq3_map_presence_all_policies_<year>.png
+          output/figures/sq3/sq3_map_presence_universe_<year>.png
+          output/figures/sq3/sq3_profile_all_policies_<year>.png
+          output/figures/sq3/sq3_profile_universe_<year>.png
+          output/figures/sq3/sq3_state_risk_vs_uptake.png
           output/figures/sq3/sq3_zero_policy_profile.png
           output/figures/sq3/sq3_zero_policy_profile_common.png
           output/tables/sq3/primary/sq3_coverage_gaps_manifest.json
+          output/tables/sq3/primary/sq3_overview_income_brackets.csv
+          output/tables/sq3/primary/sq3_overview_profile.csv
+          output/tables/sq3/primary/sq3_overview_summary.csv
           output/tables/sq3/primary/sq3_state_risk_vs_uptake.csv
           output/tables/sq3/primary/sq3_zero_policy_counts.csv
           output/tables/sq3/primary/sq3_zero_policy_logit.csv

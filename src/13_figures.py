@@ -100,6 +100,8 @@ OUTPUTS   output/figures/data/acs_mismatch_by_state_<year>.png
           output/figures/sq1/nfip_premium_map_fl.png
           output/figures/sq1/nfip_premium_map_us.png
           output/figures/sq1/premium_and_income_<year>_<year>.png
+          output/figures/sq1/premium_vs_income_linear.png
+          output/figures/sq1/premium_vs_income_log.png
           output/figures/sq1/tract_corr_income_vs_fiar_choi.png
           output/figures/sq1/tract_corr_income_vs_fiar_choi_by_contents.png
           output/figures/sq1/tract_corr_income_vs_fiar_median.png
