@@ -34,10 +34,14 @@ INPUTS    data/processed/fiar_tract_B19013_<year>.parquet  <- 09
           data/processed/threshold_h3_lr_profile_DII_poverty_censoring_controls.parquet
               <- 10_SQ2_threshold
           data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_panel_CDI_FIAR_censoring_controls.parquet
+              <- 10_SQ2_threshold
           data/processed/threshold_h3_panel_CDI_poverty_bivariate.parquet  <- 10_SQ2_threshold
           data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet  <- 10_SQ2_threshold
           data/processed/threshold_h3_panel_CER_poverty_bivariate.parquet  <- 10_SQ2_threshold
           data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet  <- 10_SQ2_threshold
+          data/processed/threshold_h3_panel_DII_FIAR_censoring_controls.parquet
+              <- 10_SQ2_threshold
           data/processed/threshold_h3_panel_DII_poverty_bivariate.parquet  <- 10_SQ2_threshold
           data/processed/tract_units_<year>_<year>.parquet  <- 07b
           data/raw/acs_B17001_<year>.parquet  <- 04
@@ -119,6 +123,7 @@ OUTPUTS   output/figures/data/acs_mismatch_by_state_<year>.png
           output/figures/sq2/sq2t_fig6_hls_set_dii_poverty_bivariate.png
           output/figures/sq2/sq2t_fig6_hls_set_dii_poverty_censoring_controls.png
           output/figures/sq2/sq2t_fig6b_hls_set_cdi_fiar_censoring_controls_b999.png
+          output/figures/sq2/sq2t_regime_fits_primary.png
           output/tables/provenance/figures_manifest.json
             output/figures/<group>/<stem>.png, group in GROUPS; the manifest records the sha256 of
             every PNG drawn and every registered figure not drawn, with the reason
@@ -2345,17 +2350,24 @@ def sq2t_fig2_text_box(row, alpha: float) -> str:
     ])
 
 
-def _sq2t_regime_lines(panel: pd.DataFrame):
-    """The two fitted regime lines as functions of FIAR-in-percent returning
-    percentage points, both anchored at the same unweighted mean control
-    contribution (D4: one tract, one observation)."""
+def _control_contribution(panel: pd.DataFrame) -> np.ndarray:
+    """Each unit's fitted value minus its own regime's FIAR line: the part the
+    controls contribute (zero in a bivariate cell)."""
     fiar = panel["fiar"].to_numpy(dtype=float)
     fitted = panel["fitted"].to_numpy(dtype=float)
     a1, a2 = float(panel["alpha_below"].iloc[0]), float(panel["alpha_above"].iloc[0])
     b1, b2 = float(panel["beta_below"].iloc[0]), float(panel["beta_above"].iloc[0])
     below = panel["regime_below"].to_numpy(dtype=bool)
-    xg = np.where(below, fitted - (a1 + b1 * fiar), fitted - (a2 + b2 * fiar))
-    offset = float(np.mean(xg))
+    return np.where(below, fitted - (a1 + b1 * fiar), fitted - (a2 + b2 * fiar))
+
+
+def _sq2t_regime_lines(panel: pd.DataFrame):
+    """The two fitted regime lines as functions of FIAR-in-percent returning
+    percentage points, both anchored at the same unweighted mean control
+    contribution (D4: one tract, one observation)."""
+    a1, a2 = float(panel["alpha_below"].iloc[0]), float(panel["alpha_above"].iloc[0])
+    b1, b2 = float(panel["beta_below"].iloc[0]), float(panel["beta_above"].iloc[0])
+    offset = float(np.mean(_control_contribution(panel)))
     return (lambda x_pct: (a1 + offset + b1 * (x_pct / 100.0)) * 100.0,
             lambda x_pct: (a2 + offset + b2 * (x_pct / 100.0)) * 100.0,
             (a1, a2, b1, b2))
@@ -2541,6 +2553,113 @@ def draw_cer_regime_fit(inputs: dict, out_path: str) -> None:
     _save(fig, out_path)
     print(f"  tau_hat={tau:.2f}%  beta_below={b1:+.3f}  beta_above={b2:+.3f}  "
           f"fitted_gap={gap:+.2f}pp [descriptive]")
+
+
+#: H3 illustration (2026-10-19): the thesis-primary cell of each outcome (D-E).
+#: Checked against the summary's is_thesis_primary_cell when drawn, so a change
+#: of the primary in 10 fails here instead of drawing the wrong cell.
+SQ2T_PRIMARY_SPEC: dict[str, str] = {"CER": "bivariate", "CDI": "censoring_controls",
+                                     "DII": "censoring_controls"}
+#: Below / above tau_hat, as in sq2t_fig2.
+SQ2T_REGIME_COLORS: tuple[str, str] = ("#2166ac", "#c0392b")
+
+
+def _sq2t_primary_stem(outcome: str) -> str:
+    """The intermediates stem of *outcome*'s thesis-primary cell."""
+    return f"{outcome}_{_SQ2T_FIG_CANDIDATE}_{SQ2T_PRIMARY_SPEC[outcome]}"
+
+
+def adjusted_outcome_pp(panel: pd.DataFrame) -> np.ndarray:
+    """Each unit's outcome in pp with its own control contribution replaced by
+    the common mean one at which _sq2t_regime_lines draws both lines, so bins of
+    it lie on the lines. In a bivariate cell the contribution is zero and the
+    outcome is returned unchanged."""
+    contribution = _control_contribution(panel)
+    value = panel["outcome_value"].to_numpy(dtype=float)
+    return 100.0 * (value - (contribution - contribution.mean()))
+
+
+def draw_regime_fits_primary(inputs: dict, out_path: str) -> None:
+    """H3 illustration: per outcome its thesis-primary cell as binned outcome
+    against FIAR, both fitted regime lines and tau_hat. A controlled cell shows
+    the outcome at the mean control contribution, the level the lines are drawn
+    at. Descriptive; draws no verdict. Reads summary, the three panels, units."""
+    summary = pd.read_csv(inputs["summary"])
+    units = _raw_units(inputs)
+    per = GL.period(min(YEARS), max(YEARS))
+    fig, axes = plt.subplots(1, len(_SQ2T_OUTCOMES), figsize=(15.0, 4.9))
+    for ax, o in zip(axes, _SQ2T_OUTCOMES, strict=True):
+        stem = _sq2t_primary_stem(o)
+        _check_cell_file(inputs[f"panel_{o}"],
+                         core_io.THRESHOLD_H3_PANEL_FILENAME_TMPL.format(stem=stem))
+        rows = summary[summary["intermediates_stem"].astype(str) == stem]
+        if len(rows) != 1 or not bool(rows["is_thesis_primary_cell"].iloc[0]):
+            raise ValueError(f"{stem} is not the one thesis-primary cell of {o}")
+        row = rows.iloc[0]
+        panel = pd.read_parquet(inputs[f"panel_{o}"])
+        county = panel["unit_id"].astype(str).map(units["county"])
+        if county.isna().any():
+            raise ValueError(f"{o}: {int(county.isna().sum())} units have no county")
+        x = 100.0 * panel["fiar"].to_numpy(dtype=float)
+        y = adjusted_outcome_pp(panel)
+        tau = 100.0 * float(panel["tau_hat"].iloc[0])
+        _assert_drawn("sq2t_regime_fits_primary", f"{o} tau_hat (%)", tau,
+                      float(row["tau_hat_pct"]), tol=1e-9)
+        line_lo, line_hi, _coef = _sq2t_regime_lines(panel)
+
+        bins = raw_bins(x, y, county.to_numpy())
+        ax.errorbar(bins["x_mean"], bins["y_mean"], yerr=RAW_Z95 * bins["se"].fillna(0.0),
+                    fmt="o", ms=5, lw=1.2, capsize=2.5, color=RAW_BIN_COLOR, zorder=4,
+                    label=f"mean of {RAW_N_BINS} quantile bins, "
+                          f"{GL.ci('mean_county_cluster')}")
+        x_lo, x_hi = np.percentile(x, [1, 99])
+        grid_lo, grid_hi = np.linspace(x_lo, tau, 100), np.linspace(tau, x_hi, 100)
+        ax.plot(grid_lo, line_lo(grid_lo), color=SQ2T_REGIME_COLORS[0], lw=2.4, zorder=5,
+                label=f"fitted regime below {GL.TAU_HAT}")
+        ax.plot(grid_hi, line_hi(grid_hi), color=SQ2T_REGIME_COLORS[1], lw=2.4, zorder=5,
+                label=f"fitted regime above {GL.TAU_HAT}")
+        ax.axvline(tau, color="black", ls="--", lw=1.3, zorder=3,
+                   label=f"{GL.TAU_HAT} (point estimate)")
+        ax.axhline(0.0, color="0.45", lw=0.9, zorder=2)
+        ax.text(0.97, 0.03,
+                f"{GL.TAU_HAT} = {tau:.2f} %\n"
+                f"slope below: {float(row['beta_below_per_0p1pp_fiar']):+.2f} pp\n"
+                f"slope above: {float(row['beta_above_per_0p1pp_fiar']):+.2f} pp\n"
+                f"per 0.1 pp {GL.abbr('FIAR')}",
+                transform=ax.transAxes, ha="right", va="bottom", fontsize=GL.STYLE_ANNOT,
+                bbox=dict(boxstyle="round", fc="white", ec="0.75", alpha=0.93), zorder=6)
+
+        half = RAW_Z95 * bins["se"].fillna(0.0)
+        ends = [line_lo(x_lo), line_lo(tau), line_hi(tau), line_hi(x_hi)]
+        lo = min(0.0, float((bins["y_mean"] - half).min()), *ends)
+        hi = max(0.0, float((bins["y_mean"] + half).max()), *ends)
+        pad = RAW_ZOOM_PAD * (hi - lo)
+        ax.set_ylim(lo - pad, hi + pad)
+        ax.set_xlim(0.0, 1.03 * x_hi)
+        ax.set_xlabel(GL.label("FIAR"))
+        ax.set_ylabel(f"change {per} ({GL.PCT})")
+        ax.set_title(f"{GL.cap(GL.label(o, False))}, {per}\n"
+                     f"({GL.label('spec_' + SQ2T_PRIMARY_SPEC[o])})",
+                     fontsize=GL.STYLE_PANEL)
+        ax.grid(True, alpha=0.24, zorder=0)
+
+    handles, labels = axes[0].get_legend_handles_labels()
+    note = " ".join([
+        f"Thesis-primary cell of each margin (Section 3.4.2): {GL.abbr('CER')} without "
+        f"controls; {GL.abbr('CDI')} and {GL.abbr('DII')} with their censoring controls.",
+        f"Lines: the two fitted regimes of the threshold model over the 1st-99th percentile "
+        f"of {GL.abbr('FIAR')}; {GL.TAU_HAT} is a point estimate (its 95 % set: Section 4.3).",
+        f"Dots: means of {RAW_N_BINS} {GL.abbr('FIAR')}-quantile bins of every tract unit; "
+        f"in the controlled cells, each unit's outcome is set to the mean control "
+        f"contribution, the level at which the lines are drawn, so dots and lines show the "
+        f"relationship with the censoring shares held constant.",
+        GL.sign_note(list(_SQ2T_OUTCOMES)),
+    ])
+    h = _footnote(fig, note, y=0.005, fontsize=GL.STYLE_ANNOT, color="#444444")
+    fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, h + 0.01),
+               ncol=len(handles), fontsize=8.5, frameon=False)
+    fig.tight_layout(rect=(0, h + 0.07, 1, 1))
+    _save(fig, out_path, tight=False)
 
 
 def draw_sign_specification(inputs: dict, out_path: str) -> None:
@@ -3614,6 +3733,18 @@ FIGURES: tuple[Figure, ...] = (
                                "beta_above", "tau_hat"),
             "units": _UNITS},
            draw_cer_regime_fit),
+    # H3 illustration (2026-10-19): the three thesis-primary cells, regime lines, tau_hat.
+    Figure("sq2t_regime_fits_primary", "sq2",
+           {"summary": _cols(_SUMMARY, "intermediates_stem", "is_thesis_primary_cell",
+                             "tau_hat_pct", "beta_below_per_0p1pp_fiar",
+                             "beta_above_per_0p1pp_fiar"),
+            **{f"panel_{o}": Input(_PANEL_PATH_TMPL.format(stem=_sq2t_primary_stem(o)),
+                                   ("unit_id", "fiar", "fitted", "outcome_value",
+                                    "regime_below", "alpha_below", "alpha_above",
+                                    "beta_below", "beta_above", "tau_hat"), _P10T)
+               for o in _SQ2T_OUTCOMES},
+            "units": _cols(_UNITS, "unit_id", "county", "is_merged")},
+           draw_regime_fits_primary),
     Figure("sq2t_fig3_h3_sign_specification_artifact", "sq2",
            {"robustness": Input(
                 f"output/tables/sq2/robustness/{core_io.THRESHOLD_H3_ROBUSTNESS_TABLE}",
