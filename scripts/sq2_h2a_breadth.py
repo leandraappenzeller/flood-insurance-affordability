@@ -40,6 +40,7 @@ import pandas as pd
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(BASE_DIR, "src"))
+sys.path.insert(0, BASE_DIR)                 # config.py lives at the repository root
 import core_io  # noqa: E402
 
 SCRIPT = "scripts/sq2_h2a_breadth.py"
