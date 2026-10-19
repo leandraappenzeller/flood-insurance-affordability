@@ -74,9 +74,11 @@ def input_paths(run_root: str = RUN_ROOT) -> dict[str, str]:
     }
 
 
-def stage_inputs(run_root: str = RUN_ROOT) -> list[core_io.StageInput]:
-    """Every file this script reads (D4.7b), as core_io.StageInput records."""
-    paths = input_paths(run_root)
+def stage_inputs(base_dir: str = BASE_DIR,
+                 run_root: str | None = None) -> list[core_io.StageInput]:
+    """Every file this script reads (D4.7b), as core_io.StageInput records,
+    under *run_root* (*base_dir* when omitted, as in 10_SQ2_threshold)."""
+    paths = input_paths(run_root or base_dir)
     return [
         core_io.StageInput(path=paths["panel"], produced_by="10_SQ2_threshold.py"),
         core_io.StageInput(path=paths["units"], produced_by="07b_tract_units.py"),
@@ -199,9 +201,9 @@ def main(allow_dirty: bool = False) -> None:
     core_io.utf8_console()
     started = time.time()
     git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty, SCRIPT)
-    inputs = stage_inputs()
+    inputs = stage_inputs(BASE_DIR, RUN_ROOT)
     core_io.validate_inputs(inputs, BASE_DIR)
-    paths = input_paths()
+    paths = input_paths(RUN_ROOT)
     rob = core_io.load_sibling("10b_SQ2_robustness.py", "_sq2_robustness_for_h2a")
 
     h2 = pd.read_csv(paths["h2"])
