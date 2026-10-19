@@ -85,6 +85,7 @@ OUTPUTS   output/figures/data/acs_mismatch_by_state_<year>.png
           output/figures/sq1/fiar_upper_tail_concentration.png
           output/figures/sq1/h1_fiar_burden_lorenz.png
           output/figures/sq1/h1_fiar_distribution_vs_benchmarks.png
+          output/figures/sq1/h1_fiar_policies_by_band.png
           output/figures/sq1/nfip_coverage_by_income_tercile.png
           output/figures/sq1/nfip_coverage_by_income_tercile_<year>.png
           output/figures/sq1/premium_and_income_<year>_<year>.png
@@ -1517,6 +1518,84 @@ def draw_h1_distribution(inputs: dict, out_path: str) -> None:
     _save(fig, out_path)
     print(f"  KDE bw factor (Scott × data-std, in %-units): "
           f"{kde.factor * float(np.sqrt(np.cov(fiar, aweights=wts))):.4f}%")
+
+
+#: The FIAR bands of h1_fiar_policies_by_band, in % of household income: bands
+#: H1_BAND_WIDTH_PCT wide from 0 up to H1_BAND_TOP_PCT, everything above in one
+#: open band. Each band includes its lower edge.
+H1_BAND_WIDTH_PCT: float = 0.5
+H1_BAND_TOP_PCT: float = 5.0
+
+
+def h1_policy_bands(fiar_pct: np.ndarray, n_policies: np.ndarray) -> pd.DataFrame:
+    """In-force policies and tracts per FIAR band; every policy carries its
+    tract's ratio. *fiar_pct* is each tract's FIAR_median in % of income,
+    *n_policies* its in-force policy count. Returns one row per band, lowest
+    first: label, policies, tracts, share (of all policies, in %)."""
+    inner = np.arange(0.0, H1_BAND_TOP_PCT + H1_BAND_WIDTH_PCT / 2, H1_BAND_WIDTH_PCT)
+    edges = np.append(inner, np.inf)
+    band = pd.cut(fiar_pct, edges, right=False, labels=False)
+    if np.isnan(band).any():
+        raise ValueError("a tract FIAR lies below 0 % and falls into no band")
+    labels = [f"{lo:.1f}–{hi:.1f}" for lo, hi in zip(inner[:-1], inner[1:], strict=True)]
+    labels.append(f"≥ {inner[-1]:.1f}")
+    out = pd.DataFrame({"band": band.astype(int), "policies": n_policies, "tracts": 1})
+    out = (out.groupby("band")[["policies", "tracts"]].sum()
+              .reindex(range(len(labels)), fill_value=0))
+    out.insert(0, "label", labels)
+    out["share"] = 100 * out["policies"] / out["policies"].sum()
+    return out.reset_index(drop=True)
+
+
+def draw_h1_policies_by_band(inputs: dict, out_path: str) -> None:
+    """Bar chart of the headline-year SQ1 sample: in-force policies per FIAR_median
+    band (each policy at its tract's ratio), the share of all policies on each
+    bar. Totals checked against the sample audit 09 writes. Reads fiar_max and
+    audit; returns nothing."""
+    yr = max(YEARS)
+    df = pd.read_parquet(inputs["fiar_max"], columns=["FIAR_median", "n_policies"])
+    mask = df["FIAR_median"].notna() & df["n_policies"].gt(0)
+    bands = h1_policy_bands(df.loc[mask, "FIAR_median"].to_numpy(dtype=float) * 100,
+                            df.loc[mask, "n_policies"].to_numpy(dtype=float))
+    audit = pd.read_csv(inputs["audit"]).set_index("year").loc[yr]
+    for label, drawn, audit_col in (
+            ("policies in the sample", bands["policies"].sum(), "n_policies"),
+            ("tracts in the sample", bands["tracts"].sum(), "n_tracts")):
+        _assert_drawn("h1_fiar_policies_by_band", label, float(drawn),
+                      float(audit[audit_col]), tol=0.5)
+
+    bar_col = "#1f4e79"
+    fiar_name = f"Flood Insurance Affordability Ratio ({GL.abbr('FIAR')}"
+    fig, ax = plt.subplots(figsize=(10, 4.6))
+    x = np.arange(len(bands))
+    heights = bands["policies"].to_numpy() / 1e3
+    ax.bar(x, heights, width=0.8, color=bar_col, zorder=3)
+    for xi, height, share in zip(x, heights, bands["share"], strict=True):
+        ax.annotate(f"{share:.1f}%", (xi, height), textcoords="offset points",
+                    xytext=(0, 4), ha="center", fontsize=GL.STYLE_ANNOT, color=bar_col,
+                    fontweight="bold")
+    ax.set_xticks(x, bands["label"])
+    ax.set_xlabel(f"{fiar_name}, {GL.UNIT['FIAR']})", fontsize=GL.STYLE_AXIS_LABEL)
+    ax.set_ylabel("NFIP policies in force (thousands)", fontsize=GL.STYLE_AXIS_LABEL)
+    ax.set_ylim(0, heights.max() * 1.12)
+    ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    ax.tick_params(labelsize=GL.STYLE_TICK)
+    ax.grid(axis="y", alpha=0.3, zorder=0)
+    ax.grid(axis="x", visible=False)
+    ax.set_title(f"NFIP policies by census-tract median {fiar_name}), {yr}",
+                 fontsize=GL.STYLE_TITLE)
+    note = (f"Bars: this thesis, NFIP single-family policies in force at 31 December {yr}, "
+            f"each placed at the census-tract median {GL.abbr('FIAR')} of its tract (tract "
+            f"median premium / tract median household income); "
+            f"{int(audit['n_tracts']):,} tracts, {int(audit['n_policies']):,} policies. "
+            f"Bands include their lower edge; the last band is open. Labels: share of all "
+            f"policies.")
+    note = GL.wrap(note, 0.97 * fig.get_figwidth(), 7.0)
+    fig.text(0.01, 0.01, note, ha="left", va="bottom", fontsize=7.0, color="#555555")
+    fig.tight_layout(rect=(0, 0.02 + GL.text_height(note, fig.get_figheight(), 7.0), 1, 1))
+    _save(fig, out_path, tight=False)
+    print("  " + "  ".join(f"{r.label}: {int(r.policies):,} ({r.share:.1f}%)"
+                           for r in bands.itertuples()))
 
 
 def draw_benchmark_comparison(inputs: dict, out_path: str) -> None:
@@ -3469,6 +3548,11 @@ FIGURES: tuple[Figure, ...] = (
             "percentiles": _PCT,
             "benchmark": _cols(_BENCH, "benchmark_id", "benchmark_value")},
            draw_h1_distribution),
+    # H1 (2026-10-19): the SQ1 sample as in-force policies per 0.5-point FIAR band.
+    Figure("h1_fiar_policies_by_band", "sq1",
+           {"fiar_max": _cols(_FIAR_MAX, "FIAR_median", "n_policies"),
+            "audit": _cols(_AUDIT, "year", "n_tracts", "n_policies")},
+           draw_h1_policies_by_band),
     Figure("fiar_benchmark_comparison", "sq1",
            {"benchmark": _cols(_BENCH, "benchmark_id", "estimate", "ci_low", "ci_high",
                                "benchmark_value", "difference_percentage_points",
