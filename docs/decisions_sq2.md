@@ -2058,3 +2058,20 @@ Lesson recorded for future command manifests: a negative-check pattern must be a
 full path, not a fragment -- the `_part` fragment in the 2026-09-17 staging check
 matched 47 legitimate archive files (the D1 two-part tables) and had to be
 cleared by inspection.
+
+## H2A-BREADTH — descriptive breadth of the H2a policy loss (2026-10-19)
+
+Added AFTER the H2 results were known, and descriptive only. The preregistered
+H2a verdict (Entry 5, D-A) is not re-decided: 2023→2024 stays "not supported".
+
+Why: the H2a mean (1.31 %) sits in an interval spanning zero although the
+insured stock fell. `scripts/sq2_h2a_breadth.py` first reproduces 10b's CER
+mean and interval (tolerance 1e-9), then reports the share of units and counties
+that lost or gained policies, the gross losses and gains, and the county whose
+exclusion moves the policy-weighted mean most, with the mean and its county
+block interval without that county (10b's bootstrap function, draws and seed).
+The county is found by the data, not named in the code.
+
+Use in the thesis: context for the H2a result and an appendix table; never a
+second verdict. A cause for the influential county (e.g. a flood-map revision)
+may be named as coinciding in time, not as tested.

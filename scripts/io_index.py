@@ -136,6 +136,8 @@ SCRIPTS: dict[str, tuple[str, ...]] = {
         "output/tables/sq2/diagnostics/cap/sq2_cap_diagnostic_manifest.json",),
     "sq2_dii_diagnostic": (
         "output/tables/sq2/diagnostics/dii/sq2_dii_diagnostic_manifest.json",),
+    "sq2_h2a_breadth": (
+        "output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth_manifest.json",),
     "stakeholder_map": ("output/tables/provenance/stakeholder_map_manifest.json",),
 }
 MODULES.update(SCRIPTS)
