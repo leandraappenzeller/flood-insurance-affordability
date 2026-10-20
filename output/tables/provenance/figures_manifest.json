@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-19T13:36:31+00:00",
-  "runtime_seconds": 42.094,
+  "executed_utc": "2026-10-20T07:04:03+00:00",
+  "runtime_seconds": 40.777,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "97ed7af432345a10c687a987339da7c179c6efac",
+    "commit": "ce1ad9dfb487b950527f5d6ec351e951064ef2ba",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -1735,8 +1735,8 @@
     "output/figures/sq1/tract_corr_income_vs_fiar_choi_by_contents.png": "f6ce4174c2b9b212f7fdd39288b8f3ddad5ae652c062bd93c09b0c5359e77e43",
     "output/figures/sq1/tract_corr_income_vs_fiar_median.png": "f4569839333be38893fcde07937c80173e0ff5cac41d0cb0cd7d9809baf437c7",
     "output/figures/sq1/tract_corr_income_vs_fiar_median_by_contents.png": "872bb5a4cab97fe6cc246310e1b4be33fd1d49a12c786ff30f0b5d5af7ebdf34",
-    "output/figures/sq2/h2_per_policy_coverage_deductible_2023_2025.png": "220539b78f4fbd0949218fbc83cd7343855d0922e5542cbdb0a19f80392eaa7e",
-    "output/figures/sq2/h2_policies_and_coverage_2023_2025.png": "31fc16219aaebd822107693d6538193d15ab7f6fe6ba721b6e5199e78f08b45f",
+    "output/figures/sq2/h2_per_policy_coverage_deductible_2023_2025.png": "548fe23027de4026c9af1d1c149b7ad6e9d2d3737ae01db557deecb3cb21e0e9",
+    "output/figures/sq2/h2_policies_and_coverage_2023_2025.png": "e26cbe005797a28d8d57bb0dee337db4ec930e7def022537987d96e395485d95",
     "output/figures/sq2/sq2_raw_by_fiar.png": "4f0e8010f4ef8f76b8098794a8ce060a885b8334ebd886a460365aa4f2c065ea",
     "output/figures/sq2/sq2_raw_by_poverty.png": "b35f81419dce090d74d1c843740ce124810ab78823dea1526273d8dbf4d3f6b9",
     "output/figures/sq2/sq2_raw_zoom_by_fiar.png": "0bad63643ebea7b47c9066131eb27c8cbe065ac206c8c94fb724d6706633c650",
