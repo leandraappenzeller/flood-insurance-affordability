@@ -2560,8 +2560,10 @@ def draw_cer_regime_fit(inputs: dict, out_path: str) -> None:
 #: of the primary in 10 fails here instead of drawing the wrong cell.
 SQ2T_PRIMARY_SPEC: dict[str, str] = {"CER": "bivariate", "CDI": "censoring_controls",
                                      "DII": "censoring_controls"}
-#: Below / above tau_hat, as in sq2t_fig2.
-SQ2T_REGIME_COLORS: tuple[str, str] = ("#2166ac", "#c0392b")
+#: Both regime lines take the margin's colour (MARGIN_COLORS, as the LOWESS of
+#: sq2_raw_zoom_by_fiar; author ruling 2026-10-20); tau_hat and the gap between
+#: the two lines mark the regimes.
+SQ2T_FIT_LABEL: str = f"fitted regimes, below and above {GL.TAU_HAT}"
 
 
 def _sq2t_primary_stem(outcome: str) -> str:
@@ -2614,10 +2616,10 @@ def draw_regime_fits_primary(inputs: dict, out_path: str) -> None:
                           f"{GL.ci('mean_county_cluster')}")
         x_lo, x_hi = np.percentile(x, [1, 99])
         grid_lo, grid_hi = np.linspace(x_lo, tau, 100), np.linspace(tau, x_hi, 100)
-        ax.plot(grid_lo, line_lo(grid_lo), color=SQ2T_REGIME_COLORS[0], lw=2.4, zorder=5,
-                label=f"fitted regime below {GL.TAU_HAT}")
-        ax.plot(grid_hi, line_hi(grid_hi), color=SQ2T_REGIME_COLORS[1], lw=2.4, zorder=5,
-                label=f"fitted regime above {GL.TAU_HAT}")
+        ax.plot(grid_lo, line_lo(grid_lo), color=MARGIN_COLORS[o], lw=2.4, zorder=5,
+                label=SQ2T_FIT_LABEL)
+        ax.plot(grid_hi, line_hi(grid_hi), color=MARGIN_COLORS[o], lw=2.4, zorder=5,
+                label="_nolegend_")
         ax.axvline(tau, color="black", ls="--", lw=1.3, zorder=3,
                    label=f"{GL.TAU_HAT} (point estimate)")
         ax.axhline(0.0, color="0.45", lw=0.9, zorder=2)
@@ -2648,7 +2650,8 @@ def draw_regime_fits_primary(inputs: dict, out_path: str) -> None:
         f"Thesis-primary cell of each margin (Section 3.4.2): {GL.abbr('CER')} without "
         f"controls; {GL.abbr('CDI')} and {GL.abbr('DII')} with their censoring controls.",
         f"Lines: the two fitted regimes of the threshold model over the 1st-99th percentile "
-        f"of {GL.abbr('FIAR')}; {GL.TAU_HAT} is a point estimate (its 95 % set: Section 4.3).",
+        f"of {GL.abbr('FIAR')}, in the colour of each margin; {GL.TAU_HAT} is a point "
+        f"estimate (its 95 % set: Table 11).",
         f"Dots: means of {RAW_N_BINS} {GL.abbr('FIAR')}-quantile bins of every tract unit; "
         f"in the controlled cells, each unit's outcome is set to the mean control "
         f"contribution, the level at which the lines are drawn, so dots and lines show the "
@@ -2657,8 +2660,11 @@ def draw_regime_fits_primary(inputs: dict, out_path: str) -> None:
     ])
     _caption_note(note)
     _caption_note(f"Fitted threshold model by margin, {per}")
+    fit_handle, handler_map = _raw_lowess_legend()      # the three margin colours
+    handles = [fit_handle if lab == SQ2T_FIT_LABEL else hd
+               for hd, lab in zip(handles, labels, strict=True)]
     fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 0.01),
-               ncol=len(handles), fontsize=8.5, frameon=False)
+               ncol=len(handles), fontsize=8.5, frameon=False, handler_map=handler_map)
     fig.tight_layout(rect=(0, 0.08, 1, 1))
     _save(fig, out_path, tight=False)
 
