@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-20T10:59:15+00:00",
-  "runtime_seconds": 50.527,
+  "executed_utc": "2026-10-20T11:21:45+00:00",
+  "runtime_seconds": 57.123,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "dda480a3e63df31e35d804145656557c33fb92f6",
+    "commit": "446486955e87cda42eee0843081d11ae23c2eaa1",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -1759,7 +1759,7 @@
     "output/figures/sq2/sq2t_fig6_hls_set_dii_poverty_bivariate.png": "541b06651f94aed9210a94b05c6e80ea2726531298986b75ddc1b972230b367b",
     "output/figures/sq2/sq2t_fig6_hls_set_dii_poverty_censoring_controls.png": "047a194a5dd941a7551c1cc92095ee4dfcd759feac90537e51f5d57e067dbce7",
     "output/figures/sq2/sq2t_fig6b_hls_set_cdi_fiar_censoring_controls_b999.png": "bc3cbc75e752112e3ae4388bfb5b022e5ee1a68e019beb59313ddcb33d07cb7b",
-    "output/figures/sq2/sq2t_regime_fits_primary.png": "93441e30d2d39da31807e45035abe91598ffbd522a7c9b5a86e7885263e5f5a0"
+    "output/figures/sq2/sq2t_regime_fits_primary.png": "3063a1950e5b43ef040c8f824253dad96489a37ffecc99f43a396a06fa6b52a9"
   },
   "figures_not_drawn": {},
   "n_figures_registered": 55,
