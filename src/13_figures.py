@@ -2198,7 +2198,7 @@ def _draw_h2_bars(tot: pd.DataFrame, panels: tuple, title: str, note: str,
     """One bar panel per (column, scale, y label, value format, colour) of
     *panels*: the years of *tot* as bars from zero, all in the panel's colour
     (one colour per quantity, not per year), each value on its
-    bar and the change from the previous year-end between the bars; *title*
+    bar; *title*
     above, *note* as the grey footnote. Saves *out_path*."""
     fig, axes = plt.subplots(1, len(panels), figsize=(10, 4.6))
     x = np.arange(len(tot))
@@ -2209,13 +2209,9 @@ def _draw_h2_bars(tot: pd.DataFrame, panels: tuple, title: str, note: str,
         for xi, vi in zip(x, v, strict=True):
             ax.annotate(fmt.format(vi), (xi, vi), textcoords="offset points", xytext=(0, 3),
                         ha="center", va="bottom", fontsize=GL.STYLE_ANNOT, fontweight="bold")
-        for i in range(1, len(v)):
-            ax.annotate(f"{100.0 * (v[i] / v[i - 1] - 1.0):+.1f} %".replace("-", "\u2212"),
-                        ((x[i - 1] + x[i]) / 2.0, 1.10 * max(v[i - 1], v[i])),
-                        ha="center", va="bottom", fontsize=GL.STYLE_ANNOT, color="#333333")
         ax.set_xticks(x)
         ax.set_xticklabels([str(y) for y in tot["year"]], fontsize=GL.STYLE_TICK)
-        ax.set_ylim(0, 1.25 * v.max())
+        ax.set_ylim(0, 1.12 * v.max())
         ax.set_ylabel(ylabel, fontsize=GL.STYLE_AXIS_LABEL)
         ax.tick_params(labelsize=GL.STYLE_TICK)
         ax.grid(axis="y", alpha=0.3, zorder=0)
@@ -2231,7 +2227,7 @@ _H2_PERIOD = f"{H2_CONTEXT_YEARS[0]}\u2013{H2_CONTEXT_YEARS[-1]}"
 _H2_UNIVERSE_NOTE = ("Owner-occupied single-family primary residences (Section 3.2.1) in "
                      "force at 31 December of each year (Section 3.2.2); coverage is building "
                      "plus contents coverage. All policies of the analysis universe, not the "
-                     "H2 samples; percentages: change from the previous year-end.")
+                     "H2 samples.")
 
 
 def draw_h2_universe_totals(inputs: dict, out_path: str) -> None:
