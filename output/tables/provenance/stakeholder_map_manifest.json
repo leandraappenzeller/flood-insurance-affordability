@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-14T08:59:56+00:00",
-  "runtime_seconds": 0.915,
+  "executed_utc": "2026-10-20T10:00:04+00:00",
+  "runtime_seconds": 1.157,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "afc241b4d77bcab905a6613b46390ecfca9f1cec",
+    "commit": "56c82226b32c0fd5a0636ece36966c0ec2443f39",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -752,8 +752,8 @@
     "output/figures/diagnostics/nfip_stakeholder_map.pdf"
   ],
   "figure_sha256": {
-    "output/figures/diagnostics/nfip_stakeholder_map.png": "05ef9f4a36122710867c4e496116e96942e5412208f1e6bc1e85219dc9cf6ba6",
-    "output/figures/diagnostics/nfip_stakeholder_map.pdf": "931b7a3f8459d0dce9cc1e4f00ec61fa7cebd7fa1ea54fcfd4d81b29e927aa7b"
+    "output/figures/diagnostics/nfip_stakeholder_map.png": "636662e2bd0f7d8df678dc7669671d6bc1f5d5f8d0539bd8f577b43bde2f21d6",
+    "output/figures/diagnostics/nfip_stakeholder_map.pdf": "c2093b209cc0cd5477304f901021500bb7c3141c70e779fafe0efeea414e2260"
   },
   "caption_footnote": "Caption footnote (the author's rulings, 2026-10-14): Academic studies cited in the text (e.g. Gourevitch et al., 2025) also supply evidence but are not drawn; private flood insurers (about 6 % of residential policies in 2018, 11 % in 2025) are an alternative to the NFIP and are not drawn; federal disaster assistance and the mandatory-purchase requirement through lenders are described in the text only.",
   "layout_clearances_pt": {
