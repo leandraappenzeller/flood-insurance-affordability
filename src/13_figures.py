@@ -316,9 +316,11 @@ def _footnote(fig, text: str, y: float = 0.005, fontsize: float = 8.0,
 
 
 def _caption_note(note: str) -> None:
-    """Thesis figures keep their title but carry no in-figure note: the thesis
-    caption does (author ruling 2026-10-20). The note is printed instead, so the
-    caption can be written from the numbers the figure was drawn with."""
+    """Thesis figures carry no figure title and no in-figure note: the thesis
+    caption does, in the text's own type (author ruling 2026-10-20; drawn
+    titles scaled to different sizes with the figures' widths). The note is
+    printed instead, so the caption can be written from the numbers the figure
+    was drawn with. Panel titles of multi-panel figures stay."""
     print("  caption note: " + " ".join(note.split()))
 
 
@@ -1594,8 +1596,7 @@ def draw_h1_policies_by_band(inputs: dict, out_path: str) -> None:
     ax.tick_params(labelsize=GL.STYLE_TICK)
     ax.grid(axis="y", alpha=0.3, zorder=0)
     ax.grid(axis="x", visible=False)
-    ax.set_title(f"NFIP policies by census-tract median {fiar_name}), {yr}",
-                 fontsize=GL.STYLE_TITLE)
+    _caption_note(f"NFIP policies by census-tract median {fiar_name}), {yr}")
     note = (f"Bars: this thesis, NFIP single-family policies in force at 31 December {yr}, "
             f"each placed at the census-tract median {GL.abbr('FIAR')} of its tract (tract "
             f"median premium / tract median household income); "
@@ -1709,8 +1710,7 @@ def draw_benchmark_timeline(inputs: dict, out_path: str) -> None:
     ax.tick_params(labelsize=GL.STYLE_TICK)
     ax.grid(axis="x", alpha=0.3)
     ax.grid(axis="y", visible=False)
-    ax.set_title(f"Census-tract median {fiar_name}), 2016, {years[0]} and {years[1]}",
-                 fontsize=GL.STYLE_TITLE)
+    _caption_note(f"Census-tract median {fiar_name}), 2016, {years[0]} and {years[1]}")
     note = (f"Points: this thesis, equal-weighted census-tract median with 95 % county block "
             f"bootstrap interval ({_n_draws(rows[1].to_frame().T):,} draws); {years[0]}: "
             f"{int(rows[0]['n_tracts']):,} tracts, last year-end before Risk Rating 2.0; "
@@ -2203,7 +2203,7 @@ def _draw_h2_bars(tot: pd.DataFrame, panels: tuple, title: str, note: str,
     """One bar panel per (column, scale, y label, value format, colour) of
     *panels*: the years of *tot* as bars from zero, all in the panel's colour
     (one colour per quantity, not per year), each value on its
-    bar; *title* above, *note* to the thesis caption (printed, not drawn).
+    bar; *title* and *note* go to the thesis caption (printed, not drawn).
     Saves *out_path*."""
     fig, axes = plt.subplots(1, len(panels), figsize=(10, 4.6))
     x = np.arange(len(tot))
@@ -2221,7 +2221,7 @@ def _draw_h2_bars(tot: pd.DataFrame, panels: tuple, title: str, note: str,
         ax.tick_params(labelsize=GL.STYLE_TICK)
         ax.grid(axis="y", alpha=0.3, zorder=0)
         ax.grid(axis="x", visible=False)
-    fig.suptitle(title, fontsize=GL.STYLE_TITLE)
+    _caption_note(title)
     _caption_note(note)
     fig.tight_layout()
     _save(fig, out_path, tight=False)
@@ -2656,10 +2656,10 @@ def draw_regime_fits_primary(inputs: dict, out_path: str) -> None:
         GL.sign_note(list(_SQ2T_OUTCOMES)),
     ])
     _caption_note(note)
-    fig.suptitle(f"Fitted threshold model by margin, {per}", fontsize=GL.STYLE_TITLE)
+    _caption_note(f"Fitted threshold model by margin, {per}")
     fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 0.01),
                ncol=len(handles), fontsize=8.5, frameon=False)
-    fig.tight_layout(rect=(0, 0.08, 1, 0.94))
+    fig.tight_layout(rect=(0, 0.08, 1, 1))
     _save(fig, out_path, tight=False)
 
 
@@ -3420,10 +3420,10 @@ def draw_raw_relationship_zoom(inputs: dict, out_path: str, *, variable: str) ->
         GL.sign_note(list(_SQ2T_OUTCOMES)),
     ])
     _caption_note(note)
-    fig.suptitle(f"NFIP change indicators against {xname}, {per}", fontsize=GL.STYLE_TITLE)
+    _caption_note(f"NFIP change indicators against {xname}, {per}")
     fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 0.01),
                ncol=len(handles), fontsize=8.5, frameon=False, handler_map=handler_map)
-    fig.tight_layout(rect=(0, 0.08, 1, 0.95))
+    fig.tight_layout(rect=(0, 0.08, 1, 1))
     _save(fig, out_path, tight=False)
     return drawn
 

@@ -1594,9 +1594,7 @@ def write_sfh_premium_figure(tbl: pd.DataFrame, events: pd.DataFrame, path: str)
         obs, events, path, note=SFH_PREMIUM_NOTE, xlim=SFH_PREMIUM_XLIM, no_data_note=None,
         tick_years=None, column=SFH_PREMIUM_REAL_COLUMN, scale=1.0, y_max=SFH_PREMIUM_Y_MAX,
         label_y=tuple(v / LONG_RUN_Y_MAX * SFH_PREMIUM_Y_MAX for v in LONG_RUN_LABEL_Y),
-        ylabel=SFH_PREMIUM_YLABEL,
-        title=(f"Median premium of owner-occupied single-family NFIP policies, "
-               f"{int(obs['year'].min())}\u2013{int(obs['year'].max())}"))
+        ylabel=SFH_PREMIUM_YLABEL)
 
 
 def write_sfh_portfolio_figure(tbl: pd.DataFrame, prem_tbl: pd.DataFrame, path: str,
@@ -1871,8 +1869,8 @@ def write_long_run_figure(table: pd.DataFrame, events: pd.DataFrame, path: str,
     """The chapter 2 background figure: NFIP policies in force 1978-2025 as one
     line, the reforms marked (draw_long_run), the three periods titled in a
     header strip on top of the plot (draw_period_header, fit_period_titles), the
-    title above the strip, the source note printed for the caption, not drawn
-    (author ruling 2026-10-20).
+    source note printed for the caption; no title and no in-figure note (the
+    caption carries both, author ruling 2026-10-20).
 
     *table* is long_run_table's frame, *events* read_reform_events', *path* the
     PNG written. The rest draws another series in the same layout (FIG-PR2, the
@@ -2305,10 +2303,7 @@ def main(allow_dirty: bool = False, force: bool = False,
         written.append(core_io.project_relative(fig_path, base_dir))
         fig_written.append(fig_path)
     fig_path = os.path.join(base_dir, FIG_DIR, LONG_RUN_FIG)
-    lr_years = long_run.loc[long_run["policies_in_force"].notna(), "year"]
-    if write_long_run_figure(long_run, events, fig_path,
-                             title=(f"NFIP policies in force, {int(lr_years.min())}"
-                                    f"\u2013{int(lr_years.max())}")):
+    if write_long_run_figure(long_run, events, fig_path):
         written.append(core_io.project_relative(fig_path, base_dir))
         fig_written.append(fig_path)
 

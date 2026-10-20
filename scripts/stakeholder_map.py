@@ -61,10 +61,11 @@ MANIFEST_PATH = os.path.join(BASE_DIR, "output", "tables", "provenance",
 # The canvas in layout units (the nodes file's x, y, w, h) and its size on paper.
 CANVAS_W, CANVAS_H = 16.4, 10.55
 INCH_PER_UNIT = 13.0 / 16.4
-# The figure title (author ruling 2026-10-20: every thesis figure has one) sits
-# in a strip of TITLE_IN inches above the canvas; the canvas keeps its size and
-# its origin at the figure's bottom-left, so every layout unit is unchanged.
-FIGURE_TITLE = "NFIP stakeholders and their relationships"
+# An optional figure title in a strip of TITLE_IN inches above the canvas; the
+# canvas keeps its size and its origin at the bottom-left, so every layout unit
+# is unchanged. None since the author ruling of 2026-10-20: the thesis caption
+# carries the title, in the text's own type.
+FIGURE_TITLE: str | None = None
 TITLE_IN = 0.45
 PT_PER_UNIT = 72.0 * INCH_PER_UNIT
 
@@ -176,11 +177,12 @@ def draw(nodes: pd.DataFrame, edges: pd.DataFrame):
     from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Rectangle
 
     canvas_in = CANVAS_H * INCH_PER_UNIT
-    fig_h = canvas_in + TITLE_IN
+    fig_h = canvas_in + (TITLE_IN if FIGURE_TITLE else 0.0)
     fig = plt.figure(figsize=(CANVAS_W * INCH_PER_UNIT, fig_h), dpi=150)
     ax = fig.add_axes((0, 0, 1, canvas_in / fig_h))
-    fig.text(0.5, 1 - 0.5 * TITLE_IN / fig_h, FIGURE_TITLE, ha="center", va="center",
-             fontsize=GL.STYLE_TITLE)
+    if FIGURE_TITLE:
+        fig.text(0.5, 1 - 0.5 * TITLE_IN / fig_h, FIGURE_TITLE, ha="center",
+                 va="center", fontsize=GL.STYLE_TITLE)
     ax.set_xlim(0, CANVAS_W)
     ax.set_ylim(0, CANVAS_H)
     ax.axis("off")
