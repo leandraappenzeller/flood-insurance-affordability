@@ -606,7 +606,7 @@ def test_the_sfh_premium_figure_draws_the_real_median_only(mod, monkeypatch) -> 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     fig, ax = plt.subplots()
-    draw = {k: v for k, v in kw.items() if k not in ("note", "no_data_note", "tick_years")}
+    draw = {k: v for k, v in kw.items() if k not in ("note", "no_data_note", "tick_years", "title")}
     mod.draw_long_run(ax, seen["table"], events, shade_no_data=False, **draw)
     lines = [ln for ln in ax.get_lines() if ln.get_gid()]
     plt.close(fig)
