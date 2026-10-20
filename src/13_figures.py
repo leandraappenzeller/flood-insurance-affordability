@@ -315,6 +315,13 @@ def _footnote(fig, text: str, y: float = 0.005, fontsize: float = 8.0,
     return GL.text_height(wrapped, fig.get_figheight(), fontsize)
 
 
+def _caption_note(note: str) -> None:
+    """Thesis figures keep their title but carry no in-figure note: the thesis
+    caption does (author ruling 2026-10-20). The note is printed instead, so the
+    caption can be written from the numbers the figure was drawn with."""
+    print("  caption note: " + " ".join(note.split()))
+
+
 def _assert_drawn(figure: str, label: str, drawn: float, artefact: float,
                   tol: float = 1e-9) -> None:
     """Refuse to save a figure whose printed number disagrees with its source.
@@ -1595,9 +1602,8 @@ def draw_h1_policies_by_band(inputs: dict, out_path: str) -> None:
             f"{int(audit['n_tracts']):,} tracts, {int(audit['n_policies']):,} policies. "
             f"Bands include their lower edge; the last band is open. Labels: share of all "
             f"policies.")
-    note = GL.wrap(note, 0.97 * fig.get_figwidth(), 7.0)
-    fig.text(0.01, 0.01, note, ha="left", va="bottom", fontsize=7.0, color="#555555")
-    fig.tight_layout(rect=(0, 0.02 + GL.text_height(note, fig.get_figheight(), 7.0), 1, 1))
+    _caption_note(note)
+    fig.tight_layout()
     _save(fig, out_path, tight=False)
     print("  " + "  ".join(f"{r.label}: {int(r.policies):,} ({r.share:.1f}%)"
                            for r in bands.itertuples()))
@@ -1712,9 +1718,8 @@ def draw_benchmark_timeline(inputs: dict, out_path: str) -> None:
             f"Rating 2.0. Diamond and dashed line: CBO (2017), published value for 2016, "
             f"built with a different denominator, snapshot date and policy floor; no "
             f"reported uncertainty.")
-    note = GL.wrap(note, 0.97 * fig.get_figwidth(), 7.0)
-    fig.text(0.01, 0.01, note, ha="left", va="bottom", fontsize=7.0, color="#555555")
-    fig.tight_layout(rect=(0, 0.02 + GL.text_height(note, fig.get_figheight(), 7.0), 1, 1))
+    _caption_note(note)
+    fig.tight_layout()
     _save(fig, out_path, tight=False)
 
 
@@ -2198,8 +2203,8 @@ def _draw_h2_bars(tot: pd.DataFrame, panels: tuple, title: str, note: str,
     """One bar panel per (column, scale, y label, value format, colour) of
     *panels*: the years of *tot* as bars from zero, all in the panel's colour
     (one colour per quantity, not per year), each value on its
-    bar; *title*
-    above, *note* as the grey footnote. Saves *out_path*."""
+    bar; *title* above, *note* to the thesis caption (printed, not drawn).
+    Saves *out_path*."""
     fig, axes = plt.subplots(1, len(panels), figsize=(10, 4.6))
     x = np.arange(len(tot))
     for ax, (col, scale, ylabel, fmt, colour) in zip(np.atleast_1d(axes), panels,
@@ -2217,9 +2222,8 @@ def _draw_h2_bars(tot: pd.DataFrame, panels: tuple, title: str, note: str,
         ax.grid(axis="y", alpha=0.3, zorder=0)
         ax.grid(axis="x", visible=False)
     fig.suptitle(title, fontsize=GL.STYLE_TITLE)
-    note = GL.wrap(note, 0.97 * fig.get_figwidth(), 7.0)
-    fig.text(0.01, 0.01, note, ha="left", va="bottom", fontsize=7.0, color="#555555")
-    fig.tight_layout(rect=(0, 0.02 + GL.text_height(note, fig.get_figheight(), 7.0), 1, 1))
+    _caption_note(note)
+    fig.tight_layout()
     _save(fig, out_path, tight=False)
 
 
@@ -2651,10 +2655,11 @@ def draw_regime_fits_primary(inputs: dict, out_path: str) -> None:
         f"relationship with the censoring shares held constant.",
         GL.sign_note(list(_SQ2T_OUTCOMES)),
     ])
-    h = _footnote(fig, note, y=0.005, fontsize=GL.STYLE_ANNOT, color="#444444")
-    fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, h + 0.01),
+    _caption_note(note)
+    fig.suptitle(f"Fitted threshold model by margin, {per}", fontsize=GL.STYLE_TITLE)
+    fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 0.01),
                ncol=len(handles), fontsize=8.5, frameon=False)
-    fig.tight_layout(rect=(0, h + 0.07, 1, 1))
+    fig.tight_layout(rect=(0, 0.08, 1, 0.94))
     _save(fig, out_path, tight=False)
 
 
@@ -3414,10 +3419,11 @@ def draw_raw_relationship_zoom(inputs: dict, out_path: str, *, variable: str) ->
         "version in the appendix.",
         GL.sign_note(list(_SQ2T_OUTCOMES)),
     ])
-    h = _footnote(fig, note, y=0.005, fontsize=GL.STYLE_ANNOT, color="#444444")
-    fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, h + 0.01),
+    _caption_note(note)
+    fig.suptitle(f"NFIP change indicators against {xname}, {per}", fontsize=GL.STYLE_TITLE)
+    fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 0.01),
                ncol=len(handles), fontsize=8.5, frameon=False, handler_map=handler_map)
-    fig.tight_layout(rect=(0, h + 0.07, 1, 1))
+    fig.tight_layout(rect=(0, 0.08, 1, 0.95))
     _save(fig, out_path, tight=False)
     return drawn
 

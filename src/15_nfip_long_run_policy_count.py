@@ -1594,7 +1594,9 @@ def write_sfh_premium_figure(tbl: pd.DataFrame, events: pd.DataFrame, path: str)
         obs, events, path, note=SFH_PREMIUM_NOTE, xlim=SFH_PREMIUM_XLIM, no_data_note=None,
         tick_years=None, column=SFH_PREMIUM_REAL_COLUMN, scale=1.0, y_max=SFH_PREMIUM_Y_MAX,
         label_y=tuple(v / LONG_RUN_Y_MAX * SFH_PREMIUM_Y_MAX for v in LONG_RUN_LABEL_Y),
-        ylabel=SFH_PREMIUM_YLABEL)
+        ylabel=SFH_PREMIUM_YLABEL,
+        title=(f"Median premium of owner-occupied single-family NFIP policies, "
+               f"{int(obs['year'].min())}\u2013{int(obs['year'].max())}"))
 
 
 def write_sfh_portfolio_figure(tbl: pd.DataFrame, prem_tbl: pd.DataFrame, path: str,
@@ -1864,18 +1866,21 @@ def fit_period_titles(header: list[tuple]) -> None:
 def write_long_run_figure(table: pd.DataFrame, events: pd.DataFrame, path: str,
                           note: str = LONG_RUN_NOTE, xlim: tuple[str, str] = LONG_RUN_XLIM,
                           no_data_note: str | None = LONG_RUN_NO_DATA_NOTE,
-                          tick_years: int | None = 5, **draw) -> bool:
+                          tick_years: int | None = 5, title: str | None = None,
+                          **draw) -> bool:
     """The chapter 2 background figure: NFIP policies in force 1978-2025 as one
     line, the reforms marked (draw_long_run), the three periods titled in a
     header strip on top of the plot (draw_period_header, fit_period_titles), the
-    source note under the axes; no title (the caption carries it).
+    title above the strip, the source note printed for the caption, not drawn
+    (author ruling 2026-10-20).
 
     *table* is long_run_table's frame, *events* read_reform_events', *path* the
     PNG written. The rest draws another series in the same layout (FIG-PR2, the
     SFH median premium): *note* is the source note, *xlim* the x-limits,
     *no_data_note* the header note over the grey no-data span (None: neither is
     drawn), *tick_years* the x-tick step in years (None: one tick at each
-    plotted year-end, labelled with its year), and *draw* passes on to
+    plotted year-end, labelled with its year), *title* the figure title
+    (None: none), and *draw* passes on to
     draw_long_run; the defaults are the policies figure's. Returns False when
     matplotlib is unavailable, True otherwise."""
     try:
@@ -1895,11 +1900,14 @@ def write_long_run_figure(table: pd.DataFrame, events: pd.DataFrame, path: str,
     else:
         ax.xaxis.set_major_locator(mdates.YearLocator(tick_years))
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
-    fig.text(0.01, 0.01, note, ha="left", va="bottom", fontsize=7.0,
-             color="#555555")
-    # the plot is laid out first, leaving the strip's height free at the top;
-    # the strip is then placed on the plot's top spine (FIG-LR-d)
-    fig.tight_layout(rect=(0, 0.04, 1, 1 - LONG_RUN_HEADER_FRAC))
+    print("  caption note: " + " ".join(note.split()))
+    title_frac = 0.0
+    if title:
+        fig.suptitle(title, fontsize=GL.STYLE_TITLE, y=0.995, va="top")
+        title_frac = 0.06
+    # the plot is laid out first, leaving the strip's height (and the title's)
+    # free at the top; the strip is then placed on the plot's top spine (FIG-LR-d)
+    fig.tight_layout(rect=(0, 0, 1, 1 - LONG_RUN_HEADER_FRAC - title_frac))
     fit_period_titles(draw_period_header(fig, ax, table, xlim=xlim,
                                          no_data_note=no_data_note))
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -2297,7 +2305,10 @@ def main(allow_dirty: bool = False, force: bool = False,
         written.append(core_io.project_relative(fig_path, base_dir))
         fig_written.append(fig_path)
     fig_path = os.path.join(base_dir, FIG_DIR, LONG_RUN_FIG)
-    if write_long_run_figure(long_run, events, fig_path):
+    lr_years = long_run.loc[long_run["policies_in_force"].notna(), "year"]
+    if write_long_run_figure(long_run, events, fig_path,
+                             title=(f"NFIP policies in force, {int(lr_years.min())}"
+                                    f"\u2013{int(lr_years.max())}")):
         written.append(core_io.project_relative(fig_path, base_dir))
         fig_written.append(fig_path)
 
