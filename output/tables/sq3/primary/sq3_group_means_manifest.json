@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-17T21:18:55+00:00",
-  "runtime_seconds": 7.262,
+  "executed_utc": "2026-10-22T09:47:13+00:00",
+  "runtime_seconds": 24.376,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "c95dfc20f2ac3daeec87876d5ed9e6bec23de893",
+    "commit": "ae77373272fc35801975dc7cfd2c03cabd6f4288",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -75,6 +75,14 @@
     {
       "path": "data/raw/acs22_cousub22_tract22_st09.txt",
       "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591"
+    },
+    {
+      "path": "data/raw/geo/us_tracts/cb_2020_us_tract_500k.shp",
+      "sha256": "9d68e92f4a40a4823b0c8ef271aac386110f0f4f1ae2e1838dc74781e89768c3"
+    },
+    {
+      "path": "data/raw/us-states.geojson",
+      "sha256": "6f23ed91fce2c25d57c01d83225342ba40258e9571c486c3999bd827c80d193b"
     }
   ],
   "provenance": {
@@ -155,6 +163,20 @@
         "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591",
         "size_bytes": 136368,
         "modified_utc": "2026-08-08T16:45:10+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/geo/us_tracts/cb_2020_us_tract_500k.shp",
+        "sha256": "9d68e92f4a40a4823b0c8ef271aac386110f0f4f1ae2e1838dc74781e89768c3",
+        "size_bytes": 89086688,
+        "modified_utc": "2026-07-08T09:16:24+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/us-states.geojson",
+        "sha256": "6f23ed91fce2c25d57c01d83225342ba40258e9571c486c3999bd827c80d193b",
+        "size_bytes": 89263,
+        "modified_utc": "2026-07-07T12:25:44+00:00",
         "status": "read"
       }
     ],
@@ -864,7 +886,9 @@
     "output/figures/sq3/sq3_H4_raw_bins.png",
     "output/figures/sq3/sq3_H5_raw_bins.png",
     "output/figures/sq3/sq3_H4_raw_lowess.png",
-    "output/figures/sq3/sq3_H5_raw_lowess.png"
+    "output/figures/sq3/sq3_H5_raw_lowess.png",
+    "output/figures/sq3/sq3_map_majority_2024.png",
+    "output/figures/sq3/sq3_map_crs_discount_2024.png"
   ],
   "declared_inputs": [
     {
@@ -929,7 +953,9 @@
     "output/figures/sq3/sq3_H4_raw_bins.png": "4db4d97ee55f2e4e55a1213e3d99c36909d897e6a57057f64a9a87dc16794849",
     "output/figures/sq3/sq3_H5_raw_bins.png": "83b2bc2d1350121a0fa4fb8e5ec2b52e5570d7912d809d50df441bba728d7556",
     "output/figures/sq3/sq3_H4_raw_lowess.png": "9a3ca76b5f007235b33f71c77225548056f0899b4475ebefb5669551fccf9499",
-    "output/figures/sq3/sq3_H5_raw_lowess.png": "5c1b72375fd8b8679ccb2da3107d362eb94737c966ee1bcb2c16a9edc4f06d6d"
+    "output/figures/sq3/sq3_H5_raw_lowess.png": "5c1b72375fd8b8679ccb2da3107d362eb94737c966ee1bcb2c16a9edc4f06d6d",
+    "output/figures/sq3/sq3_map_majority_2024.png": "cd968335ba24991454d5feafb320cffa9c14962571bd210dd92f5d491156c30d",
+    "output/figures/sq3/sq3_map_crs_discount_2024.png": "21a700ca2a4675ecbeb5ff2a9698a3e83578fedf3ee20a03a462cfb1585b0752"
   },
   "sample_source": "11_SQ3_equity: build_tract_table, add_outcomes, add_controls, add_poverty_forms, select_sample; the complete-case rule of fit_model (11:385-386) restated in estimation_sample",
   "samples": {
@@ -1038,5 +1064,23 @@
   },
   "ci": "95 % CI: mean +/- 1.96 * SE, county-clustered",
   "adjustment": "none: unadjusted means, no controls, no State FE",
+  "maps": {
+    "tracts_per_class": {
+      "sq3_map_majority_2024": {
+        "White, non-Hispanic": 52965,
+        "Black, non-Hispanic": 5883,
+        "Hispanic": 8485,
+        "Asian, non-Hispanic": 896,
+        "none of these": 13563
+      },
+      "sq3_map_crs_discount_2024": {
+        "0 %": 10011,
+        "> 0 to < 50 %": 1292,
+        "50 to < 100 %": 1748,
+        "100 %": 11799
+      }
+    },
+    "drawn": "contiguous US; Alaska, Hawaii and the territories are in the samples but not drawn"
+  },
   "manifest_path": "output/tables/sq3/primary/sq3_group_means_manifest.json"
 }
