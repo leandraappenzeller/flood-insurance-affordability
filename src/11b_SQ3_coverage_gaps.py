@@ -142,7 +142,10 @@ policy stay grey (ruling 4a/1b: no special colour).
             share, fixed classes POVERTY_BREAKS (20 % = the Census "poverty
             area"). Contiguous US only (as every national map in 13); tracts
             without a policy grey, tracts outside the universe or without an
-            estimate hatched white.
+            estimate hatched white. No title and no footnote (thesis
+            convention, 2026-10-20): the caption carries them; its numbers
+            are in sq3_overview_summary.csv. draw_class_map is also 11c's
+            map function (majority group, CRS discount share).
   Figure 2  sq3_income_brackets_<version>_<year>: the share of households in
             each B19001 bracket, averaged over tracts weighted by their
             policies (insured) or by their units (all).
@@ -324,6 +327,7 @@ NO_DATA_COLOR: str = "#ffffff"
 NO_DATA_HATCH: str = "////"
 HATCH_COLOR: str = "#bdbdbd"
 STATE_LINE_COLOR: str = "#4d4d4d"
+MAP_DPI: int = 300                 # tract maps: fine coastal tracts stay legible in print
 # Okabe-Ito blue / orange (the project's 2023 / 2024 pair), CVD-safe.
 INSURED_COLOR: str = "#0072B2"
 ALL_COLOR: str = "#E69F00"
@@ -819,23 +823,36 @@ def overview_figure_name(kind: str, v: OverviewVersion) -> str:
     return f"sq3_{kind}_{v.key}_{YEAR}.png"
 
 
+def _ring_area(ring: list) -> float:
+    """The unsigned shoelace area of a (lon, lat) ring, in square degrees: only
+    used to order tracts by size."""
+    r = np.asarray(ring, dtype=float)
+    return float(abs(np.sum(r[:-1, 0] * r[1:, 1] - r[1:, 0] * r[:-1, 1])) / 2.0)
+
+
 def overview_geometry(shp_path: str, states_path: str, crosswalk_path: str,
                       ct_relationship_path: str) -> tuple[list, list]:
     """The contiguous-US tracts and state outlines, projected once for all maps.
 
     Tracts come through 13's shapefile reader and Albers projection; their
     GEOIDs get the Connecticut rename, because the 2020 shapefile carries the
-    legacy CT codes and the ACS 2024 tracts the planning-region ones. Returns
+    legacy CT codes and the ACS 2024 tracts the planning-region ones. Larger
+    tracts come first: the maps fill every ring, a hole included, so a tract
+    inside another tract's hole (642 in the 2020 file) stays visible only when
+    drawn after it, and it is always the smaller one. Returns
     ([(fips11, [ring array, ...]), ...], [state ring array, ...])."""
     _bbox, shapes = E13._read_tract_shapes(shp_path)
     keys, _ = core_geo.harmonize_ct_tracts(pd.Series([g for g, _r in shapes]),
                                            crosswalk_path, ct_relationship_path)
-    tracts = []
+    tracts, size = [], []
     for (g, rings), key in zip(shapes, pd.Series(keys).tolist(), strict=True):
         if core_geo.parent_geoid(g, "state") in E13._NONCONTIG_FIPS:
             continue
         tracts.append((key, [np.column_stack(E13._albers([p[0] for p in r], [p[1] for p in r]))
                              for r in rings]))
+        size.append(max((_ring_area(r) for r in rings), default=0.0))
+    order = sorted(range(len(tracts)), key=lambda i: -size[i])
+    tracts = [tracts[i] for i in order]
     states = []
     for feat in E13._load_json(states_path)["features"]:
         if str(feat.get("id")) in E13._NONCONTIG_FIPS:
@@ -861,26 +878,6 @@ def _count_note(v: OverviewVersion) -> str:
             f"filter, {unit}. Units: occupied housing units (ACS {ACS_PERIOD}, B25003).")
 
 
-def _placement_note(c: dict[str, float]) -> str:
-    """The tract universe, what is not drawn and what is not placed, for a footnote."""
-    note = (f"Tract universe: {c['n_tracts_universe']:,.0f} census tracts (2020) with "
-            f"owner-occupied housing units and an ACS income estimate; Alaska and Hawaii "
-            f"({c['n_tracts_not_drawn_ak_hi']:,.0f} tracts, "
-            f"{c['policies_not_drawn_ak_hi']:,.0f} policies) are in it but not drawn. "
-            f"Not placed: {c['policies_retired_2010_code']:,.0f} policies under retired "
-            f"2010 tract codes and {c['policies_other_code_outside_universe']:,.0f} under "
-            f"other codes outside the universe")
-    if "policies_no_tract_code" in c:
-        note += f", {c['policies_no_tract_code']:,.0f} without a tract code"
-    return note + "."
-
-
-def _grey_note(c: dict[str, float]) -> str:
-    return (f"Grey: no policy in force ({c['n_tracts_no_policy']:,.0f} tracts, of which "
-            f"{c['n_tracts_no_policy_rescue_successor']:,.0f} are 2020 tracts whose "
-            f"policies are still recorded under a retired 2010 code).")
-
-
 def _save_with_footnote(fig, foot: str, path: str, top: float = 0.93) -> None:
     """Footnote at the bottom, layout above it, PNG at 150 dpi."""
     text = GL.wrap(foot, fig.get_figwidth(), GL.STYLE_ANNOT)
@@ -893,12 +890,19 @@ def _save_with_footnote(fig, foot: str, path: str, top: float = 0.93) -> None:
 
 
 def draw_class_map(geometry: tuple[list, list], classes: dict[str, int],
-                   colors: tuple[str, ...], labels: tuple[str, ...], legend_title: str,
-                   title: str, foot: str, path: str, no_estimate: bool = False) -> None:
-    """One national tract map in fixed classes. *classes* maps fips11 to a class
-    index (NO_POLICY_CLASS grey, NO_ESTIMATE_CLASS hatched white); a tract
-    without an entry is outside the universe and hatched white too. *no_estimate* adds the white
-    legend entry's "no estimate" wording."""
+                   colors: tuple, labels: tuple[str, ...], legend_title: str,
+                   path: str, *, no_policy: bool = True,
+                   outside: str = "outside the tract universe",
+                   outside_hatched: bool = True) -> None:
+    """One national tract map in fixed classes, without title or footnote (thesis
+    convention of 20 October 2026: the caption carries both).
+
+    *classes* maps fips11 to a class index into *colors* and *labels*;
+    NO_POLICY_CLASS is grey and gets the legend entry "no policy" when
+    *no_policy* is set. A tract without an entry, or with NO_ESTIMATE_CLASS, is
+    white: hatched when *outside_hatched* (few such tracts), plain otherwise
+    (most tracts, as on a map of a subsample), with *outside* as its legend
+    entry. *path* is the PNG written. Returns nothing."""
     tracts, states = geometry
     fill = {**dict(enumerate(colors)), NO_POLICY_CLASS: NO_POLICY_COLOR}
     polys, faces, blank = [], [], []
@@ -909,49 +913,48 @@ def draw_class_map(geometry: tuple[list, list], classes: dict[str, int],
             continue
         polys += rings
         faces += [fill[k]] * len(rings)
-    fig, ax = plt.subplots(figsize=(12.5, 8.6))
-    ax.add_collection(PolyCollection(polys, facecolors=faces, edgecolors="none"))
+    hatch = NO_DATA_HATCH if outside_hatched else None
+    fig, ax = plt.subplots(figsize=(12.5, 8.0))
+    # an edge in the fill colour closes the white seams between neighbours
+    ax.add_collection(PolyCollection(polys, facecolors=faces, edgecolors=faces,
+                                     linewidths=0.15))
     ax.add_collection(PolyCollection(blank, facecolors=NO_DATA_COLOR, edgecolors=HATCH_COLOR,
-                                     linewidths=0.0, hatch=NO_DATA_HATCH))
+                                     linewidths=0.0, hatch=hatch))
     for ring in states:
         ax.plot(ring[:, 0], ring[:, 1], color=STATE_LINE_COLOR, lw=0.35, zorder=3)
     ax.autoscale_view()
     ax.set_aspect("equal")
     ax.axis("off")
-    white = "outside the tract universe" + (" or no estimate" if no_estimate else "")
     handles = [mpatches.Patch(facecolor=c, edgecolor="#9e9e9e", lw=0.4, label=lab)
                for c, lab in zip(colors, labels, strict=True)]
-    handles += [mpatches.Patch(facecolor=NO_POLICY_COLOR, edgecolor="#9e9e9e", lw=0.4,
-                               label=GL.label("presence_none")),
-                mpatches.Patch(facecolor=NO_DATA_COLOR, edgecolor=HATCH_COLOR, lw=0.4,
-                               hatch=NO_DATA_HATCH, label=white)]
+    if no_policy:
+        handles.append(mpatches.Patch(facecolor=NO_POLICY_COLOR, edgecolor="#9e9e9e",
+                                      lw=0.4, label=GL.label("presence_none")))
+    handles.append(mpatches.Patch(facecolor=NO_DATA_COLOR, edgecolor=HATCH_COLOR, lw=0.4,
+                                  hatch=hatch, label=outside))
     ax.legend(handles=handles, title=legend_title, loc="lower left", frameon=False,
               fontsize=GL.STYLE_LEGEND, title_fontsize=GL.STYLE_LEGEND)
-    ax.set_title(title, fontsize=GL.STYLE_TITLE)
-    _save_with_footnote(fig, foot + " Classes include their lower bound. Descriptive.", path)
+    fig.tight_layout()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fig.savefig(path, dpi=MAP_DPI, bbox_inches="tight")
+    plt.close(fig)
 
 
 def draw_overview_maps(geometry: tuple[list, list], o: pd.DataFrame, v: OverviewVersion,
-                       c: dict[str, float], figures_dir: str) -> list[str]:
-    """Figure 1 for Version *v*: the policy-density map and the poverty map.
-    Returns the two PNG paths."""
+                       figures_dir: str) -> list[str]:
+    """Figure 1 for Version *v*: the policy-density map and the poverty map,
+    without title or footnote; the numbers a caption needs are in
+    sq3_overview_summary.csv. Returns the two PNG paths."""
     paths = [os.path.join(figures_dir, overview_figure_name(k, v))
              for k in ("map_presence", "map_poverty")]
     keys = o["fips11"].tolist()
     draw_class_map(
         geometry, dict(zip(keys, density_class(o, v).tolist(), strict=True)),
-        DENSITY_COLORS, DENSITY_LABELS, f"Policies per 1,000 {v.units_text}",
-        f"NFIP policies in force per 1,000 {v.units_text}, census tracts, "
-        f"31 December {YEAR}\n{GL.cap(v.policies_text)}",
-        f"{_count_note(v)} {_grey_note(c)} {_placement_note(c)}", paths[0])
+        DENSITY_COLORS, DENSITY_LABELS, f"Policies per 1,000 {v.units_text}", paths[0])
     draw_class_map(
         geometry, dict(zip(keys, poverty_class(o, v).tolist(), strict=True)),
-        POVERTY_COLORS, POVERTY_LABELS, GL.cap(GL.label("poverty")),
-        f"{GL.title('poverty')} of census tracts, ACS {ACS_PERIOD}\n"
-        f"grey: tracts without {v.policies_short} in force at 31 December {YEAR}",
-        f"Poverty share: persons below the poverty line (ACS B17001). 20 % is the Census "
-        f"Bureau's poverty-area threshold. {_grey_note(c)} {_placement_note(c)}",
-        paths[1], no_estimate=True)
+        POVERTY_COLORS, POVERTY_LABELS, GL.cap(GL.label("poverty")), paths[1],
+        outside="outside the tract universe or no estimate")
     return paths
 
 
@@ -1162,7 +1165,7 @@ def main(allow_dirty: bool = False) -> int:
                  int(us["n_rescue_successor"]), fig_paths[2], common_axis=True)
     geometry = overview_geometry(ov_paths["shp"], ov_paths["states"], crosswalk, ct_rel)
     for v in OVERVIEW_VERSIONS:
-        fig_paths += draw_overview_maps(geometry, o, v, ov_counts[v.key], figures_dir)
+        fig_paths += draw_overview_maps(geometry, o, v, figures_dir)
         p_brackets = os.path.join(figures_dir, overview_figure_name("income_brackets", v))
         draw_overview_brackets(ov_brackets[ov_brackets["version"] == v.key], v, p_brackets)
         p_profile = os.path.join(figures_dir, overview_figure_name("profile", v))

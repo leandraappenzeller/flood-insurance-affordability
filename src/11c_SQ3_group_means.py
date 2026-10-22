@@ -5,6 +5,9 @@ PURPOSE   Unadjusted group and bin means of the H4a-d and H5a-d outcomes, for
           poverty-share bins and LOWESS. No controls, no State fixed effects,
           no model: every number describes the sample and none is an effect.
           The models are in 11_SQ3_equity.py, which this stage does not change.
+          Two national tract maps of the same samples: the majority group
+          (H4a sample) and the share of policies rated with a CRS discount
+          class (H7a sample).
 INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
           data/processed/acs_race_<year>.parquet  <- 04b
           data/processed/dyn_panel_tract.parquet  <- 10_SQ2_indicators
@@ -14,8 +17,11 @@ INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
           data/processed/nri_flood_index_tract.parquet  <- 08
           data/processed/unit_panel_<year>_<year>.parquet  <- 07b
           data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
+          data/raw/geo/us_tracts/cb_<year>_us_tract_500k.shp  <- raw download
           data/raw/tab20_tract20_tract10_natl.txt  <- raw download
-            11_SQ3_equity's own inputs (11.stage_inputs), through 11's builders
+          data/raw/us-states.geojson  <- raw download
+            11_SQ3_equity's own inputs (11.stage_inputs), through 11's builders;
+            the map geometry as 11b reads it
 OUTPUTS   output/figures/sq3/sq3_H4_raw_bins.png
           output/figures/sq3/sq3_H4_raw_lowess.png
           output/figures/sq3/sq3_H4_terciles.png
@@ -23,6 +29,8 @@ OUTPUTS   output/figures/sq3/sq3_H4_raw_bins.png
           output/figures/sq3/sq3_H5_raw_lowess.png
           output/figures/sq3/sq3_H5_terciles.png
           output/figures/sq3/sq3_H6_majority.png
+          output/figures/sq3/sq3_map_crs_discount_<year>.png
+          output/figures/sq3/sq3_map_majority_<year>.png
           output/tables/sq3/primary/sq3_group_means_majority.csv
           output/tables/sq3/primary/sq3_group_means_manifest.json
           output/tables/sq3/primary/sq3_group_means_terciles.csv
@@ -36,15 +44,18 @@ CONTENTS  PURE FUNCTIONS    panel_name .. lowess_curve
           TABLE BUILDERS    universe_name
           FIGURES           _fmt
           FOOTNOTES         group_name
+          MAPS              crs_class .. draw_maps
           THE STAGE         main
 CONTRACT  Reads 11 through core_io.load_sibling (MODELS, SAMPLE_NAME,
           select_sample, CONTROLS, FE_COL, the IN_* paths and the builders), and
           11 loads THIS module lazily for cluster_mean (the county-clustered
           mean of SQ3, the CI of 11's bin means): cluster_mean's signature is an
           interface. Labels, units, CI wording, period and sign convention come
-          from labels.py (author ruling C4). IMPORT CONTRACT: importing this
-          module reads no file, prints nothing and writes nothing (loading 11
-          is side-effect free); the pipeline runs from main().
+          from labels.py (author ruling C4). The maps use 11b's geometry
+          reader and draw_class_map, loaded in main(). IMPORT CONTRACT:
+          importing this module reads no file, prints nothing and writes
+          nothing (loading 11 is side-effect free); the pipeline runs from
+          main().
 REGISTER  CL-4.4 (ruling S1); CL-4.9; CL-4.10; C20; D4.9 (H7 terciles); SQ3-DIR
 
 SAMPLES
@@ -106,6 +117,20 @@ give). No confidence band. H4a (binary) draws the curve without the points.
 The H4 dollar panels and every H5 panel clip the y-axis to the 1st-99th
 percentile of the outcome; the curve is fitted on every point.
 
+MAPS (2026-10-22). Census tracts of the contiguous US, drawn as 11b draws its
+overview maps (11b.overview_geometry, 11b.draw_class_map; no title, no
+footnote - the thesis caption carries them):
+    sq3_map_majority     the majority group of every tract of the H4a
+                         estimation sample, in the colours of the majority
+                         figure; tracts outside it hatched white
+    sq3_map_crs_discount H7a's outcome, the share of in-force policies rated
+                         with a CRS discount class (1-9), in four classes
+                         (CRS_LABELS) on the H7a estimation sample; tracts
+                         outside it plain white. 0 % includes NULL and class
+                         10 (D-M1); the counts per class are printed and go
+                         into the manifest.
+A map shows area, not population: large rural tracts dominate the picture.
+
 Tables keep the computed scale (shares as fractions, USD); figures scale to the
 glossary unit. Labels, units, CI wording, period and sign convention come from
 labels.py; titles and footnote sentence frames are written here, as in 11
@@ -155,6 +180,8 @@ FIG_H4_BINS = "sq3_H4_raw_bins"
 FIG_H5_BINS = "sq3_H5_raw_bins"
 FIG_H4_LOWESS = "sq3_H4_raw_lowess"
 FIG_H5_LOWESS = "sq3_H5_raw_lowess"
+FIG_MAP_MAJORITY = f"sq3_map_majority_{Y1}"
+FIG_MAP_CRS = f"sq3_map_crs_discount_{Y1}"
 
 H4: tuple[str, ...] = ("H4a", "H4b-USD", "H4c", "H4d")
 H5: tuple[str, ...] = ("H5a", "H5b", "H5c", "H5d")
@@ -207,6 +234,14 @@ NONE_GROUP: str = "none"
 MAJORITY_ORDER: tuple[str, ...] = (*MAJORITY_KEYS, NONE_GROUP)
 MAJORITY_SHARE: float = 0.5
 POP_COL: str = "race_total"
+#: Bar colour of group j: matplotlib's C<j> at this opacity on white; the map
+#: draws the same colour opaque (group_color), because tract rings overlap.
+GROUP_ALPHA: float = 0.75
+
+#: CRS map classes of crs_discount_share: exactly 0, below one half, below one,
+#: exactly 1 (CRS ratings are per community, so most tracts sit at 0 or 1).
+CRS_LABELS: tuple[str, ...] = ("0 %", "> 0 to < 50 %", "50 to < 100 %", "100 %")
+CRS_COLORS: tuple[str, ...] = ("#d9d9d9", "#bae4b3", "#74c476", "#238b45")
 
 BIN_WIDTH: float = 0.02
 BIN_TOP: float = 0.40
@@ -475,7 +510,7 @@ def _bars(ax, rows: list[dict], ticks: Sequence[str], ycol: str,
     lo = np.array([r["ci_lo"] for r in rows]) * k
     hi = np.array([r["ci_hi"] for r in rows]) * k
     err = np.vstack([np.nan_to_num(m - lo), np.nan_to_num(hi - m)])
-    ax.bar(pos, m, color=[f"C{j}" for j in range(len(rows))], alpha=0.75, width=0.7)
+    ax.bar(pos, m, color=[f"C{j}" for j in range(len(rows))], alpha=GROUP_ALPHA, width=0.7)
     ax.errorbar(pos, m, yerr=err, fmt="none", ecolor="0.2", lw=1.0, capsize=3)
     span = np.nanmax(np.abs(np.r_[lo, hi, m])) if len(rows) else 1.0
     for x, r, mv, l_, h_ in zip(pos, rows, m, lo, hi, strict=True):
@@ -766,6 +801,73 @@ def lowess_note(samples: dict, hyps: Sequence[str], clips: dict, ends: dict) -> 
 
 
 # =============================================================
+# MAPS
+# =============================================================
+
+def crs_class(share) -> np.ndarray:
+    """The CRS map class of each crs_discount_share in *share*: 0 for exactly
+    0, 1 below one half, 2 below one, 3 for exactly 1 (indices into
+    CRS_LABELS). A missing share raises ValueError: the H7a sample has none."""
+    s = np.asarray(share, dtype=float)
+    if np.isnan(s).any():
+        raise ValueError(f"{int(np.isnan(s).sum())} missing crs_discount_share values")
+    return np.select([s <= 0.0, s < 0.5, s < 1.0], [0, 1, 2], default=3)
+
+
+def class_counts(classes: dict[str, int], labels: Sequence[str]) -> dict[str, int]:
+    """Tracts per class label of *classes* (fips11 -> index into *labels*)."""
+    n = pd.Series(list(classes.values())).value_counts()
+    return {lab: int(n.get(i, 0)) for i, lab in enumerate(labels)}
+
+
+def group_color(j: int) -> tuple[float, float, float]:
+    """The opaque colour of a C<j> bar at GROUP_ALPHA on white: overlapping
+    tract rings would darken a translucent fill."""
+    import matplotlib.colors as mcolors
+    r, g, b = mcolors.to_rgb(f"C{j}")
+    return tuple(1.0 - GROUP_ALPHA * (1.0 - c) for c in (r, g, b))
+
+
+def draw_maps(samples: dict, base_dir: str,
+              figures_dir: str) -> tuple[dict[str, dict], list[str]]:
+    """Draw the majority-group map (H4a sample) and the CRS discount map (H7a
+    sample) with 11b's geometry and draw_class_map.
+
+    *samples* maps each model to its estimation sample (H4a with _major),
+    *base_dir* is the repository root, *figures_dir* where the PNGs go.
+    Returns ({figure stem: tracts per legend class}, the two geometry files
+    read, for the manifest)."""
+    m11b = core_io.load_sibling("11b_SQ3_coverage_gaps.py", "_coverage_gaps_for_maps")
+    shapes = [os.path.join(base_dir, m11b.US_TRACT_SHP),
+              os.path.join(base_dir, m11b.US_STATES_GEOJSON)]
+    geometry = m11b.overview_geometry(*shapes, os.path.join(base_dir, E11.IN_CROSSWALK),
+                                      os.path.join(base_dir, E11.IN_CT_REL))
+    png = lambda stem: os.path.join(figures_dir, f"{stem}.png")  # noqa: E731
+
+    h4a = samples["H4a"]
+    order = {g: j for j, g in enumerate(MAJORITY_ORDER)}
+    majority = dict(zip(h4a["fips11"].astype(str), h4a["_major"].map(order).astype(int),
+                        strict=True))
+    names = tuple(group_name(g) for g in MAJORITY_ORDER)
+    m11b.draw_class_map(
+        geometry, majority,
+        tuple(group_color(j) for j in range(len(MAJORITY_ORDER))),
+        names, f"Majority group of the tract (more than "
+               f"{100 * MAJORITY_SHARE:.0f} {GL.PCT} of its population)",
+        png(FIG_MAP_MAJORITY), no_policy=False, outside="outside the analysis sample")
+
+    h7a = samples["H7a"]
+    crs = dict(zip(h7a["fips11"].astype(str), crs_class(h7a["crs_discount_share"]).tolist(),
+                   strict=True))
+    m11b.draw_class_map(
+        geometry, crs, CRS_COLORS, CRS_LABELS, GL.cap(GL.label("crs_discount_share")),
+        png(FIG_MAP_CRS), no_policy=False, outside="outside the analysis sample",
+        outside_hatched=False)
+    return ({FIG_MAP_MAJORITY: class_counts(majority, names),
+             FIG_MAP_CRS: class_counts(crs, CRS_LABELS)}, shapes)
+
+
+# =============================================================
 # THE STAGE
 # =============================================================
 
@@ -901,10 +1003,14 @@ def main(allow_dirty: bool = False, force: bool = False,
                 " ".join([period_note(H5), lowess_note(samples, H5, clips5, ends),
                           sign(H5), panels_note(H5)]),
                 fig(FIG_H5_LOWESS), True, clips5, ends)
+    map_classes, map_shapes = draw_maps(samples, base_dir, figures_dir)
+    for stem, counts in map_classes.items():
+        print(f"  {stem}: " + ", ".join(f"{k} {v:,}" for k, v in counts.items()))
     produced = [os.path.join(tables_dir, f) for f in
                 (OUT_TERCILES, OUT_MAJORITY, OUT_BINS, OUT_LOWESS)]
     for stem in (FIG_H4_TERCILES, FIG_H5_TERCILES, FIG_H6_MAJORITY, FIG_H4_BINS,
-                 FIG_H5_BINS, FIG_H4_LOWESS, FIG_H5_LOWESS):
+                 FIG_H5_BINS, FIG_H4_LOWESS, FIG_H5_LOWESS, FIG_MAP_MAJORITY,
+                 FIG_MAP_CRS):
         written.append(core_io.project_relative(fig(stem), base_dir))
         produced.append(fig(stem))
 
@@ -912,7 +1018,7 @@ def main(allow_dirty: bool = False, force: bool = False,
            for p in produced}
     manifest = core_io.stage_manifest(
         analysis=ANALYSIS_NAME, script=SCRIPT, base_dir=base_dir,
-        input_paths=[i.path for i in inputs],
+        input_paths=[*(i.path for i in inputs), *map_shapes],
         outputs=written, runtime_seconds=time.time() - started,
         git=git, seed=None, warnings=warnings, stale_inputs=stale,
         extra={
@@ -934,6 +1040,9 @@ def main(allow_dirty: bool = False, force: bool = False,
             "lowess": {"frac": LOWESS_FRAC, "it": LOWESS_IT, "grid": LOWESS_GRID},
             "ci": GL.ci(CI_KEY),
             "adjustment": "none: unadjusted means, no controls, no State FE",
+            "maps": {"tracts_per_class": map_classes,
+                     "drawn": "contiguous US; Alaska, Hawaii and the territories "
+                              "are in the samples but not drawn"},
         })
     rel = core_io.write_manifest(os.path.join(tables_dir, OUT_MANIFEST), manifest, base_dir)
     print(f"  {'provenance manifest':<40} {rel}")
