@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-23T09:36:50+00:00",
-  "runtime_seconds": 40.547,
+  "executed_utc": "2026-10-23T10:04:53+00:00",
+  "runtime_seconds": 40.053,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "9fcd324752f1743f0449790f9a83cd69c010f4db",
+    "commit": "2fd9895eb5f3b83974d74fe843944c99fe88d5e4",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -1742,7 +1742,7 @@
   "figures_drawn": {
     "output/figures/data/acs_mismatch_by_state_2023.png": "6982b73cd4306b9cb76f0239f72b2cad3b69ed8238d440220ebdd59f5ebe4c5c",
     "output/figures/data/acs_mismatch_by_state_2024.png": "a6bf76247166c4baba46c4b08cb12ddaeec191fbe7f83ceef0fc6f5de7868413",
-    "output/figures/data/attrition_waterfall.png": "528cd3e4a6ee4fb1b42dd202dbb968c6fdfc1f1d24b474c9bc285a19432da6ce",
+    "output/figures/data/attrition_waterfall.png": "cfc41eaee0fa329713e285df500461a55a9fd521f692c475ab480328e99a118b",
     "output/figures/data/free_and_clear_share_by_state_B25091.png": "bf8e8be208bd17664963de2276773580a10fd1ddfd1f5abfc0d2691b0d9a39ff",
     "output/figures/data/income_distribution_national.png": "17022aaabeb3f59ff1008e204f68754d44f22a4e7d56568021bca4db5e95341a",
     "output/figures/data/nfip_policies_per_tract_distribution.png": "95eca57f122da33c35bedff7114d0ba7c7db6428ac419a6908c70516bd1499b4",
