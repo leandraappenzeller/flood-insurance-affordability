@@ -860,8 +860,10 @@ def draw_acs_mismatch_by_state(inputs: dict, out_path: str, *, year: int) -> Non
 
 
 def draw_attrition_waterfall(inputs: dict, out_path: str) -> None:
-    """Tract counts from the in-force universe to the analysis sample, twin bars
-    per year, with the vintage-orphan policy collapse as an inset."""
+    """Tract counts from the census tracts with policies in force to the analysis
+    sample, twin bars per year, with the policies on retired 2010 codes as an
+    inset (Appendix C). A step that removes nothing in any year (the Connecticut
+    renaming, by construction) is computed and asserted but not drawn."""
     df_aud = pd.read_csv(inputs["audit"])
     df_unm = pd.read_csv(inputs["unmatched"], dtype={"fips11": str})
     df_unm["fips11"] = core_geo.geoids(df_unm["fips11"], "tract")
@@ -891,7 +893,7 @@ def draw_attrition_waterfall(inputs: dict, out_path: str) -> None:
 
     steps: list[tuple] = []
     run = {y: att[y]["n_raw"] for y in YEARS}
-    steps.append(("In-force\nuniverse", dict(run), "start"))
+    steps.append(("Census tracts with\npolicies in force", dict(run), "start"))
     for y in YEARS:
         run[y] -= att[y]["n_c_rem"]
     steps.append((f"< {MIN_POLICIES_PER_TRACT} policies\nin all years", dict(run), "remove"))
@@ -900,17 +902,18 @@ def draw_attrition_waterfall(inputs: dict, out_path: str) -> None:
     steps.append(("Territory\n(no ACS data)", dict(run), "remove"))
     for y in YEARS:
         run[y] -= att[y]["n_ct"]
-    steps.append(("CT county\nreorg", dict(run), "remove"))
+    if any(att[y]["n_ct"] for y in YEARS):
+        steps.append(("Connecticut code\nnot renamed", dict(run), "remove"))
     for y in YEARS:
         run[y] -= att[y]["n_supp"]
     steps.append(("Income\nsuppressed", dict(run), "remove"))
     for y in YEARS:
         run[y] -= att[y]["n_vint"]
-    steps.append(("Vintage mismatch\n2010 vs 2020 (gross)", dict(run), "remove"))
+    steps.append(("Retired 2010\ncensus-tract code", dict(run), "remove"))
     for y in YEARS:
         run[y] += att[y]["n_resc"]
-    steps.append(("+ Crosswalk\nrescue", dict(run), "add"))
-    steps.append(("Final analysis\nsample", {y: att[y]["n_final"] for y in YEARS}, "end"))
+    steps.append(("+ Income\nreconstructed", dict(run), "add"))
+    steps.append(("Analysis\nsample", {y: att[y]["n_final"] for y in YEARS}, "end"))
 
     # The drawn steps must land on the audit table's final sample exactly.
     for yr in YEARS:
@@ -953,24 +956,12 @@ def draw_attrition_waterfall(inputs: dict, out_path: str) -> None:
         a0, b0 = aft_d[YEARS[0]], bef[i][YEARS[0]]
         a1, b1 = aft_d[YEARS[1]], bef[i][YEARS[1]]
         if stype == "remove":
-            for yr2, a_, b_ in [(YEARS[0], a0, b0), (YEARS[1], a1, b1)]:
-                chg = b_ - a_
-                ybar2 = yc + (0.5 - YEARS.index(yr2)) * (bh + 0.06)
-                if chg > 600:
-                    ax_wf.text(a_ + chg / 2, ybar2, f"−{chg:,}", ha="center", va="center",
-                               fontsize=6.5, color="white", fontweight="bold", zorder=5)
             x_right = max(b0, b1) + 900
             ax_wf.text(x_right, yc + 0.19, f"−{b0-a0:,}", ha="left", va="center",
                        fontsize=7, color=c_yr[YEARS[0]])
             ax_wf.text(x_right, yc - 0.19, f"−{b1-a1:,}", ha="left", va="center",
                        fontsize=7, color=c_yr[YEARS[1]])
         elif stype == "add":
-            for yr2, a_, b_ in [(YEARS[0], a0, b0), (YEARS[1], a1, b1)]:
-                chg = a_ - b_
-                ybar2 = yc + (0.5 - YEARS.index(yr2)) * (bh + 0.06)
-                if chg > 200:
-                    ax_wf.text(b_ + chg / 2, ybar2, f"+{chg:,}", ha="center", va="center",
-                               fontsize=6.5, color="white", fontweight="bold", zorder=5)
             x_right = max(a0, a1) + 900
             ax_wf.text(x_right, yc + 0.19, f"+{a0-b0:,}", ha="left", va="center",
                        fontsize=7, color=c_yr[YEARS[0]])
@@ -986,10 +977,7 @@ def draw_attrition_waterfall(inputs: dict, out_path: str) -> None:
     ax_wf.set_yticklabels(ytick_lab, fontsize=GL.STYLE_TICK)
     ax_wf.set_xlim(0, 84_000)
     ax_wf.set_xlabel("Number of census tracts", fontsize=GL.STYLE_AXIS_LABEL)
-    ax_wf.set_ylabel("Sample attrition steps", fontsize=GL.STYLE_AXIS_LABEL)
     ax_wf.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{int(v/1000)}k"))
-    ax_wf.set_title("Sample attrition: in-force universe → analysis sample",
-                    fontsize=GL.STYLE_TITLE, loc="left", pad=8)
     ax_wf.spines[["top", "right"]].set_visible(False)
     ax_wf.tick_params(axis="y", length=0)
     ax_wf.axvline(0, color="black", lw=0.7)
@@ -998,7 +986,7 @@ def draw_attrition_waterfall(inputs: dict, out_path: str) -> None:
         mpatches.Patch(color=c_yr[YEARS[0]], alpha=0.88, label=str(YEARS[0])),
         mpatches.Patch(color=c_yr[YEARS[1]], alpha=0.88, label=str(YEARS[1])),
         mpatches.Patch(color=c_rem, alpha=0.85, label="Removed at this step"),
-        mpatches.Patch(color=c_add, alpha=0.85, label="Rescued (crosswalk)"),
+        mpatches.Patch(color=c_add, alpha=0.85, label="Income reconstructed"),
     ], loc="lower right", fontsize=8.5, frameon=True, framealpha=0.9, edgecolor="lightgray")
 
     iy = [0, 1]
@@ -1008,7 +996,7 @@ def draw_attrition_waterfall(inputs: dict, out_path: str) -> None:
     ax_in.set_xticks(iy)
     ax_in.set_xticklabels([str(y) for y in YEARS], fontsize=7.5)
     ax_in.set_ylabel("Policies (thousands)", fontsize=7)
-    ax_in.set_title(f"Policy collapse\nvintage orphans\n({len(stable_fips):,} stable tracts)",
+    ax_in.set_title(f"Policies in force on\nretired 2010 codes\n({len(stable_fips):,} census tracts\nin both years)",
                     fontsize=7, loc="left")
     ax_in.spines[["top", "right"]].set_visible(False)
     ax_in.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}k"))
@@ -1018,6 +1006,11 @@ def draw_attrition_waterfall(inputs: dict, out_path: str) -> None:
         ax_in.text(bi, yv + max(ib) * 0.03, f"{yv:.0f}k", ha="center", va="bottom",
                    fontsize=7.5, color=col, fontweight="bold")
     ax_in.set_ylim(0, max(ib) * 1.20)
+    _caption_note(f"Census tracts with policies in force: "
+                  + "; ".join(f"{y}: {att[y]['n_raw']:,} -> {att[y]['n_final']:,}" for y in YEARS)
+                  + f". Inset: policies in force on the {len(stable_fips):,} retired codes "
+                  + "present in both years, "
+                  + " -> ".join(f"{inset_pol[y]:,}" for y in YEARS) + ".")
     _save(fig, out_path)
 
 
