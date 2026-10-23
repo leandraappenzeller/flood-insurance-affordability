@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-23T09:31:10+00:00",
-  "runtime_seconds": 42.042,
+  "executed_utc": "2026-10-23T09:36:50+00:00",
+  "runtime_seconds": 40.547,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "62a8ba206da2c6c94be0a684fae9063499b8821b",
+    "commit": "9fcd324752f1743f0449790f9a83cd69c010f4db",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -73,6 +73,15 @@
     {
       "path": "output/tables/sq1/primary/01_sample_and_rr2_audit.csv",
       "sha256": "0c59990f7199ccde0108de1d3c57d92f09ab4f19d2627d852ae1539dd794a2d6"
+    },
+    {
+      "path": "data/raw/FimaNfipPoliciesV2.parquet",
+      "sha256": "99926636a25c017946aab4d4dec27788cd06139b67ebd06577ef0e12e9ff18f4"
+    },
+    {
+      "path": "data/processed/nfip_sfh_primary.parquet",
+      "sha256": "fcb94ebb17f1d6b245969c58d46ba5f0a8a05abcea8747d879e7fc1ab574647e",
+      "content_sha256": "content-v1:b6ab60236c4dff4278d240bb3431be6da204d1fc9510a94f77415d2334d14f4d"
     },
     {
       "path": "data/processed/fiar_tract_B19013_2023.parquet",
@@ -352,6 +361,21 @@
         "size_bytes": 2611,
         "modified_utc": "2026-10-15T15:17:31+00:00",
         "status": "read"
+      },
+      {
+        "path": "data/raw/FimaNfipPoliciesV2.parquet",
+        "sha256": "99926636a25c017946aab4d4dec27788cd06139b67ebd06577ef0e12e9ff18f4",
+        "size_bytes": 4886972727,
+        "modified_utc": "2026-08-25T09:50:35+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/nfip_sfh_primary.parquet",
+        "sha256": "fcb94ebb17f1d6b245969c58d46ba5f0a8a05abcea8747d879e7fc1ab574647e",
+        "size_bytes": 330069241,
+        "modified_utc": "2026-10-08T06:07:33+00:00",
+        "status": "read",
+        "content_sha256": "content-v1:b6ab60236c4dff4278d240bb3431be6da204d1fc9510a94f77415d2334d14f4d"
       },
       {
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
@@ -1382,6 +1406,7 @@
     "output/figures/data/free_and_clear_share_by_state_B25091.png",
     "output/figures/data/income_distribution_national.png",
     "output/figures/data/nfip_policies_per_tract_distribution.png",
+    "output/figures/data/nfip_sample_flow.png",
     "output/figures/data/owner_occupied_share_by_state_B25003.png",
     "output/figures/data/poverty_share_by_state_B17001.png",
     "output/figures/data/tract_corr_owner_occupied_vs_free_and_clear.png",
@@ -1486,6 +1511,16 @@
     {
       "path": "output/tables/sq1/primary/01_sample_and_rr2_audit.csv",
       "produced_by": "09_SQ1_national.py",
+      "status": "present"
+    },
+    {
+      "path": "data/raw/FimaNfipPoliciesV2.parquet",
+      "produced_by": "manual download (OpenFEMA FimaNfipPoliciesV2)",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/nfip_sfh_primary.parquet",
+      "produced_by": "00_nfip_data_load.py",
       "status": "present"
     },
     {
@@ -1711,6 +1746,7 @@
     "output/figures/data/free_and_clear_share_by_state_B25091.png": "bf8e8be208bd17664963de2276773580a10fd1ddfd1f5abfc0d2691b0d9a39ff",
     "output/figures/data/income_distribution_national.png": "17022aaabeb3f59ff1008e204f68754d44f22a4e7d56568021bca4db5e95341a",
     "output/figures/data/nfip_policies_per_tract_distribution.png": "95eca57f122da33c35bedff7114d0ba7c7db6428ac419a6908c70516bd1499b4",
+    "output/figures/data/nfip_sample_flow.png": "77e664c4eac4e2b1ec8eb4f370b4ca9ffffff802f25fa0ced2ee4a6b65527c49",
     "output/figures/data/owner_occupied_share_by_state_B25003.png": "23e66c0f395fc88b702915c8329a9a4567c30280fb51be841d89eab3afc65cd8",
     "output/figures/data/poverty_share_by_state_B17001.png": "3ae45f18da9bbba2f4387fb76fa79729c6bc2b526e0e39e945e0184c7a6a7610",
     "output/figures/data/tract_corr_owner_occupied_vs_free_and_clear.png": "7835d4098e225d03dbfa1cb38277a4da52bdb3d40c45cc851b2691de40b4b5ff",
@@ -1762,7 +1798,7 @@
     "output/figures/sq2/sq2t_regime_fits_primary.png": "3063a1950e5b43ef040c8f824253dad96489a37ffecc99f43a396a06fa6b52a9"
   },
   "figures_not_drawn": {},
-  "n_figures_registered": 55,
+  "n_figures_registered": 56,
   "figure_groups": {
     "income_distribution_national": "data",
     "owner_occupied_share_by_state_B25003": "data",
@@ -1773,6 +1809,7 @@
     "acs_mismatch_by_state_2023": "data",
     "acs_mismatch_by_state_2024": "data",
     "attrition_waterfall": "data",
+    "nfip_sample_flow": "data",
     "unmatched_tracts_by_cause_and_state": "data",
     "tract_corr_income_vs_fiar_median": "sq1",
     "tract_corr_income_vs_fiar_choi": "sq1",
