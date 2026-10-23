@@ -14,6 +14,7 @@ PURPOSE   Draws every registered figure from declared inputs, one function per
 INPUTS    data/processed/fiar_tract_B19013_<year>.parquet  <- 09
           data/processed/fiar_unmatched_tracts_B19013.csv  <- 07
           data/processed/nfip_sfh_analysis.parquet  <- 03
+          data/processed/nfip_sfh_primary.parquet  <- 00
           data/processed/sq1_benchmark_fiar_tract_<year>.parquet  <- 09f
           data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet  <- 10_SQ2_threshold
           data/processed/threshold_h3_lr_profile_CDI_FIAR_censoring_controls.parquet
@@ -44,6 +45,7 @@ INPUTS    data/processed/fiar_tract_B19013_<year>.parquet  <- 09
               <- 10_SQ2_threshold
           data/processed/threshold_h3_panel_DII_poverty_bivariate.parquet  <- 10_SQ2_threshold
           data/processed/tract_units_<year>_<year>.parquet  <- 07b
+          data/raw/FimaNfipPoliciesV2.parquet  <- manual download
           data/raw/acs_B17001_<year>.parquet  <- 04
           data/raw/acs_B19001_<year>.parquet  <- 04
           data/raw/acs_B19013_<year>.parquet  <- 04
@@ -75,6 +77,7 @@ OUTPUTS   output/figures/data/acs_mismatch_by_state_<year>.png
           output/figures/data/free_and_clear_share_by_state_B25091.png
           output/figures/data/income_distribution_national.png
           output/figures/data/nfip_policies_per_tract_distribution.png
+          output/figures/data/nfip_sample_flow.png
           output/figures/data/owner_occupied_share_by_state_B25003.png
           output/figures/data/poverty_share_by_state_B17001.png
           output/figures/data/tract_corr_owner_occupied_vs_free_and_clear.png
@@ -1015,6 +1018,93 @@ def draw_attrition_waterfall(inputs: dict, out_path: str) -> None:
         ax_in.text(bi, yv + max(ib) * 0.03, f"{yv:.0f}k", ha="center", va="bottom",
                    fontsize=7.5, color=col, fontweight="bold")
     ax_in.set_ylim(0, max(ib) * 1.20)
+    _save(fig, out_path)
+
+
+def draw_nfip_sample_flow(inputs: dict, out_path: str) -> None:
+    """The NFIP sample construction as a flow diagram (Appendix A): the raw
+    extract, stage 00's two pre-filters, stage 03's 26 quality filters, the
+    analysis file and stage 07's year-end snapshots, with the records each
+    step removes. Every count is read from its artefact (row counts from the
+    parquet footers, the snapshots from 09's audit table); the figure states
+    no number of its own."""
+    import pyarrow.parquet as pq
+
+    def shape(path: str) -> tuple[int, int]:
+        meta = pq.ParquetFile(path).metadata
+        return meta.num_rows, meta.num_columns
+
+    n_raw, k_raw = shape(inputs["raw"])
+    n_pre, k_pre = shape(inputs["prefiltered"])
+    n_ana, _ = shape(inputs["analysis"])
+    if not n_raw > n_pre > n_ana > 0:
+        raise AssertionError(f"nfip_sample_flow: counts do not shrink step by step "
+                             f"({n_raw:,} -> {n_pre:,} -> {n_ana:,}).")
+    audit = pd.read_csv(inputs["audit"]).set_index("year")
+    y0, y1 = min(YEARS), max(YEARS)
+    navy, grey, red = "#1f4e79", "#6b6b6b", "#c0392b"
+
+    fig, ax = plt.subplots(figsize=(6.3, 8.6))
+    ax.set_xlim(0, 100)
+    ax.set_ylim(8, 140)
+    ax.axis("off")
+
+    def box(x, y, w, h, head, body, edge=navy, face="white", dashed=False, align="center"):
+        ax.add_patch(mpatches.FancyBboxPatch(
+            (x, y), w, h, boxstyle="round,pad=0,rounding_size=1.6", lw=1.3, ec=edge,
+            fc=face, ls=(0, (4, 2)) if dashed else "-"))
+        tx = x + w / 2 if align == "center" else x + 2.5
+        if head:
+            ax.text(tx, y + h - 2.6, head, ha=align, va="top", fontsize=9.3,
+                    fontweight="bold", color=edge)
+        ax.text(tx, y + h - (7.4 if head else 2.6), body, ha=align, va="top",
+                fontsize=8.5, color="#1a1a1a", linespacing=1.4)
+
+    def arrow(p0, p1, color=navy, dashed=False):
+        ax.add_patch(mpatches.FancyArrowPatch(
+            p0, p1, arrowstyle="-|>", mutation_scale=11, lw=1.3, color=color,
+            ls=(0, (4, 2)) if dashed else "-", shrinkA=0, shrinkB=0))
+
+    def step(x, y, text):
+        ax.text(x, y, text, ha="left", va="center", fontsize=8.4, color=navy,
+                style="italic", linespacing=1.3)
+
+    cx = 29
+    box(4, 121, 50, 16, "Raw extract",
+        f"OpenFEMA NFIP Redacted Policies v2\n{n_raw:,} policy terms, {k_raw} fields")
+    arrow((cx, 121), (cx, 101))
+    step(cx + 2, 115.5, "Stage 00:\npre-filters")
+    arrow((cx, 107), (60, 107), color=red)
+    box(60, 98, 38, 20, None,
+        f"\u2212 {n_raw - n_pre:,} terms:\nother occupancy types,\nlegacy mobile homes,\n"
+        f"terms outside {y0}\u2013{y1}", edge=red, face="#fbeeec", align="left")
+    box(4, 81, 50, 20, "Pre-filtered file",
+        f"{n_pre:,} policy terms, {k_pre} fields;\noccupancy types 1 and 11,\n"
+        f"in force at some time in {y0} or {y1}")
+    box(60, 76, 38, 18, "Stages 01 and 02",
+        "quality checks of all fields;\nno record removed", edge=grey, dashed=True)
+    arrow((64, 76), (51.5, 72.5), color=grey, dashed=True)
+    arrow((cx, 81), (cx, 59))
+    step(cx + 2, 75, "Stage 03:\n26 quality filters")
+    arrow((cx, 65), (60, 65), color=red)
+    box(60, 59, 38, 12, None, f"\u2212 {n_pre - n_ana:,} terms:\nquality filters 1\u201326",
+        edge=red, face="#fbeeec", align="left")
+    box(4, 45, 50, 14, "Analysis file", f"{n_ana:,} policy terms")
+    step(54, 41, "Stage 07: policies in force\non 31 December")
+    for x, yr in zip((2, 48), (y0, y1)):
+        arrow((cx, 45), (x + 19, 28))
+        row = audit.loc[yr]
+        box(x, 11, 38, 17, f"31 December {yr}",
+            f"{int(row['n_policies_in_force_raw']):,} policies\n"
+            f"{int(row['n_tracts_in_force_raw']):,} census tracts", edge=year_color(yr))
+
+    _caption_note(f"Raw extract {n_raw:,} terms ({k_raw} fields); pre-filtered {n_pre:,} "
+                  f"({k_pre} fields); analysis file {n_ana:,}; policies in force on 31 "
+                  f"December {y0}: {int(audit.loc[y0, 'n_policies_in_force_raw']):,} in "
+                  f"{int(audit.loc[y0, 'n_tracts_in_force_raw']):,} tracts; {y1}: "
+                  f"{int(audit.loc[y1, 'n_policies_in_force_raw']):,} in "
+                  f"{int(audit.loc[y1, 'n_tracts_in_force_raw']):,} tracts. Tracts are "
+                  f"distinct codes before the ACS match.")
     _save(fig, out_path)
 
 
@@ -3441,6 +3531,7 @@ def draw_raw_relationship_zoom(inputs: dict, out_path: str, *, variable: str) ->
 # Columns are the ones the figure reads; an empty tuple means the file is not
 # tabular or is read whole.
 
+_P00 = "00_nfip_data_load.py"
 _P03 = "03_nfip_filters_applied.py"
 _P04 = "04_acs_data_load.py"
 _P07 = "07_acs_nfip_match.py"
@@ -3456,6 +3547,9 @@ _MAX_YEAR = max(YEARS)
 _ACS = {t: Input(f"data/raw/acs_{t}_{{year}}.parquet", (), _P04)
         for t in ("B19001", "B19013", "B25003", "B25091", "B17001")}
 _NFIP = Input(f"data/processed/{core_io.NFIP_ANALYSIS_FILENAME}", (), _P03)
+_NFIP_PRE = Input(f"data/processed/{core_io.NFIP_PRIMARY_FILENAME}", (), _P00)
+_NFIP_RAW = Input("data/raw/FimaNfipPoliciesV2.parquet", (),
+                  "manual download (OpenFEMA FimaNfipPoliciesV2)")
 _UNMATCHED = Input("data/processed/"
                    + core_io.UNMATCHED_TRACTS_FILENAME_TMPL.format(basis="B19013"), (), _P07)
 _FIAR = Input("data/processed/"
@@ -3613,6 +3707,11 @@ FIGURES: tuple[Figure, ...] = (
            {"audit": _AUDIT,
             **_unmatched("fips11", "year", "category", "n_policies")},
            draw_attrition_waterfall),
+    Figure("nfip_sample_flow", "data",
+           {"raw": _NFIP_RAW, "prefiltered": _NFIP_PRE, "analysis": _NFIP,
+            "audit": _cols(_AUDIT, "year", "n_tracts_in_force_raw",
+                           "n_policies_in_force_raw")},
+           draw_nfip_sample_flow),
     Figure("unmatched_tracts_by_cause_and_state", "data",
            _unmatched("propertyState", "category", "fips11", "state_fips"),
            draw_unmatched_by_cause_and_state),
