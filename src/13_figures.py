@@ -3071,6 +3071,7 @@ HLS_LBL_CRIT: str = "bootstrap critical value (95th percentile), interpolated"
 HLS_LBL_SET: str = "95 % confidence set"
 HLS_LBL_TILDE: str = "estimate with an imposed kink"
 HLS_LBL_MIN: str = "local minima added to the grid"
+HLS_LBL_HANSEN: str = "95 % set of Hansen (2000)"
 HLS_SPEC_WORDS: dict[str, str] = {"bivariate": "without controls",
                                   "censoring_controls": "with censoring controls"}
 
@@ -3142,11 +3143,10 @@ def _hls_panel(ax, inputs: dict, cell: tuple[str, str, str], *, legend: bool) ->
     ylo, yhi = ax.get_ylim()
     bar_y = ylo - 0.06 * (yhi - ylo)
     if pd.notna(hlo) and pd.notna(hhi):
+        # named in the legend, not beside the bar: a label at the bar's end ran
+        # over the frame (set reaching the grid edge) or over the kink line
         ax.plot([s * float(hlo), s * float(hhi)], [bar_y, bar_y], lw=4.0, color="0.35",
-                solid_capstyle="butt", clip_on=False, zorder=8)
-        ax.annotate("95 % set of Hansen (2000)", xy=(s * float(hhi), bar_y),
-                    xytext=(6, 0), textcoords="offset points", ha="left", va="center",
-                    fontsize=7.6, color="0.35", clip_on=False, zorder=8)
+                solid_capstyle="butt", clip_on=False, zorder=8, label=HLS_LBL_HANSEN)
     else:
         ax.annotate("95 % set of Hansen (2000): not computable (scale estimate invalid)",
                     xy=(0.005, bar_y), xycoords=("axes fraction", "data"), ha="left",
@@ -3213,6 +3213,9 @@ def draw_hls_sets_primary(inputs: dict, out_path: str) -> None:
     _caption_note("; ".join(notes))
     # the statistic in all three margin colours, as the LOWESS of sq2_raw_by_*
     entries[HLS_LBL_STAT], handler_map = _raw_lowess_legend()
+    # the set, too, in all three margin colours (alpha as in _hls_panel)
+    entries[HLS_LBL_SET] = tuple(
+        mpatches.Patch(facecolor=MARGIN_COLORS[o], alpha=0.16, lw=0) for o in _SQ2T_OUTCOMES)
     fig.legend(list(entries.values()), list(entries.keys()), loc="lower center",
                bbox_to_anchor=(0.5, 0.0), ncol=3, fontsize=8.5, frameon=False,
                handler_map=handler_map)
