@@ -126,6 +126,7 @@ OUTPUTS   output/figures/data/acs_mismatch_by_state_<year>.png
           output/figures/sq2/sq2t_fig6_hls_set_dii_poverty_bivariate.png
           output/figures/sq2/sq2t_fig6_hls_set_dii_poverty_censoring_controls.png
           output/figures/sq2/sq2t_fig6b_hls_set_cdi_fiar_censoring_controls_b999.png
+          output/figures/sq2/sq2t_hls_sets_primary.png
           output/figures/sq2/sq2t_regime_fits_primary.png
           output/tables/provenance/figures_manifest.json
             output/figures/<group>/<stem>.png, group in GROUPS; the manifest records the sha256 of
@@ -2560,9 +2561,11 @@ def draw_hansen_lr_profile(inputs: dict, out_path: str) -> None:
 
 
 def draw_cer_regime_fit(inputs: dict, out_path: str) -> None:
-    """Binned CER against FIAR with both fitted regime lines, tau_hat as a bare
-    point estimate, the fitted values at tau_hat as a descriptive difference,
-    and the text box of sq2t_fig2_text_box."""
+    """The level jump at tau_hat for CER without controls (Appendix E.3): the
+    binned outcome with county-clustered CIs and both regime lines in the style
+    of sq2t_regime_fits_primary, the two fitted values at tau_hat and the
+    descriptive jump between them. No title, no in-figure test box (author
+    rulings 2026-10-20, 2026-10-26): the test results go to the caption note."""
     _check_cell_file(inputs["panel_CER"],
                      core_io.THRESHOLD_H3_PANEL_FILENAME_TMPL.format(stem=_sq2t_stem("CER")))
     summary = pd.read_csv(inputs["summary"])
@@ -2571,69 +2574,71 @@ def draw_cer_regime_fit(inputs: dict, out_path: str) -> None:
     n_merged = _units_merged(inputs["units"], panel["unit_id"])      # C20
     if r2 is None:
         raise ValueError("CER has no estimated threshold to draw")
+    units = _raw_units(inputs)
+    county = panel["unit_id"].astype(str).map(units["county"])
+    if county.isna().any():
+        raise ValueError(f"CER: {int(county.isna().sum())} units have no county")
 
     tau = float(panel["tau_hat"].iloc[0]) * 100.0
     line_lo, line_hi, (_a1, _a2, b1, b2) = _sq2t_regime_lines(panel)
-    bx, by, bw, xlo, xhi = _sq2t_binned(panel)
+    x = 100.0 * panel["fiar"].to_numpy(dtype=float)
+    y = adjusted_outcome_pp(panel)                 # unchanged: no controls
+    bins = raw_bins(x, y, county.to_numpy())
+    x_lo, x_hi = np.percentile(x, [1, 99])
+    col = MARGIN_COLORS["CER"]
 
-    fig, ax = plt.subplots(figsize=(10.0, 6.0))
-    ax.axhline(0.0, color="0.82", lw=0.9, zorder=0)
-    ax.axvline(tau, color="black", ls="--", lw=1.4, zorder=3,
-               label=f"{GL.TAU_HAT} = {tau:.2f}% of income  (point estimate)")
-    if bw.size:
-        ax.scatter(bx, by, s=25 + 200 * (bw / bw.max()), color="#5B8FB9", alpha=0.75,
-                   edgecolor="white", linewidth=0.5, zorder=4,
-                   label=f"equal-tract binned {GL.abbr('CER')}  (marker ∝ tracts in bin)")
-    g_lo = np.linspace(min(xlo, bx.min() if bx.size else xlo), tau, 100)
-    g_hi = np.linspace(tau, max(xhi, bx.max() if bx.size else xhi), 100)
-    s_lo = float(r2.get("beta_below_per_0p1pp_fiar", b1 * 0.1))
-    s_hi = float(r2.get("beta_above_per_0p1pp_fiar", b2 * 0.1))
-    ax.plot(g_lo, line_lo(g_lo), color="#2166ac", lw=2.8, zorder=5,
-            label=f"below {GL.TAU_HAT}:  {s_lo:+.3f} pp {GL.abbr('CER')} per 0.1 pp "
-                  f"{GL.abbr('FIAR')}")
-    ax.plot(g_hi, line_hi(g_hi), color="#c0392b", lw=2.8, zorder=5,
-            label=f"above {GL.TAU_HAT}:  {s_hi:+.3f} pp {GL.abbr('CER')} per 0.1 pp "
-                  f"{GL.abbr('FIAR')}")
+    fig, ax = plt.subplots(figsize=(9.0, 5.4))
+    ax.axhline(0.0, color="0.45", lw=0.9, zorder=2)
+    ax.errorbar(bins["x_mean"], bins["y_mean"], yerr=RAW_Z95 * bins["se"].fillna(0.0),
+                fmt="o", ms=5, lw=1.2, capsize=2.5, color=RAW_BIN_COLOR, zorder=4,
+                label=f"mean of {RAW_N_BINS} quantile bins, {GL.ci('mean_county_cluster')}")
+    g_lo, g_hi = np.linspace(x_lo, tau, 100), np.linspace(tau, x_hi, 100)
+    ax.plot(g_lo, line_lo(g_lo), color=col, lw=2.4, zorder=5, label=SQ2T_FIT_LABEL)
+    ax.plot(g_hi, line_hi(g_hi), color=col, lw=2.4, zorder=5, label="_nolegend_")
+    ax.axvline(tau, color="black", ls="--", lw=1.3, zorder=3,
+               label=f"{GL.TAU_HAT} = {tau:.2f} {GL.PCT} (point estimate)")
 
-    # Descriptive: the two fitted values and their difference, no CI (D9).
+    # Descriptive: the two fitted values and their difference (D9).
     y_lo = float(r2.get("fitted_below_at_tau_pp", line_lo(tau)))
     y_hi = float(r2.get("fitted_above_at_tau_pp", line_hi(tau)))
-    ax.scatter([tau, tau], [y_lo, y_hi], s=66, zorder=7, facecolor="white",
-               edgecolor="black", linewidth=1.6,
-               label=f"fitted value on each side at {GL.TAU_HAT}")
-    ax.annotate("", xy=(tau, y_hi), xytext=(tau, y_lo),
-                arrowprops=dict(arrowstyle="<->", color="black", lw=1.7), zorder=6)
+    _assert_drawn("sq2t_fig2_cer_regime_level_shift", "fitted below tau_hat (pp)",
+                  float(line_lo(tau)), y_lo, tol=1e-6)
+    _assert_drawn("sq2t_fig2_cer_regime_level_shift", "fitted above tau_hat (pp)",
+                  float(line_hi(tau)), y_hi, tol=1e-6)
     gap = float(r2.get("estimated_level_discontinuity_pp", y_hi - y_lo))
-    ax.annotate(f"fitted above {GL.TAU_HAT} = {y_hi:+.2f}%\n"
-                f"fitted below {GL.TAU_HAT} = {y_lo:+.2f}%\n"
-                f"estimated difference = {gap:+.2f} pp",
-                xy=(tau, (y_lo + y_hi) / 2), xytext=(14, 0), textcoords="offset points",
-                va="center", fontsize=9, zorder=7)
-    ax.text(0.985, 0.035, sq2t_fig2_text_box(r2, float(sq2_threshold_module().H3_ALPHA)),
-            transform=ax.transAxes, ha="right", va="bottom", fontsize=GL.STYLE_ANNOT,
-            bbox=dict(boxstyle="round", fc="white", ec="0.72", alpha=0.93), zorder=8)
+    ax.scatter([tau, tau], [y_lo, y_hi], s=60, zorder=7, facecolor="white",
+               edgecolor="black", linewidth=1.5,
+               label=f"fitted value on each side of {GL.TAU_HAT}")
+    ax.annotate("", xy=(tau, y_hi), xytext=(tau, y_lo),
+                arrowprops=dict(arrowstyle="<->", color="black", lw=1.5), zorder=6)
+    # The label sits in the empty lower right, so it covers no bin or whisker;
+    # the arrow at tau_hat is the jump it names.
+    ax.text(0.58, 0.16, f"jump J({GL.TAU_HAT}) at the arrow = {gap:+.2f} pp\n"
+                        f"fitted above {GL.TAU_HAT}: {y_hi:+.2f} {GL.PCT}\n"
+                        f"fitted below {GL.TAU_HAT}: {y_lo:+.2f} {GL.PCT}",
+            transform=ax.transAxes, ha="left", va="center", fontsize=9, zorder=7)
 
+    half = RAW_Z95 * bins["se"].fillna(0.0)
+    ends = [line_lo(x_lo), line_lo(tau), line_hi(tau), line_hi(x_hi), y_lo, y_hi]
+    lo = min(0.0, float((bins["y_mean"] - half).min()), *ends)
+    hi = max(0.0, float((bins["y_mean"] + half).max()), *ends)
+    pad = RAW_ZOOM_PAD * (hi - lo)
+    ax.set_ylim(lo - pad, hi + pad)
+    ax.set_xlim(0.0, 1.03 * x_hi)
     ax.set_xlabel(GL.label("FIAR"))
     ax.set_ylabel(f"change {GL.period(min(YEARS), max(YEARS))} ({GL.UNIT['CER']})")
-    _footnote(fig, f"Outcome: {GL.label('CER', False)}; 100 = every policy in the tract "
-                   f"gone. {GL.sign_note(['CER'])}", y=-0.01, va="top", fontsize=GL.STYLE_ANNOT,
-              color="#555555")
     ax.grid(True, alpha=0.24, zorder=0)
-    ax.legend(loc="upper left", fontsize=8.3, framealpha=0.93)
-    # The title states what the existence test found.
-    supported = bool(r2.get("threshold_supported", False))
-    fig.suptitle("The affordability break in flood-insurance market exit" if supported
-                 else "Candidate affordability break in flood-insurance market exit "
-                      "— existence NOT supported",
-                 fontsize=GL.STYLE_TITLE, fontweight="bold", y=0.98)
-    ax.set_title(f"Hansen (2000) two-regime fit · {r2.get('model_specification', '')} · "
-                 f"equal-tract · {r2.get('fiar_definition', '')} {GL.label('FIAR', False)} · "
-                 f"{GL.TAU_HAT} = {tau:.2f}% of income · "
-                 f"n = {int(r2.get('n_tracts', 0)):,} "
-                 f"{GL.label('tract_unit_plural', False)} (of which {n_merged:,} merged)",
-                 fontsize=GL.STYLE_SUBTITLE, color="0.35")
-    fig.tight_layout()
-    _save(fig, out_path)
+    handles, labels = ax.get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 0.0),
+               ncol=2, fontsize=8.5, frameon=False)
+    fig.tight_layout(rect=(0, 0.12, 1, 1))
+    _caption_note(f"Level jump at the threshold: {GL.label('CER', False)}, without "
+                  f"controls, {GL.period(min(YEARS), max(YEARS))}; "
+                  f"{int(r2.get('n_tracts', 0)):,} {GL.label('tract_unit_plural', False)} "
+                  f"(of which {n_merged:,} merged). Lines over the 1st-99th percentile of "
+                  f"{GL.abbr('FIAR')}. {GL.sign_note(['CER'])}")
+    _caption_note(sq2t_fig2_text_box(r2, float(sq2_threshold_module().H3_ALPHA)))
+    _save(fig, out_path, tight=False)
     print(f"  tau_hat={tau:.2f}%  beta_below={b1:+.3f}  beta_above={b2:+.3f}  "
           f"fitted_gap={gap:+.2f}pp [descriptive]")
 
@@ -2734,7 +2739,7 @@ def draw_regime_fits_primary(inputs: dict, out_path: str) -> None:
         f"controls; {GL.abbr('CDI')} and {GL.abbr('DII')} with their censoring controls.",
         f"Lines: the two fitted regimes of the threshold model over the 1st-99th percentile "
         f"of {GL.abbr('FIAR')}, in the colour of each margin; {GL.TAU_HAT} is a point "
-        f"estimate (its 95 % set: Table 11).",
+        f"estimate (its 95 % set: Table 10).",
         f"Dots: means of {RAW_N_BINS} {GL.abbr('FIAR')}-quantile bins of every tract unit; "
         f"in the controlled cells, each unit's outcome is set to the mean control "
         f"contribution, the level at which the lines are drawn, so dots and lines show the "
@@ -3059,15 +3064,27 @@ def _cell_rows(frame: pd.DataFrame, cell: tuple[str, str, str]) -> pd.DataFrame:
 _HLS_TOL = 1e-8
 
 
-def draw_hls_set(inputs: dict, out_path: str, *, cell: tuple[str, str, str]) -> None:
-    """The HLS grid-bootstrap 95% set of one cell: the SSE-derived QLR/xi curve,
-    the interpolated bootstrap critical line, the accepted set, tau_hat,
-    gamma_tilde, the mandatory local minima and the Hansen LR set bar.
+#: Legend labels of the confidence-set figures, in words (author ruling
+#: 2026-10-26: no titles, no notation-only labels; the caption explains).
+HLS_LBL_STAT: str = "test statistic at the candidate threshold"
+HLS_LBL_CRIT: str = "bootstrap critical value (95th percentile), interpolated"
+HLS_LBL_SET: str = "95 % confidence set"
+HLS_LBL_TILDE: str = "estimate with an imposed kink"
+HLS_LBL_MIN: str = "local minima added to the grid"
+HLS_SPEC_WORDS: dict[str, str] = {"bivariate": "without controls",
+                                  "censoring_controls": "with censoring controls"}
+
+
+def _hls_panel(ax, inputs: dict, cell: tuple[str, str, str], *, legend: bool) -> dict:
+    """Draw the HLS grid-bootstrap 95% set of one cell on *ax*: the SSE-derived
+    QLR/xi curve, the interpolated bootstrap critical line, the accepted set,
+    tau_hat, gamma_tilde, the mandatory local minima and Hansen's set as a bar.
+    The threshold variable is drawn in percent (x 100), as the axis label says.
 
     The derived curve is asserted against the grid table's own qlr_scaled at
     every bootstrap node, and the recomputed hull, measure and component count
-    against the set table exactly, before anything is drawn.
-    """
+    against the set table exactly, before anything is drawn. Returns what was
+    drawn (curve deviation, hull, components, measure, tau_hat in percent)."""
     hls_set = _read_exact(inputs["hls_set"])
     hls_grid = _read_exact(inputs["hls_grid"])
     summary = pd.read_csv(inputs["summary"])
@@ -3100,59 +3117,107 @@ def draw_hls_set(inputs: dict, out_path: str, *, cell: tuple[str, str, str]) -> 
     assert meas == float(row.hls_set_width_pp), (
         f"{cell}: recomputed measure {meas!r} != table {row.hls_set_width_pp!r}")
 
-    fig, ax = plt.subplots(figsize=(11.0, 5.6))
+    s = 100.0                                  # proportion -> percent, display only
     col = MARGIN_COLORS.get(cell[0], "#4c72b0")
-    ax.plot(gam, qlr, color=col, lw=1.5, zorder=3,
-            label="QLRₙ(γ) / ξ̂  (from the Stage-2 SSE profile)")
-    ax.plot(gam, crit, color="#c44e52", lw=1.3, ls="--", zorder=4,
-            label="F*ₙ(0.95 | γ), linearly interpolated")
-    ax.plot(gsub["gamma_j"], gsub["bootstrap_q95"], "o", ms=4.0, color="#c44e52", zorder=5,
-            label=f"bootstrap grid points (G = {int(row.G)}, B = {int(row.B)})")
-    ax.fill_between(gam, 0, np.nanmax(qlr), where=acc, step=None, color=col, alpha=0.16,
-                    zorder=1, label=GL.ci("hls_set"))
-    ax.axvline(float(row.tau_hat), color="0.15", lw=1.4, zorder=6,
-               label=f"{GL.TAU_HAT} = {float(row.tau_hat):.5g}")
-    ax.axvline(float(row.gamma_tilde), color="0.45", lw=1.1, ls=":", zorder=6,
-               label=f"γ̃ (CLSE) = {float(row.gamma_tilde):.5g}")
+    tau_pct = s * float(row.tau_hat)
+    ax.plot(s * gam, qlr, color=col, lw=1.4, zorder=3, label=HLS_LBL_STAT)
+    ax.plot(s * gam, crit, color="#c44e52", lw=1.2, ls="--", zorder=4, label=HLS_LBL_CRIT)
+    ax.plot(s * gsub["gamma_j"], gsub["bootstrap_q95"], "o", ms=3.6, color="#c44e52",
+            zorder=5, label=f"bootstrap grid points ({int(row.G)} points, "
+                            f"{int(row.B)} draws each)")
+    ax.fill_between(s * gam, 0, np.nanmax(qlr), where=acc, step=None, color=col,
+                    alpha=0.16, zorder=1, label=HLS_LBL_SET)
+    ax.axvline(tau_pct, color="0.1", lw=1.4, zorder=6,
+               label=f"{GL.TAU_HAT} (estimated threshold)")
+    if np.isfinite(float(row.gamma_tilde)):
+        ax.axvline(s * float(row.gamma_tilde), color="0.45", lw=1.1, ls=":", zorder=6,
+                   label=HLS_LBL_TILDE)
     mlocal = _cell_rows(mand, cell)
     mlocal = mlocal[mlocal["kind"] == "local_min"]
     if len(mlocal):
-        ax.plot(mlocal["gamma"], np.zeros(len(mlocal)), marker="^", ls="none", ms=6.5,
-                mfc="none", mec="#55a868", mew=1.4, zorder=7,
-                label=f"mandatory local minima ({len(mlocal)})")
+        ax.plot(s * mlocal["gamma"], np.zeros(len(mlocal)), marker="^", ls="none", ms=6.0,
+                mfc="none", mec="#55a868", mew=1.3, zorder=7, label=HLS_LBL_MIN)
 
     hlo, hhi = row.hansen_set_low, row.hansen_set_high
     ylo, yhi = ax.get_ylim()
-    bar_y = ylo - 0.055 * (yhi - ylo)
+    bar_y = ylo - 0.06 * (yhi - ylo)
     if pd.notna(hlo) and pd.notna(hhi):
-        ax.plot([float(hlo), float(hhi)], [bar_y, bar_y], lw=4.0, color="0.35",
+        ax.plot([s * float(hlo), s * float(hhi)], [bar_y, bar_y], lw=4.0, color="0.35",
                 solid_capstyle="butt", clip_on=False, zorder=8)
-        ax.annotate(f"Hansen LR set (η̂², quadratic): {int(row.hansen_set_n_components)} "
-                    f"component(s)", xy=(float(hhi), bar_y), xytext=(6, 0),
-                    textcoords="offset points", ha="left", va="center", fontsize=7.6,
-                    color="0.35", clip_on=False, zorder=8)
+        ax.annotate("95 % set of Hansen (2000)", xy=(s * float(hhi), bar_y),
+                    xytext=(6, 0), textcoords="offset points", ha="left", va="center",
+                    fontsize=7.6, color="0.35", clip_on=False, zorder=8)
     else:
-        ax.annotate(f"Hansen LR set unavailable: {row.hansen_set_failure_reason}",
+        ax.annotate("95 % set of Hansen (2000): not computable (scale estimate invalid)",
                     xy=(0.005, bar_y), xycoords=("axes fraction", "data"), ha="left",
                     va="center", fontsize=7.6, color="0.35", clip_on=False, zorder=8)
-    ax.set_ylim(bar_y - 0.02 * (yhi - ylo), yhi)
+    ax.set_ylim(bar_y - 0.03 * (yhi - ylo), yhi)
 
-    ax.set_xlabel(f"{GL.label('gamma').capitalize()}  —  {_cell_display(cell)[1]}")
-    ax.set_ylabel(f"QLRₙ(γ) / ξ̂   (0 at {GL.TAU_HAT})")
+    ax.set_xlabel(f"candidate threshold γ: {GL.label(RAW_VARIABLES[cell[1]])}")
+    ax.set_ylabel(f"test statistic (0 at {GL.TAU_HAT})")
     ax.grid(True, alpha=0.22, zorder=0)
-    ax.legend(loc="upper right", fontsize=7.6, framealpha=0.93)
-    fig.suptitle(f"{GL.ci('hls_set')} — {', '.join(_cell_display(cell))}",
-                 fontsize=GL.STYLE_TITLE, fontweight="bold", y=0.98)
-    ax.set_title(f"hull [{float(row.hls_set_low):.5g}, {float(row.hls_set_high):.5g}] · "
-                 f"measure {float(row.hls_set_width_pp):.4g} pp · "
-                 f"{int(row.hls_n_components)} component(s)"
-                 + ("  ·  FULL SUPPORT (no localisation)" if bool(row.hls_full_support) else "")
-                 + "   —   hull is min/max of accepted γ; measure is the sum of "
-                   "component widths, not hull width",
-                 fontsize=GL.STYLE_SUBTITLE, color="0.35")
+    if legend:                                  # below the axes: never over the data
+        ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.16), ncol=3, fontsize=8.0,
+                  frameon=False)
+    gt = float(row.gamma_tilde)
+    return {"d_curve": d_curve, "hull_pct": (s * hull_lo, s * hull_hi),
+            "n_components": len(comps), "measure_pct": s * meas, "tau_pct": tau_pct,
+            "tilde_pct": s * gt if np.isfinite(gt) else float("nan"),
+            "full_support": bool(row.hls_full_support)}
+
+
+def _hls_note(cell: tuple[str, str, str], d: dict) -> str:
+    """The caption numbers of one confidence-set panel."""
+    lo, hi = d["hull_pct"]
+    return (f"{', '.join(_cell_display(cell))}: {GL.TAU_HAT} = {d['tau_pct']:.2f} %; "
+            f"95 % set, outer hull {lo:.2f}-{hi:.2f} %, {d['n_components']} component(s), "
+            f"accepted width {d['measure_pct']:.2f} percentage points; "
+            f"{HLS_LBL_TILDE}: {d['tilde_pct']:.2f} %"
+            + ("; full support" if d["full_support"] else ""))
+
+
+def draw_hls_set(inputs: dict, out_path: str, *, cell: tuple[str, str, str]) -> None:
+    """The HLS grid-bootstrap 95% set of one cell (_hls_panel), without title."""
+    fig, ax = plt.subplots(figsize=(11.0, 5.6))
+    d = _hls_panel(ax, inputs, cell, legend=True)
+    _caption_note(_hls_note(cell, d))
     fig.tight_layout()
     _save(fig, out_path)
-    print(f"  asserts passed (max curve deviation {d_curve:.3e})")
+    print(f"  asserts passed (max curve deviation {d['d_curve']:.3e})")
+
+
+def draw_hls_sets_primary(inputs: dict, out_path: str) -> None:
+    """Appendix E.2: the HLS 95% sets of the three thesis-primary cells
+    (SQ2T_PRIMARY_SPEC), one panel each, checked against the summary's
+    is_thesis_primary_cell so a change of the primary in 10 fails here."""
+    summary = pd.read_csv(inputs["summary"])
+    fig, axes = plt.subplots(len(_SQ2T_OUTCOMES), 1, figsize=(11.0, 4.2 * len(_SQ2T_OUTCOMES)))
+    notes, entries = [], {}
+    for k, (ax, o) in enumerate(zip(axes, _SQ2T_OUTCOMES, strict=True)):
+        stem = _sq2t_primary_stem(o)
+        rows = summary[summary["intermediates_stem"].astype(str) == stem]
+        if len(rows) != 1 or not bool(rows["is_thesis_primary_cell"].iloc[0]):
+            raise ValueError(f"{stem} is not the one thesis-primary cell of {o}")
+        cell = (o, _SQ2T_FIG_CANDIDATE, SQ2T_PRIMARY_SPEC[o])
+        sub = {"lr_profile": inputs[f"lr_profile_{o}"], "hls_set": inputs["hls_set"],
+               "hls_grid": inputs["hls_grid"], "summary": inputs["summary"],
+               "mandatory": inputs["mandatory"]}
+        d = _hls_panel(ax, sub, cell, legend=False)
+        ax.set_title(f"{'abc'[k]}   {GL.cap(GL.label(o, False))}, "
+                     f"{HLS_SPEC_WORDS[SQ2T_PRIMARY_SPEC[o]]}",
+                     loc="left", fontsize=GL.STYLE_PANEL)
+        notes.append(f"({'abc'[k]}) " + _hls_note(cell, d))
+        for h, lab in zip(*ax.get_legend_handles_labels(), strict=True):
+            # one entry per meaning: the panels differ only in the margin colour
+            entries.setdefault(lab, h)
+    _caption_note("; ".join(notes))
+    # the statistic in all three margin colours, as the LOWESS of sq2_raw_by_*
+    entries[HLS_LBL_STAT], handler_map = _raw_lowess_legend()
+    fig.legend(list(entries.values()), list(entries.keys()), loc="lower center",
+               bbox_to_anchor=(0.5, 0.0), ncol=3, fontsize=8.5, frameon=False,
+               handler_map=handler_map)
+    fig.tight_layout(rect=(0, 0.05, 1, 1), h_pad=2.0)
+    _save(fig, out_path)
 
 
 def draw_hls_set_b999(inputs: dict, out_path: str, *, cell: tuple[str, str, str]) -> None:
@@ -3173,40 +3238,33 @@ def draw_hls_set_b999(inputs: dict, out_path: str, *, cell: tuple[str, str, str]
     crit = np.interp(gam, gsub["gamma_j"].to_numpy(float), gsub["bootstrap_q95"].to_numpy(float))
     acc = qlr <= crit
 
-    fig, ax = plt.subplots(figsize=(11.0, 5.2))
+    s = 100.0                                  # proportion -> percent, display only
+    fig, ax = plt.subplots(figsize=(11.0, 5.4))
     col = MARGIN_COLORS.get(cell[0], "#4c72b0")
-    ax.plot(gam, qlr, color=col, lw=1.5, zorder=3, label="QLRₙ(γ) / ξ̂")
-    ax.plot(gam, crit, color="#c44e52", lw=1.3, ls="--", zorder=4,
-            label=f"F*ₙ(0.95 | γ), B = {int(crow.B)}")
-    ax.fill_between(gam, 0, np.nanmax(qlr), where=acc, color=col, alpha=0.16, zorder=1,
-                    label=f"accepted set, B = {int(crow.B)} "
-                          f"(measure {float(crow.hls_set_width_pp):.4g} pp, "
-                          f"{int(crow.hls_n_components)} comp.)")
-    for x, lab in ((float(b999r.hls_set_low), "B = 999 set bounds"),
+    ax.plot(s * gam, qlr, color=col, lw=1.4, zorder=3, label=HLS_LBL_STAT)
+    ax.plot(s * gam, crit, color="#c44e52", lw=1.2, ls="--", zorder=4,
+            label=f"bootstrap critical value, {int(crow.B)} draws")
+    ax.fill_between(s * gam, 0, np.nanmax(qlr), where=acc, color=col, alpha=0.16, zorder=1,
+                    label=f"95 % confidence set, {int(crow.B)} draws")
+    for x, lab in ((float(b999r.hls_set_low), f"outer bounds of the set, {int(b999r.B)} draws"),
                    (float(b999r.hls_set_high), None)):
-        ax.axvline(x, color="#8172b2", lw=1.6, ls="-.", zorder=6, label=lab)
-    ax.axvline(float(crow.tau_hat), color="0.15", lw=1.4, zorder=6,
-               label=f"{GL.TAU_HAT} = {float(crow.tau_hat):.5g}")
-    ax.set_xlabel(f"{GL.label('gamma').capitalize()}  —  {_cell_display(cell)[1]}")
-    ax.set_ylabel(f"QLRₙ(γ) / ξ̂   (0 at {GL.TAU_HAT})")
+        ax.axvline(s * x, color="#8172b2", lw=1.5, ls="-.", zorder=6, label=lab)
+    ax.axvline(s * float(crow.tau_hat), color="0.1", lw=1.4, zorder=6,
+               label=f"{GL.TAU_HAT} (estimated threshold)")
+    ax.set_xlabel(f"candidate threshold γ: {GL.label(RAW_VARIABLES[cell[1]])}")
+    ax.set_ylabel(f"test statistic (0 at {GL.TAU_HAT})")
     ax.grid(True, alpha=0.22, zorder=0)
-    ax.legend(loc="upper right", fontsize=7.6, framealpha=0.93)
-    fig.suptitle(f"B sensitivity — {', '.join(_cell_display(cell))}",
-                 fontsize=GL.STYLE_TITLE, fontweight="bold", y=0.98)
-    ax.set_title(f"B = {int(crow.B)}: hull [{float(crow.hls_set_low):.5g}, "
-                 f"{float(crow.hls_set_high):.5g}], measure "
-                 f"{float(crow.hls_set_width_pp):.4g} pp, "
-                 f"{int(crow.hls_n_components)} comp.   ·   "
-                 f"B = {int(b999r.B)}: hull [{float(b999r.hls_set_low):.5g}, "
-                 f"{float(b999r.hls_set_high):.5g}], measure "
-                 f"{float(b999r.hls_set_width_pp):.4g} pp, "
-                 f"{int(b999r.hls_n_components)} comp.",
-                 fontsize=GL.STYLE_SUBTITLE, color="0.35")
-    h = _footnote(fig, "NO B = 999 CRITICAL LINE IS DRAWN: the sensitivity run wrote a set "
-                       "row but no per-γ bootstrap grid rows, so F*ₙ(0.95 | γ) at B = 999 "
-                       "does not exist as an artefact. Only its set bounds are shown.",
-                  y=0.012, fontsize=7.6, color="#8a8f96")
-    fig.tight_layout(rect=(0, 0.02 + h, 1, 1))
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.16), ncol=3, fontsize=8.0,
+              frameon=False)
+    # No title and no in-figure note (author rulings 2026-10-20, 2026-10-26).
+    _caption_note(f"{', '.join(_cell_display(cell))}: {int(crow.B)} draws: outer hull "
+                  f"{s * float(crow.hls_set_low):.2f}-{s * float(crow.hls_set_high):.2f} %, "
+                  f"{int(crow.hls_n_components)} component(s); {int(b999r.B)} draws: outer "
+                  f"hull {s * float(b999r.hls_set_low):.2f}-{s * float(b999r.hls_set_high):.2f} "
+                  f"%, {int(b999r.hls_n_components)} component(s). No critical line is drawn "
+                  f"for {int(b999r.B)} draws: the sensitivity run wrote the set but no "
+                  f"per-grid-point critical values.")
+    fig.tight_layout()
     _save(fig, out_path)
 
 
@@ -3226,6 +3284,9 @@ RAW_Z95: float = 1.96
 #: Author rulings 2026-10-18: the LOWESS line takes the outcome's margin colour
 #: (MARGIN_COLORS, as in the H2 context bars); the bin means are neutral.
 RAW_BIN_COLOR: str = "#333333"
+#: The band of sq2_raw_by_*: the outer hull of the bivariate cell's HLS set
+#: (author ruling 2026-10-26; before: Hansen's LR set).
+RAW_SET_LABEL: str = "outer bounds of the 95 % confidence set"
 
 
 def _raw_lowess_legend() -> "tuple[tuple, dict]":
@@ -3324,9 +3385,10 @@ def draw_raw_relationship(inputs: dict, out_path: str, *, variable: str) -> dict
     key = RAW_VARIABLES[variable]
     per = GL.period(min(YEARS), max(YEARS))
     summary = pd.read_csv(inputs["summary"])
+    hls_set = _read_exact(inputs["hls_set"])
     units = _raw_units(inputs)
 
-    fig, axes = plt.subplots(1, len(_SQ2T_OUTCOMES), figsize=(15.0, 5.4))
+    fig, axes = plt.subplots(1, len(_SQ2T_OUTCOMES), figsize=(15.0, 5.0))
     drawn: dict[str, dict] = {}
     for ax, o in zip(axes, _SQ2T_OUTCOMES, strict=False):
         cell = _raw_cell(inputs, o, variable, units)
@@ -3354,15 +3416,19 @@ def draw_raw_relationship(inputs: dict, out_path: str, *, variable: str) -> dict
                 label="LOWESS")
 
         tau = 100.0 * float(row["tau_hat"])
-        full = bool(row["tau_ci_covers_full_support"])
+        hrows = _cell_rows(hls_set, (o, variable, "bivariate"))
+        if len(hrows) != 1:
+            raise ValueError(f"{o} x {variable}: {len(hrows)} bivariate rows in the HLS "
+                             "set table, expected exactly one")
+        hrow = hrows.iloc[0]
+        full = bool(hrow["hls_full_support"])
         band = None
-        if not full and np.isfinite(float(row["tau_ci_low"])) \
-                and np.isfinite(float(row["tau_ci_high"])):
-            band = (100.0 * float(row["tau_ci_low"]), 100.0 * float(row["tau_ci_high"]))
-            ax.axvspan(*band, color="0.80", alpha=0.5, lw=0, zorder=0,
-                       label="outer bounds of the 95 % LR set")
+        if not full and np.isfinite(float(hrow["hls_set_low"])) \
+                and np.isfinite(float(hrow["hls_set_high"])):
+            band = (100.0 * float(hrow["hls_set_low"]), 100.0 * float(hrow["hls_set_high"]))
+            ax.axvspan(*band, color="0.80", alpha=0.5, lw=0, zorder=0, label=RAW_SET_LABEL)
         tau_line = ax.axvline(tau, color="black", ls="--", lw=1.3, zorder=6,
-                              label=f"{GL.TAU_HAT}, bivariate cell")
+                              label=f"{GL.TAU_HAT}, specification without controls")
         ax.text(tau, 0.985, f" {GL.TAU_HAT} = {tau:.2f} {GL.PCT}",
                 transform=ax.get_xaxis_transform(), ha="left", va="top", fontsize=8.5,
                 zorder=7, bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none",
@@ -3372,10 +3438,9 @@ def draw_raw_relationship(inputs: dict, out_path: str, *, variable: str) -> dict
         ax.set_ylim(y_lo - pad, y_hi + pad)
         ax.set_xlabel(GL.label(key))
         ax.set_ylabel(f"change {per} ({GL.PCT})")
-        ax.set_title(f"{GL.cap(GL.label(o, False))} against {GL.label(key, False)}, {per}",
-                     fontsize=GL.STYLE_PANEL)
+        ax.set_title(GL.cap(GL.label(o, False)), fontsize=GL.STYLE_PANEL)
         ax.grid(True, alpha=0.24, zorder=0)
-        n_comp = row.get("tau_ci_n_components", np.nan)
+        n_comp = hrow["hls_n_components"]
         drawn[o] = {"bins": bins, "n": len(x), "n_merged": cell["n_merged"],
                     "n_outside": int((~inside).sum()), "tau_hat_pct": tau,
                     "tau_line_x": float(tau_line.get_xdata()[0]), "band": band,
@@ -3396,9 +3461,9 @@ def draw_raw_relationship(inputs: dict, out_path: str, *, variable: str) -> dict
     sets = []
     for o, d in drawn.items():
         if d["covers_full_support"]:
-            sets.append(f"{GL.abbr(o)}: LR set covers the full support")
+            sets.append(f"{GL.abbr(o)}: the 95 % set covers the full support")
         else:
-            txt = f"{GL.abbr(o)}: band = outer bounds of the 95 % LR set"
+            txt = f"{GL.abbr(o)}: band = outer bounds of the 95 % set"
             if (d["n_components"] or 0) > 1:
                 txt += f"; the set is disconnected ({d['n_components']} components)"
             sets.append(txt)
@@ -3417,23 +3482,24 @@ def draw_raw_relationship(inputs: dict, out_path: str, *, variable: str) -> dict
            + ", ".join(no_whisk) + ")." if no_whisk else ""),
         f"Line: LOWESS (frac {RAW_LOWESS_FRAC}, no robustness iterations) over the "
         f"1st-99th percentile of {xname}, in the colour of each margin.",
-        f"Dashed line: {GL.TAU_HAT} of the bivariate cell of each outcome against "
-        f"{xname} (threshold_h3_summary). " + "; ".join(sets) + ".",
+        f"Dashed line: {GL.TAU_HAT} of the specification without controls of each "
+        f"outcome against {xname} (threshold_h3_summary); band: outer bounds of its 95 % "
+        f"grid-bootstrap set (threshold_h3_hls_set). " + "; ".join(sets) + ".",
         "y clipped to the 1st-99th percentile of each outcome; points outside not shown: "
         + ", ".join(f"{GL.abbr(o)} {d['n_outside']:,}" for o, d in drawn.items())
         + ". Bin means and LOWESS use every unit.",
         GL.sign_note(list(_SQ2T_OUTCOMES)),
     ])
-    h = _footnote(fig, note, y=0.005, fontsize=GL.STYLE_ANNOT, color="#444444")
+    _caption_note(note)
     entries["LOWESS"], handler_map = _raw_lowess_legend()
     leg = fig.legend(list(entries.values()), list(entries.keys()), loc="lower center",
-                     bbox_to_anchor=(0.5, h + 0.01), ncol=len(entries), fontsize=8.5,
+                     bbox_to_anchor=(0.5, 0.0), ncol=len(entries), fontsize=8.5,
                      frameon=False, handler_map=handler_map)
     for handle in leg.legend_handles:          # the faint unit dots, legible
         if hasattr(handle, "set_sizes"):
             handle.set_sizes([18])
             handle.set_alpha(0.8)
-    fig.tight_layout(rect=(0, h + 0.08, 1, 1))
+    fig.tight_layout(rect=(0, 0.08, 1, 1))
     _save(fig, out_path, tight=False)
     return drawn
 
@@ -3863,8 +3929,9 @@ FIGURES: tuple[Figure, ...] = (
                      ("unit_id", "fiar", "outcome_value", "threshold_variable"), _P10T)
                  for o in _SQ2T_OUTCOMES},
               "summary": _cols(_SUMMARY, "outcome", "threshold_variable", "specification",
-                               "sample_definition", "tau_hat", "tau_ci_low", "tau_ci_high",
-                               "tau_ci_covers_full_support", "tau_ci_n_components"),
+                               "sample_definition", "tau_hat"),
+              "hls_set": _cols(_HLS_SET, "hls_set_low", "hls_set_high",
+                               "hls_n_components", "hls_full_support"),
               "units": _cols(_UNITS, "unit_id", "county", "is_merged")},
              functools.partial(draw_raw_relationship, variable=v))
       for v in RAW_VARIABLES),
@@ -3883,6 +3950,15 @@ FIGURES: tuple[Figure, ...] = (
            draw_household_burden_share),
     *(Figure(_hls_stem(cell), "sq2", _hls_inputs(cell),
              functools.partial(draw_hls_set, cell=cell)) for cell in _LR_PROFILE),
+    # Appendix E.2 (2026-10-26): the three thesis-primary cells in one figure.
+    Figure("sq2t_hls_sets_primary", "sq2",
+           {**{f"lr_profile_{o}": Input(_LR_PROFILE[(o, _SQ2T_FIG_CANDIDATE,
+                                                      SQ2T_PRIMARY_SPEC[o])],
+                                        ("gamma", "sse"), _P10T) for o in _SQ2T_OUTCOMES},
+            "hls_set": _HLS_SET, "hls_grid": _HLS_GRID, "mandatory": _MANDATORY,
+            "summary": _cols(_SUMMARY, "n_tracts", "intermediates_stem",
+                             "is_thesis_primary_cell")},
+           draw_hls_sets_primary),
     Figure(_hls_stem(_B999_CELL, "_b999"), "sq2",
            {"lr_profile": Input(_LR_PROFILE[_B999_CELL], ("gamma", "sse"), _P10T),
             "hls_set": _cols(_HLS_SET), "hls_grid": _cols(_HLS_GRID, "gamma_j", "bootstrap_q95"),

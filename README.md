@@ -33,7 +33,7 @@ outcomes are also computed for the 2024 -> 2025 pass (section 4, journey b).
 | `docs/` | The decision registers, the preregistrations, the SQ2 method document, `docs/data_flow.md` (the data-flow diagram) and `docs/evidence/` (dated measurement records cited by the registers). |
 | `data/` | `data/raw/` (downloads) and `data/processed/` (intermediate files) are not tracked. `data/reference/` holds small tracked reference tables, among them the CPI-U annual averages 2009-2025 (`cpi_u_reference.csv`). `data/README.md` states what may live where. |
 | `output/tables/` | Every citable result table, tracked. Six folders: `sq1/`, `sq2/`, `sq3/`, `casestudies/`, `pipeline/`, `provenance/`. |
-| `output/figures/` | Rendered figures, not tracked. `13_figures.py` writes the groups `data/`, `sq1/` and `sq2/` (60 figures at the last run; the group `casestudies/` is registered and holds no figure); `11_SQ3_equity.py`, `11b` and `11c` write `sq3/`; `sq2_segmented.py` writes one figure into `sq2/`; stage 15, the eta and trim diagnostics, the C20 diagnostic and the two SQ2 diagnostic scripts write `diagnostics/`. |
+| `output/figures/` | Rendered figures, not tracked. `13_figures.py` writes the groups `data/`, `sq1/` and `sq2/` (61 figures at the last run; the group `casestudies/` is registered and holds no figure); `11_SQ3_equity.py`, `11b` and `11c` write `sq3/`; `sq2_segmented.py` writes one figure into `sq2/`; stage 15, the eta and trim diagnostics, the C20 diagnostic and the two SQ2 diagnostic scripts write `diagnostics/`. |
 | `output/logs/` | Run logs, not tracked. |
 | `pairs/2024_2025/` | The pass tree (section 4): its own `data/processed`, `output/tables`, `output/logs`; not tracked except the pass tables. |
 | `hansen/` | Bruce Hansen's R replication code for threshold estimation and the Durlauf-Johnson data set, used to validate the SQ2 estimator. |
@@ -117,7 +117,7 @@ manifest.
 | `11_SQ3_equity.py` | `nfip_sfh_analysis.parquet`, `acs_analysis_2024`, `acs_race_2024`, `dyn_panel_tract` and `dyn_panel_unit`, 07b's unit panel, `fiar_tract_B19013_2024`, the NRI tract index | `output/tables/sq3/primary/` (coefficients, diagnostics, marginal effects, H6 with poverty, H7 misclassification, sample); figures `output/figures/sq3/` and `sq3/diagnostics/` | 96 s |
 | `11b_SQ3_coverage_gaps.py` | `nfip_sfh_analysis.parquet`, `acs_analysis_2024`, `acs_race_2024`, the NRI tract and state indices | `output/tables/sq3/primary/sq3_zero_policy_*`, `sq3_state_risk_vs_uptake.csv`; three figures in `sq3/` | 7 s |
 | `11c_SQ3_group_means.py` | 11's inputs through 11's builders | `output/tables/sq3/primary/sq3_group_means_*`, `sq3_raw_bins.csv`, `sq3_raw_lowess.csv`; seven figures in `sq3/` (unadjusted group means, no model) | 12 s |
-| `13_figures.py` | tables and intermediates of 03, 04, 07, 07b, 09, 09b, 09c, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold and 10b; `data/reference/`; the Census geometry files | 60 figures in `output/figures/<group>/`; `output/tables/provenance/figures_manifest.json` | 56 s |
+| `13_figures.py` | tables and intermediates of 03, 04, 07, 07b, 09, 09b, 09c, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold and 10b; `data/reference/`; the Census geometry files | 61 figures in `output/figures/<group>/`; `output/tables/provenance/figures_manifest.json` | 56 s |
 | `14_casestudies.py` | `dyn_panel_unit.parquet`, `fiar_tract_B19013_<year>`, the NRI flood index; 09c's inputs through 09c's `run_dose_response` | `output/tables/casestudies/fl_az_il/`; four `*_flazil` tables written by 09c into `sq1/primary/response/` | 97 s |
 | `14b_casestudies_robustness.py` | 14's inputs and its rank summary | `output/tables/casestudies/fl_az_il/06_tsunami_robustness_*` | 1 s |
 | `15_nfip_long_run_policy_count.py` | the raw NFIP extract, 03's `nfip_sfh_analysis.parquet` (the 2023/2024 median check - so 15 runs after 03), the OpenFEMA v2 API (cached under `data/raw/openfema_v2_api/`), `data/reference/cpi_u_reference.csv`; 10_SQ2_indicators for the coverage and deductible definitions | `output/tables/pipeline/nfip_long_run/`: policies in force 2009-2025, the owner-SFH median premium and the owner-SFH portfolio (coverage, deductibles, contents share per policy) 2009-2025, nominal and 2024 USD, the local-vs-API checks at 2024-12-31 and 2025-12-31, `provenance.json`; four figures in `output/figures/diagnostics/` | 95 s (`--offline --api-all-years`, run_d48) |
@@ -322,7 +322,7 @@ Every numbered finding since F-47 is closed in `docs/decisions_sq1.md`. These
 are left as they are on purpose:
 
 - **Function and module splits.** Six modules exceed 3,000 lines
-  (`10_SQ2_threshold` 5,446, `13_figures` 4,376, `10_SQ2_indicators` 3,553,
+  (`10_SQ2_threshold` 5,446, `13_figures` 4,137, `10_SQ2_indicators` 3,553,
   `09b_SQ1_robustness` 3,330, `09_SQ1_national` 3,283, `05_acs_quality_check`
   3,032) and 31 functions exceed 150 lines (the longest: `05.main` 2,793,
   `sq2_dii_diagnostic.main` 534, `15.main` 497, `10_SQ2_indicators._run_pipeline`

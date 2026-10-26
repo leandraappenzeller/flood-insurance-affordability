@@ -307,35 +307,43 @@ def make_figure(figure_data: dict[str, dict[str, Any]], path: str) -> None:
     FIAR and the outcome are fractions in the panel and the table; the figure
     draws both in percent (x 100), as its axis labels say."""
     y0, y1 = (min(core_io.run_context().years), max(core_io.run_context().years))
-    fig, axes = plt.subplots(1, len(OUTCOMES), figsize=(15, 4.8))
+    fig, axes = plt.subplots(1, len(OUTCOMES), figsize=(15, 4.6))
+    entries: dict[str, Any] = {}
     for ax, outcome in zip(axes, OUTCOMES, strict=False):
         d = figure_data[outcome]
         panel, fit, row = d["panel"], d["fit"], d["row"]
         bins = pd.qcut(panel["fiar"], N_BINS, duplicates="drop")
         means = panel.groupby(bins, observed=True)[["fiar", "outcome_value"]].mean()
-        ax.scatter(100 * means["fiar"], 100 * means["outcome_value"], s=22, color="0.35",
-                   label=f"Mean of {N_BINS} equal-count {GL.abbr('FIAR')} bins", zorder=3)
+        ax.axhline(0.0, color="0.6", lw=0.8, zorder=1)
+        ax.scatter(100 * means["fiar"], 100 * means["outcome_value"], s=24, color="0.25",
+                   label=f"mean of {N_BINS} equal-count {GL.abbr('FIAR')} bins", zorder=4)
         if row["converged"]:
+            ax.axvspan(100 * row["breakpoint_ci_low"], 100 * row["breakpoint_ci_high"],
+                       color="tab:blue", alpha=0.12, lw=0, zorder=0,
+                       label="95 % CI of the breakpoint")
             xs = np.linspace(means["fiar"].min(), means["fiar"].max(), 200)
             ax.plot(100 * xs, 100 * np.asarray(fit["_fit"].predict(xs)), color="tab:blue",
-                    label="Segmented fit (two pieces)")
-            ax.axvline(100 * row["breakpoint"], color="tab:blue", linestyle="-",
-                       label="Segmented breakpoint")
-        else:
-            ax.text(0.02, 0.95, "segmented fit did not converge",
-                    transform=ax.transAxes, va="top", fontsize=9)
-        ax.axvline(100 * row["hansen_tau_hat"], color="tab:red", linestyle="--",
-                   label=f"Hansen threshold {GL.TAU_HAT}")
-        ax.set_title(GL.title(outcome))
+                    lw=2.0, zorder=5, label="segmented regression (continuous breakpoint)")
+            ax.axvline(100 * row["breakpoint"], color="tab:blue", ls=":", lw=1.4, zorder=3,
+                       label="segmented breakpoint")
+        ax.axvline(100 * row["hansen_tau_hat"], color="black", ls="--", lw=1.3, zorder=3,
+                   label=f"{GL.TAU_HAT} of the threshold model")
+        # non-convergence is stated under the panel title, where it covers no data
+        ax.set_title(GL.title(outcome) + ("" if row["converged"]
+                                          else "\n(segmented regression did not converge)"))
         ax.set_xlabel(X_LABEL)
         ax.set_ylabel(f"change {GL.period(y0, y1)} ({GL.UNIT[outcome]})")
-    axes[0].legend(fontsize=8, loc="best")
-    fig.suptitle(f"Segmented regression and Hansen threshold, "
-                 f"{GL.label('FIAR', False)}, bivariate cells")
-    foot = GL.wrap(f"Continuous kink, classical OLS; descriptive only. "
-                   f"{GL.sign_note(OUTCOMES)}", fig.get_figwidth(), 9)
-    fig.text(0.5, 0.005, foot, ha="center", va="bottom", fontsize=9)
-    fig.tight_layout(rect=(0, 0.01 + GL.text_height(foot, fig.get_figheight(), 9), 1, 0.95))
+        ax.grid(True, alpha=0.22, zorder=0)
+        for h, lab in zip(*ax.get_legend_handles_labels(), strict=True):
+            entries.setdefault(lab, h)
+    # One legend for the three panels; no title and no in-figure note (author
+    # rulings 2026-10-20, 2026-10-26): the caption carries them.
+    fig.legend(list(entries.values()), list(entries.keys()), loc="lower center",
+               bbox_to_anchor=(0.5, 0.0), ncol=len(entries), fontsize=8.5, frameon=False)
+    print("  caption note: specifications without controls; segmented regression "
+          "(piecewise-regression, Muggeo's algorithm), continuous breakpoint, classical "
+          f"OLS; descriptive only. {GL.sign_note(OUTCOMES)}")
+    fig.tight_layout(rect=(0, 0.09, 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=150)
     plt.close(fig)
