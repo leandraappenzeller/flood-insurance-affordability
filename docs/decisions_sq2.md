@@ -2075,3 +2075,53 @@ The county is found by the data, not named in the code.
 Use in the thesis: context for the H2a result and an appendix table; never a
 second verdict. A cause for the influential county (e.g. a flood-map revision)
 may be named as coinciding in time, not as tested.
+
+## D7 FINDING refined — the nonpar=2 bandwidth degenerates for two different reasons (2026-10-26)
+
+Refines, does not edit, the D7 entry "FINDING — Hansen's distributed nonpar=2
+degenerates on this data". Its "Confirmed cause: the procedure is not
+scale-equivariant" was measured on the specifications without controls, the only
+ones at the time (D2), and is the cause only in the specifications with
+censoring controls (D-E). No code, test or artefact changed with this entry.
+
+1. Without controls (the six `bivariate` cells). x_t = (1, q_t), so the regime
+   difference delta_hat'x_t is linear in q_t and r1 = (delta_hat'x_t)^2
+   (thr_est.R naming) is an exact quadratic in q_t. The quadratic fit inside the
+   plug-in step leaves residuals at rounding level (sige 2.5e-36 to 2.1e-31), so
+   the second bandwidth is numerically zero (FIAR: 8.96e-37 CER, 6.89e-34 CDI,
+   3.92e-36 DII) at any scale. Rescaling q by 100, the check Hansen suggested by
+   email (2026-08), leaves one unit in the band at both scales; the measured
+   ratios (4.6e4, 1.2e8, 4.6e6) are ratios of rounding noise, not the 1e10 the
+   formula implies. Source:
+   output/tables/sq2/diagnostics/eta_bandwidth/sq2_eta_bandwidth_{CER,CDI,DII}.csv,
+   columns hansen_plugin_bandwidth[_qx100], hansen_plugin_n_in_band,
+   plugin_sige[_qx100], hansen_plugin_bandwidth_ratio[_exact]. The same exact
+   quadratic is what withdrew the CV bandwidth on 2026-08-21 (HLS Part D, item 2).
+
+2. With censoring controls (the six `censoring_controls` cells; primary for CDI
+   and DII). delta_hat'x_t contains the controls, r1 is not quadratic in q_t and
+   sige is genuine. Here the D7 diagnosis applies:
+   hband = sige / (4 f (m2 + (m1 + 2 m2 q_hat) f'/f)^2) scales with the fifth
+   power of the unit of q, so q -> 100 q multiplies hband by 100^5 = 1e10 exactly
+   (sige is invariant; f, f', m1 and m2 rescale). FIAR cells, q as a proportion:
+   1.92e-10 (CER), 1.92e-11 (CDI), 5.00e-10 (DII)
+   (threshold_h3_summary.eta_diagnostic_nonpar2_bandwidth). Each band holds
+   exactly one unit, the unit at tau_hat (counted 2026-10-26 from
+   data/processed/threshold_h3_panel_{CER,CDI,DII}_FIAR_censoring_controls.parquet;
+   not a pipeline artefact). In percentage points the same formula would give
+   1.92, 0.19 and 5.00 pp, the last wider than the admissible range (about
+   0.37-2.38 %). These pp values follow from the scaling law and were NOT run:
+   sq2_eta_diagnostics.py reads the bivariate cells only.
+
+Consequence. Scale invariance, which Hansen's reply named as the intention,
+holds for the pilot bandwidth, for the NW ratio at a fixed bandwidth and for the
+quadratic estimator (the last two asserted in tests/test_sq2_eta_diagnostics.py),
+but not for the second-stage plug-in bandwidth. The rescaling check rules out
+units as the cause only in the bivariate cells. Thesis text: Appendix E.2
+("First, the scale factor") and E.4 ("The scale factor in Hansen's set", "The
+bandwidth in the grid bootstrap") state both causes; the earlier draft sentence
+that re-estimating on a rescaled variable ruled out the units held for the
+bivariate cells only and is withdrawn.
+
+Open (author decision): extend sq2_eta_diagnostics.py to the censoring_controls
+cells, so that the pp values above become a run artefact rather than a derivation.
