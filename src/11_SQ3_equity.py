@@ -307,7 +307,8 @@ DIAGNOSTICS, the same six per model
     influence       Cook's D, maximum and count above 4/n, from a plain refit
                     (influence is a property of the design, not of the
                     standard errors)
-    link / form     Pregibon link test (GLM) or RESET on fitted^2, fitted^3
+    link / form     Pregibon link test (GLM) or RESET on fitted^2, fitted^3,
+                    both with county-clustered covariance
     collinearity    VIF, where there is more than one regressor
     calibration     observed against predicted by decile of the fitted value
 plus a four-panel figure per model.
@@ -1168,6 +1169,9 @@ def diagnostics(res, d: pd.DataFrame, ycol: str, xcols: Sequence[str],
 
     try:
         if family == "ols":
+            # RESET exactly as statsmodels linear_reset(power=3, test_type="fitted"), built here
+            # because linear_reset (statsmodels 0.14.6) does not pass cov_kwargs on to OLS.fit
+            # and so cannot use the county-clustered covariance.
             Z = np.column_stack([X, fitted ** 2, fitted ** 3])
             aux = sm.OLS(y, Z).fit(cov_type="cluster", cov_kwds={"groups": g})
             k = X.shape[1]
@@ -1181,7 +1185,7 @@ def diagnostics(res, d: pd.DataFrame, ycol: str, xcols: Sequence[str],
         else:
             eta = np.asarray(res.predict(which="linear"), dtype=float)
             Z = sm.add_constant(np.column_stack([eta, eta ** 2]))
-            aux = sm.GLM(y, Z, family=_family(family)).fit()
+            aux = sm.GLM(y, Z, family=_family(family)).fit(cov_type="cluster", cov_kwds={"groups": g})
             out["form_test"] = "Pregibon link"
             out["form_stat"] = float(aux.params[2])
             out["form_p"] = float(aux.pvalues[2])

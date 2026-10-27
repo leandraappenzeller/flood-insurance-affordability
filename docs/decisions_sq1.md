@@ -6093,3 +6093,7 @@ Thesis: results chapter takes the verdict table as is; the one-
 sentence disclosure of SQ3-DIR (rule fixed after estimation) stands in
 the methods; H5b's "contradicted" is to be read with the H2b result
 (coverage per policy fell everywhere, less so where poverty is higher).
+
+## SQ3-DIAG (2026-10-27): the Pregibon link test of 11 is county-clustered
+
+Correction: the auxiliary GLM of the link test used the default covariance, not clustered and, for the fractional logit, with the binomial scale fixed at 1 (Pearson dispersion 0.08-0.90), so its p-values were not comparable to the clustered RESET. It now uses cov_type="cluster". Only form_p/form_stat in sq3_diagnostics move; no coefficient, effect or verdict depends on them. RESET stays hand-built: statsmodels 0.14.6 linear_reset drops cov_kwargs (KeyError groups with cov_type="cluster"), measured 2026-10-27.
