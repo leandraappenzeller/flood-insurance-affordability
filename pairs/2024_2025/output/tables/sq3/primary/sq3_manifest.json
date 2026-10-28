@@ -4,8 +4,8 @@
   "pair": "2024_2025",
   "universe": "owner_sfh",
   "pass_role": "replication_2024_2025",
-  "executed_utc": "2026-10-27T13:30:09+00:00",
-  "runtime_seconds": 21.898,
+  "executed_utc": "2026-10-28T07:42:52+00:00",
+  "runtime_seconds": 15.031,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "b64b9e5262c4cc46c6212bf1982ebffbab899527",
+    "commit": "b7760a8e99e84d59661519b0728bd7d4da9c5cde",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -1018,16 +1018,6 @@
     0.05,
     0.1
   ],
-  "figure_sha256": {
-    "pairs/2024_2025/output/figures/sq3/diagnostics/H5a_CER.png": "9ad03f535d750f973d28711a4a635d5565d49b3874ec2213dfd3f0fd6d34fc13",
-    "pairs/2024_2025/output/figures/sq3/diagnostics/H5b_CDI.png": "628380fbd8d3a9ccc6db2d7b0a34060759c6cd48ff2d9fcb7a19c80d08626228",
-    "pairs/2024_2025/output/figures/sq3/diagnostics/H5b-MAX_max_share_decline.png": "8d8041659fcc09ddd3235576517c9c58ebaa78f040c1998ba9b044e6e66a3a7b",
-    "pairs/2024_2025/output/figures/sq3/diagnostics/H5c_CTU.png": "a3e12855a17b86ceaa4536132e346e231b002af807db77d037a822f95decf461",
-    "pairs/2024_2025/output/figures/sq3/diagnostics/H5d_DII_building.png": "b8ce0ca679dcb6528a9311f9427225700da5082ea5e52145b4e3de52dd07c40b",
-    "pairs/2024_2025/output/figures/sq3/diagnostics/EXIT_presence_exit.png": "c52c2b7fed029359c98216a931afd248ed4be0056a7c8074aaba9841715fc0da",
-    "pairs/2024_2025/output/figures/sq3/diagnostics/EXIT-nosize_presence_exit.png": "c675c2db7d800acc3b116cf3397679e0658528f61c230879a49e544806136038",
-    "pairs/2024_2025/output/figures/sq3/diagnostics/EXIT-2_presence_exit.png": "b47eb12120ff8466701f513fab01b752567bb35acfc966b011a92891154ee82b",
-    "pairs/2024_2025/output/figures/sq3/sq3_H5_poverty.png": "c8d3fab9ec661c6975403c30a09f0d62db94533ae3a6e1d28c774f3fcfcbd66e"
-  },
+  "figure_sha256": {},
   "manifest_path": "pairs/2024_2025/output/tables/sq3/primary/sq3_manifest.json"
 }
