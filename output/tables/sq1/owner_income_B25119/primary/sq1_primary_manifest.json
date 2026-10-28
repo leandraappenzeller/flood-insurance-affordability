@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-28T09:05:48+00:00",
-  "runtime_seconds": 50.726,
+  "executed_utc": "2026-10-28T15:06:37+00:00",
+  "runtime_seconds": 36.376,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "5b49e2692aa59d6131c492aa6abe849d4b7e7341",
+    "commit": "c31b4b58947da31f8cd020810fd00f74d4ef510d",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
