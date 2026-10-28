@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-26T07:55:00+00:00",
-  "runtime_seconds": 73.343,
+  "executed_utc": "2026-10-28T15:43:41+00:00",
+  "runtime_seconds": 72.634,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "4b5092f685fc3867fc091e7c0ec4a5639b1e90e2",
+    "commit": "8a54612f63f3fabb987d83b39e353931c1648cdc",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -60,7 +60,7 @@
     },
     {
       "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
-      "sha256": "09e5411aba84637842f78c5e3df25f8cf34f9d9c1039a742b537e0d719e1520f"
+      "sha256": "e0e116eeaf73213d4ebd49e6d56294f6a28073a5df5c3dd6012c08e4d46e34e1"
     }
   ],
   "provenance": {
@@ -69,7 +69,7 @@
         "path": "data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet",
         "sha256": "6be695bf6fd76673d00213b5f134317583e63221ce4aea58e7b14b46113c4bec",
         "size_bytes": 627667,
-        "modified_utc": "2026-10-17T16:47:27+00:00",
+        "modified_utc": "2026-10-28T15:11:51+00:00",
         "status": "read",
         "content_sha256": "content-v1:0e21cb8b189bf02a947df3cb69968f6a02d3ea7575c1159718607be5639838cb"
       },
@@ -77,7 +77,7 @@
         "path": "data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet",
         "sha256": "03b9db9266822ed1fced091d46424d894732b638aaed202e2259b6a5e72ade65",
         "size_bytes": 742137,
-        "modified_utc": "2026-10-17T16:47:27+00:00",
+        "modified_utc": "2026-10-28T15:11:51+00:00",
         "status": "read",
         "content_sha256": "content-v1:ef8fdc7785aac6c79e23d84d510e2fe25ed6399c86064831652420d20ac70032"
       },
@@ -85,7 +85,7 @@
         "path": "data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet",
         "sha256": "439ac2744f62cccd2887e7dc3ce9146907921aa5428c00723f136d8997f702b6",
         "size_bytes": 720849,
-        "modified_utc": "2026-10-17T16:51:47+00:00",
+        "modified_utc": "2026-10-28T15:16:09+00:00",
         "status": "read",
         "content_sha256": "content-v1:de1505c2accba934bec49f5c3b4183699bf040c103d1a46543bb53e2a034ff4f"
       },
@@ -93,7 +93,7 @@
         "path": "data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet",
         "sha256": "9157e074d1a05db7f25673c51e0a357660a5c228992b50cb2f07134f4227c233",
         "size_bytes": 707285,
-        "modified_utc": "2026-10-17T16:51:47+00:00",
+        "modified_utc": "2026-10-28T15:16:09+00:00",
         "status": "read",
         "content_sha256": "content-v1:2e3b356441c25d1383744c2e4a145f7066227a8f4482b498b369bc348b398fb3"
       },
@@ -101,7 +101,7 @@
         "path": "data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet",
         "sha256": "24cccf8d516eefb825e409fb16caa1f955418753f53c91dda7220fd98793c146",
         "size_bytes": 708725,
-        "modified_utc": "2026-10-17T16:55:58+00:00",
+        "modified_utc": "2026-10-28T15:20:17+00:00",
         "status": "read",
         "content_sha256": "content-v1:beda836a6c698baecd1308a6b94e50144dc89a74047e1f27d8f6f9643ff5bdee"
       },
@@ -109,15 +109,15 @@
         "path": "data/processed/threshold_h3_lr_profile_DII_FIAR_bivariate.parquet",
         "sha256": "7fead2c3bb386f8513fd6d62c3a32fedebd4bca8c514ac291028098a38ce94f1",
         "size_bytes": 693932,
-        "modified_utc": "2026-10-17T16:55:58+00:00",
+        "modified_utc": "2026-10-28T15:20:17+00:00",
         "status": "read",
         "content_sha256": "content-v1:4de737069b70782fe55828595201c772be3772916daf36ac2f313598fb22dd86"
       },
       {
         "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
-        "sha256": "09e5411aba84637842f78c5e3df25f8cf34f9d9c1039a742b537e0d719e1520f",
-        "size_bytes": 46162,
-        "modified_utc": "2026-10-17T17:12:16+00:00",
+        "sha256": "e0e116eeaf73213d4ebd49e6d56294f6a28073a5df5c3dd6012c08e4d46e34e1",
+        "size_bytes": 48118,
+        "modified_utc": "2026-10-28T15:36:23+00:00",
         "status": "read"
       }
     ],
