@@ -2682,8 +2682,8 @@ def _plus_one_bootstrap_p(diffs: np.ndarray, null_value: float = 0.0,
                           side: str = "two_sided") -> float:
     """Plus-one bootstrap p-value against *null_value*, from a bootstrap
     distribution *diffs* of the parameter. Every tail uses the plus-one estimator
-    (1+count)/(1+n), so the p is never exactly 0 and never exceeds 1 (Davison &
-    Hinkley 1997).
+    (1+count)/(1+n), so the p is never exactly 0 and never exceeds 1 (Phipson &
+    Smyth 2010, Sections 5 and 6.2).
 
     side
       "two_sided"  H0: parameter = null_value. p = 2*min(F_le, F_ge), capped at 1.
