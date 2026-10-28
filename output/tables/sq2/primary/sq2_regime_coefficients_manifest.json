@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-17T17:28:37+00:00",
-  "runtime_seconds": 1.74,
+  "executed_utc": "2026-10-28T15:40:10+00:00",
+  "runtime_seconds": 1.779,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "944cc50fa44a99101b8278f653e660b64545a250",
+    "commit": "30dd47faed8f48ca2e7588e30d19cd20b125ff48",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -30,7 +30,7 @@
   "inputs": [
     {
       "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
-      "sha256": "09e5411aba84637842f78c5e3df25f8cf34f9d9c1039a742b537e0d719e1520f"
+      "sha256": "e0e116eeaf73213d4ebd49e6d56294f6a28073a5df5c3dd6012c08e4d46e34e1"
     },
     {
       "path": "data/processed/nfip_sfh_analysis.parquet",
@@ -52,9 +52,9 @@
     "inputs": [
       {
         "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
-        "sha256": "09e5411aba84637842f78c5e3df25f8cf34f9d9c1039a742b537e0d719e1520f",
-        "size_bytes": 46162,
-        "modified_utc": "2026-10-17T17:12:16+00:00",
+        "sha256": "e0e116eeaf73213d4ebd49e6d56294f6a28073a5df5c3dd6012c08e4d46e34e1",
+        "size_bytes": 48118,
+        "modified_utc": "2026-10-28T15:36:23+00:00",
         "status": "read"
       },
       {
@@ -782,7 +782,7 @@
     "output/tables/sq2/primary/threshold_h3_control_means.csv"
   ],
   "role": "descriptive per-coefficient decomposition of the fitted switching model at tau_hat; estimates nothing new",
-  "caveat": "conditional on estimated tau_hat; post-selection; NOT an existence test (Hansen 1996 nuisance-parameter problem); descriptive decomposition only",
+  "caveat": "conditional on estimated tau_hat; post-selection; NOT an existence test (Hansen 1996, p. 415, nuisance-parameter problem); descriptive decomposition only",
   "n_cells": 12,
   "n_coefficient_rows": 32,
   "n_wald_rows": 12,
