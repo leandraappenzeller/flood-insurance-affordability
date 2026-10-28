@@ -282,7 +282,8 @@ class TestRob3bChangesOnlyItsTwoRules:
 class TestRob4AuditsTheThreeFinalOutcomes:
 
     @pytest.fixture(scope="class")
-    def audit(self, primary):
+    @classmethod
+    def audit(cls, primary):
         return ROB.run_rob4_vintage_crosswalk(_PROC, _RAW, primary)
 
     def test_the_category_list_covers_every_final_outcome(self):
@@ -395,7 +396,8 @@ class TestRob4AuditsTheThreeFinalOutcomes:
 class TestRob1bKeepsLegacyKeyTracts:
 
     @pytest.fixture(scope="class")
-    def result(self, primary):
+    @classmethod
+    def result(cls, primary):
         cpi = ROB.core_io.load_cpi_u(_ROOT) if hasattr(ROB.core_io, "load_cpi_u") else None
         if cpi is None:
             import csv
@@ -497,14 +499,16 @@ class TestInputAndOutputContract:
 class TestRob2UsesThePrimaryGeography:
 
     @pytest.fixture(scope="class")
-    def rob2(self, con):
+    @classmethod
+    def rob2(cls, con):
         """ROB2's own output frame, computed once. Reads only."""
         return ROB.run_rob2_no_contents(con, NFIP, _RAW, {
             y: pd.read_parquet(os.path.join(_PROC, ROB.fiar_tract_filename(y)))
             for y in ROB.YEARS})
 
     @pytest.fixture(scope="class")
-    def rebuilt_T(self, con, primary):
+    @classmethod
+    def rebuilt_T(cls, con, primary):
         """T and the two frames ROB2 forms it from, rebuilt the way ROB2 does."""
         import contextlib
         import io as _io
