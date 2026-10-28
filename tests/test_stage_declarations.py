@@ -3,11 +3,11 @@
 COVERS    03.stage_inputs; 04.own_outputs; 04b.raw_path;
           07.manifest_outputs; 10_SQ2_threshold.{stage_inputs, unit_file_paths,
           manifest_inputs}; 10d.manifest_read_paths; 10e.manifest_input_paths;
-          sq2_hls.panel_input_paths; 15.stage_inputs
+          sq2_hls.panel_input_paths
 PINS      -
 FIXTURES  tmp_path, monkeypatch
-DATA      synthetic only (empty files under tmp_path); the tracked feasibility
-          table of stage 15; the tracked threshold_h3_summary.csv (D4.7b)
+DATA      synthetic only (empty files under tmp_path); the tracked
+          threshold_h3_summary.csv (D4.7b)
 REGISTER  D4.8; D4.7b
 
 D4.6 found five places where a declaration or a manifest missed what the code
@@ -148,13 +148,5 @@ def test_sq2_hls_records_the_unit_files(tr, tmp_path):
     """D4.6-2: Part B builds its frame through build_base_panel."""
     paths = tr.sq2_hls.panel_input_paths(tr, str(tmp_path), "nfip", str(tmp_path))
     assert list(tr.unit_file_paths(str(tmp_path))) == paths[-2:]
-
-
-def test_15_declares_the_feasibility_table():
-    """D4.6-2: section [6] reproduces the tracked feasibility diagnostic."""
-    m = helpers.load_stage("15_nfip_long_run_policy_count.py", "_s15_for_d48")
-    path = os.path.normpath(os.path.join(REPO, m.FEASIBILITY_RELPATH))
-    assert path in _paths(m.stage_inputs(REPO))
-    assert os.path.exists(path)
 
 

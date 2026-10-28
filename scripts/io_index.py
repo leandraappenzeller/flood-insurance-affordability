@@ -108,8 +108,7 @@ MODULES: dict[str, tuple[str, ...]] = {
     "11c_SQ3_group_means": ("output/tables/sq3/primary/sq3_group_means_manifest.json",),
     "13_figures": ("output/tables/provenance/figures_manifest.json",),
     "15_nfip_long_run_policy_count": (
-        "output/tables/pipeline/nfip_long_run/nfip_long_run_policy_count_manifest.json",
-        "output/tables/pipeline/nfip_long_run/provenance.json"),
+        "output/tables/pipeline/nfip_long_run/nfip_long_run_policy_count_manifest.json",),
 }
 # scripts/ that write a core_io.stage_manifest (D4.7b): reader and writer nodes
 # of the index like the stages, loaded from scripts/. tests/test_header_io.py

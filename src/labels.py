@@ -196,25 +196,11 @@ _GLOSSARY: dict[str, tuple[str, str, str]] = {
                           "CER, CDI, DII and CTU; + is adverse for every one"),
     "policy_floor": ("minimum policies per tract", NO_UNIT,
                      "the minimum number of in-force policies a tract needs to be retained"),
-    "free_and_clear": ("share of owner-occupied units without a mortgage", PCT,
-                       "owner-occupied units free and clear over owner-occupied units "
-                       "(ACS B25091)"),
     "eal_per_owner_unit": ("expected annual flood loss (flood EAL) per owner-occupied unit",
                            "USD per year",
                            "FEMA NRI CFLD + IFLD expected annual loss over owner-occupied "
                            "units"),
     "occupied_units": ("occupied housing units", NO_UNIT, "ACS B25003 total"),
-    # the 4.1 overview profile (11b, 2026-10-18)
-    "sfh_share": ("share of owner-occupied units in single-family structures", PCT,
-                  "owner-occupied 1-unit detached plus 1-unit attached units over "
-                  "owner-occupied units (ACS B25032)"),
-    "mortgage_share": ("share of owner-occupied units with a mortgage", PCT,
-                       "owner-occupied units with a mortgage over owner-occupied units "
-                       "(ACS B25091)"),
-    "eal_per_occupied_unit": ("expected annual flood loss (flood EAL) per occupied "
-                              "housing unit", "USD per year",
-                              "FEMA NRI CFLD + IFLD expected annual loss over occupied "
-                              "housing units (ACS B25003 total)"),
     "scope_national": ("national", NO_UNIT, "all states and DC in the analysis"),
     # SQ1 benchmarks and FIAR definitions
     "bench_cbo": ("CBO (2017): median annual premium / median household income, tract "

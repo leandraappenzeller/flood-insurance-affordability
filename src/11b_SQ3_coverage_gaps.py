@@ -8,9 +8,7 @@ PURPOSE   Two descriptive questions, answered only from files the pipeline
                 them?
             Q2  Which states combine high flood risk with few policies?
             Q3  The overview of Section 3 (Figure 4 of the thesis and the
-                overview tables): where the policies are, how poor those
-                tracts are, and how the tracts where policies are differ from
-                all tracts
+                numbers of its caption): where the policies are
 INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
           data/processed/acs_race_<year>.parquet  <- 04b
           data/processed/nfip_sfh_analysis.parquet  <- 03
@@ -23,8 +21,6 @@ INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
           data/raw/us-states.geojson  <- raw download
 OUTPUTS   output/figures/sq3/sq3_map_presence_universe_<year>.png
           output/tables/sq3/primary/sq3_coverage_gaps_manifest.json
-          output/tables/sq3/primary/sq3_overview_income_brackets.csv
-          output/tables/sq3/primary/sq3_overview_profile.csv
           output/tables/sq3/primary/sq3_overview_summary.csv
           output/tables/sq3/primary/sq3_state_risk_vs_uptake.csv
           output/tables/sq3/primary/sq3_zero_policy_counts.csv
@@ -39,7 +35,7 @@ RUN       python src/11b_SQ3_coverage_gaps.py [--allow-dirty]; after 03, 06,
 CONTENTS  THE RESCUE-CODE SUCCESSORS        rescue_successors
           Q1 - THE TRACT FRAME AND TABLES   build_tract_frame
           Q2 - STATES                       state_table
-          Q3 - THE 4.1 OVERVIEW             count_all_policies .. overview_profile_table
+          Q3 - THE 4.1 OVERVIEW             count_all_policies .. overview_summary_table
           FIGURES                           overview_figure_name
           (main last)
 CONTRACT  Fits and diagnoses with 11_SQ3_equity's own code, loaded through
@@ -112,7 +108,7 @@ per 1,000 owner-occupied units; risk = FLOOD_EALT per owner-occupied unit, USD
 per year. 08's state file carries no building value, so the second risk column
 (EAL as a share of building value) is omitted. Ranks are 1 = highest.
 
-Q3. THE 4.1 OVERVIEW (author rulings 2026-10-18). Eight figures, each in two
+Q3. THE 4.1 OVERVIEW (author rulings 2026-10-18). Its numbers come in two
 VERSIONS that differ only in which policies are counted and what they are set
 against (OVERVIEW_VERSIONS):
   universe      the Q1 count (the analysis universe of Section 3.2.1) per
@@ -128,21 +124,13 @@ Connecticut-renamed). Policies under a code outside the universe - a retired 201
 code, a tract outside the universe, no code at all - are not placed and are
 counted in sq3_overview_summary.csv and the footnotes. Rescue successors with no
 policy stay grey (ruling 4a/1b: no special colour).
-  Figure 1  sq3_map_presence_<version>_<year>: policies per 1,000 units, fixed
-            classes DENSITY_BREAKS; sq3_map_poverty_<version>_<year>: poverty
-            share, fixed classes POVERTY_BREAKS (20 % = the Census "poverty
-            area"). Contiguous US only (as every national map in 13); tracts
-            without a policy grey, tracts outside the universe or without an
-            estimate hatched white. No title and no footnote (thesis
-            convention, 2026-10-20): the caption carries them; its numbers
-            are in sq3_overview_summary.csv. draw_class_map is also 11c's
-            map function (majority group, CRS discount share).
-  Figure 2  sq3_income_brackets_<version>_<year>: the share of households in
-            each B19001 bracket, averaged over tracts weighted by their
-            policies (insured) or by their units (all).
-  Figure 3  sq3_profile_<version>_<year>: weighted means of tract shares and the
-            weighted median of flood EAL per unit, same two weights.
-No interval is drawn: the tracts are the whole universe, not a sample.
+Figure 4 of the thesis is sq3_map_presence_universe_<year>: policies per 1,000
+units, fixed classes DENSITY_BREAKS. Contiguous US only (as every national map
+in 13); tracts without a policy grey, tracts outside the universe or without an
+estimate hatched white. No title and no footnote (thesis convention,
+2026-10-20): the caption carries them; its numbers, for both versions, are in
+sq3_overview_summary.csv. draw_class_map is also 11c's map function (majority
+group, CRS discount share).
 """
 from __future__ import annotations
 
@@ -180,8 +168,8 @@ E11 = core_io.load_sibling("11_SQ3_equity.py", "_sq3_equity_for_coverage_gaps")
 # one in-force SQL site), its relationship-file names and its CT rename inputs.
 _MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_acs_nfip_match_for_coverage_gaps")
 _in_force_sql = _MATCH.in_force_sql_checked
-# 13, for its tract-shapefile reader, projection, state outlines and B19001 bracket
-# labels, so the overview maps draw as 13's maps do (13 reads no file on import).
+# 13, for its tract-shapefile reader, projection and state outlines, so the
+# overview maps draw as 13's maps do (13 reads no file on import).
 E13 = core_io.load_sibling("13_figures.py", "_figures_for_coverage_gaps")
 
 # The snapshot year and the inputs 11 reads, taken from 11 so the two stages
@@ -208,7 +196,7 @@ LOW_POLICY_MAX: int = 9
 
 #: (column, variable_label). The labels come from the glossary; the table keeps
 #: the values as they are computed (shares as fractions), so the table label
-#: carries no unit and the figure scales and labels via PROFILE_FIGURE.
+#: carries no unit.
 _EAL_PER_UNIT: str = GL.label("eal_per_owner_unit", False)
 PROFILE_VARS: tuple[tuple[str, str], ...] = (
     ("poverty_rate", GL.label("poverty", False)),
@@ -220,15 +208,6 @@ PROFILE_VARS: tuple[tuple[str, str], ...] = (
     ("owner_share", GL.label("owner_occupancy", False)),
     ("occupied_units", GL.cap(GL.label("occupied_units"))),
 )
-#: column -> (multiplier, axis label) for the profile figure.
-PROFILE_FIGURE: dict[str, tuple[float, str]] = {
-    "poverty_rate": (100.0, GL.label("poverty")),
-    "median_hh_income": (1.0, GL.label("income")),
-    **{GL.RACE_COLUMN[k]: (100.0, GL.label(k)) for k in GL.RACE_KEYS},
-    "eal_per_owner_unit": (1.0, GL.label("eal_per_owner_unit")),
-    "owner_share": (100.0, GL.label("owner_occupancy")),
-    "occupied_units": (1.0, GL.cap(GL.label("occupied_units"))),
-}
 LOGIT_X: tuple[str, ...] = ("poverty_rate", "log_income", "black_nh_share",
                             "hispanic_share", "log1p_eal_per_owner_unit",
                             "owner_share", "log_occupied_units")
@@ -260,8 +239,6 @@ RAW_NFIP = os.path.join("data", "raw", "FimaNfipPoliciesV2.parquet")
 US_TRACT_SHP = os.path.join("data", "raw", "geo", "us_tracts", "cb_2020_us_tract_500k.shp")
 US_STATES_GEOJSON = os.path.join("data", "raw", "us-states.geojson")
 OUT_OVERVIEW_SUMMARY = "sq3_overview_summary.csv"
-OUT_OVERVIEW_BRACKETS = "sq3_overview_income_brackets.csv"
-OUT_OVERVIEW_PROFILE = "sq3_overview_profile.csv"
 
 #: How the all-policies version counts a raw record: "policyCount" (insured units,
 #: the unit of FEMA's policies-in-force series and of stage 15, so a condominium
@@ -281,24 +258,21 @@ class OverviewVersion(NamedTuple):
     policies_text: str    # what is counted, for titles
     policies_short: str   # the same, short, for legends
     units_text: str       # the units, for titles and legends
-    eal_key: str          # glossary key of the profile's EAL-per-unit row
 
 
 OVERVIEW_VERSIONS: tuple[OverviewVersion, ...] = (
     OverviewVersion("universe", "n_policies", "owner_occupied",
                     "NFIP policies of the analysis universe (owner-occupied "
                     "single-family primary residences)",
-                    "analysis-universe policies", "owner-occupied housing units",
-                    "eal_per_owner_unit"),
+                    "analysis-universe policies", "owner-occupied housing units"),
     OverviewVersion("all_policies", "n_policies_all", "tenure_total",
                     "all NFIP policies in force", "all NFIP policies",
-                    "occupied housing units", "eal_per_occupied_unit"),
+                    "occupied housing units"),
 )
 
 #: Class bounds; a class includes its lower bound (np.digitize, right=False).
 DENSITY_BREAKS: tuple[float, ...] = (1.0, 5.0, 20.0, 100.0)       # per 1,000 units
 DENSITY_LABELS: tuple[str, ...] = ("< 1", "1–5", "5–20", "20–100", "≥ 100")
-POVERTY_BREAKS: tuple[float, ...] = (0.10, 0.20, 0.30, 0.40)      # shares
 # Sequential single-hue ramps (ColorBrewer Blues / Oranges, five steps).
 DENSITY_COLORS: tuple[str, ...] = ("#deebf7", "#9ecae1", "#6baed6", "#3182bd", "#08519c")
 NO_POLICY_CLASS: int = -1
@@ -310,23 +284,7 @@ HATCH_COLOR: str = "#bdbdbd"
 STATE_LINE_COLOR: str = "#4d4d4d"
 MAP_DPI: int = 300                 # tract maps: fine coastal tracts stay legible in print
 
-#: The ACS columns of acs_analysis_<year> the overview reads beyond build_tract_frame's.
-OVERVIEW_ACS_COLUMNS: tuple[str, ...] = (
-    *E13.B19001_BINS, "hh_total", "owner_occ_sfh_detached", "owner_occ_sfh_attached",
-    "owner_occ_structure_total", "with_mortgage", "owner_units_total")
-#: (column, glossary key) of the profile's share rows, in drawing order.
-OVERVIEW_SHARES: tuple[tuple[str, str], ...] = (
-    ("poverty_rate", "poverty"),
-    *((GL.RACE_COLUMN[k], k) for k in GL.RACE_KEYS),
-    ("owner_share", "owner_occupancy"),
-    ("sfh_share", "sfh_share"),
-    ("mortgage_share", "mortgage_share"),
-)
 SUMMARY_COLUMNS: tuple[str, ...] = ("version", "metric", "value")
-BRACKET_COLUMNS: tuple[str, ...] = ("version", "bracket", "bracket_label", "share_insured",
-                                    "share_all", "n_tracts_insured", "n_tracts_all")
-OVERVIEW_PROFILE_COLUMNS: tuple[str, ...] = ("version", "variable", "variable_label",
-                                             "statistic", "insured", "all")
 
 
 # ===========================================================================
@@ -540,22 +498,14 @@ def count_all_policies(con: Any, raw_path: str, year: int, crosswalk_path: str,
     return df, totals
 
 
-def overview_frame(t: pd.DataFrame, acs: pd.DataFrame,
-                   counts_all: pd.DataFrame) -> pd.DataFrame:
+def overview_frame(t: pd.DataFrame, counts_all: pd.DataFrame) -> pd.DataFrame:
     """The tract frame of the overview: build_tract_frame's universe with its
-    universe count, plus the all-policies count and the ACS columns the overview
-    reads. No tract is added or dropped. *t* is the Q1 tract frame, *acs* the ACS
-    tract variables, *counts_all* count_all_policies' table. Returns the frame."""
-    extra = acs.loc[:, ["fips11", *OVERVIEW_ACS_COLUMNS]].copy()
-    extra["fips11"] = extra["fips11"].astype(str)
+    universe count, plus the all-policies count. No tract is added or dropped.
+    *t* is the Q1 tract frame, *counts_all* count_all_policies' table. Returns
+    the frame."""
     b = counts_all[["fips11", "n_policies_all"]]
-    o = (t.merge(extra, on="fips11", how="left", validate="one_to_one")
-          .merge(b, on="fips11", how="left", validate="one_to_one"))
+    o = t.merge(b, on="fips11", how="left", validate="one_to_one")
     o["n_policies_all"] = o["n_policies_all"].fillna(0).astype("int64")
-    o["sfh_share"] = E11.safe_div(o["owner_occ_sfh_detached"] + o["owner_occ_sfh_attached"],
-                                  o["owner_occ_structure_total"])
-    o["mortgage_share"] = E11.safe_div(o["with_mortgage"], o["owner_units_total"])
-    o["eal_per_occupied_unit"] = E11.safe_div(o["FLOOD_EALT"], o["tenure_total"])
     return o
 
 
@@ -567,14 +517,6 @@ def density_class(o: pd.DataFrame, v: OverviewVersion) -> np.ndarray:
     cls = np.digitize(dens, DENSITY_BREAKS)
     cls[pol == 0] = NO_POLICY_CLASS
     return cls
-
-
-def _weighted_mean(values: Any, weights: Any) -> float:
-    """sum(w v) / sum(w) over finite values with positive weight; NaN if none."""
-    v = np.asarray(values, dtype=float)
-    w = np.asarray(weights, dtype=float)
-    ok = np.isfinite(v) & np.isfinite(w) & (w > 0)
-    return float(np.sum(v[ok] * w[ok]) / np.sum(w[ok])) if ok.any() else float("nan")
 
 
 def _weighted_median(values: Any, weights: Any) -> float:
@@ -627,49 +569,6 @@ def overview_summary_table(counts: dict[str, dict[str, float]]) -> pd.DataFrame:
     rows = [{"version": k, "metric": m, "value": val}
             for k, c in counts.items() for m, val in c.items()]
     return pd.DataFrame(rows, columns=list(SUMMARY_COLUMNS))
-
-
-def bracket_table(o: pd.DataFrame, v: OverviewVersion) -> pd.DataFrame:
-    """Figure 2's numbers: per B19001 bracket, the share of households, averaged
-    over tracts with each tract weighted by Version *v*'s policies (insured) or
-    units (all). Tracts without households or weight are left out. Returns one
-    row per bracket; each share column sums to one."""
-    keys = list(E13.B19001_BINS)
-    hh = o["hh_total"].to_numpy(dtype=float)
-    out = {}
-    for side, col in (("insured", v.policies), ("all", v.units)):
-        w = o[col].to_numpy(dtype=float)
-        ok = (hh > 0) & (w > 0)
-        shares = o.loc[ok, keys].to_numpy(dtype=float) / hh[ok, None]
-        out[side] = (shares * w[ok, None]).sum(axis=0) / w[ok].sum()
-        out[f"n_{side}"] = int(ok.sum())
-    for side in ("insured", "all"):
-        if abs(out[side].sum() - 1.0) > 1e-9:
-            raise AssertionError(f"{v.key}: the {side} bracket shares sum to "
-                                 f"{out[side].sum()!r}, not 1 - B19001 brackets do not "
-                                 f"add up to hh_total.")
-    return pd.DataFrame({"version": v.key, "bracket": keys,
-                         "bracket_label": list(E13.B19001_BINS.values()),
-                         "share_insured": out["insured"], "share_all": out["all"],
-                         "n_tracts_insured": out["n_insured"],
-                         "n_tracts_all": out["n_all"]}, columns=list(BRACKET_COLUMNS))
-
-
-def overview_profile_table(o: pd.DataFrame, v: OverviewVersion) -> pd.DataFrame:
-    """Figure 3's numbers: the weighted mean of every share row and the weighted
-    median of flood EAL per unit, with each tract weighted by Version *v*'s
-    policies (insured) or units (all). Returns one row per variable."""
-    rows = [{"version": v.key, "variable": col, "variable_label": GL.cap(GL.label(key, False)),
-              "statistic": "weighted mean",
-              "insured": _weighted_mean(o[col], o[v.policies]),
-              "all": _weighted_mean(o[col], o[v.units])}
-            for col, key in OVERVIEW_SHARES]
-    rows.append({"version": v.key, "variable": v.eal_key,
-                 "variable_label": GL.cap(GL.label(v.eal_key, False)),
-                 "statistic": "weighted median",
-                 "insured": _weighted_median(o[v.eal_key], o[v.policies]),
-                 "all": _weighted_median(o[v.eal_key], o[v.units])})
-    return pd.DataFrame(rows, columns=list(OVERVIEW_PROFILE_COLUMNS))
 
 
 # ===========================================================================
@@ -802,8 +701,8 @@ def main(allow_dirty: bool = False) -> int:
     policies per tract (CT renamed), flags the rescue successors, writes the
     zero-policy counts, profile and logit and the state table under
     output/tables/sq3/primary/, the three figures under output/figures/sq3/ and
-    the manifest; then the 4.1 overview (Q3): its three tables and its eight
-    figures, two versions each. Returns 0."""
+    the manifest; then the 4.1 overview (Q3): its summary table, both versions,
+    and Figure 4 (the universe version). Returns 0."""
     # PASS-1 (R3): outside the 2024->2025 pass.
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     core_io.require_primary_run("11b_SQ3_coverage_gaps")
@@ -853,7 +752,7 @@ def main(allow_dirty: bool = False) -> int:
     ov_paths = {k: os.path.join(BASE_DIR, v) for k, v in (
         ("raw", RAW_NFIP), ("shp", US_TRACT_SHP), ("states", US_STATES_GEOJSON))}
     counts_all, all_totals = count_all_policies(con, ov_paths["raw"], YEAR, crosswalk, ct_rel)
-    o = overview_frame(t, acs, counts_all)
+    o = overview_frame(t, counts_all)
     retired = retired_codes(rel)
     codes = {"universe": counts_full.assign(
                  n_sfha=counts_full["sfha_share"] * counts_full["n_policies"])[
@@ -868,10 +767,6 @@ def main(allow_dirty: bool = False) -> int:
     ov_counts["all_policies"]["policies_no_tract_code"] = float(
         all_totals["policies_no_tract_code"])
     ov_summary = overview_summary_table(ov_counts)
-    ov_brackets = pd.concat([bracket_table(o, v) for v in OVERVIEW_VERSIONS],
-                            ignore_index=True)
-    ov_profile = pd.concat([overview_profile_table(o, v) for v in OVERVIEW_VERSIONS],
-                           ignore_index=True)
     for v in OVERVIEW_VERSIONS:
         c = ov_counts[v.key]
         print(f"Overview {v.key}: {c['policies_in_universe_tracts']:,.0f} of "
@@ -885,9 +780,7 @@ def main(allow_dirty: bool = False) -> int:
     figures_dir = os.path.join(BASE_DIR, OUT_FIGURES)
     written: list[str] = []
     for frame, name in ((cnt, OUT_COUNTS), (prof, OUT_PROFILE), (logit, OUT_LOGIT),
-                        (states, OUT_STATE), (ov_summary, OUT_OVERVIEW_SUMMARY),
-                        (ov_brackets, OUT_OVERVIEW_BRACKETS),
-                        (ov_profile, OUT_OVERVIEW_PROFILE)):
+                        (states, OUT_STATE), (ov_summary, OUT_OVERVIEW_SUMMARY)):
         core_io.write_table(frame, tables_dir, name, written, BASE_DIR)
     # The one figure of the thesis (CL-5.2): Figure 4, the policy-density map
     # of the analysis universe.

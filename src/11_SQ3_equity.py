@@ -1145,7 +1145,8 @@ def diagnostics(res, d: pd.DataFrame, ycol: str, xcols: Sequence[str],
         else:
             eta = np.asarray(res.predict(which="linear"), dtype=float)
             Z = sm.add_constant(np.column_stack([eta, eta ** 2]))
-            aux = sm.GLM(y, Z, family=_family(family)).fit(cov_type="cluster", cov_kwds={"groups": g})
+            aux = sm.GLM(y, Z, family=_family(family)).fit(cov_type="cluster",
+                                                           cov_kwds={"groups": g})
             out["form_test"] = "Pregibon link"
             out["form_stat"] = float(aux.params[2])
             out["form_p"] = float(aux.pvalues[2])

@@ -107,8 +107,6 @@ flowchart LR
   F_docs_sq2_hls_grid_bootstrap_algorithm_md --> S_sq2_hls_diagnostics
   F_hansen_dur_john_dat[/"hansen/dur_john.dat"/]
   F_hansen_dur_john_dat --> S_sq2_validate_hansen
-  F_output_tables_pipeline_nfip_long_run_feasibility__year___year__annual_policy_snapshot_counts__year___year__csv[/"output/tables/pipeline/nfip_long_run/feasibility_YYYY_YYYY/annual_policy_snapshot_counts_YYYY_YYYY.csv"/]
-  F_output_tables_pipeline_nfip_long_run_feasibility__year___year__annual_policy_snapshot_counts__year___year__csv --> S_15_nfip_long_run_policy_count
   F_pairs_2024_2025_data_processed_nfip_sfh_analysis_parquet[/"pairs/2024_2025/data/processed/nfip_sfh_analysis.parquet"/]
   F_pairs_2024_2025_data_processed_nfip_sfh_analysis_parquet --> S_13_figures
   S_00_nfip_data_load -->|"nfip_sfh_primary.parquet"| S_02_nfip_quality_check
@@ -204,13 +202,13 @@ flowchart LR
   T_output_tables_sq3[("output/tables/sq3")]
   S_11_SQ3_equity -->|"7 files"| T_output_tables_sq3
   S_11b_SQ3_coverage_gaps -->|"1 file"| T_output_figures
-  S_11b_SQ3_coverage_gaps -->|"7 files"| T_output_tables_sq3
+  S_11b_SQ3_coverage_gaps -->|"5 files"| T_output_tables_sq3
   S_11c_SQ3_group_means -->|"2 files"| T_output_figures
   S_11c_SQ3_group_means -->|"4 files"| T_output_tables_sq3
   S_13_figures -->|"15 files"| T_output_figures
   S_15_nfip_long_run_policy_count -->|"2 files"| T_output_figures
   T_output_tables_pipeline[("output/tables/pipeline")]
-  S_15_nfip_long_run_policy_count -->|"12 files"| T_output_tables_pipeline
+  S_15_nfip_long_run_policy_count -->|"3 files"| T_output_tables_pipeline
   S_sq2_h2a_breadth -->|"2 files"| T_output_tables_sq2
   S_sq2_hls -->|"1 file"| T_output_tables_sq2
   S_sq2_hls_diagnostics -->|"5 files"| T_output_tables_sq2
@@ -340,7 +338,6 @@ flowchart LR
 | primary | `data/reference/cpi_u_reference.csv` | (no stage) | 15_nfip_long_run_policy_count |
 | primary | `data/reference/fema_policies_in_force_<year>_<year>.csv` | (no stage) | 15_nfip_long_run_policy_count |
 | primary | `data/reference/nfip_reform_events.csv` | (no stage) | 15_nfip_long_run_policy_count |
-| primary | `output/tables/pipeline/nfip_long_run/feasibility_<year>_<year>/annual_policy_snapshot_counts_<year>_<year>.csv` | (no stage) | 15_nfip_long_run_policy_count |
 | primary | `data/processed/nfip_sfh_primary.parquet` | 00_nfip_data_load | 02_nfip_quality_check |
 | primary | `data/processed/nfip_sfh_primary.parquet` | 00_nfip_data_load | 03_nfip_filters_applied |
 | primary | `data/raw/acs_B17001_<year>.parquet` | 04_acs_data_load | 05_acs_quality_check |

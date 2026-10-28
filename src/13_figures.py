@@ -80,7 +80,7 @@ CONTENTS  1 IMPORTS AND RUN CONTEXT                  SCRIPT
           2 STYLE                                    YEAR_COLORS
           3 REGISTRY TYPES                           Input
           4 LOADED DEFINITIONS                       _match_module
-          5 SHARED VOCABULARY                        B19001_BINS
+          5 SHARED VOCABULARY                        UNMATCHED_VINTAGE_FAMILY
           6 GEOMETRY HELPERS (also used by 11b)      _NONCONTIG_FIPS
           7 DATA FIGURES (group data)                draw_attrition_waterfall
           8 SQ1 FIGURES (group sq1)                  _NRI_VINTAGE
@@ -110,7 +110,7 @@ CONTRACT  THE REGISTRY IS THE CONTRACT. FIGURES (section 12) holds one
           (test_in_force_single_definition); no path literal inside a function
           and no GEOID padding, slicing or joining outside core_geo
           (test_figures_registry, which scans this file's text, docstrings
-          included); B19001_BINS assigned once.
+          included).
           Importing this module reads no file, prints nothing and writes nothing.
 REGISTER  CL-3.5; C20; PASS-1; CL-4.8; CL-4.10; F-69
 
@@ -350,27 +350,6 @@ def h3_verdict_insufficient() -> str:
 # 5  SHARED VOCABULARY
 # #####################################################################
 
-# B19001 income bins, in order, with display labels.
-B19001_BINS = {
-    "hh_lt10k":     "<10k",
-    "hh_10k_15k":   "10-15k",
-    "hh_15k_20k":   "15-20k",
-    "hh_20k_25k":   "20-25k",
-    "hh_25k_30k":   "25-30k",
-    "hh_30k_35k":   "30-35k",
-    "hh_35k_40k":   "35-40k",
-    "hh_40k_45k":   "40-45k",
-    "hh_45k_50k":   "45-50k",
-    "hh_50k_60k":   "50-60k",
-    "hh_60k_75k":   "60-75k",
-    "hh_75k_100k":  "75-100k",
-    "hh_100k_125k": "100-125k",
-    "hh_125k_150k": "125-150k",
-    "hh_150k_200k": "150-200k",
-    "hh_200k_plus": "200k+",
-}
-
-
 #: Every label a vintage tract can carry.
 UNMATCHED_VINTAGE_FAMILY: tuple[str, ...] = (
     "vintage", "vintage_rescued", "vintage_requires_allocation",
@@ -603,7 +582,8 @@ def draw_attrition_waterfall(inputs: dict, out_path: str) -> None:
     ax_in.set_xticks(iy)
     ax_in.set_xticklabels([str(y) for y in YEARS], fontsize=7.5)
     ax_in.set_ylabel("Policies (thousands)", fontsize=7)
-    ax_in.set_title(f"Policies in force on\nretired 2010 codes\n({len(stable_fips):,} census tracts\nin both years)",
+    ax_in.set_title("Policies in force on\nretired 2010 codes\n"
+                    f"({len(stable_fips):,} census tracts\nin both years)",
                     fontsize=7, loc="left")
     ax_in.spines[["top", "right"]].set_visible(False)
     ax_in.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}k"))
@@ -691,7 +671,7 @@ def draw_nfip_sample_flow(inputs: dict, out_path: str) -> None:
         edge=red, face="#fbeeec", align="left")
     box(4, 45, 50, 14, "Analysis file", f"{n_ana:,} policy terms")
     step(54, 41, "Stage 07: policies in force\non 31 December")
-    for x, yr in zip((2, 48), (y0, y1)):
+    for x, yr in zip((2, 48), (y0, y1), strict=True):
         arrow((cx, 45), (x + 19, 28))
         row = audit.loc[yr]
         box(x, 11, 38, 17, f"31 December {yr}",
@@ -1971,15 +1951,12 @@ def draw_raw_relationship_zoom(inputs: dict, out_path: str, *, variable: str) ->
 
 _P00 = "00_nfip_data_load.py"
 _P03 = "03_nfip_filters_applied.py"
-_P04 = "04_acs_data_load.py"
 _P07 = "07_acs_nfip_match.py"
 _P07B = "07b_tract_units.py"
 _P09 = "09_SQ1_national.py"
 _P10T = "10_SQ2_threshold.py"
 _MAX_YEAR = max(YEARS)
 
-_ACS = {t: Input(f"data/raw/acs_{t}_{{year}}.parquet", (), _P04)
-        for t in ("B19001", "B19013", "B25003", "B25091", "B17001")}
 _NFIP = Input(f"data/processed/{core_io.NFIP_ANALYSIS_FILENAME}", (), _P03)
 _NFIP_PRE = Input(f"data/processed/{core_io.NFIP_PRIMARY_FILENAME}", (), _P00)
 _NFIP_RAW = Input("data/raw/FimaNfipPoliciesV2.parquet", (),

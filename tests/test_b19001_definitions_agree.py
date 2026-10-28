@@ -2,7 +2,7 @@
 
 COVERS    04_acs_data_load; 05_acs_quality_check;
           07_acs_nfip_match.interpolate_median_from_b19001; 10_SQ2_threshold;
-          13_figures; core_stats
+          core_stats
 PINS      -
 FIXTURES  -
 DATA      synthetic only
@@ -17,11 +17,10 @@ column order, and from which two consumers derive what they use:
   C  07_acs_nfip_match.interpolate_median_from_b19001  the vintage rescue's edges
   D  10_SQ2_threshold.B19001_BOUNDS                  the HBS_interp variant, open top open
 
-and three places name the classes on their own:
+and two places name the classes on their own:
 
   G  05_acs_quality_check BIN_COLS                   names, inside the bin-order check
   H  04_acs_data_load's B19001 labels                names, where the columns originate
-  I  13_figures.B19001_BINS                          names, with display labels
 
 One definition is not a proof of its values. The published edges and the closure are
 therefore stated here once more, independently, as EXPECTED_BOUNDS, and every place is
@@ -36,8 +35,8 @@ B and D by loading their stage by file path, the way tests/test_threshold.py loa
 their values are derived at import and exist only at run time. C by BEHAVIOUR: 07's
 interpolator is called on synthetic distributions that place the median at the centre
 and at the third point of each class, which pins both edges of every class the rescue
-actually uses. G, H and I by AST from the source text: G is local to a function; H and I are
-stages whose import binds paths and runs module-level code. Each AST reader asserts
+actually uses. G and H by AST from the source text: G is local to a function; H is a
+stage whose import binds paths and runs module-level code. Each AST reader asserts
 the name is assigned exactly once in its file.
 """
 
@@ -153,19 +152,11 @@ def _place_h() -> list[str]:
     raise AssertionError("04 declares no table whose variables include B19001_002E")
 
 
-def _place_i() -> list[str]:
-    # D4.2d: the value of the loaded module, not a literal read out of its text
-    values = _assigned(_tree("src/13_figures.py"), "B19001_BINS")
-    assert len(values) == 1, "13 must define B19001_BINS exactly once"
-    return list(_load_stage("13_figures.py", "_b19001_guard_figures").B19001_BINS.keys())
-
-
 A_COLS, A_MID, A_BOUNDS, A_CLOSURE = _place_a()
 B_COLS, C_INTERPOLATE = _place_b_and_c()
 D_BOUNDS, TR = _place_d()
 G_COLS = _place_g()
 H_COLS = _place_h()
-I_COLS = _place_i()
 
 NAMED_PLACES = [
     ("core_stats", A_COLS),
@@ -173,7 +164,6 @@ NAMED_PLACES = [
     ("10 B19001_BOUNDS", list(D_BOUNDS)),
     ("05 BIN_COLS", G_COLS),
     ("04 labels", H_COLS),
-    ("13 B19001_BINS", I_COLS),
 ]
 BOUND_SOURCES = [("core_stats", A_BOUNDS), ("10", D_BOUNDS)]
 
