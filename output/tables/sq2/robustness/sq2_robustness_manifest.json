@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-17T17:28:33+00:00",
-  "runtime_seconds": 351.844,
+  "executed_utc": "2026-10-28T09:59:22+00:00",
+  "runtime_seconds": 335.58,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "30065ea562db42f3950c4beb03752080760d4da6",
+    "commit": "531b8bcb408b47d25e4652ed8ce64d5499daedd4",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -80,7 +80,7 @@
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
         "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
         "size_bytes": 5768457,
-        "modified_utc": "2026-10-15T15:16:46+00:00",
+        "modified_utc": "2026-10-28T09:01:42+00:00",
         "status": "read",
         "content_sha256": "content-v1:fbcc1c370f9b5730024e9168af9d63bb182d7ae59690b136d53a4fd40c113288"
       },
@@ -830,7 +830,6 @@
   "outputs": [
     "output/tables/sq2/robustness/threshold_h3_robustness.csv",
     "output/tables/sq2/robustness/threshold_h2_year_change.csv",
-    "output/tables/sq2/robustness/threshold_h3_hls_set_b999.csv",
     "output/logs/sq2_robustness.log"
   ],
   "role": "SQ2 robustness battery + the primary H2 year-change test",
