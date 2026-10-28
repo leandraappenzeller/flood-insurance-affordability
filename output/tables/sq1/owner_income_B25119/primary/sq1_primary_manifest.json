@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-15T15:18:19+00:00",
-  "runtime_seconds": 45.664,
+  "executed_utc": "2026-10-28T09:05:48+00:00",
+  "runtime_seconds": 50.726,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "809179b9a962971958f1b0c37dd8c50b065eda33",
+    "commit": "5b49e2692aa59d6131c492aa6abe849d4b7e7341",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -837,9 +837,6 @@
     "output/tables/sq1/owner_income_B25119/primary/05_context_change_2023_2024.csv",
     "output/tables/sq1/owner_income_B25119/primary/06_fiar_percentiles_by_year.csv",
     "output/tables/sq1/owner_income_B25119/primary/07_burden_band_comparison_2024.csv",
-    "output/tables/sq1/owner_income_B25119/appendix/illustrative/top_fiar_tracts_2024.csv",
-    "output/tables/sq1/owner_income_B25119/appendix/illustrative/top_premium_tracts_2024.csv",
-    "output/tables/sq1/owner_income_B25119/diagnostics/top_fiar_tracts_2024_no_policy_floor_UNSTABLE.csv",
     "output/tables/sq1/owner_income_B25119/diagnostics/sample_attrition_reconciliation.csv",
     "output/tables/sq1/owner_income_B25119/diagnostics/income_denominator_precision.csv",
     "output/tables/sq1/owner_income_B25119/diagnostics/income_weighting_replication.csv"
