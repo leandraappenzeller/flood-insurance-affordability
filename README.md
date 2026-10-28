@@ -29,7 +29,7 @@ outcomes are also computed for the 2024 -> 2025 pass (section 4, journey b).
 |---|---|
 | `src/` | The pipeline stages (numbered) and their shared modules. Every file opens with the same header: PURPOSE, INPUTS, OUTPUTS, RUN, CONTENTS, CONTRACT, REGISTER. In a stage, INPUTS and OUTPUTS list one file per line, generated from the stage's declaration and manifests (section 3). |
 | `tests/` | The test suite, `tests/helpers.py` (shared loaders and fixtures), frozen baselines (`tests/baseline/`) and miniature data samples (`tests/fixtures/`). Each test module's header states what it covers, what it pins and whether it needs `data/processed/`. |
-| `scripts/` | Stand-alone tools outside the pipeline: data pulls with provenance (`nfip_v2_provenance_pull.py`, `raw_inputs_provenance_fetch.py`), the CPI-U reference fetch (`cpi_u_fetch.py`), the file index behind the stage headers and the data-flow diagram (`io_index.py`), the cleanup guards (`d2_label_diff.py`, `d3_ast_proof.py`), the H2 breadth check cited in Appendix E (`sq2_h2a_breadth.py`) and the stakeholder map, Figure 1 of the thesis (`stakeholder_map.py`). |
+| `scripts/` | Stand-alone tools outside the pipeline: data pulls with provenance (`nfip_v2_provenance_pull.py`, `raw_inputs_provenance_fetch.py`), the CPI-U reference fetch (`cpi_u_fetch.py`), the file index behind the stage headers and the data-flow diagram (`io_index.py`), the H2 breadth check cited in Appendix E (`sq2_h2a_breadth.py`) and the stakeholder map, Figure 1 of the thesis (`stakeholder_map.py`). |
 | `docs/` | The decision registers, the preregistrations, the SQ2 method document, `docs/data_flow.md` (the data-flow diagram) and `docs/evidence/` (dated measurement records cited by the registers). |
 | `data/` | `data/raw/` (downloads) and `data/processed/` (intermediate files) are not tracked. `data/reference/` holds small tracked reference tables, among them the CPI-U annual averages 2009-2025 (`cpi_u_reference.csv`). `data/README.md` states what may live where. |
 | `output/tables/` | Every citable result table, tracked. Five folders: `sq1/`, `sq2/`, `sq3/`, `pipeline/`, `provenance/`. |
@@ -282,12 +282,6 @@ keyed by file name and byte digest, so each file version is digested once.
 (`FIA_CONTENT_DIGEST_CACHE=off`, so no test writes under `data/`) and points
 a session cache outside the tree instead.
 
-**Cleanup guards.** `scripts/d2_label_diff.py` proves a text-only change left
-every number in the tables unchanged; `scripts/d3_ast_proof.py` proves a
-structure-only change left every function and class body identical to the
-anchor commit, up to listed deletions and renames. Both are run before a
-cleanup batch is merged and quoted in its register entry.
-
 ## 6. Where the decisions are
 
 | File | Covers |
@@ -366,9 +360,9 @@ are left as they are on purpose:
 - The change indicators are signed so that + is adverse for every one: CER
   (net policy loss), CDI (coverage per policy fell), DII (deductible rose),
   CTU (share with contents cover fell).
-- A cleanup batch changes either structure or content, never both; each is
-  proved by the matching guard (section 5) and recorded in the register with
-  its anchor commit, the proof line and the suite's last line.
+- A cleanup batch changes either structure or content, never both. A
+  structure-only batch is proved by re-running the stages it touches: every
+  result table must come out byte-identical (CL-5.2 to CL-5.5).
 
 ## 9. The figures of the thesis
 
