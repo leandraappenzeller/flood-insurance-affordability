@@ -758,17 +758,18 @@ def build_definition_comparison(df_by_year: dict[int, pd.DataFrame]) -> pd.DataF
 # =============================================================
 # WHY THIS IS AN APPENDIX AND NOT A SECOND BENCHMARK. The Choi comparison is not
 # a second benchmark beside CBO, and no disagreement between the two can move the
-# H1 verdict. Correspondence with the authors established that their analysis is
-# built differently from this one:
-#   * they focus on NON-SFHA policies, whereas this project's sample is the full
-#     in-force single-family universe regardless of flood zone;
-#   * they use totalInsurancePremium, whereas this project uses policyCost;
-#   * the national aggregation (equal- vs policy-weighted, mean vs median premium
-#     in the numerator) is documented neither in the paper nor in the Zenodo
-#     replication package.
-# A comparison built on three unreconciled differences cannot carry inferential
-# weight; what it can honestly support is here: a sensitivity check on the
-# premium statistic, plus a reference point.
+# H1 verdict. The paper (p. 6) and the first author (J. Choi, personal
+# communication, 16 July 2026) describe the 1% value as the unweighted median,
+# across tracts with at least one NFIP policy, of the tract mean insurance premium
+# (not the total policy cost) over the study period divided by tract median
+# household income. This project differs in three ways:
+#   * it uses policyCost, which includes fees;
+#   * it measures one year, not an average over a study period;
+#   * it keeps tracts with at least ten policies, not one.
+# The take-up analysis of the source study is restricted to non-SFHA policies
+# (p. 3); whether its cost burden is, is not stated. A comparison with these
+# differences cannot carry inferential weight; what it can honestly support is
+# here: a sensitivity check on the premium statistic, plus a reference point.
 #
 # WHAT THE 1% VALUE IS - AND IS NOT.
 #   IS:     the national median homeowner cost burden reported and used by Choi
@@ -1180,10 +1181,12 @@ def _conclusion_text(
                  f"checks, the largest of which moves the estimate by {max_rel:.1f}%")
 
     caveat = (
-        "Because the exact aggregation used by Choi et al. cannot be fully "
-        "reproduced from the available documentation, and because that study's "
-        "sample (non-SFHA policies) and premium field (totalInsurancePremium) "
-        "differ from this project's, the result is interpreted as a supplementary "
+        "The source study divides the tract mean insurance premium (not the total "
+        "policy cost) over its study period by tract median household income and "
+        "takes the unweighted median across tracts with at least one NFIP policy "
+        "(Choi et al., 2024, p. 6; J. Choi, personal communication, 16 July 2026). "
+        "This project uses policyCost, which includes fees, a single year, and "
+        "tracts with at least ten policies, so the result is a supplementary "
         "operational comparison rather than an exact replication. It does not "
         "determine the primary H1 verdict, which rests on the CBO (2017) "
         "comparison alone.")
@@ -1304,10 +1307,12 @@ def build_appendix_summary(df_bench: pd.DataFrame,
         "affects_primary_h1_verdict": AFFECTS_PRIMARY_H1_VERDICT,
         "causal_claim_permitted": CAUSAL_CLAIM_PERMITTED,
         "main_limitation": (
-            "The aggregation behind the 1% value is documented neither in the paper "
-            "nor in the replication package, and the source study's sample "
-            "(non-SFHA policies) and premium field (totalInsurancePremium) differ "
-            "from this project's. The 1% value is a study-specific national median "
+            "The source study's 1% value uses the mean premium without fees, "
+            "averaged over its study period, across tracts with at least one policy "
+            "(Choi et al., 2024, p. 6; personal communication, 16 July 2026); this "
+            "project uses policyCost, one year and a floor of ten policies. Its "
+            "take-up analysis is restricted to non-SFHA policies (p. 3); whether the "
+            "cost burden is, is not stated. The 1% value is a study-specific national median "
             "split, not a validated affordability threshold, and it is treated as a "
             "fixed constant because no sampling uncertainty is published for it."),
         "thesis_ready_conclusion": conclusion["conclusion"],
@@ -1574,11 +1579,14 @@ def write_manifest(
             "affects_primary_h1_verdict": AFFECTS_PRIMARY_H1_VERDICT,
             "causal_claim_permitted": CAUSAL_CLAIM_PERMITTED,
             "known_source_differences": [
-                "the source study focuses on non-SFHA policies; this project's "
-                "sample is the full in-force single-family universe",
-                "the source study uses totalInsurancePremium; this project uses "
-                "policyCost",
-                "the national aggregation behind the 1% value is undocumented",
+                "the source study uses the mean insurance premium, not the total "
+                "policy cost; this project uses policyCost, which includes fees",
+                "the source study averages over its study period; this project "
+                "uses one year",
+                "the source study keeps tracts with at least one policy; this "
+                "project keeps tracts with at least ten",
+                "the source study restricts its take-up analysis to non-SFHA "
+                "policies (p. 3); whether its cost burden is, is not stated",
             ],
         },
         "inference": {

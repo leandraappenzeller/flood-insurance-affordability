@@ -696,10 +696,10 @@ def build_distribution_table(
 # cap that has never been indexed. Each carries its limitations as a column.
 #
 # The mean-premium comparison, Choi et al. (2024), is APPENDIX-ONLY, in
-# 09d_benchmark_appendix.py: correspondence with that study's authors
-# established that their design differs structurally from this project's
-# (non-SFHA focus, a different premium field), so it cannot bear inferential
-# weight and cannot reach the H1 verdict. FIAR_mean is still computed and
+# 09d_benchmark_appendix.py: that study's 1% value is built differently (premium
+# without fees, averaged over its study period, tracts with at least one policy;
+# Choi et al. 2024, p. 6, and personal communication, 16 July 2026), so it cannot
+# bear inferential weight and cannot reach the H1 verdict. FIAR_mean is still computed and
 # written to the shared tract files, because the appendix and other downstream
 # analyses read it - it simply has no primary-table role.
 

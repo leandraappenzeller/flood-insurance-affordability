@@ -101,13 +101,16 @@ import labels as GL
 #   claims to replicate CBO's sample construction.
 #
 # Choi et al. (2024): "The effect of flood exposure on insurance adoption among
-#   US households." Reports a national median homeowner cost burden of 1% and
-#   uses that value as a study-specific high/low burden split. The exact national
-#   aggregation (equal- vs policy-weighted; mean vs median premium in the
-#   numerator) is documented neither in the paper nor in the Zenodo replication
-#   package. Correspondence with the authors further established that their
-#   design differs structurally from this project's: they focus on non-SFHA
-#   policies and use totalInsurancePremium rather than policyCost.
+#   US households." Reports a national median homeowner cost burden of 1% (p. 6;
+#   the Figure 4 caption, p. 8, calls it the "national average") and uses it as a
+#   study-specific high/low burden split. Construction, from p. 6 and from the
+#   first author (J. Choi, personal communication, 16 July 2026): the tract mean
+#   insurance premium (not the total policy cost) over the study period, divided
+#   by tract median household income; the national value is the unweighted median
+#   across tracts with at least one NFIP policy. The take-up analysis is
+#   restricted to non-SFHA policies (p. 3); whether the cost burden is, is not
+#   stated. Differences from this project: policyCost (with fees), one year, and
+#   a floor of ten policies per tract.
 #   PROJECT ANALOG: FIAR_mean = mean_premium / median_hh_income, aggregated as
 #   the equally-weighted median across retained tracts.
 #   ROLE: APPENDIX-ONLY, consumed exclusively by 09d_benchmark_appendix.py. It is
