@@ -123,7 +123,6 @@ CBO_SOURCE_MEDIAN: str = f"{CBO_REPORT}, p. 18 (median of the tract ratios)"
 CBO_SOURCE_BAND: str = (
     f"{CBO_REPORT}, p. 18 (range holding the central two thirds OF THE RATIOS, "
     f"i.e. of tracts; policies in effect 2016-08-31)")
-CBO_SOURCE_RANGE: str = f"{CBO_REPORT}, p. 21 (full range of the tract ratios)"
 CBO_SOURCE_BOX3: str = (
     f"{CBO_REPORT}, p. 20, Box 3 (sample construction, universe, data snapshot, "
     f"denominator definition, minimum-policy floor)")
@@ -160,12 +159,6 @@ CBO_BENCHMARK_BAND_SHARE: float = 2.0 / 3.0
 CBO_BENCHMARK_BAND_SHARE_UNIT: str = "tracts"
 CBO_BENCHMARK_BAND_SOURCE: str = CBO_SOURCE_BAND
 
-# The FULL range of the tract ratios (p. 21). Recorded (not reported by any
-# stage) as context for the band:
-# a distribution whose central two thirds span 0.5%-1.5% and whose full support
-# runs to 8.4% has a tail the band alone does not show.
-CBO_BENCHMARK_RANGE_FULL: tuple[float, float] = (0.001, 0.084)
-CBO_BENCHMARK_RANGE_FULL_SOURCE: str = CBO_SOURCE_RANGE
 
 # The share of the distribution described by the project's "central mass"
 # interval, set to CBO's two thirds so the two constructions answer the same
@@ -182,90 +175,23 @@ CHOI_BENCHMARK_SOURCE: str = "Choi et al. (2024), flood exposure and insurance a
 # --- CBO SAMPLE, PREMIUMS AND COVERAGE — the Box 3 and p. 19 facts --------
 # Documented here once so that no downstream file restates a source fact, and so
 # that every one of them carries the page that actually holds it. All read off
-# the source by the author.
+# the source by the author; the values were re-checked against the report on
+# 2026-10-28 (CL-5.12), when the constants no stage read were removed.
 
-# --- geography of the ratio analysis (p. 19) ---
-CBO_BENCHMARK_GEOGRAPHY: str = "50 states and DC"
-
-# --- median annual premiums by property type (p. 19) ---
-# The PRIMARY single-family non-condominium figure is the one comparable to this
-# project's sample; the others are recorded so a reader can see what it is
-# distinguished from, and are not compared against anything.
+# --- median annual premium, primary single-family non-condominium (p. 19) ---
+# The figure comparable to this project's sample.
 CBO_PREMIUM_PRIMARY_SF_NONCONDO: float = 450.0     # 56% of all residential policies
-CBO_PREMIUM_NONPRIMARY_SF_NONCONDO: float = 740.0  # 19% of all residential policies
-CBO_PREMIUM_ALL_RESIDENTIAL: float = 520.0
-CBO_PREMIUM_SF_NONCONDO: float = 520.0             # primary and nonprimary together
-CBO_PREMIUM_CONDOMINIUM: float = 440.0             # ~25% of policies
-# Of the $290 primary/nonprimary difference, $225 is attributable to lower fees
-# (p. 19). The HFIAA surcharge is $25 for a primary residence and $250 otherwise
-# (p. 19, and p. 2).
-CBO_PREMIUM_PRIMARY_NONPRIMARY_GAP: float = 290.0
-CBO_PREMIUM_GAP_FROM_FEES: float = 225.0
-CBO_SURCHARGE_PRIMARY: float = 25.0
-CBO_SURCHARGE_NONPRIMARY: float = 250.0
 
 # --- median coverage (p. 19) ---
 # Structure plus contents. CBO's single-family non-condominium figure covers
 # PRIMARY AND NONPRIMARY residences together, which is a stated limitation of any
 # comparison against this project's primary-only sample.
 CBO_COVERAGE_SF_NONCONDO_TOTAL: float = 280_000.0
-CBO_COVERAGE_CONDOMINIUM_TOTAL: float = 175_000.0   # per unit
 
-# --- Box 3: the sample (p. 20) ---
-CBO_FLOOR_MIN_POLICIES: int = 25
-CBO_N_TRACTS: int = 13_800              # tracts retained after the floor
-CBO_N_TRACTS_ANY_POLICY: int = 58_435   # tracts with at least one policy
-CBO_N_POLICIES: int = 2_500_000         # policies in the universe
+# --- Box 3: the data snapshot (p. 20) and the universe share (p. 19) ---
 CBO_DATA_SNAPSHOT: str = "2016-08-31"
-# The source says "about 10 percent"; the constant is exact and the qualifier is
-# carried in CBO_FLOOR_POLICY_LOSS_PHRASE below. 03b writes the decimal and the
-# phrase in the same row, so no output presents ~10% as a measured 10.0%.
-CBO_FLOOR_POLICY_LOSS_SHARE: float = 0.10
-CBO_FLOOR_POLICY_LOSS_PHRASE: str = (
-    f"about {100 * CBO_FLOOR_POLICY_LOSS_SHARE:.0f}% of policies (the source says "
-    f"\"about\"; it is not a measured decimal)")
-
-# Universe shares. The two are close but distinct and come from different pages:
-# Box 3 (p. 20) states that the ratio analysis covers primary single-family
-# residences, 57% of residential policies; p. 19 gives 56% for the primary
-# single-family non-condominium group whose $450 median premium is quoted.
-CBO_UNIVERSE_SHARE_BOX3: float = 0.57
 CBO_UNIVERSE_SHARE_PRIMARY_SF_NONCONDO: float = 0.56
-CBO_UNIVERSE_SHARE_NONPRIMARY_EXCLUDED: float = 0.19
 
-CBO_UNIVERSE_DESCRIPTION: str = (
-    f"primary single-family residences, {100 * CBO_UNIVERSE_SHARE_BOX3:.0f}% of "
-    f"residential policies. Nonprimary residences "
-    f"({100 * CBO_UNIVERSE_SHARE_NONPRIMARY_EXCLUDED:.0f}% of residential "
-    f"policies) are excluded, and multifamily buildings are excluded because the "
-    f"data carry no primary-residence information per unit. "
-    f"{CBO_N_POLICIES:,} policies, snapshot {CBO_DATA_SNAPSHOT}")
-
-CBO_SAMPLE_CONSTRUCTION: str = (
-    f"tracts with at least {CBO_FLOOR_MIN_POLICIES} policies in the universe are "
-    f"retained: {CBO_N_TRACTS_ANY_POLICY:,} tracts have at least one policy and "
-    f"{CBO_N_TRACTS:,} survive the floor, which removes "
-    f"{CBO_FLOOR_POLICY_LOSS_PHRASE}")
-
-# --- Box 3: the income concept (p. 20) ---
-# CBO's income CONCEPT is the same one that underlies ACS B19013 and B25119;
-# what differs is the POPULATION the median is taken over. A limitation string
-# that says the income variable differs overstates the gap.
-CBO_INCOME_CONCEPT: str = (
-    "CBO defines household income as before-tax income consisting of earnings "
-    "and cash transfers, excluding in-kind benefits, citing Census Bureau, "
-    "American Community Survey and Puerto Rico Community Survey: 2015 Subject "
-    "Definitions, pp. 80-81. This is the same income concept that underlies ACS "
-    "tables B19013 and B25119, so the comparability gap is in the POPULATION, "
-    "not in the definition of income")
-
-# The denominator population, which IS a real gap and is not reproducible.
-CBO_INCOME_DENOMINATOR_POPULATION: str = (
-    "median income for households in single-family residences (p. 21, defined in "
-    "Box 3 on p. 20). The source describes this quantity as DERIVED rather than "
-    "taken from a published ACS table, from the 2010-2014 ACS vintage converted "
-    "to 2016 dollars, so it cannot be reproduced from a published table and this "
-    "project cannot construct the same denominator")
 
 # --- why the benchmark-aligned aggregation is EQUAL-weighted (Box 3, p. 20) ---
 # Box 3 records a policy weighting, but for a different quantity. It describes
@@ -320,53 +246,12 @@ def qualitative_summary_position(value: float,
     if value > reference:
         return "above"
     return "at"
+
+
 CBO_INCOME_WEIGHTING_FINDING: str = (
     "on average, NFIP policyholders live in census tracts whose median income is "
     "somewhat higher than median income averaged across all tracts")
 
-# --- Table 5: the published income AGGREGATES (p. 21) ---
-# The per-tract income series behind these numbers is the
-# unreproducible denominator described above; the WEIGHTED AGGREGATES
-# themselves are published in Table 5 and are therefore quotable
-# constants. GEOGRAPHY DIFFERS from the ratio analysis: Table 5
-# covers the 48 contiguous states + DC (AK/HI excluded for lack of
-# damage estimates, Table 5 notes), not the 50 + DC of
-# CBO_BENCHMARK_GEOGRAPHY. Read off the source by the author.
-CBO_INCOME_NFIP_WEIGHTED: float = 77_300.0
-#   each tract's median income (households in single-family homes)
-#   weighted by its share of NFIP policies for primary single-family
-#   residences (Table 5, p. 21)
-CBO_INCOME_ALL_SF_WEIGHTED: float = 69_800.0
-#   same medians, weighted by each tract's share of single-family
-#   homes (Table 5, note b, p. 21) — context only
-CBO_INCOME_NFIP_TO_ALL_RATIO: float = 1.11    # Table 5, p. 21
-CBO_INCOME_GEOGRAPHY: str = "48 contiguous states and DC"
-CBO_SOURCE_INCOME_TABLE5: str = (
-    f"{CBO_REPORT}, p. 21, Table 5 (weighted median household income for "
-    f"households in single-family residences; {CBO_INCOME_GEOGRAPHY})")
-
-# The three comparability caveats a 2016-vs-2024 growth comparison against
-# CBO_INCOME_NFIP_WEIGHTED must state. Held here, beside the constants they
-# qualify, so a figure quotes them rather than retyping them: a caveat typed at
-# the point of use is a caveat that can drift from the constant it belongs to.
-CBO_2016_GROWTH_COMPARABILITY: tuple[str, ...] = (
-    "income population: CBO weights tract medians for households in "
-    "single-family residences; this project's series is ACS B19013 median "
-    "household income over all households",
-    f"geography: CBO Table 5 covers the {CBO_INCOME_GEOGRAPHY}, this project's "
-    f"series covers the {CBO_BENCHMARK_GEOGRAPHY}",
-    "premium: both are the median across policies, but CBO's covers primary "
-    "single-family non-condominium policies at 31 August 2016 and this "
-    "project's its filtered single-family sample at 31 December",
-)
-
-CBO_NO_HOUSEHOLD_LEVEL_DATA: str = (
-    "CBO lacked the data to compare premiums with income for each individual "
-    "NFIP household, so its ratios are tract-level throughout")
-# Central two thirds of premium PAYMENTS, all residential policies (p. 2). A
-# range of dollar payments, NOT of ratios — kept apart from CBO_BENCHMARK_BAND
-# for that reason.
-CBO_PREMIUM_PAYMENT_BAND: tuple[float, float] = (420.0, 1330.0)
 
 # --- what is NOT documented in the source, and may never be claimed ---
 # Only the HFIAA surcharge is demonstrably inside CBO's premium measure, on the
@@ -394,7 +279,6 @@ CBO_PREMIUM_COMPONENT_ALIGNMENT: str = (
 CBO_BENCHMARK_YEAR: int = 2016                  # data year — what is compared
 CBO_BENCHMARK_DATA_DATE: str = "2016-08-31"     # policies in effect on this date
 CBO_BENCHMARK_PUBLICATION_YEAR: int = 2017      # bibliographic year — how it is cited
-CHOI_BENCHMARK_YEAR: int = 2024
 
 # =============================================================
 # 2  ANALYSIS VOCABULARY
