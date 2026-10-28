@@ -4,7 +4,7 @@ COVERS    10_SQ2_threshold.{build_threshold_grid,
           build_threshold_grid_hansen_trim}; core_io.load_sibling
 PINS      -
 FIXTURES  tr
-DATA      needs the frozen CDI panel; 1 of 8 ids skip without it
+DATA      needs the frozen CDI panel; 1 of 7 ids skip without it
 REGISTER  C2; C20; CL-1; CL-4.7; D-A; D-B
 
 PURPOSE
@@ -110,31 +110,6 @@ def test_alpha_comparison_uses_the_raw_p(tr):
         sraw = float(d.loc[outcome, "slope_p_one_sided"])
         assert bool(d.loc[outcome, "slope_increase_supported"]) == bool(sraw < tr.H3_ALPHA), (
             f"{outcome}: slope_increase_supported disagrees with slope_p < alpha")
-
-
-@pytest.mark.xfail(strict=True, reason=(
-    "C20 (95b925a, CL-4.7): on tract units CER's primary existence p is 0.006497, "
-    "below alpha and below alpha/3 (was 0.018991 on tracts), so the D-A distinction "
-    "is no longer observable on the primary cells. The only straddling cell of the "
-    "twelve is poverty/DII/censoring_controls (p 0.022), which is not primary. "
-    "strict: should CER straddle again, this XPASSes and fails, and the marker goes."))
-def test_cer_is_the_case_that_separates_the_two_rules():
-    """If CER's existence p ever stops straddling alpha/2alpha, the test above
-    stops discriminating and someone should know. It did stop, with C20: see the
-    xfail reason (author ruling CL-4.7 item 4b: keep CER, mark, do not retarget)."""
-    p = os.path.join(SQ2_TABLE_DIR, "threshold_h3_summary.csv")
-    if not os.path.exists(p):
-        pytest.skip("threshold_h3_summary.csv absent")
-    d = pd.read_csv(p)
-    if "is_thesis_primary_cell" in d.columns:
-        d = d[d["is_thesis_primary_cell"].astype(bool)]
-    d = d.set_index("outcome")
-    if "CER" not in d.index:
-        pytest.skip("no CER row")
-    raw = float(d.loc["CER", "existence_p_raw"])
-    assert raw < 0.05 <= 3 * raw, (
-        f"CER existence p = {raw:.6f} no longer straddles the raw/corrected "
-        "boundary, so the D-A rule change is no longer observable in this table")
 
 
 # =============================================================

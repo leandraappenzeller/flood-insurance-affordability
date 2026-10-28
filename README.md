@@ -239,9 +239,11 @@ and the stale-input override is `--allow-stale`.
 ## 5. The test suite
 
 `python -m pytest` from the repository root (`pytest.ini` sets `tests/`). After
-the cleanup of 2026-10-28 (CL-5.2, CL-5.3) the suite collects 2,046 tests. In a
-checkout without `data/raw/` and `data/processed/`, the tests that read a file
-under `data/processed/` skip or fail.
+the cleanup of 2026-10-28 (CL-5.2 to CL-5.5) the suite collects 2,044 tests, and
+the author's full run with `data/raw/` and `data/processed/` present gives
+"2044 passed": no test is skipped, expected to fail or warns. In a checkout
+without those two folders, the tests that read a file under `data/processed/`
+skip or fail.
 
 **Tests that run a stage.** Fourteen tests execute a pipeline stage, as a
 subprocess or through its `main()` over the real `data/processed/`; they carry

@@ -4,7 +4,7 @@ COVERS    10_SQ2_threshold.{intermediates_stem, resolve_out_dirs}; 13_figures;
           core_io.load_sibling
 PINS      -
 FIXTURES  tr, summary, proc_dir, primary_row, fig_src
-DATA      needs 10's --mode final intermediates; 5 of 10 ids skip without it
+DATA      needs 10's --mode final intermediates; 4 of 9 ids skip without it
 REGISTER  -
 
 PURPOSE
@@ -47,7 +47,6 @@ from __future__ import annotations
 import os
 import sys
 
-import numpy as np
 import pandas as pd
 import pytest
 
@@ -60,8 +59,6 @@ import core_io  # noqa: E402
 
 SUMMARY_PATH = os.path.join(REPO_ROOT, "output", "tables", "sq2", "primary",
                             "threshold_h3_summary.csv")
-DII_RESID_PATH = os.path.join(REPO_ROOT, "output", "tables", "sq2", "diagnostics",
-                              "dii", "sq2_dii_residual_structure.csv")
 
 # The four families, and the cell the FIGURES draw.
 FAMILIES = ("threshold_h3_panel", "threshold_h3_lr_profile",
@@ -138,7 +135,7 @@ class TestEveryCellWrites:
 
 
 # =============================================================
-# 2. THE DII DIAGNOSTIC READS THE THESIS PRIMARY
+# 2. THE DII THESIS PRIMARY IS THE CONTROLLED CELL
 # =============================================================
 
 @pytest.fixture(scope="module")
@@ -156,44 +153,13 @@ def fig_src() -> str:
     return open(os.path.join(SRC_DIR, "13_figures.py"), encoding="utf-8").read()
 
 
-class TestDiiDiagnosticReadsThePrimary:
+class TestDiiPrimaryCell:
 
     def test_the_primary_is_the_controlled_cell(self, primary_row):
-        """Anti-vacuity: if the DII primary were bivariate, every assertion below
-        would pass against the OLD artefact and prove nothing."""
+        """The DII thesis-primary cell is FIAR with the censoring controls (the
+        DII diagnostic that read this cell was deleted in CL-5.3)."""
         assert primary_row["specification"] == "censoring_controls"
         assert primary_row["threshold_variable"] == "FIAR"
-
-    def test_binned_means_reproduce_the_primary_cell_parquet(
-            self, primary_row, proc_dir):
-        """abs diff 0 on all twenty vigintile means, recomputed from the parquet.
-
-        This is the assertion that distinguishes the two cells: run against the
-        bivariate parquet it fails, because the residuals are a different fit's.
-        """
-        if not os.path.exists(DII_RESID_PATH):
-            pytest.skip("sq2_dii_residual_structure.csv absent; run the DII diagnostic")
-        stem = str(primary_row["intermediates_stem"])
-        rp = os.path.join(proc_dir,
-                          f"threshold_h3_residual_diagnostics_{stem}.parquet")
-        if not os.path.exists(rp):
-            pytest.skip(f"{os.path.basename(rp)} absent; re-run 10 --mode final")
-
-        got = pd.read_csv(DII_RESID_PATH, float_precision="round_trip")
-        res = pd.read_parquet(rp)
-        n_bins = len(got)
-        binid = pd.qcut(res["fiar"], n_bins, labels=False,
-                        duplicates="drop").to_numpy()
-        rv = res["resid"].to_numpy(dtype=float)
-        want = np.array([rv[binid == b].mean()
-                         for b in sorted(pd.Series(binid).dropna().unique())])
-        have = got.sort_values("bin")["resid_mean"].to_numpy(dtype=float)
-        assert len(want) == len(have) == n_bins
-        d = np.abs(want - have).max()
-        assert d == 0.0, (
-            f"the DII residual table does not come from {os.path.basename(rp)}: "
-            f"max abs diff {d:.3e} on the binned means. It is describing another "
-            f"cell's fit.")
 
 
 # =============================================================
