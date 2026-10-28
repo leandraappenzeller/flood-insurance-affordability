@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-27T09:59:19+00:00",
-  "runtime_seconds": 79.068,
+  "executed_utc": "2026-10-28T07:33:01+00:00",
+  "runtime_seconds": 67.493,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "5de0041cab681d55bd7aa52fa26ad3d38a195aaf",
+    "commit": "c34c5dcc0c1ffe7b8e7722d51c912c9f7b0a34b4",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -1582,35 +1582,8 @@
     0.1
   ],
   "figure_sha256": {
-    "output/figures/sq3/diagnostics/H4a_has_policy.png": "7812995052620da18bf915d9c5745c793b6416e44f010ac02c07ac6bbee98ab3",
-    "output/figures/sq3/diagnostics/H4b_max_share_y1.png": "187e14199b5d137ba47ddc5e7d1d2ec3f96725da4ddcc31514ad44bfbe4eefc4",
-    "output/figures/sq3/diagnostics/H4b-USD_mean_cov_y1.png": "36b83870b023f13ad19b1de5ab3432c2fff8aa56e8e9e43323764a90fe10a8a1",
-    "output/figures/sq3/diagnostics/H4c_share_contents_y1.png": "3a0fe68676aba1a23df6d87494c6bef970caa22fde09e42947513d89fe2b905b",
-    "output/figures/sq3/diagnostics/H4d_mean_dedb_y1.png": "15a34f3d223597477c316f9f9259399ee532ec8c64841cd90eea5c97588a1dc7",
-    "output/figures/sq3/diagnostics/H7a_crs_discount_share.png": "a8ffb281769faa332f4347f7f275c5043bbd46af3ca562763df2fa599ac80342",
-    "output/figures/sq3/diagnostics/H7b_crs_depth.png": "2983d26036cc50f24741f8be9225dc7e3a7507be0349198703da5879019e05a2",
-    "output/figures/sq3/diagnostics/H7b-5_crs_depth.png": "551d9d83c019eae36ef914b0f044755edda1bdec2d8b6785f07130faa0cb1078",
-    "output/figures/sq3/diagnostics/H5a_CER.png": "c7f5d0a83aef0dcddf9d00b00ea07793d2d60210fd4f3cea5e79a2997c337bd4",
-    "output/figures/sq3/diagnostics/H5b_CDI.png": "b782d81fdeec7a4a28830bf08559320081602a2cb9e49008757dc11d15407904",
-    "output/figures/sq3/diagnostics/H5b-MAX_max_share_decline.png": "40088e116034fb03b1b58577460bad62d8e3d52a28c7a6985f143dc8257fcdea",
-    "output/figures/sq3/diagnostics/H5c_CTU.png": "2666ccaf0a422dbd6e7736a6cb87887ea591f7d0b1d980fc5f06af9b7a2ddc71",
-    "output/figures/sq3/diagnostics/H5d_DII_building.png": "60633518f637d09b4cef4cfe45b9e0e3e32c8be57749e8edff55a02fc38ce725",
-    "output/figures/sq3/diagnostics/EXIT_presence_exit.png": "415ea93b5b4a6f3da65dfc8a758eeeb776d8884237ba6cccf94728974c1402f0",
-    "output/figures/sq3/diagnostics/EXIT-nosize_presence_exit.png": "4c42fb69e0ac33c7fb68b477e529b8914342d1a9d9ea866833d115b4100f5070",
-    "output/figures/sq3/diagnostics/EXIT-2_presence_exit.png": "840b6b66fc7e51cced95ba4826fe3c7531aef7a0cabcf4fe7a57340e59bfb23c",
-    "output/figures/sq3/diagnostics/H6a_has_policy.png": "1a9b9ae2feaf71e1e0c3ef6ce896f0e79ee1c5b647f63ce0c70e67d1c9031edf",
-    "output/figures/sq3/diagnostics/H6b_max_share_y1.png": "6d50eafbae303b0678a96195a83ebb02cd596e539623ea5d8cc72ca408ca158c",
-    "output/figures/sq3/diagnostics/H6b-USD_mean_cov_y1.png": "aa3301fa516673c386382b04d627555fc0158b762b85e46091d093e87230da5b",
-    "output/figures/sq3/diagnostics/H6c_share_contents_y1.png": "e1626826de146dda4eb9b8ed2765ab78436964cb7400702adfe878fa7e1e0834",
-    "output/figures/sq3/diagnostics/H6d_mean_dedb_y1.png": "0ff1cf4b80295b7f09a44ba3a78db9ca148e9d0082570fd5054e6c9f50ba63bb",
-    "output/figures/sq3/diagnostics/H6a-P_has_policy.png": "c202733edc560162e5e587c0464b45b65756b8bb6711e7a5f04140f79e96cb05",
-    "output/figures/sq3/diagnostics/H6b-P_max_share_y1.png": "ba2fcd95f44c1be362edbcdc6e47b10a34f9d6622675230e8dd4ed66aa09ecc1",
-    "output/figures/sq3/diagnostics/H6c-P_share_contents_y1.png": "3b93ee9d3927b6295cd411e0981bb1299102ae9167efb88355cbe35552074747",
-    "output/figures/sq3/diagnostics/H6d-P_mean_dedb_y1.png": "04257dac9313fd416f75a2011b7f42268ef2017f8025a6e10154d3e8c9decb01",
     "output/figures/sq3/sq3_misclassification.png": "14eff323a62af4c6b779c4405c7fc73a9173a250d78f0753b0c45add495fe3da",
-    "output/figures/sq3/sq3_H4_poverty.png": "72624cdadd2058cc949a911ab35ffad1ae3299f71bae8d168013ed46c240534c",
-    "output/figures/sq3/sq3_H5_poverty.png": "a3afeb0055a4501097ece5f7e9f1863eeed22e32bbd1ce7b09e74ef4b216e305",
-    "output/figures/sq3/sq3_H6_shares.png": "09262e32c491374ecc25569469f186bcadf073a464cca118ae19daa7f03294bb"
+    "output/figures/sq3/sq3_H4_poverty.png": "72624cdadd2058cc949a911ab35ffad1ae3299f71bae8d168013ed46c240534c"
   },
   "manifest_path": "output/tables/sq3/primary/sq3_manifest.json"
 }
