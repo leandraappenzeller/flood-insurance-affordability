@@ -781,8 +781,7 @@ def _cbo_premium_keys(
             "this project additionally excludes manufactured homes, caps contents "
             "coverage at $100,000 and excludes one deductible code; whether CBO's "
             "group includes manufactured homes is not documented in the source. "
-            f"Premium components are only partially aligned: "
-            f"{core.CBO_PREMIUM_COMPONENT_ALIGNMENT}"),
+            f"Premium components: {core.CBO_PREMIUM_COMPONENT_ALIGNMENT}"),
         "premium_comparison_snapshot_note": (
             (f"reported at both {_MATCH.in_force_snapshot_date(year)} (this "
              f"project's primary snapshot) and {year}-"

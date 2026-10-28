@@ -256,19 +256,19 @@ CBO_INCOME_WEIGHTING_FINDING: str = (
     "somewhat higher than median income averaged across all tracts")
 
 
-# --- what is NOT documented in the source, and may never be claimed ---
-# Only the HFIAA surcharge is demonstrably inside CBO's premium measure, on the
-# evidence of p. 2 and the $225-of-$290 fee attribution on p. 19. Whether the
-# federal policy fee and the reserve fund assessment are included is not stated
-# anywhere in the report. This project's policyCost includes all three, so the
-# alignment is PARTIAL and must be reported as partial.
+# --- premium components (re-checked 2026-10-28, CL-5.13) ---
+# CBO counts the federal policy fee, the reserve fund assessment and the HFIAA
+# surcharge as part of premiums: p. 24 names them as "the fees and surcharges
+# that currently are included in premiums", and p. 8 defines rate-based receipts
+# as policyholders' payments excluding them. The premium distribution on
+# pp. 18-19 does not restate the definition. policyCost includes all three.
 CBO_PREMIUM_COMPONENT_ALIGNMENT: str = (
-    "PARTIAL. The HFIAA surcharge is demonstrably included in CBO's premium "
-    "measure (p. 2; p. 19 attributes $225 of the $290 primary/nonprimary "
-    "difference to lower fees). Whether the federal policy fee and the reserve "
-    "fund assessment are included is NOT documented in the source. This "
-    "project's policyCost includes all three, so the components are partially, "
-    "not fully, aligned")
+    "CBO counts the federal policy fee, the reserve fund assessment and the "
+    "HFIAA surcharge as part of premiums (p. 24; p. 8 defines rate-based "
+    "receipts as payments excluding them), and p. 19 attributes $225 of the $290 "
+    "primary/nonprimary difference to lower fees. The premium distribution on "
+    "pp. 18-19 does not restate the definition. This project's policyCost "
+    "includes all three")
 
 # PUBLICATION YEAR vs DATA YEAR — two things, two constants.
 #
