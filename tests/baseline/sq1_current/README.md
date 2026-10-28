@@ -52,7 +52,7 @@ none.
 
 | Frozen | |
 |---|---|
-| `output/tables/sq1/{primary,robustness,appendix,illustrative,diagnostics}/*.csv` | every SQ1 table, both editions |
+| `output/tables/sq1/{primary,robustness,appendix,diagnostics}/*.csv` | every SQ1 table, both editions |
 | `output/tables/sq1{,_B25119}/*.json` | the run manifests |
 | `data/processed/fiar_tract_*.parquet` | the shared analytical tract files |
 | `data/processed/matched_tract_*.parquet` | 07's matched frames |

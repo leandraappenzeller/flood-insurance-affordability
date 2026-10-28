@@ -29,7 +29,7 @@ lives in its own subdirectory beside it.
 WHAT IS CAPTURED
 ----------------
 Everything the SQ1 chain (07 -> 09 -> 09b -> 09d -> 09e) writes, for BOTH income
-bases: the primary/robustness/appendix/illustrative/diagnostic tables, the run
+bases: the primary/robustness/appendix/diagnostic tables, the run
 manifests, and the shared analytical parquet files in data/processed/.
 
 Run logs are deliberately NOT captured: they embed wall-clock runtimes, so they
@@ -77,7 +77,6 @@ ARTEFACT_PATTERNS: tuple[str, ...] = (
     "output/tables/sq1/primary/*.csv",
     "output/tables/sq1/robustness/*.csv",
     "output/tables/sq1/appendix/*.csv",
-    "output/tables/sq1/appendix/illustrative/*.csv",
     "output/tables/sq1/diagnostics/*.csv",
     "output/tables/sq1/primary/*.json",
     "output/tables/sq1/robustness/*.json",
@@ -85,7 +84,6 @@ ARTEFACT_PATTERNS: tuple[str, ...] = (
     "output/tables/sq1/appendix/*.json",
     "output/tables/sq1/owner_income_B25119/primary/*.csv",
     "output/tables/sq1/owner_income_B25119/robustness/*.csv",
-    "output/tables/sq1/owner_income_B25119/appendix/illustrative/*.csv",
     "output/tables/sq1/owner_income_B25119/diagnostics/*.csv",
     "output/tables/sq1/owner_income_B25119/primary/*.json",
     "output/tables/sq1/owner_income_B25119/robustness/*.json",

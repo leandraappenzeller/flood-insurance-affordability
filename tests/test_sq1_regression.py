@@ -138,7 +138,7 @@ class LedgerEntry:
 # columns of the named artefact — never a blanket exemption for the file. Empty
 # means what it says: the working tree currently matches the frozen baseline in
 # every artefact, and nothing is licensed to differ. LEDGER is bound below the
-# entries it holds (today: _F137_2026_10).
+# entries it holds (today: _F137_2026_10 and _CL59_2026_10).
 
 # ---------------------------------------------------------------
 # LIVE: F-137 (run_f137, 809179b..025e891)
@@ -203,7 +203,21 @@ _F137_2026_10: tuple[LedgerEntry, ...] = tuple(
                 "corrected policy-level record changed"),
 )
 
-LEDGER: tuple[LedgerEntry, ...] = _F137_2026_10
+# ---------------------------------------------------------------
+# LIVE: CL-5.9 (2026-10-28)
+# ---------------------------------------------------------------
+# 09 no longer writes the illustrative top-10 tract rankings and the no-floor
+# UNSTABLE ranking (the thesis cites none of the three); their frozen copies left
+# MANIFEST.sha256 with them. What remains to license is the primary manifest's
+# list of written files, which is three entries shorter.
+_CL59_2026_10: tuple[LedgerEntry, ...] = tuple(
+    LedgerEntry(f"{tree}/primary/sq1_primary_manifest.json", ("/outputs/*",),
+                "modified", "CL-5.9",
+                "CL-5.9: 09 stops writing top_fiar_tracts, top_premium_tracts and the "
+                "no-policy-floor UNSTABLE ranking, so /outputs lists three files fewer")
+    for tree in ("output/tables/sq1", "output/tables/sq1/owner_income_B25119"))
+
+LEDGER: tuple[LedgerEntry, ...] = _F137_2026_10 + _CL59_2026_10
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

@@ -189,7 +189,7 @@ flowchart LR
   S_sq2_hls -->|"sq2_hls_mandatory_points.csv"| S_10b_SQ2_robustness
   S_sq2_hls -->|"sq2_hls_mandatory_points.csv"| S_13_figures
   T_output_tables_sq1[("output/tables/sq1")]
-  S_09_SQ1_national -->|"26 files"| T_output_tables_sq1
+  S_09_SQ1_national -->|"20 files"| T_output_tables_sq1
   S_09b_SQ1_robustness -->|"20 files"| T_output_tables_sq1
   S_09d_benchmark_appendix -->|"5 files"| T_output_tables_sq1
   S_09e_income_basis_comparison -->|"2 files"| T_output_tables_sq1

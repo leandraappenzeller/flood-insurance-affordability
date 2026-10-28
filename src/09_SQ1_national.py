@@ -29,18 +29,12 @@ OUTPUTS   data/processed/fiar_tract_B19013_<year>.parquet
               -> 09b, 09d, 09e, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold, 10b, 11, 11c,
                  13
           data/processed/fiar_tract_B25119_owner_<year>.parquet  -> 09b, 09e
-          output/tables/sq1/appendix/illustrative/top_fiar_tracts_<year>.csv
-          output/tables/sq1/appendix/illustrative/top_premium_tracts_<year>.csv
           output/tables/sq1/diagnostics/income_denominator_precision.csv
           output/tables/sq1/diagnostics/income_weighting_replication.csv
           output/tables/sq1/diagnostics/sample_attrition_reconciliation.csv
-          output/tables/sq1/diagnostics/top_fiar_tracts_<year>_no_policy_floor_UNSTABLE.csv
-          output/tables/sq1/owner_income_B25119/appendix/illustrative/top_fiar_tracts_<year>.csv
-          output/tables/sq1/owner_income_B25119/appendix/illustrative/top_premium_tracts_<year>.csv
           output/tables/sq1/owner_income_B25119/diagnostics/income_denominator_precision.csv
           output/tables/sq1/owner_income_B25119/diagnostics/income_weighting_replication.csv
           output/tables/sq1/owner_income_B25119/diagnostics/sample_attrition_reconciliation.csv
-          output/tables/sq1/owner_income_B25119/diagnostics/top_fiar_tracts_<year>_no_policy_floor_UNSTABLE.csv
           output/tables/sq1/owner_income_B25119/primary/01_sample_and_rr2_audit.csv
           output/tables/sq1/owner_income_B25119/primary/02_fiar_distribution_<year>.csv
           output/tables/sq1/owner_income_B25119/primary/03_benchmark_comparison_<year>.csv
@@ -59,8 +53,7 @@ OUTPUTS   data/processed/fiar_tract_B19013_<year>.parquet
           output/tables/sq1/primary/sq1_primary_manifest.json  -> 09b, 09d
             <tree> = output/tables/sq1/ (B19013) or sq1/owner_income_B25119/ (B25119_owner), the
             same file names in both: primary/01-07 (07 is descriptive, not part of the verdict),
-            appendix/illustrative/ (top-N tracts, illustration only), diagnostics/ (attrition,
-            unstable no-floor rankings, the income-denominator precision grid, the CBO 2017 p. 2
+            diagnostics/ (attrition, the income-denominator precision grid, the CBO 2017 p. 2
             weighting replication)
             logs output/logs/sq1_national.log, sq1_B25119.log
 RUN       python src/09_SQ1_national.py [--income-basis B19013|B25119_owner]
@@ -76,7 +69,7 @@ CONTENTS  1 IMPORTS AND CONFIGURATION                (imports, constants, basis)
           6 TABLE 04 - THE H1 SUMMARY                _h1_qualitative_position
           7 TABLE 07 - THE BURDEN BAND               _band_statistics
           8 TABLE 05 - POLICY-LEVEL CONTEXT          _snapshot_month_day
-          9 DIAGNOSTIC AND ILLUSTRATIVE TABLES       _rel
+          9 DIAGNOSTIC TABLES                        _rel
           10 REPORTING                               report_header
           11 OUTPUT                                  write_manifest
           12 MAIN                                    _resolve_run_dirs
@@ -315,16 +308,12 @@ OUT_CONTEXT     = f"05_context_change_{CONTEXT_YEAR}_{PRIMARY_YEAR}.csv"
 OUT_PERCENTILES = core_io.SQ1_PERCENTILES_TABLE
 OUT_BAND        = f"07_burden_band_comparison_{PRIMARY_YEAR}.csv"
 
-# Illustrative / diagnostic outputs.
-OUT_TOP_FIAR    = f"top_fiar_tracts_{PRIMARY_YEAR}.csv"
-OUT_TOP_PREMIUM = f"top_premium_tracts_{PRIMARY_YEAR}.csv"
-OUT_TOP_NOFLOOR = f"top_fiar_tracts_{PRIMARY_YEAR}_no_policy_floor_UNSTABLE.csv"
+# Diagnostic outputs.
 OUT_ATTRITION   = "sample_attrition_reconciliation.csv"
 OUT_INCOME_MOE  = "income_denominator_precision.csv"
 # The income-weighting replication (CBO 2017, p. 2). A DIAGNOSTIC: it replicates
 # a pattern CBO reports, on this project's sample, and states no conclusion.
 OUT_INCOME_WEIGHTING = "income_weighting_replication.csv"
-TOP_N: int = 10
 
 # The sample definition's ONE text is sq1_core.sample_definition (F-115, CL-4.12);
 # 09d reads the same function. This stage passes its config.
@@ -1840,7 +1829,7 @@ def build_context_table(
 
 
 # =============================================================
-# 9  DIAGNOSTIC AND ILLUSTRATIVE TABLES
+# 9  DIAGNOSTIC TABLES
 # =============================================================
 
 def _rel(a: float, b: float) -> float:
@@ -2199,68 +2188,6 @@ def build_income_moe_diagnostic(
     return pd.DataFrame(rows)
 
 
-def build_illustrative_tables(
-    df: pd.DataFrame,
-    year: int,
-    top_n: int = TOP_N,
-) -> dict[str, pd.DataFrame]:
-    """
-    Illustrative tract rankings. NOT a robustness check and NOT part of the H1
-    answer — concrete examples that anchor the narrative.
-
-    The thesis-facing rankings use the approved min-10 sample (the retained
-    frame is already floored at 10). A no-floor ranking is also produced but is
-    written only to diagnostics/ under an explicitly UNSTABLE name, because
-    with one or two policies a tract "median" is a single contract.
-
-    *df* is the year's FIAR frame, *year* the analysis year, *top_n* the
-    rows per ranking. Returns {top_fiar, top_premium}.
-    """
-    cols = ["fips11", "propertyState", "n_policies", "median_premium",
-            "mean_premium", "median_hh_income", core.FIAR_DEF_CBO]
-    keep = [c for c in cols if c in df.columns]
-
-    top_fiar = (df.sort_values([core.FIAR_DEF_CBO, "n_policies"], ascending=[False, False])
-                  .head(top_n)[keep].reset_index(drop=True))
-    top_prem = (df.sort_values(["median_premium", "n_policies"], ascending=[False, False])
-                  .head(top_n)[keep].reset_index(drop=True))
-    for t in (top_fiar, top_prem):
-        t.insert(0, "year", year)
-        t["fiar_cbo_percent"]  = 100.0 * t[core.FIAR_DEF_CBO]
-        t["sample_definition"] = SAMPLE_DEFINITION
-    return {"top_fiar": top_fiar, "top_premium": top_prem}
-
-
-def build_unstable_ranking(
-    con: duckdb.DuckDBPyConnection,
-    nfip_path: str,
-    year: int,
-    top_n: int = TOP_N,
-) -> pd.DataFrame:
-    """The no-policy-floor top-premium ranking, for diagnostics only. Labelled
-    UNSTABLE in the filename and in a column, because most rows carry 1-4
-    policies and their 'median' is one contract.
-
-    *con* is an open DuckDB connection, *nfip_path* the analysis extract,
-    *year* the analysis year, *top_n* the rows. Returns the ranking frame."""
-    df = con.execute(f"""
-        SELECT lpad(CAST(censusTract AS VARCHAR), 11, '0') AS fips11,
-               any_value(propertyState)  AS propertyState,
-               COUNT(*)                  AS n_policies,
-               median(policyCost)        AS median_premium
-        FROM read_parquet('{nfip_path}')
-        WHERE {_MATCH.in_force_predicate(year)}
-        GROUP BY 1
-        ORDER BY median_premium DESC, n_policies DESC
-        LIMIT {top_n}
-    """).df()
-    df.insert(0, "year", year)
-    df["stability_warning"] = (
-        "UNSTABLE: no minimum-policy floor; a tract median may rest on a single "
-        "contract. Never use for thesis-facing rankings.")
-    return df
-
-
 # =============================================================
 # 10  REPORTING  (printing only — never recomputes a statistic)
 # =============================================================
@@ -2599,28 +2526,6 @@ def report_context(df_ctx: pd.DataFrame, mode: str) -> None:
     print("  MEAN of tract medians - a different statistic, named accordingly.")
 
 
-def report_illustrations(tables: dict[str, pd.DataFrame], mode: str) -> None:
-    """Print the illustrative tract rankings - full and debug modes only; they
-    are illustration, not robustness and not part of H1.
-
-    *tables* is build_illustrative_tables' {top_fiar, top_premium}; *mode* is one of
-    REPORT_MODES ("summary", "full", "debug"). Returns nothing."""
-    if mode not in ("full", "debug"):
-        return
-    print(f"\n{'-' * 70}\n[full] Illustrative tract rankings ({PRIMARY_YEAR}, min-"
-          f"{MIN_POLICIES_PER_TRACT} sample)\n{'-' * 70}")
-    print("  Illustration only - not a robustness check and not part of the H1 answer.")
-    for key, title in (("top_fiar", f"Top {TOP_N} tracts by FIAR_median"),
-                       ("top_premium", f"Top {TOP_N} tracts by median premium")):
-        t = tables[key].copy()
-        t["median_premium"] = t["median_premium"].map(lambda v: f"${v:,.0f}")
-        t["median_hh_income"] = t["median_hh_income"].map(lambda v: f"${v:,.0f}")
-        t["FIAR"] = t["fiar_cbo_percent"].map(lambda v: f"{v:.2f}%")
-        print(f"\n  {title}")
-        print(t[["fips11", "propertyState", "n_policies", "median_premium",
-                 "median_hh_income", "FIAR"]].to_string(index=False))
-
-
 def report_robustness_pointer() -> None:
     """Print section 5: where the robustness checks (09b, for this basis) and the
     Choi appendix (09d) live, and that this run neither executes nor reads them.
@@ -2940,7 +2845,7 @@ def remove_stale_outputs(base_dir: str, warnings: list[str]) -> list[dict[str, s
 # 12  MAIN  (orchestration only)
 # =============================================================
 
-def _resolve_run_dirs() -> tuple[str, str, str, str, str, str]:
+def _resolve_run_dirs() -> tuple[str, str, str, str, str]:
     """Every root and directory main() works with, resolved in ONE place.
 
     09 is primary-only (PASS-1), so base_dir and RUN_ROOT coincide;
@@ -2948,10 +2853,9 @@ def _resolve_run_dirs() -> tuple[str, str, str, str, str, str]:
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
     primary_dir = os.path.join(base_dir, PATHS.primary_dir)
-    illus_dir   = os.path.join(base_dir, PATHS.illustrative_dir)
     diag_dir    = os.path.join(base_dir, PATHS.diagnostics_dir)
     nfip_path   = os.path.join(proc_dir, NFIP_ANALYSIS_FILENAME)
-    return base_dir, proc_dir, primary_dir, illus_dir, diag_dir, nfip_path
+    return base_dir, proc_dir, primary_dir, diag_dir, nfip_path
 
 
 def _build_and_write_tract_files(proc_dir: str, base_dir: str,
@@ -3066,11 +2970,9 @@ def _policy_level_block(
             {year: None for year in df_fiar_by_year}
         )
         df_ctx = build_context_table(df_fiar_by_year, premium_by_year, cpi_u)
-        illustrations = build_illustrative_tables(primary, PRIMARY_YEAR)
-        df_unstable = build_unstable_ranking(con, nfip_path, PRIMARY_YEAR)
     finally:
         con.close()
-    return premium_by_year, premium_cbo_aligned_by_year, df_ctx, illustrations, df_unstable
+    return premium_by_year, premium_cbo_aligned_by_year, df_ctx
 
 
 def _build_tables(
@@ -3099,9 +3001,8 @@ def _build_tables(
 def _write_tables(
     df_audit: pd.DataFrame, df_dist: pd.DataFrame, df_bench: pd.DataFrame, df_h1: pd.DataFrame,
     df_ctx: pd.DataFrame, df_pct: pd.DataFrame, df_band: pd.DataFrame,
-    illustrations: dict[str, pd.DataFrame], df_unstable: pd.DataFrame,
     df_attrition: pd.DataFrame, df_moe: pd.DataFrame, df_incw: pd.DataFrame,
-    primary_dir: str, illus_dir: str, diag_dir: str, written: list[str], base_dir: str,
+    primary_dir: str, diag_dir: str, written: list[str], base_dir: str,
 ) -> None:
     """Every table this stage writes, in the order the manifest lists them."""
     # ---- write --------------------------------------------------------
@@ -3112,9 +3013,6 @@ def _write_tables(
     core_io.write_table(df_ctx,    primary_dir, OUT_CONTEXT,     written, base_dir)
     core_io.write_table(df_pct,    primary_dir, OUT_PERCENTILES, written, base_dir)
     core_io.write_table(df_band,   primary_dir, OUT_BAND,        written, base_dir)
-    core_io.write_table(illustrations["top_fiar"],    illus_dir, OUT_TOP_FIAR,    written, base_dir)
-    core_io.write_table(illustrations["top_premium"], illus_dir, OUT_TOP_PREMIUM, written, base_dir)
-    core_io.write_table(df_unstable,  diag_dir, OUT_TOP_NOFLOOR, written, base_dir)
     core_io.write_table(df_attrition, diag_dir, OUT_ATTRITION,   written, base_dir)
     if not df_moe.empty:
         core_io.write_table(df_moe, diag_dir, OUT_INCOME_MOE, written, base_dir)
@@ -3204,9 +3102,8 @@ def producer_manifest(root: str) -> tuple[str, str]:
 
 def _print_report(
     df_audit: pd.DataFrame, df_dist: pd.DataFrame, df_bench: pd.DataFrame, df_band: pd.DataFrame,
-    df_h1: pd.DataFrame, df_ctx: pd.DataFrame, illustrations: dict[str, pd.DataFrame],
-    manifest: dict, written: list[str], df_attrition: pd.DataFrame,
-    input_hashes: dict[str, str], warnings: list[str], report_mode: str,
+    df_h1: pd.DataFrame, df_ctx: pd.DataFrame, manifest: dict, written: list[str],
+    df_attrition: pd.DataFrame, input_hashes: dict[str, str], warnings: list[str], report_mode: str,
 ) -> None:
     """The console report, in its fixed order, and the warnings after it."""
     # ---- report -------------------------------------------------------
@@ -3217,7 +3114,6 @@ def _print_report(
     report_band(df_band, report_mode)
     report_h1(df_h1)
     report_context(df_ctx, report_mode)
-    report_illustrations(illustrations, report_mode)
     report_robustness_pointer()
     report_manifest(manifest, written)
     report_debug(df_attrition, input_hashes, report_mode)
@@ -3233,7 +3129,7 @@ def main(report_mode: str = "summary") -> None:
 
     Refuses to run in a pass. Checks 07's producer record, builds and writes the
     basis's fiar_tract_<basis>_<year>.parquet files and tables 01-07 with the
-    appendix illustrations and the diagnostics under the basis's tree
+    diagnostics under the basis's tree
     (output/tables/sq1/ or sq1/owner_income_B25119/), prints the report in
     *report_mode* (one of REPORT_MODES) and writes the manifest. The basis is set
     from the command line before main runs. Returns nothing."""
@@ -3242,7 +3138,7 @@ def main(report_mode: str = "summary") -> None:
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     core_io.require_primary_run("09_SQ1_national")
     started = time.time()
-    base_dir, proc_dir, primary_dir, illus_dir, diag_dir, nfip_path = _resolve_run_dirs()
+    base_dir, proc_dir, primary_dir, diag_dir, nfip_path = _resolve_run_dirs()
 
     written: list[str] = []
     warnings: list[str] = []
@@ -3276,17 +3172,16 @@ def main(report_mode: str = "summary") -> None:
     df_audit, primary = _audit_primary_year(df_fiar_by_year, df_counts, df_unmatched,
                                             warnings)
 
-    (premium_by_year, premium_cbo_aligned_by_year, df_ctx, illustrations,
-     df_unstable) = _policy_level_block(nfip_path, df_fiar_by_year, primary, cpi_u,
-                                        ct_geography_paths(base_dir))
+    (premium_by_year, premium_cbo_aligned_by_year,
+     df_ctx) = _policy_level_block(nfip_path, df_fiar_by_year, primary, cpi_u,
+                                   ct_geography_paths(base_dir))
 
     (df_dist, df_bench, df_h1, df_band, df_pct, df_attrition, df_moe,
      df_incw) = _build_tables(primary, df_fiar_by_year, premium_by_year,
                               premium_cbo_aligned_by_year, cpi_u, df_audit, df_unmatched)
 
-    _write_tables(df_audit, df_dist, df_bench, df_h1, df_ctx, df_pct, df_band, illustrations,
-                  df_unstable, df_attrition, df_moe, df_incw, primary_dir, illus_dir,
-                  diag_dir, written, base_dir)
+    _write_tables(df_audit, df_dist, df_bench, df_h1, df_ctx, df_pct, df_band,
+                  df_attrition, df_moe, df_incw, primary_dir, diag_dir, written, base_dir)
 
     # AFTER the tables are written, never before: the guard deletes a superseded
     # file only once its canonical replacement exists on disk, and the
@@ -3299,8 +3194,8 @@ def main(report_mode: str = "summary") -> None:
                               time.time() - started, df_bench, df_audit, df_band,
                               stale_log, git, input_paths, producer_stale=producer_stale)
 
-    _print_report(df_audit, df_dist, df_bench, df_band, df_h1, df_ctx, illustrations,
-                  manifest, written, df_attrition, input_hashes, warnings, report_mode)
+    _print_report(df_audit, df_dist, df_bench, df_band, df_h1, df_ctx, manifest,
+                  written, df_attrition, input_hashes, warnings, report_mode)
 
 
 if __name__ == "__main__":
@@ -3309,8 +3204,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=ANALYSIS_NAME)
     parser.add_argument("--report-mode", choices=REPORT_MODES, default="summary",
                         help="summary (default): the SQ1/H1 answer only. "
-                             "full: adds earlier-year context, illustrative "
-                             "rankings and every distribution statistic. "
+                             "full: adds earlier-year context and every "
+                             "distribution statistic. "
                              "debug: adds attrition, reconciliation and input hashes.")
     parser.add_argument("--income-basis", choices=INCOME_BASIS_CHOICES,
                         default=DEFAULT_INCOME_BASIS,

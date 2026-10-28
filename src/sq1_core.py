@@ -716,8 +716,7 @@ class BasisPaths:
     """
 
     __slots__ = ("basis", "table_root", "primary_dir", "robustness_dir",
-                 "illustrative_dir", "diagnostics_dir", "appendix_dir",
-                 "primary_manifest", "robustness_manifest",
+                 "diagnostics_dir", "primary_manifest", "robustness_manifest",
                  "primary_log", "robustness_log")
 
     def __init__(self, basis: str) -> None:
@@ -732,9 +731,6 @@ class BasisPaths:
         self.primary_dir = os.path.join(root, "primary")
         self.robustness_dir = os.path.join(root, "robustness")
         self.diagnostics_dir = os.path.join(root, "diagnostics")
-        self.appendix_dir = os.path.join(root, "appendix")
-        # Illustration, not a primary result (CL-3.6).
-        self.illustrative_dir = os.path.join(self.appendix_dir, "illustrative")
         # Each manifest sits with the tables it describes (CL-3.6).
         self.primary_manifest = os.path.join(self.primary_dir, core_io.SQ1_PRIMARY_MANIFEST)
         self.robustness_manifest = os.path.join(self.robustness_dir,

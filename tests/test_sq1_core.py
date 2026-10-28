@@ -1387,8 +1387,7 @@ class TestProducerGuardWiring:
     def _wire_09(self, monkeypatch, sq1, base, proc, nfip):
         monkeypatch.setattr(sq1, "RUN_ROOT", base)
         monkeypatch.setattr(sq1, "_resolve_run_dirs", lambda: (
-            base, proc, os.path.join(base, "p"), os.path.join(base, "i"),
-            os.path.join(base, "d"), nfip))
+            base, proc, os.path.join(base, "p"), os.path.join(base, "d"), nfip))
         monkeypatch.setattr(core_io, "require_clean_working_tree", lambda *a, **k: {})
 
         def sentinel(*a, **k):
