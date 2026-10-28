@@ -111,7 +111,7 @@ of the same kind. Checks focus on aspects relevant for external data users.
 
 ACS 5-year estimates are released without table-level quality filtering
 (unlike 1-year products, which apply a median CV <= 61% threshold;
-U.S. Census Bureau, 2024b, Ch. 13.8). Cell-level annotation codes are
+U.S. Census Bureau, 2024b, Ch. 13.8, p. 13-10). Cell-level annotation codes are
 applied to both products. This script therefore applies its own CV check.
 """
 # %%
@@ -139,8 +139,10 @@ YEARS = list(core_io.run_context().years)
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW_DIR  = os.path.join(BASE_DIR, RAW_DATA_DIR)
 
-# CV threshold per Census Statistical Quality Standards Requirement F1-7 (p. 143).
-# CV = MOE / (1.645 x estimate) x 100. Threshold: CV > 30% = serious data quality issue.
+# CV threshold borrowed from Census Statistical Quality Standards, Requirement
+# F1-7 (p. 143): a product has a serious data quality issue when the CVs of the
+# majority of its key estimates exceed 30%. This script applies the 30% to each
+# tract estimate as a flag. CV = MOE / (1.645 x estimate) x 100.
 CV_THRESHOLD = 30.0
 Z_90CI       = 1.645   # z-value for 90% confidence interval (all ACS MOEs)
 
@@ -531,8 +533,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # CHECK 6: CV distribution (statistical reliability, diagnostic only)
         # ----------------------------------------------------------
         # CV = SE / estimate = (MOE / 1.645) / estimate x 100
-        # Threshold: CV > 30% = serious data quality issue per Census
-        # Statistical Quality Standards Requirement.
+        # CV > 30% flag (see CV_THRESHOLD).
         # This check is diagnostic only: the main FIAR analysis uses all
         # tracts regardless of MOE/CV. Income-class bins (low/middle/high)
         # may apply their own CV ranges at a later analysis stage.
@@ -981,8 +982,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # CHECK 7: CV > 30% (statistical reliability of hh_total)
         # ----------------------------------------------------------
         # CV = SE / estimate = (MOE / 1.645) / estimate x 100
-        # Threshold: CV > 30% = serious data quality issue per Census
-        # Statistical Quality Standards Requirement.
+        # CV > 30% flag (see CV_THRESHOLD).
         #
         # LIMITATION: per-bin MOEs are not available (not requested in
         # 04_acs_data_load.py), so this check assesses only the reliability
@@ -1676,8 +1676,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # CHECK 6: CV distribution (statistical reliability, diagnostic only)
         # ----------------------------------------------------------
         # CV = SE / estimate = (MOE / 1.645) / estimate x 100.
-        # Threshold: CV > 30% = serious data quality issue per Census Statistical
-        # Quality Standards Requirement F1-7.
+        # CV > 30% flag (see CV_THRESHOLD).
         #
         # Exclusion basis is IDENTICAL to B19013 CHECK 6 so the two are
         # comparable (CHECK 12 makes that comparison explicit):
