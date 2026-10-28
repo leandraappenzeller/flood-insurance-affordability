@@ -1,6 +1,0 @@
-cutoff,n_positive_tracts,definitely_below,definitely_above,uncertain,share_uncertain,n_undefined_upper_ratio,interpretation
-0.25,63930,59217,2527,2186,0.03419364930392617,415,bounds use the published 90% MOE on the denominator only; this is NOT a simultaneous confidence interval and ignores covariance between components
-0.33,63930,60130,1728,2072,0.032410448928515564,415,bounds use the published 90% MOE on the denominator only; this is NOT a simultaneous confidence interval and ignores covariance between components
-0.5,63930,61420,688,1822,0.02849992178945722,415,bounds use the published 90% MOE on the denominator only; this is NOT a simultaneous confidence interval and ignores covariance between components
-0.67,63930,62216,189,1525,0.023854215548255904,415,bounds use the published 90% MOE on the denominator only; this is NOT a simultaneous confidence interval and ignores covariance between components
-0.75,63930,62482,104,1344,0.021022993899577663,415,bounds use the published 90% MOE on the denominator only; this is NOT a simultaneous confidence interval and ignores covariance between components
