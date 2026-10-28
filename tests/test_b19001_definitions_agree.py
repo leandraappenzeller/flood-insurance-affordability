@@ -1,8 +1,7 @@
 """test_b19001_definitions_agree.py - the B19001 bracket definitions agree
 
 COVERS    04_acs_data_load; 05_acs_quality_check;
-          07_acs_nfip_match.interpolate_median_from_b19001; 10_SQ2_threshold;
-          core_stats
+          07_acs_nfip_match.interpolate_median_from_b19001; core_stats
 PINS      -
 FIXTURES  -
 DATA      synthetic only
@@ -10,12 +9,11 @@ REGISTER  -
 
 The sixteen ACS B19001 household-income classes have ONE definition of their dollar
 bounds, core_stats.B19001_BOUNDS, from which core_stats derives the midpoints and the
-column order, and from which two consumers derive what they use:
+column order, and from which one consumer derives what it uses:
 
   A  core_stats.B19001_BOUNDS / B19001_MIDPOINTS / B19001_COLS / B19001_OPEN_TOP_CLOSE
   B  07_acs_nfip_match.B19001_COLS                   the matched files' bracket columns
   C  07_acs_nfip_match.interpolate_median_from_b19001  the vintage rescue's edges
-  D  10_SQ2_threshold.B19001_BOUNDS                  the HBS_interp variant, open top open
 
 and two places name the classes on their own:
 
@@ -26,13 +24,13 @@ One definition is not a proof of its values. The published edges and the closure
 therefore stated here once more, independently, as EXPECTED_BOUNDS, and every place is
 asserted against that table: a change to the one definition is a change against this
 module, not a tautology. The open top (hh_200k_plus) is asserted AS IT STANDS: A closes
-it at B19001_OPEN_TOP_CLOSE, C follows that closure, A's top midpoint is the centre
-of the closed class, and D leaves it open at infinity and never interpolates inside it -
-two conventions, both pinned, so a silent "fix" of either side fails.
+it at B19001_OPEN_TOP_CLOSE, C follows that closure, and A's top midpoint is the centre
+of the closed class. (D, 10_SQ2_threshold's open-top copy for the HBS interpolation,
+went with the HBS table in CL-5.11.)
 
 HOW EACH PLACE IS READ. A by import: a core module whose import runs no analysis.
-B and D by loading their stage by file path, the way tests/test_threshold.py loads 10:
-their values are derived at import and exist only at run time. C by BEHAVIOUR: 07's
+B by loading its stage by file path: its values are derived at import and exist only
+at run time. C by BEHAVIOUR: 07's
 interpolator is called on synthetic distributions that place the median at the centre
 and at the third point of each class, which pins both edges of every class the rescue
 actually uses. G and H by AST from the source text: G is local to a function; H is a
@@ -48,7 +46,6 @@ import math
 import os
 import sys
 
-import pandas as pd
 import pytest
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -127,14 +124,6 @@ def _place_b_and_c():
     return list(match.B19001_COLS), match.interpolate_median_from_b19001
 
 
-def _place_d():
-    threshold = _load_stage("10_SQ2_threshold.py", "_b19001_guard_threshold")
-    values = _assigned(_tree("src/10_SQ2_threshold.py"), "B19001_BOUNDS")
-    assert len(values) == 1, "10 must define B19001_BOUNDS exactly once"
-    return ({c: (float(lo), float(hi)) for c, (lo, hi) in threshold.B19001_BOUNDS.items()},
-            threshold)
-
-
 def _place_g() -> list[str]:
     # D4.4: 05's BIN_COLS is a module constant now; the loaded module's value
     values = _assigned(_tree("src/05_acs_quality_check.py"), "BIN_COLS")
@@ -154,18 +143,16 @@ def _place_h() -> list[str]:
 
 A_COLS, A_MID, A_BOUNDS, A_CLOSURE = _place_a()
 B_COLS, C_INTERPOLATE = _place_b_and_c()
-D_BOUNDS, TR = _place_d()
 G_COLS = _place_g()
 H_COLS = _place_h()
 
 NAMED_PLACES = [
     ("core_stats", A_COLS),
     ("07 B19001_COLS", B_COLS),
-    ("10 B19001_BOUNDS", list(D_BOUNDS)),
     ("05 BIN_COLS", G_COLS),
     ("04 labels", H_COLS),
 ]
-BOUND_SOURCES = [("core_stats", A_BOUNDS), ("10", D_BOUNDS)]
+BOUND_SOURCES = [("core_stats", A_BOUNDS)]
 
 
 def _rescue_median(counts_by_class: dict[str, float]) -> float:
@@ -193,10 +180,9 @@ class TestTheSixteenNames:
 class TestTheClosedClasses:
 
     @pytest.mark.parametrize("cls", CLOSED_CLASSES)
-    def test_bounds_match_the_table_in_core_stats_and_10(self, cls):
+    def test_bounds_match_the_table_in_core_stats(self, cls):
         expected = EXPECTED_BOUNDS[cls]
         assert A_BOUNDS[cls] == expected, f"{cls}: core_stats {A_BOUNDS[cls]}"
-        assert D_BOUNDS[cls] == expected, f"{cls}: 10 {D_BOUNDS[cls]}"
 
     @pytest.mark.parametrize("source,bounds", BOUND_SOURCES, ids=[s for s, _ in BOUND_SOURCES])
     def test_classes_are_contiguous_with_no_gap_and_no_overlap(self, source, bounds):
@@ -240,7 +226,7 @@ class TestTheClosedClasses:
 class TestTheOpenTop:
 
     def test_it_opens_at_the_published_edge_everywhere(self):
-        assert A_BOUNDS[OPEN_CLASS][0] == D_BOUNDS[OPEN_CLASS][0] == OPEN_CLASS_OPENS_AT
+        assert A_BOUNDS[OPEN_CLASS][0] == OPEN_CLASS_OPENS_AT
         assert core_stats.B19001_OPEN_TOP_OPENS_AT == OPEN_CLASS_OPENS_AT
         assert core_stats.B19001_OPEN_CLASS == OPEN_CLASS
         assert A_BOUNDS[CLOSED_CLASSES[-1]][1] == OPEN_CLASS_OPENS_AT
@@ -255,21 +241,3 @@ class TestTheOpenTop:
 
     def test_07s_rescue_closes_it_at_the_same_value(self):
         assert _rescue_median({OPEN_CLASS: 40.0}) == (OPEN_CLASS_OPENS_AT + EXPECTED_CLOSURE) / 2
-
-    def test_10_leaves_it_open(self):
-        assert math.isinf(D_BOUNDS[OPEN_CLASS][1])
-
-    def test_10s_interpolation_never_splits_the_open_class(self):
-        """One tract whose households all sit in the open class and whose implied
-        income cutoff falls inside it: the step rule counts the whole class, and the
-        interpolation variant must count exactly the same, because an open class has
-        no upper edge to interpolate towards. Were the class closed, the variant would
-        count a fraction and differ from the step rule."""
-        row = {col: 0.0 for col in TR.B19001_COLS}
-        row.update({OPEN_CLASS: 40.0, "hh_total": 40.0, "unit_id": "12086010200",
-                    "propertyState": "FL", "median_premium": 1_000.0})
-        # inside the open class under either convention
-        y_star = OPEN_CLASS_OPENS_AT + 60_000.0
-        out = TR.compute_hbs(pd.DataFrame([row]), 1_000.0 / y_star)
-        assert out.loc[0, "HBS"] == pytest.approx(1.0)
-        assert out.loc[0, "HBS_interp"] == pytest.approx(out.loc[0, "HBS"])

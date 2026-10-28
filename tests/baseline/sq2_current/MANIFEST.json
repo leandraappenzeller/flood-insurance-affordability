@@ -47,11 +47,6 @@
       "sha256": "09e5411aba84637842f78c5e3df25f8cf34f9d9c1039a742b537e0d719e1520f",
       "bytes": 46162
     },
-    "output/tables/sq2/primary/threshold_h3_hbs.csv": {
-      "strategy": "copy",
-      "sha256": "4881ae6b525df8b35958a161672aa467b3a7bf5ab8ca87c5c399042198c8b188",
-      "bytes": 4946005
-    },
     "output/tables/sq2/robustness/threshold_h3_robustness.csv": {
       "strategy": "copy",
       "sha256": "33d3cfba64ab49f598d86dcbc4436e2968829140f0773fe93ca2adb43fb0fdac",

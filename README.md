@@ -95,7 +95,7 @@ manifest.
 | `10_SQ2_threshold.py` | `nfip_sfh_analysis.parquet`, 07b's unit files, `fiar_tract_B19013_<year>`, `acs_analysis_<baseline year>`, sq2_hls's mandatory points | `output/tables/sq2/primary/threshold_h3_*`; per-cell panels and profiles in `data/processed/` | 3,250 s |
 | `10b_SQ2_robustness.py` | the same inputs as 10 | `output/tables/sq2/robustness/` (including the H2 year-change test) | 505 s |
 | `10d_SQ2_regime_coefficients.py` | `threshold_h3_summary.csv` and 10's inputs | `output/tables/sq2/primary/threshold_h3_regime_coefficients.csv`, `threshold_h3_control_means.csv` | 2 s |
-| `10e_SQ2_slopes.py` | 10's summary, HLS set and grid, per-cell files | `output/tables/sq2/primary/threshold_h3_slopes_*`, `threshold_h3_second_threshold.csv` | 326 s |
+| `10e_SQ2_slopes.py` | 10's summary, HLS set and grid, per-cell files | `output/tables/sq2/primary/threshold_h3_slopes_*` | 326 s |
 | `sq2_segmented.py` | 10's per-cell panels and profiles, `threshold_h3_summary.csv` | `output/tables/sq2/robustness/sq2_segmented_breakpoints.csv`; figure `output/figures/sq2/sq2r_segmented_vs_hansen.png` (sha256 in its manifest) | 100 s |
 | `scripts/sq2_h2a_breadth.py` | 10's CER panel, 10b's H2 year-change table | `output/tables/sq2/diagnostics/h2a_breadth/` (Appendix E, both windows) | 1 s |
 | `sq2_build_durlauf_johnson.py` | `hansen/dur_john.dat` | `data/reference/dur_john_python.csv` | |

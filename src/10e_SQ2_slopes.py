@@ -1,20 +1,16 @@
-"""10e_SQ2_slopes.py - runner: slopes over the HLS set, second-threshold extension
+"""10e_SQ2_slopes.py - runner: slopes over the HLS set
 
 PURPOSE   10_SQ2_threshold.py reports the two regime slopes at tau_hat, and
           tau_hat has a confidence SET around it (Stage 2b, Hidalgo-Lee-Seo)
           that is wide and disconnected on several cells. SCOPE A refits the
           production model at EVERY gamma the set accepts, so a reader can see
           whether the reported slope pattern is a property of the set or of the
-          point. SCOPE B is one labelled extension: conditional on q > tau_hat,
-          does the production Stage-1 existence test find a SECOND threshold
-          inside the upper regime? Three thesis-primary cells only
-          (SECOND_THRESHOLD_CELLS).
+          point. (A second scope, a second-threshold test in the upper regime,
+          was removed in CL-5.11: the thesis reports none.)
           IT ASSIGNS NO VERDICT AND RESTATES NONE: the H3 verdicts are decided
           once, by 10, and no output here carries a verdict column. Scope A's
           two shares are DESCRIPTIVE SENSITIVITY over a set of candidate
-          thresholds; Scope B is a labelled extension on the footing of the
-          Stage-4B level-jump test. Both caveats are written into the artefact
-          headers.
+          thresholds; the caveat is written into the artefact header.
 INPUTS    data/processed/nfip_sfh_analysis.parquet  <- 03
           data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet  <- 10_SQ2_threshold
           data/processed/threshold_h3_lr_profile_CDI_FIAR_censoring_controls.parquet
@@ -62,17 +58,15 @@ INPUTS    data/processed/nfip_sfh_analysis.parquet  <- 03
             rebuilt through 10's build_analysis_frame; the two unit files, read through 10's
             build_base_panel, are recorded from the D4.8 run on (D4.6-2)
 OUTPUTS   output/tables/sq2/primary/sq2_slopes_manifest.json
-          output/tables/sq2/primary/threshold_h3_second_threshold.csv
           output/tables/sq2/primary/threshold_h3_slopes_over_set.parquet
           output/tables/sq2/primary/threshold_h3_slopes_summary.csv
             slopes_over_set: one row per accepted gamma per cell (~158k rows); slopes_summary: one
-            row per cell (values at tau_hat, envelope, the two shares); second_threshold: one row
-            per thesis-primary cell
+            row per cell (values at tau_hat, envelope, the two shares)
             log output/logs/sq2_slopes.log
-RUN       python src/10e_SQ2_slopes.py [--allow-dirty] [--n-boot N]; after 10.
+RUN       python src/10e_SQ2_slopes.py [--allow-dirty]; after 10.
 CONTENTS  1 IMPORTS AND CONFIGURATION    ANALYSIS_NAME
           2 READING 10's TABLES          _read_inputs
-          3 SCOPE A AND SCOPE B          _run_scope_a
+          3 SCOPE A                      _run_scope_a
           4 OUTPUT AND REPORTING         _write_csv_with_header
           5 MAIN                         main
 CONTRACT  NOTHING IS RE-IMPLEMENTED: the sample, design, fit, covariance, slope
@@ -114,8 +108,7 @@ import core_io  # noqa: E402
 RUN_ROOT: str = core_io.run_root()
 import sq2_slopes as slopes  # noqa: E402
 
-ANALYSIS_NAME: str = ("SQ2 H3 regime slopes over the HLS confidence set, plus "
-                      "the upper-regime second-threshold extension")
+ANALYSIS_NAME: str = "SQ2 H3 regime slopes over the HLS confidence set"
 
 # The three artefacts this stage READS are named by 10's own constants
 # (THRESHOLD_H3_SUMMARY_FILENAME, THRESHOLD_H3_HLS_SET_FILENAME,
@@ -123,15 +116,6 @@ ANALYSIS_NAME: str = ("SQ2 H3 regime slopes over the HLS confidence set, plus "
 # CL-1 B4 this file spelled all three again.
 MANIFEST_FILENAME = "sq2_slopes_manifest.json"
 LOG_PATH: str = os.path.join("output", "logs", "sq2_slopes.log")
-
-#: Scope B runs on the thesis primaries only, named here rather than inferred, so
-#: a change to the primary set is a visible edit and not a silent re-scoping.
-SECOND_THRESHOLD_CELLS: list[tuple] = [
-    ("FIAR", "CER", "bivariate"),
-    ("FIAR", "CDI", "censoring_controls"),
-    ("FIAR", "DII", "censoring_controls"),
-]
-
 
 # #####################################################################
 # 2  READING 10's TABLES
@@ -186,7 +170,7 @@ def _summary_row_for(summary: pd.DataFrame, key: tuple,
 
 
 # #####################################################################
-# 3  SCOPE A AND SCOPE B
+# 3  SCOPE A
 # #####################################################################
 
 def _run_scope_a(tr: Any, hls_mod: Any, df: pd.DataFrame,
@@ -194,15 +178,14 @@ def _run_scope_a(tr: Any, hls_mod: Any, df: pd.DataFrame,
                  results_dir: str) -> dict[str, Any]:
     """SCOPE A: refit every accepted gamma of every cell, write both artefacts.
 
-    Returns what Scope B and the manifest need: the per-cell designs (Scope B
-    reuses them), both frames, both output paths and the worst tau_hat pin.
+    Returns what the manifest needs: both frames, both output paths and the
+    worst tau_hat pin.
     """
     summary, hls_set, hls_grid = inputs["summary"], inputs["hls_set"], inputs["hls_grid"]
     print("\n%s\nSCOPE A: slopes over the HLS accepted set, %d cells\n%s"
           % ("=" * 70, len(hls_set), "=" * 70))
     over_set_frames: list[pd.DataFrame] = []
     summary_rows: list[dict[str, Any]] = []
-    designs: dict[tuple, dict[str, Any]] = {}
     pin_worst: dict[str, float] = {}
 
     for _, set_row in hls_set.iterrows():
@@ -215,7 +198,6 @@ def _run_scope_a(tr: Any, hls_mod: Any, df: pd.DataFrame,
 
         design = slopes.cell_design(tr, df, summary_row)
         slopes.assert_matches_committed_panel(design, summary_row, proc_dir)
-        designs[key] = design
 
         t_cell = time.perf_counter()
         over = slopes.slopes_over_set_for_cell(tr, design, accepted, summary_row)
@@ -252,48 +234,9 @@ def _run_scope_a(tr: Any, hls_mod: Any, df: pd.DataFrame,
              slopes.SLOPES_SUMMARY_FILENAME, len(slopes_summary)))
     print("  tau_hat pin: worst |diff| over all twelve cells = %.3e (tolerance %.0e)"
           % (max(pin_worst.values()), slopes.PIN_TOLERANCE))
-    return {"designs": designs, "over_all": over_all,
+    return {"over_all": over_all,
             "slopes_summary": slopes_summary, "over_path": over_path,
             "ssum_path": ssum_path, "pin_worst": pin_worst}
-
-
-def _run_scope_b(tr: Any, inputs: dict[str, Any],
-                 designs: dict[tuple, dict[str, Any]], n_boot: int, seed: int,
-                 results_dir: str) -> tuple:
-    """SCOPE B: the second-threshold extension on SECOND_THRESHOLD_CELLS.
-
-    Reuses Scope A's designs, so the sample is the one already pinned. Writes the
-    table and returns (frame, path).
-    """
-    print("\n%s\nSCOPE B: second threshold in the upper regime, %d cells "
-          "(labelled extension)\n%s"
-          % ("=" * 70, len(SECOND_THRESHOLD_CELLS), "=" * 70))
-    second_rows: list[dict[str, Any]] = []
-    for key in SECOND_THRESHOLD_CELLS:
-        summary_row = _summary_row_for(inputs["summary"], key,
-                                       inputs["summary_filename"])
-        design = designs[key]
-        t_cell = time.perf_counter()
-        row = slopes.second_threshold_for_cell(tr, design, summary_row,
-                                               n_boot, seed)
-        second_rows.append(row)
-        if row["testable"]:
-            print("  %-8s %-4s %-19s  n_upper %6d  supF %8.3f  p_boot %.4f  "
-                  "B=%d  tau2=%s  [%.1fs]"
-                  % (key[0], key[1], key[2], row["n_upper"], row["supF"],
-                     row["p_boot"], row["B"],
-                     ("%.6f" % row["tau2_hat"]) if row["tau2_hat"] is not pd.NA
-                     else "(p >= 0.05)", time.perf_counter() - t_cell))
-        else:
-            print("  %-8s %-4s %-19s  NOT TESTABLE: %s"
-                  % (key[0], key[1], key[2], row["not_testable_reason"]))
-
-    second = pd.DataFrame(second_rows)
-    second_path = os.path.join(results_dir, slopes.SECOND_THRESHOLD_FILENAME)
-    _write_csv_with_header(second, second_path,
-                           slopes.SECOND_THRESHOLD_HEADER_COMMENT)
-    print("\n  wrote %s (%d rows)" % (slopes.SECOND_THRESHOLD_FILENAME, len(second)))
-    return second, second_path
 
 
 # #####################################################################
@@ -331,9 +274,8 @@ def manifest_input_paths(tr: Any, inputs: dict[str, Any], nfip_path: str,
 
 
 def _write_manifest(inputs: dict[str, Any], nfip_path: str, proc_dir: str,
-                    results_dir: str, scope_a: dict[str, Any], second_path: str,
-                    n_boot: int, seed: int, git: dict[str, Any], tr: Any,
-                    t0: float) -> None:
+                    results_dir: str, scope_a: dict[str, Any],
+                    git: dict[str, Any], tr: Any, t0: float) -> None:
     """MANIFEST -- every output declared (the Part C lesson)."""
     slopes_summary, over_all = scope_a["slopes_summary"], scope_a["over_all"]
     pin_worst = scope_a["pin_worst"]
@@ -347,18 +289,17 @@ def _write_manifest(inputs: dict[str, Any], nfip_path: str, proc_dir: str,
         base_dir=BASE_DIR,
         input_paths=[p for p in input_paths if os.path.exists(p)],
         outputs=[core_io.project_relative(p, BASE_DIR)
-                 for p in (scope_a["over_path"], scope_a["ssum_path"], second_path)],
+                 for p in (scope_a["over_path"], scope_a["ssum_path"])],
         runtime_seconds=runtime,
         git=git,
-        seed=seed,
+        seed=None,
         extra={
             **core_io.primary_reads_extra(
                 [p for p in input_paths if os.path.exists(p)]),   # PASS-1, ruling 2
             "role": ("Scope A: the production slopes refitted at every gamma the "
                      "HLS confidence set accepts, with the envelope and two "
-                     "DESCRIPTIVE shares. Scope B: a LABELLED EXTENSION testing "
-                     "for a second threshold inside the upper regime. Neither "
-                     "recomputes nor restates any H3 verdict."),
+                     "DESCRIPTIVE shares. It neither recomputes nor restates "
+                     "any H3 verdict."),
             "accepted_set_definition": (
                 "acceptance on the FULL Stage-2 grid, rebuilt by the 13_figures "
                 "Part E route and pinned exactly (==) against "
@@ -378,26 +319,17 @@ def _write_manifest(inputs: dict[str, Any], nfip_path: str, proc_dir: str,
                                "NOT inference"),
                 "randomness": "none; Scope A is deterministic",
             },
-            "scope_b": {
-                "cells": ["/".join(k) for k in SECOND_THRESHOLD_CELLS],
-                "n_boot": n_boot,
-                "seed": seed,
-                "regime_floor_frac": float(tr.MIN_REGIME_FRAC),
-                "min_n_upper_required": slopes.SECOND_MIN_N_UPPER,
-                "min_per_subregime_required": slopes.SECOND_MIN_PER_SUBREGIME,
-                "status": "labelled extension; enters no verdict",
-            },
             "tracked_digest": digest,
         },
     )
     core_io.write_manifest(os.path.join(results_dir, MANIFEST_FILENAME),
                            manifest, BASE_DIR)
-    print("\nSaved %s, %s, %s and %s (%.1fs)."
+    print("\nSaved %s, %s and %s (%.1fs)."
           % (slopes.SLOPES_OVER_SET_FILENAME, slopes.SLOPES_SUMMARY_FILENAME,
-             slopes.SECOND_THRESHOLD_FILENAME, MANIFEST_FILENAME, runtime))
+             MANIFEST_FILENAME, runtime))
 
 
-def _print_report(ssum: pd.DataFrame, second: pd.DataFrame) -> None:
+def _print_report(ssum: pd.DataFrame) -> None:
     """Console report. Reporting only -- reads what was just computed."""
     print("\n%s" % ("=" * 108))
     print("SCOPE A -- SLOPE ENVELOPE OVER THE HLS ACCEPTED SET (descriptive; no "
@@ -421,32 +353,14 @@ def _print_report(ssum: pd.DataFrame, second: pd.DataFrame) -> None:
     print("  sign / p<.05 are DESCRIPTIVE SENSITIVITY over the accepted set, not "
           "inference and not an H3 verdict.")
 
-    print("\n%s" % ("=" * 108))
-    print("SCOPE B -- SECOND THRESHOLD IN THE UPPER REGIME (labelled extension; "
-          "enters no verdict)")
-    print("=" * 108)
-    for _, r in second.iterrows():
-        if not r["testable"]:
-            print("  %-8s%-5s%-19s  not testable: %s"
-                  % (r["threshold_variable"], r["outcome"], r["specification"],
-                     r["not_testable_reason"]))
-            continue
-        t2 = ("%.6f" % r["tau2_hat"]) if r["tau2_hat"] is not pd.NA else "-"
-        print("  %-8s%-5s%-19s  n_upper %6d  supF %8.3f  p_boot %.4f  tau2_hat %s"
-              % (r["threshold_variable"], r["outcome"], r["specification"],
-                 r["n_upper"], r["supF"], r["p_boot"], t2))
-    print("  " + "-" * 104)
-    print("  Conditional on the estimated tau_hat; post-selection; p_boot does "
-          "not correct for that selection.")
-
 
 # #####################################################################
 # 5  MAIN
 # #####################################################################
 
-def main(allow_dirty: bool = False, n_boot: int | None = None) -> None:
-    """Drive both scopes: read 10's tables, rebuild the frame, Scope A, Scope B,
-    the console report, the manifest. Each step is one helper above (CL-1 B4)."""
+def main(allow_dirty: bool = False) -> None:
+    """Drive the sweep: read 10's tables, rebuild the frame, Scope A, the console
+    report, the manifest. Each step is one helper above (CL-1 B4)."""
     core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
     t0 = time.perf_counter()
     git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty,
@@ -462,38 +376,30 @@ def main(allow_dirty: bool = False, n_boot: int | None = None) -> None:
 
     inputs = _read_inputs(tr, results_dir)
 
-    n_boot = int(n_boot) if n_boot is not None else int(tr.FINAL_N_BOOT)
-    seed = int(tr.RANDOM_SEED)
-
     print("\n%s\nRebuilding the panel (10's own builders)\n%s" % ("=" * 70, "=" * 70))
     df = tr.build_analysis_frame(proc_dir, nfip_path, announce=False)
 
     scope_a = _run_scope_a(tr, hls_mod, df, inputs, proc_dir, results_dir)
-    second, second_path = _run_scope_b(tr, inputs, scope_a["designs"], n_boot,
-                                       seed, results_dir)
 
-    _print_report(scope_a["slopes_summary"], second)
+    _print_report(scope_a["slopes_summary"])
 
-    _write_manifest(inputs, nfip_path, proc_dir, results_dir, scope_a,
-                    second_path, n_boot, seed, git, tr, t0)
+    _write_manifest(inputs, nfip_path, proc_dir, results_dir, scope_a, git, tr, t0)
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(
-        description="SQ2 H3 regime slopes across the HLS confidence set, plus the "
-                    "upper-regime second-threshold extension. Assigns no verdict.")
+        description="SQ2 H3 regime slopes across the HLS confidence set. "
+                    "Assigns no verdict.")
     ap.add_argument("--allow-dirty", action="store_true",
                     help="run with an uncommitted working tree (the manifest "
                          "records that it was dirty)")
-    ap.add_argument("--n-boot", type=int, default=None,
-                    help="Scope B bootstrap draws (default: 10's FINAL_N_BOOT)")
     args = ap.parse_args()
 
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
     try:
-        main(allow_dirty=args.allow_dirty, n_boot=args.n_boot)
+        main(allow_dirty=args.allow_dirty)
     finally:
         sys.stdout = _orig
         _tee.close()

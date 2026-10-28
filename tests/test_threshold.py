@@ -729,46 +729,6 @@ class TestRegeocodingFlag:
 
 
 # =============================================================
-# TEST CLASS 6 — HBS(tau*) household translation
-# =============================================================
-
-class TestComputeHBS:
-    """
-    Setup: one tract, median_premium=1000, tau_hat chosen so Y* = 13,000
-    (inside the hh_10k_15k bracket, which spans 10,000-15,000 with midpoint
-    12,500). hh_lt10k=20, hh_10k_15k=30, hh_15k_20k=50, hh_total=100, all
-    other B19001 columns 0.
-    """
-
-    def _df(self) -> pd.DataFrame:
-        row = {col: 0.0 for col in tr.B19001_COLS}
-        row.update({"hh_lt10k": 20.0, "hh_10k_15k": 30.0, "hh_15k_20k": 50.0})
-        row.update({
-            "unit_id": "12086010200", "propertyState": "FL",
-            "median_premium": 1000.0, "hh_total": 100.0,
-        })
-        return pd.DataFrame([row])
-
-    def test_step_function_counts_whole_classes_by_midpoint(self) -> None:
-        tau_hat = 1000.0 / 13_000.0  # Y* = 13,000
-        out = tr.compute_hbs(self._df(), tau_hat)
-        # midpoints 5,000 and 12,500 are < 13,000 -> included; 17,500 is not.
-        assert out.loc[0, "HBS"] == pytest.approx(0.5)
-
-    def test_interpolation_splits_the_straddling_bracket(self) -> None:
-        tau_hat = 1000.0 / 13_000.0  # Y* = 13,000, inside [10k,15k)
-        out = tr.compute_hbs(self._df(), tau_hat)
-        # hh_lt10k fully in (20) + 60% of hh_10k_15k (0.6*30=18) = 38/100
-        assert out.loc[0, "HBS_interp"] == pytest.approx(0.38)
-
-    def test_low_mid_high_sum_to_overall(self) -> None:
-        tau_hat = 1000.0 / 13_000.0
-        out = tr.compute_hbs(self._df(), tau_hat)
-        total = out.loc[0, "HBS_low"] + out.loc[0, "HBS_mid"] + out.loc[0, "HBS_high"]
-        assert total == pytest.approx(out.loc[0, "HBS"])
-
-
-# =============================================================
 # TEST CLASS 7 — sq2_core.aggregate_outcome_year (DuckDB, real synthetic policies)
 # =============================================================
 
@@ -890,10 +850,10 @@ class TestIncomeTercileSingleSource:
 
     The class was written when income_tercile_interaction() was this file's
     second consumer; that function was deleted on 2026-08-07 as unreached
-    and its one test with it. The masks themselves
-    are very much live -- hbs_by_income_tercile() reaches them from main(), and
-    10b_SQ2_robustness sets tr._PROC_DIR to reach them directly -- so the
-    boundary, NaN and quantile-engine contracts below still hold the line.
+    and its one test with it; hbs_by_income_tercile(), the last caller from
+    main(), went in CL-5.11. The masks stay the one cut 10b can reach (setting
+    tr._PROC_DIR), so the boundary, NaN and quantile-engine contracts below still
+    hold the line.
 
     These tests reach _income_tercile_masks() on a plain import, so _PROC_DIR is
     None and the LOCAL CUT is the branch under test, asked for with local_ok=True

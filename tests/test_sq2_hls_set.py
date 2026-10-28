@@ -265,13 +265,3 @@ class TestMandatoryPointLoader:
     def test_missing_artefact_raises(self, tmp_path):
         with pytest.raises(FileNotFoundError):
             H.load_mandatory_points(str(tmp_path), "FIAR", "CER", "bivariate")
-
-
-def test_the_b999_header_names_its_own_file():
-    """Parked 2026-08-23, closed D4.1: 10b's B = 999 set carries the same
-    definitions under its own file name; 10's header is unchanged."""
-    assert (TR.hls_set_header_comment(TR.THRESHOLD_H3_HLS_SET_FILENAME)
-            == TR.HLS_SET_HEADER_COMMENT)
-    b999 = TR.hls_set_header_comment("threshold_h3_hls_set_b999.csv")
-    assert b999.startswith("# threshold_h3_hls_set_b999.csv - ")
-    assert b999.splitlines()[1:] == TR.HLS_SET_HEADER_COMMENT.splitlines()[1:]

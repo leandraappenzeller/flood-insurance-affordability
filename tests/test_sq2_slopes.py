@@ -5,7 +5,7 @@ COVERS    10_SQ2_threshold; 10e_SQ2_slopes; core_io.{load_sibling,
           cell_key, intermediates_stem, read_exact, slope_row_at}
 PINS      runs git (git history / working-tree state)
 FIXTURES  inputs, hls_mod, threshold_mod, rebuilt
-DATA      needs 10's LR-profile parquets; 7 of 19 ids skip without it
+DATA      needs 10's LR-profile parquets; 7 of 17 ids skip without it
 REGISTER  D1; D3; D5; X-019
 
 PURPOSE
@@ -44,13 +44,13 @@ WHAT ELSE IS PINNED
 * component_id agrees with sq2_hls.mask_components, and every accepted row of the
   49-point grid view falls inside a derived component.
 * Scope A is DETERMINISTIC: sq2_slopes draws no randomness at all (source sweep),
-  and a repeated sweep is bit-identical. Scope B's seed is recorded.
-* The manifest declares ALL THREE artefacts. (The Part C lesson: an artefact the
+  and a repeated sweep is bit-identical; the manifest records no seed.
+* The manifest declares BOTH artefacts. (The Part C lesson: an artefact the
   manifest does not name is an artefact nobody can trace.)
 * NO VERDICT is recomputed or restated -- neither module names assign_h3_verdict,
   and no output carries a verdict column.
 * core_io.tracked_digest reproduces its own documented recipe.
-* NONE of the three artefacts is ledger-guarded today. Asserted so the fact is
+* NEITHER artefact is ledger-guarded today. Asserted so the fact is
   recorded rather than remembered; this test does not add them.
 
 RUN
@@ -86,7 +86,6 @@ HLS_SET_PATH = os.path.join(SQ2_TABLE_DIR, "threshold_h3_hls_set.csv")
 HLS_GRID_PATH = os.path.join(SQ2_TABLE_DIR, "threshold_h3_hls_grid.csv")
 OVER_SET_PATH = os.path.join(SQ2_TABLE_DIR, slopes.SLOPES_OVER_SET_FILENAME)
 SLOPES_SUMMARY_PATH = os.path.join(SQ2_TABLE_DIR, slopes.SLOPES_SUMMARY_FILENAME)
-SECOND_PATH = os.path.join(SQ2_TABLE_DIR, slopes.SECOND_THRESHOLD_FILENAME)
 MANIFEST_PATH = os.path.join(SQ2_TABLE_DIR, "sq2_slopes_manifest.json")
 
 
@@ -384,12 +383,10 @@ def test_the_sweep_is_reproducible(rebuilt, inputs, threshold_mod):
     assert a == b
 
 
-def test_scope_b_records_its_seed_and_draw_count():
+def test_the_manifest_records_a_deterministic_sweep():
     man = _read_manifest()
-    sb = man["scope_b"]
-    assert isinstance(sb["seed"], int)
-    assert isinstance(sb["n_boot"], int) and sb["n_boot"] > 0
-    assert man["seed"] == sb["seed"]
+    assert man["seed"] is None
+    assert "scope_b" not in man
     assert man["scope_a"]["randomness"].startswith("none")
 
 
@@ -403,16 +400,15 @@ def _read_manifest():
     return json.load(open(MANIFEST_PATH, encoding="utf-8"))
 
 
-def test_the_manifest_declares_all_three_artefacts():
+def test_the_manifest_declares_both_artefacts():
     """An artefact the manifest does not name is an artefact nobody can trace.
     Part C shipped without one such declaration; this is the check that
     would have caught it."""
     man = _read_manifest()
     declared = set(man["outputs"])
-    for fn in (slopes.SLOPES_OVER_SET_FILENAME, slopes.SLOPES_SUMMARY_FILENAME,
-               slopes.SECOND_THRESHOLD_FILENAME):
+    for fn in (slopes.SLOPES_OVER_SET_FILENAME, slopes.SLOPES_SUMMARY_FILENAME):
         assert "output/tables/sq2/primary/%s" % fn in declared, (fn, sorted(declared))
-    assert len(declared) == 3
+    assert len(declared) == 2
 
 
 def test_every_declared_output_exists_on_disk():
@@ -437,44 +433,10 @@ def test_the_manifest_records_the_pin_and_the_set_definition():
 
 def test_no_output_carries_a_verdict_column():
     for path, label in ((OVER_SET_PATH, slopes.SLOPES_OVER_SET_FILENAME),
-                        (SLOPES_SUMMARY_PATH, slopes.SLOPES_SUMMARY_FILENAME),
-                        (SECOND_PATH, slopes.SECOND_THRESHOLD_FILENAME)):
+                        (SLOPES_SUMMARY_PATH, slopes.SLOPES_SUMMARY_FILENAME)):
         df = _read_produced(path, label)
         for col in df.columns:
             assert "verdict" not in col.lower(), (label, col)
-
-
-# =============================================================
-# 7  SCOPE B ADMISSIBILITY
-# =============================================================
-
-
-def test_a_cell_that_is_not_testable_reports_no_statistics():
-    """'not testable' must mean NOT TESTED -- never tested and then withheld."""
-    df = _read_produced(SECOND_PATH, slopes.SECOND_THRESHOLD_FILENAME)
-    for _, r in df.iterrows():
-        if bool(r["testable"]):
-            assert pd.notna(r["supF"]) and pd.notna(r["p_boot"])
-            assert str(r["status"]) == "tested"
-            # tau2_hat is populated ONLY on rejection
-            if float(r["p_boot"]) >= 0.05:
-                assert pd.isna(r["tau2_hat"]), slopes.cell_key(r)
-            else:
-                assert pd.notna(r["tau2_hat"]), slopes.cell_key(r)
-        else:
-            assert str(r["status"]) == slopes.SECOND_NOT_TESTABLE
-            assert str(r["not_testable_reason"]).strip() != ""
-            for c in ("supF", "p_boot", "tau2_hat", "B", "seed"):
-                assert pd.isna(r[c]), (slopes.cell_key(r), c)
-
-
-def test_the_upper_regime_floor_is_five_percent_of_the_subsample(threshold_mod):
-    """Author decision D3: the floor stays the production 5 %, of the SUB-sample."""
-    df = _read_produced(SECOND_PATH, slopes.SECOND_THRESHOLD_FILENAME)
-    for _, r in df.iterrows():
-        assert float(r["regime_floor_frac"]) == float(threshold_mod.MIN_REGIME_FRAC)
-        assert int(r["floor_n_per_subregime"]) == int(
-            np.floor(float(threshold_mod.MIN_REGIME_FRAC) * int(r["n_upper"])))
 
 
 # =============================================================

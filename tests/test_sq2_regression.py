@@ -2064,6 +2064,43 @@ RETIRED = RETIRED + _retire(
             "SQ2 baseline re-captured from the same artefacts at 0c1ab4a"),
 )
 
+# ===============================================================
+# CL-5.11 (2026-10-28) - four SQ2 tables the thesis does not cite
+# ===============================================================
+# 10 no longer writes threshold_h3_candidate_comparison.csv,
+# threshold_h3_poverty_missing_profile.csv and threshold_h3_hbs.csv; 10b no
+# longer writes threshold_h3_hls_set_b999.csv. The two C2 new_file entries that
+# made up LEDGER since the 2026-09 re-freeze named the first two: their artefacts
+# are gone, so they are retired. threshold_h3_hbs.csv left ARTEFACTS, MANIFEST.json
+# and the frozen copies with them. What remains to license is the two frozen
+# manifests' list of written files.
+RETIRED = RETIRED + _retire(
+    tuple(e for e in _C2_SPECIFICATION if e.change == "new_file"),
+    on="2026-10-28",
+    reason=("spent: CL-5.11 removed both artefacts (the common-sample candidate "
+            "comparison and the poverty-missing profile) with their producer code"),
+)
+_CL511_2026_10: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq2/primary/threshold_h3_manifest.json",
+        columns=("/outputs/*",),
+        change="modified",
+        task="CL-5.11 (2026-10-28), uncited SQ2 tables removed",
+        reason=("10 stops writing threshold_h3_candidate_comparison.csv, "
+                "threshold_h3_poverty_missing_profile.csv and threshold_h3_hbs.csv, "
+                "so /outputs lists three files fewer; no number moves"),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq2/robustness/sq2_robustness_manifest.json",
+        columns=("/outputs/*",),
+        change="modified",
+        task="CL-5.11 (2026-10-28), uncited SQ2 tables removed",
+        reason=("10b stops writing threshold_h3_hls_set_b999.csv (the B = 999 "
+                "sensitivity of one cell), so /outputs lists one file fewer"),
+    ),
+)
+LEDGER = _CL511_2026_10
+
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:
     """Every ledger entry covering *artefact*."""

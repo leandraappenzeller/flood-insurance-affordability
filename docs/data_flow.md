@@ -193,10 +193,10 @@ flowchart LR
   S_09e_income_basis_comparison -->|"2 files"| T_output_tables_sq1
   S_09f_SQ1_benchmark_2020 -->|"5 files"| T_output_tables_sq1
   T_output_tables_sq2[("output/tables/sq2")]
-  S_10_SQ2_threshold -->|"6 files"| T_output_tables_sq2
-  S_10b_SQ2_robustness -->|"3 files"| T_output_tables_sq2
+  S_10_SQ2_threshold -->|"3 files"| T_output_tables_sq2
+  S_10b_SQ2_robustness -->|"2 files"| T_output_tables_sq2
   S_10d_SQ2_regime_coefficients -->|"2 files"| T_output_tables_sq2
-  S_10e_SQ2_slopes -->|"3 files"| T_output_tables_sq2
+  S_10e_SQ2_slopes -->|"2 files"| T_output_tables_sq2
   T_output_figures[("output/figures")]
   S_11_SQ3_equity -->|"2 files"| T_output_figures
   T_output_tables_sq3[("output/tables/sq3")]
@@ -281,10 +281,10 @@ flowchart LR
   S_09_SQ1_national -->|"fiar_tract_B19013_YYYY.parquet"| P_10b_SQ2_robustness
   S_09_SQ1_national -->|"fiar_tract_B19013_YYYY.parquet"| P_sq2_hls
   PT_output_tables_sq2[("pairs/2024_2025/output/tables/sq2")]
-  P_10_SQ2_threshold -->|"7 files"| PT_output_tables_sq2
-  P_10b_SQ2_robustness -->|"3 files"| PT_output_tables_sq2
+  P_10_SQ2_threshold -->|"4 files"| PT_output_tables_sq2
+  P_10b_SQ2_robustness -->|"2 files"| PT_output_tables_sq2
   P_10d_SQ2_regime_coefficients -->|"2 files"| PT_output_tables_sq2
-  P_10e_SQ2_slopes -->|"3 files"| PT_output_tables_sq2
+  P_10e_SQ2_slopes -->|"2 files"| PT_output_tables_sq2
   PT_output_tables_sq3[("pairs/2024_2025/output/tables/sq3")]
   P_11_SQ3_equity -->|"5 files"| PT_output_tables_sq3
   PT_output_figures[("pairs/2024_2025/output/figures")]

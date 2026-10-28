@@ -46,15 +46,13 @@ INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
             (D4.6-2)
 OUTPUTS   output/tables/sq2/robustness/sq2_robustness_manifest.json
           output/tables/sq2/robustness/threshold_h2_year_change.csv
-          output/tables/sq2/robustness/threshold_h3_hls_set_b999.csv  -> 13
           output/tables/sq2/robustness/threshold_h3_robustness.csv  -> 13
             output/tables/sq2/robustness/ (the smoke mirror under --mode smoke):
             threshold_h3_robustness: one row per (variant, outcome) - verdict, the existence and
             confirmatory slope p (raw), tau_hat and its LR 95 % set, Delta-beta with its HC0 SE,
             the fitted values at tau_hat, verdict_changed_vs_primary, the weak-identification
             flags, the inherited support of an imposed-tau outcome, and four tau-comparison columns
-            no variant fills (always empty; a register finding). threshold_h3_hls_set_b999: one
-            row, the HLS set of HLS_B_SENS_CELL at B = 999 in threshold_h3_hls_set.csv's schema.
+            no variant fills (always empty; a register finding).
             threshold_h2_year_change: one row per outcome, the policy-weighted 2023->2024 mean
             change with a county-block 95 % CI in pp, the two-sided and one-sided-adverse p, a
             per-outcome verdict; CTU descriptive; DII_combined role robustness (SQ2-DED)
@@ -64,10 +62,9 @@ RUN       python src/10b_SQ2_robustness.py [--mode smoke|final] [--n-boot N]
             the default draw count (ROB_N_BOOT_DEFAULT) is below 10's final one.
 CONTENTS  1 IMPORTS AND CONFIGURATION                 ROBUSTNESS_FILENAME
           2 ONE VARIANT: SAMPLE, ESTIMATE, SUPPORT    _build_panel
-          3 HLS B SENSITIVITY (A.6)                   hls_b_sensitivity
-          4 THE BATTERY AND ITS REPORT                run_robustness
-          5 H2 - THE YEAR-CHANGE TEST                 H2_FILENAME
-          6 MAIN                                      main
+          3 THE BATTERY AND ITS REPORT                run_robustness
+          4 H2 - THE YEAR-CHANGE TEST                 H2_FILENAME
+          5 MAIN                                      main
 CONTRACT  FIAR candidate only (C2.4): nothing here reads THRESHOLD_CANDIDATES;
           every variant is equal-tract OLS (D4) with no controls; the slope test
           is one-sided, so a variant can only fail to support H3. The H3
@@ -111,16 +108,6 @@ RUN_ROOT: str = core_io.run_root()
 
 ROBUSTNESS_FILENAME = core_io.THRESHOLD_H3_ROBUSTNESS_TABLE
 
-#: A.6 / A.7: the primary grid bootstrap runs at B = HLS_B_PRIMARY = 399. ONE
-#: cell is re-run at 999 as the declared sensitivity. Why this cell: CDI is the
-#: outcome whose Stage-2 profile carries the tightest cluster of local minima
-#: (Part B), so it is where the per-point quantile has the most to resolve.
-#: Why only one: B sets the precision of the per-point quantile, not the
-#: resolution of the set -- that is the grid's -- so a second cell would buy a
-#: second draw of the same fact at 2.5x the cost of the primary run.
-HLS_B_SENSITIVITY: int = 999
-HLS_B_SENS_CELL: tuple[str, str, str] = ("FIAR", "CDI", "censoring_controls")
-HLS_B_SENS_FILENAME = core_io.THRESHOLD_H3_HLS_SET_B999_TABLE
 ROB_N_BOOT_DEFAULT = 500   # robustness default (< 10_SQ2 --mode final's 2000)
 
 ANALYSIS_NAME: str = "SQ2 H3 robustness battery — alternative specifications"
@@ -480,49 +467,7 @@ def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) 
 
 
 # #####################################################################
-# 3  HLS B SENSITIVITY (A.6)
-# #####################################################################
-
-def hls_b_sensitivity(tr, df, seed: int):
-    """Re-run ONE cell's HLS set at B = 999 and return it in the set schema.
-
-    SAME SCHEMA AS threshold_h3_hls_set.csv, built by the SAME function
-    (tr.build_hls_set_table), so the B = 399 and B = 999 rows are read with one
-    set of definitions -- outer hull, measure, component count -- and the `B`
-    column is what distinguishes them. Nothing here re-implements the set.
-    """
-    cand, outcome, specification = HLS_B_SENS_CELL
-    q_col = tr.THRESHOLD_CANDIDATES[cand]
-    controls = tr.controls_for(outcome, specification)
-    sub, _meta = tr.prepare_cell_sample(df, outcome, q_col, controls)
-    y = sub[outcome].to_numpy(dtype=float)
-    q = sub[q_col].to_numpy(dtype=float)
-    X = (sub[controls].to_numpy(dtype=float) if controls
-         else np.empty((len(sub), 0), dtype=float))
-    grid = tr.build_threshold_grid(q, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
-    tau_hat, sse_seq, fit = tr.estimate_threshold(y, q, X, grid, controls or None)
-    hls = tr._hls_set_for_cell(y, q, X, grid, sse_seq, tau_hat, cand, outcome,
-                               specification, seed, b=HLS_B_SENSITIVITY)
-    # The Hansen comparison columns come from the same cell, so the sensitivity
-    # row is readable on its own rather than only against the primary table.
-    eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat,
-                                 nonpar=tr.ETA_NONPAR_PRIMARY)
-    lr = (tr.lr_sequence_and_ci(sse_seq, grid, fit["sse"], len(y),
-                                eta["eta_hat_sq"]) if eta["ok"] else None)
-    row = {
-        "threshold_variable": cand, "outcome": outcome,
-        "specification": specification, "tau_hat": float(tau_hat),
-        "_hls": hls,
-        "tau_ci_low": lr["tau_ci_low"] if lr else float("nan"),
-        "tau_ci_high": lr["tau_ci_high"] if lr else float("nan"),
-        "tau_ci_n_components": lr["n_components_robust"] if lr else 0,
-        "tau_ci_failure_reason": eta["failure_reason"],
-    }
-    return tr.build_hls_set_table([row])
-
-
-# #####################################################################
-# 4  THE BATTERY AND ITS REPORT
+# 3  THE BATTERY AND ITS REPORT
 # #####################################################################
 
 def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame:
@@ -775,7 +720,7 @@ def _print_robustness(frame: pd.DataFrame) -> None:
 
 
 # #####################################################################
-# 5  H2 - THE YEAR-CHANGE TEST
+# 4  H2 - THE YEAR-CHANGE TEST
 # #####################################################################
 
 # --- H2 — DO THE COVERAGE OUTCOMES CHANGE 2023 -> 2024? ---
@@ -1026,7 +971,7 @@ def _print_h2(frame: pd.DataFrame) -> None:
 
 
 # #####################################################################
-# 6  MAIN
+# 5  MAIN
 # #####################################################################
 
 def main(mode: str = "final", n_boot: int | None = None,
@@ -1083,15 +1028,6 @@ def main(mode: str = "final", n_boot: int | None = None,
     print(f"\nSaved {ROBUSTNESS_FILENAME} ({len(frame)} rows) to {os.path.relpath(path, BASE_DIR)}")
     _print_robustness(frame)
 
-    # --- HLS B sensitivity (A.6): one cell at B = 999 beside the 399 primary ---
-    b999 = hls_b_sensitivity(tr, df, tr.RANDOM_SEED)
-    b999_path = os.path.join(results_dir, HLS_B_SENS_FILENAME)
-    with open(b999_path, "w", encoding="utf-8", newline="") as fh:
-        fh.write(tr.hls_set_header_comment(HLS_B_SENS_FILENAME))
-        b999.to_csv(fh, index=False, lineterminator="\n")
-    print(f"\nSaved {HLS_B_SENS_FILENAME} ({len(b999)} row) to "
-          f"{os.path.relpath(b999_path, BASE_DIR)}")
-
     # H2 -- a PRIMARY hypothesis test, hosted here for the panel (see the section
     # header above h2_year_change). It reuses the panel and each outcome's H3
     # estimation sample, and shares this stage's bootstrap size and seed rather
@@ -1111,13 +1047,8 @@ def main(mode: str = "final", n_boot: int | None = None,
         script="10b_SQ2_robustness.py",
         base_dir=BASE_DIR,
         input_paths=[i.path for i in inputs if os.path.exists(i.path)],
-        # The B = 999 sensitivity table is DECLARED here, not just written: an
-        # artefact a stage produces without naming it in its own manifest cannot
-        # be traced back to the run that made it (same defect and same fix as
-        # 510d3d49 in stage 10, 2026-08-23).
         outputs=[core_io.project_relative(path, BASE_DIR),
                  core_io.project_relative(h2_path, BASE_DIR),
-                 core_io.project_relative(b999_path, BASE_DIR),
                  LOG_PATH.replace(os.sep, "/")],
         runtime_seconds=time.time() - started,
         git=git,

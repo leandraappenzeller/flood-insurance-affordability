@@ -128,9 +128,9 @@ ARTEFACTS: tuple[tuple[str, str], ...] = (
     # D-RULE move (2026-08-02): the three citable threshold tables left
     # data/processed/ for output/tables/sq2/. Contents unchanged — the move
     # was verified by SHA-256 before and after — so re-freezing is a path
-    # update, not a numbers update.
+    # update, not a numbers update. (The third, threshold_h3_hbs.csv, was
+    # removed with its producer code in CL-5.11.)
     ("output/tables/sq2/primary/threshold_h3_summary.csv", COPY),
-    ("output/tables/sq2/primary/threshold_h3_hbs.csv", COPY),
     ("output/tables/sq2/robustness/threshold_h3_robustness.csv", COPY),
     # CL-1 B5a (2026-09-16): the PRIMARY Stage-2b confidence set (HLS grid
     # bootstrap, primary since 2026-08-22) joins the frozen set, captured with

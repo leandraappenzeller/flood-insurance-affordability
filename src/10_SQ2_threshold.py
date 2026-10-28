@@ -135,12 +135,9 @@ OUTPUTS   data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet
               -> no stage (inspection artefact)
           data/processed/threshold_h3_residual_diagnostics_DII_poverty_censoring_controls.parquet
               -> no stage (inspection artefact)
-          output/tables/sq2/primary/threshold_h3_candidate_comparison.csv
-          output/tables/sq2/primary/threshold_h3_hbs.csv  -> 13
           output/tables/sq2/primary/threshold_h3_hls_grid.csv  -> 10e, 13
           output/tables/sq2/primary/threshold_h3_hls_set.csv  -> 10e, 13
           output/tables/sq2/primary/threshold_h3_manifest.json
-          output/tables/sq2/primary/threshold_h3_poverty_missing_profile.csv
           output/tables/sq2/primary/threshold_h3_summary.csv
               -> 10d, 10e, sq2_segmented, 13
             data/processed: the per-cell intermediates, stem
@@ -155,7 +152,7 @@ CONTENTS  (top-down; each section opens with a "# <n>  <TITLE>" banner between
           1 IMPORTS AND CONFIGURATION              ANALYSIS_STATES
           2 SAMPLES, PANELS AND OUTCOMES           apply_filter
           3 ESTIMATION CORE                        ThresholdSampleTooThin
-          4 INCOME TERCILES AND HBS(tau*)          _national_income_tercile_cuts
+          4 INCOME TERCILES                        _national_income_tercile_cuts
           5 SPECIFICATIONS, VERDICTS AND LABELS    fiar_ratio_to_pct
           6 OUTPUT LAYOUT                          resolve_out_dirs
           7 CELLS AND THE STAGE LOOP               vif
@@ -216,7 +213,6 @@ import core_geo
 import core_stats
 import labels as GL  # noqa: E402
 import nfip_universes
-from core_stats import B19001_COLS, B19001_MIDPOINTS
 from sq2_core import aggregate_outcome_year_ct_harmonised
 
 # 07b, the C20 unit stage: its unit panel is this stage's analysis universe
@@ -383,12 +379,6 @@ REGEOCODE_OFFSET_RATIO: float = 0.50
 # applied in apply_outcome_base_filters(), which carries the reasoning.
 MIN_POLICIES_BOTH_YEARS: int = MIN_POLICIES_PER_TRACT
 
-
-# B19001 income-bracket midpoints (USD) and their column order are imported from
-# core_stats at the top of this file -- ONE copy for the repo.
-HBS_LOW_COLS:  list[str] = [c for c, m in B19001_MIDPOINTS.items() if m < 35_000]
-HBS_MID_COLS:  list[str] = [c for c, m in B19001_MIDPOINTS.items() if 35_000 <= m < 100_000]
-HBS_HIGH_COLS: list[str] = [c for c, m in B19001_MIDPOINTS.items() if m >= 100_000]
 CONTROL_COLS: list[str] = ["homeownership_rate", "poverty_rate", "sfha_share", "prefirm_share"]
 
 #   "CBO"  -> FIAR_median = median_premium / median_hh_income (CBO 2017
@@ -438,7 +428,7 @@ def build_base_panel(proc_dir: str) -> tuple[pd.DataFrame, AttritionLog]:
     every state if "ALL"). One row per UNIT, keyed unit_id; an unmerged unit is
     the tract it always was. It supplies q = FIAR_median (the unit FIAR),
     w = n_policies (baseline), the pooled outcome inputs of both snapshots, the
-    baseline censoring shares, the B19001 brackets for HBS and the ACS count
+    baseline censoring shares, the B19001 brackets and the ACS count
     sums the controls are built from.
 
     The unit panel's baseline-snapshot columns carry the suffix _y0; they are
@@ -2378,27 +2368,8 @@ def lr_sequence_and_ci(
     }
 
 # #####################################################################
-# 4  INCOME TERCILES AND HBS(tau*)
+# 4  INCOME TERCILES
 # #####################################################################
-
-
-# =============================================================
-# HBS(tau*) — household-level translation
-# -------------------------------------------------------------
-# The brief's "Step E" (its Section 3.3); see the crosswalk in the module
-# docstring. Deliberately not lettered here: that letter once collided with
-# main()'s own stage E, which writes threshold_h3_summary.csv.
-# =============================================================
-
-# Bracket (lower, upper) USD boundaries, in B19001_MIDPOINTS order -- used
-# only by the linear-interpolation sensitivity variant of HBS.
-B19001_BOUNDS: dict[str, tuple[float, float]] = {
-    col: (lo, hi) for col, (lo, hi) in core_stats.B19001_BOUNDS.items()}
-# This variant leaves the top class OPEN, unlike the closure core_stats names for
-# the midpoint and the rescue: a class with no upper edge has nothing to interpolate
-# towards, so it is counted whole or not at all (the isfinite test below).
-B19001_BOUNDS[core_stats.B19001_OPEN_CLASS] = (
-    core_stats.B19001_BOUNDS[core_stats.B19001_OPEN_CLASS][0], float("inf"))
 
 
 # Set once by main() so the scope-free tercile helper can locate fiar_tract without
@@ -2483,11 +2454,11 @@ def _income_tercile_masks(
     """
     Policy-weighted terciles of tract median household income (B19013), cut EXACTLY as
     10_SQ2_indicators.py's assign_income_groups() does (weight = baseline
-    in-force policies). SINGLE source for EVERY tercile cut in this script -- which
-    since 2026-08-07 means the HBS-by-tercile decomposition alone, the other
-    consumers having moved to 10b_SQ2_robustness.py. It stays a shared helper
-    because 10b reaches it directly (setting tr._PROC_DIR first), so a tract
-    cannot land in a different low/medium/high band depending on which file asked.
+    in-force policies). SINGLE source for EVERY tercile cut in this script. Since
+    CL-5.11 (the HBS table removed) no stage output calls it; it stays, tested, as
+    the helper 10b can reach (setting tr._PROC_DIR first), so a tract cannot land
+    in a different low/medium/high band depending on which file asked, and the
+    pass keeps declaring the cut file (stage_inputs) it would read.
 
     The cut POINTS come from the FULL national baseline panel (_national_income_tercile_
     cuts), NOT from the *inc*/*w* passed in, whenever INCOME_TERCILES_NATIONAL is set and
@@ -2529,192 +2500,6 @@ def _income_tercile_masks(
     }
     return masks, float(lo_cut), float(hi_cut)
 
-
-def compute_hbs(df: pd.DataFrame, tau_hat: float,
-                premium_col: str = "median_premium") -> pd.DataFrame:
-    """
-    Translate tau_hat to the household level (proposal Section 3.3).
-    Y* = premium / tau_hat, where *premium_col* MUST match the premium
-    definition tau_hat was estimated on -- "median_premium" for the CBO
-    definition (FIAR_median = median_premium/income) or "mean_premium" for
-    the Choi definition (FIAR_mean = mean_premium/income), per
-    FIAR_DEFINITION_COLS. Mixing premium definitions here (e.g. always using
-    median_premium regardless of which FIAR_DEFINITION_COLS entry tau_hat came
-    from) would silently bias Y* and therefore HBS.
-
-    HBS(tau*) = share of households in B19001 classes whose midpoint < Y*,
-    per tract (default: step function -- whole classes only). A linear-
-    interpolation sensitivity variant (HBS_interp) is also reported: within
-    the single bracket straddling Y* (by boundary, not midpoint), households
-    are assumed uniformly distributed and only the sub-bracket share below Y*
-    is counted.
-
-    Returns
-    -------
-    pd.DataFrame
-        One row per unit: unit_id, propertyState, Y_star, hh_total, HBS,
-        HBS_low/mid/high (cut on B19001 bracket boundaries, so no class is
-        split), and HBS_interp (sensitivity variant).
-    """
-    # PROVENANCE: no Hansen analogue — own addition (household-burden-share translation of tau_hat).
-    Y_star = df[premium_col] / tau_hat
-
-    below_step = pd.DataFrame(index=df.index)
-    for col, mid in B19001_MIDPOINTS.items():
-        below_step[col] = np.where(Y_star > mid, df[col], 0.0)
-
-    below_interp = below_step.copy()
-    for col, (lo, hi) in B19001_BOUNDS.items():
-        straddles = (Y_star > lo) & (Y_star <= hi) & np.isfinite(hi)
-        frac = ((Y_star - lo) / (hi - lo)).clip(0.0, 1.0)
-        below_interp[col] = np.where(straddles, df[col] * frac, below_step[col])
-
-    hh_total = df["hh_total"].replace(0, np.nan)
-    out = pd.DataFrame({
-        "unit_id": df["unit_id"], "propertyState": df["propertyState"],
-        "Y_star": Y_star, "hh_total": df["hh_total"],
-        "HBS": below_step[B19001_COLS].sum(axis=1) / hh_total,
-        "HBS_low": below_step[HBS_LOW_COLS].sum(axis=1) / hh_total,
-        "HBS_mid": below_step[HBS_MID_COLS].sum(axis=1) / hh_total,
-        "HBS_high": below_step[HBS_HIGH_COLS].sum(axis=1) / hh_total,
-        "HBS_interp": below_interp[B19001_COLS].sum(axis=1) / hh_total,
-    })
-    return out
-
-
-def hbs_by_income_tercile(
-    hbs: np.ndarray, inc: np.ndarray, w: np.ndarray,
-) -> tuple[pd.DataFrame, np.ndarray, float, float]:
-    """
-    HBS on the SAME groups as 10_SQ2_indicators.py: policy-weighted national
-    terciles of tract median household income. This is a DIFFERENT cut from compute_hbs()'s
-    HBS_low/mid/high -- those partition the BURDENED HOUSEHOLDS by their own B19001 income
-    band and so SUM to HBS. Here whole TRACTS are grouped by neighbourhood median income
-    and the mean HBS WITHIN each tercile is reported: a CONDITIONAL mean, NOT an additive
-    decomposition. The three group means do not sum to HBS; their POLICY-WEIGHTED average
-    recovers the (policy-weighted) overall HBS. Per group we report n_tracts, the unweighted
-    tract-mean HBS (same convention as the printed "Overall"), and the policy-weighted mean
-    HBS (the 10_SQ2_indicators-consistent statistic).
-
-    Returns (summary DataFrame low/medium/high; per-unit tercile-label array aligned to the
-    inputs, "" for income-unmatched units; lo_cut, hi_cut).
-
-    *hbs* is the HBS per unit, *inc* the unit's median household income and *w*
-    its policy weight, all aligned.
-    """
-    # PROVENANCE: no Hansen analogue — own addition (HBS by income tercile).
-    masks, lo_cut, hi_cut = _income_tercile_masks(inc, w)
-    bands = {"low": (float("-inf"), lo_cut), "medium": (lo_cut, hi_cut), "high": (hi_cut,
-                                                                                  float("inf"))}
-    labels = np.full(len(hbs), "", dtype=object)
-    rows = []
-    for g in ("low", "medium", "high"):
-        m = masks[g]
-        labels[m] = g
-        valid = m & np.isfinite(hbs)
-        wv = w[valid]
-        mean_uw = float(np.mean(hbs[valid])) if valid.any() else float("nan")
-        mean_pw = float(np.sum(hbs[valid] * wv) / np.sum(wv)) if wv.sum() > 0 else float("nan")
-        rows.append({
-            "income_tercile": g, "income_lo": bands[g][0], "income_hi": bands[g][1],
-            "n_tracts": int(m.sum()), "hbs_mean": mean_uw, "hbs_mean_pw": mean_pw,
-        })
-    return pd.DataFrame(rows), labels, lo_cut, hi_cut
-
-
-def build_hbs_table(
-    df: pd.DataFrame, results: dict[str, dict[str, Any]], q_col: str, premium_col: str,
-) -> tuple[pd.DataFrame, pd.DataFrame] | None:
-    """
-    For the primary run: HBS(tau_hat) per tract, at CER's OWN estimated
-    threshold, on CER's OWN estimation sample.
-
-    CER is the threshold this translation is about. It is the extensive margin --
-    whether a household keeps a policy at all -- so "how many households face a
-    premium at or above tau_hat times their income" is the question its tau
-    answers. CDI/DII condition on survival and have their own (different) breaks;
-    translating one outcome's tau through another outcome's sample would describe
-    neither.
-
-    The sample comes from prepare_outcome_sample(), NOT from a second filter
-    written here, so the households counted are exactly the ones the threshold was
-    estimated on. *premium_col* is FIAR_DEFINITION_COLS's partner of *q_col* --
-    compute_hbs()'s Y* = premium / tau_hat is only meaningful when the premium
-    definition matches the FIAR definition tau_hat came from.
-
-    This is a TRANSLATION of an estimate, not an estimate: it re-runs no
-    regression, re-searches no threshold, and enters no verdict.
-
-    Returns (per-unit frame, income-tercile summary), or None when CER did not
-    estimate.
-    """
-    cer = results.get("CER")
-    if cer is None or not cer.get("estimation_ok"):
-        return None
-    tau_hat = float(cer["tau_hat"])
-    if not np.isfinite(tau_hat) or tau_hat <= 0:
-        return None
-
-    sub, _ = prepare_outcome_sample(df, "CER", q_col)
-    sub = sub.reset_index(drop=True)
-    needed = [premium_col, "hh_total", "median_hh_income", "unit_id",
-              "propertyState"] + list(B19001_COLS)
-    missing = [col for col in needed if col not in sub.columns]
-    if missing:
-        raise KeyError(
-            f"build_hbs_table(): the assembled panel is missing {missing} -- HBS is a "
-            f"B19001 household-bracket statistic and cannot be computed without them. "
-            f"They come from fiar_tract_{BASELINE_YEAR}; check that Steps B/C did not "
-            f"drop them.")
-
-    hbs = compute_hbs(sub, tau_hat, premium_col).reset_index(drop=True)
-    inc = sub["median_hh_income"].to_numpy(dtype=float)
-    wt = sub["weight"].to_numpy(dtype=float)
-    tercile_summary, labels, lo_cut, hi_cut = hbs_by_income_tercile(
-        hbs["HBS"].to_numpy(dtype=float), inc, wt)
-
-    hbs = hbs.assign(
-        income_tercile=labels,
-        median_hh_income=inc,
-        weight=wt,
-        fiar=sub[q_col].to_numpy(dtype=float),
-        outcome="CER",
-        tau_hat=tau_hat,
-        premium_column=premium_col,
-        fiar_definition="CBO",
-        income_tercile_lo_cut=lo_cut,
-        income_tercile_hi_cut=hi_cut,
-    )
-    tercile_summary = tercile_summary.assign(outcome="CER", tau_hat=tau_hat,
-                                             fiar_definition="CBO")
-    return hbs, tercile_summary
-
-
-def print_hbs_report(hbs: pd.DataFrame, tercile_summary: pd.DataFrame) -> None:
-    """HBS console block. Reporting only -- reads what build_hbs_table() computed.
-
-    *hbs* is the HBS table, *tercile_summary* hbs_by_income_tercile's summary.
-    Returns nothing."""
-    tau = float(hbs["tau_hat"].iloc[0])
-    overall_uw = float(hbs["HBS"].mean())
-    wv = hbs["weight"].to_numpy(dtype=float)
-    hv = hbs["HBS"].to_numpy(dtype=float)
-    ok = np.isfinite(hv) & np.isfinite(wv)
-    overall_pw = float(np.sum(hv[ok] * wv[ok])
-                       / np.sum(wv[ok])) if ok.any() and wv[ok].sum() > 0 else float("nan")
-    print(f"\nHousehold burden share at CER's threshold "
-          f"(tau_hat = {fiar_ratio_to_pct(tau):.2f}% of income)")
-    print(f"   Y* = {hbs['premium_column'].iloc[0]} / tau_hat: the income below which a "
-          f"household's premium reaches tau_hat.")
-    print(f"   HBS over {len(hbs):,} tracts: tract-mean {overall_uw:.3f}, "
-          f"policy-weighted {overall_pw:.3f}")
-    print(f"   {'tercile':<8} {'n_tracts':>9} {'HBS (tract-mean)':>18} {'HBS (policy-wt)':>17}")
-    for _, r in tercile_summary.iterrows():
-        print(f"   {r['income_tercile']:<8} {int(r['n_tracts']):>9,} "
-              f"{r['hbs_mean']:>18.3f} {r['hbs_mean_pw']:>17.3f}")
-    print("   (Conditional means by NEIGHBOURHOOD income tercile -- these do NOT sum to "
-          "the overall HBS; the additive split is HBS_low/mid/high, which partitions the "
-          "burdened households by their OWN B19001 bracket.)")
 
 # #####################################################################
 # 5  SPECIFICATIONS, VERDICTS AND LABELS
@@ -2822,18 +2607,12 @@ COMPARISON_CONTROLS: dict[str, list[str]] = {
 # identical specification here -- same model, same grid rule, same alpha, same
 # five stages -- so the comparison is of the VARIABLE and of nothing else.
 #
-# Hansen's rule is reported DESCRIPTIVELY and decides nothing: FIAR remains
-# the thesis threshold variable by preregistration, and poverty_rate is run
-# beside it. Nothing downstream reads which p was smaller.
+# FIAR remains the thesis threshold variable by preregistration, and
+# poverty_rate is run beside it (Appendix G.1); the two are not ranked.
 THRESHOLD_CANDIDATES: dict[str, str] = {
     "FIAR": "FIAR_median",
     "poverty": "poverty_rate",
 }
-HANSEN_CANDIDATE_RULE: str = (
-    "Hansen (2000) Section 5: with two candidate threshold variables, the one "
-    "with the smaller existence p is the better-supported split. DESCRIPTIVE "
-    "here -- FIAR is the preregistered threshold variable and no result "
-    "downstream reads this comparison.")
 
 PRIMARY_SPECIFICATION: dict[str, str] = {
     "CER": SPEC_BIVARIATE,
@@ -3312,7 +3091,7 @@ def _realised_outcome_label(outcome: str, n_full_exit_retained: int) -> str:
 # under output/logs/, and data/processed/ holds INTERMEDIATE artefacts. This stage
 # produces both kinds, so it has two output directories rather than one:
 #
-#   results_dir  threshold_h3_summary.csv, threshold_h3_hbs.csv and the manifest
+#   results_dir  threshold_h3_summary.csv, the two HLS tables and the manifest
 #                — the thesis-ready tables and the record that ties them to a
 #                commit. Under output/tables/sq2/primary/, and therefore version-tracked.
 #   proc_dir     the per-outcome regime panels, bootstrap draws, LR profiles and
@@ -3381,18 +3160,6 @@ HLS_SET_HEADER_COMMENT: str = (
     "STEP 2 = V1 (A.5 DEVIATION); bandwidth = 2.344 s_q n^(-1/5) (A.3).\n")
 
 
-def hls_set_header_comment(filename: str) -> str:
-    """HLS_SET_HEADER_COMMENT with its first line naming *filename* (parked
-    2026-08-23, closed D4.1): 10b writes the same definitions above
-    threshold_h3_hls_set_b999.csv, whose header used to name the B = 399 file.
-    Returns the header text; for THRESHOLD_H3_HLS_SET_FILENAME it is the
-    constant unchanged."""
-    return HLS_SET_HEADER_COMMENT.replace(
-        f"# {THRESHOLD_H3_HLS_SET_FILENAME} - ", f"# {filename} - ", 1)
-
-
-THRESHOLD_H3_CANDIDATE_FILENAME = "threshold_h3_candidate_comparison.csv"
-THRESHOLD_H3_POVERTY_MISSING_FILENAME = "threshold_h3_poverty_missing_profile.csv"
 # NOTE (W6, 2026-07-31): this manifest is NOT part of the frozen SQ2 baseline —
 # tests/baseline/sq2_current watches sq2_indicators_manifest.json and
 # sq2_robustness_manifest.json, not this one. The W6 diagnostic files therefore
@@ -3445,9 +3212,6 @@ def intermediates_stem(outcome: str, threshold_variable: str,
     """
     return f"{outcome}_{threshold_variable}_{specification}"
 
-
-# Household-level translation of the CER threshold (per-unit HBS(tau_hat)).
-THRESHOLD_H3_HBS_FILENAME = core_io.THRESHOLD_H3_HBS_TABLE
 
 SMOKE_N_BOOT: int = 100      # smoke mode: enough to wire/validate, NOT valid for inference
 FINAL_N_BOOT: int = 2000     # final mode: thesis-grade bootstrap draws
@@ -4227,132 +3991,6 @@ def run_h3_analysis(
     return results, all_rows
 
 
-def build_candidate_comparison(
-    df: pd.DataFrame, n_boot: int, seed: int,
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """C2.4: FIAR against poverty_rate, per outcome, ON THE COMMON SAMPLE.
-
-    WHY THE COMMON SAMPLE, AND WHY ONLY HERE. poverty_rate is NaN for 644 of the
-    25,505 panel tracts -- all ACS join misses, none suppressed -- so the two
-    candidates do not otherwise describe the same tracts, and a difference in
-    existence p between them would be partly a difference in sample. Hansen's
-    Section-5 comparison is only meaningful when the two tests are run on one
-    sample, so this table restricts to tracts complete on BOTH candidates and
-    re-estimates.
-
-    The PRIMARY rows in threshold_h3_summary.csv are NOT restricted: each
-    candidate there uses every tract it can, which is the right sample for
-    reporting that candidate, and its n is on the row. The two tables answer
-    different questions and neither is a correction of the other.
-
-    Both are BIVARIATE. Adding controls would make the comparison depend on the
-    control set as well as on the candidate.
-
-    Returns (comparison, dropped_profile) where dropped_profile characterises the
-    tracts the common-sample restriction removes.
-
-    *df* is the analysis frame, *n_boot* and *seed* are passed to each
-    re-estimate.
-    """
-    fiar_col = THRESHOLD_CANDIDATES["FIAR"]
-    pov_col = THRESHOLD_CANDIDATES["poverty"]
-    rows: list[dict[str, Any]] = []
-
-    for outcome in H3_OUTCOMES:
-        base, _meta = prepare_outcome_sample(df, outcome, fiar_col)
-        log: AttritionLog = []
-        common = drop_incomplete(base, [pov_col], f"CAND-{outcome}", log)
-        n_full_fiar, n_common = len(base), len(common)
-        meta = {"n_before_completeness_filter": n_common, "n_full_exit_retained": 0}
-
-        est: dict[str, dict[str, Any]] = {}
-        for cand_name, cand_col in THRESHOLD_CANDIDATES.items():
-            r = estimate_outcome_h3(outcome, common, cand_col, n_boot, seed, meta,
-                                    control_cols=[], specification=SPEC_BIVARIATE,
-                                    threshold_variable=cand_name)
-            for key in ("_panel", "_lr_profile", "_residual_diagnostics", "_regime_vif"):
-                r.pop(key, None)
-            est[cand_name] = r
-
-        rf, rp = est["FIAR"], est["poverty"]
-        # OVERLAP of the two upper regimes: of the tracts each candidate puts
-        # ABOVE its own tau, how many are the same tracts? A candidate can have a
-        # smaller existence p while splitting a completely different set.
-        above_f = (common[fiar_col].to_numpy(dtype=float) > rf.get("tau_hat", np.nan))
-        above_p = (common[pov_col].to_numpy(dtype=float) > rp.get("tau_hat", np.nan))
-        n_af, n_ap = int(above_f.sum()), int(above_p.sum())
-        n_both = int((above_f & above_p).sum())
-        n_either = int((above_f | above_p).sum())
-
-        pf = rf.get("existence_p_raw", float("nan"))
-        pp_ = rp.get("existence_p_raw", float("nan"))
-        # TIES ARE REPORTED AS TIES. Both p-values come from the same plus-one
-        # bootstrap and share its resolution floor 1/(1+B), so at small B they
-        # collide often -- and "poverty wins" would then be an artefact of the
-        # draw count rather than a comparison. The tie is named instead.
-        if not (np.isfinite(pf) and np.isfinite(pp_)):
-            smaller = "undetermined"
-        elif pf == pp_:
-            smaller = f"tie (both {pf:.4g})"
-        else:
-            smaller = "FIAR" if pf < pp_ else "poverty"
-        rows.append({
-            "outcome": outcome,
-            "n_common_sample": n_common,
-            "n_fiar_full_sample": n_full_fiar,
-            "n_dropped_for_common": n_full_fiar - n_common,
-            "tau_hat_FIAR": rf.get("tau_hat", float("nan")),
-            "tau_hat_poverty": rp.get("tau_hat", float("nan")),
-            "existence_p_FIAR": pf,
-            "existence_p_poverty": pp_,
-            "delta_beta_FIAR": rf.get("delta_beta", float("nan")),
-            "delta_beta_poverty": rp.get("delta_beta", float("nan")),
-            "n_above_tau_FIAR": n_af,
-            "n_above_tau_poverty": n_ap,
-            "n_above_both": n_both,
-            "n_above_either": n_either,
-            "jaccard_above": (n_both / n_either) if n_either else float("nan"),
-            "share_of_FIAR_upper_also_poverty_upper": (n_both / n_af) if n_af else float("nan"),
-            "share_of_poverty_upper_also_FIAR_upper": (n_both / n_ap) if n_ap else float("nan"),
-            "hansen_smaller_p_candidate": smaller,
-        })
-
-    comparison = pd.DataFrame(rows)
-    comparison["hansen_rule"] = HANSEN_CANDIDATE_RULE
-    comparison["sample_note"] = (
-        "COMMON SAMPLE: tracts complete on BOTH candidates. The primary rows in "
-        "threshold_h3_summary.csv are on each candidate's own full sample and "
-        "report their own n; these two tables are not corrections of each other.")
-    comparison["specification"] = SPEC_BIVARIATE
-
-    # --- who the 644 are ------------------------------------------------------
-    pov = df[pov_col].to_numpy(dtype=float)
-    missing = ~np.isfinite(pov)
-    prof = pd.DataFrame({
-        "state": df.loc[missing, "propertyState"].to_numpy()
-        if "propertyState" in df.columns else df.loc[missing, "unit_id"].astype(str).str[:2],
-        "n_policies": df.loc[missing, "n_policies"].to_numpy(dtype=float),
-        "fiar": df.loc[missing, fiar_col].to_numpy(dtype=float),
-    })
-    dropped_profile = (prof.groupby("state", as_index=False)
-                       .agg(n_tracts=("n_policies", "size"),
-                            policies_total=("n_policies", "sum"),
-                            policies_median=("n_policies", "median"),
-                            fiar_median=("fiar", "median"))
-                       .sort_values("n_tracts", ascending=False)
-                       .reset_index(drop=True))
-    dropped_profile["share_of_all_missing"] = (
-        dropped_profile["n_tracts"] / max(int(missing.sum()), 1))
-    dropped_profile["note"] = (
-        f"{int(missing.sum())} of {len(df)} panel tracts have no "
-        f"{GL.label('poverty', False)}. "
-        "ALL are ACS join misses (no member tract in the B17001 extract), none is "
-        "a suppressed or zero-denominator value -- see _report_control_exclusions. "
-        "They are dropped from the poverty candidate and from the common sample, "
-        f"and retained in every {GL.label('FIAR', False)} row.")
-    return comparison, dropped_profile
-
-
 def _write_cell_intermediates(r: dict[str, Any], outcome: str, out_dir: str,
                               stem: str) -> None:
     """Pop the per-cell frames off the result dict and write them under *stem*.
@@ -4937,34 +4575,6 @@ def print_cell_matrix(summary: pd.DataFrame) -> None:
     print("  It reaches NO verdict: assign_h3_verdict does not take it.")
 
 
-def print_candidate_comparison(cand: pd.DataFrame, pov_missing: pd.DataFrame) -> None:
-    """C2.4's console block. Reporting only.
-
-    *cand* is the comparison table, *pov_missing* the profile of the tracts
-    missing poverty_rate (build_candidate_comparison's pair). Returns nothing."""
-    print(f"\n  {'outcome':<5} {'n common':>9} {'tau FIAR%':>10} {'tau pov%':>10} "
-          f"{'p FIAR':>9} {'p pov':>9} {'above both':>11} {'Jaccard':>8}  smaller p")
-    print("  " + "-" * 92)
-    for _, r in cand.iterrows():
-        print(f"  {r['outcome']:<5} {int(r['n_common_sample']):>9,} "
-              f"{fiar_ratio_to_pct(r['tau_hat_FIAR']):>10.3f} "
-              f"{100 * r['tau_hat_poverty']:>10.3f} "
-              f"{r['existence_p_FIAR']:>9.4f} {r['existence_p_poverty']:>9.4f} "
-              f"{int(r['n_above_both']):>11,} {r['jaccard_above']:>8.3f}  "
-              f"{r['hansen_smaller_p_candidate']}")
-    print("  " + "-" * 92)
-    print(f"  {HANSEN_CANDIDATE_RULE}")
-    print("  Common sample per outcome; the primary rows above are on each "
-          "candidate's own full sample.")
-    n_missing = int(pov_missing["n_tracts"].sum())
-    print(f"\n  poverty_rate is missing for {n_missing:,} panel tracts (all ACS "
-          f"join misses). Top states:")
-    for _, r in pov_missing.head(8).iterrows():
-        print(f"     {r['state']:<4} {int(r['n_tracts']):>4} tracts, "
-              f"{int(r['policies_total']):>7,} policies "
-              f"(median {r['policies_median']:.0f}/tract)")
-
-
 def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str,
                      n_boot: int) -> None:
     """The primary H3 console report, in the five-stage order. Reporting only --
@@ -5343,38 +4953,6 @@ def main(mode: str = "final", n_boot: int | None = None,
     print_h3_summary(results, q_col, mode, n_boot)
     print_cell_matrix(summary)
 
-    # --- C2.4: the two candidates, on the COMMON sample ------------------
-    print(f"\n{'=' * 70}\nThreshold candidates: FIAR vs poverty_rate "
-          f"(common sample)\n{'=' * 70}")
-    cand, pov_missing = build_candidate_comparison(df, n_boot, RANDOM_SEED)
-    cand_path = os.path.join(results_dir, THRESHOLD_H3_CANDIDATE_FILENAME)
-    cand.to_csv(cand_path, index=False, lineterminator="\n")
-    pov_path = os.path.join(results_dir, THRESHOLD_H3_POVERTY_MISSING_FILENAME)
-    pov_missing.to_csv(pov_path, index=False, lineterminator="\n")
-    print_candidate_comparison(cand, pov_missing)
-    print(f"\nSaved {THRESHOLD_H3_CANDIDATE_FILENAME} ({len(cand)} rows) and "
-          f"{THRESHOLD_H3_POVERTY_MISSING_FILENAME} ({len(pov_missing)} rows).")
-
-    # --- Household translation: CER's tau_hat to the household level --------
-    # The banner goes BEFORE the call because build_hbs_table() re-derives CER's
-    # estimation sample through prepare_outcome_sample(), which logs its filters
-    # the same way Steps 1-3 did. Under this header those lines read as what they
-    # are -- the same sample being reconstructed -- instead of as fresh attrition.
-    print(f"\n{'=' * 70}\nHousehold translation of CER's threshold "
-          f"(re-deriving CER's estimation sample)\n{'=' * 70}")
-    hbs_path: str | None = None
-    hbs_built = build_hbs_table(df, results, q_col, premium_col)
-    if hbs_built is not None:
-        hbs_frame, hbs_terciles = hbs_built
-        hbs_path = os.path.join(results_dir, THRESHOLD_H3_HBS_FILENAME)
-        hbs_frame.to_csv(hbs_path, index=False, lineterminator="\n")
-        print_hbs_report(hbs_frame, hbs_terciles)
-        print(f"\nSaved {THRESHOLD_H3_HBS_FILENAME} ({len(hbs_frame):,} tracts) to "
-              f"{os.path.relpath(hbs_path, base_dir)}")
-    else:
-        print("\nHousehold translation skipped: CER did not estimate, so there is no threshold to "
-              "translate.")
-
     # Every ESTIMATED cell wrote a set, so every one is declared. Walking
     # all_rows rather than H3_OUTCOMES is the point: the manifest names the
     # twelve stems that exist, and a file the run wrote but the manifest does not
@@ -5384,13 +4962,11 @@ def main(mode: str = "final", n_boot: int | None = None,
     # The two Stage-2b tables are DECLARED here, not just written: an artefact a
     # stage produces without naming it in its own manifest cannot be traced back
     # to the run that made it (defect follow-up to the C-code commit, 2026-08-23).
-    outputs = ([summary_path, cand_path, pov_path,
-                hls_set_path, hls_grid_path]
+    outputs = ([summary_path, hls_set_path, hls_grid_path]
                + [os.path.join(out_dir, t.format(stem=st))
                   for t in (THRESHOLD_H3_PANEL_TMPL, THRESHOLD_H3_LR_PROFILE_TMPL,
                             THRESHOLD_H3_RESID_DIAG_TMPL, THRESHOLD_H3_REGIME_VIF_TMPL)
-                  for st in _written]
-               + ([hbs_path] if hbs_path else []))
+                  for st in _written])
     config = {
         "mode": mode, "n_boot": n_boot, "seed": RANDOM_SEED, "spec": MODEL_SPECIFICATION,
         "weighting": WEIGHTING, "fiar_definition": "CBO", "q_col": q_col,

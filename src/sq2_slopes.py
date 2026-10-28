@@ -1,4 +1,4 @@
-"""sq2_slopes.py - library: slopes across the HLS set, second-threshold check
+"""sq2_slopes.py - library: slopes across the HLS set
 
 PURPOSE   10_SQ2_threshold.py reports the two regime slopes AT tau_hat. tau_hat
           is a point estimate with a confidence SET around it (Hidalgo, Lee &
@@ -7,28 +7,25 @@ PURPOSE   10_SQ2_threshold.py reports the two regime slopes AT tau_hat. tau_hat
           statement about ONE member of the set. SCOPE A refits the cell's
           production model at every gamma the HLS set accepts and reports the
           envelope of the three slope quantities plus the share of accepted
-          gamma at which both directional conditions hold. SCOPE B asks, of the
-          three thesis-primary cells only: conditional on q > tau_hat, does the
-          production Stage-1 existence test find a SECOND threshold inside the
-          upper regime? The library behind 10e_SQ2_slopes.py, which drives it.
+          gamma at which both directional conditions hold. The library behind
+          10e_SQ2_slopes.py, which drives it. (SCOPE B, a second-threshold test
+          in the upper regime, was removed in CL-5.11: the thesis reports none.)
 INPUTS    (through 10e) 10's summary, HLS set and HLS grid tables; the per-cell
             lr_profile and panel parquets; 10's builders
 OUTPUTS   (written by 10e) threshold_h3_slopes_over_set.parquet,
-            threshold_h3_slopes_summary.csv, threshold_h3_second_threshold.csv;
-            the file names and the CSV header comments are defined here
+            threshold_h3_slopes_summary.csv; the file names and the CSV header
+            comments are defined here
 CONTENTS  ARTEFACT NAMES                        SLOPES_OVER_SET_FILENAME
-          SCOPE B ADMISSIBILITY (D3)            SECOND_MIN_N_UPPER
           HEADER COMMENTS                       SLOPES_SUMMARY_HEADER_COMMENT
           READING THE COMMITTED ARTEFACTS       read_exact
           THE ACCEPTED SET, REBUILT AND PINNED  accepted_set_for_cell
           SCOPE A: THE SLOPE SWEEP              PIN_COLUMNS
-          SCOPE B: A SECOND THRESHOLD           second_threshold_for_cell
 CONTRACT  The rules below.
 REGISTER  D1-D7 (2026-08-24); CL-1 B4
 
-WHAT NEITHER SCOPE IS
+WHAT THE SWEEP IS NOT
 ---------------------
-NEITHER TOUCHES A VERDICT. The H3 intersection-union verdicts are assigned once,
+IT TOUCHES NO VERDICT. The H3 intersection-union verdicts are assigned once,
 by 10_SQ2_threshold.assign_h3_verdict, and this module neither recomputes nor
 restates them; no artefact here carries a verdict column.
 
@@ -41,18 +38,12 @@ strain. A share of 0.87 is "the pattern holds at 87 % of the accepted grid
 points", and nothing more. That caveat is written into the artefact header, not
 left here.
 
-Scope B is a LABELLED EXTENSION, on the same footing as the Stage-4B level-jump
-test: it conditions on an estimated tau_hat, so its sub-sample is selected on the
-same data (post-selection), and its p-value ignores that selection. It never
-enters any verdict.
-
 NOTHING IS RE-IMPLEMENTED
 -------------------------
-The sample, the design, the fit, the covariance, the slope quantities, the grid
-rule and the existence test all come from 10_SQ2_threshold.py's own functions
-(build_base_panel, assemble_outcomes, build_controls, prepare_cell_sample,
-controls_for, fit_regime_ols, hc0_vcov, regime_relationship,
-build_threshold_grid, existence_test). The acceptance rule comes from sq2_hls.
+The sample, the design, the fit, the covariance and the slope quantities all
+come from 10_SQ2_threshold.py's own functions (build_base_panel,
+assemble_outcomes, build_controls, prepare_cell_sample, controls_for,
+fit_regime_ols, hc0_vcov, regime_relationship). The acceptance rule comes from sq2_hls.
 A second copy of any of them would be a second definition of what was estimated.
 
 THE ACCEPTED SET IS THE FULL-GRID SET (author decision D1, 2026-08-24)
@@ -91,8 +82,6 @@ import core_io
 SLOPES_OVER_SET_FILENAME: str = "threshold_h3_slopes_over_set.parquet"
 #: Scope A, one row per cell.
 SLOPES_SUMMARY_FILENAME: str = "threshold_h3_slopes_summary.csv"
-#: Scope B, one row per thesis-primary cell.
-SECOND_THRESHOLD_FILENAME: str = "threshold_h3_second_threshold.csv"
 
 #: The two per-cell intermediates this module READS, spelled the way 10 spells
 #: them. `{stem}` is not decoration: until 2026-08-21 these files were stemmed on
@@ -104,18 +93,6 @@ SECOND_THRESHOLD_FILENAME: str = "threshold_h3_second_threshold.csv"
 #: spelling cannot drift from the producer's.
 LR_PROFILE_TMPL: str = core_io.THRESHOLD_H3_LR_PROFILE_FILENAME_TMPL
 PANEL_TMPL: str = core_io.THRESHOLD_H3_PANEL_FILENAME_TMPL
-
-# =============================================================
-# SCOPE B ADMISSIBILITY (author decision D3, 2026-08-24)
-# =============================================================
-
-#: The regime floor INSIDE the sub-sample stays the production 5 % (decision 1b):
-#: the sub-sample is a sample, and the rule that makes a split admissible does not
-#: change because the sample is smaller. Taken from 10 at call time, not copied.
-#: Testability is a SEPARATE gate, below.
-SECOND_MIN_N_UPPER: int = 2000
-SECOND_MIN_PER_SUBREGIME: int = 300
-SECOND_NOT_TESTABLE: str = "not testable"
 
 # =============================================================
 # HEADER COMMENTS (written into the CSVs themselves)
@@ -153,30 +130,6 @@ SLOPES_SUMMARY_HEADER_COMMENT: str = (
     "#                 such cells are computed and reported like the rest, and\n"
     "#                 flagged so no reader mistakes a full-support envelope for\n"
     "#                 an informative one.\n")
-
-SECOND_THRESHOLD_HEADER_COMMENT: str = (
-    "# threshold_h3_second_threshold.csv - is there a SECOND threshold inside the\n"
-    "# upper regime? Production Stage-1 existence test (Hansen sup-LM, wild\n"
-    "# heteroskedasticity-consistent bootstrap) run on the sub-sample q > tau_hat,\n"
-    "# for the three thesis-primary cells only.\n"
-    "#\n"
-    "# LABELLED EXTENSION - IT NEVER ENTERS ANY VERDICT. Same standing as the\n"
-    "# Stage-4B level-jump test: reported, labelled, and read by no verdict rule.\n"
-    "#\n"
-    "# CONDITIONING CAVEAT. The sub-sample is defined by q > tau_hat, and tau_hat\n"
-    "# was itself chosen on this data by minimising SSE over a grid. Everything\n"
-    "# below is therefore POST-SELECTION: the bootstrap null distribution is built\n"
-    "# inside a sub-sample that the first threshold search already picked out, and\n"
-    "# p_boot does not correct for that. It is evidence about the shape of the\n"
-    "# upper regime, not a calibrated test of 'two thresholds'.\n"
-    "#\n"
-    "# ADMISSIBILITY (author decision D3, 2026-08-24). The regime floor stays 5 %\n"
-    "# OF THE SUB-SAMPLE on both sides. A cell is testable iff n_upper >= 2000 AND\n"
-    "# the 5 % floor leaves >= 300 tracts per sub-regime; otherwise the row reads\n"
-    "# 'not testable' and NO test was run.\n"
-    "#\n"
-    "# tau2_hat is populated ONLY where p_boot < 0.05, and is a DESCRIPTIVE POINT:\n"
-    "# no confidence interval and no set is computed for it.\n")
 
 
 # =============================================================
@@ -641,90 +594,3 @@ def assert_tau_hat_pin(over_set: pd.DataFrame, summary_row: Any,
                 "%s: refit at tau_hat gives %s = %d, threshold_h3_summary.csv "
                 "says %d" % (key, c, int(row[c]), int(summary_row[c])))
     return worst
-
-
-# =============================================================
-# SCOPE B: A SECOND THRESHOLD IN THE UPPER REGIME
-# =============================================================
-
-def second_threshold_for_cell(tr: Any, design: dict[str, Any], summary_row: Any,
-                              n_boot: int, seed: int) -> dict[str, Any]:
-    """Production Stage-1 existence test on the sub-sample q > tau_hat.
-
-    Same statistic, same wild heteroskedasticity-consistent bootstrap and the
-    same B as production Stage 1; the grid is rebuilt by 10's own
-    build_threshold_grid on the SUB-SAMPLE, so the 5 % regime floor is 5 % of the
-    sub-sample (decision D3, 2026-08-24).
-
-    Testability is decided BEFORE any test runs, and a cell that fails the gate
-    is reported as 'not testable' with every statistic left empty -- never
-    tested and then withheld.
-
-    *tr* is the loaded 10_SQ2_threshold module, *design* cell_design's result,
-    *summary_row* the cell's summary row; *n_boot* and *seed* drive the
-    bootstrap. Returns the row as a dict.
-    """
-    tau_hat = float(summary_row["tau_hat"])
-    q_all, y_all, X_all = design["q"], design["y"], design["X"]
-    upper = q_all > tau_hat
-    n_upper = int(upper.sum())
-
-    out: dict[str, Any] = {
-        "threshold_variable": str(summary_row["threshold_variable"]),
-        "outcome": str(summary_row["outcome"]),
-        "specification": str(summary_row["specification"]),
-        "intermediates_stem": intermediates_stem(summary_row),
-        "control_cols": "+".join(design["controls"]) if design["controls"] else "(none)",
-        "tau_hat": tau_hat,
-        "n_tracts": int(q_all.size),
-        "n_upper": n_upper,
-        "regime_floor_frac": float(tr.MIN_REGIME_FRAC),
-        "floor_n_per_subregime": int(np.floor(tr.MIN_REGIME_FRAC * n_upper)),
-        "min_n_upper_required": SECOND_MIN_N_UPPER,
-        "min_per_subregime_required": SECOND_MIN_PER_SUBREGIME,
-        "extension_status": ("labelled extension; conditional on estimated "
-                             "tau_hat; post-selection; enters no verdict"),
-    }
-
-    floor_n = int(np.floor(tr.MIN_REGIME_FRAC * n_upper))
-    if n_upper < SECOND_MIN_N_UPPER or floor_n < SECOND_MIN_PER_SUBREGIME:
-        out.update({
-            "testable": False,
-            "not_testable_reason": (
-                "n_upper=%d (need >= %d) and 5%% floor leaves %d per sub-regime "
-                "(need >= %d)" % (n_upper, SECOND_MIN_N_UPPER, floor_n,
-                                  SECOND_MIN_PER_SUBREGIME)),
-            "status": SECOND_NOT_TESTABLE,
-            "n_candidates": pd.NA, "floor_gamma_low": pd.NA,
-            "floor_gamma_high": pd.NA, "supF": pd.NA, "p_boot": pd.NA,
-            "B": pd.NA, "seed": pd.NA, "tau2_hat": pd.NA,
-        })
-        return out
-
-    qu, yu = q_all[upper], y_all[upper]
-    Xu = X_all[upper] if X_all.size else np.empty((n_upper, 0), dtype=float)
-    grid = tr.build_threshold_grid(qu, tr.EXISTENCE_GRID_MAX_POINTS,
-                                   tr.MIN_REGIME_FRAC)
-    if len(grid) == 0:
-        raise AssertionError(
-            "%s: empty admissible grid on the upper sub-sample (n_upper=%d) "
-            "although the testability gate passed" % (cell_key(summary_row), n_upper))
-
-    res = tr.existence_test(yu, qu, Xu, grid, n_boot, seed)
-    p_boot = float(res["existence_p"])
-    out.update({
-        "testable": True,
-        "not_testable_reason": "",
-        "status": "tested",
-        "n_candidates": int(len(grid)),
-        "floor_gamma_low": float(grid[0]),
-        "floor_gamma_high": float(grid[-1]),
-        "supF": float(res["supLM"]),
-        "p_boot": p_boot,
-        "B": int(res["n_boot"]),
-        "seed": int(seed),
-        # DESCRIPTIVE POINT, populated only on rejection. No CI, no set: the
-        # location of a second threshold has no approved interval here.
-        "tau2_hat": float(res["tau_at_sup"]) if p_boot < 0.05 else pd.NA,
-    })
-    return out

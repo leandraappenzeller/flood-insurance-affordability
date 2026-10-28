@@ -1638,9 +1638,7 @@ SQ1_ROBUSTNESS_MANIFEST: str = "sq1_robustness_manifest.json"            # 09b
 THRESHOLD_H3_SUMMARY_TABLE: str = "threshold_h3_summary.csv"             # 10
 THRESHOLD_H3_HLS_SET_TABLE: str = "threshold_h3_hls_set.csv"             # 10
 THRESHOLD_H3_HLS_GRID_TABLE: str = "threshold_h3_hls_grid.csv"           # 10
-THRESHOLD_H3_HBS_TABLE: str = "threshold_h3_hbs.csv"                     # 10
 THRESHOLD_H3_ROBUSTNESS_TABLE: str = "threshold_h3_robustness.csv"       # 10b
-THRESHOLD_H3_HLS_SET_B999_TABLE: str = "threshold_h3_hls_set_b999.csv"   # 10b
 SQ2_HLS_MANDATORY_POINTS_TABLE: str = "sq2_hls_mandatory_points.csv"     # sq2_hls
 
 # --- docs -------------------------------------------------------------------
