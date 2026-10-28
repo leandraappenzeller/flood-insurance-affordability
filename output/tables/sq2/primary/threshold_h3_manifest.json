@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-17T17:22:39+00:00",
-  "runtime_seconds": 2220.805,
+  "executed_utc": "2026-10-28T09:53:44+00:00",
+  "runtime_seconds": 2273.331,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "76186db8122a59f53511f6d6e26a07f884a42dae",
+    "commit": "bf3edec79104cd92f9d5edd94ad88192b6963851",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -80,7 +80,7 @@
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
         "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
         "size_bytes": 5768457,
-        "modified_utc": "2026-10-15T15:16:46+00:00",
+        "modified_utc": "2026-10-28T09:01:42+00:00",
         "status": "read",
         "content_sha256": "content-v1:fbcc1c370f9b5730024e9168af9d63bb182d7ae59690b136d53a4fd40c113288"
       },
@@ -827,8 +827,6 @@
   "stale_inputs_overridden": [],
   "outputs": [
     "output/tables/sq2/primary/threshold_h3_summary.csv",
-    "output/tables/sq2/primary/threshold_h3_candidate_comparison.csv",
-    "output/tables/sq2/primary/threshold_h3_poverty_missing_profile.csv",
     "output/tables/sq2/primary/threshold_h3_hls_set.csv",
     "output/tables/sq2/primary/threshold_h3_hls_grid.csv",
     "data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet",
@@ -879,7 +877,6 @@
     "data/processed/threshold_h3_regime_vif_CDI_poverty_censoring_controls.csv",
     "data/processed/threshold_h3_regime_vif_DII_poverty_bivariate.csv",
     "data/processed/threshold_h3_regime_vif_DII_poverty_censoring_controls.csv",
-    "output/tables/sq2/primary/threshold_h3_hbs.csv",
     "output/logs/sq2_threshold.log"
   ],
   "role": "SQ2 primary H3 threshold analysis",
