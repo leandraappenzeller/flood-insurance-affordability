@@ -4,8 +4,8 @@
   "pair": "2024_2025",
   "universe": "owner_sfh",
   "pass_role": "replication_2024_2025",
-  "executed_utc": "2026-10-17T18:20:19+00:00",
-  "runtime_seconds": 1.589,
+  "executed_utc": "2026-10-28T16:13:28+00:00",
+  "runtime_seconds": 1.625,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "9da8534a0c6b7123c78b50496ccbb006f420b20d",
+    "commit": "b6658a1e9d16a94b6490beb1ab7b06705cad0072",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -30,7 +30,7 @@
   "inputs": [
     {
       "path": "pairs/2024_2025/output/tables/sq2/primary/threshold_h3_summary.csv",
-      "sha256": "1800576c8d234912dfef39b265e895fdb34c5435d6bdfbdaf653adb7acbc974d"
+      "sha256": "61de32cff53ddc652b56601898c89ec4d51cfbec90574df0e1104adc2c5c7dcf"
     },
     {
       "path": "pairs/2024_2025/data/processed/nfip_sfh_analysis.parquet",
@@ -52,9 +52,9 @@
     "inputs": [
       {
         "path": "pairs/2024_2025/output/tables/sq2/primary/threshold_h3_summary.csv",
-        "sha256": "1800576c8d234912dfef39b265e895fdb34c5435d6bdfbdaf653adb7acbc974d",
-        "size_bytes": 45468,
-        "modified_utc": "2026-10-17T18:04:41+00:00",
+        "sha256": "61de32cff53ddc652b56601898c89ec4d51cfbec90574df0e1104adc2c5c7dcf",
+        "size_bytes": 47424,
+        "modified_utc": "2026-10-28T16:09:44+00:00",
         "status": "read"
       },
       {
@@ -783,7 +783,7 @@
   ],
   "primary_tree_reads": [],
   "role": "descriptive per-coefficient decomposition of the fitted switching model at tau_hat; estimates nothing new",
-  "caveat": "conditional on estimated tau_hat; post-selection; NOT an existence test (Hansen 1996 nuisance-parameter problem); descriptive decomposition only",
+  "caveat": "conditional on estimated tau_hat; post-selection; NOT an existence test (Hansen 1996, p. 415, nuisance-parameter problem); descriptive decomposition only",
   "n_cells": 12,
   "n_coefficient_rows": 32,
   "n_wald_rows": 12,
