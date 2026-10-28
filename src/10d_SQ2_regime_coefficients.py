@@ -15,7 +15,7 @@ PURPOSE   Hansen's sup-LM existence test is computed on the FULLY SWITCHING
           already-estimated tau_hat, which was selected on the same data by
           minimising SSE over a grid, so the Wald statistics are POST-SELECTION
           (their nominal chi-squared ignores the search; under the no-threshold
-          null tau_hat is not identified - Hansen 1996). The existence question
+          null tau_hat is not identified - Hansen 1996, p. 415). The existence question
           is answered once, by Stage 1 of 10_SQ2_threshold.py. What these
           numbers support is a DESCRIPTIVE decomposition; the caveat
           (POST_SELECTION_CAVEAT) is written into every row of both outputs.
@@ -88,7 +88,8 @@ LOG_PATH: str = os.path.join("output", "logs", "sq2_regime_coefficients.log")
 # opens the CSV without the docstring must still meet it.
 POST_SELECTION_CAVEAT: str = (
     "conditional on estimated tau_hat; post-selection; NOT an existence test "
-    "(Hansen 1996 nuisance-parameter problem); descriptive decomposition only")
+    "(Hansen 1996, p. 415, nuisance-parameter problem); descriptive decomposition "
+    "only")
 
 # #####################################################################
 # 2  ONE CELL
