@@ -3,7 +3,7 @@
 COVERS    capture_sq2_baseline, regression_compare
 PINS      frozen baseline tests/baseline/sq2_current
 FIXTURES  -
-DATA      needs the SQ2 artefacts on disk (duplicates skip); 9 of 40 ids skip
+DATA      needs the SQ2 artefacts on disk (duplicates skip); 9 of 41 ids skip
           without it
 REGISTER  C2; C4-R; CL-1; D-A; D-B; D-C; D-D; D-E; D-F; D-RULE; D10; D2; D3;
           D4; D5; D6; D7; D8; D9; X-019; X-020
@@ -2099,7 +2099,18 @@ _CL511_2026_10: tuple[LedgerEntry, ...] = (
                 "sensitivity of one cell), so /outputs lists one file fewer"),
     ),
 )
-LEDGER = _CL511_2026_10
+_CL513_2026_10: tuple[LedgerEntry, ...] = tuple(
+    LedgerEntry(
+        artefact=artefact,
+        columns=("level_jump_note",),
+        change="modified",
+        task="CL-5.13 (2026-10-28), source check",
+        reason=("the level-jump note says what Hidalgo, Lee & Seo (2019, Prop. 1, "
+                "Remark 1 and p. 295) say; text only, no number moves"),
+    )
+    for artefact in ("output/tables/sq2/primary/threshold_h3_summary.csv",
+                     "output/tables/sq2/robustness/threshold_h3_robustness.csv"))
+LEDGER = _CL511_2026_10 + _CL513_2026_10
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

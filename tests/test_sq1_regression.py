@@ -4,7 +4,7 @@ COVERS    capture_sq1_baseline, regression_compare
 PINS      frozen baseline tests/baseline/sq1_current; frozen baseline
           tests/baseline/tables
 FIXTURES  -
-DATA      needs the SQ1 artefacts on disk (duplicates skip); 12 of 159 ids skip
+DATA      needs the SQ1 artefacts on disk (duplicates skip); 12 of 138 ids skip
           without it
 REGISTER  CL-2; D-RULE
 
@@ -138,7 +138,7 @@ class LedgerEntry:
 # columns of the named artefact — never a blanket exemption for the file. Empty
 # means what it says: the working tree currently matches the frozen baseline in
 # every artefact, and nothing is licensed to differ. LEDGER is bound below the
-# entries it holds (today: _F137_2026_10 and _CL59_2026_10).
+# entries it holds (today: _F137_2026_10, _CL59_2026_10 and _CL513_2026_10).
 
 # ---------------------------------------------------------------
 # LIVE: F-137 (run_f137, 809179b..025e891)
@@ -217,7 +217,29 @@ _CL59_2026_10: tuple[LedgerEntry, ...] = tuple(
                 "no-policy-floor UNSTABLE ranking, so /outputs lists three files fewer")
     for tree in ("output/tables/sq1", "output/tables/sq1/owner_income_B25119"))
 
-LEDGER: tuple[LedgerEntry, ...] = _F137_2026_10 + _CL59_2026_10
+# ---------------------------------------------------------------
+# LIVE: CL-5.13 (2026-10-28), source check
+# ---------------------------------------------------------------
+# Text only: table 03 now says that CBO counts the policy fee, the reserve fund
+# assessment and the HFIAA surcharge as premium (pp. 8, 24), and 09d describes
+# the Choi et al. (2024) 1% value as the paper (p. 6) and the first author
+# (16.07.2026) do. No number moves.
+_CL513_2026_10: tuple[LedgerEntry, ...] = tuple(
+    LedgerEntry(f"{tree}/primary/03_benchmark_comparison_2024.csv",
+                ("premium_comparison_limitations",), "modified", "CL-5.13",
+                "CL-5.13: the premium-component sentence follows CBO pp. 8 and 24")
+    for tree in ("output/tables/sq1", "output/tables/sq1/owner_income_B25119")
+) + (
+    LedgerEntry("output/tables/sq1/appendix/a05_choi_appendix_summary.csv",
+                ("main_limitation", "thesis_ready_conclusion"), "modified", "CL-5.13",
+                "CL-5.13: the Choi construction as stated on p. 6 and by the first author"),
+    LedgerEntry("output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
+                ("/comparability/known_source_differences/*",
+                 "/result/thesis_ready_conclusion"), "modified", "CL-5.13",
+                "CL-5.13: the Choi construction as stated on p. 6 and by the first author"),
+)
+
+LEDGER: tuple[LedgerEntry, ...] = _F137_2026_10 + _CL59_2026_10 + _CL513_2026_10
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

@@ -262,7 +262,8 @@ class TestReferenceAndComparability:
         m = json.loads(Path(MANIFEST).read_text(encoding="utf-8"))
         diffs = " ".join(m["comparability"]["known_source_differences"]).lower()
         assert "non-sfha" in diffs
-        assert "totalinsurancepremium" in diffs
+        assert "mean insurance premium" in diffs and "policycost" in diffs
+        assert "at least one policy" in diffs and "study period" in diffs
         assert m["comparability"]["exact_replication"] is False
         assert m["reference"]["is_normative_threshold"] is False
 

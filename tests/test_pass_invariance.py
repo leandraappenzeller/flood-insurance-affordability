@@ -197,16 +197,17 @@ PINS: dict[str, _Pin] = {
         values_sha256="610026c5e64b6f8b26d12b6d64136145efed490fe9d165513a040b0a33d7c81e",
         file_sha256_at_capture="58230d6e0f3107300aa8e98191101c7bd19d1cee7d2ce17d8a86c05677c71000",
         mtime_at_capture="2026-10-01 10:47:18"),
-    # RE-PINNED (SQ2-DED, 2026-10-17): c20_measure_pins.py on the author's
-    # run_sq2ded artefacts at 0c1ab4a, pasted verbatim; the four DII rows moved
-    # (DII = building deductible). Superseded values_sha256 bdbb4bfa... (C20,
-    # ff291c3), file 32d0d11d...; before that e32cd726..., file 2660cc79....
+    # RE-PINNED (CL-5.13, 2026-10-28): fingerprint() on the author's run at
+    # 7a34a9d; only level_jump_note moved (the HLS wording), every other column's
+    # sum is unchanged. Superseded values_sha256 d90a61c9... (SQ2-DED, 0c1ab4a),
+    # file 09e5411a...; before that bdbb4bfa... (C20, ff291c3), file 32d0d11d...;
+    # before that e32cd726..., file 2660cc79....
     "output/tables/sq2/primary/threshold_h3_summary.csv": _Pin(
         key=('threshold_variable', 'outcome', 'specification'), n_rows=12, n_keys=12, n_columns=102,
         columns_sha256="670ac215a741cc4cea656e9c55efa1145af55601325bfacd9b8468f0d599b65f",
-        values_sha256="d90a61c97974129b7ad9f31e2466d4c4b84ff27d30bd698dbbabe08ca85f6552",
-        file_sha256_at_capture="09e5411aba84637842f78c5e3df25f8cf34f9d9c1039a742b537e0d719e1520f",
-        mtime_at_capture="2026-10-17 19:12:16"),
+        values_sha256="66064a096f64765c1edd8defc29e8396702c4102107cdd63fc26084ec6676a46",
+        file_sha256_at_capture="e0e116eeaf73213d4ebd49e6d56294f6a28073a5df5c3dd6012c08e4d46e34e1",
+        mtime_at_capture="2026-10-28 16:36:23"),
 }
 # ------------------------------------------------------------------------------
 
