@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-15T17:18:52+00:00",
-  "runtime_seconds": 230.775,
+  "executed_utc": "2026-10-28T15:09:47+00:00",
+  "runtime_seconds": 88.053,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "507f64c26176c2ee0634b9f5d98d2776ea959211",
+    "commit": "29ea321a53866276dcf12ffd02304531367f5a29",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -72,7 +72,7 @@
         "path": "output/tables/sq1/primary/02_fiar_distribution_2024.csv",
         "sha256": "ec148dac49cc6a50b36e2811b022da9d14371efbe1e892518ac500dc82acba9e",
         "size_bytes": 29249,
-        "modified_utc": "2026-10-15T15:17:31+00:00",
+        "modified_utc": "2026-10-28T15:05:59+00:00",
         "status": "read"
       }
     ],
@@ -830,25 +830,25 @@
   "reading": "a level benchmark for the 2024 FIAR (same measure, same sample rules); not a second H1 test. Attrition differences between 2020 and 2024 are reported next to the comparison, not corrected.",
   "sample_definition": "US census tracts with >= 10 in-force NFIP single-family policies (single snapshot year 2020, no cross-year retention), matched to ACS 5-year B19013 tract median household income, with retired 2010-vintage tracts reconstructed only where the Census 2020<->2010 relationship file defines a complete exact partition into available 2020 successors; tracts requiring geographic allocation, or lacking complete successor data, are excluded. Counting unit: policies in force at 12-31 of the analysis year (point-in-time snapshot, excluding records cancelled on or before that date), so the policy floor is a floor on policies in force, not on policy terms",
   "acs_download": {
-    "B19013": {
-      "retrieval_started_utc": "2026-10-15T17:16:19+00:00",
-      "retrieval_finished_utc": "2026-10-15T17:17:08+00:00",
-      "n_states": 51,
-      "acs_vintage": 2020,
-      "api": "Census ACS 5-year (acs/acs5)",
-      "action": "downloaded",
-      "sha256": "172080d9d00c8a41d3f6c419a35dfc3cb76bc349b1c9e1147aef64c7268ef1a1",
-      "path": "data/raw/benchmark_2020/sq1_benchmark_acs_B19013_2020.parquet"
-    },
     "B19001": {
-      "retrieval_started_utc": "2026-10-15T17:17:08+00:00",
-      "retrieval_finished_utc": "2026-10-15T17:18:21+00:00",
-      "n_states": 51,
       "acs_vintage": 2020,
       "api": "Census ACS 5-year (acs/acs5)",
-      "action": "downloaded",
+      "n_states": 51,
+      "path": "data/raw/benchmark_2020/sq1_benchmark_acs_B19001_2020.parquet",
+      "retrieval_finished_utc": "2026-10-15T17:18:21+00:00",
+      "retrieval_started_utc": "2026-10-15T17:17:08+00:00",
       "sha256": "610dff53af2981cc126abdbebf7be84ace8053016afd29266894c3be77eee672",
-      "path": "data/raw/benchmark_2020/sq1_benchmark_acs_B19001_2020.parquet"
+      "action": "kept"
+    },
+    "B19013": {
+      "acs_vintage": 2020,
+      "api": "Census ACS 5-year (acs/acs5)",
+      "n_states": 51,
+      "path": "data/raw/benchmark_2020/sq1_benchmark_acs_B19013_2020.parquet",
+      "retrieval_finished_utc": "2026-10-15T17:17:08+00:00",
+      "retrieval_started_utc": "2026-10-15T17:16:19+00:00",
+      "sha256": "172080d9d00c8a41d3f6c419a35dfc3cb76bc349b1c9e1147aef64c7268ef1a1",
+      "action": "kept"
     }
   },
   "counts": {
