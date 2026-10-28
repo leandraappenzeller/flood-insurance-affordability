@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "acs_analysis_2024 tracts with owner_occupied > 0",
   "pass_role": "primary",
-  "executed_utc": "2026-10-27T13:24:31+00:00",
-  "runtime_seconds": 30.611,
+  "executed_utc": "2026-10-28T07:34:34+00:00",
+  "runtime_seconds": 14.134,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "c28037ed5a1d3c85a4fd232fed0be99d5e7c7e5c",
+    "commit": "2b31aed6473028531d615b5f74c3f3c8f474d147",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -855,17 +855,7 @@
     "output/tables/sq3/primary/sq3_overview_summary.csv",
     "output/tables/sq3/primary/sq3_overview_income_brackets.csv",
     "output/tables/sq3/primary/sq3_overview_profile.csv",
-    "output/figures/sq3/sq3_zero_policy_profile.png",
-    "output/figures/sq3/sq3_state_risk_vs_uptake.png",
-    "output/figures/sq3/sq3_zero_policy_profile_common.png",
-    "output/figures/sq3/sq3_map_presence_universe_2024.png",
-    "output/figures/sq3/sq3_map_poverty_universe_2024.png",
-    "output/figures/sq3/sq3_income_brackets_universe_2024.png",
-    "output/figures/sq3/sq3_profile_universe_2024.png",
-    "output/figures/sq3/sq3_map_presence_all_policies_2024.png",
-    "output/figures/sq3/sq3_map_poverty_all_policies_2024.png",
-    "output/figures/sq3/sq3_income_brackets_all_policies_2024.png",
-    "output/figures/sq3/sq3_profile_all_policies_2024.png"
+    "output/figures/sq3/sq3_map_presence_universe_2024.png"
   ],
   "descriptive_only": true,
   "snapshot_year": 2024,
@@ -930,17 +920,7 @@
     }
   },
   "figure_sha256": {
-    "output/figures/sq3/sq3_zero_policy_profile.png": "a04037f07bec6bf02167850f8db491a234cd8bd4b110911c6fa33f5e95f2f815",
-    "output/figures/sq3/sq3_state_risk_vs_uptake.png": "ede5b0e6bcc10b5e529537387a4a4c4d59bfcf5f9afa1707960d900f0a96cc15",
-    "output/figures/sq3/sq3_zero_policy_profile_common.png": "4dd88291093f3848f8e9deeb7b03c9d756e2af289030389e469c360fd62badcf",
-    "output/figures/sq3/sq3_map_presence_universe_2024.png": "9785cc6a52e8ee9b63ef2279c6f688f5c1c10d9e72d9d436924ba8c3a8ec8389",
-    "output/figures/sq3/sq3_map_poverty_universe_2024.png": "c3fa6981bd7769c37433ddc73304172d5e98b7fa93446c4bcae892d9c84cbed2",
-    "output/figures/sq3/sq3_income_brackets_universe_2024.png": "a59e2d0a266b4f3668ef8a86cf85f0380d2ff559c9e2a6df1775dbb9e76b8a78",
-    "output/figures/sq3/sq3_profile_universe_2024.png": "e89a41e95d5016d973aa258034a81962a1a1fad1d1cc49951ba1e5015546ea03",
-    "output/figures/sq3/sq3_map_presence_all_policies_2024.png": "9b9949a2549b120f70659275860269f306a64740ad8d9e2d2e5b2634fe0f3902",
-    "output/figures/sq3/sq3_map_poverty_all_policies_2024.png": "55a7a1216829e6193943e9f6e3029c32ecef6992f71cb95bb88828b35758eaea",
-    "output/figures/sq3/sq3_income_brackets_all_policies_2024.png": "1741cdc1cfbb98f8a9750477343e4f1ed68d1dc6d3e6e131793c8a74e419d4b9",
-    "output/figures/sq3/sq3_profile_all_policies_2024.png": "b2ee74a087ac433a4014bf55861a893de480a036efc8af9e90ab609e678851f9"
+    "output/figures/sq3/sq3_map_presence_universe_2024.png": "9785cc6a52e8ee9b63ef2279c6f688f5c1c10d9e72d9d436924ba8c3a8ec8389"
   },
   "manifest_path": "output/tables/sq3/primary/sq3_coverage_gaps_manifest.json"
 }
