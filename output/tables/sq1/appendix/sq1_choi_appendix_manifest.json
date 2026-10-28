@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-15T15:20:13+00:00",
-  "runtime_seconds": 4.608,
+  "executed_utc": "2026-10-28T15:10:01+00:00",
+  "runtime_seconds": 4.523,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "b6a081f172f1aec66763166a23842872364b7fa3",
+    "commit": "235872ae8c0217f29afeb3f9167e49c601fe3495",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -45,7 +45,7 @@
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
         "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
         "size_bytes": 5768457,
-        "modified_utc": "2026-10-15T15:16:46+00:00",
+        "modified_utc": "2026-10-28T15:05:22+00:00",
         "status": "read",
         "content_sha256": "content-v1:fbcc1c370f9b5730024e9168af9d63bb182d7ae59690b136d53a4fd40c113288"
       },
@@ -53,7 +53,7 @@
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
         "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
         "size_bytes": 5783846,
-        "modified_utc": "2026-10-15T15:16:46+00:00",
+        "modified_utc": "2026-10-28T15:05:22+00:00",
         "status": "read",
         "content_sha256": "content-v1:80b013dcdeaa1e7ff9f63832ec4e328b32a7860c6c3b6a8f04e322a77b2befab"
       }
@@ -766,7 +766,7 @@
     "data/processed/fiar_tract_B19013_2023.parquet": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
     "data/processed/fiar_tract_B19013_2024.parquet": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
     "output/tables/sq1/primary/01_sample_and_rr2_audit.csv": "0c59990f7199ccde0108de1d3c57d92f09ab4f19d2627d852ae1539dd794a2d6",
-    "output/tables/sq1/primary/03_benchmark_comparison_2024.csv": "e9d3144e6dc7a1ae02c78316ba57d5b90c22bfb215dc95a2368f4b0919e0b8a8",
+    "output/tables/sq1/primary/03_benchmark_comparison_2024.csv": "67babfd5e5f1a39a2d60854fce2e204aff6a3a9c1ca24dc0d2a7f668053c14ba",
     "output/tables/sq1/robustness/r02_no_contents_coverage_subsample.csv": "d5f49fce1e64d9dcf8c2b501a59056a75d4ebebb4fe0db4156786df91989e2af",
     "output/tables/sq1/robustness/r03_minimum_policy_floor.csv": "a2884474e901640b68033a90a70bfd5faa88540ff36402e97910792e4d211d65"
   },
@@ -816,9 +816,10 @@
     "affects_primary_h1_verdict": false,
     "causal_claim_permitted": false,
     "known_source_differences": [
-      "the source study focuses on non-SFHA policies; this project's sample is the full in-force single-family universe",
-      "the source study uses totalInsurancePremium; this project uses policyCost",
-      "the national aggregation behind the 1% value is undocumented"
+      "the source study uses the mean insurance premium, not the total policy cost; this project uses policyCost, which includes fees",
+      "the source study averages over its study period; this project uses one year",
+      "the source study keeps tracts with at least one policy; this project keeps tracts with at least ten",
+      "the source study restricts its take-up analysis to non-SFHA policies (p. 3); whether its cost burden is, is not stated"
     ]
   },
   "inference": {
@@ -837,7 +838,7 @@
     "direction": "above",
     "reference_inside_ci": false,
     "conclusion_category": "above_reference_quantitatively_sensitive",
-    "thesis_ready_conclusion": "The 2024 Choi-analog estimate of 1.12% lies above the 1% reference value, but it is quantitatively sensitive: at least one assessed check moves it by more than 10%. Because the exact aggregation used by Choi et al. cannot be fully reproduced from the available documentation, and because that study's sample (non-SFHA policies) and premium field (totalInsurancePremium) differ from this project's, the result is interpreted as a supplementary operational comparison rather than an exact replication. It does not determine the primary H1 verdict, which rests on the CBO (2017) comparison alone."
+    "thesis_ready_conclusion": "The 2024 Choi-analog estimate of 1.12% lies above the 1% reference value, but it is quantitatively sensitive: at least one assessed check moves it by more than 10%. The source study divides the tract mean insurance premium (not the total policy cost) over its study period by tract median household income and takes the unweighted median across tracts with at least one NFIP policy (Choi et al., 2024, p. 6; J. Choi, personal communication, 16 July 2026). This project uses policyCost, which includes fees, a single year, and tracts with at least ten policies, so the result is a supplementary operational comparison rather than an exact replication. It does not determine the primary H1 verdict, which rests on the CBO (2017) comparison alone."
   },
   "robustness": {
     "recomputed_here": false,
