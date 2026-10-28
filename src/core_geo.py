@@ -5,7 +5,7 @@ PURPOSE   Answers the geography questions every tract join depends on, each
           of Connecticut tract GEOIDs, the shape of each 2010 tract's
           relationship to the 2020 tracts, and the spelling of a GEOID key and
           the joins on it. Pure geography: nothing here knows what a policy, a
-          premium, an income or a counting unit is. Used by 07, 07b, 09b, 09c,
+          premium, an income or a counting unit is. Used by 07, 07b, 09b,
           10_SQ2_indicators, 10_SQ2_threshold, 11, 11b, 13 and sq2_core.
 INPUTS    none (library). Reads only when called, from paths the caller
           passes: tab20_tract20_tract10_natl.txt and
@@ -54,7 +54,7 @@ from typing import Any
 #
 # so any NFIP-to-ACS or NFIP-to-NRI tract join fails for all of Connecticut. This
 # section holds the ONE mapping that closes that gap, and every stage that joins
-# NFIP tract keys to ACS or NRI calls it (07, 07b, 09b, 09c, 10_SQ2_indicators,
+# NFIP tract keys to ACS or NRI calls it (07, 07b, 09b, 10_SQ2_indicators,
 # 11, 11b, and sq2_core's outcome aggregation). Two copies of a geography rule is
 # how two paths would come to disagree about which tracts exist.
 #

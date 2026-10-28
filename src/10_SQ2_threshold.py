@@ -49,47 +49,44 @@ INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
             only --mode final reads them) are declared since D4.8 (D4.6-2), and the manifest hashes
             every declared input (D4.6-4)
 OUTPUTS   data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet
-              -> 10e, sq2_segmented, sq2_eta_diagnostics, 13
+              -> 10e, sq2_segmented, 13
           data/processed/threshold_h3_lr_profile_CDI_FIAR_censoring_controls.parquet  -> 10e, 13
           data/processed/threshold_h3_lr_profile_CDI_poverty_bivariate.parquet  -> 10e, 13
           data/processed/threshold_h3_lr_profile_CDI_poverty_censoring_controls.parquet  -> 10e, 13
           data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet
-              -> 10e, sq2_segmented, sq2_eta_diagnostics, 13
+              -> 10e, sq2_segmented, 13
           data/processed/threshold_h3_lr_profile_CER_FIAR_censoring_controls.parquet  -> 10e, 13
           data/processed/threshold_h3_lr_profile_CER_poverty_bivariate.parquet  -> 10e, 13
           data/processed/threshold_h3_lr_profile_CER_poverty_censoring_controls.parquet  -> 10e, 13
           data/processed/threshold_h3_lr_profile_DII_FIAR_bivariate.parquet
-              -> 10e, sq2_segmented, sq2_eta_diagnostics, 13
+              -> 10e, sq2_segmented, 13
           data/processed/threshold_h3_lr_profile_DII_FIAR_censoring_controls.parquet  -> 10e, 13
           data/processed/threshold_h3_lr_profile_DII_poverty_bivariate.parquet  -> 10e, 13
           data/processed/threshold_h3_lr_profile_DII_poverty_censoring_controls.parquet  -> 10e, 13
           data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet
-              -> 10e, sq2_segmented, sq2_eta_diagnostics, sq2_trim_diagnostic, 13,
-                 c20_rescue_code_diagnostic
+              -> 10e, sq2_segmented, 13
           data/processed/threshold_h3_panel_CDI_FIAR_censoring_controls.parquet
-              -> 10e, c20_rescue_code_diagnostic
+              -> 10e, 13
           data/processed/threshold_h3_panel_CDI_poverty_bivariate.parquet
-              -> 10e, 13, c20_rescue_code_diagnostic
+              -> 10e, 13
           data/processed/threshold_h3_panel_CDI_poverty_censoring_controls.parquet
-              -> 10e, c20_rescue_code_diagnostic
+              -> 10e
           data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet
-              -> 10e, sq2_segmented, sq2_eta_diagnostics, sq2_trim_diagnostic, 13,
-                 c20_rescue_code_diagnostic
+              -> 10e, sq2_segmented, 13
           data/processed/threshold_h3_panel_CER_FIAR_censoring_controls.parquet
-              -> 10e, c20_rescue_code_diagnostic
+              -> 10e
           data/processed/threshold_h3_panel_CER_poverty_bivariate.parquet
-              -> 10e, 13, c20_rescue_code_diagnostic
+              -> 10e, 13
           data/processed/threshold_h3_panel_CER_poverty_censoring_controls.parquet
-              -> 10e, c20_rescue_code_diagnostic
+              -> 10e
           data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet
-              -> 10e, sq2_segmented, sq2_eta_diagnostics, sq2_trim_diagnostic, 13,
-                 c20_rescue_code_diagnostic
+              -> 10e, sq2_segmented, 13
           data/processed/threshold_h3_panel_DII_FIAR_censoring_controls.parquet
-              -> 10e, c20_rescue_code_diagnostic
+              -> 10e, 13
           data/processed/threshold_h3_panel_DII_poverty_bivariate.parquet
-              -> 10e, 13, c20_rescue_code_diagnostic
+              -> 10e, 13
           data/processed/threshold_h3_panel_DII_poverty_censoring_controls.parquet
-              -> 10e, c20_rescue_code_diagnostic
+              -> 10e
           data/processed/threshold_h3_regime_vif_CDI_FIAR_bivariate.csv
               -> no stage (inspection artefact)
           data/processed/threshold_h3_regime_vif_CDI_FIAR_censoring_controls.csv
@@ -115,7 +112,7 @@ OUTPUTS   data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet
           data/processed/threshold_h3_regime_vif_DII_poverty_censoring_controls.csv
               -> no stage (inspection artefact)
           data/processed/threshold_h3_residual_diagnostics_CDI_FIAR_bivariate.parquet
-              -> sq2_eta_diagnostics
+              -> no stage (inspection artefact)
           data/processed/threshold_h3_residual_diagnostics_CDI_FIAR_censoring_controls.parquet
               -> no stage (inspection artefact)
           data/processed/threshold_h3_residual_diagnostics_CDI_poverty_bivariate.parquet
@@ -123,7 +120,7 @@ OUTPUTS   data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet
           data/processed/threshold_h3_residual_diagnostics_CDI_poverty_censoring_controls.parquet
               -> no stage (inspection artefact)
           data/processed/threshold_h3_residual_diagnostics_CER_FIAR_bivariate.parquet
-              -> sq2_eta_diagnostics
+              -> no stage (inspection artefact)
           data/processed/threshold_h3_residual_diagnostics_CER_FIAR_censoring_controls.parquet
               -> no stage (inspection artefact)
           data/processed/threshold_h3_residual_diagnostics_CER_poverty_bivariate.parquet
@@ -131,9 +128,9 @@ OUTPUTS   data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet
           data/processed/threshold_h3_residual_diagnostics_CER_poverty_censoring_controls.parquet
               -> no stage (inspection artefact)
           data/processed/threshold_h3_residual_diagnostics_DII_FIAR_bivariate.parquet
-              -> sq2_eta_diagnostics
+              -> no stage (inspection artefact)
           data/processed/threshold_h3_residual_diagnostics_DII_FIAR_censoring_controls.parquet
-              -> sq2_dii_diagnostic
+              -> no stage (inspection artefact)
           data/processed/threshold_h3_residual_diagnostics_DII_poverty_bivariate.parquet
               -> no stage (inspection artefact)
           data/processed/threshold_h3_residual_diagnostics_DII_poverty_censoring_controls.parquet
@@ -145,7 +142,7 @@ OUTPUTS   data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet
           output/tables/sq2/primary/threshold_h3_manifest.json
           output/tables/sq2/primary/threshold_h3_poverty_missing_profile.csv
           output/tables/sq2/primary/threshold_h3_summary.csv
-              -> 10d, 10e, sq2_segmented, 13, sq2_cap_diagnostic, sq2_dii_diagnostic
+              -> 10d, 10e, sq2_segmented, 13
             data/processed: the per-cell intermediates, stem
             {outcome}_{threshold_variable}_{specification}; a consumer picks its cell BY NAME. The
             manifest declares every input, output and intermediate; frozen copies under
@@ -359,7 +356,7 @@ ETA_NONPAR_DIAGNOSTIC: int = ETA_NONPAR_KERNEL
 # ETA_NONPAR_DIAGNOSTIC, computed beside the primary on every run);
 # sq2_validate_hansen.py, where hansen_kernel_eta_hat_sq() is the variant that
 # REPRODUCES Hansen's published Section-5 LR interval [594, 1794] exactly, so
-# deleting it would delete the external validation; sq2_eta_diagnostics.py; and
+# deleting it would delete the external validation; and
 # tests/test_sq2_nonpar2.py, which pins the R correspondence and the
 # scale-equivariance finding.
 # Below this many observations inside the plug-in bandwidth, g2/g1 is not a
@@ -642,7 +639,7 @@ def _geo_paths(crosswalk_path: str | None,
 # censoring diagnostics', not new ones:
 #
 #   share_at_building_cap_2023      exact equality at $250,000
-#                                   (scripts/sq2_cap_diagnostic.py; caps are
+#                                   (scripts/sq2_cap_diagnostic.py, deleted in CL-5.3; caps are
 #                                   COMPONENT-WISE per 42 U.S.C. 4013 and are
 #                                   never evaluated on the $350,000 sum)
 #   share_at_min_deductible_2023    building deductible == $1,250
@@ -1451,7 +1448,7 @@ def build_threshold_grid(
     OUTSIDE it for all three outcomes -- so tau_hat was the argmin of a
     TRUNCATED objective, and every stage conditioning on tau_hat (Stage 3
     regimes, Stage 4A slope test, Stage 5 verdict) inherited that truncation.
-    Measured 2026-08-20 by src/sq2_trim_diagnostic.py
+    Measured 2026-08-20 by src/sq2_trim_diagnostic.py, deleted with its tables in CL-5.3
     (output/tables/sq2/diagnostics/trim/sq2_trim_local_minima.csv):
 
         CDI  a local minimum at gamma = 0.018955 with LR 0.093 against
@@ -1512,9 +1509,6 @@ def build_threshold_grid_hansen_trim(
       * src/sq2_validate_hansen.py -- the replication. It compares this code
         against Hansen's PUBLISHED numbers, which were produced under his trim;
         reproducing them without it would be reproducing something else.
-      * src/sq2_trim_diagnostic.py -- the trim ladder, whose entire subject is
-        what the trim does. Its 0.15 rung must remain the retired production
-        grid, element for element.
       * 10b_SQ2_robustness.py's `trim_0.15_legacy` variant -- the row that lets
         the thesis show what the retired convention gave.
 
@@ -2497,13 +2491,14 @@ def _income_tercile_masks(
 
     The cut POINTS come from the FULL national baseline panel (_national_income_tercile_
     cuts), NOT from the *inc*/*w* passed in, whenever INCOME_TERCILES_NATIONAL is set and
-    main() has recorded proc_dir. That makes the bands scope-free: the FL/AZ/IL re-run
-    (14_casestudies.py) reuses the SAME national dollar cuts instead of re-cutting
-    on its FL/AZ/IL subsample. With the flag off the cut is the terciles of the *inc*/*w*
-    actually passed (the active scope/sample). With the flag on but _PROC_DIR unset (main()
-    not run, or a caller that forgot tr._PROC_DIR) the function RAISES, unless the caller
-    passes local_ok=True and so asks for the local cut (D4.4): before, it silently became
-    the subsample's own terciles - a second cut, against the one-cut rule.
+    main() has recorded proc_dir. That makes the bands scope-free: a run on a
+    geographic subsample (the FL/AZ/IL case studies, deleted in CL-5.3) reuses the SAME
+    national dollar cuts instead of re-cutting on the subsample. With the flag off the
+    cut is the terciles of the *inc*/*w* actually passed (the active scope/sample).
+    With the flag on but _PROC_DIR unset (main() not run, or a caller that forgot
+    tr._PROC_DIR) the function RAISES, unless the caller passes local_ok=True
+    and so asks for the local cut (D4.4): before, it silently became the
+    subsample's own terciles - a second cut, against the one-cut rule.
     Either way membership uses inc <= lo_cut (low), lo_cut < inc <= hi_cut (medium), inc >
     hi_cut (high); NaN income falls in NO group.
 
@@ -3466,7 +3461,7 @@ FINAL_N_BOOT: int = 2000     # final mode: thesis-grade bootstrap draws
 # WHY THERE IS NO RESET HERE, AND WHY THAT IS NOT AN OMISSION.
 #
 # RESET asks whether a model that asserts LINEARITY has missed a nonlinearity. It
-# is the right question for the SQ4 gradients and for 09c's bivariate slopes,
+# is the right question for the SQ4 gradients and for bivariate slopes,
 # because those models do assert a straight line. It is the wrong question here:
 # the threshold IS the modelled nonlinearity. A pooled-linear RESET run on this
 # sample would reject precisely WHERE a threshold exists, so a rejection would be
@@ -3542,7 +3537,7 @@ def regime_residual_diagnostics(fit: dict, below: np.ndarray,
     and is asserted in the unit tests.
 
     Studentisation and Cook's D use the SAME definitions as the family-A battery
-    in 12b and the family-B one in 09c -- those two still carry weights, and these
+    in 12b and the family-B one in 09c (both deleted) -- those two carried weights, and these
     formulas are their w_i = 1 case, so a Cook's D means one thing across all
     three families:
 

@@ -31,7 +31,7 @@ INPUTS    data/processed/fiar_tract_B19013_<year>.parquet  <- 09
               <- 10_SQ2_threshold
           data/processed/threshold_h3_panel_DII_poverty_bivariate.parquet  <- 10_SQ2_threshold
           data/processed/tract_units_<year>_<year>.parquet  <- 07b
-          data/raw/FimaNfipPoliciesV2.parquet  <- manual download
+          data/raw/FimaNfipPoliciesV2.parquet  <- raw download
           output/tables/sq1/benchmark_<year>/sq1_benchmark_03_benchmark_comparison_<year>.csv
               <- 09f
           output/tables/sq1/benchmark_<year>/sq1_benchmark_04_attrition_<year>.csv  <- 09f

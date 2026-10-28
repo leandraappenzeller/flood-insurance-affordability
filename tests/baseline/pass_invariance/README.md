@@ -16,7 +16,8 @@ itself. Nothing placed here arms anything.
 
 **Who measures the pins:** the author, from the final primary runs:
 `scripts/c20_measure_pins.py` for the pins C20 moved or created (CL-4.7), and
-`scripts/d2_author_steps.py repin` for the two summary tables (D2). An artefact
+`scripts/d2_author_steps.py repin` for the two summary tables (D2); both scripts
+were deleted in CL-5.3 (2026-10-28) and are in the history before that commit. An artefact
 without a pin skips with its reason, and `test_the_baseline_directory_is_declared`
 prints when nothing is armed.
 

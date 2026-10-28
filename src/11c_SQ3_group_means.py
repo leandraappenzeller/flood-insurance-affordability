@@ -214,7 +214,6 @@ OUTCOME: dict[str, tuple[str, float]] = {
     "crs_discount_share": ("crs_discount_share", 100.0),
     "crs_depth": ("crs_class_depth", 1.0),
 }
-DOLLAR_UNITS: tuple[str, ...] = (GL.USD,)
 
 TERCILES: tuple[str, ...] = ("low", "middle", "high")
 

@@ -182,9 +182,7 @@ ACS_MOE_Z_90: float = 1.645
 # that is the reporting form and not a decision still pending.
 ROB7_CV_GRID: tuple[float, ...] = (0.15, 0.20, 0.25, 0.30, 0.40, 0.50)
 
-# ROB1 geographies. NATIONAL ONLY by default: SQ1 is a national question and
-# state comparisons belong to the appendix case studies
-# (14_casestudies.py). Add an
+# ROB1 geographies. NATIONAL ONLY: SQ1 is a national question. Add an
 # abbreviation here only with a documented reason.
 ROB1_GEOGRAPHIES: list[str] = ["National"]
 
@@ -388,7 +386,7 @@ def stage_inputs(base_dir: str, proc_dir: str, nfip_path: str) -> list[core_io.S
     """Every file this battery reads, with the script that produces it.
 
     The twelve files _hashed_inputs digests into the manifest, in the StageInput
-    form 09c uses, plus the two things the battery reads but hashes elsewhere:
+    form of core_io, plus the two things the battery reads but hashes elsewhere:
     the primary tables (their digests go under depends_on_primary) and the
     primary manifest (the reference of a producer-input check, not an input to
     hash). _hashed_inputs stays the list the manifest hashes, in its order; this

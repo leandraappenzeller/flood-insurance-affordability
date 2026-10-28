@@ -7,7 +7,7 @@ PURPOSE   The ONE place the flood index is built: FLOOD_EALT = CFLD_EALT +
 INPUTS    data/raw/NRI_Table_CensusTracts.csv  <- raw download
             FEMA NRI, Census Tract table; manual download (NRI_SOURCE_URL)
 OUTPUTS   data/processed/nri_flood_index_state.parquet  -> 11b, 14, 14b
-          data/processed/nri_flood_index_tract.parquet  -> 07b, 11, 11b, 11c, 14, 14b
+          data/processed/nri_flood_index_tract.parquet  -> 07b, 11, 11b, 11c
           output/tables/pipeline/nri/nri_manifest.json
             log output/logs/nri_index.log
 RUN       python src/08_NRI.py [--allow-dirty] [--force]
@@ -71,9 +71,9 @@ TSUNAMI-ROBUSTNESS VARIANT
 --------------------------
     NRI Flood Risk Indicator Tsunami Robustness  (column FLOOD_EALT_tsun_robust)
         = CFLD_EALT + IFLD_EALT + TSUN_EALT
-This is the ONLY place tsunami enters the flood measure. It exists so the case-study
-robustness report (14b_casestudies_robustness.py) can confirm that adding tsunami does
-not move the headline national ranking — it is never the primary indicator.
+This is the ONLY place tsunami enters the flood measure. It was read by the case-study
+robustness report (14b_casestudies_robustness.py, deleted in CL-5.3); no stage reads it
+now, and it is never the primary indicator.
 
 EAL is additive, so a NULL hazard EAL means "no such exposure" and is COALESCEd
 to 0 before summing (FEMA marks it "not applicable"). The RISKS 0-100 index is
@@ -268,7 +268,7 @@ def build_state_rollup(df_tract: pd.DataFrame) -> pd.DataFrame:
     FLOOD_EALT_per_tract (size-normalised — the state TOTAL is partly just a
     function of how many tracts a state has), each state's share and rank in the
     US flood-EAL distribution, and the dominant flood hazard (among the indicator
-    margins). Directly serves the state-level consumers (14_casestudies.py).
+    margins). Read by 11b (the state comparison of Appendix G).
     """
     comp_cols = [f"{p}_EALT" for p in FLOOD_COMPONENT_PREFIXES]
     agg = {c: "sum" for c in comp_cols}

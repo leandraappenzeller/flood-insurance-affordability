@@ -26,8 +26,8 @@ INPUTS    data/processed/fiar_sample_counts_B19013.csv  <- 07
             B25119_owner files; both runs are listed. 07's manifest is read for the producer-input
             check
 OUTPUTS   data/processed/fiar_tract_B19013_<year>.parquet
-              -> 09b, 09c, 09d, 09e, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold, 10b, 11, 11c,
-                 14, 14b, 13, c20_rescue_code_diagnostic, sq2_cap_diagnostic, sq2_dii_diagnostic
+              -> 09b, 09d, 09e, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold, 10b, 11, 11c,
+                 13
           data/processed/fiar_tract_B25119_owner_<year>.parquet  -> 09b, 09e
           output/tables/sq1/appendix/illustrative/top_fiar_tracts_<year>.csv
           output/tables/sq1/appendix/illustrative/top_premium_tracts_<year>.csv
@@ -50,7 +50,7 @@ OUTPUTS   data/processed/fiar_tract_B19013_<year>.parquet
           output/tables/sq1/owner_income_B25119/primary/07_burden_band_comparison_<year>.csv
           output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json
           output/tables/sq1/primary/01_sample_and_rr2_audit.csv  -> 09b, 09d, 13
-          output/tables/sq1/primary/02_fiar_distribution_<year>.csv  -> 09b
+          output/tables/sq1/primary/02_fiar_distribution_<year>.csv  -> 09b, 09f
           output/tables/sq1/primary/03_benchmark_comparison_<year>.csv  -> 09b, 09d, 13
           output/tables/sq1/primary/04_h1_summary_<year>.csv  -> 09b
           output/tables/sq1/primary/05_context_change_<year>_<year>.csv  -> 09b, 13
@@ -65,7 +65,7 @@ OUTPUTS   data/processed/fiar_tract_B19013_<year>.parquet
             logs output/logs/sq1_national.log, sq1_B25119.log
 RUN       python src/09_SQ1_national.py [--income-basis B19013|B25119_owner]
             [--report-mode summary|full|debug] [--allow-dirty] [--force]; after 07
-            (one run, both bases). 09b, 09c, 09d and 09e are separate stages,
+            (one run, both bases). 09b, 09d, 09e and 09f are separate stages,
             never run from here. Primary-only (core_io.PRIMARY_ONLY_STAGES; refuses
             a pass before reading anything).
 CONTENTS  1 IMPORTS AND CONFIGURATION                (imports, constants, basis)
@@ -230,10 +230,10 @@ FIAR_K_COLS: list[str] = [f"FIAR_{c}" for c in B19001_COLS]       # derived
 # The snapshot date at which the CBO PREMIUM comparison is additionally computed.
 # CBO's data snapshot is 31 August 2016 (Box 3, p. 20); this project's primary
 # snapshot is 31 December. The within-year median premium was measured to move
-# 13-15% between June and December (03b_counting_unit_A_window_vs_snapshot.csv),
-# so a calendar-day mismatch would inject roughly 7 percentage points into an
-# eight-year comparison. This date is used ONLY for the premium comparison; it
-# changes no sample, no ratio and no verdict.
+# 13-15% between June and December (03b_counting_unit_A_window_vs_snapshot.csv;
+# 03b deleted in CL-5.3), so a calendar-day mismatch would inject roughly 7
+# percentage points into an eight-year comparison. This date is used ONLY for
+# the premium comparison; it changes no sample, no ratio and no verdict.
 
 # Preregistered in docs/preregistration_sq1.md A8.4: §2's 31 December snapshot
 # stands unchanged for the FIAR distribution, the band comparison and the H1
@@ -274,7 +274,7 @@ INCOME_BASIS_CHOICES: tuple[str, ...] = core.INCOME_BASIS_CHOICES
 DEFAULT_INCOME_BASIS: str = core.INCOME_BASIS_DEFAULT
 
 # --- input filenames (relative to PROCESSED_DATA_DIR) ---
-# Read from core so 09, 09b, 09c, 09d and 09e cannot disagree about what a
+# Read from core so 09, 09b, 09d and 09e cannot disagree about what a
 # tract file for a given basis is called.
 MATCHED_TRACT_FILENAME_TMPL      = core.MATCHED_TRACT_FILENAME_TMPL
 FIAR_SAMPLE_COUNTS_FILENAME_TMPL = core.FIAR_SAMPLE_COUNTS_FILENAME_TMPL
@@ -852,7 +852,7 @@ def build_cbo_premium_and_coverage_comparison(
     AT TWO SNAPSHOT DATES, and 31 AUGUST is the aligned one. This project's
     primary snapshot is 31 December; CBO's is 31 August. The within-year median
     premium was measured to move 13-15% between June and December
-    (03b_counting_unit_A_window_vs_snapshot.csv), so comparing a 31 December
+    (03b_counting_unit_A_window_vs_snapshot.csv; 03b deleted in CL-5.3), so comparing a 31 December
     median against a 31 August one would inject roughly 7 percentage points of
     pure calendar-day mismatch into an eight-year comparison. Both dates are
     reported; only 31 August is marked as the CBO-aligned one. Nothing else about
@@ -2899,14 +2899,6 @@ def remove_stale_outputs(base_dir: str, warnings: list[str]) -> list[dict[str, s
         # superseded by primary table 03
         "fiar_h1_benchmark_test.csv": (
             f"{PATHS.primary_dir}/{OUT_BENCHMARK}".replace(os.sep, "/"), this_script),
-        # superseded by 09c's gradient table (owned by 09c, never deleted here)
-        "fiar_cer_gradient.csv": (
-            f"output/tables/sq1/primary/response/{core_io.FIAR_RESPONSE_GRADIENT_TABLE}",
-            "09c_FIAR_response_link.py"),
-        # superseded by 09c's association table (owned by 09c, never deleted here)
-        "fiar_cer_association.csv": (
-            f"output/tables/sq1/primary/response/{core_io.FIAR_RESPONSE_ASSOCIATION_TABLE}",
-            "09c_FIAR_response_link.py"),
     }
 
     log: list[dict[str, str]] = []

@@ -55,7 +55,7 @@ CONTRACT  Importing this module MUST NOT print anything, read or write any
           point to. Tests monkeypatch PAIR_YEARS, validate_inputs,
           require_clean_working_tree, load_cpi_u, assert_producer_inputs_current,
           write_table and write_manifest (test_pass_safety, test_sq1_core,
-          test_sq1_appendix, test_sq2_eta_diagnostics): each is read through
+          test_sq1_appendix): each is read through
           this module at call time. test_nfip_v2_provenance_pull reads this
           file's text for PROVENANCE_FILE; test_pass_safety exempts it from the
           BASE_DIR sweep by name and pins require_primary_run's message.
@@ -354,8 +354,6 @@ ARTEFACT_TREES: tuple[str, ...] = ("output/", "data/", "pairs/")
 #:
 #: 09 and 09b: root mixing (X-025). 11b and 11c: outside the pass chain.
 PRIMARY_ONLY_STAGES: tuple[str, ...] = (
-    "03b_counting_unit_diagnostic",
-    "03c_rate_generation_cohorts",
     "09_SQ1_national",
     "09b_SQ1_robustness",
     "09d_benchmark_appendix",
@@ -363,8 +361,6 @@ PRIMARY_ONLY_STAGES: tuple[str, ...] = (
     "09f_SQ1_benchmark_2020",
     "11b_SQ3_coverage_gaps",
     "11c_SQ3_group_means",
-    "14_casestudies",
-    "14b_casestudies_robustness",
     "15_nfip_long_run_policy_count",
 )
 
@@ -718,9 +714,9 @@ def tracked_digest(base_dir: str, pathspec: str = "output/tables"
 #     stages       (00-15)                 sit above both
 #
 #     stages 00-15 may import the core layer.
-#     ONLY these stages import sq1_core: 03b, 07b, 09, 09b, 09c, 09d, 09e, 13.
+#     ONLY these stages import sq1_core: 07b, 09, 09b, 09d, 09e, 13.
 #     ONLY these stages import sq2_core: 07b, 10_SQ2_threshold,
-#     10_SQ2_indicators, 11, 11b, 14.
+#     10_SQ2_indicators, 11, 11b.
 #     Stages never import each other's private symbols.
 #
 # An SQ2 or SQ3 stage that imports sq1_core is asserting that it knows SQ1's
@@ -743,26 +739,8 @@ def tracked_digest(base_dir: str, pathspec: str = "output/tables"
 # about numbers, and a stage that needs both imports both. Splitting them keeps
 # "how do I record what I did" separable from "how do I compute it".
 #
-# ONE NAMED EXCEPTION:
-#
-#     03b_counting_unit_diagnostic.py may import CBO PUBLISHED-FACT CONSTANTS
-#     from sq1_core (CBO_FLOOR_MIN_POLICIES, CBO_N_TRACTS, CBO_N_TRACTS_ANY_POLICY,
-#     CBO_FLOOR_POLICY_LOSS_SHARE, its CBO_FLOOR_POLICY_LOSS_PHRASE qualifier and
-#     their source string CBO_SOURCE_BOX3) -- and nothing else.
-#
-# The exception stands, as implemented (docs/preregistration_sq1.md, A8.5). The
-# alternative was to move the CBO published-fact constants into a layer 03b may
-# import without one; the trade was between two bad options. 03b's part C
-# measures what this project's minimum-policy floor costs in POLICIES, and sets
-# the floor-25 row against the same quantity CBO reports for its own floor of 25
-# (Box 3, p. 20). Retyping those published numbers into 03b would create a
-# second copy of a source fact -- which is how a wrong page reference survived in
-# this project for a month -- so the constants are imported instead.
-#
-# What the exception does NOT permit, and what the rule is actually protecting
-# against: 03b takes no benchmark comparison, no verdict logic and no FIAR
-# definition. It computes no ratio and states no conclusion. The constants are
-# read-only published numbers, so they remain changeable in exactly one place.
+# The one named exception for 03b (CBO published-fact constants from sq1_core,
+# A8.5) went with 03b in CL-5.3: no stage outside SQ1 imports sq1_core.
 
 def load_sibling(filename: str, alias: str, src_dir: str | None = None):
     """
@@ -1650,8 +1628,6 @@ DUR_JOHN_MANIFEST_FILENAME: str = "dur_john_python.manifest.json"
 # --- output/tables/sq1 ------------------------------------------------------
 SQ1_AUDIT_TABLE: str = "01_sample_and_rr2_audit.csv"                     # 09
 SQ1_PERCENTILES_TABLE: str = "06_fiar_percentiles_by_year.csv"           # 09
-FIAR_RESPONSE_GRADIENT_TABLE: str = "fiar_response_gradient.csv"         # 09c
-FIAR_RESPONSE_ASSOCIATION_TABLE: str = "fiar_response_association.csv"   # 09c
 SQ1_R02_TABLE: str = "r02_no_contents_coverage_subsample.csv"            # 09b
 SQ1_R03_TABLE: str = "r03_minimum_policy_floor.csv"                      # 09b
 SQ1_R05_TABLE: str = "r05_upper_tail_concentration.csv"                  # 09b

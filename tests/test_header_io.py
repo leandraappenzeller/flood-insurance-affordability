@@ -75,8 +75,7 @@ def test_every_script_writing_a_stage_manifest_is_indexed():
 
 def test_every_correction_names_a_finding():
     """The corrections to the record stay tied to the findings that explain them."""
-    assert set(ix.FINDINGS) == ({f"D4.6-{n}" for n in range(1, 6)}
-                                | {"D4.7b-1", "FIG-LR-1", "FIG-SM-1"})
+    assert set(ix.FINDINGS) == {f"D4.6-{n}" for n in range(1, 6)}
     corrected = (set(ix.EXTRA_INPUTS) | set(ix.EXTRA_OUTPUTS) | set(ix.EXTRA_OUTPUTS_PRIMARY)
                  | set(ix.EXCLUDE_OUTPUTS))
     assert corrected <= set(ix.MODULES)

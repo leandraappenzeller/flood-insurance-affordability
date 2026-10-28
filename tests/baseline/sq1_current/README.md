@@ -57,7 +57,6 @@ none.
 | `data/processed/fiar_tract_*.parquet` | the shared analytical tract files |
 | `data/processed/matched_tract_*.parquet` | 07's matched frames |
 | `data/processed/fiar_{sample_counts,unmatched_tracts}_*.csv` | 07's attrition record |
-| `data/processed/fiar_response_{gradient,association}.csv` | 09c's outputs |
 
 | Not frozen | Why |
 |---|---|

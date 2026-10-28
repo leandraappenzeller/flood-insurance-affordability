@@ -32,7 +32,7 @@ INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
             Part B builds the estimation frame through 10's own builders; the two unit files, read
             through 10's build_base_panel, are recorded from the D4.8 run on (D4.6-2)
 OUTPUTS   output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
-              -> 10_SQ2_threshold, 10b, 13, sq2_cap_diagnostic, sq2_dii_diagnostic
+              -> 10_SQ2_threshold, 10b, 13
           output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points_manifest.json
             the mandatory points are read by 10 and 10b (load_mandatory_points);
             output/logs/hls_partB_diag.csv is the per-cell Part B transcript (F-30)
@@ -595,14 +595,13 @@ def strict_local_minima(sse: np.ndarray) -> np.ndarray:
       * A FLAT VALLEY IS NEVER RETURNED. On a run of exactly equal SSE no member
         is strictly lower than both its neighbours.
 
-    WHY `sq2_trim_diagnostic.local_minimum_indices` IS NOT REUSED HERE. That
-    routine merges tie-runs and then judges an endpoint against its single
-    neighbour (`left_ok[0] = True`, `right_ok[-1] = True`), so an endpoint IS a
-    local minimum under it. That is the right definition for the trim
-    diagnostic, whose subject is precisely whether a minimum sits at the edge of
-    the support. It is the wrong definition here, where A.6 asks for "lower than
-    at both neighbouring grid points". SUPERSEDED FOR GRID PURPOSES ONLY; the
-    trim diagnostic's own use of it is untouched.
+    WHY `sq2_trim_diagnostic.local_minimum_indices` (deleted in CL-5.3) WAS NOT
+    REUSED HERE. That routine merged tie-runs and then judged an endpoint
+    against its single neighbour, so an endpoint WAS a local minimum under it.
+    That was the right definition for the trim diagnostic, whose subject was
+    whether a minimum sits at the edge of the support. It is the wrong
+    definition here, where A.6 asks for "lower than
+    at both neighbouring grid points".
     """
     v = np.asarray(sse, dtype=float).ravel()
     if v.size < 3:

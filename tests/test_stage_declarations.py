@@ -1,10 +1,9 @@
 """test_stage_declarations.py - every stage declares and records what it reads and writes
 
-COVERS    03.stage_inputs; 03b.stage_inputs; 04.own_outputs; 04b.raw_path;
+COVERS    03.stage_inputs; 04.own_outputs; 04b.raw_path;
           07.manifest_outputs; 10_SQ2_threshold.{stage_inputs, unit_file_paths,
           manifest_inputs}; 10d.manifest_read_paths; 10e.manifest_input_paths;
-          sq2_hls.panel_input_paths; 14.stage_inputs; 15.stage_inputs;
-          scripts/sq2_dii_diagnostic.stage_inputs, sq2_cap_diagnostic.stage_inputs
+          sq2_hls.panel_input_paths; 15.stage_inputs
 PINS      -
 FIXTURES  tmp_path, monkeypatch
 DATA      synthetic only (empty files under tmp_path); the tracked feasibility
@@ -29,7 +28,6 @@ import pytest
 import helpers
 
 REPO = helpers.REPO_ROOT
-SCRIPTS = os.path.join(REPO, "scripts")
 SUMMARY = os.path.join(REPO, "output", "tables", "sq2", "primary", "threshold_h3_summary.csv")
 
 
@@ -65,16 +63,6 @@ def test_03_declares_the_run_trees_prefilter_file(tmp_path):
     (primary,) = m.stage_inputs(str(tmp_path))
     assert os.path.normpath(primary.path).startswith(os.path.normpath(
         os.path.join(str(tmp_path), "data", "processed")))
-
-
-def test_03b_declares_the_prefilter_file_and_the_cpi_reference(tmp_path):
-    """D4.6-2: Part E reads nfip_sfh_primary.parquet and cpi_u_reference.csv."""
-    m = helpers.load_stage("03b_counting_unit_diagnostic.py", "_s03b_for_d48")
-    paths = _paths(m.stage_inputs(str(tmp_path)))
-    assert os.path.normpath(os.path.join(
-        str(tmp_path), "data", "processed", "nfip_sfh_primary.parquet")) in paths
-    assert os.path.normpath(os.path.join(
-        str(tmp_path), "data", "reference", "cpi_u_reference.csv")) in paths
 
 
 def test_04_lists_its_own_tables_only(tmp_path):
@@ -162,16 +150,6 @@ def test_sq2_hls_records_the_unit_files(tr, tmp_path):
     assert list(tr.unit_file_paths(str(tmp_path))) == paths[-2:]
 
 
-def test_14_declares_09cs_inputs(tmp_path):
-    """D4.6-2: section 3.3 re-runs 09c's run_dose_response; 14 declares every
-    input 09c declares, once."""
-    m = helpers.load_stage("14_casestudies.py", "_s14_for_d48")
-    ours = _paths(m.stage_inputs(str(tmp_path)))
-    theirs = _paths(m._SQ1.stage_inputs(str(tmp_path)))
-    assert set(theirs) <= set(ours)
-    assert len(ours) == len(set(ours))
-
-
 def test_15_declares_the_feasibility_table():
     """D4.6-2: section [6] reproduces the tracked feasibility diagnostic."""
     m = helpers.load_stage("15_nfip_long_run_policy_count.py", "_s15_for_d48")
@@ -180,24 +158,3 @@ def test_15_declares_the_feasibility_table():
     assert os.path.exists(path)
 
 
-def test_dii_diagnostic_declares_its_reads(tr):
-    """D4.7b-1: sq2_dii_diagnostic declares 10's inputs, the raw extract, 10's
-    summary and the residual diagnostics of the DII thesis-primary cell - the
-    cell the committed summary flags, so the declaration and D9 read one file."""
-    m = helpers.load_stage("sq2_dii_diagnostic.py", "_dii_for_d47b", SCRIPTS)
-    ours = _paths(m.stage_inputs(REPO))
-    assert set(_paths(tr.stage_inputs(REPO))) <= set(ours)
-    summary = pd.read_csv(SUMMARY)
-    (stem,) = summary.loc[summary["is_thesis_primary_cell"] & (summary["outcome"] == "DII"),
-                          "intermediates_stem"]
-    for rel in ("data/raw/FimaNfipPoliciesV2.parquet", SUMMARY,
-                f"data/processed/threshold_h3_residual_diagnostics_{stem}.parquet"):
-        assert os.path.normpath(os.path.join(REPO, rel)) in ours
-    assert len(ours) == len(set(ours))
-
-
-def test_cap_diagnostic_declares_its_reads(tr):
-    """D4.7b: sq2_cap_diagnostic declares exactly 10's inputs and 10's summary."""
-    m = helpers.load_stage("sq2_cap_diagnostic.py", "_cap_for_d47b", SCRIPTS)
-    ours = _paths(m.stage_inputs(REPO))
-    assert ours == _paths(tr.stage_inputs(REPO)) + [os.path.normpath(SUMMARY)]

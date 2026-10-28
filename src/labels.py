@@ -251,18 +251,6 @@ _GLOSSARY: dict[str, tuple[str, str, str]] = {
     "rob_ROB5": ("Upper-tail concentration {ratio}", NO_UNIT, "ROB5; {ratio} filled in"),
     "rob_band": ("Burden band, {statistic} ({weighting})", NO_UNIT,
                  "the band rows; {statistic} and {weighting} filled in"),
-    # SQ1 response-link diagnostics (09c)
-    "x_def_level": ("flood insurance affordability ratio (FIAR) in % of household income; "
-                    "slope per +1 pp of FIAR", NO_UNIT, "level slope variant"),
-    "x_def_log": ("ln(FIAR); semi-elasticity = this slope × ln 2 (change per doubling of "
-                  "FIAR)", NO_UNIT, "log slope variant"),
-    "reset_note": ("classical weighted F (Ramsey 1969, bivariate form)", NO_UNIT,
-                   "the RESET test of 09c"),
-    "normality_note": ("not tested: the reported interval is a {ci}, so normality is not "
-                       "an inference assumption; the residual export is an outlier screen",
-                       NO_UNIT, "{ci} filled in"),
-    "vif_note": ("undefined: one regressor (bivariate design by construction)", NO_UNIT,
-                 "VIF of a bivariate model"),
 }
 
 # Composite entries built from the ones above, so a name is spelled once.

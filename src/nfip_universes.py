@@ -19,10 +19,10 @@ CONTENTS  1 FIELD CODES AND THE PRIMARY UNIVERSE   (constants)
           2 SQL PREDICATES AND FILTERS             _occupancy_sql
           3 THE UNIVERSE REGISTRY                  rule_set
 CONTRACT  Imported by 00, 03 and 15. DEDUCTIBLE_USD is the project's one
-          deductible code -> USD table (F-125): 02, 07b, 09c,
-          10_SQ2_indicators, sq2_core and scripts/sq2_dii_diagnostic.py read
+          deductible code -> USD table (F-125): 02, 07b,
+          10_SQ2_indicators and sq2_core read
           it from here. The two coverage limits (D4.2) are read from here
-          by 02, 03, 03b, 09, 10_SQ2_threshold and 11, each keeping its
+          by 02, 03, 09, 10_SQ2_threshold and 11, each keeping its
           own int or float. tests/test_universe_filters.py pins the
           clauses; tests/test_nfip_v2_provenance_pull.py derives the stage-03
           field list from explore_filter_sql.

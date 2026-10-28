@@ -184,15 +184,16 @@ def test_legacy_variant_row_exists():
         pytest.skip("robustness table absent; run 10b first")
     d = pd.read_csv(p)
     assert "trim_0.15_legacy" in set(d["variant"]), (
-        "the legacy row is the 1b regression anchor AND the trim diagnostic's "
-        "reference point; without it neither has anything to compare against")
+        "the legacy row is the 1b regression anchor; without it the regression "
+        "has nothing to compare against")
     assert {"trim_0.10", "trim_0.20"}.isdisjoint(set(d["variant"])), (
         "a retired trim variant is still being estimated")
 
 
 def test_legacy_row_carries_full_precision_eta():
-    """sq2_trim_diagnostic reads eta_hat_sq from this row. A rounded value there
-    would silently perturb every LR column the diagnostic writes."""
+    """eta_hat_sq is stored at full precision in this row (it was the input of
+    the trim diagnostic, deleted in CL-5.3); a rounded value would hide a
+    precision loss in 10b."""
     import csv as _csv
     p = os.path.join(SQ2_ROBUSTNESS_DIR, "threshold_h3_robustness.csv")
     if not os.path.exists(p):

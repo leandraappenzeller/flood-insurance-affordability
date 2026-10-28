@@ -129,21 +129,12 @@ class TestStrictLocalMinima:
 
     def test_endpoints_are_never_minima(self):
         """A.6 asks for 'lower than at BOTH neighbouring grid points'; an
-        endpoint has one neighbour. This is exactly where the definition parts
-        company with sq2_trim_diagnostic.local_minimum_indices."""
+        endpoint has one neighbour."""
         assert H.strict_local_minima([1, 2, 3]).tolist() == []
         assert H.strict_local_minima([3, 2, 1]).tolist() == []
 
     def test_flat_valley_is_not_a_strict_minimum(self):
         assert H.strict_local_minima([5, 3, 3, 5]).tolist() == []
-
-    def test_differs_from_the_trim_diagnostic_on_endpoints(self):
-        """Pin the superseding explicitly: the trim routine calls an endpoint a
-        minimum, this one does not. If the two ever agreed, one of them changed."""
-        trim = pytest.importorskip("sq2_trim_diagnostic")
-        v = [1.0, 2.0, 3.0]
-        assert 0 in trim.local_minimum_indices(v).tolist()
-        assert 0 not in H.strict_local_minima(v).tolist()
 
     def test_short_sequences(self):
         for v in ([], [1.0], [1.0, 2.0]):

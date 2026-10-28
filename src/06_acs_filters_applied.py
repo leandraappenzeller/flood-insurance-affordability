@@ -12,8 +12,7 @@ INPUTS    data/raw/acs_B17001_<year>.parquet  <- 04
           data/raw/acs_B25118_<year>.parquet  <- 04
           data/raw/acs_B25119_<year>.parquet  <- 04
 OUTPUTS   data/processed/acs_analysis_<year>.parquet
-              -> 07, 07b, 09b, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold, 10b, 11, 11b, 11c,
-                 snapshot_2025_feasibility_build, sq2_cap_diagnostic, sq2_dii_diagnostic
+              -> 07, 07b, 09b, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold, 10b, 11, 11b, 11c
           output/tables/provenance/acs_filters_applied_manifest.json
             log output/logs/acs_filters_applied.log
 RUN       python src/06_acs_filters_applied.py [--allow-dirty] [--force]

@@ -626,7 +626,7 @@ def rollup_cache(panel: pd.DataFrame):
     mask. rollup_geo computes ALL six indicators and carries no randomness, so caching is
     a pure compute saving with byte-identical results. *tag* is a stable string that must
     uniquely identify *mask*; the memo is per-call (no cross-call staleness). Used by
-    10_SQ2_indicators' income-group tests and 14_casestudies' FL-AZ tests, which
+    10_SQ2_indicators' income-group tests, which
     otherwise recompute the same rollup once per indicator. Bootstrap CIs are
     NOT routed through this (they consume the RNG in order).
     """
@@ -745,7 +745,7 @@ def mwu_normal_approx(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     wherever its denominator was zero.
 
     This is the project's ONLY Mann-Whitney implementation: 10_SQ2_indicators
-    (income terciles) and 14_casestudies (the FL-vs-AZ contrasts) call it here.
+    (income terciles) calls it here.
     13_figures.py only consumes the p-values from the CSVs and computes no MWU
     of its own.
 

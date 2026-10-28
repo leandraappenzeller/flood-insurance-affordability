@@ -1,5 +1,0 @@
-year,eal_col,n_states,spearman_rho,p_value
-2023,FLOOD_EALT,51,0.0682,0.6354
-2024,FLOOD_EALT,51,0.0303,0.826
-2023,FLOOD_EALT_per_tract,51,0.398,0.0042
-2024,FLOOD_EALT_per_tract,51,0.4215,0.0022

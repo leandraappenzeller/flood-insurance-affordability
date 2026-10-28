@@ -40,6 +40,8 @@ C20 (95b925a; CL-4.7). Section 2 compares 10's censoring shares, which since C20
 come from 07b's unit panel, with the two diagnostics' exports, which group by the
 same units since CL-4.7; the key is unit_id. The per-tract censoring_shares_year
 (no longer called by 10) and its sort/uniqueness test were deleted in D1.
+CL-5.3 (2026-10-28): the two diagnostic scripts are deleted; their 2023 per-unit
+exports are frozen in tests/baseline/censoring_controls/.
 
 RUN
 ---
@@ -65,10 +67,12 @@ import core_io  # noqa: E402
 
 SUMMARY_REL = "output/tables/sq2/primary/threshold_h3_summary.csv"
 SUMMARY = os.path.join(REPO_ROOT, SUMMARY_REL)
-DII_TRACT = os.path.join(REPO_ROOT, "output", "tables", "sq2", "diagnostics", "dii",
-                         "sq2_dii_floor_ceiling_tract_2023.parquet")
-CAP_TRACT = os.path.join(REPO_ROOT, "output", "tables", "sq2", "diagnostics", "cap",
-                         "sq2_cap_shares_tract_2023.parquet")
+# The two diagnostics' per-unit exports, frozen here when their scripts were
+# deleted (CL-5.3, 2026-10-28): the independent measurement the controls of 10
+# must reproduce.
+FROZEN_DIR = os.path.join(REPO_ROOT, "tests", "baseline", "censoring_controls")
+DII_TRACT = os.path.join(FROZEN_DIR, "sq2_dii_floor_ceiling_tract_2023.parquet")
+CAP_TRACT = os.path.join(FROZEN_DIR, "sq2_cap_shares_tract_2023.parquet")
 N_SAMPLE = 200
 SAMPLE_SEED = 20260820
 
@@ -163,7 +167,7 @@ def test_deductible_shares_reproduce_the_dii_diagnostic(unit_shares):
     """abs diff 0 on 200 sampled units (C20), against the committed DII per-unit
     export -- the artefact added for exactly this comparison."""
     if not os.path.exists(DII_TRACT):
-        pytest.skip("DII per-tract export absent; run scripts/sq2_dii_diagnostic.py")
+        pytest.skip("frozen DII per-unit export absent")
     diag = pd.read_parquet(DII_TRACT)[
         ["unit_id", "share_at_min_deductible", "share_at_max_deductible"]]
     diag["unit_id"] = diag["unit_id"].astype(str)

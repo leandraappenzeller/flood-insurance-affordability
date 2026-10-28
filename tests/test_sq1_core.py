@@ -689,7 +689,7 @@ class TestHolmAndMultiplicity:
 
 class TestModuleHygiene:
     @pytest.mark.parametrize("filename", ["sq1_core.py", "09_SQ1_national.py",
-                                          "09b_SQ1_robustness.py", "09c_FIAR_response_link.py"])
+                                          "09b_SQ1_robustness.py"])
     def test_importing_prints_nothing_and_writes_nothing(self, filename, tmp_path, capsys):
         before = set(os.listdir(os.path.join(_ROOT, "data", "processed")))
         _load(filename, f"_purity_{filename.replace('.', '_')}")

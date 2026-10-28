@@ -42,19 +42,19 @@ INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
 OUTPUTS   data/processed/dyn_decomposition_tercile_national.csv
               -> no stage; pinned by the regression baseline
           data/processed/dyn_deductible_dist_tract_national.csv  -> no stage (inspection artefact)
-          data/processed/dyn_distribution_tract_national.csv  -> 13
+          data/processed/dyn_distribution_tract_national.csv  -> no stage (inspection artefact)
           data/processed/dyn_income_group_national.csv  -> 13
           data/processed/dyn_income_levels_national.csv  -> 13
-          data/processed/dyn_indicators_tract_national.csv  -> 13
+          data/processed/dyn_indicators_tract_national.csv  -> no stage (inspection artefact)
           data/processed/dyn_lowinc_cdi_bldgcont_national.csv  -> no stage (inspection artefact)
-          data/processed/dyn_lowinc_cdi_states_national.csv  -> 13
-          data/processed/dyn_lowinc_cdi_summary_national.csv  -> 13
+          data/processed/dyn_lowinc_cdi_states_national.csv  -> no stage (inspection artefact)
+          data/processed/dyn_lowinc_cdi_summary_national.csv  -> no stage (inspection artefact)
           data/processed/dyn_lowinc_cdi_tracts_national.csv  -> no stage (inspection artefact)
           data/processed/dyn_panel_tract.parquet  -> 11, 11c
-          data/processed/dyn_panel_unit.parquet  -> 11, 11c, 14, 14b
+          data/processed/dyn_panel_unit.parquet  -> 11, 11c
           data/processed/dyn_panel_unit_zone.parquet
               -> no stage; pinned by the regression baseline
-          data/processed/dyn_robustness_grid_national.csv  -> 13
+          data/processed/dyn_robustness_grid_national.csv  -> no stage (inspection artefact)
           data/processed/dyn_spatial_tract_national.csv  -> no stage (inspection artefact)
           data/processed/dyn_zone_contrast_national.csv
               -> no stage; pinned by the regression baseline
@@ -203,9 +203,7 @@ from sq2_core import (
 
 # ----- Reporting level -----
 GEO_LEVEL = "tract"      # {"tract","county","state","national"} (tract = headline, P1)
-# This script is NATIONAL-ONLY (all 50 states + DC). The FL/AZ contrast is a
-# cross-geography comparison and lives in 14_casestudies.py, which reads
-# dyn_panel_unit.parquet.
+# This script is NATIONAL-ONLY (all 50 states + DC).
 
 # ----- Estimands -----
 WEIGHTING      = "policy"   # primary; "equal" also reported (P4)
@@ -2214,7 +2212,7 @@ def _canonical_income_cuts(proc_dir: str) -> tuple[float, float] | None:
     — policy-weighted national terciles of baseline-{Y0} tract median household income
     (B19013) over the FULL baseline fiar_tract panel (09_SQ1_national.py). The SINGLE
     cut every analysis script shares: 10_SQ2_threshold (all tercile extensions),
-    14_casestudies (INCOME_TERCILES_NATIONAL) and — through the labels/CSV
+    14_casestudies (INCOME_TERCILES_NATIONAL; deleted in CL-5.3) and — through the labels/CSV
     this script writes — 12_SQ4_equity Section 1 and 13_figures.
 
     Until 2026-07-29 the definition lived in 10_SQ2_threshold.py and this function
@@ -2300,8 +2298,7 @@ def income_group_tests(panel: pd.DataFrame, mask_cer: pd.Series, mask_cdidii: pd
     """
     Compare every indicator across the low/medium/high income groups (Step I3).
 
-    UNIT OF ANALYSIS = COUNTY (mirroring the FL/AZ county-as-unit test, now in
-    14_casestudies.py): within each income group, each
+    UNIT OF ANALYSIS = COUNTY: within each income group, each
     county's ratio-of-sums indicator is one observation, which removes the within-county
     spatial correlation that a tract-as-unit test would ignore. Reported per indicator:
       - one row per group: n_tracts, income band, county_median, county_mean, the group's
@@ -3015,8 +3012,7 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
     n_states_in = int(panel["state_fips"].nunique())
     print(f"    Headline = one number per indicator, whole scope='{scope}' ({n_states_in} states "
           f"pooled). "
-          f"The income split (Step 8) and 14_casestudies.py (FL/AZ) "
-          f"break it down.")
+          f"The income split (Step 8) breaks it down.")
     print()
     _indicator_table(agg)
 

@@ -16,11 +16,9 @@ INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
             in a pass: the run's own NFIP file; acs_analysis and the baseline tract file from the
             primary tree, fiar_tract_B19013_<y0> (09) in place of matched_tract
 OUTPUTS   data/processed/tract_units_<year>_<year>.parquet
-              -> 09c, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold, 10b, 10d, 10e, 14, 14b, 13,
-                 sq2_cap_diagnostic, sq2_dii_diagnostic
+              -> 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold, 10b, 10d, 10e, 13
           data/processed/unit_panel_<year>_<year>.parquet
-              -> 09c, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold, 10b, 10d, 10e, 11, 11c, 14,
-                 14b, sq2_cap_diagnostic, sq2_dii_diagnostic
+              -> 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold, 10b, 10d, 10e, 11, 11c
           output/tables/provenance/tract_units_manifest.json
             tract_units: one row per NFIP code form (code, nfip_code, code_side, unit_id,
             is_merged, n_codes_2010, n_tracts_2020, n_states, cross_state, state_fips, county);
@@ -36,7 +34,7 @@ CONTENTS  1 CONFIGURATION                     (constants)
           4 DATA STEPS                        _in_force_sql
           5 DECLARED INPUTS AND MANIFEST      _acs_years
           6 CLI                               main
-CONTRACT  Loaded through core_io.load_sibling by 09c, 10_SQ2_indicators and
+CONTRACT  Loaded through core_io.load_sibling by 10_SQ2_indicators and
           10_SQ2_threshold (read_unit_files, unit_panel_path) and by the tests;
           loads 10_SQ2_threshold lazily in censoring_caps.
           tests/test_in_force_single_definition.py counts its in-force wrapper
@@ -146,7 +144,7 @@ def unit_panel_path(run_root: str, years) -> str:
 
 
 def read_unit_files(proc_dir: str, years) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """(tract_units, unit_panel) of the pair, from *proc_dir*: the reader 09c,
+    """(tract_units, unit_panel) of the pair, from *proc_dir*: the reader
     10_SQ2_indicators and 10_SQ2_threshold use (11 and 13 read the files
     directly). Raises, naming this stage, when absent.
 
@@ -174,7 +172,7 @@ def read_unit_files(proc_dir: str, years) -> tuple[pd.DataFrame, pd.DataFrame]:
 # GEOID_TRACT_10 that is not a GEOID_TRACT_20 after the Connecticut rename).
 # Between two snapshots FEMA moves many of them to 2020 codes, which per code
 # reads as an exit at the old code and a gain at its successors
-# (scripts/c20_rescue_code_diagnostic.py measured it: 109,204 -> 27,824 policies
+# (scripts/c20_rescue_code_diagnostic.py, deleted in CL-5.3, measured it: 109,204 -> 27,824 policies
 # under rescue codes, 2023 -> 2024). Treatment A replaces the tract by a UNIT
 # for every CHANGE outcome.
 #
@@ -195,7 +193,7 @@ def read_unit_files(proc_dir: str, years) -> tuple[pd.DataFrame, pd.DataFrame]:
 # 10_SQ2_indicators drops them.
 
 def normalise_codes(values) -> pd.Series:
-    """The NFIP tract key as 09c and 10 normalise it: text, decimal suffix
+    """The NFIP tract key as 10 normalises it: text, decimal suffix
     dropped, zero-padded to 11 digits."""
     return pd.Series(values).astype(str).str.split(".").str[0].str.zfill(11)
 
@@ -370,7 +368,7 @@ def _ded_case(code_col: str) -> str:
 
 def code_counts(con, nfip_path: str, years) -> pd.DataFrame:
     """In-force policies per raw censusTract code and snapshot: nfip_code,
-    year, n. The key is normalised as 09c and 10 normalise it.
+    year, n. The key is normalised as 10 normalises it.
 
     *con* is an open DuckDB connection, *nfip_path* the analysis extract,
     *years* the snapshots. Returns one row per (nfip_code, year) with n."""
@@ -447,7 +445,7 @@ def unit_aggregates(con, nfip_path: str, code_map: pd.DataFrame, year: int,
 
 def add_means(p: pd.DataFrame, sfx: str) -> pd.DataFrame:
     """The consumer-named means of one snapshot, each a ratio of the pooled sums
-    (the per-code means of 09c and the SUM/COUNT ratios of 10_SQ2_indicators,
+    (the SUM/COUNT ratios of 10_SQ2_indicators,
     pooled over the unit)."""
     def r(a, b):
         num = p[f"{a}{sfx}"].astype(float)

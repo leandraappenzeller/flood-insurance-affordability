@@ -76,23 +76,6 @@ output/*
 # the versioned form.
 *.xlsx
 
-# Oversized tract-level tables, excluded individually.
-# TODO(Leandra): record WHY (size? instability?) — an exception without a
-# recorded reason is the next reader's confusion.
-
-# CL-1.5 (2026-09-17, author decisions). These rules sit BELOW the
-# `!output/tables/**/*.parquet` rescue on purpose: a later rule wins.
-# 09c's per-observation slope residuals (~11.9 MB): rewritten on EVERY 09c run
-# and, as of 2026-09-17, read by no stage, figure or test. It is the PLANNED
-# input of the W6 diagnostics figures that 13_figures.py still defers (corrected
-# in CL-2 B1: the CL-1.5 wording said "never read", which overlooked that plan);
-# whoever builds those figures decides then whether it gets tracked. The citable
-# form today is the tracked fiar_response_slope_diagnostics.csv beside it.
-output/tables/sq1/primary/response/fiar_response_slope_residuals.parquet
-# Its FL/AZ/IL twin, written by 14_casestudies.py through 09c (CL-4.6), for the
-# same reason.
-output/tables/sq1/primary/response/fiar_response_slope_residuals_flazil.parquet
-
 # =============================================================
 # TIME PASSES  (A3 root split, 2026-08-25)
 # =============================================================

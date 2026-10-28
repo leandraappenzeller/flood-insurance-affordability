@@ -66,10 +66,6 @@ MODULES: dict[str, tuple[str, ...]] = {
     "00_nfip_data_load": ("output/tables/provenance/nfip_data_load_manifest.json",),
     "02_nfip_quality_check": (),
     "03_nfip_filters_applied": ("output/tables/provenance/nfip_filters_applied_manifest.json",),
-    "03b_counting_unit_diagnostic": (
-        "output/tables/provenance/counting_unit_diagnostic_manifest.json",),
-    "03c_rate_generation_cohorts": (
-        "output/tables/provenance/rate_generation_cohorts_manifest.json",),
     "04_acs_data_load": ("output/tables/provenance/acs_data_load_manifest.json",),
     "04b_acs_race_load": ("output/tables/provenance/acs_race_load_manifest.json",),
     "05_acs_quality_check": (),
@@ -83,8 +79,6 @@ MODULES: dict[str, tuple[str, ...]] = {
     "09b_SQ1_robustness": (
         "output/tables/sq1/robustness/sq1_robustness_manifest.json",
         "output/tables/sq1/owner_income_B25119/robustness/sq1_robustness_manifest.json"),
-    "09c_FIAR_response_link": (
-        "output/tables/sq1/primary/response/sq1_response_link_manifest.json",),
     "09d_benchmark_appendix": ("output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",),
     "09e_income_basis_comparison": (
         "output/tables/sq1/diagnostics/sq1_income_basis_manifest.json",),
@@ -100,10 +94,6 @@ MODULES: dict[str, tuple[str, ...]] = {
         "output/tables/sq2/primary/sq2_regime_coefficients_manifest.json",),
     "10e_SQ2_slopes": ("output/tables/sq2/primary/sq2_slopes_manifest.json",),
     "sq2_segmented": ("output/tables/sq2/robustness/sq2_segmented_manifest.json",),
-    "sq2_eta_diagnostics": (
-        "output/tables/sq2/diagnostics/eta_bandwidth/sq2_eta_diagnostics_manifest.json",),
-    "sq2_trim_diagnostic": (
-        "output/tables/sq2/diagnostics/trim/sq2_trim_diagnostic_manifest.json",),
     "sq2_validate_hansen": (
         "output/tables/sq2/diagnostics/hansen_replication/hansen_replication.manifest.json",
         "output/tables/sq2/diagnostics/hansen_validation/hansen_validation_manifest.json"),
@@ -116,9 +106,6 @@ MODULES: dict[str, tuple[str, ...]] = {
     "11_SQ3_equity": ("output/tables/sq3/primary/sq3_manifest.json",),
     "11b_SQ3_coverage_gaps": ("output/tables/sq3/primary/sq3_coverage_gaps_manifest.json",),
     "11c_SQ3_group_means": ("output/tables/sq3/primary/sq3_group_means_manifest.json",),
-    "14_casestudies": ("output/tables/casestudies/fl_az_il/casestudies_manifest.json",),
-    "14b_casestudies_robustness": (
-        "output/tables/casestudies/fl_az_il/casestudies_robustness_manifest.json",),
     "13_figures": ("output/tables/provenance/figures_manifest.json",),
     "15_nfip_long_run_policy_count": (
         "output/tables/pipeline/nfip_long_run/nfip_long_run_policy_count_manifest.json",
@@ -128,14 +115,6 @@ MODULES: dict[str, tuple[str, ...]] = {
 # of the index like the stages, loaded from scripts/. tests/test_header_io.py
 # asserts that no other script writes one.
 SCRIPTS: dict[str, tuple[str, ...]] = {
-    "c20_rescue_code_diagnostic": (
-        "output/tables/sq1/diagnostics/c20_rescue/c20_rescue_manifest.json",),
-    "snapshot_2025_feasibility_build": (
-        "output/tables/pipeline/snapshot_2025_feasibility/manifest.json",),
-    "sq2_cap_diagnostic": (
-        "output/tables/sq2/diagnostics/cap/sq2_cap_diagnostic_manifest.json",),
-    "sq2_dii_diagnostic": (
-        "output/tables/sq2/diagnostics/dii/sq2_dii_diagnostic_manifest.json",),
     "sq2_h2a_breadth": (
         "output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth_manifest.json",),
     "stakeholder_map": ("output/tables/provenance/stakeholder_map_manifest.json",),
@@ -184,19 +163,9 @@ EXTRA_OUTPUTS: dict[str, tuple[str, ...]] = {
         # dict, no /outputs); the table it describes sits beside it
         "output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv",),
 }
-# The same, for outputs of the primary run only. Emptied by run_d49 (e85ea32),
-# which wrote 11's manifests with the H4e / H5e outputs (D4.9 pre-listed them).
-EXTRA_OUTPUTS_PRIMARY: dict[str, tuple[str, ...]] = {
-    # D4.7b-1: the committed DII manifest predates core_io.stage_manifest and
-    # lists no outputs; its next run (run_d47b) lists exactly these
-    "sq2_dii_diagnostic": tuple(
-        f"output/tables/sq2/diagnostics/dii/sq2_dii_{n}" for n in (
-            "binned_means.csv", "by_mortgage_share.csv", "cdi_substitution.csv",
-            "code_distribution.csv", "floor_ceiling_by_fiar.csv",
-            "floor_ceiling_tract_<year>.parquet", "granularity.csv", "lowess.csv",
-            "new_business.csv", "residual_structure.csv", "sensitivity.csv"))
-    + ("output/figures/diagnostics/sq2_dii_diagnostic.png",),
-}
+# The same, for outputs of the primary run only. Empty since CL-5.2: every
+# output pre-listed here is in its stage's manifest.
+EXTRA_OUTPUTS_PRIMARY: dict[str, tuple[str, ...]] = {}
 # Where the declarations and manifests missed what the code does (D4.6,
 # 2026-10-09), each fixed in code by D4.8 and realised in the record by the
 # stage's next run.
@@ -222,11 +191,6 @@ FINDINGS: dict[str, str] = {
               "declared and recorded the primary tree's (stage_inputs(_base)). D4.8: "
               "stage_inputs(base_dir, run_root); until the pass 03 of run_d48 the "
               "diagram's S_00 -> P_03 edge is that record",
-    "D4.7b-1": "scripts/sq2_dii_diagnostic.py read the DII thesis-primary residual "
-               "diagnostics of 10 and no declaration named the read; its committed "
-               "manifest (CL-4.7) predates core_io.stage_manifest and lists no inputs "
-               "and no outputs. D4.7b: stage_inputs of its own, recorded in the "
-               "manifest; the outputs pre-listed until run_d47b",
 }
 # Stages whose manifest paths are relative to the run root (base_dir=RUN_ROOT),
 # so in a pass "data/..." is the pass tree's and "../../data/raw" the shared raw.

@@ -4,8 +4,8 @@ PURPOSE   Holds every numerical rule that more than one question family uses,
           so it is defined once: the weighted quantile, the ACS B19001 income
           brackets, the national income-tercile cut, block Moran's I and CPI-U
           restatement. Nothing here knows what a FIAR is, what CBO published or
-          which hypothesis is tested. Consumers: 03b, 07, 07b, 09, 09b, 09c,
-          09d, 09e, 10_SQ2_indicators, 10_SQ2_threshold, 11, 14 and sq1_core.
+          which hypothesis is tested. Consumers: 07, 07b, 09, 09b,
+          09d, 09e, 10_SQ2_indicators, 10_SQ2_threshold, 11 and sq1_core.
 INPUTS    none (library). national_income_tercile_cuts reads the fiar_tract
           parquet whose path the caller passes, when called.
 OUTPUTS   1 quantiles   weighted_quantiles
@@ -42,7 +42,7 @@ import numpy as np
 # 1  WEIGHTED QUANTILES  (one implementation, used for EVERY estimand)
 # =============================================================
 # WHY THIS MODULE EXISTS. A weighted quantile is used by SQ1 (09-09e), by SQ2
-# (10_SQ2_indicators, 10_SQ2_threshold) and by 14_casestudies. Kept in
+# (10_SQ2_indicators, 10_SQ2_threshold). Kept in
 # sq1_core.py, that left three options and no good one: the other families
 # import the SQ1 library and the layering rule is broken; they keep their own
 # copy and the copies drift, which is precisely what sq1_core.py was created to
@@ -217,9 +217,9 @@ def national_income_tercile_cuts(fiar_tract_path: str) -> tuple[float, float]:
     weight = baseline in-force policies (n_policies), over the FULL baseline
     fiar_tract panel at *fiar_tract_path* — EVERY state, read straight from the
     parquet, so the cut is INDEPENDENT of whatever geographic scope the calling
-    analysis happens to be running. That independence is the point: the FL/AZ
-    re-run classifies its tracts by the SAME national dollar bands as the
-    national run rather than re-cutting on the FL/AZ income distribution, and
+    analysis happens to be running. That independence is the point: a run on a
+    geographic subsample classifies its tracts by the SAME national dollar bands
+    as the national run rather than re-cutting on the subsample, and
     "low income" therefore denotes one pair of dollar figures everywhere in the
     thesis.
 
@@ -271,7 +271,7 @@ def national_income_tercile_cuts(fiar_tract_path: str) -> tuple[float, float]:
 # 4  BLOCK MORAN'S I
 # =============================================================
 # WHY morans_i_block_residuals SATISFIES THE RULE ABOVE. Stages in two
-# question-families call it -- 09c (SQ1) and 10_SQ2_threshold (SQ2) -- so the
+# question-families called it -- 09c (SQ1, deleted in CL-5.3) and 10_SQ2_threshold (SQ2) -- so the
 # choice is the familiar one between a shared layer and copies of one formula.
 #
 # It carries no domain concept: it is Moran's I of an arbitrary vector under block
@@ -330,9 +330,9 @@ def morans_i_block_residuals(values, blocks):
 # =============================================================
 # 5  CPI-U DEFLATOR ARITHMETIC
 # =============================================================
-# Restating dollars is not an SQ1 concept, and 03b_counting_unit_diagnostic.py
-# needs it: a shared algorithm belongs in this layer, so that no stage reaches
-# across a layer boundary for it. The SQ1 layering exception is for PUBLISHED
+# Restating dollars is not an SQ1 concept, and 15 needs it (03b did too): a
+# shared algorithm belongs in this layer, so that no stage reaches across a
+# layer boundary for it. The SQ1 layering exception is for PUBLISHED
 # SOURCE FACTS — numbers a citable publication printed — and this is
 # arithmetic, which moves a number.
 #

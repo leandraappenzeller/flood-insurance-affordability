@@ -59,8 +59,6 @@ STAGES: tuple[tuple[str, bool], ...] = (
     ("01_nfip_explore.py", False),
     ("02_nfip_quality_check.py", False),
     ("03_nfip_filters_applied.py", True),
-    ("03b_counting_unit_diagnostic.py", True),
-    ("03c_rate_generation_cohorts.py", True),
     ("04_acs_data_load.py", True),
     ("05_acs_quality_check.py", False),
     ("06_acs_filters_applied.py", True),

@@ -1,7 +1,7 @@
 """test_pass_safety.py - the pass mechanism cannot damage the primary run
 
 COVERS    04_acs_data_load; 07_acs_nfip_match; 09_SQ1_national.main;
-          09c_FIAR_response_link; 10_SQ2_threshold;
+          10_SQ2_threshold;
           core_io.{assert_not_primary_tree, git_state, primary_input,
           primary_reads_extra, primary_years, repo_root} +4 more;
           nfip_universes.{explore_filter_clauses, failure_flag_sql}
@@ -97,7 +97,7 @@ class TestUnsetIsIdentity:
             assert re.search(r"^RUN_ROOT(?:: str)? = (core_io\.run_root\(\)|C\.RUN_ROOT)$",
                              text, re.M), f"{os.path.basename(path)}: RUN_ROOT is not the context's"
             checked += 1
-        assert checked >= 30, f"only {checked} modules declare RUN_ROOT"
+        assert checked >= 25, f"only {checked} modules declare RUN_ROOT"
         assert root == core_io.run_root()
 
     def test_an_empty_variable_is_the_same_as_unset(self, monkeypatch):
@@ -250,21 +250,21 @@ class TestConfiguration:
 
 class TestPrimaryOnlyStages:
     """A stage whose paths merely RESOLVE under a pass is not a stage whose
-    design has been specified for that pass. These eleven abort instead.
+    design has been specified for that pass. These seven abort instead.
 
     PASS-1 (author rulings 2026-09-30, R3): 09c and 13 are in the pass chain
     and come off the list; 09 and 09b (X-025, now enforced) and 11b and 11c
-    (outside the pass) go on."""
+    (outside the pass) go on. CL-5.3 (2026-10-28): 03b, 03c, 14 and 14b are
+    deleted and leave it."""
 
     def test_the_list_matches_the_authors_enumeration(self):
         expected = {
-            "03b_counting_unit_diagnostic", "03c_rate_generation_cohorts",
             "09_SQ1_national", "09b_SQ1_robustness",
             "09d_benchmark_appendix", "09e_income_basis_comparison",
             # SQ1-2020 (2026-10-15): the 2020 benchmark, primary-only by design (D2)
             "09f_SQ1_benchmark_2020",
-            "11b_SQ3_coverage_gaps", "11c_SQ3_group_means", "14_casestudies",
-            "14b_casestudies_robustness", "15_nfip_long_run_policy_count",
+            "11b_SQ3_coverage_gaps", "11c_SQ3_group_means",
+            "15_nfip_long_run_policy_count",
         }
         assert set(core_io.PRIMARY_ONLY_STAGES) == expected
 
@@ -840,11 +840,8 @@ class TestPassChainRoots:
         assert "figures_dir = os.path.join(run_root, OUT_FIGURES)" in text
         assert "core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, OUT_LOG))" in text
 
-    def test_the_indicators_manifest_and_09c_results_are_under_run_root(self):
+    def test_the_indicators_manifest_is_under_run_root(self):
         assert "path = os.path.join(RUN_ROOT, OUT_MANIFEST)" in _src("10_SQ2_indicators.py")
-        text = _src("09c_FIAR_response_link.py")
-        assert "res_dir = _response_results_dir(RUN_ROOT)" in text
-        assert "run_root=RUN_ROOT" in text
 
     def test_sq2_segmented_figure_is_under_run_root(self):
         assert "figure_path = os.path.join(RUN_ROOT, FIGURE_REL)" in _src("sq2_segmented.py")

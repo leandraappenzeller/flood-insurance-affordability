@@ -43,7 +43,7 @@ CONTENTS  1 IMPORTS AND RUN CONTEXT                 (imports)
           11 OUTPUT COLUMN ORDER                    _reorder_output
           12 MAIN                                   main
 CONTRACT  in_force_predicate (section 7) is THE single SQL definition of "in
-          force in year Y" for the whole project: 07b, 09, 09b, 09c, 09e, 11b,
+          force in year Y" for the whole project: 07b, 09, 09b, 09e, 11b,
           13, 15 and sq2_core load this module and ask it, and
           tests/test_in_force_single_definition.py counts their call sites.
           Its window branch (and counting_unit_label's) is RETIRED (D-CU,
@@ -55,8 +55,8 @@ CONTRACT  in_force_predicate (section 7) is THE single SQL definition of "in
           VINTAGE_DIAGNOSTIC_CATEGORIES is re-typed in 09b as
           VINTAGE_CATEGORIES (F-76). Also read from outside: INCOME_DEFINITIONS
           (09, 09b, 09d, 09e), the VINTAGE_* outcome names (09b),
-          counting_unit_label (07b, 09, 09b, 09c, 09e, 15) and
-          in_force_snapshot_date (07b, 09, 09b, 09c, 09e, 13, 15, sq2_core).
+          counting_unit_label (07b, 09, 09b, 09e, 15) and
+          in_force_snapshot_date (07b, 09, 09b, 09e, 13, 15, sq2_core).
 REGISTER  D-CU; F-46; F-76; F-84; C20; PASS-1; F-111
 
 WHAT THE DOWNSTREAM STAGES OWN
@@ -226,7 +226,7 @@ COUNTING UNIT  (see docs/preregistration_sq1.md)
               in Y — so this counts policy TERMS, not policies, and mixes two rate
               generations inside one analysis year. Measured window/snapshot
               ratio: 1.9993-2.0421 across six dates
-              (03b_counting_unit_A_window_vs_snapshot.csv). Retained only to
+              (03b_counting_unit_A_window_vs_snapshot.csv; 03b deleted in CL-5.3). Retained only to
               reproduce pre-correction results; never for thesis outputs.
 
   Every output frame carries a counting_unit column stating which of the two it
@@ -673,7 +673,8 @@ def in_force_sql_checked(year: int, alias: str = "") -> str:
     """in_force_predicate(*year*, alias=*alias*), checked against config before use.
 
     The ONE checked wrapper of the project (D4.4; before, five private copies in
-    07b, 09c, 13, 15 and sq2_core). It never writes the condition out: it asserts
+    07b, 09c, 13, 15 and sq2_core; 09c deleted in CL-5.3). It never writes the
+    condition out: it asserts
     that what in_force_predicate returned is the condition config.IN_FORCE_MODE
     declares - under "snapshot" the resolved snapshot date and not the annual
     window's year-open bound, under "window" the reverse - and raises otherwise.

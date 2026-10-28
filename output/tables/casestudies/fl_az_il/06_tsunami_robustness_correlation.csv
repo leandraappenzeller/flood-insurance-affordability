@@ -1,5 +1,0 @@
-definition,year,eal_col,n_states,spearman_rho,p_value
-primary (CFLD+IFLD),2023,FLOOD_EALT,51,0.0682,0.6354
-primary (CFLD+IFLD),2024,FLOOD_EALT,51,0.0303,0.826
-tsunami-robust (CFLD+IFLD+TSUN),2023,FLOOD_EALT,51,0.0602,0.6784
-tsunami-robust (CFLD+IFLD+TSUN),2024,FLOOD_EALT,51,0.0224,0.8684

@@ -7,7 +7,7 @@ PURPOSE   Defines once what SQ1 compares and how: the CBO (2017) and Choi
           Everything a robustness check compares against the primary analysis
           is computed by this same code, or the comparison would measure the
           code difference rather than the assumption difference. Imported by
-          03b (CBO published facts only, A8.5), 07b, 09, 09b, 09c, 09d, 09e and
+          07b, 09, 09b, 09d, 09e and
           13, and by six test modules.
 INPUTS    none (library); never reads a file.
 OUTPUTS   1 benchmarks    CBO_* / CHOI_* source facts and their page strings,
@@ -496,7 +496,7 @@ BENCHMARK_DEFINITION: dict[str, str] = {
 # (there is no multi-basis loop), and every input path, output path and log path
 # of that run is derived from the two mappings below. 07, the writer, keeps its
 # own copies of the matched / unmatched / sample-count templates, and
-# 10_SQ2_threshold and 14_casestudies spell the B19013 tract filename themselves
+# 10_SQ2_threshold spells the B19013 tract filename itself
 # (a register finding of D3.0).
 #
 # The BASIS DEFINITION itself — the ACS column, variable, table, universe and
@@ -507,7 +507,7 @@ BENCHMARK_DEFINITION: dict[str, str] = {
 
 INCOME_BASIS_DEFAULT: str = "B19013"
 
-# Shared filename templates. 09 writes the tract file, 09b/09c/09d/09e read it.
+# Shared filename templates. 09 writes the tract file, 09b/09d/09e read it.
 MATCHED_TRACT_FILENAME_TMPL: str      = core_io.MATCHED_TRACT_FILENAME_TMPL
 FIAR_TRACT_FILENAME_TMPL: str         = core_io.FIAR_TRACT_FILENAME_TMPL
 FIAR_SAMPLE_COUNTS_FILENAME_TMPL: str = core_io.FIAR_SAMPLE_COUNTS_FILENAME_TMPL
@@ -517,7 +517,7 @@ UNMATCHED_TRACTS_FILENAME_TMPL: str   = core_io.UNMATCHED_TRACTS_FILENAME_TMPL
 def fiar_tract_filename_tmpl(basis: str) -> str:
     """The tract-file template with *basis* filled in and `{year}` left open.
 
-    For the stages that read ONE fixed basis (09c, 09d): they format the result
+    For the stages that read ONE fixed basis (09d): they format the result
     with the year alone; this is the `.replace("{basis}", ...)` expression,
     written once so that neither derives it itself. *basis* is substituted as
     given and is not validated here — the caller's own basis assertion on the
@@ -526,7 +526,7 @@ def fiar_tract_filename_tmpl(basis: str) -> str:
     return FIAR_TRACT_FILENAME_TMPL.replace("{basis}", basis)
 
 # Basis -> output tree. The B19013 entry reproduces the paths its downstream
-# readers (09c, 09d, 13_figures, 14_casestudies) read BY PATH, so it may not be
+# readers (09d, 13_figures) read BY PATH, so it may not be
 # renamed without changing them too.
 _BASIS_TREE: dict[str, dict[str, str]] = {
     "B19013": {
@@ -831,7 +831,7 @@ def compute_fiar_ratios(
 
 # The algorithm itself is in core_stats.weighted_quantiles. It carries no SQ1
 # concept — a weighted quantile is the same computation whichever question asks
-# for it — and 10_SQ2_indicators, 10_SQ2_threshold and 14_casestudies need it
+# for it — and 10_SQ2_indicators and 10_SQ2_threshold need it
 # too, so it lives in the neutral layer and is NOT re-exported here: a caller
 # that wants it imports core_stats, exactly as those stages do. What remains in
 # this section is the SQ1-facing vocabulary built on it.
@@ -1083,10 +1083,9 @@ def county_block_bootstrap(
 def spearman_rho(x: np.ndarray, y: np.ndarray) -> float:
     """
     Spearman rank correlation = Pearson correlation of the ranks, via pandas
-    rank() (average ties): the same construction as
-    14_casestudies.test_state_rank_eal_correlation.
+    rank() (average ties).
 
-    THE canonical implementation, shared by 09c and 09e so that they cannot drift
+    THE canonical implementation, used by 09e, so that no stage can drift
     into two rank correlations that differ in their tie handling and then be
     compared as though they were the same statistic.
     """

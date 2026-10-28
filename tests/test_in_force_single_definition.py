@@ -96,7 +96,6 @@ DIRECT_07_CALL = re.compile(r"_MATCH\.in_force_predicate\(")
 BINDERS: dict[str, int] = {
     # C20 treatment A: the per-code count and the per-unit aggregate.
     "07b_tract_units.py": 2,
-    "09c_FIAR_response_link.py": 1,
     # SQ1-2020: the 2020-12-31 snapshot, one site (bound to `snapshot`, used in
     # the count, the load and the snapshot flag); 08-31 goes through 09's
     # in_force_predicate_at, which this file does not call directly.
@@ -162,9 +161,6 @@ MAY_STATE_THE_WINDOW: dict[str, str] = {
     "02_nfip_quality_check.py": (
         "quality checks on the raw extract, mirroring 00's pre-filter for the "
         "same reason."),
-    "03b_counting_unit_diagnostic.py": (
-        "the diagnostic that MEASURES window against snapshot. It has to state "
-        "both conditions; that is its entire subject."),
 }
 
 

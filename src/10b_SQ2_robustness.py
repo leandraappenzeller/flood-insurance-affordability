@@ -47,7 +47,7 @@ INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
 OUTPUTS   output/tables/sq2/robustness/sq2_robustness_manifest.json
           output/tables/sq2/robustness/threshold_h2_year_change.csv
           output/tables/sq2/robustness/threshold_h3_hls_set_b999.csv  -> 13
-          output/tables/sq2/robustness/threshold_h3_robustness.csv  -> sq2_trim_diagnostic, 13
+          output/tables/sq2/robustness/threshold_h3_robustness.csv  -> 13
             output/tables/sq2/robustness/ (the smoke mirror under --mode smoke):
             threshold_h3_robustness: one row per (variant, outcome) - verdict, the existence and
             confirmatory slope p (raw), tau_hat and its LR 95 % set, Delta-beta with its HC0 SE,

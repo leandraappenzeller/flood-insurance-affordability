@@ -28,7 +28,7 @@ lives in its own subdirectory beside it.
 
 WHAT IS CAPTURED
 ----------------
-Everything the SQ1 chain (07 -> 09 -> 09b -> 09c -> 09d -> 09e) writes, for BOTH income
+Everything the SQ1 chain (07 -> 09 -> 09b -> 09d -> 09e) writes, for BOTH income
 bases: the primary/robustness/appendix/illustrative/diagnostic tables, the run
 manifests, and the shared analytical parquet files in data/processed/.
 
@@ -82,7 +82,6 @@ ARTEFACT_PATTERNS: tuple[str, ...] = (
     "output/tables/sq1/primary/*.json",
     "output/tables/sq1/robustness/*.json",
     "output/tables/sq1/diagnostics/*.json",
-    "output/tables/sq1/primary/response/sq1_response_link_manifest.json",
     "output/tables/sq1/appendix/*.json",
     "output/tables/sq1/owner_income_B25119/primary/*.csv",
     "output/tables/sq1/owner_income_B25119/robustness/*.csv",
@@ -94,15 +93,6 @@ ARTEFACT_PATTERNS: tuple[str, ...] = (
     "data/processed/matched_tract_*.parquet",
     "data/processed/fiar_sample_counts_*.csv",
     "data/processed/fiar_unmatched_tracts_*.csv",
-    # 09c's two result tables live in output/tables/sq1/primary/response/.
-    "output/tables/sq1/primary/response/fiar_response_gradient.csv",
-    "output/tables/sq1/primary/response/fiar_response_association.csv",
-    # 09c's third tracked result table, the W6 slope diagnostics (one row per
-    # reported slope). Named explicitly, NOT as response/*.csv: the two
-    # *_flazil.csv in that directory are 14_casestudies.py's, not the SQ1
-    # chain's. The per-observation residual parquet is ignored by git and is
-    # deliberately not captured.
-    "output/tables/sq1/primary/response/fiar_response_slope_diagnostics.csv",
 )
 
 
