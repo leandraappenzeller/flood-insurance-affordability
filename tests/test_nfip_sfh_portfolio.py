@@ -2,7 +2,7 @@
 
 COVERS    15_nfip_long_run_policy_count.{sfh_safety_and_premium,
           sfh_portfolio_reference, assert_portfolio_matches_analysis,
-          sfh_portfolio_table, write_sfh_portfolio_figure} and its constants
+          sfh_portfolio_table} and its constants
 PINS      10_SQ2_indicators' has-contents rule and high-deductible levels
 FIXTURES  mod, extract, analysis
 DATA      synthetic only
@@ -214,15 +214,3 @@ def test_the_2009_and_the_whole_thousands_notes(mod, analysis):
 
 def test_the_names_are_pinned(mod):
     assert mod.SFH_PORTFOLIO_TABLE == "nfip_sfh_portfolio_2009_2025.csv"
-    assert mod.SFH_PORTFOLIO_FIG == "nfip_sfh_portfolio_2009_2025.png"
-
-
-def test_the_figure_is_drawn(mod, analysis, tmp_path):
-    con = duckdb.connect()
-    _, prem = mod.sfh_safety_and_premium(con, analysis, [2020])
-    cpi = {2020: 258.811, 2024: 313.689}
-    prem_tbl = mod.sfh_premium_table(prem, cpi)
-    path = str(tmp_path / mod.SFH_PORTFOLIO_FIG)
-    assert mod.write_sfh_portfolio_figure(mod.sfh_portfolio_table(prem, cpi), prem_tbl,
-                                          path, gap=None)
-    assert os.path.getsize(path) > 0

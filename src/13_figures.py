@@ -1,38 +1,24 @@
 """13_figures.py - the thesis figures for methods and data, SQ1 and SQ2
 
-PURPOSE   Draws every registered figure from declared inputs, one function per
-          figure family, everything else decided by one registry. Geography:
-          every GEOID is padded, cut and joined through core_geo. C20: the
-          CHANGE figures (09c's gradient, the SQ2 threshold figures) draw
+PURPOSE   Draws the thesis figures of stage 13 from declared inputs, one
+          function per figure family, everything else decided by one registry.
+          The registry holds the figures the thesis shows (Sections 4.1 and
+          4.2, Appendices A, C, D, E and G) and the two Choi et al. (2024)
+          figures kept for Appendix G; every other figure was removed on
+          2026-10-28 (CL-5.2). Geography: every GEOID is padded, cut and joined
+          through core_geo. C20: the SQ2 threshold figures draw
           07b_tract_units.py's UNITS (a retired 2010 tract code carrying
           policies merged with its 2020 successors) and state their counts in
-          units (of which k merged). The LEVEL figures (FIAR, ACS) are
-          untouched. The sq2I_ change-indicator figures and the premium maps
-          were removed on 2026-10-18 (they rested on 10_SQ2_indicators'
-          24,520-unit aggregate, not the H2 samples of Section 3.4.2, and on
-          the whole policy file without a snapshot date).
+          units (of which k merged). The LEVEL figures (FIAR) are untouched.
 INPUTS    data/processed/fiar_tract_B19013_<year>.parquet  <- 09
           data/processed/fiar_unmatched_tracts_B19013.csv  <- 07
           data/processed/nfip_sfh_analysis.parquet  <- 03
           data/processed/nfip_sfh_primary.parquet  <- 00
           data/processed/sq1_benchmark_fiar_tract_<year>.parquet  <- 09f
-          data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet  <- 10_SQ2_threshold
           data/processed/threshold_h3_lr_profile_CDI_FIAR_censoring_controls.parquet
               <- 10_SQ2_threshold
-          data/processed/threshold_h3_lr_profile_CDI_poverty_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_lr_profile_CDI_poverty_censoring_controls.parquet
-              <- 10_SQ2_threshold
           data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_lr_profile_CER_FIAR_censoring_controls.parquet
-              <- 10_SQ2_threshold
-          data/processed/threshold_h3_lr_profile_CER_poverty_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_lr_profile_CER_poverty_censoring_controls.parquet
-              <- 10_SQ2_threshold
-          data/processed/threshold_h3_lr_profile_DII_FIAR_bivariate.parquet  <- 10_SQ2_threshold
           data/processed/threshold_h3_lr_profile_DII_FIAR_censoring_controls.parquet
-              <- 10_SQ2_threshold
-          data/processed/threshold_h3_lr_profile_DII_poverty_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_lr_profile_DII_poverty_censoring_controls.parquet
               <- 10_SQ2_threshold
           data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet  <- 10_SQ2_threshold
           data/processed/threshold_h3_panel_CDI_FIAR_censoring_controls.parquet
@@ -46,86 +32,32 @@ INPUTS    data/processed/fiar_tract_B19013_<year>.parquet  <- 09
           data/processed/threshold_h3_panel_DII_poverty_bivariate.parquet  <- 10_SQ2_threshold
           data/processed/tract_units_<year>_<year>.parquet  <- 07b
           data/raw/FimaNfipPoliciesV2.parquet  <- manual download
-          data/raw/acs_B17001_<year>.parquet  <- 04
-          data/raw/acs_B19001_<year>.parquet  <- 04
-          data/raw/acs_B19013_<year>.parquet  <- 04
-          data/raw/acs_B25003_<year>.parquet  <- 04
-          data/raw/acs_B25091_<year>.parquet  <- 04
-          data/reference/cpi_u_reference.csv  <- reference
           output/tables/sq1/benchmark_<year>/sq1_benchmark_03_benchmark_comparison_<year>.csv
               <- 09f
           output/tables/sq1/benchmark_<year>/sq1_benchmark_04_attrition_<year>.csv  <- 09f
           output/tables/sq1/benchmark_<year>/sq1_benchmark_05_comparison_<year>_<year>.csv  <- 09f
           output/tables/sq1/primary/01_sample_and_rr2_audit.csv  <- 09
           output/tables/sq1/primary/03_benchmark_comparison_<year>.csv  <- 09
-          output/tables/sq1/primary/05_context_change_<year>_<year>.csv  <- 09
-          output/tables/sq1/primary/06_fiar_percentiles_by_year.csv  <- 09
-          output/tables/sq1/primary/response/fiar_response_gradient.csv  <- 09c
-          output/tables/sq1/robustness/r05_upper_tail_concentration.csv  <- 09b
           output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
               <- sq2_hls
-          output/tables/sq2/primary/threshold_h3_hbs.csv  <- 10_SQ2_threshold
           output/tables/sq2/primary/threshold_h3_hls_grid.csv  <- 10_SQ2_threshold
           output/tables/sq2/primary/threshold_h3_hls_set.csv  <- 10_SQ2_threshold
           output/tables/sq2/primary/threshold_h3_summary.csv  <- 10_SQ2_threshold
-          output/tables/sq2/robustness/threshold_h3_hls_set_b999.csv  <- 10b
-          output/tables/sq2/robustness/threshold_h3_robustness.csv  <- 10b
           pairs/2024_2025/data/processed/nfip_sfh_analysis.parquet  <- 03
             declared per figure in FIGURES (section 12)
-OUTPUTS   output/figures/data/acs_mismatch_by_state_<year>.png
-          output/figures/data/attrition_waterfall.png
-          output/figures/data/free_and_clear_share_by_state_B25091.png
-          output/figures/data/income_distribution_national.png
-          output/figures/data/nfip_policies_per_tract_distribution.png
+OUTPUTS   output/figures/data/attrition_waterfall.png
           output/figures/data/nfip_sample_flow.png
-          output/figures/data/owner_occupied_share_by_state_B25003.png
-          output/figures/data/poverty_share_by_state_B17001.png
-          output/figures/data/tract_corr_owner_occupied_vs_free_and_clear.png
-          output/figures/data/unmatched_tracts_by_cause_and_state.png
           output/figures/sq1/fiar_benchmark_<year>_<year>_<year>.png
           output/figures/sq1/fiar_benchmark_<year>_vs_<year>.png
-          output/figures/sq1/fiar_benchmark_comparison.png
-          output/figures/sq1/fiar_distribution_shift_<year>_<year>.png
-          output/figures/sq1/fiar_response_CDI_CBO.png
-          output/figures/sq1/fiar_response_CER_CBO.png
-          output/figures/sq1/fiar_response_DII_CBO.png
-          output/figures/sq1/fiar_upper_tail_concentration.png
-          output/figures/sq1/h1_fiar_burden_lorenz.png
-          output/figures/sq1/h1_fiar_distribution_vs_benchmarks.png
           output/figures/sq1/h1_fiar_policies_by_band.png
-          output/figures/sq1/nfip_coverage_by_income_tercile.png
-          output/figures/sq1/nfip_coverage_by_income_tercile_<year>.png
-          output/figures/sq1/premium_and_income_<year>_<year>.png
-          output/figures/sq1/premium_vs_income_linear.png
-          output/figures/sq1/premium_vs_income_log.png
           output/figures/sq1/tract_corr_income_vs_fiar_choi.png
           output/figures/sq1/tract_corr_income_vs_fiar_choi_by_contents.png
-          output/figures/sq1/tract_corr_income_vs_fiar_median.png
-          output/figures/sq1/tract_corr_income_vs_fiar_median_by_contents.png
           output/figures/sq2/h2_per_policy_coverage_deductible_<year>_<year>.png
           output/figures/sq2/h2_policies_and_coverage_<year>_<year>.png
           output/figures/sq2/sq2_raw_by_fiar.png
           output/figures/sq2/sq2_raw_by_poverty.png
           output/figures/sq2/sq2_raw_zoom_by_fiar.png
-          output/figures/sq2/sq2_raw_zoom_by_poverty.png
-          output/figures/sq2/sq2t_fig1_hansen_lr_profile.png
           output/figures/sq2/sq2t_fig2_cer_regime_level_shift.png
-          output/figures/sq2/sq2t_fig3_h3_sign_specification_artifact.png
-          output/figures/sq2/sq2t_fig4_margin_consistency_at_cer_break.png
-          output/figures/sq2/sq2t_fig5_household_burden_share_distribution.png
-          output/figures/sq2/sq2t_fig6_hls_set_cdi_fiar_bivariate.png
-          output/figures/sq2/sq2t_fig6_hls_set_cdi_fiar_censoring_controls.png
-          output/figures/sq2/sq2t_fig6_hls_set_cdi_poverty_bivariate.png
-          output/figures/sq2/sq2t_fig6_hls_set_cdi_poverty_censoring_controls.png
-          output/figures/sq2/sq2t_fig6_hls_set_cer_fiar_bivariate.png
-          output/figures/sq2/sq2t_fig6_hls_set_cer_fiar_censoring_controls.png
-          output/figures/sq2/sq2t_fig6_hls_set_cer_poverty_bivariate.png
-          output/figures/sq2/sq2t_fig6_hls_set_cer_poverty_censoring_controls.png
-          output/figures/sq2/sq2t_fig6_hls_set_dii_fiar_bivariate.png
-          output/figures/sq2/sq2t_fig6_hls_set_dii_fiar_censoring_controls.png
-          output/figures/sq2/sq2t_fig6_hls_set_dii_poverty_bivariate.png
-          output/figures/sq2/sq2t_fig6_hls_set_dii_poverty_censoring_controls.png
-          output/figures/sq2/sq2t_fig6b_hls_set_cdi_fiar_censoring_controls_b999.png
           output/figures/sq2/sq2t_hls_sets_primary.png
           output/figures/sq2/sq2t_regime_fits_primary.png
           output/tables/provenance/figures_manifest.json
@@ -147,20 +79,17 @@ RUN       python src/13_figures.py [--force] [--allow-stale] [--allow-dirty]
 CONTENTS  1 IMPORTS AND RUN CONTEXT                  SCRIPT
           2 STYLE                                    YEAR_COLORS
           3 REGISTRY TYPES                           Input
-          4 LOADED DEFINITIONS                       sq2_threshold_module
+          4 LOADED DEFINITIONS                       _match_module
           5 SHARED VOCABULARY                        B19001_BINS
-          6 GEOMETRY HELPERS                         _CONUS_LON
-          7 DATA FIGURES (group data)                draw_income_distribution_national
-          8 SQ1 FIGURES (group sq1)                  draw_income_vs_fiar
+          6 GEOMETRY HELPERS (also used by 11b)      _NONCONTIG_FIPS
+          7 DATA FIGURES (group data)                draw_attrition_waterfall
+          8 SQ1 FIGURES (group sq1)                  _NRI_VINTAGE
           9 SQ2 HELPER: TRACT UNITS                  _units_merged
+          10a SQ2 FIGURES: H2 CONTEXT (h2_)          H2_CONTEXT_YEARS
           10 SQ2 FIGURES: THE H3 THRESHOLD (sq2t_)   _sq2t_stem
           11 SQ2 FIGURES: RAW RELATIONSHIPS (sq2_raw_) RAW_VARIABLES
-          12 THE REGISTRY                            _P03 .. FIGURES
+          12 THE REGISTRY                            _P00 .. FIGURES
           13 THE STAGE                               _abs .. main
-          The draw functions follow registry order, except that section 11
-          (sq2_raw_) sits after the HLS figures although the registry lists it
-          before sq2t_fig5: raw_bins takes RAW_N_BINS as a default, so the move
-          would move constants (ruled 2026-10-05: left).
 CONTRACT  THE REGISTRY IS THE CONTRACT. FIGURES (section 12) holds one
           Figure(stem, group, inputs, draw) per figure: stem = the file name
           without extension; group = the output folder; inputs = {key:
@@ -172,13 +101,12 @@ CONTRACT  THE REGISTRY IS THE CONTRACT. FIGURES (section 12) holds one
           it, and no draw function names a path. Appendix placement is a
           manuscript decision and is not a folder.
           PASS SELECTION: in a pass only stems starting with
-          PASS_FIGURE_PREFIXES = ("fiar_response_", "sq2I_", "sq2t_",
-          "sq2_raw_") are drawn; every other figure is recorded as
+          PASS_FIGURE_PREFIXES = ("sq2t_", "sq2_raw_") are drawn; every other figure is recorded as
           PASS_SKIPPED.
           Text pins: '_SQ2T_FIG_CANDIDATE = "FIAR"' and
           '_SQ2T_FIG_SPEC = "bivariate"' (test_sq2_intermediates);
           "require_clean_working_tree(BASE_DIR, allow_dirty, SCRIPT)"
-          (test_pass_safety); exactly three call sites of the in-force wrapper
+          (test_pass_safety); exactly one call site of the in-force wrapper
           (test_in_force_single_definition); no path literal inside a function
           and no GEOID padding, slicing or joining outside core_geo
           (test_figures_registry, which scans this file's text, docstrings
@@ -214,7 +142,6 @@ import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
 import numpy as np
 import pandas as pd
-from matplotlib.gridspec import GridSpec
 from matplotlib.legend_handler import HandlerTuple
 from matplotlib.lines import Line2D
 from scipy import stats
@@ -236,7 +163,7 @@ YEARS: list[int] = list(core_io.run_context().years)
 
 FIGURE_ROOT = "output/figures"
 MANIFEST_PATH = "output/tables/provenance/figures_manifest.json"
-GROUPS: tuple[str, ...] = ("sq1", "sq2", "casestudies", "data")
+GROUPS: tuple[str, ...] = ("sq1", "sq2", "data")
 DPI = 150
 
 #: The reason recorded for a PNG left in place. The only not-drawn reason that
@@ -246,7 +173,7 @@ EXISTS_NO_FORCE = "PNG exists and --force not given"
 #: PASS-1 (R3/R4): what a pass draws - the change-outcome figures only. Every
 #: other figure is a level or SQ1 figure of the primary run; a pass records it
 #: as not drawn with PASS_SKIPPED, which does not make the exit code 1.
-PASS_FIGURE_PREFIXES: tuple[str, ...] = ("fiar_response_", "sq2I_", "sq2t_", "sq2_raw_")
+PASS_FIGURE_PREFIXES: tuple[str, ...] = ("sq2t_", "sq2_raw_")
 PASS_SKIPPED = "PASS-1: a primary-run figure, not drawn in a pass"
 #: Inputs a pass reads from the primary tree, never from its own root: the raw
 #: and reference downloads, the source files, and fiar_tract (09 is primary-only).
@@ -269,10 +196,6 @@ BENIGN_NOT_DRAWN: tuple[str, ...] = (EXISTS_NO_FORCE, PASS_SKIPPED)
 YEAR_COLORS: dict[int, str] = {2020: "#CC79A7", 2023: "#0072B2", 2024: "#E69F00",
                                2025: "#009E73"}
 
-# Red -> amber -> green, low to high. The tercile is always also written out in
-# words, so hue is never the only channel.
-TERCILE_COLORS: dict[str, str] = {"low": "#C62828", "medium": "#EF9A4D",
-                                  "high": "#2E7D32"}
 
 # One colour per change-indicator margin, keyed by the short margin name.
 MARGIN_COLORS: dict[str, str] = {"CER": "#1f4e79", "CDI": "#c0392b",
@@ -310,15 +233,6 @@ def _save(fig, out_path: str, tight: bool = True) -> None:
     print(f"Saved: {core_io.project_relative(out_path, BASE_DIR)}")
 
 
-def _footnote(fig, text: str, y: float = 0.005, fontsize: float = 8.0,
-              va: str = "bottom", **kw) -> float:
-    """A footnote or subtitle wrapped to the figure width, centred at *y*.
-    Returns its height as a figure fraction, for a tight_layout rect."""
-    wrapped = GL.wrap(text, fig.get_figwidth(), fontsize)
-    fig.text(0.5, y, wrapped, ha="center", va=va, fontsize=fontsize, **kw)
-    return GL.text_height(wrapped, fig.get_figheight(), fontsize)
-
-
 def _caption_note(note: str) -> None:
     """Thesis figures carry no figure title and no in-figure note: the thesis
     caption does, in the text's own type (author ruling 2026-10-20; drawn
@@ -346,18 +260,6 @@ def _assert_drawn(figure: str, label: str, drawn: float, artefact: float,
 def _format_p(p: float) -> str:
     """p to three decimals, or 'p < 0.001'."""
     return "p < 0.001" if p < 0.001 else f"p = {p:.3f}"
-
-
-def _finite_max(values) -> float:
-    """np.nanmax, or NaN without a RuntimeWarning when nothing is finite."""
-    a = np.asarray(values, dtype=float)
-    return float(np.nanmax(a)) if np.isfinite(a).any() else float("nan")
-
-
-def _finite_percentile(values, q: float) -> float:
-    """np.nanpercentile, or NaN without a RuntimeWarning when nothing is finite."""
-    a = np.asarray(values, dtype=float)
-    return float(np.nanpercentile(a, q)) if np.isfinite(a).any() else float("nan")
 
 
 # #####################################################################
@@ -468,78 +370,12 @@ B19001_BINS = {
     "hh_200k_plus": "200k+",
 }
 
-# Unmatched-tract categories written by 07_acs_nfip_match: legend label and
-# colour. The three vintage outcomes are not interchangeable: reconstructed,
-# excluded because a successor is shared (a refusal to allocate), and excluded
-# because successor ACS data are missing. "vintage" is the pre-rescue label a
-# legacy CSV carries.
-UNMATCHED_CATEGORY_STYLE: dict[str, tuple[str, str]] = {
-    "vintage_rescued":             ("Vintage mismatch — reconstructed "
-                                    "(exact partition)",            "#6aaed6"),
-    "vintage_requires_allocation": ("Vintage mismatch — excluded "
-                                    "(successor shared; allocation "
-                                    "required)",                    "#9e9ac8"),
-    "vintage_unrescued":           ("Vintage mismatch — successor ACS "
-                                    "unavailable",                  "#c6dbef"),
-    "suppressed":                  ("ACS income suppressed",        "#31a354"),
-    "ct_reorg":                    ("CT county reorganisation",     "#e6550d"),
-    "territory":                   ("US territory — no ACS tract income",
-                                                                    "#969696"),
-    "other":                       ("Other / unexplained",          "#d1d1d1"),
-    "vintage":                     ("Vintage mismatch — legacy pre-rescue "
-                                    "category",                     "#1a4878"),
-}
-
-#: Display order; vintage outcomes adjacent, recovery first.
-UNMATCHED_CATEGORY_ORDER: tuple[str, ...] = (
-    "vintage_rescued", "vintage_requires_allocation", "vintage_unrescued",
-    "vintage", "suppressed", "ct_reorg", "territory", "other")
 
 #: Every label a vintage tract can carry.
 UNMATCHED_VINTAGE_FAMILY: tuple[str, ...] = (
     "vintage", "vintage_rescued", "vintage_requires_allocation",
     "vintage_unrescued")
 
-
-def assert_unmatched_categories_supported(observed, source_path: str) -> None:
-    """Refuse a category this file does not style, instead of dropping it.
-
-    *observed* are the categories in the input, *source_path* names the input in the
-    error. Raises ValueError on a category missing from UNMATCHED_CATEGORY_STYLE;
-    returns nothing."""
-    unknown = sorted(set(observed) - set(UNMATCHED_CATEGORY_STYLE))
-    if unknown:
-        raise ValueError(
-            "unmatched-tract category not supported by this figure: "
-            + ", ".join(repr(u) for u in unknown)
-            + " (input " + source_path + "). Add it to UNMATCHED_CATEGORY_STYLE "
-              "and UNMATCHED_CATEGORY_ORDER.")
-
-
-# sq2t Figure 3: one row per robustness variant, in 10b_SQ2_robustness's own
-# order. The list is the producer's: the figure refuses a variant set that
-# differs from the artefact's.
-_SQ2T_VARIANT_ORDER: tuple[str, ...] = (
-    "primary", "choi_fiar", "regime_floor_0.025", "regime_floor_0.10",
-    "trim_0.15_legacy", "imposed_cer_tau", "building_only", "combined_deductible")
-# A variant that varies some outcomes only (SQ2-DED): its other panels carry no row.
-_SQ2T_VARIANT_OUTCOMES: dict[str, tuple[str, ...]] = {"combined_deductible": ("DII",)}
-# Rows that equal the primary by construction: drawn grey, not counted.
-_SQ2T_EQUALS_PRIMARY: frozenset[tuple[str, str]] = frozenset(
-    {("imposed_cer_tau", "CER"), ("building_only", "DII")})
-
-_SQ2T_VARIANT_LABEL: dict[str, str] = {
-    "primary":            "primary  ★\n(bivariate, equal-tract, CBO)",
-    "choi_fiar":          f"Choi {GL.abbr('FIAR')}\n({GL.label('premium_mean', False)} / "
-                          f"income)",
-    "regime_floor_0.025": "floor 2.5%\n(looser grid)",
-    "regime_floor_0.10":  "floor 10%\n(tighter grid)",
-    "trim_0.15_legacy":   "trim 15% (retired)\n(pre-D-B rule)",
-    "imposed_cer_tau":    f"{GL.abbr('CER')}'s {GL.TAU_HAT} imposed\n(no own break)",
-    "building_only":      f"building only\n({GL.abbr('CDI')} on building cover)",
-    "combined_deductible": f"combined deductible\n({GL.abbr('DII')}: building + "
-                           f"contents)",
-}
 
 _SQ2T_OUTCOMES: tuple[str, ...] = ("CER", "CDI", "DII")
 
@@ -551,11 +387,6 @@ _SQ2T_OUTCOMES: tuple[str, ...] = ("CER", "CDI", "DII")
 _SQ2T_FIG_CANDIDATE = "FIAR"
 _SQ2T_FIG_SPEC = "bivariate"
 
-#: outcome -> its glossary name (the abbreviation in parentheses: first mention).
-_SQ2T_MARGIN: dict[str, str] = {o: GL.label(o, False) for o in ("CER", "CDI", "DII")}
-_SQ2T_TERCILE_LABEL: dict[str, str] = {"low": GL.label("tercile_low"),
-                                       "medium": GL.label("tercile_middle"),
-                                       "high": GL.label("tercile_high")}
 
 SQ2T_FIG2_SUMMARY_COLUMNS: tuple[str, ...] = (
     "outcome", "intermediates_stem", "tau_hat", "outcome_h3_verdict",
@@ -569,23 +400,6 @@ SQ2T_FIG2_SUMMARY_COLUMNS: tuple[str, ...] = (
     "level_jump_p_one_sided_jumpspec",
     "model_specification", "fiar_definition", "n_tracts",
 )
-SQ2T_FIG3_SUBTITLE: str = (
-    f"β₂ − β₁ under every variant of the 10b robustness battery (threshold variable: "
-    f"the {GL.label('FIAR', False)}); whiskers: "
-    f"{GL.ci('hc0')}, on the same contrast the one-sided test uses. ★ = the "
-    f"pre-registered primary, fixed before estimation; every other row is "
-    f"disclosure, not a candidate headline. Hypothesis tested: H3.")
-SQ2T_FIG4_SUMMARY_COLUMNS: tuple[str, ...] = (
-    "outcome", "intermediates_stem", "tau_hat", "outcome_h3_verdict",
-    "threshold_supported", "pattern_label",
-    "beta_below_per_0p1pp_fiar", "beta_above_per_0p1pp_fiar",
-)
-SQ2T_FIG4_STRIP_XLABEL: str = (
-    f"Estimated threshold {GL.TAU_HAT} — point estimate, no interval drawn  —  "
-    f"{GL.label('FIAR')}")
-SQ2T_FIG4_STRIP_TITLE: str = (
-    f"Three point estimates read against {GL.abbr('CER')}'s {GL.TAU_HAT} (dash-dot); "
-    f"proximity is descriptive, not a test of a common break")
 
 
 # #####################################################################
@@ -650,214 +464,6 @@ def _read_tract_shapes(shp_path: str):
 # #####################################################################
 # 7  DATA FIGURES (group data): method and data figures
 # #####################################################################
-
-def draw_income_distribution_national(inputs: dict, out_path: str) -> None:
-    """B19001 national household income distribution, one bar set per year.
-
-    *inputs* maps each of the figure's declared inputs to its absolute path,
-    *out_path* is the PNG written. Reads b19001_<year> per year. Returns nothing."""
-    bin_cols = list(B19001_BINS.keys())
-    bar_width = 0.8 / len(YEARS)
-    x = range(len(bin_cols))
-
-    fig, ax = plt.subplots(figsize=(10, 6))
-    for i, year in enumerate(YEARS):
-        b19001 = pd.read_parquet(inputs[f"b19001_{year}"], columns=bin_cols)
-        bin_totals = b19001[bin_cols].sum()
-        offset = (i - (len(YEARS) - 1) / 2) * bar_width
-        # Millions of households: the unscaled axis read "10000000".
-        ax.bar([xi + offset for xi in x], bin_totals.to_numpy(dtype=float) / 1e6,
-               width=bar_width, label=str(year), color=year_color(year))
-
-    ax.set_xticks(list(x))
-    ax.set_xticklabels(list(B19001_BINS.values()), rotation=45, ha="right")
-    ax.set_xlabel("Household income bracket (USD)")
-    ax.set_ylabel("Number of households (millions)")
-    ax.set_title("B19001: National household income distribution")
-    ax.legend(title="Analysis year")
-    fig.tight_layout()
-    _save(fig, out_path, tight=False)
-
-
-def draw_state_share_bars(inputs: dict, out_path: str, *, table: str,
-                          total: str, part: str, xlabel: str, title: str) -> None:
-    """part / total summed per state, one bar per year, sorted on the last year.
-
-    *inputs* maps each of the figure's declared inputs to its absolute path,
-    *out_path* is the PNG written. *table* names the inputs (<table>_<year>),
-    *total* and *part* the two summed columns, *xlabel* and *title* the figure's
-    text. Returns nothing."""
-    state_ratios = {}
-    for year in YEARS:
-        df = pd.read_parquet(inputs[f"{table}_{year}"],
-                             columns=["state_abbr", total, part])
-        state_totals = df.groupby("state_abbr")[[total, part]].sum()
-        state_ratios[year] = state_totals[part] / state_totals[total]
-
-    ratio_df = pd.DataFrame(state_ratios)
-    ratio_df = ratio_df.sort_values(by=[ratio_df.columns[-1]])
-
-    bar_height = 0.8 / len(YEARS)
-    y = range(len(ratio_df))
-    fig, ax = plt.subplots(figsize=(8, 14))
-    for i, year in enumerate(YEARS):
-        offset = (i - (len(YEARS) - 1) / 2) * bar_height
-        ax.barh([yi + offset for yi in y], ratio_df[year].to_numpy(dtype=float),
-                height=bar_height, label=str(year), color=year_color(year))
-
-    ax.set_yticks(list(y))
-    ax.set_yticklabels(ratio_df.index.tolist())
-    ax.set_xlim(0, 1)
-    # the ratio is a share; its ticks read in percent, as the labels say
-    ax.xaxis.set_major_formatter(mticker.PercentFormatter(xmax=1.0, decimals=0))
-    ax.set_xlabel(xlabel)
-    ax.set_ylabel("State")
-    ax.set_title(title)
-    ax.legend(title="Analysis year")
-    fig.tight_layout()
-    _save(fig, out_path, tight=False)
-
-
-def draw_owner_vs_free_and_clear(inputs: dict, out_path: str) -> None:
-    """Tract share of households owning their home against the share of
-    owner-occupied units without a mortgage, one panel per year."""
-    fig, axes = plt.subplots(1, len(YEARS), figsize=(6 * len(YEARS), 6), sharey=True)
-    if len(YEARS) == 1:
-        axes = [axes]
-
-    for ax, year in zip(axes, YEARS, strict=False):
-        b25003 = pd.read_parquet(inputs[f"b25003_{year}"],
-                                 columns=["fips11", "tenure_total", "owner_occupied"])
-        b25091 = pd.read_parquet(inputs[f"b25091_{year}"],
-                                 columns=["fips11", "owner_units_total", "without_mortgage"])
-        df = core_geo.join_tracts(b25003, b25091, on="fips11")
-        df = df.dropna(subset=["tenure_total", "owner_occupied", "owner_units_total",
-                               "without_mortgage"])
-        df = df[(df["tenure_total"] > 0) & (df["owner_units_total"] > 0)]
-        df["owner_rate"] = df["owner_occupied"] / df["tenure_total"]
-        df["fnc_rate"] = df["without_mortgage"] / df["owner_units_total"]
-        df = df[df["owner_rate"].between(0, 1) & df["fnc_rate"].between(0, 1)]
-
-        corr = df[["owner_rate", "fnc_rate"]].corr().iloc[0, 1]
-        ax.scatter(df["owner_rate"], df["fnc_rate"], alpha=0.08, s=3, rasterized=True,
-                   color="steelblue")
-        m, b = np.polyfit(df["owner_rate"], df["fnc_rate"], 1)
-        x_range = np.array([0.0, 1.0])
-        ax.plot(x_range, m * x_range + b, color="red", linewidth=1.5,
-                label=f"OLS  r = {corr:.2f}")
-        ax.set_xlim(0, 1)
-        ax.set_ylim(0, 1)
-        ax.set_xlabel(GL.label("owner_occupancy"))
-        ax.set_title(f"ACS {year}")
-        ax.legend(loc="upper left")
-
-    axes[0].set_ylabel(GL.cap(GL.label("free_and_clear", False)))
-    fig.suptitle(f"Tract-level correlation: {GL.label('owner_occupancy', False)} vs. "
-                 f"{GL.label('free_and_clear', False)}\n"
-                 "(B25003 × B25091, one dot = one Census tract)", y=1.02)
-    fig.tight_layout()
-    _save(fig, out_path)
-
-
-def draw_policies_per_tract(inputs: dict, out_path: str) -> None:
-    """In-force policies per tract before the policy floor, with the floor and
-    two alternative thresholds marked; one panel per year."""
-    thresholds = [3, 5, 10]
-    thresh_colors = ["#d62728", "#2ca02c", "#9467bd"]
-    individual_max = 20        # bars 1-20, then 21-50 and 51+ grouped
-    path_sql = inputs["nfip"].replace("\\", "/")
-
-    counts_by_year: dict[int, np.ndarray] = {}
-    for year in YEARS:
-        con = duckdb.connect()
-        df = con.execute(f"""
-        SELECT COUNT(*) AS n_policies
-        FROM read_parquet('{path_sql}')
-        WHERE {_match_module().in_force_sql_checked(year)}
-        GROUP BY censusTract
-        ORDER BY censusTract
-    """).df()
-        con.close()
-        counts_by_year[year] = df["n_policies"].to_numpy(dtype=int)
-
-    fig, axes = plt.subplots(1, len(YEARS), figsize=(8 * len(YEARS), 5), sharey=True)
-    if len(YEARS) == 1:
-        axes = [axes]
-
-    for ax, year in zip(axes, YEARS, strict=False):
-        n = counts_by_year[year]
-        bar_counts = [int((n == v).sum()) for v in range(1, individual_max + 1)]
-        bar_counts += [int(((n > individual_max) & (n <= 50)).sum())]
-        bar_counts += [int((n > 50).sum())]
-        ax.bar(list(range(len(bar_counts))), bar_counts, color=year_color(year),
-               alpha=0.75, width=0.8)
-        y_top = max(bar_counts)
-
-        for thresh, lc in zip(thresholds, thresh_colors, strict=False):
-            # The line sits at the left edge of the bar for `thresh` policies.
-            x_cut = thresh - 1.5
-            pct_tracts = 100.0 * float((n >= thresh).sum()) / float(len(n))
-            pct_policies = 100.0 * float(n[n >= thresh].sum()) / float(n.sum())
-            is_current = (thresh == MIN_POLICIES_PER_TRACT)
-            ax.axvline(x=x_cut, color=lc, linestyle="-" if is_current else "--",
-                       linewidth=2.0 if is_current else 1.4)
-            label = (f"≥{thresh}{'*' if is_current else ''}\n"
-                     f"{pct_tracts:.0f}% tracts\n"
-                     f"{pct_policies:.0f}% policies")
-            ax.text(x_cut + 0.15, y_top * 0.99, label, color=lc, fontsize=7.5,
-                    va="top", linespacing=1.35)
-
-        ax.set_xticks([0, 4, 9, 14, 19, 20, 21])
-        ax.set_xticklabels(["1", "5", "10", "15", "20", "21–50", "51+"],
-                           rotation=30, ha="right")
-        ax.set_xlabel(f"NFIP {GL.label('policies_in_force')} per tract")
-        ax.set_title(f"{year} — {len(n):,} tracts, {int(n.sum()):,} policies")
-
-    axes[0].set_ylabel("Number of tracts")
-    fig.suptitle("Distribution of in-force NFIP policies per census tract (pre-filter)\n"
-                 f"* = current {GL.label('policy_floor', False)} "
-                 f"({MIN_POLICIES_PER_TRACT})  |  dashed = alternative thresholds",
-                 y=1.02)
-    fig.tight_layout()
-    _save(fig, out_path)
-
-
-def draw_acs_mismatch_by_state(inputs: dict, out_path: str, *, year: int) -> None:
-    """Step D ACS-unmatched tracts per state in *year*, stacked by cause.
-
-    *inputs* maps each of the figure's declared inputs to its absolute path,
-    *out_path* is the PNG written. Reads the unmatched input; an unknown category
-    raises (assert_unmatched_categories_supported). Returns nothing."""
-    df_unmatched = pd.read_csv(inputs["unmatched"])
-    # Before the reindex below, which would silently drop an unknown category.
-    assert_unmatched_categories_supported(df_unmatched["category"], inputs["unmatched"])
-    order = list(UNMATCHED_CATEGORY_ORDER)
-
-    df_year = df_unmatched[df_unmatched["year"] == year]
-    pivot = (df_year.groupby(["propertyState", "category"])["fips11"].count()
-             .unstack(fill_value=0).reindex(columns=order, fill_value=0))
-    pivot["total"] = pivot.sum(axis=1)
-    pivot = pivot.sort_values("total")
-
-    fig, ax = plt.subplots(figsize=(8, 14))
-    y = list(range(len(pivot)))
-    left = np.zeros(len(pivot))
-    for cat in order:
-        values = pivot[cat].to_numpy(dtype=float)
-        if values.sum() == 0:
-            continue
-        label, color = UNMATCHED_CATEGORY_STYLE[cat]
-        ax.barh(y, values, left=left, height=0.8, label=label, color=color)
-        left += values
-
-    ax.set_yticks(y)
-    ax.set_yticklabels(pivot.index.tolist())
-    ax.set_xlabel("Number of tracts with no ACS match (Step D, 07_acs_nfip_match.py)")
-    ax.set_ylabel("State")
-    ax.set_title(f"ACS mismatch by state, {year} — {int(pivot['total'].sum()):,} tracts total")
-    ax.legend(title="Cause", loc="lower right")
-    fig.tight_layout()
-    _save(fig, out_path)
 
 
 def draw_attrition_waterfall(inputs: dict, out_path: str) -> None:
@@ -1007,7 +613,7 @@ def draw_attrition_waterfall(inputs: dict, out_path: str) -> None:
         ax_in.text(bi, yv + max(ib) * 0.03, f"{yv:.0f}k", ha="center", va="bottom",
                    fontsize=7.5, color=col, fontweight="bold")
     ax_in.set_ylim(0, max(ib) * 1.20)
-    _caption_note(f"Census tracts with policies in force: "
+    _caption_note("Census tracts with policies in force: "
                   + "; ".join(f"{y}: {att[y]['n_raw']:,} -> {att[y]['n_final']:,}" for y in YEARS)
                   + f". Inset: policies in force on the {len(stable_fips):,} retired codes "
                   + "present in both years, "
@@ -1099,113 +705,6 @@ def draw_nfip_sample_flow(inputs: dict, out_path: str) -> None:
                   f"{int(audit.loc[y1, 'n_policies_in_force_raw']):,} in "
                   f"{int(audit.loc[y1, 'n_tracts_in_force_raw']):,} tracts. Tracts are "
                   f"distinct codes before the ACS match.")
-    _save(fig, out_path)
-
-
-def draw_unmatched_by_cause_and_state(inputs: dict, out_path: str) -> None:
-    """Step D unmatched tracts per state and cause, both years summed: absolute
-    counts and composition. Fully rescued states fold into one row."""
-    df_unmatched = pd.read_csv(inputs["unmatched"])
-    assert_unmatched_categories_supported(df_unmatched["category"], inputs["unmatched"])
-    order = list(UNMATCHED_CATEGORY_ORDER)
-
-    cats_present = [c for c in order if c in df_unmatched["category"].unique()]
-    piv = (df_unmatched.groupby(["propertyState", "category"])["fips11"].count()
-           .unstack(fill_value=0).reindex(columns=cats_present, fill_value=0))
-    piv = piv[piv.sum(axis=1) > 0].copy()
-
-    # A state whose unmatched tracts are all vintage_rescued lost nothing net.
-    share_fm = piv.div(piv.sum(axis=1), axis=0) * 100
-    fully_matched = share_fm.get("vintage_rescued", pd.Series(0.0, index=piv.index)) >= 99.999
-    fm_states = list(piv.index[fully_matched])
-    agg_label = None
-    if fm_states:
-        agg_row = piv.loc[fm_states].sum(axis=0)
-        piv = piv.loc[~fully_matched].copy()
-        agg_label = f"{len(fm_states)} states, fully rescued (100%)"
-        piv.loc[agg_label] = agg_row
-
-    # Territories at the bottom; within each block, most-affected states on top;
-    # the aggregate row just above the territory divider.
-    piv["_vt"] = piv.get("vintage", pd.Series(0, index=piv.index)) \
-        + piv.get("vintage_rescued", pd.Series(0, index=piv.index))
-    piv["_ter"] = (piv.get("territory", pd.Series(0, index=piv.index)) > 0).astype(int)
-    if agg_label is not None:
-        piv.loc[agg_label, "_vt"] = -1.0
-    piv = piv.sort_values(["_ter", "_vt"], ascending=[False, True])
-    piv = piv.drop(columns=["_vt", "_ter"])
-
-    piv_pct = piv.div(piv.sum(axis=1), axis=0) * 100
-    row_tot = piv.sum(axis=1).to_numpy(dtype=float)
-    states = list(piv.index)
-    n_rows = len(piv)
-    bh = 0.65
-    max_abs = float(row_tot.max())
-
-    fig, (ax_abs, ax_pct) = plt.subplots(1, 2, figsize=(15, max(7, n_rows * 0.36)),
-                                         sharey=True, gridspec_kw={"width_ratios": [3, 2]})
-    fig.subplots_adjust(wspace=0.04)
-    for ax, dat in [(ax_abs, piv), (ax_pct, piv_pct)]:
-        lft = np.zeros(n_rows)
-        for c in cats_present:
-            v = dat[c].to_numpy(dtype=float)
-            if v.sum() == 0:
-                continue
-            label, color = UNMATCHED_CATEGORY_STYLE[c]
-            ax.barh(range(n_rows), v, left=lft, height=bh, color=color, label=label)
-            lft = lft + v
-        ax.spines[["top", "right"]].set_visible(False)
-        ax.tick_params(axis="y", length=0)
-        ax.grid(axis="x", lw=0.4, alpha=0.30, color="gray")
-
-    ax_abs.set_xlim(0, max_abs * 1.24)
-    ax_abs.set_xlabel("Census tracts removed at Step D (2023 + 2024 combined)", fontsize=9)
-    ax_abs.set_title("Absolute tract count by cause", fontsize=GL.STYLE_PANEL, pad=4)
-    ax_abs.set_yticks(range(n_rows))
-    ax_abs.set_yticklabels(states, fontsize=7.5)
-    for i, t in enumerate(row_tot):
-        ax_abs.text(t + max_abs * 0.013, i, f"{int(t):,}", va="center", ha="left",
-                    fontsize=6.5, color="#555555")
-
-    ax_pct.set_xlim(0, 115)
-    ax_pct.set_xlabel("Share of state's Step D removals (%)", fontsize=9)
-    ax_pct.set_title("Composition within state (%)", fontsize=GL.STYLE_PANEL, pad=4)
-    ax_pct.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
-
-    # CT marks the state whose identifiers the planning-region rename resolved;
-    # AZ and FL share a colour as the singled-out pair.
-    for hl_state, hl_col in {"CT": "#e6550d", "AZ": "#7d3ac1", "FL": "#7d3ac1"}.items():
-        if hl_state not in states:
-            continue
-        hl_yi = states.index(hl_state)
-        for ax in [ax_abs, ax_pct]:
-            ax.axhspan(hl_yi - bh / 2 - 0.08, hl_yi + bh / 2 + 0.08, color=hl_col,
-                       alpha=0.11, zorder=0)
-        ax_pct.text(112, hl_yi, hl_state, va="center", ha="left", fontsize=GL.STYLE_ANNOT,
-                    color=hl_col, fontweight="bold")
-
-    n_terr_states = sum(1 for s in states
-                        if piv.loc[s, "territory"] > 0 if "territory" in piv.columns)
-    if n_terr_states > 0:
-        div_y = n_terr_states - 0.5
-        for ax in [ax_abs, ax_pct]:
-            ax.axhline(div_y, color="gray", lw=0.8, ls=":", alpha=0.7)
-        ax_abs.text(max_abs * 1.01, div_y + 0.1, "← US territories", fontsize=7,
-                    color="gray", va="bottom", style="italic")
-
-    ax_abs.legend(handles=[
-        mpatches.Patch(color=UNMATCHED_CATEGORY_STYLE[c][1], label=UNMATCHED_CATEGORY_STYLE[c][0])
-        for c in cats_present if piv[c].sum() > 0
-    ], loc="lower right", fontsize=7.5, frameon=True, framealpha=0.92, edgecolor="lightgray")
-
-    fig.suptitle(
-        "Unmatched-tract composition by cause and state  "
-        "(ACS 5-yr 2020 boundaries · 2023 + 2024 combined)\n"
-        "Reconstructed tracts were recovered via the Census 2020↔2010 relationship "
-        "file; tracts whose successor is shared with another 2010 tract are "
-        "excluded rather than allocated",
-        fontsize=GL.STYLE_TITLE, y=1.01)
-    fig.tight_layout()
     _save(fig, out_path)
 
 
@@ -1319,303 +818,7 @@ def draw_income_vs_fiar_by_contents(inputs: dict, out_path: str, *, fiar_col: st
     _save(fig, out_path)
 
 
-def _policy_median_income(path: str) -> float:
-    """The median household income ACROSS POLICIES: every policy carries its
-    tract's median household income (ACS B19013), and this is the median of
-    that over policies - the policy-weighted median of the tract medians
-    (core_stats.weighted_quantiles, weights n_policies). The rows are the
-    tracts with a positive policy count, a premium and a positive income."""
-    import core_stats
-
-    df = pd.read_parquet(path, columns=["n_policies", "median_premium", "median_hh_income"])
-    df = df[df["n_policies"].gt(0) & df["median_premium"].notna()
-            & df["median_hh_income"].notna() & df["median_hh_income"].gt(0)]
-    return float(core_stats.weighted_quantiles(
-        df["median_hh_income"].to_numpy(dtype=float),
-        df["n_policies"].to_numpy(dtype=float), [50])[0])
-
-
-def draw_premium_and_income(inputs: dict, out_path: str) -> None:
-    """The median annual premium across policies (2016, 2023, 2024) and the
-    median household income across policies (2023, 2024), both REAL, in the last
-    year's USD; one panel each.
-
-    Premium: 2016 is CBO's median across policies (sq1_core, p. 19) deflated
-    with CPI-U, and must equal the benchmark table's
-    cbo_premium_benchmark_real_usd; 2023 and 2024 are 09's table 05
-    policy_level_median_premium_real, the same statistic on this project's
-    policies. Income: this project's median across policies per year
-    (_policy_median_income), deflated with core_stats.deflate_to. CBO's 2016
-    income is drawn as a hollow grey point at 2016, NOT joined to the 2023-2024
-    line: it is for households in single-family residences in the 48 contiguous
-    states and DC, another universe, and is labelled not comparable.
-    """
-    import core_stats
-    import sq1_core
-
-    yrs = list(YEARS)
-    y16, yr1 = sq1_core.CBO_BENCHMARK_YEAR, yrs[-1]
-    xs = [y16, *yrs]
-    cpi = core_io.load_cpi_u(BASE_DIR, required_years=xs)
-
-    bench = pd.read_csv(inputs["benchmark"], float_precision="round_trip").iloc[0]
-    nominal = {y16: float(sq1_core.CBO_PREMIUM_PRIMARY_SF_NONCONDO)}
-    if float(bench["cbo_premium_benchmark_usd"]) != nominal[y16]:
-        raise ValueError("the benchmark table's CBO 2016 premium differs from sq1_core's")
-    prem = {y16: core_stats.deflate_to(nominal[y16], y16, yr1, cpi)}
-    if not np.isclose(prem[y16], float(bench["cbo_premium_benchmark_real_usd"]),
-                      rtol=1e-9):
-        raise ValueError("the real 2016 premium differs from the benchmark table's "
-                         "cbo_premium_benchmark_real_usd")
-    series_id = str(bench["premium_deflator_series_id"])
-
-    ctx = pd.read_csv(inputs["context"], float_precision="round_trip").set_index("year")
-    if {int(v) for v in ctx["real_terms_reference_year"]} != {yr1}:
-        raise ValueError(f"table 05 is not in {yr1} USD")
-    for y in yrs:
-        nominal[y] = float(ctx.loc[y, "policy_level_median_premium_nominal"])
-        prem[y] = float(ctx.loc[y, "policy_level_median_premium_real"])
-        if not np.isclose(prem[y], core_stats.deflate_to(nominal[y], y, yr1, cpi),
-                          rtol=1e-9):
-            raise ValueError(f"table 05's real {y} premium is not its nominal one "
-                             f"deflated with CPI-U")
-    inc_nominal = {y: _policy_median_income(inputs[f"fiar_{y}"]) for y in yrs}
-    inc = {y: core_stats.deflate_to(inc_nominal[y], y, yr1, cpi) for y in yrs}
-    cbo_income_real = core_stats.deflate_to(
-        float(sq1_core.CBO_INCOME_NFIP_WEIGHTED), y16, yr1, cpi)
-
-    usd = f"{yr1} {GL.USD}"
-    fig, axes = plt.subplots(1, 2, figsize=(12.0, 4.8))
-    panels = (("premium_policy_median", prem, xs, "#c0392b"),
-              ("income_policy_median", inc, yrs, "#2166ac"))
-    for ax, (key, vals, px, col) in zip(axes, panels, strict=False):
-        ax.plot(px, [vals[x] for x in px], "-", color=col, lw=2.0, zorder=2)
-        if y16 in px:
-            ax.plot([y16], [vals[y16]], "o", ms=8, mfc="white", mec=col, mew=1.8,
-                    zorder=3, label=f"CBO {y16}")
-        own = [x for x in px if x != y16]
-        ax.plot(own, [vals[x] for x in own], "o", ms=7, color=col, zorder=3,
-                label="this project")
-        for x in px:
-            ax.annotate(f"{vals[x]:,.0f}", (x, vals[x]), textcoords="offset points",
-                        xytext=(0, 9), ha="center", fontsize=GL.STYLE_ANNOT, color=col,
-                        fontweight="bold")
-        top = max(vals[x] for x in px)
-        if key == "income_policy_median":
-            # CBO's 2016 income, for reference only: its own call with no line, so
-            # nothing joins it to this project's 2023-2024 points.
-            ax.plot([y16], [cbo_income_real], linestyle="none", marker="o", ms=8,
-                    mfc="white", mec="#888888", mew=1.6, zorder=3,
-                    label=f"CBO {y16} (not comparable)")
-            ax.annotate(f"{cbo_income_real:,.0f}\nCBO {y16}: single-family households,"
-                        f"\n48 states + DC - not comparable",
-                        (y16, cbo_income_real), textcoords="offset points",
-                        xytext=(8, 10), ha="left", fontsize=GL.STYLE_ANNOT,
-                        color="#666666")
-            top = max(top, cbo_income_real)
-        ax.set_ylim(0, 1.25 * top)
-        ax.set_xlim(y16 - 0.8, yr1 + 0.8)
-        ax.set_xticks(xs)
-        ax.set_xticklabels([str(x) for x in xs], fontsize=GL.STYLE_TICK)
-        ax.set_ylabel(usd, fontsize=GL.STYLE_AXIS_LABEL)      # the panel title names it
-        ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
-        ax.set_title(GL.cap(GL.label(key, False)), fontsize=GL.STYLE_PANEL)
-        ax.spines[["top", "right"]].set_visible(False)
-        ax.legend(fontsize=GL.STYLE_LEGEND - 1.0, loc="lower right", framealpha=0.92)
-    fig.suptitle(f"NFIP {GL.label('premium', False)} and {GL.label('income', False)}, "
-                 f"real ({usd})", fontsize=GL.STYLE_TITLE)
-
-    years_txt = ", ".join(str(y) for y in yrs)
-    note = (f"Statistic: the median across policies on both panels (the premium of "
-            f"the median policy; the tract median income of the median policy). "
-            f"Sources: {y16} premium {sq1_core.CBO_SOURCE_PREMIUMS.rsplit(' (', 1)[0]}; "
-            f"{years_txt} this project (NFIP policies in force at 31 December, ACS "
-            f"5-year B19013). Real: deflated to {usd} with CPI-U ({series_id}, annual "
-            f"average). Nominal premium: "
-            + " / ".join(f"{GL.USD} {nominal[x]:,.0f} ({x})" for x in xs)
-            + "; nominal income: "
-            + " / ".join(f"{GL.USD} {inc_nominal[y]:,.0f} ({y})" for y in yrs)
-            + f". CBO's {y16} income ({GL.USD} "
-            f"{sq1_core.CBO_INCOME_NFIP_WEIGHTED:,.0f}, {GL.USD} {cbo_income_real:,.0f} "
-            f"in {usd}) is drawn for reference only, in grey and not joined to this "
-            f"project's points: it is for households in single-family residences in "
-            f"the {sq1_core.CBO_INCOME_GEOGRAPHY}, another universe, and is not "
-            f"comparable. The three points are "
-            f"not one series: "
-            + "; ".join(sq1_core.CBO_2016_GROWTH_COMPARABILITY) + ".")
-    h = _footnote(fig, note, y=0.01, fontsize=7.0, va="bottom", color="#555555")
-    fig.tight_layout(rect=(0, h + 0.02, 1, 0.95))
-    _save(fig, out_path)
-    for x in xs:
-        line = f"  {x}: premium {usd} {prem[x]:,.0f} (nominal {nominal[x]:,.0f})"
-        if x in inc:
-            line += f"  income {usd} {inc[x]:,.0f} (nominal {inc_nominal[x]:,.0f})"
-        print(line)
-
-
-#: Section 4.1, Figure 4: the burden lines (shares of income), the bins and the
-#: ACS top code of B19013 (Section 3.3.1).
-PREMIUM_INCOME_FIAR_LINES: tuple[float, ...] = (0.01, 0.02, 0.05)
-PREMIUM_INCOME_LINE_STYLES: tuple[str, ...] = ("-", "--", ":")
-PREMIUM_INCOME_N_BINS: int = 20
-ACS_TOP_CODE_USD: float = 250_001.0
 ACS_SPAN_YEARS: int = 5
-_LOG_TICKS_X: tuple[float, ...] = (10, 25, 50, 100, 250)                  # USD thousand
-_LOG_TICKS_Y: tuple[float, ...] = (300, 500, 1_000, 2_000, 4_000)         # USD
-
-
-def draw_premium_vs_income(inputs: dict, out_path: str, *, log_axes: bool) -> None:
-    """Tract median annual premium against tract median household income: the
-    SQ1 sample of the last year, every tract once, as H1 weights them.
-
-    The black line is the median premium in PREMIUM_INCOME_N_BINS income bins
-    holding equal numbers of tracts, at each bin's median income; the red lines
-    are the premiums equal to 1, 2 and 5 % of income (a FIAR of that size). No
-    regression line: FIAR is premium over income, so a line fitted to it would
-    describe the definition. *log_axes* draws both axes logarithmic (the FIAR
-    lines are then parallel), else both linear from zero. *inputs* maps fiar to
-    its path, *out_path* is the PNG written. Returns nothing."""
-    year = max(YEARS)
-    d = pd.read_parquet(inputs["fiar"], columns=["median_premium", "median_hh_income"])
-    d = d[(d["median_premium"] > 0) & (d["median_hh_income"] > 0)]
-    x = d["median_hh_income"].to_numpy(dtype=float) / 1_000
-    y = d["median_premium"].to_numpy(dtype=float)
-    bins = pd.qcut(x, PREMIUM_INCOME_N_BINS, labels=False, duplicates="drop")
-    binned = pd.DataFrame({"x": x, "y": y, "bin": bins}).groupby("bin").median()
-    n_top = int((d["median_hh_income"] >= ACS_TOP_CODE_USD).sum())
-
-    fig, ax = plt.subplots(figsize=(10, 7.4))
-    ax.scatter(x, y, s=4, alpha=0.12, color="#0072B2", linewidths=0, rasterized=True,
-               label=f"census tract (n = {len(d):,})")
-    ax.plot(binned["x"], binned["y"], color="#1a1a1a", lw=2, marker="o", ms=4, zorder=4,
-            label=f"median premium in {len(binned)} income bins (equal numbers of tracts)")
-    if log_axes:
-        ax.set_xscale("log")
-        ax.set_yscale("log")
-        x_lo, x_hi, y_lo, y_hi = 0.9 * x.min(), 1.1 * x.max(), 0.9 * y.min(), 1.1 * y.max()
-        xs = np.geomspace(x_lo, x_hi, 400)
-    else:
-        x_lo, x_hi, y_lo, y_hi = 0.0, 1.05 * x.max(), 0.0, 1.05 * y.max()
-        xs = np.linspace(x_lo, x_hi, 400)
-    # a line's label sits where it leaves the plot, kept below the legend in the
-    # upper-left corner
-    label_top = y_hi / 1.8 if log_axes else 0.80 * y_hi
-    for share, style in zip(PREMIUM_INCOME_FIAR_LINES, PREMIUM_INCOME_LINE_STYLES, strict=True):
-        ys = share * 1_000 * xs
-        ax.plot(xs, ys, color="#c0392b", lw=1.1, ls=style, zorder=3)
-        shown = (ys >= y_lo) & (ys <= label_top)
-        if shown.any():
-            xi = float(xs[shown][-1])
-            ax.annotate(f"FIAR = {100 * share:.0f} %", (xi, share * 1_000 * xi),
-                        xytext=(-4, 4), textcoords="offset points", ha="right",
-                        va="bottom", fontsize=GL.STYLE_ANNOT, color="#c0392b")
-    ax.set_xlim(x_lo, x_hi)
-    ax.set_ylim(y_lo, y_hi)
-    if log_axes:
-        ax.set_xticks([t for t in _LOG_TICKS_X if x_lo <= t <= x_hi])
-        ax.set_yticks([t for t in _LOG_TICKS_Y if y_lo <= t <= y_hi])
-        ax.xaxis.set_minor_formatter(mticker.NullFormatter())
-        ax.yaxis.set_minor_formatter(mticker.NullFormatter())
-    ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
-    ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
-    ax.set_xlabel(f"{GL.cap(GL.label('income', False))} ({GL.USD_THOUSAND})")
-    ax.set_ylabel(GL.cap(GL.label("premium")))
-    for side in ("top", "right"):
-        ax.spines[side].set_visible(False)
-    legend = ax.legend(loc="upper left", frameon=True, framealpha=0.95, edgecolor="none",
-                       fontsize=GL.STYLE_LEGEND, markerscale=3)
-    legend.set_zorder(5)
-    for handle in legend.legend_handles:
-        handle.set_alpha(1.0)
-    ax.set_title(f"Median annual premium and median household income, census tracts, {year}",
-                 fontsize=GL.STYLE_TITLE)
-    foot = (f"Points: the {len(d):,} tracts of the SQ1 sample (NFIP policies in force at "
-            f"31 December {year}; ACS {year - ACS_SPAN_YEARS + 1}\u2013{year} B19013), each "
-            f"tract once, as in H1. Black line: the median premium within {len(binned)} "
-            f"income bins holding equal numbers of tracts, at each bin's median income. Red "
-            f"lines: a premium equal to 1, 2 or 5 % of the tract's median household income "
-            f"(FIAR). {n_top:,} tracts carry the ACS top code (USD 250,001) and stand in a "
-            f"column at the right edge. "
-            + ("Both axes logarithmic." if log_axes else "Both axes linear from zero.")
-            + " Descriptive.")
-    h = _footnote(fig, foot, fontsize=GL.STYLE_ANNOT)
-    fig.tight_layout(rect=(0, h + 0.01, 1, 1))
-    _save(fig, out_path)
-
-
-def draw_h1_distribution(inputs: dict, out_path: str) -> None:
-    """Policy-weighted KDE of FIAR_median in the headline year against the CBO
-    benchmark and the published P50/P90/P95."""
-    yr = max(YEARS)
-    df = pd.read_parquet(inputs["fiar_max"], columns=["FIAR_median", "n_policies"])
-    mask = df["FIAR_median"].notna() & df["n_policies"].gt(0)
-    fiar = df.loc[mask, "FIAR_median"].to_numpy(dtype=float) * 100
-    wts = df.loc[mask, "n_policies"].to_numpy(dtype=float)
-    wts = wts / wts.sum()
-
-    pct = pd.read_csv(inputs["percentiles"])
-    row = pct[pct["year"] == yr].iloc[0]
-    p50, p90, p95 = (float(row[k]) * 100 for k in ("P50", "P90", "P95"))
-    # CBO (2017) p. 18, 0.8% of household income: the published benchmark, not
-    # a project quantity. Checked against the benchmark table 09 writes.
-    cbo = 0.80
-    _assert_drawn("h1_fiar_distribution_vs_benchmarks", "CBO 2017 benchmark (%)", cbo,
-                  100 * float(pd.read_csv(inputs["benchmark"]).set_index("benchmark_id")
-                              .loc["CBO", "benchmark_value"]), tol=0.005)
-
-    kde = stats.gaussian_kde(fiar, weights=wts, bw_method="scott")
-    xg = np.linspace(0.0, 6.0, 3000)
-    yg = np.clip(kde(xg), 0, None)
-    ym = float(yg.max())
-
-    fig, ax = plt.subplots(figsize=(8.5, 4.5))
-    ax.fill_between(xg, yg, where=(xg >= p90), color="#c0392b", alpha=0.20, zorder=1)
-    ax.plot(xg, yg, color="#1d4e89", lw=2.0, zorder=3)
-    ax.axvline(cbo, color="#d35400", lw=2.0, ls="-", zorder=4)
-    ax.axvline(p50, color="#2166ac", lw=1.5, ls="--", zorder=4)
-    ax.axvline(p90, color="#c0392b", lw=1.7, ls="--", zorder=4)
-    ax.axvline(p95, color="#7f0000", lw=1.4, ls=":", zorder=4)
-
-    tip, txt = ym * 1.02, ym * 1.16
-    for xline, xtext, col, lbl, ha in [
-        (cbo, cbo - 0.30, "#d35400", f"CBO 2017\n{cbo:.2f}%", "right"),
-        (p50, p50 + 0.30, "#2166ac", f"P50 = {p50:.2f}%", "left"),
-    ]:
-        ax.annotate(lbl, xy=(xline, tip), xytext=(xtext, txt), ha=ha, va="bottom",
-                    fontsize=7.5, color=col, fontweight="bold",
-                    arrowprops=dict(arrowstyle="-", color=col, lw=0.9, shrinkA=0, shrinkB=2))
-    ax.text(p90 + 0.10, ym * 0.58, f"P90 = {p90:.2f}%", ha="left", va="center",
-            fontsize=7.5, color="#c0392b", fontweight="bold")
-    ax.text(p95 + 0.10, ym * 0.40, f"P95 = {p95:.2f}%", ha="left", va="center",
-            fontsize=7.5, color="#7f0000", fontweight="bold")
-
-    x_tail = p90 + 1.6
-    y_tail_curve = float(kde(np.array([x_tail]))[0])
-    ax.annotate(f"upper tail  (> P90 = {p90:.2f}%)",
-                xy=(x_tail, y_tail_curve * 0.55), xytext=(x_tail, ym * 0.30),
-                ha="center", va="bottom", fontsize=7.5, color="#c0392b",
-                style="italic", alpha=0.88,
-                arrowprops=dict(arrowstyle="-", color="#c0392b", lw=0.7, alpha=0.6,
-                                shrinkA=2, shrinkB=0))
-
-    ax.set_ylim(0, ym * 1.30)
-    ax.set_xlim(0.0, 6.0)
-    ax.set_xlabel(GL.label("FIAR_axis"), fontsize=GL.STYLE_AXIS_LABEL)
-    # Density units are not a quantity a reader uses; the shape is the message.
-    ax.set_ylabel("Density", fontsize=GL.STYLE_AXIS_LABEL)
-    ax.set_title(f"Policy-weighted {GL.label('FIAR', False)} distribution vs the CBO "
-                 f"benchmark ({yr})",
-                 fontsize=GL.STYLE_TITLE, pad=6)
-    ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
-    ax.xaxis.set_major_locator(mticker.MultipleLocator(1.0))
-    ax.xaxis.set_minor_locator(mticker.MultipleLocator(0.5))
-    ax.tick_params(axis="x", labelsize=GL.STYLE_TICK, which="both")
-    ax.set_yticks([])
-    ax.spines[["top", "right", "left"]].set_visible(False)
-    fig.tight_layout()
-    _save(fig, out_path)
-    print(f"  KDE bw factor (Scott × data-std, in %-units): "
-          f"{kde.factor * float(np.sqrt(np.cov(fiar, aweights=wts))):.4f}%")
 
 
 #: The FIAR bands of h1_fiar_policies_by_band, in % of household income: bands
@@ -1694,63 +897,6 @@ def draw_h1_policies_by_band(inputs: dict, out_path: str) -> None:
                            for r in bands.itertuples()))
 
 
-def draw_benchmark_comparison(inputs: dict, out_path: str) -> None:
-    """The CBO benchmark's project analog with its county-block CI against the
-    published value. Reads only the primary table; rows follow its order."""
-    bc = pd.read_csv(inputs["benchmark"])
-
-    fig, ax = plt.subplots(figsize=(7.6, 1.5 + 0.85 * len(bc)))
-    ypos = {str(b): float(len(bc) - 1 - i) for i, b in enumerate(bc["benchmark_id"])}
-    est_col, bench_col = "#1d4e89", "#d35400"
-
-    for _, r in bc.iterrows():
-        y = ypos[str(r["benchmark_id"])]
-        e = 100 * float(r["estimate"])
-        lo = 100 * float(r["ci_low"])
-        hi = 100 * float(r["ci_high"])
-        bm = 100 * float(r["benchmark_value"])
-        # The printed gap comes from the table's own difference column, the
-        # markers from estimate and benchmark_value: they must agree.
-        _assert_drawn("fiar_benchmark_comparison", "difference (pp)", e - bm,
-                      float(r["difference_percentage_points"]), tol=0.005)
-        ax.plot([lo, hi], [y, y], color=est_col, lw=2.6, solid_capstyle="butt", zorder=3)
-        ax.plot([e], [y], marker="o", ms=8, color=est_col, zorder=4)
-        ax.plot([bm], [y], marker="D", ms=8, color=bench_col, zorder=4)
-        ax.annotate(f"{e:.2f}%", (e, y), textcoords="offset points", xytext=(0, 11),
-                    ha="center", fontsize=GL.STYLE_ANNOT, color=est_col, fontweight="bold")
-        ax.annotate(f"{bm:.2f}%", (bm, y), textcoords="offset points", xytext=(0, -17),
-                    ha="center", fontsize=GL.STYLE_ANNOT, color=bench_col, fontweight="bold")
-        ax.annotate(f"{float(r['difference_percentage_points']):+.2f} pp "
-                    f"({float(r['relative_difference_percent']):+.1f}%)",
-                    (hi, y), textcoords="offset points", xytext=(12, -3),
-                    ha="left", va="center", fontsize=7.6, color="#333333")
-
-    labels = {"CBO": "CBO 2017\nmedian premium / median income"}
-    ax.set_yticks([ypos[b] for b in bc["benchmark_id"]])
-    ax.set_yticklabels([labels.get(str(b), str(b)) for b in bc["benchmark_id"]], fontsize=8)
-    ax.set_ylim(-0.55, len(bc) - 1 + 0.95)
-    ax.set_xlabel(GL.label("FIAR"), fontsize=9)
-    ax.grid(axis="x", color="#e8e8e8", lw=0.6, zorder=0)
-    ax.spines[["top", "right", "left"]].set_visible(False)
-    ax.legend(handles=[
-        Line2D([0], [0], marker="o", color="w", markerfacecolor=est_col, ms=8,
-               label=f"{max(YEARS)} project analog; "
-                     f"{GL.ci('county_block_bootstrap', n_draws=_n_draws(bc))}"),
-        Line2D([0], [0], marker="D", color="w", markerfacecolor=bench_col, ms=8,
-               label="published benchmark (fixed; no reported uncertainty)"),
-    ], fontsize=7.5, loc="upper left", framealpha=0.9, edgecolor="none")
-    # "equally weighted" because 09 aggregates the analog as the equal-tract
-    # median; the title follows the artefact, not the other way round.
-    fig.suptitle(f"{max(YEARS)} tract-median {GL.label('FIAR', False)} vs the pre-reform "
-                 f"CBO benchmark (equally weighted)", fontsize=GL.STYLE_TITLE, y=1.05)
-    _save(fig, out_path)
-    for _, r in bc.iterrows():
-        print(f"  {r['benchmark_id']:<5} est={100 * float(r['estimate']):.3f}% "
-              f"CI=[{100 * float(r['ci_low']):.3f}%, {100 * float(r['ci_high']):.3f}%] "
-              f"benchmark={100 * float(r['benchmark_value']):.2f}% "
-              f"-> {r['h1_verdict_this_benchmark']}")
-
-
 def draw_benchmark_timeline(inputs: dict, out_path: str) -> None:
     """The H1 benchmark comparison with the 2020 snapshot added, in the layout of
     15's long-run figures (boxed axes, one grid direction, a left-aligned grey
@@ -1807,154 +953,6 @@ def draw_benchmark_timeline(inputs: dict, out_path: str) -> None:
     _save(fig, out_path, tight=False)
 
 
-def draw_upper_tail(inputs: dict, out_path: str) -> None:
-    """ROB5: P90/P50 and P95/P50 levels per year (cross-section vs balanced
-    panel) and the paired balanced-panel change with its CI and Holm p."""
-    r05 = pd.read_csv(inputs["r05"])
-    ratios = ["P90/P50", "P95/P50"]
-    kinds = [("level", "#2166ac", "o"), ("level_balanced_panel", "#c0392b", "s")]
-
-    fig, (ax_l, ax_r) = plt.subplots(1, 2, figsize=(9.6, 4.1),
-                                     gridspec_kw={"width_ratios": [2.4, 1.3], "wspace": 0.08},
-                                     sharey=True)
-    pos, lab = [], []
-    slot = 0.0
-    for ratio in ratios:
-        for yr in YEARS:
-            pos.append(slot)
-            lab.append(f"{ratio}  {yr}")
-            for kind, kcol, kmark in kinds:
-                sel = r05[(r05["kind"] == kind) & (r05["ratio"] == ratio) & (r05["year"] == yr)]
-                if sel.empty:
-                    continue
-                s = sel.iloc[0]
-                off = -0.15 if kind == "level" else 0.15
-                ax_l.plot([float(s["ci_low"]), float(s["ci_high"])], [slot + off] * 2,
-                          color=kcol, lw=2.2, solid_capstyle="butt", zorder=3)
-                ax_l.plot([float(s["estimate"])], [slot + off], marker=kmark, ms=6.5,
-                          color=kcol, zorder=4)
-            slot += 1.0
-        slot += 0.7
-
-    for i, ratio in enumerate(ratios):
-        sel = r05[(r05["kind"] == "paired_change") & (r05["ratio"] == ratio)]
-        if sel.empty:
-            continue
-        s = sel.iloc[0]
-        base = pos[i * len(YEARS)] + (len(YEARS) - 1) / 2.0
-        sig = np.isfinite(s["p_value_holm"]) and float(s["p_value_holm"]) < 0.05
-        col = "#c0392b" if sig else "#555555"
-        ax_r.plot([float(s["ci_low"]), float(s["ci_high"])], [base] * 2, color=col, lw=2.2,
-                  solid_capstyle="butt", zorder=3)
-        ax_r.plot([float(s["estimate"])], [base], marker="D", ms=6.5, color=col, zorder=4)
-        ax_r.annotate(f"Holm p = {float(s['p_value_holm']):.3f}", (float(s["ci_high"]), base),
-                      textcoords="offset points", xytext=(8, -3), fontsize=7.4,
-                      color="#333333")
-
-    ax_r.axvline(0.0, color="#999999", lw=1.0, ls="--", zorder=2)
-    ax_l.set_yticks(pos)
-    ax_l.set_yticklabels(lab, fontsize=8)
-    ax_l.set_xlabel("Concentration ratio (level, policy-weighted)", fontsize=9)
-    ax_r.set_xlabel(f"Paired change {GL.period(YEARS[0], YEARS[-1])}", fontsize=9)
-    ax_r.tick_params(axis="y", labelleft=False, length=0)
-    for ax in (ax_l, ax_r):
-        ax.spines[["top", "right", "left"]].set_visible(False)
-        ax.grid(axis="x", color="#e8e8e8", lw=0.6, zorder=0)
-    ax_l.legend(handles=[
-        Line2D([0], [0], marker="o", color="w", markerfacecolor="#2166ac", ms=7,
-               label="Full cross-section (composition varies)"),
-        Line2D([0], [0], marker="s", color="w", markerfacecolor="#c0392b", ms=7,
-               label="Balanced panel (composition fixed)"),
-    ], fontsize=7.5, loc="lower right", framealpha=0.9, edgecolor="none")
-    fig.suptitle(f"Upper-tail concentration of the {GL.label('FIAR', False)} "
-                 f"distribution (appendix, robustness)", fontsize=GL.STYLE_TITLE, y=1.04)
-    _footnote(fig, f"P90/P50 and P95/P50 reported separately; intervals: "
-                   f"{GL.ci('county_block_bootstrap', n_draws=_n_draws(r05))}. "
-                   f"Robustness check ROB5; "
-                   f"not part of H1.", y=-0.04, fontsize=7.5, va="top", color="#555555")
-    _save(fig, out_path)
-    for _, s in r05[r05["kind"] == "paired_change"].iterrows():
-        print(f"  paired {s['ratio']}: {float(s['estimate']):+.4f} "
-              f"[{float(s['ci_low']):+.4f}, {float(s['ci_high']):+.4f}] "
-              f"Holm p={float(s['p_value_holm']):.4f}")
-
-
-def draw_distribution_shift(inputs: dict, out_path: str) -> None:
-    """Policy-weighted ECDFs of FIAR_median for the two years, with the P50,
-    P90 and P95 shifts read from 09's percentile table."""
-    ecdf: dict[int, tuple[np.ndarray, np.ndarray]] = {}
-    for yr in YEARS:
-        df = pd.read_parquet(inputs[f"fiar_{yr}"], columns=["FIAR_median", "n_policies"])
-        mask = df["FIAR_median"].notna() & df["n_policies"].gt(0)
-        v = df.loc[mask, "FIAR_median"].to_numpy(dtype=float) * 100
-        w = df.loc[mask, "n_policies"].to_numpy(dtype=float)
-        order = np.argsort(v)
-        ecdf[yr] = (v[order], np.cumsum(w[order]) / w.sum() * 100)
-
-    pct = pd.read_csv(inputs["percentiles"])
-    pctiles: dict[int, dict[str, float]] = {}
-    for yr in YEARS:
-        row = pct[pct["year"] == yr].iloc[0]
-        pctiles[yr] = {k: float(row[k]) * 100 for k in ("P50", "P90", "P95")}
-
-    yr0, yr1 = YEARS[0], YEARS[1]
-    dp = {k: pctiles[yr1][k] - pctiles[yr0][k] for k in ("P50", "P90", "P95")}
-    col0, col1 = year_color(yr0), year_color(yr1)
-
-    fig, ax = plt.subplots(figsize=(8.5, 5.2))
-    x0, c0 = ecdf[yr0]
-    x1, c1 = ecdf[yr1]
-    xg = np.linspace(0.0, 5.5, 6000)
-    e0 = np.interp(xg, x0, c0, left=0.0, right=100.0)
-    e1 = np.interp(xg, x1, c1, left=0.0, right=100.0)
-    ax.fill_between(xg, e0, e1, where=(e0 >= e1), color="#f4a460", alpha=0.30, zorder=1)
-    ax.plot(x0, c0, color=col0, lw=2.0, zorder=3, label=f"{yr0}")
-    ax.plot(x1, c1, color=col1, lw=2.0, zorder=3, label=f"{yr1}")
-    for lvl, ls in [(50, "--"), (90, ":"), (95, ":")]:
-        ax.axhline(lvl, color="gray", ls=ls, lw=0.75, alpha=0.55, zorder=2)
-
-    for lvl, key, dx, dy in [(50, "P50", 0.07, 0.0), (90, "P90", 0.07, 0.0),
-                             (95, "P95", 0.07, -3.5)]:
-        x_lo, x_hi = pctiles[yr0][key], pctiles[yr1][key]
-        for xv, col in [(x_lo, col0), (x_hi, col1)]:
-            ax.plot([xv, xv], [lvl - 1.2, lvl + 1.2], color=col, lw=1.3,
-                    solid_capstyle="butt", zorder=5)
-        ax.annotate("", xy=(x_hi, lvl), xytext=(x_lo, lvl),
-                    arrowprops=dict(arrowstyle="<->", color="#444444", lw=0.9,
-                                    mutation_scale=8), zorder=5)
-        ax.text(x_hi + dx, lvl + dy, f"{key}: +{dp[key]:.2f} pp", ha="left", va="center",
-                fontsize=7.5, color="#222222",
-                bbox=dict(boxstyle="round,pad=0.22", facecolor="white", edgecolor="none",
-                          alpha=0.88), zorder=6)
-
-    ax_r = ax.twinx()
-    ax_r.set_ylim(ax.get_ylim())
-    ax_r.set_yticks([50, 90, 95])
-    ax_r.set_yticklabels(["50th", "90th", "95th"], fontsize=8, color="gray")
-    ax_r.tick_params(axis="y", length=0, pad=3)
-    ax_r.spines[["top", "right", "bottom", "left"]].set_visible(False)
-
-    ax.set_xlim(0.0, 5.5)
-    ax.set_ylim(0, 100)
-    ax.set_xlabel(GL.label("FIAR_axis"), fontsize=GL.STYLE_AXIS_LABEL)
-    ax.set_ylabel(f"Share of policies below the {GL.abbr('FIAR')} value ({GL.PCT})",
-                  fontsize=GL.STYLE_AXIS_LABEL)
-    ax.set_title(f"Policy-weighted {GL.label('FIAR', False)} distribution, "
-                 f"{yr0} and {yr1}",
-                 fontsize=GL.STYLE_TITLE, pad=6)
-    ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
-    ax.xaxis.set_major_locator(mticker.MultipleLocator(1.0))
-    ax.xaxis.set_minor_locator(mticker.MultipleLocator(0.5))
-    ax.tick_params(axis="x", labelsize=GL.STYLE_TICK, which="both")
-    ax.tick_params(axis="y", labelsize=GL.STYLE_TICK)
-    ax.legend(fontsize=GL.STYLE_LEGEND, framealpha=0.88, edgecolor="none", loc="lower right")
-    ax.spines[["top", "right"]].set_visible(False)
-    fig.tight_layout()
-    _save(fig, out_path)
-    print(f"  P50 shift: {dp['P50']:+.4f} pp  P90 shift: {dp['P90']:+.4f} pp  "
-          f"P95 shift: {dp['P95']:+.4f} pp")
-
-
 def draw_benchmark_2020_vs_2024(inputs: dict, out_path: str) -> None:
     """SQ1-2020: equal-tract ECDFs of FIAR_median at year-end 2020 (09f, pre-
     reform) and 2024 (09), the pre-registered statistic. The P50 of each year
@@ -1990,7 +988,8 @@ def draw_benchmark_2020_vs_2024(inputs: dict, out_path: str) -> None:
         _assert_drawn(figure, f"{y} ECDF median (%)", float(v[int(np.ceil(0.5 * n)) - 1]),
                       p50[y][0], tol=0.005)
 
-    fig, ax = plt.subplots(figsize=(8.5, 5.2))
+    # Height as the figure appears in Appendix D (title and note in the caption).
+    fig, ax = plt.subplots(figsize=(8.5, 4.1))
     ax.axhline(50, color="gray", ls="--", lw=0.75, alpha=0.55, zorder=1)
     ax.axvline(cbo, color="#555555", lw=1.4, ls="-", zorder=2,
                label=f"CBO 2017 benchmark ({cbo:.2f} %)")
@@ -2016,8 +1015,6 @@ def draw_benchmark_2020_vs_2024(inputs: dict, out_path: str) -> None:
     ax.set_xlabel(GL.label("FIAR_axis"), fontsize=GL.STYLE_AXIS_LABEL)
     ax.set_ylabel(f"Share of tracts below the {GL.abbr('FIAR')} value ({GL.PCT})",
                   fontsize=GL.STYLE_AXIS_LABEL)
-    ax.set_title(f"Equal-tract {GL.label('FIAR', False)} distribution,\n"
-                 f"year-end {yr0} (pre-reform) and {yr1}", fontsize=GL.STYLE_TITLE, pad=6)
     ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
     ax.xaxis.set_major_locator(mticker.MultipleLocator(1.0))
     ax.xaxis.set_minor_locator(mticker.MultipleLocator(0.5))
@@ -2030,200 +1027,13 @@ def draw_benchmark_2020_vs_2024(inputs: dict, out_path: str) -> None:
             f"5-year median household income of the same vintage. Points and bars: median "
             f"with 95 % county-block bootstrap interval. {yr0}: {n_alloc:,} tracts needing a "
             f"2010-to-{yr0} allocation excluded (table 04).")
-    h = _footnote(fig, foot, y=0.005, fontsize=7.5, color="#444444")
-    fig.tight_layout(rect=(0, h + 0.01, 1, 1))
+    _caption_note(foot)
+    _caption_note(f"Equal-tract {GL.label('FIAR', False)} distribution, "
+                  f"year-end {yr0} (pre-reform) and {yr1}")
+    fig.tight_layout()
     _save(fig, out_path)
     print(f"  P50 {yr0} {p50[yr0][0]:.4f} %  P50 {yr1} {p50[yr1][0]:.4f} %  "
           f"(table 05; ECDF medians within 0.005 pp)")
-
-
-def draw_lorenz(inputs: dict, out_path: str) -> None:
-    """Policy-weighted Lorenz curve of FIAR_median in the headline year, with
-    its Gini and the burden shares of the top 10% and 5% of policies."""
-    yr = max(YEARS)
-    df = pd.read_parquet(inputs["fiar_max"], columns=["FIAR_median", "n_policies"])
-    mask = df["FIAR_median"].notna() & df["n_policies"].gt(0)
-    fiar = df.loc[mask, "FIAR_median"].to_numpy(dtype=float)
-    wts = df.loc[mask, "n_policies"].to_numpy(dtype=float)
-
-    # Sorted least- to most-burdened: x = cumulative share of policies,
-    # y = cumulative share of total FIAR burden (scale-free).
-    order = np.argsort(fiar)
-    f_srt, w_srt = fiar[order], wts[order]
-    x = np.concatenate([[0.0], np.cumsum(w_srt) / w_srt.sum()])
-    y = np.concatenate([[0.0], np.cumsum(w_srt * f_srt) / (w_srt * f_srt).sum()])
-    gini = 1.0 - 2.0 * np.trapezoid(y, x)
-
-    def burden_top(p: float) -> float:
-        return 1.0 - float(np.interp(1.0 - p, x, y))
-    top10, top5 = burden_top(0.10), burden_top(0.05)
-    bot50 = float(np.interp(0.50, x, y))
-
-    pct = pd.read_csv(inputs["percentiles"])
-    row = pct[pct["year"] == yr].iloc[0]
-    r90 = float(row["P90"]) / float(row["P50"])
-    r95 = float(row["P95"]) / float(row["P50"])
-
-    fig, ax = plt.subplots(figsize=(6.6, 6.4))
-    ax.set_aspect("equal")
-    ax.plot([0, 1], [0, 1], color="#8a8a8a", lw=1.3, ls="--", zorder=2)
-    ax.text(0.50, 0.535, f"line of equal burden  (every policy identical {GL.abbr('FIAR')})",
-            rotation=45, rotation_mode="anchor", ha="center", va="center",
-            fontsize=7.5, color="#8a8a8a", style="italic")
-    ax.fill_between(x, y, x, color="#1d4e89", alpha=0.13, zorder=1)
-    ax.plot(x, y, color="#1d4e89", lw=2.3, zorder=3)
-    ax.annotate(f"concentration gap\nGini = {gini:.2f}", xy=(0.30, 0.19), xytext=(0.10, 0.40),
-                ha="left", va="center", fontsize=8.5, color="#1d4e89", fontweight="bold",
-                arrowprops=dict(arrowstyle="-", color="#1d4e89", lw=0.9, shrinkA=2, shrinkB=2))
-
-    for p, col, lbl in [(0.10, "#c0392b", f"most-burdened 10%\nbear {top10*100:.0f}% of burden"),
-                        (0.05, "#7f0000", f"top 5% bear {top5*100:.0f}%")]:
-        xv = 1.0 - p
-        yv = float(np.interp(xv, x, y))
-        ax.plot([xv, xv], [0, yv], color=col, lw=1.1, ls=":", zorder=4)
-        ax.scatter([xv], [yv], color=col, s=26, zorder=5)
-        ax.annotate(lbl, xy=(xv, yv), xytext=(xv - 0.05, yv + 0.11), ha="right", va="bottom",
-                    fontsize=7.5, color=col, fontweight="bold",
-                    arrowprops=dict(arrowstyle="-", color=col, lw=0.8, shrinkA=0, shrinkB=3))
-
-    ax.text(0.62, 0.075,
-            f"Least-burdened 50% of policies\ncarry only {bot50*100:.0f}% of total burden.\n"
-            f"Dispersion:  P90/P50 = {r90:.2f}\n"
-            f"                     P95/P50 = {r95:.2f}",
-            ha="left", va="bottom", fontsize=7.5, color="#333333",
-            bbox=dict(boxstyle="round,pad=0.5", fc="#f4f6f9", ec="#c9d3df", lw=0.8))
-
-    ax.set_xlim(0, 1)
-    ax.set_ylim(0, 1)
-    ax.set_xlabel(f"Cumulative share of NFIP policies ({GL.PCT})\n(least- to most-burdened)",
-                  fontsize=9.5)
-    ax.set_ylabel(f"Cumulative share of total {GL.abbr('FIAR')} burden ({GL.PCT})",
-                  fontsize=9.5)
-    ax.set_title(f"Policy-weighted Lorenz curve of the tract-median "
-                 f"{GL.label('FIAR', False)}", fontsize=GL.STYLE_TITLE, pad=6)
-    ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v*100:.0f}%"))
-    ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v*100:.0f}%"))
-    ax.xaxis.set_major_locator(mticker.MultipleLocator(0.25))
-    ax.yaxis.set_major_locator(mticker.MultipleLocator(0.25))
-    ax.tick_params(labelsize=9)
-    ax.spines[["top", "right"]].set_visible(False)
-    fig.tight_layout()
-    _save(fig, out_path)
-    print(f"  Gini={gini:.4f}  top10%={top10*100:.1f}%  top5%={top5*100:.1f}%  "
-          f"bottom50%={bot50*100:.1f}%  (P90/P50={r90:.2f}, P95/P50={r95:.2f})")
-
-
-def draw_coverage_by_income_tercile(inputs: dict, out_path: str, *, year: int) -> None:
-    """One pie per equal-count income tercile (ACS B19013 of *year*): share of
-    tracts with no, 1-10 and >10 in-force single-family NFIP policies.
-
-    The NFIP tract key is legacy-coded for Connecticut and the ACS key is
-    planning-region-coded; the join below does not harmonise them (register
-    C22, a content batch of its own).
-    """
-    none = GL.label("presence_none")
-    order = [none, "1-10 policies", ">10 policies"]
-    colors = {none: "#bdbdbd", "1-10 policies": "#9ecae1", ">10 policies": "#08519c"}
-    tercile_key = {"Low": "tercile_low", "Medium": "tercile_middle", "High": "tercile_high"}
-
-    inc = pd.read_parquet(inputs["b19013"], columns=["fips11", "median_hh_income"])
-    inc = inc.dropna(subset=["fips11", "median_hh_income"])
-    inc = inc[inc["median_hh_income"] > 0].copy()
-    inc["fips11"] = core_geo.geoids(inc["fips11"], "tract")
-
-    nfip_sql = inputs["nfip"].replace("\\", "/")
-    con = duckdb.connect()
-    pc = con.execute(f"""
-        SELECT censusTract, COUNT(*) AS n_policies
-        FROM read_parquet('{nfip_sql}')
-        WHERE {_match_module().in_force_sql_checked(year)}
-        GROUP BY censusTract
-        ORDER BY censusTract
-    """).df()
-    con.close()
-    pc["fips11"] = core_geo.geoids(pc["censusTract"], "tract")
-    pc = pc[["fips11", "n_policies"]]
-
-    pie = core_geo.join_tracts(inc, pc, on="fips11", how="left")
-    pie["n_policies"] = pie["n_policies"].fillna(0).astype(int)
-    # Equal tract counts; rank first so tied incomes never collapse a bin.
-    pie["income_tercile"] = pd.qcut(pie["median_hh_income"].rank(method="first"), 3,
-                                    labels=["Low", "Medium", "High"])
-    pie["coverage"] = np.where(pie["n_policies"] == 0, none,
-                               np.where(pie["n_policies"] <= 10, "1-10 policies",
-                                        ">10 policies"))
-
-    fig, axes = plt.subplots(1, 3, figsize=(15, 6))
-    for ax, terc in zip(axes, ["Low", "Medium", "High"], strict=False):
-        sub = pie[pie["income_tercile"] == terc]
-        counts = sub["coverage"].value_counts().reindex(order, fill_value=0)
-        total = int(counts.sum())
-        ax.pie(counts.to_numpy(dtype=float), colors=[colors[c] for c in order],
-               startangle=90, counterclock=False,
-               autopct=lambda p: f"{p:.0f}%" if p >= 3 else "", pctdistance=0.7,
-               wedgeprops=dict(edgecolor="white", linewidth=1.2),
-               textprops=dict(fontsize=10, color="#111111", weight="bold"))
-        # The wedges encode coverage, so the tercile is carried by the title word.
-        ax.set_title(f"{GL.title(tercile_key[terc])}\n{total:,} tracts", fontsize=GL.STYLE_PANEL,
-                     color=TERCILE_COLORS[terc.lower()], fontweight="bold")
-        ax.set_aspect("equal")
-
-    tot = pie["coverage"].value_counts().reindex(order, fill_value=0)
-    fig.legend(handles=[mpatches.Patch(
-                   color=colors[c],
-                   label=f"{c}  ({int(tot[c]):,} tracts, {100 * tot[c] / len(pie):.0f}%)")
-                        for c in order],
-               loc="lower center", ncol=3, frameon=False, fontsize=GL.STYLE_LEGEND,
-               bbox_to_anchor=(0.5, -0.02))
-    fig.suptitle(f"Census tracts by NFIP {GL.label('policies_in_force')}, per income "
-                 f"tercile, {year}",
-                 fontsize=GL.STYLE_TITLE, y=1.02)
-    fig.tight_layout(rect=[0, 0.03, 1, 0.97])
-    _save(fig, out_path)
-
-
-_FIAR_RESPONSE_COLORS = {"NATIONAL": "#1f3b6f", "FL": "#c1440e", "AZ": "#2e7d32"}
-
-
-def draw_fiar_response(inputs: dict, out_path: str, *, outcome: str,
-                       definition: str) -> None:
-    """Policy-weighted mean response per FIAR decile bin against the bin's
-    policy-weighted median FIAR, with county-cluster bootstrap CI whiskers; one
-    series per scope. Reads 09c's gradient table.
-
-    *inputs* maps each of the figure's declared inputs to its absolute path,
-    *out_path* is the PNG written. *outcome* and *definition* select the gradient
-    rows (outcome and FIAR definition). Returns nothing."""
-    grad = pd.read_csv(inputs["gradient"])
-    g_all = grad[(grad["fiar_definition"] == definition) & (grad["outcome"] == outcome)]
-    if g_all.empty:
-        raise ValueError(f"the gradient table has no rows for {definition} x {outcome}")
-
-    fig, ax = plt.subplots(figsize=(8.5, 5.5))
-    for scope, grp in g_all.groupby("scope"):
-        g = grp.sort_values("fiar_pw_median")
-        x = g["fiar_pw_median"].to_numpy() * 100.0
-        y = g["y_pw_mean"].to_numpy() * 100.0
-        lo = (g["y_pw_mean"] - g["y_pw_ci_lo"]).abs().to_numpy() * 100.0
-        hi = (g["y_pw_ci_hi"] - g["y_pw_mean"]).abs().to_numpy() * 100.0
-        ax.errorbar(x, y, yerr=[lo, hi], fmt="o-", capsize=3,
-                    color=_FIAR_RESPONSE_COLORS.get(scope),
-                    label=GL.label("scope_national") if scope == "NATIONAL" else scope,
-                    markersize=5, linewidth=1.6, alpha=0.9)
-    ax.axhline(0.0, color="grey", linewidth=0.8, linestyle="--", alpha=0.7)
-    # 09c's DII is the building deductible (its adverse text: building deductible rose).
-    key = {"CER": "CER", "CDI": "CDI", "DII": "DII_building"}[outcome]
-    ax.set_xlabel(GL.label("FIAR_axis"))
-    ax.set_ylabel(f"change {GL.period(min(YEARS), max(YEARS))} ({GL.UNIT[key]}), "
-                  f"policy-weighted bin mean")
-    ax.set_title(f"{GL.title(key)} against the "
-                 f"{GL.label('FIAR', False)}, {GL.period(min(YEARS), max(YEARS))}")
-    ax.legend(title="Scope", frameon=False)
-    ax.grid(True, alpha=0.25)
-    h = _footnote(fig, f"Whiskers: {GL.ci('county_bootstrap')}. {GL.sign_note([key])}",
-                  fontsize=GL.STYLE_ANNOT, color="#555555")
-    fig.tight_layout(rect=(0, 0.01 + h, 1, 1))
-    _save(fig, out_path)
 
 
 # #####################################################################
@@ -2457,109 +1267,6 @@ def _sq2t_regime_lines(panel: pd.DataFrame):
             (a1, a2, b1, b2))
 
 
-def _sq2t_binned(panel: pd.DataFrame, n_bins: int = 30, trim=(1.0, 99.0)):
-    """Equal-tract mean outcome (pp) per equal-count FIAR bin (%), trimmed to
-    *trim* percentiles for display. Returns (x, y, tracts per bin, lo, hi)."""
-    fiar = panel["fiar"].to_numpy(dtype=float) * 100.0
-    val = panel["outcome_value"].to_numpy(dtype=float) * 100.0
-    lo, hi = np.percentile(fiar, list(trim))
-    disp = (fiar >= lo) & (fiar <= hi)
-    edges = np.unique(np.quantile(fiar[disp], np.linspace(0.0, 1.0, n_bins + 1)))
-    idx = np.clip(np.digitize(fiar, edges) - 1, 0, max(len(edges) - 2, 0))
-    bx, by, bw = [], [], []
-    for b in range(len(edges) - 1):
-        mask = disp & (idx == b)
-        if int(mask.sum()) < 5:
-            continue
-        bx.append(float(np.mean(fiar[mask])))
-        by.append(float(np.mean(val[mask])))
-        bw.append(float(int(mask.sum())))
-    return np.array(bx), np.array(by), np.array(bw), float(lo), float(hi)
-
-
-def _weighted_ecdf(values: np.ndarray, weights: np.ndarray):
-    """(sorted values, cumulative weight share) over finite positive weights."""
-    ok = np.isfinite(values) & np.isfinite(weights) & (weights > 0)
-    v, w = values[ok], weights[ok]
-    if v.size == 0:
-        return np.array([]), np.array([])
-    order = np.argsort(v)
-    v, w = v[order], w[order]
-    return v, np.cumsum(w) / w.sum()
-
-
-def draw_hansen_lr_profile(inputs: dict, out_path: str) -> None:
-    """Hansen (2000)'s robust LR profile over the trimmed grid for CER, CDI and
-    DII (FIAR x bivariate), against the critical line. No band is shaded: the
-    sets these data produce are full-support or disconnected, and the primary
-    set is the HLS grid bootstrap (sq2t Figure 6)."""
-    lr = {}
-    for o in _SQ2T_OUTCOMES:
-        _check_cell_file(inputs[f"lr_profile_{o}"],
-                         core_io.THRESHOLD_H3_LR_PROFILE_FILENAME_TMPL.format(
-                             stem=_sq2t_stem(o)))
-        d = pd.read_parquet(inputs[f"lr_profile_{o}"])
-        if len(d):
-            lr[o] = d
-    if not lr:
-        raise ValueError("every LR profile is empty")
-
-    fig, ax = plt.subplots(figsize=(10.2, 6.0))
-    crit = float(next(iter(lr.values()))["lr_critical_value"].iloc[0])
-    ymax_target = 0.0
-    for o in _SQ2T_OUTCOMES:
-        if o not in lr:
-            continue
-        d = lr[o].sort_values("gamma")
-        g = d["gamma"].to_numpy(dtype=float) * 100.0
-        lrv = d["lr_robust"].to_numpy(dtype=float)
-        primary = o == "CER"
-        ax.plot(g, lrv, color=MARGIN_COLORS[o], lw=(2.8 if primary else 1.5),
-                alpha=(1.0 if primary else 0.55), zorder=(5 if primary else 3),
-                label=_SQ2T_MARGIN[o])
-        tau = float(d["tau_hat"].iloc[0]) * 100.0
-        ax.axvline(tau, color=MARGIN_COLORS[o], ls="--", lw=(1.5 if primary else 0.9),
-                   alpha=(0.9 if primary else 0.45), zorder=2)
-        # LR*(tau_hat) = 0 by construction: the marker is a read-the-curve key.
-        ax.plot([tau], [0.0], marker="v", ms=8, color=MARGIN_COLORS[o],
-                markeredgecolor="white", markeredgewidth=1.0, zorder=8, clip_on=False)
-        ax.annotate(f"{GL.TAU_HAT} {GL.abbr(o)} = {tau:.2f}%", xy=(tau, 0.055),
-                    xycoords=("data", "axes fraction"), xytext=(4, 0),
-                    textcoords="offset points", rotation=90, ha="left", va="bottom",
-                    fontsize=7.8, color=MARGIN_COLORS[o],
-                    fontweight=("bold" if primary else "normal"), zorder=9,
-                    bbox=dict(boxstyle="round,pad=0.16", fc="white", ec="none", alpha=0.8))
-        # y-window on the informative trough, not the far-field walls.
-        near = lrv[np.abs(g - tau) <= max(2.0, 0.35 * (np.nanmax(g) - np.nanmin(g)))]
-        if near.size:
-            ymax_target = max(ymax_target, _finite_percentile(near, 95))
-
-    ymax = max(ymax_target, 3.0 * crit)
-    lr_peak = max(_finite_max(d["lr_robust"].to_numpy()) for d in lr.values())
-    lr_clipped = lr_peak > ymax
-    ax.set_ylim(0.0, ymax)
-    ax.axhline(crit, color="0.35", ls=":", lw=1.4, zorder=1)
-    ax.annotate(f"Hansen (2000) Table I  c = {crit:.2f}   "
-                f"(95 % inversion threshold: LR*(γ) at or below this line is accepted)",
-                xy=(0.995, crit), xycoords=("axes fraction", "data"), xytext=(0, 4),
-                textcoords="offset points", ha="right", va="bottom", fontsize=GL.STYLE_ANNOT,
-                color="0.35", zorder=6)
-    ax.set_xlabel(f"{GL.label('gamma').capitalize()}  —  {GL.label('FIAR')}")
-    ax.set_ylabel(f"LR*ₙ(γ)  —  heteroskedasticity-robust likelihood ratio\n"
-                  f"(0 at {GL.TAU_HAT}; higher = the data prefer {GL.TAU_HAT} over γ)")
-    ax.grid(True, alpha=0.22, zorder=0)
-    ax.legend(loc="upper right", fontsize=8.0, framealpha=0.93)
-    fig.suptitle(f"Hansen profile across the three {GL.label('change_indicators', False)}",
-                 fontsize=GL.STYLE_TITLE, fontweight="bold", y=0.98)
-    ax.set_title("Concentrated objective over the trimmed grid, bivariate fully-switching model, "
-                 f"equal-tract, CBO {GL.label('FIAR', False)}"
-                 + (f" · y-axis windowed on the trough (peak LR*ₙ = {lr_peak:.0f})"
-                    if lr_clipped else ""),
-                 fontsize=GL.STYLE_SUBTITLE, color="0.35")
-    fig.tight_layout()
-    _save(fig, out_path)
-
-
 def draw_cer_regime_fit(inputs: dict, out_path: str) -> None:
     """The level jump at tau_hat for CER without controls (Appendix E.3): the
     binned outcome with county-clustered CIs and both regime lines in the style
@@ -2757,279 +1464,6 @@ def draw_regime_fits_primary(inputs: dict, out_path: str) -> None:
     _save(fig, out_path, tight=False)
 
 
-def draw_sign_specification(inputs: dict, out_path: str) -> None:
-    """delta_beta under every 10b robustness variant, one panel per outcome, each
-    with a +-1.96 x HC0 interval; the primary starred. One row per variant in
-    every panel, because shared axes share their tick labels."""
-    rob = pd.read_csv(inputs["robustness"])
-    if rob.empty:
-        raise ValueError("no robustness rows")
-    produced, requested = set(rob["variant"]), set(_SQ2T_VARIANT_ORDER)
-    if produced != requested:
-        raise ValueError(f"the artefact's variants differ from the figure's: "
-                         f"missing {sorted(requested - produced)}, "
-                         f"unrequested {sorted(produced - requested)}")
-    pairs = set(zip(rob["variant"], rob["outcome"], strict=True))
-    absent = sorted(f"{v}/{o}" for v in _SQ2T_VARIANT_ORDER for o in _SQ2T_OUTCOMES
-                    if (v, o) not in pairs
-                    and o in _SQ2T_VARIANT_OUTCOMES.get(v, _SQ2T_OUTCOMES))
-    if absent:
-        raise ValueError(f"no row for {', '.join(absent)}: the panels share a row grid")
-
-    fig, axes = plt.subplots(1, 3, figsize=(16.4, 5.4), sharex=True, sharey=True)
-    n_pos_neg = {}
-    ys = np.arange(len(_SQ2T_VARIANT_ORDER))[::-1]
-    for ax, o in zip(axes, _SQ2T_OUTCOMES, strict=False):
-        sub = rob[rob["outcome"] == o]
-        drawn, counted = 0, []
-        for y, v in zip(ys, _SQ2T_VARIANT_ORDER, strict=False):
-            hit = sub[sub["variant"] == v]
-            if hit.empty:
-                continue
-            h = hit.iloc[0]
-            if not h3_estimate_is_drawable(h, ("delta_beta",)):
-                continue
-            bd = float(h["delta_beta"])
-            se = float(h.get("delta_beta_se", float("nan")))
-            cl, ch = (bd - 1.96 * se, bd + 1.96 * se)
-            drawn += 1
-            # imposed_cer_tau leaves CER's own fit untouched, and building_only's
-            # DII is the headline since SQ2-DED: those rows are the primary row,
-            # greyed and not counted.
-            if (v, o) in _SQ2T_EQUALS_PRIMARY:
-                ax.plot([bd], [y], marker="o", ms=6, mfc="none", mec="0.65", mew=1.2, zorder=3)
-                ax.annotate("= primary by construction", xy=(bd, y), xytext=(9, 0),
-                            textcoords="offset points", va="center", fontsize=6.3,
-                            color="0.55")
-                continue
-            counted.append(bd)
-            primary = v == "primary"
-            col = "#c0392b" if bd > 0 else "#1f4e79"
-            xerr = ([[max(bd - cl, 0.0)], [max(ch - bd, 0.0)]]
-                    if np.isfinite(cl) and np.isfinite(ch) else None)
-            ax.errorbar(bd, y, xerr=xerr, fmt=("D" if primary else "o"), color=col,
-                        ms=(9 if primary else 6.5), capsize=3.5, lw=(2.1 if primary else 1.4),
-                        zorder=(4 if primary else 3),
-                        markeredgecolor=("black" if primary else "none"),
-                        markeredgewidth=(1.1 if primary else 0))
-        if not drawn:
-            ax.set_title(f"{GL.cap(_SQ2T_MARGIN[o])} — no estimated variants",
-                         fontsize=GL.STYLE_PANEL)
-            continue
-        ax.axvline(0.0, color="black", lw=1.1, ls="--", zorder=2)
-        ax.grid(True, axis="x", alpha=0.24, zorder=0)
-        pos = sum(1 for bd in counted if bd > 0)
-        n_pos_neg[o] = (pos, len(counted) - pos, len(counted))
-        ax.set_title(f"{GL.cap(_SQ2T_MARGIN[o])}\n"
-                     f"slope steeper above {GL.TAU_HAT} in {pos} of {len(counted)} "
-                     f"specifications",
-                     fontsize=GL.STYLE_PANEL, color=MARGIN_COLORS[o])
-        ax.set_xlabel(f"β₂ − β₁   (> 0 ⇒ steeper above {GL.TAU_HAT})")
-    axes[0].set_yticks(ys)
-    axes[0].set_yticklabels([_SQ2T_VARIANT_LABEL.get(v, v) for v in _SQ2T_VARIANT_ORDER],
-                            fontsize=7.4)
-    axes[0].set_ylim(-0.7, len(_SQ2T_VARIANT_ORDER) - 0.3)
-    for ax in axes:
-        x0, x1 = ax.get_xlim()
-        if x1 > 0:
-            ax.axvspan(0, x1, color="#c0392b", alpha=0.045, zorder=0)
-    fig.suptitle(f"A steeper slope above {GL.TAU_HAT} is a specification artefact, "
-                 f"not a result",
-                 fontsize=GL.STYLE_TITLE, fontweight="bold", y=0.99)
-    _footnote(fig, SQ2T_FIG3_SUBTITLE, y=0.925, va="top", fontsize=8.4, color="#4a545d")
-    fig.tight_layout(rect=(0, 0, 1, 0.90))
-    _save(fig, out_path)
-    for o, (p, n, t) in n_pos_neg.items():
-        print(f"  {o}: beta_above-beta_below > 0 in {p}/{t} specs, < 0 in {n}/{t}")
-
-
-def draw_margin_consistency(inputs: dict, out_path: str) -> None:
-    """CER, CDI and DII each with its own threshold, CER's tau_hat repeated as
-    the reference line, and the three point estimates on one strip. An
-    unsupported existence test gets a single linear fit and a faint split."""
-    summary = pd.read_csv(inputs["summary"])
-    panels = {}
-    for o in _SQ2T_OUTCOMES:
-        _check_cell_file(inputs[f"panel_{o}"],
-                         core_io.THRESHOLD_H3_PANEL_FILENAME_TMPL.format(stem=_sq2t_stem(o)))
-        panels[o] = pd.read_parquet(inputs[f"panel_{o}"])
-    cer_row = _sq2t_summary_row(summary, "CER")
-    cer_tau = float(cer_row["tau_hat"]) * 100.0 if cer_row is not None else float("nan")
-
-    fig = plt.figure(figsize=(15.6, 6.6))
-    gs = GridSpec(2, 3, figure=fig, height_ratios=[3.1, 1.0], hspace=0.42, wspace=0.24)
-    axes = [fig.add_subplot(gs[0, i]) for i in range(3)]
-    ax_strip = fig.add_subplot(gs[1, :])
-
-    tau_rows = []
-    for ax, o in zip(axes, _SQ2T_OUTCOMES, strict=False):
-        r = _sq2t_summary_row(summary, o)
-        if r is None:
-            ax.set_title(f"{GL.cap(_SQ2T_MARGIN[o])} — estimation failed",
-                         fontsize=GL.STYLE_PANEL)
-            ax.axis("off")
-            continue
-        p = panels[o]
-        bx, by, _bw, xlo, xhi = _sq2t_binned(p, n_bins=25)
-        ax.scatter(bx, by, s=17, color="#bfc7d1", zorder=1, label="equal-tract binned mean")
-        supported = bool(r["threshold_supported"])
-        tau = float(r["tau_hat"]) * 100.0 if np.isfinite(r["tau_hat"]) else float("nan")
-        if supported:
-            lo_f, hi_f = _sq2t_regime_lines(p)[:2]
-            xs_lo = np.linspace(xlo, tau, 120)
-            xs_hi = np.linspace(tau, xhi, 120)
-            sl = float(r.get("beta_below_per_0p1pp_fiar", float("nan")))
-            sh = float(r.get("beta_above_per_0p1pp_fiar", float("nan")))
-            ax.plot(xs_lo, lo_f(xs_lo), color="#2166ac", lw=2.4, zorder=4,
-                    label=f"below {GL.TAU_HAT} ({sl:+.3f} pp / 0.1 pp)")
-            ax.plot(xs_hi, hi_f(xs_hi), color="#c0392b", lw=2.4, zorder=4,
-                    label=f"above {GL.TAU_HAT} ({sh:+.3f} pp / 0.1 pp)")
-            tau_rows.append((o, tau, True))
-            ax.axvline(tau, color="#111111", lw=1.4, ls="--", zorder=3,
-                       label=f"{GL.TAU_HAT} = {tau:.2f}% (point estimate)")
-            status = str(r.get("pattern_label", ""))
-        else:
-            fiar = p["fiar"].to_numpy(dtype=float) * 100.0
-            val = p["outcome_value"].to_numpy(dtype=float) * 100.0
-            coef = np.polyfit(fiar, val, 1)
-            xs = np.linspace(xlo, xhi, 120)
-            ax.plot(xs, np.polyval(coef, xs), color="#555555", lw=2.0, zorder=4,
-                    label="single linear fit")
-            if np.isfinite(tau):
-                ax.axvline(tau, color="#9aa0a6", lw=1.0, ls=":", zorder=2,
-                           label="candidate split (existence not supported)")
-                tau_rows.append((o, tau, False))
-            status = ""
-        if np.isfinite(cer_tau) and o != "CER":
-            ax.axvline(cer_tau, color="#8a6d3b", lw=1.3, ls="-.", alpha=0.85, zorder=3,
-                       label=f"{GL.abbr('CER')}'s {GL.TAU_HAT} = {cer_tau:.2f}% (reference)")
-        ax.set_title(f"{GL.cap(_SQ2T_MARGIN[o])} — {r['outcome_h3_verdict']}"
-                     + (f"\n{status}" if status else ""),
-                     fontsize=GL.STYLE_PANEL)
-        ax.set_xlabel(GL.label("FIAR_axis"))
-        ax.set_ylabel(f"change {GL.period(min(YEARS), max(YEARS))} ({GL.UNIT[o]})")
-        ax.grid(True, alpha=0.2, zorder=0)
-        ax.legend(fontsize=6.3, loc="best", framealpha=0.9)
-
-    if tau_rows:
-        ys = np.arange(len(tau_rows))[::-1]
-        for y, (o, t, supp) in zip(ys, tau_rows, strict=False):
-            ax_strip.plot([t], [y], marker="o", ls="none", color=MARGIN_COLORS[o], ms=9,
-                          alpha=(1.0 if supp else 0.4), zorder=3)
-            ax_strip.annotate(f"{t:.2f}%", xy=(t, y), xytext=(0, 9), textcoords="offset points",
-                              ha="center", fontsize=GL.STYLE_ANNOT, color=MARGIN_COLORS[o],
-                              fontweight="bold")
-        if np.isfinite(cer_tau):
-            ax_strip.axvline(cer_tau, color="#8a6d3b", lw=1.3, ls="-.", alpha=0.85, zorder=1)
-        ax_strip.set_yticks(ys)
-        ax_strip.set_yticklabels([f"{o}{'' if supp else '  (existence not supported)'}"
-                                  for o, _, supp in tau_rows], fontsize=8.4)
-        ax_strip.set_ylim(-0.7, len(tau_rows) - 0.3)
-        ax_strip.grid(True, axis="x", alpha=0.25, zorder=0)
-        ax_strip.set_xlabel(SQ2T_FIG4_STRIP_XLABEL)
-        ax_strip.set_title(SQ2T_FIG4_STRIP_TITLE, fontsize=GL.STYLE_SUBTITLE, color="0.35")
-    fig.suptitle(f"Estimated thresholds {GL.TAU_HAT} of the three change indicators on "
-                 f"one affordability-ratio axis",
-                 fontsize=GL.STYLE_TITLE, fontweight="bold", y=0.985)
-    _footnote(fig, GL.sign_note(list(_SQ2T_OUTCOMES)), y=-0.01, va="top", fontsize=GL.STYLE_ANNOT,
-              color="#555555")
-    _save(fig, out_path)
-
-
-def draw_household_burden_share(inputs: dict, out_path: str) -> None:
-    """Left: policy-weighted ECDF of tract HBS(tau_hat) by neighbourhood income
-    tercile. Right: the additive B19001 split of the same burdened households
-    by their own income bracket, stacked to each tercile's mean HBS."""
-    hbs = pd.read_csv(inputs["hbs"])
-    if hbs.empty:
-        raise ValueError("threshold_h3_hbs.csv has no rows")
-    tau = float(hbs["tau_hat"].iloc[0]) * 100.0
-    fig, (ax_a, ax_b) = plt.subplots(1, 2, figsize=(14.0, 5.6),
-                                     gridspec_kw={"width_ratios": [1.25, 1.0]})
-
-    legend = []
-    for g in ("low", "medium", "high"):
-        sub = hbs[hbs["income_tercile"] == g]
-        if sub.empty:
-            continue
-        v, c = _weighted_ecdf(sub["HBS"].to_numpy(dtype=float),
-                              sub["weight"].to_numpy(dtype=float))
-        if v.size == 0:
-            continue
-        ax_a.step(v, c, where="post", color=TERCILE_COLORS[g], lw=2.4, zorder=3)
-        med = float(np.interp(0.5, c, v))
-        ax_a.plot([med], [0.5], marker="o", ms=7, color=TERCILE_COLORS[g],
-                  markeredgecolor="white", markeredgewidth=1.1, zorder=5)
-        legend.append(Line2D([], [], color=TERCILE_COLORS[g], lw=2.4,
-                             label=f"{_SQ2T_TERCILE_LABEL[g]}  (n={len(sub):,} tracts, "
-                                   f"median HBS {med:.2f})"))
-    ax_a.axhline(0.5, color="0.8", lw=0.9, ls=":", zorder=1)
-    ax_a.set_xlim(0, 1)
-    ax_a.set_ylim(0, 1)
-    ax_a.xaxis.set_major_formatter(mticker.PercentFormatter(xmax=1.0, decimals=0))
-    ax_a.yaxis.set_major_formatter(mticker.PercentFormatter(xmax=1.0, decimals=0))
-    ax_a.set_xlabel(f"HBS({GL.TAU_HAT})  —  share of the tract's households whose "
-                    f"{GL.label('premium', False)}\nwould reach {GL.TAU_HAT} of their income")
-    ax_a.set_ylabel(f"cumulative share of policies ({GL.PCT})")
-    ax_a.grid(True, alpha=0.24, zorder=0)
-    if legend:
-        ax_a.legend(handles=legend, loc="lower right", fontsize=8.2, framealpha=0.93)
-    ax_a.set_title("Distribution across tracts, by NEIGHBOURHOOD income tercile\n"
-                   "(policy-weighted ECDF; ● = weighted median)", fontsize=GL.STYLE_PANEL)
-
-    # The household-bracket palette is one purple hue, outside TERCILE_COLORS:
-    # the two panels cut two different variables.
-    brackets = [("HBS_low", f"under {GL.USD} 35 thousand", "#4A1486"),
-                ("HBS_mid", f"{GL.USD} 35-100 thousand", "#807DBA"),
-                ("HBS_high", f"{GL.USD} 100 thousand or more", "#BCBDDC")]
-    groups = [g for g in ("low", "medium", "high")
-              if not hbs[hbs["income_tercile"] == g].empty]
-    xs = np.arange(len(groups))
-    bottom = np.zeros(len(groups))
-    totals = np.zeros(len(groups))
-    for col, lab, cb in brackets:
-        vals = []
-        for g in groups:
-            sub = hbs[hbs["income_tercile"] == g]
-            v = sub[col].to_numpy(dtype=float)
-            w = sub["weight"].to_numpy(dtype=float)
-            ok = np.isfinite(v) & np.isfinite(w) & (w > 0)
-            vals.append(float(np.sum(v[ok] * w[ok]) / np.sum(w[ok])) if ok.any() else 0.0)
-        vals = np.array(vals)
-        ax_b.bar(xs, vals, bottom=bottom, color=cb, edgecolor="white", linewidth=0.9,
-                 zorder=3, label=f"households earning {lab}")
-        for x, v, b in zip(xs, vals, bottom, strict=False):
-            if v > 0.03:
-                ax_b.text(x, b + v / 2, f"{v:.2f}", ha="center", va="center", fontsize=8.4,
-                          color="white", fontweight="bold", zorder=4)
-        bottom = bottom + vals
-        totals = bottom
-    for x, t in zip(xs, totals, strict=False):
-        ax_b.text(x, t, f"HBS = {t:.2f}", ha="center", va="bottom", fontsize=9,
-                  fontweight="bold")
-    ax_b.set_xticks(xs)
-    ax_b.set_xticklabels([_SQ2T_TERCILE_LABEL[g] for g in groups], fontsize=GL.STYLE_TICK)
-    for tick, g in zip(ax_b.get_xticklabels(), groups, strict=False):
-        tick.set_color(TERCILE_COLORS[g])
-        tick.set_fontweight("bold")
-    ax_b.set_ylim(0, max(float(totals.max()) * 1.20, 0.1) if totals.size else 1.0)
-    ax_b.set_ylabel(f"policy-weighted mean HBS({GL.TAU_HAT})")
-    ax_b.grid(True, axis="y", alpha=0.24, zorder=0)
-    ax_b.legend(loc="upper right", fontsize=8.2, framealpha=0.93)
-    ax_b.set_title("Which households make up that burden, by their OWN income\n"
-                   "(additive B19001 split; segments sum to the bar)", fontsize=GL.STYLE_PANEL)
-
-    fig.suptitle(f"Household burden share above {GL.TAU_HAT} = {tau:.2f}% of income, "
-                 f"by neighbourhood and own income",
-                 fontsize=GL.STYLE_TITLE, fontweight="bold", y=0.99)
-    _footnote(fig, "Left and right use DIFFERENT cuts: left groups whole tracts by "
-                   "neighbourhood median income; right partitions the burdened households "
-                   "by their own B19001 bracket.", y=0.905, va="top", fontsize=7.8,
-              color="#8a8f96")
-    fig.tight_layout(rect=(0, 0, 1, 0.885))
-    _save(fig, out_path)
-
-
 def _read_exact(path: str) -> pd.DataFrame:
     """A CSV read with round-trip floats and '#' header comments: the Part E
     asserts compare these values with ==, and pandas' default parser can land
@@ -3176,16 +1610,6 @@ def _hls_note(cell: tuple[str, str, str], d: dict) -> str:
             + ("; full support" if d["full_support"] else ""))
 
 
-def draw_hls_set(inputs: dict, out_path: str, *, cell: tuple[str, str, str]) -> None:
-    """The HLS grid-bootstrap 95% set of one cell (_hls_panel), without title."""
-    fig, ax = plt.subplots(figsize=(11.0, 5.6))
-    d = _hls_panel(ax, inputs, cell, legend=True)
-    _caption_note(_hls_note(cell, d))
-    fig.tight_layout()
-    _save(fig, out_path)
-    print(f"  asserts passed (max curve deviation {d['d_curve']:.3e})")
-
-
 def draw_hls_sets_primary(inputs: dict, out_path: str) -> None:
     """Appendix E.2: the HLS 95% sets of the three thesis-primary cells
     (SQ2T_PRIMARY_SPEC), one panel each, checked against the summary's
@@ -3220,54 +1644,6 @@ def draw_hls_sets_primary(inputs: dict, out_path: str) -> None:
                bbox_to_anchor=(0.5, 0.0), ncol=3, fontsize=8.5, frameon=False,
                handler_map=handler_map)
     fig.tight_layout(rect=(0, 0.05, 1, 1), h_pad=2.0)
-    _save(fig, out_path)
-
-
-def draw_hls_set_b999(inputs: dict, out_path: str, *, cell: tuple[str, str, str]) -> None:
-    """The B = 399 curve and set of one cell with the B = 999 sensitivity's set
-    bounds. The sensitivity run wrote no grid rows, so no B = 999 critical line
-    exists to draw, and the figure says so."""
-    b999 = _read_exact(inputs["hls_set_b999"])
-    brow = _cell_rows(b999, cell)
-    if len(brow) != 1:
-        raise ValueError(f"{cell}: {len(brow)} rows in threshold_h3_hls_set_b999.csv, "
-                         f"expected 1")
-    b999r = brow.iloc[0]
-    hls_set = _read_exact(inputs["hls_set"])
-    crow = _cell_rows(hls_set, cell).iloc[0]
-    gsub = _cell_rows(_read_exact(inputs["hls_grid"]), cell).sort_values("gamma_j")
-    summary = pd.read_csv(inputs["summary"])
-    gam, qlr, _n, _sse_tau = _hls_curve(crow, inputs["lr_profile"], summary)
-    crit = np.interp(gam, gsub["gamma_j"].to_numpy(float), gsub["bootstrap_q95"].to_numpy(float))
-    acc = qlr <= crit
-
-    s = 100.0                                  # proportion -> percent, display only
-    fig, ax = plt.subplots(figsize=(11.0, 5.4))
-    col = MARGIN_COLORS.get(cell[0], "#4c72b0")
-    ax.plot(s * gam, qlr, color=col, lw=1.4, zorder=3, label=HLS_LBL_STAT)
-    ax.plot(s * gam, crit, color="#c44e52", lw=1.2, ls="--", zorder=4,
-            label=f"bootstrap critical value, {int(crow.B)} draws")
-    ax.fill_between(s * gam, 0, np.nanmax(qlr), where=acc, color=col, alpha=0.16, zorder=1,
-                    label=f"95 % confidence set, {int(crow.B)} draws")
-    for x, lab in ((float(b999r.hls_set_low), f"outer bounds of the set, {int(b999r.B)} draws"),
-                   (float(b999r.hls_set_high), None)):
-        ax.axvline(s * x, color="#8172b2", lw=1.5, ls="-.", zorder=6, label=lab)
-    ax.axvline(s * float(crow.tau_hat), color="0.1", lw=1.4, zorder=6,
-               label=f"{GL.TAU_HAT} (estimated threshold)")
-    ax.set_xlabel(f"candidate threshold γ: {GL.label(RAW_VARIABLES[cell[1]])}")
-    ax.set_ylabel(f"test statistic (0 at {GL.TAU_HAT})")
-    ax.grid(True, alpha=0.22, zorder=0)
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.16), ncol=3, fontsize=8.0,
-              frameon=False)
-    # No title and no in-figure note (author rulings 2026-10-20, 2026-10-26).
-    _caption_note(f"{', '.join(_cell_display(cell))}: {int(crow.B)} draws: outer hull "
-                  f"{s * float(crow.hls_set_low):.2f}-{s * float(crow.hls_set_high):.2f} %, "
-                  f"{int(crow.hls_n_components)} component(s); {int(b999r.B)} draws: outer "
-                  f"hull {s * float(b999r.hls_set_low):.2f}-{s * float(b999r.hls_set_high):.2f} "
-                  f"%, {int(b999r.hls_n_components)} component(s). No critical line is drawn "
-                  f"for {int(b999r.B)} draws: the sensitivity run wrote the set but no "
-                  f"per-grid-point critical values.")
-    fig.tight_layout()
     _save(fig, out_path)
 
 
@@ -3599,11 +1975,7 @@ _P04 = "04_acs_data_load.py"
 _P07 = "07_acs_nfip_match.py"
 _P07B = "07b_tract_units.py"
 _P09 = "09_SQ1_national.py"
-_P09B = "09b_SQ1_robustness.py"
-_P09C = "09c_FIAR_response_link.py"
 _P10T = "10_SQ2_threshold.py"
-_P10B = "10b_SQ2_robustness.py"
-_CODE = "(source code; not a data input)"
 _MAX_YEAR = max(YEARS)
 
 _ACS = {t: Input(f"data/raw/acs_{t}_{{year}}.parquet", (), _P04)
@@ -3620,11 +1992,7 @@ _FIAR = Input("data/processed/"
 _FIAR_MAX = replace(_FIAR, path=_FIAR.path.format(year=_MAX_YEAR))
 _AUDIT = Input(f"output/tables/sq1/primary/{core_io.SQ1_AUDIT_TABLE}",
                ("year", "n_tracts_in_force_raw", "n_tracts"), _P09)
-_PCT = Input(f"output/tables/sq1/primary/{core_io.SQ1_PERCENTILES_TABLE}",
-             ("year", "P50", "P90", "P95"), _P09)
 _BENCH = Input(f"output/tables/sq1/primary/03_benchmark_comparison_{_MAX_YEAR}.csv", (), _P09)
-_CONTEXT = Input("output/tables/sq1/primary/"
-                 f"05_context_change_{min(YEARS)}_{_MAX_YEAR}.csv", (), _P09)
 # SQ1-2020 (09f): the 2020 benchmark's tract file (untracked, like _FIAR) and tables.
 _P09F = "09f_SQ1_benchmark_2020.py"
 _BENCH2020_DIR = "output/tables/sq1/benchmark_2020/"
@@ -3638,15 +2006,6 @@ _BENCH_2020 = Input(_BENCH2020_DIR + "sq1_benchmark_03_benchmark_comparison_2020
                     ("benchmark_id", "benchmark_value"), _P09F)
 _ATTR_2020 = Input(_BENCH2020_DIR + "sq1_benchmark_04_attrition_2020.csv",
                    ("section", "description", "tracts"), _P09F)
-_CPI = Input(f"data/reference/{core_io.CPI_U_REFERENCE_FILENAME}", ("year", "index_value"),
-             core_io.TRACKED_REFERENCE_ORIGIN)
-_SQ1_CORE = Input("src/sq1_core.py", (), _CODE)
-_R05 = Input(f"output/tables/sq1/robustness/{core_io.SQ1_R05_TABLE}",
-             ("kind", "ratio", "year", "estimate", "ci_low", "ci_high", "p_value_holm",
-              "bootstrap_draws"), _P09B)
-_GRADIENT = Input(f"output/tables/sq1/primary/response/{core_io.FIAR_RESPONSE_GRADIENT_TABLE}",
-                  ("fiar_definition", "outcome", "scope", "fiar_pw_median", "y_pw_mean",
-                   "y_pw_ci_lo", "y_pw_ci_hi"), _P09C)
 
 # C20: the unit map gives each 07b tract UNIT its county and its member 2020 tracts.
 #: The 2024->2025 pass tree's analysis file: it holds the 2025 snapshot (H2 context).
@@ -3664,8 +2023,6 @@ _HLS_SET = Input(f"output/tables/sq2/primary/{core_io.THRESHOLD_H3_HLS_SET_TABLE
                   "hansen_set_n_components", "hansen_set_failure_reason"), _P10T)
 _HLS_GRID = Input(f"output/tables/sq2/primary/{core_io.THRESHOLD_H3_HLS_GRID_TABLE}",
                   ("gamma_j", "bootstrap_q95", "qlr_scaled"), _P10T)
-_HLS_B999 = Input(f"output/tables/sq2/robustness/{core_io.THRESHOLD_H3_HLS_SET_B999_TABLE}",
-                  (), _P10B)
 _MANDATORY = Input("output/tables/sq2/diagnostics/hls_mandatory_points/"
                    f"{core_io.SQ2_HLS_MANDATORY_POINTS_TABLE}",
                    ("gamma", "kind"), "sq2_hls.py (Part B mandatory points)")
@@ -3709,157 +2066,36 @@ _LR_PROFILE = {
     ("DII", "poverty", "censoring_controls"):
         _LR_PROFILE_PATH_TMPL.format(stem="DII_poverty_censoring_controls"),
 }
-_B999_CELL = ("CDI", "FIAR", "censoring_controls")
-
-
-def _hls_stem(cell: tuple[str, str, str], suffix: str = "") -> str:
-    """sq2t_fig6[b]_hls_set_<outcome>_<variable>_<spec>[_b999], lower case."""
-    outcome, variable, spec = (c.lower() for c in cell)
-    return f"sq2t_fig6{'b' if suffix else ''}_hls_set_{outcome}_{variable}_{spec}{suffix}"
 
 
 def _unmatched(*columns: str) -> dict[str, Input]:
     return {"unmatched": _cols(_UNMATCHED, *columns)}
 
 
-def _state_share(stem: str, table: str, total: str, part: str, xlabel: str,
-                 title: str) -> Figure:
-    return Figure(stem, "data",
-                  _per_year(table.lower(), _cols(_ACS[table], "state_abbr", total, part)),
-                  functools.partial(draw_state_share_bars, table=table.lower(), total=total,
-                                    part=part, xlabel=xlabel, title=title))
-
-
-def _hls_inputs(cell: tuple[str, str, str]) -> dict[str, Input]:
-    return {"lr_profile": Input(_LR_PROFILE[cell], ("gamma", "sse"), _P10T),
-            "hls_set": _HLS_SET, "hls_grid": _HLS_GRID,
-            "summary": _cols(_SUMMARY, "n_tracts"), "mandatory": _MANDATORY}
-
-
 FIGURES: tuple[Figure, ...] = (
-    # ---------------- data: data and method figures -----------------------
-    Figure("income_distribution_national", "data",
-           _per_year("b19001", _cols(_ACS["B19001"], *B19001_BINS)),
-           draw_income_distribution_national),
-    _state_share("owner_occupied_share_by_state_B25003", "B25003", "tenure_total",
-                 "owner_occupied",
-                 GL.label("owner_occupancy").capitalize(),
-                 f"{GL.label('owner_occupancy', False).capitalize()} by State (ACS B25003)"),
-    _state_share("free_and_clear_share_by_state_B25091", "B25091", "owner_units_total",
-                 "without_mortgage",
-                 GL.cap(GL.label("free_and_clear")),
-                 f"{GL.cap(GL.label('free_and_clear', False))} by State (ACS B25091)"),
-    _state_share("poverty_share_by_state_B17001", "B17001", "poverty_total", "below_poverty",
-                 GL.label("poverty").capitalize(),
-                 f"{GL.label('poverty', False).capitalize()} by State (ACS B17001)"),
-    Figure("tract_corr_owner_occupied_vs_free_and_clear", "data",
-           {**_per_year("b25003", _cols(_ACS["B25003"], "fips11", "tenure_total",
-                                        "owner_occupied")),
-            **_per_year("b25091", _cols(_ACS["B25091"], "fips11", "owner_units_total",
-                                        "without_mortgage"))},
-           draw_owner_vs_free_and_clear),
-    Figure("nfip_policies_per_tract_distribution", "data",
-           {"nfip": _cols(_NFIP, "censusTract", "policyEffectiveDate",
-                          "policyTerminationDate")},
-           draw_policies_per_tract),
-    *(Figure(f"acs_mismatch_by_state_{y}", "data",
-             _unmatched("year", "propertyState", "category", "fips11"),
-             functools.partial(draw_acs_mismatch_by_state, year=y)) for y in YEARS),
-    Figure("attrition_waterfall", "data",
-           {"audit": _AUDIT,
-            **_unmatched("fips11", "year", "category", "n_policies")},
-           draw_attrition_waterfall),
+    # ---------------- data: method figures (Appendices A and C) ------------
     Figure("nfip_sample_flow", "data",
            {"raw": _NFIP_RAW, "prefiltered": _NFIP_PRE, "analysis": _NFIP,
             "audit": _cols(_AUDIT, "year", "n_tracts_in_force_raw",
                            "n_policies_in_force_raw")},
            draw_nfip_sample_flow),
-    Figure("unmatched_tracts_by_cause_and_state", "data",
-           _unmatched("propertyState", "category", "fips11", "state_fips"),
-           draw_unmatched_by_cause_and_state),
+    Figure("attrition_waterfall", "data",
+           {"audit": _AUDIT,
+            **_unmatched("fips11", "year", "category", "n_policies")},
+           draw_attrition_waterfall),
 
     # ---------------- sq1 --------------------------------------------------
-    Figure("tract_corr_income_vs_fiar_median", "sq1",
-           _per_year("fiar", _cols(_FIAR, "fips11", "median_hh_income", "FIAR_median")),
-           functools.partial(draw_income_vs_fiar, fiar_col="FIAR_median", color="steelblue",
-                             pin_origin=True, panel_title_size=GL.STYLE_PANEL,
-                             legend_size=GL.STYLE_LEGEND, ylabel=GL.label("FIAR_axis"),
-                             title=f"Tract-level correlation: "
-                                   f"{GL.label('income', False)} vs the "
-                                   f"{GL.label('FIAR', False)}")),
-    Figure("tract_corr_income_vs_fiar_choi", "sq1",
-           _per_year("fiar", _cols(_FIAR, "fips11", "median_hh_income", "FIAR_mean")),
-           functools.partial(draw_income_vs_fiar, fiar_col="FIAR_mean", color="darkorange",
-                             pin_origin=False, panel_title_size=None, legend_size=9,
-                             ylabel=f"{GL.label('FIAR_axis')}, {GL.label('premium_mean', False)}",
-                             title=f"Tract-level correlation: {GL.label('income', False)} "
-                                   f"vs the {GL.label('FIAR', False)}, mean premium\n"
-                                   f"(B19013 × NFIP, one dot = one Census tract)")),
-    Figure("tract_corr_income_vs_fiar_median_by_contents", "sq1",
-           _per_year("fiar", _cols(_FIAR, "fips11", "median_hh_income", "FIAR_median",
-                                   "share_with_contents")),
-           functools.partial(draw_income_vs_fiar_by_contents, fiar_col="FIAR_median",
-                             ylabel=f"{GL.label('FIAR_axis')}, {GL.label('premium', False)}",
-                             title=f"Tract-level correlation: {GL.label('income', False)} "
-                                   f"vs the {GL.label('FIAR', False)}, by contents cover")),
-    Figure("tract_corr_income_vs_fiar_choi_by_contents", "sq1",
-           _per_year("fiar", _cols(_FIAR, "fips11", "median_hh_income", "FIAR_mean",
-                                   "share_with_contents")),
-           functools.partial(draw_income_vs_fiar_by_contents, fiar_col="FIAR_mean",
-                             ylabel=f"{GL.label('FIAR_axis')}, {GL.label('premium_mean', False)}",
-                             title=f"Tract-level correlation: {GL.label('income', False)} "
-                                   f"vs the {GL.label('FIAR', False)} (mean premium), by "
-                                   f"contents cover")),
-    # CL-4.10: one figure in USD replaces premium_vs_income_growth and
-    # premium_vs_income_growth_2016_2024 (both index figures)
-    # D3.3 item 3: REAL only; the premium is the median across policies (09's
-    # table 05), the income the median across policies (fiar_tract).
-    Figure("premium_and_income_2016_2024", "sq1",
-           {**_per_year("fiar", _cols(_FIAR, "n_policies", "median_premium",
-                                      "median_hh_income")),
-            "sq1_core": _SQ1_CORE,
-            "benchmark": _cols(_BENCH, "cbo_premium_benchmark_usd",
-                               "cbo_premium_benchmark_real_usd",
-                               "premium_deflator_series_id"),
-            "context": _cols(_CONTEXT, "year", "policy_level_median_premium_nominal",
-                             "policy_level_median_premium_real",
-                             "real_terms_reference_year"),
-            "cpi": _CPI},
-           draw_premium_and_income),
-    # Section 4.1, Figure 4 (author rulings 2026-10-18): one log and one linear version.
-    *(Figure(f"premium_vs_income_{scale}", "sq1",
-             {"fiar": _cols(_FIAR_MAX, "median_premium", "median_hh_income")},
-             functools.partial(draw_premium_vs_income, log_axes=scale == "log"))
-      for scale in ("log", "linear")),
-    Figure("h1_fiar_distribution_vs_benchmarks", "sq1",
-           {"fiar_max": _cols(_FIAR_MAX, "FIAR_median", "n_policies"),
-            "percentiles": _PCT,
-            "benchmark": _cols(_BENCH, "benchmark_id", "benchmark_value")},
-           draw_h1_distribution),
-    # H1 (2026-10-19): the SQ1 sample as in-force policies per 0.5-point FIAR band.
-    Figure("h1_fiar_policies_by_band", "sq1",
-           {"fiar_max": _cols(_FIAR_MAX, "FIAR_median", "n_policies"),
-            "audit": _cols(_AUDIT, "year", "n_tracts", "n_policies")},
-           draw_h1_policies_by_band),
-    Figure("fiar_benchmark_comparison", "sq1",
-           {"benchmark": _cols(_BENCH, "benchmark_id", "estimate", "ci_low", "ci_high",
-                               "benchmark_value", "difference_percentage_points",
-                               "relative_difference_percent", "h1_verdict_this_benchmark",
-                               "bootstrap_draws")},
-           draw_benchmark_comparison),
-    # Section 4.2 (2026-10-18): the H1 comparison with the 2020 snapshot on one axis.
+    # Section 4.1 and Appendix D: the H1 benchmark comparison and the sample.
     Figure("fiar_benchmark_2016_2020_2024", "sq1",
            {key: _cols(inp, "benchmark_id", "benchmark_value", "year", "estimate", "ci_low",
                        "ci_high", "difference_percentage_points", "n_tracts",
                        "bootstrap_draws")
             for key, inp in (("bench_2020", _BENCH_2020), ("bench_2024", _BENCH))},
            draw_benchmark_timeline),
-    Figure("fiar_upper_tail_concentration", "sq1", {"r05": _R05}, draw_upper_tail),
-    Figure("fiar_distribution_shift_2023_2024", "sq1",
-           {**_per_year("fiar", _cols(_FIAR, "FIAR_median", "n_policies")),
-            "percentiles": _PCT},
-           draw_distribution_shift),
-    # SQ1-2020: the pre-registered 2020 benchmark beside 2024, equal-tract (09f)
+    Figure("h1_fiar_policies_by_band", "sq1",
+           {"fiar_max": _cols(_FIAR_MAX, "FIAR_median", "n_policies"),
+            "audit": _cols(_AUDIT, "year", "n_tracts", "n_policies")},
+           draw_h1_policies_by_band),
     Figure("fiar_benchmark_2020_vs_2024", "sq1",
            {"fiar_2020": _FIAR_2020,
             "fiar_2024": _cols(_FIAR_MAX, "FIAR_median"),
@@ -3868,64 +2104,31 @@ FIGURES: tuple[Figure, ...] = (
             "bench_2024": _cols(_BENCH, "benchmark_id", "benchmark_value"),
             "attrition": _ATTR_2020},
            draw_benchmark_2020_vs_2024),
-    Figure("h1_fiar_burden_lorenz", "sq1",
-           {"fiar_max": _cols(_FIAR_MAX, "FIAR_median", "n_policies"), "percentiles": _PCT},
-           draw_lorenz),
-    *(Figure("nfip_coverage_by_income_tercile" if y == _MAX_YEAR
-             else f"nfip_coverage_by_income_tercile_{y}", "sq1",
-             {"b19013": replace(_ACS["B19013"], path=_ACS["B19013"].path.format(year=y),
-                                columns=("fips11", "median_hh_income")),
-              "nfip": _cols(_NFIP, "censusTract")},
-             functools.partial(draw_coverage_by_income_tercile, year=y)) for y in YEARS),
-    *(Figure(f"fiar_response_{o}_CBO", "sq1", {"gradient": _GRADIENT},
-             functools.partial(draw_fiar_response, outcome=o, definition="CBO"))
-      for o in ("CER", "CDI", "DII")),
+    # Kept for the Choi et al. (2024) comparison planned for Appendix G.
+    Figure("tract_corr_income_vs_fiar_choi", "sq1",
+           _per_year("fiar", _cols(_FIAR, "fips11", "median_hh_income", "FIAR_mean")),
+           functools.partial(draw_income_vs_fiar, fiar_col="FIAR_mean", color="darkorange",
+                             pin_origin=False, panel_title_size=None, legend_size=9,
+                             ylabel=f"{GL.label('FIAR_axis')}, {GL.label('premium_mean', False)}",
+                             title=f"Tract-level correlation: {GL.label('income', False)} "
+                                   f"vs the {GL.label('FIAR', False)}, mean premium\n"
+                                   f"(B19013 × NFIP, one dot = one Census tract)")),
+    Figure("tract_corr_income_vs_fiar_choi_by_contents", "sq1",
+           _per_year("fiar", _cols(_FIAR, "fips11", "median_hh_income", "FIAR_mean",
+                                   "share_with_contents")),
+           functools.partial(draw_income_vs_fiar_by_contents, fiar_col="FIAR_mean",
+                             ylabel=f"{GL.label('FIAR_axis')}, {GL.label('premium_mean', False)}",
+                             title=f"Tract-level correlation: {GL.label('income', False)} "
+                                   f"vs the {GL.label('FIAR', False)} (mean premium), by "
+                                   f"contents cover")),
 
-    # ---------------- sq2: indicators --------------------------------------
-
-    # ---------------- sq2: the H3 threshold --------------------------------
-    # Section 4.3, H2 context (2026-10-18): universe totals at three year-ends.
+    # ---------------- sq2 --------------------------------------------------
+    # Section 4.2: H2 context, universe totals and per-policy margins at three year-ends.
     Figure("h2_policies_and_coverage_2023_2025", "sq2", {"nfip": _NFIP_PASS},
            draw_h2_universe_totals),
     Figure("h2_per_policy_coverage_deductible_2023_2025", "sq2", {"nfip": _NFIP_PASS},
            draw_h2_per_policy),
-    Figure("sq2t_fig1_hansen_lr_profile", "sq2",
-           {f"lr_profile_{o}": Input(_LR_PROFILE[(o, "FIAR", "bivariate")],
-                                     ("gamma", "lr_robust", "tau_hat", "lr_critical_value",
-                                      "accepted_robust", "tau_ci_covers_full_support"), _P10T)
-            for o in _SQ2T_OUTCOMES},
-           draw_hansen_lr_profile),
-    Figure("sq2t_fig2_cer_regime_level_shift", "sq2",
-           {"summary": _cols(_SUMMARY, *SQ2T_FIG2_SUMMARY_COLUMNS),
-            "panel_CER": _cols(_PANEL["CER"], "unit_id", "fiar", "fitted", "outcome_value",
-                               "regime_below", "alpha_below", "alpha_above", "beta_below",
-                               "beta_above", "tau_hat"),
-            "units": _UNITS},
-           draw_cer_regime_fit),
-    # H3 illustration (2026-10-19): the three thesis-primary cells, regime lines, tau_hat.
-    Figure("sq2t_regime_fits_primary", "sq2",
-           {"summary": _cols(_SUMMARY, "intermediates_stem", "is_thesis_primary_cell",
-                             "tau_hat_pct", "beta_below_per_0p1pp_fiar",
-                             "beta_above_per_0p1pp_fiar"),
-            **{f"panel_{o}": Input(_PANEL_PATH_TMPL.format(stem=_sq2t_primary_stem(o)),
-                                   ("unit_id", "fiar", "fitted", "outcome_value",
-                                    "regime_below", "alpha_below", "alpha_above",
-                                    "beta_below", "beta_above", "tau_hat"), _P10T)
-               for o in _SQ2T_OUTCOMES},
-            "units": _cols(_UNITS, "unit_id", "county", "is_merged")},
-           draw_regime_fits_primary),
-    Figure("sq2t_fig3_h3_sign_specification_artifact", "sq2",
-           {"robustness": Input(
-                f"output/tables/sq2/robustness/{core_io.THRESHOLD_H3_ROBUSTNESS_TABLE}",
-                                ("outcome", "variant", "delta_beta", "delta_beta_se",
-                                 "verdict", "slope_increase_supported"), _P10B)},
-           draw_sign_specification),
-    Figure("sq2t_fig4_margin_consistency_at_cer_break", "sq2",
-           {"summary": _cols(_SUMMARY, *SQ2T_FIG4_SUMMARY_COLUMNS),
-            **{f"panel_{o}": _cols(_PANEL[o], "fiar", "fitted", "outcome_value",
-                                   "regime_below") for o in _SQ2T_OUTCOMES}},
-           draw_margin_consistency),
-    # ---------------- sq2: raw relationships (CL-4.8) ----------------------
+    # Section 4.2 and Appendices E and G: the change indicators against FIAR and poverty.
     *(Figure(f"sq2_raw_by_{v.lower()}", "sq2",
              {**{f"panel_{o}": Input(
                      _PANEL_PATH_TMPL.format(stem=f"{o}_{v}_bivariate"),
@@ -3938,22 +2141,32 @@ FIGURES: tuple[Figure, ...] = (
               "units": _cols(_UNITS, "unit_id", "county", "is_merged")},
              functools.partial(draw_raw_relationship, variable=v))
       for v in RAW_VARIABLES),
-    *(Figure(f"sq2_raw_zoom_by_{v.lower()}", "sq2",
-             {**{f"panel_{o}": Input(
-                     _PANEL_PATH_TMPL.format(stem=f"{o}_{v}_bivariate"),
-                     ("unit_id", "fiar", "outcome_value", "threshold_variable"), _P10T)
-                 for o in _SQ2T_OUTCOMES},
-              "units": _cols(_UNITS, "unit_id", "county", "is_merged")},
-             functools.partial(draw_raw_relationship_zoom, variable=v))
-      for v in RAW_VARIABLES),
-    Figure("sq2t_fig5_household_burden_share_distribution", "sq2",
-           {"hbs": Input(f"output/tables/sq2/primary/{core_io.THRESHOLD_H3_HBS_TABLE}",
-                         ("tau_hat", "income_tercile", "HBS", "HBS_low", "HBS_mid",
-                          "HBS_high", "weight", "premium_column"), _P10T)},
-           draw_household_burden_share),
-    *(Figure(_hls_stem(cell), "sq2", _hls_inputs(cell),
-             functools.partial(draw_hls_set, cell=cell)) for cell in _LR_PROFILE),
-    # Appendix E.2 (2026-10-26): the three thesis-primary cells in one figure.
+    Figure("sq2_raw_zoom_by_fiar", "sq2",
+           {**{f"panel_{o}": Input(
+                   _PANEL_PATH_TMPL.format(stem=f"{o}_FIAR_bivariate"),
+                   ("unit_id", "fiar", "outcome_value", "threshold_variable"), _P10T)
+               for o in _SQ2T_OUTCOMES},
+            "units": _cols(_UNITS, "unit_id", "county", "is_merged")},
+           functools.partial(draw_raw_relationship_zoom, variable="FIAR")),
+    # Section 4.2 and Appendix E: the fitted threshold model and the confidence sets.
+    Figure("sq2t_regime_fits_primary", "sq2",
+           {"summary": _cols(_SUMMARY, "intermediates_stem", "is_thesis_primary_cell",
+                             "tau_hat_pct", "beta_below_per_0p1pp_fiar",
+                             "beta_above_per_0p1pp_fiar"),
+            **{f"panel_{o}": Input(_PANEL_PATH_TMPL.format(stem=_sq2t_primary_stem(o)),
+                                   ("unit_id", "fiar", "fitted", "outcome_value",
+                                    "regime_below", "alpha_below", "alpha_above",
+                                    "beta_below", "beta_above", "tau_hat"), _P10T)
+               for o in _SQ2T_OUTCOMES},
+            "units": _cols(_UNITS, "unit_id", "county", "is_merged")},
+           draw_regime_fits_primary),
+    Figure("sq2t_fig2_cer_regime_level_shift", "sq2",
+           {"summary": _cols(_SUMMARY, *SQ2T_FIG2_SUMMARY_COLUMNS),
+            "panel_CER": _cols(_PANEL["CER"], "unit_id", "fiar", "fitted", "outcome_value",
+                               "regime_below", "alpha_below", "alpha_above", "beta_below",
+                               "beta_above", "tau_hat"),
+            "units": _UNITS},
+           draw_cer_regime_fit),
     Figure("sq2t_hls_sets_primary", "sq2",
            {**{f"lr_profile_{o}": Input(_LR_PROFILE[(o, _SQ2T_FIG_CANDIDATE,
                                                       SQ2T_PRIMARY_SPEC[o])],
@@ -3962,11 +2175,6 @@ FIGURES: tuple[Figure, ...] = (
             "summary": _cols(_SUMMARY, "n_tracts", "intermediates_stem",
                              "is_thesis_primary_cell")},
            draw_hls_sets_primary),
-    Figure(_hls_stem(_B999_CELL, "_b999"), "sq2",
-           {"lr_profile": Input(_LR_PROFILE[_B999_CELL], ("gamma", "sse"), _P10T),
-            "hls_set": _cols(_HLS_SET), "hls_grid": _cols(_HLS_GRID, "gamma_j", "bootstrap_q95"),
-            "hls_set_b999": _HLS_B999, "summary": _cols(_SUMMARY, "n_tracts")},
-           functools.partial(draw_hls_set_b999, cell=_B999_CELL)),
 )
 
 

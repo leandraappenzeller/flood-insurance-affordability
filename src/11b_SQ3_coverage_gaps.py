@@ -7,9 +7,10 @@ PURPOSE   Two descriptive questions, answered only from files the pipeline
             Q1  Which census tracts hold no NFIP policy, and what characterises
                 them?
             Q2  Which states combine high flood risk with few policies?
-            Q3  The 4.1 overview (Figures 1-3 of Section 4.1): where the
-                policies are, how poor those tracts are, and how the tracts
-                where policies are differ from all tracts
+            Q3  The overview of Section 3 (Figure 4 of the thesis and the
+                overview tables): where the policies are, how poor those
+                tracts are, and how the tracts where policies are differ from
+                all tracts
 INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
           data/processed/acs_race_<year>.parquet  <- 04b
           data/processed/nfip_sfh_analysis.parquet  <- 03
@@ -20,17 +21,7 @@ INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
           data/raw/geo/us_tracts/cb_<year>_us_tract_500k.shp  <- raw download
           data/raw/tab20_tract20_tract10_natl.txt  <- raw download
           data/raw/us-states.geojson  <- raw download
-OUTPUTS   output/figures/sq3/sq3_income_brackets_all_policies_<year>.png
-          output/figures/sq3/sq3_income_brackets_universe_<year>.png
-          output/figures/sq3/sq3_map_poverty_all_policies_<year>.png
-          output/figures/sq3/sq3_map_poverty_universe_<year>.png
-          output/figures/sq3/sq3_map_presence_all_policies_<year>.png
-          output/figures/sq3/sq3_map_presence_universe_<year>.png
-          output/figures/sq3/sq3_profile_all_policies_<year>.png
-          output/figures/sq3/sq3_profile_universe_<year>.png
-          output/figures/sq3/sq3_state_risk_vs_uptake.png
-          output/figures/sq3/sq3_zero_policy_profile.png
-          output/figures/sq3/sq3_zero_policy_profile_common.png
+OUTPUTS   output/figures/sq3/sq3_map_presence_universe_<year>.png
           output/tables/sq3/primary/sq3_coverage_gaps_manifest.json
           output/tables/sq3/primary/sq3_overview_income_brackets.csv
           output/tables/sq3/primary/sq3_overview_profile.csv
@@ -39,9 +30,9 @@ OUTPUTS   output/figures/sq3/sq3_income_brackets_all_policies_<year>.png
           output/tables/sq3/primary/sq3_zero_policy_counts.csv
           output/tables/sq3/primary/sq3_zero_policy_logit.csv
           output/tables/sq3/primary/sq3_zero_policy_profile.csv
-            sq3_zero_policy_profile_common.png: one common 0-to-bound y-axis for every percentage
-            panel (CL-4.6). Tables and manifest under the run root, figures under the repository's
-            output/figures/
+            sq3_map_presence_universe_<year>.png is Figure 4 of the thesis, the only figure
+            since CL-5.2. Tables and manifest under the run root, the figure under the
+            repository's output/figures/
 RUN       python src/11b_SQ3_coverage_gaps.py [--allow-dirty]; after 03, 06,
             04b and 08. Refuses a dirty working tree unless --allow-dirty is
             given; the manifest records which.
@@ -49,7 +40,7 @@ CONTENTS  THE RESCUE-CODE SUCCESSORS        rescue_successors
           Q1 - THE TRACT FRAME AND TABLES   build_tract_frame
           Q2 - STATES                       state_table
           Q3 - THE 4.1 OVERVIEW             count_all_policies .. overview_profile_table
-          FIGURES                           _common_axes
+          FIGURES                           overview_figure_name
           (main last)
 CONTRACT  Fits and diagnoses with 11_SQ3_equity's own code, loaded through
           core_io.load_sibling (county_key, safe_div, fit_model,
@@ -211,13 +202,9 @@ OUT_PROFILE = "sq3_zero_policy_profile.csv"
 OUT_LOGIT = "sq3_zero_policy_logit.csv"
 OUT_STATE = "sq3_state_risk_vs_uptake.csv"
 OUT_MANIFEST = "sq3_coverage_gaps_manifest.json"
-FIG_PROFILE = "sq3_zero_policy_profile.png"
-FIG_PROFILE_COMMON = "sq3_zero_policy_profile_common.png"
-FIG_STATE = "sq3_state_risk_vs_uptake.png"
 
 Z95: float = 1.959963984540054
 LOW_POLICY_MAX: int = 9
-LOG_AXIS_RATIO: float = 100.0      # an axis goes logarithmic above this max/min
 
 #: (column, variable_label). The labels come from the glossary; the table keeps
 #: the values as they are computed (shares as fractions), so the table label
@@ -242,8 +229,6 @@ PROFILE_FIGURE: dict[str, tuple[float, str]] = {
     "owner_share": (100.0, GL.label("owner_occupancy")),
     "occupied_units": (1.0, GL.cap(GL.label("occupied_units"))),
 }
-#: The profile groups the figure draws, in drawing order.
-PROFILE_DRAWN_GROUPS: tuple[str, ...] = ("zero", "positive")
 LOGIT_X: tuple[str, ...] = ("poverty_rate", "log_income", "black_nh_share",
                             "hispanic_share", "log1p_eal_per_owner_unit",
                             "owner_share", "log_occupied_units")
@@ -286,7 +271,6 @@ _COUNT_SQL: dict[str, str] = {"policyCount": "COALESCE(policyCount, 0)", "rows":
 
 #: ACS five-year span: the release of YEAR covers YEAR - 4 .. YEAR.
 ACS_SPAN_YEARS: int = 5
-ACS_PERIOD: str = f"{YEAR - ACS_SPAN_YEARS + 1}–{YEAR}"
 
 
 class OverviewVersion(NamedTuple):
@@ -315,11 +299,8 @@ OVERVIEW_VERSIONS: tuple[OverviewVersion, ...] = (
 DENSITY_BREAKS: tuple[float, ...] = (1.0, 5.0, 20.0, 100.0)       # per 1,000 units
 DENSITY_LABELS: tuple[str, ...] = ("< 1", "1–5", "5–20", "20–100", "≥ 100")
 POVERTY_BREAKS: tuple[float, ...] = (0.10, 0.20, 0.30, 0.40)      # shares
-POVERTY_LABELS: tuple[str, ...] = ("< 10 %", "10–20 %", "20–30 %", "30–40 %",
-                                   "≥ 40 %")
 # Sequential single-hue ramps (ColorBrewer Blues / Oranges, five steps).
 DENSITY_COLORS: tuple[str, ...] = ("#deebf7", "#9ecae1", "#6baed6", "#3182bd", "#08519c")
-POVERTY_COLORS: tuple[str, ...] = ("#feedde", "#fdbe85", "#fd8d3c", "#e6550d", "#a63603")
 NO_POLICY_CLASS: int = -1
 NO_ESTIMATE_CLASS: int = -2
 NO_POLICY_COLOR: str = "#bdbdbd"
@@ -328,10 +309,6 @@ NO_DATA_HATCH: str = "////"
 HATCH_COLOR: str = "#bdbdbd"
 STATE_LINE_COLOR: str = "#4d4d4d"
 MAP_DPI: int = 300                 # tract maps: fine coastal tracts stay legible in print
-# Okabe-Ito blue / orange (the project's 2023 / 2024 pair), CVD-safe.
-INSURED_COLOR: str = "#0072B2"
-ALL_COLOR: str = "#E69F00"
-CONNECTOR_COLOR: str = "#bdbdbd"
 
 #: The ACS columns of acs_analysis_<year> the overview reads beyond build_tract_frame's.
 OVERVIEW_ACS_COLUMNS: tuple[str, ...] = (
@@ -480,7 +457,7 @@ def logit_table(t: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
         else:
             r["odds_ratio"] = float(np.exp(r["coef"])) if r["term"] == "const" else np.nan
             r["ame"] = np.nan
-    dg, _ = E11.diagnostics(res, d, "zero_policy", LOGIT_X, "binomial", g)
+    dg = E11.diagnostics(res, d, "zero_policy", LOGIT_X, "binomial", g)
     if dg["diag_failures"]:
         print(f"  WARNING Q1 zero_policy: diagnostics failed ({dg['diag_failures']})")
     model = {"row_kind": "model", "hypothesis": "Q1", "outcome": "zero_policy",
@@ -592,17 +569,6 @@ def density_class(o: pd.DataFrame, v: OverviewVersion) -> np.ndarray:
     return cls
 
 
-def poverty_class(o: pd.DataFrame, v: OverviewVersion) -> np.ndarray:
-    """Per tract of *o*, the poverty share as a class index over POVERTY_BREAKS,
-    NO_ESTIMATE_CLASS without an estimate, NO_POLICY_CLASS where Version *v*
-    counts no policy (the grey of the map)."""
-    pov = o["poverty_rate"].to_numpy(dtype=float)
-    cls = np.where(np.isfinite(pov), np.digitize(np.nan_to_num(pov), POVERTY_BREAKS),
-                   NO_ESTIMATE_CLASS)
-    cls[o[v.policies].to_numpy(dtype=float) == 0] = NO_POLICY_CLASS
-    return cls
-
-
 def _weighted_mean(values: Any, weights: Any) -> float:
     """sum(w v) / sum(w) over finite values with positive weight; NaN if none."""
     v = np.asarray(values, dtype=float)
@@ -709,115 +675,6 @@ def overview_profile_table(o: pd.DataFrame, v: OverviewVersion) -> pd.DataFrame:
 # ===========================================================================
 # FIGURES
 # ===========================================================================
-def _common_axes(profile: pd.DataFrame) -> dict[str, tuple[float, float]]:
-    """CL-4.6: the y-range of every panel in the common-axis figure. Every
-    percentage panel (multiplier 100) shares 0 to the largest upper CI bound
-    among them, rounded up to the next 10; each USD or count panel starts at 0
-    with its own upper bound (its largest upper CI bound, 5 % headroom)."""
-    profile = profile[profile["group"].isin(PROFILE_DRAWN_GROUPS)]   # the drawn points
-    pct = [v for v, _ in PROFILE_VARS if PROFILE_FIGURE[v][0] == 100.0]
-    top = float(np.nanmax([100.0 * profile.loc[profile["variable"] == v, "ci_high"].max()
-                           for v in pct]))
-    common = (0.0, float(np.ceil(top / 10.0) * 10.0))
-    out: dict[str, tuple[float, float]] = {}
-    for var, _lab in PROFILE_VARS:
-        mult = PROFILE_FIGURE[var][0]
-        if var in pct:
-            out[var] = common
-        else:
-            hi = float(mult * profile.loc[profile["variable"] == var, "ci_high"].max())
-            out[var] = (0.0, 1.05 * hi)
-    return out
-
-
-def draw_profile(profile: pd.DataFrame, n_zero: int, n_pos: int, n_succ: int,
-                 path: str, common_axis: bool = False) -> None:
-    """The zero-policy profile. *common_axis* (CL-4.6) draws the second version:
-    see _common_axes; everything else is identical."""
-    ylims = _common_axes(profile) if common_axis else {}
-    nrow = -(-len(PROFILE_VARS) // 3)
-    fig, axes = plt.subplots(nrow, 3, figsize=(13, 3.7 * nrow))
-    groups = tuple(zip(PROFILE_DRAWN_GROUPS,
-                       (GL.label("presence_none"), GL.label("presence_any")), strict=True))
-    for ax in axes.flat[len(PROFILE_VARS):]:
-        ax.set_visible(False)
-    for ax, (var, label) in zip(axes.flat, PROFILE_VARS, strict=False):
-        mult, ylab = PROFILE_FIGURE[var]
-        for i, (grp, _glab) in enumerate(groups):
-            r = profile[(profile["variable"] == var) & (profile["group"] == grp)].iloc[0]
-            ax.errorbar([i], [mult * r["mean"]],
-                        yerr=[[mult * (r["mean"] - r["ci_low"])],
-                              [mult * (r["ci_high"] - r["mean"])]],
-                        fmt="o", capsize=5, color=("tab:red", "tab:blue")[i])
-        ax.set_xticks([0, 1])
-        ax.set_xticklabels([g[1] for g in groups], fontsize=GL.STYLE_TICK)
-        ax.set_xlim(-0.6, 1.6)
-        ax.set_ylabel(ylab, fontsize=9)
-        ax.set_title(GL.cap(label), fontsize=GL.STYLE_PANEL)
-        if var in ylims:
-            ax.set_ylim(*ylims[var])
-    fig.suptitle("Census tracts with and without an NFIP policy in force, "
-                 "31 December 2024")
-    foot = GL.wrap(f"Points: mean; whiskers: {GL.ci('mean')}. "
-                   f"n = {n_zero:,} tracts with {GL.label('presence_none')}, {n_pos:,} with "
-                   f"{GL.label('presence_any')}; excluded as successors of retired 2010 "
-                   f"codes that carry policies: {n_succ:,}. Descriptive."
-                   + (" All percentage panels share one axis so that differences "
-                      "are comparable across panels." if common_axis else ""),
-                   fig.get_figwidth(), 9)
-    fig.text(0.5, 0.01, foot, ha="center", va="bottom", fontsize=9)
-    fig.tight_layout(rect=(0, 0.02 + GL.text_height(foot, fig.get_figheight(), 9), 1, 0.96))
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fig.savefig(path, dpi=150)
-    plt.close(fig)
-
-
-def _log_axis(values: pd.Series) -> bool:
-    v = values[values > 0]
-    return bool(len(v) and v.max() / v.min() > LOG_AXIS_RATIO)
-
-
-def draw_states(states: pd.DataFrame, path: str) -> None:
-    """Draw Q2: flood EAL per owner-occupied unit against policies per 1,000
-    owner-occupied units, one labelled point per State, the national medians
-    dashed and the high-risk / low-uptake quadrant shaded.
-
-    *states* is the state table (rows missing either measure are left out),
-    *path* the PNG written. Returns nothing."""
-    s = states.dropna(subset=["risk_eal_per_owner_unit", "uptake_per_1000_units"])
-    x, y = s["risk_eal_per_owner_unit"], s["uptake_per_1000_units"]
-    mx, my = float(x.median()), float(y.median())
-    fig, ax = plt.subplots(figsize=(10, 7.5))
-    if _log_axis(x):
-        ax.set_xscale("log")
-    if _log_axis(y):
-        ax.set_yscale("log")
-    ax.scatter(x, y, s=18, color="tab:blue", zorder=3)
-    for _, r in s.iterrows():
-        ax.annotate(r["state_abbr"], (r["risk_eal_per_owner_unit"],
-                                      r["uptake_per_1000_units"]),
-                    fontsize=GL.STYLE_ANNOT, xytext=(3, 3), textcoords="offset points")
-    ax.axvline(mx, color="0.4", linestyle="--", linewidth=1)
-    ax.axhline(my, color="0.4", linestyle="--", linewidth=1)
-    x0, x1 = ax.get_xlim()
-    y0, y1 = ax.get_ylim()
-    ax.fill_between([mx, x1], y0, my, color="tab:red", alpha=0.08, zorder=0,
-                    label=f"{GL.abbr('flood_eal')} above and uptake below the "
-                          f"national median")
-    ax.set_xlim(x0, x1)
-    ax.set_ylim(y0, y1)
-    ax.set_xlabel(f"{GL.label('flood_eal', False)} per owner-occupied unit "
-                  f"(FEMA NRI, {GL.UNIT['flood_eal']})")
-    ax.set_ylabel(f"NFIP {GL.label('policies_in_force')} per 1,000 owner-occupied "
-                  f"units, 31 December 2024")
-    ax.set_title(f"{GL.title('flood_eal')} and NFIP uptake by State")
-    ax.legend(loc="lower left", fontsize=GL.STYLE_LEGEND)
-    fig.tight_layout()
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fig.savefig(path, dpi=150)
-    plt.close(fig)
-
-
 def overview_figure_name(kind: str, v: OverviewVersion) -> str:
     """The PNG name of overview figure *kind* in Version *v*."""
     return f"sq3_{kind}_{v.key}_{YEAR}.png"
@@ -861,32 +718,6 @@ def overview_geometry(shp_path: str, states_path: str, crosswalk_path: str,
             states.append(np.column_stack(E13._albers([p[0] for p in ring],
                                                       [p[1] for p in ring])))
     return tracts, states
-
-
-def _count_note(v: OverviewVersion) -> str:
-    """What one policy is and what the units are, for a footnote."""
-    if v.key == "universe":
-        return (f"Policies: owner-occupied single-family primary residences (Section 3.2.1) "
-                f"in force at 31 December {YEAR}. Units: owner-occupied housing units of "
-                f"every structure type (ACS {ACS_PERIOD}, B25003), so the density is "
-                f"understated where condominiums and multi-unit buildings are common.")
-    unit = ("counted as its policyCount, the insured units (a condominium master policy "
-            "counts once per unit it insures)" if ALL_POLICIES_COUNT == "policyCount" else
-            "counted once per record (a condominium master policy counts once for its "
-            "whole building)")
-    return (f"Policies: every NFIP record in force at 31 December {YEAR}, with no other "
-            f"filter, {unit}. Units: occupied housing units (ACS {ACS_PERIOD}, B25003).")
-
-
-def _save_with_footnote(fig, foot: str, path: str, top: float = 0.93) -> None:
-    """Footnote at the bottom, layout above it, PNG at 150 dpi."""
-    text = GL.wrap(foot, fig.get_figwidth(), GL.STYLE_ANNOT)
-    fig.text(0.5, 0.01, text, ha="center", va="bottom", fontsize=GL.STYLE_ANNOT)
-    fig.tight_layout(rect=(0, 0.02 + GL.text_height(text, fig.get_figheight(),
-                                                    GL.STYLE_ANNOT), 1, top))
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fig.savefig(path, dpi=150)
-    plt.close(fig)
 
 
 def draw_class_map(geometry: tuple[list, list], classes: dict[str, int],
@@ -940,112 +771,15 @@ def draw_class_map(geometry: tuple[list, list], classes: dict[str, int],
     plt.close(fig)
 
 
-def draw_overview_maps(geometry: tuple[list, list], o: pd.DataFrame, v: OverviewVersion,
-                       figures_dir: str) -> list[str]:
-    """Figure 1 for Version *v*: the policy-density map and the poverty map,
-    without title or footnote; the numbers a caption needs are in
-    sq3_overview_summary.csv. Returns the two PNG paths."""
-    paths = [os.path.join(figures_dir, overview_figure_name(k, v))
-             for k in ("map_presence", "map_poverty")]
+def draw_presence_map(geometry: tuple[list, list], o: pd.DataFrame, v: OverviewVersion,
+                      path: str) -> None:
+    """Figure 4 of the thesis for Version *v*: the policy-density map, without
+    title or footnote; the numbers a caption needs are in
+    sq3_overview_summary.csv. *path* is the PNG written."""
     keys = o["fips11"].tolist()
     draw_class_map(
         geometry, dict(zip(keys, density_class(o, v).tolist(), strict=True)),
-        DENSITY_COLORS, DENSITY_LABELS, f"Policies per 1,000 {v.units_text}", paths[0])
-    draw_class_map(
-        geometry, dict(zip(keys, poverty_class(o, v).tolist(), strict=True)),
-        POVERTY_COLORS, POVERTY_LABELS, GL.cap(GL.label("poverty")), paths[1],
-        outside="outside the tract universe or no estimate")
-    return paths
-
-
-def draw_overview_brackets(b: pd.DataFrame, v: OverviewVersion, path: str) -> None:
-    """Figure 2 for Version *v*: per B19001 bracket, the share of households in the
-    tracts where the policies are (insured) next to all tracts (all)."""
-    x = np.arange(len(b))
-    width = 0.39
-    fig, ax = plt.subplots(figsize=(12, 6.4))
-    ax.bar(x - 0.2, 100.0 * b["share_insured"], width, color=INSURED_COLOR,
-           label=f"Insured: tracts weighted by {v.policies_short}")
-    ax.bar(x + 0.2, 100.0 * b["share_all"], width, color=ALL_COLOR,
-           label=f"All: tracts weighted by {v.units_text}")
-    ax.set_xticks(x)
-    ax.set_xticklabels(b["bracket_label"], rotation=45, ha="right")
-    ax.set_xlabel(f"Household income bracket ({GL.USD}, ACS B19001, {ACS_PERIOD})")
-    ax.set_ylabel(f"Share of households ({GL.PCT})")
-    ax.grid(axis="y", color="#e6e6e6", lw=0.6)
-    ax.set_axisbelow(True)
-    for side in ("top", "right"):
-        ax.spines[side].set_visible(False)
-    ax.legend(loc="upper left", frameon=False, fontsize=GL.STYLE_LEGEND)
-    ax.set_title(f"Household income in the tracts where NFIP policies are, and in all "
-                 f"tracts, {YEAR}\n{GL.cap(v.policies_text)}", fontsize=GL.STYLE_TITLE)
-    foot = (f"Bars: the share of a tract's households in each income bracket, averaged over "
-            f"the tract universe with each tract weighted by the number of {v.policies_short} "
-            f"in force in it at 31 December {YEAR} (insured; {int(b['n_tracts_insured'].iloc[0]):,} tracts) "
-            f"or by its {v.units_text} (all; {int(b['n_tracts_all'].iloc[0]):,} tracts). "
-            f"The incomes are those of all households in a tract, renters included, not "
-            f"those of the policyholders. The brackets differ in width (USD 5,000 to "
-            f"50,000), so compare the two bars within a bracket, not the bar heights "
-            f"across brackets. {_count_note(v)} Descriptive.")
-    _save_with_footnote(fig, foot, path)
-
-
-def draw_overview_profile(p: pd.DataFrame, v: OverviewVersion, c: dict[str, float],
-                          path: str) -> None:
-    """Figure 3 for Version *v*: weighted means of the share rows (left) and the
-    weighted median of flood EAL per unit (right), insured against all."""
-    shares = p[p["statistic"] == "weighted mean"]
-    eal = p[p["statistic"] == "weighted median"].iloc[0]
-    fig = plt.figure(figsize=(12, 7.2))
-    foot = (f"Each tract of the universe ({c['n_tracts_universe']:,.0f} tracts) is weighted "
-            f"by the number of {v.policies_short} in force in it at 31 December {YEAR} "
-            f"(insured) or by its {v.units_text} (all). Left: weighted means of tract shares (ACS {ACS_PERIOD}: "
-            f"B17001, B03002, B25003, B25032, B25091). Right: weighted median of the tract's "
-            f"flood EAL (FEMA NRI, coastal plus inland flooding) per unit; a median, because "
-            f"the per-unit EAL has a long upper tail. No intervals: the tracts are the whole "
-            f"universe, not a sample. Descriptive.")
-    text = GL.wrap(foot, fig.get_figwidth(), GL.STYLE_ANNOT)
-    fig.text(0.5, 0.01, text, ha="center", va="bottom", fontsize=GL.STYLE_ANNOT)
-    bottom = 0.09 + GL.text_height(text, fig.get_figheight(), GL.STYLE_ANNOT)
-    # the EAL panel is one row tall, centred, so it does not read as a tenth row
-    grid = fig.add_gridspec(3, 2, width_ratios=(3.0, 1.2), height_ratios=(1.0, 0.3, 1.0),
-                            wspace=0.12, left=0.24, right=0.97, top=0.80, bottom=bottom)
-    ax = fig.add_subplot(grid[:, 0])
-    y = np.arange(len(shares))[::-1]
-    for yi, (_i, r) in zip(y, shares.iterrows(), strict=True):
-        ax.plot([100.0 * r["insured"], 100.0 * r["all"]], [yi, yi], color=CONNECTOR_COLOR,
-                lw=1.5, zorder=1)
-    marker = {"s": 60, "zorder": 3, "edgecolors": "white", "linewidths": 1.0}
-    ax.scatter(100.0 * shares["insured"], y, color=INSURED_COLOR,
-               label=f"Insured: tracts weighted by {v.policies_short}", **marker)
-    ax.scatter(100.0 * shares["all"], y, color=ALL_COLOR,
-               label=f"All: tracts weighted by {v.units_text}", **marker)
-    ax.set_yticks(y)
-    ax.set_yticklabels([GL.wrap(lab, 2.3, GL.STYLE_TICK) for lab in shares["variable_label"]])
-    ax.set_xlim(0, 100)
-    ax.set_xlabel(f"Weighted mean of the tract shares ({GL.PCT})")
-    ax.grid(axis="x", color="#e6e6e6", lw=0.6)
-    ax.set_axisbelow(True)
-    fig.legend(*ax.get_legend_handles_labels(), loc="upper center", ncol=2, frameon=False,
-               fontsize=GL.STYLE_LEGEND, bbox_to_anchor=(0.5, 0.885))
-    ax2 = fig.add_subplot(grid[1, 1])
-    ax2.plot([eal["insured"], eal["all"]], [0, 0], color=CONNECTOR_COLOR, lw=1.5, zorder=1)
-    ax2.scatter([eal["insured"]], [0], color=INSURED_COLOR, **marker)
-    ax2.scatter([eal["all"]], [0], color=ALL_COLOR, **marker)
-    ax2.set_yticks([])
-    ax2.set_ylim(-1, 1)
-    ax2.set_xlim(0, 1.2 * max(eal["insured"], eal["all"]))
-    ax2.set_xlabel(f"Weighted median ({GL.UNIT[v.eal_key]})")
-    ax2.set_title(GL.wrap(eal["variable_label"], 2.8, GL.STYLE_PANEL), fontsize=GL.STYLE_PANEL)
-    ax2.grid(axis="x", color="#e6e6e6", lw=0.6)
-    for a in (ax, ax2):
-        for side in ("top", "right"):
-            a.spines[side].set_visible(False)
-    fig.suptitle(f"The tracts where NFIP policies are, compared with all tracts, {YEAR}\n"
-                 f"{GL.cap(v.policies_text)}", fontsize=GL.STYLE_TITLE, y=0.985)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fig.savefig(path, dpi=150)
-    plt.close(fig)
+        DENSITY_COLORS, DENSITY_LABELS, f"Policies per 1,000 {v.units_text}", path)
 
 
 # ===========================================================================
@@ -1108,7 +842,6 @@ def main(allow_dirty: bool = False) -> int:
     states = state_table(counts, acs, nri_state)
 
     us = cnt.iloc[0]
-    n_pos = int((t["n_policies"] > 0).sum())
     print(f"Universe {int(us['n_universe']):,} tracts; zero-policy "
           f"{int(us['n_zero']):,} ({us['share_zero']:.1%}); of which rescue "
           f"successors {int(us['n_rescue_successor']):,}; missing NRI EAL "
@@ -1156,22 +889,12 @@ def main(allow_dirty: bool = False) -> int:
                         (ov_brackets, OUT_OVERVIEW_BRACKETS),
                         (ov_profile, OUT_OVERVIEW_PROFILE)):
         core_io.write_table(frame, tables_dir, name, written, BASE_DIR)
-    fig_paths = [os.path.join(figures_dir, FIG_PROFILE), os.path.join(figures_dir, FIG_STATE),
-                 os.path.join(figures_dir, FIG_PROFILE_COMMON)]
-    draw_profile(prof, int(us["n_zero_excl_successor"]), n_pos,
-                 int(us["n_rescue_successor"]), fig_paths[0])
-    draw_states(states, fig_paths[1])
-    draw_profile(prof, int(us["n_zero_excl_successor"]), n_pos,
-                 int(us["n_rescue_successor"]), fig_paths[2], common_axis=True)
+    # The one figure of the thesis (CL-5.2): Figure 4, the policy-density map
+    # of the analysis universe.
+    universe = next(v for v in OVERVIEW_VERSIONS if v.key == "universe")
     geometry = overview_geometry(ov_paths["shp"], ov_paths["states"], crosswalk, ct_rel)
-    for v in OVERVIEW_VERSIONS:
-        fig_paths += draw_overview_maps(geometry, o, v, figures_dir)
-        p_brackets = os.path.join(figures_dir, overview_figure_name("income_brackets", v))
-        draw_overview_brackets(ov_brackets[ov_brackets["version"] == v.key], v, p_brackets)
-        p_profile = os.path.join(figures_dir, overview_figure_name("profile", v))
-        draw_overview_profile(ov_profile[ov_profile["version"] == v.key], v,
-                              ov_counts[v.key], p_profile)
-        fig_paths += [p_brackets, p_profile]
+    fig_paths = [os.path.join(figures_dir, overview_figure_name("map_presence", universe))]
+    draw_presence_map(geometry, o, universe, fig_paths[0])
     written += [core_io.project_relative(p, BASE_DIR) for p in fig_paths]
 
     manifest = core_io.stage_manifest(

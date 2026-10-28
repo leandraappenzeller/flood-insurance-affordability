@@ -79,14 +79,19 @@ def _texts(fig, inputs, monkeypatch, tmp_path, legend_only=False):
     return out
 
 
-def test_every_printed_number_comes_from_a_table(fig, tmp_path, monkeypatch):
+def test_every_printed_number_comes_from_a_table(fig, tmp_path, monkeypatch, capsys):
     inputs = _write_inputs(str(tmp_path))
     legend = _texts(fig, inputs, monkeypatch, tmp_path, legend_only=True)
     assert legend == ["CBO 2017 benchmark (0.80 %)",
                       "2020 (5 tracts): median 1.23 % [1.10, 1.40]",
                       "2024 (5 tracts): median 1.11 % [1.01, 1.19]"]
+    capsys.readouterr()
     joined = "\n".join(_texts(fig, inputs, monkeypatch, tmp_path))
-    assert "2020: 1,234 tracts needing a 2010-to-2020 allocation" in joined.replace("\n", " ")
+    # Thesis convention (2026-10-20): no title and no note in the figure; the
+    # note is printed for the caption.
+    assert "Equal-tract" not in joined and "allocation" not in joined
+    printed = " ".join(capsys.readouterr().out.split())
+    assert "2020: 1,234 tracts needing a 2010-to-2020 allocation" in printed
 
 
 def test_no_difference_between_the_years_is_printed(fig, tmp_path, monkeypatch):

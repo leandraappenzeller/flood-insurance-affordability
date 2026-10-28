@@ -19,34 +19,7 @@ INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
             nfip_sfh_analysis gives the 2024 presence count (policy_counts_2024); dyn_panel_tract
             the levels, dyn_panel_unit the changes (C20). In a pass only the two change-model
             files, under the run root (R4)
-OUTPUTS   output/figures/sq3/diagnostics/EXIT-2_presence_exit.png
-          output/figures/sq3/diagnostics/EXIT-nosize_presence_exit.png
-          output/figures/sq3/diagnostics/EXIT_presence_exit.png
-          output/figures/sq3/diagnostics/H4a_has_policy.png
-          output/figures/sq3/diagnostics/H4b-USD_mean_cov_y1.png
-          output/figures/sq3/diagnostics/H4b_max_share_y1.png
-          output/figures/sq3/diagnostics/H4c_share_contents_y1.png
-          output/figures/sq3/diagnostics/H4d_mean_dedb_y1.png
-          output/figures/sq3/diagnostics/H5a_CER.png
-          output/figures/sq3/diagnostics/H5b-MAX_max_share_decline.png
-          output/figures/sq3/diagnostics/H5b_CDI.png
-          output/figures/sq3/diagnostics/H5c_CTU.png
-          output/figures/sq3/diagnostics/H5d_DII_building.png
-          output/figures/sq3/diagnostics/H6a-P_has_policy.png
-          output/figures/sq3/diagnostics/H6a_has_policy.png
-          output/figures/sq3/diagnostics/H6b-P_max_share_y1.png
-          output/figures/sq3/diagnostics/H6b-USD_mean_cov_y1.png
-          output/figures/sq3/diagnostics/H6b_max_share_y1.png
-          output/figures/sq3/diagnostics/H6c-P_share_contents_y1.png
-          output/figures/sq3/diagnostics/H6c_share_contents_y1.png
-          output/figures/sq3/diagnostics/H6d-P_mean_dedb_y1.png
-          output/figures/sq3/diagnostics/H6d_mean_dedb_y1.png
-          output/figures/sq3/diagnostics/H7a_crs_discount_share.png
-          output/figures/sq3/diagnostics/H7b-5_crs_depth.png
-          output/figures/sq3/diagnostics/H7b_crs_depth.png
-          output/figures/sq3/sq3_H4_poverty.png
-          output/figures/sq3/sq3_H5_poverty.png
-          output/figures/sq3/sq3_H6_shares.png
+OUTPUTS   output/figures/sq3/sq3_H4_poverty.png
           output/figures/sq3/sq3_misclassification.png
           output/tables/sq3/primary/sq3_coefficients.csv
           output/tables/sq3/primary/sq3_diagnostics.csv
@@ -57,10 +30,10 @@ OUTPUTS   output/figures/sq3/diagnostics/EXIT-2_presence_exit.png
           output/tables/sq3/primary/sq3_sample.csv
           output/tables/sq3/primary/sq3_verdicts.csv
             the figures are drawn here, not by 13; their sha256 is under figure_sha256 in the
-            manifest (F-50). D4.9: H7a/H7b and EXIT (H4e and H5e until SQ3-DIR) are panel e
-            of sq3_H4_poverty / sq3_H5_poverty and add six diagnostic figures; a pass writes
-            sq3_marginal_effects.csv for EXIT; the coefficient and diagnostic tables carry the
-            column registration
+            manifest (F-50). Two figures since CL-5.2, both of the primary run: sq3_H4_poverty
+            (H7a/H7b as its last panels, D4.9) and sq3_misclassification. A pass writes
+            sq3_marginal_effects.csv for EXIT and draws no figure; the coefficient and
+            diagnostic tables carry the column registration
             log output/logs/11_SQ3_equity.log
 RUN       python src/11_SQ3_equity.py [--allow-dirty] [--force]; after 08, 09,
             10_SQ2_indicators and 07b. Pass-capable (fits H5a-d and EXIT only, R4).
@@ -874,18 +847,6 @@ def load_unit_table(base_dir: str) -> pd.DataFrame:
                             pd.read_parquet(os.path.join(base_dir, unit_panel_relpath())))
 
 
-def model_n_note(fits: dict, hyps: Sequence[str]) -> str:
-    """The model n of each change panel - the rows the fit used, read from the
-    fitted results - and how many of them are merged units."""
-    parts = []
-    for h in hyps:
-        f = fits.get(h, {}).get("linear")
-        parts.append(f"{h} not estimated" if f is None else
-                     f"{h} {int(f['res'].nobs):,} (of which {f['n_merged']:,} merged)")
-    return (f"Model n, {GL.label('tract_unit_plural', False)}: "
-            f"{'; '.join(parts)}.")
-
-
 def flag_rescue_successors(t: pd.DataFrame, successors) -> pd.DataFrame:
     """rescue_successor: has_policy = 0 and the tract succeeds a retired 2010
     code carrying 2024 policies (*successors*, 11b's rescue_successors) - the
@@ -1121,13 +1082,12 @@ def diagnostic_errors() -> tuple[type[BaseException], ...]:
 def diagnostics(res, d: pd.DataFrame, ycol: str, xcols: Sequence[str],
                 family: str, g: np.ndarray, controls: Sequence[str] = (),
                 fe_col: str | None = None,
-                vif_each: bool = False) -> tuple[dict, dict]:
+                vif_each: bool = False) -> dict:
     """The six checks, on the full design the model was fitted on. VIF covers
     the focal regressors and the controls, not the fixed-effect dummies;
     *vif_each* adds one vif_<regressor> per focal regressor. A check that fails
     numerically (diagnostic_errors) leaves its numbers NaN and is named, with
-    the error, in diag_failures ("" when every check ran). Returns (numbers,
-    arrays-for-the-figure)."""
+    the error, in diag_failures ("" when every check ran). Returns the numbers."""
     import statsmodels.api as sm
     errors = diagnostic_errors()
     failures: list[str] = []
@@ -1220,8 +1180,7 @@ def diagnostics(res, d: pd.DataFrame, ycol: str, xcols: Sequence[str],
         failures.append(f"calibration: {type(exc).__name__}: {exc}")
 
     out["diag_failures"] = "; ".join(failures)
-    return out, {"fitted": fitted, "resid": resid, "cook": cook, "cal": cal,
-                 "n": n}
+    return out
 
 
 # #####################################################################
@@ -1234,56 +1193,6 @@ DIAG_SCALE: dict[str, tuple[float, str]] = {
     "mean_cov_y1": (1e-3, GL.USD_THOUSAND),
     "mean_dedb_y1": (1e-3, GL.USD_THOUSAND),
 }
-
-
-def draw_diagnostics(hyp: str, label: str, arrays: dict, path: str,
-                     ycol: str | None = None) -> None:
-    """Draw one model's four diagnostic panels: residuals vs fitted, the normal
-    Q-Q of the residuals, calibration by decile and Cook's D (dashed at 4/n).
-
-    *hyp* and *label* name the model, *arrays* is diagnostics()' record
-    (fitted, resid, cal, cook, n), *path* the PNG written, *ycol* the outcome
-    (DIAG_SCALE sets its display unit). Records the file in FIGURES_WRITTEN;
-    returns nothing."""
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    import statsmodels.api as sm
-    k, unit = DIAG_SCALE.get(ycol, (1.0, None))
-    suffix = f" ({unit})" if unit else ""
-    fig, ax = plt.subplots(2, 2, figsize=(9.2, 6.6))
-    fv, rs = arrays["fitted"], arrays["resid"]
-    ax[0, 0].scatter(k * fv, rs, s=3, alpha=0.25, edgecolors="none")
-    ax[0, 0].axhline(0, color="0.5", lw=0.8)
-    ax[0, 0].set_xlabel(f"fitted{suffix}")
-    ax[0, 0].set_ylabel("residual")
-    ax[0, 0].set_title("residuals vs fitted", fontsize=9)
-    sm.qqplot(rs, line="s", ax=ax[0, 1], markersize=2, alpha=0.3)
-    ax[0, 1].set_title("normal Q-Q of residuals", fontsize=9)
-    cal = arrays["cal"]
-    if cal is not None:
-        ax[1, 0].plot(k * cal["pred"], k * cal["obs"], "o-", ms=4)
-        lo = k * float(min(cal["pred"].min(), cal["obs"].min()))
-        hi = k * float(max(cal["pred"].max(), cal["obs"].max()))
-        ax[1, 0].plot([lo, hi], [lo, hi], "--", color="0.5", lw=0.9)
-        ax[1, 0].set_xlabel(f"mean predicted{suffix}")
-        ax[1, 0].set_ylabel(f"mean observed{suffix}")
-    ax[1, 0].set_title("calibration by decile", fontsize=9)
-    cook = arrays["cook"]
-    if cook is not None:
-        ax[1, 1].plot(np.arange(len(cook)), cook, lw=0.4)
-        ax[1, 1].axhline(4.0 / arrays["n"], color="0.5", ls="--", lw=0.9)
-        ax[1, 1].set_xlabel("observation")
-        ax[1, 1].set_ylabel("Cook's D")
-    ax[1, 1].set_title("influence (dashed = 4/n)", fontsize=9)
-    fig.suptitle(f"{GL.cap(label)}  (n={arrays['n']})", fontsize=11)
-    foot = GL.wrap(f"Model {hyp}.", fig.get_figwidth(), 8)
-    fig.text(0.5, 0.005, foot, ha="center", va="bottom", fontsize=GL.STYLE_ANNOT)
-    fig.tight_layout(rect=(0, 0.01 + GL.text_height(foot, fig.get_figheight(), 8), 1, 1))
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fig.savefig(path, dpi=130)
-    FIGURES_WRITTEN.append(path)
-    plt.close(fig)
 
 
 def draw_misclassification(mis: pd.DataFrame, path: str) -> None:
@@ -1344,10 +1253,6 @@ PANEL_UNITS: dict[str, tuple[str, float, str]] = {
 #: Change-figure panels whose quantity is a rate over the period, not a change
 #: of a level: the axis names the period without "change".
 RATE_PANELS: frozenset[str] = frozenset({"presence_exit"})
-#: share column -> legend label, in display order (White first; never modelled).
-GROUP_LABEL: dict[str, str] = {GL.RACE_COLUMN[k]: GL.abbr(k) for k in GL.RACE_KEYS}
-SHARE_BINS: tuple[float, ...] = (0.0, 0.10, 0.25, 0.50, 1.0001)
-SHARE_LABELS: tuple[str, ...] = ("<10", "10-25", "25-50", ">50")
 MIN_BIN_N: int = 30   # a share class with fewer tracts is not drawn
 Z95: float = 1.96     # every whisker is a 95 % confidence interval
 #: The bin-mean CI of every result figure (CL-4.9).
@@ -1480,55 +1385,6 @@ CURVE_STYLE: dict[str, tuple[str, str, str]] = {
     "log": ("C3", "-", f"model curve, log({GL.label('poverty', False)} + 1)"),
     "quadratic": ("C1", ":", "model curve, quadratic"),
 }
-
-
-def draw_share_panels(t: pd.DataFrame, hyps: Sequence[str], title: str,
-                      path: str) -> None:
-    """One panel per outcome; within it, the outcome mean (with its 95 %
-    county-clustered confidence interval) by the share of each group in the
-    tract, in four classes.
-    White, non-Hispanic is drawn although it is the models' reference group and
-    never a regressor. This is descriptive: the joint Wald tests are in the
-    coefficient table.
-
-    *t* is the tract table, *hyps* the models (one panel each), *title* the
-    figure title and *path* the PNG written. Records the file in
-    FIGURES_WRITTEN; returns nothing."""
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    rows = [m for m in MODELS if m[0] in hyps]
-    fig, axes = plt.subplots(1, len(rows), figsize=(3.9 * len(rows), 3.8))
-    axes = np.atleast_1d(axes)
-    pos = np.arange(len(SHARE_LABELS))
-    for ax, (_hyp, _lab, ycol, _x, _fam, samp, _ctl) in zip(axes, rows, strict=False):
-        name, k, unit = PANEL_UNITS[ycol]
-        base = select_sample(t, samp)
-        shown = [s for s in GROUP_LABEL if s in base.columns]
-        for j, share in enumerate(shown):
-            d = base[[share, "county", ycol]].replace([np.inf, -np.inf], np.nan).dropna()
-            if len(d) < 100:
-                continue
-            b = pd.cut(d[share], SHARE_BINS, right=False, labels=SHARE_LABELS)
-            gg = _bin_means(d, share, ycol, b).reindex(SHARE_LABELS)
-            gg.loc[gg["n"].fillna(0) < MIN_BIN_N, ["y", "se"]] = np.nan
-            off = (j - (len(shown) - 1) / 2) * 0.12
-            ax.errorbar(pos + off, k * gg["y"], yerr=k * Z95 * gg["se"], fmt="o-",
-                        ms=3.5, lw=1.0, capsize=2, label=GROUP_LABEL[share])
-        ax.set_xticks(pos, SHARE_LABELS)
-        ax.set_xlabel(f"share of population ({GL.PCT}), class")
-        ax.set_ylabel(f"{GL.cap(name)} ({unit})")      # quantity + unit (CL-4.6)
-        ax.set_title(GL.cap(name), fontsize=GL.STYLE_PANEL)
-    axes[0].legend(frameon=False, fontsize=8, loc="best")
-    fig.suptitle(title, fontsize=11)
-    foot = GL.wrap(f"Whiskers: {GL.ci(CI_KEY)}. Panels, left to right: "
-                   f"models {', '.join(m[0] for m in rows)}.", fig.get_figwidth(), 8)
-    fig.text(0.5, 0.01, foot, ha="center", va="bottom", fontsize=GL.STYLE_ANNOT)
-    fig.tight_layout(rect=(0, 0.02 + GL.text_height(foot, fig.get_figheight(), 8), 1, 1))
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fig.savefig(path, dpi=150)
-    FIGURES_WRITTEN.append(path)
-    plt.close(fig)
 
 
 def h6_side_by_side(coef: pd.DataFrame) -> pd.DataFrame:
@@ -1959,7 +1815,7 @@ def main(allow_dirty: bool = False, force: bool = False,
         if hyp in AME_HYPS:
             ame_rows.extend(marginal_effect_rows(hyp, "linear", ycol, xcols, res,
                                                  fits[hyp]["linear"]["X"], n, controls))
-        dg, arrays = diagnostics(res, d, ycol, xcols, family, g, controls, fe_col,
+        dg = diagnostics(res, d, ycol, xcols, family, g, controls, fe_col,
                                  vif_each=True)
         if dg["diag_failures"]:
             warnings.append(f"{hyp} {ycol}: diagnostics failed ({dg['diag_failures']})")
@@ -1994,9 +1850,6 @@ def main(allow_dirty: bool = False, force: bool = False,
             dg["best_spec_by_aic"] = best_by_aic[hyp] = min(aic, key=aic.get)
         dg["registration"] = reg
         diag_rows.append(dg)
-        draw_diagnostics(hyp, lab, arrays,
-                         os.path.join(figures_dir, "diagnostics", f"{hyp}_{ycol}.png"),
-                         ycol)
         is_joint = len(JOINT_TERMS.get(hyp, xcols)) > 1
         focal = next(r for r in rows
                      if r["term"] == ("JOINT" if is_joint else xcols[0]))
@@ -2033,9 +1886,9 @@ def main(allow_dirty: bool = False, force: bool = False,
     sample = pd.concat([sample, pd.DataFrame(dropped)], ignore_index=True)
     core_io.write_table(sample, tables_dir, OUT_SAMPLE, written, base_dir)
 
-    # D4.9: panel e of each figure - H7's two measures, EXIT (author ruling)
+    # The two figures of the thesis (CL-5.2): H4 with H7's two measures as its
+    # last panels (D4.9 author ruling) and the misclassification figure.
     h4_panels = ("H4a", "H4b", "H4c", "H4d", "H7a", "H7b")
-    h5_panels = ("H5a", "H5b", "H5c", "H5d", "EXIT")
     if level:
         draw_misclassification(mis, os.path.join(figures_dir, "sq3_misclassification.png"))
         # the form per panel is read from the table this run wrote, not re-fitted
@@ -2048,18 +1901,7 @@ def main(allow_dirty: bool = False, force: bool = False,
                             f"{GL.label('poverty', False)}",
                             os.path.join(figures_dir, "sq3_H4_poverty.png"), False,
                             note=h4_curve_note(best), best=best)
-    draw_poverty_panels(tu_t, fits, h5_panels,
-                        f"Change {GL.period(*run_years())} by "
-                        f"{GL.label('poverty', False)}",
-                        os.path.join(figures_dir, "sq3_H5_poverty.png"), True,
-                        note=(f"{CURVE_NOTE} Observations: "
-                              f"{GL.label('tract_unit_plural', False)} (C20). "
-                              f"{model_n_note(fits, h5_panels)}"))
     if level:
-        draw_share_panels(t, ("H6a", "H6b", "H6c", "H6d"),
-                          "Observed NFIP protection in 2024 by the racial and ethnic "
-                          "composition of the tract",
-                          os.path.join(figures_dir, "sq3_H6_shares.png"))
         print(f"  MIS  tract-median rule vs household brackets  "
               f"{len(mis)} thresholds")
 

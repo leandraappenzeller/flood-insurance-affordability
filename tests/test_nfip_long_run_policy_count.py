@@ -444,11 +444,6 @@ def test_the_diagnostic_figure_lands_in_the_diagnostics_tree(mod) -> None:
     assert "diagnostics" in mod.FIG_DIR
 
 
-def test_the_two_stock_figure_names_are_pinned(mod) -> None:
-    assert mod.FIG_FILES == ("nfip_policies_in_force_2009_2025.png",
-                             "nfip_policies_in_force_2009_2025_plain.png")
-
-
 def test_config_nfip_path_is_neither_imported_nor_repaired(mod, source) -> None:
     """The stale constant is 00_nfip_data_load's business. This stage resolves the
     extract itself rather than repairing a file it has no reason to edit — so it

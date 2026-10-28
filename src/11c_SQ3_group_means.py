@@ -1,13 +1,15 @@
 """11c_SQ3_group_means.py - SQ3 descriptive group means: terciles, majority, bins
 
-PURPOSE   Unadjusted group and bin means of the H4a-d and H5a-d outcomes, for
-          the talk of 7 October: poverty terciles, majority group, raw
-          poverty-share bins and LOWESS. No controls, no State fixed effects,
-          no model: every number describes the sample and none is an effect.
-          The models are in 11_SQ3_equity.py, which this stage does not change.
-          Two national tract maps of the same samples: the majority group
-          (H4a sample) and the share of policies rated with a CRS discount
-          class (H7a sample).
+PURPOSE   Unadjusted group and bin means of the H4a-d and H5a-d outcomes, as
+          tables: poverty terciles, majority group, raw poverty-share bins and
+          LOWESS (the thesis cites the bin and tercile means in Appendix F).
+          No controls, no State fixed effects, no model: every number
+          describes the sample and none is an effect. The models are in
+          11_SQ3_equity.py, which this stage does not change. Two national
+          tract maps of the same samples, Figures 5 and 6 of the thesis: the
+          majority group (H4a sample) and the share of policies rated with a
+          CRS discount class (H7a sample). The group-mean figures were removed
+          in CL-5.2; the tables keep their names in the figure column.
 INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
           data/processed/acs_race_<year>.parquet  <- 04b
           data/processed/dyn_panel_tract.parquet  <- 10_SQ2_indicators
@@ -22,14 +24,7 @@ INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
           data/raw/us-states.geojson  <- raw download
             11_SQ3_equity's own inputs (11.stage_inputs), through 11's builders;
             the map geometry as 11b reads it
-OUTPUTS   output/figures/sq3/sq3_H4_raw_bins.png
-          output/figures/sq3/sq3_H4_raw_lowess.png
-          output/figures/sq3/sq3_H4_terciles.png
-          output/figures/sq3/sq3_H5_raw_bins.png
-          output/figures/sq3/sq3_H5_raw_lowess.png
-          output/figures/sq3/sq3_H5_terciles.png
-          output/figures/sq3/sq3_H6_majority.png
-          output/figures/sq3/sq3_map_crs_discount_<year>.png
+OUTPUTS   output/figures/sq3/sq3_map_crs_discount_<year>.png
           output/figures/sq3/sq3_map_majority_<year>.png
           output/tables/sq3/primary/sq3_group_means_majority.csv
           output/tables/sq3/primary/sq3_group_means_manifest.json
@@ -42,9 +37,7 @@ RUN       python src/11c_SQ3_group_means.py [--allow-dirty] [--force]; after 11'
             inputs exist.
 CONTENTS  PURE FUNCTIONS    panel_name .. lowess_curve
           TABLE BUILDERS    universe_name
-          FIGURES           _fmt
-          FOOTNOTES         group_name
-          MAPS              crs_class .. draw_maps
+          MAPS              group_name .. draw_maps
           THE STAGE         main
 CONTRACT  Reads 11 through core_io.load_sibling (MODELS, SAMPLE_NAME,
           select_sample, CONTROLS, FE_COL, the IN_* paths and the builders), and
@@ -175,7 +168,6 @@ OUT_LOWESS = "sq3_raw_lowess.csv"
 OUT_MANIFEST = "sq3_group_means_manifest.json"
 FIG_H4_TERCILES = "sq3_H4_terciles"
 FIG_H5_TERCILES = "sq3_H5_terciles"
-FIG_H6_MAJORITY = "sq3_H6_majority"
 FIG_H4_BINS = "sq3_H4_raw_bins"
 FIG_H5_BINS = "sq3_H5_raw_bins"
 FIG_H4_LOWESS = "sq3_H4_raw_lowess"
@@ -191,7 +183,6 @@ MODEL: dict[str, tuple] = {m[0]: m for m in E11.MODELS}
 # the tercile and majority figures. Its rows are APPENDED to both tables so every
 # earlier row keeps its place; the raw-bin and LOWESS outputs do not carry it.
 SHARE_PANEL: tuple[str, ...] = ("H4b",)
-H4_GROUPS: tuple[str, ...] = ("H4a", "H4b-USD", "H4b", "H4c", "H4d")
 #: model code -> panel name in the tables, where the two differ.
 PANEL_NAME: dict[str, str] = {"H4b": "H4b-share"}
 #: D4.9: H7's tercile descriptives (D-SPEC H9: "gradient regression + tercile
@@ -225,8 +216,6 @@ OUTCOME: dict[str, tuple[str, float]] = {
 }
 DOLLAR_UNITS: tuple[str, ...] = (GL.USD,)
 
-TERCILE_KEYS: tuple[str, ...] = ("poverty_tercile_low", "poverty_tercile_middle",
-                                 "poverty_tercile_high")
 TERCILES: tuple[str, ...] = ("low", "middle", "high")
 
 MAJORITY_KEYS: tuple[str, ...] = ("white_nh", "black_nh", "hispanic", "asian_nh")
@@ -465,239 +454,8 @@ def lowess_rows(samples: dict, hyps: Sequence[str], figure: str) -> list[dict]:
 
 
 # =============================================================
-# FIGURES
+# MAPS
 # =============================================================
-
-def _fmt(v: float, unit: str) -> str:
-    if not np.isfinite(v):
-        return "n/a"
-    if unit in DOLLAR_UNITS:
-        return f"{v:,.0f} {unit}"
-    return f"{v:.2f} {unit}" if unit == GL.PP else f"{v:.1f} {unit}"
-
-
-def _panel(ycol: str) -> tuple[str, float, str]:
-    key, k = OUTCOME[ycol]
-    return GL.cap(GL.label(key, False)), k, GL.UNIT[key]
-
-
-def _foot(fig, text: str) -> float:
-    foot = GL.wrap(text, fig.get_figwidth(), 8)
-    fig.text(0.5, 0.01, foot, ha="center", va="bottom", fontsize=GL.STYLE_ANNOT)
-    return 0.02 + GL.text_height(foot, fig.get_figheight(), 8)
-
-
-def _save(fig, path: str) -> None:
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fig.savefig(path, dpi=150)
-
-
-def _universes(samples: dict, hyps: Sequence[str]) -> str:
-    def n_of(h):
-        d = samples[h]
-        if "is_merged" in d:        # C20: a unit sample says how many are merged
-            return f"n = {len(d):,}, of which {int(d['is_merged'].sum()):,} merged"
-        return f"n = {len(d):,}"
-    return "; ".join(f"{h} {universe_name(MODEL[h][5])} ({n_of(h)})" for h in hyps)
-
-
-def _bars(ax, rows: list[dict], ticks: Sequence[str], ycol: str,
-          zero_line: bool) -> None:
-    """Bars with 95 % CI whiskers, the mean and n written on each bar."""
-    name, k, unit = _panel(ycol)
-    pos = np.arange(len(rows))
-    m = np.array([r["mean"] for r in rows]) * k
-    lo = np.array([r["ci_lo"] for r in rows]) * k
-    hi = np.array([r["ci_hi"] for r in rows]) * k
-    err = np.vstack([np.nan_to_num(m - lo), np.nan_to_num(hi - m)])
-    ax.bar(pos, m, color=[f"C{j}" for j in range(len(rows))], alpha=GROUP_ALPHA, width=0.7)
-    ax.errorbar(pos, m, yerr=err, fmt="none", ecolor="0.2", lw=1.0, capsize=3)
-    span = np.nanmax(np.abs(np.r_[lo, hi, m])) if len(rows) else 1.0
-    for x, r, mv, l_, h_ in zip(pos, rows, m, lo, hi, strict=True):
-        up = not (mv < 0)
-        yv = (h_ if np.isfinite(h_) else mv) if up else (l_ if np.isfinite(l_) else mv)
-        ax.text(x, yv + (0.03 if up else -0.03) * span,
-                f"{_fmt(mv, unit)}\nn = {r['n']:,}", ha="center",
-                va="bottom" if up else "top", fontsize=7)
-    bot = np.nanmin(np.r_[lo, m, 0.0])
-    top = np.nanmax(np.r_[hi, m, 0.0])
-    ax.set_ylim(bot - 0.25 * span if bot < 0 else 0.0,
-                top + 0.25 * span if top > 0 else 0.0)
-    if zero_line:
-        ax.axhline(0.0, color="0.6", lw=0.8)
-    ax.set_xticks(pos, ticks, fontsize=7)
-    _axis_label(ax, ycol, zero_line)
-    ax.set_title(name, fontsize=GL.STYLE_PANEL)
-
-
-def _axis_label(ax, ycol: str, change: bool) -> None:
-    """One quantity and its unit on the y axis: the glossary label for a level
-    (H4), "change 2023->2024 (unit)" for a change indicator (H5), the wording
-    of 11's sq3_H5_poverty; thousands separators on a dollar axis."""
-    key = OUTCOME[ycol][0]
-    unit = GL.UNIT[key]
-    ax.set_ylabel(f"change {GL.period(Y0, Y1)} ({unit})" if change else GL.label(key))
-    if unit in DOLLAR_UNITS:
-        from matplotlib.ticker import FuncFormatter
-        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _p: f"{v:,.0f}"))
-
-
-def _tick(text: str) -> str:
-    """A category tick on at most three lines, broken only after the first
-    ", " and before the first " (", never inside a word."""
-    return text.replace(", ", ",\n", 1).replace(" (", "\n(", 1)
-
-
-def draw_terciles(rows: list[dict], hyps: Sequence[str], title: str,
-                  foot: str, path: str, lo: float, hi: float, zero_line: bool) -> None:
-    """Draw the tercile figure: one panel per model, the outcome mean with its
-    CI per poverty tercile.
-
-    *rows* are tercile_rows' rows, *hyps* the models, *title* and *foot* the
-    figure's text, *path* the PNG written, *lo* and *hi* the cuts (in the tick
-    labels), *zero_line* draws y = 0. Returns nothing."""
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    fig, axes = plt.subplots(1, len(hyps), figsize=(4.6 * len(hyps), 4.4))
-    ticks = [_tick(GL.tercile(key, lo, hi)) for key in TERCILE_KEYS]
-    for ax, hyp in zip(np.atleast_1d(axes), hyps, strict=False):
-        _bars(ax, [r for r in rows if r["panel"] == panel_name(hyp)], ticks,
-              MODEL[hyp][2], zero_line)
-    fig.suptitle(title, fontsize=11)
-    bottom = _foot(fig, foot)
-    fig.tight_layout(rect=(0, bottom, 1, 1))
-    _save(fig, path)
-    plt.close(fig)
-
-
-def draw_majority(rows: list[dict], hyps: Sequence[str], title: str, foot: str,
-                  path: str) -> None:
-    """Draw the majority-group figure: a table of tracts and population per
-    group (from the first model's rows) above one panel per model with the
-    outcome mean per group.
-
-    *rows* are majority_rows' rows, *hyps* the models, *title* and *foot* the
-    figure's text, *path* the PNG written. Returns nothing."""
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    fig = plt.figure(figsize=(4.8 * len(hyps), 6.4))
-    gs = fig.add_gridspec(2, len(hyps), height_ratios=(1, 3.2))
-    top = fig.add_subplot(gs[0, :])
-    top.axis("off")
-    names = [group_name(g) for g in MAJORITY_ORDER]
-    head = {r["group"]: r for r in rows if r["panel"] == panel_name(hyps[0])}
-    cells = [[nm, f"{head[g]['n_tracts']:,}", f"{head[g]['population']:,.0f}"]
-             for nm, g in zip(names, MAJORITY_ORDER, strict=True)]
-    tab = top.table(cellText=cells, colLabels=["group", "tracts", "population"],
-                    cellLoc="right", colLoc="right", edges="horizontal",
-                    bbox=(0.0, 0.0, 0.42, 1.0))
-    tab.auto_set_font_size(False)
-    tab.set_fontsize(9)
-    for (r, c), cell in tab.get_celld().items():
-        if c == 0:
-            cell.get_text().set_horizontalalignment("left")
-            cell.PAD = 0.02
-        if r == 0:
-            cell.get_text().set_fontweight("bold")
-    ticks = [_tick(nm) for nm in names]
-    for j, hyp in enumerate(hyps):
-        ax = fig.add_subplot(gs[1, j])
-        _bars(ax, [r for r in rows if r["panel"] == panel_name(hyp)], ticks,
-              MODEL[hyp][2], False)
-    fig.suptitle(title, fontsize=11)
-    bottom = _foot(fig, foot)
-    fig.tight_layout(rect=(0, bottom, 1, 1))
-    _save(fig, path)
-    plt.close(fig)
-
-
-def draw_bins(rows: list[dict], hyps: Sequence[str], title: str, foot: str,
-              path: str, zero_line: bool) -> None:
-    """Draw the bin figure: one panel per model, the outcome mean with its CI at
-    each bin's mean poverty.
-
-    *rows* are bin_rows' rows, *hyps* the models, *title* and *foot* the
-    figure's text, *path* the PNG written, *zero_line* draws y = 0. Returns
-    nothing."""
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    fig, axes = plt.subplots(1, len(hyps), figsize=(3.9 * len(hyps), 3.9))
-    for ax, hyp in zip(np.atleast_1d(axes), hyps, strict=False):
-        name, k, unit = _panel(MODEL[hyp][2])
-        rr = [r for r in rows if r["panel"] == hyp]
-        x = 100 * np.array([r["_x"] for r in rr])
-        m = k * np.array([r["mean"] for r in rr])
-        se = k * np.array([r["se"] for r in rr])
-        ax.errorbar(x, m, yerr=Z95 * np.nan_to_num(se), fmt="o", ms=3.5, lw=0.9,
-                    capsize=2, color="C0")
-        if zero_line:
-            ax.axhline(0.0, color="0.6", lw=0.8)
-        ax.set_xlabel(GL.label("poverty"))
-        _axis_label(ax, MODEL[hyp][2], zero_line)
-        ax.set_title(name, fontsize=GL.STYLE_PANEL)
-    fig.suptitle(title, fontsize=11)
-    bottom = _foot(fig, foot)
-    fig.tight_layout(rect=(0, bottom, 1, 1))
-    _save(fig, path)
-    plt.close(fig)
-
-
-def clip_limits(y) -> tuple[float, float, int]:
-    """The 1st and 99th percentile of *y* and the number of values outside.
-
-    *y* holds the values. Returns (p1, p99, n outside)."""
-    y = np.asarray(y, dtype=float)
-    lo, hi = np.quantile(y, [0.01, 0.99])
-    return float(lo), float(hi), int(((y < lo) | (y > hi)).sum())
-
-
-def curve_end(poverty) -> float:
-    """The 99th percentile of the panel's poverty share: the stored LOWESS
-    curve is drawn up to here, not over the thin tail beyond it."""
-    return float(np.quantile(np.asarray(poverty, dtype=float), 0.99))
-
-
-def draw_lowess(rows: list[dict], samples: dict, hyps: Sequence[str], title: str,
-                foot: str, path: str, zero_line: bool, clips: dict,
-                ends: dict) -> None:
-    """Draw the LOWESS figure: one panel per model, every tract as a point (none
-    for the binary has_policy) and the stored LOWESS curve up to the panel's
-    curve end.
-
-    *rows* are lowess_rows' rows, *samples* maps each model to its sample, *hyps*
-    are the models, *title* and *foot* the figure's text, *path* the PNG written,
-    *zero_line* draws y = 0, *clips* maps a model to its clip_limits (y-axis
-    clipped) and *ends* each model to its curve_end. Returns nothing."""
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    fig, axes = plt.subplots(1, len(hyps), figsize=(3.9 * len(hyps), 3.9))
-    for ax, hyp in zip(np.atleast_1d(axes), hyps, strict=False):
-        ycol = MODEL[hyp][2]
-        name, k, unit = _panel(ycol)
-        d = samples[hyp]
-        if ycol != "has_policy":
-            ax.scatter(100 * d["poverty"], k * d[ycol], s=2, alpha=0.08,
-                       edgecolors="none", color="C0", rasterized=True)
-        rr = [r for r in rows if r["panel"] == hyp and r["poverty_share"] <= ends[hyp]]
-        ax.plot(100 * np.array([r["poverty_share"] for r in rr]),
-                k * np.array([r["lowess"] for r in rr]), color="C3", lw=1.8)
-        if hyp in clips:
-            ax.set_ylim(k * clips[hyp][0], k * clips[hyp][1])
-        if zero_line:
-            ax.axhline(0.0, color="0.6", lw=0.8)
-        ax.set_xlabel(GL.label("poverty"))
-        _axis_label(ax, ycol, zero_line)
-        ax.set_title(name, fontsize=GL.STYLE_PANEL)
-    fig.suptitle(title, fontsize=11)
-    bottom = _foot(fig, foot)
-    fig.tight_layout(rect=(0, bottom, 1, 1))
-    _save(fig, path)
-    plt.close(fig)
-
 
 def group_name(g: str) -> str:
     """The display name of a majority group: "none of these" for NONE_GROUP,
@@ -706,103 +464,6 @@ def group_name(g: str) -> str:
     *g* is the group key. Returns the name."""
     return "none of these" if g == NONE_GROUP else GL.label(g, False)
 
-
-# =============================================================
-# FOOTNOTES
-# =============================================================
-
-UNADJUSTED: str = ("Unadjusted means: no controls, no State fixed effects; they "
-                   "describe the sample, not an effect.")
-
-
-def _pct(v: float) -> str:
-    return f"{100 * v:.1f} {GL.PCT}"
-
-
-def cut_note(lo: float, hi: float, n: int) -> str:
-    """The footnote on the tercile cuts: cut once on the H4a estimation sample
-    and used in every panel.
-
-    *lo* and *hi* are the cuts, *n* the H4a sample size. Returns the text."""
-    return (f"Terciles of the {GL.label('poverty', False)} cut once on the H4a "
-            f"estimation sample (n = {n:,}) at {_pct(lo)} and {_pct(hi)}, and used "
-            f"in every panel.")
-
-
-def ci_note() -> str:
-    """The footnote on the whiskers (the CI_KEY interval). No argument; returns
-    the text."""
-    return f"Whiskers: {GL.ci(CI_KEY)}."
-
-
-def panels_note(hyps: Sequence[str]) -> str:
-    """The footnote naming the panels' models, left to right.
-
-    *hyps* are the models. Returns the text."""
-    return f"Panels, left to right: models {', '.join(hyps)}."
-
-
-def period_note(hyps: Sequence[str]) -> str:
-    """The footnote on the period: the change period for H5 panels, the
-    observation year otherwise.
-
-    *hyps* are the models (the first decides). Returns the text."""
-    return (f"Period {GL.period(Y0, Y1)}." if hyps[0].startswith("H5")
-            else f"Period {Y1}.")
-
-
-def sign(hyps: Sequence[str]) -> str:
-    """The footnote on the outcomes' sign convention (GL.sign_note).
-
-    *hyps* are the models. Returns the text."""
-    return GL.sign_note([MODEL[h][2] for h in hyps])
-
-
-def bins_note(rows: list[dict], merges: dict, hyps: Sequence[str]) -> str:
-    """The footnote on the bins: width, open top bin, the merge rule with the
-    bins it merged, and the range of bin n.
-
-    *rows* are bin_rows' rows, *merges* its merged bins per model, *hyps* the
-    models. Returns the text."""
-    ns = [r["n"] for r in rows]
-    merged = "; ".join(
-        f"{h}: " + ", ".join(f"{_pct(lo)}-{_pct(hi)}" if np.isfinite(hi)
-                             else f"{_pct(lo)} and above" for lo, hi in merges[h])
-        for h in hyps if merges[h])
-    return (f"Bins of {100 * BIN_WIDTH:.0f} {GL.PP} from 0 to {_pct(BIN_TOP)}, one open "
-            f"bin at {_pct(BIN_TOP)} and above; a bin with fewer than {MIN_BIN_N} "
-            f"tracts is merged into its left neighbour "
-            f"({'merged bins: ' + merged if merged else 'no bin merged'}). "
-            f"Dot at the mean {GL.label('poverty', False)} of its bin. Bin n from "
-            f"{min(ns):,} to {max(ns):,}.")
-
-
-def lowess_note(samples: dict, hyps: Sequence[str], clips: dict, ends: dict) -> str:
-    """The footnote on the LOWESS figure: the smoother's settings, where each
-    curve ends, the clipped y-axes with the points outside, and the n per panel.
-
-    *samples* maps each model to its sample, *hyps* are the models, *clips* and
-    *ends* as for draw_lowess. Returns the text."""
-    parts = [f"LOWESS (frac = {LOWESS_FRAC}, it = {LOWESS_IT}), no confidence band, "
-             f"no model, unadjusted; every tract is one point, no jitter.",
-             f"LOWESS drawn from 0 to the 99th percentile of the "
-             f"{GL.label('poverty', False)}: "
-             + ", ".join(f"{h} {_pct(ends[h])}" for h in hyps) + "."]
-    if "H4a" in hyps:
-        parts.append("H4a is binary: the curve only, no points.")
-    for h, (lo, hi, n_out) in clips.items():
-        k = OUTCOME[MODEL[h][2]][1]
-        unit = GL.UNIT[OUTCOME[MODEL[h][2]][0]]
-        parts.append(f"{h}: y-axis clipped to the 1st-99th percentile "
-                     f"({_fmt(k * lo, unit)} to {_fmt(k * hi, unit)}); {n_out:,} "
-                     f"points outside.")
-    parts.append("n: " + ", ".join(f"{h} {len(samples[h]):,}" for h in hyps) + ".")
-    return " ".join(parts)
-
-
-# =============================================================
-# MAPS
-# =============================================================
 
 def crs_class(share) -> np.ndarray:
     """The CRS map class of each crs_discount_share in *share*: 0 for exactly
@@ -955,62 +616,15 @@ def main(allow_dirty: bool = False, force: bool = False,
                         written, base_dir)
     core_io.write_table(pd.DataFrame(lw4 + lw5), tables_dir, OUT_LOWESS, written, base_dir)
 
-    pov = GL.label("poverty", False)
-    cut = cut_note(lo, hi, n_cut)
+    # The two figures of the thesis (CL-5.2): Figures 5 and 6, the maps. The
+    # tables above keep the figure names of the group-mean figures as labels.
     fig = lambda stem: os.path.join(figures_dir, f"{stem}.png")  # noqa: E731
-
-    draw_terciles(terc, H4_GROUPS,
-                  f"Observed NFIP protection in {Y1} by {pov} tercile",
-                  " ".join([period_note(H4_GROUPS),
-                            f"Universe: {_universes(samples, H4_GROUPS)}.",
-                            cut, UNADJUSTED, ci_note(), panels_note(H4_GROUPS)]),
-                  fig(FIG_H4_TERCILES), lo, hi, False)
-    draw_terciles(terc, H5,
-                  f"Change {GL.period(Y0, Y1)} by {pov} tercile",
-                  " ".join([period_note(H5), f"Universe: {_universes(samples, H5)}.",
-                            cut, UNADJUSTED, sign(H5), ci_note(), panels_note(H5)]),
-                  fig(FIG_H5_TERCILES), lo, hi, True)
-    draw_majority(major, H4_GROUPS,
-                  f"Observed NFIP protection in {Y1} by the majority group of the tract",
-                  " ".join([period_note(H4),
-                            f"Majority group: a group with more than "
-                            f"{100 * MAJORITY_SHARE:.0f} {GL.PCT} of the tract "
-                            f"population (ACS B03002); 'none of these' covers "
-                            f"other-majority and no-majority tracts. Tract counts "
-                            f"and population on the H4a sample.",
-                            f"Universe: {_universes(samples, H4_GROUPS)}.",
-                            UNADJUSTED, ci_note(), panels_note(H4_GROUPS)]),
-                  fig(FIG_H6_MAJORITY))
-    draw_bins(b4, H4, f"Observed NFIP protection in {Y1} by {pov}, raw bins",
-              " ".join([period_note(H4), bins_note(b4, m4, H4), UNADJUSTED,
-                        ci_note(), panels_note(H4)]),
-              fig(FIG_H4_BINS), False)
-    draw_bins(b5, H5, f"Change {GL.period(Y0, Y1)} by {pov}, raw bins",
-              " ".join([period_note(H5), bins_note(b5, m5, H5), UNADJUSTED,
-                        sign(H5), ci_note(), panels_note(H5)]),
-              fig(FIG_H5_BINS), True)
-    clips4 = {h: clip_limits(samples[h][MODEL[h][2]]) for h in H4
-              if GL.UNIT[OUTCOME[MODEL[h][2]][0]] in DOLLAR_UNITS}
-    # every H5 panel is clipped: single tracts reach several hundred per cent
-    clips5 = {h: clip_limits(samples[h][MODEL[h][2]]) for h in H5}
-    ends = {h: curve_end(samples[h]["poverty"]) for h in (*H4, *H5)}
-    draw_lowess(lw4, samples, H4, f"Observed NFIP protection in {Y1} by {pov}, "
-                f"every tract", " ".join([period_note(H4),
-                                          lowess_note(samples, H4, clips4, ends),
-                                          panels_note(H4)]),
-                fig(FIG_H4_LOWESS), False, clips4, ends)
-    draw_lowess(lw5, samples, H5, f"Change {GL.period(Y0, Y1)} by {pov}, every tract",
-                " ".join([period_note(H5), lowess_note(samples, H5, clips5, ends),
-                          sign(H5), panels_note(H5)]),
-                fig(FIG_H5_LOWESS), True, clips5, ends)
     map_classes, map_shapes = draw_maps(samples, base_dir, figures_dir)
     for stem, counts in map_classes.items():
         print(f"  {stem}: " + ", ".join(f"{k} {v:,}" for k, v in counts.items()))
     produced = [os.path.join(tables_dir, f) for f in
                 (OUT_TERCILES, OUT_MAJORITY, OUT_BINS, OUT_LOWESS)]
-    for stem in (FIG_H4_TERCILES, FIG_H5_TERCILES, FIG_H6_MAJORITY, FIG_H4_BINS,
-                 FIG_H5_BINS, FIG_H4_LOWESS, FIG_H5_LOWESS, FIG_MAP_MAJORITY,
-                 FIG_MAP_CRS):
+    for stem in (FIG_MAP_MAJORITY, FIG_MAP_CRS):
         written.append(core_io.project_relative(fig(stem), base_dir))
         produced.append(fig(stem))
 

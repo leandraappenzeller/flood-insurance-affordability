@@ -172,17 +172,6 @@ EXTRA_INPUTS: dict[str, tuple[str, ...]] = {}
 EXCLUDE_OUTPUTS: dict[str, tuple[str, ...]] = {
     "04_acs_data_load": ("data/raw/acs_B01001_<year>.parquet",
                          "data/raw/acs_B03002_<year>.parquet"),
-    # SQ3-DIR: 11's committed manifests still list the files under their old
-    # labels (H4e -> H7a/H7b, H5e -> EXIT, H7 -> MIS) until its next run
-    # (run_sq3dir) writes the new names (EXTRA_OUTPUTS / _PRIMARY below)
-    "11_SQ3_equity": ("output/figures/sq3/diagnostics/H4e-share_crs_discount_share.png",
-                      "output/figures/sq3/diagnostics/H4e-depth_crs_depth.png",
-                      "output/figures/sq3/diagnostics/H4e-depth-5_crs_depth.png",
-                      "output/figures/sq3/diagnostics/H5e_presence_exit.png",
-                      "output/figures/sq3/diagnostics/H5e-nosize_presence_exit.png",
-                      "output/figures/sq3/diagnostics/H5e-2_presence_exit.png",
-                      "output/figures/sq3/sq3_H7_misclassification.png",
-                      "output/tables/sq3/primary/sq3_h7_misclassification.csv"),
 }
 # Outputs a manifest does not list, with the reason.
 EXTRA_OUTPUTS: dict[str, tuple[str, ...]] = {
@@ -194,12 +183,6 @@ EXTRA_OUTPUTS: dict[str, tuple[str, ...]] = {
         # hansen_replication.manifest.json is the legacy format (inputs as a
         # dict, no /outputs); the table it describes sits beside it
         "output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv",),
-    # SQ3-DIR: the EXIT diagnostics under their new names and the new verdict
-    # table, both lanes, until 11's next run (run_sq3dir) lists them
-    "11_SQ3_equity": ("output/figures/sq3/diagnostics/EXIT_presence_exit.png",
-                      "output/figures/sq3/diagnostics/EXIT-nosize_presence_exit.png",
-                      "output/figures/sq3/diagnostics/EXIT-2_presence_exit.png",
-                      "output/tables/sq3/primary/sq3_verdicts.csv"),
 }
 # The same, for outputs of the primary run only. Emptied by run_d49 (e85ea32),
 # which wrote 11's manifests with the H4e / H5e outputs (D4.9 pre-listed them).
@@ -213,38 +196,6 @@ EXTRA_OUTPUTS_PRIMARY: dict[str, tuple[str, ...]] = {
             "floor_ceiling_tract_<year>.parquet", "granularity.csv", "lowess.csv",
             "new_business.csv", "residual_structure.csv", "sensitivity.csv"))
     + ("output/figures/diagnostics/sq2_dii_diagnostic.png",),
-    # FIG-LR-1: 15's next run (run_fig_lr) writes the events copy; the long-run
-    # table and figure normalise to paths its manifest already lists
-    "15_nfip_long_run_policy_count": (
-        "output/tables/pipeline/nfip_long_run/nfip_reform_events.csv",),
-    # SQ1-2020: 09f's first run (run_sq1b) writes its manifest; until then its
-    # outputs (prefixed sq1_benchmark_, register SQ1-2020 D2) are pre-listed
-    "09f_SQ1_benchmark_2020": (
-        "data/processed/sq1_benchmark_fiar_tract_<year>.parquet",
-        "data/raw/benchmark_<year>/sq1_benchmark_acs_B19001_<year>.parquet",
-        "data/raw/benchmark_<year>/sq1_benchmark_acs_B19013_<year>.parquet",
-        "data/raw/benchmark_<year>/sq1_benchmark_acs_retrieval_<year>.json",
-        "output/tables/sq1/benchmark_<year>/sq1_benchmark_01_sample_audit.csv",
-        "output/tables/sq1/benchmark_<year>/sq1_benchmark_02_fiar_distribution_<year>.csv",
-        "output/tables/sq1/benchmark_<year>/sq1_benchmark_03_benchmark_comparison_<year>.csv",
-        "output/tables/sq1/benchmark_<year>/sq1_benchmark_04_attrition_<year>.csv",
-        "output/tables/sq1/benchmark_<year>/sq1_benchmark_05_comparison_<year>_<year>.csv",
-        "output/tables/sq1/benchmark_<year>/sq1_benchmark_manifest.json"),
-    # FIG-B20: 13's next run (run_figb20) draws the SQ1-2020 figure; until its
-    # manifest lists it, the PNG is pre-listed
-    "13_figures": ("output/figures/sq1/fiar_benchmark_<year>_vs_<year>.png",),
-    # FIG-SM-1: the stakeholder map's first run (run_fig_sm) writes its manifest;
-    # until then the figures and the manifest are pre-listed
-    "stakeholder_map": ("output/figures/diagnostics/nfip_stakeholder_map.pdf",
-                        "output/figures/diagnostics/nfip_stakeholder_map.png",
-                        "output/tables/provenance/stakeholder_map_manifest.json"),
-    # SQ3-DIR: 11's primary-only files under their new names (H7, MIS) until its
-    # next run (run_sq3dir) lists them
-    "11_SQ3_equity": ("output/figures/sq3/diagnostics/H7a_crs_discount_share.png",
-                      "output/figures/sq3/diagnostics/H7b_crs_depth.png",
-                      "output/figures/sq3/diagnostics/H7b-5_crs_depth.png",
-                      "output/figures/sq3/sq3_misclassification.png",
-                      "output/tables/sq3/primary/sq3_misclassification.csv"),
 }
 # Where the declarations and manifests missed what the code does (D4.6,
 # 2026-10-09), each fixed in code by D4.8 and realised in the record by the
@@ -276,14 +227,6 @@ FINDINGS: dict[str, str] = {
                "manifest (CL-4.7) predates core_io.stage_manifest and lists no inputs "
                "and no outputs. D4.7b: stage_inputs of its own, recorded in the "
                "manifest; the outputs pre-listed until run_d47b",
-    "FIG-LR-1": "15 draws the long-run figure 1978-2025 from two new tracked "
-                "references (declared in stage_inputs) and copies the reform "
-                "events beside its tables; until run_fig_lr its committed manifest "
-                "does not list the copy, so the copy is pre-listed",
-    "FIG-SM-1": "scripts/stakeholder_map.py draws the stakeholder map from two new "
-                "tracked references (declared in stage_inputs) and writes a stage "
-                "manifest; until run_fig_sm no manifest is committed, so its two "
-                "figures and the manifest itself are pre-listed",
 }
 # Stages whose manifest paths are relative to the run root (base_dir=RUN_ROOT),
 # so in a pass "data/..." is the pass tree's and "../../data/raw" the shared raw.

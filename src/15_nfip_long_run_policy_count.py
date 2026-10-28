@@ -18,9 +18,7 @@ INPUTS    data/processed/nfip_sfh_analysis.parquet  <- 03
             nfip_sfh_analysis for the 2023/2024 median check - so 15 runs after 03. The feasibility
             table is reproduced in section [6], declared since D4.8 (D4.6-2)
 OUTPUTS   output/figures/diagnostics/nfip_policies_in_force_<year>_<year>.png
-          output/figures/diagnostics/nfip_policies_in_force_<year>_<year>_plain.png
           output/figures/diagnostics/nfip_sfh_median_premium_<year>_<year>.png
-          output/figures/diagnostics/nfip_sfh_portfolio_<year>_<year>.png
           output/tables/pipeline/nfip_long_run/nfip_<year>_source_bridge.csv
           output/tables/pipeline/nfip_long_run/nfip_diagnostic_reproduction.csv
           output/tables/pipeline/nfip_long_run/nfip_jurisdiction_scope.csv
@@ -39,7 +37,9 @@ OUTPUTS   output/figures/diagnostics/nfip_policies_in_force_<year>_<year>.png
             rows are not policies; local vs API at the same date; monthly effective-date coverage;
             50+DC vs territories; Puerto Rico 2013-2015; the reproduction; why SQ1-SQ3 are
             unaffected; the owner-SFH median premium (CL-4.11) and portfolio (CL-4.12).
-            provenance.json is a copy of the manifest. Figures drawn here, not by 13
+            provenance.json is a copy of the manifest. Figures drawn here, not by 13: since
+            CL-5.2 the two of the thesis, policies in force 1978-2025 (Figure 2) and the
+            owner-SFH median premium 2009-2025 (Figure 3)
             log output/logs/nfip_long_run_policy_count.log
 RUN       python src/15_nfip_long_run_policy_count.py --allow-dirty
           python src/15_nfip_long_run_policy_count.py --allow-dirty --api-all-years
@@ -57,9 +57,7 @@ CONTENTS  1 IMPORTS                       (imports)
                                           sfh_portfolio_reference,
                                           sfh_portfolio_table
           8 SERIES ASSEMBLY               sanity_check, gate_verdicts
-          9 FIGURE                        write_diagnostic_figure,
-                                          write_sfh_premium_figure,
-                                          write_sfh_portfolio_figure,
+          9 FIGURES                       write_sfh_premium_figure,
                                           long_run_table, draw_reform_events,
                                           write_long_run_figure
           10 MAIN                         main
@@ -225,16 +223,11 @@ OUT_MANIFEST: str = os.path.join("output", "tables", "pipeline", "nfip_long_run"
                                  "nfip_long_run_policy_count_manifest.json")
 OUT_DIR: str = os.path.join("output", "tables", "pipeline", "nfip_long_run")
 FIG_DIR: str = os.path.join("output", "figures", "diagnostics")
-# The figure with the FEMA published series overlaid, and the same figure
-# with the reconstructed series only.
-FIG_FILES: tuple[str, ...] = ("nfip_policies_in_force_2009_2025.png",
-                              "nfip_policies_in_force_2009_2025_plain.png")
 # CL-4.11: the median annual premium of owner-occupied single-family policies.
 SFH_PREMIUM_TABLE: str = "nfip_sfh_median_premium_2009_2025.csv"
 SFH_PREMIUM_FIG: str = "nfip_sfh_median_premium_2009_2025.png"
 # CL-4.12: coverage, deductibles and contents take-up of owner-SFH policies.
 SFH_PORTFOLIO_TABLE: str = "nfip_sfh_portfolio_2009_2025.csv"
-SFH_PORTFOLIO_FIG: str = "nfip_sfh_portfolio_2009_2025.png"
 # FIG-LR: policies in force 1978-2025, FEMA's published counts to 2008 and this
 # stage's series from 2009, one line; the reform events it marks, copied beside it.
 LONG_RUN_TABLE: str = "nfip_policies_in_force_1978_2025.csv"
@@ -269,9 +262,6 @@ SFH_PREMIUM_REAL_COLUMN: str = f"median_premium_real_{SFH_PREMIUM_REAL_YEAR}"
 SFH_PREMIUM_CHECK_YEARS: tuple[int, ...] = (2023, 2024)
 #: Table 05 reports these for the FIAR sample only (09 joins the retained tracts).
 TABLE05_POLICY_LEVEL_MEDIAN: dict[int, float] = {2023: 797.0, 2024: 907.0}
-#: Risk Rating 2.0: new policies from 2021-10-01, renewals from 2022-04-01.
-RR2_NEW_POLICIES: str = "2021-10-01"
-RR2_RENEWALS: str = "2022-04-01"
 #: CBO (2017) p. 19: the 2016 median premium of primary single-family non-condo
 #: policies at 31 August 2016 - a cross-check note, not an input.
 CBO_2016_MEDIAN_PREMIUM: float = 450.0
@@ -1482,88 +1472,8 @@ def puerto_rico_table(juris: pd.DataFrame, national: pd.DataFrame) -> pd.DataFra
 
 
 # #####################################################################
-# 9  FIGURE  (diagnostic only; the frozen figure pipeline is untouched)
+# 9  FIGURES  (Figures 2 and 3 of the thesis)
 # #####################################################################
-
-def write_diagnostic_figure(series: pd.DataFrame, path: str,
-                            with_published: bool = True) -> bool:
-    """A plain line chart of the series for human review.
-
-    with_published=False draws the reconstructed series only: no FEMA published
-    series and no legend, on the same axes, under the first title line only.
-
-    Project plotting defaults, deliberately: this figure exists to let a person
-    look at the numbers, and the thesis-facing version belongs to the figure
-    refactor, not here. A year with no observation is shaded and annotated;
-    the line itself joins the observed years (no year of 2009-2025 is missing).
-
-    *series* is the national series, *path* the PNG written. Returns False
-    when matplotlib is unavailable (the figure is skipped), True otherwise.
-    """
-    try:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-    except ImportError as exc:     # D4.4: only a missing matplotlib skips the figure
-        print(f"  figure skipped: matplotlib unavailable ({type(exc).__name__}: {exc})")
-        return False
-
-    obs = series[series.policies_in_force.notna()]
-    missing = series[series.policies_in_force.isna()]
-
-    fig, ax = plt.subplots(figsize=(10, 5.5))
-    ax.plot(obs.year, obs.policies_in_force / 1e6, marker="o", label="Reconstructed (OpenFEMA "
-                                                                     "microdata)")
-    off_years = [y for y in FEMA_PUBLISHED_PIF if y in set(series.year)]
-    if with_published and off_years:
-        ax.plot(off_years, [FEMA_PUBLISHED_PIF[y] / 1e6 for y in off_years],
-                marker="s", linestyle="--", label="FEMA published (calendar year-end)")
-    for _, r in missing.iterrows():
-        ax.axvspan(r.year - 0.4, r.year + 0.4, alpha=0.12, color="grey")
-        ax.annotate("no\nobservation", (r.year, ax.get_ylim()[0]),
-                    ha="center", va="bottom", fontsize=GL.STYLE_ANNOT)
-    ax.set_xlabel("Year")
-    ax.set_ylabel(f"{GL.label('policies_in_force').capitalize()} at 31 December (million)")
-    title = f"National NFIP {GL.label('policies_in_force')}, 31 December of each year"
-    if with_published:
-        title += "\nSUM(policyCount); all NFIP jurisdictions"
-    ax.set_title(title)
-    ax.set_xticks(list(series.year))
-    ax.tick_params(axis="x", rotation=45)
-    ax.grid(alpha=0.3)
-    if with_published:
-        ax.legend()
-    fig.tight_layout()
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fig.savefig(path, dpi=150)
-    plt.close(fig)
-    return True
-
-
-def _sfh_footnote(prem_tbl: pd.DataFrame, statistic: str,
-                  gap: dict[int, dict] | None = None, extra: str = "") -> str:
-    """The SFH portfolio figure's footnote (the premium figure carries
-    SFH_PREMIUM_NOTE since FIG-PR2): universe, snapshot, *statistic*,
-    deflator, source, the NULL buildingDescriptionCode range (read from the
-    premium table's notes), *extra*, the 2025 rule and the universe gap."""
-    nulls = [n for n in prem_tbl.notes.dropna() if "NULL on" in n]
-    shares = [float(n.split("NULL on ")[1].split("%")[0]) for n in nulls]
-    gap_sentence = portfolio_gap_note(gap)
-    return (
-        "Universe: owner-occupied single-family policies (nfip_universes owner_sfh, the "
-        "predicate stages 00 and 03 apply), 50 states + DC. Snapshot: policies in force "
-        "at 31 December (07_acs_nfip_match.in_force_predicate; cancelled policies "
-        f"excluded); statistic: {statistic}. Deflator: BLS "
-        f"CPI-U annual average (CUUR0000SA0), to {SFH_PREMIUM_REAL_YEAR} {GL.USD}. "
-        "Source: OpenFEMA FimaNfipPoliciesV2, local extract pulled 2026-08-25. "
-        f"buildingDescriptionCode is NULL on {min(shares):.0f}-{max(shares):.0f} % "
-        "of the "
-        "rows depending on the year; filter 23 keeps them, so the predicate screens "
-        "building types unevenly across years. "
-        + (f"{extra} " if extra else "")
-        + f"{LAST_YEAR} is taken from the extract and shown only when its "
-          f"local-vs-API check at 31 December {LAST_YEAR} passed."
-        + (f" {gap_sentence[0].upper()}{gap_sentence[1:]} (F-130)." if gap_sentence else ""))
 
 
 #: FIG-PR2: the SFH median premium figure in the long-run layout. Its x-limits
@@ -1595,81 +1505,6 @@ def write_sfh_premium_figure(tbl: pd.DataFrame, events: pd.DataFrame, path: str)
         tick_years=None, column=SFH_PREMIUM_REAL_COLUMN, scale=1.0, y_max=SFH_PREMIUM_Y_MAX,
         label_y=tuple(v / LONG_RUN_Y_MAX * SFH_PREMIUM_Y_MAX for v in LONG_RUN_LABEL_Y),
         ylabel=SFH_PREMIUM_YLABEL)
-
-
-def write_sfh_portfolio_figure(tbl: pd.DataFrame, prem_tbl: pd.DataFrame, path: str,
-                               gap: dict[int, dict] | None = None) -> bool:
-    """Three panels: coverage per policy and the combined deductible per policy,
-    nominal (solid) and real 2024 USD (dashed), and the share with contents
-    cover; y from 0 in every panel, the two RR 2.0 dates marked. Years without a
-    value are not drawn. The footnote is the premium figure's plus the
-    deductible-mapping sentence.
-
-    *tbl* is the portfolio table, *prem_tbl* the premium table (for the
-    footnote), *path* the PNG written, *gap* the universe gap. Returns False
-    when matplotlib is unavailable, True otherwise."""
-    try:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-    except ImportError as exc:     # D4.4: only a missing matplotlib skips the figure
-        print(f"  figure skipped: matplotlib unavailable ({type(exc).__name__}: {exc})")
-        return False
-
-    obs = tbl[tbl.coverage_per_policy_nominal.notna()]
-    fig, axes = plt.subplots(3, 1, figsize=(10, 11.5), sharex=True)
-    panels = (
-        (axes[0], "coverage_per_policy_nominal",
-         f"coverage_per_policy_real_{SFH_PREMIUM_REAL_YEAR}",
-         f"Coverage per policy ({GL.USD})"),
-        (axes[1], "combined_deductible_per_policy_nominal",
-         f"combined_deductible_per_policy_real_{SFH_PREMIUM_REAL_YEAR}",
-         f"Combined deductible per policy ({GL.USD})"),
-    )
-    for ax, nom, real, ylabel in panels:
-        ax.plot(obs.year, obs[nom], "-", marker="o", color="#1f4e79", label="nominal")
-        ax.plot(obs.year, obs[real], "--", marker="o", color="#1f4e79", mfc="white",
-                label=f"real, {SFH_PREMIUM_REAL_YEAR} {GL.USD}")
-        ax.set_ylim(0, 1.15 * float(obs[[nom, real]].max().max()))
-        ax.set_ylabel(ylabel)
-        ax.legend(loc="lower left")
-    axes[2].plot(obs.year, obs.share_with_contents_cover, "-", marker="o",
-                 color="#1f4e79")
-    axes[2].set_ylim(0, 1.05)
-    axes[2].set_ylabel("Share with contents cover")
-    for ax in axes:
-        for date in (RR2_NEW_POLICIES, RR2_RENEWALS):
-            y, m, d = (int(x) for x in date.split("-"))
-            ax.axvline(y + (m - 1) / 12 + (d - 1) / 365, color="#555555", lw=0.8, ls=":")
-        ax.grid(alpha=0.3)
-    axes[0].text(0.98, 0.98, "Risk Rating 2.0 (new policies Oct 2021, renewals Apr 2022)",
-                 transform=axes[0].transAxes, ha="right", va="top", fontsize=GL.STYLE_ANNOT,
-                 color="#555555", bbox=dict(facecolor="white", edgecolor="none", pad=1.5),
-                 zorder=5)
-    axes[2].set_xticks(list(obs.year))
-    axes[2].tick_params(axis="x", rotation=45)
-    axes[2].set_xlabel("Year (snapshot at 31 December)")
-    axes[0].set_title(f"NFIP owner-occupied single-family policies: coverage, "
-                      f"deductible and contents cover, {int(obs.year.min())}-"
-                      f"{int(obs.year.max())}")
-    note = _sfh_footnote(
-        prem_tbl,
-        "means across policies of building plus contents coverage and of the combined "
-        "deductible (building plus contents where covered), and the share of policies "
-        "with contents cover (10_SQ2_indicators' definitions)",
-        gap,
-        extra=("Deductible dollars: FEMA's deductible codes mapped to USD through "
-               "nfip_universes.DEDUCTIBLE_USD, the project's one code table; a NULL or "
-               "unmapped code is left out of the deductible means."
-               + (" " + DEDUCTIBLE_2009_NOTE
-                  if DEDUCTIBLE_2009_YEAR in set(obs.year) else "")))
-    fig.text(0.01, 0.01, GL.wrap(note, 0.94 * fig.get_figwidth(), 7.0), ha="left",
-             va="bottom", fontsize=7.0, color="#555555")
-    fig.tight_layout(rect=(0, 0.12, 1, 1))
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fig.savefig(path, dpi=150)
-    plt.close(fig)
-    return True
 
 
 # --- FIG-LR: policies in force 1978-2025 (chapter 2 background) -------------
@@ -2288,18 +2123,11 @@ def main(allow_dirty: bool = False, force: bool = False,
         fh.write(events_text)
     written.append(core_io.project_relative(events_copy, base_dir))
 
+    # The two figures of the thesis (CL-5.2): Figure 3, the owner-SFH median
+    # premium, and Figure 2, policies in force 1978-2025.
     fig_written: list[str] = []
-    for fig_name, with_published in zip(FIG_FILES, (True, False), strict=True):
-        fig_path = os.path.join(base_dir, FIG_DIR, fig_name)
-        if write_diagnostic_figure(series, fig_path, with_published=with_published):
-            written.append(core_io.project_relative(fig_path, base_dir))
-            fig_written.append(fig_path)
     fig_path = os.path.join(base_dir, FIG_DIR, SFH_PREMIUM_FIG)
     if write_sfh_premium_figure(sfh_tbl, events, fig_path):
-        written.append(core_io.project_relative(fig_path, base_dir))
-        fig_written.append(fig_path)
-    fig_path = os.path.join(base_dir, FIG_DIR, SFH_PORTFOLIO_FIG)
-    if write_sfh_portfolio_figure(pf_tbl, sfh_tbl, fig_path, gap=pf_gap):
         written.append(core_io.project_relative(fig_path, base_dir))
         fig_written.append(fig_path)
     fig_path = os.path.join(base_dir, FIG_DIR, LONG_RUN_FIG)

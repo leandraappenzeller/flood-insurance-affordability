@@ -437,7 +437,7 @@ class TestDiagnosticsNameTheirFailures:
 
     def test_a_clean_fit_records_no_failure(self):
         res, frame, g = self._fit()
-        out, _ = SQ3.diagnostics(res, frame, "y", ("x",), "ols", g, ("c",))
+        out = SQ3.diagnostics(res, frame, "y", ("x",), "ols", g, ("c",))
         assert out["diag_failures"] == ""
         assert np.isfinite(out["vif_max"]) and np.isfinite(out["cooks_max"])
 
@@ -448,7 +448,7 @@ class TestDiagnosticsNameTheirFailures:
             raise np.linalg.LinAlgError("Singular matrix")
         monkeypatch.setattr(oi, "variance_inflation_factor", singular)
         res, frame, g = self._fit()
-        out, _ = SQ3.diagnostics(res, frame, "y", ("x",), "ols", g, ("c",))
+        out = SQ3.diagnostics(res, frame, "y", ("x",), "ols", g, ("c",))
         assert out["diag_failures"] == "vif: LinAlgError: Singular matrix"
         assert np.isnan(out["vif_max"])
         assert np.isfinite(out["cooks_max"])          # the other checks still ran

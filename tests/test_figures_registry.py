@@ -41,7 +41,7 @@ def fig():
 def test_stems_unique_and_groups_allowed(fig):
     stems = [f.stem for f in fig.FIGURES]
     assert len(stems) == len(set(stems))
-    assert fig.GROUPS == ("sq1", "sq2", "casestudies", "data")
+    assert fig.GROUPS == ("sq1", "sq2", "data")
     for f in fig.FIGURES:
         assert f.group in fig.GROUPS, f.stem
         assert f.output == f"output/figures/{f.group}/{f.stem}.png"
