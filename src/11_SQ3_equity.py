@@ -75,7 +75,8 @@ HYPOTHESES AND MODELS
                                                                      excl. rescue
         H4b  max-coverage share             GLM Binomial on a share  observed
                                             = fractional logit
-                                            (Papke & Wooldridge 1996)
+                                            (Papke & Wooldridge 1996,
+                                            Sec. 2, eqs. 4, 5 and 9)
         H4b-USD  mean coverage per policy   GLM Gamma (log link)     observed
                  (sensitivity: the dollar form H4b had until CL-4.9)
         H4c  contents coverage share        fractional logit         observed
