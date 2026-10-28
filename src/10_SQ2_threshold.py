@@ -1793,13 +1793,12 @@ def regime_relationship(fit: dict[str, Any], vcov: np.ndarray, tau_hat: float) -
     # in `names` order. One-sided, H1: J > 0, by the delta method on HC0.
     #
     # WHAT IT IS NOT. It is NOT a test for the PRESENCE of a discontinuity. The
-    # model imposes one by construction: two free intercepts guarantee J != 0
-    # almost surely whether or not the true function jumps. Under a KINK -- a
-    # continuous function with a slope change, which is what a threshold in a
-    # behavioural response usually looks like -- the true J is zero and this
-    # estimate is uninformative about the kink (Hidalgo, Lee & Seo 2019,
-    # Prop. 1 and Remark 1). tau is also treated as KNOWN (Hansen 2000,
-    # Lemma A.12); its own uncertainty is Stage 2b's, not folded in here.
+    # unrestricted fit is discontinuous almost surely even when the true function
+    # is continuous (Hidalgo, Lee & Seo 2019, p. 295). Under a KINK -- a
+    # continuous function with a slope change -- the threshold estimate converges
+    # at rate n^(-1/3) and is not asymptotically normal (ibid., Prop. 1 and
+    # Remark 1). tau is also treated as KNOWN (Hansen 2000, Lemma A.12); its own
+    # uncertainty is Stage 2b's, not folded in here.
     #
     # It therefore NEVER reaches a verdict. assign_h3_verdict does not take it,
     # and tests/test_sq2_iut.py mutates this p across its whole range and
@@ -2876,8 +2875,10 @@ LEVEL_SHIFT_INFERENTIAL_STATUS: str = (
 LEVEL_JUMP_NOTE: str = (
     "delta-method test conditional on the jump specification (Hansen 2000, "
     "Lemma A.12; tau treated as known); not a test for the presence of a "
-    "discontinuity; under a kink the estimate is uninformative (Hidalgo, Lee & "
-    "Seo 2019, Prop. 1, Remark 1)")
+    "discontinuity: the unrestricted fit is discontinuous almost surely even "
+    "when the true function is continuous, and under a kink the threshold "
+    "estimate converges at rate n^(-1/3) and is not asymptotically normal "
+    "(Hidalgo, Lee & Seo 2019, Prop. 1, Remark 1 and p. 295)")
 LEVEL_JUMP_NOTE_CONTROLLED: str = (
     "NOT COMPUTED for a controlled specification: with controls in the design "
     "the fitted value at tau depends on where the controls are evaluated, and "

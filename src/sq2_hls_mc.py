@@ -38,11 +38,11 @@ REGISTER  A.3-A.7 of docs/sq2_hls_grid_bootstrap_algorithm.md; CL-1 B3
 
 WHAT IS BEING VALIDATED, AND AGAINST WHAT
 ------------------------------------------
-HLS estimate the scale with Epanechnikov + the minimum-MSE bandwidth of Haerdle
-& Linton. This project uses leave-one-out CV on the r2 regression instead —
-A.3's DEVIATION. The Monte Carlo therefore compares TWO BANDWIDTH RULES against
-one published table, and A.7 says so explicitly: "if the gate fails, the
-bandwidth rule (CV vs min-MSE) is the first suspect". The bandwidth rule is not
+HLS (Section 5) estimate the scale with Epanechnikov + the minimum-MSE bandwidth
+of Haerdle & Linton (1994). This project uses the rule of thumb
+a = 2.344 * s_q * n^(-1/5) instead (A.3, amended 2026-08-21). The Monte Carlo
+therefore compares TWO BANDWIDTH RULES against one published table; if the gate
+fails, the bandwidth rule is the first suspect (A.7). The bandwidth rule is not
 tuned here under any circumstances.
 
 THE ESTIMATED MODEL
@@ -142,10 +142,10 @@ def assert_delta_literals(atol: float = 5e-5) -> None:
 # ---------------------------------------------------------------------------
 # A.7 — the 30 validation cells, as literals
 # ---------------------------------------------------------------------------
-# Tables 1 (p. 18), 2 (p. 20) and 3 (p. 22), bootstrap coverage rows, each cell
-# zeta = 0.90 / 0.95 / 0.99. Transcribed from the reference file and checked
-# against a checksum computed FROM that file, so a silent edit on either side
-# fails rather than passes.
+# HLS Tables 1 and 2 (p. 300) and 3 (p. 301) of the JoE version, coverage
+# columns of the bootstrap rows (B/rap), each cell zeta = 0.90 / 0.95 / 0.99.
+# Transcribed from the reference file and checked against a checksum computed
+# FROM that file, so a silent edit on either side fails rather than passes.
 A7_CELLS: list[dict[str, Any]] = [
     # --- Table 1: design A, q_t != x_t ------------------------------------
     {"design": "A", "phi": "1/4", "gamma0": "median", "n": 100, "cov": [0.756, 0.833, 0.928]},
@@ -252,9 +252,10 @@ def simulate(design: str, phi: str | None, gamma0_pos: str, n: int,
 
     THE ESTIMATED DESIGN IS PER SETTING (A.7, author decision 2026-08-21, which
     HLS Section 5 does not state). B and C: x_t = (1, q_t)'. A: x_t = (1, x_t)',
-    with q_t NOT a regressor, following Hansen (2000, Section 4.2) — Table 1's
-    header "q_t != x_t" says the threshold variable is a separate variable
-    there. All coefficients switch in every setting.
+    with q_t NOT a regressor, following Hansen (2000, Section 4.2), although HLS
+    eq. 2 assumes q_t is an element of x_t — Table 1's header "q_t != x_t" says
+    the threshold variable is a separate variable there. All coefficients switch
+    in every setting.
 
     `production_structure=True` overrides this for setting A only, giving
     (1, x_t, q_t): the threshold variable as a regressor PLUS a further

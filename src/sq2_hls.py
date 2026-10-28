@@ -117,9 +117,9 @@ def epanechnikov(u: np.ndarray | float) -> np.ndarray:
 
     Symmetric, twice continuously differentiable on the interior, kappa_2 = 1/5
     and kappa_4 = 3/35 — a SECOND-order kernel. A.3 Remark 2 shows a
-    fourth-order kernel (kappa_2 = 0) drives xi_hat to a limit that is not zeta
-    unless the error variance is constant at gamma_0, which is why A.10 forbids
-    one. Nothing here is tunable.
+    fourth-order kernel (kappa_2 = kappa_3 = 0) makes xi_hat inconsistent unless
+    E(eps^2 | q = gamma_0) = E(eps^2), which is why A.10 forbids one. Nothing
+    here is tunable.
     """
     u = np.asarray(u, dtype=float)
     out = np.zeros_like(u)
@@ -1099,6 +1099,9 @@ def _sse_sweep(q: np.ndarray, W: np.ndarray, Y: np.ndarray,
 
 def _xi_star_by_group(q, W, Y, grid, i_star, a):
     """xi_hat* (eq. 18) for every draw, grouped by the draw's own gamma_hat*.
+
+    The denominator is S*_n(theta_hat*), the bootstrap objective (17) at its
+    minimiser, not the printed S_n (A.5 READING).
 
     Draws landing on the same grid point share a design, so they share one
     factorisation. Without the grouping this is B least-squares solves per
