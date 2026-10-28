@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-28T07:37:18+00:00",
-  "runtime_seconds": 54.47,
+  "executed_utc": "2026-10-28T09:08:46+00:00",
+  "runtime_seconds": 37.492,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "0ce7ed7704731f8fb440c5e18783a86adf9d91b7",
+    "commit": "03636d150bb0c9285f1e46218ae2655eb14e62bc",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -40,10 +40,6 @@
     {
       "path": "data/reference/cpi_u_reference.csv",
       "sha256": "4285e9523042a225e85c8b23581d3fcd8ca1764648cdd6592c9b483f4137dd11"
-    },
-    {
-      "path": "output/tables/pipeline/nfip_long_run/feasibility_2000_2025/annual_policy_snapshot_counts_2000_2025.csv",
-      "sha256": "076fbf53e993baee18b376535ad95265990f404f0a685d5b2effcfced7cb154c"
     },
     {
       "path": "data/reference/fema_policies_in_force_1978_2018.csv",
@@ -76,13 +72,6 @@
         "sha256": "4285e9523042a225e85c8b23581d3fcd8ca1764648cdd6592c9b483f4137dd11",
         "size_bytes": 3354,
         "modified_utc": "2026-10-05T07:55:09+00:00",
-        "status": "read"
-      },
-      {
-        "path": "output/tables/pipeline/nfip_long_run/feasibility_2000_2025/annual_policy_snapshot_counts_2000_2025.csv",
-        "sha256": "076fbf53e993baee18b376535ad95265990f404f0a685d5b2effcfced7cb154c",
-        "size_bytes": 8202,
-        "modified_utc": "2026-09-28T11:23:32+00:00",
         "status": "read"
       },
       {
@@ -800,17 +789,8 @@
   "outputs": [
     "output/tables/pipeline/nfip_long_run/nfip_policies_in_force_2009_2025.csv",
     "output/tables/pipeline/nfip_long_run/nfip_policies_in_force_validation_2009_2018.csv",
-    "output/tables/pipeline/nfip_long_run/nfip_policycount_counting_unit_diagnostic.csv",
-    "output/tables/pipeline/nfip_long_run/nfip_2025_source_bridge.csv",
-    "output/tables/pipeline/nfip_long_run/nfip_source_completeness.csv",
-    "output/tables/pipeline/nfip_long_run/nfip_jurisdiction_scope.csv",
-    "output/tables/pipeline/nfip_long_run/nfip_puerto_rico_diagnostic.csv",
-    "output/tables/pipeline/nfip_long_run/nfip_diagnostic_reproduction.csv",
-    "output/tables/pipeline/nfip_long_run/nfip_sfh_counting_unit_safety_check.csv",
     "output/tables/pipeline/nfip_long_run/nfip_sfh_median_premium_2009_2025.csv",
-    "output/tables/pipeline/nfip_long_run/nfip_sfh_portfolio_2009_2025.csv",
     "output/tables/pipeline/nfip_long_run/nfip_policies_in_force_1978_2025.csv",
-    "output/tables/pipeline/nfip_long_run/nfip_reform_events.csv",
     "output/figures/diagnostics/nfip_sfh_median_premium_2009_2025.png",
     "output/figures/diagnostics/nfip_policies_in_force_1978_2025.png"
   ],
@@ -829,11 +809,6 @@
     {
       "path": "data/reference/cpi_u_reference.csv",
       "produced_by": "(tracked; BLS CPI-U annual averages, scripts/cpi_u_fetch.py)",
-      "status": "present"
-    },
-    {
-      "path": "output/tables/pipeline/nfip_long_run/feasibility_2000_2025/annual_policy_snapshot_counts_2000_2025.csv",
-      "produced_by": "(tracked; the completed 2000-2025 feasibility diagnostic)",
       "status": "present"
     },
     {
@@ -944,11 +919,11 @@
       "dataset": "FimaNfipPolicies",
       "dataset_version": 2,
       "http_requests_made": 0,
-      "cache_hits": 1095,
+      "cache_hits": 1065,
       "cache_path": "data/raw/openfema_v2_api/nfip_snapshot_partitions.json",
       "cache_sha256": "aadb3d2062539e58124d3ede8b497b7d2ee421ae11375a68a928e4a61e617345",
       "cache_entries": 1095,
-      "queried_utc": "2026-10-28T07:37:18.002107+00:00",
+      "queried_utc": "2026-10-28T09:08:46.533267+00:00",
       "deprecation": "v2 frozen 2026-06-01; withdrawn 2026-10-15; successor v3",
       "filter_shape": "canonical in-force rule translated to OData and asserted against 07's SQL predicate; snapshot partitioned by effective-date month, partition sum checked against an independent total",
       "lookback_months": 48,
@@ -1015,28 +990,11 @@
       "2025-12-31"
     ],
     "passed": true,
-    "last_year_published": true
-  },
-  "sfh_portfolio_check": {
-    "rows": "the extract's owner_sfh rows 03 holds, joined by id",
-    "equal_to_03": true,
-    "tolerance": {
-      "counts": 0,
-      "shares": 1e-09,
-      "dollar_means_usd": 1.0
+    "pct_difference_local_vs_api": {
+      "2024": 0.0,
+      "2025": 0.0
     },
-    "universe_gap": {
-      "2023": {
-        "n_rows": 7878,
-        "n_census_tract_null": 7858,
-        "pct": 0.31562639098169104
-      },
-      "2024": {
-        "n_rows": 1736,
-        "n_census_tract_null": 1725,
-        "pct": 0.0705502922797823
-      }
-    }
+    "last_year_published": true
   },
   "scope": {
     "headline": "all NFIP jurisdictions (50 states + DC + territories)",
