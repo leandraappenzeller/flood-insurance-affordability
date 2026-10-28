@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-15T15:17:31+00:00",
-  "runtime_seconds": 45.997,
+  "executed_utc": "2026-10-28T09:02:30+00:00",
+  "runtime_seconds": 48.405,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "8bd15eba272cac3ae27085463ec9cc54b7790e3c",
+    "commit": "5727ad8e27baa729848560f1c64a3beaa6501afa",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -837,9 +837,6 @@
     "output/tables/sq1/primary/05_context_change_2023_2024.csv",
     "output/tables/sq1/primary/06_fiar_percentiles_by_year.csv",
     "output/tables/sq1/primary/07_burden_band_comparison_2024.csv",
-    "output/tables/sq1/appendix/illustrative/top_fiar_tracts_2024.csv",
-    "output/tables/sq1/appendix/illustrative/top_premium_tracts_2024.csv",
-    "output/tables/sq1/diagnostics/top_fiar_tracts_2024_no_policy_floor_UNSTABLE.csv",
     "output/tables/sq1/diagnostics/sample_attrition_reconciliation.csv",
     "output/tables/sq1/diagnostics/income_denominator_precision.csv",
     "output/tables/sq1/diagnostics/income_weighting_replication.csv"
