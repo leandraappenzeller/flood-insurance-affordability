@@ -293,7 +293,7 @@ def morans_i_block_residuals(values, blocks):
     w_ij = 1/(m_c - 1) for i != j in block c of size m_c.
 
     Returns (I, E[I], z, p) with E[I] = -1/(n-1) and p from the normal
-    approximation (Cliff & Ord 1972). z'Wz uses the closed form
+    approximation (standard result for Moran's I). z'Wz uses the closed form
     (sum_c z_c)^2 - sum_c z_c^2 per block, so the whole statistic stays O(n)
     rather than materialising an n x n weight matrix.
 

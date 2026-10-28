@@ -35,7 +35,7 @@ CONTRACT  Text pin: "figure_path = os.path.join(RUN_ROOT, FIGURE_REL)"
           (test_pass_safety). The model and what its numbers are worth follow.
 REGISTER  CL-3.10 (piecewise-regression 1.5.0)
 
-THE MODEL. piecewise_regression.Fit (Pilgrim 2021, JOSS; Muggeo's iterative
+THE MODEL. piecewise_regression.Fit (Pilgrim 2021, JOSS; Muggeo 2003, iterative
 algorithm) with one breakpoint:
 
     y = c + alpha1 * x + beta1 * max(x - psi, 0) + e,   x = FIAR
