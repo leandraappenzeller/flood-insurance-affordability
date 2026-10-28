@@ -98,7 +98,7 @@ TOLERANCE: float = 0.02
 #: MC-U (2026-10-06): which statistic the region compares. "kernel" is A.4 as
 #: validated, xi_hat^-1 QLR_n against the quantiles of xi_hat*^-1 QLR*, and the
 #: default everywhere. "none" drops the scale on BOTH sides: QLR_n against the
-#: quantiles of the raw QLR* (Gong & Seo 2025). "both" evaluates the two on the
+#: quantiles of the raw QLR*. "both" evaluates the two on the
 #: SAME draws; its kernel arm is a kernel-only run, draw for draw.
 SCALES: tuple[str, ...] = ("kernel", "none", "both")
 
