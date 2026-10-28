@@ -54,7 +54,7 @@ MOBILE_HOME_FLOOR_CODE: int = 5
 # run 01..20). It is kept because removing it would move `owner_sfh`, and
 # `owner_sfh` must not move. MEASURED (D4.1, 2026-10-06, raw extract): 0 of
 # 2,503,867 (2023) and 0 of 2,462,392 (2024) owner-SFH policies in force carry
-# code 0, so admitting it changes no count (docs/sq2_parked_items.md, closure).
+# code 0, so admitting it changes no count (D4.1 closure of the parked list).
 BASE_BUILDING_DESCRIPTION_CODES: tuple[int, ...] = (1, 20, 0)
 
 PRIMARY_UNIVERSE: str = "owner_sfh"

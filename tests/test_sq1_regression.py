@@ -36,10 +36,9 @@ A ledger entry describes a TRANSITION from one frozen baseline to the next. Once
 the chain has been run and the baseline re-frozen from that run, the transition
 has happened: the declared columns no longer differ from the baseline, and the
 entry is spent. It is then RETIRED — stamped with the date and the reason by
-`_retire` and moved, verbatim, into
-docs/sq1_regression_ledger_retired_2026-09-17.md — rather than deleted, so the
-record of what changed and why survives. That record lives in the archive file
-rather than in this one; the author decision
+`_retire` and moved out of `LEDGER`. Until CL-5.7 (2026-10-28) the retired
+entries were kept verbatim in an archive file under docs/; it was deleted with
+the analysis final and survives in the history; the author decision
 that moved it is docs/decisions_sq1.md, entry "CL-2 B4", section 4. `LEDGER`
 holds only entries that are still live; retired entries license nothing and are
 not checked for liveness.

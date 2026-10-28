@@ -165,7 +165,7 @@ CONTRACT  ONE FILE, ON PURPOSE. Siblings and tests load this file by path
           (core_io.load_sibling) under many aliases, each an independent copy;
           10b sets _PROC_DIR on its copy and tests monkeypatch
           build_threshold_grid, so every function must share this one namespace
-          (docs/evidence/d3_split_assessment_20261002/). 13 reads
+          (assessment D3, 2026-10-02, docs/decisions_sq1.md). 13 reads
           H3_VERDICT_INSUFFICIENT, H3_ALPHA and intermediates_stem from it.
           Text pins: the RUN_ROOT declaration (test_pass_safety), "resolve_out_
           dirs(mode, RUN_ROOT)" and the load_mandatory_points call spelling

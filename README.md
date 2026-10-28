@@ -267,8 +267,8 @@ CH-1 used on the full-chain run of 2026-10-05: the entry was committed with
 the run, the two modules measured it live against the old baseline (837ace3),
 the author re-captured the baseline from the same run (c0f9b30), the same
 test then reported the change as already in the baseline, and the entry was
-retired - SQ1 entries into `docs/sq1_regression_ledger_retired_2026-09-17.md`,
-SQ2 entries into the module's `RETIRED` list. A batch that changes outputs
+retired - SQ1 entries into an archive file (deleted in CL-5.7; it is in the
+history), SQ2 entries into the module's `RETIRED` list. A batch that changes outputs
 stages its entries switched off, so the modules stay green until the run.
 
 **The content digest.** A manifest records, for every input it read, the
@@ -290,7 +290,6 @@ a session cache outside the tree instead.
 | `docs/decisions_sq2.md` | SQ2 threshold decisions. |
 | `docs/decisions_sq3.md` | The retired coastal/inland SQ3. |
 | `docs/decisions_sq4.md` | The equity analysis, which became today's SQ3 on 2026-08-14. |
-| `docs/sq2_parked_items.md` | The parked list, closed in D4.1 (a record, not a queue). |
 | `docs/raw_inputs_provenance.md` | Where every raw input came from, with checksums. |
 | `docs/data_flow.md` | The generated data-flow diagram and edge list (section 3). |
 
@@ -314,8 +313,8 @@ are left as they are on purpose:
   split of a stage's main can be proved byte-identical only by re-running the
   stages, and it buys a reader less than this README, the data-flow diagram
   and the docstrings. Modules stay whole because siblings and tests load them
-  by path and rely on one namespace
-  (`docs/evidence/d3_split_assessment_20261002/`).
+  by path and rely on one namespace (assessment D3, 2026-10-02, in
+  `docs/decisions_sq1.md`).
 - **Module-level state.** Five `global` statements set module state once in
   `main()` (09, 09b, 09d: the income basis with its paths or sample
   definition; 10: `_PROC_DIR`; `sq2_slopes`: the threshold module). They carry

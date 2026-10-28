@@ -108,6 +108,6 @@ No number moved in any of them: six tables changed only in their prose column,
 the primary manifest in `/sample/definition` and `/sample/vintage_rescue`, and
 the robustness manifest in the three primary digests it records. The ledger
 entries that licensed exactly those columns were proved live against the old
-baseline, then spent by this re-freeze, and are retired verbatim in
-`docs/sq1_regression_ledger_retired_2026-09-17.md`. The other 67 artefacts are
+baseline, then spent by this re-freeze, and were retired verbatim into an
+archive file (deleted in CL-5.7, 2026-10-28; it is in the history). The other 67 artefacts are
 byte-identical across this re-freeze.
