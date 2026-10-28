@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-15T15:20:06+00:00",
-  "runtime_seconds": 49.235,
+  "executed_utc": "2026-10-28T15:08:18+00:00",
+  "runtime_seconds": 47.072,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "2e7258c5e970e13aa786bc8bcab3f180de77ca40",
+    "commit": "4fa091f77abb97c7b957a37d0a1f6dd7e494e2b4",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -133,7 +133,7 @@
         "path": "data/processed/fiar_tract_B25119_owner_2023.parquet",
         "sha256": "3a81bdb7910a888271a463367f6aa93dfdf4757edfe9b8fd89b1fd1ed25c8ce1",
         "size_bytes": 5584364,
-        "modified_utc": "2026-10-15T15:17:34+00:00",
+        "modified_utc": "2026-10-28T15:06:01+00:00",
         "status": "read",
         "content_sha256": "content-v1:a4f20895eaa03dd2bd3a55025d861ada2cd66083e50c1103e25ced678bf72cff"
       },
@@ -141,7 +141,7 @@
         "path": "data/processed/fiar_tract_B25119_owner_2024.parquet",
         "sha256": "95fdf410e586f0456f072d365e4f2b8c3f0f50ce9a1e64d7e73e82516c37df54",
         "size_bytes": 5603945,
-        "modified_utc": "2026-10-15T15:17:34+00:00",
+        "modified_utc": "2026-10-28T15:06:01+00:00",
         "status": "read",
         "content_sha256": "content-v1:f8aee0d58957b9939f099a340199115311291b9c08d1a7750476450b2193fe8c"
       },
@@ -905,7 +905,7 @@
     "sha256": {
       "01_sample_and_rr2_audit.csv": "3673683f88456507807b265be2adc1715b19b27a3988f5597b616eb8ffdbf109",
       "02_fiar_distribution_2024.csv": "0205229cfc268543e7e62e80e46c2342277a64f9ea00e1a7a1be0eb20f01e1bf",
-      "03_benchmark_comparison_2024.csv": "a4ad5ef6089d559644ab3c3615939ea427d65c64c2af9a436295f4a4f86c0765",
+      "03_benchmark_comparison_2024.csv": "7a5dd0b4961872a74bd9b6910f85c8fc5b67a7a6ab55e7dd60f7b02ef97a0dba",
       "04_h1_summary_2024.csv": "6d4037769ee976cd6eb393a0b0f2bc44f4a230db7931334f2f7a89bf367498af",
       "05_context_change_2023_2024.csv": "ee609b2d28accb84a62c8b217d700cc393bd4ee5fbd1314772958dad4b9b2945",
       "06_fiar_percentiles_by_year.csv": "47304411e1836ad4b12f3e5194ae852075c7aee3d5e51e13b704e730a12fdde5",
