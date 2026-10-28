@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "acs_analysis_2024 tracts with owner_occupied > 0",
   "pass_role": "primary",
-  "executed_utc": "2026-10-28T07:34:34+00:00",
-  "runtime_seconds": 14.134,
+  "executed_utc": "2026-10-28T09:06:50+00:00",
+  "runtime_seconds": 17.117,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "2b31aed6473028531d615b5f74c3f3c8f474d147",
+    "commit": "4458a4356b3c521d7fc72ba489b1fe04cf732cc2",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -853,8 +853,6 @@
     "output/tables/sq3/primary/sq3_zero_policy_logit.csv",
     "output/tables/sq3/primary/sq3_state_risk_vs_uptake.csv",
     "output/tables/sq3/primary/sq3_overview_summary.csv",
-    "output/tables/sq3/primary/sq3_overview_income_brackets.csv",
-    "output/tables/sq3/primary/sq3_overview_profile.csv",
     "output/figures/sq3/sq3_map_presence_universe_2024.png"
   ],
   "descriptive_only": true,
