@@ -471,8 +471,8 @@ def run(mode: str) -> tuple[pd.DataFrame, dict[str, Any]]:
         "Hansen thresholds on literacy while keeping x = [1, gdp60, iony, pgro, sch]. "
         "This estimator's _null_design is [1, q, X], so the threshold variable is always "
         "a regressor; passing q = lit yields a six-column null model where Hansen has five. "
-        "Not reachable through existing parameters -- see the module docstring. "
-        "TODO(author decision).")
+        "Not reachable through existing parameters -- see the module docstring; "
+        "not approximated.")
 
     frame = pd.DataFrame(rows)
     frame["run_mode"] = mode

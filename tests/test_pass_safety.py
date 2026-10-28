@@ -250,7 +250,7 @@ class TestConfiguration:
 
 class TestPrimaryOnlyStages:
     """A stage whose paths merely RESOLVE under a pass is not a stage whose
-    design has been specified for that pass. These seven abort instead.
+    design has been specified for that pass. These eight abort instead.
 
     PASS-1 (author rulings 2026-09-30, R3): 09c and 13 are in the pass chain
     and come off the list; 09 and 09b (X-025, now enforced) and 11b and 11c
