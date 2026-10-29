@@ -88,7 +88,7 @@ _acs = core_io.load_sibling("04_acs_data_load.py", "acs_data_load")
 # 2  PROVENANCE
 # #####################################################################
 ANALYSIS_NAME: str = ("ACS B03002 race/ethnicity by tract "
-                      "(H9 supporting equity extension)")
+                      "(H6 supporting equity extension)")
 LOG_PATH: str = os.path.join("output", "logs", "acs_race_load.log")
 OUT_MANIFEST: str = os.path.join("output", "tables", "provenance",
                                  "acs_race_load_manifest.json")
@@ -219,7 +219,7 @@ def download_table(c: Census, table_def: dict[str, Any], table_id: str,
         raise RuntimeError(
             f"No data collected for {table_id} {analysis_year}. This stage "
             "raises rather than skipping the save: a partial race panel would "
-            "silently narrow the H9 extension sample.")
+            "silently narrow the H6 extension sample.")
 
     df = pd.concat(frames, ignore_index=True)
     df = _acs.convert_numeric_columns(df)
@@ -433,7 +433,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         seed=None,                      # this stage draws no randomness
         stale_inputs=_stale,
         extra={
-            "role": ("ACS B03002 race/ethnicity panel for the H9 supporting "
+            "role": ("ACS B03002 race/ethnicity panel for the H6 supporting "
                      "equity extension; ADDITIVE — modifies no canonical file"),
             "declared_inputs": _declared,
             "config": {

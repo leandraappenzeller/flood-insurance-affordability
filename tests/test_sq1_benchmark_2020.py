@@ -104,7 +104,7 @@ ALLOWED_DIRS = ("output/tables/sq1/benchmark_2020/", "data/raw/benchmark_2020/",
 
 
 def test_every_output_is_prefixed_and_in_an_allowed_directory(m):
-    paths = m.output_paths(REPO)
+    paths = m.output_paths()
     assert len(paths) == 10
     for p in paths:
         assert os.path.basename(p).startswith("sq1_benchmark_"), p
@@ -361,7 +361,7 @@ def test_write_outputs_writes_exactly_its_targets(m, tmp_path):
     on_disk = sorted(os.path.relpath(os.path.join(d, f), tmp_path).replace("\\", "/")
                      for d, _, fs in os.walk(tmp_path) for f in fs)
     assert on_disk == sorted(written)
-    expected = [p for p in m.output_paths(str(tmp_path))
+    expected = [p for p in m.output_paths()
                 if "data/raw/" not in p and not p.endswith("manifest.json")]
     assert on_disk == sorted(expected)
 

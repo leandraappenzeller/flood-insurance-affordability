@@ -417,11 +417,6 @@ UNMATCHED_VINTAGE_FAMILY: tuple[str, ...] = (
 
 _SQ2T_OUTCOMES: tuple[str, ...] = ("CER", "CDI", "DII")
 
-# The regime-fit panels draw the FIAR bivariate cell: in a controlled fit the
-# fitted values carry the control contribution and would not lie on the drawn
-# line. For CDI and DII that is not the thesis primary (the controlled cell in
-# the tables); it stays so until the controlled regime fit at control means
-# (threshold_h3_control_means.csv) is implemented.
 _SQ2T_FIG_CANDIDATE = "FIAR"
 _SQ2T_FIG_SPEC = "bivariate"
 

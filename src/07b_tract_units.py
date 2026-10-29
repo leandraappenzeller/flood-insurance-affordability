@@ -226,8 +226,7 @@ def read_unit_files(proc_dir: str, years) -> tuple[pd.DataFrame, pd.DataFrame]:
 # 3  PURE UNIT RULES
 # =============================================================
 # A rescue code is a GEOID_TRACT_10 that is not a GEOID_TRACT_20 after the
-# Connecticut rename. Between 2023 and 2024 the policies under rescue codes
-# fell from 109,204 to 27,824.
+# Connecticut rename.
 #
 # The rule:
 #   graph      bipartite, 2010 codes on one side and 2020 codes on the other;

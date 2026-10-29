@@ -86,15 +86,9 @@ class TestOnlyTheDefiningFiltersDiffer:
 
 class TestBuildingDescriptionCodes:
 
-    @pytest.mark.parametrize("universe", ["owner_sfh"])
-    def test_the_other_universes_do_not_admit_18_or_19(self, universe):
-        codes = U._building_description_codes(universe)
-        assert 18 not in codes and 19 not in codes
-
-    @pytest.mark.parametrize("universe", U.UNIVERSES)
-    def test_every_universe_admits_the_production_base_codes(self, universe):
+    def test_the_production_base_codes_are_admitted(self):
         """Including the undocumented 0: removing it would move owner_sfh."""
-        codes = U._building_description_codes(universe)
+        codes = U._building_description_codes()
         for code in (1, 20, 0):
             assert code in codes
 

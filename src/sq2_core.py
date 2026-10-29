@@ -232,8 +232,7 @@ def aggregate_outcome_year(
 
 def aggregate_outcome_year_ct_harmonised(
     con: duckdb.DuckDBPyConnection, nfip_path: str, year: int, include_controls: bool,
-    crosswalk_path: str, ct_relationship_path: str, context: str = "",
-    include_crs: bool = False,
+    crosswalk_path: str, ct_relationship_path: str, include_crs: bool = False,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Aggregate a year's outcomes with Connecticut keys as in fiar_tract.
 
@@ -257,9 +256,6 @@ def aggregate_outcome_year_ct_harmonised(
         Census tract crosswalk, passed to core_geo.harmonize_ct_tracts.
     ct_relationship_path : str
         Census Connecticut relationship file, passed on likewise.
-    context : str, default ""
-        Name of the caller, meant for error messages; the function does
-        not use it.
     include_crs : bool, default False
         As in `aggregate_outcome_year`.
 

@@ -1443,7 +1443,6 @@ def benchmark_inferential_status(ci_lo: float, ci_hi: float, benchmark: float) -
 
 
 def benchmark_verdict_directional(
-    estimate: float,
     ci_lo: float,
     ci_hi: float,
     benchmark: float,
@@ -1455,8 +1454,6 @@ def benchmark_verdict_directional(
 
     Parameters
     ----------
-    estimate : float
-        FIAR estimate as a ratio. The function body does not use it.
     ci_lo : float
         Lower bound of the 95% interval.
     ci_hi : float

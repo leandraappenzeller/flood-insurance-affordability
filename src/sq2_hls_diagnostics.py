@@ -196,7 +196,7 @@ def _step1(y, q, W, c, need_xi=True):
 # ---------------------------------------------------------------------------
 # E7
 # ---------------------------------------------------------------------------
-def e7_grids(q, grid, sse_seq, gamma_hat, y, W, g_ref=E7_G_REF):
+def e7_grids(q, grid, sse_seq, gamma_hat, y, g_ref=E7_G_REF):
     """Build E7's three bootstrap grids for one sample.
 
     Parameters
@@ -211,8 +211,6 @@ def e7_grids(q, grid, sse_seq, gamma_hat, y, W, g_ref=E7_G_REF):
         Threshold estimate.
     y : numpy.ndarray
         Outcome.
-    W : numpy.ndarray
-        Regressor matrix. The function body does not use it.
     g_ref : int, default E7_G_REF
         Number of reference quantiles.
 
@@ -268,7 +266,7 @@ def _e7_replications(cell, r, c, n_boot, scale="kernel",
         curve = {"kernel": raw_curve / st["xi"], "none": raw_curve}
         T = {"kernel": raw_T / st["xi"], "none": raw_T}
         step = float(np.mean(np.diff(grid)))
-        built = e7_grids(q, grid, sse, st["gamma_hat"], y, W)
+        built = e7_grids(q, grid, sse, st["gamma_hat"], y)
         rec = {}
         for name in E7_GRID_ORDER:
             bg = built[name]

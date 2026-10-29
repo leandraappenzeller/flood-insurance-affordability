@@ -97,7 +97,7 @@ class TestSmokeE7:
         grid = M.estimation_grid(q)
         sse = M.sse_sweep(q, W, y[:, None], grid)[:, 0]
         gh = float(grid[int(np.argmin(sse))])
-        g = D.e7_grids(q, grid, sse, gh, y, W)
+        g = D.e7_grids(q, grid, sse, gh, y)
         assert np.isclose(np.abs(g["G1"] - gh).min(), 0.0)
         assert np.isclose(np.abs(g["G2"] - gh).min(), 0.0)
         assert np.abs(g["G0"] - gh).min() > 0.0     # the HLS grid need not

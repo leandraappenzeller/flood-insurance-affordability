@@ -181,14 +181,8 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     ]
 
 
-def output_paths(root: str) -> list[str]:
+def output_paths() -> list[str]:
     """Return every file this stage writes, project-relative and sorted.
-
-    Parameters
-    ----------
-    root : str
-        Root the files are written under. The function does not use it;
-        the returned paths are relative to any root.
 
     Returns
     -------

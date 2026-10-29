@@ -1295,7 +1295,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # RESULT: The bottom code is '2,500-' ($2,499); '250,000+' also occurs,
         # so the identification is not degenerate. 13 (2023) and 15 (2024)
         # tracts have a bottom-coded owner median, against 5 per vintage for
-        # median_hh_income. These tracts recur in both vintages:
+        # median_hh_income. Nine tracts recur in both vintages:
         #   06019007102  Fresno County, CA
         #   12057010824  Hillsborough County, FL
         #   13121008400  Fulton County, GA

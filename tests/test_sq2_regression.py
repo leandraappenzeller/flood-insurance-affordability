@@ -1617,7 +1617,18 @@ _CL513_2026_10: tuple[LedgerEntry, ...] = tuple(
     )
     for artefact in ("output/tables/sq2/primary/threshold_h3_summary.csv",
                      "output/tables/sq2/robustness/threshold_h3_robustness.csv"))
-LEDGER = _CL511_2026_10 + _CL513_2026_10
+_CL6_2026_10: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq2/robustness/threshold_h3_robustness.csv",
+        columns=("tau_hat_diff_vs_primary", "tau_hat_reldiff_vs_primary",
+                 "primary_tau_in_variant_ci", "variant_tau_in_primary_ci"),
+        change="removed",
+        task="CL-6 (2026-10-29), code review",
+        reason=("10b no longer writes the four tau-comparison columns, which no "
+                "variant ever filled; no number moves"),
+    ),
+)
+LEDGER = _CL511_2026_10 + _CL513_2026_10 + _CL6_2026_10
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

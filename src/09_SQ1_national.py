@@ -1121,7 +1121,7 @@ def build_benchmark_comparison(
 
         effects = core.benchmark_effect_sizes(estimate, benchmark)
         inside  = core.benchmark_inside_ci(ci_lo, ci_hi, benchmark)
-        verdict = core.benchmark_verdict_directional(estimate, ci_lo, ci_hi, benchmark)
+        verdict = core.benchmark_verdict_directional(ci_lo, ci_hi, benchmark)
 
         conclusion = _benchmark_conclusion(year, bid, estimate, benchmark, effects, inside,
                                            n_boot)
@@ -3051,9 +3051,9 @@ def _audit_primary_year(
 
 
 def _policy_level_block(
-    nfip_path: str, df_fiar_by_year: dict[int, pd.DataFrame], primary: pd.DataFrame,
+    nfip_path: str, df_fiar_by_year: dict[int, pd.DataFrame],
     cpi_u: dict[int, float], geo_paths: tuple[str, str],
-) -> tuple[dict, dict, pd.DataFrame, dict[str, pd.DataFrame], pd.DataFrame]:
+) -> tuple[dict, dict, pd.DataFrame]:
     """Run every query on the policy-level file in one DuckDB connection."""
     crosswalk_path, ct_relationship_path = geo_paths
     # The policy-level record comes first, because table 03 reports the
@@ -3321,7 +3321,7 @@ def main(report_mode: str = "summary") -> None:
                                             warnings)
 
     (premium_by_year, premium_cbo_aligned_by_year,
-     df_ctx) = _policy_level_block(nfip_path, df_fiar_by_year, primary, cpi_u,
+     df_ctx) = _policy_level_block(nfip_path, df_fiar_by_year, cpi_u,
                                    ct_geography_paths(base_dir))
 
     (df_dist, df_bench, df_h1, df_band, df_pct, df_attrition, df_moe,

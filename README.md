@@ -239,10 +239,10 @@ and the stale-input override is `--allow-stale`.
 ## 5. The test suite
 
 `python -m pytest` from the repository root (`pytest.ini` sets `tests/`). The
-suite collects 1,997 tests, and the author's full run with `data/raw/` and
-`data/processed/` present gives "1997 passed": no test is skipped, expected to fail or warns. In a checkout
-without those two folders, the tests that read a file under `data/processed/`
-skip or fail.
+suite collects 1,996 tests, and the author's full run with `data/raw/` and
+`data/processed/` present gives "1996 passed": no test is skipped, expected
+to fail or warns. In a checkout without those two folders, the tests that read
+a file under `data/processed/` skip or fail.
 
 **Docstrings.** `numpydoc lint` checks every docstring against the
 configuration in `pyproject.toml` and prints nothing when all pass. Public

@@ -247,14 +247,14 @@ class TestH1Direction:
     """
 
     def test_above_benchmark_outside_ci_is_supported(self):
-        assert core.benchmark_verdict_directional(0.0095, 0.0093, 0.0098, 0.008) == "supported"
+        assert core.benchmark_verdict_directional(0.0093, 0.0098, 0.008) == "supported"
 
     def test_below_benchmark_outside_ci_is_contradicted_not_merely_unsupported(self):
-        v = core.benchmark_verdict_directional(0.0060, 0.0055, 0.0065, 0.008)
+        v = core.benchmark_verdict_directional(0.0055, 0.0065, 0.008)
         assert v == "contradicted"
 
     def test_benchmark_inside_ci_is_not_supported(self):
-        assert core.benchmark_verdict_directional(0.0082, 0.0075, 0.0090, 0.008) == "not supported"
+        assert core.benchmark_verdict_directional(0.0075, 0.0090, 0.008) == "not supported"
 
     def test_a_departure_in_either_direction_is_detected(self):
         """Departures above and below the benchmark get distinct verdicts.
@@ -262,14 +262,14 @@ class TestH1Direction:
         Neither is 'not supported', so a result opposite to H1 cannot be
         absorbed without notice.
         """
-        above = core.benchmark_verdict_directional(0.02, 0.018, 0.022, 0.008)
-        below = core.benchmark_verdict_directional(0.002, 0.0015, 0.0025, 0.008)
+        above = core.benchmark_verdict_directional(0.018, 0.022, 0.008)
+        below = core.benchmark_verdict_directional(0.0015, 0.0025, 0.008)
         assert above == "supported" and below == "contradicted"
         assert above != below
 
     def test_invalid_interval_is_inconclusive(self):
         assert "inconclusive" in core.benchmark_verdict_directional(
-            0.0095, float("nan"), float("nan"), 0.008)
+            float("nan"), float("nan"), 0.008)
 
 
 class TestOverallVerdict:

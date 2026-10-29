@@ -1968,8 +1968,7 @@ def marginal_effect_rows(hyp: str, spec: str, ycol: str, xcols: Sequence[str],
 # 8  THE STAGE
 # #####################################################################
 
-def policy_counts_2024(base_dir: str, context: str = SCRIPT
-                       ) -> tuple[pd.DataFrame, dict]:
+def policy_counts_2024(base_dir: str) -> tuple[pd.DataFrame, dict]:
     """Count in-force policies per tract code at the POLICY_YEAR snapshot.
 
     The count is sq2_core.aggregate_outcome_year_ct_harmonised, the call
@@ -1981,8 +1980,6 @@ def policy_counts_2024(base_dir: str, context: str = SCRIPT
     ----------
     base_dir : str
         Root the inputs are read under.
-    context : str, default SCRIPT
-        Caller named in the Connecticut rename's messages.
 
     Returns
     -------
@@ -1999,7 +1996,7 @@ def policy_counts_2024(base_dir: str, context: str = SCRIPT
         counts, report = sq2_core.aggregate_outcome_year_ct_harmonised(
             con, os.path.join(base_dir, IN_NFIP), POLICY_YEAR, False,
             os.path.join(base_dir, IN_CROSSWALK), os.path.join(base_dir, IN_CT_REL),
-            context=context, include_crs=True)
+            include_crs=True)
     finally:
         con.close()
     counts = counts[["fips11", "n_policies", *CRS_COUNTS]].copy()

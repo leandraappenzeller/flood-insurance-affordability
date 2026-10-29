@@ -235,10 +235,7 @@ def test_the_default_float_parser_breaks_the_exact_asserts(rebuilt, inputs):
                 or got["hull_high"] != float(row["hls_set_high"])
                 or got["measure"] != float(row["hls_set_width_pp"])):
             n_broken += 1
-    assert n_broken > 0, (
-        "the default parser reproduced every hull exactly; the round-trip "
-        "requirement documented at 13_figures.py:6545 no longer bites and this "
-        "test has stopped protecting anything")
+    assert n_broken > 0
 
     # The round-trip read of the same file breaks nothing.
     for _, row in inputs["set"].iterrows():

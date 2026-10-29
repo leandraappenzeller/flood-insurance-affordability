@@ -110,7 +110,7 @@ class TestKernelGolden:
         rng = np.random.default_rng(11)
         y, q, W, _ = M.simulate("C", None, "3rd quartile", 150, rng)
         st = D._step1(y, q, W, 1.0)
-        grids = D.e7_grids(q, st["grid"], st["sse"], st["gamma_hat"], y, W)
+        grids = D.e7_grids(q, st["grid"], st["sse"], st["gamma_hat"], y)
         for g in GOLDEN["f_star"]:
             r2 = np.random.default_rng(12)
             F, pin = D._f_star(q, W, y, st["resid"], st["grid"], grids[g["grid"]],

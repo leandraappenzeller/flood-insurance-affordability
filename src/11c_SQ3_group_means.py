@@ -797,7 +797,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     dyn = pd.read_parquet(os.path.join(base_dir, E11.IN_DYN))
     fiar24 = pd.read_parquet(os.path.join(base_dir, E11.IN_FIAR24))
     fiar24["fips11"] = fiar24["fips11"].astype(str)
-    counts24, _ct_counts = E11.policy_counts_2024(base_dir, label)
+    counts24, _ct_counts = E11.policy_counts_2024(base_dir)
     t = E11.add_outcomes(E11.build_tract_table(acs, race, dyn, fiar24["fips11"],
                                                counts24))
     nri = pd.read_parquet(os.path.join(base_dir, E11.IN_NRI),

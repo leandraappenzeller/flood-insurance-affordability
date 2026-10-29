@@ -84,7 +84,7 @@ def _occupancy_sql(universe: str) -> str:
     raise ValueError(f"unknown universe {universe!r}")
 
 
-def _building_description_codes(universe: str) -> tuple[int, ...]:
+def _building_description_codes() -> tuple[int, ...]:
     """Return the buildingDescriptionCode values filter 23 admits."""
     return BASE_BUILDING_DESCRIPTION_CODES
 
@@ -139,7 +139,7 @@ def explore_filter_clauses(universe: str,
     if universe not in UNIVERSES:
         raise ValueError(f"unknown universe {universe!r}")
     p = f"{alias}." if alias else ""
-    codes = ", ".join(str(c) for c in _building_description_codes(universe))
+    codes = ", ".join(str(c) for c in _building_description_codes())
 
     out: list[tuple[str, str]] = [
         ("13", f"{p}agricultureStructureIndicator = false"),
@@ -263,7 +263,7 @@ def rule_set(universe: str) -> dict[str, Any]:
         "occupancy_predicate": occupancy_predicate(universe),
         "explore_filters_13_26": explore_filter_sql(universe),
         "building_description_codes_admitted":
-            list(_building_description_codes(universe)) + ["NULL"],
+            list(_building_description_codes()) + ["NULL"],
         "filters_not_applied": FILTERS_NOT_APPLIED[universe],
         "filters_inverted": FILTERS_INVERTED[universe],
         "is_primary_universe": universe == PRIMARY_UNIVERSE,

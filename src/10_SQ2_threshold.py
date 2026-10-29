@@ -3430,9 +3430,8 @@ def _cell_diagnostic_frames(stages: dict[str, Any], sub: pd.DataFrame,
         **dict(zip(("resid_moran_I", "resid_moran_E", "resid_moran_z",
                     "resid_moran_p"),
                    core_stats.morans_i_block_residuals(fit["resid"], c), strict=True)),
-        # sum_i r_i^2 / (n - k), the ordinary residual variance of the
-        # unweighted fit; the "_weighted" suffix is an older column name.
-        "resid_sigma2_weighted": resid_diag["sigma2"],
+        # sum_i r_i^2 / (n - k), the residual variance of the unweighted fit.
+        "resid_sigma2_unweighted": resid_diag["sigma2"],
         "resid_leverage_max": float(resid_diag["leverage"].max()),
         "resid_cooks_d_max": float(resid_diag["cooks_d"].max()),
         "reset_note": ("not computed by design: the threshold IS the modelled "

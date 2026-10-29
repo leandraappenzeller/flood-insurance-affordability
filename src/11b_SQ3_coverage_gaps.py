@@ -949,7 +949,7 @@ def main(allow_dirty: bool = False) -> int:
     # include_controls=True only adds sfha_share (Q3's SFHA share); n_policies is
     # the same count either way.
     counts_full, ct_report = sq2_core.aggregate_outcome_year_ct_harmonised(
-        con, paths["nfip"], YEAR, True, crosswalk, ct_rel, context=SCRIPT)
+        con, paths["nfip"], YEAR, True, crosswalk, ct_rel)
     counts = counts_full[["fips11", "n_policies"]]
     acs = pd.read_parquet(paths["acs"])
     race = pd.read_parquet(paths["race"])

@@ -2730,10 +2730,10 @@ def build_summary(
             return (pd.NA, pd.NA, pd.NA)
         bench = cbo["benchmark_value"]
         before = core.benchmark_verdict_directional(
-            p_est, cbo["ci_low"], cbo["ci_high"], bench)
+            cbo["ci_low"], cbo["ci_high"], bench)
         delta = r_est - cbo["estimate"]
         after = core.benchmark_verdict_directional(
-            r_est, cbo["ci_low"] + delta, cbo["ci_high"] + delta, bench)
+            cbo["ci_low"] + delta, cbo["ci_high"] + delta, bench)
         return (before, after, before == after)
 
     def _row(rid, label, changed, held, year, stat, p_est, r_est,

@@ -61,8 +61,7 @@ output/tables/sq2/robustness/threshold_h2_year_change.csv
 output/tables/sq2/robustness/threshold_h3_robustness.csv
 
 --mode smoke writes to the smoke mirror. The robustness table has one row
-per (variant, outcome); its four tau-comparison columns are always empty.
-The H2 table has one row per outcome. Log output/logs/sq2_robustness.log.
+per (variant, outcome). The H2 table has one row per outcome. Log output/logs/sq2_robustness.log.
 """
 
 # #####################################################################
@@ -562,11 +561,6 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame
         "tau_ci_covers_full_support": r.get("tau_ci_covers_full_support", False),
         "eta_hat_sq": r.get("eta_hat_sq", float("nan")),
         "lr_critical_value": tr.LR_CRITICAL_VALUE,
-        # No variant sets these four, so they are always NaN or empty.
-        "tau_hat_diff_vs_primary": r.get("tau_hat_diff_vs_primary", float("nan")),
-        "tau_hat_reldiff_vs_primary": r.get("tau_hat_reldiff_vs_primary", float("nan")),
-        "primary_tau_in_variant_ci": r.get("primary_tau_in_variant_ci", ""),
-        "variant_tau_in_primary_ci": r.get("variant_tau_in_primary_ci", ""),
         "existence_p_raw": r["existence_p_raw"],
         "multiplicity_correction": r.get("multiplicity_correction", tr.MULTIPLICITY_CORRECTION),
         "threshold_supported": r.get("threshold_supported", False),
