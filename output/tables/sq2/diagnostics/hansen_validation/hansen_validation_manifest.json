@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-08T11:19:10+00:00",
-  "runtime_seconds": 2.392,
+  "executed_utc": "2026-10-29T12:37:54+00:00",
+  "runtime_seconds": 2.962,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "5558c72bb5bfc25d9904656637e0f8042d9418dd",
+    "commit": "1872bb849ac5cdce0feb1d1c1bde0aff21aa5101",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
@@ -773,7 +773,7 @@
   ],
   "target_provenance": {
     "gamma_hat_863": "in-repo: hansen/growth.R prints 'Sub-Sample, Incomes over 863'",
-    "all_other_targets": "author-confirmed 2026-07-29, to be page-verified against Hansen (2000) Section 5 by the author before thesis citation"
+    "all_other_targets": "page-verified by the author against Hansen (2000), Section 5, pp. 587-588"
   },
   "verdict_counts": {
     "pass": 12,
