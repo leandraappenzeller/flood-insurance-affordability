@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-19T12:25:48+00:00",
-  "runtime_seconds": 1.242,
+  "executed_utc": "2026-10-29T12:34:40+00:00",
+  "runtime_seconds": 1.246,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "54502cac65d69dd7dcb675845a57a423e12a1aed",
+    "commit": "e66eead107070ab87cff21750070480e1a2be255",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -40,7 +40,7 @@
     },
     {
       "path": "output/tables/sq2/robustness/threshold_h2_year_change.csv",
-      "sha256": "2798864545f3ceb7d9f2017c2359703518ca1ffcd9247b695a8edaed40036194"
+      "sha256": "8f55a4eedfe545c55b616036db9f551cb3b3838215d844d9f70ab5bc1fb2d9a5"
     }
   ],
   "provenance": {
@@ -49,7 +49,7 @@
         "path": "data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet",
         "sha256": "6be695bf6fd76673d00213b5f134317583e63221ce4aea58e7b14b46113c4bec",
         "size_bytes": 627667,
-        "modified_utc": "2026-10-17T16:47:27+00:00",
+        "modified_utc": "2026-10-29T11:08:54+00:00",
         "status": "read",
         "content_sha256": "content-v1:0e21cb8b189bf02a947df3cb69968f6a02d3ea7575c1159718607be5639838cb"
       },
@@ -57,15 +57,15 @@
         "path": "data/processed/unit_panel_2023_2024.parquet",
         "sha256": "e110b7ab3df0da6a2c6e878d23a2e86bd2c258b07470ce774ea1bcc9766b8b85",
         "size_bytes": 20670001,
-        "modified_utc": "2026-10-08T06:49:18+00:00",
+        "modified_utc": "2026-10-29T11:03:31+00:00",
         "status": "read",
         "content_sha256": "content-v1:e8465b769368e945238a1fb93c8ec50cdc43e73c37cd6c3673c9472b135afaac"
       },
       {
         "path": "output/tables/sq2/robustness/threshold_h2_year_change.csv",
-        "sha256": "2798864545f3ceb7d9f2017c2359703518ca1ffcd9247b695a8edaed40036194",
-        "size_bytes": 4280,
-        "modified_utc": "2026-10-17T17:28:33+00:00",
+        "sha256": "8f55a4eedfe545c55b616036db9f551cb3b3838215d844d9f70ab5bc1fb2d9a5",
+        "size_bytes": 4558,
+        "modified_utc": "2026-10-29T12:29:32+00:00",
         "status": "read"
       }
     ],
@@ -768,7 +768,7 @@
     "output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth.csv",
     "output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_counties.csv"
   ],
-  "role": "descriptive; added 2026-10-19 after the H2 results were known; states no verdict and changes none (H2A-BREADTH)",
+  "role": "descriptive; added after the H2 results were known; states no verdict and changes none (H2A-BREADTH)",
   "states_hypothesis_verdict": false,
   "manifest_path": "output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth_manifest.json"
 }
