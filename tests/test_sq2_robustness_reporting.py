@@ -159,3 +159,19 @@ class TestTheReportingPathExecutes:
                     fn(_frame())
             called += 1
         assert called >= len(_REPORTER_FRAMES), "a known reporter was not exercised"
+
+
+def test_the_analysis_frame_carries_the_weight_h2_reads(monkeypatch):
+    """Check that 10's analysis frame has the weight and cluster columns.
+
+    10b's policy-weighted H2 reads both from the frame it gets from
+    build_analysis_frame; the builders are stubbed, so no data is needed.
+    """
+    tr = _load("10_SQ2_threshold.py", "_tr_for_frame_columns")
+    panel = pd.DataFrame({"n_policies": [3, 7], "county5": ["01001", "01003"]})
+    monkeypatch.setattr(tr, "build_base_panel", lambda proc_dir: (panel.copy(), None))
+    monkeypatch.setattr(tr, "assemble_outcomes", lambda df, con, nfip: (df, None))
+    monkeypatch.setattr(tr, "build_controls", lambda df: df)
+    df = tr.build_analysis_frame("proc", "nfip", announce=False)
+    assert df["weight"].tolist() == [3.0, 7.0]
+    assert df["cluster"].tolist() == ["01001", "01003"]

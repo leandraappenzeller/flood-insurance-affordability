@@ -1095,7 +1095,8 @@ def build_analysis_frame(proc_dir: str, nfip_path: str,
     -------
     pandas.DataFrame
         One row per unit: the base panel, the outcomes, the controls, and
-        the column cluster (county5).
+        the columns weight (n_policies, read by 10b's policy-weighted H2)
+        and cluster (county5).
     """
     con = duckdb.connect()
     try:
@@ -1113,6 +1114,7 @@ def build_analysis_frame(proc_dir: str, nfip_path: str,
     finally:
         con.close()
 
+    df["weight"] = df["n_policies"].astype(float)
     df["cluster"] = df["county5"]
     return df
 

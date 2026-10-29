@@ -865,7 +865,7 @@ def h2_year_change(
             "alpha": alpha,
             "bootstrap_draws": n_boot,
             "seed": seed,
-            # H2 is policy-weighted, so it must not take tr.WEIGHTING, which
+            # H2 is policy-weighted, so it must not take tr.REGRESSION_WEIGHTING, which
             # describes the equal-tract H3 fits.
             "weighting": "policy (w = baseline in-force policies)",
             "weight_variable": "n_policies (baseline in-force policies)",
