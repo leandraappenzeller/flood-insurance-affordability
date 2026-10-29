@@ -25,11 +25,11 @@
 # hls_full_support  carried over from threshold_h3_hls_set.csv. TRUE means the
 #                 confidence set is the entire admissible support, so the
 #                 envelope below spans every candidate threshold the grid
-#                 allows and the set places no restriction at all. The five
-#                 such cells are computed and reported like the rest, and
+#                 allows and the set places no restriction at all. Such
+#                 cells are computed and reported like the rest, and
 #                 flagged so no reader mistakes a full-support envelope for
 #                 an informative one.
-threshold_variable,outcome,specification,primary_specification,is_thesis_primary_cell,intermediates_stem,n_tracts,tau_hat,hls_set_low,hls_set_high,hls_set_width_pp,hls_n_components,hls_full_support,n_accepted_gamma,n_grid_candidates,beta_below_at_tau,beta_below_min,beta_below_max,beta_above_at_tau,beta_above_min,beta_above_max,delta_beta_at_tau,delta_beta_min,delta_beta_max,share_sign,share_sign_p05,n_sign,n_sign_p05,shares_are
+threshold_variable,outcome,specification,primary_specification,is_thesis_primary_cell,intermediates_stem,n_tracts,tau_hat,hls_set_low,hls_set_high,hls_set_width,hls_n_components,hls_full_support,n_accepted_gamma,n_grid_candidates,beta_below_at_tau,beta_below_min,beta_below_max,beta_above_at_tau,beta_above_min,beta_above_max,delta_beta_at_tau,delta_beta_min,delta_beta_max,share_sign,share_sign_p05,n_sign,n_sign_p05,shares_are
 FIAR,CER,bivariate,True,True,CER_FIAR_bivariate,20960,0.004979574077207571,0.004271033440886286,0.02578173278951922,0.021510699348632933,1,False,18368,18811,-12.148194296442911,-20.57776520680487,4.20919655918427,0.5712789742762399,-0.5801708840886977,0.7443931819600527,12.719473270719151,-3.8951211595457282,21.269476104642997,0.12206010452961673,0.030651132404181186,2242,563,descriptive sensitivity over the accepted set; NOT inference and NOT an H3 verdict
 FIAR,CER,censoring_controls,False,False,CER_FIAR_censoring_controls,20960,0.0074102223066692,0.0049539789979757085,0.0075723658818988805,0.00031111136042821005,13,False,478,18811,4.619103362567126,-12.651398996341879,5.098040679511878,0.3536527223499271,0.35022410558853273,0.7459627387451389,-4.265450640217199,-4.70335843652185,13.397361735087017,0.20502092050209206,0.05439330543933055,98,26,descriptive sensitivity over the accepted set; NOT inference and NOT an H3 verdict
 FIAR,CDI,bivariate,False,False,CDI_FIAR_bivariate,19534,0.017877161055505006,0.01574378869817384,0.025874125874125874,0.00988059794939361,5,False,3158,17534,-0.6233690192344524,-0.7105163733151808,-0.5934641396311577,0.15593997447836713,0.01750741545468002,0.3751524422320893,0.7793089937128196,0.6886036580970925,0.9686165818632471,1.0,0.1779607346421786,3158,562,descriptive sensitivity over the accepted set; NOT inference and NOT an H3 verdict
