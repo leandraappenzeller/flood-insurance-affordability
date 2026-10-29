@@ -4,8 +4,8 @@
   "pair": "2024_2025",
   "universe": "owner_sfh",
   "pass_role": "replication_2024_2025",
-  "executed_utc": "2026-10-28T07:42:52+00:00",
-  "runtime_seconds": 15.031,
+  "executed_utc": "2026-10-29T13:35:43+00:00",
+  "runtime_seconds": 21.266,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "b7760a8e99e84d59661519b0728bd7d4da9c5cde",
+    "commit": "eb74ac46518152f20a71c725de47b8cd02f3e7f5",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -35,8 +35,8 @@
     },
     {
       "path": "pairs/2024_2025/data/processed/unit_panel_2024_2025.parquet",
-      "sha256": "e5a8737a991cab25fb843bc17d93c3aa83e01cf8b8fec6d599d43e2c426f378a",
-      "content_sha256": "content-v1:7c54622004d6bc1044dbb9ab9db4d83676895171c46e385a01c71361330ef7bf"
+      "sha256": "cf49bfa7965a03405b3e637ea272d8edc112fec267ef37d1e44050ef78af8335",
+      "content_sha256": "content-v1:5202db45c1922246eb8f3fdaffdfcb437feff679038ac098c543b6f89852acb8"
     }
   ],
   "provenance": {
@@ -45,17 +45,17 @@
         "path": "pairs/2024_2025/data/processed/dyn_panel_unit.parquet",
         "sha256": "ed4c5ec2062cc82901a32e6d68e677f14e40766b037791f9047099dbbaaa48c9",
         "size_bytes": 2211795,
-        "modified_utc": "2026-10-08T09:10:11+00:00",
+        "modified_utc": "2026-10-29T12:44:29+00:00",
         "status": "read",
         "content_sha256": "content-v1:08001e53d061c1749fcd8c5ed332aa6801129a59bfec424b725b4ba89493912a"
       },
       {
         "path": "pairs/2024_2025/data/processed/unit_panel_2024_2025.parquet",
-        "sha256": "e5a8737a991cab25fb843bc17d93c3aa83e01cf8b8fec6d599d43e2c426f378a",
-        "size_bytes": 20013374,
-        "modified_utc": "2026-10-09T09:01:39+00:00",
+        "sha256": "cf49bfa7965a03405b3e637ea272d8edc112fec267ef37d1e44050ef78af8335",
+        "size_bytes": 20013339,
+        "modified_utc": "2026-10-29T12:43:05+00:00",
         "status": "read",
-        "content_sha256": "content-v1:7c54622004d6bc1044dbb9ab9db4d83676895171c46e385a01c71361330ef7bf"
+        "content_sha256": "content-v1:5202db45c1922246eb8f3fdaffdfcb437feff679038ac098c543b6f89852acb8"
       }
     ],
     "environment_files": [
@@ -940,11 +940,10 @@
       "flood_eal"
     ],
     "fixed_effects": "state_fips",
-    "h4a_d": "restores D1 B1 (preregistration_sq4.md A5, A8-A10; decisions_sq4.md:825-826, 1135, 1338)",
-    "h5a_d_h6a_d": "new in CL-3.13, author decision 2026-09-29, not preregistered",
-    "h7": "a choice: the preregistration (D-SPEC H9) names no controls; B1 + State FE as for H4a-d (author ruling 2026-10-09)",
-    "exit": "B1 + State FE + log_n_policies_y0 (book size; EXIT-nosize without it), author ruling 2026-10-09",
-    "r1": "decisions_sq4.md:209-211 applies to no current model"
+    "h4a_d": "B1 + State FE, the recorded specification (D1; preregistration_sq4.md A5, A8-A10; decisions_sq4.md:825-826, 1135, 1338)",
+    "h5a_d_h6a_d": "B1 + State FE; an author choice, not preregistered",
+    "h7": "B1 + State FE as for H4a-d; an author choice, since the preregistration (D-SPEC H9) names no controls",
+    "exit": "B1 + State FE + log_n_policies_y0 (book size; EXIT-nosize without it); an author choice, not preregistered"
   },
   "h7_crs": {
     "field": "crsClassCode, the CRS class used to rate the policy (never community participation)",
