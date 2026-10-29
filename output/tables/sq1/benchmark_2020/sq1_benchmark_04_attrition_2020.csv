@@ -13,7 +13,7 @@ policies,03-9,ratedFloodZone null (no fallback) (removed 111),,3408605,0.9965037
 policies,03-10,subsidizedRateType = 'E' (removed 115),,3408490,0.9964701727551363,
 policies,03-11,rateMethod = 'I' (removed 0),,3408490,0.9964701727551363,
 policies,03-12,disasterAssistanceCoverageRequiredCode = 3 (removed 13),,3408477,0.9964663722123018,
-policies,03-13-26,"explore.py filters (14 variables) (removed 604,465)",,2804012,0.8197513626407809,
+policies,03-13-26,"filters 13-26 (01_nfip_explore.py, 14 variables) (removed 604,465)",,2804012,0.8197513626407809,
 policies (03 breakdown),03-13,fails: r.agricultureStructureIndicator = false (removed 131),,3408346,0.9964280744345084,
 policies (03 breakdown),03-14,"fails: r.condominiumCoverageTypeCode = 'N' (removed 43,220)",,3365126,0.9837927312571845,
 policies (03 breakdown),03-15,"fails: r.construction = false (removed 5,193)",,3359933,0.9822745605695435,

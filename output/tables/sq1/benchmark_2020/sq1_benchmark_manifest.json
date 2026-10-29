@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-28T15:09:47+00:00",
-  "runtime_seconds": 88.053,
+  "executed_utc": "2026-10-29T11:05:33+00:00",
+  "runtime_seconds": 85.13,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "29ea321a53866276dcf12ffd02304531367f5a29",
+    "commit": "94819e076db66400a2b74141766ea606b63d313c",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -42,7 +42,7 @@
     },
     {
       "path": "output/tables/sq1/primary/02_fiar_distribution_2024.csv",
-      "sha256": "ec148dac49cc6a50b36e2811b022da9d14371efbe1e892518ac500dc82acba9e"
+      "sha256": "9afe1d2a9f37e8e39f1e8ec02f49eb070e53b66ba0f9f3a16d4019537261b055"
     }
   ],
   "provenance": {
@@ -70,9 +70,9 @@
       },
       {
         "path": "output/tables/sq1/primary/02_fiar_distribution_2024.csv",
-        "sha256": "ec148dac49cc6a50b36e2811b022da9d14371efbe1e892518ac500dc82acba9e",
-        "size_bytes": 29249,
-        "modified_utc": "2026-10-28T15:05:59+00:00",
+        "sha256": "9afe1d2a9f37e8e39f1e8ec02f49eb070e53b66ba0f9f3a16d4019537261b055",
+        "size_bytes": 29465,
+        "modified_utc": "2026-10-29T11:00:17+00:00",
         "status": "read"
       }
     ],
