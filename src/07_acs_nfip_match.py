@@ -1560,19 +1560,7 @@ def match_acs(
 # #####################################################################
 
 def _reorder_output(df: pd.DataFrame) -> pd.DataFrame:
-    """Put the matched tract frame into the canonical column order.
-
-    Parameters
-    ----------
-    df : pandas.DataFrame
-        Matched tract frame.
-
-    Returns
-    -------
-    pandas.DataFrame
-        The frame with the fixed columns first; the others (provenance,
-        counting unit, MOE) keep their order at the end.
-    """
+    """Put the matched tract frame into the canonical column order."""
     static_cols = [
         "fips11", "state_fips", "propertyState", "analysis_year",
         "n_policies", "mean_premium", "median_premium", "share_with_contents",

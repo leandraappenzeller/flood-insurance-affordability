@@ -42,13 +42,7 @@ BASELINE_DIR = os.path.join(TESTS_DIR, "baseline")
 
 
 def _load_core():
-    """Import sq1_core, which anchors the literature constants.
-
-    Returns
-    -------
-    module
-        The sq1_core module.
-    """
+    """Import sq1_core, which anchors the literature constants."""
     if SRC_DIR not in sys.path:
         sys.path.insert(0, SRC_DIR)
     import sq1_core
@@ -261,13 +255,6 @@ def _link_or_copy(src: str, dst: str) -> None:
 
     The linked files are inputs only; the pipeline writes to none of them,
     so the shared inode cannot change through the temporary root.
-
-    Parameters
-    ----------
-    src : str
-        Existing file.
-    dst : str
-        New path; its directory is created.
     """
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     try:
@@ -621,16 +608,6 @@ def _canonical(*parts: str) -> str:
 
     Nothing is run to produce it: these tests read what the author's run
     wrote.
-
-    Parameters
-    ----------
-    *parts : str
-        Path components below the repository root.
-
-    Returns
-    -------
-    str
-        The absolute path.
     """
     path = os.path.join(REPO_ROOT, *parts)
     if not os.path.exists(path):
@@ -645,16 +622,6 @@ def _snapshot_label(year: int) -> str:
     The label is written here rather than asked of 07, so the file does not
     assert that 07 agrees with itself; TestPredicateSQL pins 07 to the same
     text.
-
-    Parameters
-    ----------
-    year : int
-        Snapshot year.
-
-    Returns
-    -------
-    str
-        The label.
     """
     return (f"policies in force at {year}-12-31, excluding records cancelled on or "
             "before that date")

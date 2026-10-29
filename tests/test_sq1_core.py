@@ -46,18 +46,6 @@ def _load(filename: str, alias: str):
     """Import a numbered stage module by path.
 
     Stage names start with a digit, so a plain import does not work.
-
-    Parameters
-    ----------
-    filename : str
-        File name under src/.
-    alias : str
-        Module name to register.
-
-    Returns
-    -------
-    module
-        The executed module.
     """
     import importlib.util
     spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC, filename))
@@ -67,29 +55,12 @@ def _load(filename: str, alias: str):
 
 
 def _source(filename: str) -> str:
-    """Return the source text of a file under src/.
-
-    Parameters
-    ----------
-    filename : str
-        File name under src/.
-
-    Returns
-    -------
-    str
-        The source text.
-    """
+    """Return the source text of a file under src/."""
     return open(os.path.join(_SRC, filename), encoding="utf-8").read()
 
 
 def _has_primary_outputs() -> bool:
-    """Return whether 09's primary H1 summary table exists.
-
-    Returns
-    -------
-    bool
-        True when output/tables/sq1/primary/04_h1_summary_2024.csv exists.
-    """
+    """Return whether 09's primary H1 summary table exists."""
     return os.path.exists(os.path.join(PRIMARY_DIR, "04_h1_summary_2024.csv"))
 
 
@@ -1388,32 +1359,12 @@ class TestInputDeclarations:
 
 
 def _write_manifest_json(path: str, script: str, pairs, extra=None) -> None:
-    """Write a minimal stage manifest through helpers.write_manifest_json.
-
-    Parameters
-    ----------
-    path : str
-        Manifest file to write.
-    script : str
-        Script name recorded in the manifest.
-    pairs : list of tuple of str
-        (input path, sha256) pairs recorded as inputs.
-    extra : dict or None, optional
-        Further manifest keys.
-    """
+    """Write a minimal stage manifest through helpers.write_manifest_json."""
     helpers.write_manifest_json(path, script, pairs, extra)
 
 
 def _touch(path: str, payload: bytes = b"x") -> None:
-    """Write a small file through helpers.touch.
-
-    Parameters
-    ----------
-    path : str
-        File to write.
-    payload : bytes, default b"x"
-        File content.
-    """
+    """Write a small file through helpers.touch."""
     helpers.touch(path, payload)
 
 

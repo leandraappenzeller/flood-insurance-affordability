@@ -25,26 +25,7 @@ G = core_io.load_sibling("11b_SQ3_coverage_gaps.py", "_coverage_gaps_under_test"
 
 
 def _synthetic(n: int = 400, seed: int = 0):
-    """Build random ACS, race, NRI and policy-count frames for Florida tracts.
-
-    Parameters
-    ----------
-    n : int, default 400
-        Number of tracts.
-    seed : int, default 0
-        Seed of the random generator.
-
-    Returns
-    -------
-    acs : pandas.DataFrame
-        Tenure, poverty and income columns per tract.
-    race : pandas.DataFrame
-        Race and ethnicity shares per tract.
-    nri : pandas.DataFrame
-        FLOOD_EALT per tract, zero for about a fifth of the tracts.
-    counts : pandas.DataFrame
-        Poisson policy counts per tract.
-    """
+    """Build random ACS, race, NRI and policy-count frames for Florida tracts."""
     rng = np.random.default_rng(seed)
     fips = [f"12{c:03d}{i:06d}" for i, c in zip(range(n), rng.integers(1, 30, n), strict=True)]
     acs = pd.DataFrame({

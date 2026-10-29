@@ -125,82 +125,30 @@ MAY_STATE_THE_WINDOW: dict[str, str] = {
 
 
 def _read(rel_path: str) -> str:
-    """Return the text of a file under src/.
-
-    Parameters
-    ----------
-    rel_path : str
-        File name relative to src/.
-
-    Returns
-    -------
-    str
-        File content, read as UTF-8.
-    """
+    """Return the text of a file under src/."""
     with open(os.path.join(SRC_DIR, rel_path), encoding="utf-8") as fh:
         return fh.read()
 
 
 def _src_files() -> list[str]:
-    """Return the Python files directly under src/.
-
-    Returns
-    -------
-    list of str
-        Sorted file names.
-    """
+    """Return the Python files directly under src/."""
     return sorted(f for f in os.listdir(SRC_DIR) if f.endswith(".py"))
 
 
 def _hits(text: str) -> list[tuple[int, str]]:
-    """Return the lines that state the window's open bound.
-
-    Parameters
-    ----------
-    text : str
-        Source text.
-
-    Returns
-    -------
-    list of tuple of (int, str)
-        Line number (from 1) and stripped line of each match.
-    """
+    """Return the lines that state the window's open bound."""
     return [(i, line.strip())
             for i, line in enumerate(text.splitlines(), start=1)
             if WINDOW_BOUND.search(line)]
 
 
 def _name_sites(text: str) -> int:
-    """Count the real uses of a bound in-force name.
-
-    Parameters
-    ----------
-    text : str
-        Source text.
-
-    Returns
-    -------
-    int
-        Number of calls less the prose mentions with empty parentheses.
-    """
+    """Count the real uses of a bound in-force name."""
     return len(NAME_CALL.findall(text)) - len(NAME_PROSE.findall(text))
 
 
 def _line(text: str, pos: int) -> int:
-    """Return the line number of a character offset.
-
-    Parameters
-    ----------
-    text : str
-        Source text.
-    pos : int
-        Character offset into `text`.
-
-    Returns
-    -------
-    int
-        Line number, counted from 1.
-    """
+    """Return the line number of a character offset."""
     return text[:pos].count("\n") + 1
 
 

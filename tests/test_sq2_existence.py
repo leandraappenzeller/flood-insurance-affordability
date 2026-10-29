@@ -47,22 +47,7 @@ _HANSEN_DAT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__fil
 # thr_het.R L176-190, transcribed line by line
 # --------------------------------------------------------------------------
 def _hansen_quick2_sn(Zs: np.ndarray, e: np.ndarray, cqq: np.ndarray) -> np.ndarray:
-    """Compute Hansen's sn sequence with his inner loop, unvectorised.
-
-    Parameters
-    ----------
-    Zs : numpy.ndarray
-        Design matrix sorted by q.
-    e : numpy.ndarray
-        Null residuals in the same order.
-    cqq : numpy.ndarray
-        His cumulative low-regime counts, one per candidate.
-
-    Returns
-    -------
-    numpy.ndarray
-        The statistic sn at each candidate; 0 where mmi is rank-deficient.
-    """
+    """Compute Hansen's sn sequence with his inner loop, unvectorised."""
     n, k = Zs.shape
     mi = np.linalg.inv(Zs.T @ Zs)
     xe = Zs * e[:, None]
@@ -87,30 +72,7 @@ def _hansen_quick2_sn(Zs: np.ndarray, e: np.ndarray, cqq: np.ndarray) -> np.ndar
 
 
 def _setup(q: np.ndarray, y: np.ndarray, X: np.ndarray, trim: float = 0.15):
-    """Build the grid, the prepared design and the sorted null residuals.
-
-    Parameters
-    ----------
-    q : numpy.ndarray
-        Threshold variable.
-    y : numpy.ndarray
-        Outcome.
-    X : numpy.ndarray
-        Extra regressors, possibly with zero columns.
-    trim : float, default 0.15
-        Hansen trimming share of the grid.
-
-    Returns
-    -------
-    grid : numpy.ndarray
-        Candidate thresholds.
-    prep : dict
-        Output of 10's _existence_prepare.
-    Zs : numpy.ndarray
-        Design sorted by q.
-    e : numpy.ndarray
-        Null residuals of the sorted outcome.
-    """
+    """Build the grid, the prepared design and the sorted null residuals."""
     grid = tr.build_threshold_grid_hansen_trim(q, trim, None, 0.0)
     prep = tr._existence_prepare(q, X, grid)
     Zs, mi, order = prep["Zs"], prep["mi"], prep["order"]
@@ -120,28 +82,7 @@ def _setup(q: np.ndarray, y: np.ndarray, X: np.ndarray, trim: float = 0.15):
 
 
 def _synth(n=300, seed=0, k_extra=0, break_at=None):
-    """Return heteroskedastic synthetic data, optionally with a planted break.
-
-    Parameters
-    ----------
-    n : int, default 300
-        Number of observations.
-    seed : int, default 0
-        Seed of the random generator.
-    k_extra : int, default 0
-        Number of extra normal regressors.
-    break_at : float or None, default None
-        Threshold above which a slope of 8 is added; None plants no break.
-
-    Returns
-    -------
-    q : numpy.ndarray
-        Threshold variable, gamma-distributed.
-    y : numpy.ndarray
-        Outcome.
-    X : numpy.ndarray
-        Extra regressors, shape (n, k_extra).
-    """
+    """Return heteroskedastic synthetic data, optionally with a planted break."""
     rng = np.random.default_rng(seed)
     q = rng.gamma(2.0, 0.006, n)
     X = rng.normal(size=(n, k_extra)) if k_extra else np.empty((n, 0))

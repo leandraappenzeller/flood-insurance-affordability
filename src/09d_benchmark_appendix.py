@@ -249,19 +249,7 @@ class AppendixOutputs:
 
 
 def _counting_unit_from_primary_manifest(base_dir: str) -> dict[str, object]:
-    """Return the counting-unit block that 09 recorded in its manifest.
-
-    Parameters
-    ----------
-    base_dir : str
-        Repository root.
-
-    Returns
-    -------
-    dict
-        The block plus its source path, or a status "unavailable" with a
-        reason when the manifest or the block is absent.
-    """
+    """Return the counting-unit block that 09 recorded in its manifest."""
     path = os.path.join(base_dir, PRIMARY_MANIFEST_PATH)
     if not os.path.exists(path):
         return {"status": "unavailable", "reason": f"{PRIMARY_MANIFEST_PATH} absent"}
@@ -505,16 +493,6 @@ def _equal_weighted_median(values: np.ndarray) -> float:
 
     The primary CBO comparison uses the same function and interpolation
     rule, so the comparison isolates the premium statistic.
-
-    Parameters
-    ----------
-    values : numpy.ndarray
-        One FIAR value per tract.
-
-    Returns
-    -------
-    float
-        The median.
     """
     return core_stats.weighted_quantiles(values, core.equal_weights(len(values)), [50])[0]
 
@@ -1137,14 +1115,7 @@ def build_distribution(df: pd.DataFrame, year: int) -> pd.DataFrame:
 # =============================================================
 
 def _a04_specs() -> list[tuple[str, str, str, str, str, str]]:
-    """List the three 09b checks that table a04 reports, with their prose.
-
-    Returns
-    -------
-    list of tuple of str
-        (source file, robustness id, label, assumption changed, assumptions
-        held, limitation) per check.
-    """
+    """List the three 09b checks that table a04 reports, with their prose."""
     specs = [
         # ROB2a, not ROB2: 09b reports the no-contents check as a
         # decomposition, and ROB2a is its no-contents-policies row.
@@ -1174,27 +1145,7 @@ def _a04_check_row(
     rows: list[dict[str, object]], r: pd.Series, filename: str, rid: str, label: str,
     changed: str, held: str, limitation: str,
 ) -> None:
-    """Append one check's a04 row built from 09b's two stored estimates.
-
-    Parameters
-    ----------
-    rows : list of dict
-        Extended in place with the row.
-    r : pandas.Series
-        09b's row for the check.
-    filename : str
-        09b table the row comes from.
-    rid : str
-        Robustness id.
-    label : str
-        Robustness label.
-    changed : str
-        Assumption the check changes.
-    held : str
-        Assumptions held constant.
-    limitation : str
-        Limitation text for the row.
-    """
+    """Append one check's a04 row built from 09b's two stored estimates."""
     p_est = float(r["fiar_mean_analog_primary"])
     r_est = float(r["fiar_mean_analog_robust"])
     abs_d = r_est - p_est
@@ -1243,11 +1194,6 @@ def _a04_rob1_row(rows: list[dict[str, object]]) -> None:
     """Append ROB1's not-applicable row.
 
     The row shows a reader that ROB1 was considered and why it is absent.
-
-    Parameters
-    ----------
-    rows : list of dict
-        Extended in place with the row.
     """
     rows.append({
         "robustness_id": "ROB1",
@@ -1327,36 +1273,7 @@ def build_robustness_summary(
 def _conclusion_inputs(
     df_bench: pd.DataFrame, df_rob: pd.DataFrame, sensitivity_tolerance_rel: float,
 ) -> tuple[float, float, float, bool, int, bool, float, bool]:
-    """Collect the stored values the conclusion is selected from.
-
-    Parameters
-    ----------
-    df_bench : pandas.DataFrame
-        Table a02.
-    df_rob : pandas.DataFrame
-        Table a04.
-    sensitivity_tolerance_rel : float
-        Relative tolerance in percent.
-
-    Returns
-    -------
-    estimate : float
-        The a02 estimate.
-    ci_lo : float
-        Lower interval bound.
-    ci_hi : float
-        Upper interval bound.
-    inside : bool
-        Whether the reference lies inside the interval.
-    n_assessed : int
-        Number of checks with a reading.
-    any_flip : bool
-        Whether any check changed the above or below reading.
-    max_rel : float
-        Largest absolute relative difference in percent; NaN without checks.
-    any_large : bool
-        Whether `max_rel` exceeds the tolerance.
-    """
+    """Collect the stored values the conclusion is selected from."""
     r = df_bench.iloc[0]
     estimate = float(r["estimate"])
     ci_lo, ci_hi = float(r["ci_low"]), float(r["ci_high"])
@@ -1377,28 +1294,7 @@ def _conclusion_category(
     estimate: float, ci_lo: float, ci_hi: float, inside: bool, any_flip: bool,
     any_large: bool,
 ) -> str:
-    """Select the conclusion category in the fixed order of precedence.
-
-    Parameters
-    ----------
-    estimate : float
-        The a02 estimate.
-    ci_lo : float
-        Lower interval bound.
-    ci_hi : float
-        Upper interval bound.
-    inside : bool
-        Whether the reference lies inside the interval.
-    any_flip : bool
-        Whether any check changed the above or below reading.
-    any_large : bool
-        Whether any check moved the estimate beyond the tolerance.
-
-    Returns
-    -------
-    str
-        One of the CONCLUSION_* constants.
-    """
+    """Select the conclusion category in the fixed order of precedence."""
     if not (np.isfinite(estimate) and np.isfinite(ci_lo) and np.isfinite(ci_hi)):
         category = CONCLUSION_UNAVAILABLE
     elif inside:
@@ -1418,34 +1314,7 @@ def _conclusion_text(
     category: str, estimate: float, ci_lo: float, ci_hi: float, n_assessed: int,
     any_flip: bool, max_rel: float, sensitivity_tolerance_rel: float,
 ) -> tuple[str, str]:
-    """Write the conclusion for a category and the robustness reading.
-
-    Parameters
-    ----------
-    category : str
-        One of the CONCLUSION_* constants.
-    estimate : float
-        The a02 estimate.
-    ci_lo : float
-        Lower interval bound.
-    ci_hi : float
-        Upper interval bound.
-    n_assessed : int
-        Number of checks with a reading.
-    any_flip : bool
-        Whether any check changed the above or below reading.
-    max_rel : float
-        Largest absolute relative difference in percent.
-    sensitivity_tolerance_rel : float
-        Relative tolerance in percent.
-
-    Returns
-    -------
-    conclusion : str
-        The category's sentence followed by the standing caveat.
-    stability : str
-        The robustness reading.
-    """
+    """Write the conclusion for a category and the robustness reading."""
     stability = ("no sensitivity check carrying a mean-premium analog was available"
                  if not n_assessed else
                  "the qualitative position changes under at least one assessed check"
@@ -1501,18 +1370,6 @@ def _conclusion_relation(inside: bool, estimate: float) -> str:
 
     The permitted phrases are "consistent with", "not clearly
     distinguishable from" and "not consistent with", never "supports H1".
-
-    Parameters
-    ----------
-    inside : bool
-        Whether the reference lies inside the interval.
-    estimate : float
-        The a02 estimate.
-
-    Returns
-    -------
-    str
-        One of the permitted phrases.
     """
     relation = ("not clearly distinguishable from" if inside
                 else "consistent with" if estimate > CHOI_REFERENCE
@@ -1641,20 +1498,7 @@ def build_appendix_summary(df_bench: pd.DataFrame,
 # =============================================================
 
 def _wrap(text: str, width: int) -> list[str]:
-    """Wrap text greedily at word boundaries for the console.
-
-    Parameters
-    ----------
-    text : str
-        Text to wrap.
-    width : int
-        Maximum line width.
-
-    Returns
-    -------
-    list of str
-        The lines.
-    """
+    """Wrap text greedily at word boundaries for the console."""
     words, lines, cur = text.split(), [], ""
     for word in words:
         if cur and len(cur) + 1 + len(word) > width:
@@ -1680,13 +1524,7 @@ def _report_role_and_comparability() -> None:
 
 
 def _report_main_result(b: pd.Series) -> None:
-    """Print report section 2, the primary-year estimate and interval.
-
-    Parameters
-    ----------
-    b : pandas.Series
-        The a02 row.
-    """
+    """Print report section 2, the primary-year estimate and interval."""
     print(f"\n2. Main {PRIMARY_YEAR} result")
     print(f"   Tracts     : {int(b['n_tracts']):,}")
     print(f"   Policies   : {int(b['n_policies']):,}")
@@ -1704,13 +1542,7 @@ def _report_main_result(b: pd.Series) -> None:
 
 
 def _report_definition_comparison(df_def: pd.DataFrame) -> None:
-    """Print report section 3, the two premium definitions.
-
-    Parameters
-    ----------
-    df_def : pandas.DataFrame
-        Table a01.
-    """
+    """Print report section 3, the two premium definitions."""
     print("\n3. Premium-definition comparison (same tracts, same denominator)")
     for year in sorted(df_def["year"].unique()):
         sub  = df_def[df_def["year"] == year]
@@ -1725,13 +1557,7 @@ def _report_definition_comparison(df_def: pd.DataFrame) -> None:
 
 
 def _report_distribution(df_dist: pd.DataFrame) -> None:
-    """Print report section 4, the distribution around the reference.
-
-    Parameters
-    ----------
-    df_dist : pandas.DataFrame
-        Table a03.
-    """
+    """Print report section 4, the distribution around the reference."""
     print(f"\n4. Distribution around {100 * CHOI_REFERENCE:.0f}% ({PRIMARY_YEAR})")
     share_key = f"share_above_{APPENDIX_THRESHOLD:g}"
     eq = float(df_dist[(df_dist["statistic"] == share_key)
@@ -1751,15 +1577,7 @@ def _report_distribution(df_dist: pd.DataFrame) -> None:
 
 
 def _report_robustness(df_rob: pd.DataFrame, conclusion: dict[str, object]) -> None:
-    """Print report section 5, 09b's readings as stored.
-
-    Parameters
-    ----------
-    df_rob : pandas.DataFrame
-        Table a04.
-    conclusion : dict
-        Output of `derive_conclusion`.
-    """
+    """Print report section 5, 09b's readings as stored."""
     print("\n5. Robustness synthesis (read from 09b; nothing recomputed here)")
     labels = {
         "ROB1":  "ACS income vintage   ",
@@ -1785,13 +1603,7 @@ def _report_robustness(df_rob: pd.DataFrame, conclusion: dict[str, object]) -> N
 
 
 def _report_conclusion(conclusion: dict[str, object]) -> None:
-    """Print report section 6, the conclusion and the H1 disclaimer.
-
-    Parameters
-    ----------
-    conclusion : dict
-        Output of `derive_conclusion`.
-    """
+    """Print report section 6, the conclusion and the H1 disclaimer."""
     print("\n6. Appendix conclusion")
     print(f"   Category: {conclusion['category']}")
     for line in _wrap(str(conclusion["conclusion"]), 66):
@@ -1803,17 +1615,7 @@ def _report_conclusion(conclusion: dict[str, object]) -> None:
 
 
 def _report_outputs(written: list[str], manifest: dict[str, object], log_rel: str | None) -> None:
-    """Print report section 7, what the run wrote.
-
-    Parameters
-    ----------
-    written : list of str
-        Files written.
-    manifest : dict
-        The run manifest.
-    log_rel : str or None
-        Project-relative log path; LOG_PATH when None.
-    """
+    """Print report section 7, what the run wrote."""
     print("\n7. Outputs")
     for path in written:
         print(f"   {path}")
@@ -1825,15 +1627,7 @@ def _report_outputs(written: list[str], manifest: dict[str, object], log_rel: st
 
 
 def _report_validation(validation: list[dict[str, object]], mode: str) -> None:
-    """Print the validation report in full and debug mode.
-
-    Parameters
-    ----------
-    validation : list of dict
-        The validation records.
-    mode : str
-        Report mode.
-    """
+    """Print the validation report in full and debug mode."""
     if mode in ("full", "debug"):
         print(f"\n{'-' * 70}\n[full] Validation report\n{'-' * 70}")
         v = pd.DataFrame(validation)
@@ -1843,15 +1637,7 @@ def _report_validation(validation: list[dict[str, object]], mode: str) -> None:
 
 
 def _report_input_hashes(manifest: dict[str, object], mode: str) -> None:
-    """Print the upstream hashes in debug mode.
-
-    Parameters
-    ----------
-    manifest : dict
-        The run manifest.
-    mode : str
-        Report mode.
-    """
+    """Print the upstream hashes in debug mode."""
     if mode == "debug":
         print(f"\n{'-' * 70}\n[debug] Upstream SHA-256 (unchanged by this run)\n{'-' * 70}")
         for path, digest in manifest["input_hashes"].items():                # type: ignore[index]
@@ -2069,22 +1855,6 @@ def _resolve_run_dirs(output_dir: str | None) -> tuple[str, str, AppendixOutputs
 
     The stage runs in the primary pass only, so the repository root and the
     run root cannot mix.
-
-    Parameters
-    ----------
-    output_dir : str or None
-        Directory for all outputs; the published tree when None.
-
-    Returns
-    -------
-    base_dir : str
-        Repository root.
-    proc_dir : str
-        The run's data/processed directory.
-    out : AppendixOutputs
-        The run's destinations.
-    appendix_dir : str
-        Table directory, `out.dir`.
     """
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
@@ -2098,32 +1868,7 @@ def _load_and_validate(
     proc_dir: str, base_dir: str, warnings: list[str], validation: list[dict[str, object]],
 ) -> tuple[dict[int, pd.DataFrame], dict[str, str], list[str], dict[str, object],
            dict[str, object]]:
-    """Load, validate and hash every upstream input of the appendix.
-
-    Parameters
-    ----------
-    proc_dir : str
-        The run's data/processed directory.
-    base_dir : str
-        Repository root.
-    warnings : list of str
-        Extended with warnings from the robustness load.
-    validation : list of dict
-        Extended with the validation records.
-
-    Returns
-    -------
-    df_by_year : dict
-        Year to tract frame.
-    input_hashes : dict
-        Project-relative path to sha256 for every input read.
-    input_paths_abs : list of str
-        Absolute paths of the tract files.
-    primary : dict
-        Output of `load_primary`.
-    robustness : dict
-        Output of `load_robustness`.
-    """
+    """Load, validate and hash every upstream input of the appendix."""
     df_by_year: dict[int, pd.DataFrame] = {}
     input_hashes: dict[str, str] = {}
     input_paths_abs: list[str] = []
@@ -2148,32 +1893,7 @@ def _build_tables(
     df_by_year: dict[int, pd.DataFrame], robustness: dict[str, object], warnings: list[str],
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame, dict[str, object],
            pd.DataFrame]:
-    """Build the five appendix tables and the conclusion.
-
-    Parameters
-    ----------
-    df_by_year : dict
-        Year to tract frame.
-    robustness : dict
-        Output of `load_robustness`.
-    warnings : list of str
-        Extended with warnings from table a04.
-
-    Returns
-    -------
-    df_def : pandas.DataFrame
-        Table a01.
-    df_bench : pandas.DataFrame
-        Table a02.
-    df_dist : pandas.DataFrame
-        Table a03.
-    df_rob : pandas.DataFrame
-        Table a04.
-    conclusion : dict
-        Output of `derive_conclusion`.
-    df_summary : pandas.DataFrame
-        Table a05.
-    """
+    """Build the five appendix tables and the conclusion."""
     df_def     = build_definition_comparison(df_by_year)
     df_bench   = build_benchmark_comparison(df_by_year[PRIMARY_YEAR], PRIMARY_YEAR)
     df_dist    = build_distribution(df_by_year[PRIMARY_YEAR], PRIMARY_YEAR)
@@ -2192,19 +1912,6 @@ def _screen_generated_text(
     The sweep catches a column that no construction-site guard screens.
     core_io.is_text_column also selects string dtype, because pandas 3
     gives the generated prose dtype "str".
-
-    Parameters
-    ----------
-    df_def : pandas.DataFrame
-        Table a01.
-    df_bench : pandas.DataFrame
-        Table a02.
-    df_dist : pandas.DataFrame
-        Table a03.
-    df_rob : pandas.DataFrame
-        Table a04.
-    df_summary : pandas.DataFrame
-        Table a05.
     """
     for frame, name in ((df_def, "a01"), (df_bench, "a02"), (df_dist, "a03"),
                         (df_rob, "a04"), (df_summary, "a05")):
@@ -2220,27 +1927,7 @@ def _write_tables(
     df_rob: pd.DataFrame, df_summary: pd.DataFrame, appendix_dir: str,
     written: list[str], base_dir: str,
 ) -> None:
-    """Write the five tables through the writer that records each path.
-
-    Parameters
-    ----------
-    df_def : pandas.DataFrame
-        Table a01.
-    df_bench : pandas.DataFrame
-        Table a02.
-    df_dist : pandas.DataFrame
-        Table a03.
-    df_rob : pandas.DataFrame
-        Table a04.
-    df_summary : pandas.DataFrame
-        Table a05.
-    appendix_dir : str
-        Destination directory.
-    written : list of str
-        Extended with each project-relative path written.
-    base_dir : str
-        Repository root.
-    """
+    """Write the five tables through the writer that records each path."""
     core_io.write_table(df_def,     appendix_dir, OUT_A01, written, base_dir)
     core_io.write_table(df_bench,   appendix_dir, OUT_A02, written, base_dir)
     core_io.write_table(df_dist,    appendix_dir, OUT_A03, written, base_dir)
@@ -2249,13 +1936,7 @@ def _write_tables(
 
 
 def _print_warnings(warnings: list[str]) -> None:
-    """Print the closing warning block, if there are warnings.
-
-    Parameters
-    ----------
-    warnings : list of str
-        Run warnings.
-    """
+    """Print the closing warning block, if there are warnings."""
     if warnings:
         print(f"\n{'-' * 70}\nWarnings ({len(warnings)})\n{'-' * 70}")
         for w in warnings:

@@ -70,20 +70,7 @@ N_CELLS = 12
 # =============================================================
 
 def _require(path: str, label: str) -> str:
-    """Return a path, or skip the test when the file does not exist.
-
-    Parameters
-    ----------
-    path : str
-        File that the test needs.
-    label : str
-        Name of the file in the skip message.
-
-    Returns
-    -------
-    str
-        `path`, unchanged.
-    """
+    """Return a path, or skip the test when the file does not exist."""
     if not os.path.exists(path):
         pytest.skip("%s absent; run %s first" % (label, "10_SQ2_threshold.py"))
     return path
@@ -173,20 +160,7 @@ def rebuilt(inputs, hls_mod):
 
 
 def _read_produced(path: str, label: str):
-    """Read an artefact of 10e, or skip the test when it is absent.
-
-    Parameters
-    ----------
-    path : str
-        Parquet or CSV file written by 10e_SQ2_slopes.py.
-    label : str
-        Name of the file in the skip message.
-
-    Returns
-    -------
-    pandas.DataFrame
-        The artefact; a CSV is read with round-trip floats.
-    """
+    """Read an artefact of 10e, or skip the test when it is absent."""
     if not os.path.exists(path):
         pytest.skip("%s absent; run 10e_SQ2_slopes.py first" % label)
     if path.endswith(".parquet"):
@@ -321,18 +295,7 @@ def test_every_accepted_grid_row_falls_inside_a_component(rebuilt, inputs):
 # =============================================================
 
 def _bivariate_cells(summary):
-    """Return the bivariate rows of the summary table.
-
-    Parameters
-    ----------
-    summary : pandas.DataFrame
-        The table threshold_h3_summary.csv.
-
-    Returns
-    -------
-    pandas.DataFrame
-        The rows whose specification is "bivariate".
-    """
+    """Return the bivariate rows of the summary table."""
     return summary[summary["specification"] == "bivariate"]
 
 
@@ -438,13 +401,7 @@ def test_the_manifest_records_a_deterministic_sweep():
 # =============================================================
 
 def _read_manifest():
-    """Read the 10e manifest, or skip the test when it is absent.
-
-    Returns
-    -------
-    dict
-        The parsed sq2_slopes_manifest.json.
-    """
+    """Read the 10e manifest, or skip the test when it is absent."""
     if not os.path.exists(MANIFEST_PATH):
         pytest.skip("sq2_slopes_manifest.json absent; run 10e_SQ2_slopes.py first")
     return json.load(open(MANIFEST_PATH, encoding="utf-8"))

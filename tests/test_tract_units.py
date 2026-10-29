@@ -39,36 +39,12 @@ BRACKETS = list(core_stats.B19001_COLS)
 
 
 def _rel(pairs):
-    """Build a 2010-to-2020 tract relationship table.
-
-    Parameters
-    ----------
-    pairs : list of tuple of str
-        (2010 code, 2020 code) pairs.
-
-    Returns
-    -------
-    pandas.DataFrame
-        Columns GEOID_TRACT_10 and GEOID_TRACT_20.
-    """
+    """Build a 2010-to-2020 tract relationship table."""
     return pd.DataFrame(pairs, columns=["GEOID_TRACT_10", "GEOID_TRACT_20"])
 
 
 def _acs(rows):
-    """Build an ACS frame with B19001 bracket counts.
-
-    Parameters
-    ----------
-    rows : list of tuple
-        (code, bracket counts, median income) per tract, the counts in
-        B19001 bracket order.
-
-    Returns
-    -------
-    pandas.DataFrame
-        One row per tract with fips11, median_hh_income, the bracket
-        columns and hh_total.
-    """
+    """Build an ACS frame with B19001 bracket counts."""
     out = []
     for code, counts, median in rows:
         r = {"fips11": code, "median_hh_income": median,
@@ -79,16 +55,7 @@ def _acs(rows):
 
 
 def _policies(path, rows):
-    """Write a policy parquet with one row per given policy.
-
-    Parameters
-    ----------
-    path : str
-        Parquet file to write.
-    rows : list of tuple
-        (code, effective date, termination date, policyCost) per policy;
-        every other field takes a fixed value that keeps it in force.
-    """
+    """Write a policy parquet with one row per given policy."""
     pd.DataFrame([{
         "censusTract": code, "policyEffectiveDate": pd.Timestamp(e),
         "policyTerminationDate": pd.Timestamp(t), "cancellationDateOfFloodPolicy": pd.NaT,
@@ -184,22 +151,6 @@ def _many_policies(path, n_codes=400, per_code=25, seed=11):
 
     Float costs and coverages give a GROUP BY and a SUM over DOUBLE
     something to reorder.
-
-    Parameters
-    ----------
-    path : str
-        Parquet file to write.
-    n_codes : int, default 400
-        Number of tract codes.
-    per_code : int, default 25
-        Policies per code.
-    seed : int, default 11
-        Seed of the random generator.
-
-    Returns
-    -------
-    list of str
-        The tract codes.
     """
     rng = np.random.default_rng(seed)
     codes = [f"0100100{i:04d}" for i in range(n_codes)]

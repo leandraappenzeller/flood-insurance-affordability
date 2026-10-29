@@ -34,18 +34,7 @@ import core_io  # noqa: E402
 
 
 def _frame(n: int = 200) -> pd.DataFrame:
-    """Build a seeded synthetic frame with mixed column types.
-
-    Parameters
-    ----------
-    n : int, default 200
-        Number of rows.
-
-    Returns
-    -------
-    pandas.DataFrame
-        String, integer, float, boolean and nullable-string columns.
-    """
+    """Build a seeded synthetic frame with mixed column types."""
     rng = np.random.default_rng(4)
     return pd.DataFrame({
         "unit_id": [f"{i:011d}" for i in range(n)],

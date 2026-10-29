@@ -72,18 +72,6 @@ DEDUCTIBLE_USD: dict[str, float] = {
 def _occupancy_sql(universe: str) -> str:
     """Return the stage-00 occupancy selector as a SQL boolean expression.
 
-    Parameters
-    ----------
-    universe : str
-        Universe name; only "owner_sfh" is defined.
-
-    Returns
-    -------
-    str
-        Unaliased expression with no leading WHERE and no trailing
-        semicolon, like 07_acs_nfip_match.in_force_predicate, so the two
-        compose.
-
     Raises
     ------
     ValueError
@@ -97,19 +85,7 @@ def _occupancy_sql(universe: str) -> str:
 
 
 def _building_description_codes(universe: str) -> tuple[int, ...]:
-    """Return the buildingDescriptionCode values filter 23 admits.
-
-    Parameters
-    ----------
-    universe : str
-        Universe name; not used, since one code set serves the one
-        universe.
-
-    Returns
-    -------
-    tuple of int
-        BASE_BUILDING_DESCRIPTION_CODES.
-    """
+    """Return the buildingDescriptionCode values filter 23 admits."""
     return BASE_BUILDING_DESCRIPTION_CODES
 
 

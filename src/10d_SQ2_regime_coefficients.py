@@ -105,24 +105,6 @@ POST_SELECTION_CAVEAT: str = (
 def _coefficient_rows(tr, row: pd.Series, df: pd.DataFrame) -> tuple[list, list, dict]:
     """Decompose one summary cell into coefficient, mean and Wald rows.
 
-    Parameters
-    ----------
-    tr : module
-        The loaded 10_SQ2_threshold module.
-    row : pandas.Series
-        The cell's row of threshold_h3_summary.csv.
-    df : pandas.DataFrame
-        The panel rebuilt through 10's builders.
-
-    Returns
-    -------
-    coef_rows : list of dict
-        One row per coefficient (alpha, beta, each control).
-    mean_rows : list of dict
-        One row per control with its mean below, above and pooled.
-    wald_row : dict
-        The joint Wald tests of the FIAR pair and of the controls.
-
     Raises
     ------
     AssertionError
@@ -251,13 +233,7 @@ def _coefficient_rows(tr, row: pd.Series, df: pd.DataFrame) -> tuple[list, list,
 # #####################################################################
 
 def _print_report(out: pd.DataFrame) -> None:
-    """Print the joint Wald tests per cell.
-
-    Parameters
-    ----------
-    out : pandas.DataFrame
-        The combined coefficient and Wald table.
-    """
+    """Print the joint Wald tests per cell."""
     w = out[out["row_kind"] == "joint_wald"]
     print(f"\n{'=' * 96}")
     print("JOINT WALD TESTS AT tau_hat -- which block differs across the regimes?")

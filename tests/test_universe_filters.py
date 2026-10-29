@@ -30,34 +30,12 @@ import nfip_universes as U  # noqa: E402
 
 
 def _norm(sql: str) -> str:
-    """Collapse whitespace in an SQL string; nothing else is normalised.
-
-    Parameters
-    ----------
-    sql : str
-        SQL text.
-
-    Returns
-    -------
-    str
-        The text with each whitespace run replaced by one space.
-    """
+    """Collapse whitespace in an SQL string; nothing else is normalised."""
     return " ".join(sql.split())
 
 
 def _clauses(sql: str) -> list[str]:
-    """Split a predicate into its top-level AND clauses.
-
-    Parameters
-    ----------
-    sql : str
-        SQL predicate; an AND inside parentheses does not split.
-
-    Returns
-    -------
-    list of str
-        The non-empty clauses, whitespace-normalised.
-    """
+    """Split a predicate into its top-level AND clauses."""
     return [_norm(c) for c in re.split(r"\bAND\b(?![^()]*\))", sql) if c.strip()]
 
 

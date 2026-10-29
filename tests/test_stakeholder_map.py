@@ -91,18 +91,7 @@ def clearances(nodes, edges):
 
 
 def _sha(path) -> str:
-    """Return the SHA-256 hex digest of a file.
-
-    Parameters
-    ----------
-    path : str or pathlib.Path
-        File to hash.
-
-    Returns
-    -------
-    str
-        The hex digest.
-    """
+    """Return the SHA-256 hex digest of a file."""
     with open(path, "rb") as fh:
         return hashlib.sha256(fh.read()).hexdigest()
 

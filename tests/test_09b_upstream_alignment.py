@@ -43,20 +43,7 @@ NFIP = os.path.join(_PROC, "nfip_sfh_analysis.parquet")
 
 
 def _load(filename: str, alias: str):
-    """Load a stage module through helpers.load_stage.
-
-    Parameters
-    ----------
-    filename : str
-        File name of the stage in src/.
-    alias : str
-        Module name to load it under.
-
-    Returns
-    -------
-    module
-        The loaded stage module.
-    """
+    """Load a stage module through helpers.load_stage."""
     return helpers.load_stage(filename, alias)
 
 
@@ -70,16 +57,6 @@ def _parts_source(parts: tuple) -> str:
 
     A check that read only the entry point would stop seeing a guarded
     statement once it moved into a part.
-
-    Parameters
-    ----------
-    parts : tuple
-        The functions that make up the decomposed function.
-
-    Returns
-    -------
-    str
-        Their source code, joined by newlines.
     """
     return "\n".join(inspect.getsource(f) for f in parts)
 

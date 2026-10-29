@@ -34,32 +34,6 @@ def _cell(n=400, jump=1.2, seed=0):
     """Simulate a small jump design with heteroskedastic errors.
 
     The slope on q jumps by `jump` above q = 2, and the error scale is |q|.
-
-    Parameters
-    ----------
-    n : int, default 400
-        Sample size.
-    jump : float, default 1.2
-        Slope change above the threshold.
-    seed : int, default 0
-        Seed of the data-generating draw.
-
-    Returns
-    -------
-    y : numpy.ndarray
-        Outcome.
-    q : numpy.ndarray
-        Threshold variable.
-    X : numpy.ndarray
-        Empty control matrix of shape (n, 0).
-    grid : numpy.ndarray
-        200 quantiles of q between the 5th and 95th percentiles.
-    sse : numpy.ndarray
-        SSE profile over `grid`.
-    tau : float
-        Grid point with the lowest SSE.
-    mp : list of dict
-        Mandatory points; only gamma_hat at `tau`.
     """
     rng = np.random.default_rng(seed)
     q = rng.normal(2.0, 1.0, n)
@@ -74,26 +48,7 @@ def _cell(n=400, jump=1.2, seed=0):
 
 
 def _run(b=39, seed=7, **kw):
-    """Compute the HLS confidence set on a simulated cell.
-
-    Parameters
-    ----------
-    b : int, default 39
-        Number of bootstrap draws.
-    seed : int, default 7
-        Bootstrap seed.
-    **kw
-        Passed to `_cell`.
-
-    Returns
-    -------
-    out : dict
-        Result of sq2_hls.hls_confidence_set at the 0.05 level.
-    grid : numpy.ndarray
-        Estimation grid of the cell.
-    tau : float
-        Point estimate of the threshold.
-    """
+    """Compute the HLS confidence set on a simulated cell."""
     y, q, X, grid, sse, tau, mp = _cell(**kw)
     out = H.hls_confidence_set(y, q, X, grid, sse, tau, mp, 0.05, seed=seed, b=b)
     return out, grid, tau

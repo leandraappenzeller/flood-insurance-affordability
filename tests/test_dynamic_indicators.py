@@ -48,20 +48,7 @@ SUM_COLS = dyn.SUM_COLS
 # =============================================================
 
 def _year_frame(*rows: dict) -> pd.DataFrame:
-    """Build a harmonised per-year frame, one row per 2020 tract.
-
-    Parameters
-    ----------
-    *rows : dict
-        One dict per tract with fips11_2020 and the SUM_COLS to set; other
-        sums default to 0, and state_fips comes from the fips prefix.
-
-    Returns
-    -------
-    pandas.DataFrame
-        The frame with every SUM_COLS column; an empty frame keeps the
-        schema.
-    """
+    """Build a harmonised per-year frame, one row per 2020 tract."""
     cols = ["fips11_2020", "state_fips", "year", "share_contents"] + SUM_COLS
     out = []
     for r in rows:
@@ -80,20 +67,7 @@ def _year_frame(*rows: dict) -> pd.DataFrame:
 
 
 def _panel(y0_rows: list[dict], y1_rows: list[dict]) -> pd.DataFrame:
-    """Build a two-year tract panel through the module's build_panel.
-
-    Parameters
-    ----------
-    y0_rows : list of dict
-        Baseline-year rows, as for `_year_frame`.
-    y1_rows : list of dict
-        Follow-up-year rows, as for `_year_frame`.
-
-    Returns
-    -------
-    pandas.DataFrame
-        The panel that build_panel returns.
-    """
+    """Build a two-year tract panel through the module's build_panel."""
     return dyn.build_panel(_year_frame(*y0_rows), _year_frame(*y1_rows))
 
 
@@ -102,17 +76,6 @@ def _zone_year_frame(*rows: dict) -> pd.DataFrame:
 
     Like `_year_frame`, plus premium_sum, which the zone path allocates
     beside the coverage dollars for the E3 drift.
-
-    Parameters
-    ----------
-    *rows : dict
-        One dict per cell. A `zone` key is folded into the composite panel
-        key, as _unit_panel_for(by_zone=True) does.
-
-    Returns
-    -------
-    pandas.DataFrame
-        The frame with every ZONE_SUM_COLS column.
     """
     cols = (["fips11_2020", "state_fips", "year", "share_contents"]
             + dyn.ZONE_SUM_COLS)
@@ -141,18 +104,6 @@ def _zone_panel(y0_rows: list[dict], y1_rows: list[dict]) -> pd.DataFrame:
     The composite "<tract>|<zone>" key goes through the real build_panel
     with sum_cols=ZONE_SUM_COLS and is then split into fips11_2020 and
     zone, so the fixture runs the code path under test.
-
-    Parameters
-    ----------
-    y0_rows : list of dict
-        Baseline-year cells, as for `_zone_year_frame`.
-    y1_rows : list of dict
-        Follow-up-year cells, as for `_zone_year_frame`.
-
-    Returns
-    -------
-    pandas.DataFrame
-        The panel with fips11_2020, zone and county_fips columns.
     """
     panel = dyn.build_panel(_zone_year_frame(*y0_rows), _zone_year_frame(*y1_rows),
                             sum_cols=dyn.ZONE_SUM_COLS)
@@ -164,20 +115,7 @@ def _zone_panel(y0_rows: list[dict], y1_rows: list[dict]) -> pd.DataFrame:
 
 
 def _national(panel: pd.DataFrame, mask=None):
-    """Return the national ratio-of-sums indicator row.
-
-    Parameters
-    ----------
-    panel : pandas.DataFrame
-        Tract panel.
-    mask : pandas.Series or None, optional
-        Rows to include; all rows when None.
-
-    Returns
-    -------
-    pandas.Series
-        The single row of rollup_geo at the national level.
-    """
+    """Return the national ratio-of-sums indicator row."""
     if mask is None:
         mask = pd.Series([True] * len(panel), index=panel.index)
     return dyn.rollup_geo(panel, mask, "national").iloc[0]
@@ -596,18 +534,7 @@ class TestWeightedQuantiles:
 # =============================================================
 
 def _income_df(mapping: dict[str, float]) -> pd.DataFrame:
-    """Build the tract income frame that assign_income_groups reads.
-
-    Parameters
-    ----------
-    mapping : dict
-        Maps fips11_2020 to median household income.
-
-    Returns
-    -------
-    pandas.DataFrame
-        Columns fips11_2020 and median_hh_income.
-    """
+    """Build the tract income frame that assign_income_groups reads."""
     return pd.DataFrame({"fips11_2020": list(mapping.keys()),
                          "median_hh_income": list(mapping.values())})
 

@@ -37,18 +37,6 @@ def _frame(n: int = 400, seed: int = 7) -> pd.DataFrame:
 
     Policy counts vary widely, so a pooled ratio-of-sums and a mean of
     tract values lie far apart and a swap of one for the other shows.
-
-    Parameters
-    ----------
-    n : int, default 400
-        Number of tracts.
-    seed : int, default 7
-        Seed of the random generator.
-
-    Returns
-    -------
-    pandas.DataFrame
-        Columns unit_id, FIAR_median, CER, n_policies, weight and cluster.
     """
     rng = np.random.default_rng(seed)
     fiar = np.linspace(0.002, 0.05, n)

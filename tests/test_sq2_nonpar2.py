@@ -62,23 +62,6 @@ def _r_literal_eta2(q, r1, resid, gamma_hat):
 
     The code is not vectorised and shares no line with the production
     implementation, so that agreement is evidence rather than tautology.
-
-    Parameters
-    ----------
-    q : numpy.ndarray
-        Threshold variable.
-    r1 : numpy.ndarray
-        Squared regime difference per observation.
-    resid : numpy.ndarray
-        Residuals of the threshold fit.
-    gamma_hat : float
-        Threshold estimate at which the kernel is centred.
-
-    Returns
-    -------
-    dict
-        The intermediates of the R block (hband_pilot, f, df, sige, hband,
-        g1, g2, eta_hat_sq, n_in_band, m1) for term-by-term comparison.
     """
     q = [float(v) for v in q]
     r1 = [float(v) for v in r1]
@@ -130,32 +113,6 @@ def _well_scaled_case(seed: int = 11, n: int = 300):
     q lies in the hundreds, like the scale of Hansen's published growth
     application, so the plug-in bandwidth stays usable and the arithmetic
     can be compared term by term rather than only at a degenerate point.
-
-    Parameters
-    ----------
-    seed : int, default 11
-        Seed of the simulation.
-    n : int, default 300
-        Sample size.
-
-    Returns
-    -------
-    q : numpy.ndarray
-        Threshold variable, uniform on [200, 2000].
-    r1 : numpy.ndarray
-        Squared regime difference from the fit.
-    fit : dict
-        Threshold fit from estimate_threshold.
-    tau : float
-        Threshold estimate.
-    sse_seq : numpy.ndarray
-        SSE profile over `grid`.
-    grid : numpy.ndarray
-        Threshold grid.
-    y : numpy.ndarray
-        Outcome.
-    X : numpy.ndarray
-        Empty control matrix of shape (n, 0).
     """
     rng = np.random.default_rng(seed)
     q = rng.uniform(200.0, 2000.0, n)

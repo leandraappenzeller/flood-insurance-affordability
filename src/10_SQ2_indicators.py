@@ -231,21 +231,7 @@ OUT_MANIFEST: str = os.path.join("output", "tables", "sq2", "primary",
 
 
 def _shared_input(proc_dir: str, name: str) -> str:
-    """Return the path of a file this stage shares with the primary run.
-
-    Parameters
-    ----------
-    proc_dir : str
-        The run's data/processed directory.
-    name : str
-        File name, e.g. a fiar_tract or acs_analysis file.
-
-    Returns
-    -------
-    str
-        The file under `proc_dir` on the primary pass; in a pass, the
-        primary tree's copy, read-only through core_io.primary_input.
-    """
+    """Return the path of a file this stage shares with the primary run."""
     if core_io.run_context().is_primary:
         return os.path.join(proc_dir, name)
     return core_io.primary_input(PROCESSED_DATA_DIR + name)
@@ -411,11 +397,6 @@ def _quiet():
     building-only panel and the stable/all robustness panels), which re-run
     steps A-C. On an exception the captured output is replayed to stdout
     before the error propagates, so the diagnostic context is kept.
-
-    Yields
-    ------
-    None
-        Control to the block.
     """
     buf = io.StringIO()
     try:
@@ -427,15 +408,7 @@ def _quiet():
 
 
 def _banner(title: str, subtitle: str = "") -> None:
-    """Print the top-level title block of the run header.
-
-    Parameters
-    ----------
-    title : str
-        Title line.
-    subtitle : str, default ""
-        Optional second line.
-    """
+    """Print the top-level title block of the run header."""
     print("=" * CONSOLE_W)
     print(f"  {title}")
     if subtitle:
@@ -444,17 +417,7 @@ def _banner(title: str, subtitle: str = "") -> None:
 
 
 def _step(label: str, title: str, *notes: str) -> None:
-    """Print a step header: a rule, "STEP <label> - <title>", then notes.
-
-    Parameters
-    ----------
-    label : str
-        Step number or label.
-    title : str
-        Step title.
-    *notes : str
-        Explanatory lines, printed indented.
-    """
+    """Print a step header: a rule, "STEP <label> - <title>", then notes."""
     print()
     print("-" * CONSOLE_W)
     print(f"  STEP {label} - {title}")
@@ -464,17 +427,7 @@ def _step(label: str, title: str, *notes: str) -> None:
 
 
 def _skip(label: str, title: str, reason: str) -> None:
-    """Print a notice that an optional step did not run.
-
-    Parameters
-    ----------
-    label : str
-        Step number or label.
-    title : str
-        Step title.
-    reason : str
-        Why the step was skipped.
-    """
+    """Print a notice that an optional step did not run."""
     print()
     print("-" * CONSOLE_W)
     print(f"  STEP {label} - {title}   [SKIPPED]")
@@ -485,20 +438,7 @@ def _skip(label: str, title: str, reason: str) -> None:
 def _indicator_table(values: dict[str, float],
                      ci: dict[str, tuple[float, float]] | None = None,
                      show_meaning: bool = True, indent: str = "    ") -> None:
-    """Print the six indicators as one aligned table.
-
-    Parameters
-    ----------
-    values : dict
-        Indicator code -> value.
-    ci : dict or None, optional
-        Indicator code -> (low, high) 95% CI; when given, a CI column and a
-        flag for a CI that excludes 0 are added.
-    show_meaning : bool, default True
-        Whether to add the full name and what a positive value means.
-    indent : str, default "    "
-        Prefix of every printed line.
-    """
+    """Print the six indicators as one aligned table."""
     show_ci = ci is not None
     header = f"{'indicator':<14}{'value':>10}{'pct':>9}"
     if show_ci:
@@ -524,19 +464,7 @@ def _indicator_table(values: dict[str, float],
 
 def _print_df(df: pd.DataFrame, cols: list[str] | None = None,
               indent: str = "    ", floats: int = 4) -> None:
-    """Print a results DataFrame with all columns, indented under its step.
-
-    Parameters
-    ----------
-    df : pandas.DataFrame
-        Frame to print; NaN prints blank.
-    cols : list of str or None, optional
-        Column subset; all columns when None.
-    indent : str, default "    "
-        Prefix of every printed line.
-    floats : int, default 4
-        Decimals for float columns.
-    """
+    """Print a results DataFrame with all columns, indented under its step."""
     show = df[cols] if cols is not None else df
     def fmt(x: float) -> str:
         return f"{x:.{floats}f}"
@@ -552,17 +480,6 @@ def _round_p_y0(df: pd.DataFrame) -> pd.DataFrame:
     P_y0 is fractional because the 2010->2020 crosswalk splits a tract's
     policies across target tracts by weight. The rounding applies to the
     printed table only; the CSV frames keep full precision.
-
-    Parameters
-    ----------
-    df : pandas.DataFrame
-        Results frame, possibly with a P_y0 column.
-
-    Returns
-    -------
-    pandas.DataFrame
-        A copy with P_y0 as nullable Int64, or `df` itself when it has no
-        P_y0 column.
     """
     if "P_y0" not in df.columns:
         return df
@@ -572,21 +489,7 @@ def _round_p_y0(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _deductible_case_sql(code_col: str) -> str:
-    """Build a DuckDB CASE expression that maps a deductible code to dollars.
-
-    Parameters
-    ----------
-    code_col : str
-        Deductible code column.
-
-    Returns
-    -------
-    str
-        CASE expression over nfip_universes.DEDUCTIBLE_USD. A code not in
-        the map, and NULL, yields NULL, so SUM and AVG ignore it; this
-        covers the 283 contents holders with a NULL contents code and the
-        10,524 NULL building codes.
-    """
+    """Build a DuckDB CASE expression that maps a deductible code to dollars."""
     whens = " ".join(
         f"WHEN '{code}' THEN {amount}"
         for code, amount in nfip_universes.DEDUCTIBLE_USD.items()
@@ -596,21 +499,6 @@ def _deductible_case_sql(code_col: str) -> str:
 
 def _coverage_expr(cov_scope: str, contents_cap: float | None) -> str:
     """Return the SQL expression for per-policy coverage under a scope.
-
-    Parameters
-    ----------
-    cov_scope : str
-        "total" (building plus contents), "building", or "contents". The
-        last is internal to the building-versus-contents split and is not
-        a valid COVERAGE_SCOPE.
-    contents_cap : float or None
-        Cap on contents coverage; None for no cap. "contents" is capped
-        like the contents leg of "total", so the two decompose exactly.
-
-    Returns
-    -------
-    str
-        The SQL expression.
 
     Raises
     ------
@@ -630,20 +518,7 @@ def _coverage_expr(cov_scope: str, contents_cap: float | None) -> str:
 
 
 def _trimmed_mean(a: np.ndarray, prop: float = 0.10) -> float:
-    """Return the symmetric proportion-trimmed mean of the finite values.
-
-    Parameters
-    ----------
-    a : numpy.ndarray
-        Values; non-finite entries are dropped.
-    prop : float, default 0.10
-        Share trimmed from each tail.
-
-    Returns
-    -------
-    float
-        Trimmed mean; NaN when no finite value remains.
-    """
+    """Return the symmetric proportion-trimmed mean of the finite values."""
     a = np.sort(a[np.isfinite(a)])
     n = len(a)
     k = int(np.floor(n * prop))
@@ -654,20 +529,6 @@ def _trimmed_mean(a: np.ndarray, prop: float = 0.10) -> float:
 def _weighted_quantiles(values: np.ndarray, weights: np.ndarray,
                         qs: list[float]) -> np.ndarray:
     """Return weighted quantiles by cumulative-weight interpolation.
-
-    Parameters
-    ----------
-    values : numpy.ndarray
-        Values, e.g. tract median household income.
-    weights : numpy.ndarray
-        Weights, e.g. baseline in-force policies.
-    qs : list of float
-        Quantile levels as fractions in [0, 1]: 0.5 is the median, not 50.
-
-    Returns
-    -------
-    numpy.ndarray
-        One value per level; all NaN when no valid entry remains.
 
     Notes
     -----
@@ -693,18 +554,6 @@ def _weighted_quantiles(values: np.ndarray, weights: np.ndarray,
 def _summ_stat(a: np.ndarray, stat: str) -> float:
     """Return a central-tendency summary of a tract-level indicator.
 
-    Parameters
-    ----------
-    a : numpy.ndarray
-        Indicator values; non-finite entries are dropped.
-    stat : str
-        "mean", "median" or "trim10" (10% trimmed mean).
-
-    Returns
-    -------
-    float
-        The summary; NaN when no finite value remains.
-
     Raises
     ------
     ValueError
@@ -729,13 +578,6 @@ def _ensure_nfip_view(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
     a path with a single quote cannot break a query. DDL takes no bound
     parameter in DuckDB, so the path is escaped here. The call is
     idempotent (CREATE VIEW IF NOT EXISTS).
-
-    Parameters
-    ----------
-    con : duckdb.DuckDBPyConnection
-        Open connection.
-    nfip_path : str
-        Path of the NFIP analysis parquet.
     """
     esc = nfip_path.replace("'", "''")
     con.execute(f"CREATE VIEW IF NOT EXISTS nfip AS SELECT * FROM read_parquet('{esc}')")
@@ -969,21 +811,6 @@ def _load_crosswalk(crosswalk_path: str) -> tuple[pd.DataFrame, frozenset[str], 
 
     The cache spares the repeated reads of the 18 MB file by
     crosswalk_harmonize (several panels times two years per run).
-
-    Parameters
-    ----------
-    crosswalk_path : str
-        Path of the relationship file.
-
-    Returns
-    -------
-    rel : pandas.DataFrame
-        GEOID_TRACT_10, GEOID_TRACT_20 and AREALAND_PART. The frame is
-        shared between calls, so treat it as read-only.
-    geoid_20 : frozenset of str
-        The 2020 tract GEOIDs.
-    geoid_10 : frozenset of str
-        The 2010 tract GEOIDs.
     """
     rel = pd.read_csv(
         crosswalk_path, sep="|", dtype=str,
@@ -1153,17 +980,7 @@ def crosswalk_harmonize(
 
 
 def _print_xwalk_block(year: int, mode: str, counts: dict[str, int]) -> None:
-    """Print the crosswalk class counts as one labelled line.
-
-    Parameters
-    ----------
-    year : int
-        Year of the counts.
-    mode : str
-        Vintage mode.
-    counts : dict
-        Class counts from `crosswalk_harmonize`.
-    """
+    """Print the crosswalk class counts as one labelled line."""
     print(f"  Crosswalk [{mode}] {year}: "
           f"direct={counts.get('direct', 0):,}  split={counts.get('split', 0):,}  "
           f"merge(2020 keys)={counts.get('merge', 0):,}  "
@@ -1175,19 +992,6 @@ def _collapse_to_2020_key(df_harm: pd.DataFrame,
     """Sum allocated fractional rows to one row per harmonised 2020 tract.
 
     xwalk_type is not carried through; only the class counts use it.
-
-    Parameters
-    ----------
-    df_harm : pandas.DataFrame
-        Output of `crosswalk_harmonize`.
-    sum_cols : list of str or None, optional
-        Columns summed; SUM_COLS when None.
-
-    Returns
-    -------
-    pandas.DataFrame
-        One row per fips11_2020 with the sums, state_fips and
-        share_contents.
     """
     agg = {c: "sum" for c in (SUM_COLS if sum_cols is None else sum_cols)}
     g = df_harm.groupby(PANEL_TRACT_KEY, as_index=False).agg(agg)
@@ -1254,30 +1058,7 @@ def unit_harmonize(df: pd.DataFrame, tu: pd.DataFrame, vintage_mode: str,
 def _unit_panel_for(con: duckdb.DuckDBPyConnection, nfip_path: str, cov_scope: str,
                     tu: pd.DataFrame, vintage_mode: str,
                     by_zone: bool = False) -> pd.DataFrame:
-    """Build the two-year outer panel on units.
-
-    Parameters
-    ----------
-    con : duckdb.DuckDBPyConnection
-        Open connection.
-    nfip_path : str
-        Path of the NFIP analysis parquet.
-    cov_scope : str
-        Coverage scope passed to `aggregate_year`.
-    tu : pandas.DataFrame
-        07b's code-to-unit table.
-    vintage_mode : str
-        Vintage rule passed to `unit_harmonize`.
-    by_zone : bool, default False
-        Whether to build the unit x zone panel.
-
-    Returns
-    -------
-    pandas.DataFrame
-        The `build_panel` output, with each unit's state_fips and
-        county_fips taken from 07b (its 2020 member with the most baseline
-        policies) and, by zone, a zone column.
-    """
+    """Build the two-year outer panel on units."""
     sum_cols = ZONE_SUM_COLS if by_zone else SUM_COLS
     years = []
     for year in (Y0, Y1):
@@ -1309,20 +1090,7 @@ def _unit_panel_for(con: duckdb.DuckDBPyConnection, nfip_path: str, cov_scope: s
 
 
 def _unit_covariates(up: pd.DataFrame) -> dict[str, pd.DataFrame]:
-    """Return the unit-level frames that the income split and step 8.2 join.
-
-    Parameters
-    ----------
-    up : pandas.DataFrame
-        07b's unit panel.
-
-    Returns
-    -------
-    dict
-        Frames keyed fips11_2020 = unit_id under "income"
-        (median_hh_income, 07b's unit income), "fiar" (FIAR_median) and
-        "poverty" (poverty_share from the ACS Y0 sums).
-    """
+    """Return the unit-level frames that the income split and step 8.2 join."""
     u = up.rename(columns={"unit_id": PANEL_TRACT_KEY})
     income = u[[PANEL_TRACT_KEY, "median_hh_income"]].dropna(subset=["median_hh_income"])
     fiar = u[[PANEL_TRACT_KEY, "FIAR_median"]]
@@ -1559,26 +1327,6 @@ def _decomposition_from_rows(rows: np.ndarray, P0: np.ndarray, P1: np.ndarray,
     The point estimates and every bootstrap draw run through this one
     definition.
 
-    Parameters
-    ----------
-    rows : numpy.ndarray
-        Row indices of the subset.
-    P0 : numpy.ndarray
-        Baseline policy counts, one per panel row.
-    P1 : numpy.ndarray
-        Comparison-year policy counts.
-    S0 : numpy.ndarray
-        Baseline coverage sums.
-    S1 : numpy.ndarray
-        Comparison-year coverage sums.
-
-    Returns
-    -------
-    dict
-        Keys extensive_component, intensive_component,
-        total_coverage_change, baseline_coverage, ext_rate and
-        cushion_rate.
-
     Notes
     -----
     Cbar is zero where a year's policy count is 0, so such a tract adds
@@ -1662,27 +1410,7 @@ def decomposition_by_income_group(panel: pd.DataFrame, group: pd.Series,
 
 def _extensive_share_from_rows(rows: np.ndarray, P0: np.ndarray, P1: np.ndarray,
                                S0: np.ndarray, S1: np.ndarray) -> float:
-    """Return the preregistered H8a extensive share over a row subset.
-
-    Parameters
-    ----------
-    rows : numpy.ndarray
-        Row indices of the subset.
-    P0 : numpy.ndarray
-        Baseline policy counts.
-    P1 : numpy.ndarray
-        Comparison-year policy counts.
-    S0 : numpy.ndarray
-        Baseline coverage sums.
-    S1 : numpy.ndarray
-        Comparison-year coverage sums.
-
-    Returns
-    -------
-    float
-        The ratio extensive_component / total_coverage_change from
-        `_decomposition_from_rows`; NaN when the total is zero.
-    """
+    """Return the preregistered H8a extensive share over a row subset."""
     d = _decomposition_from_rows(rows, P0, P1, S0, S1)
     total = d["total_coverage_change"]
     return d["extensive_component"] / total if total else float("nan")
@@ -1817,23 +1545,6 @@ def _zone_rollup(zpanel: pd.DataFrame, mask_cer: pd.Series,
 
     The national zone contrast and the zone x tercile matrix share this
     arithmetic on different keys.
-
-    Parameters
-    ----------
-    zpanel : pandas.DataFrame
-        Unit x zone panel.
-    mask_cer : pandas.Series
-        Baseline-floor sample (exits retained), for CER.
-    mask_cdidii : pandas.Series
-        Both-years sample, for CDI, DII and CTU.
-    geo_level : str
-        "zone" or "zone_tercile".
-
-    Returns
-    -------
-    pandas.DataFrame
-        The two roll-ups merged on geo_key, with n_cells_cer,
-        n_cells_cdidii, P_y0_cer and P_y1_cer.
     """
     cer = rollup_geo(zpanel, mask_cer, geo_level)[["geo_key", "CER", "P_y0", "P_y1", "n_tracts"]]
     cer = cer.rename(columns={"n_tracts": "n_cells_cer",
@@ -1909,30 +1620,6 @@ def _zone_income_labels(zpanel: pd.DataFrame, income_df: pd.DataFrame,
                         cuts: tuple[float, float] | None,
                         ) -> tuple[pd.Series, dict[str, tuple[float, float]]]:
     """Label each (tract, zone) cell with its income tercile under one basis.
-
-    Parameters
-    ----------
-    zpanel : pandas.DataFrame
-        Unit x zone panel.
-    income_df : pandas.DataFrame
-        Unit income table.
-    mask_cer : pandas.Series
-        CER sample, the reference for zone-internal cuts.
-    basis : str
-        TERCILE_BASIS_CANONICAL (the national cuts, the same dollar bands as
-        H8a and H9) or TERCILE_BASIS_ZONE_INTERNAL (policy-weighted terciles
-        recomputed inside each zone).
-    cuts : tuple of float or None
-        Canonical (low/medium, medium/high) cuts, or None for the local
-        fallback.
-
-    Returns
-    -------
-    labels : pandas.Series
-        Tercile label per cell, aligned to zpanel.index; "unknown" for no
-        ACS income match.
-    cut_by_zone : dict
-        Zone (or "ALL" for canonical) -> (low cut, high cut).
 
     Raises
     ------
@@ -2145,18 +1832,6 @@ def both_zone_tracts(zpanel: pd.DataFrame, mask_cer: pd.Series) -> set[str]:
 
 def _drift_row(cells: pd.DataFrame, **labels: Any) -> dict[str, Any]:
     """Build one aggregate premium-drift row from a set of cells.
-
-    Parameters
-    ----------
-    cells : pandas.DataFrame
-        (tract, zone) cells with policy counts and premium sums.
-    **labels : Any
-        Label columns written into the row.
-
-    Returns
-    -------
-    dict
-        The row, with the year means, the drift and the caveat.
 
     Notes
     -----
@@ -2584,19 +2259,7 @@ def morans_i_county_block(tract_ind: pd.DataFrame, panel: pd.DataFrame,
 
 @functools.cache
 def _load_tract_income(acs_path: str) -> pd.DataFrame:
-    """Load tract median household income (B19013), cached by path.
-
-    Parameters
-    ----------
-    acs_path : str
-        Path of an acs_analysis parquet.
-
-    Returns
-    -------
-    pandas.DataFrame
-        Columns fips11_2020 and median_hh_income, one row per tract. 06
-        already drops suppressed incomes; the dropna here is defensive.
-    """
+    """Load tract median household income (B19013), cached by path."""
     df = pd.read_parquet(acs_path, columns=["fips11", "median_hh_income"])
     df["fips11"] = df["fips11"].astype(str).str.zfill(11)
     df = df.dropna(subset=["median_hh_income"])
@@ -2612,18 +2275,6 @@ def _canonical_income_cuts(proc_dir: str) -> tuple[float, float] | None:
     baseline fiar_tract panel from 09: policy-weighted national terciles of
     tract median household income (B19013). Every analysis script shares
     them, 10_SQ2_threshold included.
-
-    Parameters
-    ----------
-    proc_dir : str
-        The run's data/processed directory.
-
-    Returns
-    -------
-    tuple of float or None
-        (low cut, high cut), or None with a warning when the fiar_tract
-        file is absent; the caller then falls back to a local,
-        non-canonical cut.
     """
     # CUT_FILE is the primary baseline year's; in a pass, the primary tree's.
     fiar_path = _shared_input(proc_dir, CUT_FILE)
@@ -2794,23 +2445,7 @@ def income_group_tests(panel: pd.DataFrame, mask_cer: pd.Series, mask_cdidii: pd
 # and the below-poverty share come from the Y0 FIAR and ACS files.
 
 def _spearman_rho(x: np.ndarray, y: np.ndarray) -> tuple[float, int]:
-    """Return the Spearman rank correlation as Pearson of average ranks.
-
-    Parameters
-    ----------
-    x : numpy.ndarray
-        First variable.
-    y : numpy.ndarray
-        Second variable.
-
-    Returns
-    -------
-    rho : float
-        Correlation over the pairwise-finite subset; NaN if n < 3 or one
-        side is constant.
-    n : int
-        Size of that subset.
-    """
+    """Return the Spearman rank correlation as Pearson of average ranks."""
     x = np.asarray(x, dtype=float)
     y = np.asarray(y, dtype=float)
     m = np.isfinite(x) & np.isfinite(y)
@@ -2825,18 +2460,7 @@ def _spearman_rho(x: np.ndarray, y: np.ndarray) -> tuple[float, int]:
 
 
 def _load_state_abbr(proc_dir: str) -> dict[str, str]:
-    """Map state FIPS to USPS abbreviations, from the Y0 ACS file.
-
-    Parameters
-    ----------
-    proc_dir : str
-        The run's data/processed directory.
-
-    Returns
-    -------
-    dict
-        Two-digit state_fips -> state_abbr.
-    """
+    """Map state FIPS to USPS abbreviations, from the Y0 ACS file."""
     p = _shared_input(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=Y0))
     df = pd.read_parquet(p, columns=["state_fips", "state_abbr"]).dropna().drop_duplicates()
     df["state_fips"] = df["state_fips"].astype(str).str.zfill(2)
@@ -2844,18 +2468,7 @@ def _load_state_abbr(proc_dir: str) -> dict[str, str]:
 
 
 def _load_tract_fiar(proc_dir: str) -> pd.DataFrame:
-    """Load tract FIAR from the Y0 fiar_tract file.
-
-    Parameters
-    ----------
-    proc_dir : str
-        The run's data/processed directory.
-
-    Returns
-    -------
-    pandas.DataFrame
-        Columns fips11_2020 and FIAR_median, one row per tract.
-    """
+    """Load tract FIAR from the Y0 fiar_tract file."""
     p = _shared_input(proc_dir,
                       core_io.FIAR_TRACT_FILENAME_TMPL.format(basis="B19013", year=Y0))
     df = pd.read_parquet(p, columns=["fips11", "FIAR_median"])
@@ -2864,19 +2477,7 @@ def _load_tract_fiar(proc_dir: str) -> pd.DataFrame:
 
 
 def _load_tract_poverty(proc_dir: str) -> pd.DataFrame:
-    """Load the tract below-poverty share from the Y0 ACS file.
-
-    Parameters
-    ----------
-    proc_dir : str
-        The run's data/processed directory.
-
-    Returns
-    -------
-    pandas.DataFrame
-        Columns fips11_2020 and poverty_share (below_poverty /
-        poverty_total, NaN for a zero total).
-    """
+    """Load the tract below-poverty share from the Y0 ACS file."""
     p = _shared_input(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=Y0))
     df = pd.read_parquet(p, columns=["fips11", "below_poverty", "poverty_total"])
     df[PANEL_TRACT_KEY] = df["fips11"].astype(str).str.zfill(11)
@@ -3144,22 +2745,7 @@ def income_group_levels(panel: pd.DataFrame, group: pd.Series, mask: pd.Series,
 
 
 def _fmt_level(v: float, kind: str, signed: bool = False) -> str:
-    """Format one income-level cell by metric kind.
-
-    Parameters
-    ----------
-    v : float
-        Value; non-finite prints "--".
-    kind : str
-        "count", "dollar", "share", or anything else for four decimals.
-    signed : bool, default False
-        Whether to prefix + or -, for changes.
-
-    Returns
-    -------
-    str
-        The formatted cell.
-    """
+    """Format one income-level cell by metric kind."""
     if not np.isfinite(v):
         return "--"
     sign = ("+" if v >= 0 else "-") if signed else ""
@@ -3174,15 +2760,7 @@ def _fmt_level(v: float, kind: str, signed: bool = False) -> str:
 
 
 def _print_income_levels(levels: pd.DataFrame, indent: str = "    ") -> None:
-    """Print the income-group levels as one small table per metric.
-
-    Parameters
-    ----------
-    levels : pandas.DataFrame
-        Output of `income_group_levels`.
-    indent : str, default "    "
-        Prefix of every printed line.
-    """
+    """Print the income-group levels as one small table per metric."""
     gw = 16
     for key, title, _num, _den, kind in INCOME_LEVEL_METRICS:
         head = f"{'group':<10}{str(Y0):>{gw}}{str(Y1):>{gw}}{'change':>{gw}}"
@@ -3209,18 +2787,6 @@ def _dii_contents_stable_subset(panel: pd.DataFrame, mask: pd.Series) -> float:
     The restriction isolates the take-up composition effect on the
     conditional contents deductible. With no stable policy ID, stability is
     defined at the unit level.
-
-    Parameters
-    ----------
-    panel : pandas.DataFrame
-        Panel from `build_panel`.
-    mask : pandas.Series
-        Sample mask, further restricted to n_contents > 0 in both years.
-
-    Returns
-    -------
-    float
-        National ratio-of-sums DII_contents; NaN for an empty roll-up.
     """
     m = mask & (panel["n_contents_y0"] > 0) & (panel["n_contents_y1"] > 0)
     g = rollup_geo(panel, m, "national")
@@ -3356,29 +2922,7 @@ def _run_header() -> None:
 def _build_headline_panel(con: duckdb.DuckDBPyConnection, nfip_path: str, cov_scope: str,
                           xwalk_path: str, vintage_mode: str,
                           ) -> tuple[pd.DataFrame, list[dict[str, int]]]:
-    """Build the area-allocated tract panel for the level outputs (steps A-C).
-
-    Parameters
-    ----------
-    con : duckdb.DuckDBPyConnection
-        Open connection.
-    nfip_path : str
-        Path of the NFIP analysis parquet.
-    cov_scope : str
-        Coverage scope.
-    xwalk_path : str
-        Path of the 2020<->2010 relationship file.
-    vintage_mode : str
-        Vintage mode passed to `crosswalk_harmonize`.
-
-    Returns
-    -------
-    panel : pandas.DataFrame
-        The tract panel.
-    summary : list of dict
-        Per-year build counts for `_print_build_summary`, returned instead
-        of the raw build log.
-    """
+    """Build the area-allocated tract panel for the level outputs (steps A-C)."""
     harmonized, summary = [], []
     for year in (Y0, Y1):
         with _quiet():
@@ -3403,15 +2947,7 @@ def _build_headline_panel(con: duckdb.DuckDBPyConnection, nfip_path: str, cov_sc
 
 
 def _print_build_summary(summary: list[dict[str, int]], indent: str = "    ") -> None:
-    """Print the two-year build counts as one aligned table.
-
-    Parameters
-    ----------
-    summary : list of dict
-        The two per-year records from `_build_headline_panel`.
-    indent : str, default "    "
-        Prefix of every printed line.
-    """
+    """Print the two-year build counts as one aligned table."""
     s0, s1 = summary
     lw = 32
     def row(label: str, key: str) -> None:
@@ -3430,11 +2966,6 @@ def _print_build_summary(summary: list[dict[str, int]], indent: str = "    ") ->
 
 def _resolve_paths() -> dict[str, str]:
     """Resolve the directories and check the required inputs exist.
-
-    Returns
-    -------
-    dict
-        Keys proc_dir, raw_dir, nfip_path and xwalk_path.
 
     Raises
     ------
@@ -3468,18 +2999,6 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
     split (I3), 9 bootstrap and Moran's I (H), 10 robustness grid (G),
     11 floor sensitivity (G2). Each step prints its own report; file
     writing is left to `_write_outputs`.
-
-    Parameters
-    ----------
-    con : duckdb.DuckDBPyConnection
-        Open connection.
-    paths : dict
-        Output of `_resolve_paths`.
-
-    Returns
-    -------
-    dict
-        Every frame and value `_write_outputs` reads.
     """
     nfip_path  = paths["nfip_path"]
     xwalk_path = paths["xwalk_path"]
@@ -3846,21 +3365,7 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
 
 
 def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> list[str]:
-    """Write every CSV and parquet from the pipeline results.
-
-    Parameters
-    ----------
-    res : dict
-        Output of `_run_pipeline`.
-    paths : dict
-        Output of `_resolve_paths`.
-
-    Returns
-    -------
-    list of str
-        Absolute paths written, so the manifest lists exactly the files
-        this run produced.
-    """
+    """Write every CSV and parquet from the pipeline results."""
     _step("OUT", "Write output files")
     proc_dir = paths["proc_dir"]
     geo, scope = res["geo"], res["scope"]

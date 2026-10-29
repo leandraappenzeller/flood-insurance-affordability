@@ -121,22 +121,7 @@ class LedgerEntry:
 
 def _retire(entries: tuple[LedgerEntry, ...], on: str,
             reason: str) -> tuple[LedgerEntry, ...]:
-    """Stamp a retirement date and reason onto spent entries.
-
-    Parameters
-    ----------
-    entries : tuple of LedgerEntry
-        Spent entries.
-    on : str
-        ISO date of the retirement.
-    reason : str
-        Why the entries are spent.
-
-    Returns
-    -------
-    tuple of LedgerEntry
-        Copies of `entries` with `retired_on` and `retired_reason` set.
-    """
+    """Stamp a retirement date and reason onto spent entries."""
     return tuple(replace(e, retired_on=on, retired_reason=reason) for e in entries)
 
 
@@ -1691,20 +1676,7 @@ ALL_ARTEFACTS: tuple[str, ...] = tuple(path for path, _ in ARTEFACTS)
 
 
 def _pair(artefact: str) -> tuple[str, str]:
-    """Return the frozen and the current path of a byte-copied artefact.
-
-    Parameters
-    ----------
-    artefact : str
-        Project-relative artefact path.
-
-    Returns
-    -------
-    frozen : str
-        Path of the copy under the baseline directory.
-    current : str
-        Path in the working tree.
-    """
+    """Return the frozen and the current path of a byte-copied artefact."""
     return (os.path.join(ARTEFACT_DIR, artefact),
             os.path.join(REPO_ROOT, artefact))
 

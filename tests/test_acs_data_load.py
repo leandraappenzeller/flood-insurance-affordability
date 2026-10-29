@@ -88,18 +88,7 @@ class FakeCensus:
 
 
 def _written(out_dir):
-    """Return the table files written to a directory.
-
-    Parameters
-    ----------
-    out_dir : str or pathlib.Path
-        Directory the download loop wrote to.
-
-    Returns
-    -------
-    list of str
-        Sorted names of the files of the tested table.
-    """
+    """Return the table files written to a directory."""
     return sorted(f for f in os.listdir(out_dir) if f.startswith(f"acs_{TABLE}_"))
 
 
@@ -121,19 +110,6 @@ def _recording_fetch(acs, monkeypatch):
 
     The recorder passes through to the real function with the fake client,
     so the frames are the ones the stage would build.
-
-    Parameters
-    ----------
-    acs : module
-        The stage module from the `acs` fixture.
-    monkeypatch : pytest.MonkeyPatch
-        Fixture used to replace the function.
-
-    Returns
-    -------
-    list of tuple
-        Recorded calls as (table, state abbreviation, analysis year,
-        ACS vintage), filled as the loop runs.
     """
     calls = []
     real = acs.fetch_state_table

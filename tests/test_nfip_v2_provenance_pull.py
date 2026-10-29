@@ -34,13 +34,7 @@ SCRIPT_PATH = os.path.join(REPO_ROOT, "scripts", "nfip_v2_provenance_pull.py")
 
 
 def _load_module():
-    """Import the script by path, because scripts/ is not a package.
-
-    Returns
-    -------
-    module
-        The loaded script.
-    """
+    """Import the script by path, because scripts/ is not a package."""
     spec = importlib.util.spec_from_file_location("nfip_v2_provenance_pull",
                                                   SCRIPT_PATH)
     assert spec is not None and spec.loader is not None

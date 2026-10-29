@@ -63,11 +63,6 @@ def _manifest_paths() -> list[str]:
 
     The manifests are discovered rather than listed, so a stage that starts
     writing one is covered at once. Smoke mirrors are skipped.
-
-    Returns
-    -------
-    list of str
-        Absolute manifest paths.
     """
     found: list[str] = []
     for root in SEARCH_DIRS:
@@ -85,17 +80,6 @@ def _producing_script(manifest_path: str) -> str | None:
 
     The answer changes the fix: a manifest a stage still writes is fixed by
     re-running that stage, while an orphan cannot be refreshed.
-
-    Parameters
-    ----------
-    manifest_path : str
-        Manifest path; its file name is searched for in the sources.
-
-    Returns
-    -------
-    str or None
-        File name of the first script whose source names the manifest, or
-        None when none does.
     """
     name = os.path.basename(manifest_path)
     for entry in sorted(os.listdir(SRC_DIR)):
@@ -111,19 +95,7 @@ def _producing_script(manifest_path: str) -> str | None:
 
 
 def _fix_instruction(manifest_path: str) -> str:
-    """Return the fix instruction for a mismatched manifest.
-
-    Parameters
-    ----------
-    manifest_path : str
-        Manifest path.
-
-    Returns
-    -------
-    str
-        Re-run the producing script, or a note that the manifest is an
-        orphan.
-    """
+    """Return the fix instruction for a mismatched manifest."""
     producer = _producing_script(manifest_path)
     name = os.path.basename(manifest_path)
     if producer:
@@ -140,16 +112,6 @@ def _recorded_environment(manifest: dict) -> dict | None:
 
     Stages nest it under `environment`; a manifest may also carry
     python_version, platform and packages flat at the top level.
-
-    Parameters
-    ----------
-    manifest : dict
-        Parsed manifest.
-
-    Returns
-    -------
-    dict or None
-        The environment block, or None when the manifest records none.
     """
     env = manifest.get("environment")
     if isinstance(env, dict):

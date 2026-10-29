@@ -310,16 +310,6 @@ def _sample_definition(spec: core.BasisSpec) -> str:
     """Return the sample-definition text for a basis under this config.
 
     The text comes from sq1_core.sample_definition, which 09d also uses.
-
-    Parameters
-    ----------
-    spec : sq1_core.BasisSpec
-        Income basis.
-
-    Returns
-    -------
-    str
-        Sample definition.
     """
     return core.sample_definition(
         spec, min_policies=MIN_POLICIES_PER_TRACT, in_force_mode=IN_FORCE_MODE,
@@ -539,20 +529,6 @@ def _distribution_vector(
     One bootstrap replicate thus produces all statistics together, so that
     combined statements (P90/P50, the IQR of the distribution whose median
     is X) rest on the same draws.
-
-    Parameters
-    ----------
-    values : numpy.ndarray
-        FIAR values, one per tract.
-    weights : numpy.ndarray
-        Weights aligned with `values`.
-    names : Sequence of str
-        Statistics of sq1_core.distribution_stats, in output order.
-
-    Returns
-    -------
-    tuple of float
-        The statistics in the order of `names`.
     """
     stats = core.distribution_stats(values, weights)
     return tuple(float(stats[n]) for n in names)
@@ -563,32 +539,6 @@ def _distribution_interval(
     weighting: str, year: int, n_boot: int, seed: int,
 ) -> tuple[np.ndarray, int]:
     """Draw one shared county-block resample for all statistics of a weighting.
-
-    Parameters
-    ----------
-    counties : numpy.ndarray
-        County code of each tract.
-    values : numpy.ndarray
-        FIAR values, one per tract.
-    w : numpy.ndarray
-        Weights aligned with `values`.
-    names : list of str
-        Statistics to compute per draw.
-    weighting : str
-        Weighting label, for the error message.
-    year : int
-        Analysis year, for the error message.
-    n_boot : int
-        Number of bootstrap draws.
-    seed : int
-        Bootstrap seed.
-
-    Returns
-    -------
-    boot : numpy.ndarray
-        Draws, one row per replicate and one column per statistic.
-    n_valid : int
-        Number of finite draws.
 
     Raises
     ------
@@ -615,45 +565,7 @@ def _distribution_row(
     ci_hi: float, is_ratio: bool, share_stats: set[str], n_tracts: int, n_policies: int,
     n_boot: int, n_valid: int, seed: int,
 ) -> dict[str, object]:
-    """Build one row of table 02, in column order.
-
-    Parameters
-    ----------
-    year : int
-        Analysis year.
-    definition : str
-        FIAR definition column.
-    weighting : str
-        Weighting key of sq1_core.WEIGHTING_INTERPRETATION.
-    name : str
-        Statistic name.
-    est : float
-        Point estimate.
-    ci_lo : float
-        Lower bound of the 95% interval.
-    ci_hi : float
-        Upper bound of the 95% interval.
-    is_ratio : bool
-        Whether the statistic is a ratio of percentiles, which has no
-        percent form.
-    share_stats : set of str
-        Statistics that are shares of the sample.
-    n_tracts : int
-        Number of tracts.
-    n_policies : int
-        Number of policies.
-    n_boot : int
-        Number of bootstrap draws.
-    n_valid : int
-        Number of finite draws.
-    seed : int
-        Bootstrap seed.
-
-    Returns
-    -------
-    dict
-        The row.
-    """
+    """Build one row of table 02, in column order."""
     return {
         "year": year,
         "fiar_definition": definition,
@@ -799,16 +711,6 @@ def build_distribution_table(
 def _equal_weighted_median(values: np.ndarray) -> float:
     """Return the equally-weighted median across tracts.
 
-    Parameters
-    ----------
-    values : numpy.ndarray
-        FIAR values, one per tract.
-
-    Returns
-    -------
-    float
-        The median, the benchmark-aligned aggregate.
-
     Notes
     -----
     Box 3 (p. 20) does record a policy weighting, but for a different
@@ -821,21 +723,7 @@ def _equal_weighted_median(values: np.ndarray) -> float:
 
 
 def _pct_diff_vs(project: object, reference: float) -> object:
-    """Return the percent difference of a project value from a reference.
-
-    Parameters
-    ----------
-    project : object
-        Project value, a number or pd.NA.
-    reference : float
-        Reference value.
-
-    Returns
-    -------
-    object
-        100 * (project / reference - 1); pd.NA when `project` is pd.NA,
-        NaN when `reference` is zero.
-    """
+    """Return the percent difference of a project value from a reference."""
     if project is pd.NA or not reference:
         return pd.NA if project is pd.NA else float("nan")
     return 100.0 * (float(project) / reference - 1.0)
@@ -852,34 +740,7 @@ def _cbo_premium_keys(
     project_0831: object,
     aligned_available: bool,
 ) -> dict[str, object]:
-    """Return the premium columns of the CBO comparison, in column order.
-
-    Parameters
-    ----------
-    year : int
-        Analysis year.
-    cpi_u : dict
-        CPI-U annual averages by year.
-    deflator_year : int
-        CBO's benchmark year.
-    cbo_premium_nominal : float
-        CBO's median premium in benchmark-year dollars.
-    cbo_premium_real : float
-        The same in analysis-year dollars.
-    deflator : float
-        CPI-U ratio of the analysis year to the benchmark year.
-    project_1231 : object
-        Project median premium at the primary snapshot.
-    project_0831 : object
-        Project median premium at 31 August, or pd.NA.
-    aligned_available : bool
-        Whether the 31 August figure exists.
-
-    Returns
-    -------
-    dict
-        Column name to value.
-    """
+    """Return the premium columns of the CBO comparison, in column order."""
     return {
         # ---------- premium comparison ----------
         "cbo_premium_benchmark_usd": cbo_premium_nominal,
@@ -943,20 +804,7 @@ def _cbo_premium_keys(
 
 
 def _cbo_coverage_keys(project_coverage: float, cbo_coverage: float) -> dict[str, object]:
-    """Return the coverage columns of the CBO comparison, in column order.
-
-    Parameters
-    ----------
-    project_coverage : float
-        Project policy-level median total coverage.
-    cbo_coverage : float
-        CBO's median coverage.
-
-    Returns
-    -------
-    dict
-        Column name to value.
-    """
+    """Return the coverage columns of the CBO comparison, in column order."""
     return {
         # ---------- coverage comparison ----------
         "cbo_coverage_benchmark_usd": cbo_coverage,
@@ -1050,13 +898,7 @@ def build_cbo_premium_and_coverage_comparison(
 
 
 def _benchmark_specs() -> list[tuple]:
-    """Return the benchmarks of table 03: CBO only, by design.
-
-    Returns
-    -------
-    list of tuple
-        One (id, label, value, year, source, comparability, role) tuple.
-    """
+    """Return the benchmarks of table 03: CBO only, by design."""
     specs = [
         ("CBO", GL.label("bench_cbo"),
          core.CBO_BENCHMARK, core.CBO_BENCHMARK_YEAR, core.CBO_BENCHMARK_SOURCE,
@@ -1070,24 +912,6 @@ def _benchmark_coverage_context(year: int, med_building: float, med_total: float
     """Return the coverage-context sentence of table 03.
 
     The caller screens its wording.
-
-    Parameters
-    ----------
-    year : int
-        Analysis year.
-    med_building : float
-        Median building coverage.
-    med_total : float
-        Median building+contents coverage.
-    at_limit : float
-        Share of policies at the building limit.
-    with_contents : float
-        Share of policies with contents cover.
-
-    Returns
-    -------
-    str
-        The sentence.
     """
     coverage_context = (
         f"Median in-force building coverage in the retained {year} sample was "
@@ -1107,30 +931,6 @@ def _benchmark_coverage_context(year: int, med_building: float, med_total: float
 def _benchmark_interval(bid: str, year: int, counties: np.ndarray, values: np.ndarray,
                         n_boot: int, seed: int) -> tuple[int, float, float]:
     """Bootstrap the equal-weighted median over county blocks.
-
-    Parameters
-    ----------
-    bid : str
-        Benchmark id, for the error message.
-    year : int
-        Analysis year, for the error message.
-    counties : numpy.ndarray
-        County code of each tract.
-    values : numpy.ndarray
-        FIAR values, one per tract.
-    n_boot : int
-        Number of draws.
-    seed : int
-        Bootstrap seed.
-
-    Returns
-    -------
-    n_valid : int
-        Number of finite draws.
-    ci_lo : float
-        Lower bound of the 95% interval.
-    ci_hi : float
-        Upper bound of the 95% interval.
 
     Raises
     ------
@@ -1154,28 +954,6 @@ def _benchmark_conclusion(year: int, bid: str, estimate: float, benchmark: float
     """Return the conclusion sentence of one benchmark row.
 
     The caller screens its wording.
-
-    Parameters
-    ----------
-    year : int
-        Analysis year.
-    bid : str
-        Benchmark id.
-    estimate : float
-        Equal-weighted median FIAR.
-    benchmark : float
-        Benchmark value.
-    effects : dict
-        Effect sizes from sq1_core.benchmark_effect_sizes.
-    inside : bool
-        Whether the benchmark lies inside the interval.
-    n_boot : int, default N_BOOT
-        Number of draws, named in the interval label.
-
-    Returns
-    -------
-    str
-        The sentence.
     """
     conclusion = (
         f"The {year} {bid}-analog equally-weighted tract median was "
@@ -1202,46 +980,6 @@ def _benchmark_estimate_keys(
 
     The block holds the benchmark, the estimate, its interval and the
     verdict.
-
-    Parameters
-    ----------
-    bid : str
-        Benchmark id.
-    label : str
-        Benchmark label.
-    byear : int
-        Benchmark data year.
-    benchmark : float
-        Benchmark value.
-    source : str
-        Benchmark source.
-    role : str
-        Benchmark role.
-    definition : str
-        FIAR definition compared.
-    comparability : str
-        Comparability status.
-    year : int
-        Analysis year.
-    estimate : float
-        Equal-weighted median FIAR.
-    ci_lo : float
-        Lower bound of the 95% interval.
-    ci_hi : float
-        Upper bound of the 95% interval.
-    effects : dict
-        Effect sizes from sq1_core.benchmark_effect_sizes.
-    inside : bool
-        Whether the benchmark lies inside the interval.
-    verdict : str
-        H1 verdict for this benchmark.
-    conclusion : str
-        Conclusion sentence.
-
-    Returns
-    -------
-    dict
-        Column name to value.
     """
     return {
         "benchmark_id": bid,
@@ -1285,26 +1023,6 @@ def _benchmark_sample_keys(coverage: dict[str, float], med_building: float, med_
 
     The columns are descriptive context for the ratio; no effect size,
     interval or verdict reads them.
-
-    Parameters
-    ----------
-    coverage : dict
-        Policy-level record from `policy_level_premium_and_coverage`.
-    med_building : float
-        Median building coverage.
-    med_total : float
-        Median building+contents coverage.
-    at_limit : float
-        Share of policies at the building limit.
-    with_contents : float
-        Share of policies with contents cover.
-    coverage_context : str
-        Coverage-context sentence.
-
-    Returns
-    -------
-    dict
-        Column name to value.
     """
     return {
         "sample_median_building_coverage": med_building,
@@ -1320,26 +1038,7 @@ def _benchmark_sample_keys(coverage: dict[str, float], med_building: float, med_
 
 def _benchmark_run_keys(n_tracts: int, n_policies: int, n_boot: int, n_valid: int,
                         seed: int) -> dict[str, object]:
-    """Return the last column block of table 03, sample size and bootstrap.
-
-    Parameters
-    ----------
-    n_tracts : int
-        Number of tracts.
-    n_policies : int
-        Number of policies.
-    n_boot : int
-        Number of draws.
-    n_valid : int
-        Number of finite draws.
-    seed : int
-        Bootstrap seed.
-
-    Returns
-    -------
-    dict
-        Column name to value.
-    """
+    """Return the last column block of table 03, sample size and bootstrap."""
     return {
         "n_tracts": n_tracts,
         "n_policies": n_policies,
@@ -1455,22 +1154,6 @@ def _h1_qualitative_position(cbo: pd.Series) -> tuple[str, str, bool, str]:
     answers it, with every clause computed from table 03. CBO's one
     percent describes what it measured; it is not a standard and enters no
     verdict. The caller screens the wording.
-
-    Parameters
-    ----------
-    cbo : pandas.Series
-        The CBO row of table 03.
-
-    Returns
-    -------
-    est_pos : str
-        Position of the estimate relative to the one-percent mark.
-    bench_pos : str
-        Position of the benchmark relative to it.
-    ci_spans : bool
-        Whether the 95% interval spans it.
-    qualitative : str
-        The sentence that says so.
     """
     est_pos = core.qualitative_summary_position(float(cbo["estimate"]))
     bench_pos = core.qualitative_summary_position(float(cbo["benchmark_value"]))
@@ -1495,22 +1178,6 @@ def _h1_thesis_sentence(cbo: pd.Series, year: int, overall: str, qualitative: st
     """Return the thesis-ready conclusion of table 04.
 
     The caller screens its wording.
-
-    Parameters
-    ----------
-    cbo : pandas.Series
-        The CBO row of table 03.
-    year : int
-        Analysis year.
-    overall : str
-        Overall H1 verdict.
-    qualitative : str
-        Sentence from `_h1_qualitative_position`.
-
-    Returns
-    -------
-    str
-        The conclusion.
     """
     thesis = (
         f"Under fully implemented risk-based pricing ({year}), the CBO-analog "
@@ -1538,16 +1205,6 @@ def _denominator_clause(spec: core.BasisSpec) -> str:
     reported difference is an upper bound. For any other basis no source
     used here orders its median against CBO's population, so the clause
     states that neither direction nor bound is established.
-
-    Parameters
-    ----------
-    spec : sq1_core.BasisSpec
-        Income basis.
-
-    Returns
-    -------
-    str
-        The clause, ending mid-sentence for the caller to complete.
     """
     if spec.basis == core.INCOME_BASIS_DEFAULT:
         return ("this analysis divides by the all-household ACS median because "
@@ -1570,20 +1227,6 @@ def _h1_identity_keys(year: int, cbo: pd.Series, overall: str) -> dict[str, obje
 
     The block holds the question, hypothesis, benchmark, verdict and main
     limitation.
-
-    Parameters
-    ----------
-    year : int
-        Analysis year.
-    cbo : pandas.Series
-        The CBO row of table 03.
-    overall : str
-        Overall H1 verdict.
-
-    Returns
-    -------
-    dict
-        Column name to value.
     """
     return {
         "research_question": RESEARCH_QUESTION,
@@ -1618,22 +1261,6 @@ def _h1_characterisation_keys(est_pos: str, bench_pos: str, ci_spans: bool,
 
     The block holds CBO's own characterisation, the measured positions,
     the conclusion and the inference note.
-
-    Parameters
-    ----------
-    est_pos : str
-        Position of the estimate relative to CBO's one-percent mark.
-    bench_pos : str
-        Position of the benchmark relative to it.
-    ci_spans : bool
-        Whether the 95% interval spans it.
-    thesis : str
-        Thesis-ready conclusion.
-
-    Returns
-    -------
-    dict
-        Column name to value.
     """
     return {
         # CBO's own words about its result: a quotation, not a computed value,
@@ -1707,24 +1334,7 @@ def build_h1_summary(df_benchmark: pd.DataFrame, year: int) -> pd.DataFrame:
 # comparable.
 
 def _band_statistics(values: np.ndarray, weights: np.ndarray) -> tuple[float, float, float]:
-    """Return the three band quantities, so one draw serves all three.
-
-    Parameters
-    ----------
-    values : numpy.ndarray
-        FIAR values, one per tract.
-    weights : numpy.ndarray
-        Weights aligned with `values`.
-
-    Returns
-    -------
-    inside : float
-        Weighted share inside CBO's 0.5%-1.5% range.
-    lo : float
-        Lower edge of the interval holding the central two thirds.
-    hi : float
-        Upper edge of that interval.
-    """
+    """Return the three band quantities, so one draw serves all three."""
     inside = core.weighted_share_within(values, weights, *core.CBO_BENCHMARK_BAND)
     lo, hi = core.central_interval(values, weights, core.CENTRAL_MASS_SHARE)
     return (inside, lo, hi)
@@ -1739,18 +1349,6 @@ def _band_comparability(weighting: str) -> tuple[bool, str]:
     difference would measure the weighting, not the distribution. Its row
     is kept as a description of this project's distribution; only the
     difference is withheld (pd.NA).
-
-    Parameters
-    ----------
-    weighting : str
-        Weighting key.
-
-    Returns
-    -------
-    comparable : bool
-        Whether the share may be differenced.
-    non_comparability_reason : str
-        Why not; empty when comparable.
     """
     comparable = (weighting == core.WEIGHT_EQUAL)
     non_comparability_reason = ("" if comparable else (
@@ -1770,34 +1368,6 @@ def _band_interval(
     n_boot: int, seed: int,
 ) -> tuple[int, tuple[float, float], tuple[float, float], tuple[float, float]]:
     """Draw one shared county-block resample for the three band statistics.
-
-    Parameters
-    ----------
-    counties : numpy.ndarray
-        County code of each tract.
-    values : numpy.ndarray
-        FIAR values, one per tract.
-    w : numpy.ndarray
-        Weights aligned with `values`.
-    weighting : str
-        Weighting label, for the error message.
-    year : int
-        Analysis year, for the error message.
-    n_boot : int
-        Number of draws.
-    seed : int
-        Bootstrap seed.
-
-    Returns
-    -------
-    n_valid : int
-        Number of finite draws.
-    inside_ci : tuple of float
-        95% interval of the share inside the band.
-    lo_ci : tuple of float
-        95% interval of the lower edge.
-    hi_ci : tuple of float
-        95% interval of the upper edge.
 
     Raises
     ------
@@ -1828,36 +1398,6 @@ def _band_conclusion(
     """Return the conclusion sentence of one band row.
 
     The caller screens its wording.
-
-    Parameters
-    ----------
-    comparable : bool
-        Whether the share may be differenced against CBO's.
-    inside : float
-        Share inside CBO's range.
-    year : int
-        Analysis year.
-    weighting : str
-        Weighting key.
-    ref_lo : float
-        Lower edge of CBO's range.
-    ref_hi : float
-        Upper edge of CBO's range.
-    ref_share : float
-        CBO's share inside its range.
-    share_diff_pp : object
-        Difference in percentage points, or pd.NA.
-    band_lo : float
-        Lower edge of the central two-thirds interval.
-    band_hi : float
-        Upper edge of that interval.
-    metrics : dict
-        Band metrics from sq1_core.
-
-    Returns
-    -------
-    str
-        The sentence.
     """
     # Reading 1, the share comparison, exists only for the comparable
     # estimand; reading 2, the central interval, describes this project's
@@ -1902,34 +1442,6 @@ def _band_reading1_keys(
     """Return the first column block of table 07, identity and reading 1.
 
     Reading 1 fixes CBO's range and measures the share inside it.
-
-    Parameters
-    ----------
-    year : int
-        Analysis year.
-    weighting : str
-        Weighting key.
-    ref_lo : float
-        Lower edge of CBO's range.
-    ref_hi : float
-        Upper edge of CBO's range.
-    ref_share : float
-        CBO's share inside its range.
-    inside : float
-        Measured share inside the range.
-    inside_ci : tuple of float
-        95% interval of that share.
-    share_diff_pp : object
-        Difference in percentage points, or pd.NA.
-    comparable : bool
-        Whether the share may be differenced against CBO's.
-    non_comparability_reason : str
-        Why not; empty when comparable.
-
-    Returns
-    -------
-    dict
-        Column name to value.
     """
     return {
         "year": year,
@@ -1961,26 +1473,6 @@ def _band_reading2_keys(lo_q: float, hi_q: float, band_lo: float, lo_ci: tuple[f
     """Return the second column block of table 07, reading 2.
 
     Reading 2 fixes the share at two thirds and measures the range.
-
-    Parameters
-    ----------
-    lo_q : float
-        Lower percentile of the central mass.
-    hi_q : float
-        Upper percentile of the central mass.
-    band_lo : float
-        Measured lower edge.
-    lo_ci : tuple of float
-        95% interval of the lower edge.
-    band_hi : float
-        Measured upper edge.
-    hi_ci : tuple of float
-        95% interval of the upper edge.
-
-    Returns
-    -------
-    dict
-        Column name to value.
     """
     return {
         # --- reading 2: fixed share, measured range ---
@@ -2001,24 +1493,6 @@ def _band_run_keys(df: pd.DataFrame, conclusion: str, n_boot: int, n_valid: int,
 
     The block holds the status, conclusion, sample size and bootstrap
     settings.
-
-    Parameters
-    ----------
-    df : pandas.DataFrame
-        The year's FIAR frame.
-    conclusion : str
-        Conclusion sentence.
-    n_boot : int
-        Number of draws.
-    n_valid : int
-        Number of finite draws.
-    seed : int
-        Bootstrap seed.
-
-    Returns
-    -------
-    dict
-        Column name to value.
     """
     return {
         "comparability_status": core.COMPARABILITY_CLOSE,
@@ -2034,18 +1508,7 @@ def _band_run_keys(df: pd.DataFrame, conclusion: str, n_boot: int, n_valid: int,
 
 
 def _band_table(rows: list[dict[str, object]]) -> pd.DataFrame:
-    """Return the rows as table 07, with its caveat as a column.
-
-    Parameters
-    ----------
-    rows : list of dict
-        One row per weighting.
-
-    Returns
-    -------
-    pandas.DataFrame
-        Table 07.
-    """
+    """Return the rows as table 07, with its caveat as a column."""
     out = pd.DataFrame(rows)
     # A column, not DataFrame.attrs, because to_csv does not persist attrs.
     out["table_note"] = (
@@ -2144,16 +1607,6 @@ def _snapshot_month_day(month_day: str):
     so rather than restating it, the date is swapped on 07's module and
     restored in a finally block. The caller checks that the predicate
     names the requested date.
-
-    Parameters
-    ----------
-    month_day : str
-        Snapshot day, e.g. "08-31".
-
-    Yields
-    ------
-    None
-        Control while the date is swapped.
     """
     original = _MATCH.IN_FORCE_SNAPSHOT_MONTH_DAY
     _MATCH.IN_FORCE_SNAPSHOT_MONTH_DAY = month_day
@@ -2416,20 +1869,7 @@ def build_context_table(
 # =============================================================
 
 def _rel(a: float, b: float) -> float:
-    """Return the percent difference of a from b.
-
-    Parameters
-    ----------
-    a : float
-        Compared value.
-    b : float
-        Reference value.
-
-    Returns
-    -------
-    float
-        100 * (a / b - 1); NaN when `b` is zero.
-    """
+    """Return the percent difference of a from b."""
     return 100.0 * (a / b - 1.0) if b else float("nan")
 
 
@@ -2439,36 +1879,6 @@ def _income_weighting_estimates(
     """Estimate one year of the income-weighting replication.
 
     All levels and intervals come from one shared county-block resample.
-
-    Parameters
-    ----------
-    df : pandas.DataFrame
-        The year's FIAR frame.
-    year : int
-        Analysis year, for the error message.
-    n_boot : int
-        Number of draws.
-    seed : int
-        Bootstrap seed.
-
-    Returns
-    -------
-    policy_w : numpy.ndarray
-        Policy weights.
-    ew_med : float
-        Equal-weighted median income.
-    pw_med : float
-        Policy-weighted median income.
-    ew_mean : float
-        Equal-weighted mean income.
-    pw_mean : float
-        Policy-weighted mean income.
-    n_valid : int
-        Number of finite draws.
-    med_diff_ci : tuple of float
-        95% interval of the median difference.
-    mean_diff_ci : tuple of float
-        95% interval of the mean difference.
 
     Raises
     ------
@@ -2518,40 +1928,7 @@ def _income_weighting_row(
     ew_mean: float, pw_mean: float, n_boot: int, n_valid: int, seed: int,
     med_diff_ci: tuple[float, float], mean_diff_ci: tuple[float, float],
 ) -> dict[str, object]:
-    """Build one row of the income-weighting replication, in column order.
-
-    Parameters
-    ----------
-    year : int
-        Analysis year.
-    df : pandas.DataFrame
-        The year's FIAR frame.
-    policy_w : numpy.ndarray
-        Policy weights.
-    ew_med : float
-        Equal-weighted median income.
-    pw_med : float
-        Policy-weighted median income.
-    ew_mean : float
-        Equal-weighted mean income.
-    pw_mean : float
-        Policy-weighted mean income.
-    n_boot : int
-        Number of draws.
-    n_valid : int
-        Number of finite draws.
-    seed : int
-        Bootstrap seed.
-    med_diff_ci : tuple of float
-        95% interval of the median difference.
-    mean_diff_ci : tuple of float
-        95% interval of the mean difference.
-
-    Returns
-    -------
-    dict
-        The row.
-    """
+    """Build one row of the income-weighting replication, in column order."""
     return {
         "year": year,
         "quantity": "tract median household income",
@@ -3589,19 +2966,6 @@ def _resolve_run_dirs() -> tuple[str, str, str, str, str]:
     The stage is primary-only, so base_dir and RUN_ROOT coincide; the
     entry on root mixing in docs/decisions_sq1.md records why the result
     tables join base_dir.
-
-    Returns
-    -------
-    base_dir : str
-        Repository root.
-    proc_dir : str
-        The run's data/processed.
-    primary_dir : str
-        The basis's primary table directory.
-    diag_dir : str
-        The basis's diagnostics directory.
-    nfip_path : str
-        Path of the NFIP analysis extract.
     """
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
@@ -3613,22 +2977,7 @@ def _resolve_run_dirs() -> tuple[str, str, str, str, str]:
 
 def _build_and_write_tract_files(proc_dir: str, base_dir: str,
                                  written: list[str]) -> dict[int, pd.DataFrame]:
-    """Build, validate and write the shared fiar_tract file of every year.
-
-    Parameters
-    ----------
-    proc_dir : str
-        The run's data/processed.
-    base_dir : str
-        Repository root, for project-relative paths.
-    written : list of str
-        Mutable list to which the written paths are appended.
-
-    Returns
-    -------
-    dict
-        Year to its FIAR frame.
-    """
+    """Build, validate and write the shared fiar_tract file of every year."""
     # ---- compute ------------------------------------------------------
     # One basis, one tract file per year. Each frame is checked against this
     # run's basis before it is written, so a mismatched matched_tract file
@@ -3651,26 +3000,7 @@ def _build_and_write_tract_files(proc_dir: str, base_dir: str,
 def _read_match_bookkeeping(
     proc_dir: str, warnings: list[str],
 ) -> tuple[str, pd.DataFrame | None, str, pd.DataFrame | None]:
-    """Read 07's sample counts and unmatched-tract table, where present.
-
-    Parameters
-    ----------
-    proc_dir : str
-        The run's data/processed.
-    warnings : list of str
-        Mutable list to which a warning is appended for each absent table.
-
-    Returns
-    -------
-    counts_path : str
-        Path of the sample counts.
-    df_counts : pandas.DataFrame or None
-        Sample counts indexed by year; None when absent.
-    unmatched_path : str
-        Path of the unmatched-tract table.
-    df_unmatched : pandas.DataFrame or None
-        Unmatched-tract table; None when absent.
-    """
+    """Read 07's sample counts and unmatched-tract table, where present."""
     counts_name = FIAR_SAMPLE_COUNTS_FILENAME_TMPL.format(basis=BASIS.basis)
     counts_path = os.path.join(proc_dir, counts_name)
     df_counts = (pd.read_csv(counts_path).set_index("year")
@@ -3691,25 +3021,6 @@ def _audit_primary_year(
     df_unmatched: pd.DataFrame | None, warnings: list[str],
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Build table 01 and check the primary year.
-
-    Parameters
-    ----------
-    df_fiar_by_year : dict
-        Year to its FIAR frame.
-    df_counts : pandas.DataFrame or None
-        07's sample counts; None when absent.
-    df_unmatched : pandas.DataFrame or None
-        07's unmatched-tract table; None when absent.
-    warnings : list of str
-        Mutable list; a warning is appended when the primary year keeps
-        non-RR 2.0 policies.
-
-    Returns
-    -------
-    df_audit : pandas.DataFrame
-        Table 01.
-    primary : pandas.DataFrame
-        The primary year's FIAR frame, with its counts reconciled.
 
     Raises
     ------
@@ -3743,32 +3054,7 @@ def _policy_level_block(
     nfip_path: str, df_fiar_by_year: dict[int, pd.DataFrame], primary: pd.DataFrame,
     cpi_u: dict[int, float], geo_paths: tuple[str, str],
 ) -> tuple[dict, dict, pd.DataFrame, dict[str, pd.DataFrame], pd.DataFrame]:
-    """Run every query on the policy-level file in one DuckDB connection.
-
-    Parameters
-    ----------
-    nfip_path : str
-        Path of the NFIP analysis extract.
-    df_fiar_by_year : dict
-        Year to its FIAR frame.
-    primary : pandas.DataFrame
-        The primary year's FIAR frame; not used by the body.
-    cpi_u : dict
-        CPI-U annual averages by year.
-    geo_paths : tuple of str
-        The two Census files of the Connecticut rename, from
-        `ct_geography_paths`.
-
-    Returns
-    -------
-    premium_by_year : dict
-        Year to its policy-level record at the primary snapshot.
-    premium_cbo_aligned_by_year : dict
-        Year to its record at 31 August, or None per year outside
-        snapshot mode.
-    df_ctx : pandas.DataFrame
-        Table 05.
-    """
+    """Run every query on the policy-level file in one DuckDB connection."""
     crosswalk_path, ct_relationship_path = geo_paths
     # The policy-level record comes first, because table 03 reports the
     # coverage behind its ratio.
@@ -3809,31 +3095,7 @@ def _build_tables(
     premium_cbo_aligned_by_year: dict, cpi_u: dict[int, float], df_audit: pd.DataFrame,
     df_unmatched: pd.DataFrame | None,
 ) -> tuple[pd.DataFrame, ...]:
-    """Build the primary and diagnostic tables.
-
-    Parameters
-    ----------
-    primary : pandas.DataFrame
-        The primary year's FIAR frame.
-    df_fiar_by_year : dict
-        Year to its FIAR frame.
-    premium_by_year : dict
-        Year to its policy-level record at the primary snapshot.
-    premium_cbo_aligned_by_year : dict
-        Year to its record at 31 August, or None.
-    cpi_u : dict
-        CPI-U annual averages by year.
-    df_audit : pandas.DataFrame
-        Table 01.
-    df_unmatched : pandas.DataFrame or None
-        07's unmatched-tract table; None when absent.
-
-    Returns
-    -------
-    tuple of pandas.DataFrame
-        Tables 02, 03, 04, 07 and 06, then the attrition, income-MOE and
-        income-weighting diagnostics.
-    """
+    """Build the primary and diagnostic tables."""
     df_dist  = build_distribution_table(primary, PRIMARY_YEAR)
     df_bench = build_benchmark_comparison(primary, PRIMARY_YEAR,
                                           premium_by_year[PRIMARY_YEAR],
@@ -3861,37 +3123,6 @@ def _write_tables(
 
     The income-MOE and income-weighting diagnostics are written only when
     the MOE table is not empty.
-
-    Parameters
-    ----------
-    df_audit : pandas.DataFrame
-        Table 01.
-    df_dist : pandas.DataFrame
-        Table 02.
-    df_bench : pandas.DataFrame
-        Table 03.
-    df_h1 : pandas.DataFrame
-        Table 04.
-    df_ctx : pandas.DataFrame
-        Table 05.
-    df_pct : pandas.DataFrame
-        Table 06.
-    df_band : pandas.DataFrame
-        Table 07.
-    df_attrition : pandas.DataFrame
-        Attrition diagnostic.
-    df_moe : pandas.DataFrame
-        Income-MOE diagnostic.
-    df_incw : pandas.DataFrame
-        Income-weighting diagnostic.
-    primary_dir : str
-        Directory of the primary tables.
-    diag_dir : str
-        Directory of the diagnostics.
-    written : list of str
-        Mutable list to which the written paths are appended.
-    base_dir : str
-        Repository root, for project-relative paths.
     """
     # ---- write --------------------------------------------------------
     core_io.write_table(df_audit,  primary_dir, OUT_AUDIT,       written, base_dir)
@@ -3909,28 +3140,7 @@ def _write_tables(
 
 def _hashed_inputs(proc_dir: str, base_dir: str, counts_path: str, unmatched_path: str,
                    nfip_path: str) -> tuple[list[str], dict[str, str]]:
-    """List the inputs of this run's basis and hash each one that exists.
-
-    Parameters
-    ----------
-    proc_dir : str
-        The run's data/processed.
-    base_dir : str
-        Repository root.
-    counts_path : str
-        Path of 07's sample counts.
-    unmatched_path : str
-        Path of 07's unmatched-tract table.
-    nfip_path : str
-        Path of the NFIP analysis extract.
-
-    Returns
-    -------
-    input_paths : list of str
-        Absolute input paths.
-    input_hashes : dict
-        Project-relative path to SHA-256, for the inputs that exist.
-    """
+    """List the inputs of this run's basis and hash each one that exists."""
     input_paths = [
         os.path.join(proc_dir, MATCHED_TRACT_FILENAME_TMPL.format(
             basis=BASIS.basis, year=y))
@@ -4045,35 +3255,7 @@ def _print_report(
     df_h1: pd.DataFrame, df_ctx: pd.DataFrame, manifest: dict, written: list[str],
     df_attrition: pd.DataFrame, input_hashes: dict[str, str], warnings: list[str], report_mode: str,
 ) -> None:
-    """Print the console report in its fixed order, then the warnings.
-
-    Parameters
-    ----------
-    df_audit : pandas.DataFrame
-        Table 01.
-    df_dist : pandas.DataFrame
-        Table 02.
-    df_bench : pandas.DataFrame
-        Table 03.
-    df_band : pandas.DataFrame
-        Table 07.
-    df_h1 : pandas.DataFrame
-        Table 04.
-    df_ctx : pandas.DataFrame
-        Table 05.
-    manifest : dict
-        The run's manifest.
-    written : list of str
-        Files written.
-    df_attrition : pandas.DataFrame
-        Attrition diagnostic.
-    input_hashes : dict
-        Input path to its SHA-256.
-    warnings : list of str
-        Warnings of the run.
-    report_mode : str
-        One of REPORT_MODES.
-    """
+    """Print the console report in its fixed order, then the warnings."""
     # ---- report -------------------------------------------------------
     report_header()
     report_sample_and_definitions(df_audit)

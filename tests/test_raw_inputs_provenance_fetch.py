@@ -30,13 +30,7 @@ SCRIPT = os.path.join(REPO_ROOT, "scripts", "raw_inputs_provenance_fetch.py")
 
 
 def _load():
-    """Load the script under test by file path.
-
-    Returns
-    -------
-    module
-        The executed raw_inputs_provenance_fetch module.
-    """
+    """Load the script under test by file path."""
     spec = importlib.util.spec_from_file_location(
         "raw_inputs_provenance_fetch", SCRIPT)
     assert spec is not None and spec.loader is not None

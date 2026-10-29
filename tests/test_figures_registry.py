@@ -91,18 +91,7 @@ def test_every_input_is_tracked_or_has_a_producer(fig):
 
 
 def _code_literals(tree):
-    """Yield the string constants inside function bodies, except docstrings.
-
-    Parameters
-    ----------
-    tree : ast.Module
-        The parsed source.
-
-    Yields
-    ------
-    tuple of (int, str)
-        Line number and value of each constant.
-    """
+    """Yield the string constants inside function bodies, except docstrings."""
     docs = {id(n.body[0].value) for n in ast.walk(tree)
             if isinstance(n, (ast.Module, ast.FunctionDef, ast.ClassDef)) and n.body
             and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}

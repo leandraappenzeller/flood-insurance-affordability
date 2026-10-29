@@ -48,16 +48,6 @@ def _crs_policies(tmp_path) -> str:
 
     One tract holds classes 5, 9, 10, NULL and 3, the other one policy of
     class 7.
-
-    Parameters
-    ----------
-    tmp_path : pathlib.Path
-        Directory of the parquet file.
-
-    Returns
-    -------
-    str
-        Path of the parquet file.
     """
     tract, other = "12086010200", "12086010300"
     rows = [make_policy(id=f"p{i}", censusTract=tract, crsClassCode=c)
@@ -94,18 +84,7 @@ def test_include_crs_is_off_by_default_and_changes_no_other_column(tmp_path):
 # =============================================================
 
 def _counts(**over) -> pd.DataFrame:
-    """Build CRS counts for two tracts, with columns optionally overridden.
-
-    Parameters
-    ----------
-    **over
-        Columns that replace the defaults.
-
-    Returns
-    -------
-    pandas.DataFrame
-        The counts frame.
-    """
+    """Build CRS counts for two tracts, with columns optionally overridden."""
     c = {"fips11": ["a", "b"], "n_policies": [10, 4], "n_crs_discount": [6, 0],
          "n_crs_class10": [1, 1], "n_crs_null": [3, 3],
          "crs_class_mean_discount": [6.5, np.nan]}

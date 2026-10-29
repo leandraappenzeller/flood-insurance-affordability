@@ -495,26 +495,7 @@ def test_scope_columns_report_both_jurisdiction_definitions(series) -> None:
 # =============================================================
 
 def _client(mod, tmp_path, monkeypatch, fail):
-    """Build an OpenFemaClient whose every request raises a given exception.
-
-    Parameters
-    ----------
-    mod : module
-        The stage module.
-    tmp_path : pathlib.Path
-        Directory of the cache file.
-    monkeypatch : pytest.MonkeyPatch
-        The pytest fixture; patches urlopen and sleep.
-    fail : Exception
-        Exception each request raises.
-
-    Returns
-    -------
-    client : OpenFemaClient
-        The client.
-    calls : list
-        The requests made, appended as they happen.
-    """
+    """Build an OpenFemaClient whose every request raises a given exception."""
     calls = []
 
     def urlopen(req, timeout):

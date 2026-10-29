@@ -26,18 +26,7 @@ FIGURES_MODULE = "13_figures.py"
 
 
 def _tree(root: str) -> set[str]:
-    """Return every file under a directory, relative and slash-joined.
-
-    Parameters
-    ----------
-    root : str
-        The directory.
-
-    Returns
-    -------
-    set of str
-        The relative paths; empty when `root` does not exist.
-    """
+    """Return every file under a directory, relative and slash-joined."""
     out: set[str] = set()
     for dirpath, _dirnames, filenames in os.walk(root):
         for name in filenames:
@@ -46,19 +35,7 @@ def _tree(root: str) -> set[str]:
 
 
 def _import_figures() -> tuple[object, str, set[str], set[str]]:
-    """Import 13_figures by path and capture stdout and the figure tree.
-
-    Returns
-    -------
-    module : object
-        The imported module.
-    output : str
-        Everything printed during the import.
-    before : set of str
-        Files under output/figures/ before the import.
-    after : set of str
-        Files under output/figures/ after the import.
-    """
+    """Import 13_figures by path and capture stdout and the figure tree."""
     before = _tree(FIG_DIR)
     if SRC_DIR not in sys.path:
         sys.path.insert(0, SRC_DIR)

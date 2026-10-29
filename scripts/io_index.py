@@ -115,18 +115,7 @@ MODULES.update(SCRIPTS)
 
 
 def _module_path(stage: str) -> str:
-    """Return the file of an indexed node.
-
-    Parameters
-    ----------
-    stage : str
-        Stage or script name, a key of `MODULES`.
-
-    Returns
-    -------
-    str
-        Absolute path: scripts/<name>.py for `SCRIPTS`, else src/<name>.py.
-    """
+    """Return the file of an indexed node."""
     return os.path.join(REPO, "scripts" if stage in SCRIPTS else "src", stage + ".py")
 
 
@@ -244,18 +233,7 @@ def tag(stage: str) -> str:
 
 
 def _git(*args: str) -> str:
-    """Run a git command in the repository.
-
-    Parameters
-    ----------
-    *args : str
-        Arguments after "git".
-
-    Returns
-    -------
-    str
-        Standard output.
-    """
+    """Run a git command in the repository."""
     return subprocess.run(["git", *args], capture_output=True, text=True, check=True,
                           cwd=REPO).stdout
 
@@ -273,18 +251,7 @@ def tracked() -> frozenset[str]:
 
 
 def _manifest(path: str) -> dict:
-    """Read a manifest.
-
-    Parameters
-    ----------
-    path : str
-        Repository-relative path of the JSON file.
-
-    Returns
-    -------
-    dict
-        The parsed manifest.
-    """
+    """Read a manifest."""
     with open(os.path.join(REPO, path), encoding="utf-8") as fh:
         return json.load(fh)
 
@@ -312,18 +279,7 @@ def recorded_inputs(m: dict) -> list[str]:
 
 
 def _is_log(path: str) -> bool:
-    """Check whether a path is a run log, which the index leaves out.
-
-    Parameters
-    ----------
-    path : str
-        Path, in the primary or the pass tree.
-
-    Returns
-    -------
-    bool
-        True for a file under output/logs/.
-    """
+    """Check whether a path is a run log, which the index leaves out."""
     return path.replace("\\", "/").split(PASS_PREFIX)[-1].startswith("output/logs/")
 
 
@@ -349,18 +305,7 @@ def recorded_outputs(m: dict) -> list[str]:
 
 
 def _load_stage(stage: str):
-    """Import an indexed stage or script by file path.
-
-    Parameters
-    ----------
-    stage : str
-        Stage name, a key of `MODULES`.
-
-    Returns
-    -------
-    module
-        The imported module, registered as io_index_<stage>.
-    """
+    """Import an indexed stage or script by file path."""
     src = os.path.join(REPO, "src")
     for p in (src, REPO):
         if p not in sys.path:
@@ -696,73 +641,24 @@ def drift(stage: str) -> list[str]:
 
 # ---------------------------------------------------------------- Mermaid
 def _node(stage: str, lane: str) -> str:
-    """Return the Mermaid node id of a stage in a lane.
-
-    Parameters
-    ----------
-    stage : str
-        Stage name.
-    lane : str
-        "primary" or "pass".
-
-    Returns
-    -------
-    str
-        S_<stage> in the primary lane, P_<stage> in the pass lane.
-    """
+    """Return the Mermaid node id of a stage in a lane."""
     return ("P_" if lane == "pass" else "S_") + re.sub(r"\W", "_", stage)
 
 
 def _file_node(path: str) -> str:
-    """Return the Mermaid node id of a file that no stage writes.
-
-    Parameters
-    ----------
-    path : str
-        Normalised path.
-
-    Returns
-    -------
-    str
-        F_ followed by the path with non-word characters replaced.
-    """
+    """Return the Mermaid node id of a file that no stage writes."""
     return "F_" + re.sub(r"\W", "_", path)
 
 
 def _label(paths: list[str], limit: int = 3) -> str:
-    """Build an edge label from file names.
-
-    Parameters
-    ----------
-    paths : list of str
-        Normalised paths carried by the edge.
-    limit : int, default 3
-        Number of names shown before "+N more".
-
-    Returns
-    -------
-    str
-        Sorted base names joined by <br/>, with <year> shown as YYYY.
-    """
+    """Build an edge label from file names."""
     names = sorted({os.path.basename(p) for p in paths})
     shown = names[:limit] + ([f"+{len(names) - limit} more"] if len(names) > limit else [])
     return "<br/>".join(n.replace("<year>", "YYYY") for n in shown)
 
 
 def _sink(path: str) -> str | None:
-    """Return the output group a tracked table or figure belongs to.
-
-    Parameters
-    ----------
-    path : str
-        Normalised path, in the primary or the pass tree.
-
-    Returns
-    -------
-    str or None
-        The group, output/tables/<group> or output/figures; None for other
-        paths.
-    """
+    """Return the output group a tracked table or figure belongs to."""
     p = path[len(PASS_PREFIX):] if path.startswith(PASS_PREFIX) else path
     parts = p.split("/")
     if parts[:2] == ["output", "tables"]:

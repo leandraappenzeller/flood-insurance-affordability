@@ -294,22 +294,7 @@ def vtable(hv, tr, design):
 
 
 def _vt_row(vt, target, variant="(none)"):
-    """Return the single validation row for a target and eta variant.
-
-    Parameters
-    ----------
-    vt : pandas.DataFrame
-        The validation table.
-    target : str
-        Value of the target column.
-    variant : str, default "(none)"
-        Value of the eta_variant column.
-
-    Returns
-    -------
-    pandas.Series
-        The matching row; the helper asserts there is exactly one.
-    """
+    """Return the single validation row for a target and eta variant."""
     m = vt[(vt["target"] == target) & (vt["eta_variant"] == variant)]
     assert len(m) == 1, (target, variant, len(m))
     return m.iloc[0]

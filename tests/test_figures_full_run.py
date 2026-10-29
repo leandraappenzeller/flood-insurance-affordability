@@ -58,13 +58,6 @@ def _materialise_inputs(fig, base):
     """Write every declared input under a base directory.
 
     Each file holds only its declared columns as a header, with no rows.
-
-    Parameters
-    ----------
-    fig : module
-        The loaded 13_figures module.
-    base : str
-        Directory to write the inputs under.
     """
     columns: dict[str, set] = {}
     for f in fig.FIGURES:
@@ -83,20 +76,7 @@ def _materialise_inputs(fig, base):
 
 
 def _manifest(fig, base):
-    """Read the run manifest that 13_figures wrote.
-
-    Parameters
-    ----------
-    fig : module
-        The loaded 13_figures module.
-    base : str
-        Directory the run wrote under.
-
-    Returns
-    -------
-    dict
-        The parsed manifest.
-    """
+    """Read the run manifest that 13_figures wrote."""
     with open(os.path.join(base, *fig.MANIFEST_PATH.split("/")), encoding="utf-8") as fh:
         return json.load(fh)
 

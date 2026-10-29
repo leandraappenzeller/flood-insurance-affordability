@@ -38,13 +38,7 @@ import core_io  # noqa: E402
 
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
-    """Unset the pass variables so no test inherits the caller's.
-
-    Parameters
-    ----------
-    monkeypatch : pytest.MonkeyPatch
-        Fixture used to delete the environment variables.
-    """
+    """Unset the pass variables so no test inherits the caller's."""
     monkeypatch.delenv(core_io.FIA_PAIR_ENV, raising=False)
     monkeypatch.delenv(core_io.FIA_UNIVERSE_ENV, raising=False)
 
@@ -408,13 +402,7 @@ ALLOW_REUSE_CALL_SITES: dict[str, str] = {
 
 
 def _load_acs_registry():
-    """Load 04_acs_data_load.py, which holds the ACS vintage registry.
-
-    Returns
-    -------
-    module
-        The loaded 04_acs_data_load module.
-    """
+    """Load 04_acs_data_load.py, which holds the ACS vintage registry."""
     spec = importlib.util.spec_from_file_location(
         "_acs_registry_for_test", os.path.join(SRC, "04_acs_data_load.py"))
     mod = importlib.util.module_from_spec(spec)
@@ -492,13 +480,7 @@ def test_stage_04_does_not_download_a_reuse_year():
 # =============================================================
 
 def _load_threshold():
-    """Load 10_SQ2_threshold.py as a module.
-
-    Returns
-    -------
-    module
-        The loaded 10_SQ2_threshold module.
-    """
+    """Load 10_SQ2_threshold.py as a module."""
     spec = importlib.util.spec_from_file_location(
         "_threshold_for_test", os.path.join(SRC, "10_SQ2_threshold.py"))
     mod = importlib.util.module_from_spec(spec)
@@ -837,18 +819,7 @@ class TestSq1RefusesAnInvalidLevelYear:
 # source text, like section 2.
 
 def _src(name: str) -> str:
-    """Return the source text of a module under src/.
-
-    Parameters
-    ----------
-    name : str
-        File name under src/.
-
-    Returns
-    -------
-    str
-        The file's text.
-    """
+    """Return the source text of a module under src/."""
     return open(os.path.join(SRC, name), encoding="utf-8").read()
 
 

@@ -32,20 +32,7 @@ import sq2_hls_mc as M  # noqa: E402
 
 
 def _artefact(name):
-    """Return the committed CSV of a diagnostic and its manifest path.
-
-    Parameters
-    ----------
-    name : str
-        Diagnostic key of D.DIAGS, e.g. "e8".
-
-    Returns
-    -------
-    csv : str
-        Path of the committed CSV.
-    manifest : str
-        Path of its manifest.
-    """
+    """Return the committed CSV of a diagnostic and its manifest path."""
     csv = os.path.join(_ROOT, D.OUT_DIR, D.DIAGS[name][0])
     return csv, csv.replace(".csv", "_manifest.json")
 

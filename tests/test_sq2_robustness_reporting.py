@@ -30,20 +30,7 @@ sys.path.insert(0, _SRC)
 
 
 def _load(name: str, alias: str):
-    """Import a stage module from src/ by file name under an alias.
-
-    Parameters
-    ----------
-    name : str
-        File name of the module in src/.
-    alias : str
-        Name under which the module is registered in sys.modules.
-
-    Returns
-    -------
-    module
-        The executed module.
-    """
+    """Import a stage module from src/ by file name under an alias."""
     spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC, name))
     mod = importlib.util.module_from_spec(spec)
     sys.modules[alias] = mod
@@ -65,11 +52,6 @@ def _frame() -> pd.DataFrame:
 
     The values are arbitrary because the tests check only that the
     reporting runs.
-
-    Returns
-    -------
-    pandas.DataFrame
-        One row per variant and outcome (CER, CDI, DII).
     """
     rows = []
     for v in _VARIANTS:

@@ -96,38 +96,12 @@ def compute_fiar(df_nfip: pd.DataFrame, df_acs: pd.DataFrame,
 
 
 def _nfip(*rows: dict[str, object]) -> pd.DataFrame:
-    """Build a minimal NFIP DataFrame from policy dicts.
-
-    Parameters
-    ----------
-    *rows : dict
-        One policy per dict, e.g. from make_policy.
-
-    Returns
-    -------
-    pandas.DataFrame
-        One row per policy.
-    """
+    """Build a minimal NFIP DataFrame from policy dicts."""
     return pd.DataFrame(list(rows))
 
 
 def _acs(fips: str, income: float, year: int = 2023) -> pd.DataFrame:
-    """Build a one-row ACS B19013 DataFrame.
-
-    Parameters
-    ----------
-    fips : str
-        Tract FIPS code, stored as fips11.
-    income : float
-        Median household income.
-    year : int, default 2023
-        Analysis year.
-
-    Returns
-    -------
-    pandas.DataFrame
-        One row with fips11, median_hh_income and analysis_year.
-    """
+    """Build a one-row ACS B19013 DataFrame."""
     return pd.DataFrame([{"fips11": fips, "median_hh_income": income, "analysis_year": year}])
 
 
@@ -345,20 +319,6 @@ def _policy_weighted_quantiles(
     The helper delegates to core_stats.weighted_quantiles instead of
     re-implementing it, so a change to the shipped algorithm fails these
     tests.
-
-    Parameters
-    ----------
-    fiar : numpy.ndarray
-        FIAR values, one per tract.
-    weights : numpy.ndarray
-        Weights aligned with `fiar`, e.g. policy counts.
-    quantiles : list of float
-        Quantile levels in percent.
-
-    Returns
-    -------
-    list of float
-        Quantile values in the requested order.
     """
     return core_stats.weighted_quantiles(fiar, weights, quantiles)
 

@@ -173,24 +173,6 @@ def _nw_loo_fitted(q_sorted: np.ndarray, r_sorted: np.ndarray,
                    a: float) -> tuple[np.ndarray, np.ndarray]:
     """Compute leave-one-out Nadaraya-Watson fitted values on a sorted q.
 
-    Parameters
-    ----------
-    q_sorted : numpy.ndarray
-        The regressor, sorted ascending.
-    r_sorted : numpy.ndarray
-        The response, in the order of `q_sorted`.
-    a : float
-        The bandwidth.
-
-    Returns
-    -------
-    fitted : numpy.ndarray
-        Fitted values; NaN where not usable.
-    usable : numpy.ndarray
-        True where the leave-one-out denominator is strictly positive. A
-        point with no neighbour in the bandwidth has no estimate; it is
-        reported, never imputed.
-
     Notes
     -----
     The kernel has compact support, so only the window [q_t - a, q_t + a]
@@ -1245,23 +1227,6 @@ def _sse_sweep(q: np.ndarray, W: np.ndarray, Y: np.ndarray,
                grid: np.ndarray) -> np.ndarray:
     """Compute the concentrated SSE(gamma) of every column of Y over a grid.
 
-    Parameters
-    ----------
-    q : numpy.ndarray
-        The threshold variable.
-    W : numpy.ndarray
-        The base design, (n, k).
-    Y : numpy.ndarray
-        The responses, (n, B).
-    grid : numpy.ndarray
-        The thresholds, ascending.
-
-    Returns
-    -------
-    numpy.ndarray
-        SSE, (G, B). A gamma whose upper regime is rank deficient gets
-        SSE_null, meaning the split buys nothing.
-
     Notes
     -----
     For y = W beta + W_above(gamma) delta + e with beta concentrated out,
@@ -1311,27 +1276,6 @@ def _xi_star_by_group(q, W, Y, grid, i_star, a):
     The denominator is S*_n(theta_hat*), the bootstrap objective (17) at
     its minimiser, not the printed S_n (A.5 READING). Draws at the same
     grid point share a design and so one least-squares solve.
-
-    Parameters
-    ----------
-    q : numpy.ndarray
-        The threshold variable.
-    W : numpy.ndarray
-        The base design, (n, k).
-    Y : numpy.ndarray
-        The bootstrap responses, (n, B).
-    grid : numpy.ndarray
-        The estimation grid.
-    i_star : numpy.ndarray
-        Grid index of each draw's gamma_hat*.
-    a : float
-        The bandwidth.
-
-    Returns
-    -------
-    numpy.ndarray
-        The value xi_hat* per draw; NaN where the denominator is not
-        positive.
     """
     B = Y.shape[1]
     xi = np.full(B, np.nan)
@@ -1507,13 +1451,7 @@ def hls_confidence_set(
 
 
 def _empty_set_fields() -> dict[str, Any]:
-    """Return the set fields for a failed Stage 2b: NaN and False, no guess.
-
-    Returns
-    -------
-    dict
-        The set fields with NaN, False, zero or empty values.
-    """
+    """Return the set fields for a failed Stage 2b: NaN and False, no guess."""
     return {
         "gamma_tilde_in_support": False,
         "set_low": float("nan"), "set_high": float("nan"),

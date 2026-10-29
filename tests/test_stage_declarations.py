@@ -27,13 +27,7 @@ SUMMARY = os.path.join(REPO, "output", "tables", "sq2", "primary", "threshold_h3
 
 @pytest.fixture(autouse=True)
 def _primary_run(monkeypatch):
-    """Unset FIA_PAIR, so every test sees the primary run.
-
-    Parameters
-    ----------
-    monkeypatch : pytest.MonkeyPatch
-        The pytest fixture.
-    """
+    """Unset FIA_PAIR, so every test sees the primary run."""
     monkeypatch.delenv("FIA_PAIR", raising=False)
 
 
@@ -50,29 +44,12 @@ def tr():
 
 
 def _paths(inputs) -> list[str]:
-    """Return the normalised paths of stage inputs.
-
-    Parameters
-    ----------
-    inputs : list of core_io.StageInput
-        Declared inputs.
-
-    Returns
-    -------
-    list of str
-        One normalised path per input.
-    """
+    """Return the normalised paths of stage inputs."""
     return [os.path.normpath(i.path) for i in inputs]
 
 
 def _touch(*paths: str) -> None:
-    """Create empty files, with their directories.
-
-    Parameters
-    ----------
-    *paths : str
-        Files to create.
-    """
+    """Create empty files, with their directories."""
     for p in paths:
         os.makedirs(os.path.dirname(p), exist_ok=True)
         open(p, "w").close()

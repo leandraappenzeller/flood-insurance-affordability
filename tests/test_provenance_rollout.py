@@ -35,20 +35,7 @@ import core_io  # noqa: E402 — path set above
 
 
 def _load(filename: str, alias: str):
-    """Import a numbered stage module by path and register it.
-
-    Parameters
-    ----------
-    filename : str
-        File name under src/.
-    alias : str
-        Module name to register in sys.modules.
-
-    Returns
-    -------
-    module
-        The executed module.
-    """
+    """Import a numbered stage module by path and register it."""
     spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC, filename))
     assert spec is not None and spec.loader is not None
     m = importlib.util.module_from_spec(spec)
@@ -134,20 +121,7 @@ class TestEveryStageDeclaresTheStandard:
 # =============================================================
 
 def _git(repo, *args):
-    """Run a git command in a repository without checking its exit code.
-
-    Parameters
-    ----------
-    repo : str or pathlib.Path
-        Repository directory.
-    *args : str
-        Git arguments.
-
-    Returns
-    -------
-    subprocess.CompletedProcess
-        The finished process with captured output.
-    """
+    """Run a git command in a repository without checking its exit code."""
     return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True,
                           check=False)
 

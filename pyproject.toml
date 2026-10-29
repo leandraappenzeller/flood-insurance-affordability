@@ -37,4 +37,6 @@ exclude = [
     '\.Test\w+$',            # pytest test classes
     '\.Test\w+\.\w+$',       # and their methods
     '\.[a-z_]\w*\.\w+$',     # functions nested in a function
+    '\._[^_]\w*$',           # private functions and methods (leading underscore):
+                             # summary and notes only, no parameter sections
 ]

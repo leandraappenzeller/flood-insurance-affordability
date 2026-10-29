@@ -133,20 +133,6 @@ def _read_ct_universes(crosswalk_path: str, ct_relationship_path: str):
     on the two code sets alone. A caller can therefore pass any file with
     that column, as the crosswalk unit tests do. Both returned frames have
     the columns geoid, tract6 and is_water.
-
-    Parameters
-    ----------
-    crosswalk_path : str
-        Census 2020-to-2010 tract relationship file.
-    ct_relationship_path : str
-        Census 2022 Connecticut relationship file.
-
-    Returns
-    -------
-    legacy : pandas.DataFrame
-        Connecticut tracts with legacy county GEOIDs.
-    new : pandas.DataFrame
-        Connecticut tracts with planning-region GEOIDs.
     """
     import pandas as pd  # local: keeps the module import free of pandas
 
@@ -411,17 +397,6 @@ _TOPOLOGY_CACHE: dict[str, pd.DataFrame] = {}   # noqa: F821
 
 def _load_relationship(crosswalk_path: str):
     """Read the official 2020<->2010 tract relationship file.
-
-    Parameters
-    ----------
-    crosswalk_path : str
-        Census 2020-to-2010 tract relationship file.
-
-    Returns
-    -------
-    pandas.DataFrame
-        GEOID_TRACT_20 and GEOID_TRACT_10 zero-padded to 11 digits, and
-        AREALAND_TRACT_10 and AREALAND_PART as floats.
 
     Raises
     ------

@@ -303,18 +303,7 @@ def filter_policies(df: pd.DataFrame, con: duckdb.DuckDBPyConnection, raw_path: 
 # #####################################################################
 
 def _sha256(path: str) -> str:
-    """Return the SHA-256 hex digest of a file.
-
-    Parameters
-    ----------
-    path : str
-        File to hash.
-
-    Returns
-    -------
-    str
-        Hex digest.
-    """
+    """Return the SHA-256 hex digest of a file."""
     h = hashlib.sha256()
     with open(path, "rb") as fh:
         for chunk in iter(lambda: fh.read(1 << 20), b""):
@@ -323,13 +312,7 @@ def _sha256(path: str) -> str:
 
 
 def _utc() -> str:
-    """Return the current UTC time in ISO format, to the second.
-
-    Returns
-    -------
-    str
-        Timestamp such as 2020-12-31T00:00:00+00:00.
-    """
+    """Return the current UTC time in ISO format, to the second."""
     return _dt.datetime.now(_dt.UTC).isoformat(timespec="seconds")
 
 

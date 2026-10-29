@@ -464,19 +464,6 @@ def _assert_cer_denominator_agrees(df: pd.DataFrame, year: int, predicate: str =
                                    column: str = "n_policies") -> None:
     """Check that the unit panel and the fresh aggregate give equal counts.
 
-    Parameters
-    ----------
-    df : pandas.DataFrame
-        Unit panel with `column` and n_policies_basecheck, this stage's
-        per-code aggregate of the raw NFIP records summed per unit.
-    year : int
-        Snapshot year the counts belong to; used in the message.
-    predicate : str, default ""
-        In-force predicate the fresh aggregate was built under; used in
-        the message.
-    column : str, default "n_policies"
-        Count column from 07b's unit panel.
-
     Raises
     ------
     RuntimeError
@@ -510,23 +497,7 @@ def _assert_cer_denominator_agrees(df: pd.DataFrame, year: int, predicate: str =
 
 
 def _unit_basecheck(df: pd.DataFrame, agg: pd.DataFrame, tu: pd.DataFrame) -> pd.Series:
-    """Sum this stage's per-code policy counts per unit.
-
-    Parameters
-    ----------
-    df : pandas.DataFrame
-        Unit panel with unit_id.
-    agg : pandas.DataFrame
-        Per-code aggregate with fips11 and n_policies.
-    tu : pandas.DataFrame
-        07b's tract_units map with code and unit_id.
-
-    Returns
-    -------
-    pandas.Series
-        Count per row of `df`, aligned to its unit_id; codes in no unit
-        are left out.
-    """
+    """Sum this stage's per-code policy counts per unit."""
     code_unit = tu.drop_duplicates("code").set_index("code")["unit_id"]
     u = agg["fips11"].astype(str).map(code_unit)
     per_unit = agg.loc[u.notna(), "n_policies"].groupby(u[u.notna()]).sum()
@@ -540,19 +511,6 @@ def _geo_paths(crosswalk_path: str | None,
     The defaults let every caller of assemble_outcomes (here, 10b, 10d,
     10e and sq2_hls) use the Connecticut mapping without passing paths;
     unit tests pass a synthetic pair.
-
-    Parameters
-    ----------
-    crosswalk_path : str or None
-        Tract crosswalk file; CROSSWALK_FILENAME in data/raw when None.
-    ct_relationship_path : str or None
-        Connecticut relationship file; CT_RELATIONSHIP_FILENAME in data/raw
-        when None.
-
-    Returns
-    -------
-    tuple of str
-        The crosswalk path and the Connecticut relationship path.
     """
     raw = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                        RAW_DATA_DIR)
@@ -776,17 +734,6 @@ _ACS_RAW_COLS: list[str] = ["tenure_total", "owner_occupied", "poverty_total", "
 
 def _report_control_exclusions(df: pd.DataFrame) -> dict[str, Any]:
     """Count and print the tracts that lack a control, by variable and cause.
-
-    Parameters
-    ----------
-    df : pandas.DataFrame
-        Frame with CONTROL_COLS and _ACS_RAW_COLS.
-
-    Returns
-    -------
-    dict
-        Counts n_tracts, n_missing_any_control, per_variable_missing,
-        acs_control_missing, acs_join_miss and acs_present_but_missing.
 
     Notes
     -----
@@ -1018,17 +965,6 @@ def _print_floor_weight(
     The floor removes thin tracts, so a leg that is large in rows can be
     small in policies; this line reports the policy count (n_policies)
     beside apply_filter's tract counts.
-
-    Parameters
-    ----------
-    outcome : str
-        Outcome name, used in the leg labels.
-    before : pandas.DataFrame
-        Sample after S1.
-    after_later : pandas.DataFrame
-        Sample after S2.
-    after_both : pandas.DataFrame
-        Sample after S3.
     """
     w_before = float(before["n_policies"].sum())
     w_later = float(after_later["n_policies"].sum())
@@ -1217,18 +1153,6 @@ def _null_design(q: np.ndarray, X: np.ndarray) -> np.ndarray:
 
     The model is y = alpha + beta*q + X'g + e; the threshold variable q is
     itself a regressor, as in Hansen.
-
-    Parameters
-    ----------
-    q : numpy.ndarray
-        Threshold variable.
-    X : numpy.ndarray
-        Control block; may have zero columns.
-
-    Returns
-    -------
-    numpy.ndarray
-        Columns [1, q, X], or [1, q] without controls.
     """
     ones = np.ones_like(q)
     return np.column_stack([ones, q, X]) if X.size else np.column_stack([ones, q])
@@ -1241,26 +1165,6 @@ def _design_matrix(q: np.ndarray, X: np.ndarray, gamma: float,
     Every coefficient differs across the regimes, as in Hansen's own
     specification and the only one implemented. The stacked design is
     algebraically his two independent per-regime fits.
-
-    Parameters
-    ----------
-    q : numpy.ndarray
-        Threshold variable, finite.
-    X : numpy.ndarray
-        Control block; zero columns in the bivariate specification.
-    gamma : float
-        Threshold; q <= gamma is the low regime.
-    x_names : list of str or None, optional
-        Names of the columns of `X`; positional names x0, x1, ... when
-        None.
-
-    Returns
-    -------
-    Zmat : numpy.ndarray
-        Columns [d1, d2, d1*q, d2*q, d1*X, d2*X].
-    names : list of str
-        Coefficient names: alpha1, alpha2, beta1, beta2, then each control
-        name with suffix _1 and _2.
 
     Raises
     ------
@@ -1293,20 +1197,6 @@ def _regime_difference(q: np.ndarray, X: np.ndarray, coef: np.ndarray) -> np.nda
     The gap is x_i'(theta1 - theta2), Hansen's x %*% (beta1-beta2)
     (thr_est.R L185), which `estimate_eta_hat_sq` needs for his
     heteroskedasticity-robust LR scale.
-
-    Parameters
-    ----------
-    q : numpy.ndarray
-        Threshold variable.
-    X : numpy.ndarray
-        Control block; may have zero columns.
-    coef : numpy.ndarray
-        Coefficients of the stacked fully switching design.
-
-    Returns
-    -------
-    numpy.ndarray
-        Low-regime minus high-regime fitted value per observation.
 
     Notes
     -----
@@ -1517,19 +1407,6 @@ def _apply_max_points(candidates: np.ndarray, max_points: int | None) -> np.ndar
     """Cap the candidate set at an evenly spaced subset by rank.
 
     Both grid rules share this cap, so they cannot diverge.
-
-    Parameters
-    ----------
-    candidates : numpy.ndarray
-        Admissible observed values, sorted.
-    max_points : int or None
-        Maximum number of candidates; None for no cap.
-
-    Returns
-    -------
-    numpy.ndarray
-        The capped candidates; np.unique guards against two ranks rounding
-        to one index.
     """
     if max_points is not None and len(candidates) > max_points:
         idx = np.unique(np.round(np.linspace(0, len(candidates) - 1, max_points)).astype(int))
@@ -1545,22 +1422,6 @@ def _prepare_incremental_concentration(
     Only y changes across bootstrap replicates, so the sort order, the
     switching regressors, the null-design Gram inverse and the grid cutoffs
     are computed once (Hansen thr_est.R L122-139, thr_test.R L104-118).
-
-    Parameters
-    ----------
-    q : numpy.ndarray
-        Threshold variable.
-    X : numpy.ndarray
-        Control block; may have zero columns.
-    grid : numpy.ndarray
-        Candidate thresholds.
-
-    Returns
-    -------
-    dict
-        Z_sorted, U_sorted, mi, order and cutoff_idx. Under full switching
-        U is the whole null design; it is kept as its own key because the
-        sweep's formula is written in U and Z.
     """
     Z_common = _null_design(q, X)
     U = Z_common
@@ -1577,22 +1438,6 @@ def _prepare_incremental_concentration(
 
 def _incremental_sse_sequence(prep: dict[str, Any], y: np.ndarray) -> tuple[np.ndarray, float]:
     """Compute SSE(gamma) for every grid point by Hansen's concentration.
-
-    Parameters
-    ----------
-    prep : dict
-        Output of `_prepare_incremental_concentration` for this q, X and
-        grid.
-    y : numpy.ndarray
-        Outcome in the original row order; the function sorts it with
-        prep["order"].
-
-    Returns
-    -------
-    sse_seq : numpy.ndarray
-        SSE per grid point.
-    sse_null : float
-        SSE of the no-threshold model for this y.
 
     Notes
     -----
@@ -1854,21 +1699,6 @@ def _existence_prepare(q: np.ndarray, X: np.ndarray, grid: np.ndarray) -> dict[s
 
     The parts are the same for every bootstrap replicate (Hansen thr_het.R
     L100-113, L176-185).
-
-    Parameters
-    ----------
-    q : numpy.ndarray
-        Threshold variable.
-    X : numpy.ndarray
-        Control block; may have zero columns.
-    grid : numpy.ndarray
-        Candidate thresholds.
-
-    Returns
-    -------
-    dict
-        Zs (q-sorted null design), order, mi (its Gram inverse), cqq
-        (Hansen's cutoffs), MM (cumulative x'x per candidate), k and n.
     """
     Z = _null_design(q, X)
     order = np.argsort(q, kind="mergesort")
@@ -1882,22 +1712,7 @@ def _existence_prepare(q: np.ndarray, X: np.ndarray, grid: np.ndarray) -> dict[s
 
 
 def _sup_lm_het(prep: dict[str, Any], resid_sorted: np.ndarray) -> np.ndarray:
-    """Compute Hansen's sn(gamma) for every candidate.
-
-    Parameters
-    ----------
-    prep : dict
-        Output of `_existence_prepare`.
-    resid_sorted : numpy.ndarray
-        Null-model residuals in q-sorted order: the observed ones for the
-        statistic, the refitted ones for a bootstrap replicate.
-
-    Returns
-    -------
-    numpy.ndarray
-        The value sn(gamma) per candidate (thr_het.R L186-190); the
-        statistic is its maximum.
-    """
+    """Compute Hansen's sn(gamma) for every candidate."""
     Zs, mi, cqq, MM, k = prep["Zs"], prep["mi"], prep["cqq"], prep["MM"], prep["k"]
     xe = Zs * resid_sorted[:, None]                        # his xe
     vi = xe.T @ xe                                         # his vi, FULL sample
@@ -2228,18 +2043,6 @@ def _format_components(comps: list[tuple[float, float, int]], max_shown: int = 8
 
     The per-candidate flag in the LR profile parquet is the authoritative
     set; this string shows a summary reader that the set has structure.
-
-    Parameters
-    ----------
-    comps : list of tuple
-        Components (lo, hi, n_candidates).
-    max_shown : int, default 8
-        Components shown before the rest are counted as omitted.
-
-    Returns
-    -------
-    str
-        The components, "(empty)" for none, with any omission stated.
     """
     if not comps:
         return "(empty)"
@@ -2374,18 +2177,6 @@ def _national_income_tercile_cuts(proc_dir: str) -> tuple[float, float]:
     The definition lives in core_stats.national_income_tercile_cuts; this
     wrapper only resolves the file through `tercile_cut_source`, which
     keeps the cuts national-primary in every pass.
-
-    Parameters
-    ----------
-    proc_dir : str
-        The run's data/processed directory.
-
-    Returns
-    -------
-    lo_cut : float
-        Lower cut point of tract median household income.
-    hi_cut : float
-        Upper cut point.
     """
     path, _ = tercile_cut_source(proc_dir)
     return core_stats.national_income_tercile_cuts(path)
@@ -2467,25 +2258,6 @@ def _income_tercile_masks(
     baseline in-force policies, as in 10_SQ2_indicators'
     assign_income_groups. No stage output calls the function; 10b can reach
     it after setting _PROC_DIR.
-
-    Parameters
-    ----------
-    inc : numpy.ndarray
-        Tract median household income.
-    w : numpy.ndarray
-        Baseline in-force policies, aligned with `inc`.
-    local_ok : bool, default False
-        Allow a cut on `inc` and `w` themselves when _PROC_DIR is unset.
-
-    Returns
-    -------
-    masks : dict of {str : numpy.ndarray}
-        Boolean masks "low" (inc <= lo_cut), "medium" and "high" (inc >
-        hi_cut); a NaN income falls in no group.
-    lo_cut : float
-        Lower cut point.
-    hi_cut : float
-        Upper cut point.
 
     Raises
     ------
@@ -2686,22 +2458,6 @@ def _plus_one_bootstrap_p(diffs: np.ndarray, null_value: float = 0.0,
     exactly 0 and never exceeds 1 (Phipson & Smyth 2010, Sections 5 and 6.2).
     The function generalises Hansen's thr_test.R L196 and thr_het.R L227.
     H3 does not use it; 10b does.
-
-    Parameters
-    ----------
-    diffs : numpy.ndarray
-        Bootstrap draws of the parameter; non-finite draws are ignored.
-    null_value : float, default 0.0
-        Value under the null.
-    side : str, default "two_sided"
-        "greater" tests H1: parameter > null_value, with p = (1 + #{draw <=
-        null_value}) / (1 + n); "less" the mirror; "two_sided" returns
-        min(1, 2*min(p_greater, p_less)).
-
-    Returns
-    -------
-    float
-        The p-value; NaN when no draw is finite.
 
     Raises
     ------
@@ -3025,27 +2781,7 @@ def _sample_definition_string(
     outcome: str, n_tracts: int, n_before_completeness_filter: int, n_full_exit_retained: int,
     threshold_variable: str = "FIAR",
 ) -> str:
-    """Build the sample_definition string from the realised counts.
-
-    Parameters
-    ----------
-    outcome : str
-        Outcome name.
-    n_tracts : int
-        Tracts estimated.
-    n_before_completeness_filter : int
-        Tracts before rows with a missing outcome or threshold variable
-        are dropped.
-    n_full_exit_retained : int
-        Full-exit tracts in the estimation sample; reported for CER.
-    threshold_variable : str, default "FIAR"
-        Threshold candidate key.
-
-    Returns
-    -------
-    str
-        The margin description followed by the counts.
-    """
+    """Build the sample_definition string from the realised counts."""
     base = H3_OUTCOME_SAMPLE[outcome]
     counts = (f"{n_tracts:,} tracts estimated "
               f"(of {n_before_completeness_filter:,} before dropping rows with a "
@@ -3065,18 +2801,6 @@ def _realised_estimand(outcome: str, n_full_exit_retained: int) -> str:
     When no full-exit tract survives into the CER sample, the CER
     regression captures proportional policy-count decline only and is no
     extensive-margin model.
-
-    Parameters
-    ----------
-    outcome : str
-        Outcome name.
-    n_full_exit_retained : int
-        Full-exit tracts in the estimation sample.
-
-    Returns
-    -------
-    str
-        The realised estimand.
     """
     if outcome == "CER":
         if n_full_exit_retained > 0:
@@ -3090,18 +2814,7 @@ def _realised_estimand(outcome: str, n_full_exit_retained: int) -> str:
 
 
 def _q_name(threshold_variable: str) -> str:
-    """Return the name sample_definition uses for a threshold variable.
-
-    Parameters
-    ----------
-    threshold_variable : str
-        Threshold candidate key.
-
-    Returns
-    -------
-    str
-        The glossary's poverty label for "poverty", otherwise "FIAR".
-    """
+    """Return the name sample_definition uses for a threshold variable."""
     return GL.label("poverty", False) if threshold_variable == "poverty" else "FIAR"
 
 
@@ -3110,18 +2823,6 @@ def _realised_outcome_label(outcome: str, n_full_exit_retained: int) -> str:
 
     The label asserts no margin; realised_estimand states whether CER keeps
     complete exits.
-
-    Parameters
-    ----------
-    outcome : str
-        Outcome name.
-    n_full_exit_retained : int
-        Not used.
-
-    Returns
-    -------
-    str
-        The glossary label.
     """
     return H3_OUTCOME_LABEL[outcome]
 
@@ -3464,32 +3165,7 @@ def estimate_outcome_h3(
 
 def _cell_design(sub: pd.DataFrame, outcome: str, q_col: str,
                  control_cols: list[str] | None):
-    """Read the arrays of one cell from its sample.
-
-    Parameters
-    ----------
-    sub : pandas.DataFrame
-        The cell's estimation sample.
-    outcome : str
-        Outcome column.
-    q_col : str
-        Threshold variable column.
-    control_cols : list of str or None
-        The cell's controls.
-
-    Returns
-    -------
-    y : numpy.ndarray
-        Outcome.
-    q : numpy.ndarray
-        Threshold variable.
-    X : numpy.ndarray
-        Control block, (n, 0) for the bivariate model.
-    x_names : list of str or None
-        Control names; None without controls.
-    controls : list of str
-        The controls as a list.
-    """
+    """Read the arrays of one cell from its sample."""
     y = sub[outcome].to_numpy(dtype=float)
     q = sub[q_col].to_numpy(dtype=float)
     # Without controls X is a real (n, 0) array, because every estimator
@@ -3507,36 +3183,7 @@ def _cell_row_header(outcome: str, q_col: str, n_boot: int, seed: int,
                      meta: dict[str, int], controls: list[str], c: np.ndarray,
                      n: int, specification: str,
                      threshold_variable: str) -> dict[str, Any]:
-    """Return the keys every cell row carries, success or failure.
-
-    Parameters
-    ----------
-    outcome : str
-        Outcome name.
-    q_col : str
-        Threshold variable column.
-    n_boot : int
-        Bootstrap replicates requested.
-    seed : int
-        Random seed.
-    meta : dict of {str : int}
-        Sample counts from `prepare_outcome_sample`.
-    controls : list of str
-        The cell's controls.
-    c : numpy.ndarray
-        County key per tract.
-    n : int
-        Tracts in the cell.
-    specification : str
-        Specification name.
-    threshold_variable : str
-        Threshold candidate key.
-
-    Returns
-    -------
-    dict
-        The row header.
-    """
+    """Return the keys every cell row carries, success or failure."""
     return {
         "outcome": outcome,
         "outcome_label": _realised_outcome_label(outcome, meta["n_full_exit_retained"]),
@@ -3569,34 +3216,6 @@ def _estimate_cell_stages(outcome: str, y: np.ndarray, q: np.ndarray,
     The two random stages (the HLS set, then the existence bootstrap) each
     build their own seeded generator, so no draw depends on anything
     computed elsewhere.
-
-    Parameters
-    ----------
-    outcome : str
-        Outcome name.
-    y : numpy.ndarray
-        Outcome.
-    q : numpy.ndarray
-        Threshold variable.
-    X : numpy.ndarray
-        Control block; may have zero columns.
-    x_names : list of str or None
-        Control names.
-    n : int
-        Observations.
-    n_boot : int
-        Bootstrap replicates.
-    seed : int
-        Random seed.
-    threshold_variable : str
-        Threshold candidate key.
-    specification : str
-        Specification name.
-
-    Returns
-    -------
-    dict
-        The results of every stage, read by `_cell_success_keys`.
 
     Raises
     ------
@@ -3649,36 +3268,7 @@ def _cell_success_keys(stages: dict[str, Any], sub: pd.DataFrame, y: np.ndarray,
                        q: np.ndarray, X: np.ndarray,
                        x_names: list[str] | None, c: np.ndarray, n: int,
                        outcome: str, q_col: str) -> dict[str, Any]:
-    """Assemble the row of a successfully estimated cell.
-
-    Parameters
-    ----------
-    stages : dict
-        Output of `_estimate_cell_stages`.
-    sub : pandas.DataFrame
-        The cell's estimation sample.
-    y : numpy.ndarray
-        Outcome.
-    q : numpy.ndarray
-        Threshold variable.
-    X : numpy.ndarray
-        Control block.
-    x_names : list of str or None
-        Control names.
-    c : numpy.ndarray
-        County key per tract.
-    n : int
-        Observations.
-    outcome : str
-        Outcome name.
-    q_col : str
-        Threshold variable column.
-
-    Returns
-    -------
-    dict
-        The row keys, block by block.
-    """
+    """Assemble the row of a successfully estimated cell."""
     return {
         "estimation_ok": True,
         **_stage1_and_location_keys(stages),
@@ -3691,18 +3281,7 @@ def _cell_success_keys(stages: dict[str, Any], sub: pd.DataFrame, y: np.ndarray,
 
 
 def _stage1_and_location_keys(stages: dict[str, Any]) -> dict[str, Any]:
-    """Return the stage 1 keys, tau_hat and the status of the HLS set.
-
-    Parameters
-    ----------
-    stages : dict
-        Output of `_estimate_cell_stages`.
-
-    Returns
-    -------
-    dict
-        Row keys.
-    """
+    """Return the stage 1 keys, tau_hat and the status of the HLS set."""
     exist, hls = stages["exist"], stages["hls"]
     return {
         # --- STAGE 1: threshold existence -----------------------------
@@ -3722,22 +3301,7 @@ def _stage1_and_location_keys(stages: dict[str, Any]) -> dict[str, Any]:
 
 
 def _hansen_lr_keys(stages: dict[str, Any], y: np.ndarray, n: int) -> dict[str, Any]:
-    """Return the keys of the Hansen LR set, the comparison layer.
-
-    Parameters
-    ----------
-    stages : dict
-        Output of `_estimate_cell_stages`.
-    y : numpy.ndarray
-        Outcome, for outcome_sd.
-    n : int
-        Observations.
-
-    Returns
-    -------
-    dict
-        Row keys.
-    """
+    """Return the keys of the Hansen LR set, the comparison layer."""
     eta, eta_sq, lr, grid = stages["eta"], stages["eta_sq"], stages["lr"], stages["grid"]
     return {
         "eta_hat_sq": eta_sq,
@@ -3781,16 +3345,6 @@ def _nonpar2_diagnostic_keys(stages: dict[str, Any]) -> dict[str, Any]:
 
     The keys let a reader see what his distributed default does on this
     data; they are never primary and never a fallback.
-
-    Parameters
-    ----------
-    stages : dict
-        Output of `_estimate_cell_stages`.
-
-    Returns
-    -------
-    dict
-        Row keys with the suffix _diagnostic_nonpar2.
     """
     eta_diag, lr_diag = stages["eta_diag"], stages["lr_diag"]
     return {
@@ -3812,18 +3366,7 @@ def _nonpar2_diagnostic_keys(stages: dict[str, Any]) -> dict[str, Any]:
 
 
 def _regime_and_slope_keys(stages: dict[str, Any]) -> dict[str, Any]:
-    """Return the keys of stages 3, 4A and 4B, regime counts and grid extent.
-
-    Parameters
-    ----------
-    stages : dict
-        Output of `_estimate_cell_stages`.
-
-    Returns
-    -------
-    dict
-        Row keys.
-    """
+    """Return the keys of stages 3, 4A and 4B, regime counts and grid extent."""
     rel, grid, grid_existence = stages["rel"], stages["grid"], stages["grid_existence"]
     return {
         # --- STAGE 3: the two fitted regime equations -----------------
@@ -3859,35 +3402,7 @@ def _cell_diagnostic_frames(stages: dict[str, Any], sub: pd.DataFrame,
                             y: np.ndarray, q: np.ndarray, X: np.ndarray,
                             x_names: list[str] | None, c: np.ndarray,
                             outcome: str, q_col: str) -> dict[str, Any]:
-    """Return the four per-cell frames and the residual diagnostics.
-
-    Parameters
-    ----------
-    stages : dict
-        Output of `_estimate_cell_stages`.
-    sub : pandas.DataFrame
-        The cell's estimation sample.
-    y : numpy.ndarray
-        Outcome.
-    q : numpy.ndarray
-        Threshold variable.
-    X : numpy.ndarray
-        Control block.
-    x_names : list of str or None
-        Control names.
-    c : numpy.ndarray
-        County key per tract.
-    outcome : str
-        Outcome name.
-    q_col : str
-        Threshold variable column.
-
-    Returns
-    -------
-    dict
-        The frames _panel, _residual_diagnostics, _regime_vif and
-        _lr_profile, the residual Moran's I, and summary scalars.
-    """
+    """Return the four per-cell frames and the residual diagnostics."""
     fit, below, lr, grid = stages["fit"], stages["below"], stages["lr"], stages["grid"]
     sse_seq, resid_diag, tau_hat = stages["sse_seq"], stages["resid_diag"], stages["tau_hat"]
     return {
@@ -3943,19 +3458,7 @@ def _cell_diagnostic_frames(stages: dict[str, Any], sub: pd.DataFrame,
 
 
 def _cell_failure_keys(exc: Exception) -> dict[str, Any]:
-    """Return the row keys of a cell whose estimation failed.
-
-    Parameters
-    ----------
-    exc : Exception
-        The exception that stopped the estimation.
-
-    Returns
-    -------
-    dict
-        Row keys with NaN or zero values and a hard weak-identification
-        flag.
-    """
+    """Return the row keys of a cell whose estimation failed."""
     keys: dict[str, Any] = {
         "estimation_ok": False,
         "estimation_error": f"{type(exc).__name__}: {exc}",
@@ -4147,17 +3650,6 @@ def _write_cell_intermediates(r: dict[str, Any], outcome: str, out_dir: str,
     The frames are popped even when nothing is written, because the rows
     survive into the summary and should carry scalars only. A cell that did
     not estimate writes nothing.
-
-    Parameters
-    ----------
-    r : dict
-        The cell's row; changed in place.
-    outcome : str
-        Outcome name.
-    out_dir : str
-        Directory of the intermediates.
-    stem : str
-        The cell's `intermediates_stem`.
     """
     panel = r.pop("_panel", None)
     lr_df = r.pop("_lr_profile", None)
@@ -4222,22 +3714,6 @@ def _hls_cell_seed(threshold_variable: str, outcome: str, specification: str,
 
     The seed is recorded on the row, so one cell can be reproduced without
     the other eleven.
-
-    Parameters
-    ----------
-    threshold_variable : str
-        Threshold candidate key.
-    outcome : str
-        Outcome name.
-    specification : str
-        Specification name.
-    seed : int
-        Run seed.
-
-    Returns
-    -------
-    int
-        The first 32 bits of the SHA-256 of the four values.
     """
     key = f"{threshold_variable}|{outcome}|{specification}|{seed}"
     return int(hashlib.sha256(key.encode()).hexdigest()[:8], 16)
@@ -4253,37 +3729,6 @@ def _hls_set_for_cell(
     A failure disables the HLS set only. The mandatory points are read from
     the sq2_hls Part B artefact, so a missing artefact fails the set
     instead of rebuilding the grid silently.
-
-    Parameters
-    ----------
-    y : numpy.ndarray
-        Outcome.
-    q : numpy.ndarray
-        Threshold variable.
-    X : numpy.ndarray
-        Control block.
-    grid : numpy.ndarray
-        Stage 2 candidate grid.
-    sse_seq : numpy.ndarray
-        SSE per candidate.
-    tau_hat : float
-        Estimated threshold.
-    threshold_variable : str
-        Threshold candidate key.
-    outcome : str
-        Outcome name.
-    specification : str
-        Specification name.
-    seed : int
-        Run seed; the cell seed is derived from it.
-    b : int, default sq2_hls.HLS_B_PRIMARY
-        Bootstrap replicates per grid point.
-
-    Returns
-    -------
-    dict
-        Output of sq2_hls.hls_confidence_set or a failure record, with the
-        cell seed and sse_ratio_tilde_over_hat.
     """
     cell_seed = _hls_cell_seed(threshold_variable, outcome, specification, seed)
     try:
@@ -4325,16 +3770,6 @@ def _describe_tau_ci(r: dict[str, Any]) -> str:
     the threshold is not localised; a disconnected set names its component
     count and calls the outer bounds an envelope; a connected set is still
     described as a set.
-
-    Parameters
-    ----------
-    r : dict
-        The cell's row.
-
-    Returns
-    -------
-    str
-        The sentence, or the reason the set is not available.
     """
     if not r.get("estimation_ok", False) or not r.get("tau_ci_ok", True):
         return ("95% Hansen LR confidence set not available: "
@@ -4362,11 +3797,6 @@ def _report_hls_sets(hls_set: pd.DataFrame) -> None:
 
     The measure and the component count stand beside the hull, because a
     hull alone would read as an interval.
-
-    Parameters
-    ----------
-    hls_set : pandas.DataFrame
-        Output of `build_hls_set_table`.
     """
     print(f"\n{'=' * 70}\nStage 2b -- HLS grid-bootstrap 95 % sets\n{'=' * 70}")
     for _, r in hls_set.iterrows():
@@ -4489,16 +3919,6 @@ def _format_dropped(dropped: Any) -> str:
     The list should always be empty, because a point from the cell's own
     profile within the admissible support cannot be dropped (algorithm
     document, A.6); it is kept as a guard.
-
-    Parameters
-    ----------
-    dropped : object
-        Iterable of points, or None.
-
-    Returns
-    -------
-    str
-        The points; an empty string when there are none.
     """
     if dropped is None:
         return ""
@@ -4683,18 +4103,7 @@ def build_h3_summary(all_rows: list[dict[str, Any]], mode: str, n_boot: int,
 
 
 def _overall_h3_conclusion(results: dict[str, dict[str, Any]]) -> str:
-    """Return the overall H3 sentence, built from the verdicts only.
-
-    Parameters
-    ----------
-    results : dict
-        The thesis-primary cell per outcome.
-
-    Returns
-    -------
-    str
-        The sentence; the level shift is not mentioned.
-    """
+    """Return the overall H3 sentence, built from the verdicts only."""
     supported = [o for o in H3_OUTCOMES
                  if results[o]["outcome_h3_verdict"] == H3_VERDICT_SUPPORTED]
     no_threshold = [o for o in H3_OUTCOMES
@@ -4817,45 +4226,17 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str,
 
 
 def _report_pct(x: float) -> str:
-    """Format a FIAR ratio as a percentage for the H3 report.
-
-    Parameters
-    ----------
-    x : float
-        FIAR ratio.
-
-    Returns
-    -------
-    str
-        The percentage, or "n/a" when `x` is not finite.
-    """
+    """Format a FIAR ratio as a percentage for the H3 report."""
     return f"{fiar_ratio_to_pct(x):.3f}%" if np.isfinite(x) else "   n/a"
 
 
 def _report_pp(x: float) -> str:
-    """Format an outcome ratio as signed percentage points for the report.
-
-    Parameters
-    ----------
-    x : float
-        Outcome ratio.
-
-    Returns
-    -------
-    str
-        The signed percentage points, or "n/a" when `x` is not finite.
-    """
+    """Format an outcome ratio as signed percentage points for the report."""
     return f"{outcome_ratio_to_pp(x):+.3f}" if np.isfinite(x) else "   n/a"
 
 
 def _report_h3_design(q_col: str) -> None:
-    """Print section 0 of the report, the design behind its numbers.
-
-    Parameters
-    ----------
-    q_col : str
-        Threshold variable column.
-    """
+    """Print section 0 of the report, the design behind its numbers."""
     print("\n0. Design")
     print(f"   Unit of analysis   : {ANALYSIS_UNIT}")
     print(f"   Regression weight  : {REGRESSION_WEIGHTING}")
@@ -4869,13 +4250,7 @@ def _report_h3_design(q_col: str) -> None:
 
 
 def _report_h3_stage1(results: dict[str, dict[str, Any]]) -> None:
-    """Print section 1 of the report, threshold existence.
-
-    Parameters
-    ----------
-    results : dict
-        The thesis-primary cell per outcome.
-    """
+    """Print section 1 of the report, threshold existence."""
     print(f"\n1. STAGE 1 -- Does a threshold exist?  "
           f"(three independent tests, each at alpha = {H3_ALPHA})")
     print(f"   {'Outcome':<8} {'n':>8} {'p raw':>9}  Conclusion")
@@ -4889,13 +4264,7 @@ def _report_h3_stage1(results: dict[str, dict[str, Any]]) -> None:
 
 
 def _report_h3_stage2(results: dict[str, dict[str, Any]]) -> None:
-    """Print section 2 of the report, tau_hat and the Hansen LR set.
-
-    Parameters
-    ----------
-    results : dict
-        The thesis-primary cell per outcome.
-    """
+    """Print section 2 of the report, tau_hat and the Hansen LR set."""
     pct = _report_pct
     print("\n2. STAGE 2 -- Where is the threshold, and how well is it located?")
     print("   2a  point estimate: tau_hat = argmin SSE(gamma) over the admissible "
@@ -4943,13 +4312,7 @@ def _report_h3_stage2(results: dict[str, dict[str, Any]]) -> None:
 
 
 def _report_h3_stage3(results: dict[str, dict[str, Any]]) -> None:
-    """Print section 3 of the report, the two fitted regime equations.
-
-    Parameters
-    ----------
-    results : dict
-        The thesis-primary cell per outcome.
-    """
+    """Print section 3 of the report, the two fitted regime equations."""
     print("\n3. STAGE 3 -- The two fitted regime equations  (outcome ratio on FIAR ratio)")
     print(f"   {'Outcome':<8}  below tau                            above tau")
     print("   " + "-" * 74)
@@ -4964,13 +4327,7 @@ def _report_h3_stage3(results: dict[str, dict[str, Any]]) -> None:
 
 
 def _report_h3_stage4a(results: dict[str, dict[str, Any]]) -> None:
-    """Print section 4A of the report, the delta_beta test.
-
-    Parameters
-    ----------
-    results : dict
-        The thesis-primary cell per outcome.
-    """
+    """Print section 4A of the report, the delta_beta test."""
     print(f"\n4A. STAGE 4A -- CONFIRMATORY: does the slope steepen?  "
           f"({SLOPE_HYPOTHESIS};")
     print(f"    HC0 standard errors; three independent tests, each at alpha = {H3_ALPHA})")
@@ -4987,13 +4344,7 @@ def _report_h3_stage4a(results: dict[str, dict[str, Any]]) -> None:
 
 
 def _report_h3_stage4b(results: dict[str, dict[str, Any]]) -> None:
-    """Print section 4B of the report, the fitted values at tau_hat.
-
-    Parameters
-    ----------
-    results : dict
-        The thesis-primary cell per outcome.
-    """
+    """Print section 4B of the report, the fitted values at tau_hat."""
     pp = _report_pp
     print("\n4B. STAGE 4B -- DESCRIPTIVE: fitted values at tau_hat  (outcome pp)")
     print("    NO inference is attached to these numbers. The discontinuity below is an")
@@ -5010,13 +4361,7 @@ def _report_h3_stage4b(results: dict[str, dict[str, Any]]) -> None:
 
 
 def _report_h3_stage5(results: dict[str, dict[str, Any]]) -> None:
-    """Print section 5 of the report, the verdicts and the overall sentence.
-
-    Parameters
-    ----------
-    results : dict
-        The thesis-primary cell per outcome.
-    """
+    """Print section 5 of the report, the verdicts and the overall sentence."""
     print("\n5. STAGE 5 -- H3 verdict  (threshold existence + one-sided slope increase ONLY)")
     for o in H3_OUTCOMES:
         print(f"   {o:<8}: {results[o]['outcome_h3_verdict']}")

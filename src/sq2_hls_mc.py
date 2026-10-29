@@ -88,11 +88,6 @@ SCALES: tuple[str, ...] = ("kernel", "none", "both")
 def _check_scale(scale: str) -> None:
     """Check that a scale option is one of SCALES.
 
-    Parameters
-    ----------
-    scale : str
-        The option to check.
-
     Raises
     ------
     ValueError
@@ -191,19 +186,7 @@ REFERENCE_RELPATH: str = os.path.join("docs", core_io.HLS_ALGORITHM_DOC)
 
 
 def _parse_reference_cells(text: str) -> list[dict[str, Any]]:
-    """Parse the three coverage tables of A.7 from the reference file.
-
-    Parameters
-    ----------
-    text : str
-        Text of the algorithm document.
-
-    Returns
-    -------
-    list of dict
-        One cell per design, phi, gamma0 position and n, with the keys of
-        A7_CELLS.
-    """
+    """Parse the three coverage tables of A.7 from the reference file."""
     lines = text.split("\n")
 
     def rows(a: str, z: str) -> list[str]:
@@ -477,30 +460,7 @@ def sse_sweep(q: np.ndarray, W: np.ndarray, Y: np.ndarray,
 # One replication: STEP 1-5 of A.5, then the region of A.4
 # ---------------------------------------------------------------------------
 def _fit_full(q: np.ndarray, W: np.ndarray, y: np.ndarray, gamma: float):
-    """Fit the fully switching model by OLS at a fixed threshold.
-
-    Parameters
-    ----------
-    q : numpy.ndarray
-        Threshold variable.
-    W : numpy.ndarray
-        Regressor matrix.
-    y : numpy.ndarray
-        Outcome.
-    gamma : float
-        Threshold.
-
-    Returns
-    -------
-    coef : numpy.ndarray
-        All coefficients, W first, then the above-regime shifts.
-    delta_hat : numpy.ndarray
-        The above-regime shifts.
-    resid : numpy.ndarray
-        Residuals.
-    sse : float
-        Sum of squared residuals.
-    """
+    """Fit the fully switching model by OLS at a fixed threshold."""
     Z = np.column_stack([W, W * (q > gamma).astype(float)[:, None]])
     coef, *_ = np.linalg.lstsq(Z, y, rcond=None)
     resid = y - Z @ coef
@@ -513,27 +473,6 @@ def _xi_star_by_group(q, W, Y, grid, i_star, a):
     Draws with the same gamma_hat* share a design and hence one
     least-squares solve; without the grouping each bootstrap grid point
     would need 399 solves per replication.
-
-    Parameters
-    ----------
-    q : numpy.ndarray
-        Threshold variable.
-    W : numpy.ndarray
-        Regressor matrix.
-    Y : numpy.ndarray
-        Bootstrap outcomes, shape (n, B).
-    grid : numpy.ndarray
-        Estimation grid.
-    i_star : numpy.ndarray
-        Grid index of each draw's gamma_hat*.
-    a : float
-        Bandwidth.
-
-    Returns
-    -------
-    numpy.ndarray
-        The value of xi_hat* per draw; NaN where the denominator is not
-        positive.
     """
     n, B = Y.shape
     xi = np.full(B, np.nan)
@@ -812,27 +751,7 @@ COVERAGE_MANIFEST_RELPATH: str = os.path.join(
 def _rows_for(cell: dict[str, Any], res: dict[str, Any],
               published: list[float] | None,
               block: str = "gated") -> list[dict[str, Any]]:
-    """Build the coverage-table rows of one cell, one per nominal level.
-
-    Parameters
-    ----------
-    cell : dict
-        The cell.
-    res : dict
-        The result of `run_cell`.
-    published : list of float or None
-        Published coverage per zeta; None for an ungated row, which leaves
-        published, abs_diff and within_tolerance empty and gated False.
-        Filling them with the nominal level would turn a descriptive row
-        into a gated one.
-    block : str, default "gated"
-        Label of the row block.
-
-    Returns
-    -------
-    list of dict
-        One row per zeta, in ZETAS order.
-    """
+    """Build the coverage-table rows of one cell, one per nominal level."""
     rows = []
     for zi, z in enumerate(ZETAS):
         ours = float(res["coverage"][zi])

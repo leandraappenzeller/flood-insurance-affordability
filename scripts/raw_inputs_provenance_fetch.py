@@ -139,20 +139,7 @@ NUMERIC_RTOL: float = 1e-9
 # are loaded by path.
 
 def _load_stage(filename: str, name: str):
-    """Load a stage module from src/ by file name.
-
-    Parameters
-    ----------
-    filename : str
-        File name under src/.
-    name : str
-        Module name to register in sys.modules.
-
-    Returns
-    -------
-    module
-        The executed module.
-    """
+    """Load a stage module from src/ by file name."""
     spec = importlib.util.spec_from_file_location(
         name, os.path.join(_REPO, "src", filename))
     assert spec is not None and spec.loader is not None
@@ -200,16 +187,6 @@ def _column_digest(series: pd.Series) -> str:
     The values are sorted before hashing, so row order cannot change the
     digest. NaN maps to a sentinel string, so two frames that agree on
     missingness agree here; `sorted()` on raw floats would not ensure that.
-
-    Parameters
-    ----------
-    series : pandas.Series
-        Column to digest.
-
-    Returns
-    -------
-    str
-        The sha256 hex digest.
     """
     vals = series.astype("object").map(
         lambda v: "\x00NA" if pd.isna(v) else repr(v))
@@ -218,19 +195,7 @@ def _column_digest(series: pd.Series) -> str:
 
 
 def _numeric_aggregates(df: pd.DataFrame) -> dict[str, tuple[float, ...]]:
-    """Return sum, mean, min, max and count for each numeric column.
-
-    Parameters
-    ----------
-    df : pandas.DataFrame
-        Frame to summarise; each column is coerced to numeric.
-
-    Returns
-    -------
-    dict
-        Column name to (sum, mean, min, max, non-missing count); columns
-        with no numeric value are left out.
-    """
+    """Return sum, mean, min, max and count for each numeric column."""
     out: dict[str, tuple[float, ...]] = {}
     for col in df.columns:
         s = pd.to_numeric(df[col], errors="coerce")
@@ -242,22 +207,7 @@ def _numeric_aggregates(df: pd.DataFrame) -> dict[str, tuple[float, ...]]:
 
 
 def _close(a: float, b: float, rtol: float = NUMERIC_RTOL) -> bool:
-    """Check whether two numbers agree within a relative tolerance.
-
-    Parameters
-    ----------
-    a : float
-        First number.
-    b : float
-        Second number.
-    rtol : float, default NUMERIC_RTOL
-        Tolerance relative to the larger absolute value.
-
-    Returns
-    -------
-    bool
-        True if the numbers are equal, both zero, or within tolerance.
-    """
+    """Check whether two numbers agree within a relative tolerance."""
     if a == b:
         return True
     scale = max(abs(a), abs(b))
@@ -273,18 +223,7 @@ _DTYPE_ALIASES: dict[str, str] = {"object": "str", "string": "str"}
 
 
 def _norm_dtype(dtype: Any) -> str:
-    """Return a dtype label with the text aliases mapped to "str".
-
-    Parameters
-    ----------
-    dtype : Any
-        A pandas dtype or its label.
-
-    Returns
-    -------
-    str
-        The normalised label.
-    """
+    """Return a dtype label with the text aliases mapped to "str"."""
     s = str(dtype)
     return _DTYPE_ALIASES.get(s, s)
 
@@ -377,20 +316,7 @@ def compare_frames(old: pd.DataFrame, new: pd.DataFrame,
 # =============================================================
 
 def _http_get(url: str, timeout: int = 600) -> bytes:
-    """Download a URL with the fixed user agent.
-
-    Parameters
-    ----------
-    url : str
-        URL to fetch.
-    timeout : int, default 600
-        Timeout in seconds.
-
-    Returns
-    -------
-    bytes
-        The response body.
-    """
+    """Download a URL with the fixed user agent."""
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT,
                                                "Accept": "*/*"})
     with urllib.request.urlopen(req, timeout=timeout) as r:

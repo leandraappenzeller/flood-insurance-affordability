@@ -36,27 +36,7 @@ SQ3 = core_io.load_sibling("11_SQ3_equity.py", "_sq3_under_test")
 # =============================================================
 
 def _panel_row(p0, p1, cov0, cov1, dedb0, dedb1, ndb0, ndb1, sc0, sc1):
-    """Return one tract's panel row for add_outcomes.
-
-    Parameters
-    ----------
-    p0, p1 : float
-        Policy counts in the base and the later year.
-    cov0, cov1 : float
-        Summed coverage in the two years.
-    dedb0, dedb1 : float
-        Summed building deductibles in the two years.
-    ndb0, ndb1 : float
-        Policies with a building deductible in the two years.
-    sc0, sc1 : float
-        Contents shares in the two years; NaN gives a contents count of 0.
-
-    Returns
-    -------
-    dict
-        Column name -> value, with the contents counts as share times
-        policies.
-    """
+    """Return one tract's panel row for add_outcomes."""
     return {"n_policies_y0": p0, "n_policies_y1": p1,
             "n_contents_y0": sc0 * p0 if not np.isnan(sc0) else 0.0,
             "n_contents_y1": sc1 * p1 if not np.isnan(sc1) else 0.0,
@@ -108,14 +88,7 @@ class TestChangeMarginsAreOrientedAdverse:
 # =============================================================
 
 def _tract_table():
-    """Return a four-tract SQ3 table with outcomes and owner counts.
-
-    Returns
-    -------
-    pandas.DataFrame
-        The output of build_tract_table and add_outcomes for two tracts
-        in state 12 and two in state 48, with owner_occupied set by hand.
-    """
+    """Return a four-tract SQ3 table with outcomes and owner counts."""
     acs = pd.DataFrame({
         "fips11": ["12086000100", "12086000200", "48201000100", "48201000200"],
         "state_fips": ["12", "12", "48", "48"],
@@ -198,12 +171,6 @@ class TestSampleSelection:
 
 def _fiar24_two_tracts():
     """Return two tracts on which the tract and household rules disagree.
-
-    Returns
-    -------
-    pandas.DataFrame
-        Tracts A and B with FIAR_median, median_premium and one hh_ column
-        per bracket.
 
     Notes
     -----
@@ -383,21 +350,7 @@ class TestMisHouseholdFiarIsMedianConsistent:
 # =============================================================
 
 def _presence_frame(n=3000, seed=4):
-    """Return synthetic tracts whose policy presence follows a logit.
-
-    Parameters
-    ----------
-    n : int, default 3000
-        Number of tracts, spread over 80 counties.
-    seed : int, default 4
-        Seed of the random generator.
-
-    Returns
-    -------
-    pandas.DataFrame
-        Columns county, poverty, log_owner_occ, flood_eal, has_policy and
-        poverty_sq.
-    """
+    """Return synthetic tracts whose policy presence follows a logit."""
     rng = np.random.default_rng(seed)
     d = pd.DataFrame({"county": [f"{i % 80:05d}" for i in range(n)],
                       "poverty": rng.uniform(0.0, 0.5, n),

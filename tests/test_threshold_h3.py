@@ -34,35 +34,7 @@ _spec.loader.exec_module(tr)
 
 def _synth_threshold(n=3000, gamma_true=0.012, beta1=0.3, beta2=4.0,
                      alpha1=0.0, alpha2=0.0, noise_sd=0.0015, n_clusters=50, seed=7):
-    """Build synthetic data with a known threshold and known slopes.
-
-    Parameters
-    ----------
-    n : int, default 3000
-        Number of observations.
-    gamma_true : float, default 0.012
-        True threshold.
-    beta1 : float, default 0.3
-        Slope below the threshold.
-    beta2 : float, default 4.0
-        Slope above the threshold.
-    alpha1 : float, default 0.0
-        Intercept below the threshold.
-    alpha2 : float, default 0.0
-        Intercept above the threshold.
-    noise_sd : float, default 0.0015
-        Standard deviation of the noise.
-    n_clusters : int, default 50
-        Number of county-like clusters, so that bootstrap resampling has
-        structure.
-    seed : int, default 7
-        Seed of the random generator.
-
-    Returns
-    -------
-    tuple
-        (y, q, X, w, cluster_ids) from helpers.make_synthetic_threshold_data.
-    """
+    """Build synthetic data with a known threshold and known slopes."""
     return helpers.make_synthetic_threshold_data(
         n=n, gamma_true=gamma_true, beta1=beta1, beta2=beta2, alpha1=alpha1,
         alpha2=alpha2, noise_sd=noise_sd, n_clusters=n_clusters, seed=seed)
@@ -266,18 +238,6 @@ def _delta_via_slope_inference(fit, tau):
 
     The covariance does not enter this point estimate (a zero vcov only
     zeroes the slope SE), so a zero matrix isolates the arithmetic.
-
-    Parameters
-    ----------
-    fit : dict
-        Fit from fit_regime_ols.
-    tau : float
-        Threshold.
-
-    Returns
-    -------
-    dict
-        Output of regime_relationship.
     """
     k = len(fit["coef"])
     vcov = np.zeros((k, k))
@@ -360,22 +320,7 @@ REQUIRED_H3_SUMMARY_COLUMNS = [
 
 
 def _fake_result(outcome, verdict, **over):
-    """Build a fake per-cell result row for build_h3_summary.
-
-    Parameters
-    ----------
-    outcome : str
-        Outcome code, e.g. "CER".
-    verdict : str
-        H3 verdict of the row.
-    **over
-        Fields that replace the defaults.
-
-    Returns
-    -------
-    dict
-        Result row with every field build_h3_summary reads.
-    """
+    """Build a fake per-cell result row for build_h3_summary."""
     base = dict(
         outcome=outcome, outcome_label=f"{outcome} label", sample_definition="sample",
         n_tracts=1000, n_counties=100, estimation_ok=True, model_specification="fully_switching",
@@ -783,16 +728,6 @@ def _load_robustness_module(alias: str):
 
     The file name starts with a digit, so it cannot be imported. Its
     pipeline is guarded behind __main__, so loading runs nothing.
-
-    Parameters
-    ----------
-    alias : str
-        Module name to load it under.
-
-    Returns
-    -------
-    module
-        The loaded module.
     """
     import importlib.util
     import os as _os
@@ -813,11 +748,6 @@ def _smoke_summary_path() -> str:
 
     The path is asked of resolve_out_dirs rather than spelled here, so a
     guard cannot drift onto a path the writer no longer uses.
-
-    Returns
-    -------
-    str
-        Path of threshold_h3_summary.csv under the smoke results directory.
     """
     repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(tr.resolve_out_dirs("smoke", repo)["results_dir"],

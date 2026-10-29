@@ -89,18 +89,7 @@ PAD_X_PT, PAD_Y_PT, GAP_PT = 7.0, 5.0, 3.0      # text to box border; title to s
 
 
 def _read_csv(path: str) -> pd.DataFrame:
-    """Read a reference table, skipping its '#' comment lines.
-
-    Parameters
-    ----------
-    path : str
-        Path of the CSV.
-
-    Returns
-    -------
-    pandas.DataFrame
-        All columns as strings; empty cells stay "".
-    """
+    """Read a reference table, skipping its '#' comment lines."""
     with open(path, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
     body = [ln for ln in lines if not ln.startswith("#")]
@@ -189,39 +178,13 @@ def route_points(route: str) -> list[tuple[float, float]]:
 
 
 def _lines(s: str) -> str:
-    """Turn a table cell's "|" line breaks into newlines.
-
-    Parameters
-    ----------
-    s : str
-        Cell text.
-
-    Returns
-    -------
-    str
-        The text with every "|" replaced by a newline.
-    """
+    """Turn a table cell's "|" line breaks into newlines."""
     return s.replace("|", "\n")
 
 
 # ------------------------------------------------------------------ drawing
 def _node_texts(ax, row):
-    """Draw a box's bold title and its subtitle.
-
-    Parameters
-    ----------
-    ax : matplotlib.axes.Axes
-        Axes to draw on.
-    row : pandas.Series
-        Node row with x, y, title, subtitle and historical.
-
-    Returns
-    -------
-    title : matplotlib.text.Text
-        The title text.
-    sub : matplotlib.text.Text or None
-        The subtitle text; None when the node has no subtitle.
-    """
+    """Draw a box's bold title and its subtitle."""
     hist = bool(row["historical"])
     title = ax.text(row["x"], row["y"], _lines(row["title"]), ha="center", va="top",
                     fontsize=SIZE_TITLE, weight="bold",
@@ -234,44 +197,13 @@ def _node_texts(ax, row):
 
 
 def _extent_units(fig, text) -> tuple[float, float]:
-    """Measure a drawn text in layout units.
-
-    Parameters
-    ----------
-    fig : matplotlib.figure.Figure
-        Figure the text is drawn in.
-    text : matplotlib.text.Text
-        The drawn text.
-
-    Returns
-    -------
-    tuple of float
-        (width, height) in layout units.
-    """
+    """Measure a drawn text in layout units."""
     bb = text.get_window_extent(renderer=fig.canvas.get_renderer())
     return (bb.width * 72.0 / fig.dpi / PT_PER_UNIT, bb.height * 72.0 / fig.dpi / PT_PER_UNIT)
 
 
 def _place_node_texts(fig, row, title, sub) -> tuple[float, float]:
-    """Stack the title over the subtitle, centred on the box.
-
-    Parameters
-    ----------
-    fig : matplotlib.figure.Figure
-        Figure the texts are drawn in.
-    row : pandas.Series
-        Node row with x and y.
-    title : matplotlib.text.Text
-        The title text.
-    sub : matplotlib.text.Text or None
-        The subtitle text, or None.
-
-    Returns
-    -------
-    tuple of float
-        (w, h) the box needs in layout units: the text block plus
-        PAD_X_PT / PAD_Y_PT on each side.
-    """
+    """Stack the title over the subtitle, centred on the box."""
     tw, th = _extent_units(fig, title)
     sw, sh = _extent_units(fig, sub) if sub is not None else (0.0, 0.0)
     gap = GAP_PT / PT_PER_UNIT if sub is not None else 0.0
@@ -389,116 +321,37 @@ def save(fig, out_dir: str) -> list[str]:
 
 # ------------------------------------------------------------------ geometry
 def _rect(n) -> tuple[float, float, float, float]:
-    """Return a node's box as (x0, y0, x1, y1) in layout units.
-
-    Parameters
-    ----------
-    n : pandas.Series
-        Node row with x, y, w and h.
-
-    Returns
-    -------
-    tuple of float
-        Lower-left and upper-right corners.
-    """
+    """Return a node's box as (x0, y0, x1, y1) in layout units."""
     return (n["x"] - n["w"] / 2, n["y"] - n["h"] / 2, n["x"] + n["w"] / 2, n["y"] + n["h"] / 2)
 
 
 def _bbox_units(fig, artist) -> tuple[float, float, float, float]:
-    """Return a drawn artist's extent as (x0, y0, x1, y1) in layout units.
-
-    Parameters
-    ----------
-    fig : matplotlib.figure.Figure
-        Figure the artist is drawn in.
-    artist : matplotlib.artist.Artist
-        A text or legend.
-
-    Returns
-    -------
-    tuple of float
-        Lower-left and upper-right corners.
-    """
+    """Return a drawn artist's extent as (x0, y0, x1, y1) in layout units."""
     bb = artist.get_window_extent(renderer=fig.canvas.get_renderer())
     k = 72.0 / fig.dpi / PT_PER_UNIT
     return (bb.x0 * k, bb.y0 * k, bb.x1 * k, bb.y1 * k)
 
 
 def _cross(o, a, b) -> float:
-    """Return the z component of the cross product (a - o) x (b - o).
-
-    Parameters
-    ----------
-    o : tuple of float
-        Origin point.
-    a : tuple of float
-        First point.
-    b : tuple of float
-        Second point.
-
-    Returns
-    -------
-    float
-        Positive when o, a, b turn counter-clockwise.
-    """
+    """Return the z component of the cross product (a - o) x (b - o)."""
     return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
 
 
 def _proper_cross(p, q, r, s) -> bool:
-    """Check whether two segments cross at a point interior to both.
-
-    Parameters
-    ----------
-    p, q : tuple of float
-        End points of the first segment.
-    r, s : tuple of float
-        End points of the second segment.
-
-    Returns
-    -------
-    bool
-        True for a proper crossing; touching or collinear segments give
-        False.
-    """
+    """Check whether two segments cross at a point interior to both."""
     d1, d2, d3, d4 = _cross(r, s, p), _cross(r, s, q), _cross(p, q, r), _cross(p, q, s)
     return (d1 > 0) != (d2 > 0) and (d3 > 0) != (d4 > 0) and all((d1, d2, d3, d4))
 
 
 def _seg_seg(p, q, r, s) -> float:
-    """Return the distance between two segments.
-
-    Parameters
-    ----------
-    p, q : tuple of float
-        End points of the first segment.
-    r, s : tuple of float
-        End points of the second segment.
-
-    Returns
-    -------
-    float
-        Distance in layout units; 0 when they cross.
-    """
+    """Return the distance between two segments."""
     if _proper_cross(p, q, r, s):
         return 0.0
     return min(_pt_seg(p, r, s), _pt_seg(q, r, s), _pt_seg(r, p, q), _pt_seg(s, p, q))
 
 
 def _pt_seg(p, a, b) -> float:
-    """Return the distance from a point to a segment.
-
-    Parameters
-    ----------
-    p : tuple of float
-        The point.
-    a, b : tuple of float
-        End points of the segment.
-
-    Returns
-    -------
-    float
-        Distance in layout units.
-    """
+    """Return the distance from a point to a segment."""
     ax_, ay = b[0] - a[0], b[1] - a[1]
     L = ax_ * ax_ + ay * ay
     t = 0.0 if L == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * ax_ + (p[1] - a[1]) * ay) / L))
@@ -506,18 +359,7 @@ def _pt_seg(p, a, b) -> float:
 
 
 def _rect_rect(a, b) -> float:
-    """Return the gap between two rectangles.
-
-    Parameters
-    ----------
-    a, b : tuple of float
-        Rectangles as (x0, y0, x1, y1).
-
-    Returns
-    -------
-    float
-        Gap in layout units; negative values are the overlap depth.
-    """
+    """Return the gap between two rectangles."""
     dx = max(b[0] - a[2], a[0] - b[2])
     dy = max(b[1] - a[3], a[1] - b[3])
     if dx < 0 and dy < 0:
@@ -526,38 +368,13 @@ def _rect_rect(a, b) -> float:
 
 
 def _rect_edges(r):
-    """Return the four sides of a rectangle as segments.
-
-    Parameters
-    ----------
-    r : tuple of float
-        Rectangle as (x0, y0, x1, y1).
-
-    Returns
-    -------
-    list of tuple
-        Four ((x, y), (x, y)) segments.
-    """
+    """Return the four sides of a rectangle as segments."""
     x0, y0, x1, y1 = r
     return [((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))]
 
 
 def _seg_rect(p, q, r) -> float:
-    """Return the distance from a segment to a rectangle's outline.
-
-    Parameters
-    ----------
-    p, q : tuple of float
-        End points of the segment.
-    r : tuple of float
-        Rectangle as (x0, y0, x1, y1).
-
-    Returns
-    -------
-    float
-        Distance in layout units; 0 when an end point lies inside or the
-        segment crosses a side.
-    """
+    """Return the distance from a segment to a rectangle's outline."""
     inside = lambda t: r[0] <= t[0] <= r[2] and r[1] <= t[1] <= r[3]  # noqa: E731
     if inside(p) or inside(q):
         return 0.0
@@ -565,18 +382,7 @@ def _seg_rect(p, q, r) -> float:
 
 
 def _segments(route: str):
-    """Split a route into its segments.
-
-    Parameters
-    ----------
-    route : str
-        The route cell of the edges table.
-
-    Returns
-    -------
-    list of tuple
-        Consecutive point pairs.
-    """
+    """Split a route into its segments."""
     pts = route_points(route)
     return list(zip(pts[:-1], pts[1:], strict=True))
 

@@ -989,20 +989,7 @@ def run_rob1_income_vintage(
 # _rob1b_* part.
 
 def _rob1b_prior_vintage_frame(acs_path: str) -> pd.DataFrame:
-    """Read the previous ACS vintage: key, basis income and bracket counts.
-
-    Parameters
-    ----------
-    acs_path : str
-        Path of the previous year's ACS analysis file.
-
-    Returns
-    -------
-    pandas.DataFrame
-        Columns fips11 (11-digit string), median_hh_income (the basis
-        column, renamed) and the B19001 bracket columns with hh_total;
-        rows with a missing income are dropped.
-    """
+    """Read the previous ACS vintage: key, basis income and bracket counts."""
     # The bracket columns are what 07's exact-partition reconstruction sums
     # for a legacy-key tract, so the previous vintage goes through the same
     # function as the primary one.
@@ -1018,25 +1005,6 @@ def _rob1b_recover_legacy_keys(
     full: pd.DataFrame, prior: pd.DataFrame, raw_dir: str, warnings: list[str],
 ) -> tuple[pd.DataFrame, int]:
     """Recover previous-vintage incomes for tracts missing under their key.
-
-    Parameters
-    ----------
-    full : pandas.DataFrame
-        Primary FIAR tract frame of the primary year.
-    prior : pandas.DataFrame
-        Previous vintage, as from `_rob1b_prior_vintage_frame`.
-    raw_dir : str
-        Directory of the geography files.
-    warnings : list of str
-        Extended in place when tracts cannot be offered to the
-        reconstruction.
-
-    Returns
-    -------
-    recovered : pandas.DataFrame
-        Primary rows of the reconstructed tracts with income_prior_vintage.
-    n_refused_by_gate : int
-        Number of tracts 07's gate refused.
 
     Notes
     -----
@@ -1087,32 +1055,7 @@ def _rob1b_coverage(
     joined: pd.DataFrame, n_primary_full: int, n_direct: int, n_recovered: int,
     warnings: list[str],
 ) -> tuple[int, int, float, bool]:
-    """Count the common support and warn when coverage is incomplete.
-
-    Parameters
-    ----------
-    joined : pandas.DataFrame
-        Tracts with both vintages' income (direct and recovered).
-    n_primary_full : int
-        Number of primary tracts.
-    n_direct : int
-        Number of direct key matches.
-    n_recovered : int
-        Number of reconstructed tracts.
-    warnings : list of str
-        Extended in place when coverage is incomplete.
-
-    Returns
-    -------
-    n_common : int
-        Tracts in the common support.
-    n_unavailable : int
-        Primary tracts without a previous-vintage income.
-    share_covered : float
-        Share n_common / n_primary_full.
-    coverage_complete : bool
-        True when every primary tract is covered.
-    """
+    """Count the common support and warn when coverage is incomplete."""
     n_common = int(len(joined))
     n_unavailable = n_primary_full - n_common
     share_covered = n_common / n_primary_full if n_primary_full else float("nan")
@@ -1132,33 +1075,7 @@ def _rob1b_coverage(
 def _rob1b_estimates(
     joined: pd.DataFrame, cpi_u: dict[int, float], prior_year: int,
 ) -> tuple[float, float, float, float, float, bool]:
-    """Compute both vintages' CBO analog on the same rows.
-
-    Parameters
-    ----------
-    joined : pandas.DataFrame
-        Common-support tracts with median_premium, median_hh_income and
-        income_prior_vintage.
-    cpi_u : dict
-        Year mapped to the CPI-U annual average.
-    prior_year : int
-        Year of the previous vintage.
-
-    Returns
-    -------
-    est_common_current : float
-        Current vintage on the common support.
-    est_prior_real : float
-        Previous vintage, restated in PRIMARY_YEAR dollars.
-    est_prior_nominal : float
-        Previous vintage, not deflated.
-    abs_d : float
-        Difference est_prior_real - est_common_current.
-    rel_d : float
-        That difference in percent of est_common_current.
-    within : bool
-        Whether rel_d is within STABILITY_TOLERANCE_REL.
-    """
+    """Compute both vintages' CBO analog on the same rows."""
     med_prem = joined["median_premium"].to_numpy(dtype=float)
     inc_now = joined["median_hh_income"].to_numpy(dtype=float)
     inc_prior_nominal = joined["income_prior_vintage"].to_numpy(dtype=float)
@@ -1181,38 +1098,7 @@ def _rob1b_row(
     est_common_current: float, est_prior_real: float, est_prior_nominal: float,
     abs_d: float, rel_d: float, within: bool,
 ) -> pd.DataFrame:
-    """Build the one r01b row.
-
-    Parameters
-    ----------
-    full : pandas.DataFrame
-        Primary FIAR tract frame of the primary year.
-    joined : pandas.DataFrame
-        Common-support tracts.
-    cpi_u : dict
-        Year mapped to the CPI-U annual average.
-    prior_year : int
-        Year of the previous vintage.
-    n_primary_full, n_common, n_unavailable : int
-        Counts, as from `_rob1b_coverage`.
-    share_covered : float
-        Share of primary tracts in the common support.
-    coverage_complete : bool
-        Whether every primary tract is covered.
-    n_direct, n_recovered, n_refused_by_gate : int
-        Direct matches, reconstructed tracts and tracts 07's gate refused.
-    est_common_current, est_prior_real, est_prior_nominal : float
-        Estimates, as from `_rob1b_estimates`.
-    abs_d, rel_d : float
-        Absolute difference and relative difference in percent.
-    within : bool
-        Whether the difference is within tolerance.
-
-    Returns
-    -------
-    pandas.DataFrame
-        One row.
-    """
+    """Build the one r01b row."""
     same_tracts_claim = (
         "the SAME primary tracts" if coverage_complete else
         f"a common-support subset of {n_common:,} of the {n_primary_full:,} primary "
@@ -1400,23 +1286,6 @@ def _rob2_no_contents_subsample(
 ) -> pd.DataFrame:
     """Aggregate one year's no-contents policies to tracts above the floor.
 
-    Parameters
-    ----------
-    con : duckdb.DuckDBPyConnection
-        Open DuckDB connection.
-    nfip_path : str
-        Path of the NFIP analysis extract.
-    raw_dir : str
-        Directory of the geography files.
-    year : int
-        Analysis year.
-
-    Returns
-    -------
-    pandas.DataFrame
-        One row per tract with at least MIN_POLICIES_PER_TRACT
-        no-contents policies, keys Connecticut-harmonised.
-
     Raises
     ------
     ValueError
@@ -1448,24 +1317,7 @@ def _rob2_no_contents_subsample(
 def _rob2_reference_set(
     df_sub: pd.DataFrame, full: pd.DataFrame,
 ) -> tuple[list[str], pd.DataFrame, pd.DataFrame]:
-    """Build the reference tract set T and both frames restricted to it.
-
-    Parameters
-    ----------
-    df_sub : pandas.DataFrame
-        No-contents tracts, as from `_rob2_no_contents_subsample`.
-    full : pandas.DataFrame
-        Primary FIAR tract frame of the year.
-
-    Returns
-    -------
-    T : list of str
-        Sorted tract keys in both frames.
-    sub_T : pandas.DataFrame
-        No-contents tracts with FIAR ratios, restricted to T in T's order.
-    full_T : pandas.DataFrame
-        Primary tracts restricted to T in T's order.
-    """
+    """Build the reference tract set T and both frames restricted to it."""
     # The denominator comes from the primary frame, not a second ACS join.
     # The income is identical for a directly matched tract, and this route
     # also carries the exact-partition income of a retired 2010 GEOID,
@@ -1487,34 +1339,6 @@ def _rob2_intervals(
     year: int,
 ) -> tuple[int, tuple[float, float], np.ndarray, np.ndarray, tuple[float, float]]:
     """Bootstrap the within-T and the selection difference intervals.
-
-    Parameters
-    ----------
-    T : list of str
-        Reference tract set.
-    full : pandas.DataFrame
-        Primary FIAR tract frame of the year.
-    v_a : numpy.ndarray
-        CBO-analog values of the no-contents tracts on T.
-    v_b : numpy.ndarray
-        CBO-analog values of all policies on T.
-    v_p : numpy.ndarray
-        CBO-analog values of the full primary sample.
-    year : int
-        Analysis year, for the error message.
-
-    Returns
-    -------
-    n_valid_T : int
-        Finite within-T draws.
-    ci_comp : tuple of float
-        95% interval of ROB2a - ROB2b.
-    boot_b : numpy.ndarray
-        Replicate medians of v_b.
-    boot_p : numpy.ndarray
-        Replicate medians of v_p.
-    ci_sel : tuple of float
-        95% interval of ROB2b - primary.
 
     Raises
     ------
@@ -1551,22 +1375,7 @@ def _rob2_intervals(
 
 
 def _rob2_shared_columns(year: int, T: list[str], full: pd.DataFrame) -> dict[str, object]:
-    """Return the columns all four ROB2 rows of one year carry.
-
-    Parameters
-    ----------
-    year : int
-        Analysis year.
-    T : list of str
-        Reference tract set.
-    full : pandas.DataFrame
-        Primary FIAR tract frame of the year.
-
-    Returns
-    -------
-    dict
-        Column name mapped to value.
-    """
+    """Return the columns all four ROB2 rows of one year carry."""
     shared = {
         "year": year,
         "reference_tract_set": (
@@ -1602,33 +1411,7 @@ def _rob2_rows(
     n_valid_T: int, ci_comp: tuple[float, float], boot_b: np.ndarray, boot_p: np.ndarray,
     ci_sel: tuple[float, float],
 ) -> None:
-    """Append one year's four ROB2 rows: two levels and two differences.
-
-    Parameters
-    ----------
-    rows : list of dict
-        Row list, extended in place.
-    shared : dict
-        Columns from `_rob2_shared_columns`.
-    T : list of str
-        Reference tract set.
-    full : pandas.DataFrame
-        Primary FIAR tract frame of the year.
-    sub_T, full_T : pandas.DataFrame
-        No-contents and all-policy tracts on T.
-    v_a, v_b : numpy.ndarray
-        CBO-analog values of sub_T and full_T.
-    est_a, est_b, est_p : float
-        ROB2a, ROB2b and full-sample estimates.
-    n_valid_T : int
-        Finite within-T draws.
-    ci_comp : tuple of float
-        Interval of ROB2a - ROB2b.
-    boot_b, boot_p : numpy.ndarray
-        Replicate medians on T and of the full sample.
-    ci_sel : tuple of float
-        Interval of ROB2b - primary.
-    """
+    """Append one year's four ROB2 rows: two levels and two differences."""
     rows.append({**shared,
         "robustness_id": "ROB2a",
         "row_kind": "estimate",
@@ -1775,28 +1558,6 @@ def _rebuild_sample(
 ) -> dict[int, pd.DataFrame]:
     """Rebuild the analysis sample with 07's own Step C and Step D.
 
-    Parameters
-    ----------
-    con : duckdb.DuckDBPyConnection
-        Open DuckDB connection.
-    nfip_path : str
-        Path of the NFIP analysis extract.
-    proc_dir : str
-        The run's data/processed directory.
-    raw_dir : str
-        The run's data/raw directory.
-    min_policies : int
-        Minimum-policy floor per tract.
-    cross_year_rescue : bool
-        Keep a tract that clears the floor in another year.
-    vintage_rescue : bool
-        Keep the tracts 07 rebuilt from their 2020 successors.
-
-    Returns
-    -------
-    dict
-        Year mapped to the rebuilt tract frame with FIAR ratios.
-
     Notes
     -----
     Every rule reaching the frame is the primary pipeline's own code, so
@@ -1851,19 +1612,7 @@ def _rebuild_sample(
 
 
 def _sample_summary(df: pd.DataFrame) -> dict[str, float]:
-    """Compute the statistics every sample-based check reports.
-
-    Parameters
-    ----------
-    df : pandas.DataFrame
-        Tract frame with the FIAR ratios and n_policies.
-
-    Returns
-    -------
-    dict
-        Keys cbo_analog, fiar_mean_analog, policy_weighted_p50, p90_p50,
-        p95_p50 (policy-weighted), n_tracts and n_policies.
-    """
+    """Compute the statistics every sample-based check reports."""
     values = df[core.FIAR_DEF_CBO].to_numpy(dtype=float)
     means  = df[core.FIAR_DEF_MEAN].to_numpy(dtype=float)
     w      = df["n_policies"].to_numpy(dtype=float)
@@ -1986,18 +1735,7 @@ def run_rob3_policy_floor(
 # run_rob4_vintage_crosswalk documents the design of every _rob4_* part.
 
 def _txt(value: object) -> str:
-    """Return a cell as text, with every kind of missing value as "".
-
-    Parameters
-    ----------
-    value : object
-        Cell value.
-
-    Returns
-    -------
-    str
-        The value as str, or "" for None and NA values.
-    """
+    """Return a cell as text, with every kind of missing value as ""."""
     if value is None:
         return ""
     try:
@@ -2009,17 +1747,7 @@ def _txt(value: object) -> str:
 
 
 def _rob4_rule_sets() -> tuple[set[str], set[str], set[str]]:
-    """Return the audit's rule sets from 07's and core_geo's constants.
-
-    Returns
-    -------
-    allowed_reasons : set of str
-        The reasons 07 allows for an unrescued tract.
-    exact_topologies : set of str
-        The exact-partition topologies of core_geo.
-    allocation_topologies : set of str
-        The merge and many_to_many topologies.
-    """
+    """Return the audit's rule sets from 07's and core_geo's constants."""
     # 07's vocabulary, imported: a reason code made up here would audit
     # nothing.
     allowed_reasons = {
@@ -2038,32 +1766,7 @@ def _rob4_tract_violations(
     method: str, reason: str, in_sample: bool, allowed_reasons: set[str],
     exact_topologies: set[str], allocation_topologies: set[str],
 ) -> list[str]:
-    """List the audit rules one vintage candidate contradicts.
-
-    Parameters
-    ----------
-    category : str
-        07's vintage outcome for the tract.
-    recorded_topology : str
-        Topology 07 recorded; "" if none.
-    true_topology : str
-        Topology from the relationship file.
-    max_preds : float
-        Largest number of 2010 predecessors of any 2020 successor.
-    method : str
-        Income rescue method from the FIAR frame; "" if none.
-    reason : str
-        07's unrescued reason; "" if none.
-    in_sample : bool
-        Whether the tract is in the retained analysis sample.
-    allowed_reasons, exact_topologies, allocation_topologies : set of str
-        The rule sets from `_rob4_rule_sets`.
-
-    Returns
-    -------
-    list of str
-        Violation codes; empty when the tract contradicts no rule.
-    """
+    """List the audit rules one vintage candidate contradicts."""
     v: list[str] = []
     if recorded_topology and recorded_topology != true_topology:
         v.append("topology_disagrees_with_relationship_file")
@@ -2102,29 +1805,7 @@ def _rob4_audit_tract(
     tract_rows: list[dict[str, object]], allowed_reasons: set[str],
     exact_topologies: set[str], allocation_topologies: set[str],
 ) -> None:
-    """Count, judge and record one vintage candidate.
-
-    Parameters
-    ----------
-    r : pandas.Series
-        Row of 07's unmatched-tract log.
-    year : int
-        Analysis year.
-    topo : pandas.DataFrame
-        Relationship-file topology, indexed by the 2010 tract code.
-    method_of : dict
-        Tract code mapped to its income rescue method.
-    retained_fips : set of str
-        Tracts of the retained analysis sample.
-    n_by_outcome : dict
-        Outcome counts, updated in place.
-    year_violations : list of str
-        The year's violation codes, extended in place.
-    tract_rows : list of dict
-        Per-tract audit rows, extended in place.
-    allowed_reasons, exact_topologies, allocation_topologies : set of str
-        The rule sets from `_rob4_rule_sets`.
-    """
+    """Count, judge and record one vintage candidate."""
     code = str(r["fips11"])
     category = str(r["category"])
     n_by_outcome[category] = n_by_outcome.get(category, 0) + 1
@@ -2168,26 +1849,7 @@ def _rob4_year_summary(
     n_by_outcome: dict[str, int], year_violations: list[str],
     summary_rows: list[dict[str, object]], warnings: list[str],
 ) -> None:
-    """Append one year's accounting identity and verdict to the summary.
-
-    Parameters
-    ----------
-    year : int
-        Analysis year.
-    vintage : pandas.DataFrame
-        The year's vintage candidates.
-    tract_rows : list of dict
-        Per-tract audit rows of all years so far.
-    n_by_outcome : dict
-        The year's outcome counts.
-    year_violations : list of str
-        The year's violation codes.
-    summary_rows : list of dict
-        Summary rows, extended in place.
-    warnings : list of str
-        Extended in place when the outcomes do not partition the
-        candidates or a tract violates a rule.
-    """
+    """Append one year's accounting identity and verdict to the summary."""
     rows_year = [t for t in tract_rows if t["year"] == year]
     n_candidates = len(vintage)
     n_rescued = n_by_outcome.get(_MATCH.VINTAGE_RESCUED, 0)
@@ -2358,17 +2020,6 @@ def _rob5_full_sample_levels(
 ) -> None:
     """Append both ratios per year on the full cross-section.
 
-    Parameters
-    ----------
-    rows : list of dict
-        Row list, extended in place.
-    df_fiar_by_year : dict
-        Year mapped to the primary FIAR tract frame.
-    n_boot : int
-        Bootstrap draws.
-    seed : int
-        Bootstrap seed.
-
     Raises
     ------
     ValueError
@@ -2413,24 +2064,6 @@ def _rob5_balanced_panel_levels(
 
     Compared with the full-cross-section level, the composition-fixed
     level shows whether the concentration depends on sample composition.
-
-    Parameters
-    ----------
-    rows : list of dict
-        Row list, extended in place.
-    df_fiar_by_year : dict
-        Year mapped to the primary FIAR tract frame.
-    df0, df1 : pandas.DataFrame
-        Frames of the first and the last year.
-    n_boot : int
-        Bootstrap draws.
-    seed : int
-        Bootstrap seed.
-
-    Returns
-    -------
-    list of str
-        Sorted tract keys present in both years (the panel).
     """
     panel_fips_lvl = sorted(set(df0["fips11"]) & set(df1["fips11"]))
     for year in YEARS:
@@ -2464,23 +2097,7 @@ def _rob5_paired_change(
     rows: list[dict[str, object]], df0: pd.DataFrame, df1: pd.DataFrame,
     panel_fips_lvl: list[str], y0: int, y1: int, n_boot: int, seed: int,
 ) -> None:
-    """Append the tested paired change of both ratios on the balanced panel.
-
-    Parameters
-    ----------
-    rows : list of dict
-        Row list, extended in place.
-    df0, df1 : pandas.DataFrame
-        Frames of the first and the last year.
-    panel_fips_lvl : list of str
-        Panel tract keys, as from `_rob5_balanced_panel_levels`.
-    y0, y1 : int
-        First and last year.
-    n_boot : int
-        Bootstrap draws.
-    seed : int
-        Bootstrap seed.
-    """
+    """Append the tested paired change of both ratios on the balanced panel."""
     panel_fips = panel_fips_lvl
     p0 = df0.set_index("fips11").loc[panel_fips]
     p1 = df1.set_index("fips11").loc[panel_fips]
@@ -2530,19 +2147,7 @@ def _rob5_unpaired_change(
     rows: list[dict[str, object]], df0: pd.DataFrame, df1: pd.DataFrame,
     y0: int, y1: int, seed: int,
 ) -> None:
-    """Append the descriptive full-cross-section year difference.
-
-    Parameters
-    ----------
-    rows : list of dict
-        Row list, extended in place.
-    df0, df1 : pandas.DataFrame
-        Frames of the first and the last year.
-    y0, y1 : int
-        First and last year.
-    seed : int
-        Seed, recorded in the row only.
-    """
+    """Append the descriptive full-cross-section year difference."""
     for ratio, col in (("P90/P50", 0), ("P95/P50", 1)):
         a = concentration_ratios(df0[core.FIAR_DEF_CBO].to_numpy(dtype=float),
                                  df0["n_policies"].to_numpy(dtype=float))[col]
@@ -2622,20 +2227,7 @@ def run_rob5_concentration(
 # run_rob7_income_precision documents the design of every _rob7_* part.
 
 def _rob7_shared_columns(est_primary: float, n_all: int) -> dict[str, object]:
-    """Return the columns every ROB7 row carries.
-
-    Parameters
-    ----------
-    est_primary : float
-        CBO analog of the full primary sample.
-    n_all : int
-        Number of primary tracts.
-
-    Returns
-    -------
-    dict
-        Column name mapped to value.
-    """
+    """Return the columns every ROB7 row carries."""
     shared = {
         "year": PRIMARY_YEAR,
         "robustness_id": "ROB7",
@@ -2667,23 +2259,7 @@ def _rob7_no_moe_row(
     rows: list[dict[str, object]], shared: dict[str, object], fiar: np.ndarray,
     has_cv: np.ndarray, est_primary: float, n_all: int,
 ) -> None:
-    """Append the row that excludes the tracts with no published MOE.
-
-    Parameters
-    ----------
-    rows : list of dict
-        Row list, extended in place.
-    shared : dict
-        Columns from `_rob7_shared_columns`.
-    fiar : numpy.ndarray
-        CBO-analog values per tract.
-    has_cv : numpy.ndarray
-        Boolean mask of tracts with a finite, non-negative CV.
-    est_primary : float
-        CBO analog of the full primary sample.
-    n_all : int
-        Number of primary tracts.
-    """
+    """Append the row that excludes the tracts with no published MOE."""
     n_no_cv = int((~has_cv).sum())
     est_with_cv = equal_weighted_median(fiar[has_cv])
     abs_d, rel_d, within = compare_to_primary(est_primary, est_with_cv)
@@ -2704,25 +2280,7 @@ def _rob7_grid_rows(
     rows: list[dict[str, object]], shared: dict[str, object], fiar: np.ndarray,
     cv: np.ndarray, has_cv: np.ndarray, est_primary: float, n_all: int,
 ) -> None:
-    """Append one row per threshold of ROB7_CV_GRID.
-
-    Parameters
-    ----------
-    rows : list of dict
-        Row list, extended in place.
-    shared : dict
-        Columns from `_rob7_shared_columns`.
-    fiar : numpy.ndarray
-        CBO-analog values per tract.
-    cv : numpy.ndarray
-        Coefficient of variation of the income per tract.
-    has_cv : numpy.ndarray
-        Boolean mask of tracts with a finite, non-negative CV.
-    est_primary : float
-        CBO analog of the full primary sample.
-    n_all : int
-        Number of primary tracts.
-    """
+    """Append one row per threshold of ROB7_CV_GRID."""
     for thr in ROB7_CV_GRID:
         keep = has_cv & (cv <= thr)
         est = equal_weighted_median(fiar[keep])
@@ -2811,19 +2369,6 @@ def _band_summary(df: pd.DataFrame) -> dict[str, dict[str, float]]:
 
     The same core functions as primary table 07 are used, so a robustness
     band and a primary band are the same construction.
-
-    Parameters
-    ----------
-    df : pandas.DataFrame
-        Tract frame with the FIAR ratios and n_policies.
-
-    Returns
-    -------
-    dict
-        Weighting (equal, policy) mapped to share_inside_reference_band
-        (share of the distribution inside core.CBO_BENCHMARK_BAND) and
-        central_band_low / central_band_high (the interval holding
-        core.CENTRAL_MASS_SHARE of it).
     """
     values = df[core.FIAR_DEF_CBO].to_numpy(dtype=float)
     policy_w = df["n_policies"].to_numpy(dtype=float)
@@ -2920,15 +2465,7 @@ def build_band_robustness(
 # over that call's row list and CBO estimate, hence not a module function.
 
 def _summary_rows_rob1(_row, r01: pd.DataFrame) -> None:
-    """Append ROB1's r06 row.
-
-    Parameters
-    ----------
-    _row : callable
-        The row writer of build_summary.
-    r01 : pandas.DataFrame
-        The ROB1 table.
-    """
+    """Append ROB1's r06 row."""
     # The reference is ROB1's own ACS 5-year aggregate, not the primary
     # estimate. A national mean premium over a national median income is not
     # comparable to the CBO benchmark, so no benchmark reading applies.
@@ -2951,15 +2488,7 @@ def _summary_rows_rob1(_row, r01: pd.DataFrame) -> None:
 
 
 def _summary_rows_rob1b(_row, r01b: pd.DataFrame) -> None:
-    """Append ROB1b's r06 row.
-
-    Parameters
-    ----------
-    _row : callable
-        The row writer of build_summary.
-    r01b : pandas.DataFrame
-        The ROB1b table.
-    """
+    """Append ROB1b's r06 row."""
     if not r01b.empty:
         sub = r01b[r01b["year"] == PRIMARY_YEAR]
         if not sub.empty:
@@ -2991,15 +2520,6 @@ def _summary_rows_rob2(_row, cbo: dict[str, float], r02: pd.DataFrame) -> None:
 
     The level rows are compared with the primary estimate; the difference
     rows are computed inside the check and carry their own intervals.
-
-    Parameters
-    ----------
-    _row : callable
-        The row writer of build_summary.
-    cbo : dict
-        Primary CBO estimate, as from `primary_estimate`.
-    r02 : pandas.DataFrame
-        The ROB2 table.
     """
     if not r02.empty:
         labels = {rid: GL.label(f"rob_{rid}") for rid in
@@ -3039,15 +2559,7 @@ def _summary_rows_rob2(_row, cbo: dict[str, float], r02: pd.DataFrame) -> None:
 
 
 def _summary_rows_rob3(_row, r03: pd.DataFrame) -> None:
-    """Append the r06 rows of ROB3 and ROB3b.
-
-    Parameters
-    ----------
-    _row : callable
-        The row writer of build_summary.
-    r03 : pandas.DataFrame
-        The ROB3 table.
-    """
+    """Append the r06 rows of ROB3 and ROB3b."""
     for rid, label in (("ROB3", GL.label("rob_ROB3")),
                        ("ROB3b", GL.label("rob_ROB3b"))):
         sub = r03[(r03["robustness_id"] == rid) & (r03["year"] == PRIMARY_YEAR)]
@@ -3072,15 +2584,6 @@ def _summary_rows_rob4(_row, cbo: dict[str, float], r04: pd.DataFrame) -> None:
     Both estimate columns stay pd.NA and the number goes to audit_value
     beside its criterion, so a classification measure cannot be read as a
     FIAR ratio. The primary year's row is used, else the last row.
-
-    Parameters
-    ----------
-    _row : callable
-        The row writer of build_summary.
-    cbo : dict
-        Primary CBO estimate, as from `primary_estimate`.
-    r04 : pandas.DataFrame
-        The ROB4 summary table.
     """
     if not r04.empty:
         r = r04[r04["year"] == PRIMARY_YEAR].iloc[0] if (r04["year"] == PRIMARY_YEAR).any() \
@@ -3119,17 +2622,6 @@ def _summary_rows_rob5(_row, cbo: dict[str, float], primary: dict[str, object],
     from table 02; the robustness estimate is the same ratio on the
     balanced panel. A Holm-significant paired change makes the row not
     stable.
-
-    Parameters
-    ----------
-    _row : callable
-        The row writer of build_summary.
-    cbo : dict
-        Primary CBO estimate, as from `primary_estimate`.
-    primary : dict
-        The result of `load_and_validate_primary`.
-    r05 : pandas.DataFrame
-        The ROB5 table.
     """
     for ratio, stat_key in (("P90/P50", "p90_p50"), ("P95/P50", "p95_p50")):
         panel = r05[(r05["kind"] == "level_balanced_panel") & (r05["ratio"] == ratio)
@@ -3163,15 +2655,7 @@ def _summary_rows_rob5(_row, cbo: dict[str, float], primary: dict[str, object],
 
 
 def _summary_rows_bands(_row, r07: pd.DataFrame) -> None:
-    """Append the r06 rows of the burden-band comparison.
-
-    Parameters
-    ----------
-    _row : callable
-        The row writer of build_summary.
-    r07 : pandas.DataFrame
-        The band table, as from `build_band_robustness`.
-    """
+    """Append the r06 rows of the burden-band comparison."""
     if not r07.empty:
         stat_label = {
             "share_inside_reference_band": "share inside the CBO 0.5%-1.5% range",
@@ -3335,22 +2819,7 @@ def report_validation(primary: dict[str, object]) -> None:
 
 
 def _fmt(value: object, width: int, dp: int = 4) -> str:
-    """Format a number right-aligned, or "n/a" for a missing value.
-
-    Parameters
-    ----------
-    value : object
-        Number or NA.
-    width : int
-        Field width.
-    dp : int, default 4
-        Decimal places.
-
-    Returns
-    -------
-    str
-        The formatted field; a missing value never prints as 0.0.
-    """
+    """Format a number right-aligned, or "n/a" for a missing value."""
     if pd.isna(value):
         return "n/a".rjust(width)
     return f"{float(value):{width}.{dp}f}"
@@ -3747,19 +3216,6 @@ def _resolve_run_dirs() -> tuple[str, str, str, str, str]:
 
     09b is primary-only, so the base_dir joins cannot diverge from
     RUN_ROOT; data/raw is repository-level.
-
-    Returns
-    -------
-    base_dir : str
-        Repository root.
-    proc_dir : str
-        The data/processed directory under RUN_ROOT.
-    raw_dir : str
-        The data/raw directory.
-    rob_dir : str
-        The basis's robustness directory.
-    nfip_path : str
-        Path of the NFIP analysis extract.
     """
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
@@ -3771,16 +3227,6 @@ def _resolve_run_dirs() -> tuple[str, str, str, str, str]:
 
 def _load_primary_frames(proc_dir: str) -> dict[int, pd.DataFrame]:
     """Load and validate every year's tract file for this run's basis.
-
-    Parameters
-    ----------
-    proc_dir : str
-        The run's data/processed directory.
-
-    Returns
-    -------
-    dict
-        Year mapped to the fiar_tract frame.
 
     Raises
     ------
@@ -3809,31 +3255,6 @@ def _run_checks(
     """Run the checks in their fixed order.
 
     The DuckDB connection is opened and closed here.
-
-    Parameters
-    ----------
-    proc_dir : str
-        The run's data/processed directory.
-    raw_dir : str
-        The run's data/raw directory.
-    nfip_path : str
-        Path of the NFIP analysis extract.
-    df_fiar_by_year : dict
-        Year mapped to the primary FIAR tract frame.
-    df_reference : pandas.DataFrame
-        ACS reference table.
-    cpi_u : dict
-        Year mapped to the CPI-U annual average.
-    warnings : list of str
-        Extended in place.
-    primary : dict
-        The result of `load_and_validate_primary`.
-
-    Returns
-    -------
-    tuple of pandas.DataFrame
-        The tables r01, r01b, r02, r03, r04, r04_tract, r05, r06, r07 and
-        r08.
     """
     con = duckdb.connect()
     con.execute("SET memory_limit='3GB'")
@@ -3863,21 +3284,7 @@ def _write_tables(
     r07: pd.DataFrame, r08: pd.DataFrame, rob_dir: str, written: list[str], base_dir: str,
     warnings: list[str],
 ) -> None:
-    """Remove superseded files, write the ten tables and check their paths.
-
-    Parameters
-    ----------
-    r01, r01b, r02, r03, r04, r04_tract, r05, r06, r07, r08 : pandas.DataFrame
-        The ten tables, as returned by `_run_checks`.
-    rob_dir : str
-        The basis's robustness directory.
-    written : list of str
-        Extended in place with the paths written.
-    base_dir : str
-        Repository root.
-    warnings : list of str
-        Extended in place.
-    """
+    """Remove superseded files, write the ten tables and check their paths."""
     remove_stale_robustness_outputs(base_dir, warnings)
     write_table(r01, rob_dir, OUT_R01, written, base_dir)
     write_table(r01b, rob_dir, OUT_R01B, written, base_dir)
@@ -3898,24 +3305,6 @@ def _hashed_inputs(base_dir: str, proc_dir: str, raw_dir: str,
 
     The geography files and per-year ACS inputs are included because
     ROB1b, ROB2, ROB3/ROB3b and ROB4 rebuild 07's geography from them.
-
-    Parameters
-    ----------
-    base_dir : str
-        Repository root.
-    proc_dir : str
-        The run's data/processed directory.
-    raw_dir : str
-        The run's data/raw directory.
-    nfip_path : str
-        Path of the NFIP analysis extract.
-
-    Returns
-    -------
-    input_paths : list of str
-        Absolute paths of the inputs.
-    inputs : dict
-        Project-relative path mapped to SHA-256, for the existing files.
     """
     input_paths = [nfip_path, os.path.join(base_dir, ACS_REFERENCE_PATH),
                    os.path.join(base_dir, core_io.CPI_U_REFERENCE_PATH),
@@ -3936,27 +3325,7 @@ def _print_report(
     r02: pd.DataFrame, r03: pd.DataFrame, r04: pd.DataFrame, r04_tract: pd.DataFrame,
     r05: pd.DataFrame, r07: pd.DataFrame, r08: pd.DataFrame, report_mode: str,
 ) -> None:
-    """Print the console report in its fixed order.
-
-    Parameters
-    ----------
-    primary : dict
-        The result of `load_and_validate_primary`.
-    r06 : pandas.DataFrame
-        The summary table.
-    warnings : list of str
-        The run's warnings.
-    written : list of str
-        Paths written.
-    manifest_path : str
-        Path of the manifest.
-    started : float
-        Start time from time.time().
-    r01, r01b, r02, r03, r04, r04_tract, r05, r07, r08 : pandas.DataFrame
-        The check tables, printed in full by `report_detail`.
-    report_mode : str
-        One of REPORT_MODES.
-    """
+    """Print the console report in its fixed order."""
     report_validation(primary)
     report_checks(r06)
     report_stability(r06, primary)

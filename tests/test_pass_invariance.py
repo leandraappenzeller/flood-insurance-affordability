@@ -237,13 +237,6 @@ def _require(relpath: str, key: tuple[str, ...]) -> None:
 
     The test skips when the pin or the artefact is absent and fails when
     the DuckDB version differs from the one at capture.
-
-    Parameters
-    ----------
-    relpath : str
-        Artefact path relative to the repository root, as keyed in PINS.
-    key : tuple of str
-        Row-key columns; must equal the pin's key.
     """
     pin = PINS.get(relpath)
     if pin is None:

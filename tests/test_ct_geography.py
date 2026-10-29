@@ -61,20 +61,7 @@ needs_panel = pytest.mark.skipif(
 
 
 def _load_stage(filename: str, alias: str):
-    """Load a stage module from src/ by file path.
-
-    Parameters
-    ----------
-    filename : str
-        File name of the stage under src/.
-    alias : str
-        Module name to load it under.
-
-    Returns
-    -------
-    module
-        The loaded module, from helpers.load_stage.
-    """
+    """Load a stage module from src/ by file path."""
     return helpers.load_stage(filename, alias)
 
 
@@ -83,35 +70,7 @@ def _load_stage(filename: str, alias: str):
 # ===========================================================================
 def _write_fixture(tmp_path, *, legacy_codes, new_codes, water_legacy=("990000",),
                    water_new=("990000", "990100"), dup_new_code=None):
-    """Write a crosswalk-shaped and a CT-relationship-shaped file.
-
-    Parameters
-    ----------
-    tmp_path : pathlib.Path
-        Directory to write into.
-    legacy_codes : list of str
-        Six-digit tract codes of the legacy (2020) universe, placed in
-        alternating legacy counties.
-    new_codes : list of str
-        Six-digit tract codes of the 2022 universe, placed in alternating
-        planning regions.
-    water_legacy : tuple of str, default ("990000",)
-        Water-tract codes appended to the legacy universe.
-    water_new : tuple of str, default ("990000", "990100")
-        Water-tract codes appended to the 2022 universe.
-    dup_new_code : str or None, optional
-        Code of a second 2022 tract under another planning region, the
-        shape a real duplicate takes. Appending the code to `new_codes`
-        cannot produce one, because the region is picked by row index and
-        the two rows would collapse to one GEOID.
-
-    Returns
-    -------
-    crosswalk : str
-        Path of the crosswalk-shaped file, with one non-CT row.
-    ct_relationship : str
-        Path of the CT-relationship-shaped file.
-    """
+    """Write a crosswalk-shaped and a CT-relationship-shaped file."""
     xw = tmp_path / "tab20.txt"
     rows = ["|".join(["GEOID_TRACT_20", "AREALAND_TRACT_20", "AREAWATER_TRACT_20"])]
     for i, code in enumerate(list(legacy_codes) + list(water_legacy)):
@@ -418,20 +377,7 @@ CT_RESIDUAL_VINTAGE_TRACTS: dict[str, tuple[str, str]] = {
 
 
 def _unmatched_frame(fips: list[str], policies: list[float] | None = None):
-    """Build a frame of unmatched tracts.
-
-    Parameters
-    ----------
-    fips : list of str
-        Tract GEOIDs.
-    policies : list of float or None, optional
-        Policy count per tract; 1.0 each when None.
-
-    Returns
-    -------
-    pandas.DataFrame
-        Columns fips11 and n_policies.
-    """
+    """Build a frame of unmatched tracts."""
     return pd.DataFrame({
         "fips11": fips,
         "n_policies": policies if policies is not None else [1.0] * len(fips),

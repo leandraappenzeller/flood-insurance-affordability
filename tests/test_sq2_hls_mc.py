@@ -30,28 +30,7 @@ import sq2_hls_mc as M  # noqa: E402
 
 
 def _sample(design="B", phi="1/4", pos="median", n=250, seed=11, prod=False):
-    """Draw one A.7 sample with a fixed seed.
-
-    Parameters
-    ----------
-    design : str, default "B"
-        Setting "A", "B" or "C".
-    phi : str or None, default "1/4"
-        Jump-size exponent label; None for setting C.
-    pos : str, default "median"
-        Position of gamma_0, "median" or "3rd quartile".
-    n : int, default 250
-        Sample size.
-    seed : int, default 11
-        Seed of the random generator.
-    prod : bool, default False
-        Passed to sq2_hls_mc.simulate as `production_structure`.
-
-    Returns
-    -------
-    tuple
-        (y, q, W, gamma_0) as returned by sq2_hls_mc.simulate.
-    """
+    """Draw one A.7 sample with a fixed seed."""
     rng =np.random.default_rng(seed)
     return M.simulate(design, phi, pos, n, rng, production_structure=prod)
 

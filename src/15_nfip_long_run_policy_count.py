@@ -354,16 +354,6 @@ def _require_snapshot_mode() -> None:
 def _api_snapshot_filter(year: int) -> str:
     """Return the in-force rule for one snapshot year as an OData filter.
 
-    Parameters
-    ----------
-    year : int
-        Snapshot year.
-
-    Returns
-    -------
-    str
-        The OData filter.
-
     Raises
     ------
     RuntimeError
@@ -405,20 +395,7 @@ def _api_snapshot_filter(year: int) -> str:
 
 
 def _eff_window_odata(start: str, end: str) -> str:
-    """Return an OData clause restricting the effective date to a window.
-
-    Parameters
-    ----------
-    start : str
-        First day of the window, ISO date, included.
-    end : str
-        Day after the window, ISO date, excluded.
-
-    Returns
-    -------
-    str
-        The clause, starting with " and ".
-    """
+    """Return an OData clause restricting the effective date to a window."""
     return (f" and policyEffectiveDate ge '{start}T00:00:00.000Z'"
             f" and policyEffectiveDate lt '{end}T00:00:00.000Z'")
 
@@ -492,16 +469,6 @@ class OpenFemaClient:
     def _get(self, params: dict[str, str]) -> dict:
         """Send one throttled GET request, retrying network failures.
 
-        Parameters
-        ----------
-        params : dict
-            OData query parameters.
-
-        Returns
-        -------
-        dict
-            The decoded JSON body.
-
         Raises
         ------
         RuntimeError
@@ -541,18 +508,6 @@ class OpenFemaClient:
 
     def _cached(self, key: str, fn):
         """Return the cached value of a query, computing and storing it on a miss.
-
-        Parameters
-        ----------
-        key : str
-            Cache key of the query.
-        fn : callable
-            Function without arguments that computes the value.
-
-        Returns
-        -------
-        object
-            The cached or computed value.
 
         Raises
         ------
@@ -958,27 +913,7 @@ def sfh_safety_and_premium(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
 def _sfh_snapshot_queries(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
                           years: tuple[int, ...] | list[int], sfh_where: str | None
                           ) -> tuple[pd.DataFrame, pd.DataFrame | None]:
-    """Run the per-snapshot SFH queries, with or without the premium columns.
-
-    Parameters
-    ----------
-    con : duckdb.DuckDBPyConnection
-        Open DuckDB connection.
-    raw_sql_path : str
-        Path of the extract in SQL form.
-    years : tuple of int or list of int
-        Snapshot years.
-    sfh_where : str or None
-        SQL boolean of the owner-SFH universe; None skips the premium
-        columns.
-
-    Returns
-    -------
-    safety : pandas.DataFrame
-        One row per year with the safety counts and count_equals_sum.
-    premium : pandas.DataFrame or None
-        The premium frame, or None when `sfh_where` is None.
-    """
+    """Run the per-snapshot SFH queries, with or without the premium columns."""
     rows, prem = [], []
     safety = ["sfh_active_rows", "sfh_sum_policyCount", "min_policyCount",
               "max_policyCount", "n_rows_policycount_ne_1"]

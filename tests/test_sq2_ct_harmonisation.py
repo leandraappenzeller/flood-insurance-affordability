@@ -49,13 +49,7 @@ needs_census = pytest.mark.skipif(
 
 
 def _load_threshold():
-    """Load 10_SQ2_threshold.py as a module.
-
-    Returns
-    -------
-    module
-        The loaded 10_SQ2_threshold module.
-    """
+    """Load 10_SQ2_threshold.py as a module."""
     path = os.path.join(_SRC, "10_SQ2_threshold.py")
     spec = importlib.util.spec_from_file_location("_sq2_thr_ct_test", path)
     mod = importlib.util.module_from_spec(spec)
@@ -73,15 +67,7 @@ _CT_LEGACY_SAMPLE = "09001010101"
 
 
 def _one_real_ct_pair() -> tuple[str, str]:
-    """Return one legacy CT GEOID and its planning-region GEOID.
-
-    Returns
-    -------
-    legacy : str
-        `_CT_LEGACY_SAMPLE` if the mapping has it, else the first legacy key.
-    planning : str
-        The planning-region GEOID that core_geo.ct_tract_map assigns.
-    """
+    """Return one legacy CT GEOID and its planning-region GEOID."""
     m = core_geo.ct_tract_map(XWALK, CTREL)
     legacy = _CT_LEGACY_SAMPLE if _CT_LEGACY_SAMPLE in m else sorted(m)[0]
     return legacy, m[legacy]
@@ -89,20 +75,6 @@ def _one_real_ct_pair() -> tuple[str, str]:
 
 def _nfip_parquet(tmp_path, tracts: list[str], per_tract: int = 2) -> str:
     """Write a synthetic in-force NFIP file.
-
-    Parameters
-    ----------
-    tmp_path : pathlib.Path
-        Directory to write nfip.parquet into.
-    tracts : list of str
-        Tract GEOIDs, written to censusTract.
-    per_tract : int, default 2
-        Number of policies per tract.
-
-    Returns
-    -------
-    str
-        Path of the parquet file.
 
     Notes
     -----

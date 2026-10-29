@@ -245,7 +245,9 @@ without those two folders, the tests that read a file under `data/processed/`
 skip or fail.
 
 **Docstrings.** `numpydoc lint` checks every docstring against the
-configuration in `pyproject.toml` and prints nothing when all pass. cmd does
+configuration in `pyproject.toml` and prints nothing when all pass. Public
+functions document their parameters and return values; private helpers (a
+name with a leading underscore) carry a summary and notes only. cmd does
 not expand `*.py`, so on Windows the file list comes from Python:
 
 ```

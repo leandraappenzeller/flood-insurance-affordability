@@ -48,18 +48,7 @@ _spec.loader.exec_module(nri)
 # tsun_robust = + TSUN:          150, 35, 640, 75
 
 def _fixture_csv(tmp: str) -> str:
-    """Write the five-tract synthetic NRI table as a CSV file.
-
-    Parameters
-    ----------
-    tmp : str
-        Directory to write into.
-
-    Returns
-    -------
-    str
-        Path of the CSV file with forward slashes.
-    """
+    """Write the five-tract synthetic NRI table as a CSV file."""
     rows = [
         ("01001000100", 1, 100.0, 50.0, 0.0, 1000),
         ("01001000200", 1, 0.0, 25.0, 10.0, 2000),
@@ -77,18 +66,7 @@ def _fixture_csv(tmp: str) -> str:
 
 
 def _build(tmp: str) -> pd.DataFrame:
-    """Build the tract index from the synthetic table.
-
-    Parameters
-    ----------
-    tmp : str
-        Directory for the fixture CSV.
-
-    Returns
-    -------
-    pandas.DataFrame
-        The output of build_tract_index.
-    """
+    """Build the tract index from the synthetic table."""
     return nri.build_tract_index(duckdb.connect(), _fixture_csv(tmp))
 
 

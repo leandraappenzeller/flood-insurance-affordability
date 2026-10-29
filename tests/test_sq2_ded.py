@@ -31,20 +31,7 @@ sys.path[:0] = [SRC, ROOT]
 
 
 def _load(filename: str, alias: str):
-    """Load a stage module from src/ under an alias.
-
-    Parameters
-    ----------
-    filename : str
-        File name of the stage in src/.
-    alias : str
-        Module name to register in sys.modules.
-
-    Returns
-    -------
-    module
-        The executed stage module.
-    """
+    """Load a stage module from src/ under an alias."""
     spec = importlib.util.spec_from_file_location(alias, os.path.join(SRC, filename))
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
@@ -113,19 +100,7 @@ class TestDeductibleOutcomes:
 # =============================================================
 
 def _fake_estimate(calls: list):
-    """Build a stand-in for 10b._variant_estimate.
-
-    Parameters
-    ----------
-    calls : list
-        List to which the stand-in appends each estimated outcome column.
-
-    Returns
-    -------
-    callable
-        Function with the signature of _variant_estimate that returns a
-        complete, deterministic result keyed on the outcome column.
-    """
+    """Build a stand-in for 10b._variant_estimate."""
     values = {"CER": 1.0, "CDI": 2.0, "DII": 3.0, "CDI_building": 4.0,
               "DII_combined": 5.0}
 

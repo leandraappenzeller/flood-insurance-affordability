@@ -109,13 +109,7 @@ FROZEN: dict[str, _Frozen] = {
 
 
 def _threshold_module():
-    """Load 10_SQ2_threshold.py as a sibling module.
-
-    Returns
-    -------
-    module
-        The loaded 10_SQ2_threshold module.
-    """
+    """Load 10_SQ2_threshold.py as a sibling module."""
     return core_io.load_sibling("10_SQ2_threshold.py", "_threshold_for_input_freeze")
 
 
@@ -126,16 +120,6 @@ def _panel_path(outcome: str) -> str:
     cannot compare against a file that nothing writes. The guard watches
     the final-mode panel because every reported number comes from it, and
     the smoke-mode panel can differ from it by a few tracts.
-
-    Parameters
-    ----------
-    outcome : str
-        Outcome name: CER, CDI or DII.
-
-    Returns
-    -------
-    str
-        Path of the panel of the FIAR bivariate cell for `outcome`.
     """
     tr = _threshold_module()
     proc = tr.resolve_out_dirs("final", _REPO)["proc_dir"]
@@ -145,19 +129,7 @@ def _panel_path(outcome: str) -> str:
 
 
 def _load(outcome: str) -> pd.DataFrame:
-    """Load the pinned columns of one outcome's panel, sorted by unit.
-
-    Parameters
-    ----------
-    outcome : str
-        Outcome name: CER, CDI or DII.
-
-    Returns
-    -------
-    pandas.DataFrame
-        The columns unit_id, fiar and outcome_value, sorted by unit_id.
-        The test is skipped when the panel file is absent.
-    """
+    """Load the pinned columns of one outcome's panel, sorted by unit."""
     path = _panel_path(outcome)
     if not os.path.exists(path):
         pytest.skip(f"{os.path.basename(path)} not built "
@@ -173,16 +145,6 @@ def _load(outcome: str) -> pd.DataFrame:
 
 def _digest(df: pd.DataFrame) -> str:
     """Return a SHA-256 over the sorted triples at 12 significant digits.
-
-    Parameters
-    ----------
-    df : pandas.DataFrame
-        Output of `_load`.
-
-    Returns
-    -------
-    str
-        Hexadecimal digest of the frame written as CSV with "%.12g".
 
     Notes
     -----

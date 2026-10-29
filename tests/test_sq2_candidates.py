@@ -46,18 +46,7 @@ def tr():
 
 
 def _read(path: str) -> pd.DataFrame:
-    """Read a CSV table, or skip the test when it is absent.
-
-    Parameters
-    ----------
-    path : str
-        Path of the CSV file.
-
-    Returns
-    -------
-    pandas.DataFrame
-        The table.
-    """
+    """Read a CSV table, or skip the test when it is absent."""
     if not os.path.exists(path):
         pytest.skip(f"{os.path.basename(path)} absent; run 10 first")
     return pd.read_csv(path)

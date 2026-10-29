@@ -1026,18 +1026,7 @@ def misclassification(fiar24: pd.DataFrame,
 # #####################################################################
 
 def _family(name: str):
-    """Return the statsmodels GLM family of a model family name.
-
-    Parameters
-    ----------
-    name : str
-        "gamma" or a binomial family ("binomial", "fractional").
-
-    Returns
-    -------
-    statsmodels.genmod.families.Family
-        Gamma with log link for "gamma", Binomial otherwise.
-    """
+    """Return the statsmodels GLM family of a model family name."""
     import statsmodels.api as sm
     if name == "gamma":
         return sm.families.Gamma(sm.families.links.Log())
@@ -1483,37 +1472,13 @@ def _cluster_mean():
     """Load 11c's cluster_mean, the one county-clustered mean of SQ3.
 
     The load is lazy because 11c loads this module.
-
-    Returns
-    -------
-    callable
-        The function cluster_mean (OLS on a constant, cluster-robust on
-        county).
     """
     return core_io.load_sibling("11c_SQ3_group_means.py",
                                 "_group_means_for_sq3_equity").cluster_mean
 
 
 def _bin_means(d: pd.DataFrame, xcol: str, ycol: str, bins) -> pd.DataFrame:
-    """Compute bin means with a county-clustered standard error.
-
-    Parameters
-    ----------
-    d : pandas.DataFrame
-        Sample with county, `xcol` and `ycol`.
-    xcol : str
-        Column whose bin mean is the x position.
-    ycol : str
-        Outcome column.
-    bins : pandas.Series
-        Bin of each row.
-
-    Returns
-    -------
-    pandas.DataFrame
-        Per bin: x (mean of `xcol`), y (mean of `ycol`), n and se, the
-        county-clustered standard error of the `ycol` mean.
-    """
+    """Compute bin means with a county-clustered standard error."""
     cm = _cluster_mean()
     rows = {}
     for key, g in d.groupby(bins, observed=True):
@@ -1523,13 +1488,7 @@ def _bin_means(d: pd.DataFrame, xcol: str, ycol: str, bins) -> pd.DataFrame:
 
 
 def _curve_range_note() -> str:
-    """Describe the poverty range the model curves cover.
-
-    Returns
-    -------
-    str
-        Footnote fragment naming the CURVE_QUANTILES as percentiles.
-    """
+    """Describe the poverty range the model curves cover."""
     lo, hi = (int(round(100 * q)) for q in CURVE_QUANTILES)
     return (f"drawn from the {lo}th to the {hi}th percentile of the "
             f"{GL.label('poverty', False)}")
@@ -1857,18 +1816,7 @@ AME_LOG_TERMS: frozenset[str] = frozenset({"log_owner_occ", "flood_eal",
 
 
 def _ame_term_noun(term: str) -> str:
-    """Name a regressor in the AME scale text.
-
-    Parameters
-    ----------
-    term : str
-        Regressor column.
-
-    Returns
-    -------
-    str
-        Its label; the column name itself when it has none.
-    """
+    """Name a regressor in the AME scale text."""
     if term == "poverty":
         return GL.label("poverty", False)
     if term in RACE_SHARES:

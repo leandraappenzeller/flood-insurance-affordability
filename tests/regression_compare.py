@@ -104,18 +104,6 @@ def is_licensed(name: str, licensed: set[str]) -> bool:
 def _flatten(obj: object, prefix: str = "") -> dict[str, object]:
     """Flatten a JSON tree to a mapping of slash-paths to leaf values.
 
-    Parameters
-    ----------
-    obj : object
-        JSON value (dict, list or scalar).
-    prefix : str, default ""
-        Path of `obj` within the whole tree.
-
-    Returns
-    -------
-    dict
-        Leaf values keyed by path; a list index is written "[i]".
-
     Notes
     -----
     An empty dict or list is itself a leaf. Without that, a key that is
@@ -139,35 +127,12 @@ def _flatten(obj: object, prefix: str = "") -> dict[str, object]:
 
 
 def _is_volatile(key: str) -> bool:
-    """Check whether a leaf path falls under VOLATILE_MANIFEST_KEYS.
-
-    Parameters
-    ----------
-    key : str
-        Slash-path of a JSON leaf.
-
-    Returns
-    -------
-    bool
-        True when any volatile entry matches `key`.
-    """
+    """Check whether a leaf path falls under VOLATILE_MANIFEST_KEYS."""
     return any(_volatile_entry_matches(v, key) for v in VOLATILE_MANIFEST_KEYS)
 
 
 def _volatile_entry_matches(entry: str, key: str) -> bool:
     """Match one volatile-key entry against one leaf path.
-
-    Parameters
-    ----------
-    entry : str
-        Subtree stem, optionally with "[*]" where a list index stands.
-    key : str
-        Slash-path of a JSON leaf.
-
-    Returns
-    -------
-    bool
-        True when `key` is the stem itself or a child of it.
 
     Notes
     -----
@@ -188,18 +153,6 @@ def _leaves_equal(a: object, b: object) -> bool:
 
     A manifest stores NaN where a quantity does not exist, and plain `!=`
     would flag every such field as changed on every run.
-
-    Parameters
-    ----------
-    a : object
-        Old leaf value.
-    b : object
-        New leaf value.
-
-    Returns
-    -------
-    bool
-        True when equal; two floats are compared within RTOL.
     """
     if isinstance(a, float) and isinstance(b, float):
         if np.isnan(a) and np.isnan(b):
@@ -223,13 +176,6 @@ def _drop_byte_fields_where_content_equal(old: dict, new: dict) -> None:
     Only untracked intermediates carry content_sha256
     (core_io.content_digest_eligible), so a raw extract or a tracked table
     is still compared byte for byte.
-
-    Parameters
-    ----------
-    old : dict
-        Baseline manifest tree; modified in place.
-    new : dict
-        Working-tree manifest tree; modified in place.
 
     Notes
     -----
@@ -285,21 +231,7 @@ def diff_json(old_path: str, new_path: str) -> set[str]:
 
 
 def _columns_equal(a: pd.Series, b: pd.Series) -> bool:
-    """Check whether a column is unchanged.
-
-    Parameters
-    ----------
-    a : pandas.Series
-        Baseline column.
-    b : pandas.Series
-        Working-tree column.
-
-    Returns
-    -------
-    bool
-        True when numeric columns agree within RTOL and other columns
-        exactly, with NaN equal to NaN.
-    """
+    """Check whether a column is unchanged."""
     if len(a) != len(b):
         return False
     if pd.api.types.is_numeric_dtype(a) and pd.api.types.is_numeric_dtype(b):

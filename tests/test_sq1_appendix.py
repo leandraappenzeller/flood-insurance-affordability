@@ -54,36 +54,12 @@ MANIFEST = os.path.join(APPENDIX_DIR, "sq1_choi_appendix_manifest.json")
 
 
 def _load(filename: str, alias: str):
-    """Import a numbered src/ module by path.
-
-    Parameters
-    ----------
-    filename : str
-        File name of the module in src/.
-    alias : str
-        Module name to import it under.
-
-    Returns
-    -------
-    module
-        The imported module.
-    """
+    """Import a numbered src/ module by path."""
     return helpers.load_stage(filename, alias)
 
 
 def _sha256(path: str) -> str:
-    """Return the SHA-256 hex digest of a file.
-
-    Parameters
-    ----------
-    path : str
-        File path.
-
-    Returns
-    -------
-    str
-        Hex digest.
-    """
+    """Return the SHA-256 hex digest of a file."""
     return core_io.sha256_file(path)
 
 
@@ -96,16 +72,6 @@ def _run_09d(output_dir):
     opens no published file, and 09d's appendix-only guard follows the
     parameter. --allow-dirty is passed because a test run is not a thesis
     artefact.
-
-    Parameters
-    ----------
-    output_dir : str or pathlib.Path
-        Directory that receives the appendix outputs.
-
-    Returns
-    -------
-    subprocess.CompletedProcess
-        The finished run, with captured stdout and stderr.
     """
     return subprocess.run(
         [sys.executable, os.path.join(_SRC, "09d_benchmark_appendix.py"),
@@ -717,32 +683,12 @@ class _Sentinel(Exception):
 
 
 def _write_manifest_json(path: str, script: str, pairs, extra=None) -> None:
-    """Write a minimal producer manifest through helpers.write_manifest_json.
-
-    Parameters
-    ----------
-    path : str
-        Manifest path.
-    script : str
-        Value of the "script" key.
-    pairs : iterable of tuple of str
-        (path, sha256) pairs for the "inputs" list.
-    extra : dict or None, optional
-        Further top-level keys.
-    """
+    """Write a minimal producer manifest through helpers.write_manifest_json."""
     helpers.write_manifest_json(path, script, pairs, extra)
 
 
 def _touch(path: str, payload: bytes = b"x") -> None:
-    """Write bytes to a file through helpers.touch.
-
-    Parameters
-    ----------
-    path : str
-        File path.
-    payload : bytes, default b"x"
-        Content to write.
-    """
+    """Write bytes to a file through helpers.touch."""
     helpers.touch(path, payload)
 
 

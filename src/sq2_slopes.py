@@ -145,11 +145,6 @@ def _threshold_module() -> Any:
 
     core_io.load_sibling executes the module on every call, so the loaded
     module is kept.
-
-    Returns
-    -------
-    module
-        The loaded 10_SQ2_threshold module.
     """
     global _THRESHOLD_MODULE  # noqa: PLW0603 - module state set once by main()
     if _THRESHOLD_MODULE is None:
@@ -333,15 +328,6 @@ def _cross_check_grid_view(g_sub: pd.DataFrame,
 
     The view compares on the coarse grid, so a rejected coarse point may lie
     inside the set; an accepted one outside it would be a disagreement.
-
-    Parameters
-    ----------
-    g_sub : pandas.DataFrame
-        The cell's bootstrap grid rows with gamma_j and accepted.
-    comps : list of tuple of (float, float, int)
-        The (lo, hi, n) triples of the rebuilt full-grid set.
-    key : tuple of str
-        The cell, used in the error message.
 
     Raises
     ------

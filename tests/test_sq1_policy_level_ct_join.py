@@ -83,22 +83,7 @@ def world(tmp_path, monkeypatch, m09):
 
 
 def _record(m09, world, ct_path):
-    """Run 09's policy-level record for 2024 on the synthetic world.
-
-    Parameters
-    ----------
-    m09 : module
-        The loaded 09 stage.
-    world : dict
-        The `world` fixture.
-    ct_path : str
-        Connecticut relationship file; empty turns the rename off.
-
-    Returns
-    -------
-    dict
-        The record returned by `policy_level_premium_and_coverage`.
-    """
+    """Run 09's policy-level record for 2024 on the synthetic world."""
     return m09.policy_level_premium_and_coverage(
         duckdb.connect(), world["nfip"], world["sample"]["fips11"], 2024,
         crosswalk_path=world["crosswalk"], ct_relationship_path=ct_path)

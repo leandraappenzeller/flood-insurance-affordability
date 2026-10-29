@@ -218,29 +218,12 @@ def sq2_threshold_summary() -> pd.DataFrame:
 # =============================================================
 
 def _fixture_path(filename: str) -> str:
-    """Return the path of a file in tests/fixtures/.
-
-    Parameters
-    ----------
-    filename : str
-        File name inside the fixture directory.
-
-    Returns
-    -------
-    str
-        The joined path.
-    """
+    """Return the path of a file in tests/fixtures/."""
     return os.path.join(FIXTURE_DIR, filename)
 
 
 def _skip_if_missing(path: str) -> None:
-    """Skip the test when a fixture file is absent.
-
-    Parameters
-    ----------
-    path : str
-        Fixture file to check.
-    """
+    """Skip the test when a fixture file is absent."""
     if not os.path.exists(path):
         pytest.skip(
             f"Test fixture not found: {path}\n"

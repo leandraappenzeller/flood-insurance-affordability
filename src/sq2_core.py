@@ -85,17 +85,7 @@ CRS_NO_DISCOUNT_CLASS: int = 10
 
 
 def _crs_columns_sql() -> str:
-    """Return the SQL columns of the CRS class counts for H7.
-
-    Returns
-    -------
-    str
-        SQL select-list fragment, starting with a comma, for n_crs_discount,
-        n_crs_class10, n_crs_null (policies per tract) and
-        crs_class_mean_discount, the policy-weighted mean class among class
-        1-9 policies (docs/preregistration_sq4.md, A2: lower class = deeper
-        discount); NULL where the tract has none.
-    """
+    """Return the SQL columns of the CRS class counts for H7."""
     lo, hi = CRS_DISCOUNT_CLASSES
     f = CRS_FIELD
     return f""",
@@ -419,21 +409,6 @@ def safe_ratio(numerator: Any, denominator: Any) -> Any:
 def _signed_rel_change(base: Any, later: Any, sign: float = 1.0) -> Any:
     """Return the signed relative change, NaN where the base is not positive.
 
-    Parameters
-    ----------
-    base : array_like or float
-        Value in the base year.
-    later : array_like or float
-        Value in the later year.
-    sign : float, default 1.0
-        -1 makes a decline read positive (CER, CDI: positive = erosion);
-        +1 makes a rise read positive (DII: positive = deductible increase).
-
-    Returns
-    -------
-    numpy.ndarray or numpy.float64
-        The value of sign * (later - base) / base.
-
     Notes
     -----
     The function is private because `indicators_from_component_sums` is
@@ -543,18 +518,6 @@ def ratio_of_sums_indicators(g: pd.DataFrame) -> pd.DataFrame:
 
 def _geo_key(panel: pd.DataFrame, geo_level: str) -> pd.Series:
     """Map the panel to the reporting key of a geo level.
-
-    Parameters
-    ----------
-    panel : pandas.DataFrame
-        Tract, unit or zone panel.
-    geo_level : str
-        One of tract, county, state, national, zone and zone_tercile.
-
-    Returns
-    -------
-    pandas.Series
-        Reporting key per row.
 
     Raises
     ------

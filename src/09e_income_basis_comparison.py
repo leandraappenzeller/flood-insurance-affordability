@@ -388,16 +388,6 @@ def _equal_weighted_median(values: np.ndarray) -> float:
 
     It is the aggregate the benchmark comparison uses, computed with
     core_stats.weighted_quantiles.
-
-    Parameters
-    ----------
-    values : numpy.ndarray
-        One value per tract.
-
-    Returns
-    -------
-    float
-        The median.
     """
     return core_stats.weighted_quantiles(values, core.equal_weights(len(values)), [50])[0]
 
@@ -408,24 +398,6 @@ def _paired_medians(ref: np.ndarray, alt: np.ndarray, idx: np.ndarray) -> tuple[
 
     One bootstrap replicate serves all three values, so the interval on
     the difference reflects that both medians use the same drawn counties.
-
-    Parameters
-    ----------
-    ref : numpy.ndarray
-        Reference-basis FIAR per tract.
-    alt : numpy.ndarray
-        Alternative-basis FIAR per tract, aligned with `ref`.
-    idx : numpy.ndarray
-        Row indices of the (resampled) tracts.
-
-    Returns
-    -------
-    m_ref : float
-        Reference median.
-    m_alt : float
-        Alternative median.
-    diff : float
-        Alternative minus reference median.
     """
     m_ref = _equal_weighted_median(ref[idx])
     m_alt = _equal_weighted_median(alt[idx])

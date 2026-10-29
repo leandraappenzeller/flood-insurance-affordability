@@ -475,19 +475,7 @@ _in_force_sql = _MATCH.in_force_sql_checked
 
 
 def _ded_case(code_col: str) -> str:
-    """Build the SQL CASE that maps a deductible code to USD.
-
-    Parameters
-    ----------
-    code_col : str
-        Column holding the deductible code.
-
-    Returns
-    -------
-    str
-        CASE expression over nfip_universes.DEDUCTIBLE_USD; NULL for other
-        codes.
-    """
+    """Build the SQL CASE that maps a deductible code to USD."""
     import nfip_universes
     return ("CASE " + " ".join(f"WHEN {code_col} = '{c}' THEN {float(v)}"
                                for c, v in nfip_universes.DEDUCTIBLE_USD.items())
@@ -809,19 +797,7 @@ def build_unit_sums(nfip_path: str, rel: pd.DataFrame, years, caps: dict[str, fl
 # primary file's; the manifest records both.
 
 def _acs_years(years) -> tuple[int, ...]:
-    """Return the ACS years this run reads.
-
-    Parameters
-    ----------
-    years : iterable of int
-        The pair.
-
-    Returns
-    -------
-    tuple of int
-        Both years in the primary run; only the reference year y0 in a
-        pass, which has no ACS for y1.
-    """
+    """Return the ACS years this run reads."""
     return tuple(years) if core_io.run_context().is_primary else (min(years),)
 
 
@@ -869,19 +845,7 @@ def stage_inputs(base_dir: str, years, run_root: str | None = None
 
 
 def _membership_file(years) -> str:
-    """Return the tract file the unmerged units are checked against.
-
-    Parameters
-    ----------
-    years : iterable of int
-        The pair.
-
-    Returns
-    -------
-    str
-        File name: 07's matched_tract_B19013 of y0 in the primary run,
-        fiar_tract_B19013 of y0 in a pass.
-    """
+    """Return the tract file the unmerged units are checked against."""
     y0 = min(years)
     if core_io.run_context().is_primary:
         return MATCHED_TRACT_TMPL.format(year=y0)
@@ -889,23 +853,7 @@ def _membership_file(years) -> str:
 
 
 def _pass_record(inputs, years, pass_checks: dict) -> dict:
-    """Build the manifest block that only a pass adds.
-
-    Parameters
-    ----------
-    inputs : list of core_io.StageInput
-        Declared inputs of the run.
-    years : iterable of int
-        The pair.
-    pass_checks : dict
-        Result of the in-force check at y0.
-
-    Returns
-    -------
-    dict
-        The primary-tree reads with their sha256, the ACS years read and
-        absent, and `pass_checks`.
-    """
+    """Build the manifest block that only a pass adds."""
     return {**core_io.primary_reads_extra([i.path for i in inputs]),
             "acs_years_read": list(_acs_years(years)),
             "acs_years_absent": [y for y in years if y not in _acs_years(years)],
@@ -913,13 +861,7 @@ def _pass_record(inputs, years, pass_checks: dict) -> dict:
 
 
 def _membership_producer() -> str:
-    """Return the producer of the membership file.
-
-    Returns
-    -------
-    str
-        07 in the primary run, 09 of the primary tree in a pass.
-    """
+    """Return the producer of the membership file."""
     return ("07_acs_nfip_match.py" if core_io.run_context().is_primary
             else "09_SQ1_national.py (primary tree)")
 

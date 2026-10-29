@@ -68,24 +68,7 @@ def plain(x):
 
 
 def _cell(design, phi, g0, n):
-    """Return a Monte Carlo cell specification.
-
-    Parameters
-    ----------
-    design : str
-        The simulation design ("A", "B" or "C").
-    phi : str or None
-        The design parameter phi.
-    g0 : str
-        Position of the true threshold, e.g. "median".
-    n : int
-        Sample size.
-
-    Returns
-    -------
-    dict
-        The cell with keys design, phi, gamma0 and n.
-    """
+    """Return a Monte Carlo cell specification."""
     return {"design": design, "phi": phi, "gamma0": g0, "n": n}
 
 
@@ -306,18 +289,7 @@ TINY = (
 
 
 def _read(path):
-    """Read a CSV file into a list of row dicts.
-
-    Parameters
-    ----------
-    path : str or pathlib.Path
-        The CSV file.
-
-    Returns
-    -------
-    list of dict
-        One dict per row.
-    """
+    """Read a CSV file into a list of row dicts."""
     import csv
     with open(path, encoding="utf-8", newline="") as fh:
         return list(csv.DictReader(fh))
@@ -389,23 +361,7 @@ class TestRunner:
 # 5. The decision rule, applied by code
 # =============================================================
 def _rows(cov_u, cov_s=None, kink=None):
-    """Build synthetic coverage rows for the six n = 500 plan cells.
-
-    Parameters
-    ----------
-    cov_u : float
-        Deviation of the unscaled coverage from the published value.
-    cov_s : float or None, optional
-        Deviation of the scaled coverage; 0 when None.
-    kink : float or None, optional
-        Deviation of the n = 23,000 kink cell's unscaled coverage from
-        nominal; no kink rows when None.
-
-    Returns
-    -------
-    list of dict
-        The coverage rows.
-    """
+    """Build synthetic coverage rows for the six n = 500 plan cells."""
     rows = []
     for s in D.SC_PLAN[:6]:
         pub = D._sc_published(s)

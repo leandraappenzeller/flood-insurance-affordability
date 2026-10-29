@@ -70,37 +70,13 @@ CLOSED_CLASSES = EXPECTED_COLS[:-1]
 # =============================================================
 
 def _tree(rel: str) -> ast.Module:
-    """Parse a repository file.
-
-    Parameters
-    ----------
-    rel : str
-        Path relative to the repository root.
-
-    Returns
-    -------
-    ast.Module
-        Syntax tree of the file.
-    """
+    """Parse a repository file."""
     with open(os.path.join(_ROOT, rel), encoding="utf-8") as fh:
         return ast.parse(fh.read())
 
 
 def _assigned(tree: ast.Module, name: str) -> list[ast.expr]:
-    """Return every value assigned to a bare name anywhere in a tree.
-
-    Parameters
-    ----------
-    tree : ast.Module
-        Syntax tree to search, at module level and inside functions.
-    name : str
-        Name whose assignments are collected.
-
-    Returns
-    -------
-    list of ast.expr
-        Assigned value expressions, in walk order.
-    """
+    """Return every value assigned to a bare name anywhere in a tree."""
     out: list[ast.expr] = []
     for node in ast.walk(tree):
         if isinstance(node, (ast.Assign, ast.AnnAssign)):
@@ -111,20 +87,7 @@ def _assigned(tree: ast.Module, name: str) -> list[ast.expr]:
 
 
 def _load_stage(filename: str, alias: str):
-    """Load a stage module from src/ by file path.
-
-    Parameters
-    ----------
-    filename : str
-        File name of the stage under src/.
-    alias : str
-        Module name to load it under.
-
-    Returns
-    -------
-    module
-        The executed module.
-    """
+    """Load a stage module from src/ by file path."""
     spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC, filename))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -132,34 +95,14 @@ def _load_stage(filename: str, alias: str):
 
 
 def _place_a():
-    """Read place A, the class definition in core_stats.
-
-    Returns
-    -------
-    cols : list of str
-        B19001_COLS.
-    midpoints : dict
-        B19001_MIDPOINTS.
-    bounds : dict
-        B19001_BOUNDS as (lower, upper) float pairs.
-    closure : float
-        B19001_OPEN_TOP_CLOSE.
-    """
+    """Read place A, the class definition in core_stats."""
     return (list(core_stats.B19001_COLS), dict(core_stats.B19001_MIDPOINTS),
             {c: (float(lo), float(hi)) for c, (lo, hi) in core_stats.B19001_BOUNDS.items()},
             float(core_stats.B19001_OPEN_TOP_CLOSE))
 
 
 def _place_b_and_c():
-    """Read places B and C from 07_acs_nfip_match.py.
-
-    Returns
-    -------
-    cols : list of str
-        07's B19001_COLS, checked to be assigned once in its source.
-    interpolate : callable
-        07's interpolate_median_from_b19001.
-    """
+    """Read places B and C from 07_acs_nfip_match.py."""
     match = _load_stage("07_acs_nfip_match.py", "_b19001_guard_match")
     values = _assigned(_tree("src/07_acs_nfip_match.py"), "B19001_COLS")
     assert len(values) == 1, "07 must define B19001_COLS exactly once"
@@ -167,13 +110,7 @@ def _place_b_and_c():
 
 
 def _place_g() -> list[str]:
-    """Read place G, the BIN_COLS constant of 05_acs_quality_check.py.
-
-    Returns
-    -------
-    list of str
-        BIN_COLS of the loaded module, checked to be assigned once.
-    """
+    """Read place G, the BIN_COLS constant of 05_acs_quality_check.py."""
     values = _assigned(_tree("src/05_acs_quality_check.py"), "BIN_COLS")
     assert len(values) == 1, "05 must define BIN_COLS exactly once"
     return list(_load_stage("05_acs_quality_check.py", "_b19001_guard_quality").BIN_COLS)
@@ -184,12 +121,6 @@ def _place_h() -> list[str]:
 
     The labels come from TABLE_DEFINITIONS as loaded, not from the source
     text.
-
-    Returns
-    -------
-    list of str
-        The hh_ labels of the table that holds B19001_002E, without the
-        total and its margin of error.
 
     Raises
     ------
@@ -219,18 +150,7 @@ BOUND_SOURCES = [("core_stats", A_BOUNDS)]
 
 
 def _rescue_median(counts_by_class: dict[str, float]) -> float:
-    """Run 07's interpolator on a sparse class distribution.
-
-    Parameters
-    ----------
-    counts_by_class : dict
-        Household count per class; unlisted classes get zero.
-
-    Returns
-    -------
-    float
-        Interpolated median income.
-    """
+    """Run 07's interpolator on a sparse class distribution."""
     counts = {c: 0.0 for c in EXPECTED_COLS}
     counts.update(counts_by_class)
     return float(C_INTERPOLATE(counts))

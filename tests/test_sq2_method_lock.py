@@ -35,30 +35,7 @@ _spec.loader.exec_module(tr)
 
 
 def _case(seed: int = 7, n: int = 500):
-    """Fit a threshold model to synthetic data with a break at q = 0.012.
-
-    Parameters
-    ----------
-    seed : int, default 7
-        Seed of the random generator.
-    n : int, default 500
-        Number of observations.
-
-    Returns
-    -------
-    q : numpy.ndarray
-        Threshold variable.
-    X : numpy.ndarray
-        Empty control matrix of shape (n, 0).
-    fit : dict
-        Fit at the estimated threshold from estimate_threshold.
-    tau : float
-        Estimated threshold.
-    sse_seq : numpy.ndarray
-        Sum of squared residuals over the grid.
-    grid : numpy.ndarray
-        Candidate thresholds.
-    """
+    """Fit a threshold model to synthetic data with a break at q = 0.012."""
     rng = np.random.default_rng(seed)
     q = rng.uniform(0.002, 0.030, n)
     y = np.where(q <= 0.012, 0.1 + 2.0 * q, 0.25 + 0.5 * q) + rng.normal(0, 0.02, n)

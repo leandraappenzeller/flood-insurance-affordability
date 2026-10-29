@@ -237,22 +237,7 @@ def lr_set_components(profile: pd.DataFrame) -> list[tuple[float, float]]:
 
 
 def _within(value: float, low: float, high: float) -> Any:
-    """Check whether a value lies in a closed interval.
-
-    Parameters
-    ----------
-    value : float
-        Value to test.
-    low : float
-        Lower bound.
-    high : float
-        Upper bound.
-
-    Returns
-    -------
-    bool or None
-        Whether low <= value <= high; None when any of the three is missing.
-    """
+    """Check whether a value lies in a closed interval."""
     if any(pd.isna(v) for v in (value, low, high)):
         return None
     return bool(low <= value <= high)

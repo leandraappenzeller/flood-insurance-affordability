@@ -150,26 +150,7 @@ def test_the_stem_entries_match_exactly_what_they_matched_without_the_wildcard(m
 
 
 def _manifest_with_one_input(tmp_path, name, digest, stamp):
-    """Write a manifest with one input, in the shape stage_manifest writes.
-
-    Parameters
-    ----------
-    tmp_path : pathlib.Path
-        Directory to write to.
-    name : str
-        File name.
-    digest : str
-        The input's sha256.
-    stamp : str
-        The input's modified_utc.
-
-    Returns
-    -------
-    str
-        Path of the manifest, which holds the digest in the top-level
-        /inputs list and again, with size, stamp and status, under
-        /provenance.
-    """
+    """Write a manifest with one input, in the shape stage_manifest writes."""
     record = {"path": "data/processed/x.parquet", "sha256": digest,
               "size_bytes": 7, "modified_utc": stamp, "status": "read"}
     doc = {"inputs": [{"path": record["path"], "sha256": digest}],
@@ -196,22 +177,7 @@ def test_diff_json_ignores_an_input_restamp_and_reports_an_input_digest(tmp_path
 
 
 def _write_json(directory, name: str, obj) -> str:
-    """Write an object as JSON.
-
-    Parameters
-    ----------
-    directory : str or pathlib.Path
-        Directory to write to.
-    name : str
-        File name.
-    obj : object
-        JSON-serialisable object.
-
-    Returns
-    -------
-    str
-        Path of the file.
-    """
+    """Write an object as JSON."""
     path = os.path.join(str(directory), name)
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(obj, fh)
@@ -273,26 +239,7 @@ class TestEmptyContainersAreLeaves:
 # =============================================================
 
 def _manifest_with_content(tmp_path, name, sha, size, content):
-    """Write a manifest with one input record that may carry a content digest.
-
-    Parameters
-    ----------
-    tmp_path : pathlib.Path
-        Directory to write to.
-    name : str
-        File name.
-    sha : str
-        The input's sha256.
-    size : int
-        The input's size in bytes.
-    content : str or None
-        The input's content_sha256; None leaves the key out.
-
-    Returns
-    -------
-    str
-        Path of the manifest.
-    """
+    """Write a manifest with one input record that may carry a content digest."""
     rec = {"path": "data/processed/x.parquet", "sha256": sha}
     prov = {"path": "data/processed/x.parquet", "sha256": sha, "size_bytes": size,
             "modified_utc": "2026-10-06T00:00:00+00:00", "status": "read"}

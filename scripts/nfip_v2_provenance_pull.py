@@ -449,13 +449,7 @@ def merge_provenance(existing: dict[str, Any] | None,
 # =============================================================
 
 def _session() -> requests.Session:
-    """Open an HTTP session with the script's user-agent.
-
-    Returns
-    -------
-    requests.Session
-        The session.
-    """
+    """Open an HTTP session with the script's user-agent."""
     s = requests.Session()
     s.headers.update({"User-Agent": USER_AGENT, "Accept": "*/*"})
     return s
@@ -466,20 +460,6 @@ def _get_json(sess: requests.Session, url: str,
     """GET a JSON reply with bounded exponential backoff.
 
     The endpoint sheds load with HTTP 503, so failures are retried.
-
-    Parameters
-    ----------
-    sess : requests.Session
-        HTTP session.
-    url : str
-        URL to fetch.
-    params : dict or None, optional
-        Query parameters.
-
-    Returns
-    -------
-    dict
-        The parsed JSON reply.
 
     Raises
     ------

@@ -195,18 +195,6 @@ def _mc_band(p: float, n_boot: int) -> float:
 
     The band is the attribution boundary declared in docs/decisions_sq2.md,
     not a pass criterion.
-
-    Parameters
-    ----------
-    p : float
-        The proportion.
-    n_boot : int
-        Number of draws.
-
-    Returns
-    -------
-    float
-        2 sqrt(p (1 - p) / n_boot).
     """
     return 2.0 * float(np.sqrt(max(p * (1.0 - p), 0.0) / n_boot))
 
@@ -282,21 +270,7 @@ def hansen_design(df: pd.DataFrame) -> dict[str, np.ndarray]:
 
 
 def _min_regime_frac(n: int, n_controls: int) -> float:
-    """Return the rank requirement of a fully switching regime as a share.
-
-    Parameters
-    ----------
-    n : int
-        Sample size.
-    n_controls : int
-        Number of controls.
-
-    Returns
-    -------
-    float
-        (2 + n_controls) / n: one row each for the intercept, the threshold
-        variable and every control.
-    """
+    """Return the rank requirement of a fully switching regime as a share."""
     return (2 + n_controls) / n
 
 
@@ -305,20 +279,6 @@ def _level_of(q_model: np.ndarray, q_level: np.ndarray, value: float) -> float:
 
     The function looks the observation up rather than exponentiating, so
     the result is the country's published figure, not a float round trip.
-
-    Parameters
-    ----------
-    q_model : numpy.ndarray
-        The threshold variable in log space.
-    q_level : numpy.ndarray
-        GDP1960 levels, aligned with `q_model`.
-    value : float
-        The grid point in log space.
-
-    Returns
-    -------
-    float
-        The level; NaN when no observation matches.
     """
     m = np.isclose(q_model, value, rtol=0.0, atol=1e-12)
     return float(q_level[m][0]) if m.any() else float("nan")
@@ -330,32 +290,7 @@ def _level_of(q_model: np.ndarray, q_level: np.ndarray, value: float) -> float:
 
 def _row(target: str, target_value: Any, realised: Any, tol_class: str,
          attribution: str, verdict: str, note: str = "", **extra: Any) -> dict[str, Any]:
-    """Return one row of the legacy replication table.
-
-    Parameters
-    ----------
-    target : str
-        Name of the target.
-    target_value : object
-        Hansen's published value.
-    realised : object
-        The value this run produced.
-    tol_class : str
-        The tolerance class.
-    attribution : str
-        Attribution class of a difference ("a", "b", "c", "-", "blocked").
-    verdict : str
-        The verdict.
-    note : str, default ""
-        Free-text note.
-    **extra
-        Further columns.
-
-    Returns
-    -------
-    dict
-        The row.
-    """
+    """Return one row of the legacy replication table."""
     return {"target": target, "target_value": target_value, "realised": realised,
             "tolerance_class": tol_class, "attribution": attribution,
             "verdict": verdict, "note": note, **extra}
@@ -619,34 +554,7 @@ def run(mode: str) -> tuple[pd.DataFrame, dict[str, Any]]:
 def _vrow(target: str, target_value: Any, ours: Any, diff: Any, tolerance: str,
           verdict: str, eta_variant: str, provenance: str,
           note: str = "") -> dict[str, Any]:
-    """Return one row of the validation artefact, in fixed column order.
-
-    Parameters
-    ----------
-    target : str
-        Name of the target.
-    target_value : object
-        Hansen's published value.
-    ours : object
-        The value this run produced.
-    diff : object
-        The difference ours minus target, or NA.
-    tolerance : str
-        The tolerance applied.
-    verdict : str
-        The verdict.
-    eta_variant : str
-        The eta^2 route, or "(none)".
-    provenance : str
-        Where the target comes from.
-    note : str, default ""
-        Free-text note.
-
-    Returns
-    -------
-    dict
-        The row.
-    """
+    """Return one row of the validation artefact, in fixed column order."""
     return {"target": target, "target_value": target_value, "ours": ours,
             "diff": diff, "tolerance": tolerance, "verdict": verdict,
             "eta_variant": eta_variant, "target_provenance": provenance,
@@ -654,20 +562,7 @@ def _vrow(target: str, target_value: Any, ours: Any, diff: Any, tolerance: str,
 
 
 def _verdict_exact(ours: Any, target: Any) -> str:
-    """Return "pass" if the values are equal, else "FINDING".
-
-    Parameters
-    ----------
-    ours : object
-        The value this run produced.
-    target : object
-        Hansen's published value.
-
-    Returns
-    -------
-    str
-        The verdict.
-    """
+    """Return "pass" if the values are equal, else "FINDING"."""
     return "pass" if ours == target else "FINDING"
 
 

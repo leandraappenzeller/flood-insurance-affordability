@@ -31,13 +31,7 @@ _spec.loader.exec_module(ix)
 
 @pytest.fixture(autouse=True)
 def _primary_run(monkeypatch):
-    """Unset FIA_PAIR: the headers describe the primary run.
-
-    Parameters
-    ----------
-    monkeypatch : pytest.MonkeyPatch
-        The pytest fixture.
-    """
+    """Unset FIA_PAIR: the headers describe the primary run."""
     monkeypatch.delenv("FIA_PAIR", raising=False)
 
 

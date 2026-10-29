@@ -43,13 +43,7 @@ def m():
 
 
 def _source() -> str:
-    """Return the stage's source text.
-
-    Returns
-    -------
-    str
-        Contents of src/09f_SQ1_benchmark_2020.py.
-    """
+    """Return the stage's source text."""
     with open(os.path.join(SRC, f"{STAGE}.py"), encoding="utf-8") as fh:
         return fh.read()
 
@@ -141,21 +135,7 @@ def test_09f_is_a_node_of_the_data_flow_diagram():
 # =============================================================
 
 def _fake_acs_table(table: str, n: int = 6) -> pd.DataFrame:
-    """Return a synthetic ACS table in 04's layout.
-
-    Parameters
-    ----------
-    table : str
-        "B19013" for the median table; any other name gives the B19001
-        bins.
-    n : int, default 6
-        Number of tracts; for B19013 the last median is NaN.
-
-    Returns
-    -------
-    pandas.DataFrame
-        One row per tract with 04's key columns.
-    """
+    """Return a synthetic ACS table in 04's layout."""
     fips = [f"0100100{i:04d}" for i in range(n)]
     base = pd.DataFrame({"fips11": fips, "name": "Tract", "state_abbr": "AL",
                          "analysis_year": 2020, "acs_vintage": 2020, "state_fips": "01",
@@ -239,18 +219,7 @@ def test_the_acs_frame_is_06s_merge_and_filter(m, tmp_path, fake_download):
 # =============================================================
 
 def _matched_frame(n: int = 40) -> pd.DataFrame:
-    """Return a synthetic matched tract frame in 07's layout.
-
-    Parameters
-    ----------
-    n : int, default 40
-        Number of tracts, spread over eight counties of state 01.
-
-    Returns
-    -------
-    pandas.DataFrame
-        One row per tract with premiums, income and the B19001 bins.
-    """
+    """Return a synthetic matched tract frame in 07's layout."""
     import core_stats
     rng = np.random.default_rng(7)
     df = pd.DataFrame({
@@ -273,18 +242,7 @@ def _matched_frame(n: int = 40) -> pd.DataFrame:
 
 
 def _coverage(n: int) -> dict[str, float]:
-    """Return a fixed policy-level premium and coverage record.
-
-    Parameters
-    ----------
-    n : int
-        Policy count of the record.
-
-    Returns
-    -------
-    dict
-        The fields 09's benchmark comparison reads.
-    """
+    """Return a fixed policy-level premium and coverage record."""
     return {"n_policies": float(n), "policy_level_median_premium": 700.0,
             "policy_level_mean_premium": 800.0,
             "policy_level_median_building_coverage": 250_000.0,
@@ -294,22 +252,7 @@ def _coverage(n: int) -> dict[str, float]:
 
 
 def _statistics(m, n_boot: int = 60):
-    """Run the stage's statistics on the synthetic frame.
-
-    Parameters
-    ----------
-    m : module
-        The loaded stage.
-    n_boot : int, default 60
-        Bootstrap draws.
-
-    Returns
-    -------
-    df : pandas.DataFrame
-        The FIAR tract frame.
-    tables : dict
-        The tables from build_statistics.
-    """
+    """Run the stage's statistics on the synthetic frame."""
     m._SQ1.set_income_basis("B19013")
     df = m.build_fiar_frame(_matched_frame())
     unmatched = pd.DataFrame({"year": [2020], "fips11": ["01001999999"], "n_policies": [12],

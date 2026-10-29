@@ -42,20 +42,7 @@ needs_census = pytest.mark.skipif(
 
 
 def _load_stage(filename: str, alias: str):
-    """Import a src/ module by file name.
-
-    Parameters
-    ----------
-    filename : str
-        File name of the module in src/.
-    alias : str
-        Module name to import it under.
-
-    Returns
-    -------
-    module
-        The imported module.
-    """
+    """Import a src/ module by file name."""
     return helpers.load_stage(filename, alias)
 
 
@@ -112,20 +99,7 @@ def crosswalk(tmp_path):
 
 
 def _acs_row(fips, hh=10.0):
-    """Build one ACS row with a simple, usable bracket distribution.
-
-    Parameters
-    ----------
-    fips : str
-        Tract GEOID.
-    hh : float, default 10.0
-        Households, all in the lowest bracket.
-
-    Returns
-    -------
-    dict
-        B19001 bracket counts, fips11, median_hh_income and hh_total.
-    """
+    """Build one ACS row with a simple, usable bracket distribution."""
     row = {c: 0.0 for c in EQ.B19001_COLS}
     row["hh_lt10k"] = hh
     row["fips11"] = fips
@@ -164,23 +138,7 @@ def acs_frame():
 
 
 def _run(crosswalk_path, acs, legacy_ids=None):
-    """Run the bracket rescue on a set of legacy tracts.
-
-    Parameters
-    ----------
-    crosswalk_path : str
-        Path of the crosswalk file.
-    acs : pandas.DataFrame
-        ACS rows of the successors.
-    legacy_ids : list of str or None, optional
-        Legacy tracts to rescue; all candidates when None.
-
-    Returns
-    -------
-    tuple of pandas.DataFrame
-        Rescued tracts and the other candidates, as returned by
-        rescue_vintage_tracts.
-    """
+    """Run the bracket rescue on a set of legacy tracts."""
     ids = list(ALL_CANDIDATES if legacy_ids is None else legacy_ids)
     df_vintage = pd.DataFrame({"fips11": ids, "n_policies": [10.0] * len(ids)})
     topo = core_geo.classify_vintage_topology(crosswalk_path)
@@ -189,20 +147,7 @@ def _run(crosswalk_path, acs, legacy_ids=None):
 
 
 def _outcome_of(rest, fips):
-    """Return the outcome and refusal reason of one refused tract.
-
-    Parameters
-    ----------
-    rest : pandas.DataFrame
-        Refused frame from `_run`.
-    fips : str
-        Legacy tract GEOID, which must appear exactly once.
-
-    Returns
-    -------
-    tuple
-        The tract's vintage_outcome and vintage_unrescued_reason.
-    """
+    """Return the outcome and refusal reason of one refused tract."""
     row = rest.loc[rest["fips11"] == fips]
     assert len(row) == 1, f"{fips} appears {len(row)} times in the refused frame"
     return row["vintage_outcome"].iloc[0], row["vintage_unrescued_reason"].iloc[0]

@@ -49,20 +49,7 @@ needs_census = pytest.mark.skipif(
 
 
 def _load_stage(filename: str, alias: str):
-    """Load a stage module from src/ under an alias.
-
-    Parameters
-    ----------
-    filename : str
-        File name of the stage under src/.
-    alias : str
-        Module name to register it under.
-
-    Returns
-    -------
-    module
-        The loaded stage module.
-    """
+    """Load a stage module from src/ under an alias."""
     return helpers.load_stage(filename, alias)
 
 

@@ -112,15 +112,7 @@ class TestDirection:
 # =============================================================
 
 def _coef() -> pd.DataFrame:
-    """Build synthetic coefficient rows for every model of 11.
-
-    Returns
-    -------
-    pandas.DataFrame
-        Rows in the layout of sq3_coefficients.csv: the race shares, the
-        poverty term and a JOINT row for multi-term models (H6c with a
-        non-significant joint p), one linear and one log row otherwise.
-    """
+    """Build synthetic coefficient rows for every model of 11."""
     rows = []
 
     def add(h, term, coef, p, spec="linear", outcome="y"):

@@ -148,19 +148,6 @@ LOG_PATH: str = os.path.join("output", "logs", "sq2_slopes.log")
 def _read_inputs(tr: Any, results_dir: str) -> dict[str, Any]:
     """Read 10's summary, HLS set and HLS grid tables, round-trip exact.
 
-    Parameters
-    ----------
-    tr : module
-        The loaded 10_SQ2_threshold module, for the file names.
-    results_dir : str
-        Directory of 10's result tables.
-
-    Returns
-    -------
-    dict
-        The three tables ("summary", "hls_set", "hls_grid"), their paths
-        ("summary_path", "set_path", "grid_path") and "summary_filename".
-
     Raises
     ------
     RuntimeError
@@ -191,20 +178,7 @@ def _read_inputs(tr: Any, results_dir: str) -> dict[str, Any]:
 
 
 def _rows_of_cell(frame: pd.DataFrame, key: tuple) -> pd.Series:
-    """Return the mask of the rows that belong to one cell.
-
-    Parameters
-    ----------
-    frame : pandas.DataFrame
-        Table with threshold_variable, outcome and specification columns.
-    key : tuple
-        The cell as (threshold_variable, outcome, specification).
-
-    Returns
-    -------
-    pandas.Series
-        Boolean mask aligned with `frame`.
-    """
+    """Return the mask of the rows that belong to one cell."""
     return ((frame["threshold_variable"] == key[0])
             & (frame["outcome"] == key[1])
             & (frame["specification"] == key[2]))
@@ -213,20 +187,6 @@ def _rows_of_cell(frame: pd.DataFrame, key: tuple) -> pd.Series:
 def _summary_row_for(summary: pd.DataFrame, key: tuple,
                      summary_filename: str) -> pd.Series:
     """Return the single summary row of one cell.
-
-    Parameters
-    ----------
-    summary : pandas.DataFrame
-        10's summary table.
-    key : tuple
-        The cell as (threshold_variable, outcome, specification).
-    summary_filename : str
-        File name of the summary table, for the error message.
-
-    Returns
-    -------
-    pandas.Series
-        The cell's row.
 
     Raises
     ------
@@ -249,28 +209,6 @@ def _run_scope_a(tr: Any, hls_mod: Any, df: pd.DataFrame,
                  inputs: dict[str, Any], proc_dir: str,
                  results_dir: str) -> dict[str, Any]:
     """Refit every accepted gamma of every cell and write both tables.
-
-    Parameters
-    ----------
-    tr : module
-        The loaded 10_SQ2_threshold module.
-    hls_mod : module
-        The loaded sq2_hls module, for the acceptance rule.
-    df : pandas.DataFrame
-        Analysis frame rebuilt by 10's build_analysis_frame.
-    inputs : dict
-        The tables read by `_read_inputs`.
-    proc_dir : str
-        Directory of the HLS intermediates.
-    results_dir : str
-        Directory the two tables are written to.
-
-    Returns
-    -------
-    dict
-        What the manifest needs: "over_all", "slopes_summary", "over_path",
-        "ssum_path" and "pin_worst" (worst tau_hat pin difference per
-        column).
 
     Raises
     ------
@@ -344,15 +282,6 @@ def _write_csv_with_header(df: pd.DataFrame, path: str, header: str) -> None:
 
     Readers must open it with comment='#', as 13_figures.py's
     _tabular_columns does.
-
-    Parameters
-    ----------
-    df : pandas.DataFrame
-        Table to write.
-    path : str
-        Output path.
-    header : str
-        Comment block written before the table.
     """
     with open(path, "w", encoding="utf-8", newline="") as fh:
         fh.write(header)
@@ -394,27 +323,7 @@ def manifest_input_paths(tr: Any, inputs: dict[str, Any], nfip_path: str,
 def _write_manifest(inputs: dict[str, Any], nfip_path: str, proc_dir: str,
                     results_dir: str, scope_a: dict[str, Any],
                     git: dict[str, Any], tr: Any, t0: float) -> None:
-    """Write the stage manifest, with every output declared.
-
-    Parameters
-    ----------
-    inputs : dict
-        The inputs from `_read_inputs`.
-    nfip_path : str
-        Path of the NFIP analysis file.
-    proc_dir : str
-        Directory of the HLS intermediates.
-    results_dir : str
-        Directory the manifest is written to.
-    scope_a : dict
-        The result of `_run_scope_a`.
-    git : dict
-        Git state from core_io.require_clean_working_tree.
-    tr : module
-        The loaded 10_SQ2_threshold module.
-    t0 : float
-        Value of time.perf_counter at the start of the run.
-    """
+    """Write the stage manifest, with every output declared."""
     slopes_summary, over_all = scope_a["slopes_summary"], scope_a["over_all"]
     pin_worst = scope_a["pin_worst"]
     runtime = time.perf_counter() - t0
@@ -468,13 +377,7 @@ def _write_manifest(inputs: dict[str, Any], nfip_path: str, proc_dir: str,
 
 
 def _print_report(ssum: pd.DataFrame) -> None:
-    """Print the slope envelope of each cell.
-
-    Parameters
-    ----------
-    ssum : pandas.DataFrame
-        The per-cell summary from `_run_scope_a`.
-    """
+    """Print the slope envelope of each cell."""
     print("\n%s" % ("=" * 108))
     print("SCOPE A -- SLOPE ENVELOPE OVER THE HLS ACCEPTED SET (descriptive; no "
           "verdict is recomputed here)")

@@ -137,45 +137,6 @@ def _f_star(q, W, y, resid, grid, bgrid, a, n_boot, rng, variant, law,
             coef_hat, scale="kernel"):
     """Compute F*(s | gamma_j) at every bootstrap grid point and the pin share.
 
-    Parameters
-    ----------
-    q : numpy.ndarray
-        Threshold variable.
-    W : numpy.ndarray
-        Regressor matrix passed to the threshold design.
-    y : numpy.ndarray
-        Outcome.
-    resid : numpy.ndarray
-        Residuals of the fit at gamma_hat.
-    grid : numpy.ndarray
-        Estimation grid.
-    bgrid : numpy.ndarray
-        Bootstrap grid points gamma_j.
-    a : float
-        Kernel bandwidth.
-    n_boot : int
-        Bootstrap draws per grid point.
-    rng : numpy.random.Generator
-        Multiplier generator.
-    variant : str
-        STEP 2 rule: "V1", or "V0" (HLS as printed).
-    law : str
-        Multiplier law, as in `draw_eta`.
-    coef_hat : numpy.ndarray
-        Coefficients at gamma_hat, used by V0.
-    scale : str, default "kernel"
-        One of M.SCALES: "kernel" takes quantiles of xi_hat*^-1 QLR*,
-        "none" of the raw QLR*, "both" returns both from the same draws.
-
-    Returns
-    -------
-    F : numpy.ndarray or dict
-        Quantiles at M.ZETAS, one row per point of `bgrid`; for "both" a
-        dict {"kernel": F, "none": F_raw}.
-    pin : float
-        Mean share of draws whose argmin is the estimation grid point
-        nearest gamma_j.
-
     Notes
     -----
     The multipliers drawn do not depend on `scale`.
@@ -213,28 +174,7 @@ def _f_star(q, W, y, resid, grid, bgrid, a, n_boot, rng, variant, law,
 
 
 def _step1(y, q, W, c, need_xi=True):
-    """Compute the LSE, bandwidth and scale for one sample.
-
-    Parameters
-    ----------
-    y : numpy.ndarray
-        Outcome.
-    q : numpy.ndarray
-        Threshold variable.
-    W : numpy.ndarray
-        Regressor matrix.
-    c : float
-        Bandwidth constant.
-    need_xi : bool, default True
-        False (the "none" arm alone) skips xi_hat and records it as NaN.
-
-    Returns
-    -------
-    dict or None
-        Estimation grid, SSE profile, gamma_hat, its SSE, coefficients,
-        residuals, bandwidth a and xi; None if xi_hat is degenerate, which
-        cannot happen when `need_xi` is False.
-    """
+    """Compute the LSE, bandwidth and scale for one sample."""
     grid = M.estimation_grid(q)
     sse = M.sse_sweep(q, W, y[:, None], grid)[:, 0]
     ih = int(np.argmin(sse))
@@ -308,39 +248,7 @@ E7_GRID_ORDER: tuple[str, ...] = ("G0", "G1", "G2")
 
 def _e7_replications(cell, r, c, n_boot, scale="kernel",
                      grids=E7_GRID_ORDER, burn=(), progress=False, label="E7"):
-    """Run E7's replication loop, one record per replication.
-
-    Parameters
-    ----------
-    cell : dict
-        Simulation cell with design, phi, gamma0 and n.
-    r : int
-        Number of replications.
-    c : float
-        Bandwidth constant.
-    n_boot : int
-        Bootstrap draws per grid point.
-    scale : str, default "kernel"
-        Arms to compute: "kernel", "none" or "both" (on the same draws).
-    grids : tuple of str, default E7_GRID_ORDER
-        Grids to evaluate.
-    burn : tuple of str, default ()
-        Grids whose multipliers are drawn and discarded, the same draw_eta
-        calls `_f_star` would make. A run that leaves a grid out but burns
-        it consumes the stream as E7 did, draw for draw.
-    progress : bool, default False
-        Print progress every ten replications.
-    label : str, default "E7"
-        Label of the progress lines.
-
-    Yields
-    ------
-    dict or None
-        None for a replication whose xi_hat is degenerate (dropped for
-        every arm before any multiplier is drawn); else, per grid in
-        `grids`, {"hits": {arm: [bool] * 3}, "width": {arm: float},
-        "sp": float, "G": int}.
-    """
+    """Run E7's replication loop, one record per replication."""
     M._check_scale(scale)
     arms = ("kernel", "none") if scale == "both" else (scale,)
     rng = np.random.default_rng(M.cell_seed(cell))
@@ -798,32 +706,7 @@ SC_VERDICT_COLUMNS = ("limb", "design", "level", "value", "threshold", "pass")
 
 
 def _sc_cell(cid, design, phi, gamma0, n, r, grids, burn=()):
-    """Build one MC-U plan cell.
-
-    Parameters
-    ----------
-    cid : str
-        Cell id.
-    design : str
-        Simulation design.
-    phi : str or None
-        Design parameter phi.
-    gamma0 : str
-        Placement of the true threshold.
-    n : int
-        Sample size.
-    r : int
-        Number of replications.
-    grids : tuple of str
-        Grids to evaluate.
-    burn : tuple of str, default ()
-        Grids whose multipliers are drawn and discarded.
-
-    Returns
-    -------
-    dict
-        The cell specification.
-    """
+    """Build one MC-U plan cell."""
     return {"id": cid, "design": design, "phi": phi, "gamma0": gamma0, "n": n,
             "R": r, "grids": tuple(grids), "burn": tuple(burn)}
 
@@ -850,36 +733,14 @@ SC_PLAN: tuple[dict[str, Any], ...] = (
 
 
 def _sc_key(c) -> tuple[str, str, str, str]:
-    """Return a cell's identity as CSV strings.
-
-    Parameters
-    ----------
-    c : dict
-        Plan cell, A7 cell or CSV row (gamma0 or gamma0_pos).
-
-    Returns
-    -------
-    tuple of str
-        (design, phi, gamma0 position, n).
-    """
+    """Return a cell's identity as CSV strings."""
     phi = c.get("phi", "")
     return (str(c["design"]), "" if phi is None else str(phi),
             str(c.get("gamma0", c.get("gamma0_pos"))), str(int(c["n"])))
 
 
 def _sc_published(spec) -> list[float] | None:
-    """Return the published HLS coverage of a plan cell.
-
-    Parameters
-    ----------
-    spec : dict
-        Plan cell.
-
-    Returns
-    -------
-    list of float or None
-        Coverage of the matching M.A7_CELLS entry; None when none matches.
-    """
+    """Return the published HLS coverage of a plan cell."""
     for c in M.A7_CELLS:
         if _sc_key(c) == _sc_key(spec):
             return list(c["cov"])
@@ -887,51 +748,14 @@ def _sc_published(spec) -> list[float] | None:
 
 
 def _sc_is_e7_stream(spec, n_boot, c) -> bool:
-    """Check whether a run draws E7's stream.
-
-    Parameters
-    ----------
-    spec : dict
-        Plan cell.
-    n_boot : int
-        Bootstrap draws of the run.
-    c : float
-        Bandwidth constant of the run.
-
-    Returns
-    -------
-    bool
-        True for E7's cell and seed, B and c, with every E7 grid either run
-        or burned.
-    """
+    """Check whether a run draws E7's stream."""
     return (_sc_key(spec) == _sc_key(E7_CELL) and n_boot == M.B_BOOTSTRAP
             and c == H.ROT_C
             and set(spec["grids"]) | set(spec["burn"]) == set(E7_GRID_ORDER))
 
 
 def _sc_run_cell(spec, r, n_boot=None, c=H.ROT_C, progress=True):
-    """Run one plan cell with both scale arms.
-
-    Parameters
-    ----------
-    spec : dict
-        Plan cell.
-    r : int
-        Number of replications.
-    n_boot : int or None, optional
-        Bootstrap draws; M.B_BOOTSTRAP when None.
-    c : float, default H.ROT_C
-        Bandwidth constant.
-    progress : bool, default True
-        Print progress.
-
-    Returns
-    -------
-    rows : list of dict
-        One row per grid and zeta in SC_COLUMNS layout.
-    record : dict
-        Run record for the manifest.
-    """
+    """Run one plan cell with both scale arms."""
     n_boot = n_boot or M.B_BOOTSTRAP
     cell = {k: spec[k] for k in ("design", "phi", "gamma0", "n")}
     seed = M.cell_seed(cell)
@@ -1013,18 +837,7 @@ def _sc_run_cell(spec, r, n_boot=None, c=H.ROT_C, progress=True):
 
 
 def _sc_fmt(v) -> str:
-    """Format a value for the MC-U CSV.
-
-    Parameters
-    ----------
-    v : object
-        Value to write.
-
-    Returns
-    -------
-    str
-        "" for None, "NaN" for a float NaN, else str(v).
-    """
+    """Format a value for the MC-U CSV."""
     if v is None:
         return ""
     if isinstance(v, float) and math.isnan(v):
@@ -1033,18 +846,7 @@ def _sc_fmt(v) -> str:
 
 
 def _sc_float(v) -> float:
-    """Read a CSV value as float.
-
-    Parameters
-    ----------
-    v : object
-        Value read back from the CSV.
-
-    Returns
-    -------
-    float
-        NaN for "" or None, else float(v).
-    """
+    """Read a CSV value as float."""
     return float("nan") if v in ("", None) else float(v)
 
 
@@ -1132,17 +934,7 @@ def sc_verdict(rows, plan=SC_PLAN) -> list[dict[str, Any]]:
 
 
 def _sc_write_csv(path, columns, rows) -> None:
-    """Write rows to a CSV with LF endings in a fixed column order.
-
-    Parameters
-    ----------
-    path : str
-        Output file.
-    columns : tuple of str
-        Column order.
-    rows : list of dict
-        Rows; missing keys are written blank.
-    """
+    """Write rows to a CSV with LF endings in a fixed column order."""
     import csv
     with open(path, "w", encoding="utf-8", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(columns), lineterminator="\n")

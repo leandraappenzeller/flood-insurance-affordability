@@ -199,18 +199,7 @@ def repo_root() -> str:
 
 
 def _env(name: str) -> str:
-    """Return an environment variable stripped, or "" when unset.
-
-    Parameters
-    ----------
-    name : str
-        Variable name.
-
-    Returns
-    -------
-    str
-        The stripped value.
-    """
+    """Return an environment variable stripped, or "" when unset."""
     return (os.environ.get(name) or "").strip()
 
 
@@ -219,16 +208,6 @@ def _resolve_years(pair: str) -> tuple[int, ...]:
 
     `config` is imported here, not at module level, so core_io stays
     importable without a personal config; only the primary pair needs it.
-
-    Parameters
-    ----------
-    pair : str
-        Key of PAIR_YEARS.
-
-    Returns
-    -------
-    tuple of int
-        The pair's years.
     """
     fixed = PAIR_YEARS[pair]
     if fixed is not None:
@@ -530,16 +509,6 @@ def _canonical_column(series: pd.Series) -> pd.Series:
     same content; -0.0 becomes 0.0 and every NaN one canonical NaN. Other
     values become text, with one sentinel for missing values. Integers
     beyond 2**53 lose precision; the project's identifiers are strings.
-
-    Parameters
-    ----------
-    series : pandas.Series
-        Column to convert.
-
-    Returns
-    -------
-    pandas.Series
-        The canonical column.
     """
     import numpy as np
     import pandas as pd
@@ -648,18 +617,7 @@ def cached_content_digest(path: str, byte_sha256: str) -> str:
 
 
 def _read_json_or_empty(path: str) -> dict:
-    """Read a JSON object, or return {} when it is missing or unreadable.
-
-    Parameters
-    ----------
-    path : str
-        JSON file.
-
-    Returns
-    -------
-    dict
-        The object; {} also when the file holds no object.
-    """
+    """Read a JSON object, or return {} when it is missing or unreadable."""
     try:
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
@@ -669,20 +627,7 @@ def _read_json_or_empty(path: str) -> dict:
 
 
 def _session_key(name: str, byte_sha256: str) -> str:
-    """Return the session-cache key of a file version.
-
-    Parameters
-    ----------
-    name : str
-        File name or path; only its suffix is used.
-    byte_sha256 : str
-        The file's byte digest.
-
-    Returns
-    -------
-    str
-        "<lower-case suffix>:<byte digest>".
-    """
+    """Return the session-cache key of a file version."""
     return f"{os.path.splitext(name)[1].lower()}:{byte_sha256}"
 
 
@@ -721,18 +666,6 @@ def _session_or_memo_digest(path: str, byte_sha256: str) -> str:
 
     The session key is (suffix, byte digest), because equal bytes read the
     same way have one content digest wherever the file lies.
-
-    Parameters
-    ----------
-    path : str
-        Parquet or CSV file.
-    byte_sha256 : str
-        The file's byte digest.
-
-    Returns
-    -------
-    str
-        The content-v1 digest.
     """
     st = os.stat(path)
     memo_key = (os.path.abspath(path), st.st_size, st.st_mtime_ns, byte_sha256)
@@ -1607,20 +1540,7 @@ def input_record(rel_path: str, sha256: str, base_dir: str) -> dict[str, object]
 
 
 def _input_record(path: str, base_dir: str) -> dict[str, object]:
-    """Hash an absolute path and build its /inputs record.
-
-    Parameters
-    ----------
-    path : str
-        File (absolute).
-    base_dir : str
-        Project root.
-
-    Returns
-    -------
-    dict
-        The `input_record` result.
-    """
+    """Hash an absolute path and build its /inputs record."""
     return input_record(project_relative(path, base_dir), sha256_file(path), base_dir)
 
 

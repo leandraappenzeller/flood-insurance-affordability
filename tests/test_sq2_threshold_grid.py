@@ -53,18 +53,6 @@ def _hansen_rule(q: np.ndarray, trim_per: float) -> np.ndarray:
     """Return Hansen's candidate thresholds, transcribed line by line.
 
     The source is thr_test.R L83-91 / thr_het.R L105-113.
-
-    Parameters
-    ----------
-    q : numpy.ndarray
-        The threshold variable.
-    trim_per : float
-        Hansen's trim share.
-
-    Returns
-    -------
-    numpy.ndarray
-        The admissible unique values of `q`, ascending.
     """
     n = len(q)
     qs = np.unique(q)                                     # qs <- unique(q)
@@ -75,22 +63,7 @@ def _hansen_rule(q: np.ndarray, trim_per: float) -> np.ndarray:
 
 
 def _sample(n: int = 400, seed: int = 3, ties: bool = False) -> np.ndarray:
-    """Draw a synthetic FIAR-like sample from a gamma distribution.
-
-    Parameters
-    ----------
-    n : int, default 400
-        Sample size.
-    seed : int, default 3
-        Seed of the generator.
-    ties : bool, default False
-        Round to three decimals to force heavy ties.
-
-    Returns
-    -------
-    numpy.ndarray
-        The sample.
-    """
+    """Draw a synthetic FIAR-like sample from a gamma distribution."""
     rng = np.random.default_rng(seed)
     q = rng.gamma(2.0, 0.006, n)
     if ties:
@@ -99,22 +72,7 @@ def _sample(n: int = 400, seed: int = 3, ties: bool = False) -> np.ndarray:
 
 
 def _grid(q, cap=None, floor=None):
-    """Build the pipeline grid: a regime floor and no trim.
-
-    Parameters
-    ----------
-    q : numpy.ndarray
-        The threshold variable.
-    cap : int or None, optional
-        Grid cap; tr.GRID_MAX_POINTS when None.
-    floor : float or None, optional
-        Regime floor; tr.MIN_REGIME_FRAC when None.
-
-    Returns
-    -------
-    numpy.ndarray
-        The candidate grid.
-    """
+    """Build the pipeline grid: a regime floor and no trim."""
     return tr.build_threshold_grid(
         q,
         tr.GRID_MAX_POINTS if cap is None else cap,
@@ -127,22 +85,6 @@ def _grid_trim(q, trim, cap=None, floor=0.0):
 
     Used by the tests whose subject is his trim: the agreement with the
     published R and the bounds check.
-
-    Parameters
-    ----------
-    q : numpy.ndarray
-        The threshold variable.
-    trim : float
-        Hansen's trim share.
-    cap : int or None, optional
-        Grid cap; tr.GRID_MAX_POINTS when None.
-    floor : float, default 0.0
-        Regime floor.
-
-    Returns
-    -------
-    numpy.ndarray
-        The candidate grid.
     """
     return tr.build_threshold_grid_hansen_trim(
         q, trim,

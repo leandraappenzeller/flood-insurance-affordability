@@ -28,24 +28,7 @@ SEED = 7
 
 
 def _kink(n: int, psi: float, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
-    """Draw a noisy continuous kink with slope 0.5 below and 2.5 above.
-
-    Parameters
-    ----------
-    n : int
-        Number of points.
-    psi : float
-        Breakpoint on the x scale.
-    rng : numpy.random.Generator
-        Random number generator for x and the noise.
-
-    Returns
-    -------
-    x : numpy.ndarray
-        Uniform draws on [0, 1].
-    y : numpy.ndarray
-        Kinked line plus normal noise with standard deviation 0.05.
-    """
+    """Draw a noisy continuous kink with slope 0.5 below and 2.5 above."""
     x =rng.uniform(0.0, 1.0, n)
     y = 1.0 + 0.5 * x + 2.0 * np.maximum(x - psi, 0.0) + rng.normal(0.0, 0.05, n)
     return x, y

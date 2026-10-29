@@ -388,18 +388,7 @@ def counts_table(t: pd.DataFrame) -> pd.DataFrame:
 
 
 def _groups(t: pd.DataFrame) -> dict[str, pd.DataFrame]:
-    """Split the tracts without rescue successors into the profile groups.
-
-    Parameters
-    ----------
-    t : pandas.DataFrame
-        Tract frame from `build_tract_frame`.
-
-    Returns
-    -------
-    dict of str to pandas.DataFrame
-        "zero", "positive" and "1-9" (1 to LOW_POLICY_MAX policies).
-    """
+    """Split the tracts without rescue successors into the profile groups."""
     kept =t[~t["rescue_successor"]]
     return {"zero": kept[kept["zero_policy"] == 1],
             "positive": kept[kept["n_policies"] > 0],
@@ -648,21 +637,7 @@ def density_class(o: pd.DataFrame, v: OverviewVersion) -> np.ndarray:
 
 
 def _weighted_median(values: Any, weights: Any) -> float:
-    """Return the weighted median over finite values with positive weight.
-
-    Parameters
-    ----------
-    values : array_like
-        Values.
-    weights : array_like
-        Weights, aligned with `values`.
-
-    Returns
-    -------
-    float
-        Median from core_stats.weighted_quantiles; NaN when no value
-        qualifies.
-    """
+    """Return the weighted median over finite values with positive weight."""
     v = np.asarray(values, dtype=float)
     w = np.asarray(weights, dtype=float)
     ok = np.isfinite(v) & np.isfinite(w) & (w > 0)
@@ -764,18 +739,7 @@ def overview_figure_name(kind: str, v: OverviewVersion) -> str:
 
 
 def _ring_area(ring: list) -> float:
-    """Return the unsigned shoelace area of a (lon, lat) ring.
-
-    Parameters
-    ----------
-    ring : list
-        Points of the ring, (lon, lat) each.
-
-    Returns
-    -------
-    float
-        Area in square degrees; used only to order tracts by size.
-    """
+    """Return the unsigned shoelace area of a (lon, lat) ring."""
     r = np.asarray(ring, dtype=float)
     return float(abs(np.sum(r[:-1, 0] * r[1:, 1] - r[1:, 0] * r[:-1, 1])) / 2.0)
 
@@ -934,21 +898,7 @@ def draw_presence_map(geometry: tuple[list, list], o: pd.DataFrame, v: OverviewV
 
 # ===========================================================================
 def _read_relationship(path: str, ct_relationship_path: str) -> pd.DataFrame:
-    """Read the 2020-2010 relationship file and rename Connecticut, as 07 does.
-
-    Parameters
-    ----------
-    path : str
-        Census 2020-to-2010 tract relationship file.
-    ct_relationship_path : str
-        Census 2022 Connecticut relationship file.
-
-    Returns
-    -------
-    pandas.DataFrame
-        GEOID_TRACT_10 and GEOID_TRACT_20, padded to 11 digits, with
-        GEOID_TRACT_20 renamed for Connecticut.
-    """
+    """Read the 2020-2010 relationship file and rename Connecticut, as 07 does."""
     rel = pd.read_csv(path, sep="|", dtype=str, encoding="utf-8-sig",
                       usecols=["GEOID_TRACT_10", "GEOID_TRACT_20"])
     rel["GEOID_TRACT_10"] = rel["GEOID_TRACT_10"].str.zfill(11)

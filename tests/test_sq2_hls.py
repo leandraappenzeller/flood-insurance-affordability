@@ -90,21 +90,6 @@ def _brute_force_cv(q: np.ndarray, r2: np.ndarray, a: float) -> float:
 
     The helper shares no code with `cv_bandwidth`, so it checks it
     independently.
-
-    Parameters
-    ----------
-    q : numpy.ndarray
-        Threshold variable.
-    r2 : numpy.ndarray
-        CV response, aligned with `q`.
-    a : float
-        Bandwidth.
-
-    Returns
-    -------
-    float
-        Mean squared leave-one-out error over the observations with a
-        positive kernel weight sum; inf if there are none.
     """
     n = q.size
     num_terms, used = 0.0, 0
@@ -215,28 +200,6 @@ class TestXiHat:
 
         The errors are eps_t = |q_t| e_t, so E(eps^2 | q) varies with q and
         xi is not 1 (in the spirit of the algorithm document, A.7).
-
-        Parameters
-        ----------
-        n : int, default 2000
-            Number of observations.
-        seed : int, default 7
-            Seed of the random generator.
-        gamma0 : float, default 0.0
-            True threshold, also used for the fit.
-
-        Returns
-        -------
-        q : numpy.ndarray
-            Threshold variable.
-        X : numpy.ndarray
-            Regressors (1, x_t2, q_t).
-        delta_hat : numpy.ndarray
-            Estimated regime change in the coefficients.
-        resid : numpy.ndarray
-            Residuals of the fit.
-        sse : float
-            Mean squared residual.
         """
         rng = np.random.default_rng(seed)
         q = rng.normal(0.0, 1.0, n)

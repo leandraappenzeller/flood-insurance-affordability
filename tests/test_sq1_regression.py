@@ -254,18 +254,7 @@ ARTEFACTS = sorted(BASELINE)
 
 
 def _pair(artefact: str) -> tuple[str, str]:
-    """Return the frozen and the current path of one artefact.
-
-    Parameters
-    ----------
-    artefact : str
-        Project-relative path of the artefact.
-
-    Returns
-    -------
-    tuple of str
-        (frozen path, current path).
-    """
+    """Return the frozen and the current path of one artefact."""
     return (os.path.join(BASELINE_ARTEFACTS, artefact),
             os.path.join(REPO_ROOT, artefact))
 

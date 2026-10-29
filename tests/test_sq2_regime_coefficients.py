@@ -44,20 +44,7 @@ KEY = ["threshold_variable", "outcome", "specification"]
 
 
 def _read(path: str, label: str) -> pd.DataFrame:
-    """Read a 10d output table, or skip the test when it is absent.
-
-    Parameters
-    ----------
-    path : str
-        Path of the CSV.
-    label : str
-        File name used in the skip message.
-
-    Returns
-    -------
-    pandas.DataFrame
-        The table, read with round-trip float precision.
-    """
+    """Read a 10d output table, or skip the test when it is absent."""
     if not os.path.exists(path):
         pytest.skip(f"{label} absent; run 10d_SQ2_regime_coefficients.py first")
     return pd.read_csv(path, float_precision="round_trip")

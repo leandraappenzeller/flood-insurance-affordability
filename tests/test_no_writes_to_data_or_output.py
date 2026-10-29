@@ -33,16 +33,7 @@ FULL_HASH_MAX_BYTES: int = 8 * 1024 * 1024
 
 
 def _fingerprint_tree() -> dict[str, tuple[int, int, str]]:
-    """Fingerprint every file under the guarded trees.
-
-    Returns
-    -------
-    dict
-        Repository-relative path mapped to (size, mtime_ns, digest). The
-        digest is a SHA-256 hex string for files up to
-        FULL_HASH_MAX_BYTES, "unreadable" if reading failed, and "" for
-        larger files.
-    """
+    """Fingerprint every file under the guarded trees."""
     out: dict[str, tuple[int, int, str]] = {}
     for tree in GUARDED_TREES:
         root = os.path.join(REPO_ROOT, tree)
@@ -72,21 +63,7 @@ def _fingerprint_tree() -> dict[str, tuple[int, int, str]]:
 
 
 def _describe(before: dict, after: dict) -> list[str]:
-    """List the differences between two fingerprints.
-
-    Parameters
-    ----------
-    before : dict
-        Fingerprint at session start, as from `_fingerprint_tree`.
-    after : dict
-        Fingerprint now, in the same form.
-
-    Returns
-    -------
-    list of str
-        One line per created, deleted, modified or touched file, in that
-        order; empty when nothing changed.
-    """
+    """List the differences between two fingerprints."""
     problems: list[str] = []
     for rel in sorted(set(after) - set(before)):
         problems.append(f"CREATED  {rel}")

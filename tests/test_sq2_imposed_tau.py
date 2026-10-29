@@ -36,18 +36,6 @@ def _frame(n: int = 600, seed: int = 5) -> pd.DataFrame:
     """Build a synthetic CER panel with a break at FIAR 0.020.
 
     The break lies away from the imposed tau on purpose.
-
-    Parameters
-    ----------
-    n : int, default 600
-        Number of tracts.
-    seed : int, default 5
-        Seed of the noise.
-
-    Returns
-    -------
-    pandas.DataFrame
-        One row per tract with FIAR_median, CER, weights and clusters.
     """
     rng = np.random.default_rng(seed)
     q = np.linspace(0.002, 0.05, n)

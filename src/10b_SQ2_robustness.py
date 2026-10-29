@@ -122,23 +122,7 @@ WEAK_ID_BOOL_COLUMNS: tuple[str, ...] = (
 
 
 def _build_panel(tr, proc_dir: str, nfip_path: str) -> pd.DataFrame:
-    """Build the Steps A-C panel exactly as 10_SQ2_threshold.main() does.
-
-    Parameters
-    ----------
-    tr : module
-        The loaded 10_SQ2_threshold module.
-    proc_dir : str
-        The run's data/processed directory.
-    nfip_path : str
-        Path to the NFIP analysis file.
-
-    Returns
-    -------
-    pandas.DataFrame
-        The panel with the weight (n_policies) and cluster (county5)
-        columns added.
-    """
+    """Build the Steps A-C panel exactly as 10_SQ2_threshold.main() does."""
     con = duckdb.connect()
     try:
         con.execute("SET memory_limit='3GB'")
@@ -159,24 +143,6 @@ def _variant_sample(tr, df: pd.DataFrame, outcome_col: str, q_col: str,
 
     Every variant takes its sample from here, so no two variants describe
     different sets of tracts.
-
-    Parameters
-    ----------
-    tr : module
-        The loaded 10_SQ2_threshold module.
-    df : pandas.DataFrame
-        The panel from `_build_panel`.
-    outcome_col : str
-        The outcome column to estimate.
-    q_col : str
-        The threshold variable column.
-    controls : list of str or None, optional
-        Controls the variant conditions on; None means none.
-
-    Returns
-    -------
-    pandas.DataFrame
-        The outcome's sample, complete in the outcome, q and the controls.
 
     Notes
     -----
@@ -206,38 +172,6 @@ def _variant_estimate(
     settings the battery varies. It has no weighting and no model setting:
     every H3 specification is equal-tract OLS (docs/decisions_sq2.md, D4)
     on Hansen's fully switching model, the only one 10 implements.
-
-    Parameters
-    ----------
-    tr : module
-        The loaded 10_SQ2_threshold module.
-    df : pandas.DataFrame
-        The panel from `_build_panel`.
-    outcome_col : str
-        The outcome column to estimate.
-    q_col : str
-        The threshold variable column.
-    min_regime_frac : float
-        Regime-size floor of the threshold grid.
-    n_boot : int
-        Bootstrap draws of the existence test.
-    seed : int
-        Seed of the existence test.
-    fixed_tau : float or None, optional
-        Threshold to impose; then no grid search and no existence test run.
-    control_cols : list of str or None, optional
-        Controls the variant conditions on; None means none, as in the
-        bivariate primary.
-    legacy_trim : float or None, optional
-        Hansen quantile trim of the retired grid rule; None for every
-        variant except trim_0.15_legacy.
-
-    Returns
-    -------
-    dict
-        The fields the verdict and the robustness table need; on a
-        LinAlgError or ThresholdSampleTooThin, estimation_ok is False and
-        the estimates are NaN.
     """
     controls: list[str] = list(control_cols or [])
     sub = _variant_sample(tr, df, outcome_col, q_col, controls)
@@ -383,33 +317,12 @@ def _threshold_is_supported(r: dict[str, Any]) -> bool:
     threshold_supported is NaN for an imposed-tau outcome whose premise
     (CER's own existence test) is unavailable, and NaN is truthy in
     Python, so callers ask this function instead of testing the value.
-
-    Parameters
-    ----------
-    r : dict
-        One outcome's result row.
-
-    Returns
-    -------
-    bool
-        True only if threshold_supported is the boolean True.
     """
     return r.get("threshold_supported") is True
 
 
 def _threshold_support_is_determined(r: dict[str, Any]) -> bool:
-    """Check whether threshold support was established either way.
-
-    Parameters
-    ----------
-    r : dict
-        One outcome's result row.
-
-    Returns
-    -------
-    bool
-        False when threshold_supported is not a boolean, e.g. NaN.
-    """
+    """Check whether threshold support was established either way."""
     return isinstance(r.get("threshold_supported"), bool)
 
 
@@ -420,21 +333,6 @@ def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) 
     The rule is that of run_h3_analysis() for the primary: each outcome is
     decided on its own raw p at tr.H3_ALPHA, without multiplicity
     correction, so a variant's verdict differs only through what it varies.
-
-    Parameters
-    ----------
-    tr : module
-        The loaded 10_SQ2_threshold module.
-    variant : str
-        The variant label.
-    per_outcome : dict
-        Result row of `_variant_estimate` per reported outcome; updated in
-        place.
-
-    Returns
-    -------
-    list of dict
-        One row per outcome, with the variant label and the verdict.
     """
     # Existence, over the outcomes that ran their own test.
     for _o, r in per_outcome.items():
@@ -710,13 +608,7 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame
 
 
 def _print_robustness(frame: pd.DataFrame) -> None:
-    """Print the robustness table and the verdict changes.
-
-    Parameters
-    ----------
-    frame : pandas.DataFrame
-        The result of `run_robustness`.
-    """
+    """Print the robustness table and the verdict changes."""
     print(f"\n{'=' * 78}\nSQ2 / H3 ROBUSTNESS -- does the substantive verdict change?\n{'=' * 78}")
     print(f"\n  {'Variant':<18} {'Outcome':<6} {'tau%':>6} {'exist p':>12} "
           f"{'slope p':>12} {'weak?':>6} {'changed?':>9}  Verdict")
@@ -828,20 +720,7 @@ def assign_h2_verdict(p_two_raw: float, mean_change: float, alpha: float) -> str
 
 
 def _h2_weighted_mean(v: np.ndarray, w: np.ndarray) -> float:
-    """Return the policy-weighted mean.
-
-    Parameters
-    ----------
-    v : numpy.ndarray
-        Values.
-    w : numpy.ndarray
-        Weights aligned with `v`.
-
-    Returns
-    -------
-    float
-        The weighted mean; NaN when the weights sum to zero or less.
-    """
+    """Return the policy-weighted mean."""
     sw = float(w.sum())
     return float(np.sum(v * w) / sw) if sw > 0 else float("nan")
 
@@ -854,24 +733,6 @@ def _h2_cluster_bootstrap(
     The resampling follows 10_SQ2_threshold.bootstrap_threshold_and_slope:
     one seeded generator, a row index per cluster built once, and
     rng.choice over the cluster labels in each draw.
-
-    Parameters
-    ----------
-    v : numpy.ndarray
-        Values.
-    w : numpy.ndarray
-        Weights aligned with `v`.
-    cluster_ids : numpy.ndarray
-        County of each value.
-    n_boot : int
-        Number of draws.
-    seed : int
-        Seed of the generator.
-
-    Returns
-    -------
-    numpy.ndarray
-        The weighted mean of each draw.
     """
     rng = np.random.default_rng(seed)
     clusters = np.unique(cluster_ids)
@@ -983,13 +844,7 @@ def h2_year_change(
 
 
 def _print_h2(frame: pd.DataFrame) -> None:
-    """Print the H2 table, its resolution floor and the caveat.
-
-    Parameters
-    ----------
-    frame : pandas.DataFrame
-        The result of `h2_year_change`.
-    """
+    """Print the H2 table, its resolution floor and the caveat."""
     y0, y1 = sorted(core_io.run_context().years)          # the run's pair
     print(f"\n{'=' * 78}\nH2 -- do the coverage outcomes change {y0} -> {y1}?\n{'=' * 78}")
     if frame.empty:

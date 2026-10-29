@@ -54,20 +54,7 @@ def mod():
 
 
 def _row(cost, **over):
-    """Return one owner-SFH policy row in force from June 2020.
-
-    Parameters
-    ----------
-    cost : float
-        Value of policyCost.
-    **over
-        Column values that replace the OWNER_SFH defaults.
-
-    Returns
-    -------
-    dict
-        One policy record.
-    """
+    """Return one owner-SFH policy row in force from June 2020."""
     r = dict(OWNER_SFH, policyCost=float(cost),
              policyEffectiveDate="2020-06-01", policyTerminationDate="2021-06-01")
     r.update(over)

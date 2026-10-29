@@ -25,13 +25,7 @@ SCRIPT = os.path.join(REPO_ROOT, "scripts", "cpi_u_fetch.py")
 
 
 def _load():
-    """Import scripts/cpi_u_fetch.py as the module cpi_u_fetch.
-
-    Returns
-    -------
-    module
-        The executed script module.
-    """
+    """Import scripts/cpi_u_fetch.py as the module cpi_u_fetch."""
     spec = importlib.util.spec_from_file_location("cpi_u_fetch", SCRIPT)
     mod = importlib.util.module_from_spec(spec)
     sys.modules["cpi_u_fetch"] = mod

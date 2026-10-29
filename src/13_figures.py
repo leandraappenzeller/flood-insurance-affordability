@@ -243,17 +243,7 @@ def year_color(year: int) -> str:
 
 
 def _save(fig, out_path: str, tight: bool = True) -> None:
-    """Save a figure as PNG at DPI and close it.
-
-    Parameters
-    ----------
-    fig : matplotlib.figure.Figure
-        Figure to save.
-    out_path : str
-        PNG to write.
-    tight : bool, default True
-        Use bbox_inches="tight".
-    """
+    """Save a figure as PNG at DPI and close it."""
     fig.savefig(out_path, dpi=DPI, bbox_inches="tight" if tight else None)
     plt.close(fig)
     print(f"Saved: {core_io.project_relative(out_path, BASE_DIR)}")
@@ -261,11 +251,6 @@ def _save(fig, out_path: str, tight: bool = True) -> None:
 
 def _caption_note(note: str) -> None:
     """Print a caption note instead of drawing it.
-
-    Parameters
-    ----------
-    note : str
-        Note text; runs of whitespace are collapsed.
 
     Notes
     -----
@@ -282,19 +267,6 @@ def _assert_drawn(figure: str, label: str, drawn: float, artefact: float,
                   tol: float = 1e-9) -> None:
     """Stop a figure whose printed number disagrees with its source.
 
-    Parameters
-    ----------
-    figure : str
-        Figure stem, for the message.
-    label : str
-        What the number is, for the message.
-    drawn : float
-        Value the figure would show.
-    artefact : float
-        Value in the source artefact.
-    tol : float, default 1e-9
-        Absolute tolerance, matching the decimals the label shows.
-
     Raises
     ------
     AssertionError
@@ -310,18 +282,7 @@ def _assert_drawn(figure: str, label: str, drawn: float, artefact: float,
 
 
 def _format_p(p: float) -> str:
-    """Format a p-value to three decimals, or as 'p < 0.001'.
-
-    Parameters
-    ----------
-    p : float
-        The p-value.
-
-    Returns
-    -------
-    str
-        "p < 0.001" or "p = 0.xxx".
-    """
+    """Format a p-value to three decimals, or as 'p < 0.001'."""
     return "p < 0.001" if p < 0.001 else f"p = {p:.3f}"
 
 
@@ -382,40 +343,12 @@ class Figure:
 
 
 def _cols(inp: Input, *columns: str) -> Input:
-    """Return a copy of an input that declares the given columns.
-
-    Parameters
-    ----------
-    inp : Input
-        Input to copy.
-    *columns : str
-        Columns to declare.
-
-    Returns
-    -------
-    Input
-        The copy.
-    """
+    """Return a copy of an input that declares the given columns."""
     return replace(inp, columns=tuple(columns))
 
 
 def _per_year(key: str, inp: Input, years=None) -> dict[str, Input]:
-    """Return one input per year, with {year} filled in its path.
-
-    Parameters
-    ----------
-    key : str
-        Key prefix; each entry is keyed <key>_<year>.
-    inp : Input
-        Input whose path contains {year}.
-    years : iterable of int or None, optional
-        Years; YEARS when None.
-
-    Returns
-    -------
-    dict of str to Input
-        One input per year.
-    """
+    """Return one input per year, with {year} filled in its path."""
     return {f"{key}_{y}": replace(inp, path=inp.path.format(year=y))
             for y in (YEARS if years is None else years)}
 
@@ -426,13 +359,7 @@ def _per_year(key: str, inp: Input, years=None) -> dict[str, Input]:
 
 @functools.cache
 def _match_module():
-    """Load 07_acs_nfip_match.py once, for its checked in-force wrapper.
-
-    Returns
-    -------
-    module
-        The loaded stage module.
-    """
+    """Load 07_acs_nfip_match.py once, for its checked in-force wrapper."""
     return core_io.load_sibling("07_acs_nfip_match.py", "_acsnfip_match_for_figures")
 
 
@@ -450,47 +377,17 @@ def sq2_threshold_module():
 
 @functools.cache
 def _hls_module():
-    """Load sq2_hls.py once, for the accepted-set component rule.
-
-    Returns
-    -------
-    module
-        The loaded module.
-    """
+    """Load sq2_hls.py once, for the accepted-set component rule."""
     return core_io.load_sibling("sq2_hls.py", "_sq2_hls_for_figures")
 
 
 def _n_draws(frame: pd.DataFrame) -> int:
-    """Return the bootstrap draw count a producer recorded in its table.
-
-    Parameters
-    ----------
-    frame : pandas.DataFrame
-        Table with a bootstrap_draws column (the county block bootstrap of
-        09 or 09b).
-
-    Returns
-    -------
-    int
-        Largest recorded draw count.
-    """
+    """Return the bootstrap draw count a producer recorded in its table."""
     return int(pd.to_numeric(frame["bootstrap_draws"], errors="coerce").max())
 
 
 def _cell_display(cell: tuple[str, str, str]) -> tuple[str, str, str]:
-    """Return a threshold cell in glossary words, for titles and axes.
-
-    Parameters
-    ----------
-    cell : tuple of str
-        (outcome, threshold variable, specification); the tuple itself
-        stays the selection key.
-
-    Returns
-    -------
-    tuple of str
-        The three parts as labels, or unchanged where labels has none.
-    """
+    """Return a threshold cell in glossary words, for titles and axes."""
     outcome, variable, spec = cell
     return (GL.label(outcome, False) if outcome in GL.LABEL else outcome,
             GL.label(RAW_VARIABLES[variable], False) if variable in RAW_VARIABLES else variable,
@@ -556,20 +453,6 @@ def _albers(lon, lat):
 
     The projection uses the standard parallels 29.5 and 45.5 degrees, origin
     latitude 23 and central meridian -96, on a unit sphere.
-
-    Parameters
-    ----------
-    lon : array_like
-        Longitudes in degrees.
-    lat : array_like
-        Latitudes in degrees.
-
-    Returns
-    -------
-    x : numpy.ndarray
-        Projected easting.
-    y : numpy.ndarray
-        Projected northing.
     """
     lon = np.asarray(lon, float)
     lat = np.asarray(lat, float)
@@ -585,18 +468,7 @@ def _albers(lon, lat):
 
 
 def _exterior_rings(geom: dict) -> list:
-    """Return the exterior rings of a GeoJSON Polygon or MultiPolygon.
-
-    Parameters
-    ----------
-    geom : dict
-        GeoJSON geometry.
-
-    Returns
-    -------
-    list
-        One coordinate list per exterior ring; empty for other types.
-    """
+    """Return the exterior rings of a GeoJSON Polygon or MultiPolygon."""
     t, cs = geom["type"], geom["coordinates"]
     if t == "Polygon":
         return [cs[0]]
@@ -606,38 +478,13 @@ def _exterior_rings(geom: dict) -> list:
 
 
 def _load_json(path: str) -> dict:
-    """Read a JSON file.
-
-    Parameters
-    ----------
-    path : str
-        File to read, UTF-8.
-
-    Returns
-    -------
-    dict
-        The parsed content.
-    """
+    """Read a JSON file."""
     with open(path, encoding="utf-8") as fh:
         return json.load(fh)
 
 
 def _read_tract_shapes(shp_path: str):
-    """Read the tract rings from a Census tract shapefile.
-
-    Parameters
-    ----------
-    shp_path : str
-        Shapefile path.
-
-    Returns
-    -------
-    bbox : list of float
-        Bounding box of the shapefile.
-    shapes : list of tuple
-        One (tract GEOID, rings) per record; a ring is a list of (lon, lat)
-        points, and only rings of three or more points are kept.
-    """
+    """Read the tract rings from a Census tract shapefile."""
     import shapefile
     sf = shapefile.Reader(shp_path)
     gi = [f[0] for f in sf.fields[1:]].index("GEOID")
@@ -1345,21 +1192,7 @@ def draw_benchmark_2020_vs_2024(inputs: dict, out_path: str) -> None:
 # #####################################################################
 
 def _units_merged(units_path: str, geo_keys) -> int:
-    """Count the merged tract units among the given unit ids.
-
-    Parameters
-    ----------
-    units_path : str
-        Unit map of 07b, with unit_id and is_merged.
-    geo_keys : iterable of str
-        07b unit ids.
-
-    Returns
-    -------
-    int
-        Number of merged units; an id missing from the map counts as not
-        merged.
-    """
+    """Count the merged tract units among the given unit ids."""
     u = (pd.read_parquet(units_path, columns=["unit_id", "is_merged"])
          .drop_duplicates("unit_id").set_index("unit_id")["is_merged"])
     return int(pd.Series(list(geo_keys), dtype=str).map(u).fillna(False).astype(bool).sum())
@@ -1384,19 +1217,6 @@ H2_QUANTITY_COLORS: dict[str, str] = {"policies": MARGIN_COLORS["CER"],
 
 def _h2_universe_totals(nfip_path: str, years: tuple[int, ...]) -> pd.DataFrame:
     """Total the policies, coverage and deductible in force at each year-end.
-
-    Parameters
-    ----------
-    nfip_path : str
-        Analysis file whose every policy enters the totals.
-    years : tuple of int
-        Years whose 31 December snapshot is counted.
-
-    Returns
-    -------
-    pandas.DataFrame
-        One row per year with policies, coverage (total),
-        coverage_per_policy and building_deductible_per_policy.
 
     Raises
     ------
@@ -1434,21 +1254,7 @@ def _h2_universe_totals(nfip_path: str, years: tuple[int, ...]) -> pd.DataFrame:
 
 def _draw_h2_bars(tot: pd.DataFrame, panels: tuple, title: str, note: str,
                   out_path: str) -> None:
-    """Draw one bar panel per quantity, with the years as bars.
-
-    Parameters
-    ----------
-    tot : pandas.DataFrame
-        Year totals from `_h2_universe_totals`.
-    panels : tuple
-        One (column, scale, y label, value format, colour) per panel.
-    title : str
-        Caption title, printed, not drawn.
-    note : str
-        Caption note, printed, not drawn.
-    out_path : str
-        PNG to write.
-    """
+    """Draw one bar panel per quantity, with the years as bars."""
     fig, axes = plt.subplots(1, len(panels), figsize=(10, 4.6))
     x = np.arange(len(tot))
     for ax, (col, scale, ylabel, fmt, colour) in zip(np.atleast_1d(axes), panels,
@@ -1534,31 +1340,13 @@ def draw_h2_per_policy(inputs: dict, out_path: str) -> None:
 # *_per_0p1pp_fiar columns.
 
 def _sq2t_stem(outcome: str) -> str:
-    """Return the stem of the drawn cell, from the producer's own naming.
-
-    Parameters
-    ----------
-    outcome : str
-        "CER", "CDI" or "DII".
-
-    Returns
-    -------
-    str
-        The intermediates_stem of the FIAR bivariate cell, asked of 10.
-    """
+    """Return the stem of the drawn cell, from the producer's own naming."""
     return sq2_threshold_module().intermediates_stem(outcome, _SQ2T_FIG_CANDIDATE,
                                                      _SQ2T_FIG_SPEC)
 
 
 def _check_cell_file(path: str, expected_name: str) -> None:
     """Stop when a declared intermediates file is not the drawn cell's.
-
-    Parameters
-    ----------
-    path : str
-        Declared file.
-    expected_name : str
-        File name of the drawn cell.
 
     Raises
     ------
@@ -1604,19 +1392,6 @@ def h3_estimate_is_drawable(row, required: "tuple[str, ...]" = ()) -> bool:
 
 def _sq2t_summary_row(summary: pd.DataFrame, outcome: str):
     """Return the summary row of the drawn cell for one outcome.
-
-    Parameters
-    ----------
-    summary : pandas.DataFrame
-        The H3 summary table.
-    outcome : str
-        "CER", "CDI" or "DII".
-
-    Returns
-    -------
-    pandas.Series or None
-        The row selected by the same stem the panel is read from, or None
-        when the cell did not estimate a drawable tau_hat.
 
     Raises
     ------
@@ -1683,19 +1458,7 @@ def sq2t_fig2_text_box(row, alpha: float) -> str:
 
 
 def _control_contribution(panel: pd.DataFrame) -> np.ndarray:
-    """Return each unit's control contribution to its fitted value.
-
-    Parameters
-    ----------
-    panel : pandas.DataFrame
-        Regime panel of one cell.
-
-    Returns
-    -------
-    numpy.ndarray
-        Fitted value minus the unit's own regime FIAR line; zero in a
-        bivariate cell.
-    """
+    """Return each unit's control contribution to its fitted value."""
     fiar = panel["fiar"].to_numpy(dtype=float)
     fitted = panel["fitted"].to_numpy(dtype=float)
     a1, a2 = float(panel["alpha_below"].iloc[0]), float(panel["alpha_above"].iloc[0])
@@ -1709,20 +1472,6 @@ def _sq2t_regime_lines(panel: pd.DataFrame):
 
     Both lines sit at the same unweighted mean control contribution, since
     one tract counts as one observation.
-
-    Parameters
-    ----------
-    panel : pandas.DataFrame
-        Regime panel of one cell.
-
-    Returns
-    -------
-    line_below : callable
-        FIAR in percent to the fitted outcome in pp, below tau_hat.
-    line_above : callable
-        The same above tau_hat.
-    coefficients : tuple of float
-        (alpha_below, alpha_above, beta_below, beta_above).
     """
     a1, a2 = float(panel["alpha_below"].iloc[0]), float(panel["alpha_above"].iloc[0])
     b1, b2 = float(panel["beta_below"].iloc[0]), float(panel["beta_above"].iloc[0])
@@ -1841,18 +1590,7 @@ SQ2T_FIT_LABEL: str = f"fitted regimes, below and above {GL.TAU_HAT}"
 
 
 def _sq2t_primary_stem(outcome: str) -> str:
-    """Return the intermediates stem of an outcome's thesis-primary cell.
-
-    Parameters
-    ----------
-    outcome : str
-        "CER", "CDI" or "DII".
-
-    Returns
-    -------
-    str
-        <outcome>_FIAR_<specification from SQ2T_PRIMARY_SPEC>.
-    """
+    """Return the intermediates stem of an outcome's thesis-primary cell."""
     return f"{outcome}_{_SQ2T_FIG_CANDIDATE}_{SQ2T_PRIMARY_SPEC[outcome]}"
 
 
@@ -1986,16 +1724,6 @@ def draw_regime_fits_primary(inputs: dict, out_path: str) -> None:
 def _read_exact(path: str) -> pd.DataFrame:
     """Read a CSV with round-trip floats, skipping '#' header comments.
 
-    Parameters
-    ----------
-    path : str
-        CSV file.
-
-    Returns
-    -------
-    pandas.DataFrame
-        The table.
-
     Notes
     -----
     The confidence-set checks compare these values with ==, and pandas'
@@ -2011,26 +1739,6 @@ def _hls_curve(row, lr_profile_path: str, summary: pd.DataFrame):
     from the summary and xi_hat from the set table. This route works in all
     twelve cells, including those where Hansen's eta estimate failed and
     lr_homosk is NaN.
-
-    Parameters
-    ----------
-    row : pandas.Series
-        Set-table row of the cell, with tau_hat and xi_hat.
-    lr_profile_path : str
-        Parquet SSE profile of the cell (gamma, sse).
-    summary : pandas.DataFrame
-        The H3 summary table, for n_tracts.
-
-    Returns
-    -------
-    gamma : numpy.ndarray
-        Candidate thresholds.
-    qlr : numpy.ndarray
-        QLR_n / xi_hat at each candidate.
-    n : int
-        Number of tracts.
-    sse_tau : float
-        SSE at the candidate nearest tau_hat.
     """
     prof = pd.read_parquet(lr_profile_path, columns=["gamma", "sse"])
     m = ((summary["threshold_variable"] == row.threshold_variable)
@@ -2045,20 +1753,7 @@ def _hls_curve(row, lr_profile_path: str, summary: pd.DataFrame):
 
 
 def _cell_rows(frame: pd.DataFrame, cell: tuple[str, str, str]) -> pd.DataFrame:
-    """Return the rows of one threshold cell.
-
-    Parameters
-    ----------
-    frame : pandas.DataFrame
-        Table with outcome, threshold_variable and specification columns.
-    cell : tuple of str
-        (outcome, threshold variable, specification).
-
-    Returns
-    -------
-    pandas.DataFrame
-        The matching rows.
-    """
+    """Return the rows of one threshold cell."""
     outcome, variable, spec = cell
     return frame[(frame["threshold_variable"] == variable) & (frame["outcome"] == outcome)
                  & (frame["specification"] == spec)]
@@ -2086,24 +1781,6 @@ def _hls_panel(ax, inputs: dict, cell: tuple[str, str, str], *, legend: bool) ->
     critical line, the accepted set, tau_hat, gamma_tilde, the mandatory
     local minima and Hansen's set as a bar. The threshold variable is drawn
     in percent, as the axis label says.
-
-    Parameters
-    ----------
-    ax : matplotlib.axes.Axes
-        Axes to draw on.
-    inputs : dict
-        Absolute paths keyed "hls_set", "hls_grid", "summary", "mandatory"
-        and "lr_profile".
-    cell : tuple of str
-        (outcome, threshold variable, specification).
-    legend : bool
-        Draw a legend below the axes.
-
-    Returns
-    -------
-    dict
-        What was drawn: curve deviation, hull, component count, measure,
-        tau_hat and gamma_tilde in percent, and full support.
 
     Raises
     ------
@@ -2197,20 +1874,7 @@ def _hls_panel(ax, inputs: dict, cell: tuple[str, str, str], *, legend: bool) ->
 
 
 def _hls_note(cell: tuple[str, str, str], d: dict) -> str:
-    """Return the caption numbers of one confidence-set panel.
-
-    Parameters
-    ----------
-    cell : tuple of str
-        (outcome, threshold variable, specification).
-    d : dict
-        What `_hls_panel` drew.
-
-    Returns
-    -------
-    str
-        One caption sentence.
-    """
+    """Return the caption numbers of one confidence-set panel."""
     lo, hi = d["hull_pct"]
     return (f"{', '.join(_cell_display(cell))}: {GL.TAU_HAT} = {d['tau_pct']:.2f} %; "
             f"95 % set, outer hull {lo:.2f}-{hi:.2f} %, {d['n_components']} component(s), "
@@ -2290,15 +1954,7 @@ RAW_SET_LABEL: str = "outer bounds of the 95 % confidence set"
 
 
 def _raw_lowess_legend() -> "tuple[tuple, dict]":
-    """Return a legend handle with the three margin colours side by side.
-
-    Returns
-    -------
-    handle : tuple of matplotlib.lines.Line2D
-        One line per margin colour.
-    handler_map : dict
-        The handler map that draws the tuple as one entry.
-    """
+    """Return a legend handle with the three margin colours side by side."""
     handle = tuple(Line2D([], [], color=MARGIN_COLORS[o], lw=2.0) for o in _SQ2T_OUTCOMES)
     return handle, {tuple: HandlerTuple(ndivide=None, pad=0.4)}
 
@@ -2370,20 +2026,6 @@ def raw_bins(x, y, cluster, n_bins: int = RAW_N_BINS) -> pd.DataFrame:
 def _raw_summary_row(summary: pd.DataFrame, outcome: str, variable: str):
     """Return the one bivariate summary row of an (outcome, variable) cell.
 
-    Parameters
-    ----------
-    summary : pandas.DataFrame
-        The H3 summary table.
-    outcome : str
-        "CER", "CDI" or "DII".
-    variable : str
-        Threshold variable, "FIAR" or "poverty".
-
-    Returns
-    -------
-    pandas.Series
-        The row.
-
     Raises
     ------
     ValueError
@@ -2399,18 +2041,7 @@ def _raw_summary_row(summary: pd.DataFrame, outcome: str, variable: str):
 
 
 def _raw_units(inputs: dict) -> pd.DataFrame:
-    """Read the unit map, indexed by unit_id as text.
-
-    Parameters
-    ----------
-    inputs : dict
-        Absolute paths of the figure's inputs; "units" is read.
-
-    Returns
-    -------
-    pandas.DataFrame
-        One row per unit with unit_id, county and is_merged.
-    """
+    """Read the unit map, indexed by unit_id as text."""
     units = (pd.read_parquet(inputs["units"], columns=["unit_id", "county", "is_merged"])
              .drop_duplicates("unit_id"))
     return units.set_index(units["unit_id"].astype(str))
@@ -2418,23 +2049,6 @@ def _raw_units(inputs: dict) -> pd.DataFrame:
 
 def _raw_cell(inputs: dict, o: str, variable: str, units: pd.DataFrame) -> dict:
     """Read one bivariate cell in percent, with each unit's county.
-
-    Parameters
-    ----------
-    inputs : dict
-        Absolute paths of the figure's inputs; "panel_<o>" is read.
-    o : str
-        Outcome, "CER", "CDI" or "DII".
-    variable : str
-        Threshold variable, "FIAR" or "poverty".
-    units : pandas.DataFrame
-        Unit map from `_raw_units`.
-
-    Returns
-    -------
-    dict
-        The x, y and county of every unit with finite x and y, and n_merged
-        among them.
 
     Raises
     ------
@@ -2817,18 +2431,7 @@ _LR_PROFILE = {
 
 
 def _unmatched(*columns: str) -> dict[str, Input]:
-    """Return the unmatched-tracts input keyed "unmatched", with columns.
-
-    Parameters
-    ----------
-    *columns : str
-        Columns to declare.
-
-    Returns
-    -------
-    dict of str to Input
-        {"unmatched": the declared input}.
-    """
+    """Return the unmatched-tracts input keyed "unmatched", with columns."""
     return {"unmatched": _cols(_UNMATCHED, *columns)}
 
 
@@ -2943,21 +2546,7 @@ FIGURES: tuple[Figure, ...] = (
 # #####################################################################
 
 def _abs(base_dir: str, rel: str) -> str:
-    """Return the absolute path of a project-relative path.
-
-    Parameters
-    ----------
-    base_dir : str
-        Root to resolve under.
-    rel : str
-        Project-relative path with forward slashes.
-
-    Returns
-    -------
-    str
-        `rel` under `base_dir`; in a pass, a shared input
-        (SHARED_INPUT_PREFIXES) resolves under the repository root instead.
-    """
+    """Return the absolute path of a project-relative path."""
     if rel.startswith(SHARED_INPUT_PREFIXES) and not core_io.run_context().is_primary:
         base_dir = BASE_DIR
     return os.path.join(base_dir, *rel.split("/"))
@@ -3005,18 +2594,7 @@ def stage_inputs(base_dir: str = RUN_ROOT) -> list[core_io.StageInput]:
 
 
 def _tabular_columns(path: str) -> set[str]:
-    """Return the column names of a CSV or parquet file without its rows.
-
-    Parameters
-    ----------
-    path : str
-        CSV or parquet file.
-
-    Returns
-    -------
-    set of str
-        Column names.
-    """
+    """Return the column names of a CSV or parquet file without its rows."""
     if path.endswith(".parquet"):
         import pyarrow.parquet as pq
         return set(pq.read_schema(path).names)
@@ -3177,13 +2755,7 @@ def main(argv: "list[str] | None" = None) -> int:
 
 
 def _counts() -> str:
-    """Return the figure counts per group, appended to the module docstring.
-
-    Returns
-    -------
-    str
-        One indented line per group and a total line.
-    """
+    """Return the figure counts per group, appended to the module docstring."""
     families = {getattr(f.draw, "func", f.draw).__name__ for f in FIGURES}
     lines = [f"    {g:<12} {sum(f.group == g for f in FIGURES):>3} figures" for g in GROUPS]
     lines.append(f"    {'total':<12} {len(FIGURES):>3} figures, {len(families)} draw functions")
