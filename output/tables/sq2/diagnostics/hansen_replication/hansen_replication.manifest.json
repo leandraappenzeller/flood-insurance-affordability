@@ -21,7 +21,7 @@
     "raw_sha256": "8f125c0d060ea140e5955c31b390b96832e6dab463e667f5c55ea63a1c24d87a"
   },
   "git": {
-    "commit": "b2e2cbd5a2f42de2f801a6c54d8b48ed3bc5117c",
+    "commit": "f2c73bf50c05bbb84ade1dda6e7ebb5fb84cb015",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -39,6 +39,6 @@
       "matplotlib": "3.11.0"
     }
   },
-  "runtime_seconds": 2.7513987000565976,
-  "note": "Targets are as reported (author-confirmed); the paper is deliberately not held in this repository. Citability is governed by docs/decisions_sq1.md D9; the producing environment and git state are recorded in this manifest."
+  "runtime_seconds": 3.035280500072986,
+  "note": "Targets are page-verified by the author against Hansen (2000), Section 5, pp. 587-588; the paper is not held in this repository. Citability is governed by docs/decisions_sq1.md D9; the producing environment and git state are recorded in this manifest."
 }
