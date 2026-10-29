@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-28T09:08:46+00:00",
-  "runtime_seconds": 37.492,
+  "executed_utc": "2026-10-29T12:38:34+00:00",
+  "runtime_seconds": 38.903,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "03636d150bb0c9285f1e46218ae2655eb14e62bc",
+    "commit": "2eb04f3d79b2ea00fd4a8824eaffcb1373f2e63b",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -47,7 +47,7 @@
     },
     {
       "path": "data/reference/nfip_reform_events.csv",
-      "sha256": "7c183f5961968fe77dd7c08e6e36226b611c2a854b3326891ce9f8e229da0661"
+      "sha256": "d0cb8254914a7d38fecc6d79364742d5ce107cb97a978fe09794f6746a619eee"
     }
   ],
   "provenance": {
@@ -63,7 +63,7 @@
         "path": "data/processed/nfip_sfh_analysis.parquet",
         "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
         "size_bytes": 271887983,
-        "modified_utc": "2026-10-08T06:10:26+00:00",
+        "modified_utc": "2026-10-29T10:59:12+00:00",
         "status": "read",
         "content_sha256": "content-v1:a1785efcc64712ef69695710d85e108c512ab2d4ab65e585985feaafeb93f8c3"
       },
@@ -83,9 +83,9 @@
       },
       {
         "path": "data/reference/nfip_reform_events.csv",
-        "sha256": "7c183f5961968fe77dd7c08e6e36226b611c2a854b3326891ce9f8e229da0661",
-        "size_bytes": 1874,
-        "modified_utc": "2026-10-12T12:36:34+00:00",
+        "sha256": "d0cb8254914a7d38fecc6d79364742d5ce107cb97a978fe09794f6746a619eee",
+        "size_bytes": 1885,
+        "modified_utc": "2026-10-29T10:54:44+00:00",
         "status": "read"
       }
     ],
@@ -783,7 +783,7 @@
   },
   "seed": null,
   "warnings": [
-    "OpenFEMA API shed load on the optional cross-check years 2019, 2020, 2021, 2022, 2023; the required years and the vintage bridge completed, so the series is unaffected and the cross-check is narrower than intended."
+    "The OpenFEMA API could not deliver the optional cross-check years 2019, 2020, 2021, 2022, 2023 (each year's reason is in sources.openfema_api.cross_check_years_unavailable); the required years and the vintage bridge completed, so the series is unaffected and the cross-check is narrower than intended."
   ],
   "stale_inputs_overridden": [],
   "outputs": [
@@ -911,7 +911,7 @@
   "sources": {
     "local_extract": {
       "path": "data/raw/FimaNfipPoliciesV2.parquet",
-      "role": "source for every year 2009-2025; 2025 published only behind its local-vs-API check (author decision 2026-10-05, F-105)"
+      "role": "source for every year 2009-2025; 2025 published only behind its local-vs-API check"
     },
     "openfema_api": {
       "used": true,
@@ -923,7 +923,7 @@
       "cache_path": "data/raw/openfema_v2_api/nfip_snapshot_partitions.json",
       "cache_sha256": "aadb3d2062539e58124d3ede8b497b7d2ee421ae11375a68a928e4a61e617345",
       "cache_entries": 1095,
-      "queried_utc": "2026-10-28T09:08:46.533267+00:00",
+      "queried_utc": "2026-10-29T12:38:34.902897+00:00",
       "deprecation": "v2 frozen 2026-06-01; withdrawn 2026-10-15; successor v3",
       "filter_shape": "canonical in-force rule translated to OData and asserted against 07's SQL predicate; snapshot partitioned by effective-date month, partition sum checked against an independent total",
       "lookback_months": 48,
@@ -945,11 +945,11 @@
         2018
       ],
       "cross_check_years_unavailable": {
-        "2019": "--offline was requested but the API cache has no entry for:",
-        "2020": "--offline was requested but the API cache has no entry for:",
-        "2021": "--offline was requested but the API cache has no entry for:",
-        "2022": "--offline was requested but the API cache has no entry for:",
-        "2023": "--offline was requested but the API cache has no entry for:"
+        "2019": "--offline was requested but the API cache has no entry for: count|policyEffectiveDate le '2019-12-31T00:00:00.000Z' and policyTerminationDate gt '2019-12-31T00:00:00.000Z' and (cancellationDateOfFloodPolicy eq null or cancellationDateOfFloodPolicy gt '2019-12-31T00:00:00.000Z')",
+        "2020": "--offline was requested but the API cache has no entry for: count|policyEffectiveDate le '2020-12-31T00:00:00.000Z' and policyTerminationDate gt '2020-12-31T00:00:00.000Z' and (cancellationDateOfFloodPolicy eq null or cancellationDateOfFloodPolicy gt '2020-12-31T00:00:00.000Z')",
+        "2021": "--offline was requested but the API cache has no entry for: count|policyEffectiveDate le '2021-12-31T00:00:00.000Z' and policyTerminationDate gt '2021-12-31T00:00:00.000Z' and (cancellationDateOfFloodPolicy eq null or cancellationDateOfFloodPolicy gt '2021-12-31T00:00:00.000Z')",
+        "2022": "--offline was requested but the API cache has no entry for: count|policyEffectiveDate le '2022-12-31T00:00:00.000Z' and policyTerminationDate gt '2022-12-31T00:00:00.000Z' and (cancellationDateOfFloodPolicy eq null or cancellationDateOfFloodPolicy gt '2022-12-31T00:00:00.000Z')",
+        "2023": "--offline was requested but the API cache has no entry for: count|policyEffectiveDate le '2023-12-31T00:00:00.000Z' and policyTerminationDate gt '2023-12-31T00:00:00.000Z' and (cancellationDateOfFloodPolicy eq null or cancellationDateOfFloodPolicy gt '2023-12-31T00:00:00.000Z')"
       }
     },
     "fema_published_aggregate": {
@@ -983,7 +983,7 @@
   "source_vintage_gate": {
     "bridge_year": 2024,
     "max_abs_pct": 0.1,
-    "rationale": "Gate fixed before the bridge was computed. The series is read for year-over-year movement and its smallest |YoY| is 0.16 pp; a vintage difference below 0.10% cannot alter the sign or magnitude of any such reading, so it is a revision rather than a version break.",
+    "rationale": "Gate fixed before the bridge was computed. The series is read for year-over-year movement and its smallest |YoY| is 0.13 % (2024); a vintage difference below 0.10 % cannot flip the sign of any year-over-year change, so it is a revision rather than a version break.",
     "fixed_before_comparison": true,
     "check_dates": [
       "2024-12-31",
@@ -1001,7 +1001,7 @@
     "alternative_reported": "50 states + DC, as a column",
     "reason": "FEMA's published series sits closer to the all-jurisdiction total, which is evidence about what that series counts"
   },
-  "interpretation_guard": "descriptive only. This is a national stock at annual snapshots, not the thesis analytical sample and not the CER. It identifies no causal effect of Risk Rating 2.0 or of any other reform; movements around a reform date are description, not estimation.",
+  "interpretation_guard": "descriptive only. This is a national stock at annual snapshots, not the thesis analytical sample and not a tract-level change indicator (CER, the net policy loss rate). It identifies no causal effect of Risk Rating 2.0 or of any other reform; movements around a reform date are description, not estimation.",
   "figure_sha256": {
     "output/figures/diagnostics/nfip_sfh_median_premium_2009_2025.png": "a292a92c299e9e91d0a7fdd151b3c6bf71235dfae3e43783596ac204f3a9f2ba",
     "output/figures/diagnostics/nfip_policies_in_force_1978_2025.png": "7b7df9ab28fb5dcac555f118437afa1bc1f4d2b0a731e9211fd9f01bda900c1c"
