@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-28T07:35:47+00:00",
-  "runtime_seconds": 16.913,
+  "executed_utc": "2026-10-29T12:36:58+00:00",
+  "runtime_seconds": 21.718,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "745871ba8a5cf5a937299764d69b41d4d4cf3f7c",
+    "commit": "2abf5a929ca66ed68461b1d4d73a75796d18eef7",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -91,7 +91,7 @@
         "path": "data/processed/nfip_sfh_analysis.parquet",
         "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
         "size_bytes": 271887983,
-        "modified_utc": "2026-10-08T06:10:26+00:00",
+        "modified_utc": "2026-10-29T10:59:12+00:00",
         "status": "read",
         "content_sha256": "content-v1:a1785efcc64712ef69695710d85e108c512ab2d4ab65e585985feaafeb93f8c3"
       },
@@ -99,7 +99,7 @@
         "path": "data/processed/acs_analysis_2024.parquet",
         "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3",
         "size_bytes": 9457683,
-        "modified_utc": "2026-10-08T06:43:07+00:00",
+        "modified_utc": "2026-10-29T10:59:15+00:00",
         "status": "read",
         "content_sha256": "content-v1:92e419da451f3f958ca03ebf1e328c9d28d203c31dfc9d62483cee6469dd3d12"
       },
@@ -115,7 +115,7 @@
         "path": "data/processed/dyn_panel_tract.parquet",
         "sha256": "c6ed9751da065fed9fdeb2dfe4d1928b257f881720b7451f80d210a5772ca161",
         "size_bytes": 4626276,
-        "modified_utc": "2026-10-08T06:55:13+00:00",
+        "modified_utc": "2026-10-29T11:06:43+00:00",
         "status": "read",
         "content_sha256": "content-v1:f59a8ea3cc8294ecfd3a986cbcd9108d6c7aef647c794a259dc1c9c3e8a0d038"
       },
@@ -123,7 +123,7 @@
         "path": "data/processed/dyn_panel_unit.parquet",
         "sha256": "7952d93374f43854db771002b2f473652e24aa3ff8c026ea43128e738e2050af",
         "size_bytes": 2115515,
-        "modified_utc": "2026-10-08T06:55:13+00:00",
+        "modified_utc": "2026-10-29T11:06:44+00:00",
         "status": "read",
         "content_sha256": "content-v1:f1bcbac3515fa90ac76a1c5ca75508ab11f22f30ae24c235d117539c6c3ef67b"
       },
@@ -131,7 +131,7 @@
         "path": "data/processed/unit_panel_2023_2024.parquet",
         "sha256": "e110b7ab3df0da6a2c6e878d23a2e86bd2c258b07470ce774ea1bcc9766b8b85",
         "size_bytes": 20670001,
-        "modified_utc": "2026-10-08T06:49:18+00:00",
+        "modified_utc": "2026-10-29T11:03:31+00:00",
         "status": "read",
         "content_sha256": "content-v1:e8465b769368e945238a1fb93c8ec50cdc43e73c37cd6c3673c9472b135afaac"
       },
@@ -139,7 +139,7 @@
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
         "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
         "size_bytes": 5783846,
-        "modified_utc": "2026-10-15T15:16:46+00:00",
+        "modified_utc": "2026-10-29T10:59:39+00:00",
         "status": "read",
         "content_sha256": "content-v1:80b013dcdeaa1e7ff9f63832ec4e328b32a7860c6c3b6a8f04e322a77b2befab"
       },
@@ -147,7 +147,7 @@
         "path": "data/processed/nri_flood_index_tract.parquet",
         "sha256": "df8dd93518f9726663df6072f36bc1374bd9efbd36ac28187a334c8328aecac2",
         "size_bytes": 5054745,
-        "modified_utc": "2026-10-08T06:43:40+00:00",
+        "modified_utc": "2026-10-29T10:59:36+00:00",
         "status": "read",
         "content_sha256": "content-v1:cf1aa4060d3460b3f6c86b7715ea78bc8acdcc04440d4cd9d1bfbe7187aaf45f"
       },
@@ -936,14 +936,14 @@
     }
   ],
   "output_sha256": {
-    "output/tables/sq3/primary/sq3_group_means_terciles.csv": "01e2bcd9c532611f2d46f99130e280d82f685efb12a6fc5eb724a78952bdf2a7",
+    "output/tables/sq3/primary/sq3_group_means_terciles.csv": "47c223a07700f7a6a9a430cb0bf65a04c6b10f45a87fe534cbb4e1583de42953",
     "output/tables/sq3/primary/sq3_group_means_majority.csv": "4d4e52b9273679b13db2c4d4f502b6dc750db0d5058bf7f552129898c926d2ef",
-    "output/tables/sq3/primary/sq3_raw_bins.csv": "363842b20cfd31c3690c16cb771d0977a4148cfbee1971f1876e199fb6e6167d",
-    "output/tables/sq3/primary/sq3_raw_lowess.csv": "9c02af44d98caa44f6194115651e83d30ec3d298a1a4af85ae46e86274c89aa8",
+    "output/tables/sq3/primary/sq3_raw_bins.csv": "2a4293c92f3bd1910084e0aba9aadea5ea0c13ee9fc686933ae9c7e353ae55a6",
+    "output/tables/sq3/primary/sq3_raw_lowess.csv": "d2141bce6c07b6dc44e2332888d2169b3f447a352f11b123e2d3d6530ab5e813",
     "output/figures/sq3/sq3_map_majority_2024.png": "cd968335ba24991454d5feafb320cffa9c14962571bd210dd92f5d491156c30d",
     "output/figures/sq3/sq3_map_crs_discount_2024.png": "21a700ca2a4675ecbeb5ff2a9698a3e83578fedf3ee20a03a462cfb1585b0752"
   },
-  "sample_source": "11_SQ3_equity: build_tract_table, add_outcomes, add_controls, add_poverty_forms, select_sample; the complete-case rule of fit_model (11:385-386) restated in estimation_sample",
+  "sample_source": "11_SQ3_equity: build_tract_table, add_outcomes, add_controls, add_poverty_forms, select_sample; the complete-case rule of 11_SQ3_equity.fit_model restated in estimation_sample",
   "samples": {
     "H4a": {
       "sample": "owner_units_excl",
