@@ -4,8 +4,8 @@
   "pair": "2024_2025",
   "universe": "owner_sfh",
   "pass_role": "replication_2024_2025",
-  "executed_utc": "2026-10-28T07:43:46+00:00",
-  "runtime_seconds": 19.789,
+  "executed_utc": "2026-10-29T13:36:12+00:00",
+  "runtime_seconds": 25.739,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "94cd053ae308c9a5f613f6123a7b51c83b7614eb",
+    "commit": "b071f5953c48c0a43170d5ded8477e875eb16c09",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -45,11 +45,11 @@
     },
     {
       "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
-      "sha256": "1800576c8d234912dfef39b265e895fdb34c5435d6bdfbdaf653adb7acbc974d"
+      "sha256": "b00f4eef4131848bc94d781baa76ae88571211f26bdb8d1ba956aa47f7753830"
     },
     {
       "path": "output/tables/sq2/primary/threshold_h3_hls_set.csv",
-      "sha256": "ae1a672bccc34d7627707288bb6cc0863c2cfae9bbc657146c92c5ed2bdf4dd3"
+      "sha256": "8ec9013f4bbf4197f03c0e952c506b2de0f5eeb74ddca0dc5dbeae1cf6834caf"
     },
     {
       "path": "data/processed/tract_units_2024_2025.parquet",
@@ -111,7 +111,7 @@
         "path": "data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet",
         "sha256": "c8b1585bc696a6cc935ef8747815595753e83c6c032cc917a90adc69288d465d",
         "size_bytes": 624509,
-        "modified_utc": "2026-10-17T17:40:55+00:00",
+        "modified_utc": "2026-10-29T12:47:43+00:00",
         "status": "read",
         "content_sha256": "content-v1:f8706d2e266fbbe7043ee02fcd2ed9727a3450e0354d2df295d93f9a9db01941"
       },
@@ -119,7 +119,7 @@
         "path": "data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet",
         "sha256": "585f78ec034436fa4c0207007a9cef21d9226de03c310c4af1a7d63ddc6222a2",
         "size_bytes": 718361,
-        "modified_utc": "2026-10-17T17:45:04+00:00",
+        "modified_utc": "2026-10-29T12:53:38+00:00",
         "status": "read",
         "content_sha256": "content-v1:4edb1aecd7c049bab84721171179a995956e6eadfc20281fef1c621978479463"
       },
@@ -127,29 +127,29 @@
         "path": "data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet",
         "sha256": "27e159a5cea67ccdc7deb79f985cca8a1c7962f7ba9be9550550f40df1f22d51",
         "size_bytes": 703728,
-        "modified_utc": "2026-10-17T17:49:05+00:00",
+        "modified_utc": "2026-10-29T12:59:21+00:00",
         "status": "read",
         "content_sha256": "content-v1:e9aa41eab89c45524f763aaf060c4c57f6dfee40971938a751373ce60d360605"
       },
       {
         "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
-        "sha256": "1800576c8d234912dfef39b265e895fdb34c5435d6bdfbdaf653adb7acbc974d",
-        "size_bytes": 45468,
-        "modified_utc": "2026-10-17T18:04:41+00:00",
+        "sha256": "b00f4eef4131848bc94d781baa76ae88571211f26bdb8d1ba956aa47f7753830",
+        "size_bytes": 50105,
+        "modified_utc": "2026-10-29T13:21:09+00:00",
         "status": "read"
       },
       {
         "path": "output/tables/sq2/primary/threshold_h3_hls_set.csv",
-        "sha256": "ae1a672bccc34d7627707288bb6cc0863c2cfae9bbc657146c92c5ed2bdf4dd3",
-        "size_bytes": 5216,
-        "modified_utc": "2026-10-17T18:04:41+00:00",
+        "sha256": "8ec9013f4bbf4197f03c0e952c506b2de0f5eeb74ddca0dc5dbeae1cf6834caf",
+        "size_bytes": 5484,
+        "modified_utc": "2026-10-29T13:21:09+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/tract_units_2024_2025.parquet",
         "sha256": "0caa967e8e6ab8a706e9bb3c28da7ce83266cb68dcee3f9735bcb9cebd248601",
         "size_bytes": 1718534,
-        "modified_utc": "2026-10-09T09:01:39+00:00",
+        "modified_utc": "2026-10-29T12:43:04+00:00",
         "status": "read",
         "content_sha256": "content-v1:d34ba58824745e88128ee29378bb7aa2917f4fadc74bed702ef9bc2fda48ad4c"
       },
@@ -157,7 +157,7 @@
         "path": "data/processed/threshold_h3_panel_CER_poverty_bivariate.parquet",
         "sha256": "e0b10a4840d44ae70307bbaa8ebfe3794930047496b02e3cf6449b8a6327f9af",
         "size_bytes": 623078,
-        "modified_utc": "2026-10-17T17:53:37+00:00",
+        "modified_utc": "2026-10-29T13:05:49+00:00",
         "status": "read",
         "content_sha256": "content-v1:7bcdbeb0322c6acdfd8e47332a020b8cf1af1db5e0309bf5964e7831e2b0d09e"
       },
@@ -165,7 +165,7 @@
         "path": "data/processed/threshold_h3_panel_CDI_poverty_bivariate.parquet",
         "sha256": "b3e5127c69716191440cdc1cd00f1c111721b1dd2b2f6a794a91265dd779f42b",
         "size_bytes": 716842,
-        "modified_utc": "2026-10-17T17:57:47+00:00",
+        "modified_utc": "2026-10-29T13:11:47+00:00",
         "status": "read",
         "content_sha256": "content-v1:c1599636b238c39bcb64bb6878200d14978db732bc2177cb104d4be0d269a3ff"
       },
@@ -173,7 +173,7 @@
         "path": "data/processed/threshold_h3_panel_DII_poverty_bivariate.parquet",
         "sha256": "65ed3318eb9761eef3cff7286a4af2ad4c9f9c409db8931e25842bcc90a4a209",
         "size_bytes": 702277,
-        "modified_utc": "2026-10-17T18:01:49+00:00",
+        "modified_utc": "2026-10-29T13:17:19+00:00",
         "status": "read",
         "content_sha256": "content-v1:e44b39da7bc2b46f1ef0f5c7c3406a074ce8053e0f7d4a46b365870afc0858e4"
       },
@@ -181,7 +181,7 @@
         "path": "data/processed/threshold_h3_panel_CDI_FIAR_censoring_controls.parquet",
         "sha256": "35a1d81080149b272e51864afb182ad809f1132f53a09a97bb079c6ff8348858",
         "size_bytes": 719291,
-        "modified_utc": "2026-10-17T17:47:29+00:00",
+        "modified_utc": "2026-10-29T12:57:04+00:00",
         "status": "read",
         "content_sha256": "content-v1:230b22dff44ce716910434aa01aa18ae54587b60f8d4fcb45f55dd366558cb5a"
       },
@@ -189,7 +189,7 @@
         "path": "data/processed/threshold_h3_panel_DII_FIAR_censoring_controls.parquet",
         "sha256": "3d86756b157c4d254a551c2a08e94e07dfd68e934eca2afc04d3fb9fb6708336",
         "size_bytes": 705188,
-        "modified_utc": "2026-10-17T17:51:55+00:00",
+        "modified_utc": "2026-10-29T13:03:19+00:00",
         "status": "read",
         "content_sha256": "content-v1:a9178757a5720c51303fe854f40a2a5fd343d9f46b646917d747e94469cca780"
       },
@@ -197,7 +197,7 @@
         "path": "data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet",
         "sha256": "2b432044f7355a1102520a7a4ab5cc3314e536829286d08a10ac5db3d5c2cc9f",
         "size_bytes": 739623,
-        "modified_utc": "2026-10-17T17:40:55+00:00",
+        "modified_utc": "2026-10-29T12:47:43+00:00",
         "status": "read",
         "content_sha256": "content-v1:a511323c7fcfd87e1826ce0501c40aeb537705faad7b73aa009894aaca6ca9d2"
       },
@@ -205,7 +205,7 @@
         "path": "data/processed/threshold_h3_lr_profile_CDI_FIAR_censoring_controls.parquet",
         "sha256": "95997a67a5d8f67550cbe3455b6908dd821c4d83dd38715e0219715827be31bf",
         "size_bytes": 355389,
-        "modified_utc": "2026-10-17T17:47:29+00:00",
+        "modified_utc": "2026-10-29T12:57:04+00:00",
         "status": "read",
         "content_sha256": "content-v1:bb8255a82e12981d54d001737827456fe1bc24397a8bf61aaa3a377043fe2763"
       },
@@ -213,7 +213,7 @@
         "path": "data/processed/threshold_h3_lr_profile_DII_FIAR_censoring_controls.parquet",
         "sha256": "6e8d47a5f27abb8900c426c6d37c138af9d63416ffc441267e6f48f58f8441b2",
         "size_bytes": 695951,
-        "modified_utc": "2026-10-17T17:51:55+00:00",
+        "modified_utc": "2026-10-29T13:03:19+00:00",
         "status": "read",
         "content_sha256": "content-v1:2dd43a988501b5494de5d8af7a4aa88d93be0aff997c9eef897543592d17be81"
       },
@@ -221,14 +221,14 @@
         "path": "output/tables/sq2/primary/threshold_h3_hls_grid.csv",
         "sha256": "337acec8ed34d7beb2eb155c78cc40d223b2c131f9abc4356e6fe6ef4570d2c8",
         "size_bytes": 53311,
-        "modified_utc": "2026-10-17T18:04:41+00:00",
+        "modified_utc": "2026-10-29T13:21:09+00:00",
         "status": "read"
       },
       {
         "path": "output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
         "sha256": "316db6220dffb6657e78d54b032acefd4734b2b8ce198f2a0d253b71211d85dc",
         "size_bytes": 10605,
-        "modified_utc": "2026-10-17T17:39:07+00:00",
+        "modified_utc": "2026-10-29T12:45:00+00:00",
         "status": "read"
       }
     ],
@@ -236,23 +236,23 @@
       {
         "path": "environment.yml",
         "status": "absent",
-        "note": "not captured; see the environment section of README.md for the two commands that produce these files, so the manifest can identify the package versions used"
+        "note": "not captured; write the two files with `conda env export --no-builds > environment.yml` (then delete its prefix line) and `conda list --explicit > requirements.lock.txt`, so the manifest can identify the package versions used"
       },
       {
         "path": "requirements.lock.txt",
         "status": "absent",
-        "note": "not captured; see the environment section of README.md for the two commands that produce these files, so the manifest can identify the package versions used"
+        "note": "not captured; write the two files with `conda env export --no-builds > environment.yml` (then delete its prefix line) and `conda list --explicit > requirements.lock.txt`, so the manifest can identify the package versions used"
       }
     ],
     "upstream_acquisition": {
       "status": "absent",
       "path": "data/provenance.json",
       "unrecorded_acquisition_facts": [
-        "the OpenFEMA NFIP download date and dataset version (established by 00_nfip_data_load.py, not written down)",
-        "the ACS API call date (established by 04_acs_data_load.py, not written down)",
-        "the Census 2020<->2010 tract relationship file's date and download source (a manual download)"
+        "the OpenFEMA NFIP download date and dataset version",
+        "the ACS API call date",
+        "the Census 2020<->2010 tract relationship file's date and download source"
       ],
-      "note": "capturing these is a change to 00 and 04, which are outside the scope of the SQ1 pass that added this block. Until then this manifest can identify the FILES its numbers came from, by digest, but not WHEN those files were obtained."
+      "note": "data/provenance.json is absent; run scripts/nfip_v2_provenance_pull.py and scripts/raw_inputs_provenance_fetch.py to record the acquisition facts. Without it this manifest identifies the files its numbers came from, by digest, but not when they were obtained."
     }
   },
   "seed": null,
@@ -355,7 +355,7 @@
     "output/figures/sq2/sq2_raw_zoom_by_fiar.png": "f11385d1d3932e46d55fc1c5284fe7b7646e3d36c863af7a7fe52e38046ac151",
     "output/figures/sq2/sq2t_fig2_cer_regime_level_shift.png": "a84071739f2b22d0739026a9a8a412b7c416976c6c0be3750a2f0f6047674a79",
     "output/figures/sq2/sq2t_hls_sets_primary.png": "2e3b850dc57c27fa47d2a47388851e5ace7178d8399d3e9010abc1c02121484c",
-    "output/figures/sq2/sq2t_regime_fits_primary.png": "ef63fba87acf2285bd5a9c98b1aaa22087121f6b19a3e69b3ec7c8c6ed3d709d"
+    "output/figures/sq2/sq2t_regime_fits_primary.png": "22f9435808727267c5e844e72268692192aaf884f30d8f096402bda0bee21eec"
   },
   "figures_not_drawn": {
     "attrition_waterfall": "PASS-1: a primary-run figure, not drawn in a pass",
