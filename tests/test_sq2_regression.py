@@ -1695,7 +1695,12 @@ _CL7_CHANGES: dict[str, tuple[tuple[str, ...], str, str | None]] = {
 _CL7_2026_10: tuple[LedgerEntry, ...] = tuple(
     LedgerEntry(artefact, columns, change, _CL7_TASK, reason or _CL7_TEXT)
     for artefact, (columns, change, reason) in _CL7_CHANGES.items())
-LEDGER = _CL511_2026_10 + _CL513_2026_10 + _CL6_2026_10 + _CL7_2026_10
+RETIRED = RETIRED + _retire(
+    _CL511_2026_10 + _CL513_2026_10 + _CL6_2026_10 + _CL7_2026_10,
+    on="2026-10-29",
+    reason="spent: the baseline was re-frozen from the CL-7 run (author environment)",
+)
+LEDGER: tuple[LedgerEntry, ...] = ()
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:
