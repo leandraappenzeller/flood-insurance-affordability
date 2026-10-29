@@ -27,7 +27,7 @@ outcomes are also computed for the 2024 -> 2025 pass (section 4, journey b).
 
 | Folder | What it holds |
 |---|---|
-| `src/` | The pipeline stages (numbered) and their shared modules. Docstrings follow the numpydoc style; `numpydoc lint src/*.py scripts/*.py tests/*.py` checks them (configuration in `pyproject.toml`). In a stage, the Notes section of the module docstring ends with an `Inputs:` and an `Outputs:` list, one file per line, generated from the stage's declaration and manifests (section 3). |
+| `src/` | The pipeline stages (numbered) and their shared modules. Docstrings follow the numpydoc style (check in section 5). In a stage, the Notes section of the module docstring ends with an `Inputs:` and an `Outputs:` list, one file per line, generated from the stage's declaration and manifests (section 3). |
 | `tests/` | The test suite, `tests/helpers.py` (shared loaders and fixtures), frozen baselines (`tests/baseline/`) and miniature data samples (`tests/fixtures/`). Each test module's header states what it covers, what it pins and whether it needs `data/processed/`. |
 | `scripts/` | Stand-alone tools outside the pipeline: data pulls with provenance (`nfip_v2_provenance_pull.py`, `raw_inputs_provenance_fetch.py`), the CPI-U reference fetch (`cpi_u_fetch.py`), the file index behind the stage headers and the data-flow diagram (`io_index.py`), the H2 breadth check cited in Appendix E (`sq2_h2a_breadth.py`) and the stakeholder map, Figure 1 of the thesis (`stakeholder_map.py`). |
 | `docs/` | The decision registers, the preregistrations, the SQ2 method document, `docs/data_flow.md` (the data-flow diagram) and `docs/evidence/` (dated measurement records cited by the registers). |
@@ -243,6 +243,17 @@ suite collects 1,997 tests, and the author's full run with `data/raw/` and
 `data/processed/` present gives "1997 passed": no test is skipped, expected to fail or warns. In a checkout
 without those two folders, the tests that read a file under `data/processed/`
 skip or fail.
+
+**Docstrings.** `numpydoc lint` checks every docstring against the
+configuration in `pyproject.toml` and prints nothing when all pass. cmd does
+not expand `*.py`, so on Windows the file list comes from Python:
+
+```
+python -c "import glob, subprocess, sys; sys.exit(subprocess.call(['numpydoc', 'lint', *glob.glob('src/*.py'), *glob.glob('scripts/*.py'), *glob.glob('tests/*.py')]))"
+```
+
+numpydoc is not part of `environment.yml`; install it with
+`pip install numpydoc==1.11.0`.
 
 **Tests that run a stage.** Fourteen tests execute a pipeline stage, as a
 subprocess or through its `main()` over the real `data/processed/`; they carry
