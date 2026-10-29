@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-28T07:33:01+00:00",
-  "runtime_seconds": 67.493,
+  "executed_utc": "2026-10-29T12:36:02+00:00",
+  "runtime_seconds": 80.687,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "c34c5dcc0c1ffe7b8e7722d51c912c9f7b0a34b4",
+    "commit": "b0bb0d0ce8384316143156c5f257735f3f399520",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -83,7 +83,7 @@
         "path": "data/processed/nfip_sfh_analysis.parquet",
         "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
         "size_bytes": 271887983,
-        "modified_utc": "2026-10-08T06:10:26+00:00",
+        "modified_utc": "2026-10-29T10:59:12+00:00",
         "status": "read",
         "content_sha256": "content-v1:a1785efcc64712ef69695710d85e108c512ab2d4ab65e585985feaafeb93f8c3"
       },
@@ -91,7 +91,7 @@
         "path": "data/processed/acs_analysis_2024.parquet",
         "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3",
         "size_bytes": 9457683,
-        "modified_utc": "2026-10-08T06:43:07+00:00",
+        "modified_utc": "2026-10-29T10:59:15+00:00",
         "status": "read",
         "content_sha256": "content-v1:92e419da451f3f958ca03ebf1e328c9d28d203c31dfc9d62483cee6469dd3d12"
       },
@@ -107,7 +107,7 @@
         "path": "data/processed/dyn_panel_tract.parquet",
         "sha256": "c6ed9751da065fed9fdeb2dfe4d1928b257f881720b7451f80d210a5772ca161",
         "size_bytes": 4626276,
-        "modified_utc": "2026-10-08T06:55:13+00:00",
+        "modified_utc": "2026-10-29T11:06:43+00:00",
         "status": "read",
         "content_sha256": "content-v1:f59a8ea3cc8294ecfd3a986cbcd9108d6c7aef647c794a259dc1c9c3e8a0d038"
       },
@@ -115,7 +115,7 @@
         "path": "data/processed/dyn_panel_unit.parquet",
         "sha256": "7952d93374f43854db771002b2f473652e24aa3ff8c026ea43128e738e2050af",
         "size_bytes": 2115515,
-        "modified_utc": "2026-10-08T06:55:13+00:00",
+        "modified_utc": "2026-10-29T11:06:44+00:00",
         "status": "read",
         "content_sha256": "content-v1:f1bcbac3515fa90ac76a1c5ca75508ab11f22f30ae24c235d117539c6c3ef67b"
       },
@@ -123,7 +123,7 @@
         "path": "data/processed/unit_panel_2023_2024.parquet",
         "sha256": "e110b7ab3df0da6a2c6e878d23a2e86bd2c258b07470ce774ea1bcc9766b8b85",
         "size_bytes": 20670001,
-        "modified_utc": "2026-10-08T06:49:18+00:00",
+        "modified_utc": "2026-10-29T11:03:31+00:00",
         "status": "read",
         "content_sha256": "content-v1:e8465b769368e945238a1fb93c8ec50cdc43e73c37cd6c3673c9472b135afaac"
       },
@@ -131,7 +131,7 @@
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
         "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
         "size_bytes": 5783846,
-        "modified_utc": "2026-10-15T15:16:46+00:00",
+        "modified_utc": "2026-10-29T10:59:39+00:00",
         "status": "read",
         "content_sha256": "content-v1:80b013dcdeaa1e7ff9f63832ec4e328b32a7860c6c3b6a8f04e322a77b2befab"
       },
@@ -139,7 +139,7 @@
         "path": "data/processed/nri_flood_index_tract.parquet",
         "sha256": "df8dd93518f9726663df6072f36bc1374bd9efbd36ac28187a334c8328aecac2",
         "size_bytes": 5054745,
-        "modified_utc": "2026-10-08T06:43:40+00:00",
+        "modified_utc": "2026-10-29T10:59:36+00:00",
         "status": "read",
         "content_sha256": "content-v1:cf1aa4060d3460b3f6c86b7715ea78bc8acdcc04440d4cd9d1bfbe7187aaf45f"
       },
@@ -1452,11 +1452,10 @@
       "flood_eal"
     ],
     "fixed_effects": "state_fips",
-    "h4a_d": "restores D1 B1 (preregistration_sq4.md A5, A8-A10; decisions_sq4.md:825-826, 1135, 1338)",
-    "h5a_d_h6a_d": "new in CL-3.13, author decision 2026-09-29, not preregistered",
-    "h7": "a choice: the preregistration (D-SPEC H9) names no controls; B1 + State FE as for H4a-d (author ruling 2026-10-09)",
-    "exit": "B1 + State FE + log_n_policies_y0 (book size; EXIT-nosize without it), author ruling 2026-10-09",
-    "r1": "decisions_sq4.md:209-211 applies to no current model"
+    "h4a_d": "B1 + State FE, the recorded specification (D1; preregistration_sq4.md A5, A8-A10; decisions_sq4.md:825-826, 1135, 1338)",
+    "h5a_d_h6a_d": "B1 + State FE; an author choice, not preregistered",
+    "h7": "B1 + State FE as for H4a-d; an author choice, since the preregistration (D-SPEC H9) names no controls",
+    "exit": "B1 + State FE + log_n_policies_y0 (book size; EXIT-nosize without it); an author choice, not preregistered"
   },
   "h7_crs": {
     "field": "crsClassCode, the CRS class used to rate the policy (never community participation)",
@@ -1583,7 +1582,7 @@
   ],
   "figure_sha256": {
     "output/figures/sq3/sq3_misclassification.png": "14eff323a62af4c6b779c4405c7fc73a9173a250d78f0753b0c45add495fe3da",
-    "output/figures/sq3/sq3_H4_poverty.png": "72624cdadd2058cc949a911ab35ffad1ae3299f71bae8d168013ed46c240534c"
+    "output/figures/sq3/sq3_H4_poverty.png": "e981d0074a30fea52a6f1c1228222a0f3f8db40b20a40a4df16ecaa898633e2b"
   },
   "manifest_path": "output/tables/sq3/primary/sq3_manifest.json"
 }
