@@ -4,8 +4,8 @@
   "pair": "2024_2025",
   "universe": "owner_sfh",
   "pass_role": "replication_2024_2025",
-  "executed_utc": "2026-10-09T08:59:35+00:00",
-  "runtime_seconds": 135.351,
+  "executed_utc": "2026-10-29T12:41:52+00:00",
+  "runtime_seconds": 131.921,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "fa0a8f36c54188f5692c3088da41f872dc526db6",
+    "commit": "bc04698aa7400108c1a4013fa8b718f5ccc97d05",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -40,7 +40,7 @@
         "path": "pairs/2024_2025/data/processed/nfip_sfh_primary.parquet",
         "sha256": "65c98644e2e767129a5eff5df66e6800091efa383749b33452dacb08997871cb",
         "size_bytes": 313481374,
-        "modified_utc": "2026-10-08T09:00:28+00:00",
+        "modified_utc": "2026-10-29T12:39:28+00:00",
         "status": "read",
         "content_sha256": "content-v1:b7e70bd73dd3dd2c0a84f1f71cae8c01b7e18ddcd74292d2a14ae2e7f3c0f8a3"
       }
