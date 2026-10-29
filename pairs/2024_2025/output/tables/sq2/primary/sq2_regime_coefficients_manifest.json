@@ -4,8 +4,8 @@
   "pair": "2024_2025",
   "universe": "owner_sfh",
   "pass_role": "replication_2024_2025",
-  "executed_utc": "2026-10-28T16:13:28+00:00",
-  "runtime_seconds": 1.625,
+  "executed_utc": "2026-10-29T13:29:21+00:00",
+  "runtime_seconds": 2.163,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "b6658a1e9d16a94b6490beb1ab7b06705cad0072",
+    "commit": "04a7d48ef82f9f16235b4fac18cf427f3e1536b0",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -30,7 +30,7 @@
   "inputs": [
     {
       "path": "pairs/2024_2025/output/tables/sq2/primary/threshold_h3_summary.csv",
-      "sha256": "61de32cff53ddc652b56601898c89ec4d51cfbec90574df0e1104adc2c5c7dcf"
+      "sha256": "b00f4eef4131848bc94d781baa76ae88571211f26bdb8d1ba956aa47f7753830"
     },
     {
       "path": "pairs/2024_2025/data/processed/nfip_sfh_analysis.parquet",
@@ -44,24 +44,32 @@
     },
     {
       "path": "pairs/2024_2025/data/processed/unit_panel_2024_2025.parquet",
-      "sha256": "e5a8737a991cab25fb843bc17d93c3aa83e01cf8b8fec6d599d43e2c426f378a",
-      "content_sha256": "content-v1:7c54622004d6bc1044dbb9ab9db4d83676895171c46e385a01c71361330ef7bf"
+      "sha256": "cf49bfa7965a03405b3e637ea272d8edc112fec267ef37d1e44050ef78af8335",
+      "content_sha256": "content-v1:5202db45c1922246eb8f3fdaffdfcb437feff679038ac098c543b6f89852acb8"
+    },
+    {
+      "path": "data/raw/tab20_tract20_tract10_natl.txt",
+      "sha256": "3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17"
+    },
+    {
+      "path": "data/raw/acs22_cousub22_tract22_st09.txt",
+      "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591"
     }
   ],
   "provenance": {
     "inputs": [
       {
         "path": "pairs/2024_2025/output/tables/sq2/primary/threshold_h3_summary.csv",
-        "sha256": "61de32cff53ddc652b56601898c89ec4d51cfbec90574df0e1104adc2c5c7dcf",
-        "size_bytes": 47424,
-        "modified_utc": "2026-10-28T16:09:44+00:00",
+        "sha256": "b00f4eef4131848bc94d781baa76ae88571211f26bdb8d1ba956aa47f7753830",
+        "size_bytes": 50105,
+        "modified_utc": "2026-10-29T13:21:09+00:00",
         "status": "read"
       },
       {
         "path": "pairs/2024_2025/data/processed/nfip_sfh_analysis.parquet",
         "sha256": "032f09ca3172ce777beec94ecf445391e65eddcb6b096bd2612950aa451f199b",
         "size_bytes": 258734519,
-        "modified_utc": "2026-10-09T08:59:35+00:00",
+        "modified_utc": "2026-10-29T12:41:52+00:00",
         "status": "read",
         "content_sha256": "content-v1:7100bd46c4325938e1d56220c7e8dfde0db37a98cc344145cb92c7f8e1717caf"
       },
@@ -69,17 +77,31 @@
         "path": "pairs/2024_2025/data/processed/tract_units_2024_2025.parquet",
         "sha256": "0caa967e8e6ab8a706e9bb3c28da7ce83266cb68dcee3f9735bcb9cebd248601",
         "size_bytes": 1718534,
-        "modified_utc": "2026-10-09T09:01:39+00:00",
+        "modified_utc": "2026-10-29T12:43:04+00:00",
         "status": "read",
         "content_sha256": "content-v1:d34ba58824745e88128ee29378bb7aa2917f4fadc74bed702ef9bc2fda48ad4c"
       },
       {
         "path": "pairs/2024_2025/data/processed/unit_panel_2024_2025.parquet",
-        "sha256": "e5a8737a991cab25fb843bc17d93c3aa83e01cf8b8fec6d599d43e2c426f378a",
-        "size_bytes": 20013374,
-        "modified_utc": "2026-10-09T09:01:39+00:00",
+        "sha256": "cf49bfa7965a03405b3e637ea272d8edc112fec267ef37d1e44050ef78af8335",
+        "size_bytes": 20013339,
+        "modified_utc": "2026-10-29T12:43:05+00:00",
         "status": "read",
-        "content_sha256": "content-v1:7c54622004d6bc1044dbb9ab9db4d83676895171c46e385a01c71361330ef7bf"
+        "content_sha256": "content-v1:5202db45c1922246eb8f3fdaffdfcb437feff679038ac098c543b6f89852acb8"
+      },
+      {
+        "path": "data/raw/tab20_tract20_tract10_natl.txt",
+        "sha256": "3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17",
+        "size_bytes": 18686287,
+        "modified_utc": "2026-06-19T11:31:32+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/acs22_cousub22_tract22_st09.txt",
+        "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591",
+        "size_bytes": 136368,
+        "modified_utc": "2026-08-08T16:45:10+00:00",
+        "status": "read"
       }
     ],
     "environment_files": [
@@ -781,7 +803,22 @@
     "pairs/2024_2025/output/tables/sq2/primary/threshold_h3_regime_coefficients.csv",
     "pairs/2024_2025/output/tables/sq2/primary/threshold_h3_control_means.csv"
   ],
-  "primary_tree_reads": [],
+  "primary_tree_reads": [
+    {
+      "path": "data/raw/tab20_tract20_tract10_natl.txt",
+      "sha256": "3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17",
+      "size_bytes": 18686287,
+      "modified_utc": "2026-06-19T11:31:32+00:00",
+      "status": "read"
+    },
+    {
+      "path": "data/raw/acs22_cousub22_tract22_st09.txt",
+      "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591",
+      "size_bytes": 136368,
+      "modified_utc": "2026-08-08T16:45:10+00:00",
+      "status": "read"
+    }
+  ],
   "role": "descriptive per-coefficient decomposition of the fitted switching model at tau_hat; estimates nothing new",
   "caveat": "conditional on estimated tau_hat; post-selection; NOT an existence test (Hansen 1996, p. 415, nuisance-parameter problem); descriptive decomposition only",
   "n_cells": 12,
