@@ -1,50 +1,25 @@
-"""sq2_core.py - the SQ2 family core: in-force outcome aggregation and indicators
+"""Shared SQ2 code: in-force outcome aggregation, indicators, statistics.
 
-PURPOSE   Defines once how a tract's coverage and deductible outcomes are
-          aggregated from the in-force NFIP records (with the Connecticut key
-          harmonised on request), the six change indicators, their roll-ups,
-          and the resampling and rank statistics the indicator stages share.
-          Imported by 07b, 10_SQ2_indicators, 10_SQ2_threshold, 11, 11b and 14,
-          by two SQ2 diagnostic scripts and by six test modules.
-INPUTS    none (library). Loads 07_acs_nfip_match.py at import for its in-force
-          predicate. aggregate_outcome_year and
-          aggregate_outcome_year_ct_harmonised read, when called, the NFIP
-          parquet (and for Connecticut the crosswalk and CT relationship file)
-          whose paths the caller passes.
-OUTPUTS   1 in force      in_force_sql
-          2 aggregation   aggregate_outcome_year,
-                          aggregate_outcome_year_ct_harmonised
-          3 vocabulary    SUM_COLS, DII_SIGN, ZONE_KEY_SEP, PANEL_TRACT_KEY,
-                          INDICATOR_META,
-                          INDICATORS
-          4 formulas      safe_ratio, indicators_from_component_sums,
-                          ratio_of_sums_indicators
-          5 roll-up       rollup_geo, rollup_cache
-          6 resampling    rows_by_group, cluster_bootstrap_ci,
-                          state_county_bootstrap
-          7 rank stats    average_ranks, mwu_normal_approx, holm_pvalues
-          8 console       print_comparison
-CONTENTS  1 THE IN-FORCE PREDICATE                 in_force_sql
-          2 THE THRESHOLD-FAMILY OUTCOME AGGREGATION aggregate_outcome_year
-          3 THE INDICATOR VOCABULARY               (constants)
-          4 INDICATOR FORMULAS                     safe_ratio
-          5 GEO ROLL-UP                            _geo_key
-          6 CLUSTER RESAMPLING                     rows_by_group
-          7 RANK STATISTICS                        average_ranks
-          8 CONSOLE - the group-comparison table   print_comparison
-CONTRACT  Family core: see core_io's LAYERING RULE. Importing this module prints
-          nothing, reads or writes no data file, runs no subprocess and mutates
-          no global state, with ONE qualification: it EXECUTES
-          07_acs_nfip_match.py through core_io.load_sibling (alias
-          "_acsnfip_match_for_sq2_core"), see section 1. Everything else is
-          pure, and the two bootstrap helpers consume only the Generator they
-          are handed. aggregate_outcome_year and print_comparison print to the
-          console. No pipeline number: a library has no position in the
-          data-dependency order and a numbered module can only be reached
-          through load_sibling, so consumers write `import sq2_core`.
-          tests/test_in_force_single_definition.py counts exactly one in-force
-          wrapper here.
-REGISTER  Package A; D4; CL-1 B4b; CL-4.3; C20; D-SQ4-CT (archive)
+The module defines once how a tract's coverage and deductible outcomes are
+aggregated from the in-force NFIP records (with the Connecticut key
+harmonised on request), the six change indicators and their roll-ups, and
+the resampling and rank statistics the indicator stages share. Stages 07b,
+10_SQ2_indicators, 10_SQ2_threshold, 11, 11b and 14, two SQ2 diagnostic
+scripts and several test modules use it.
+
+Notes
+-----
+The module is a family core (see the layering rule in core_io). Importing
+it prints nothing, reads or writes no data file, runs no subprocess and
+changes no global state, with one qualification: it executes
+07_acs_nfip_match.py through core_io.load_sibling to reach the in-force
+predicate (section 1). The aggregation functions read the NFIP parquet,
+and for Connecticut the crosswalk and CT relationship file, only when
+called. The bootstrap helpers consume only the Generator they are given.
+The file name has no pipeline number because a numbered module can only be
+reached through load_sibling, so consumers write `import sq2_core`.
+tests/test_in_force_single_definition.py counts exactly one in-force
+wrapper here.
 """
 
 from __future__ import annotations
@@ -60,58 +35,40 @@ import pandas as pd
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-# The neutral geography layer. core_geo declares itself "the CORE layer, beside
-# core_io and core_stats: importable by anything, importing nothing from the
-# project", so this is the same layering relationship as core_io above. It is
-# needed by aggregate_outcome_year_ct_harmonised() below, and by nothing else
-# here: this module knows what a policy is, not what a planning region is.
+# Core geography layer, used only by aggregate_outcome_year_ct_harmonised:
+# this module knows what a policy is, not what a planning region is.
 import core_geo
 
-# The neutral provenance layer, for load_sibling only. core_io knows about files,
-# hashes, git and the console and nothing about any question family.
+# Core provenance layer, for load_sibling only.
 import core_io
 
 # The glossary (core layer): the indicator names below are read from it.
 import labels as GL
 
-# The NFIP schema layer: the one deductible code -> USD table (F-125).
+# The NFIP schema layer: the one deductible code -> USD table.
 import nfip_universes
 
 # =============================================================
 # 1  THE IN-FORCE PREDICATE
 # =============================================================
-# THE ONE IMPORT-TIME QUALIFICATION. Importing this module EXECUTES
-# 07_acs_nfip_match.py, through core_io.load_sibling, to reach the single
-# definition of the in-force predicate (_MATCH below). 07 guards its pipeline
-# behind `if __name__ == "__main__"`, so that load reads no data, runs no
-# analysis, prints nothing and writes nothing -- but it is a module execution.
+# Importing this module executes 07_acs_nfip_match.py through
+# core_io.load_sibling to reach the single definition of "in force in year Y".
+# 07 guards its pipeline behind `if __name__ == "__main__"`, so the load reads
+# no data, prints nothing and writes nothing.
 #
-# WHAT DELIBERATELY DOES NOT LIVE IN THIS MODULE
-#   aggregate_year, crosswalk_harmonize, build_panel, sample_mask
-#       the SQ2 national PIPELINE. They read the NFIP parquet and the Census
-#       relationship file; they are stage work, not shared vocabulary.
-#   morans_i_county_block
-#       still in 10_SQ2_indicators.py, because nothing outside it calls it. It
-#       is a disclosure attached to the national run, and moving a symbol with
-#       one caller into a shared core would make the core describe the stage
-#       rather than the other way round.
-#   weighted_quantiles, national_income_tercile_cuts, morans_i_block_residuals
-#       neutral algorithms with callers in more than one QUESTION FAMILY. They
-#       are in core_stats, one layer down, and this module does not re-export
-#       them: a caller that wants one writes `import core_stats`, so there is
-#       exactly one address for each.
+# Kept out of this module: aggregate_year, crosswalk_harmonize, build_panel
+# and sample_mask, which read the NFIP parquet and the Census relationship
+# file and are stage work; morans_i_county_block, which only
+# 10_SQ2_indicators calls; and the neutral algorithms of core_stats
+# (weighted_quantiles, national_income_tercile_cuts,
+# morans_i_block_residuals), which this module does not re-export, so each
+# has one address.
 
-# --- 07_acs_nfip_match, by file path, for ONE DEFINITION HELPER: the in-force
-#     predicate. Every query below aggregates raw NFIP records, and each must ask
-#     the project's single definition of "in force in year Y" rather than spell
-#     the condition out. 07 guards its module-level code, so this loads no data,
-#     runs no analysis, prints nothing and writes nothing — see the IMPORT
-#     CONTRACT note above, which this line qualifies rather than breaks. ---
 _MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_acsnfip_match_for_sq2_core")
 
 
-#: 07's checked in-force wrapper (D4.4: the one copy). The name stays, so the
-#: call sites below and the callers outside this file keep reading it.
+#: 07's checked in-force wrapper, the one copy. Callers outside this file
+#: borrow it as sq2_core.in_force_sql.
 in_force_sql = _MATCH.in_force_sql_checked
 
 
@@ -119,19 +76,26 @@ in_force_sql = _MATCH.in_force_sql_checked
 # 2  THE THRESHOLD-FAMILY OUTCOME AGGREGATION
 # =============================================================
 
-#: D-M1 (docs/decisions_sq4.md): crsClassCode is the CRS class used to rate the
-#: policy; 1-9 carry a discount, 10 participates without one, NULL is outside
-#: the CRS. Both no-discount forms are one group.
+#: crsClassCode is the CRS class used to rate the policy: 1-9 carry a
+#: discount, 10 participates without one, NULL is outside the CRS
+#: (docs/decisions_sq4.md, D-M1). Both no-discount forms are one group.
 CRS_FIELD: str = "crsClassCode"
 CRS_DISCOUNT_CLASSES: tuple[int, int] = (1, 9)
 CRS_NO_DISCOUNT_CLASS: int = 10
 
 
 def _crs_columns_sql() -> str:
-    """D4.9 (H7): the CRS class counts of include_crs, in policies per tract.
-    crs_class_mean_discount is the policy-weighted mean class among class 1-9
-    policies (preregistration_sq4.md A2: lower class = deeper discount); NULL
-    where the tract has none."""
+    """Return the SQL columns of the CRS class counts for H7.
+
+    Returns
+    -------
+    str
+        SQL select-list fragment, starting with a comma, for n_crs_discount,
+        n_crs_class10, n_crs_null (policies per tract) and
+        crs_class_mean_discount, the policy-weighted mean class among class
+        1-9 policies (docs/preregistration_sq4.md, A2: lower class = deeper
+        discount); NULL where the tract has none.
+    """
     lo, hi = CRS_DISCOUNT_CLASSES
     f = CRS_FIELD
     return f""",
@@ -146,100 +110,84 @@ def aggregate_outcome_year(
     con: duckdb.DuckDBPyConnection, nfip_path: str, year: int, include_controls: bool,
     include_crs: bool = False,
 ) -> pd.DataFrame:
-    """
-    Tract-level coverage/deductible/(SFHA/pre-FIRM) aggregates for
-    *year*, using the SAME in-force filter as 07_acs_nfip_match.py's
-    aggregate_year(), because it asks the same function for it:
-    07_acs_nfip_match.in_force_predicate, the project's single definition of "in
-    force in year Y" (a point-in-time snapshot under config.IN_FORCE_MODE =
-    "snapshot"), reached through in_force_sql() so a divergence from config
-    raises instead of quietly counting a different unit. The condition is not
-    restated here.
+    """Aggregate a year's in-force policies to tract outcome means.
 
-    Coverage is measured two ways. The HEADLINE mean_coverage is per-policy
-    TOTAL coverage = totalBuildingInsuranceCoverage + contents (NULL contents
-    -> 0), matching 10_SQ2_indicators.py's COVERAGE_SCOPE="total"
-    headline so CDI is the SAME estimand in both scripts; contents is already
-    capped at $100k upstream (03_ Filter 7), so no cap is re-applied here.
-    mean_coverage_building (totalBuildingInsuranceCoverage only -- the real
-    column name, NOT "buildingCoverage") is carried alongside as the CDI
-    building-only sensitivity variant (== 10_SQ2_indicators's COVERAGE_SCOPE="building").
-    The coverage/replacement-cost ratio excludes policies with NULL/non-
-    positive buildingReplacementCost from that ratio only. Re-measured
-    2026-07-29 on nfip_sfh_analysis.parquet, over the in-force population the
-    query aggregates, counting NULL and non-positive values (both fail the
-    `> 0` test):
-        2023  489,867 NULL (19.61%) + 40,079 non-positive (1.60%) = 21.22%
-        2024  664,645 NULL (26.98%) + 36,182 non-positive (1.47%) = 28.45%
-    This affects the CDI_ratio robustness variant only, never the headline CDI.
-
-    NULL RATE OF THE TWO CONTROLS (measured 2026-07-29). ratedFloodZone and
-    postFIRMConstructionIndicator are NEVER NULL -- 0 of 7,696,049 rows in the
-    file, and 0 in each in-force year -- so sfha_share's ELSE branch and
-    prefirm_share's ELSE branch impute nothing. postFIRMConstructionIndicator
-    is a two-valued boolean (3,910,187 False / 3,785,862 True). The HEADLINE deductible
-    (SQ2-DED, 2026-10-17) is the per-policy BUILDING deductible, mean_deductible_building
-    (== 10_SQ2_indicators's DII_building). The per-policy TOTAL (combined) deductible =
-    building$ + (contents$ if contents coverage > 0), matching 10_SQ2_indicators's
-    DII_combined/Dk (see the CASE-builder comment below), is carried alongside as
-    mean_deductible_combined, the robustness outcome (the headline from C1 until
-    SQ2-DED). Deductible codes map
-    through nfip_universes.DEDUCTIBLE_USD; a NULL/unmapped BUILDING code drops the policy from
-    both deductible means (AVG-ignores-NULL), a NULL/unmapped CONTENTS code
-    contributes $0 to the combined deductible -- both matching 10_SQ2_indicators.
+    The in-force filter is 07's in_force_predicate, the project's single
+    definition of "in force in year Y" (a point-in-time snapshot under
+    config.IN_FORCE_MODE = "snapshot"), reached through in_force_sql() so
+    a divergence from config raises; 07's aggregate_year() uses the same
+    filter, and the condition is not restated here.
 
     Parameters
     ----------
     con : duckdb.DuckDBPyConnection
+        Open DuckDB connection.
     nfip_path : str
         Absolute path to nfip_sfh_analysis.parquet.
     year : int
+        Year whose in-force policies are aggregated.
     include_controls : bool
-        If True, also compute sfha_share and prefirm_share (only needed for
-        BASELINE_YEAR -- these are predetermined controls, not outcome-year
-        aggregates).
-    include_crs : bool
-        D4.9 (H7): if True, also the CRS class counts of _crs_columns_sql
-        (n_crs_discount, n_crs_class10, n_crs_null, crs_class_mean_discount) -
-        on the same rows and the same in-force predicate as n_policies, so H7
-        has no second counting definition. Off by default: no other caller's
-        query changes.
+        If True, also compute sfha_share and prefirm_share. Only the
+        baseline year needs them: they are predetermined controls, not
+        outcome-year aggregates.
+    include_crs : bool, default False
+        If True, also add the H7 CRS class counts of `_crs_columns_sql` on
+        the same rows and in-force predicate as n_policies, so H7 has no
+        second counting definition.
 
     Returns
     -------
-    pd.DataFrame
+    pandas.DataFrame
         One row per tract with fips11, n_policies, mean_coverage (total),
-        mean_coverage_building, mean_coverage_ratio, mean_deductible_building
-        (the headline, SQ2-DED), mean_deductible_combined (building+contents,
-        robustness),
-        and (if include_controls) sfha_share, prefirm_share.
+        mean_coverage_building, mean_coverage_ratio,
+        mean_deductible_building (headline), mean_deductible_combined
+        (robustness), share_contents and, if requested, sfha_share,
+        prefirm_share and the CRS columns. attrs["in_force_predicate"]
+        holds the predicate used.
+
+    Notes
+    -----
+    The headline mean_coverage is total coverage per policy, building plus
+    contents (NULL contents counts as 0), as in 10_SQ2_indicators'
+    COVERAGE_SCOPE="total", so CDI is the same estimand in both; contents
+    is already capped at $100k (03, Filter 7). mean_coverage_building is
+    the CDI building-only variant. The coverage ratio leaves out policies
+    with NULL or non-positive buildingReplacementCost; measured on
+    nfip_sfh_analysis.parquet over the in-force population:
+
+        2023  489,867 NULL (19.61%) + 40,079 non-positive (1.60%) = 21.22%
+        2024  664,645 NULL (26.98%) + 36,182 non-positive (1.47%) = 28.45%
+
+    This affects only the CDI_ratio robustness variant. ratedFloodZone and
+    postFIRMConstructionIndicator are never NULL (0 of 7,696,049 rows),
+    so the ELSE branches of sfha_share and prefirm_share impute nothing;
+    postFIRMConstructionIndicator is boolean (3,910,187 False / 3,785,862
+    True).
+
+    The headline deductible is the building deductible per policy
+    (10_SQ2_indicators' DII_building); the combined deductible, building
+    plus contents when contents coverage > 0, is the robustness outcome.
+    Codes map through nfip_universes.DEDUCTIBLE_USD. A NULL or unmapped
+    building code drops the policy from both deductible means; a NULL or
+    unmapped contents code adds $0 to the combined one, as in
+    10_SQ2_indicators.
     """
-    # Deductible-code -> USD CASE expressions, one per code column, built from
-    # the SAME nfip_universes.DEDUCTIBLE_USD map (10_SQ2_indicators.py "V9: identical
-    # code universe"). The COMBINED per-policy deductible
-    # replicates 10_SQ2_indicators's Dk exactly:
-    #   Dk_i = building$_i + (contents$_i COALESCE'd to 0, ONLY when
+    # The combined deductible replicates 10_SQ2_indicators' Dk:
+    #   Dk_i = building$_i + (contents$_i COALESCE'd to 0, only when
     #          totalContentsInsuranceCoverage > 0)
-    # Dk_i is NULL exactly when the BUILDING code is NULL/unmapped, so AVG(Dk)
-    # equals 10_SQ2_indicators's ded_k_sum / n_ded_b (mean over policies with a known building
-    # code) -- DuckDB's AVG drops the building-NULL rows, matching that script's
-    # "denominator-consistent count". A NULL/unmapped CONTENTS code contributes
-    # $0 to Dk (COALESCE), never a fabricated dollar amount (283 such rows in
-    # the real data). Contents 'H' does not occur; building 'H' removed upstream
-    # (03 Filter 8). mean_deductible_building is the headline since SQ2-DED
-    # (== 10_SQ2_indicators's DII_building); the combined mean is the robustness
-    # outcome.
+    # Dk_i is NULL exactly when the building code is NULL or unmapped, so
+    # AVG(Dk) equals 10_SQ2_indicators' ded_k_sum / n_ded_b, the mean over
+    # policies with a known building code. An unmapped contents code adds $0,
+    # never a fabricated amount (283 such rows in the real data). Contents 'H'
+    # does not occur; building 'H' is removed upstream (03, Filter 8).
     def _deductible_case(code_col: str) -> str:
         return "CASE " + " ".join(
             f"WHEN {code_col} = '{code}' THEN {amt}" for code,
             amt in nfip_universes.DEDUCTIBLE_USD.items()
         ) + " ELSE NULL END"
 
-    # Escape single quotes in the parquet path before interpolating it into the
-    # SQL string literal below. DuckDB's read_parquet() takes the filename as a
-    # string literal (not a bind parameter), so a path containing an apostrophe
-    # would otherwise terminate the literal early / corrupt the query. `year` is
-    # an int config constant and needs no escaping.
+    # read_parquet() takes the file name as a string literal, not a bind
+    # parameter, so an apostrophe in the path would end the literal early.
     nfip_path_sql = nfip_path.replace("'", "''")
 
     building_ded_case = _deductible_case("buildingDeductibleCode")
@@ -282,11 +230,9 @@ def aggregate_outcome_year(
     ORDER BY censusTract
     """
     df = con.execute(query).df()
-    # Carry the predicate this aggregate was actually built under, so a caller
-    # that has to name the counting unit in an error message can read it back
-    # instead of asking 07 a second time (the second ask is what
-    # tests/test_in_force_single_definition.py forbids: a call the config check
-    # in the wrapper has not seen).
+    # Carry the predicate used, so a caller that names the counting unit in an
+    # error message reads it back instead of asking 07 a second time, a call
+    # tests/test_in_force_single_definition.py forbids.
     df.attrs["in_force_predicate"] = where_sql
     df["fips11"] = df["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
     print(f"  Year {year}: {len(df):,} tracts with >=1 in-force policy "
@@ -299,76 +245,65 @@ def aggregate_outcome_year_ct_harmonised(
     crosswalk_path: str, ct_relationship_path: str, context: str = "",
     include_crs: bool = False,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
-    """aggregate_outcome_year(), with the tract key on the SAME Connecticut
-    identifier vintage as 07_acs_nfip_match.py's fiar_tract panel.
+    """Aggregate a year's outcomes with Connecticut keys as in fiar_tract.
 
-    THE PROBLEM THIS EXISTS TO FIX
-    ------------------------------
-    Raw NFIP `censusTract` carries Connecticut's LEGACY county-based GEOIDs
-    (09001-09015). 07_acs_nfip_match.py renames its tract key through
-    core_geo.harmonize_ct_tracts, so fiar_tract carries the 2022 PLANNING-REGION
-    GEOIDs (09110-09190). aggregate_outcome_year() above re-aggregates raw NFIP
-    and does not rename, so the two sides of every Connecticut join miss each
-    other completely: measured on the 2026-08-10 tree, 282 of 25,505 baseline
-    tracts, all Connecticut, all NaN on the fresh side, zero elsewhere.
-    10_SQ2_threshold.py's _assert_cer_denominator_agrees() raises on exactly
-    that mismatch.
+    Raw NFIP censusTract carries Connecticut's legacy county-based GEOIDs
+    (09001-09015), while 07 renames its key to the 2022 planning-region
+    GEOIDs (09110-09190) through core_geo.harmonize_ct_tracts. Without the
+    rename every Connecticut join with fiar_tract misses, and
+    10_SQ2_threshold's _assert_cer_denominator_agrees() raises.
 
-    WHAT THIS IS, AND WHAT IT DELIBERATELY IS NOT
-    ---------------------------------------------
-    It is a RENAME of a key column and nothing else. core_geo's mapping is a
-    BIJECTION on the 879 non-water Connecticut tracts, asserted on every build,
-    so the relabel cannot collide and cannot merge two tracts into one. No row is
-    created, no row is dropped, no numeric column is read, recomputed, weighted
-    or allocated. Every additive quantity — n_policies above all — and every
-    per-policy mean is carried through untouched, and every non-Connecticut row
-    passes through bit-identically.
-
-    It is NOT the 2010->2020 vintage crosswalk. It does not area-weight, does not
-    fractionally allocate, and does not touch tract vintage. The Connecticut
-    question is a different question with a different Census file, and this
-    answers only it.
-
-    WHY IT IS A SEPARATE FUNCTION AND NOT A CHANGE TO aggregate_outcome_year()
-    --------------------------------------------------------------------------
-    The harmonisation is a SEPARATE ENTRY POINT that a caller opts into, rather
-    than a change to aggregate_outcome_year() itself, because harmonising inside
-    the shared function would silently move every caller's output. A caller's
-    sample is that caller's decision, so each one opts in explicitly and the
-    change is visible at the call site. That reason stands and this function is
-    not to be folded into the base aggregate.
-
-    WHO OPTS IN
-    -----------
-    * 10_SQ2_threshold.assemble_outcomes — both outcome years, as the
-      cross-check of 07b's unit-panel counts.
-    * 11_SQ3_equity.policy_counts_2024 and 11b_SQ3_coverage_gaps (the 2024
-      presence count).
-    Opting in fixes a GEOID-convention mismatch, not a sample criterion
-    (author ruling D-SQ4-CT, docs/decisions_sq4.md).
-
-    aggregate_outcome_year() itself remains UNHARMONISED and is the right thing
-    to call wherever the raw NFIP tract key is the intended key.
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        Open DuckDB connection.
+    nfip_path : str
+        Absolute path to nfip_sfh_analysis.parquet.
+    year : int
+        Year whose in-force policies are aggregated.
+    include_controls : bool
+        As in `aggregate_outcome_year`.
+    crosswalk_path : str
+        Census tract crosswalk, passed to core_geo.harmonize_ct_tracts.
+    ct_relationship_path : str
+        Census Connecticut relationship file, passed on likewise.
+    context : str, default ""
+        Name of the caller, meant for error messages; the function does
+        not use it.
+    include_crs : bool, default False
+        As in `aggregate_outcome_year`.
 
     Returns
     -------
-    tuple[pd.DataFrame, dict]
-        (aggregate with harmonised fips11, the core_geo harmonisation report).
-        The report is returned rather than printed so the caller decides what its
-        console shows; core_geo.format_ct_report() renders it in house style.
+    out : pandas.DataFrame
+        The aggregate with harmonised fips11 in its original dtype.
+    report : dict
+        The core_geo harmonisation report, returned rather than printed so
+        the caller decides what its console shows
+        (core_geo.format_ct_report() renders it).
 
     Raises
     ------
     AssertionError
-        If the rename produces a duplicate tract key. That cannot happen for a
-        bijection, so it is checked rather than assumed: a duplicate would mean
-        two aggregates silently claiming one tract, which is the one way a pure
-        relabel could corrupt a count.
+        If the rename produces a duplicate tract key, which would mean two
+        aggregates claiming one tract.
 
-    The arguments are aggregate_outcome_year's (*con*, *nfip_path*, *year*,
-    *include_controls*, *include_crs*) plus *crosswalk_path* and
-    *ct_relationship_path*, the two Census files the rename is built from, and
-    *context*, which names the caller in an error message.
+    Notes
+    -----
+    The function only renames the key column. core_geo's mapping is a
+    bijection on the 879 non-water Connecticut tracts, so no row is
+    created, dropped or merged, every count and mean is carried through,
+    and non-Connecticut rows pass unchanged. It is not the 2010-2020 vintage
+    crosswalk: nothing is area-weighted or allocated.
+
+    It is a separate entry point because harmonising inside
+    `aggregate_outcome_year` would move every caller's output; each caller
+    opts in at the call site, and the base aggregate keeps the raw NFIP
+    key. Callers are 10_SQ2_threshold.assemble_outcomes (both outcome
+    years, cross-checking 07b's unit-panel counts),
+    11_SQ3_equity.policy_counts_2024 and 11b_SQ3_coverage_gaps. Opting in
+    fixes a GEOID convention, not a sample criterion
+    (docs/decisions_sq4.md, D-SQ4-CT).
     """
     df = aggregate_outcome_year(con, nfip_path, year, include_controls, include_crs)
     predicate = df.attrs.get("in_force_predicate", "")
@@ -376,10 +311,8 @@ def aggregate_outcome_year_ct_harmonised(
     harmonised, report = core_geo.harmonize_ct_tracts(
         df["fips11"], crosswalk_path, ct_relationship_path)
     out = df.copy()
-    # .astype(df["fips11"].dtype) keeps the column's ORIGINAL dtype. Without it
-    # pandas 3.0 hands back the new `str` dtype where the aggregate had `object`,
-    # and the only difference between before and after would no longer be the
-    # Connecticut values — it would also be a dtype, silently, on a join key.
+    # Keep the original dtype: pandas 3.0 would otherwise return `str` where
+    # the aggregate had `object`, a silent dtype change on a join key.
     out["fips11"] = pd.Series(harmonised.to_numpy(), index=out.index).astype(
         df["fips11"].dtype)
 
@@ -393,8 +326,7 @@ def aggregate_outcome_year_ct_harmonised(
             f"changed shape; the aggregate is NOT summed here, so a duplicate "
             f"would mean two rows claiming one tract.")
 
-    # attrs do not survive .copy() in every pandas version; restore explicitly so
-    # the caller can still read back the predicate this aggregate was built under.
+    # attrs do not survive .copy() in every pandas version; restore them.
     out.attrs["in_force_predicate"] = predicate
     out.attrs["ct_harmonisation"] = report
     return out, report
@@ -404,37 +336,36 @@ def aggregate_outcome_year_ct_harmonised(
 # 3  THE INDICATOR VOCABULARY
 # =============================================================
 
-# The numeric columns that flow through crosswalk allocation and roll-up. All are
-# extensive (counts or sums), so fractional area-weight allocation is valid and
-# summing across many-to-one merges is correct. Means are recomputed from these.
+# The numeric columns that flow through crosswalk allocation and roll-up. All
+# are counts or sums, so area-weight allocation and summing across many-to-one
+# merges are valid; means are recomputed from them.
 SUM_COLS: list[str] = [
     "n_policies", "n_contents", "n_ded_b", "n_ded_c",
     "cov_sum", "ded_b_sum", "ded_c_sum", "ded_k_sum",
 ]
 
-# LOCKED: positive = deductible increase. Read together with INDICATOR_META
-# below, whose whole content is that a positive value is adverse for all six.
-# It is a CONSTANT and not a stage knob: flipping it would invert the sign
-# convention of three published indicators. 10_SQ2_indicators.py validates it
-# against {+1, -1} at run time and records it in its manifest.
+# Fixed: positive = deductible increase, so that a positive value is adverse
+# for all six indicators (INDICATOR_META). It is a constant, not a stage
+# option, because flipping it would invert three published indicators.
+# 10_SQ2_indicators validates it against {+1, -1} and records it in its
+# manifest.
 DII_SIGN: float = +1
 
-# Composite panel key separator: "<11-digit tract><SEP><zone>". The tract stays
-# FIRST so that county_fips = key[:5] and state_fips = key[:2] keep working
-# unchanged, which is what lets the zone panel reuse build_panel and sample_mask
-# rather than owning a second copy of the outer-join and floor logic.
+# Composite panel key separator: "<11-digit tract><SEP><zone>". The tract
+# comes first so county_fips = key[:5] and state_fips = key[:2] still work,
+# which lets the zone panel reuse build_panel and sample_mask.
 ZONE_KEY_SEP: str = "|"
 
-# The panel's tract-unit key column. The name carries the 2020 tract
-# vintage the panel is harmonised to (STEP B of 10_SQ2_indicators); since C20
-# its values are 07b unit ids. 10_SQ2_indicators and this module read it from
-# here (D4.2); 11 reads the column from 10's panel file.
+# The panel's tract-unit key column. The name carries the 2020 tract vintage
+# the panel is harmonised to (step B of 10_SQ2_indicators); its values are
+# 07b unit ids. 10_SQ2_indicators and this module read it from here; 11 reads
+# the column from 10's panel file.
 PANEL_TRACT_KEY: str = "fips11_2020"
 
-# The six coverage-erosion indicators — the SINGLE source for their order. Their
-# names and one-line meanings come from the glossary (src/labels.py), so a console
-# table and a figure call an indicator the same thing. Convention (LOCKED): for ALL
-# six a POSITIVE value is adverse, i.e. coverage erosion. (name, one-line meaning.)
+# The six coverage-erosion indicators, the single source of their order, as
+# (name, one-line meaning) from the glossary (src/labels.py), so a console
+# table and a figure name an indicator alike. For all six a positive value is
+# adverse, i.e. coverage erosion.
 INDICATOR_META: dict[str, tuple[str, str]] = {
     code: (GL.label(code), GL.definition(code))
     for code in ("CER", "CDI", "DII_building", "DII_contents", "DII_combined", "CTU")
@@ -444,33 +375,38 @@ INDICATORS: list[str] = list(INDICATOR_META)
 
 
 # =============================================================
-# 4  INDICATOR FORMULAS — the single computation site
+# 4  INDICATOR FORMULAS, the single computation site
 # =============================================================
-# WHY THIS FILE EXISTS. Several stages need the same indicator formulas,
-# roll-up, bootstrap and rank statistics. A leading-underscore symbol in one
-# stage that other stages use gives a false "safe to change" signal, and
-# reaching it means loading that stage by file path, which executes it. The
-# formulas are why the appendix case studies (14) must share them: an FL-vs-AZ
-# CER computed from a second implementation would differ from the national CER
-# for reasons belonging to the code, not the states.
+# Several stages need the same formulas; a private symbol in one stage that
+# others use would mean loading that stage by path. An FL-vs-AZ CER in 14
+# from a second implementation could differ from the national CER for
+# reasons of code, not of the states.
 #
-# The formulas below are the ONLY place the six indicators are computed. Every
-# other consumer — the vectorized geo rollup (ratio_of_sums_indicators), both
-# county-cluster bootstraps (10_SQ2_indicators.county_bootstrap,
-# cluster_bootstrap_ci) and the appendix case-study contrasts (14) — routes through
+# Every consumer (the geo roll-up ratio_of_sums_indicators, both
+# county-cluster bootstraps 10_SQ2_indicators.county_bootstrap and
+# cluster_bootstrap_ci, and the case-study contrasts of 14) routes through
 # indicators_from_component_sums. To add or retire an indicator, edit that
-# function and INDICATORS; nothing else needs to know.
+# function and INDICATORS.
 #
-# Everything here is shape-agnostic, so the same code gives identical formulas
-# and NaN semantics whether given numpy arrays (one value per geo unit, the
-# rollup) or scalar sums (one bootstrap resample).
+# The code is shape-agnostic: numpy arrays (one value per geo unit) and
+# scalar sums (one bootstrap resample) get the same formulas and NaN rules.
 
 def safe_ratio(numerator: Any, denominator: Any) -> Any:
-    """
-    numerator / denominator, NaN wherever denominator <= 0 -- a zero/empty
-    denominator yields NaN, never a fabricated finite value. Shape-agnostic:
-    array-like in -> ndarray out; scalar in -> numpy scalar out (so the vectorized
-    rollup and the scalar bootstrap loops share one definition).
+    """Divide, with NaN wherever the denominator is not positive.
+
+    Parameters
+    ----------
+    numerator : array_like or float
+        Numerator.
+    denominator : array_like or float
+        Denominator, broadcast against `numerator`.
+
+    Returns
+    -------
+    numpy.ndarray or numpy.float64
+        The ratio, NaN where the denominator is <= 0: an array for
+        array-like input, a numpy scalar for scalar input, so the roll-up
+        and the scalar bootstrap loops share one definition.
     """
     num = np.asarray(numerator, dtype=float)
     den = np.asarray(denominator, dtype=float)
@@ -481,14 +417,27 @@ def safe_ratio(numerator: Any, denominator: Any) -> Any:
 
 
 def _signed_rel_change(base: Any, later: Any, sign: float = 1.0) -> Any:
-    """
-    Signed relative change sign * (later - base) / base, NaN where base <= 0.
-    sign = -1 makes a DECLINE read positive (CER/CDI: positive = erosion); sign = +1
-    makes a RISE read positive (DII: positive = deductible increase).
+    """Return the signed relative change, NaN where the base is not positive.
 
-    Private: the only caller is indicators_from_component_sums below, which is
-    where the sign CONVENTION is decided. A stage that reached for this directly
-    would be choosing its own convention.
+    Parameters
+    ----------
+    base : array_like or float
+        Value in the base year.
+    later : array_like or float
+        Value in the later year.
+    sign : float, default 1.0
+        -1 makes a decline read positive (CER, CDI: positive = erosion);
+        +1 makes a rise read positive (DII: positive = deductible increase).
+
+    Returns
+    -------
+    numpy.ndarray or numpy.float64
+        The value of sign * (later - base) / base.
+
+    Notes
+    -----
+    The function is private because `indicators_from_component_sums` is
+    where the sign convention is decided.
     """
     base_arr = np.asarray(base, dtype=float)
     later_arr = np.asarray(later, dtype=float)
@@ -497,29 +446,40 @@ def _signed_rel_change(base: Any, later: Any, sign: float = 1.0) -> Any:
 
 def indicators_from_component_sums(cer_p0: Any, cer_p1: Any, sums: Any,
                                    dii_sign: float = DII_SIGN) -> dict[str, Any]:
-    """
-    The six indicators from summed components -- the one place their formulas live.
+    """Compute the six indicators from summed components.
 
-    *dii_sign* defaults to the module-level (LOCKED) DII_SIGN so every pipeline caller
-    is unchanged; it is a parameter only so the formulas can be unit-tested independently
-    of the module global.
+    This is the one place the indicator formulas live.
 
-    CER is computed from the CER-sample policy counts (cer_p0, cer_p1); every
-    intensive-margin indicator from *sums*, a mapping (dict OR DataFrame) of the
-    CDI/DII/CTU-sample component sums keyed "{col}_{y0|y1}" for col in SUM_COLS.
-    When one sample feeds every indicator (the geo rollup and the per-state
-    bootstrap), pass the same policy counts as cer_p0/cer_p1 and inside *sums*.
+    Parameters
+    ----------
+    cer_p0 : array_like or float
+        Policy count of the CER sample in the base year.
+    cer_p1 : array_like or float
+        Policy count of the CER sample in the later year.
+    sums : dict or pandas.DataFrame
+        Component sums of the CDI/DII/CTU sample keyed "{col}_y0" and
+        "{col}_y1" for col in SUM_COLS. When one sample feeds every
+        indicator (the geo roll-up, the per-state bootstrap), pass the same
+        policy counts here and as `cer_p0`, `cer_p1`.
+    dii_sign : float, default DII_SIGN
+        Sign of the DII indicators; a parameter only so the formulas can be
+        unit-tested apart from the module constant.
 
-    Means: coverage = cov_sum / n_policies; building deductible = ded_b_sum / n_ded_b;
-    contents deductible = ded_c_sum / n_ded_c (holders only); combined deductible =
-    ded_k_sum / n_ded_b -- NOT / n_policies: ded_k_sum is NULL exactly when the building
-    code is (~0.14% of policies), so n_ded_b is the denominator-consistent count (matches
-    Db/Dc, and the "combined" variant in deductible_distribution which also drops NULL
-    building codes); contents take-up = n_contents / n_policies. Every division is
-    guarded (-> NaN) by safe_ratio.
+    Returns
+    -------
+    dict
+        CER, CDI, DII_building, DII_contents, DII_combined and CTU, each a
+        scalar or array as the inputs are; positive = adverse.
 
-    Returns {CER, CDI, DII_building, DII_contents, DII_combined, CTU}, each a
-    scalar or a Series as the inputs are, positive = adverse.
+    Notes
+    -----
+    Means: coverage = cov_sum / n_policies; building deductible =
+    ded_b_sum / n_ded_b; contents deductible = ded_c_sum / n_ded_c
+    (holders only); combined deductible = ded_k_sum / n_ded_b, not
+    / n_policies, because ded_k_sum is NULL exactly when the building code
+    is (~0.14% of policies), as in the "combined" variant of
+    deductible_distribution; contents take-up = n_contents / n_policies.
+    Every division goes through `safe_ratio`.
     """
     p0, p1 = sums["n_policies_y0"], sums["n_policies_y1"]
     cov_mean0, cov_mean1 = safe_ratio(sums["cov_sum_y0"], p0),   safe_ratio(sums["cov_sum_y1"], p1)
@@ -548,13 +508,23 @@ def indicators_from_component_sums(cer_p0: Any, cer_p1: Any, sums: Any,
 
 
 def ratio_of_sums_indicators(g: pd.DataFrame) -> pd.DataFrame:
-    """
-    Vectorized ratio-of-sums indicators from a frame of already-summed columns
-    (one row per geo unit; columns SUM_COLS x {_y0,_y1}), plus the descriptive
-    P_y0/P_y1 and contents-take-up columns the distribution and figure steps read.
-    Indicator formulas are delegated to indicators_from_component_sums (single
-    source of truth); a single sample feeds all six here, so the CER-sample policy
-    counts equal the intensive-margin ones.
+    """Compute ratio-of-sums indicators for every geo unit.
+
+    One sample feeds all six indicators here, so the CER policy counts
+    equal the intensive-margin ones.
+
+    Parameters
+    ----------
+    g : pandas.DataFrame
+        One row per geo unit with geo_key, optionally n_tracts, and the
+        summed columns SUM_COLS x {_y0, _y1}.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Columns geo_key, n_tracts (NaN when absent), P_y0, P_y1, the six
+        indicators and share_contents_y0/_y1, which the distribution and
+        figure steps read.
     """
     p0, p1 = g["n_policies_y0"], g["n_policies_y1"]
     out = pd.DataFrame({"geo_key": g["geo_key"].to_numpy()})
@@ -572,22 +542,38 @@ def ratio_of_sums_indicators(g: pd.DataFrame) -> pd.DataFrame:
 # =============================================================
 
 def _geo_key(panel: pd.DataFrame, geo_level: str) -> pd.Series:
-    """Map the panel to the reporting key for *geo_level*.
+    """Map the panel to the reporting key of a geo level.
 
-    Private: the only caller is rollup_geo below. A stage that needs a different
-    grouping asks rollup_geo for a level rather than building a key itself.
+    Parameters
+    ----------
+    panel : pandas.DataFrame
+        Tract, unit or zone panel.
+    geo_level : str
+        One of tract, county, state, national, zone and zone_tercile.
+
+    Returns
+    -------
+    pandas.Series
+        Reporting key per row.
+
+    Raises
+    ------
+    ValueError
+        If `geo_level` is not a known level.
+
+    Notes
+    -----
+    The only caller is `rollup_geo`; a stage that needs a different
+    grouping asks it for a level instead of building a key itself.
     """
     if geo_level == "zone":
-        # Only valid on a zone panel (10's _unit_panel_for(by_zone=True)), whose rows
-        # are unit x zone cells. Lets the zone contrast reuse rollup_geo and therefore the canonical
-        # indicator formulas, instead of a second roll-up implementation.
+        # Only valid on a zone panel (10's _unit_panel_for(by_zone=True)) of
+        # unit x zone cells, so the zone contrast reuses the indicator formulas.
         return panel["zone"]
     if geo_level == "zone_tercile":
-        # The same zone cells crossed with the income tercile the cell's tract
-        # falls in (column income_group, attached by
-        # 10_SQ2_indicators.zone_tercile_matrix). The composite key means the
-        # zone x tercile matrix runs through rollup_geo unchanged, so its cells
-        # are ratio-of-sums exactly as the zone rows they must sum to.
+        # Zone cells crossed with the income tercile of the cell's tract
+        # (income_group, from 10_SQ2_indicators.zone_tercile_matrix), so the
+        # matrix cells are ratio-of-sums exactly as the zone rows they sum to.
         return panel["zone"] + ZONE_KEY_SEP + panel["income_group"]
     if geo_level == "tract":
         return panel[PANEL_TRACT_KEY]
@@ -602,33 +588,52 @@ def _geo_key(panel: pd.DataFrame, geo_level: str) -> pd.Series:
 
 
 def rollup_geo(panel: pd.DataFrame, mask: pd.Series, geo_level: str) -> pd.DataFrame:
-    """Sum SUM_COLS to the geo key over the masked panel, then compute indicators.
+    """Sum the components to a geo level and compute the indicators.
 
-    *panel* is the tract (or unit) panel of component sums, *mask* the rows to use
-    and *geo_level* the level the key is built at (_geo_key: tract, county,
-    State or national). Returns one row per key with the summed components,
-    n_tracts and the indicators of ratio_of_sums_indicators."""
+    Parameters
+    ----------
+    panel : pandas.DataFrame
+        Tract (or unit) panel of component sums.
+    mask : pandas.Series
+        Boolean mask of the rows to use.
+    geo_level : str
+        Level of the key, as accepted by `_geo_key`.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per key, as returned by `ratio_of_sums_indicators`.
+    """
     sub = panel[mask].copy()
     sub["geo_key"] = _geo_key(sub, geo_level)
     cols = [f"{c}_{y}" for c in SUM_COLS for y in ("y0", "y1")]
     g = sub.groupby("geo_key", as_index=False)[cols].sum()
-    # n_tracts via a keyed merge (NOT positional): join on geo_key so the count can never
-    # misalign with the summed rows even if group ordering ever changed.
+    # n_tracts by a keyed merge, not by position, so the count cannot misalign
+    # with the summed rows.
     sizes = sub.groupby("geo_key", as_index=False).size().rename(columns={"size": "n_tracts"})
     g = g.merge(sizes, on="geo_key", how="left")
     return ratio_of_sums_indicators(g)
 
 
 def rollup_cache(panel: pd.DataFrame):
-    """
-    Memoized rollup_geo over *panel*: returns get(tag, mask, level) -> frame, computing
-    each groupby once and reusing it for every indicator that shares the (sample & group)
-    mask. rollup_geo computes ALL six indicators and carries no randomness, so caching is
-    a pure compute saving with byte-identical results. *tag* is a stable string that must
-    uniquely identify *mask*; the memo is per-call (no cross-call staleness). Used by
-    10_SQ2_indicators' income-group tests, which
-    otherwise recompute the same rollup once per indicator. Bootstrap CIs are
-    NOT routed through this (they consume the RNG in order).
+    """Return a memoised `rollup_geo` over a panel.
+
+    `rollup_geo` computes all six indicators and uses no randomness, so the
+    cache saves compute and gives byte-identical results. 10_SQ2_indicators'
+    income-group tests use it; bootstrap CIs do not, because they consume
+    the RNG in order.
+
+    Parameters
+    ----------
+    panel : pandas.DataFrame
+        Panel passed to every `rollup_geo` call.
+
+    Returns
+    -------
+    callable
+        Function get(tag, mask, level) returning the roll-up frame. `tag`
+        is a stable string that must identify `mask` uniquely; the memo
+        lives as long as the returned function.
     """
     cache: dict = {}
 
@@ -646,15 +651,24 @@ def rollup_cache(panel: pd.DataFrame):
 # =============================================================
 
 def rows_by_group(keys: np.ndarray) -> tuple[np.ndarray, dict[Any, np.ndarray]]:
-    """
-    (uniq_keys, {key -> ascending row indices}) for cluster resampling, built in
-    O(n log n) via one argsort + searchsorted -- far cheaper than a per-key np.where
-    when there are thousands of groups (the county bootstrap runs once per grid cell).
-    uniq is np.unique's sorted order and each key maps to exactly the row indices np.where
-    would give, so the resampled draws and sums are byte-identical to the per-key version.
+    """Group row indices by cluster key for cluster resampling.
 
-    *keys* is the cluster key of every row. Returns (uniq_keys, {key: row
-    indices}).
+    One argsort and searchsorted, O(n log n), is far cheaper than a per-key
+    np.where with thousands of groups; the county bootstrap runs once per
+    grid cell.
+
+    Parameters
+    ----------
+    keys : numpy.ndarray
+        Cluster key of every row.
+
+    Returns
+    -------
+    uniq : numpy.ndarray
+        Unique keys in np.unique's sorted order.
+    rows : dict
+        Maps each key to its ascending row indices, exactly those np.where
+        would give, so resampled draws and sums are byte-identical.
     """
     uniq = np.unique(keys)
     order = np.argsort(keys, kind="stable")
@@ -666,15 +680,35 @@ def rows_by_group(keys: np.ndarray) -> tuple[np.ndarray, dict[Any, np.ndarray]]:
 
 def cluster_bootstrap_ci(sub: pd.DataFrame, cluster_col: str, indicator: str,
                          n_boot: int, rng: np.random.Generator) -> tuple[float, float]:
-    """
-    95% percentile CI for ONE ratio-of-sums *indicator*, resampling the clusters in
-    *cluster_col* with replacement over the already-masked subset *sub*. Core of
-    state_county_bootstrap (cluster=county) -- one resample per replicate, recompute
-    the indicator from the summed components. Unknown indicator name -> NaN. Returns
-    (nan, nan) if the subset or every replicate is empty.
+    """Return a cluster-bootstrap 95% percentile CI for one indicator.
 
-    (10_SQ2_indicators.county_bootstrap is deliberately NOT routed through this: it
-    feeds ALL six indicators from a single resample using a split CER / CDI-DII sample.)
+    Each replicate resamples the clusters with replacement and recomputes
+    the indicator from the summed components.
+
+    Parameters
+    ----------
+    sub : pandas.DataFrame
+        Already-masked panel rows with the SUM_COLS x {_y0, _y1} columns.
+    cluster_col : str
+        Column holding the cluster key.
+    indicator : str
+        Indicator name; an unknown name gives NaN replicates.
+    n_boot : int
+        Number of replicates.
+    rng : numpy.random.Generator
+        Random generator, consumed in order.
+
+    Returns
+    -------
+    lo : float
+        2.5th percentile; NaN when the subset or every replicate is empty.
+    hi : float
+        97.5th percentile; NaN in the same cases.
+
+    Notes
+    -----
+    10_SQ2_indicators.county_bootstrap does not use this function: it feeds
+    all six indicators from one resample with a split CER / CDI-DII sample.
     """
     if len(sub) == 0:
         return float("nan"), float("nan")
@@ -699,12 +733,27 @@ def cluster_bootstrap_ci(sub: pd.DataFrame, cluster_col: str, indicator: str,
 
 def state_county_bootstrap(panel: pd.DataFrame, mask: pd.Series, indicator: str,
                            n_boot: int, rng: np.random.Generator) -> tuple[float, float]:
-    """Within-state county-cluster bootstrap CI for one state aggregate indicator.
+    """Return a within-state county-cluster bootstrap CI for one indicator.
 
-    *panel* is the tract panel of component sums, *mask* the rows of one State,
-    *indicator* the indicator name (CER, CDI, ...), *n_boot* the replicates and
-    *rng* the generator. Returns cluster_bootstrap_ci's 95 % percentile (lower,
-    upper), resampling counties (county_fips) within the State."""
+    Parameters
+    ----------
+    panel : pandas.DataFrame
+        Tract panel of component sums.
+    mask : pandas.Series
+        Boolean mask of the rows of one state.
+    indicator : str
+        Indicator name (CER, CDI, ...).
+    n_boot : int
+        Number of replicates.
+    rng : numpy.random.Generator
+        Random generator.
+
+    Returns
+    -------
+    tuple of float
+        Lower and upper 95% percentile bounds from `cluster_bootstrap_ci`,
+        resampling counties (county_fips) within the state.
+    """
     return cluster_bootstrap_ci(panel[mask], "county_fips", indicator, n_boot, rng)
 
 
@@ -713,13 +762,21 @@ def state_county_bootstrap(panel: pd.DataFrame, mask: pd.Series, indicator: str,
 # =============================================================
 
 def average_ranks(a: np.ndarray) -> np.ndarray:
-    """
-    Fractional ranks 1..n where TIED values share their MEAN rank (the scipy
-    rankdata method="average" convention). Ordinal ranks (argsort().argsort())
-    give tied values distinct consecutive ranks, which biases the Mann-Whitney U
-    whenever ties are present -- and CER == 1.0 for every full-exit unit, so ties
-    are guaranteed in the group comparisons that call mwu_normal_approx. Inputs
-    are assumed finite (the caller strips NaN).
+    """Return ranks 1..n with tied values sharing their mean rank.
+
+    This is scipy's rankdata method="average". Ordinal ranks would give
+    ties distinct ranks and bias the Mann-Whitney U, and ties are certain
+    in the group comparisons because CER == 1.0 for every full-exit unit.
+
+    Parameters
+    ----------
+    a : numpy.ndarray
+        Finite values; the caller strips NaN.
+
+    Returns
+    -------
+    numpy.ndarray
+        Float ranks aligned with `a`.
     """
     order = a.argsort(kind="stable")
     sorted_a = a[order]
@@ -733,23 +790,32 @@ def average_ranks(a: np.ndarray) -> np.ndarray:
 
 
 def mwu_normal_approx(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
-    """
-    Two-sided Mann-Whitney U with a tie-corrected normal-approximation p-value.
-    Uses average (mid-)ranks via average_ranks so BOTH the U statistic and its
-    variance are tie-consistent (no continuity correction -> matches scipy
-    method="asymptotic", use_continuity=False).
+    """Run a two-sided Mann-Whitney U test with a tie-corrected normal p.
 
-    This variant FILTERS NaN: it strips non-finite values from each group
-    before ranking and returns (nan, nan) when either group is then empty.
-    The dynamic-indicator comparisons need that, because an indicator is NaN
-    wherever its denominator was zero.
+    Mid-ranks from `average_ranks` make both U and its variance
+    tie-consistent; with no continuity correction the result matches
+    scipy's method="asymptotic", use_continuity=False.
 
-    This is the project's ONLY Mann-Whitney implementation: 10_SQ2_indicators
-    (income terciles) calls it here.
-    13_figures.py only consumes the p-values from the CSVs and computes no MWU
-    of its own.
+    Parameters
+    ----------
+    x : numpy.ndarray
+        Values of the first group.
+    y : numpy.ndarray
+        Values of the second group.
 
-    *x* and *y* are the two groups' values. Returns (U of x, two-sided p).
+    Returns
+    -------
+    u : float
+        U statistic of `x`; NaN when either group has no finite value.
+    p : float
+        Two-sided p-value; NaN in the same case.
+
+    Notes
+    -----
+    Non-finite values are stripped from each group before ranking,
+    because an indicator is NaN wherever its denominator was zero. This is
+    the project's only Mann-Whitney implementation (10_SQ2_indicators,
+    income terciles); 13_figures.py reads the p-values from the CSVs.
     """
     x = x[np.isfinite(x)]
     y = y[np.isfinite(y)]
@@ -768,13 +834,19 @@ def mwu_normal_approx(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
 
 
 def holm_pvalues(pvals: dict[str, float]) -> dict[str, float]:
-    """
-    Holm-Bonferroni step-down adjusted p-values across a small fixed family of tests
-    (monotone non-decreasing in sorted order, capped at 1.0). Non-finite p-values are
-    excluded from the family and returned as NaN.
+    """Adjust a small family of p-values by the Holm-Bonferroni step-down.
 
-    *pvals* maps each test to its raw p. Returns the same keys with Holm-adjusted
-    values (NaN for a non-finite input).
+    Parameters
+    ----------
+    pvals : dict of {str : float}
+        Raw p-value of each test.
+
+    Returns
+    -------
+    dict
+        The same keys with Holm-adjusted values, monotone non-decreasing
+        in sorted order and capped at 1.0. A non-finite input is left out
+        of the family and returned as NaN.
     """
     finite = {k: v for k, v in pvals.items() if np.isfinite(v)}
     items = sorted(finite.items(), key=lambda kv: kv[1])
@@ -788,28 +860,37 @@ def holm_pvalues(pvals: dict[str, float]) -> dict[str, float]:
 
 
 # =============================================================
-# 8  CONSOLE — the group-comparison table
+# 8  CONSOLE: the group-comparison table
 # =============================================================
-# ASCII only (Windows consoles default to cp1252 and choke on box-drawing /
-# arrow glyphs), matching the calling stage's console.
+# ASCII only, because Windows consoles default to cp1252.
 
 def print_comparison(df: pd.DataFrame, key_col: str, groups: list[str],
                      agg_col: str, test_row: str, p_col: str,
                      test_title: str, indent: str = "    ") -> None:
-    """
-    Compact per-indicator group comparison for
-    10_SQ2_indicators.income_group_tests. One row per indicator; one column per
-    group holding that group's POOLED aggregate; then
-    the group-vs-group test p-value and a '*' when p < 0.05. The full per-group detail
-    (CIs, medians, counts) still goes to the CSV; here we show only the comparison the
-    step is actually making.
+    """Print a compact per-indicator group comparison.
 
-      df       results frame from 10_SQ2_indicators.income_group_tests
-      key_col  column naming the group ("group")
-      groups   descriptive group labels to show as columns (e.g. ["low","medium","high"])
-      agg_col  pooled-aggregate column ("pooled_aggregate")
-      test_row key_col value of the Mann-Whitney row (e.g. "low_vs_high_MWU")
-      p_col    p-value column to show (Holm-adjusted where available)
+    One row per indicator, one column per group with its pooled aggregate,
+    then the test p-value and a '*' when p < 0.05. The full per-group
+    detail goes to the CSV.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Results frame from 10_SQ2_indicators.income_group_tests.
+    key_col : str
+        Column naming the group, e.g. "group".
+    groups : list of str
+        Group labels to show as columns, e.g. ["low", "medium", "high"].
+    agg_col : str
+        Pooled-aggregate column, e.g. "pooled_aggregate".
+    test_row : str
+        `key_col` value of the test row, e.g. "low_vs_high_MWU".
+    p_col : str
+        Column of the p-value to show (Holm-adjusted where available).
+    test_title : str
+        Test name for the p-value column header.
+    indent : str, default "    "
+        Prefix of every printed line.
     """
     gw = 11
     head = f"{'indicator':<14}" + "".join(f"{g:>{gw}}" for g in groups)

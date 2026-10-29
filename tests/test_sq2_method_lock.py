@@ -1,34 +1,16 @@
-"""test_sq2_method_lock.py - the SQ2/H3 method lock (D8)
+"""Tests for the SQ2/H3 method choices of 10_SQ2_threshold.py.
 
-COVERS    10_SQ2_threshold.{_describe_tau_ci, assign_h3_verdict,
-          build_threshold_grid, describe_level_shift,
-          describe_threshold_pattern, estimate_eta_hat_sq} +3 more
-PINS      -
-FIXTURES  -
-DATA      synthetic only
-REGISTER  D-D; D8; D9
+The tests pin four properties that an edit could break silently. Hansen
+nonpar=1 is the primary Stage-2b nuisance scale, and nonpar=2 cannot reach
+a primary result. H3 reports the slope (inferential) and the level shift
+(descriptive) component-wise, with no composite rule. A disconnected LR
+confidence set stays a set and is never collapsed into an interval.
 
-Four properties, each of which a future edit could plausibly break silently:
-
-  1. Hansen `nonpar=1` is the PRIMARY Stage-2b nuisance scale, everywhere.
-  2. `nonpar=2` cannot reach a primary result — not as a default, not as a
-     fallback, not through a method string that mislabels it.
-  3. H3 reports SLOPE (inferential) and LEVEL (descriptive) COMPONENT-WISE. There
-     is no composite OR rule, no omnibus p-value and no significance claim
-     attached to the level shift.
-  4. A disconnected LR confidence SET is preserved as a set and never collapsed
-     into an interval.
-
-WHY THESE ARE SOURCE-LEVEL AS WELL AS BEHAVIOURAL
--------------------------------------------------
-Properties 2 and 3 are about what the code MUST NOT do. A behavioural test can
-only observe the paths that execute; a composite rule added on a branch that this
-data does not reach would pass every numeric assertion. So the prohibitions are
-checked against the source too.
-
-RUN
----
-  python -m pytest tests/test_sq2_method_lock.py -v
+Notes
+-----
+Synthetic data only. Where a property is a prohibition, the tests also
+inspect function signatures, because a behavioural test sees only the
+branches that run.
 """
 
 from __future__ import annotations
@@ -53,6 +35,30 @@ _spec.loader.exec_module(tr)
 
 
 def _case(seed: int = 7, n: int = 500):
+    """Fit a threshold model to synthetic data with a break at q = 0.012.
+
+    Parameters
+    ----------
+    seed : int, default 7
+        Seed of the random generator.
+    n : int, default 500
+        Number of observations.
+
+    Returns
+    -------
+    q : numpy.ndarray
+        Threshold variable.
+    X : numpy.ndarray
+        Empty control matrix of shape (n, 0).
+    fit : dict
+        Fit at the estimated threshold from estimate_threshold.
+    tau : float
+        Estimated threshold.
+    sse_seq : numpy.ndarray
+        Sum of squared residuals over the grid.
+    grid : numpy.ndarray
+        Candidate thresholds.
+    """
     rng = np.random.default_rng(seed)
     q = rng.uniform(0.002, 0.030, n)
     y = np.where(q <= 0.012, 0.1 + 2.0 * q, 0.25 + 0.5 * q) + rng.normal(0, 0.02, n)
@@ -69,8 +75,7 @@ class TestNonpar1IsPrimary:
         assert tr.ETA_NONPAR_DIAGNOSTIC == tr.ETA_NONPAR_KERNEL == 2
 
     def test_the_default_argument_is_the_quadratic(self):
-        """A caller that omits `nonpar` must get the PRIMARY method. This is the
-        single highest-traffic way the promotion could be undone."""
+        """Give a caller that omits `nonpar` the primary method."""
         sig = inspect.signature(tr.estimate_eta_hat_sq)
         assert sig.parameters["nonpar"].default == tr.ETA_NONPAR_PRIMARY == 1
 
@@ -105,31 +110,20 @@ class TestComponentWiseH3:
         assert f(-0.01, False) == tr.H3_PATTERN_NEITHER
 
     def test_a_negative_level_shift_is_not_adverse(self):
-        """Every outcome is oriented so positive = erosion, so only a POSITIVE
-        fitted shift is the adverse direction."""
+        """Treat only a positive shift as adverse; positive means erosion."""
         assert tr.describe_threshold_pattern(-0.5, True) == tr.H3_PATTERN_SLOPE_ONLY
         assert tr.describe_threshold_pattern(-0.5, False) == tr.H3_PATTERN_NEITHER
 
 
     def test_the_level_shift_carries_inference_only_under_its_own_caveat(self):
-        """Stage 4B, as D-D (2026-08-20) redefined it.
+        """Fence the Stage 4B jump test instead of forbidding it.
 
-        THIS TEST WAS INVERTED, DELIBERATELY. It used to assert that Stage 4B
-        grew NO level_jump_p / level_jump_se at all -- the D9 rule, which was
-        "the fitted level shift carries no inference, full stop". D-D replaces
-        that with a narrower and stronger rule: a jump test IS computed, and it
-        is fenced instead of forbidden. Three things now have to hold, and the
-        old assertion could not express any of them.
-
-        1. the test exists and is named for what it is conditional on
-           (`_jumpspec`), so a column name cannot be read as an unconditional
-           test for a discontinuity;
-        2. the caveat travels WITH the number, as a note column on every row;
-        3. it reaches no verdict -- pinned in tests/test_sq2_iut.py by a
-           mutation test, and by the signature check above.
-
-        The DESCRIPTIVE discontinuity itself still carries no significance
-        label, which is the part of the old rule that survives unchanged.
+        Three things must hold. The test is named for what it is conditional
+        on (`_jumpspec`), so a column cannot be read as an unconditional test
+        for a discontinuity. The caveat travels with the number. The test
+        reaches no verdict (also pinned by a mutation test in
+        tests/test_sq2_iut.py). The descriptive discontinuity itself carries
+        no significance label.
         """
         q, X, fit, tau, *_ = _case()
         rel = tr.regime_relationship(fit, tr.hc0_vcov(fit["Z"], fit["resid"]), tau)
@@ -192,11 +186,11 @@ class TestDependencePostureUnchanged:
 
 
 class TestLevelShiftCanNeverBecomeInferential:
-    """The semantic safeguard (author instruction, 2026-08-10).
+    """Keep inferential wording away from the descriptive level shift.
 
-    The fitted level shift is descriptive because NO formal continuity/jump test
-    is conducted. It must therefore be incapable of producing inferential wording
-    anywhere -- not in a verdict, not in a pattern label, not in a column name."""
+    The fitted level shift is descriptive, so it must not produce inferential
+    wording in a verdict, a pattern label or a note.
+    """
 
     _INFERENTIAL = ("h3 supported", "significant", "signficant", "reject",
                     "p-value", "p =", "confirmed", "evidence that h3",
@@ -204,8 +198,11 @@ class TestLevelShiftCanNeverBecomeInferential:
 
 
     def test_a_positive_level_shift_alone_never_yields_a_supported_verdict(self):
-        """Exhaustive over the verdict's actual inputs: whatever the level shift
-        is, it is not one of them, so no value of it can reach 'H3 supported'."""
+        """Withhold 'H3 supported' without slope evidence, over all inputs.
+
+        The level shift is not an input of the verdict, so no value of it can
+        reach a supported verdict.
+        """
         for est_ok in (True, False):
             for ident_ok in (True, False):
                 for exist in (True, False):

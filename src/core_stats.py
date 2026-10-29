@@ -1,33 +1,22 @@
-"""core_stats.py - the shared numerical definitions: quantiles, B19001, terciles
+"""Shared numerical rules: weighted quantiles, ACS brackets, terciles.
 
-PURPOSE   Holds every numerical rule that more than one question family uses,
-          so it is defined once: the weighted quantile, the ACS B19001 income
-          brackets, the national income-tercile cut, block Moran's I and CPI-U
-          restatement. Nothing here knows what a FIAR is, what CBO published or
-          which hypothesis is tested. Consumers: 07, 07b, 09, 09b,
-          09d, 09e, 10_SQ2_indicators, 10_SQ2_threshold, 11 and sq1_core.
-INPUTS    none (library). national_income_tercile_cuts reads the fiar_tract
-          parquet whose path the caller passes, when called.
-OUTPUTS   1 quantiles   weighted_quantiles
-          2 B19001      B19001_BOUNDS, B19001_MIDPOINTS, B19001_COLS,
-                        B19001_OPEN_CLASS, B19001_OPEN_TOP_OPENS_AT,
-                        B19001_OPEN_TOP_CLOSE
-          3 terciles    national_income_tercile_cuts
-          4 Moran's I   morans_i_block_residuals
-          5 deflator    deflate_to
-CONTENTS  1 WEIGHTED QUANTILES          weighted_quantiles
-          2 ACS B19001 INCOME BRACKETS  (constants)
-          3 THE ONE INCOME-TERCILE CUT  national_income_tercile_cuts
-          4 BLOCK MORAN'S I             morans_i_block_residuals
-          5 CPI-U DEFLATOR ARITHMETIC   deflate_to
-CONTRACT  Core layer: see core_io's LAYERING RULE. Importing this module prints
-          nothing, reads or writes no file, runs no subprocess and mutates no
-          global state; pandas and scipy are imported inside the functions that
-          need them. Every function is pure except national_income_tercile_cuts
-          (reads its parquet when called, cached by path).
-          tests/test_b19001_definitions_agree.py reads the B19001_* assignments
-          by AST and compares them with 04, 05, 07, 10 and 13.
-REGISTER  SQ1 close-out; Package B; CL-2; SQ1-F; A8.5
+The module defines once each numerical rule that more than one question
+family uses: the weighted quantile, the ACS B19001 income brackets, the
+national income-tercile cut, block Moran's I and CPI-U restatement. It
+holds no FIAR definition, benchmark or hypothesis. Stages 07, 07b, 09,
+09b, 09d, 09e, 10_SQ2_indicators, 10_SQ2_threshold and 11 and the library
+sq1_core use it.
+
+Notes
+-----
+The module belongs to the core layer (see the layering rule in core_io).
+Importing it prints nothing, reads or writes no file, runs no subprocess
+and changes no global state; pandas and scipy are imported inside the
+functions that need them. Every function is pure except
+`national_income_tercile_cuts`, which reads its parquet when called and
+caches the result by path. tests/test_b19001_definitions_agree.py reads
+the B19001_* assignments by AST and compares them with 04, 05, 07, 10
+and 13.
 """
 
 from __future__ import annotations
@@ -39,72 +28,67 @@ from collections.abc import Sequence
 import numpy as np
 
 # =============================================================
-# 1  WEIGHTED QUANTILES  (one implementation, used for EVERY estimand)
+# 1  WEIGHTED QUANTILES
 # =============================================================
-# WHY THIS MODULE EXISTS. A weighted quantile is used by SQ1 (09-09e), by SQ2
-# (10_SQ2_indicators, 10_SQ2_threshold). Kept in
-# sq1_core.py, that left three options and no good one: the other families
-# import the SQ1 library and the layering rule is broken; they keep their own
-# copy and the copies drift, which is precisely what sq1_core.py was created to
-# end; or the function lives in a layer that is no family's. It lives here.
+# SQ1 (09-09e) and SQ2 (10_SQ2_indicators, 10_SQ2_threshold) both use a
+# weighted quantile. It is not an SQ1 concept, so it lives in this layer: in
+# sq1_core the other families would either break the layering rule by
+# importing it or keep copies that drift.
 #
-# A weighted quantile is not an SQ1 concept. It is the same algorithm whichever
-# question asks for it, and nothing about it changes if the SQ1 benchmarks change.
+# Kept out of this module: equal_weights, weighted_share_above,
+# weighted_share_within and central_interval, because nothing outside SQ1
+# calls them; county_block_bootstrap, percentile_ci (sq1_core) and 09b's
+# holm_adjust, because SQ2 has its own resampling and multiplicity code in
+# sq2_core and 10_SQ2_indicators, and moving them would add a second
+# bootstrap definition.
 #
-# NOT here, and each for a reason:
-#
-#   equal_weights, weighted_share_above, weighted_share_within, central_interval
-#         pure enough to qualify, but nothing outside SQ1 calls them. Moving a
-#         function no second consumer needs is a guess about a future caller.
-#   county_block_bootstrap, percentile_ci (sq1_core) and 09b's holm_adjust
-#         SQ2 has its own resampling and multiplicity machinery in sq2_core and
-#         10_SQ2_indicators; extracting these would create a second definition
-#         of a bootstrap rather than remove one.
-#
-# The rule for adding to this file: a helper belongs here when it carries no
-# domain concept AND at least two stages in different question-families already
-# call it. One caller is not a shared layer.
+# A helper belongs here when it carries no domain concept and stages in at
+# least two question families already call it.
 
 def weighted_quantiles(
     values: np.ndarray,
     weights: np.ndarray,
     quantiles: Sequence[float],
 ) -> list[float]:
-    """
-    THE canonical weighted-quantile implementation.
+    """Return weighted quantiles with midpoint interpolation.
 
-    Equal tract weighting and policy weighting are the SAME algorithm called
-    with different weights — unit weights for equal weighting, n_policies for
-    policy weighting. Keeping one implementation is what makes the two
-    estimands genuinely comparable; two implementations would differ in their
-    interpolation rule and the difference would be silently attributed to the
-    weighting.
-
-    Algorithm: sort by value, place each observation at the MIDPOINT of its own
-    cumulative-weight interval, and linearly interpolate between those
-    midpoints. With unit weights this is the Hazen (type-5) quantile
-    definition; for an odd number of observations it returns exactly the middle
-    order statistic, so the equal-weighted median equals the plain median.
-
-    Observations with a non-finite value, a non-finite weight, or a
-    non-positive weight are dropped. If nothing usable remains (which happens
-    in degenerate bootstrap resamples of a thin stratum) the function returns
-    NaN rather than indexing into an empty array.
+    Equal tract weighting and policy weighting call this one function with
+    different weights, so the two estimands cannot differ in their
+    interpolation rule.
 
     Parameters
     ----------
-    values : np.ndarray
-        Per-observation values (e.g. per-tract FIAR).
-    weights : np.ndarray
-        Per-observation weights (unit weights for equal tract weighting;
-        n_policies for policy weighting).
-    quantiles : Sequence[float]
-        Quantile levels IN PERCENT, e.g. [10, 50, 90].
+    values : numpy.ndarray
+        Per-observation values, e.g. tract FIAR.
+    weights : numpy.ndarray
+        Per-observation weights: unit weights for equal tract weighting,
+        n_policies for policy weighting.
+    quantiles : sequence of float
+        Quantile levels in percent, e.g. [10, 50, 90].
 
     Returns
     -------
-    list[float]
-        Quantile values, in the order requested.
+    list of float
+        Quantile values in the requested order; all NaN when no
+        observation is usable.
+
+    Raises
+    ------
+    ValueError
+        If `values` and `weights` differ in shape.
+
+    Notes
+    -----
+    The function sorts by value, places each observation at the midpoint of
+    its cumulative-weight interval and interpolates linearly between those
+    midpoints. With unit weights this is the Hazen (type-5) quantile
+    definition; for an odd number of observations it returns exactly the
+    middle order statistic, so the equal-weighted median equals the plain median.
+
+    Observations with a non-finite value, a non-finite weight or a
+    non-positive weight are dropped. Degenerate bootstrap resamples of a
+    thin stratum can leave none, and the function then returns NaN instead
+    of indexing an empty array.
     """
     values  = np.asarray(values,  dtype=float)
     weights = np.asarray(weights, dtype=float)
@@ -128,40 +112,38 @@ def weighted_quantiles(
 
 
 # =============================================================
-# 2  ACS B19001 INCOME BRACKETS  (the bounds and midpoints live here)
+# 2  ACS B19001 INCOME BRACKETS
 # =============================================================
-# The sixteen household-income classes of ACS table B19001, in the published
-# class order that B19001_COLS records: their USD bounds (B19001_BOUNDS), with
-# the open top class closed at B19001_OPEN_TOP_CLOSE, a value this project
-# chooses, and their midpoints (B19001_MIDPOINTS), derived from those bounds.
+# The sixteen household-income classes of ACS table B19001 in published
+# order (B19001_COLS), their USD bounds (B19001_BOUNDS) and their midpoints
+# (B19001_MIDPOINTS), derived from the bounds. The open top class is closed
+# at B19001_OPEN_TOP_CLOSE, a value this project chooses.
 #
-# 09_SQ1_national.py and 10_SQ2_threshold.py both import B19001_MIDPOINTS and
-# B19001_COLS from here; B19001_COLS is the key order of B19001_BOUNDS, which
-# B19001_MIDPOINTS shares, and that order is what fixes the FIAR_k column order
-# of the shared fiar_tract file.
-# 07_acs_nfip_match.py and 10_SQ2_threshold.py spell no B19001 table of their
-# own: 07 takes its column list from B19001_COLS and its rescue interpolator's
-# bounds from B19001_BOUNDS, and 10 its bounds (top class reopened, as noted
-# below) from B19001_BOUNDS.
-# 04_acs_data_load.py, 05_acs_quality_check.py and 13_figures.py still spell
-# the sixteen names for their own purposes (column labels, raw bin order and
-# display labels); tests/test_b19001_definitions_agree.py holds the deriving
-# places to an independent table of the values and every place, deriving or
-# spelling, to these names in this order.
+# 09_SQ1_national.py and 10_SQ2_threshold.py import B19001_MIDPOINTS and
+# B19001_COLS. B19001_COLS is the key order of B19001_BOUNDS and
+# B19001_MIDPOINTS, and that order fixes the FIAR_k column order of the
+# shared fiar_tract file. 07_acs_nfip_match.py takes its column list from
+# B19001_COLS and its rescue interpolator's bounds from B19001_BOUNDS;
+# 10_SQ2_threshold.py takes its bounds (top class reopened) from
+# B19001_BOUNDS. 04_acs_data_load.py, 05_acs_quality_check.py and
+# 13_figures.py spell the sixteen names for their own purposes (column
+# labels, raw bin order, display labels).
+# tests/test_b19001_definitions_agree.py checks the deriving places against
+# an independent table of the values, and every place against these names
+# in this order.
 
-#: The open top class, the published edge it opens at, and the value this project
-#: closes it at. The closure is an ASSUMPTION, not a Census figure: it is what the
-#: top midpoint is the centre of and what 07's vintage rescue interpolates
-#: towards. 10_SQ2_threshold's interpolation variant deliberately
-#: leaves the class open (its own B19001_BOUNDS sets the top upper bound to
-#: infinity); that variant is the one place the closure does not reach.
+#: The open top class, the published edge it opens at, and the value this
+#: project closes it at. The closure is a project assumption, not a Census
+#: figure: the top midpoint is the centre of the closed class, and 07's
+#: vintage rescue interpolates towards the closure. 10_SQ2_threshold's
+#: interpolation variant leaves the class open (its own B19001_BOUNDS sets
+#: the top upper bound to infinity); the closure does not reach it.
 B19001_OPEN_CLASS: str = "hh_200k_plus"
 B19001_OPEN_TOP_OPENS_AT: float = 200_000.0
 B19001_OPEN_TOP_CLOSE: float = 300_000.0
 
-#: (lower, upper) USD bounds of the sixteen classes, in the published order. This is
-#: THE definition: the midpoints below, 07's rescue interpolator and 10's bounds
-#: all derive from it.
+#: (lower, upper) USD bounds of the sixteen classes in published order. The
+#: midpoints below, 07's rescue interpolator and 10's bounds derive from it.
 B19001_BOUNDS: dict[str, tuple[float, float]] = {
     "hh_lt10k":     (0.0,        10_000.0),
     "hh_10k_15k":   (10_000.0,   15_000.0),
@@ -180,76 +162,84 @@ B19001_BOUNDS: dict[str, tuple[float, float]] = {
     "hh_150k_200k": (150_000.0, 200_000.0),
     B19001_OPEN_CLASS: (B19001_OPEN_TOP_OPENS_AT, B19001_OPEN_TOP_CLOSE),
 }
-#: Midpoints in USD: the centre of each class, the top one under the closure above.
+#: Midpoints in USD: the centre of each class, the top one under the closure.
 B19001_MIDPOINTS: dict[str, float] = {
     col: (lo + hi) / 2 for col, (lo, hi) in B19001_BOUNDS.items()}
 B19001_COLS: list[str] = list(B19001_BOUNDS.keys())
 
 
 # =============================================================
-# 3  THE ONE INCOME-TERCILE CUT
+# 3  INCOME-TERCILE CUT
 # =============================================================
-# TWO NAMED EXCEPTIONS TO "no domain concept":
+# B19001_MIDPOINTS and national_income_tercile_cuts are two exceptions to
+# "no domain concept": they carry an ACS table number and a tract panel
+# weighted by in-force policies. The midpoints sit here because 07, 07b, 09,
+# 10_SQ2_threshold and 11 read them and would otherwise each keep a copy.
+# For the tercile cut the case is open: only SQ2 calls it, and sq2_core
+# could hold it as well.
 #
-#     B19001_MIDPOINTS and national_income_tercile_cuts DO carry a domain
-#     concept -- an ACS table number, and a tract panel weighted by in-force
-#     policies. The midpoints are here because the alternative is a copy per
-#     consumer (07, 07b, 09, 10_SQ2_threshold and 11 read them). For the
-#     tercile cut that argument is open: only SQ2 calls it, and sq2_core is now
-#     a non-numbered home for it (register finding, D3.0).
-#
-#     The cut is the project's single definition of "low / medium / high income".
-#     Every such statement in the thesis -- 10_SQ2_threshold's tercile
-#     extensions, 10_SQ2_indicators' income groups and, through
-#     dyn_income_group_national.csv, 13_figures' income-tercile figure -- must
-#     rest on the same two dollar figures, and a definition reachable only by
-#     importing an analysis stage is a definition that will be copied.
-#
-#     What these do NOT bring with them is any benchmark, verdict or FIAR
-#     definition, so the layering rule is unchanged in substance.
+# The cut is the project's single definition of low, medium and high
+# income. 10_SQ2_threshold's tercile extensions, 10_SQ2_indicators' income
+# groups and, through dyn_income_group_national.csv, 13_figures'
+# income-tercile figure must rest on the same two dollar figures, and a
+# definition reachable only by importing an analysis stage would be copied.
+# Neither exception brings a benchmark, verdict or FIAR definition into
+# this layer.
 
 @functools.cache
 def national_income_tercile_cuts(fiar_tract_path: str) -> tuple[float, float]:
+    """Return the national policy-weighted income-tercile cut points.
+
+    The two cut points are the project-wide bounds between low, medium and
+    high income.
+
+    Parameters
+    ----------
+    fiar_tract_path : str
+        Path to the baseline fiar_tract parquet with the columns
+        median_hh_income and n_policies.
+
+    Returns
+    -------
+    lo_cut : float
+        Lower cut point of tract median household income.
+    hi_cut : float
+        Upper cut point of tract median household income.
+
+    Raises
+    ------
+    FileNotFoundError
+        If `fiar_tract_path` does not exist.
+
+    Notes
+    -----
+    The cut points are the terciles of tract median household income
+    (B19013), weighted by baseline in-force policies (n_policies), over the
+    full baseline fiar_tract panel with every state. The cut therefore does
+    not depend on the geographic scope of the calling analysis: a run on a
+    subsample classifies its tracts by the national dollar bands, so "low
+    income" means one pair of dollar figures everywhere in the thesis.
+
+    The same holds across time passes. Every run cuts the bands on the 2023
+    panel of the primary [2023, 2024] pass, and the [2024, 2025] pass reads
+    that file instead of cutting on its own baseline. Otherwise a tract could
+    change band between the two intervals only because the cut points moved,
+    and the two intervals are published side by side (docs/decisions_sq4.md,
+    D-J item 3). `10_SQ2_threshold.tercile_cut_source()` resolves the path
+    and returns the manifest block that records which file the bands came
+    from. Callers are 10_SQ2_threshold.py (tercile extensions) and
+    10_SQ2_indicators.py (assign_income_groups, whose
+    dyn_income_group_national.csv carries the figures to 13_figures.py).
+
+    Callers assign membership with one rule: income <= lo_cut is low,
+    lo_cut < income <= hi_cut is medium, income > hi_cut is high, and a
+    missing income is in no group. The function reads the file when called,
+    never at import, and caches the result by path because the national
+    distribution is fixed within a run. `weighted_quantiles` uses a stable
+    sort, so the cut points do not depend on the tie order among tracts
+    with the same income.
     """
-    (lo_cut, hi_cut): THE canonical project-wide low/medium/high income bands.
-
-    Policy-weighted NATIONAL terciles of tract median household income (B19013),
-    weight = baseline in-force policies (n_policies), over the FULL baseline
-    fiar_tract panel at *fiar_tract_path* — EVERY state, read straight from the
-    parquet, so the cut is INDEPENDENT of whatever geographic scope the calling
-    analysis happens to be running. That independence is the point: a run on a
-    geographic subsample classifies its tracts by the SAME national dollar bands
-    as the national run rather than re-cutting on the subsample, and
-    "low income" therefore denotes one pair of dollar figures everywhere in the
-    thesis.
-
-    THE SAME INDEPENDENCE HOLDS ACROSS TIME PASSES. The bands are cut on the
-    PRIMARY [2023, 2024] pass's 2023 panel in EVERY run: the [2024, 2025]
-    pass reads that one file instead of re-cutting on its own baseline.
-    Otherwise a tract could be "low income" in one interval's tables and
-    "medium" in another's purely because the cut points moved — and the two
-    intervals are published side by side (docs/decisions_sq4.md, D-J item 3),
-    where bands that do not mean the same thing are worse than no bands. The path is
-    resolved by `10_SQ2_threshold.tercile_cut_source()`, which also returns the
-    manifest block recording WHICH file a run's bands came from.
-
-    Consumers: 10_SQ2_threshold.py (tercile extensions), 10_SQ2_indicators.py
-    (Step I3 assign_income_groups, whose dyn_income_group_national.csv carries
-    the two figures onward to 13_figures.py).
-
-    Membership is settled by the CALLER, which must use the same rule
-    everywhere: inc <= lo_cut is low, lo_cut < inc <= hi_cut is medium,
-    inc > hi_cut is high; a missing income falls in NO group.
-
-    Reads a file when called (never at import time), and is cached by path
-    because the national distribution is fixed within a run.
-
-    QUANTILE ALGORITHM. THE WORK IS DONE BY weighted_quantiles above — midpoint
-    interpolation on a STABLE mergesort, so the cut point does not depend on the
-    tie order numpy happens to produce among tracts sharing an income value; an
-    unstable sort is not a reproducible basis for a project-wide classification.
-    """
-    import pandas as pd  # local: see IMPORT CONTRACT
+    import pandas as pd  # local: keeps the module import free of pandas
 
     if not os.path.exists(fiar_tract_path):
         raise FileNotFoundError(
@@ -270,40 +260,56 @@ def national_income_tercile_cuts(fiar_tract_path: str) -> tuple[float, float]:
 # =============================================================
 # 4  BLOCK MORAN'S I
 # =============================================================
-# WHY morans_i_block_residuals SATISFIES THE RULE ABOVE. Stages in two
-# question-families called it -- 09c (SQ1, deleted in CL-5.3) and 10_SQ2_threshold (SQ2) -- so the
-# choice is the familiar one between a shared layer and copies of one formula.
+# The function carries no domain concept: it computes Moran's I of an
+# arbitrary vector under block co-membership weights. 10_SQ2_threshold calls
+# it for its regression residuals.
 #
-# It carries no domain concept: it is Moran's I of an arbitrary vector under block
-# co-membership weights, and knows nothing about counties, tracts, residuals or
-# hypotheses beyond the names in its docstring.
-#
-# NOT to be confused with 10_SQ2_indicators.morans_i_county_block, which is a
-# different statistic on a different object: that one takes tract-level INDICATORS
-# and gets its p from a permutation test; this one takes a residual vector and uses
-# the normal approximation. Neither replaces the other, and neither was merged into
-# the other on the strength of a shared surname.
+# It differs from 10_SQ2_indicators.morans_i_county_block, which takes
+# tract-level indicators and gets its p-value from a permutation test; this
+# function takes a residual vector and uses the normal approximation.
+# Neither replaces the other.
 
 def morans_i_block_residuals(values, blocks):
-    """Block Moran's I of *values* under co-membership weights within *blocks*.
+    """Compute block Moran's I under within-block co-membership weights.
 
-    A geometry-free proxy for spatial autocorrelation, for a pipeline that carries
-    no tract polygons: two observations are "neighbours" iff they sit in the same
-    block (in this project, the same county), with row-standardised weights
-    w_ij = 1/(m_c - 1) for i != j in block c of size m_c.
+    Parameters
+    ----------
+    values : array_like
+        Values to test, e.g. regression residuals.
+    blocks : array_like
+        Block label of each value, aligned with `values`; in this project
+        the county.
 
-    Returns (I, E[I], z, p) with E[I] = -1/(n-1) and p from the normal
-    approximation (standard result for Moran's I). z'Wz uses the closed form
-    (sum_c z_c)^2 - sum_c z_c^2 per block, so the whole statistic stays O(n)
-    rather than materialising an n x n weight matrix.
+    Returns
+    -------
+    I : float
+        Moran's I; NaN when no block has two members or the values do not
+        vary.
+    E : float
+        Expected value of I, -1/(n-1); NaN in the same cases as `I`.
+    z : float
+        The z-score of I; NaN when its variance is not positive.
+    p : float
+        Two-sided p-value from the normal approximation.
 
-    Single-member blocks ("islands") have no neighbours. They still enter the
-    denominator z'z but contribute nothing to z'Wz, which mildly deflates I toward
-    zero — i.e. this proxy is CONSERVATIVE. The strict convention drops islands;
-    they are kept here so the statistic uses the full vector it was handed.
+    Notes
+    -----
+    The statistic is a geometry-free proxy for spatial autocorrelation,
+    because the pipeline carries no tract polygons. Two observations are
+    neighbours if they sit in the same block, with row-standardised weights
+    w_ij = 1/(m_c - 1) for i != j in block c of size m_c. The p-value uses
+    the normal approximation (standard result for Moran's I). z'Wz uses the
+    closed form (sum_c z_c)^2 - sum_c z_c^2 per block, so the statistic is
+    O(n) and builds no n x n weight matrix.
+
+    Single-member blocks (islands) have no neighbours. They enter the
+    denominator z'z but add nothing to z'Wz, which pulls I mildly toward
+    zero, so the proxy is conservative. The strict convention drops
+    islands; the function keeps them so that it uses the whole vector it
+    receives.
     """
-    import pandas as pd  # local: see IMPORT CONTRACT
-    from scipy import stats  # local: see IMPORT CONTRACT
+    import pandas as pd  # local: keeps the module import free of pandas
+    from scipy import stats  # local: keeps the module import free of scipy
 
     values = np.asarray(values, dtype=float)
     z = values - values.mean()
@@ -330,16 +336,12 @@ def morans_i_block_residuals(values, blocks):
 # =============================================================
 # 5  CPI-U DEFLATOR ARITHMETIC
 # =============================================================
-# Restating dollars is not an SQ1 concept, and 15 needs it (03b did too): a
-# shared algorithm belongs in this layer, so that no stage reaches across a
-# layer boundary for it. The SQ1 layering exception is for PUBLISHED
-# SOURCE FACTS — numbers a citable publication printed — and this is
-# arithmetic, which moves a number.
-#
-# It is PURE: it takes the CPI-U table as a PARAMETER rather than reaching for
-# a global or a file, so this module still reads nothing when imported, and a
-# caller cannot deflate with a table it never validated. The VALUES live in
-# data/reference/cpi_u_reference.csv and are read by core_io.load_cpi_u().
+# Restating dollars is arithmetic, not an SQ1 concept, and 09 and 15 use
+# it, so it lives in this layer and no stage reaches across a layer boundary
+# for it. The SQ1 layering exception covers published source facts (numbers
+# a citable publication printed), not arithmetic that moves a number.
+# The CPI-U values live in data/reference/cpi_u_reference.csv, and
+# core_io.load_cpi_u() reads them.
 
 def deflate_to(
     value: float,
@@ -347,17 +349,36 @@ def deflate_to(
     to_year: int,
     cpi_u: dict[int, float],
 ) -> float:
-    """*value*, expressed in *from_year* dollars, restated in *to_year* dollars.
+    """Restate a dollar amount from one year's dollars in another's.
 
-    Needed because ACS 5-year estimates are published in the dollars of their
-    FINAL survey year: the 2019-2023 vintage is in 2023 dollars and the
-    2020-2024 vintage in 2024 dollars. Comparing a premium-to-income ratio
-    across vintages without restating the denominator would attribute pure price
-    inflation to the change of vintage.
+    ACS 5-year estimates are published in the dollars of their final survey
+    year: the 2019-2023 vintage in 2023 dollars, the 2020-2024 vintage in
+    2024 dollars. A premium-to-income ratio compared across vintages
+    without restating the denominator would attribute price inflation to
+    the change of vintage.
 
-    *cpi_u* is {year: index value}, as returned by core_io.load_cpi_u(). It is a
-    PARAMETER rather than a module global so that this function reads no file and
-    so that a caller cannot deflate with a table it never validated.
+    Parameters
+    ----------
+    value : float
+        Amount in `from_year` dollars.
+    from_year : int
+        Year whose dollars `value` is expressed in.
+    to_year : int
+        Year whose dollars to restate `value` in.
+    cpi_u : dict of {int : float}
+        CPI-U index value by year, as returned by `core_io.load_cpi_u()`.
+
+    Returns
+    -------
+    float
+        `value` times cpi_u[to_year] / cpi_u[from_year]; NaN when either
+        year is missing from `cpi_u`.
+
+    Notes
+    -----
+    The CPI-U table is a parameter, not a module global, so that the
+    function reads no file and a caller cannot deflate with a table it
+    never validated.
     """
     if from_year not in cpi_u or to_year not in cpi_u:
         return float("nan")

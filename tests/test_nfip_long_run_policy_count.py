@@ -1,55 +1,19 @@
-"""test_nfip_long_run_policy_count.py - 15's national policies-in-force series
+"""Tests for stage 15's national policies-in-force series and its figures.
 
-COVERS    15_nfip_long_run_policy_count.{_in_force_sql, add_derived_columns,
-          bridge_table, gate_verdicts, local_series, OpenFemaClient._get,
-          fema_published_pif, long_run_table, draw_long_run,
-          write_sfh_premium_figure} and its constants
-PINS      -
-FIXTURES  mod, source, series, synthetic, synth_result
-DATA      reads tracked output/ tables and data/reference/ files
-REGISTER  F-105; CL-4.12; F-127; D4.4; FIG-LR; FIG-PR2
+Most ways of getting the yearly headline wrong give a plausible number:
+counting rows instead of insured units understates the stock by about
+20%, de-duplicating on a field that is not a policy key understates it
+again, and zeros for 2000-2008 would read as "the NFIP had no policies".
+The tests pin the 2009 start, SUM(policyCount) as the headline, the
+snapshot boundaries, the 2025 gate, the arithmetic, the output trees and
+the long-run and SFH premium figures.
 
-PURPOSE
--------
-15_nfip_long_run_policy_count.py reports a single headline number per year, and
-almost every way of getting that number wrong produces a plausible-looking one.
-Counting rows instead of insured units understates the national stock by about
-20%; de-duplicating on a field that is not a policy key would understate it
-again; emitting zeros for 2000-2008 would turn "FEMA does not hold these
-records" into "the NFIP had no policies"; and computing 2025 from a
-right-censored extract would report a 30% collapse that did not happen.
-
-None of those failures announces itself in the output, so they are asserted
-here instead.
-
-WHAT IS TESTED
---------------
-  * the series starts in 2009 because the data start there, and pre-2009 is
-    documented as unobservable rather than emitted as zero;
-  * the headline is SUM(policyCount) and the row count is carried only as a
-    diagnostic;
-  * the snapshot boundaries — termination and cancellation — behave exactly as
-    the canonical predicate says, tested on synthetic records built to sit on
-    the boundary;
-  * records with policyCount > 1 survive, and identical records are not
-    collapsed;
-  * 2025 is taken from the local extract like every other year (author decision
-    2026-10-05, F-105), and is published only behind two local-vs-API checks,
-    at 2024-12-31 and 2025-12-31, whose threshold was fixed before the
-    comparison; without an API answer it is NA, not a number;
-  * the year-over-year and index arithmetic is exact;
-  * no historical owner-occupied-SFH series is produced;
-  * the stage writes nowhere near the frozen figure pipeline or the SQ1-SQ3
-    output trees.
-
-The boundary and counting tests run against a small synthetic parquet built in
-tmp_path, not against the 4.7 GB extract: the property under test is the
-predicate's behaviour at a boundary, and a fixture that puts records exactly on
-it tests that far more sharply than a national aggregate ever could.
-
-RUN
----
-  python -m pytest tests/test_nfip_long_run_policy_count.py -v
+Notes
+-----
+The boundary and counting tests use a small synthetic parquet built in
+tmp_path, with records exactly on each boundary. Other tests read the
+tracked tables under output/ and the files under data/reference/ and are
+skipped when the series is not built.
 """
 
 from __future__ import annotations
@@ -74,7 +38,13 @@ SERIES_CSV = os.path.join(OUT_DIR, "nfip_policies_in_force_2009_2025.csv")
 
 @pytest.fixture(scope="module")
 def mod():
-    """15_nfip_long_run_policy_count.py, loaded once for the module."""
+    """Load 15_nfip_long_run_policy_count.py once for the module.
+
+    Returns
+    -------
+    module
+        The stage module.
+    """
     spec = importlib.util.spec_from_file_location(
         "_longrun_stage", os.path.join(_SRC, MODULE))
     assert spec is not None and spec.loader is not None
@@ -86,34 +56,61 @@ def mod():
 
 @pytest.fixture(scope="module")
 def source(mod) -> str:
-    """The stage's source text."""
+    """Return the stage's source text.
+
+    Parameters
+    ----------
+    mod : module
+        The `mod` fixture, so the stage is loaded first.
+
+    Returns
+    -------
+    str
+        The source text.
+    """
     with open(os.path.join(_SRC, MODULE), encoding="utf-8") as fh:
         return fh.read()
 
 
 @pytest.fixture
 def series() -> pd.DataFrame:
-    """The committed national series (skipped when not built)."""
+    """Read the committed national series; skip when it is not built.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The series table.
+    """
     if not os.path.exists(SERIES_CSV):
         pytest.skip(f"{SERIES_CSV} not built yet; run the stage first")
     return pd.read_csv(SERIES_CSV)
 
 
 # =============================================================
-# A synthetic extract, built to sit ON the boundaries
+# A synthetic extract, built to sit on the boundaries
 # =============================================================
 
 @pytest.fixture
 def synthetic(tmp_path) -> str:
-    """Records chosen so that every one of them tests a decision.
+    """Write a synthetic extract in which every record tests one decision.
 
-    Snapshot under test is 2020-12-31.
+    The snapshot under test is 2020-12-31.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        The pytest fixture.
+
+    Returns
+    -------
+    str
+        Path of the parquet file, with forward slashes.
     """
     D = pd.Timestamp
     rows = [
         # --- termination boundary -------------------------------------
-        # terminates exactly ON the snapshot: NOT in force (the rule is
-        # strictly-after, because a term ending that day provides no cover on it)
+        # terminates on the snapshot: not in force (the rule is strictly
+        # after, because a term ending that day provides no cover on it)
         dict(tag="term_on_snapshot", eff=D("2020-01-01"), term=D("2020-12-31"),
              canc=None, pc=1, st="FL"),
         # terminates one day after: in force
@@ -125,7 +122,7 @@ def synthetic(tmp_path) -> str:
         dict(tag="eff_after_snapshot", eff=D("2021-01-01"), term=D("2022-01-01"),
              canc=None, pc=1, st="FL"),
         # --- cancellation boundary ------------------------------------
-        # cancelled exactly ON the snapshot: excluded
+        # cancelled on the snapshot: excluded
         dict(tag="cancelled_on_snapshot", eff=D("2020-01-01"), term=D("2021-01-01"),
              canc=D("2020-12-31"), pc=1, st="TX"),
         # cancelled after the snapshot: still in force at it
@@ -160,14 +157,27 @@ def synthetic(tmp_path) -> str:
 
 @pytest.fixture
 def synth_result(mod, synthetic) -> pd.DataFrame:
-    """local_series on the synthetic extract for 2020."""
+    """Run local_series on the synthetic extract for 2020.
+
+    Parameters
+    ----------
+    mod : module
+        The stage module.
+    synthetic : str
+        Path of the synthetic extract.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The per-jurisdiction counts.
+    """
     import duckdb
     con = duckdb.connect()
     return mod.local_series(con, synthetic, [2020])
 
 
 # =============================================================
-# A — the series starts in 2009, because the data do
+# The series starts in 2009, because the data do
 # =============================================================
 
 def test_first_observable_year_is_2009(mod) -> None:
@@ -184,7 +194,7 @@ def test_the_unobservable_years_are_named(mod) -> None:
 
 
 # =============================================================
-# B — no fake zeroes before 2009
+# No fake zeroes before 2009
 # =============================================================
 
 def test_no_pre_2009_rows_at_all(series) -> None:
@@ -202,7 +212,7 @@ def test_pre_2009_status_is_documented_in_the_output(series) -> None:
 
 
 # =============================================================
-# C, D — the counting unit
+# The counting unit
 # =============================================================
 
 def test_headline_counting_method_is_sum_policycount(series) -> None:
@@ -230,7 +240,7 @@ def test_sum_policycount_counts_units_not_rows(synth_result) -> None:
 
 
 # =============================================================
-# E — policyCount > 1 records are preserved, never filtered
+# Records with policyCount > 1 are kept
 # =============================================================
 
 def test_policycount_gt_1_records_are_not_dropped(synth_result) -> None:
@@ -241,7 +251,7 @@ def test_policycount_gt_1_records_are_not_dropped(synth_result) -> None:
 
 
 # =============================================================
-# F, G — the snapshot boundaries
+# The snapshot boundaries
 # =============================================================
 
 def test_termination_on_the_snapshot_is_not_in_force(synth_result, mod, synthetic) -> None:
@@ -298,7 +308,7 @@ def test_cancellation_boundary_follows_the_canonical_rule(mod, synthetic) -> Non
 
 
 # =============================================================
-# H — no de-duplication
+# No de-duplication
 # =============================================================
 
 def test_identical_records_are_both_counted(synth_result) -> None:
@@ -311,15 +321,16 @@ def test_identical_records_are_both_counted(synth_result) -> None:
 
 
 # =============================================================
-# I, J — 2025 and the source-vintage gate
+# 2025 and the source-vintage gate
 # =============================================================
 
 
 def test_2025_comes_from_the_extract_behind_both_checks(series) -> None:
-    """The rule of 2026-10-05 (F-105), on the published series: 2025 carries a
-    number only from the local extract, and only after both local-vs-API checks
-    passed; otherwise it is NA and marked INCOMPLETE SOURCE. Reads the tracked
-    series, so it describes the last run of 15 (F-127: re-run 15 first)."""
+    """A published 2025 comes from the local extract after both API checks.
+
+    Otherwise 2025 is NA and marked INCOMPLETE SOURCE. The test reads the
+    tracked series, so it describes the last run of 15.
+    """
     row = series[series.year == 2025]
     if row.empty:
         pytest.skip("2025 not present in this build")
@@ -338,8 +349,10 @@ def test_2025_comes_from_the_extract_behind_both_checks(series) -> None:
 
 
 def test_both_check_dates_gate_2025(mod) -> None:
-    """gate_verdicts reads the bridge at BOTH check dates: a pass, a fail, and
-    no API row (None, so 2025 is withheld) are told apart."""
+    """gate_verdicts tells a pass, a fail and a missing API row apart at both dates.
+
+    A missing API row gives None, so 2025 is withheld.
+    """
     assert mod.GATE_YEARS == (2024, 2025)
     local = pd.DataFrame([
         {"year": 2024, "snapshot_date": "2024-12-31",
@@ -366,7 +379,7 @@ def test_the_vintage_gate_threshold_was_fixed_in_advance(mod) -> None:
 
 
 def test_the_gate_rejects_a_material_vintage_difference(mod) -> None:
-    """The gate must actually bite — a gate that always passes is decoration."""
+    """The gate fails a 4% difference and passes a 0.02% one."""
     local = pd.DataFrame([{"year": 2024, "snapshot_date": "2024-12-31",
                            "policies_in_force": 4_698_874, "active_rows": 3_633_372}])
     api = pd.DataFrame([{"year": 2024, "snapshot_date": "2024-12-31",
@@ -382,7 +395,7 @@ def test_the_gate_rejects_a_material_vintage_difference(mod) -> None:
 
 
 # =============================================================
-# K, L — the arithmetic
+# The arithmetic
 # =============================================================
 
 def test_yoy_and_index_are_exact(mod) -> None:
@@ -412,13 +425,18 @@ def test_index_base_year_is_2009_in_the_built_series(series) -> None:
 
 
 def mod_index_base() -> int:
-    """The year the series is indexed on (2009)."""
+    """Return the year the series is indexed on.
+
+    Returns
+    -------
+    int
+        2009.
+    """
     return 2009
 
 
 def test_yoy_is_consistent_with_the_published_levels(series) -> None:
-    """A reader who re-derives the change from the level columns gets the same
-    number the change column reports."""
+    """The change re-derived from the level columns equals the change column."""
     obs = series[series.policies_in_force.notna()].sort_values("year")
     lvl = obs.policies_in_force.astype(float).tolist()
     yoy = obs.yoy_pct_change.tolist()
@@ -429,7 +447,7 @@ def test_yoy_is_consistent_with_the_published_levels(series) -> None:
 
 
 # =============================================================
-# N, O — blast radius
+# Output trees
 # =============================================================
 
 def test_the_stage_writes_only_to_its_own_trees(mod) -> None:
@@ -445,9 +463,11 @@ def test_the_diagnostic_figure_lands_in_the_diagnostics_tree(mod) -> None:
 
 
 def test_config_nfip_path_is_neither_imported_nor_repaired(mod, source) -> None:
-    """The stale constant is 00_nfip_data_load's business. This stage resolves the
-    extract itself rather than repairing a file it has no reason to edit — so it
-    may EXPLAIN the situation in prose, but must not import or depend on it."""
+    """The stage neither imports nor repairs the stale config.NFIP_PATH.
+
+    Repairing it belongs to 00_nfip_data_load; the stage resolves the
+    extract itself and may mention the constant only in prose.
+    """
     assert not hasattr(mod, "NFIP_PATH"), (
         "the stage imported config.NFIP_PATH, which points at a directory that "
         "does not exist on this machine")
@@ -471,10 +491,30 @@ def test_scope_columns_report_both_jurisdiction_definitions(series) -> None:
 
 
 # =============================================================
-# D4.4: THE API RETRY CATCHES NETWORK FAILURES ONLY
+# The API retry catches network failures only
 # =============================================================
 
 def _client(mod, tmp_path, monkeypatch, fail):
+    """Build an OpenFemaClient whose every request raises a given exception.
+
+    Parameters
+    ----------
+    mod : module
+        The stage module.
+    tmp_path : pathlib.Path
+        Directory of the cache file.
+    monkeypatch : pytest.MonkeyPatch
+        The pytest fixture; patches urlopen and sleep.
+    fail : Exception
+        Exception each request raises.
+
+    Returns
+    -------
+    client : OpenFemaClient
+        The client.
+    calls : list
+        The requests made, appended as they happen.
+    """
     calls = []
 
     def urlopen(req, timeout):
@@ -502,7 +542,7 @@ def test_a_programming_error_in_the_request_is_not_retried(mod, tmp_path,
 
 
 # =============================================================
-# FIG-LR: policies in force 1978-2025
+# Policies in force 1978-2025
 # =============================================================
 
 FEMA_REF = os.path.join(_REPO, "data", "reference", "fema_policies_in_force_1978_2018.csv")
@@ -511,13 +551,28 @@ EVENTS_REF = os.path.join(_REPO, "data", "reference", "nfip_reform_events.csv")
 
 @pytest.fixture
 def long_run(mod, series) -> pd.DataFrame:
-    """long_run_table on the reference file and the committed series."""
+    """Run long_run_table on the reference file and the committed series.
+
+    Parameters
+    ----------
+    mod : module
+        The stage module.
+    series : pandas.DataFrame
+        The committed series.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The long-run table.
+    """
     return mod.long_run_table(pd.read_csv(FEMA_REF), series)
 
 
 def test_fema_published_pif_has_one_home(mod, source) -> None:
-    """FIG-LR (D4.2, one home per value): the validation counts are the reference
-    file's 2009-2018 rows, and no count is typed in the stage."""
+    """The validation counts are the reference file's 2009-2018 rows.
+
+    No count is typed in the stage.
+    """
     ref = pd.read_csv(FEMA_REF).set_index("year")["policies_in_force"]
     assert mod.FEMA_PUBLISHED_PIF == {y: int(ref[y]) for y in range(2009, 2019)}
     for value in ref.loc[2009:2018]:
@@ -525,8 +580,7 @@ def test_fema_published_pif_has_one_home(mod, source) -> None:
 
 
 def test_long_run_table_fema_rows_equal_the_reference(long_run) -> None:
-    """1978-2008 is FEMA's published count, row for row; 2009-2018 carries FEMA's
-    count beside the stage's own as fema_published."""
+    """1978-2008 is FEMA's published count, and 2009-2018 carries it as fema_published."""
     ref = pd.read_csv(FEMA_REF).set_index("year")["policies_in_force"]
     fema = long_run[long_run["source"] == "FEMA"].set_index("year")
     assert list(fema.index) == list(range(1978, 2009))
@@ -537,8 +591,7 @@ def test_long_run_table_fema_rows_equal_the_reference(long_run) -> None:
 
 
 def test_plotted_values_equal_the_two_sources(mod, series, long_run) -> None:
-    """The one line is FEMA's reference counts for 1978-2008 and the stage's own
-    series for 2009-2025, joined without any adjustment."""
+    """The line joins FEMA's counts to 2008 and the stage's series without adjustment."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -554,8 +607,11 @@ def test_plotted_values_equal_the_two_sources(mod, series, long_run) -> None:
 
 
 def test_every_event_has_a_date_label_and_source() -> None:
-    """The reform events file: a full or month-precision date, a short label and
-    a source per row; the two period boundaries are BW-12 and Risk Rating 2.0."""
+    """Every reform event has a date, a short label and a source.
+
+    Dates are full or month-precision; the two period boundaries are BW-12
+    and Risk Rating 2.0.
+    """
     events = pd.read_csv(EVENTS_REF, dtype=str, keep_default_na=False)
     assert events["date"].str.fullmatch(r"\d{4}-\d{2}(-\d{2})?").all()
     assert (events["short_label"] != "").all() and (events["source"] != "").all()
@@ -565,8 +621,7 @@ def test_every_event_has_a_date_label_and_source() -> None:
 
 
 def test_the_long_run_figure_is_hashed_in_the_manifest(source) -> None:
-    """F-50: main appends the long-run figure to fig_written, the list whose
-    sha256 the manifest records under figure_sha256."""
+    """main appends the long-run figure to fig_written, which the manifest hashes."""
     import ast
     main = next(n for n in ast.walk(ast.parse(source))
                 if isinstance(n, ast.FunctionDef) and n.name == "main")
@@ -579,9 +634,11 @@ def test_the_long_run_figure_is_hashed_in_the_manifest(source) -> None:
 
 
 def test_the_sfh_premium_figure_draws_the_real_median_only(mod, monkeypatch) -> None:
-    """FIG-PR2: the SFH premium figure is one line, the committed table's 2024-dollar
-    median at every year with a value, in the long-run layout without a no-data
-    span; the nominal median is not drawn."""
+    """The SFH premium figure draws the 2024-dollar median as its only line.
+
+    The line has a point at every year with a value, in the long-run layout
+    without a no-data span; the nominal median is not drawn.
+    """
     path = os.path.join(OUT_DIR, mod.SFH_PREMIUM_TABLE)
     if not os.path.exists(path):
         pytest.skip(f"{path} not built yet; run the stage first")

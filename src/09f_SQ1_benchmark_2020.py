@@ -1,47 +1,33 @@
-"""09f_SQ1_benchmark_2020.py - SQ1-2020: the pre-reform FIAR benchmark at year-end 2020
+"""Build the pre-reform FIAR benchmark at year-end 2020 (SQ1-2020).
 
-PURPOSE   Builds the pre-registered benchmark of SQ1-2020: the equal-weighted
-          census-tract median FIAR (B19013 basis, FIAR_median) of the owner
-          single-family policies in force at 2020-12-31, before the first
-          RR 2.0 policies, with 09's distribution table and county-block
-          bootstrap and 09's comparison against CBO (2017). It is a benchmark
-          for the 2024 FIAR, not a second H1 test. The stage COMPOSES the
-          existing functions and re-enacts none of them.
-RUN       python src/09f_SQ1_benchmark_2020.py [--allow-dirty] [--allow-stale] [--force]
-          --force downloads the two ACS tables again although they exist;
-          --allow-stale runs although a declared input is older than what it
-          was derived from (recorded). Primary-only (core_io.PRIMARY_ONLY_STAGES).
-CONTENTS  1 IMPORTS AND SIBLINGS                     (imports)
-          2 THE PRE-REGISTRATION                     SNAPSHOT_YEAR
-          3 PATHS AND STAGE INPUTS                   stage_inputs
-          4 POLICIES (00, 03)                        load_policies
-          5 ACS 2016-2020 (04, 06)                   ensure_acs
-          6 TRACTS (07)                              match_tracts
-          7 STATISTICS (09)                          build_statistics
-          8 ATTRITION                                build_attrition
-          9 OUTPUT                                   write_outputs
-          10 MAIN                                    main
-CONTRACT  The pre-registration (docs/decisions_sq1.md, "SQ1-2020
-          (2026-10-15)") is binding; its literals are section 2 and
-          tests/test_sq1_benchmark_2020.py pins them. Composition only: 00's
-          occupancy predicate and column list; 07's checked in-force wrapper
-          (and 09's in_force_predicate_at for 08-31); 03's two filter
-          functions with Filter 1 at 2019 (min(YEARS) - 1 of the primary run,
-          applied to a single year); 04's download for one vintage; 06's merge
-          and filter; 07's aggregation, policy floor, match, diagnosis and
-          vintage rescue (Connecticut kept in legacy coding,
-          ct_relationship_path=""); 09's FIAR frame, tables 01-03 and
-          policy-level record. Two lines restate 07.main's provenance columns
-          (income_basis, fiar_level_valid), which 07 sets inline. Table 01's
-          year_description is replaced by YEAR_LABEL: rr2_year_description
-          describes RR 2.0 implementation, which 2020 predates. Tables 01-03
-          carry this sample's definition (sq1_core.sample_definition with
-          SINGLE_YEAR_CLAUSE, SB-6); 09's module text is not touched. Table 03
-          drops h1_verdict_this_benchmark: 2020 is no H1 test (R-a).
-REGISTER  SQ1-2020; F-137; SB; SB-5; SB-6
+The stage serves SQ1. It computes the equal-weighted census-tract median
+FIAR (B19013 basis, FIAR_median) of the owner single-family policies in
+force at 2020-12-31, before the first RR 2.0 policies, with 09's
+distribution table, county-block bootstrap and comparison against CBO
+(2017). The result is a level benchmark for the 2024 FIAR, not a second H1
+test. The stage writes five tables, the 2020 FIAR tract file and its own
+ACS 2016-2020 downloads.
 
 Notes
 -----
+Run::
+
+    python src/09f_SQ1_benchmark_2020.py [--allow-dirty] [--allow-stale] [--force]
+
+Primary run only (core_io.PRIMARY_ONLY_STAGES); run after 09, whose 2024
+distribution table it reads. The stage refuses a dirty working tree unless
+--allow-dirty and a stale input unless --allow-stale; --force downloads the
+two ACS tables again.
+
+The pre-registration in docs/decisions_sq1.md (section SQ1-2020) is
+binding; its literals are section 2 below, and
+tests/test_sq1_benchmark_2020.py pins them. The stage composes the
+functions of 00, 03, 04, 06, 07 and 09 and restates none of their rules.
+It departs from 09 in three places: table 01 takes YEAR_LABEL, because
+09's year description describes RR 2.0 implementation, which 2020
+predates; tables 01-03 carry this sample's definition; and table 03 drops
+h1_verdict_this_benchmark, because 2020 is no H1 test.
+
 Inputs:
 
 data/raw/FimaNfipPoliciesV2.parquet
@@ -76,11 +62,9 @@ output/tables/sq1/benchmark_<year>/sq1_benchmark_05_comparison_<year>_<year>.csv
     Read by 13.
 output/tables/sq1/benchmark_<year>/sq1_benchmark_manifest.json
 
-Every file name carries the prefix sq1_benchmark_ (register SQ1-2020, D2),
-so the io_index year wildcard cannot merge it with 04's or 09's nodes; no
-existing file is written.
-
-Log output/logs/sq1_benchmark_2020.log.
+Every file name carries the prefix sq1_benchmark_, so the io_index year
+wildcard cannot merge it with 04's or 09's nodes and no existing file is
+written. Log output/logs/sq1_benchmark_2020.log.
 """
 
 # #####################################################################
@@ -122,7 +106,7 @@ _SQ1 = core_io.load_sibling("09_SQ1_national.py", "_sq1b_09")
 _in_force_sql = _MATCH.in_force_sql_checked
 
 # #####################################################################
-# 2  THE PRE-REGISTRATION  (docs/decisions_sq1.md, "SQ1-2020 (2026-10-15)")
+# 2  THE PRE-REGISTRATION  (docs/decisions_sq1.md, section SQ1-2020)
 # #####################################################################
 SNAPSHOT_YEAR: int = 2020
 SNAPSHOT_DATE: str = "2020-12-31"
@@ -130,8 +114,8 @@ SNAPSHOT_DATE: str = "2020-12-31"
 CBO_ALIGNED_MONTH_DAY: str = "08-31"
 ACS_VINTAGE: int = 2020
 ACS_TABLES: tuple[str, ...] = ("B19013", "B19001")
-#: 03's Filter 1 bound for one snapshot year: min(YEARS) - 1 in the primary
-#: run (2022 for 2023), i.e. the snapshot year minus one.
+#: 03's Filter 1 bound is min(YEARS) - 1 in the primary run (2022 for 2023);
+#: for one snapshot year that is the snapshot year minus one.
 EFFECTIVE_DATE_MIN_YEAR: int = SNAPSHOT_YEAR - 1
 POLICY_FLOOR: int = 10
 N_BOOT: int = 2_000
@@ -169,11 +153,21 @@ PRIMARY_DISTRIB: str = os.path.join("output", "tables", "sq1", "primary",
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
-    """The files this stage reads that it does not write: the raw extract, the
-    Census 2020<->2010 relationship file (07's vintage rescue), the CPI-U table
-    and 09's 2024 distribution table (table 05). *base_dir* is the repository
-    root. The two ACS tables are this stage's own downloads, recorded as
-    outputs with their retrieval record."""
+    """Return the files this stage reads but does not write.
+
+    Parameters
+    ----------
+    base_dir : str
+        Repository root.
+
+    Returns
+    -------
+    list of core_io.StageInput
+        The raw extract, the Census 2020<->2010 relationship file (07's
+        vintage rescue), the CPI-U table and 09's 2024 distribution table
+        (for table 05). The two ACS tables are this stage's own downloads
+        and count as outputs.
+    """
     raw = os.path.join(base_dir, RAW_DATA_DIR)
     return [
         core_io.StageInput(path=NFIP_PATH,
@@ -188,8 +182,20 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
 
 
 def output_paths(root: str) -> list[str]:
-    """Every file this stage writes under *root*, project-relative, sorted. The
-    test of 'no file outside these' and the manifest read the same list."""
+    """Return every file this stage writes, project-relative and sorted.
+
+    Parameters
+    ----------
+    root : str
+        Root the files are written under. The function does not use it;
+        the returned paths are relative to any root.
+
+    Returns
+    -------
+    list of str
+        The ACS downloads with their retrieval record, the five tables, the
+        manifest and the FIAR tract file, with forward slashes.
+    """
     acs = [os.path.join(ACS_DIR, ACS_FILENAME_TMPL.format(table=t, year=ACS_VINTAGE))
            for t in ACS_TABLES] + [os.path.join(ACS_DIR, ACS_RETRIEVAL)]
     tables = [os.path.join(OUT_DIR, n) for n in
@@ -205,11 +211,32 @@ def output_paths(root: str) -> list[str]:
 
 def load_policies(con: duckdb.DuckDBPyConnection, raw_path: str
                   ) -> tuple[pd.DataFrame, dict[str, int]]:
-    """The owner single-family terms in force at 2020-12-31 OR at 2020-08-31
-    (CBO's date, for table 03's aligned premium), 00's columns, plus the flag
-    `_in_force_snapshot` (in force at 2020-12-31). Returns (frame, counts):
-    counts holds the 12-31 rows of the raw extract before and after 00's
-    occupancy selector (rows; SUM(policyCount) is not this sample's unit)."""
+    """Load the owner single-family terms in force at 2020-12-31 or 08-31.
+
+    The 08-31 date is CBO's, for table 03's aligned premium.
+
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        Open DuckDB connection.
+    raw_path : str
+        Path of the raw NFIP policy extract.
+
+    Returns
+    -------
+    df : pandas.DataFrame
+        00's columns plus the flag `_in_force_snapshot` (in force at
+        2020-12-31).
+    counts : dict
+        The 12-31 rows of the raw extract before (raw_in_force_rows) and
+        after (owner_sfh_rows) 00's occupancy selector. The unit is rows,
+        not SUM(policyCount).
+
+    Raises
+    ------
+    RuntimeError
+        If the loaded 12-31 rows differ from the counted owner rows.
+    """
     occupancy = nfip_universes.occupancy_predicate(nfip_universes.PRIMARY_UNIVERSE)
     snapshot = _in_force_sql(SNAPSHOT_YEAR)
     aligned = _SQ1.in_force_predicate_at(SNAPSHOT_YEAR, CBO_ALIGNED_MONTH_DAY)
@@ -233,10 +260,30 @@ def load_policies(con: duckdb.DuckDBPyConnection, raw_path: str
 
 def filter_policies(df: pd.DataFrame, con: duckdb.DuckDBPyConnection, raw_path: str
                     ) -> tuple[pd.DataFrame, list[tuple]]:
-    """03's 26 filters, Filter 1 at EFFECTIVE_DATE_MIN_YEAR. The protocol is
-    that of the 12-31 stock (the sample); the 08-31-only rows pass the same
-    functions with a log of their own and are appended afterwards, so the
-    policy-level record at 08-31 sees every policy in force there."""
+    """Apply 03's 26 filters, with Filter 1 at EFFECTIVE_DATE_MIN_YEAR.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Policies from `load_policies`.
+    con : duckdb.DuckDBPyConnection
+        Open DuckDB connection, passed to 03's explore filters.
+    raw_path : str
+        Path of the raw NFIP policy extract, passed to 03's explore filters.
+
+    Returns
+    -------
+    df : pandas.DataFrame
+        The filtered 12-31 rows followed by the filtered 08-31-only rows.
+    log : list of tuple
+        03's attrition log of the 12-31 stock.
+
+    Notes
+    -----
+    The protocol is that of the 12-31 stock, the sample. The 08-31-only
+    rows pass the same functions with a log of their own and are appended,
+    so the policy-level record at 08-31 sees every policy in force there.
+    """
     log: list[tuple] = []
     snap = df[df["_in_force_snapshot"]].copy()
     rest = df[~df["_in_force_snapshot"]].copy()
@@ -256,6 +303,18 @@ def filter_policies(df: pd.DataFrame, con: duckdb.DuckDBPyConnection, raw_path: 
 # #####################################################################
 
 def _sha256(path: str) -> str:
+    """Return the SHA-256 hex digest of a file.
+
+    Parameters
+    ----------
+    path : str
+        File to hash.
+
+    Returns
+    -------
+    str
+        Hex digest.
+    """
     h = hashlib.sha256()
     with open(path, "rb") as fh:
         for chunk in iter(lambda: fh.read(1 << 20), b""):
@@ -264,15 +323,41 @@ def _sha256(path: str) -> str:
 
 
 def _utc() -> str:
+    """Return the current UTC time in ISO format, to the second.
+
+    Returns
+    -------
+    str
+        Timestamp such as 2020-12-31T00:00:00+00:00.
+    """
     return _dt.datetime.now(_dt.UTC).isoformat(timespec="seconds")
 
 
 def ensure_acs(acs_dir: str, force: bool) -> dict[str, dict[str, object]]:
-    """B19013 and B19001 of ACS 2016-2020, all 51 States, through 04's
-    download_table_for_vintage into *acs_dir* under the prefixed names. A table
-    already on disk is kept unless *force*. The retrieval record (start and end
-    time, sha256, the State count) is written beside the tables when a table is
-    downloaded and read back when it is kept. Returns {table: record}."""
+    """Download or keep B19013 and B19001 of ACS 2016-2020 for all 51 States.
+
+    The download goes through 04's download_table_for_vintage and uses the
+    prefixed file names. The retrieval record (start and end time, sha256,
+    State count) is written beside the tables and read back for a kept
+    table.
+
+    Parameters
+    ----------
+    acs_dir : str
+        Directory of the downloaded tables.
+    force : bool
+        Download a table again even though it is on disk.
+
+    Returns
+    -------
+    dict
+        Table name -> retrieval record.
+
+    Raises
+    ------
+    RuntimeError
+        If a download is incomplete.
+    """
     os.makedirs(acs_dir, exist_ok=True)
     rec_path = os.path.join(acs_dir, ACS_RETRIEVAL)
     records: dict[str, dict[str, object]] = {}
@@ -304,8 +389,22 @@ def ensure_acs(acs_dir: str, force: bool) -> dict[str, dict[str, object]]:
 
 
 def build_acs_frame(acs_dir: str) -> tuple[pd.DataFrame, pd.DataFrame, list[tuple]]:
-    """06's merge of the two tables and 06's filter, vintage 2020. Returns
-    (acs analysis frame, raw B19013 frame for 07's diagnosis, 06's log)."""
+    """Merge and filter the two ACS 2020 tables with 06's functions.
+
+    Parameters
+    ----------
+    acs_dir : str
+        Directory of the downloaded tables.
+
+    Returns
+    -------
+    acs : pandas.DataFrame
+        ACS analysis frame.
+    raw_income : pandas.DataFrame
+        The fips11 column of the raw B19013 table, for 07's diagnosis.
+    log : list of tuple
+        06's attrition log.
+    """
     log: list[tuple] = []
     merged = _ACS_FILTERS.load_and_merge(ACS_VINTAGE, acs_dir, tables=ACS_TABLES,
                                          filename_tmpl=ACS_FILENAME_TMPL)
@@ -323,10 +422,35 @@ def build_acs_frame(acs_dir: str) -> tuple[pd.DataFrame, pd.DataFrame, list[tupl
 def match_tracts(con: duckdb.DuckDBPyConnection, policies: pd.DataFrame,
                  acs: pd.DataFrame, raw_income: pd.DataFrame, crosswalk_path: str
                  ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, list[tuple]]:
-    """07 in 07's order for one year: aggregation (A+B), the policy floor
-    without cross-year retention (C), the ACS match with diagnosis and the
-    vintage rescue (D). Returns (aggregate, matched frame, unmatched frame,
-    the C/D log)."""
+    """Run 07's tract steps for the snapshot year, in 07's order.
+
+    The steps are aggregation (A+B), the policy floor without cross-year
+    retention (C), and the ACS match with diagnosis and vintage rescue (D).
+
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        Open DuckDB connection.
+    policies : pandas.DataFrame
+        Filtered policies from `filter_policies`.
+    acs : pandas.DataFrame
+        ACS analysis frame from `build_acs_frame`.
+    raw_income : pandas.DataFrame
+        The fips11 column of the raw B19013 table.
+    crosswalk_path : str
+        Path of the Census 2020<->2010 tract relationship file.
+
+    Returns
+    -------
+    agg : pandas.DataFrame
+        Tract aggregate before the floor.
+    matched : pandas.DataFrame
+        Matched tracts in 07's column order.
+    unmatched : pandas.DataFrame
+        Tracts left at the ACS match.
+    log : list of tuple
+        Attrition log of steps C and D.
+    """
     agg = _MATCH.aggregate_year(con, policies, SNAPSHOT_YEAR)
     agg["fips11"] = core_geo.geoids(agg["fips11"], "tract")
     log: list[tuple] = []
@@ -340,7 +464,7 @@ def match_tracts(con: duckdb.DuckDBPyConnection, policies: pd.DataFrame,
         income_col=str(spec["acs_column"]), moe_col=str(spec["moe_column"]),
         rescue_from_brackets=bool(spec["rescue_from_brackets"]))
     matched = matched.copy()
-    # 07.main's two provenance columns (07:1955, 1962), set inline there.
+    # 07.main sets these two provenance columns inline, so they are restated.
     matched["income_basis"] = f"{INCOME_BASIS} ({spec['acs_variable']})"
     matched["fiar_level_valid"] = True
     return agg, _MATCH._reorder_output(matched), unmatched, log
@@ -351,7 +475,18 @@ def match_tracts(con: duckdb.DuckDBPyConnection, policies: pd.DataFrame,
 # #####################################################################
 
 def build_fiar_frame(matched: pd.DataFrame) -> pd.DataFrame:
-    """09's FIAR tract frame, validated as 09 validates its own."""
+    """Build 09's FIAR tract frame and validate it as 09 does.
+
+    Parameters
+    ----------
+    matched : pandas.DataFrame
+        Matched tracts from `match_tracts`.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per tract with its FIAR.
+    """
     df = _SQ1.build_fiar_tract(matched)
     label = f"{PREFIX}fiar_tract_{SNAPSHOT_YEAR}"
     _SQ1.core.validate_fiar_frame(df, label)
@@ -362,17 +497,24 @@ def build_fiar_frame(matched: pd.DataFrame) -> pd.DataFrame:
 #: The rescue clause of this sample's definition: one snapshot year has no
 #: cross-year retention (pre-registration: step C is exactly n_policies >= 10).
 SINGLE_YEAR_CLAUSE: str = f"(single snapshot year {SNAPSHOT_YEAR}, no cross-year retention)"
-#: Where 09's tables 01-03 carry the sample definition (09 fills them from its
-#: module text, which describes the primary pair); 09f writes its own there.
+#: The columns of tables 01-03 that carry the sample definition. 09 fills
+#: them from its module text, which describes the primary pair, so 09f
+#: overwrites them.
 SAMPLE_COLUMNS: dict[str, str] = {"audit": "sample", "distribution": "sample_definition",
                                   "benchmark": "project_sample"}
-#: Table 03 column 09f drops: 2020 is a benchmark, not an H1 test (ruling R-a).
+#: Table 03 column 09f drops: 2020 is a benchmark, not an H1 test.
 DROPPED_BENCHMARK_COLUMNS: tuple[str, ...] = ("h1_verdict_this_benchmark",)
 
 
 def sample_definition() -> str:
-    """This sample's definition: sq1_core's one text (SB-6) with 09's config
-    values and SINGLE_YEAR_CLAUSE as the rescue clause."""
+    """Return this sample's definition text.
+
+    Returns
+    -------
+    str
+        The sq1_core definition text with 09's config values and
+        SINGLE_YEAR_CLAUSE as the rescue clause.
+    """
     return _SQ1.core.sample_definition(
         _SQ1.BASIS, min_policies=POLICY_FLOOR, in_force_mode=_SQ1.IN_FORCE_MODE,
         snapshot_month_day=_SQ1.IN_FORCE_SNAPSHOT_MONTH_DAY,
@@ -385,8 +527,40 @@ def build_statistics(df_fiar: pd.DataFrame, counts: dict[str, int],
                      coverage_aligned: dict[str, float], cpi_u: dict[int, float],
                      primary_distribution: pd.DataFrame,
                      n_boot: int = N_BOOT, seed: int = SEED) -> dict[str, pd.DataFrame]:
-    """Tables 01, 02, 03 and 05 from 09's builders. *counts* holds the 12-31
-    tract aggregate before the floor (n_tracts_raw, n_policies_raw)."""
+    """Build tables 01, 02, 03 and 05 with 09's builders.
+
+    Parameters
+    ----------
+    df_fiar : pandas.DataFrame
+        FIAR tract frame from `build_fiar_frame`.
+    counts : dict
+        Tract and policy counts of the 12-31 tract aggregate before the
+        floor (n_tracts_raw, n_policies_raw).
+    unmatched : pandas.DataFrame
+        Tracts left at the ACS match.
+    coverage : dict
+        Policy-level premium and coverage record at 12-31.
+    coverage_aligned : dict
+        The same record at CBO's 08-31.
+    cpi_u : dict
+        CPI-U value per year of CPI_YEARS.
+    primary_distribution : pandas.DataFrame
+        09's 2024 table 02, for table 05.
+    n_boot : int, default N_BOOT
+        Bootstrap draws.
+    seed : int, default SEED
+        Bootstrap seed.
+
+    Returns
+    -------
+    dict
+        "audit", "distribution", "benchmark" and "comparison" -> table.
+
+    Raises
+    ------
+    RuntimeError
+        If 09's MIN_VALID_DRAW_SHARE differs from the pre-registered value.
+    """
     if _SQ1.MIN_VALID_DRAW_SHARE != MIN_VALID_DRAW_SHARE:
         raise RuntimeError("09's MIN_VALID_DRAW_SHARE moved away from the pre-registration")
     df_counts = pd.DataFrame([{"year": SNAPSHOT_YEAR, **counts}]).set_index("year")
@@ -405,9 +579,24 @@ def build_statistics(df_fiar: pd.DataFrame, counts: dict[str, int],
 
 
 def build_comparison(dist_2020: pd.DataFrame, dist_2024: pd.DataFrame) -> pd.DataFrame:
-    """Table 05: the 2020 distribution next to 09's 2024 table 02, row by row on
-    (definition, weighting, statistic). Side by side only: no difference, no
-    interval of a difference."""
+    """Build table 05, the 2020 distribution next to 09's 2024 table 02.
+
+    Rows join on definition, weighting and statistic. The table places the
+    two side by side only; it computes no difference and no interval of a
+    difference.
+
+    Parameters
+    ----------
+    dist_2020 : pandas.DataFrame
+        This stage's table 02.
+    dist_2024 : pandas.DataFrame
+        09's 2024 table 02.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Estimate, interval, unit and counts per year, with a reading column.
+    """
     key = ["fiar_definition", "weighting", "statistic"]
     keep = ["estimate", "ci_low", "ci_high", "unit", "n_tracts", "n_policies"]
     y0, y1 = SNAPSHOT_YEAR, _SQ1.PRIMARY_YEAR
@@ -422,8 +611,8 @@ def build_comparison(dist_2020: pd.DataFrame, dist_2024: pd.DataFrame) -> pd.Dat
 # 8  ATTRITION
 # #####################################################################
 
-#: Tracts 07's diagnosis leaves as "other", with the cause established for them
-#: (ruling R-c, 2026-10-15; 07 is not changed).
+#: Tracts 07's diagnosis leaves as "other", with the cause established for
+#: them; 07 itself is not changed.
 KNOWN_OTHER_CAUSES: dict[str, str] = {
     "02261000300": (
         "Valdez-Cordova Census Area (02261) was split in 2019 into 02063 and 02066, so "
@@ -437,9 +626,32 @@ KNOWN_OTHER_CAUSES: dict[str, str] = {
 def build_attrition(counts: dict[str, int], filter_log: list[tuple],
                     agg: pd.DataFrame, tract_log: list[tuple],
                     unmatched: pd.DataFrame, df_fiar: pd.DataFrame) -> pd.DataFrame:
-    """Table 04: the filter protocol (policies), the tract steps (tracts and
-    policies), and the reasons a tract left at the ACS match, by category, by
-    vintage topology and by unrescued reason (tracts and policies)."""
+    """Build table 04, the attrition from the raw extract to the sample.
+
+    The table lists the filter protocol (policies), the tract steps (tracts
+    and policies), and the reasons a tract left at the ACS match by
+    category, vintage topology and unrescued reason.
+
+    Parameters
+    ----------
+    counts : dict
+        Row counts from `load_policies`.
+    filter_log : list of tuple
+        03's attrition log from `filter_policies`.
+    agg : pandas.DataFrame
+        Tract aggregate before the floor.
+    tract_log : list of tuple
+        Attrition log of 07's steps C and D.
+    unmatched : pandas.DataFrame
+        Tracts left at the ACS match.
+    df_fiar : pandas.DataFrame
+        Final FIAR tract frame.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per step or reason, with tracts, policies and their shares.
+    """
     rows: list[dict[str, object]] = []
 
     def add(section, step, description, tracts, policies):
@@ -487,9 +699,26 @@ def build_attrition(counts: dict[str, int], filter_log: list[tuple],
 
 def write_outputs(root: str, base_dir: str, tables: dict[str, pd.DataFrame],
                   df_fiar: pd.DataFrame) -> list[str]:
-    """The five tables and the FIAR tract file under *root*. Returns the
-    project-relative paths written (the ACS files and the manifest are written
-    by ensure_acs and main)."""
+    """Write the five tables and the FIAR tract file.
+
+    The ACS files and the manifest are written by `ensure_acs` and `main`.
+
+    Parameters
+    ----------
+    root : str
+        Run root the files are written under.
+    base_dir : str
+        Repository root, for the project-relative paths.
+    tables : dict
+        Table key -> table, from `build_statistics` plus "attrition".
+    df_fiar : pandas.DataFrame
+        FIAR tract frame.
+
+    Returns
+    -------
+    list of str
+        Project-relative paths written.
+    """
     written: list[str] = []
     out_dir = os.path.join(root, OUT_DIR)
     for key, name in (("audit", OUT_AUDIT), ("distribution", OUT_DISTRIB),
@@ -509,10 +738,29 @@ def write_outputs(root: str, base_dir: str, tables: dict[str, pd.DataFrame],
 # #####################################################################
 
 def main(allow_dirty: bool = False, allow_stale: bool = False, force: bool = False) -> None:
-    """Build and write the SQ1-2020 benchmark. Primary run only. Orchestration:
-    policies (00, 03), ACS (04, 06), tracts (07), statistics (09), attrition,
-    output, manifest. Returns nothing."""
-    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
+    """Build and write the 2020 benchmark on the primary run.
+
+    The steps are policies (00, 03), ACS (04, 06), tracts (07), statistics
+    (09), attrition, output and manifest.
+
+    Parameters
+    ----------
+    allow_dirty : bool, default False
+        Run even though the git working tree is dirty.
+    allow_stale : bool, default False
+        Run even though a declared input is older than what it was derived
+        from; the manifest records it.
+    force : bool, default False
+        Download the two ACS tables again.
+
+    Raises
+    ------
+    RuntimeError
+        If config.MIN_POLICIES_PER_TRACT differs from the pre-registered
+        floor, or the policy-level record does not reach the sample's
+        policies.
+    """
+    core_io.utf8_console()      # UTF-8 console, whatever the caller set
     core_io.require_primary_run("09f_SQ1_benchmark_2020")
     started = time.time()
     base_dir = BASE_DIR

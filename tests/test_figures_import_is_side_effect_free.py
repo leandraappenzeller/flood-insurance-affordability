@@ -1,39 +1,14 @@
-"""test_figures_import_is_side_effect_free.py - importing a stage draws nothing
+"""Tests that importing 13_figures.py draws, prints and writes nothing.
 
-COVERS    13_figures
-PINS      -
-FIXTURES  -
-DATA      reads tracked output/ tables
-REGISTER  -
+`core_io.load_sibling` executes the module it loads, so every stage must
+guard its pipeline behind `if __name__ == "__main__":`. Other stages are
+loaded by siblings in ordinary runs, where a missing guard fails at once;
+13_figures is loaded by nothing, so this explicit check keeps its guard.
 
-PURPOSE
--------
-`core_io.load_sibling` executes the module it loads, top to bottom. Its contract
-therefore places a REQUIREMENT on every stage: guard the pipeline behind
-`if __name__ == "__main__":`, so that a load reads no data, runs no analysis,
-prints nothing and writes nothing.
-
-13_figures.py did not meet it. Until 2026-08-03 its ~5,700 lines of plotting ran
-at module level, so importing it read the NFIP parquet, downloaded Census
-cartographic-boundary shapefiles over the network and wrote ~80 PNGs into
-output/figures/. The docstring in core_io asserted the guard as a property of
-"every stage in this repo" while this one stage falsified it, and nothing
-noticed — because nothing in the suite imported 13_figures.
-
-Now something does. This file is the check that keeps the assertion true.
-
-WHY 13_figures SPECIFICALLY
----------------------------
-Every other stage is already guarded, and their guards are load-bearing in
-ordinary use: 09c, 10_SQ2_indicators, 12, 12b and the 11ers all load siblings
-through core_io.load_sibling, so an unguarded callee would break a real run
-immediately and loudly. 13_figures is loaded by nothing, which is exactly why
-its missing guard survived — and why the check has to be explicit rather than
-implied by the rest of the suite passing.
-
-RUN
----
-  python -m pytest tests/test_figures_import_is_side_effect_free.py -v
+Notes
+-----
+Imports 13_figures and compares the file tree under output/figures/ before
+and after; reads tracked output/ tables only.
 """
 
 from __future__ import annotations
@@ -51,7 +26,18 @@ FIGURES_MODULE = "13_figures.py"
 
 
 def _tree(root: str) -> set[str]:
-    """Every FILE under *root*, relative and slash-joined. Missing root -> empty."""
+    """Return every file under a directory, relative and slash-joined.
+
+    Parameters
+    ----------
+    root : str
+        The directory.
+
+    Returns
+    -------
+    set of str
+        The relative paths; empty when `root` does not exist.
+    """
     out: set[str] = set()
     for dirpath, _dirnames, filenames in os.walk(root):
         for name in filenames:
@@ -60,7 +46,19 @@ def _tree(root: str) -> set[str]:
 
 
 def _import_figures() -> tuple[object, str, set[str], set[str]]:
-    """Import 13_figures by path, capturing stdout and the figure tree either side."""
+    """Import 13_figures by path and capture stdout and the figure tree.
+
+    Returns
+    -------
+    module : object
+        The imported module.
+    output : str
+        Everything printed during the import.
+    before : set of str
+        Files under output/figures/ before the import.
+    after : set of str
+        Files under output/figures/ after the import.
+    """
     before = _tree(FIG_DIR)
     if SRC_DIR not in sys.path:
         sys.path.insert(0, SRC_DIR)
@@ -82,10 +80,10 @@ def _import_figures() -> tuple[object, str, set[str], set[str]]:
 
 
 def test_importing_the_figure_stage_writes_no_figure() -> None:
-    """The property the guard exists for: no file appears under output/figures/.
+    """No file appears under or disappears from output/figures/.
 
-    Checked as a whole-tree diff rather than a count, so a run that both created
-    and deleted a file cannot pass, and so the message names what appeared.
+    A whole-tree diff rather than a count, so a run that both created and
+    deleted a file cannot pass, and the message names what appeared.
     """
     _module, _out, before, after = _import_figures()
     created = sorted(after - before)
@@ -103,11 +101,10 @@ def test_importing_the_figure_stage_writes_no_figure() -> None:
 
 
 def test_importing_the_figure_stage_prints_nothing() -> None:
-    """Silence is part of the same contract.
+    """The import prints nothing.
 
-    A stage that prints on import corrupts the console log of whatever loaded
-    it, and "Script started." arriving in the middle of another stage's run is
-    how an unguarded module announces itself.
+    A stage that prints on import corrupts the console log of whatever
+    loaded it.
     """
     _module, captured, _before, _after = _import_figures()
     assert captured == "", (
@@ -117,10 +114,10 @@ def test_importing_the_figure_stage_prints_nothing() -> None:
 
 
 def test_the_module_exposes_a_main_and_guards_it() -> None:
-    """main() exists, and the guard that calls it is present in the source.
+    """main() exists, and the source has a guard that calls it.
 
-    Both halves matter: a main() nobody calls makes the script a no-op, and a
-    guard with no main() is a NameError at the one moment it runs.
+    A main() nobody calls makes the script a no-op, and a guard without
+    main() raises NameError when it runs.
     """
     module, _out, _before, _after = _import_figures()
     assert callable(getattr(module, "main", None)), (

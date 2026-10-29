@@ -1,55 +1,34 @@
-"""sq2_hls_diagnostics.py - E7 / E8 / E9: the evidence behind the HLS method decisions
+"""Reproduce the Monte Carlo evidence behind the HLS method decisions.
 
-PURPOSE   A ONE-OFF DIAGNOSTIC, NOT A PIPELINE STAGE: no stage number, no
-          pipeline module imports it (tests/test_sq2_hls_diagnostics.py does),
-          and nothing downstream reads what it writes. ARCHIVED METHOD EVIDENCE
-          (CL-1 B3, 2026-09-16): the dated A.3, A.5, A.6, A.7 and A.10
-          paragraphs of docs/sq2_hls_grid_bootstrap_algorithm.md cite E7, E8 and
-          E9 by name as the evidence for the author decisions of 2026-08-21 and
-          2026-08-22, and evidence a thesis cites must be reproducible by
-          someone other than its author.
-            E7  grid resolution at production scale. Setting C, n ~ 23,000,
-                c = 1, R = 200: the HLS 10-point equidistant bootstrap grid,
-                that grid plus gamma_hat, and the A.6 production grid, all on
-                the SAME replications. Coverage against nominal and the median
-                width of the 95 % set in bootstrap-grid spacings. -> author
-                decision 2 of 2026-08-22 (A.6).
-            E8  bandwidth constant. R = 1,000, gated sizes, c in {1.5, 2}
-                against the c = 1 column of the D-run. -> the bandwidth
-                clearance in A.7.
-            E9  STEP 2 variant and multiplier law. R = 1,000: setting A over
-                {V0, V1} x {N(0,1), Rademacher}, settings B and C under V1 with
-                Rademacher. -> the STEP 2 / multiplier clearance in A.7.
-            MC-U  (2026-10-06, NOT an E-series artefact and not in DIAGS) the
-                grid bootstrap with and without the kernel scale, both arms on
-                the same draws: six n = 500 cells against HLS Tables 1-3, the
-                kink cell at n = 23,000 on G2 and G0, and design A at n = 23,000
-                on G2. -> the MC-U decision rule (register entry 8081334),
-                applied by code in sc_verdict.
-RUN       python src/sq2_hls_diagnostics.py            # validate committed CSVs
-          python src/sq2_hls_diagnostics.py --run e8   # re-materialise one
-          python src/sq2_hls_diagnostics.py --run all  # re-materialise all three
-          python src/sq2_hls_diagnostics.py --scale-comparison [--cells ID,ID]
-              [--r N] [--out-dir DIR]                  # MC-U, cells of SC_PLAN
-          DEFAULT INVOCATION VALIDATES, IT DOES NOT COMPUTE: re-running costs
-          about seven hours. Validation recomputes the sha256 of each committed
-          CSV against its manifest, so a silently edited artefact is caught; it
-          does NOT re-derive the numbers - only --run does.
-CONTENTS  shared helpers   draw_eta
-          E7               e7_grids
-          E8               e8_cells
-          E9               run_e9_cell
-          artefacts        DIAGS
-          MC-U             SC_PLAN
-CONTRACT  READ-ONLY with respect to the pipeline: nothing under data/ or the
-          rest of output/ is touched. The committed CSVs are transcriptions of
-          the runs of 2026-08-22 whose console output is quoted in the Part D
-          report; --run regenerates them from the same seeds, so the author can
-          re-materialise on Euler before submission (parked item D9).
-REGISTER  A.3, A.5, A.6, A.7, A.10; CL-1 B3; D9 (parked)
+The script is a diagnostic, not a pipeline stage: only the tests import it
+and nothing downstream reads its tables. The A.3, A.5, A.6, A.7 and A.10
+paragraphs of the algorithm document cite E7, E8 and E9 as the evidence
+for the author's method decisions, and cited evidence must be reproducible
+by someone other than its author. MC-U compares the grid bootstrap with
+and without the kernel scale and applies its decision rule in code.
 
 Notes
 -----
+Run::
+
+    python src/sq2_hls_diagnostics.py            # validate committed CSVs
+    python src/sq2_hls_diagnostics.py --run e8   # re-materialise one
+    python src/sq2_hls_diagnostics.py --run all  # re-materialise all three
+    python src/sq2_hls_diagnostics.py --scale-comparison [--cells ID,ID]
+        [--r N] [--out-dir DIR]                  # MC-U, cells of SC_PLAN
+
+A full run takes about seven hours, so the default call only compares the
+sha256 of each committed CSV with its manifest; that catches an edited
+artefact but does not re-derive the numbers. --run regenerates the tables
+from the same seeds. Nothing under data/ or elsewhere in output/ changes.
+
+- E7 (A.6): grid resolution in setting C, n ~ 23,000, c = 1, R = 200, on
+  the HLS 10-point grid, that grid plus gamma_hat, and the A.6 grid.
+- E8 (A.7): bandwidth constant, R = 1,000, c in {1.5, 2} against c = 1.
+- E9 (A.7): STEP 2 variant {V0, V1} and multiplier law, R = 1,000.
+- MC-U: both scale arms on the same draws (SC_PLAN); decision rule in
+  docs/decisions_sq1.md (MC-U).
+
 Inputs:
 
 docs/sq2_hls_grid_bootstrap_algorithm.md
@@ -70,11 +49,9 @@ output/tables/sq2/diagnostics/hls_mc/sq2_hls_mc_unscaled_coverage.csv
 output/tables/sq2/diagnostics/hls_mc/sq2_hls_mc_unscaled_coverage_manifest.json
 output/tables/sq2/diagnostics/hls_mc/sq2_hls_mc_unscaled_verdict.csv
 
-E7-E9 (--run): e7_grid_resolution, e8_bandwidth_constant,
-e9_step2_multiplier, each manifest with its seeds and full configuration.
-MC-U (--scale-comparison, 2026-10-06): sq2_hls_mc_unscaled_coverage and
-sq2_hls_mc_unscaled_verdict with their manifest (or under --out-dir). The
-default invocation validates the committed CSVs and writes nothing.
+--run writes the E7-E9 tables, each manifest with its seeds and full
+configuration; --scale-comparison writes the MC-U tables and manifest
+(or under --out-dir). The default call writes nothing.
 """
 from __future__ import annotations
 
@@ -92,18 +69,17 @@ if _HERE not in sys.path:
 
 import core_io  # noqa: E402
 
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
-# set, in which case this stage's data/processed,
-# output/tables and output/logs move under the pass tree
-# while BASE_DIR keeps identifying the repository (core_io.run_root).
+# Data and output root. It equals BASE_DIR unless FIA_PAIR is set; then
+# data/processed, output/tables and output/logs move under the pass tree
+# (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 import sq2_hls as H  # noqa: E402
 import sq2_hls_mc as M  # noqa: E402
 
 OUT_DIR = os.path.join("output", "tables", "sq2", "diagnostics", "hls_mc")
 
-#: One entry per diagnostic: the artefact, and the configuration the manifest
-#: must carry so the run can be re-materialised without reading this file.
+#: Artefact names and the configuration the manifests carry, so a run can be
+#: re-materialised without reading this file.
 E7_CSV = "e7_grid_resolution.csv"
 E8_CSV = "e8_bandwidth_constant.csv"
 E9_CSV = "e9_step2_multiplier.csv"
@@ -123,13 +99,32 @@ E9_LAWS = ("normal", "rademacher")
 # shared helpers
 # ---------------------------------------------------------------------------
 def draw_eta(rng: np.random.Generator, n: int, b: int, law: str) -> np.ndarray:
-    """A.5 STEP 2 admits any mean-0, variance-1, finite-4th-moment law.
+    """Draw bootstrap multipliers from a normal or Rademacher law.
 
-    Rademacher has fourth moment 1 against the normal's 3, so the pair isolates
-    the kurtosis of the multiplier and nothing else.
+    A.5 STEP 2 admits any mean-0, variance-1 law with finite fourth moment.
+    Rademacher has fourth moment 1 against the normal's 3, so the pair
+    isolates the kurtosis of the multiplier.
 
-    *rng* is the multiplier generator, *n* x *b* the shape, *law* "normal" or
-    "rademacher" (anything else raises ValueError). Returns the draws.
+    Parameters
+    ----------
+    rng : numpy.random.Generator
+        Multiplier generator.
+    n : int
+        Number of rows.
+    b : int
+        Number of bootstrap draws.
+    law : str
+        "normal" or "rademacher".
+
+    Returns
+    -------
+    numpy.ndarray
+        Draws of shape (n, b).
+
+    Raises
+    ------
+    ValueError
+        If `law` is unknown.
     """
     if law == "normal":
         return rng.standard_normal((n, b))
@@ -140,11 +135,50 @@ def draw_eta(rng: np.random.Generator, n: int, b: int, law: str) -> np.ndarray:
 
 def _f_star(q, W, y, resid, grid, bgrid, a, n_boot, rng, variant, law,
             coef_hat, scale="kernel"):
-    """F*(s | gamma_j) at every bootstrap grid point, plus the pin share.
+    """Compute F*(s | gamma_j) at every bootstrap grid point and the pin share.
 
-    `scale` (M.SCALES): "kernel" quantiles xi_hat*^-1 QLR*, "none" the raw QLR*.
-    With "both" the first return value is {"kernel": F, "none": F_raw}, both
-    from the same draws. The multipliers drawn do not depend on `scale`.
+    Parameters
+    ----------
+    q : numpy.ndarray
+        Threshold variable.
+    W : numpy.ndarray
+        Regressor matrix passed to the threshold design.
+    y : numpy.ndarray
+        Outcome.
+    resid : numpy.ndarray
+        Residuals of the fit at gamma_hat.
+    grid : numpy.ndarray
+        Estimation grid.
+    bgrid : numpy.ndarray
+        Bootstrap grid points gamma_j.
+    a : float
+        Kernel bandwidth.
+    n_boot : int
+        Bootstrap draws per grid point.
+    rng : numpy.random.Generator
+        Multiplier generator.
+    variant : str
+        STEP 2 rule: "V1", or "V0" (HLS as printed).
+    law : str
+        Multiplier law, as in `draw_eta`.
+    coef_hat : numpy.ndarray
+        Coefficients at gamma_hat, used by V0.
+    scale : str, default "kernel"
+        One of M.SCALES: "kernel" takes quantiles of xi_hat*^-1 QLR*,
+        "none" of the raw QLR*, "both" returns both from the same draws.
+
+    Returns
+    -------
+    F : numpy.ndarray or dict
+        Quantiles at M.ZETAS, one row per point of `bgrid`; for "both" a
+        dict {"kernel": F, "none": F_raw}.
+    pin : float
+        Mean share of draws whose argmin is the estimation grid point
+        nearest gamma_j.
+
+    Notes
+    -----
+    The multipliers drawn do not depend on `scale`.
     """
     M._check_scale(scale)
     n = q.size
@@ -179,10 +213,27 @@ def _f_star(q, W, y, resid, grid, bgrid, a, n_boot, rng, variant, law,
 
 
 def _step1(y, q, W, c, need_xi=True):
-    """LSE, bandwidth and scale for one sample; None if xi_hat is degenerate.
+    """Compute the LSE, bandwidth and scale for one sample.
 
-    need_xi=False (the "none" arm alone) skips xi_hat, records it as NaN and
-    never returns None: without the scale there is nothing to degenerate.
+    Parameters
+    ----------
+    y : numpy.ndarray
+        Outcome.
+    q : numpy.ndarray
+        Threshold variable.
+    W : numpy.ndarray
+        Regressor matrix.
+    c : float
+        Bandwidth constant.
+    need_xi : bool, default True
+        False (the "none" arm alone) skips xi_hat and records it as NaN.
+
+    Returns
+    -------
+    dict or None
+        Estimation grid, SSE profile, gamma_hat, its SSE, coefficients,
+        residuals, bandwidth a and xi; None if xi_hat is degenerate, which
+        cannot happen when `need_xi` is False.
     """
     grid = M.estimation_grid(q)
     sse = M.sse_sweep(q, W, y[:, None], grid)[:, 0]
@@ -206,11 +257,32 @@ def _step1(y, q, W, c, need_xi=True):
 # E7
 # ---------------------------------------------------------------------------
 def e7_grids(q, grid, sse_seq, gamma_hat, y, W, g_ref=E7_G_REF):
-    """G0 (HLS 10 equidistant), G1 (G0 + gamma_hat), G2 (the A.6 grid).
+    """Build E7's three bootstrap grids for one sample.
 
-    *q* is the threshold variable, *grid* the Stage-2 candidates with their
-    *sse_seq*, *gamma_hat* the estimate, *y* and *W* the outcome and design,
-    *g_ref* the reference quantile count. Returns {G0, G1, G2}."""
+    Parameters
+    ----------
+    q : numpy.ndarray
+        Threshold variable.
+    grid : numpy.ndarray
+        Stage-2 candidate thresholds.
+    sse_seq : numpy.ndarray
+        SSE at each point of `grid`.
+    gamma_hat : float
+        Threshold estimate.
+    y : numpy.ndarray
+        Outcome.
+    W : numpy.ndarray
+        Regressor matrix. The function body does not use it.
+    g_ref : int, default E7_G_REF
+        Number of reference quantiles.
+
+    Returns
+    -------
+    dict
+        G0 (HLS, 10 equidistant points), G1 (G0 plus gamma_hat) and G2
+        (the A.6 grid: reference quantiles plus gamma_hat, gamma_tilde
+        and the collapsed local minima inside the support).
+    """
     g0 = M.bootstrap_grid(grid)
     g1 = np.unique(np.concatenate([g0, [gamma_hat]]))
     clse = H.clse_gamma_tilde(y, q, np.empty((q.size, 0)), grid)
@@ -229,26 +301,45 @@ def e7_grids(q, grid, sse_seq, gamma_hat, y, W, g_ref=E7_G_REF):
     return {"G0": g0, "G1": g1, "G2": g2}
 
 
-#: E7's grid order. The multipliers of each grid are drawn from ONE stream in
-#: this order, so it is part of the seed: changing it changes every draw after
-#: the first grid.
+#: E7's grid order. The multipliers of all grids come from one stream in this
+#: order, so the order is part of the seed.
 E7_GRID_ORDER: tuple[str, ...] = ("G0", "G1", "G2")
 
 
 def _e7_replications(cell, r, c, n_boot, scale="kernel",
                      grids=E7_GRID_ORDER, burn=(), progress=False, label="E7"):
-    """E7's replication loop, one record per replication, in stream order.
+    """Run E7's replication loop, one record per replication.
 
-    Yields None for a replication whose xi_hat is degenerate (dropped before
-    any multiplier is drawn, for every arm), else
-    {grid: {"hits": {arm: [bool] * 3}, "width": {arm: float}, "sp": float,
-    "G": int}} for each grid in `grids`. The arms are those of `scale`
-    ("both" = kernel and none on the same draws).
+    Parameters
+    ----------
+    cell : dict
+        Simulation cell with design, phi, gamma0 and n.
+    r : int
+        Number of replications.
+    c : float
+        Bandwidth constant.
+    n_boot : int
+        Bootstrap draws per grid point.
+    scale : str, default "kernel"
+        Arms to compute: "kernel", "none" or "both" (on the same draws).
+    grids : tuple of str, default E7_GRID_ORDER
+        Grids to evaluate.
+    burn : tuple of str, default ()
+        Grids whose multipliers are drawn and discarded, the same draw_eta
+        calls `_f_star` would make. A run that leaves a grid out but burns
+        it consumes the stream as E7 did, draw for draw.
+    progress : bool, default False
+        Print progress every ten replications.
+    label : str, default "E7"
+        Label of the progress lines.
 
-    `burn` names grids whose multipliers are DRAWN AND DISCARDED: the same
-    draw_eta calls _f_star would make, nothing computed. A run that leaves a
-    grid out but burns it consumes the stream exactly as E7 did, so its
-    replications are E7's replications, draw for draw.
+    Yields
+    ------
+    dict or None
+        None for a replication whose xi_hat is degenerate (dropped for
+        every arm before any multiplier is drawn); else, per grid in
+        `grids`, {"hits": {arm: [bool] * 3}, "width": {arm: float},
+        "sp": float, "G": int}.
     """
     M._check_scale(scale)
     arms = ("kernel", "none") if scale == "both" else (scale,)
@@ -300,18 +391,38 @@ def _e7_replications(cell, r, c, n_boot, scale="kernel",
 def run_e7(r: int = E7_R, c: float = H.ROT_C, progress: bool = True,
            cell: dict[str, Any] | None = None,
            n_boot: int | None = None, scale: str = "kernel"):
-    """E7, grid resolution at production scale: coverage of the grid bootstrap
-    on G0, G1 and G2 for one cell.
+    """Run E7: coverage of the grid bootstrap on G0, G1 and G2 for one cell.
 
-    *r* is the replications, *c* the bandwidth constant, *progress* prints
-    progress; *cell* and *n_boot* let the suite run it small (default
-    E7_CELL at B_BOOTSTRAP); *scale* is "kernel" (the committed E7) or "none"
-    (anything else raises ValueError). Returns (one row per grid and zeta, the
-    manifest extras)."""
-    # `cell` and `n_boot` exist so the suite can exercise this path in
-    # seconds. The committed artefact is always E7_CELL at B_BOOTSTRAP.
-    # `scale` is "kernel" (the committed E7) or "none"; the two-arm form is
-    # the --scale-comparison runner's.
+    Parameters
+    ----------
+    r : int, default E7_R
+        Number of replications.
+    c : float, default H.ROT_C
+        Bandwidth constant.
+    progress : bool, default True
+        Print progress.
+    cell : dict or None, optional
+        Simulation cell; E7_CELL when None. With `n_boot` it lets the tests
+        run the path in seconds; the committed artefact is E7_CELL at
+        B_BOOTSTRAP.
+    n_boot : int or None, optional
+        Bootstrap draws; M.B_BOOTSTRAP when None.
+    scale : str, default "kernel"
+        "kernel" (the committed E7) or "none"; the two-arm form belongs to
+        the --scale-comparison runner.
+
+    Returns
+    -------
+    rows : list of dict
+        One row per grid and zeta.
+    extra : dict
+        Manifest extras: cell, R, c, g_ref, seed and the grid definitions.
+
+    Raises
+    ------
+    ValueError
+        If `scale` is not "kernel" or "none".
+    """
     if scale not in ("kernel", "none"):
         raise ValueError("run_e7 writes one arm; scale must be 'kernel' or 'none'")
     cell = cell or E7_CELL
@@ -359,8 +470,14 @@ def run_e7(r: int = E7_R, c: float = H.ROT_C, progress: bool = True,
 # E8
 # ---------------------------------------------------------------------------
 def e8_cells():
-    """E8's cells from A7_CELLS: design A at phi 1/4, design C, and one design-B
-    control (n 250, median placement). No argument; returns the cell dicts."""
+    """Select E8's cells from M.A7_CELLS.
+
+    Returns
+    -------
+    list of dict
+        Design A at phi 1/4 and design C at n 250 and 500, and one
+        design-B control cell (n 250, median placement).
+    """
     def pick(design, phi=None, ns=(250, 500), placements=None):
         return [c for c in M.A7_CELLS
                 if c["design"] == design and c["n"] in ns
@@ -373,12 +490,30 @@ def e8_cells():
 def run_e8(r: int = E8_R, c_values=E8_C_VALUES, progress: bool = True,
            cells: list[dict[str, Any]] | None = None,
            n_boot: int | None = None):
-    """E8, the bandwidth constant: coverage per cell at every c in *c_values*
-    (design B only at c = 2, as a control).
+    """Run E8: coverage per cell at every bandwidth constant.
 
-    *r* is the replications, *progress* prints per cell, *cells* and *n_boot*
-    override the plan and the draws. Returns (one row per c, cell and zeta, the
-    manifest extras)."""
+    Design B runs only at c = 2, as a control.
+
+    Parameters
+    ----------
+    r : int, default E8_R
+        Number of replications.
+    c_values : tuple of float, default E8_C_VALUES
+        Bandwidth constants.
+    progress : bool, default True
+        Print a line per cell.
+    cells : list of dict or None, optional
+        Cells to run; `e8_cells()` when None.
+    n_boot : int or None, optional
+        Bootstrap draws; M.B_BOOTSTRAP when None.
+
+    Returns
+    -------
+    rows : list of dict
+        One row per c, cell and zeta.
+    extra : dict
+        Manifest extras: R, c_values and the seed of every cell.
+    """
     rows, seeds = [], {}
     for c_val in c_values:
         for cell in (cells if cells is not None else e8_cells()):
@@ -412,18 +547,40 @@ def run_e8(r: int = E8_R, c_values=E8_C_VALUES, progress: bool = True,
 # E9
 # ---------------------------------------------------------------------------
 def run_e9_cell(cell, r, variant, law, c=H.ROT_C, n_boot=None, scale="kernel"):
-    """TWO GENERATORS: the sample from one, the multipliers from the other.
+    """Run one E9 arm with separate sample and multiplier generators.
 
-    With a single stream the Rademacher and normal arms diverge after the first
-    draw and the comparison carries sampling noise unrelated to the multiplier.
-    Split, every arm sees the identical sequence of samples.
+    With a single stream the Rademacher and normal arms would diverge after
+    the first draw, and the comparison would carry sampling noise unrelated
+    to the multiplier; split, every arm sees the same samples.
 
-    `scale` is "kernel" (the committed E9) or "none".
+    Parameters
+    ----------
+    cell : dict
+        A7 simulation cell.
+    r : int
+        Number of replications.
+    variant : str
+        STEP 2 rule, "V0" or "V1".
+    law : str
+        Multiplier law, as in `draw_eta`.
+    c : float, default H.ROT_C
+        Bandwidth constant.
+    n_boot : int or None, optional
+        Bootstrap draws; M.B_BOOTSTRAP when None.
+    scale : str, default "kernel"
+        "kernel" (the committed E9) or "none".
 
-    *cell* is the A7 cell, *r* the replications, *variant* the STEP 2 rule,
-    *law* the multiplier law, *c* the bandwidth constant and *n_boot* the draws
-    (default B_BOOTSTRAP); a scale other than the two raises ValueError. Returns
-    {cov, pin, F, valid}.
+    Returns
+    -------
+    dict
+        Keys cov (coverage at each zeta), pin (mean pin share), F (median
+        F*(0.90) at the grid point nearest gamma_0) and valid (replications
+        used).
+
+    Raises
+    ------
+    ValueError
+        If `scale` is not "kernel" or "none".
     """
     if scale not in ("kernel", "none"):
         raise ValueError("run_e9_cell writes one arm; scale must be 'kernel' or 'none'")
@@ -457,12 +614,27 @@ def run_e9_cell(cell, r, variant, law, c=H.ROT_C, n_boot=None, scale="kernel"):
 
 def run_e9(r: int = E9_R, progress: bool = True,
            plan: list | None = None, n_boot: int | None = None):
-    """E9, the STEP 2 rule and the multiplier law: coverage per arm, the sample
-    and the multipliers from separate generators.
+    """Run E9: coverage per STEP 2 rule and multiplier law.
 
-    *r* is the replications, *progress* prints per arm, *plan* overrides the
-    (design, cell, variant, law) arms and *n_boot* the draws. Returns (one row
-    per arm and zeta, the manifest extras)."""
+    Parameters
+    ----------
+    r : int, default E9_R
+        Number of replications.
+    progress : bool, default True
+        Print a line per arm.
+    plan : list or None, optional
+        (design, cell, variant, law) arms; the default plan when None.
+    n_boot : int or None, optional
+        Bootstrap draws; M.B_BOOTSTRAP when None.
+
+    Returns
+    -------
+    rows : list of dict
+        One row per arm and zeta.
+    extra : dict
+        Manifest extras: R, variants, multipliers, cell seeds and the
+        generator split.
+    """
     def pick(design, phi=None):
         return [c for c in M.A7_CELLS if c["design"] == design
                 and c["n"] in (250, 500) and (phi is None or c["phi"] == phi)]
@@ -512,12 +684,26 @@ DIAGS = {
 
 
 def write_artefact(name: str, rows, extra, base_dir: str, seconds: float) -> str:
-    """Write one E-series CSV (LF) and its manifest, which records the CSV's
-    sha256.
+    """Write one E-series CSV with LF endings and its manifest.
 
-    *name* is the diagnostic key in DIAGS, *rows* its rows, *extra* its manifest
-    extras, *base_dir* the repository root, *seconds* the runtime. Returns the
-    CSV's sha256."""
+    Parameters
+    ----------
+    name : str
+        Diagnostic key in DIAGS.
+    rows : list of dict
+        Table rows.
+    extra : dict
+        Manifest extras.
+    base_dir : str
+        Repository root.
+    seconds : float
+        Runtime to record.
+
+    Returns
+    -------
+    str
+        The CSV's sha256, which the manifest records.
+    """
     import pandas as pd
     csv_name = DIAGS[name][0]
     rel = os.path.join(OUT_DIR, csv_name).replace(os.sep, "/")
@@ -553,10 +739,20 @@ def write_artefact(name: str, rows, extra, base_dir: str, seconds: float) -> str
 
 
 def validate(base_dir: str) -> int:
-    """Recompute each committed CSV's sha256 and compare with its manifest.
+    """Compare each committed CSV's sha256 with its manifest.
 
-    *base_dir* is the repository root. Prints one line per artefact. Returns
-    the number missing or mismatched."""
+    The function prints one line per artefact.
+
+    Parameters
+    ----------
+    base_dir : str
+        Repository root.
+
+    Returns
+    -------
+    int
+        Number of artefacts missing or mismatched.
+    """
     import json
     bad = 0
     for name, (csv_name, _fn, _what) in sorted(DIAGS.items()):
@@ -581,16 +777,15 @@ def validate(base_dir: str) -> int:
 # ---------------------------------------------------------------------------
 # MC-U: the scale comparison (kernel and none on the same draws)
 # ---------------------------------------------------------------------------
-# NOT in DIAGS: validate() checks the E-series only, and this table is not an
-# E-series artefact. Hypothesis and decision rule are the MC-U register entry
-# (docs/decisions_sq1.md, 8081334), fixed before the run.
+# Not in DIAGS: validate() checks the E series only. Hypothesis and decision
+# rule were fixed before the run (docs/decisions_sq1.md, MC-U).
 SC_CSV = "sq2_hls_mc_unscaled_coverage.csv"
 SC_VERDICT_CSV = "sq2_hls_mc_unscaled_verdict.csv"
 SC_MANIFEST = "sq2_hls_mc_unscaled_coverage_manifest.json"
 #: The decision rule's band: +-3 percentage points.
 SC_TOLERANCE = 0.03
-#: E7's committed run: the first SC_FIRST_N replications of a run on E7's seed
-#: and stream are E7's replications, so their kernel coverage reproduces it.
+#: The first SC_FIRST_N replications of a run on E7's seed and stream are E7's
+#: replications, so their kernel coverage reproduces the committed E7.
 SC_FIRST_N = 200
 SC_COLUMNS = (
     "design", "phi", "gamma0_pos", "n", "grid", "B", "R", "R_valid",
@@ -603,16 +798,42 @@ SC_VERDICT_COLUMNS = ("limb", "design", "level", "value", "threshold", "pass")
 
 
 def _sc_cell(cid, design, phi, gamma0, n, r, grids, burn=()):
+    """Build one MC-U plan cell.
+
+    Parameters
+    ----------
+    cid : str
+        Cell id.
+    design : str
+        Simulation design.
+    phi : str or None
+        Design parameter phi.
+    gamma0 : str
+        Placement of the true threshold.
+    n : int
+        Sample size.
+    r : int
+        Number of replications.
+    grids : tuple of str
+        Grids to evaluate.
+    burn : tuple of str, default ()
+        Grids whose multipliers are drawn and discarded.
+
+    Returns
+    -------
+    dict
+        The cell specification.
+    """
     return {"id": cid, "design": design, "phi": phi, "gamma0": gamma0, "n": n,
             "R": r, "grids": tuple(grids), "burn": tuple(burn)}
 
 
-#: The run plan, in run order (author rulings 2026-10-06). n = 500: the A.7
-#: path (M.run_cell, the HLS 10-point grid, which is E7's G0). n = 23,000: the
-#: E7 path. The hypothesis cell C at n = 23,000 is measured at about 72 s per
-#: replication with G0 and G2 together, 8.0 h at R = 400, above the ruling's
-#: 7 h, so it runs as TWO passes, G2 first: each burns the grids it does not
-#: run, so both are draw for draw E7's stream (SC_FIRST_N).
+#: The run plan, in run order. n = 500 takes the A.7 path (M.run_cell, the
+#: HLS 10-point grid, which is E7's G0); n = 23,000 the E7 path. The
+#: hypothesis cell C at n = 23,000 takes about 72 s per replication with G0
+#: and G2 together, 8.0 h at R = 400, above the 7 h limit, so it runs as two
+#: passes, G2 first; each burns the grids it does not run, so both follow
+#: E7's stream draw for draw (SC_FIRST_N).
 SC_PLAN: tuple[dict[str, Any], ...] = (
     _sc_cell("A500m", "A", "1/4", "median", 500, 1000, ("G0",)),
     _sc_cell("A500q", "A", "1/4", "3rd quartile", 500, 1000, ("G0",)),
@@ -629,13 +850,36 @@ SC_PLAN: tuple[dict[str, Any], ...] = (
 
 
 def _sc_key(c) -> tuple[str, str, str, str]:
-    """(design, phi, gamma0 position, n) as CSV strings: a cell's identity."""
+    """Return a cell's identity as CSV strings.
+
+    Parameters
+    ----------
+    c : dict
+        Plan cell, A7 cell or CSV row (gamma0 or gamma0_pos).
+
+    Returns
+    -------
+    tuple of str
+        (design, phi, gamma0 position, n).
+    """
     phi = c.get("phi", "")
     return (str(c["design"]), "" if phi is None else str(phi),
             str(c.get("gamma0", c.get("gamma0_pos"))), str(int(c["n"])))
 
 
 def _sc_published(spec) -> list[float] | None:
+    """Return the published HLS coverage of a plan cell.
+
+    Parameters
+    ----------
+    spec : dict
+        Plan cell.
+
+    Returns
+    -------
+    list of float or None
+        Coverage of the matching M.A7_CELLS entry; None when none matches.
+    """
     for c in M.A7_CELLS:
         if _sc_key(c) == _sc_key(spec):
             return list(c["cov"])
@@ -643,15 +887,51 @@ def _sc_published(spec) -> list[float] | None:
 
 
 def _sc_is_e7_stream(spec, n_boot, c) -> bool:
-    """Whether the run draws E7's stream: E7's cell and seed, every E7 grid
-    either run or burned, E7's B and c."""
+    """Check whether a run draws E7's stream.
+
+    Parameters
+    ----------
+    spec : dict
+        Plan cell.
+    n_boot : int
+        Bootstrap draws of the run.
+    c : float
+        Bandwidth constant of the run.
+
+    Returns
+    -------
+    bool
+        True for E7's cell and seed, B and c, with every E7 grid either run
+        or burned.
+    """
     return (_sc_key(spec) == _sc_key(E7_CELL) and n_boot == M.B_BOOTSTRAP
             and c == H.ROT_C
             and set(spec["grids"]) | set(spec["burn"]) == set(E7_GRID_ORDER))
 
 
 def _sc_run_cell(spec, r, n_boot=None, c=H.ROT_C, progress=True):
-    """One plan cell, both arms. Returns (rows, record)."""
+    """Run one plan cell with both scale arms.
+
+    Parameters
+    ----------
+    spec : dict
+        Plan cell.
+    r : int
+        Number of replications.
+    n_boot : int or None, optional
+        Bootstrap draws; M.B_BOOTSTRAP when None.
+    c : float, default H.ROT_C
+        Bandwidth constant.
+    progress : bool, default True
+        Print progress.
+
+    Returns
+    -------
+    rows : list of dict
+        One row per grid and zeta in SC_COLUMNS layout.
+    record : dict
+        Run record for the manifest.
+    """
     n_boot = n_boot or M.B_BOOTSTRAP
     cell = {k: spec[k] for k in ("design", "phi", "gamma0", "n")}
     seed = M.cell_seed(cell)
@@ -669,7 +949,7 @@ def _sc_run_cell(spec, r, n_boot=None, c=H.ROT_C, progress=True):
         hits = {g: {"kernel": np.zeros(3, int), "none": np.zeros(3, int)}
                 for g in spec["grids"]}
         widths = {g: {"kernel": [], "none": []} for g in spec["grids"]}
-        # the reproduction check is about E7's G2 row, so only the G2 pass
+        # the reproduction check concerns E7's G2 row, so only the G2 pass
         e7 = _sc_is_e7_stream(spec, n_boot, c) and "G2" in spec["grids"]
         hits_first, valid_first = np.zeros(3, int), 0
         valid = dropped = 0
@@ -733,6 +1013,18 @@ def _sc_run_cell(spec, r, n_boot=None, c=H.ROT_C, progress=True):
 
 
 def _sc_fmt(v) -> str:
+    """Format a value for the MC-U CSV.
+
+    Parameters
+    ----------
+    v : object
+        Value to write.
+
+    Returns
+    -------
+    str
+        "" for None, "NaN" for a float NaN, else str(v).
+    """
     if v is None:
         return ""
     if isinstance(v, float) and math.isnan(v):
@@ -741,23 +1033,55 @@ def _sc_fmt(v) -> str:
 
 
 def _sc_float(v) -> float:
+    """Read a CSV value as float.
+
+    Parameters
+    ----------
+    v : object
+        Value read back from the CSV.
+
+    Returns
+    -------
+    float
+        NaN for "" or None, else float(v).
+    """
     return float("nan") if v in ("", None) else float(v)
 
 
 def sc_verdict(rows, plan=SC_PLAN) -> list[dict[str, Any]]:
-    """The decision rule, applied by code (author ruling D4, 2026-10-06).
+    """Apply the MC-U decision rule in code.
 
-    n500_mean_dev_unscaled  per design and level: the mean of
-                            coverage_unscaled - published over the design's
-                            n = 500 cells of the plan; pass if within +-3 pp.
-    n500_pointwise_excess   per design and level: the largest
-                            |unscaled - published| - |scaled - published| over
-                            those cells; pass if at most 3 pp.
-    n23000_kink_G2          the hypothesis cell (C, 3rd quartile, n = 23,000,
-                            G2): coverage_unscaled - nominal, within +-3 pp.
-    decision_rule           pass only if every row above passes.
-    A limb whose cells are not all in `rows` is reported with value and pass
-    blank: an incomplete limb is not evaluated.
+    Parameters
+    ----------
+    rows : list of dict
+        Coverage rows in SC_COLUMNS layout.
+    plan : tuple of dict, default SC_PLAN
+        Plan whose n = 500 cells form the first two limbs.
+
+    Returns
+    -------
+    list of dict
+        Verdict rows in SC_VERDICT_COLUMNS layout.
+
+    Notes
+    -----
+    The limbs::
+
+        n500_mean_dev_unscaled  per design and level, the mean of
+                                coverage_unscaled - published over the
+                                design's n = 500 cells; pass if within
+                                +-3 pp.
+        n500_pointwise_excess   per design and level, the largest
+                                |unscaled - published| - |scaled -
+                                published| over those cells; pass if at
+                                most 3 pp.
+        n23000_kink_G2          the hypothesis cell (C, 3rd quartile,
+                                n = 23,000, G2): coverage_unscaled -
+                                nominal, within +-3 pp.
+        decision_rule           pass only if every row above passes.
+
+    A limb whose cells are not all in `rows` is not evaluated and is
+    reported with value and pass blank.
     """
     eps = 1e-12        # coverages are k / R written to 4 decimals
     out: list[dict[str, Any]] = []
@@ -808,6 +1132,17 @@ def sc_verdict(rows, plan=SC_PLAN) -> list[dict[str, Any]]:
 
 
 def _sc_write_csv(path, columns, rows) -> None:
+    """Write rows to a CSV with LF endings in a fixed column order.
+
+    Parameters
+    ----------
+    path : str
+        Output file.
+    columns : tuple of str
+        Column order.
+    rows : list of dict
+        Rows; missing keys are written blank.
+    """
     import csv
     with open(path, "w", encoding="utf-8", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(columns), lineterminator="\n")
@@ -818,17 +1153,32 @@ def _sc_write_csv(path, columns, rows) -> None:
 
 def sc_write(out_dir, new_rows, records, base_dir, plan=SC_PLAN,
              runtime_seconds=0.0) -> dict[str, str]:
-    """Merge `new_rows` into the coverage CSV in `out_dir` (a re-run cell
-    replaces its rows), recompute the verdict, rewrite both and the manifest.
+    """Merge a cell's rows, recompute the verdict and rewrite the files.
 
-    Called after EVERY cell, so a run stopped at any point leaves the cells it
-    finished. Written with LF line endings: the recorded sha256 is of the bytes
-    the repository holds (a57e50d).
+    The function runs after every cell, so a run stopped at any point
+    keeps the cells it finished. The files have LF endings, so the
+    recorded sha256 is of the bytes the repository holds.
 
-    *out_dir* is where the three files go, *new_rows* the cell's rows,
-    *records* {cell id: run record} merged into the manifest's cells, *base_dir*
-    the repository root, *plan* the MC-U plan, *runtime_seconds* recorded.
-    Returns {csv_sha256, verdict_sha256}.
+    Parameters
+    ----------
+    out_dir : str
+        Directory of the coverage CSV, verdict CSV and manifest.
+    new_rows : list of dict
+        The cell's rows; they replace earlier rows of the same cell and
+        grid.
+    records : dict
+        {cell id: run record}, merged into the manifest's cells.
+    base_dir : str
+        Repository root.
+    plan : tuple of dict, default SC_PLAN
+        MC-U plan, which fixes the row order.
+    runtime_seconds : float, default 0.0
+        Runtime to record.
+
+    Returns
+    -------
+    dict
+        Keys csv_sha256 and verdict_sha256.
     """
     import csv
     import json
@@ -841,7 +1191,7 @@ def sc_write(out_dir, new_rows, records, base_dir, plan=SC_PLAN,
         with open(csv_path, encoding="utf-8", newline="") as fh:
             old = list(csv.DictReader(fh))
     def key(r):
-        # a cell's identity PLUS the grid: the two passes of one cell write
+        # a cell's identity plus the grid: the two passes of one cell write
         # disjoint grids and must not replace each other's rows
         return _sc_key({"design": r["design"], "phi": r["phi"],
                         "gamma0": r["gamma0_pos"], "n": r["n"]}) + (str(r["grid"]),)
@@ -906,12 +1256,27 @@ def sc_write(out_dir, new_rows, records, base_dir, plan=SC_PLAN,
 
 
 def scale_comparison_main(argv, base_dir, plan=SC_PLAN, n_boot=None) -> None:
-    """--scale-comparison [--cells ID,ID] [--r N] [--out-dir DIR]
+    """Run the MC-U scaled-versus-unscaled comparison.
 
-    MC-U, the scaled-vs-unscaled runner: each selected plan cell run, both
-    arms, and written after it finishes (sc_write). *argv* holds the flags,
-    *base_dir* the repository root, *plan* the cells, *n_boot* the draws. An
-    unknown cell id raises SystemExit. Returns nothing."""
+    Each selected plan cell runs with both arms and is written when it
+    finishes (`sc_write`).
+
+    Parameters
+    ----------
+    argv : list of str
+        Flags: [--cells ID,ID] [--r N] [--out-dir DIR].
+    base_dir : str
+        Repository root.
+    plan : tuple of dict, default SC_PLAN
+        Plan cells.
+    n_boot : int or None, optional
+        Bootstrap draws; M.B_BOOTSTRAP when None.
+
+    Raises
+    ------
+    SystemExit
+        If a cell id is not in the plan.
+    """
     ids = ([t.strip() for t in argv[argv.index("--cells") + 1].split(",") if t.strip()]
            if "--cells" in argv else [s["id"] for s in plan])
     known = [s["id"] for s in plan]
@@ -943,12 +1308,23 @@ def scale_comparison_main(argv, base_dir, plan=SC_PLAN, n_boot=None) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Entry point. Without --run: validate the committed E-series artefacts and
-    exit 1 on a failure. --run e7|e8|e9|all [--r N]: recompute and rewrite
-    them. --scale-comparison: the MC-U runner.
+    """Validate, re-run or compare the diagnostics from the command line.
 
-    *argv* are the arguments (None: sys.argv). Returns nothing."""
-    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
+    Without --run the function validates the committed E-series artefacts
+    and exits 1 on a failure; --run e7|e8|e9|all [--r N] recomputes and
+    rewrites them; --scale-comparison runs MC-U.
+
+    Parameters
+    ----------
+    argv : list of str or None, optional
+        Arguments; sys.argv[1:] when None.
+
+    Raises
+    ------
+    SystemExit
+        If a diagnostic name is unknown.
+    """
+    core_io.utf8_console()      # UTF-8 console, whatever the caller set
     argv = list(sys.argv[1:] if argv is None else argv)
     base_dir = os.path.dirname(_HERE)
     if "--scale-comparison" in argv:

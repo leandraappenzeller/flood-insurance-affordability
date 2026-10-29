@@ -1,20 +1,15 @@
-"""test_sq2_hls_mc.py - the HLS Monte Carlo validation harness
+"""Tests for the Monte Carlo validation harness of the HLS grid bootstrap.
 
-COVERS    sq2_hls.{cv_grid, rot_bandwidth, threshold_design,
-          v1_bootstrap_sample}; sq2_hls_mc.{_fit_full,
-          assert_cells_match_reference, assert_delta_literals, bootstrap_grid,
-          cell_seed, estimation_grid} +4 more
-PINS      -
-FIXTURES  -
-DATA      synthetic only
-REGISTER  D1; D3; F-31
+The tests pin the three design choices that sq2_hls and sq2_hls_mc
+implement: the V1 STEP 2 generator (algorithm document, A.5 DEVIATION),
+the rule-of-thumb bandwidth at c = 1 (A.3), and the per-setting estimated
+design (A.7). They also pin the guards that stop the published targets
+from drifting and the determinism of a cell run.
 
-Part D: the Monte Carlo validation harness for the HLS grid bootstrap.
-
-Covers the three author decisions of 2026-08-21 that this module implements —
-the V1 STEP 2 generator (A.5 DEVIATION), the rule-of-thumb bandwidth at c = 1
-(A.3, superseding the CV rule), and the per-setting estimated design (A.7) —
-plus the provenance guards that stop the published targets drifting.
+Notes
+-----
+Synthetic data only, except that the target checks parse the A.7 tables
+of the algorithm document in docs/.
 """
 from __future__ import annotations
 
@@ -35,7 +30,29 @@ import sq2_hls_mc as M  # noqa: E402
 
 
 def _sample(design="B", phi="1/4", pos="median", n=250, seed=11, prod=False):
-    rng = np.random.default_rng(seed)
+    """Draw one A.7 sample with a fixed seed.
+
+    Parameters
+    ----------
+    design : str, default "B"
+        Setting "A", "B" or "C".
+    phi : str or None, default "1/4"
+        Jump-size exponent label; None for setting C.
+    pos : str, default "median"
+        Position of gamma_0, "median" or "3rd quartile".
+    n : int, default 250
+        Sample size.
+    seed : int, default 11
+        Seed of the random generator.
+    prod : bool, default False
+        Passed to sq2_hls_mc.simulate as `production_structure`.
+
+    Returns
+    -------
+    tuple
+        (y, q, W, gamma_0) as returned by sq2_hls_mc.simulate.
+    """
+    rng =np.random.default_rng(seed)
     return M.simulate(design, phi, pos, n, rng, production_structure=prod)
 
 
@@ -61,7 +78,7 @@ class TestRotBandwidth:
         assert H.rot_bandwidth(q, 2.0) == pytest.approx(2.0 * base)
 
     def test_K4_holds_by_construction(self):
-        """n a^3 ~ n^(2/5) -> infinity, which the withdrawn CV rule did not do."""
+        """Check that n a^3 ~ n^(2/5) grows without bound, unlike the CV rule."""
         rng = np.random.default_rng(3)
         na3 = [n * H.rot_bandwidth(rng.normal(0.0, 1.0, n)) ** 3
                for n in (250, 1000, 4000, 16000)]
@@ -78,10 +95,10 @@ class TestRotBandwidth:
 
 
 class TestThresholdDesign:
-    """The switching block is RAW q*1{q>g}, never the centred CLSE column."""
+    """The switching block is the raw q*1{q>g}, not the centred CLSE column."""
 
     def test_bootstrap_design_equals_estimation_design_at_gamma_hat(self):
-        """Pinned: D3's assertion. If these ever diverge the MC is meaningless."""
+        """Check both designs agree; if they diverged, the MC would be meaningless."""
         for design, phi in (("A", "1/4"), ("B", "1/4"), ("C", None)):
             y, q, W, _ = _sample(design, phi)
             grid = M.estimation_grid(q)
@@ -123,7 +140,7 @@ class TestV1Generator:
         out = H.v1_bootstrap_sample(q, W, y, gj, resid, eta)
         direct, *_ = np.linalg.lstsq(H.threshold_design(q, W, gj), y, rcond=None)
         assert np.allclose(out["coef"], direct)
-        # and they are NOT the gamma_hat coefficients (that is V0)
+        # and they are not the gamma_hat coefficients (that is V0)
         assert not np.allclose(out["coef"], coef_hat)
 
     def test_residuals_are_the_step_one_residuals(self):
@@ -141,7 +158,7 @@ class TestV1Generator:
         assert np.allclose(out["y_star"][:, 0], out["fitted"])
 
     def test_v1_imposes_a_smaller_jump_than_v0(self):
-        """The whole reason for the deviation: V0 imposes gamma_hat's jump at gamma_j."""
+        """Check the reason for the deviation: V0 imposes gamma_hat's jump."""
         y, q, W, gh, coef_hat, resid = self._setup()
         k = W.shape[1]
         v0, v1 = [], []
@@ -166,7 +183,7 @@ class TestV1Generator:
 
 
 class TestPerSettingDesign:
-    """A.7 author decision 2026-08-21."""
+    """A.7: the estimated design differs by setting."""
 
     def test_A_excludes_q_and_B_C_use_q(self):
         assert _sample("A", "1/4")[2].shape[1] == 2          # (1, x)
@@ -241,14 +258,17 @@ class TestDeterminism:
         res = M.run_cell(cell, seed=1, r=5, n_boot=39)
         assert res["c"] == H.ROT_C
         assert res["production_structure"] is False
-        assert res["share_at_c_grid_edge"] == 0.0     # no c-grid any more
+        assert res["share_at_c_grid_edge"] == 0.0     # a fixed c has no c-grid
         assert res["median_n_a3"] > 1.0              # K4, unlike the CV rule
 
 
 
 @pytest.mark.parametrize("argv", [["--cells", "A100"], ["--no-large-n"]])
 def test_a_partial_run_is_refused(argv):
-    """F-31 (D1): the coverage table is written whole, so a partial run would
-    replace the committed CSV with a subset. main() refuses before any work."""
+    """Check that main() refuses a partial run before any work.
+
+    The coverage table is written whole, so a partial run would replace the
+    committed CSV with a subset.
+    """
     with pytest.raises(SystemExit, match="refused"):
         M.main(argv)

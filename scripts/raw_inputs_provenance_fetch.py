@@ -1,74 +1,43 @@
-"""raw_inputs_provenance_fetch.py - date and re-check the raw inputs
+"""Date the small raw inputs and check that they still reproduce.
 
-PURPOSE   Re-fetches the ACS tables, the Census relationship files and the NRI
-          archive into staging, compares them on values with the frozen copies
-          and records date, URL, sha256 and size.
-INPUTS    the Census and FEMA endpoints; data/raw/ of --main-tree
-OUTPUTS   the re-fetched files in --staging; data/provenance.json (merged);
-          docs/raw_inputs_provenance.md
-RUN       python scripts/raw_inputs_provenance_fetch.py --staging DIR [--only
-          acs|rel|nri] [--compare-only] - stage-00 provenance; never writes
-          into data/raw
-REGISTER  -
+The script re-fetches the ACS tables, the two Census relationship files
+and the NRI archive into a staging directory and compares each with the
+frozen copy in data/raw/ of the main tree. It records retrieval date, URL,
+sha256 and size in docs/raw_inputs_provenance.md and merges them into
+data/provenance.json through `merge_provenance` of
+scripts/nfip_v2_provenance_pull.py, so both scripts write one entry shape.
 
-PURPOSE
--------
-Every raw input other than the NFIP extract carries `Access date: NOT FOUND`.
-This script closes that for the
-three small ones — the ACS tables, the two Census relationship files, and the
-NRI archive — by re-fetching each into a STAGING directory, comparing it on
-VALUES against the copy the frozen results were built on, and recording the
-retrieval date, URL, sha256 and size.
+Notes
+-----
+Run::
 
-It is a companion to `scripts/nfip_v2_provenance_pull.py` and writes into the
-same `data/provenance.json` document, through that module's `merge_provenance()`
-so the two cannot invent different shapes for the same file.
+    python scripts/raw_inputs_provenance_fetch.py --staging DIR \\
+        --main-tree DIR [--only acs,rel,nri] [--compare-only]
 
-WHY RE-FETCHING IS NOT THE SAME AS REPLACING
---------------------------------------------
-Nothing here writes into `data/raw/`, and a difference is NOT a licence to
-replace. A published ACS 5-year vintage is supposed to be immutable, so a
-re-pull that differs means one of two things — the Census revised the table, or
-our pull is not deterministic — and both are author decisions with consequences
-for every frozen artefact downstream. So the script's contract is:
+The script never writes into data/raw/. A published ACS 5-year vintage
+should not change, so a re-pull that differs means a Census revision or a
+non-deterministic pull; either is an author decision. An identical file
+gets its retrieval date; a differing file gets a report of how it differs
+and is not replaced.
 
-    identical  -> record the retrieval date; the frozen file is confirmed
-    differs    -> report exactly HOW, change nothing, and stop that sub-task
+The comparison is on values, not file hashes, because parquet metadata,
+row order and column order can change while every number stays the same.
+It runs six checks:
 
-This is why the comparison is on values rather than on file hashes. Parquet
-metadata, row order and column order can all move while every number stays the
-same; a file-hash comparison would report "differs" for a file that is
-analytically identical, and the report would then be about parquet internals
-instead of about the data.
+- column set: a new or missing column changes what stages 05 and 06 read;
+- column types: an int that became a float passes a value digest but can
+  break a join;
+- row count: the coarsest check;
+- key set on fips11: which tracts moved, plus duplicate keys, because a
+  1:1 join that became 1:many keeps the row count;
+- per-column value digest: order-independent, and per column so that a
+  difference names its column;
+- numeric aggregates: sum, mean, min and max at 1e-9 relative tolerance,
+  which separate a rounding-level difference, flagged by the digest too,
+  from a real change.
 
-THE SIX CHECKS, AND WHY EACH ONE EXISTS
----------------------------------------
-The same six the 2022 extension audit ran (its receipt, 48/48 PASS, was removed
-with that audit in CL-4.1):
-
-  column set        a column that appeared or vanished changes what stage 05/06 read
-  column types      an int that became a float survives a value digest but not a join
-  row count         the coarsest possible check, and the one that localises the rest
-  key set on fips11 which TRACTS moved, not just how many — plus duplicate keys,
-                    because a 1:1 join that silently became 1:many is the failure
-                    mode that a row count alone hides
-  per-column digest order-independent, so a re-ordered pull is not a false alarm;
-                    per COLUMN rather than per frame, so a difference names itself
-  numeric aggregates sum/mean/min/max at 1e-9 relative tolerance — this is what
-                    catches a float that changed in a digit the digest would call
-                    a different string but a human would call rounding
-
-WHAT IS NOT COVERED
--------------------
-The TIGER/cartographic boundary files are figure-only inputs and are not
-re-fetched here; no analysis stage reads a polygon. The Census API key is read
-from `config` and never printed, logged or written.
-
-RUN
----
-  python scripts/raw_inputs_provenance_fetch.py --staging C:/nfip_repull_2026-08
-  python scripts/raw_inputs_provenance_fetch.py --staging ... --only acs
-  python scripts/raw_inputs_provenance_fetch.py --staging ... --only rel,nri
+The TIGER boundary files are figure-only inputs and are not re-fetched.
+The Census API key comes from `config` and is never printed or written.
 """
 
 from __future__ import annotations
@@ -124,9 +93,7 @@ NRI_ZIP_URL: str = ("https://hazards.fema.gov/nri/Content/StaticDocuments/"
                     "DataDownload//NRI_Table_CensusTracts/"
                     "NRI_Table_CensusTracts.zip")
 NRI_CSV_NAME: str = "NRI_Table_CensusTracts.csv"
-# The edition the frozen results were built on. Declared in the since-deleted
-# src/sq3_equity_core.py (was :133), NOT in src/08_NRI.py — see inconsistency #7 of the
-# status-quo report.
+# The edition the frozen results were built on.
 NRI_EXPECTED_VERSION: str = "NRI v1.20.0"
 NRI_MANIFEST_SHA256: str = \
     "b9ba20ec2aaa9586d1d214e202d276c4320d237feb8311c02fed26581111e65d"
@@ -139,10 +106,9 @@ NRI_VERSION_PAGES: tuple[str, ...] = (
 
 USER_AGENT: str = "curl/8.5.0"
 
-#: Findings about a SOURCE rather than about one fetch. They are emitted into
-#: `docs/raw_inputs_provenance.md` on every run, so a regeneration cannot quietly
-#: drop them — a hand-written line in a generated file survives exactly until the
-#: next run, which is the wrong place to keep something a future reader needs.
+#: Findings about a source rather than one fetch. They are written into
+#: `docs/raw_inputs_provenance.md` on every run, because a hand-written line in
+#: the generated file would not survive the next run.
 STANDING_NOTES: tuple[str, ...] = (
     "**2026-08-25, CPI-U (BLS series CUUR0000SA0).** The unauthenticated v1 JSON "
     "API `api.bls.gov/publicAPI/v1/timeseries/data/CUUR0000SA0` **silently "
@@ -167,12 +133,26 @@ NUMERIC_RTOL: float = 1e-9
 # =============================================================
 # LOADING THE STAGES' OWN DEFINITIONS
 # =============================================================
-# The stages are imported, not re-implemented: the point of the comparison is
-# that the SAME table and variable definitions produce the same numbers, and a
-# second copy of TABLE_DEFINITIONS here would be a second thing to keep in step.
-# Module names begin with digits, so importlib by path is the only route.
+# The stages are imported, not re-implemented: the comparison asks whether the
+# same table and variable definitions produce the same numbers, and a copy of
+# TABLE_DEFINITIONS here could drift. Module names begin with digits, so they
+# are loaded by path.
 
 def _load_stage(filename: str, name: str):
+    """Load a stage module from src/ by file name.
+
+    Parameters
+    ----------
+    filename : str
+        File name under src/.
+    name : str
+        Module name to register in sys.modules.
+
+    Returns
+    -------
+    module
+        The executed module.
+    """
     spec = importlib.util.spec_from_file_location(
         name, os.path.join(_REPO, "src", filename))
     assert spec is not None and spec.loader is not None
@@ -183,9 +163,14 @@ def _load_stage(filename: str, name: str):
 
 
 def acs_jobs() -> list[dict[str, Any]]:
-    """Every (table, analysis year) pair the two ACS stages produce.
+    """List every (table, analysis year) pair that stages 04 and 04b produce.
 
-    Read off the stages themselves, so adding a table there adds it here.
+    The pairs are read from the stages, so a table added there appears here.
+
+    Returns
+    -------
+    list of dict
+        One job per pair, with table_id, year, vintage, table_def and stage.
     """
     s04 = _load_stage("04_acs_data_load.py", "acs_stage_04")
     s04b = _load_stage("04b_acs_race_load.py", "acs_stage_04b")
@@ -210,11 +195,21 @@ def acs_jobs() -> list[dict[str, Any]]:
 # =============================================================
 
 def _column_digest(series: pd.Series) -> str:
-    """An order-independent digest of one column's values.
+    """Return an order-independent digest of one column's values.
 
-    Sorted before hashing so row order cannot change the answer; NaN is mapped
-    to a sentinel string so that two frames that agree on missingness agree
-    here, which `sorted()` on raw floats would not guarantee.
+    The values are sorted before hashing, so row order cannot change the
+    digest. NaN maps to a sentinel string, so two frames that agree on
+    missingness agree here; `sorted()` on raw floats would not ensure that.
+
+    Parameters
+    ----------
+    series : pandas.Series
+        Column to digest.
+
+    Returns
+    -------
+    str
+        The sha256 hex digest.
     """
     vals = series.astype("object").map(
         lambda v: "\x00NA" if pd.isna(v) else repr(v))
@@ -223,6 +218,19 @@ def _column_digest(series: pd.Series) -> str:
 
 
 def _numeric_aggregates(df: pd.DataFrame) -> dict[str, tuple[float, ...]]:
+    """Return sum, mean, min, max and count for each numeric column.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Frame to summarise; each column is coerced to numeric.
+
+    Returns
+    -------
+    dict
+        Column name to (sum, mean, min, max, non-missing count); columns
+        with no numeric value are left out.
+    """
     out: dict[str, tuple[float, ...]] = {}
     for col in df.columns:
         s = pd.to_numeric(df[col], errors="coerce")
@@ -234,31 +242,74 @@ def _numeric_aggregates(df: pd.DataFrame) -> dict[str, tuple[float, ...]]:
 
 
 def _close(a: float, b: float, rtol: float = NUMERIC_RTOL) -> bool:
+    """Check whether two numbers agree within a relative tolerance.
+
+    Parameters
+    ----------
+    a : float
+        First number.
+    b : float
+        Second number.
+    rtol : float, default NUMERIC_RTOL
+        Tolerance relative to the larger absolute value.
+
+    Returns
+    -------
+    bool
+        True if the numbers are equal, both zero, or within tolerance.
+    """
     if a == b:
         return True
     scale = max(abs(a), abs(b))
     return abs(a - b) <= rtol * scale if scale else True
 
 
-# pandas dtype LABELS that mean the same storage for our purposes. pandas 3.0
-# reports text columns as `str` where 2.x reported `object`; a frozen parquet
-# written under the old pandas and a fresh pull read under the new one therefore
-# disagree on the label while agreeing on every value. Normalising here keeps the
-# verdict about the DATA — a Census revision — rather than about which pandas
-# happened to write the file. The normalisation is applied only to the type
-# check; the value digest and the numeric aggregates are untouched by it, so a
-# real change in a text column still fails, on the check that should catch it.
+# pandas dtype labels that mean the same storage here. pandas 3.0 reports text
+# columns as `str` where 2.x reported `object`, so a frozen parquet from the old
+# pandas and a fresh pull read under the new one disagree on the label only.
+# Only the type check uses the normalisation; the value digest and the
+# aggregates still catch a real change in a text column.
 _DTYPE_ALIASES: dict[str, str] = {"object": "str", "string": "str"}
 
 
 def _norm_dtype(dtype: Any) -> str:
+    """Return a dtype label with the text aliases mapped to "str".
+
+    Parameters
+    ----------
+    dtype : Any
+        A pandas dtype or its label.
+
+    Returns
+    -------
+    str
+        The normalised label.
+    """
     s = str(dtype)
     return _DTYPE_ALIASES.get(s, s)
 
 
 def compare_frames(old: pd.DataFrame, new: pd.DataFrame,
                    label: str, key: str = "fips11") -> list[dict[str, Any]]:
-    """The six checks, one row each, in the audit's receipt format."""
+    """Run the six checks on a frozen and a re-pulled frame.
+
+    Parameters
+    ----------
+    old : pandas.DataFrame
+        The frozen copy.
+    new : pandas.DataFrame
+        The re-pulled copy.
+    label : str
+        Comparison label written into every row.
+    key : str, default "fips11"
+        Join key for the key-set check.
+
+    Returns
+    -------
+    list of dict
+        One receipt row per check, with the expected and observed values,
+        a PASS or FAIL verdict and a note.
+    """
     rows: list[dict[str, Any]] = []
 
     def add(check: str, expected: str, observed: str, ok: bool,
@@ -326,6 +377,20 @@ def compare_frames(old: pd.DataFrame, new: pd.DataFrame,
 # =============================================================
 
 def _http_get(url: str, timeout: int = 600) -> bytes:
+    """Download a URL with the fixed user agent.
+
+    Parameters
+    ----------
+    url : str
+        URL to fetch.
+    timeout : int, default 600
+        Timeout in seconds.
+
+    Returns
+    -------
+    bytes
+        The response body.
+    """
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT,
                                                "Accept": "*/*"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -333,19 +398,42 @@ def _http_get(url: str, timeout: int = 600) -> bytes:
 
 
 def sha256_bytes(b: bytes) -> str:
-    """The sha256 hex digest of *b*."""
+    """Return the sha256 hex digest of a byte string.
+
+    Parameters
+    ----------
+    b : bytes
+        Data to hash.
+
+    Returns
+    -------
+    str
+        The hex digest.
+    """
     return hashlib.sha256(b).hexdigest()
 
 
 def fetch_acs(staging: str, main_raw: str,
               compare_only: bool = False) -> tuple[list[dict], list[dict]]:
-    """Re-pull every ACS raw table into *staging* and compare against *main_raw*.
+    """Re-pull every ACS raw table into staging and compare it.
 
-    `compare_only` re-runs the six checks against parquets ALREADY in staging and
-    fetches nothing. It exists so that a change to the comparison — a tolerance,
-    a dtype normalisation — can be re-applied without spending another 1,020
-    Census API calls, and so the receipt can be regenerated from the same bytes
-    the first run produced rather than from a second, differently-timed pull.
+    Parameters
+    ----------
+    staging : str
+        Directory the re-pulled parquets are written to.
+    main_raw : str
+        The data/raw/ directory holding the frozen copies.
+    compare_only : bool, default False
+        Re-run the checks on the parquets already in staging and fetch
+        nothing. A changed comparison then needs no new Census API calls,
+        and the receipt comes from the same bytes as the first run.
+
+    Returns
+    -------
+    receipts : list of dict
+        The check rows of `compare_frames` for every table.
+    records : list of dict
+        One provenance record per staged file.
     """
     s04 = _load_stage("04_acs_data_load.py", "acs_stage_04")
     client = None
@@ -353,7 +441,7 @@ def fetch_acs(staging: str, main_raw: str,
         from census import Census  # noqa: PLC0415
 
         from config import CENSUS_API_KEY  # noqa: PLC0415
-        client = Census(CENSUS_API_KEY)      # the key is never printed or stored
+        client = Census(CENSUS_API_KEY)
     receipts: list[dict[str, Any]] = []
     records: list[dict[str, Any]] = []
 
@@ -428,7 +516,21 @@ def fetch_acs(staging: str, main_raw: str,
 
 
 def fetch_relationship(staging: str, main_raw: str) -> list[dict[str, Any]]:
-    """Re-download the Census relationship files and compare them."""
+    """Re-download the Census relationship files and compare their hashes.
+
+    Parameters
+    ----------
+    staging : str
+        Directory the downloads are written to.
+    main_raw : str
+        The data/raw/ directory holding the frozen copies.
+
+    Returns
+    -------
+    list of dict
+        One provenance record per file. The verdict compares the download
+        with the sha256 in REL_FILES; the note also reports the local file.
+    """
     records: list[dict[str, Any]] = []
     for spec in REL_FILES:
         fname = spec["filename"]
@@ -483,7 +585,18 @@ def fetch_relationship(staging: str, main_raw: str) -> list[dict[str, Any]]:
 
 
 def nri_version_from_pages() -> tuple[str | None, list[str]]:
-    """Look for a version string like `1.20.0` on the NRI pages. Never fatal."""
+    """Look for a version string like `1.20.0` on the NRI pages.
+
+    A failed page fetch is noted, never raised.
+
+    Returns
+    -------
+    version : str or None
+        The first, in string sort order, of the version strings on the
+        first page that has any; None if no page has one.
+    notes : list of str
+        One note per page tried.
+    """
     notes: list[str] = []
     for url in NRI_VERSION_PAGES:
         try:
@@ -500,7 +613,25 @@ def nri_version_from_pages() -> tuple[str | None, list[str]]:
 
 
 def fetch_nri(staging: str, main_raw: str) -> list[dict[str, Any]]:
-    """Re-download the NRI file if its version is the expected one, and compare."""
+    """Re-download the NRI table unless its edition changed, and compare it.
+
+    A page version other than NRI_EXPECTED_VERSION stops the download, since
+    a new edition is an author decision. If the download fails, the local
+    frozen file is hashed against NRI_MANIFEST_SHA256 instead.
+
+    Parameters
+    ----------
+    staging : str
+        Directory the archive and the extracted CSV are written to.
+    main_raw : str
+        The data/raw/ directory holding the frozen copy.
+
+    Returns
+    -------
+    list of dict
+        One provenance record, or an empty list if the archive lacks the
+        CSV.
+    """
     version, notes = nri_version_from_pages()
     for n in notes:
         print(f"    {n}")
@@ -524,12 +655,10 @@ def fetch_nri(staging: str, main_raw: str) -> list[dict[str, Any]]:
         blob = _http_get(NRI_ZIP_URL, timeout=900)
     except Exception as exc:                                # noqa: BLE001
         print(f"    DOWNLOAD FAILED: {type(exc).__name__} {exc}")
-        # `hazards.fema.gov` is not reachable from this environment — the same
-        # condition src/08_NRI.py:66 and :363 already document, which is why that
-        # stage takes a MANUAL download. Upstream cannot be confirmed, but what
-        # we actually hold can be, and that is the more useful of the two facts
-        # to leave behind: it proves the frozen input is the edition the
-        # manifests name, even though it cannot prove FEMA has not moved on.
+        # hazards.fema.gov may be unreachable (08_NRI.py takes a manual download
+        # for that reason). The upstream cannot then be confirmed, but the local
+        # file can: its hash shows that the frozen input is the edition the
+        # manifests name, though not that FEMA still publishes it.
         local = os.path.join(main_raw, NRI_CSV_NAME)
         local_sha, local_size, verdict = "", 0, "DOWNLOAD_FAILED"
         if os.path.exists(local):
@@ -598,7 +727,17 @@ def fetch_nri(staging: str, main_raw: str) -> list[dict[str, Any]]:
 
 def write_markdown(records: Sequence[dict[str, Any]], path: str,
                    generated: str) -> None:
-    """Write the raw-inputs provenance register to *path*."""
+    """Write the raw-inputs provenance register as Markdown.
+
+    Parameters
+    ----------
+    records : sequence of dict
+        Provenance records from the fetchers.
+    path : str
+        Markdown file to write.
+    generated : str
+        UTC timestamp written into the header.
+    """
     lines = [
         "# Raw inputs — provenance register",
         "",
@@ -648,16 +787,27 @@ def write_markdown(records: Sequence[dict[str, Any]], path: str,
 
 
 def to_provenance_entries(records: Sequence[dict[str, Any]]) -> dict[str, Any]:
-    """Records -> `data/provenance.json` entries, in the pull module's schema."""
+    """Convert records to data/provenance.json entries.
+
+    Parameters
+    ----------
+    records : sequence of dict
+        Provenance records; those without a sha256 are skipped.
+
+    Returns
+    -------
+    dict
+        Relative path to entry, in the schema of the pull module's
+        `build_entry`.
+    """
     entries: dict[str, Any] = {}
     for r in records:
         if not r["sha256"]:
             continue                     # nothing was fetched; no entry to make
         entries[r["relpath"]] = pull.build_entry(
             pull_timestamp_utc=r["retrieval_started_utc"],
-            # These publishers expose no refresh timestamp of their own, so the
-            # edition string is what stands in for it. Recorded as such rather
-            # than left blank.
+            # These publishers expose no refresh timestamp, so the edition
+            # string stands in for it.
             last_data_set_refresh=r["version"],
             sha256=r["sha256"],
             endpoint=r["url"],
@@ -678,7 +828,23 @@ def to_provenance_entries(records: Sequence[dict[str, Any]]) -> dict[str, Any]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Re-fetch the small raw inputs, compare, write the register and provenance."""
+    """Re-fetch the small raw inputs, compare them and write the records.
+
+    Parameters
+    ----------
+    argv : sequence of str or None, optional
+        Command-line arguments; sys.argv when None.
+
+    Returns
+    -------
+    int
+        Exit code 0; a difference is reported, not signalled.
+
+    Raises
+    ------
+    SystemExit
+        If nothing was fetched and data/provenance.json is absent.
+    """
     ap = argparse.ArgumentParser(
         description="Date the small raw inputs and prove they still reproduce.")
     ap.add_argument("--staging", required=True)
@@ -731,15 +897,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"\n[4] receipt -> {rpath}  "
               f"({len(receipts) - n_fail}/{len(receipts)} checks pass)")
 
-    # A REGISTER MUST NOT BE EMPTIED BY BEING REGENERATED IN THE WRONG TREE.
-    # `data/provenance.json` is gitignored, so it exists only where the fetches
-    # actually ran — the main tree. Run this in a worktree and every record set
-    # comes back empty, and `write_markdown` would faithfully write a register
-    # with no rows, discarding 23 dated entries that the tree it ran in cannot
-    # recover. Found on 2026-08-25 by an "8 insertions, 27 deletions" diff; the
-    # file was restored from git. The refusal lives here rather than in
-    # write_markdown because the absent provenance file is the symptom that
-    # identifies the mistake, and it can be checked before any work is done.
+    # Refuse to empty the register in the wrong tree. `data/provenance.json` is
+    # gitignored and exists only where the fetches ran, the main tree. In a
+    # worktree every record set comes back empty, and `write_markdown` would
+    # write a register with no rows, discarding its dated entries. The absent
+    # provenance file identifies that case, so the check sits here.
     prov_path = os.path.join(args.repo_root, pull.PROVENANCE_RELPATH)
     if not records and not os.path.exists(prov_path):
         raise SystemExit(

@@ -53,7 +53,8 @@ from functools import cache
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PASS_PREFIX = "pairs/2024_2025/"
 
-# stage -> its committed primary-lane manifests (the pass copies are found by prefix)
+# Stage -> its committed primary-lane manifests; the pass copies are found by
+# prefix.
 MODULES: dict[str, tuple[str, ...]] = {
     "00_nfip_data_load": ("output/tables/provenance/nfip_data_load_manifest.json",),
     "02_nfip_quality_check": (),
@@ -102,9 +103,9 @@ MODULES: dict[str, tuple[str, ...]] = {
     "15_nfip_long_run_policy_count": (
         "output/tables/pipeline/nfip_long_run/nfip_long_run_policy_count_manifest.json",),
 }
-# scripts/ that write a core_io.stage_manifest (D4.7b): reader and writer nodes
-# of the index like the stages, loaded from scripts/. tests/test_header_io.py
-# asserts that no other script writes one.
+# Scripts in scripts/ that write a core_io.stage_manifest; they are nodes of
+# the index like the stages. tests/test_header_io.py asserts that no other
+# script writes one.
 SCRIPTS: dict[str, tuple[str, ...]] = {
     "sq2_h2a_breadth": (
         "output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth_manifest.json",),
@@ -114,7 +115,18 @@ MODULES.update(SCRIPTS)
 
 
 def _module_path(stage: str) -> str:
-    """The file of an indexed node: scripts/<name>.py for SCRIPTS, else src/."""
+    """Return the file of an indexed node.
+
+    Parameters
+    ----------
+    stage : str
+        Stage or script name, a key of `MODULES`.
+
+    Returns
+    -------
+    str
+        Absolute path: scripts/<name>.py for `SCRIPTS`, else src/<name>.py.
+    """
     return os.path.join(REPO, "scripts" if stage in SCRIPTS else "src", stage + ".py")
 
 
@@ -127,39 +139,35 @@ NOT_INDEXED: dict[str, str] = {
     "core_geo": "library", "core_io": "library", "core_stats": "library",
     "labels": "library", "nfip_universes": "library", "sq1_core": "library",
 }
-# Corrections to the committed record, each under a finding (D4.6). D4.8 fixed
-# every finding in code; a correction stays only until the manifest it corrects
-# is rewritten by the stage's next run, and then goes (it is redundant in the
-# union from that run on).
+# Corrections to the committed record, each under a finding in FINDINGS. The
+# code already writes the corrected record, so a correction stays only until
+# the stage's next run rewrites the manifest it corrects.
 #
 # Inputs a stage reads that its manifest does not record and that it has no
-# stage_inputs() to declare. Empty since run_d48 (fe75d70): 10d, 10e and sq2_hls
-# record 07b's unit files themselves (D4.6-2).
+# stage_inputs() to declare.
 EXTRA_INPUTS: dict[str, tuple[str, ...]] = {}
-# Outputs a manifest lists that the stage does not write (D4.6-3): 04's /outputs
-# globbed data/raw/acs_*.parquet and so claimed 04b's two raw pulls; until 04's
-# next run (an ACS re-pull) its committed manifest still does.
+# Outputs a manifest lists that the stage does not write: 04's committed
+# manifest claims 04b's two raw pulls until 04's next run (an ACS re-pull).
 EXCLUDE_OUTPUTS: dict[str, tuple[str, ...]] = {
     "04_acs_data_load": ("data/raw/acs_B01001_<year>.parquet",
                          "data/raw/acs_B03002_<year>.parquet"),
 }
 # Outputs a manifest does not list, with the reason.
 EXTRA_OUTPUTS: dict[str, tuple[str, ...]] = {
-    # 04b writes its raw pulls beside 04's; its /outputs lists them from its next
-    # run (an ACS re-pull) on (D4.6-3)
+    # 04b writes its raw pulls beside 04's; its manifest lists them from its
+    # next run (an ACS re-pull) on.
     "04b_acs_race_load": ("data/raw/acs_B01001_<year>.parquet",
                           "data/raw/acs_B03002_<year>.parquet"),
     "sq2_validate_hansen": (
-        # hansen_replication.manifest.json is the legacy format (inputs as a
-        # dict, no /outputs); the table it describes sits beside it
+        # hansen_replication.manifest.json has the legacy format (inputs as a
+        # dict, no /outputs); the table it describes sits beside it.
         "output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv",),
 }
-# The same, for outputs of the primary run only. Empty since CL-5.2: every
-# output pre-listed here is in its stage's manifest.
+# The same, for outputs of the primary run only.
 EXTRA_OUTPUTS_PRIMARY: dict[str, tuple[str, ...]] = {}
-# Where the declarations and manifests missed what the code does (D4.6,
-# 2026-10-09), each fixed in code by D4.8 and realised in the record by the
-# stage's next run.
+# Where the declarations and manifests missed what the code does, each fixed
+# in code and realised in the record by the stage's next run;
+# docs/data_flow.md lists them.
 FINDINGS: dict[str, str] = {
     "D4.6-1": "07's manifest /outputs globbed matched_tract_*.parquet only; "
               "fiar_unmatched_tracts_<basis>.csv and fiar_sample_counts_<basis>.csv "
@@ -194,7 +202,20 @@ ENTRY = re.compile(r"^(?:data|output|pairs|docs|hansen|tests)/\S+$")
 
 
 def normalise(path: str) -> str:
-    """Repository-relative, "/" separators, every four-digit year as <year>."""
+    """Normalise a path for the index.
+
+    Parameters
+    ----------
+    path : str
+        Absolute or repository-relative path.
+
+    Returns
+    -------
+    str
+        Repository-relative path with "/" separators and every four-digit
+        year (19xx or 20xx) written as <year>; the pass prefix keeps its
+        year.
+    """
     p = path.replace("\\", "/")
     if os.path.isabs(p):
         p = os.path.relpath(p, REPO).replace("\\", "/")
@@ -203,7 +224,19 @@ def normalise(path: str) -> str:
 
 
 def tag(stage: str) -> str:
-    """The short name a header uses for a stage: 03b, 07b, sq2_hls, 10_SQ2_threshold."""
+    """Return the short name a header uses for a stage.
+
+    Parameters
+    ----------
+    stage : str
+        Stage name.
+
+    Returns
+    -------
+    str
+        The numeric prefix (e.g. 03b, 07b); the full name for 10_SQ2_*
+        stages and for names without a numeric prefix (e.g. sq2_hls).
+    """
     if stage.startswith("10_SQ2_"):
         return stage
     m = re.match(r"([0-9]+[a-z]?)_", stage)
@@ -211,24 +244,65 @@ def tag(stage: str) -> str:
 
 
 def _git(*args: str) -> str:
+    """Run a git command in the repository.
+
+    Parameters
+    ----------
+    *args : str
+        Arguments after "git".
+
+    Returns
+    -------
+    str
+        Standard output.
+    """
     return subprocess.run(["git", *args], capture_output=True, text=True, check=True,
                           cwd=REPO).stdout
 
 
 @cache
 def tracked() -> frozenset[str]:
-    """Every git-tracked path under output/ and pairs/."""
+    """Return every git-tracked path under output/ and pairs/.
+
+    Returns
+    -------
+    frozenset of str
+        Repository-relative paths.
+    """
     return frozenset(_git("ls-files", "output", "pairs").split())
 
 
 def _manifest(path: str) -> dict:
+    """Read a manifest.
+
+    Parameters
+    ----------
+    path : str
+        Repository-relative path of the JSON file.
+
+    Returns
+    -------
+    dict
+        The parsed manifest.
+    """
     with open(os.path.join(REPO, path), encoding="utf-8") as fh:
         return json.load(fh)
 
 
 def recorded_inputs(m: dict) -> list[str]:
-    """/inputs as paths: a list of {path, ...} records, or the legacy dict of
-    name -> path (sha256 entries skipped)."""
+    """Return the input paths a manifest records.
+
+    Parameters
+    ----------
+    m : dict
+        Manifest whose "inputs" is a list of {path, ...} records or the
+        legacy dict of name -> path.
+
+    Returns
+    -------
+    list of str
+        The recorded paths; legacy keys ending in "sha256" are skipped.
+    """
     ins = m.get("inputs")
     if isinstance(ins, list):
         return [r["path"] for r in ins if isinstance(r, dict) and isinstance(r.get("path"), str)]
@@ -238,13 +312,35 @@ def recorded_inputs(m: dict) -> list[str]:
 
 
 def _is_log(path: str) -> bool:
-    """A run log (output/logs/, in either tree): untracked, named in RUN, not indexed."""
+    """Check whether a path is a run log, which the index leaves out.
+
+    Parameters
+    ----------
+    path : str
+        Path, in the primary or the pass tree.
+
+    Returns
+    -------
+    bool
+        True for a file under output/logs/.
+    """
     return path.replace("\\", "/").split(PASS_PREFIX)[-1].startswith("output/logs/")
 
 
 def recorded_outputs(m: dict) -> list[str]:
-    """/outputs as paths, plus the figures a stage records under figure_sha256
-    (11, 11b, 15) rather than in /outputs."""
+    """Return the output paths a manifest records.
+
+    Parameters
+    ----------
+    m : dict
+        Manifest.
+
+    Returns
+    -------
+    list of str
+        The "outputs" paths plus the figures that some stages (11, 11b, 15)
+        record under "figure_sha256" instead.
+    """
     outs = m.get("outputs")
     paths = [o if isinstance(o, str) else o.get("path", "") for o in outs
              if isinstance(o, (str, dict))] if isinstance(outs, list) else []
@@ -253,6 +349,18 @@ def recorded_outputs(m: dict) -> list[str]:
 
 
 def _load_stage(stage: str):
+    """Import an indexed stage or script by file path.
+
+    Parameters
+    ----------
+    stage : str
+        Stage name, a key of `MODULES`.
+
+    Returns
+    -------
+    module
+        The imported module, registered as io_index_<stage>.
+    """
     src = os.path.join(REPO, "src")
     for p in (src, REPO):
         if p not in sys.path:
@@ -267,8 +375,26 @@ def _load_stage(stage: str):
 
 @cache
 def declared_inputs(stage: str) -> frozenset[str]:
-    """stage_inputs(...) with the primary-run arguments; empty if the stage
-    defines none. Paths only - no file is opened."""
+    """Return the inputs a stage declares for the primary run.
+
+    The function calls the stage's stage_inputs() with the primary-run
+    arguments it accepts; no file is opened.
+
+    Parameters
+    ----------
+    stage : str
+        Stage name, a key of `MODULES`.
+
+    Returns
+    -------
+    frozenset of str
+        Normalised paths; empty if the stage defines no stage_inputs().
+
+    Raises
+    ------
+    RuntimeError
+        If FIA_PAIR is set, because the index describes the primary run.
+    """
     if "FIA_PAIR" in os.environ and os.environ["FIA_PAIR"]:
         raise RuntimeError("io_index describes the primary run; unset FIA_PAIR")
     module = _load_stage(stage)
@@ -287,8 +413,24 @@ def declared_inputs(stage: str) -> frozenset[str]:
 
 @cache
 def stage_io(stage: str, lane: str = "primary") -> tuple[frozenset[str], frozenset[str]]:
-    """(inputs, outputs) of a stage, normalised. lane="pass" reads the
-    pairs/2024_2025/ manifest copies only (no declaration)."""
+    """Return the inputs and outputs of a stage from the index.
+
+    Parameters
+    ----------
+    stage : str
+        Stage name, a key of `MODULES`.
+    lane : str, default "primary"
+        "primary" joins the tracked manifests and the declaration; "pass"
+        reads only the manifest copies under pairs/2024_2025/.
+
+    Returns
+    -------
+    inputs : frozenset of str
+        Normalised input paths.
+    outputs : frozenset of str
+        Normalised output paths, including the manifests themselves and
+        without run logs.
+    """
     ins: set[str] = set()
     outs: set[str] = set()
     found = False
@@ -308,7 +450,7 @@ def stage_io(stage: str, lane: str = "primary") -> tuple[frozenset[str], frozens
     if lane == "primary":
         ins |= declared_inputs(stage)
     if lane == "primary" or found:
-        # in a pass, the run's own files sit under the pass tree
+        # In a pass, the run's own files sit under the pass tree.
         def lane_path(p: str) -> str:
             return PASS_PREFIX + p if lane == "pass" and p.startswith(("data/processed/",
                                                                       "output/")) else p
@@ -322,7 +464,19 @@ def stage_io(stage: str, lane: str = "primary") -> tuple[frozenset[str], frozens
 
 @cache
 def producers(lane: str = "primary") -> dict[str, str]:
-    """normalised path -> the stage whose manifests list it as an output."""
+    """Map each output path to the stage that writes it.
+
+    Parameters
+    ----------
+    lane : str, default "primary"
+        Lane passed to `stage_io`.
+
+    Returns
+    -------
+    dict
+        Normalised path -> the first stage, in `MODULES` order, that lists
+        it as an output.
+    """
     out: dict[str, str] = {}
     for stage in MODULES:
         for p in stage_io(stage, lane)[1]:
@@ -332,7 +486,13 @@ def producers(lane: str = "primary") -> dict[str, str]:
 
 @cache
 def readers() -> dict[str, tuple[str, ...]]:
-    """{path: the stages that read it}, from the index."""
+    """Map each input path to the stages that read it in the primary lane.
+
+    Returns
+    -------
+    dict
+        Normalised path -> tuple of stage names in `MODULES` order.
+    """
     out: dict[str, list[str]] = {}
     for stage in MODULES:
         for p in stage_io(stage)[0]:
@@ -342,7 +502,16 @@ def readers() -> dict[str, tuple[str, ...]]:
 
 @cache
 def test_pins() -> tuple[str, ...]:
-    """The data/processed patterns the two regression baselines capture."""
+    """Return the data/processed patterns the two regression baselines pin.
+
+    The function reads every quoted "data/processed/..." string in the two
+    capture scripts in tests/.
+
+    Returns
+    -------
+    tuple of str
+        Normalised paths or glob patterns.
+    """
     pats: list[str] = []
     for f in ("tests/capture_sq1_baseline.py", "tests/capture_sq2_baseline.py"):
         with open(os.path.join(REPO, f), encoding="utf-8") as fh:
@@ -486,8 +655,10 @@ def header_paths(stage: str) -> tuple[set[str], set[str]]:
 
     Returns
     -------
-    inputs, outputs : set of str
-        The listed paths.
+    inputs : set of str
+        Paths listed under Inputs.
+    outputs : set of str
+        Paths listed under Outputs.
     """
     blocks: dict[str, set[str]] = {"Inputs:": set(), "Outputs:": set()}
     current = None
@@ -502,7 +673,18 @@ def header_paths(stage: str) -> tuple[set[str], set[str]]:
 
 
 def drift(stage: str) -> list[str]:
-    """Where a stage's header INPUTS/OUTPUTS disagree with the index."""
+    """List where a stage header's Inputs and Outputs disagree with the index.
+
+    Parameters
+    ----------
+    stage : str
+        Stage name, a key of `MODULES`.
+
+    Returns
+    -------
+    list of str
+        One message per missing or extra path; empty if they agree.
+    """
     ins, outs = stage_io(stage)
     h_in, h_out = header_paths(stage)
     msgs = [f"INPUTS lacks {p}" for p in sorted(ins - h_in)]
@@ -514,21 +696,73 @@ def drift(stage: str) -> list[str]:
 
 # ---------------------------------------------------------------- Mermaid
 def _node(stage: str, lane: str) -> str:
+    """Return the Mermaid node id of a stage in a lane.
+
+    Parameters
+    ----------
+    stage : str
+        Stage name.
+    lane : str
+        "primary" or "pass".
+
+    Returns
+    -------
+    str
+        S_<stage> in the primary lane, P_<stage> in the pass lane.
+    """
     return ("P_" if lane == "pass" else "S_") + re.sub(r"\W", "_", stage)
 
 
 def _file_node(path: str) -> str:
+    """Return the Mermaid node id of a file that no stage writes.
+
+    Parameters
+    ----------
+    path : str
+        Normalised path.
+
+    Returns
+    -------
+    str
+        F_ followed by the path with non-word characters replaced.
+    """
     return "F_" + re.sub(r"\W", "_", path)
 
 
 def _label(paths: list[str], limit: int = 3) -> str:
+    """Build an edge label from file names.
+
+    Parameters
+    ----------
+    paths : list of str
+        Normalised paths carried by the edge.
+    limit : int, default 3
+        Number of names shown before "+N more".
+
+    Returns
+    -------
+    str
+        Sorted base names joined by <br/>, with <year> shown as YYYY.
+    """
     names = sorted({os.path.basename(p) for p in paths})
     shown = names[:limit] + ([f"+{len(names) - limit} more"] if len(names) > limit else [])
     return "<br/>".join(n.replace("<year>", "YYYY") for n in shown)
 
 
 def _sink(path: str) -> str | None:
-    """The output group a tracked table or figure belongs to."""
+    """Return the output group a tracked table or figure belongs to.
+
+    Parameters
+    ----------
+    path : str
+        Normalised path, in the primary or the pass tree.
+
+    Returns
+    -------
+    str or None
+        The group, output/tables/<group> or output/figures; None for other
+        paths.
+    """
     p = path[len(PASS_PREFIX):] if path.startswith(PASS_PREFIX) else path
     parts = p.split("/")
     if parts[:2] == ["output", "tables"]:
@@ -539,7 +773,17 @@ def _sink(path: str) -> str | None:
 
 
 def mermaid() -> tuple[str, list[tuple[str, str, str, str]]]:
-    """The data-flow diagram source and its edge rows, both lanes."""
+    """Build the data-flow diagram of both lanes.
+
+    Returns
+    -------
+    diagram : str
+        Mermaid flowchart source.
+    edge_rows : list of tuple of str
+        One (lane, path, from, to) row per file edge. Between stages, from
+        and to are node ids; for a file that no stage writes, from is empty
+        and to is the reading stage's name.
+    """
     lines = ["flowchart LR"]
     edge_rows: list[tuple[str, str, str, str]] = []
     for lane, title in (("primary", "primary run (config.YEARS)"),
@@ -571,7 +815,7 @@ def mermaid() -> tuple[str, list[tuple[str, str, str, str]]]:
                 if sink and not p.endswith(".json"):
                     sink_edges.setdefault((_node(s, lane), sink), []).append(p)
         for p, users in sorted(externals.items()):
-            # one node per file: the pass lane draws its edges to the same node
+            # One node per file; the pass lane draws its edges to the same node.
             lines.append(f'  {_file_node(p)}[/"{p.replace("<year>", "YYYY")}"/]')
             for u in users:
                 lines.append(f"  {_file_node(p)} --> {_node(u, lane)}")
@@ -588,7 +832,14 @@ def mermaid() -> tuple[str, list[tuple[str, str, str, str]]]:
 
 
 def data_flow_md() -> str:
-    """The text of docs/data_flow.md: diagram, edge table, findings."""
+    """Render docs/data_flow.md.
+
+    Returns
+    -------
+    str
+        Markdown with the diagram, the table of every edge, the findings
+        and the stages not in the index.
+    """
     head = _git("rev-parse", "--short", "HEAD").strip()
     diagram, rows = mermaid()
     out = [
@@ -631,7 +882,13 @@ def data_flow_md() -> str:
 
 
 def main() -> int:
-    """--headers STAGE, --mermaid, or (default) check every header; exit code."""
+    """Print a header block, rewrite the diagram, or check every header.
+
+    Returns
+    -------
+    int
+        Exit code: 1 if any header drifts from the index, else 0.
+    """
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--headers", metavar="STAGE")

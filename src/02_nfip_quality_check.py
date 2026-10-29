@@ -1,41 +1,33 @@
-"""02_nfip_quality_check.py - quality checks on the pre-filtered NFIP extract
+"""Run variable-level quality checks on the pre-filtered NFIP extract.
 
-PURPOSE   EVIDENCE ONLY: variable-by-variable checks (nulls, invalid values,
-          implausible entries) on 00's output, printed; the findings motivate
-          03's filters 1-12. Writes no artefact and no manifest; nothing reads
-          it.
-RUN       python src/02_nfip_quality_check.py [--allow-dirty] [--force]
-CONTENTS   1 IMPORTS                                 (imports)
-           2 PROVENANCE                              LOG_PATH
-           3 CONSTANTS                               NFIP_FOUNDING_YEAR
-           4 CHECK FUNCTIONS                         check_occupancy_type
-           5 MAIN                                    main
-CONTRACT  Mirrors 00's pre-filter (the window condition is licensed here by
-          tests/test_in_force_single_definition.py). MOBILE_HOME_FLOOR_CODE is
-          a copy (F-66).
-REGISTER  F-66
-
-Performs variable-by-variable quality checks on the variables loaded in
-00_nfip_data_load.py. Checks cover null values, invalid values, and
-implausible entries. Findings motivate iterative filter additions in
-03_nfip_filters_applied.py.
-
-The pre-filtered dataset reflects two structural filters only:
-  (1) occupancyType IN (1, 11): single-family residences
-  (2) Policies in force during 2023 and/or 2024
-
-Checks follow the variable order of the SELECT block in 00_nfip_data_load.py.
-Please make sure to run 00_nfip_data_load.py before this script.
-Each section is self-contained and can be run independently.
+The stage checks each variable that 00_nfip_data_load.py loads for null
+values, invalid values and implausible entries, in the order of 00's
+SELECT block, and prints the findings. The findings motivate filters 1-12
+of 03_nfip_filters_applied.py. The stage writes no artefact and nothing
+reads its output.
 
 Notes
 -----
+Run::
+
+    python src/02_nfip_quality_check.py [--allow-dirty] [--force]
+
+Run after 00. The stage refuses a dirty working tree unless --allow-dirty
+and an extract older than its raw file unless --force.
+
+The pre-filtered extract (one row per policy record) reflects two
+structural filters only: occupancyType in (1, 11), the single-family
+residences, and policies in force during an analysis year.
+check_policy_cost mirrors 00's pre-filter, including the annual window
+condition, which tests/test_in_force_single_definition.py allows here.
+MOBILE_HOME_FLOOR_CODE is a copy of 00's.
+
 Inputs:
 
 data/processed/nfip_sfh_primary.parquet
     From 00.
 
-Check_policy_cost also re-reads the raw extract (config.NFIP_PATH).
+check_policy_cost also re-reads the raw extract (config.NFIP_PATH).
 
 Outputs:
 
@@ -56,44 +48,48 @@ from config import NFIP_PATH, PROCESSED_DATA_DIR
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-# The neutral provenance layer - files, hashes, git, console.
 import core_io
 
-# The NFIP schema layer: the one deductible code -> USD table (F-125).
+# The NFIP schema layer: the one deductible code -> USD table.
 import nfip_universes
 
-# YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
-# pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
-# list type — so the primary run is unchanged (core_io.PAIR_YEARS).
+# YEARS comes from the run context, so a pass runs on its own pair. With
+# FIA_PAIR unset it equals config.YEARS.
 YEARS = list(core_io.run_context().years)
 
 import duckdb
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
-# set, in which case this stage's data/processed,
-# output/tables and output/logs move under the pass tree
-# while BASE_DIR keeps identifying the repository (core_io.run_root).
+# The data and output root: BASE_DIR unless FIA_PAIR is set, in which case
+# data/processed, output/tables and output/logs move under the pass tree.
 RUN_ROOT: str = core_io.run_root()
 
 # #####################################################################
 # 2  PROVENANCE
 # #####################################################################
-# NO MANIFEST, for the same reason as 01: this stage writes no artefact, so
-# a manifest would record an empty outputs list. It DOES get the staleness
-# guard, which 01 does not need: it reads nfip_sfh_primary.parquet, a
-# repository artefact that 00 produces, and a quality check run against a
-# superseded pre-filter describes a sample that no longer exists.
+# No manifest, as in 01: the stage writes no artefact, so a manifest would
+# record an empty outputs list. Unlike 01 it has the staleness guard: it reads
+# 00's nfip_sfh_primary.parquet, and a check against a superseded pre-filter
+# describes a sample that no longer exists.
 LOG_PATH: str = os.path.join("output", "logs", "nfip_quality_check.log")
 
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
-    """The pre-filtered extract this stage checks, and the raw file behind it.
+    """Return the pre-filtered extract this stage checks.
 
-    *base_dir* is the repository root. Returns one StageInput:
-    data/processed/nfip_sfh_primary.parquet, produced by 00 and derived from the
-    raw extract (NFIP_PATH), which the staleness guard compares it against."""
+    Parameters
+    ----------
+    base_dir : str
+        Repository root.
+
+    Returns
+    -------
+    list of core_io.StageInput
+        One entry: data/processed/nfip_sfh_primary.parquet, produced by 00
+        and derived from the raw extract (NFIP_PATH), which the staleness
+        guard compares it against.
+    """
     proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
     return [core_io.StageInput(
         path=os.path.join(proc, core_io.NFIP_PRIMARY_FILENAME),
@@ -105,7 +101,7 @@ import pandas as pd
 # #####################################################################
 # 3  CONSTANTS
 # #####################################################################
-# NFIP inception year — lower bound for plausibility checks on policy dates
+# NFIP inception year: lower bound for plausible policy dates
 NFIP_FOUNDING_YEAR = 1968
 # Maximum plausible annual policy duration in days (366 = leap year tolerance)
 MAX_POLICY_DURATION_DAYS = 366
@@ -113,7 +109,7 @@ MAX_POLICY_DURATION_DAYS = 366
 NFIP_MAX_BUILDING_COVERAGE = nfip_universes.NFIP_MAX_BUILDING_COVERAGE_USD
 # NFIP maximum contents coverage for residential policies
 NFIP_MAX_CONTENTS_COVERAGE = nfip_universes.NFIP_MAX_CONTENTS_COVERAGE_USD
-# Analysis window (derived from config to keep a single source of truth)
+# Analysis window
 ANALYSIS_YEAR_MIN = min(YEARS)
 ANALYSIS_YEAR_MAX = max(YEARS)
 # CRS class valid range (1 = highest discount, 10 = no participation)
@@ -127,11 +123,16 @@ MOBILE_HOME_FLOOR_CODE = 5
 # #####################################################################
 
 def check_occupancy_type(df: pd.DataFrame) -> None:
-    """Verify that occupancyType contains only values 1 and 11 after pre-filtering.
+    """Check that occupancyType holds only the values 1 and 11.
 
-    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
-    Prints the null count, the value distribution and the share rated by
-    the Rating Engine per value; returns nothing."""
+    Prints the null count, the value distribution and, per value, the share
+    rated by the Rating Engine.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
+    """
     print("\n--- OCCUPANCY TYPE CHECK ---")
     missing = df['occupancyType'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -147,9 +148,14 @@ def check_occupancy_type(df: pd.DataFrame) -> None:
 
 
 def check_policy_effective_date(df: pd.DataFrame) -> None:
-    """
-    Verify date range and detect implausible entries.
-    Finding motivates Filter 1 in 03_nfip_filters_applied.py.
+    """Check the range of policyEffectiveDate for implausible dates.
+
+    The finding motivates filter 1 of 03_nfip_filters_applied.py.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
     """
     print("\n--- POLICY EFFECTIVE DATE CHECK ---")
     missing = df['policyEffectiveDate'].isnull().sum()
@@ -168,9 +174,14 @@ def check_policy_effective_date(df: pd.DataFrame) -> None:
 
 
 def check_policy_termination_date(df: pd.DataFrame) -> None:
-    """
-    Check for invalid termination dates and overlong policy durations.
-    Finding motivates Filter 2.
+    """Check for invalid termination dates and overlong policy durations.
+
+    The finding motivates filter 2.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
     """
     print("\n--- POLICY TERMINATION DATE CHECK ---")
     missing = df['policyTerminationDate'].isnull().sum()
@@ -198,12 +209,16 @@ def check_policy_termination_date(df: pd.DataFrame) -> None:
 
 
 def check_id(df: pd.DataFrame) -> None:
-    """Verify uniqueness of the policy ID field.
+    """Check that the policy id is present and unique.
 
-    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
-    Prints the null and duplicate counts of id, each with its share of
-    records; returns nothing. (The id is regenerated with every OpenFEMA
-    release and links no two extracts.)"""
+    Prints the null and duplicate counts of id with their shares. The id
+    is regenerated with every OpenFEMA release and links no two extracts.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
+    """
     print("\n--- ID CHECK ---")
     missing = df['id'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -213,9 +228,14 @@ def check_id(df: pd.DataFrame) -> None:
 
 
 def check_census_tract(df: pd.DataFrame) -> None:
-    """
-    Verify 11-digit FIPS format and detect missing census tract values.
-    Finding motivates Filter 3.
+    """Check censusTract for missing values and the 11-digit format.
+
+    The finding motivates filter 3.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
     """
     print("\n--- CENSUS TRACT CHECK ---")
     missing_tract = df[df['censusTract'].isnull()]
@@ -232,11 +252,16 @@ def check_census_tract(df: pd.DataFrame) -> None:
 
 
 def check_county_code(df: pd.DataFrame) -> None:
-    """Check county code completeness and 5-digit format.
+    """Check countyCode for completeness and the 5-digit format.
 
-    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
     Prints the null count, the codes that are not five digits, and how
-    many records without a county carry a census tract; returns nothing."""
+    many records without a county carry a census tract.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
+    """
     print("\n--- COUNTY CODE CHECK ---")
     missing = df['countyCode'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -256,11 +281,16 @@ def check_county_code(df: pd.DataFrame) -> None:
 
 
 def check_property_state(df: pd.DataFrame) -> None:
-    """Verify that all state codes are valid 2-letter US codes.
+    """Print the state codes so that invalid ones can be spotted.
 
-    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
     Prints the null count, the number of distinct codes and every code
-    with its record count; returns nothing."""
+    with its record count.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
+    """
     print("\n--- PROPERTY STATE CHECK ---")
     missing = df['propertyState'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -271,11 +301,13 @@ def check_property_state(df: pd.DataFrame) -> None:
 
 
 def check_zip_code(df: pd.DataFrame) -> None:
-    """Verify 5-digit ZIP code format.
+    """Check reportedZipCode for nulls and the 5-character format.
 
-    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
-    Prints the null count of reportedZipCode and the codes that are not
-    five characters long; returns nothing."""
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
+    """
     print("\n--- ZIP CODE CHECK ---")
     missing = df['reportedZipCode'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -289,9 +321,14 @@ def check_zip_code(df: pd.DataFrame) -> None:
 
 
 def check_nfip_rated_community_number(df: pd.DataFrame) -> None:
-    """
-    Check for missing and malformed community numbers.
-    Finding motivates Filter 4.
+    """Check for missing and malformed community numbers.
+
+    The finding motivates filter 4.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
     """
     print("\n--- NFIP RATED COMMUNITY NUMBER CHECK ---")
     missing = df['nfipRatedCommunityNumber'].isnull().sum()
@@ -314,14 +351,23 @@ def check_nfip_rated_community_number(df: pd.DataFrame) -> None:
 
 def check_policy_cost(df: pd.DataFrame, con: duckdb.DuckDBPyConnection,
                       nfip_path: str) -> None:
-    """
-    Compare policyCost against totalInsurancePremiumOfThePolicy and detect
-    zero/negative entries.
-    Finding motivates Filter 5.
+    """Compare policyCost with the net premium and find non-positive costs.
 
-    *df* is the pre-filtered extract; *con* an open DuckDB connection and
-    *nfip_path* the raw extract, which carries totalInsurancePremiumOfThePolicy.
-    Prints the comparison and the zero / negative counts; returns nothing.
+    The finding motivates filter 5.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
+    con : duckdb.DuckDBPyConnection
+        Open DuckDB connection.
+    nfip_path : str
+        Raw extract, which carries totalInsurancePremiumOfThePolicy.
+
+    Raises
+    ------
+    RuntimeError
+        If the comparison query returns no row.
     """
     print("\n--- POLICY COST CHECK ---")
 
@@ -378,9 +424,14 @@ def check_policy_cost(df: pd.DataFrame, con: duckdb.DuckDBPyConnection,
 
 
 def check_total_building_coverage(df: pd.DataFrame) -> None:
-    """
-    Verify building coverage does not exceed NFIP maximum.
-    Finding motivates Filter 6.
+    """Check that building coverage does not exceed the NFIP maximum.
+
+    The finding motivates filter 6.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
     """
     print("\n--- TOTAL BUILDING INSURANCE COVERAGE CHECK ---")
     missing = df['totalBuildingInsuranceCoverage'].isnull().sum()
@@ -399,9 +450,14 @@ def check_total_building_coverage(df: pd.DataFrame) -> None:
 
 
 def check_total_contents_coverage(df: pd.DataFrame) -> None:
-    """
-    Verify contents coverage does not exceed NFIP maximum.
-    Finding motivates Filter 7.
+    """Check that contents coverage does not exceed the NFIP maximum.
+
+    The finding motivates filter 7.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
     """
     print("\n--- TOTAL CONTENTS INSURANCE COVERAGE CHECK ---")
     missing = df['totalContentsInsuranceCoverage'].isnull().sum()
@@ -424,12 +480,17 @@ def check_total_contents_coverage(df: pd.DataFrame) -> None:
 
 
 def check_building_replacement_cost(df: pd.DataFrame) -> None:
-    """Inspect null rate and compute coverage ratios for buildingReplacementCost.
+    """Check nulls and coverage ratios of buildingReplacementCost.
 
-    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
     Prints the null and zero counts, the share of coverage above
-    replacement cost (expected: the USD 250,000 cap), the null rate by
-    policy year and in Florida and Arizona; returns nothing."""
+    replacement cost, and the null rate by policy year and in Florida and
+    Arizona.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
+    """
     print("\n--- BUILDING REPLACEMENT COST CHECK ---")
     missing = df['buildingReplacementCost'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -467,9 +528,15 @@ def check_building_replacement_cost(df: pd.DataFrame) -> None:
 
 
 def check_building_deductible_code(df: pd.DataFrame) -> None:
-    """
-    Map deductible codes to dollar amounts and flag code H (Group Flood only).
-    Finding motivates Filter 8.
+    """Map building deductible codes to dollar amounts to flag code H.
+
+    Code H belongs to Group Flood Insurance Policies only. The finding
+    motivates filter 8.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
     """
     print("\n--- BUILDING DEDUCTIBLE CODE CHECK ---")
     missing = df['buildingDeductibleCode'].isnull().sum()
@@ -489,16 +556,19 @@ def check_building_deductible_code(df: pd.DataFrame) -> None:
     print("\nDeductible code distribution:")
     print(ded_table.to_string())
     # Code H ($200) is exclusive to Group Flood Insurance Policies (excluded).
-    # Generates: Filter 8.
 
 
 def check_contents_deductible_code(df: pd.DataFrame) -> None:
-    """Map contents deductible codes to dollar amounts and flag code H (Group Flood only).
+    """Map contents deductible codes to dollar amounts to flag code H.
 
-    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
     Prints the null count and, per code, its dollar amount
-    (nfip_universes.DEDUCTIBLE_USD), record count and share; returns
-    nothing."""
+    (nfip_universes.DEDUCTIBLE_USD), record count and share.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
+    """
     print("\n--- CONTENTS DEDUCTIBLE CODE CHECK ---")
     missing = df['contentsDeductibleCode'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -520,11 +590,16 @@ def check_contents_deductible_code(df: pd.DataFrame) -> None:
 
 
 def check_cancellation_date(df: pd.DataFrame) -> None:
-    """Check logical consistency of cancellation date against policy period.
+    """Check the cancellation date against the policy period.
 
-    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
-    Prints the share of cancelled records, the cancellation years and the
-    dates outside the policy period; returns nothing."""
+    Prints the share of cancelled records, the cancellation years, the
+    dates outside the policy period and how dates and reason codes pair.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
+    """
     print("\n--- CANCELLATION DATE CHECK ---")
     missing = df['cancellationDateOfFloodPolicy'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -552,9 +627,14 @@ def check_cancellation_date(df: pd.DataFrame) -> None:
 
 
 def check_rated_flood_zone(df: pd.DataFrame) -> None:
-    """
-    Categorise flood zones into risk groups and check for null entries.
-    Finding motivates Filter 9.
+    """Group rated flood zones into risk categories and check for nulls.
+
+    The finding motivates filter 9.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
     """
     print("\n--- RATED FLOOD ZONE CHECK ---")
     missing = df['ratedFloodZone'].isnull().sum()
@@ -583,11 +663,16 @@ def check_rated_flood_zone(df: pd.DataFrame) -> None:
 
 
 def check_flood_zone_current(df: pd.DataFrame) -> None:
-    """Validate floodZoneCurrent codes and check consistency with ratedFloodZone.
+    """Check floodZoneCurrent codes and compare them with ratedFloodZone.
 
-    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
     Prints the codes outside the FEMA zone prefixes and how often the
-    current zone differs from the rated one; returns nothing."""
+    current zone differs from the rated one.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
+    """
     print("\n--- FLOOD ZONE CURRENT CHECK ---")
     missing = df['floodZoneCurrent'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -620,11 +705,17 @@ def check_flood_zone_current(df: pd.DataFrame) -> None:
 
 
 def check_crs_class_code(df: pd.DataFrame) -> None:
-    """Check CRS class code completeness and validity (classes 1 to 10).
+    """Check crsClassCode for completeness and the classes 1 to 10.
 
-    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
     Prints the null rates in Florida and Arizona and the distribution of
-    the classes present (NULL = outside the CRS, D-M1); returns nothing."""
+    the classes present. NULL means outside the CRS
+    (docs/decisions_sq4.md, D-M1).
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
+    """
     print("\n--- CRS CLASS CODE CHECK ---")
     missing = df[df['crsClassCode'].isnull()]
     print(f"Null values: {len(missing):,} ({100 * len(missing) / len(df):.2f}%)")
@@ -651,10 +742,13 @@ def check_crs_class_code(df: pd.DataFrame) -> None:
 
 
 def check_post_firm_indicator(df: pd.DataFrame) -> None:
-    """Verify postFIRMConstructionIndicator completeness.
+    """Print the distribution of postFIRMConstructionIndicator with nulls.
 
-    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
-    Prints its value distribution, nulls included; returns nothing."""
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
+    """
     print("\n--- POST-FIRM CONSTRUCTION INDICATOR CHECK ---")
     missing = df['postFIRMConstructionIndicator'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -663,10 +757,13 @@ def check_post_firm_indicator(df: pd.DataFrame) -> None:
 
 
 def check_elevated_building(df: pd.DataFrame) -> None:
-    """Verify elevatedBuildingIndicator completeness.
+    """Print the distribution of elevatedBuildingIndicator with nulls.
 
-    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
-    Prints its value distribution, nulls included; returns nothing."""
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
+    """
     print("\n--- ELEVATED BUILDING INDICATOR CHECK ---")
     missing = df['elevatedBuildingIndicator'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -675,9 +772,12 @@ def check_elevated_building(df: pd.DataFrame) -> None:
 
 
 def check_floodproofed_indicator(df: pd.DataFrame) -> None:
-    """
-    Verify floodproofedIndicator and cross-check mutual exclusivity
-    with elevatedBuildingIndicator.
+    """Check floodproofedIndicator and its overlap with elevated buildings.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
     """
     print("\n--- FLOODPROOFED INDICATOR CHECK ---")
     missing = df['floodproofedIndicator'].isnull().sum()
@@ -694,11 +794,16 @@ def check_floodproofed_indicator(df: pd.DataFrame) -> None:
 
 
 def check_mandatory_purchase_flag(df: pd.DataFrame) -> None:
-    """Cross-check mandatory purchase flag against SFHA zone classification.
+    """Compare the mandatory purchase flag with the SFHA classification.
 
-    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
-    Prints the flag's distribution and the flag by SFHA (A and V zones)
-    against non-SFHA rated zones; returns nothing."""
+    Prints the flag's distribution and the flag in SFHA (A and V) against
+    non-SFHA rated zones.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
+    """
     print("\n--- MANDATORY PURCHASE FLAG CHECK ---")
     missing = df['mandatoryPurchaseFlag'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -716,12 +821,16 @@ def check_mandatory_purchase_flag(df: pd.DataFrame) -> None:
 
 
 def check_grandfathering_type_code(df: pd.DataFrame) -> None:
-    """Analyse grandfathering codes and consistency with rated vs. current flood zone.
+    """Check grandfathering codes against rated and current flood zones.
 
-    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
     Prints the code distribution and, for grandfathered records (codes 2
-    and 3), how often the rated zone differs from the current one;
-    returns nothing."""
+    and 3), how often the rated zone differs from the current one.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
+    """
     print("\n--- GRANDFATHERING TYPE CODE CHECK ---")
     missing = df['grandfatheringTypeCode'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -744,9 +853,14 @@ def check_grandfathering_type_code(df: pd.DataFrame) -> None:
 
 
 def check_subsidized_rate_type(df: pd.DataFrame) -> None:
-    """
-    Check subsidizedRateType distribution and flag emergency program entries.
-    Finding motivates Filter 10.
+    """Check subsidizedRateType for emergency program entries.
+
+    The finding motivates filter 10.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
     """
     print("\n--- SUBSIDIZED RATE TYPE CHECK ---")
     missing = df['subsidizedRateType'].isnull().sum()
@@ -757,9 +871,14 @@ def check_subsidized_rate_type(df: pd.DataFrame) -> None:
 
 
 def check_rate_method(df: pd.DataFrame) -> None:
-    """
-    Validate rateMethod codes against FEMA-defined set and flag code I.
-    Finding motivates Filter 11.
+    """Check rateMethod codes against the FEMA-defined set.
+
+    The finding on code I motivates filter 11.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
     """
     print("\n--- RATE METHOD CHECK ---")
     missing = df['rateMethod'].isnull().sum()
@@ -827,11 +946,16 @@ def check_rate_method(df: pd.DataFrame) -> None:
 
 
 def check_rollover_transfer_code(df: pd.DataFrame) -> None:
-    """Check for deprecated rollover/transfer codes E and O.
+    """Check for the deprecated rollover/transfer codes E and O.
 
-    *df* is the pre-filtered extract (nfip_sfh_primary.parquet, one row per policy record).
     Prints their counts and code O by policy effective date around the
-    2022-03-31 cutoff; returns nothing."""
+    2022-03-31 cutoff.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
+    """
     print("\n--- ROLLOVER TRANSFER CODE CHECK ---")
     missing = df['rolloverTransferCode'].isnull().sum()
     print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
@@ -852,9 +976,14 @@ def check_rollover_transfer_code(df: pd.DataFrame) -> None:
 
 
 def check_disaster_assistance_code(df: pd.DataFrame) -> None:
-    """
-    Validate disasterAssistanceCoverageRequiredCode and flag undefined code 3.
-    Finding motivates Filter 12.
+    """Check disasterAssistanceCoverageRequiredCode for invalid codes.
+
+    The finding on the undefined code 3 motivates filter 12.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
     """
     print("\n--- DISASTER ASSISTANCE COVERAGE REQUIRED CODE CHECK ---")
     missing = df['disasterAssistanceCoverageRequiredCode'].isnull().sum()
@@ -870,9 +999,14 @@ def check_disaster_assistance_code(df: pd.DataFrame) -> None:
 
 
 def check_cancellation_voidance_reason_code(df: pd.DataFrame) -> None:
-    """
-    Validate cancellationVoidanceReasonCode against FEMA definitions and
-    identify affordability-relevant cancellation codes.
+    """Check cancellation reason codes and count affordability-related ones.
+
+    The codes are compared with the FEMA definitions.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
     """
     print("\n--- CANCELLATION VOIDANCE REASON CODE CHECK ---")
     missing = df['cancellationVoidanceReasonCode'].isnull().sum()
@@ -945,11 +1079,15 @@ def check_cancellation_voidance_reason_code(df: pd.DataFrame) -> None:
 
 
 def check_community_probation_surcharge(df: pd.DataFrame) -> None:
-    """
-    Check completeness and value distribution of communityProbationSurcharge.
+    """Check completeness and values of communityProbationSurcharge.
 
-    Flat surcharge applied to policies in communities under CRS probation
-    (historically $50; non-zero values are expected to be rare).
+    The flat surcharge applies to policies in communities under CRS
+    probation (historically $50); non-zero values are expected to be rare.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Pre-filtered extract.
     """
     print("\n--- COMMUNITY PROBATION SURCHARGE CHECK ---")
     missing = df['communityProbationSurcharge'].isnull().sum()
@@ -969,11 +1107,16 @@ def check_community_probation_surcharge(df: pd.DataFrame) -> None:
 # #####################################################################
 
 def main(allow_dirty: bool = False, force: bool = False) -> None:
+    """Load the pre-filtered extract and run every quality check.
+
+    Parameters
+    ----------
+    allow_dirty : bool, default False
+        Run although the git working tree is dirty.
+    force : bool, default False
+        Run although the extract is older than its raw file.
     """
-    Entry point: load the pre-filtered dataset and run all variable-level
-    quality checks in the order of the SELECT block in 00_nfip_data_load.py.
-    """
-    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
+    core_io.utf8_console()      # UTF-8 console, whatever the caller set
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     filtered_path = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, core_io.NFIP_PRIMARY_FILENAME)
 

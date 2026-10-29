@@ -1,38 +1,20 @@
-"""test_raw_inputs_provenance_fetch.py - the raw-input re-fetch verdicts
+"""Tests for the verdicts of scripts/raw_inputs_provenance_fetch.py.
 
-COVERS    scripts/raw_inputs_provenance_fetch.py
-PINS      -
-FIXTURES  -
-DATA      synthetic only (no network, no data/raw)
-REGISTER  -
+The script decides whether a re-fetched raw input still reproduces the
+file the frozen results were built on, which tells the author whether a
+Census table was revised. The tests check that the six comparisons fail
+on real differences and pass on cosmetic ones, that the empty-register
+guard holds, and that the standing notes reach the register.
 
-PURPOSE
--------
-`scripts/raw_inputs_provenance_fetch.py` decides whether a re-fetched raw input
-still reproduces the file the frozen results were built on. That verdict is
-what the author reads when deciding whether a Census table was revised, so the
-comparison has to fail for the right reasons and — just as importantly — must
-not fail for the wrong ones.
-
-THE JUDGMENT CALL THIS FILE PINS
---------------------------------
-pandas 3.0 reports text columns as `str` where 2.x reported `object`. The frozen
-parquets were written under the older pandas; a fresh pull is read under the
-newer one. Compared naively, every table with a text column reports
-"column types: N differ" while agreeing on every value — a verdict about which
-pandas wrote the file, dressed up as a verdict about the Census.
-
-So `object`, `string` and `str` are normalised to one label for the TYPE check
-only. That is a deliberate loosening, and loosening a check is exactly the kind
-of decision that should be impossible to make silently, so:
-
-  * `test_object_and_str_are_treated_as_the_same_type` pins the loosening;
-  * `test_a_real_type_change_still_fails` pins its limit;
-  * `test_the_value_digest_is_not_normalised` pins that the loosening does NOT
-    leak into the checks that compare data — a text column whose CONTENT
-    changed still fails, on the digest, where it should.
-
-No network, no fixtures on disk: every frame is built in-process.
+Notes
+-----
+Synthetic data only: no network and no data/raw; every frame is built in
+the test. pandas 3.0 labels text columns `str` where 2.x said `object`,
+so a frozen parquet and a fresh pull would differ in type while agreeing
+on every value. The script therefore normalises `object`, `string` and
+`str` to one label for the type check only. TestDtypeNormalisation pins
+that loosening, its limit (a real type change fails) and that a changed
+text value still fails on the digest.
 """
 
 from __future__ import annotations
@@ -48,6 +30,13 @@ SCRIPT = os.path.join(REPO_ROOT, "scripts", "raw_inputs_provenance_fetch.py")
 
 
 def _load():
+    """Load the script under test by file path.
+
+    Returns
+    -------
+    module
+        The executed raw_inputs_provenance_fetch module.
+    """
     spec = importlib.util.spec_from_file_location(
         "raw_inputs_provenance_fetch", SCRIPT)
     assert spec is not None and spec.loader is not None
@@ -60,7 +49,18 @@ fetch = _load()
 
 
 def frame(**cols) -> pd.DataFrame:
-    """A DataFrame from keyword columns."""
+    """Build a DataFrame from keyword columns.
+
+    Parameters
+    ----------
+    **cols
+        Column name to values.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One column per keyword.
+    """
     return pd.DataFrame(cols)
 
 
@@ -70,7 +70,22 @@ BASE = dict(fips11=["01001020100", "01001020200", "01001020300"],
 
 
 def verdicts(old, new, key="fips11") -> dict[str, str]:
-    """{check: verdict} of compare_frames on *old* and *new*."""
+    """Return the verdict of each compare_frames check.
+
+    Parameters
+    ----------
+    old : pandas.DataFrame
+        Frozen frame.
+    new : pandas.DataFrame
+        Re-fetched frame.
+    key : str, default "fips11"
+        Join key column.
+
+    Returns
+    -------
+    dict
+        Check name to verdict ("PASS" or "FAIL").
+    """
     rows = fetch.compare_frames(old, new, "unit test", key=key)
     return {r["check"]: r["verdict"] for r in rows}
 
@@ -126,7 +141,7 @@ class TestDtypeNormalisation:
             assert fetch._norm_dtype(d) == d
 
     def test_the_value_digest_is_not_normalised(self):
-        """A text column whose CONTENT changed must still fail — on the digest."""
+        """Check that a text column whose content changed fails on the digest."""
         old = frame(**BASE)
         new = frame(**{**BASE, "name": ["Tract 1", "Tract 2", "Tract THREE"]})
         old["name"] = old["name"].astype("object")
@@ -163,7 +178,7 @@ class TestRealDifferences:
         assert v["key set on fips11"] == "FAIL"
 
     def test_a_duplicated_key_is_caught(self):
-        """A 1:1 join that silently became 1:many is what this guards."""
+        """Check that a 1:1 key that became 1:many fails."""
         new = frame(**{**BASE, "fips11": ["01001020100", "01001020100",
                                           "01001020300"]})
         assert verdicts(frame(**BASE), new)["key set on fips11"] == "FAIL"
@@ -221,7 +236,7 @@ class TestReceiptShape:
 class TestProvenanceEntries:
 
     def test_a_record_without_a_digest_makes_no_entry(self):
-        """A failed download must not leave a half-entry behind."""
+        """Check that a failed download leaves no half-entry behind."""
         rec = [{"relpath": "data/raw/x.txt", "url": "u", "version": "v",
                 "retrieval_started_utc": "2026-08-25T00:00:00+00:00",
                 "retrieval_finished_utc": "2026-08-25T00:00:01+00:00",
@@ -253,12 +268,12 @@ class TestProvenanceEntries:
 # =============================================================
 
 class TestEmptyRegisterGuard:
-    """`docs/raw_inputs_provenance.md` must not be emptied by regeneration.
+    """Check that regeneration does not empty docs/raw_inputs_provenance.md.
 
-    `data/provenance.json` is gitignored, so it exists only in the tree where
-    the fetches actually ran. Regenerating from a worktree yields empty record
-    sets, and a faithful writer would then produce a register with no rows —
-    discarding 23 dated entries; this is the standing guard against that.
+    data/provenance.json is gitignored, so it exists only in the tree where
+    the fetches ran. Regenerating from another worktree yields empty record
+    sets, and the writer would replace the dated entries with an empty
+    register.
     """
 
     def test_main_refuses_when_the_provenance_file_is_absent(self, tmp_path,
@@ -279,7 +294,7 @@ class TestEmptyRegisterGuard:
 
         assert "refusing to write an empty register" in str(exc.value)
         assert "MAIN TREE" in str(exc.value)
-        # the point of the guard: the file is exactly as it was
+        # The register is unchanged.
         assert register.read_text(encoding="utf-8") == before
 
     def test_the_guard_names_the_provenance_file_it_looked_for(self, tmp_path):
@@ -297,8 +312,7 @@ class TestEmptyRegisterGuard:
 
     def test_the_guard_stands_down_when_the_provenance_file_exists(self,
                                                                    tmp_path):
-        """With the file present the run proceeds — the guard is about the
-        WRONG TREE, not about refusing work."""
+        """Check that the run proceeds when data/provenance.json exists."""
         import json
         repo = tmp_path / "repo"
         (repo / "docs").mkdir(parents=True)
@@ -319,8 +333,11 @@ class TestEmptyRegisterGuard:
 class TestStandingNotes:
 
     def test_the_bls_finding_is_emitted_on_every_run(self):
-        """A hand-written line in a generated file survives until the next run;
-        this one is in the generator, so it cannot be dropped."""
+        """Check that the generator declares the BLS standing note.
+
+        A hand-written line in a generated file lasts only until the next
+        run, so the note lives in the generator.
+        """
         assert fetch.STANDING_NOTES, "no standing notes are declared"
         joined = " ".join(fetch.STANDING_NOTES)
         assert "CUUR0000SA0" in joined

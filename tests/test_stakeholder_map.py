@@ -1,19 +1,18 @@
-"""test_stakeholder_map.py - the NFIP stakeholder map and its two reference tables
+"""Tests for the NFIP stakeholder map and its two reference tables.
 
-COVERS    scripts/stakeholder_map.py (read_nodes, read_edges, header_comment,
-          draw, measure, render, main)
-PINS      the edge colours by kind and the node fills (FIG-SM rulings,
-          2026-10-14); the caption footnote; the layout clearances (a)-(d)
-FIXTURES  tmp_path, monkeypatch
-DATA      data/reference/stakeholder_map_nodes.csv, stakeholder_map_edges.csv;
-          the committed output/tables/provenance/stakeholder_map_manifest.json
-          once run_fig_sm has written it
-REGISTER  FIG-SM
+scripts/stakeholder_map.py draws the map from a nodes and an edges table.
+The tests check the tables (every edge joins two existing nodes, every
+node is joined, every edge names its chapter section and citation) and
+the drawing: the edge colours and node fills, the caption footnote, the
+layout clearances (a)-(d), byte-identical renders and the figure hashes
+in the manifest.
 
-The map is drawn from two tables, so the tests are of the tables (every edge
-joins two nodes that exist, every node is joined, every edge names its chapter
-section and citation) and of the drawing (colours as ruled, the clearances the
-rulings ask for, two renders byte-identical, the figures hashed in the manifest).
+Notes
+-----
+Reads data/reference/stakeholder_map_nodes.csv and
+stakeholder_map_edges.csv. The last test also reads the committed
+output/tables/provenance/stakeholder_map_manifest.json and is skipped
+until run_fig_sm has written it.
 """
 from __future__ import annotations
 
@@ -45,16 +44,44 @@ FOOTNOTE = ("Caption footnote (the author's rulings, 2026-10-14): Academic studi
 
 @pytest.fixture(scope="module")
 def nodes():
+    """Return the nodes table.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The nodes table from sm.read_nodes, indexed by id.
+    """
     return sm.read_nodes()
 
 
 @pytest.fixture(scope="module")
 def edges():
+    """Return the edges table.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The edges table from sm.read_edges.
+    """
     return sm.read_edges()
 
 
 @pytest.fixture(scope="module")
 def clearances(nodes, edges):
+    """Draw the map once and measure its clearances.
+
+    Parameters
+    ----------
+    nodes : pandas.DataFrame
+        The nodes fixture.
+    edges : pandas.DataFrame
+        The edges fixture.
+
+    Returns
+    -------
+    dict
+        The clearances from sm.measure, keyed by description.
+    """
     import matplotlib.pyplot as plt
     fig, rec = sm.draw(nodes, edges)
     fig.canvas.draw()
@@ -64,6 +91,18 @@ def clearances(nodes, edges):
 
 
 def _sha(path) -> str:
+    """Return the SHA-256 hex digest of a file.
+
+    Parameters
+    ----------
+    path : str or pathlib.Path
+        File to hash.
+
+    Returns
+    -------
+    str
+        The hex digest.
+    """
     with open(path, "rb") as fh:
         return hashlib.sha256(fh.read()).hexdigest()
 
@@ -107,7 +146,7 @@ def test_caption_footnote_is_the_ruled_text():
 
 # ------------------------------------------------------------------ colours
 def test_edge_colours_by_kind_are_the_four_ruled(edges):
-    """rules, money, risk, information in the four ruled colours; no other kind."""
+    """Check the colours of the four edge kinds and that no other kind occurs."""
     assert sm.KIND_COLOUR == {"rules": "#1f4e79", "money": "#2a7f62", "risk": "#a0411f",
                               "information": "#c99a06"}
     assert set(edges["kind"]) == set(sm.KIND_COLOUR)
@@ -127,10 +166,13 @@ def test_routes_start_and_end_on_their_boxes(clearances):
 
 
 def test_layout_clearances_hold(clearances):
-    """(a) the risk transfer clears the repayment edge and its label; (b)
-    FEMA -> owners clears Treasury -> NFIP and runs left of NFIP; (c) no text
+    """Check the layout clearances (a)-(c) and the global minima.
+
+    (a) The risk transfer clears the repayment edge and its label. (b)
+    FEMA -> owners clears Treasury -> NFIP and the NFIP box. (c) No text
     touches a box, a frame or another text; no edge crosses another or runs
-    through a box it does not join; every box holds its text and padding."""
+    through a box it does not join; every box holds its text and padding.
+    """
     c = clearances
     assert c["(a) risk transfer to repayment edge"] > 2
     assert c["(a) risk transfer to repayment label"] > 2
@@ -146,13 +188,13 @@ def test_layout_clearances_hold(clearances):
 
 
 def test_fema_owners_runs_left_of_nfip(nodes, edges):
-    """(b) as ruled: the FEMA -> owners route lies left of the NFIP box."""
+    """Check (b): the FEMA -> owners route lies left of the NFIP box."""
     e = edges[(edges["source"] == "fema") & (edges["target"] == "owners")].iloc[0]
     assert max(x for x, _ in sm.route_points(e["route"])) < sm._rect(nodes.loc["nfip"])[0]
 
 
 def test_congress_fema_enters_fema_at_its_top(nodes, edges, clearances):
-    """(d) the arrow ends on FEMA's top face, away from its corners, coming down."""
+    """Check (d): the arrow comes down onto FEMA's top, away from its corners."""
     e = edges[(edges["source"] == "congress") & (edges["target"] == "fema")].iloc[0]
     pts = sm.route_points(e["route"])
     assert pts[-1][1] == pytest.approx(sm._rect(nodes.loc["fema"])[3])
@@ -161,9 +203,10 @@ def test_congress_fema_enters_fema_at_its_top(nodes, edges, clearances):
 
 
 def test_risk_transfer_leaves_the_delivery_lane_mid_top(nodes, edges):
-    """Author's adjustment (2026-10-14): the risk edge leaves the Policy delivery
-    lane from the middle of its top edge, and the lane's top is level with the
-    NFIP box's top."""
+    """Check that the risk edge leaves the delivery lane mid-top.
+
+    The lane's top is also level with the top of the NFIP box.
+    """
     e = edges[(edges["source"] == "delivery") & (edges["target"] == "fema")].iloc[0]
     start = sm.route_points(e["route"])[0]
     lane = sm._rect(nodes.loc["delivery"])
@@ -182,8 +225,11 @@ def test_render_is_deterministic(tmp_path):
 
 
 def test_main_hashes_both_figures_in_its_manifest(tmp_path, monkeypatch):
-    """main() writes a stage manifest whose figure_sha256 hashes the PNG and the
-    PDF it wrote, lists them as outputs and records both tables as inputs."""
+    """Check that main() hashes, lists and sources its outputs in the manifest.
+
+    figure_sha256 hashes the PNG and PDF written, the outputs list them, and
+    the inputs record both tables.
+    """
     figs, man = tmp_path / "figs", tmp_path / "stakeholder_map_manifest.json"
     monkeypatch.setattr(sm, "OUT_FIGS", str(figs))
     monkeypatch.setattr(sm, "MANIFEST_PATH", str(man))
@@ -200,8 +246,10 @@ def test_main_hashes_both_figures_in_its_manifest(tmp_path, monkeypatch):
 
 
 def test_committed_manifest_hashes_the_current_render(tmp_path):
-    """Once run_fig_sm has committed the manifest, its figure_sha256 names the
-    two figures and equals a fresh render's bytes."""
+    """Check that the committed manifest's hashes match a fresh render.
+
+    The test is skipped until run_fig_sm has committed the manifest.
+    """
     tracked = subprocess.run(["git", "ls-files", MANIFEST_REL], capture_output=True,
                              text=True, cwd=REPO, check=False).stdout.strip()
     if not tracked:

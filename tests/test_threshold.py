@@ -1,19 +1,16 @@
-"""test_threshold.py - 10_SQ2_threshold's estimation machinery
+"""Tests for the estimation machinery of 10_SQ2_threshold.py.
 
-COVERS    10_SQ2_threshold; sq2_core.aggregate_outcome_year
-PINS      monkeypatched: build_threshold_grid
-FIXTURES  make_policy (conftest), make_df (conftest)
-DATA      synthetic only
-REGISTER  C1; C4; D4
+The tests cover the threshold estimate, the existence test, the Hansen LR
+confidence set and its nuisance scale, the HC0 covariance, slope
+inference, the income-tercile cut, the failure handling of a cell, and
+sq2_core.aggregate_outcome_year. The stage is imported by file path, not
+copied, because a copy of the Hansen (2000, 1996) estimator core would
+test a re-implementation rather than the production code.
 
-Imports the real module by file path (importlib) rather than re-implementing
-its functions locally: 10_SQ2_threshold.py's digit-prefixed filename isn't a
-valid Python module name, and the codebase's usual convention for that
-constraint (see test_fiar.py's _policy_weighted_quantiles, _inner_join_with_log)
-is to keep a local copy of the function under test. The Hansen (2000)/(1996)
-estimator core is complex enough that a copy-paste duplicate would risk
-testing a re-implementation rather than the actual production code, so this
-file imports it directly instead.
+Notes
+-----
+Synthetic data only, built here or with make_policy and make_df from
+conftest.
 """
 
 from __future__ import annotations
@@ -40,15 +37,13 @@ assert _spec is not None and _spec.loader is not None
 tr = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(tr)
 
-# The SQ2 family core, where aggregate_outcome_year (TEST CLASS 7) has lived
-# since 2026-08-02 — 11_SQ3_equity.py calls it too, so it is not one stage's
-# private machinery. 10_SQ2_threshold imports it back and its outcome call sites
-# are unchanged; these tests are pointed at the definition, not at a re-export.
+# aggregate_outcome_year lives in the SQ2 family core, because 11_SQ3_equity.py
+# calls it too; the tests target the definition, not a re-export.
 sys.path.insert(0, _SRC_DIR)
 import sq2_core
 
 # =============================================================
-# SYNTHETIC DATA FACTORY (Section 8 of the brief)
+# SYNTHETIC DATA FACTORY
 # =============================================================
 
 def make_synthetic_threshold_data(
@@ -56,8 +51,34 @@ def make_synthetic_threshold_data(
     alpha1: float = 0.0, alpha2: float = 0.0, noise_sd: float = 0.0015,
     n_clusters: int = 50, seed: int = 7,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Synthetic (y, q, X, w, cluster_ids) with a KNOWN threshold gamma_true
-    and known beta1 < beta2 -- Section 8's "known tau" fixture."""
+    """Generate data with a known threshold, through helpers.
+
+    Parameters
+    ----------
+    n : int, default 3000
+        Number of observations.
+    gamma_true : float, default 0.012
+        Threshold on q; regime 1 is q <= gamma_true.
+    beta1 : float, default 0.3
+        Slope on q in regime 1.
+    beta2 : float, default 4.0
+        Slope on q in regime 2.
+    alpha1 : float, default 0.0
+        Intercept in regime 1.
+    alpha2 : float, default 0.0
+        Intercept in regime 2.
+    noise_sd : float, default 0.0015
+        Standard deviation of the noise on y.
+    n_clusters : int, default 50
+        Number of cluster ids.
+    seed : int, default 7
+        Seed of the random generator.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        (y, q, X, w, cluster_ids) from helpers.make_synthetic_threshold_data.
+    """
     return helpers.make_synthetic_threshold_data(
         n=n, gamma_true=gamma_true, beta1=beta1, beta2=beta2, alpha1=alpha1,
         alpha2=alpha2, noise_sd=noise_sd, n_clusters=n_clusters, seed=seed)
@@ -67,8 +88,29 @@ def make_no_threshold_data(
     n: int = 2000, intercept: float = 1.0, slope: float = 50.0, noise_sd: float = 0.05,
     n_clusters: int = 50, seed: int = 5,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Synthetic (y, q, X, w, cluster_ids) with NO threshold effect at all
-    (single linear relationship) -- Section 8's "no-threshold" fixture."""
+    """Generate data with one linear relationship and no threshold.
+
+    Parameters
+    ----------
+    n : int, default 2000
+        Number of observations.
+    intercept : float, default 1.0
+        Intercept of y.
+    slope : float, default 50.0
+        Slope of y on q.
+    noise_sd : float, default 0.05
+        Standard deviation of the noise on y.
+    n_clusters : int, default 50
+        Number of cluster ids, assigned round-robin.
+    seed : int, default 5
+        Seed of the random generator.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        (y, q, X, w, cluster_ids): q uniform on [0.001, 0.03], X with zero
+        columns, unit weights.
+    """
     rng = np.random.default_rng(seed)
     q = rng.uniform(0.001, 0.03, n)
     y = intercept + slope * q + rng.normal(0, noise_sd, n)
@@ -83,12 +125,11 @@ def make_no_threshold_data(
 # =============================================================
 
 class TestIncrementalConcentration:
-    """
-    estimate_threshold() and existence_test() use _prepare_incremental_
-    concentration()/_incremental_sse_sequence() (Hansen's FWL-generalised
-    concentration trick) instead of looping fit_regime_ols() over the grid,
-    for speed. The two must agree exactly (up to floating point) -- this is
-    the test that licenses that swap; if it ever fails, the swap is unsafe.
+    """The incremental SSE sweep must equal a brute-force fit at every candidate.
+
+    estimate_threshold() and existence_test() use Hansen's FWL-generalised
+    concentration instead of looping fit_regime_ols() over the grid, for
+    speed. This agreement is what licenses that shortcut.
     """
 
     def _synthetic(self, n: int, k_x: int, weighted: bool, seed: int):
@@ -129,29 +170,24 @@ class TestIncrementalConcentration:
 # =============================================================
 # TEST CLASS 0b — independent cross-check of the sup-LM statistic
 # =============================================================
-# A check that uses a COMPLETELY DIFFERENT computational route from the
-# production code. Self-consistency (a formula matching its own derivation) is
-# not evidence; agreement with an unrelated route is.
-#
-# The Monte-Carlo cluster-correction calibration that used to sit here went with
-# the cluster-corrected sup-LM: since D4 Stage 1 is Hansen's per-observation
-# heteroskedastic sup-LM with a per-observation wild bootstrap.
+# A check through a different computational route from the production code:
+# a formula matching its own derivation is not evidence, agreement with an
+# unrelated route is. Stage 1 is Hansen's per-observation heteroskedastic
+# sup-LM with a per-observation wild bootstrap.
 
 class TestLMAgreesWithIndependentWald:
-    """
-    _sup_lm_het()'s score test (null-model-based, via the FWL trick) is
-    asymptotically equivalent to an HC0 WALD test computed from the FULL
-    alternative-model fit (fit_regime_ols + hc0_vcov) -- unrelated code paths
-    reaching the same covariance. They are not expected to match exactly (LM and
-    Wald differ in finite samples, more so away from the null), but should be
-    strongly correlated and agree on reject/fail-to-reject under both H0 and H1.
+    """The sup-LM score test must track an independent HC0 Wald test.
+
+    _sup_lm_het() works from the null model through the FWL trick; the Wald
+    test uses the full alternative fit (fit_regime_ols + hc0_vcov). The two
+    differ in finite samples but should be strongly correlated and agree on
+    rejection under both H0 and H1.
     """
 
     @staticmethod
     def _wald_at_gamma(y, q, X, w, gamma, cluster_ids):
-        # w / cluster_ids are accepted and IGNORED: since D4 both the sup-LM and
-        # this independent Wald use equal-tract OLS with HC0, which is the point
-        # of the comparison -- two routes to the same covariance.
+        # w and cluster_ids are accepted and ignored: both the sup-LM and this
+        # Wald use equal-tract OLS with HC0, two routes to one covariance.
         fit = tr.fit_regime_ols(y, q, X, gamma)
         vcov = tr.hc0_vcov(fit["Z"], fit["resid"])
         names = fit["names"]
@@ -166,11 +202,8 @@ class TestLMAgreesWithIndependentWald:
 
     @staticmethod
     def _lm_at_gamma(y, q, X, w, gamma, cluster_ids):
-        # Since D4 this is Hansen's per-observation heteroskedastic sup-LM
-        # (_sup_lm_het) evaluated at a single candidate. w / cluster_ids are
-        # accepted and ignored, exactly as in _wald_at_gamma: the whole point of
-        # this class is that the score statistic and an independently written
-        # Wald agree, and both are now HC0 at the tract level.
+        # Hansen's per-observation heteroskedastic sup-LM (_sup_lm_het) at a
+        # single candidate; w and cluster_ids are ignored, as in _wald_at_gamma.
         prep = tr._existence_prepare(q, X, np.array([gamma]))
         Zs, mi, order = prep["Zs"], prep["mi"], prep["order"]
         ys = y[order]
@@ -220,11 +253,11 @@ class TestLMAgreesWithIndependentWald:
 
 
 class TestEmptyControlDesign:
-    """
-    The PRIMARY model passes X with zero columns (10_SQ2_threshold is bivariate),
-    so the whole estimator chain has to run on a design that carries nothing but
-    the two intercepts and the two FIAR slopes. This is the test that says it
-    does. The with-controls variants in 10b exercise the populated-X path.
+    """The estimator chain must run on a design with zero control columns.
+
+    The bivariate model passes X with zero columns, so the design carries
+    only the two intercepts and the two FIAR slopes. The with-controls
+    variants in 10b exercise the populated-X path.
     """
 
     @staticmethod
@@ -256,12 +289,11 @@ class TestEmptyControlDesign:
 
 
 # =============================================================
-# TEST CLASS 1 — known-threshold recovery (Section 8, required test 1)
+# TEST CLASS 1 — Hansen LR confidence set and known-threshold recovery
 # =============================================================
 
 class TestStage2bHansenLrConfidenceSet:
-    """STAGE 2b: the Hansen heteroskedastic LR confidence set, quadratic
-    nuisance scale (nonpar=1). Requirements A-K of the Stage-2b brief."""
+    """Stage 2b: the Hansen heteroskedastic LR set, quadratic scale (nonpar=1)."""
 
     @staticmethod
     def _fit(seed: int = 4, n: int = 2000, hetero: bool = False):
@@ -349,7 +381,7 @@ class TestStage2bHansenLrConfidenceSet:
         out = tr.lr_sequence_and_ci(sse, grid, 10.0, 1000, 1.0)
         assert out["n_components_robust"] == 2
         assert out["disconnected_robust"] is True
-        assert out["n_accepted_robust"] == 50          # NOT 60, which the hull implies
+        assert out["n_accepted_robust"] == 50          # not 60, which the hull implies
         assert out["tau_ci_low"] == 0.0 and out["tau_ci_high"] == 59.0
 
     # --- H: full support is flagged, never called precise ------------------
@@ -360,7 +392,7 @@ class TestStage2bHansenLrConfidenceSet:
         assert out["disconnected_robust"] is False
         assert out["n_accepted_robust"] == 40
 
-    # --- I: an invalid quadratic scale disables Stage 2b ONLY --------------
+    # --- I: an invalid quadratic scale disables Stage 2b only --------------
     def test_I_invalid_scale_fails_only_stage_2b(self) -> None:
         """A degenerate nuisance-scale fit must not take the analysis with it."""
         q, X, y, grid, tau, sse_seq, fit = self._fit()
@@ -383,7 +415,7 @@ class TestStage2bHansenLrConfidenceSet:
 
 
 class TestHC0MatchesHansensWhiteSandwich:
-    """STAGE 3. The regime covariance is Hansen's own, not a lookalike.
+    """Stage 3: the regime covariance is Hansen's own, not a lookalike.
 
     thr_est.R computes, in its heteroskedastic branch (h == 1, L107-110):
 
@@ -399,7 +431,7 @@ class TestHC0MatchesHansensWhiteSandwich:
 
     @staticmethod
     def _hansen_white(Z, e):
-        """thr_est.R L107-110, transcribed."""
+        """Return the covariance of thr_est.R L107-110, transcribed."""
         mi = np.linalg.inv(Z.T @ Z)
         xe = Z * e[:, None]
         return mi @ (xe.T @ xe) @ mi
@@ -420,8 +452,10 @@ class TestHC0MatchesHansensWhiteSandwich:
         assert np.allclose(np.sqrt(np.diag(got)), np.sqrt(np.diag(want)))
 
     def test_no_small_sample_correction_is_applied(self):
-        """Hansen applies none, so neither may this. A G/(G-1) or (n-1)/(n-k)
-        factor would inflate every standard error by a constant."""
+        """Hansen applies no small-sample factor, so neither may hc0_vcov.
+
+        A G/(G-1) or (n-1)/(n-k) factor would inflate every SE by a constant.
+        """
         rng = np.random.default_rng(9)
         n, k = 80, 4
         Z = np.column_stack([np.ones(n), rng.normal(size=(n, k - 1))])
@@ -437,8 +471,10 @@ class TestHC0MatchesHansensWhiteSandwich:
         assert np.array_equal(V, V.T), "V[i,j] and V[j,i] differ; a reader could see two numbers"
 
     def test_differs_from_the_classical_covariance_under_heteroskedasticity(self):
-        """Guard the guard: if HC0 and sigma^2 (Z'Z)^-1 coincided on this fixture,
-        the tests above could not tell the two apart."""
+        """Check that the fixture separates HC0 from sigma^2 (Z'Z)^-1.
+
+        If the two coincided, the tests above could not tell them apart.
+        """
         rng = np.random.default_rng(4)
         n = 400
         Z = np.column_stack([np.ones(n), rng.normal(size=n)])
@@ -447,7 +483,7 @@ class TestHC0MatchesHansensWhiteSandwich:
         assert not np.allclose(tr.hc0_vcov(Z, e), classical, rtol=0.05)
 
     def test_regime_slope_se_comes_from_this_covariance(self):
-        """STAGE 4A reads Var(delta_beta) off exactly this matrix."""
+        """Stage 4A reads Var(delta_beta) off exactly this matrix."""
         y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0)
         grid = tr.build_threshold_grid(q, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
         tau, _, fit = tr.estimate_threshold(y, q, X, grid)
@@ -460,8 +496,10 @@ class TestHC0MatchesHansensWhiteSandwich:
 
 
 class TestKnownThresholdRecovery:
-    """tau_hat must recover a known, synthetically-injected threshold within
-    tolerance, and the existence test must reject H0 (no threshold) at 5%."""
+    """tau_hat must recover a known threshold, and the existence test reject H0.
+
+    H0 (no threshold) is tested at 5 %.
+    """
 
     def test_tau_hat_recovers_known_gamma(self) -> None:
         y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0)
@@ -478,8 +516,7 @@ class TestKnownThresholdRecovery:
         assert result["existence_p"] < 0.05
 
     def test_recovered_slopes_are_ordered_correctly(self) -> None:
-        """The fitted beta2 must exceed beta1 at the recovered threshold,
-        matching the injected beta1=0.3 < beta2=4.0."""
+        """The fitted beta2 must exceed beta1, as injected (0.3 < 4.0)."""
         y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0)
         grid = tr.build_threshold_grid(q, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
         tau_hat, sse_seq, fit = tr.estimate_threshold(y, q, X, grid)
@@ -488,12 +525,11 @@ class TestKnownThresholdRecovery:
 
 
 # =============================================================
-# TEST CLASS 2 — no-threshold null (Section 8, required test 2)
+# TEST CLASS 2 — no-threshold null
 # =============================================================
 
 class TestNoThresholdNull:
-    """With genuinely no threshold effect, the existence test must NOT
-    reject H0 at 5%."""
+    """Without a threshold effect, the existence test must not reject at 5 %."""
 
     def test_existence_test_does_not_reject_without_threshold(self) -> None:
         y, q, X, w, c = make_no_threshold_data()
@@ -509,17 +545,15 @@ class TestNoThresholdNull:
 # =============================================================
 
 class TestEtaHatSq:
-    """EVERY CALL IN THIS CLASS PINS nonpar=1 EXPLICITLY. Since 2026-08-10 the
-    function DEFAULTS to nonpar=2 (Hansen's kernel, the new primary), and this
-    class is about the QUADRATIC option, so the argument is passed rather than
-    assumed.
+    """eta_hat^2 must reproduce Hansen's thr_est.R h==1 quadratic formula.
 
-    estimate_eta_hat_sq() must reproduce Hansen's thr_est.R h==1 formula:
-    r1=(x'(theta1-theta2))^2, r2=r1*e^2, both regressed on a quadratic in q
-    and evaluated at gamma_hat; eta_hat^2=g2/g1. eta_hat^2 is a DIRECT
-    estimate of the error variance at gamma_hat (replacing sighat outright
-    in the LR formula, NOT a ratio that is 1 under homoskedasticity) -- under
-    homoskedasticity it should be close to sighat=SSE(tau_hat)/n itself."""
+    r1 = (x'(theta1-theta2))^2 and r2 = r1*e^2 are regressed on a quadratic
+    in q and evaluated at gamma_hat; eta_hat^2 = g2/g1. It estimates the
+    error variance at gamma_hat directly and replaces sighat in the LR
+    formula, so under homoskedasticity it is close to SSE(tau_hat)/n. Every
+    call passes nonpar=1, because the function defaults to nonpar=2
+    (Hansen's kernel, the primary) and this class tests the quadratic.
+    """
 
     def test_close_to_sighat_under_homoskedasticity(self) -> None:
         y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0,
@@ -533,9 +567,11 @@ class TestEtaHatSq:
         assert eta["eta_hat_sq"] == pytest.approx(sighat, rel=0.5)
 
     def test_lr_robust_equals_homoskedastic_when_eta_equals_sighat(self) -> None:
-        """When eta_hat_sq == sighat exactly, LR*_n must equal LR_n exactly --
-        confirms eta_hat_sq replaces sighat outright (not a multiplicative
-        correction on top of it, which was an earlier bug in this script)."""
+        """With eta_hat_sq == sighat, LR*_n must equal LR_n exactly.
+
+        This confirms that eta_hat_sq replaces sighat rather than multiplying
+        it.
+        """
         grid = np.array([0.01, 0.012, 0.015])
         sse_seq = np.array([120.0, 100.0, 130.0])
         sse_tau = 100.0
@@ -545,10 +581,11 @@ class TestEtaHatSq:
         assert np.allclose(out["lr_robust"], out["lr_homosk"])
 
     def test_centered_scaled_quadratic_matches_raw_q(self) -> None:
-        """C4: centering/scaling q inside estimate_eta_hat_sq() is a pure
-        reparameterisation -- eta_hat^2 must equal the raw-q computation to
-        floating-point tolerance (the conditioning improves, the value does
-        not move). Recompute eta the raw-q way here and compare."""
+        """Centring and scaling q must not move eta_hat^2.
+
+        The reparameterisation improves conditioning only, so the value must
+        equal a raw-q computation to floating-point tolerance.
+        """
         rng = np.random.default_rng(123)
         n = 2500
         q = rng.uniform(0.001, 0.03, n)
@@ -562,11 +599,7 @@ class TestEtaHatSq:
         eta_fn = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat,
                                      nonpar=tr.ETA_NONPAR_QUADRATIC)["eta_hat_sq"]
 
-        # Raw-q computation, inlined. Hansen's UNWEIGHTED r1/r2 since D4 -- this
-        # reference was previously the retired WLS tilde-space pair, so it is the
-        # REFERENCE that moved here, not the assertion: the claim under test is
-        # still that centring/scaling q is a pure reparameterisation, checked at
-        # the same rel=1e-6.
+        # Raw-q computation, inlined, with Hansen's unweighted r1 and r2.
         diff = tr._regime_difference(q, X, fit["coef"])
         r1 = diff ** 2
         r2 = r1 * (fit["resid"] ** 2)
@@ -580,9 +613,11 @@ class TestEtaHatSq:
         assert eta_fn == pytest.approx(eta_raw, rel=1e-6)
 
     def test_regime_difference_matches_hand_computation(self) -> None:
-        """Fully switching: EVERY coefficient contributes to x'(theta1-theta2),
-        the controls included. Column order is _design_matrix's: alpha1, alpha2,
-        beta1, beta2, then the regime-1 controls, then the regime-2 controls."""
+        """Every coefficient, controls included, enters x'(theta1-theta2).
+
+        Column order is _design_matrix's: alpha1, alpha2, beta1, beta2, then
+        the regime-1 controls, then the regime-2 controls.
+        """
         n = 200
         rng = np.random.default_rng(3)
         q = rng.uniform(0.001, 0.03, n)
@@ -611,10 +646,12 @@ class TestEtaHatSq:
 # =============================================================
 
 class TestFullySwitchingSpec:
-    """When controls ARE passed (10b's with-controls variants, and the Hansen
-    replication), their coefficients must differ between regimes like every
-    other coefficient -- that is what "fully switching" means, and it is
-    Hansen's own distributed empirical specification."""
+    """Control coefficients must switch between regimes like every other.
+
+    This is what "fully switching" means and Hansen's own empirical
+    specification; it applies to 10b's with-controls variants and the
+    Hansen replication.
+    """
 
     def test_control_coefficient_differs_by_regime(self) -> None:
         n = 2000
@@ -635,19 +672,12 @@ class TestFullySwitchingSpec:
         assert c2 == pytest.approx(5.0, abs=1e-6)
 
 
-# TEST CLASS 2d — REMOVED. It verified the county-block percentile tau CI, and
-# its helper called tr.bootstrap_threshold_and_slope(), which no longer exists:
-# since D4 the threshold's location uncertainty is Hansen's heteroskedastic LR
-# confidence set, covered by TestStage2bHansenLrConfidenceSet below.
-
 # =============================================================
 # TEST CLASS 3 — slope inference / discontinuity arithmetic
 # =============================================================
 
 class TestSlopeInference:
-    """With zero noise, the fitted slopes and the implied level
-    discontinuity must match the injected parameters exactly, and the
-    cluster-robust SE must collapse to ~0."""
+    """Fitted slopes and the level discontinuity must match the injected values."""
 
     def test_discontinuity_arithmetic_no_noise(self) -> None:
         n = 500
@@ -665,13 +695,13 @@ class TestSlopeInference:
 
         assert result["beta_below"] == pytest.approx(beta1, abs=1e-6)
         assert result["beta_above"] == pytest.approx(beta2, abs=1e-6)
-        # J(tau) is the FITTED-VALUE difference at tau, not the intercept gap.
+        # J(tau) is the fitted-value difference at tau, not the intercept gap.
         expected_discontinuity = (alpha2 - alpha1) + (beta2 - beta1) * gamma
         assert result["estimated_level_discontinuity"] == pytest.approx(
             expected_discontinuity, abs=1e-6)
         assert (result["fitted_above_at_tau"] - result["fitted_below_at_tau"]
                 == pytest.approx(expected_discontinuity, abs=1e-6))
-        # No SE is reported for the discontinuity, by decision (D4 Stage 4B).
+        # By design, no SE is reported for the discontinuity (Stage 4B).
         assert "discontinuity_se" not in result
 
     def test_one_sided_p_small_when_beta2_clearly_above_beta1(self) -> None:
@@ -685,15 +715,18 @@ class TestSlopeInference:
 
 
 # =============================================================
-# TEST CLASS 5 — re-geocoding safeguard flag (Section 3.5)
+# TEST CLASS 5 — re-geocoding safeguard flag
 # =============================================================
 
 class TestRegeocodingFlag:
 
     def test_flags_offsetting_county_swing(self) -> None:
-        """Tract A loses 95 policies, tract B (same county) gains 95 -- the
-        county's net change is ~0, consistent with policies having shuffled
-        tract-to-tract (a re-geocoding artifact), not a real market exit."""
+        """Flag an offsetting swing within a county as a re-geocoding risk.
+
+        Tract A loses 95 policies and tract B in the same county gains 95;
+        the county's net change is about 0, as when policies move between
+        tracts rather than leave the market.
+        """
         df = pd.DataFrame({
             "n_policies":    [100.0, 100.0],
             "n_policies_y1": [5.0,   195.0],
@@ -704,8 +737,7 @@ class TestRegeocodingFlag:
         assert flagged.tolist() == [True, True]
 
     def test_does_not_flag_genuine_county_wide_decline(self) -> None:
-        """Both tracts in the county shrink together -- no offsetting swing,
-        so this looks like a genuine decline, not a re-geocoding artifact."""
+        """Do not flag tracts of one county that shrink together."""
         df = pd.DataFrame({
             "n_policies":    [100.0, 100.0],
             "n_policies_y1": [5.0,   6.0],
@@ -716,8 +748,7 @@ class TestRegeocodingFlag:
         assert flagged.tolist() == [False, False]
 
     def test_does_not_flag_small_changes(self) -> None:
-        """|CER| below the threshold is never flagged, regardless of the
-        county-level pattern."""
+        """Never flag |CER| below the threshold, whatever the county does."""
         df = pd.DataFrame({
             "n_policies":    [100.0, 100.0],
             "n_policies_y1": [90.0,  95.0],
@@ -733,9 +764,11 @@ class TestRegeocodingFlag:
 # =============================================================
 
 class TestAggregateOutcomeYear:
-    """Uses conftest.py's make_policy()/make_df() factory -- written to a
-    temporary parquet file, since aggregate_outcome_year() reads via
-    duckdb.read_parquet(path), not a registered in-memory view."""
+    """aggregate_outcome_year on policies written to a temporary parquet file.
+
+    The function reads with duckdb read_parquet(path), not a registered
+    in-memory view, so the conftest policies are written to disk first.
+    """
 
     def test_basic_aggregation(self, tmp_path: Any) -> None:
         policies = [
@@ -761,32 +794,34 @@ class TestAggregateOutcomeYear:
         assert len(out) == 1
         row = out.iloc[0]
         assert row["n_policies"] == 2
-        # Headline mean_coverage is TOTAL (building + contents); make_policy
+        # Headline mean_coverage is total (building + contents); make_policy
         # defaults contents to 50_000, so ((200k+50k)+(100k+50k))/2 = 200_000.
         assert row["mean_coverage"] == pytest.approx(200_000.0)
         # Building-only sensitivity: (200k + 100k)/2 = 150_000.
         assert row["mean_coverage_building"] == pytest.approx(150_000.0)
-        # Building-only deductible (== the pre-C1 headline): code "2"=2,000, "1"=1,000.
+        # Building-only deductible: code "2"=2,000, "1"=1,000.
         assert row["mean_deductible_building"] == pytest.approx((2_000.0 + 1_000.0) / 2)
-        # Headline COMBINED deductible = building$ + contents$ (both have contents
+        # Headline combined deductible = building$ + contents$ (both have contents
         # coverage 50k>0 and contentsDeductibleCode "1"=1,000): (3,000 + 2,000)/2.
         assert row["mean_deductible_combined"] == pytest.approx((3_000.0 + 2_000.0) / 2)
         assert row["sfha_share"] == pytest.approx(0.5)     # one A-prefixed, one X
         assert row["prefirm_share"] == pytest.approx(0.5)  # one pre-FIRM, one post-FIRM
 
     def test_combined_deductible_matches_08_dk_rule(self, tmp_path: Any) -> None:
-        """mean_deductible_combined must replicate 08's Dk exactly:
-        building$ + (contents$ only when contents coverage > 0), with a
-        NULL/unmapped contents code contributing $0 (not a fabricated amount,
-        not an excluded row), while the row still counts via its building code.
-        Building-only mean is unaffected by contents in every case."""
+        """mean_deductible_combined must replicate 08's Dk exactly.
+
+        Dk is building$ plus contents$ only when contents coverage > 0. A
+        NULL or unmapped contents code contributes $0, and the row still
+        counts through its building code. The building-only mean ignores
+        contents in every case.
+        """
         policies = [
             # (a) contents coverage present, contents code "2"=2,000 -> combined 3,000.
             make_policy(
                 censusTract="12086010200", buildingDeductibleCode="1",
                 contentsDeductibleCode="2", totalContentsInsuranceCoverage=50_000.0,
             ),
-            # (b) NO contents coverage -> contents term is 0 -> combined == building 1,000.
+            # (b) no contents coverage -> contents term is 0 -> combined == building 1,000.
             make_policy(
                 censusTract="12086010200", buildingDeductibleCode="1",
                 contentsDeductibleCode="2", totalContentsInsuranceCoverage=0.0,
@@ -813,12 +848,13 @@ class TestAggregateOutcomeYear:
         assert row["mean_deductible_combined"] == pytest.approx(5_000.0 / 3)
 
     def test_out_of_force_policy_excluded(self, tmp_path: Any) -> None:
-        """A policy whose term ended long before the analysis year must not be
-        counted. The rule is 07_acs_nfip_match.in_force_predicate, which
-        aggregate_outcome_year asks for rather than restating: under
-        config.IN_FORCE_MODE = "snapshot" the 2021 term is not in force at
-        2023-12-31, and it was not in force during 2023 under the superseded
-        annual window either, so this test asserts the same thing in both."""
+        """Do not count a policy whose term ended before the analysis year.
+
+        The rule is 07_acs_nfip_match.in_force_predicate, which
+        aggregate_outcome_year asks for. The 2021 term is out of force both at
+        the 2023-12-31 snapshot and under the annual window, so the test
+        holds under either definition.
+        """
         policies = [
             make_policy(censusTract="12086010200"),
             make_policy(
@@ -840,27 +876,19 @@ class TestAggregateOutcomeYear:
 
 
 # =============================================================
-# TEST CLASS — income-tercile cut is a SINGLE source
+# TEST CLASS — income-tercile cut from a single source
 # =============================================================
 
 class TestIncomeTercileSingleSource:
-    """_income_tercile_masks() is the SINGLE source every tercile cut goes
-    through -- not a per-consumer np.digitize, which disagreed at exact boundary
-    ties and mis-placed NaN income into the top band.
+    """_income_tercile_masks() must be the single source of every tercile cut.
 
-    The class was written when income_tercile_interaction() was this file's
-    second consumer; that function was deleted on 2026-08-07 as unreached
-    and its one test with it; hbs_by_income_tercile(), the last caller from
-    main(), went in CL-5.11. The masks stay the one cut 10b can reach (setting
-    tr._PROC_DIR), so the boundary, NaN and quantile-engine contracts below still
-    hold the line.
-
-    These tests reach _income_tercile_masks() on a plain import, so _PROC_DIR is
-    None and the LOCAL CUT is the branch under test, asked for with local_ok=True
-    (D4.4: without it the call raises, last two tests). That branch is a
-    contract, not an accident, and it stays; preregistration entry 3 changed only
-    its quantile engine, which test_fallback_cut_uses_the_canonical_quantile_engine
-    below pins."""
+    A per-consumer np.digitize would disagree at exact boundary ties and
+    place NaN income in the top band. 10b reaches the masks by setting
+    tr._PROC_DIR. On a plain import _PROC_DIR is None, so these tests
+    exercise the local cut, asked for with local_ok=True; without it the
+    call raises. The local cut must use the canonical quantile engine
+    (docs/preregistration_sq2.md, entry 3).
+    """
 
     def _fixture(self):
         rng = np.random.default_rng(3)
@@ -885,8 +913,8 @@ class TestIncomeTercileSingleSource:
         assert np.array_equal(masks["low"], has_inc & (inc <= lo_cut))
         assert np.array_equal(masks["medium"], has_inc & (inc > lo_cut) & (inc <= hi_cut))
         assert np.array_equal(masks["high"], has_inc & (inc > hi_cut))
-        # A value sitting EXACTLY on lo_cut is "low" under this rule but bin 1
-        # ("medium") under np.digitize -- the boundary divergence the fix removes.
+        # A value exactly on lo_cut is "low" under this rule but bin 1
+        # ("medium") under np.digitize: the boundary divergence the masks avoid.
         assert bool(lo_cut <= lo_cut)  # noqa: PLR0124 - the boundary case, stated
         assert int(np.digitize([lo_cut], [lo_cut, hi_cut])[0]) == 1  # digitize: medium
 
@@ -895,23 +923,21 @@ class TestIncomeTercileSingleSource:
         inc[5] = np.nan
         masks, _lo, _hi = tr._income_tercile_masks(inc, w, local_ok=True)
         assert not (masks["low"][5] or masks["medium"][5] or masks["high"][5])
-        # ... and it is excluded by being NaN, not by silently landing in a band:
-        # the three masks must still partition every tract that DOES have income.
+        # ... and it is excluded by being NaN, not by landing in a band: the
+        # three masks must still partition every tract that has income.
         has_inc = np.isfinite(inc)
         covered = masks["low"] | masks["medium"] | masks["high"]
         assert np.array_equal(covered, has_inc)
 
     def test_the_fallback_branch_is_the_one_under_test(self) -> None:
-        # Pins the premise the tests above rest on. If main() ever set _PROC_DIR
-        # at import time, these tests would silently start exercising the
-        # canonical national cut instead of the fallback.
+        # Pins the premise of the tests above: if _PROC_DIR were set at import,
+        # they would exercise the national cut instead of the fallback.
         assert tr._PROC_DIR is None
 
     def test_fallback_cut_uses_the_canonical_quantile_engine(self) -> None:
-        # Preregistration entry 3: the fallback must cut with the SAME engine as
-        # the canonical branch (core_stats.weighted_quantiles, stable sort),
-        # not with a second implementation whose tie order could disagree.
-        # Asserted by value, on the exact levels the function uses.
+        # The fallback must cut with the same engine as the canonical branch
+        # (core_stats.weighted_quantiles, stable sort), not with a second
+        # implementation whose tie order could disagree. Asserted by value.
         _y, _q, _X, w, _c, inc = self._fixture()
         has_inc = np.isfinite(inc)
         expected = tr.core_stats.weighted_quantiles(
@@ -920,8 +946,8 @@ class TestIncomeTercileSingleSource:
         assert (lo_cut, hi_cut) == (expected[0], expected[1])
 
     def test_without_proc_dir_and_without_local_ok_the_cut_raises(self) -> None:
-        # D4.4: the silent fallback is gone. A caller that forgot tr._PROC_DIR
-        # (10b, 14) gets an error, not its own sample's terciles.
+        # A caller that forgot tr._PROC_DIR (10b, 14) gets an error, not its own
+        # sample's terciles.
         _y, _q, _X, w, _c, inc = self._fixture()
         assert tr.INCOME_TERCILES_NATIONAL
         with pytest.raises(RuntimeError, match="_PROC_DIR is None"):
@@ -938,25 +964,25 @@ class TestIncomeTercileSingleSource:
 
 
 # =============================================================
-# TEST CLASS — thin-sample guard raises the DEDICATED exception
+# TEST CLASS — thin-sample guard raises the dedicated exception
 # =============================================================
 
 class TestThresholdSampleTooThin:
-    """The dedicated ThresholdSampleTooThin (a ValueError subclass) exists so a
-    thin sample is REPORTED as a data limitation while a genuine coding-error
-    ValueError still propagates. Both halves of that contract are asserted here.
+    """A thin sample becomes a reported limitation; a coding error propagates.
 
-    RE-POINTED 2026-08-07: these assertions used to run through
-    run_hansen_analysis(), which nothing outside the tests reached. The live
-    path is estimate_outcome_h3(), which RAISES the exception internally
-    (build_threshold_grid returns an empty grid) and CATCHES it, turning it into
-    an estimation_ok=False row rather than propagating -- that conversion is the
-    behaviour the primary run depends on, so it is what is tested now."""
+    estimate_outcome_h3() raises ThresholdSampleTooThin (a ValueError
+    subclass) internally when the grid is empty and catches it, turning it
+    into an estimation_ok=False row. The primary run depends on that
+    conversion. A plain ValueError must still propagate.
+    """
 
     @staticmethod
     def _degenerate_sub(n: int = 200) -> pd.DataFrame:
-        """A sample whose q is all but two points identical: no candidate split
-        satisfies MIN_REGIME_FRAC, so the trimmed grid comes out empty."""
+        """Return a sample whose trimmed threshold grid is empty.
+
+        All but two q values are identical, so no candidate split satisfies
+        MIN_REGIME_FRAC.
+        """
         q = np.full(n, 0.01)
         q[:2] = [0.001, 0.05]
         return pd.DataFrame({
@@ -977,9 +1003,11 @@ class TestThresholdSampleTooThin:
                                     False) ==             tr.H3_VERDICT_INSUFFICIENT
 
     def test_plain_valueerror_still_propagates(self, monkeypatch) -> None:
-        """The whole point of the dedicated subclass: estimate_outcome_h3 catches
-        ONLY (LinAlgError, ThresholdSampleTooThin), so a coding-error ValueError
-        must NOT be absorbed into an estimation_ok=False row."""
+        """A plain ValueError must not become an estimation_ok=False row.
+
+        estimate_outcome_h3 catches only LinAlgError and
+        ThresholdSampleTooThin.
+        """
         def _boom(*_a, **_k):
             raise ValueError("a genuine bug, not a thin sample")
         monkeypatch.setattr(tr, "build_threshold_grid", _boom)
@@ -992,14 +1020,16 @@ class TestThresholdSampleTooThin:
 
 
 # =============================================================
-# D4.4: AN HLS CELL RECORDS ITS NUMERICAL FAILURE, A BUG RAISES
+# AN HLS CELL RECORDS ITS NUMERICAL FAILURE, A BUG RAISES
 # =============================================================
 
 class TestHlsCellFailures:
-    """_hls_set_for_cell disables the HLS set of a cell whose computation
-    fails, and records why. Since D4.4 that holds for the failures sq2_hls
-    raises on purpose (ValueError, a missing points artefact) and numerical
-    ones; any other exception is a programming error and raises."""
+    """_hls_set_for_cell records an expected failure and raises on a bug.
+
+    The function disables the HLS set of a cell and records why when sq2_hls
+    fails on purpose (ValueError, a missing points artefact) or numerically;
+    any other exception is a programming error and raises.
+    """
 
     @staticmethod
     def _cell(monkeypatch, exc):

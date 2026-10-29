@@ -1,43 +1,18 @@
-"""test_sq1_core.py - the SQ1 primary/robustness split (sq1_core, 09, 09b, 09e)
+"""Tests for the SQ1 primary/robustness split in sq1_core, 09, 09b and 09e.
 
-COVERS    07_acs_nfip_match; 09_SQ1_national.{_h1_identity_keys,
-          _hashed_inputs, main, producer_manifest, stage_inputs};
-          09b_SQ1_robustness.{_hashed_inputs, acs_raw_income_filename,
-          assert_primary_unchanged, assert_robustness_only, geography_inputs,
-          holm_adjust} +6 more;
-          09e_income_basis_comparison.{assert_shared_inputs_agree,
-          build_comparison_table, main, producer_manifests, stage_inputs,
-          write_manifest}; core_io.{is_text_column, project_relative,
-          sha256_file}; core_stats.weighted_quantiles;
-          sq1_core.{assert_benchmark_definition, band_comparison_metrics,
-          basis_paths, benchmark_direction, benchmark_effect_sizes,
-          benchmark_inside_ci} +19 more
-PINS      frozen baseline tests/baseline/sq1_current; monkeypatched: FORCE,
-          RUN_ROOT, _resolve_run_dirs, assert_producer_inputs_current,
-          assert_shared_inputs_agree, compare_one, load_and_validate_primary,
-          load_basis_year, load_cpi_u, require_clean_working_tree,
-          validate_inputs; runs git (git history / working-tree state)
-FIXTURES  -
-DATA      needs fiar_tract from 09; 6 of 146 ids skip without it
-REGISTER  -
+The tests import the shipped code (sq1_core, core_stats, 09, 09b, 09e)
+instead of re-implementing a formula, because a local copy of the FIAR
+ratio or the weighted quantile can pass while the shipped code drifts.
+The numbered sections cover the FIAR formulas, weighting, the benchmark
+mapping and H1 verdicts, the county-block bootstrap, effect sizes, the
+RR 2.0 audit, labelling, multiplicity, the primary/robustness separation,
+downstream schemas and the stage input declarations.
 
-These tests guard the properties of the SQ1 primary/robustness split. They
-deliberately import the SHIPPED code (sq1_core, 09, 09b) rather than
-re-implementing any formula: a test file that re-implements the FIAR ratio and
-the weighted quantile locally can pass while the shipped code drifts.
-
-Grouped by what they protect:
-  1  FIAR formulas
-  2  weighting estimands and weighted quantiles
-  3  benchmark-to-definition mapping
-  4  H1 direction and verdict logic
-  5  bootstrap: county blocks, valid draws
-  6  effect sizes
-  7  RR 2.0 audit
-  8  labelling guards (mean-vs-median, "building premium", "exact replication")
-  9  multiplicity: no min-of-two-p-values
- 10  module import purity and primary/robustness separation
- 11  downstream schema stability
+Notes
+-----
+Mostly synthetic data. Tests that read the SQ1 tables or fiar_tract from
+09 are skipped when the files are absent; some compare with the frozen
+baseline tests/baseline/sq1_current, and some run git.
 """
 
 import json
@@ -68,7 +43,22 @@ PROC_DIR = os.path.join(_ROOT, "data", "processed")
 
 
 def _load(filename: str, alias: str):
-    """Import a numbered sibling module by path (their names start with a digit)."""
+    """Import a numbered stage module by path.
+
+    Stage names start with a digit, so a plain import does not work.
+
+    Parameters
+    ----------
+    filename : str
+        File name under src/.
+    alias : str
+        Module name to register.
+
+    Returns
+    -------
+    module
+        The executed module.
+    """
     import importlib.util
     spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC, filename))
     mod = importlib.util.module_from_spec(spec)
@@ -77,10 +67,29 @@ def _load(filename: str, alias: str):
 
 
 def _source(filename: str) -> str:
+    """Return the source text of a file under src/.
+
+    Parameters
+    ----------
+    filename : str
+        File name under src/.
+
+    Returns
+    -------
+    str
+        The source text.
+    """
     return open(os.path.join(_SRC, filename), encoding="utf-8").read()
 
 
 def _has_primary_outputs() -> bool:
+    """Return whether 09's primary H1 summary table exists.
+
+    Returns
+    -------
+    bool
+        True when output/tables/sq1/primary/04_h1_summary_2024.csv exists.
+    """
     return os.path.exists(os.path.join(PRIMARY_DIR, "04_h1_summary_2024.csv"))
 
 
@@ -108,9 +117,11 @@ class TestFiarFormulas:
         assert out[core.FIAR_DEF_CHOI].iloc[0] == pytest.approx(0.02)
 
     def test_the_two_definitions_differ_when_the_premium_is_skewed(self):
-        """A right-skewed premium distribution makes mean > median, so the Choi
-        analog must exceed the CBO analog. If the two ever coincide the two
-        benchmarks would be being compared against the same number."""
+        """A right-skewed premium makes the Choi analog exceed the CBO analog.
+
+        If the two coincided, both benchmarks would be compared with the same
+        number.
+        """
         df = pd.DataFrame({"median_premium": [800.0], "mean_premium": [1200.0],
                            "median_hh_income": [60_000.0]})
         out = core.compute_fiar_ratios(df)
@@ -133,8 +144,10 @@ class TestFiarFormulas:
 
 class TestWeightedQuantiles:
     def test_hand_calculated_synthetic_example(self):
-        """Four observations, weights 1/1/1/97. The midpoint-CDF rule puts the
-        cumulative midpoints at 0.005, 0.015, 0.025 and 0.515, so the median
+        """Check the weighted median of four observations against a hand value.
+
+        With weights 1/1/1/97 the midpoint-CDF rule puts the cumulative
+        midpoints at 0.005, 0.015, 0.025 and 0.515, so the median
         interpolates between the 3rd and 4th values:
             0.50 lies between 0.025 and 0.515
             fraction = (0.50 - 0.025) / (0.515 - 0.025) = 0.9693877551...
@@ -151,7 +164,7 @@ class TestWeightedQuantiles:
                                              [50])[0] == pytest.approx(3.0)
 
     def test_equal_and_policy_weighting_give_different_answers(self):
-        """The whole point of reporting both: they are different estimands."""
+        """The two weightings are different estimands, so both are reported."""
         v = np.array([0.005, 0.010, 0.030])
         w = np.array([1.0, 1.0, 500.0])
         eq = core_stats.weighted_quantiles(v, core.equal_weights(3), [50])[0]
@@ -191,11 +204,12 @@ class TestDistributionStats:
         assert s["n_obs"] == 3 and s["sum_weights"] == pytest.approx(60.0)
 
     def test_every_threshold_key_the_reporter_asks_for_is_produced(self):
-        """A5. Producer and reporter both build the key with share_above_key(),
-        so this test only has to prove the two agree for EVERY declared
-        threshold. A reporter that indexed share_above_0.008 as a string literal
-        against keys generated from BURDEN_THRESHOLDS would raise a KeyError at
-        print time, after the whole analysis has run.
+        """Producer and reporter agree on the key of every declared threshold.
+
+        Both build the key with share_above_key(). A reporter that indexed
+        share_above_0.008 as a literal against keys generated from
+        BURDEN_THRESHOLDS would raise a KeyError at print time, after the
+        whole analysis has run.
         """
         v = np.array([0.004, 0.008, 0.010, 0.020, 0.040])
         s = core.distribution_stats(v, core.equal_weights(len(v)))
@@ -210,9 +224,11 @@ class TestDistributionStats:
                                            for t in core.BURDEN_THRESHOLDS]
 
     def test_threshold_keys_survive_a_changed_threshold_set(self):
-        """The same agreement must hold for a threshold set that is NOT the
-        declared one, or the test above would only prove today's two constants
-        happen to line up."""
+        """The keys also agree for a threshold set other than the declared one.
+
+        Otherwise the test above would only show that today's two constants
+        happen to line up.
+        """
         v = np.array([0.001, 0.005, 0.009, 0.05])
         alt = (0.0025, 0.02, 0.1)
         s = core.distribution_stats(v, core.equal_weights(len(v)), thresholds=alt)
@@ -236,10 +252,12 @@ class TestBenchmarkDefinitionMapping:
             core.assert_benchmark_definition("Choi", core.FIAR_DEF_CBO)
 
     def test_fiar_def_choi_is_an_alias_for_the_neutral_mean_identifier(self):
-        """The primary pipeline refers to the mean-premium column by construction
-        (FIAR_DEF_MEAN); the appendix refers to the same column by its literature
-        framing. They must name ONE column, or 09 and 09d would silently describe
-        two different quantities."""
+        """FIAR_DEF_CHOI and FIAR_DEF_MEAN name the same column.
+
+        The primary pipeline uses the neutral name, the appendix the
+        literature name; two columns would let 09 and 09d describe two
+        different quantities without notice.
+        """
         assert core.FIAR_DEF_CHOI == core.FIAR_DEF_MEAN == "FIAR_mean"
 
     def test_unknown_benchmark_fails(self):
@@ -252,9 +270,10 @@ class TestBenchmarkDefinitionMapping:
 # =============================================================
 
 class TestH1Direction:
-    """H1 is DIRECTIONAL: 'a FIAR ABOVE the pre-reform benchmarks'. The
-    verdict logic must agree with that wording and must still be able to
-    report a below-benchmark result honestly."""
+    """The verdict follows H1's direction and still reports a lower FIAR.
+
+    H1 states a FIAR above the pre-reform benchmarks.
+    """
 
     def test_above_benchmark_outside_ci_is_supported(self):
         assert core.benchmark_verdict_directional(0.0095, 0.0093, 0.0098, 0.008) == "supported"
@@ -267,9 +286,11 @@ class TestH1Direction:
         assert core.benchmark_verdict_directional(0.0082, 0.0075, 0.0090, 0.008) == "not supported"
 
     def test_a_departure_in_either_direction_is_detected(self):
-        """Direction-aware, not direction-blind: both an above- and a
-        below-benchmark departure produce a distinct, non-'not supported'
-        verdict, so a result opposite to H1 can never be silently absorbed."""
+        """Departures above and below the benchmark get distinct verdicts.
+
+        Neither is 'not supported', so a result opposite to H1 cannot be
+        absorbed without notice.
+        """
         above = core.benchmark_verdict_directional(0.02, 0.018, 0.022, 0.008)
         below = core.benchmark_verdict_directional(0.002, 0.0015, 0.0025, 0.008)
         assert above == "supported" and below == "contradicted"
@@ -281,9 +302,11 @@ class TestH1Direction:
 
 
 class TestOverallVerdict:
-    """The verdict is a function of the CBO comparison ALONE. The mean-premium
-    comparison is appendix-only and, by construction, cannot reach this
-    function — the signature does not accept it."""
+    """The overall verdict depends on the CBO comparison alone.
+
+    The mean-premium comparison is appendix-only; the signature does not
+    accept it.
+    """
 
     def test_cbo_drives_the_verdict(self):
         assert core.h1_overall_verdict(
@@ -291,8 +314,7 @@ class TestOverallVerdict:
 
 
     def test_no_supplementary_result_can_produce_a_partial_verdict(self):
-        """There is no input that can downgrade a supported CBO verdict,
-        so "partially supported" is unreachable."""
+        """No input downgrades a CBO verdict to "partially supported"."""
         for verdict in ("supported", "not supported", "contradicted"):
             out = core.h1_overall_verdict(verdict, core.COMPARABILITY_CLOSE)
             assert "partially supported" not in out
@@ -312,9 +334,10 @@ class TestOverallVerdict:
 
 class TestCountyBlockBootstrap:
     def test_resamples_complete_counties(self):
-        """Every replicate must contain each drawn county's tracts in full: a
-        replicate's county composition is a multiset of whole counties, so each
-        county appears 0, n, 2n, ... times where n is its tract count."""
+        """Every replicate contains each drawn county's tracts in full.
+
+        A county with n tracts therefore appears 0, n, 2n, ... times.
+        """
         counties = np.array(["01001"] * 3 + ["01003"] * 2 + ["02013"] * 5)
         seen: list[dict[str, int]] = []
 
@@ -330,16 +353,16 @@ class TestCountyBlockBootstrap:
                 assert n % size[county] == 0, f"{county} appeared {n} times, not a whole multiple"
 
     def test_replicate_size_is_not_necessarily_the_original_n(self):
-        """Unequal county sizes mean a county-block replicate has a random total
-        size. A test that demanded a fixed n would in fact be testing an i.i.d.
-        tract bootstrap."""
+        """With unequal county sizes the replicate size varies.
+
+        A test that demanded a fixed n would test an i.i.d. tract bootstrap.
+        """
         counties = np.array(["A"] * 1 + ["B"] * 9)
         sizes = core.county_block_bootstrap(counties, lambda idx: float(len(idx)), 200, 7)
         assert len(set(sizes.tolist())) > 1
 
     def test_county_blocks_give_a_wider_interval_than_iid_tracts(self):
-        """The reason the bootstrap unit changed. Values are correlated within
-        county, so ignoring the clustering understates the interval."""
+        """Ignoring within-county correlation would understate the interval."""
         rng = np.random.default_rng(0)
         county_effect = rng.normal(0, 1.0, size=60)
         values = np.repeat(county_effect, 20) + rng.normal(0, 0.05, size=1200)
@@ -399,8 +422,7 @@ class TestEffectSizes:
 # =============================================================
 
 class TestCentralMassAndBand:
-    """The distributional comparison: where the bulk of the distribution sits,
-    against CBO's 0.5%-1.5% range."""
+    """Compare where the bulk of the distribution sits with CBO's 0.5%-1.5%."""
 
     def test_the_central_two_thirds_leaves_equal_tails(self):
         lo_q, hi_q = core.central_mass_percentiles(2.0 / 3.0)
@@ -414,9 +436,11 @@ class TestCentralMassAndBand:
             core.central_mass_percentiles(share)
 
     def test_the_central_interval_is_the_weighted_quantile_pair(self):
-        """central_interval must be the SAME algorithm as the rest of the file,
-        not a second quantile rule: a band built by a different interpolation
-        cannot be compared with the percentiles in table 02."""
+        """central_interval uses the weighted quantile, not a second rule.
+
+        A band built by a different interpolation could not be compared with
+        the percentiles in table 02.
+        """
         rng = np.random.default_rng(7)
         v = rng.lognormal(mean=-4.8, sigma=0.6, size=5_000)
         w = rng.integers(10, 400, size=5_000).astype(float)
@@ -435,9 +459,12 @@ class TestCentralMassAndBand:
             pytest.approx(0.9)
 
     def test_share_within_and_share_above_partition_the_distribution(self):
-        """Below + inside + above must exhaust the distribution. On a continuous
-        variable no observation sits exactly on an edge, so the closed/strict
-        conventions of the two functions do not double-count."""
+        """The shares below, inside and above the band sum to one.
+
+        On a continuous variable no observation sits exactly on an edge, so
+        the closed and strict conventions of the two functions do not
+        double-count.
+        """
         rng = np.random.default_rng(11)
         v = rng.lognormal(mean=-4.8, sigma=0.6, size=2_000)
         w = core.equal_weights(len(v))
@@ -451,11 +478,14 @@ class TestCentralMassAndBand:
             core.weighted_share_within(np.array([0.01]), np.array([1.0]), 0.015, 0.005)
 
     def test_band_metrics_on_a_hand_calculated_example(self):
-        """Project band 0.6%-1.8% against the CBO range 0.5%-1.5%:
+        """Check the band metrics of 0.6%-1.8% against CBO's 0.5%-1.5%.
+
+        By hand:
              edges     +0.1 pp and +0.3 pp
              width     1.2% / 1.0% = 1.2x
              midpoint  1.2% vs 1.0% -> +0.2 pp
-             overlap   (1.5 - 0.6) / (1.8 - 0.5) = 0.9 / 1.3 = 0.6923..."""
+             overlap   (1.5 - 0.6) / (1.8 - 0.5) = 0.9 / 1.3 = 0.6923...
+        """
         m = core.band_comparison_metrics(0.006, 0.018, 0.005, 0.015)
         assert m["band_low_shift_pp"] == pytest.approx(0.1)
         assert m["band_high_shift_pp"] == pytest.approx(0.3)
@@ -475,8 +505,7 @@ class TestCentralMassAndBand:
         assert m["band_overlap_coefficient"] == pytest.approx(0.0)
 
     def test_the_overlap_survives_a_shift_and_stretch_that_cancel(self):
-        """A shifted, stretched band can keep the CBO midpoint; the overlap
-        coefficient is the one metric that still records the difference."""
+        """The overlap records a shifted, stretched band that keeps the midpoint."""
         m = core.band_comparison_metrics(0.000, 0.020, 0.005, 0.015)
         assert m["band_midpoint_shift_pp"] == pytest.approx(0.0)
         assert m["band_overlap_coefficient"] == pytest.approx(0.5)
@@ -497,6 +526,7 @@ class TestCentralMassAndBand:
 
 class TestRR2Audit:
     def _frame(self, shares, policies):
+        """Build a tract frame with share_RR2 and n_policies."""
         return pd.DataFrame({"share_RR2": shares, "n_policies": policies})
 
     def test_policy_weighted_share_is_policy_weighted_not_tract_weighted(self):
@@ -532,15 +562,13 @@ class TestRR2Audit:
 
     @needs_outputs
     def test_every_year_description_follows_from_its_measured_share(self):
-        """Each year's label must be a FUNCTION of that year's measured RR 2.0
-        share, and must carry the share it was derived from.
+        """Each year's label follows from that year's measured RR 2.0 share.
 
-        Pinning the label to a calendar year would make the test a statement
-        about the counting unit rather than about the code: whether 2023 reads as
-        a transition year depends on the counting unit (the annual window retains
-        legacy-rated terms written January-March 2022 and expiring January-March
-        2023; a point-in-time snapshot does not hold them), so the same calendar
-        year measures differently."""
+        A label pinned to a calendar year would test the counting unit, not
+        the code: the annual window keeps legacy-rated terms written
+        January-March 2022 and expiring January-March 2023, a point-in-time
+        snapshot does not, so 2023 measures differently under each.
+        """
         a = pd.read_csv(os.path.join(PRIMARY_DIR, "01_sample_and_rr2_audit.csv"))
         for _, row in a.iterrows():
             share = float(row["share_policies_rr2"])
@@ -559,6 +587,7 @@ class TestRR2Audit:
 
 class TestValidation:
     def _good(self):
+        """Build a two-tract frame that passes validate_fiar_frame."""
         return pd.DataFrame({
             "fips11": ["12086000101", "12086000102"],
             "n_policies": [10, 20],
@@ -568,7 +597,7 @@ class TestValidation:
             core.FIAR_DEF_CBO: [0.01, 0.01],
             core.FIAR_DEF_CHOI: [0.011, 0.011],
             # Provenance of the denominator, part of the shared schema: which ACS
-            # median it is, and whether it was imputed by the vintage rescue.
+            # median it is, and whether the vintage rescue imputed it.
             "income_basis": ["B19013 (B19013_001E)"] * 2,
             "income_vintage_rescued": [False, False],
         })
@@ -584,8 +613,8 @@ class TestValidation:
         (lambda d: d.assign(n_policies=[0, 20]), "non-positive policy weight"),
         (lambda d: d.assign(median_premium=[-1.0, 600.0]), "negative or non-finite"),
         (lambda d: d.drop(columns=[core.FIAR_DEF_CBO]), "missing required column"),
-        # The two provenance columns are REQUIRED: a frame without them was
-        # produced by a pre-refactor 07 and its denominator cannot be checked.
+        # The two provenance columns are required: without them the
+        # denominator cannot be checked.
         (lambda d: d.drop(columns=["income_basis"]), "missing required column"),
         (lambda d: d.drop(columns=["income_vintage_rescued"]), "missing required column"),
     ])
@@ -603,7 +632,7 @@ class TestValidation:
 
 
 class TestLabelling:
-    """Guards against the three specific mislabellings this refactor removed."""
+    """Guard against three specific mislabellings of the SQ1 tables."""
 
 
     @needs_outputs
@@ -619,8 +648,11 @@ class TestLabelling:
 
     @needs_outputs
     def test_no_stale_choi_row_survives_in_the_primary_benchmark_table(self):
-        """The mean-premium comparison is appendix-only. A Choi row in the
-        PRIMARY table would present it as a co-equal test of H1."""
+        """The primary benchmark table has no Choi row.
+
+        The mean-premium comparison is appendix-only; a Choi row in the
+        primary table would present it as a co-equal test of H1.
+        """
         b = pd.read_csv(os.path.join(PRIMARY_DIR, "03_benchmark_comparison_2024.csv"))
         assert set(b["benchmark_id"]) == {"CBO"}
         assert core.COMPARABILITY_EXACT not in set(b["comparability_status"])
@@ -659,7 +691,7 @@ class TestHolmAndMultiplicity:
         assert set(r5["ratio"]) == {"P90/P50", "P95/P50"}
         lvl = r5[r5["kind"] == "level"]
         assert lvl["ci_low"].notna().all() and lvl["ci_high"].notna().all()
-        # One row per (kind, ratio, year) — never a combined row.
+        # One row per (kind, ratio, year), never a combined row.
         assert not lvl.duplicated(subset=["ratio", "year"]).any()
 
     @pytest.mark.skipif(not os.path.exists(
@@ -703,11 +735,11 @@ class TestModuleHygiene:
                                                         "r06_robustness_summary.csv")),
                         reason="requires a completed 09b run")
     def test_the_robustness_summary_carries_no_h1_verdict_column(self):
-        """The structural half of the rule above, checked on the artefact."""
+        """The robustness summary carries readings, not H1 verdicts."""
         r6 = pd.read_csv(os.path.join(ROBUSTNESS_DIR, "r06_robustness_summary.csv"))
         assert "overall_h1_verdict" not in r6.columns
         assert "h1_verdict_this_benchmark" not in r6.columns
-        # A benchmark READING per row is required and must be present.
+        # Every row needs a benchmark reading.
         assert {"benchmark_reading_primary", "benchmark_reading_robust",
                 "reading_unchanged"} <= set(r6.columns)
 
@@ -724,8 +756,10 @@ class TestModuleHygiene:
 
 
     def test_min25_changes_only_the_policy_floor(self):
-        """ROB3 must rebuild the sample through 07's own Step C/D with the
-        rescue flags ON; the no-rescue variant must be a separate id."""
+        """ROB3 rebuilds the sample through 07's Step C/D with both rescues on.
+
+        The no-rescue variant is a separate id.
+        """
         rob = _load("09b_SQ1_robustness.py", "_rob_min25")
         src = _source("09b_SQ1_robustness.py")
         assert rob.ROB3_MIN_POLICIES == 25
@@ -753,9 +787,11 @@ class TestModuleHygiene:
 # =============================================================
 
 class TestTractFilenameTemplate:
-    """09c and 09d read ONE fixed basis and format the tract filename with the
-    year alone. The template they use comes from one sq1_core function, and it
-    must name exactly the file 09 writes for that basis."""
+    """The fixed-basis tract filename template names the file 09 writes.
+
+    09c and 09d read one fixed basis and format the filename with the year
+    alone; the template comes from one sq1_core function.
+    """
 
     @pytest.mark.parametrize("basis", list(core.INCOME_BASIS_CHOICES))
     def test_the_fixed_basis_template_names_the_file_09_writes(self, basis):
@@ -768,8 +804,7 @@ class TestTractFilenameTemplate:
 
 @needs_outputs
 class TestDownstreamCompatibility:
-    """The shared fiar_tract files are the contract with 10/11/13/14. Their
-    schema must survive the refactor untouched."""
+    """The shared fiar_tract files keep the schema that 10, 11, 13 and 14 read."""
 
     REQUIRED = [
         "fips11", "state_fips", "propertyState", "analysis_year", "n_policies",
@@ -821,8 +856,7 @@ class TestPrimaryOutputContract:
         assert eq != pytest.approx(pw), "the two estimands collapsed into one number"
 
     def test_an_equally_weighted_row_is_not_accidentally_policy_weighted(self):
-        """Recompute the equal-weighted P50 straight from the tract file and
-        check the table's equal-weighted row matches it, not the policy one."""
+        """The equal-weighted P50 row matches a recomputation from the tract file."""
         path = os.path.join(PROC_DIR, "fiar_tract_B19013_2024.parquet")
         if not os.path.exists(path):
             pytest.skip("fiar_tract not built")
@@ -855,8 +889,11 @@ class TestPrimaryOutputContract:
             assert col in b.columns, f"03_benchmark_comparison is missing {col}"
 
     def test_the_benchmark_table_states_what_the_compared_sample_buys(self):
-        """A premium-to-income ratio is unreadable without the amount of cover
-        behind it, so table 03 carries the sample's median coverage."""
+        """Table 03 carries the sample's coverage beside the ratio.
+
+        A premium-to-income ratio is unreadable without the amount of cover
+        behind it.
+        """
         b = pd.read_csv(os.path.join(PRIMARY_DIR, "03_benchmark_comparison_2024.csv")).iloc[0]
         for col in ("sample_median_building_coverage", "sample_mean_building_coverage",
                     "sample_median_total_coverage", "statutory_building_coverage_limit",
@@ -870,10 +907,9 @@ class TestPrimaryOutputContract:
             float(b["sample_median_building_coverage"])
         for col in ("share_policies_at_building_limit", "share_policies_with_contents"):
             assert 0.0 <= float(b[col]) <= 1.0
-        # The CBO source is held in this repository and has been read, so the
-        # comparison IS reported and the check is a positive one: the context
-        # must name CBO's figure and point at the columns that carry the
-        # comparison, rather than say it "could not be compared".
+        # The CBO source is in the repository, so the comparison is reported:
+        # the context must point at the columns that carry it, not say it
+        # "could not be compared".
         context = str(b["coverage_context"]).lower()
         assert "could not be compared" not in context, (
             "coverage_context still says CBO's coverage distribution could not be "
@@ -884,13 +920,16 @@ class TestPrimaryOutputContract:
                     "coverage_difference_nominal_percent",
                     "coverage_comparison_limitations"):
             assert col in b.index, f"03_benchmark_comparison is missing {col}"
-        # NOMINAL ONLY, and the table must say so: the statutory building limit is
-        # a nominal cap that has never been indexed.
+        # The comparison is nominal and the table says so: the statutory building
+        # limit is a nominal cap that has never been indexed.
         assert bool(b["coverage_comparison_deflated"]) is False
 
     def test_the_coverage_figures_match_the_context_table_for_the_same_year(self):
-        """Tables 03 and 05 read the same policy-level query; if they disagree,
-        one of them is describing a different sample."""
+        """Tables 03 and 05 agree on the 2024 coverage figures.
+
+        Both read the same policy-level query; a disagreement would mean one
+        describes a different sample.
+        """
         b = pd.read_csv(os.path.join(PRIMARY_DIR, "03_benchmark_comparison_2024.csv")).iloc[0]
         ctx = pd.read_csv(os.path.join(PRIMARY_DIR, "05_context_change_2023_2024.csv"))
         row = ctx[ctx["year"] == 2024].iloc[0]
@@ -936,24 +975,22 @@ class TestPrimaryOutputContract:
             assert float(r["central_band_high"]) == pytest.approx(hi, rel=1e-9)
 
     def test_only_the_equal_weighted_row_is_compared_to_the_reference_share(self):
-        """CBO's reference share counts TRACTS, so only the equal-weighted row is
-        the same estimand."""
+        """Only the equal-weighted row is compared with CBO's share of tracts."""
         d = pd.read_csv(os.path.join(PRIMARY_DIR, "07_burden_band_comparison_2024.csv"))
         assert (d["reference_band_share_unit"] == "tracts").all(), (
             "the reference share's unit must be recorded in the table as tracts")
         comparable = d[d["comparable_to_reference"].astype(bool)]
         assert set(comparable["weighting"]) == {core.WEIGHT_EQUAL}, (
             "exactly the equal-weighted row may be compared to CBO's share of tracts")
-        # The central interval is a property of THIS project's distribution and
-        # stays meaningful under both weightings; the restriction is on the share
-        # comparison alone.
+        # The central interval describes this project's distribution and stays
+        # meaningful under both weightings; only the share comparison is
+        # restricted.
         for col in ("central_band_low", "central_band_high"):
             assert d[col].notna().all(), (
                 f"{col} must be reported under both weightings")
 
     def test_no_output_calls_the_reference_share_a_share_of_households(self):
-        """The factual error this correction fixed, asserted against every text
-        column of the table rather than against the one string that carried it."""
+        """No text column calls CBO's reference share a share of households."""
         d = pd.read_csv(os.path.join(PRIMARY_DIR, "07_burden_band_comparison_2024.csv"))
         for col in d.columns:
             if not core_io.is_text_column(d[col]):
@@ -962,8 +999,8 @@ class TestPrimaryOutputContract:
                 low = value.lower()
                 if "household" not in low:
                     continue
-                # "of household income" is the DENOMINATOR and is correct; what
-                # may never appear is a share OF households.
+                # "of household income" is the denominator and is correct; a
+                # share of households is not.
                 for phrase in ("of households", "% of households",
                                "share of households", "two thirds of households"):
                     assert phrase not in low, (
@@ -978,12 +1015,11 @@ class TestPrimaryOutputContract:
                 float(r["reference_band_low"]), float(r["reference_band_high"]))
             for key, value in m.items():
                 assert float(r[key]) == pytest.approx(value), f"{key} disagrees with core"
-            # THE ESTIMAND RESTRICTION. CBO's reference share counts TRACTS
-            # (p. 18: the central two thirds of the RATIOS, one ratio per tract),
+            # The estimand restriction. CBO's reference share counts tracts
+            # (p. 18: the central two thirds of the ratios, one ratio per tract),
             # so only the equal-weighted row may be differenced against it. The
-            # policy-weighted row measures a share of policies; its difference is
-            # withheld as NA rather than computed, and a number reappearing there
-            # is the regression this asserts against.
+            # policy-weighted row measures a share of policies; its difference
+            # is withheld as NA.
             if bool(r["comparable_to_reference"]):
                 assert float(r["share_difference_percentage_points"]) == pytest.approx(
                     100.0 * (float(r["share_inside_reference_band"])
@@ -1098,8 +1134,8 @@ class TestRobustnessOutputContract:
         s = pd.read_csv(os.path.join(ROBUSTNESS_DIR, "r06_robustness_summary.csv"))
         assert s["assumption_changed"].notna().all()
         assert s["assumptions_held_constant"].notna().all()
-        # One row per (check, statistic). ROB5 legitimately contributes two rows,
-        # one for P90/P50 and one for P95/P50, because they are never combined.
+        # One row per (check, statistic). ROB5 contributes two rows, P90/P50 and
+        # P95/P50, because they are never combined.
         assert not s.duplicated(subset=["robustness_id", "benchmark_or_statistic"]).any()
 
     def test_robustness_outputs_live_only_in_the_robustness_directory(self):
@@ -1122,13 +1158,13 @@ class TestRobustnessOutputContract:
 
 
     def test_rob4_emits_a_tract_level_diagnostic_with_reason_codes(self):
-        """ROB4 audits the THREE final vintage outcomes against the
-        authoritative topology and 07's reason vocabulary, not whether a GEOID
-        appears in the 2010 or 2020 column of the relationship file. The
-        per-tract diagnostic therefore names the outcome and carries the
-        evidence that decided it, and the assertions below pin that contract -
-        including one an outcome-blind schema could not express: an unrescued
-        tract must carry a reason 07 itself defines."""
+        """ROB4's tract diagnostic names each outcome and the evidence for it.
+
+        ROB4 audits the three final vintage outcomes against the topology and
+        07's reason vocabulary, not whether a GEOID appears in the 2010 or
+        2020 column of the relationship file. An unrescued tract must carry a
+        reason 07 itself defines.
+        """
         path = os.path.join(ROBUSTNESS_DIR, "r04_vintage_crosswalk_tract_diagnostic.csv")
         if not os.path.exists(path):
             pytest.skip("ROB4 skipped (crosswalk file absent)")
@@ -1143,13 +1179,11 @@ class TestRobustnessOutputContract:
         # Every audited tract carries an outcome and a verdict.
         assert d["category"].notna().all()
         assert d["audit_ok"].notna().all()
-        # A tract that FAILED the audit must say what it contradicted - the
-        # analogue of the old "every unresolved tract carries a resolution note".
+        # A tract that failed the audit says what it contradicted.
         failed = d[~d["audit_ok"].astype(bool)]
         assert failed["violations"].notna().all()
         assert (failed["violations"].astype(str).str.len() > 0).all()
-        # And an unrescued tract must carry one of 07's OWN reasons, never a
-        # reason this file invented for it.
+        # An unrescued tract carries one of 07's own reasons.
         allowed = {match.UNRESCUED_MISSING_SUCCESSOR_ACS,
                    match.UNRESCUED_DEGENERATE_BRACKETS,
                    match.UNRESCUED_NO_RELATIONSHIP,
@@ -1164,12 +1198,10 @@ class TestRobustnessOutputContract:
 @needs_outputs
 class TestPrimaryUnaffectedByRobustness:
     def test_running_09b_leaves_every_primary_output_byte_identical(self):
-        """The strongest form of the separation guarantee: hash before, run the
-        battery's own protection check, hash after."""
+        """09b's protection check passes on the primary hashes and detects tampering."""
         rob = _load("09b_SQ1_robustness.py", "_rob_hash")
         primary = rob.load_and_validate_primary(_ROOT)
         rob.assert_primary_unchanged(primary)
-        # Tamper detection actually works.
         primary["hashes"]["04_h1_summary_2024.csv"] = "0" * 64
         with pytest.raises(RuntimeError, match="PRIMARY OUTPUT MODIFIED"):
             rob.assert_primary_unchanged(primary)
@@ -1185,14 +1217,17 @@ class TestPrimaryUnaffectedByRobustness:
 # =============================================================
 
 class TestLimitationClausePerBasis:
-    """Table 04's main_limitation names the denominator of the basis it was built
-    for and claims a bound only where the preregistration establishes one (the
-    all-household median against CBO's single-family-residence population)."""
+    """Table 04's main_limitation names the denominator of its income basis.
+
+    It claims a bound only where the preregistration establishes one: the
+    all-household median against CBO's single-family-residence population.
+    """
 
     _FROZEN_04 = os.path.join(_ROOT, "tests", "baseline", "sq1_current", "artefacts",
                               "output", "tables", "sq1", "primary", "04_h1_summary_2024.csv")
 
     def _limitation(self, basis: str) -> str:
+        """Return 09's main_limitation text for an income basis."""
         sq1 = _load("09_SQ1_national.py", f"_sq1_limitation_{basis}")
         sq1.BASIS = sq1.core.basis_spec(basis, sq1._MATCH.INCOME_DEFINITIONS)
         keys = sq1._h1_identity_keys(2024, pd.Series({"h1_verdict_this_benchmark": "x"}), "y")
@@ -1211,10 +1246,13 @@ class TestLimitationClausePerBasis:
 
 
 class TestIncomeBasisConfoundLabel:
-    """09e labels a confound that is zero by construction instead of reporting a
-    measured 0.0; a common set with a rescued tract keeps the measured value."""
+    """09e labels a confound that is zero by construction instead of reporting 0.0.
+
+    A common set with a rescued tract keeps the measured value.
+    """
 
     def _table(self, monkeypatch, either_rescued):
+        """Build 09e's comparison table with a stubbed compare_one."""
         mod = _load("09e_income_basis_comparison.py", "_sq1_09e_confound")
         monkeypatch.setattr(mod, "compare_one", lambda df, year, kind: {
             "row_kind": kind, "difference": 0.010 if kind == mod.ROW_ALL else 0.004})
@@ -1240,9 +1278,11 @@ class TestIncomeBasisConfoundLabel:
 # =============================================================
 
 class TestInputDeclarations:
-    """Each stage's stage_inputs() covers the files its manifest hashes and names
-    the reads the manifest records elsewhere. The hashed lists are not the
-    subject: their order is the manifests' /inputs order and stays as it is."""
+    """Each stage_inputs() covers the hashed files and the reads recorded elsewhere.
+
+    The hashed lists themselves are not tested: their order is the
+    manifests' /inputs order.
+    """
 
     def test_09_declares_exactly_the_six_files_it_hashes(self, tmp_path):
         sq1 = _load("09_SQ1_national.py", "_sq1_declared")
@@ -1348,25 +1388,45 @@ class TestInputDeclarations:
 
 
 def _write_manifest_json(path: str, script: str, pairs, extra=None) -> None:
+    """Write a minimal stage manifest through helpers.write_manifest_json.
+
+    Parameters
+    ----------
+    path : str
+        Manifest file to write.
+    script : str
+        Script name recorded in the manifest.
+    pairs : list of tuple of str
+        (input path, sha256) pairs recorded as inputs.
+    extra : dict or None, optional
+        Further manifest keys.
+    """
     helpers.write_manifest_json(path, script, pairs, extra)
 
 
 def _touch(path: str, payload: bytes = b"x") -> None:
+    """Write a small file through helpers.touch.
+
+    Parameters
+    ----------
+    path : str
+        File to write.
+    payload : bytes, default b"x"
+        File content.
+    """
     helpers.touch(path, payload)
 
 
 class _Sentinel(Exception):
-    """Raised by the first real step after the guard: reaching it proves the
-    guard let the run proceed."""
+    """Signal that the run reached the first real step after the guard."""
 
 
 class TestProducerGuardWiring:
-    """main() validates the declaration and runs the producer-input check before
-    any work, passes the records into the manifest, and refuses on a changed
-    input naming the producer and the file."""
+    """main() runs the producer-input check before any work.
 
-    # ---- source level: the order and the plumbing ---------------------------
-
+    It passes the records into the manifest and refuses a changed input,
+    naming the producer and the file.
+    """
 
     # ---- 09 on a synthetic root ---------------------------------------------
 

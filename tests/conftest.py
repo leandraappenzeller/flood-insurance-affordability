@@ -1,14 +1,15 @@
-"""conftest.py - shared fixtures and the session-wide artefact-tree guard
+"""Shared fixtures and the session-wide artefact-tree guard.
 
-COVERS    test_no_writes_to_data_or_output._fingerprint_tree, _describe (the
-          session-start/-finish guard hooks)
-PINS      -
-FIXTURES  make_policy, make_df (plain factories); nfip_sample, acs_sample
-          (session scope, tests/fixtures/)
-DATA      tests/fixtures/*.parquet (built by create_test_sample.py)
-REGISTER  -
+pytest loads this file before any test module. It defines the synthetic
+policy factories make_policy and make_df, the SQ2 summary fixture, the
+session fixtures nfip_sample and acs_sample, and the session hooks that
+fingerprint data/ and output/ with the helpers of
+test_no_writes_to_data_or_output.
 
-pytest loads this file automatically before any test module.
+Notes
+-----
+nfip_sample and acs_sample read tests/fixtures/*.parquet, built by
+create_test_sample.py, and skip when a file is absent.
 """
 
 from __future__ import annotations
@@ -28,34 +29,34 @@ FIXTURE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures
 # =============================================================
 # ARTEFACT-TREE GUARD  (see tests/test_no_writes_to_data_or_output.py)
 # =============================================================
-# Taken at TRUE session start, before any test module is collected, so the
-# comparison covers the whole run rather than only the part after the guard file
-# happens to be reached. test_no_writes_to_data_or_output.py reads this and
-# compares; pytest_sessionfinish re-checks at the very end and fails the session
-# if anything moved after that test ran.
+# The fingerprint is taken at session start, before any test module is
+# collected, so the comparison covers the whole run.
+# test_no_writes_to_data_or_output.py compares against it, and
+# pytest_sessionfinish re-checks at the very end.
 
 _TREE_AT_SESSION_START: dict[str, tuple[int, int, str]] = {}
 
-# D4.1: core_io caches content digests beside the file they describe, under
-# data/processed/. A test that builds a manifest over real inputs, or starts a
-# stage that does (test_sq1_appendix starts 09d), would write that cache; the
-# variable switches the cache WRITE off for this process and its children.
+# core_io caches content digests beside the file they describe, under
+# data/processed/. A test that builds a manifest over real inputs, or starts
+# a stage that does, would write that cache; the variable switches the cache
+# write off for this process and its children.
 os.environ["FIA_CONTENT_DIGEST_CACHE"] = "off"
-# D4.2: with that write off, every manifest over a large intermediate recomputed
-# its content digest (63 s for nfip_sfh_analysis.parquet), once per stage
-# subprocess. The session cache is one JSON file in a temp directory OUTSIDE the
-# project tree, inherited by every child process, so a file version is digested
-# once per session. It is seeded from the primary tree's sidecar, which is only
-# READ, so the digests the real runs left are reused. Removed at session finish.
+# Without that cache every manifest recomputes the digest of each large
+# intermediate. The session cache is one JSON file in a temp directory
+# outside the project tree, inherited by child processes, so each file
+# version is digested once per session. It is seeded read-only from the
+# primary tree's sidecar and removed at session finish.
 _DIGEST_SESSION_DIR = tempfile.mkdtemp(prefix="fia_content_digest_")
 os.environ["FIA_CONTENT_DIGEST_SESSION_CACHE"] = os.path.join(
     _DIGEST_SESSION_DIR, "session_content_digest.json")
 
 
 def _seed_digest_session() -> None:
-    """core_io.seed_content_digest_session over the primary tree's sidecar.
-    core_io is loaded under a private name, so sys.path and sys.modules stay
-    as the test modules expect them."""
+    """Seed the session digest cache from the primary tree's sidecar.
+
+    core_io is loaded under a private name, so sys.path and sys.modules
+    stay as the test modules expect them.
+    """
     import importlib.util
     src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
     spec = importlib.util.spec_from_file_location("_conftest_core_io",
@@ -73,19 +74,30 @@ def _seed_digest_session() -> None:
 
 
 def pytest_sessionstart(session: pytest.Session) -> None:
-    """Fingerprint data/ and output/ and seed the digest cache at session start."""
+    """Fingerprint data/ and output/ and seed the digest cache.
+
+    Parameters
+    ----------
+    session : pytest.Session
+        The pytest session; not used.
+    """
     from test_no_writes_to_data_or_output import _fingerprint_tree
     _TREE_AT_SESSION_START.update(_fingerprint_tree())
     _seed_digest_session()
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
-    """Re-check at the very end, after every test module has run.
+    """Re-check data/ and output/ after every test module has run.
 
-    The in-suite test cannot see writes made by tests that run after it, and
-    pytest orders files alphabetically, so several do. This hook closes that
-    window. It reports through the session exit status because there is no test
-    left to fail at this point.
+    The in-suite test cannot see writes by tests that run after it. The
+    hook reports through the exit status because no test is left to fail.
+
+    Parameters
+    ----------
+    session : pytest.Session
+        The pytest session; its exit status is set to 1 on a change.
+    exitstatus : int
+        The exit status pytest passes in; not used.
     """
     shutil.rmtree(_DIGEST_SESSION_DIR, ignore_errors=True)
     if not _TREE_AT_SESSION_START:
@@ -112,22 +124,26 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
 # SYNTHETIC POLICY FACTORY
 # =============================================================
 
-#Testing of the filters on synthetic policies
-
 def make_policy(**kwargs: Any) -> dict[str, Any]:
-    """
-    Return a dict representing one valid owner-occupied SFH policy
-    in force during 2023. Override any field via keyword arguments.
+    """Return one valid owner-occupied SFH policy in force during 2023.
 
-    The term runs 2023-01-01 -> 2024-01-01: one annual term, the way a real
-    record with policyTermIndicator = 1 sits in the data. A term ending on
-    2023-12-31 would be in force under the SUPERSEDED annual window but NOT at
-    the 2023-12-31 snapshot, because "in force on date d" is
-    policyTerminationDate > d — a policy whose term closes on d has ended. The
-    counting unit is a point-in-time snapshot (config.IN_FORCE_MODE), so a
-    fixture policy that is meant to be counted has to survive past the date it
-    is counted on. It remains in force under the window too, so tests that run
-    in window mode are unaffected.
+    Parameters
+    ----------
+    **kwargs : Any
+        Fields that override the defaults.
+
+    Returns
+    -------
+    dict
+        One policy record, keyed by NFIP column name.
+
+    Notes
+    -----
+    The term runs from 2023-01-01 to 2024-01-01, one annual term. "In force
+    on date d" means policyTerminationDate > d, so a term ending on
+    2023-12-31 would not count at the 2023-12-31 snapshot
+    (config.IN_FORCE_MODE). The policy is also in force under the annual
+    window, so window-mode tests are unaffected.
     """
     base: dict[str, Any] = {
         "id":                                       "policy_001",
@@ -155,13 +171,24 @@ def make_policy(**kwargs: Any) -> dict[str, Any]:
         "reportedZipCode":                          "33101",
         "analysis_year":                            2023,
     }
-    base.update(kwargs) #To make changes on the synthetic policy easier
+    base.update(kwargs)
     return base
 
 
 def make_df(*policies: dict[str, Any]) -> pd.DataFrame:
-    """Construct a DataFrame from one or more policy dicts."""
-    return pd.DataFrame(list(policies)) #Each dict turns into a row in a Dataframe
+    """Build a DataFrame from one or more policy dicts.
+
+    Parameters
+    ----------
+    *policies : dict
+        Policy records, e.g. from `make_policy`.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per policy.
+    """
+    return pd.DataFrame(list(policies))
 
 
 # =============================================================
@@ -170,9 +197,15 @@ def make_df(*policies: dict[str, Any]) -> pd.DataFrame:
 
 @pytest.fixture(scope="module")  # type: ignore[misc]
 def sq2_threshold_summary() -> pd.DataFrame:
-    """output/tables/sq2/primary/threshold_h3_summary.csv, the tracked H3 summary:
-    the one copy of the `summary` fixture of test_sq2_controls and test_sq2_iut
-    (CL-4.12, F-123). Skips when 10 has not written it."""
+    """Read the tracked H3 threshold summary, or skip when it is absent.
+
+    test_sq2_controls and test_sq2_iut share this fixture.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The file output/tables/sq2/primary/threshold_h3_summary.csv.
+    """
     path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                         "output", "tables", "sq2", "primary", "threshold_h3_summary.csv")
     if not os.path.exists(path):
@@ -185,10 +218,29 @@ def sq2_threshold_summary() -> pd.DataFrame:
 # =============================================================
 
 def _fixture_path(filename: str) -> str:
+    """Return the path of a file in tests/fixtures/.
+
+    Parameters
+    ----------
+    filename : str
+        File name inside the fixture directory.
+
+    Returns
+    -------
+    str
+        The joined path.
+    """
     return os.path.join(FIXTURE_DIR, filename)
 
 
 def _skip_if_missing(path: str) -> None:
+    """Skip the test when a fixture file is absent.
+
+    Parameters
+    ----------
+    path : str
+        Fixture file to check.
+    """
     if not os.path.exists(path):
         pytest.skip(
             f"Test fixture not found: {path}\n"
@@ -198,10 +250,12 @@ def _skip_if_missing(path: str) -> None:
 
 @pytest.fixture(scope="session")  # type: ignore[misc]
 def nfip_sample() -> pd.DataFrame:
-    """
-    Session-scoped fixture: the sampled NFIP analysis dataset.
-    Loaded once and shared across all tests in the session.
-    Skipped automatically if the fixture file does not exist.
+    """Load the sampled NFIP analysis dataset once per session.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The sample, with the policy dates parsed as datetimes.
     """
     path = _fixture_path("nfip_test_sample.parquet")
     _skip_if_missing(path)
@@ -213,10 +267,12 @@ def nfip_sample() -> pd.DataFrame:
 
 @pytest.fixture(scope="session")  # type: ignore[misc]
 def acs_sample() -> dict[str, dict[int, pd.DataFrame]]:
-    """
-    Session-scoped fixture: ACS test samples for all tables and both years.
-    Returns a nested dict: acs_sample[table_id][year] -> pd.DataFrame.
-    Skipped automatically if any fixture file is missing.
+    """Load the ACS test samples for five tables and both years.
+
+    Returns
+    -------
+    dict
+        Nested as acs_sample[table_id][year] -> pandas.DataFrame.
     """
     tables = ["B19013", "B19001", "B25003", "B17001", "B25091"]
     years  = [2023, 2024]

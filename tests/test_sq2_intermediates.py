@@ -1,45 +1,17 @@
-"""test_sq2_intermediates.py - no consumer inherits a cell it did not name
+"""Tests that every SQ2 threshold cell writes its own intermediates.
 
-COVERS    10_SQ2_threshold.{intermediates_stem, resolve_out_dirs}; 13_figures;
-          core_io.load_sibling
-PINS      -
-FIXTURES  tr, summary, proc_dir, primary_row, fig_src
-DATA      needs 10's --mode final intermediates; 4 of 9 ids skip without it
-REGISTER  -
+10_SQ2_threshold writes four intermediate frames per summary cell, stemmed
+on the cell's full identity (outcome, threshold variable, specification),
+so a consumer that wants a cell has to name it. The tests pin that the
+summary declares one unique stem per row, built by `intermediates_stem`;
+that each estimated row has its files; that the DII thesis-primary cell is
+FIAR with the censoring controls; and that 13_figures selects the
+bivariate FIAR cell by name.
 
-PURPOSE
--------
-Until 2026-08-21 `10_SQ2_threshold._write_cell_intermediates` wrote its four
-frames for ONE cell of the twelve — FIAR/bivariate — and stemmed them on the
-outcome alone. That single owner was chosen for the regime-fit FIGURES, which
-draw a bare line and so need a bivariate fit. Nothing else agreed to it, and
-nothing else was asked: the DII diagnostic, the eta diagnostics, the trim
-diagnostic and the status report all opened `..._DII.parquet` and silently got a
-specification the thesis does not headline. The Moran's I in the limitation
-paragraph came from that fit. Commit 2b was this bug surfacing as unexplained
-drift in a file nobody had edited.
-
-Every cell writes now, and the stem carries the cell's identity, so a consumer
-that wants a cell has to name it. That is only true while it stays true, which is
-what this file is for.
-
-WHAT IS PINNED
---------------
-1. COVERAGE — one intermediates set per estimated summary row, at the stem the
-   row declares. Not "at least one": exactly the twelve.
-2. THE DII DIAGNOSTIC READS THE PRIMARY — its residual table reproduces a direct
-   recomputation from the PRIMARY cell's parquet at abs diff 0 on all twenty
-   binned means. Recomputed here from the parquet rather than compared to a
-   frozen number, so the test says WHICH FIT the artefact came from.
-3. THE FIGURES READ THE BIVARIATE CELL — deliberately, and by name.
-4. NO IMPLICIT READER ANYWHERE — an AST/text sweep of src/, scripts/ and tests/
-   for an intermediates path that is not stemmed on a full cell identity. This is
-   the test that would have caught the original bug, so it is the one that must
-   not be allowed to pass vacuously.
-
-RUN
----
-  conda run -n python_course python -m pytest tests/test_sq2_intermediates.py -v
+Notes
+-----
+Reads output/tables/sq2/primary/threshold_h3_summary.csv and 10's
+final-mode data/processed; tests skip when these are absent.
 """
 
 from __future__ import annotations
@@ -60,7 +32,7 @@ import core_io  # noqa: E402
 SUMMARY_PATH = os.path.join(REPO_ROOT, "output", "tables", "sq2", "primary",
                             "threshold_h3_summary.csv")
 
-# The four families, and the cell the FIGURES draw.
+# The four intermediate families, and the cell the figures draw.
 FAMILIES = ("threshold_h3_panel", "threshold_h3_lr_profile",
             "threshold_h3_residual_diagnostics", "threshold_h3_regime_vif")
 FIGURE_CELL = ("FIAR", "bivariate")
@@ -68,13 +40,25 @@ FIGURE_CELL = ("FIAR", "bivariate")
 
 @pytest.fixture(scope="module")
 def tr():
-    """10_SQ2_threshold.py, loaded once for the module."""
+    """Load 10_SQ2_threshold.py once for the module.
+
+    Returns
+    -------
+    module
+        The loaded stage module.
+    """
     return core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_intermediates_test")
 
 
 @pytest.fixture(scope="module")
 def summary() -> pd.DataFrame:
-    """threshold_h3_summary.csv (skipped when absent)."""
+    """Read threshold_h3_summary.csv, or skip when it is absent.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The SQ2 threshold summary, one row per cell.
+    """
     if not os.path.exists(SUMMARY_PATH):
         pytest.skip("threshold_h3_summary.csv absent; run 10 first")
     return pd.read_csv(SUMMARY_PATH, float_precision="round_trip")
@@ -82,7 +66,18 @@ def summary() -> pd.DataFrame:
 
 @pytest.fixture(scope="module")
 def proc_dir(tr) -> str:
-    """10's final-mode data/processed."""
+    """Return 10's final-mode data/processed directory.
+
+    Parameters
+    ----------
+    tr : module
+        The loaded 10_SQ2_threshold stage.
+
+    Returns
+    -------
+    str
+        The directory path.
+    """
     return tr.resolve_out_dirs("final", REPO_ROOT)["proc_dir"]
 
 
@@ -109,7 +104,7 @@ class TestEveryCellWrites:
             f"must identify exactly one cell or one file overwrites another")
 
     def test_the_stem_is_what_the_producer_builds(self, tr, summary):
-        """Not re-spelled here — asked of the function the writer used."""
+        """Check each declared stem against the writer's own function."""
         for _, r in summary.iterrows():
             want = tr.intermediates_stem(r["outcome"], r["threshold_variable"],
                                          r["specification"])
@@ -140,7 +135,18 @@ class TestEveryCellWrites:
 
 @pytest.fixture(scope="module")
 def primary_row(summary) -> pd.Series:
-    """The DII thesis-primary row, from the summary's own flag."""
+    """Return the DII thesis-primary row, selected by the summary's flag.
+
+    Parameters
+    ----------
+    summary : pandas.DataFrame
+        The `summary` fixture.
+
+    Returns
+    -------
+    pandas.Series
+        The single row flagged is_thesis_primary_cell for DII.
+    """
     m = summary[(summary["outcome"] == "DII")
                 & summary["is_thesis_primary_cell"].astype(bool)]
     assert len(m) == 1, f"DII marks {len(m)} primary cells, expected 1"
@@ -149,15 +155,20 @@ def primary_row(summary) -> pd.Series:
 
 @pytest.fixture(scope="module")
 def fig_src() -> str:
-    """The source text of 13_figures.py."""
+    """Read the source text of 13_figures.py.
+
+    Returns
+    -------
+    str
+        The file content.
+    """
     return open(os.path.join(SRC_DIR, "13_figures.py"), encoding="utf-8").read()
 
 
 class TestDiiPrimaryCell:
 
     def test_the_primary_is_the_controlled_cell(self, primary_row):
-        """The DII thesis-primary cell is FIAR with the censoring controls (the
-        DII diagnostic that read this cell was deleted in CL-5.3)."""
+        """Check that the DII primary is FIAR with the censoring controls."""
         assert primary_row["specification"] == "censoring_controls"
         assert primary_row["threshold_variable"] == "FIAR"
 

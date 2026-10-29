@@ -1,41 +1,16 @@
-"""test_sq2_robustness_reporting.py - 10b's reporting path executes
+"""Tests that the console reporting of 10b_SQ2_robustness runs.
 
-COVERS    10b_SQ2_robustness._print_robustness
-PINS      -
-FIXTURES  -
-DATA      synthetic only
-REGISTER  D-B
+The other SQ2 tests import 10b_SQ2_robustness but never call its
+reporting functions, and an import does not prove that a function body
+can run: Python resolves a global name only at call time. These tests
+call _print_robustness and the other single-argument reporters on a frame
+with the schema 10b writes and assert only that they complete. They check
+no threshold, p-value or verdict, so a legitimate change of results does
+not break them.
 
-THE FAILURE THIS EXISTS TO CATCH
-
-`10b_SQ2_robustness._print_robustness()` raised
-
-    NameError: name 'CONTROL_VARIANTS' is not defined
-
-on the FIRST final run after the control-conditioning variants were removed
-(author decision, 2026-08-10). The reference sat in a block that could only ever
-be dead — with no control variants, its `nc` frame is always empty — but Python
-resolves a global at CALL time, so the name error waited until the function ran.
-
-Nothing caught it, and the reason is precise: every other SQ2 test IMPORTS
-10b_SQ2_robustness (to read `ROB_N_BOOT_DEFAULT`, to check a variant list, to
-scan its source) and none of them CALLS its reporting functions. An import
-proves a module parses. It does not prove a function body can run.
-
-That cost a failed 26-minute final-run cycle, so the fix is not "grep harder
-next time" — it is a test that executes the path.
-
-WHAT THIS DOES AND DOES NOT DO
-------------------------------
-It calls the console-reporting functions on a synthetic frame with the schema
-10b actually writes, and asserts they complete. It asserts NOTHING about any
-number: no threshold, no p-value, no verdict, no variant behaviour. A reporting
-test that checked statistics would fail for reasons that have nothing to do with
-reporting, and would be re-frozen every time a result legitimately moved.
-
-RUN
----
-  python -m pytest tests/test_sq2_robustness_reporting.py -v
+Notes
+-----
+Synthetic data only.
 """
 
 from __future__ import annotations
@@ -55,6 +30,20 @@ sys.path.insert(0, _SRC)
 
 
 def _load(name: str, alias: str):
+    """Import a stage module from src/ by file name under an alias.
+
+    Parameters
+    ----------
+    name : str
+        File name of the module in src/.
+    alias : str
+        Name under which the module is registered in sys.modules.
+
+    Returns
+    -------
+    module
+        The executed module.
+    """
     spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC, name))
     mod = importlib.util.module_from_spec(spec)
     sys.modules[alias] = mod
@@ -65,20 +54,23 @@ def _load(name: str, alias: str):
 rob = _load("10b_SQ2_robustness.py", "_rob_reporting_test")
 
 
-# The seven author-approved variants, in the order 10b runs them.
-# D-B (2026-08-20) retired trim_0.10 / trim_0.20 with the quantile-trim rule
-# they varied, and added the two regime-floor rungs plus the labelled legacy
-# row that reproduces the pre-D-B primary.
+# The seven variants, in the order 10b runs them.
 _VARIANTS = ("primary", "choi_fiar", "regime_floor_0.025", "regime_floor_0.10",
              "trim_0.15_legacy", "imposed_cer_tau", "building_only")
 _OUTCOMES = ("CER", "CDI", "DII")
 
 
 def _frame() -> pd.DataFrame:
-    """A synthetic robustness frame with the columns 10b's reporter reads.
+    """Build a synthetic frame with the columns 10b's reporter reads.
 
-    Values are arbitrary and deliberately so — this file tests that the path
-    RUNS, never what it computes."""
+    The values are arbitrary because the tests check only that the
+    reporting runs.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per variant and outcome (CER, CDI, DII).
+    """
     rows = []
     for v in _VARIANTS:
         for i, o in enumerate(_OUTCOMES):
@@ -103,7 +95,7 @@ def _frame() -> pd.DataFrame:
 
 
 class TestTheReportingPathExecutes:
-    """The regression guard proper: CALL the function, do not merely import it."""
+    """Call the reporting functions instead of only importing them."""
 
     def test_print_robustness_runs_without_raising(self, capsys):
         rob._print_robustness(_frame())
@@ -120,15 +112,20 @@ class TestTheReportingPathExecutes:
         assert capsys.readouterr().out.strip()
 
     def test_it_runs_on_the_primary_variant_alone(self, capsys):
-        """Degenerate frame: a single variant. Guards the `len(frame) - 3`
-        arithmetic in the closing summary line against a negative count."""
+        """Run the reporter on a frame with a single variant.
+
+        This guards the `len(frame) - 3` arithmetic in the closing summary
+        line against a negative count.
+        """
         df = _frame()
         rob._print_robustness(df[df["variant"] == "primary"].reset_index(drop=True))
         assert capsys.readouterr().out.strip()
 
     def test_every_public_reporting_helper_can_be_called(self, capsys):
-        """Sweep: any other zero-or-frame-argument reporter in the module must
-        also survive being run, so a second stale global cannot hide in one."""
+        """Run every single-argument _print* reporter in the module.
+
+        A stale global name in any of them then fails the test.
+        """
         df = _frame()
         called = 0
         for name, fn in vars(rob).items():
@@ -137,8 +134,8 @@ class TestTheReportingPathExecutes:
             params = list(inspect.signature(fn).parameters)
             if len(params) != 1:
                 continue
-            # A missing column in this synthetic frame is this test's
-            # problem, not the module's. A NameError is NOT excused.
+            # A missing column in the synthetic frame is a gap in the test,
+            # not in the module; a NameError is not suppressed.
             with contextlib.suppress(KeyError, IndexError, ValueError, TypeError):
                 fn(df)
             called += 1

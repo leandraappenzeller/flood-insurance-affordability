@@ -1,37 +1,21 @@
-"""test_sq2_hls_grid.py - the HLS CLSE gamma_tilde and bootstrap grid
+"""Tests for the HLS CLSE gamma_tilde, the mandatory points and the grid.
 
-COVERS    10_SQ2_threshold.{assemble_outcomes, build_base_panel,
-          build_controls, build_threshold_grid, controls_for,
-          prepare_cell_sample} +1 more; core_io.load_sibling;
-          sq2_hls.{build_hls_grid, build_reference_grid, clse_gamma_tilde,
-          strict_local_minima}
-PINS      source text read by the tests (text pins)
-FIXTURES  cells
-DATA      reads tracked output/ tables
-REGISTER  C4-R; CL-1; D-B; X-019
+The tests cover sq2_hls against the "Source of mandatory points"
+definition of the algorithm document, A.6, which supersedes the
+"**This project.**" sentence there. B.1: the CLSE recovers gamma_0 on a
+kink within one grid step, is returned as is on a jump, and is flagged,
+never clipped, outside the admissible support. B.2: the artefact has at
+most ten local minima per cell, and every gamma lies on that cell's own
+Stage-2 grid (regime floor, docs/decisions_sq2.md). B.3: the grid drops
+and records, merges to the lowest SSE with gamma_hat and gamma_tilde
+protected, and takes the union with G = 38 + k.
 
-TEST_SQ2_HLS_GRID.PY — Part B of brief 3: CLSE gamma_tilde, mandatory points,
-and the bootstrap grid.
-
-The governing text is the DATED paragraph of A.6 (2026-08-21) and the "Source of
-mandatory points" definition above its Rules — NOT the superseded
-"**This project.**" sentence, which still stands in the reference file by
-design.
-
-Three groups:
-
-  B.1  `clse_gamma_tilde` — recovers gamma_0 on a kink DGP within one grid step;
-       on a jump DGP it may differ from gamma_hat and is returned as is; a
-       gamma_tilde outside the admissible support is FLAGGED, never clipped.
-  B.2  the artefact — structure, ten-or-fewer local minima per cell, gamma_hat
-       and gamma_tilde present, every gamma a point of that cell's own D-B grid.
-  B.3  `build_hls_grid` — (i) drop-and-record, (ii) merge to lowest SSE with
-       gamma_hat / gamma_tilde protected, (iii) union with G = 38 + k.
-
-The artefact tests rebuild the panel through 10's own builders, which costs
-about 40 s. That is the price of asserting on the twelve real cells rather than
-on a mock, and it is the only way `mandatory_points_dropped` can be checked
-against the production support.
+Notes
+-----
+B.1 and B.3 use synthetic data. B.2 reads the tracked mandatory-points
+table under output/ and is skipped when it is absent; it rebuilds the
+twelve cells through 10's own builders (about 40 s), the only way to check
+mandatory_points_dropped against the production support.
 """
 
 from __future__ import annotations
@@ -63,8 +47,11 @@ class TestCLSE:
         return np.unique(np.quantile(q, np.linspace(lo, hi, m)))
 
     def test_kink_dgp_recovers_gamma0_within_one_grid_step(self):
-        """A.2 / Proposition 1: under a kink the CLSE is the right estimator,
-        and it must land on the true threshold to within the grid's resolution."""
+        """Check that the CLSE recovers a kink threshold within one grid step.
+
+        Under a kink the CLSE is the right estimator (algorithm document,
+        A.2 / Proposition 1).
+        """
         rng = np.random.default_rng(3)
         n, g0 = 4000, 0.4
         q = rng.normal(0, 1, n)
@@ -78,9 +65,12 @@ class TestCLSE:
             f"({step:.5f}) from gamma_0 = {g0}")
 
     def test_jump_dgp_gamma_tilde_may_differ_and_is_returned_as_is(self):
-        """Under a JUMP the continuity restriction is false, so the CLSE is
-        estimating something the data do not contain. It still returns a number
-        and that number is not repaired, replaced or suppressed."""
+        """Check that the CLSE under a jump returns an unrepaired grid point.
+
+        Under a jump the continuity restriction is false, so the CLSE
+        estimates something the data do not contain; the value is still
+        returned, not repaired, replaced or suppressed.
+        """
         rng = np.random.default_rng(9)
         n, g0 = 3000, 0.0
         q = rng.normal(0, 1, n)
@@ -93,8 +83,11 @@ class TestCLSE:
         assert res["sse_at_gamma_tilde"] <= res["sse_null"] + 1e-9
 
     def test_gamma_tilde_outside_support_is_flagged_not_clipped(self):
-        """A.10: report, do not clip. The flag is computed against the support
-        the caller passes; the value itself is untouched."""
+        """Check that gamma_tilde outside the support is flagged, not clipped.
+
+        The flag is computed against the support the caller passes
+        (algorithm document, A.10).
+        """
         rng = np.random.default_rng(11)
         n = 2000
         q = rng.normal(0, 1, n)
@@ -121,15 +114,17 @@ class TestCLSE:
 
 
 # ===========================================================================
-# strict local minima — the A.6 definition, literally
+# strict local minima, as defined in A.6
 # ===========================================================================
 class TestStrictLocalMinima:
     def test_interior_strict_minima_only(self):
         assert H.strict_local_minima([5, 3, 4, 2, 6, 1, 7]).tolist() == [1, 3, 5]
 
     def test_endpoints_are_never_minima(self):
-        """A.6 asks for 'lower than at BOTH neighbouring grid points'; an
-        endpoint has one neighbour."""
+        """Check that endpoints, which have one neighbour, are never minima.
+
+        A.6 asks for 'lower than at both neighbouring grid points'.
+        """
         assert H.strict_local_minima([1, 2, 3]).tolist() == []
         assert H.strict_local_minima([3, 2, 1]).tolist() == []
 
@@ -192,9 +187,11 @@ class TestBuildGrid:
         assert c["gamma"] not in set(out["grid"].tolist())
 
     def test_a_survivor_on_a_reference_point_is_counted_once(self):
-        """X-019 (CL-1 B5): the union is unique, so a local minimum sitting
-        exactly on a reference point adds no grid point; the counter says so
-        and G = n_reference + n_survivors - coincident holds exactly."""
+        """Check that a local minimum on a reference point adds no grid point.
+
+        The union is unique, so the coincidence counter records the point
+        and G = n_reference + n_survivors - coincident holds exactly.
+        """
         q, adm = self._setup()
         ref = H.build_reference_grid(adm, 38)
         on_ref = {"gamma": float(ref[12]), "sse": 3.0, "kind": "local_min"}
@@ -211,8 +208,7 @@ class TestBuildGrid:
                             - out["mandatory_points_coincident"])
 
     def test_gamma_hat_and_gamma_tilde_are_never_merged_away(self):
-        """(ii) protects them explicitly, even when a lower-SSE local minimum
-        shares their reference cell."""
+        """Check that rule (ii) keeps both even beside a lower-SSE minimum."""
         q, adm = self._setup()
         ref = H.build_reference_grid(adm, 38)
         mid = 0.5 * (ref[15] + ref[16])
@@ -242,7 +238,14 @@ class TestBuildGrid:
 # ===========================================================================
 @pytest.fixture(scope="module")
 def cells():
-    """The twelve cells rebuilt through 10's own builders (the 10d route)."""
+    """Rebuild the twelve cells through 10's own builders, as 10d does.
+
+    Returns
+    -------
+    dict
+        Maps (threshold variable, outcome, specification) to a dict with
+        the cell's threshold values "q" and its production grid "grid".
+    """
     import duckdb
 
     import core_io
@@ -319,9 +322,11 @@ class TestArtefact:
             assert g["gamma"].is_unique, f"{key}: duplicate gamma"
 
     def test_every_gamma_is_a_point_of_that_cells_production_grid(self, cells):
-        """The mandatory points must come from the cell's own D-B grid, which is
-        what makes rule (i) a no-op. A gamma off the grid would mean the source
-        was something other than the Stage-2 profile."""
+        """Check that every mandatory point lies on the cell's Stage-2 grid.
+
+        This is what makes rule (i) a no-op; a gamma off the grid would
+        come from something other than the Stage-2 profile.
+        """
         d = self._read()
         for key, g in d.groupby(["threshold_variable", "outcome", "specification"]):
             grid = set(cells[key]["grid"].tolist())
@@ -329,8 +334,7 @@ class TestArtefact:
             assert not off, f"{key}: {len(off)} gamma(s) not on the D-B grid"
 
     def test_mandatory_points_dropped_is_empty_for_all_twelve_cells(self, cells):
-        """The Part B stop condition, asserted on the artefact against the
-        production support rather than on a reconstruction of it."""
+        """Check that no mandatory point is dropped, against the real support."""
         d = self._read()
         import core_io
         tr = core_io.load_sibling("10_SQ2_threshold.py", "_tr_for_drop_test")
@@ -343,27 +347,23 @@ class TestArtefact:
                                    tr.MIN_REGIME_FRAC, admissible=c["grid"])
             assert out["mandatory_points_dropped"] == [], (
                 f"{key}: {out['mandatory_points_dropped']}")
-            # UNION IDENTITY (X-019, C4-R 2026-09-15). The grid is
-            # unique(reference ∪ survivors), so a mandatory point that sits exactly
-            # on a reference point is counted once: G = n_reference + n_survivors
-            # - n_coincident. Run B has one such cell, (poverty, CER, bivariate):
-            # gamma 0.138312 is both a reference point and local_min rank 6, G = 48.
-            # n_coincident is counted from the COMMITTED mandatory-points artefact
-            # against the rebuilt reference grid — not from `out["grid"]` — so the
-            # identity is checked between two sources, not restated.
+            # Union identity: the grid is unique(reference ∪ survivors), so a
+            # mandatory point on a reference point counts once: G = n_reference
+            # + n_survivors - n_coincident. n_coincident comes from the committed
+            # artefact against the rebuilt reference grid, not from out["grid"],
+            # so the identity is checked between two sources.
             n_coincident = int(np.isin(g["gamma"].to_numpy(dtype=float),
                                        out["reference_grid"]).sum())
-            # EXACT since CL-1 B5 (X-019): build_hls_grid reports the survivors
-            # the union counted once, so the identity holds in every cell,
-            # merged or not, from the function's own return value ...
+            # build_hls_grid reports the survivors the union counted once, so
+            # the identity holds in every cell from its own return value ...
             assert out["G"] == (out["n_reference"] + out["n_survivors"]
                                 - out["mandatory_points_coincident"]), (
                 f"{key}: G={out['G']}, n_reference={out['n_reference']}, "
                 f"n_survivors={out['n_survivors']}, "
                 f"coincident={out['mandatory_points_coincident']}")
             if out["mandatory_points_merged"] == 0:
-                # ... and when nothing merged the survivors ARE the artefact's
-                # points, so the artefact-derived count must agree with it
+                # ... and when nothing merged, the survivors are the artefact's
+                # points, so the artefact-derived count must agree.
                 assert out["mandatory_points_coincident"] == n_coincident, (
                     f"{key}: the function counts {out['mandatory_points_coincident']} "
                     f"coincident survivor(s), the artefact shows {n_coincident}")

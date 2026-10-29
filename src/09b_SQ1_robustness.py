@@ -1,52 +1,35 @@
-"""09b_SQ1_robustness.py - SQ1 robustness battery ROB1-ROB7 against the primary tables
+"""Test whether the SQ1 results of 09 stay stable under alternative choices.
 
-PURPOSE   Determines whether the SQ1 conclusions of 09_SQ1_national.py stay
-          materially stable under reasonable alternative definitions and sample
-          choices. Every check states the SINGLE assumption it changes and what
-          it holds constant, and compares its estimate with the corresponding
-          primary estimate read from the primary tables (r06). It never decides
-          H1.
-RUN       python src/09b_SQ1_robustness.py --income-basis B19013
-            [--report-mode summary|full|debug] [--allow-dirty] [--force]; after
-            09 on the same basis (refuses a mismatch, checked against every
-            fiar_tract file's income_basis and the primary manifest's block).
-            Primary-only (core_io.PRIMARY_ONLY_STAGES; refuses a pass).
-CONTENTS  1 IMPORTS AND CONFIGURATION                     (imports, constants)
-          2 PRIMARY-INPUT VALIDATION AND PROTECTION       (first def of the section)
-          3 SHARED HELPERS                                equal_weighted_median
-          4 ROB1 - INCOME VINTAGE, 5-year vs 1-year (r01) load_acs_reference
-          5 ROB1b - PREVIOUS 5-YEAR VINTAGE (r01b)        _rob1b_prior_vintage_frame
-          6 ROB2 - NO-CONTENTS-COVERAGE SUBSAMPLE (r02)   _rob2_no_contents_subsample
-          7 ROB3 / ROB3b - FLOOR AND RESCUE RULES (r03)   _rebuild_sample
-          8 ROB4 - VINTAGE-CROSSWALK AUDIT (r04)          _txt
-          9 ROB5 - UPPER-TAIL CONCENTRATION (r05)         _rob5_full_sample_levels
-          10 ROB7 - INCOME PRECISION GRID (r08)           _rob7_shared_columns
-          11 BAND COVERAGE OF PRIMARY TABLE 07 (r07)      _band_summary
-          12 ROB6 - THE ROBUSTNESS SUMMARY (r06)          _summary_rows_rob1
-          13 REPORTING                                    report_validation
-          14 OUTPUT                                       remove_stale_robustness_outputs
-          15 MAIN                                         _resolve_run_dirs
-CONTRACT  This file never: redefines H1 or produces a second, competing H1
-          verdict; redefines the FIAR formulas (sq1_core) or the weighted-quantile
-          algorithm (core_stats), as in 09; writes a fiar_tract file or any primary
-          SQ1 table; selects a preferred specification on the basis of its result;
-          bundles several changed assumptions under a label implying only one
-          changed. Every input above is REQUIRED: ROB2, ROB3 and ROB3b need the two
-          Census geography files for the Connecticut harmonisation (and ROB3/ROB3b
-          for the exact-partition vintage reconstruction through 07's match_acs),
-          ROB1b to reconstruct a previous-vintage denominator for a legacy-key
-          tract, and ROB4 audits the classification against them; without them the
-          rebuilt samples would not reproduce the primary geography, so the run
-          stops. Text pins: PRIMARY_YEAR is a literal and require_primary_run
-          precedes the Tee in __main__ (test_pass_safety); the ROB3/ROB3b variant
-          dicts (test_sq1_core); _ROB1B_PARTS sources
-          (test_09b_upstream_alignment); "robustness" in assert_robustness_only.
-          Tests monkeypatch _resolve_run_dirs, load_and_validate_primary and FORCE;
-          VINTAGE_CATEGORIES is read by three tests.
-REGISTER  X-021; X-025; PASS-1; preregistration A4 (ROB7 grid); CL-2; SQ1-F
+The stage runs the SQ1 robustness battery (ROB1-ROB7) for one income
+basis. Each check changes a single assumption, states what it holds
+constant, and compares its estimate with the primary estimate read from
+09's tables. The checks cover the income vintage, the no-contents
+subsample, the policy floor and rescue rules, the vintage crosswalk, the
+upper tail and the income precision; r06 summarises them. The stage never
+decides H1.
 
 Notes
 -----
+Run::
+
+    python src/09b_SQ1_robustness.py --income-basis B19013
+        [--report-mode summary|full|debug] [--allow-dirty] [--force]
+
+Run after 09 on the same basis. The stage refuses a basis mismatch,
+checked against every fiar_tract file's income_basis and the primary
+manifest. It is primary-only (core_io.PRIMARY_ONLY_STAGES) and refuses a
+pass. It refuses a dirty working tree unless --allow-dirty and a stale
+producer input unless --force.
+
+The stage never redefines H1, the FIAR formulas (sq1_core) or the
+weighted-quantile algorithm (core_stats); never writes a fiar_tract file
+or a primary SQ1 table; never selects a specification by its result; and
+never bundles several changed assumptions under one label. Every input is
+required: without the two Census geography files the rebuilt samples of
+ROB2, ROB3 and ROB3b would not reproduce the primary geography, ROB1b
+could not rebuild a legacy-key tract's denominator, and ROB4 could not
+audit the classification.
+
 Inputs:
 
 data/processed/acs_analysis_<year>.parquet
@@ -90,9 +73,9 @@ output/tables/sq1/primary/07_burden_band_comparison_<year>.csv
 output/tables/sq1/primary/sq1_primary_manifest.json
     From 09.
 
-Every input is REQUIRED (CONTRACT); per basis the matching tract and
-unmatched files and 09's tables of that tree (the B19013 tree listed; the
-primary tables' digests go under depends_on_primary).
+Per basis the stage reads that basis's tract and unmatched files and 09's
+tables of its tree (the B19013 tree is listed); the primary tables'
+digests go under depends_on_primary.
 
 Outputs:
 
@@ -121,14 +104,9 @@ output/tables/sq1/robustness/r07_burden_band_robustness.csv
 output/tables/sq1/robustness/r08_income_denominator_precision.csv
 output/tables/sq1/robustness/sq1_robustness_manifest.json
 
-Per basis under PATHS.robustness_dir: r01/r01b income vintage, r02 no-
-contents subsample, r03 policy floor, r04 vintage audit, r05 upper tail,
-r06 summary (one row per check and statistic), r07 band coverage of primary
-table 07, r08 income-denominator GRID (no row is the result). Also removes
-superseded flat files from data/processed.
-
-Logs output/logs/sq1_robustness.log (B25119_owner: its
-PATHS.robustness_log).
+r06 has one row per check and statistic; r08 is a grid, and no row of it
+is the result. The stage also removes superseded flat files from the
+processed-data directory. Log: PATHS.robustness_log.
 """
 
 # =============================================================
@@ -168,25 +146,20 @@ RUN_ROOT: str = core_io.run_root()
 import core_stats
 import labels as GL  # noqa: E402
 
-# --- the shared SQ1 library is a NORMAL import: it carries no pipeline number,
-#     because a library has no position in the stage ordering. ---
+# The shared SQ1 library.
 import sq1_core as core
 
-# --- 07_acs_nfip_match IS a numbered pipeline stage, so it keeps its position in
-#     the ordering and must still be imported BY FILE PATH ("07_acs_nfip_match" is
-#     not a valid import identifier). ---
-# 07 guards its main(), so this executes no analysis, prints nothing and
-# writes nothing.
+# 07 is loaded by file path, because "07_acs_nfip_match" is not a valid
+# import name. 07 guards its main(), so loading it runs and writes nothing.
 _MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_acsnfip_match")
 
 # --- constants ------------------------------------------------
 ANALYSIS_NAME: str = "SQ1 robustness — stability of the national FIAR results"
 
-# H1 is a statement about ONE cross-section, and WHICH one is a design decision
-# (docs/preregistration_sq1.md), not a consequence of whatever YEARS happens to
-# hold. It is a literal on purpose: `max(YEARS)` would silently re-point H1 to
-# 2025 under the [2024, 2025] pass — a different hypothesis wearing the same
-# name. A pass never re-points H1.
+# H1 is a statement about one cross-section, and which one is a design
+# decision (docs/preregistration_sq1.md), not a consequence of YEARS. It is a
+# literal on purpose: max(YEARS) would re-point H1 to 2025 under the
+# [2024, 2025] pass, a different hypothesis under the same name.
 PRIMARY_YEAR: int = 2024
 
 _ctx = core_io.run_context()
@@ -208,17 +181,14 @@ ROB3_MIN_POLICIES: int = 25           # the stricter floor ROB3 tests
 # standard error is MOE / 1.645. Same constant 05_acs_quality_check.py uses.
 ACS_MOE_Z_90: float = 1.645
 
-# ROB7's CV grid. DECLARED HERE BEFORE THE CHECK WAS FIRST EXECUTED, not derived
-# from the data, so it cannot be tuned to the answer. 0.30 is the Census Bureau's
-# conventional marker and sits in the middle of the grid rather than at its end,
-# so the grid does not privilege it.
-#
-# The GRID IS THE RESULT: no row on it is. See run_rob7_income_precision for why
-# that is the reporting form and not a decision still pending.
+# ROB7's CV grid, declared before the check first ran and not derived from
+# the data, so it cannot be tuned to the answer. 0.30 is the Census Bureau's
+# conventional marker and sits in the middle of the grid, so the grid does
+# not privilege it. The grid is the result; no row on it is (see
+# run_rob7_income_precision).
 ROB7_CV_GRID: tuple[float, ...] = (0.15, 0.20, 0.25, 0.30, 0.40, 0.50)
 
-# ROB1 geographies. NATIONAL ONLY: SQ1 is a national question. Add an
-# abbreviation here only with a documented reason.
+# ROB1 geographies: national only, because SQ1 is a national question.
 ROB1_GEOGRAPHIES: list[str] = ["National"]
 
 # A robustness estimate is called "stable" when it stays within this relative
@@ -226,20 +196,17 @@ ROB1_GEOGRAPHIES: list[str] = ["National"]
 # Fixed in advance so no check can be declared stable after seeing its result.
 STABILITY_TOLERANCE_REL: float = 0.10   # 10% of the primary estimate
 
-# What a row's robustness_estimate is compared AGAINST. Only these two strings
-# may appear in the comparison_target column. The distinction exists because
-# ROB1's reference is its own ACS 5-year aggregate — computed inside the check,
-# never the primary analysis estimate — and it is never written into a column
-# called primary_estimate, which would read as if the two were the same thing.
+# What a row's robustness_estimate is compared against; only these two
+# strings may appear in comparison_target. ROB1's reference is its own ACS
+# 5-year aggregate, computed inside the check, so it is never written into a
+# column called primary_estimate.
 COMPARE_PRIMARY: str = "primary analysis estimate"
 COMPARE_INTERNAL: str = "internal reference within check"
 
 # Every sample-based check (ROB2, ROB3, ROB3b) reports the mean-premium ratio
-# alongside the CBO analog, under the SAME aggregation. Those columns exist for
-# one consumer: 09d_benchmark_appendix.py, which organises them into its appendix
-# robustness synthesis. They are computed HERE, never in 09d, so the appendix
-# never re-runs a robustness check. The column self-describes so the appendix
-# cannot silently attach it to the wrong estimand.
+# beside the CBO analog, under the same aggregation, for
+# 09d_benchmark_appendix.py's appendix synthesis. They are computed here so
+# that 09d never re-runs a check; the definition column names the estimand.
 FIAR_MEAN_ANALOG_DEFINITION: str = (
     f"equally-weighted median across retained tracts of the "
     f"{GL.label('FIAR', False)} in its mean form, "
@@ -247,12 +214,11 @@ FIAR_MEAN_ANALOG_DEFINITION: str = (
     f"{GL.label('income', False)}")
 
 # --- income basis (which ACS median is the FIAR denominator) ---
-# Selected with --income-basis and resolved ONCE, exactly as in 09. The basis
-# DEFINITION comes from 07_acs_nfip_match.INCOME_DEFINITIONS via core.basis_spec()
-# and the output TREE from core.basis_paths(); neither is restated here. ROB3 and
-# ROB3b rebuild their samples through 07's match_acs(), which takes the
-# denominator as a parameter, and ROB2 takes it from the primary frame, so the
-# battery is the same code running on whichever income column the spec names.
+# Selected with --income-basis and resolved once, as in 09. The definition
+# comes from 07_acs_nfip_match.INCOME_DEFINITIONS via core.basis_spec() and
+# the output tree from core.basis_paths(). ROB3 and ROB3b pass the
+# denominator to 07's match_acs(), and ROB2 takes it from the primary frame,
+# so the same code runs on whichever income column the spec names.
 INCOME_BASIS_CHOICES: tuple[str, ...] = core.INCOME_BASIS_CHOICES
 DEFAULT_INCOME_BASIS: str = core.INCOME_BASIS_DEFAULT
 
@@ -261,8 +227,15 @@ PATHS: core.BasisPaths = core.basis_paths(DEFAULT_INCOME_BASIS)
 
 
 def set_income_basis(basis: str) -> None:
-    """Resolve *basis* for this run. Must be called before main(); the log path
-    and every input path this battery reads depend on it."""
+    """Resolve the income basis for this run.
+
+    Call it before main(); the log path and every input path depend on it.
+
+    Parameters
+    ----------
+    basis : str
+        One of INCOME_BASIS_CHOICES; sets the module's BASIS and PATHS.
+    """
     global BASIS, PATHS  # noqa: PLW0603 - module state set once by main()
     BASIS = core.basis_spec(basis, _MATCH.INCOME_DEFINITIONS)
     PATHS = core.basis_paths(basis)
@@ -271,30 +244,19 @@ def set_income_basis(basis: str) -> None:
 # --- inputs ---
 NFIP_ANALYSIS_FILENAME     = core_io.NFIP_ANALYSIS_FILENAME
 ACS_ANALYSIS_FILENAME_TMPL = core_io.ACS_ANALYSIS_FILENAME_TMPL
-# The categories 07 assigns to a tract whose ACS join failed because its code is
-# a retired 2010-vintage one. ROB4 validates the CLASSIFICATION, not the outcome
-# of the rescue, so EVERY vintage outcome is audited.
-#
-# The list holds every vintage outcome ROB4 must account for. Besides the
-# rescued case a tract can end as "vintage_requires_allocation" (a deliberate
-# methodological exclusion: one of its 2020 successors is shared with another
-# 2010 tract) or "vintage_unrescued" (an exact partition whose ACS successors
-# are unavailable, or an unmapped GEOID). Leaving either out would silently
-# narrow ROB4 to the rescued subset. "vintage" itself is kept so ROB4 can still
-# read an unmatched CSV that carries the undivided label.
+# The categories 07 assigns to a tract whose ACS join failed because its
+# code is a retired 2010-vintage one. ROB4 validates the classification, not
+# the rescue, so it audits every outcome: "vintage_rescued",
+# "vintage_requires_allocation" (a deliberate exclusion: a 2020 successor is
+# shared with another 2010 tract) and "vintage_unrescued" (an exact partition
+# whose ACS successors are unavailable, or an unmapped GEOID). "vintage" lets
+# ROB4 read an unmatched CSV that carries the undivided label.
 VINTAGE_CATEGORIES: tuple[str, ...] = (
     "vintage", "vintage_rescued", "vintage_requires_allocation",
     "vintage_unrescued")
 
-# The two Census geography files. Both are REQUIRED, not optional: ROB3 and
-# ROB3b rebuild the sample through 07's own match_acs(), which needs the
-# relationship file for the vintage reconstruction AND the Connecticut
-# harmonisation, ROB2 needs both for the Connecticut harmonisation, ROB1b for a
-# legacy-key tract's previous-vintage denominator, and ROB4 audits the
-# classification against them. A run without
-# them would not reproduce the primary geography, so it must not proceed
-# quietly. The CT filename is taken from core_geo rather than restated here, so
-# 07, 10 and this battery cannot drift apart on which file that is.
+# The two Census geography files, both required (module docstring). The CT
+# file name comes from core_geo, so 07, 10 and this stage name the same file.
 CROSSWALK_FILENAME         = core_io.CROSSWALK_FILENAME
 CROSSWALK_SOURCE_URL       = ("https://www2.census.gov/geo/docs/maps-data/data/rel2020/"
                               "tract/tab20_tract20_tract10_natl.txt")
@@ -310,25 +272,48 @@ MATCH_STAGE_MANIFEST_PATH: str = _MATCH.OUT_MANIFEST
 
 
 def fiar_tract_filename(year: int) -> str:
-    """The tract file this battery reads, for the resolved basis. Written by 09.
+    """Return the name of 09's tract file for the resolved basis.
 
-    *year* is the analysis year; the basis is the module's BASIS, set from the
-    command line before main runs. Returns the file name
-    fiar_tract_<basis>_<year>.parquet (no directory)."""
+    Parameters
+    ----------
+    year : int
+        Analysis year.
+
+    Returns
+    -------
+    str
+        File name fiar_tract_<basis>_<year>.parquet, without a directory.
+    """
     return core.FIAR_TRACT_FILENAME_TMPL.format(basis=BASIS.basis, year=year)
 
 
 def unmatched_tracts_filename() -> str:
-    """07's unmatched-tract log for the resolved basis (read by ROB4).
+    """Return the name of 07's unmatched-tract log for the resolved basis.
 
-    No argument; the basis is the module's BASIS. Returns the file name
-    fiar_unmatched_tracts_<basis>.csv (no directory)."""
+    Returns
+    -------
+    str
+        File name fiar_unmatched_tracts_<basis>.csv, without a directory;
+        ROB4 reads it.
+    """
     return core.UNMATCHED_TRACTS_FILENAME_TMPL.format(basis=BASIS.basis)
 
 
 def acs_raw_income_filename(year: int) -> str:
-    """The raw pre-06 ACS parquet for the resolved basis, used by 07's vintage
-    rescue inside _rebuild_sample()."""
+    """Return the name of the raw pre-06 ACS file for the resolved basis.
+
+    07's vintage rescue inside _rebuild_sample() reads it.
+
+    Parameters
+    ----------
+    year : int
+        Analysis year.
+
+    Returns
+    -------
+    str
+        File name, without a directory.
+    """
     return BASIS.raw_filename_tmpl.format(year=year)
 
 PRIMARY_AUDIT       = core_io.SQ1_AUDIT_TABLE
@@ -338,9 +323,8 @@ PRIMARY_H1          = f"04_h1_summary_{PRIMARY_YEAR}.csv"
 PRIMARY_CONTEXT     = f"05_context_change_{CONTEXT_YEAR}_{PRIMARY_YEAR}.csv"
 PRIMARY_PERCENTILES = core_io.SQ1_PERCENTILES_TABLE
 PRIMARY_BAND        = f"07_burden_band_comparison_{PRIMARY_YEAR}.csv"
-# ALL SEVEN primary tables, 05 and 07 included: table 07, the band comparison, is
-# a REPORTED RESULT and must have robustness coverage. Validating a table and
-# covering it are different things, and the second is why the first matters here.
+# All seven primary tables, 05 and 07 included: table 07, the band
+# comparison, is a reported result and needs robustness coverage.
 REQUIRED_PRIMARY = [PRIMARY_AUDIT, PRIMARY_DISTRIB, PRIMARY_BENCHMARK,
                     PRIMARY_H1, PRIMARY_CONTEXT, PRIMARY_PERCENTILES,
                     PRIMARY_BAND]
@@ -361,14 +345,12 @@ OUT_R06 = "r06_robustness_summary.csv"
 
 REPORT_MODES = ("summary", "full", "debug")
 
-# Set from --allow-dirty before main() runs. A run refuses to start
-# on a dirty working tree unless this is True; the manifest records both.
+# Set from --allow-dirty before main() runs; the manifest records it.
 ALLOW_DIRTY: bool = False
 
-# Set from --force before main() runs. The producer-input check refuses to start
-# when 09's or 07's manifest records an input that has since changed
-# unless this is True; the manifest records what was overridden under
-# stale_inputs_overridden.
+# Set from --force before main() runs. Without it the run refuses to start
+# when 09's or 07's manifest records an input that has since changed; the
+# manifest lists what was overridden under stale_inputs_overridden.
 FORCE: bool = False
 
 
@@ -381,11 +363,20 @@ _Tee = core_io.Tee
 # =============================================================
 
 def require_geography_inputs(base_dir: str) -> list[core_io.StageInput]:
-    """The Census geography files ROB3/ROB3b/ROB1b/ROB4 need, validated up front.
+    """Validate the geography inputs up front and return them.
 
-    Declared through the project's own StageInput/validate_inputs pair rather
-    than a private check, so a missing file raises here — before a rebuilt sample
-    can silently differ from the primary one — and names what produces it.
+    A missing file raises here, before a rebuilt sample can differ from the
+    primary one, and the error names what produces it.
+
+    Parameters
+    ----------
+    base_dir : str
+        Repository root.
+
+    Returns
+    -------
+    list of core_io.StageInput
+        The list from `geography_inputs`.
     """
     inputs = geography_inputs(base_dir)
     core_io.validate_inputs(inputs, base_dir)
@@ -393,10 +384,19 @@ def require_geography_inputs(base_dir: str) -> list[core_io.StageInput]:
 
 
 def geography_inputs(base_dir: str) -> list[core_io.StageInput]:
-    """The Census geography files ROB3/ROB3b/ROB1b/ROB4 need, with the per-year
-    ACS analysis tables and raw income extracts they are read beside, declared in
-    the project's StageInput form. require_geography_inputs validates this list;
-    stage_inputs includes it."""
+    """Return the geography files and the per-year ACS files read beside them.
+
+    Parameters
+    ----------
+    base_dir : str
+        Repository root.
+
+    Returns
+    -------
+    list of core_io.StageInput
+        The crosswalk and CT relationship files, and per year the ACS
+        analysis table and the raw income extract.
+    """
     raw = os.path.join(base_dir, RAW_DATA_DIR)
     inputs = [
         core_io.StageInput(
@@ -418,17 +418,23 @@ def geography_inputs(base_dir: str) -> list[core_io.StageInput]:
 
 
 def stage_inputs(base_dir: str, proc_dir: str, nfip_path: str) -> list[core_io.StageInput]:
-    """Every file this battery reads, with the script that produces it.
+    """Return every file this stage reads, with the script that produces it.
 
-    The twelve files _hashed_inputs digests into the manifest, in the StageInput
-    form of core_io, plus the two things the battery reads but hashes elsewhere:
-    the primary tables (their digests go under depends_on_primary) and the
-    primary manifest (the reference of a producer-input check, not an input to
-    hash). _hashed_inputs stays the list the manifest hashes, in its order; this
-    is the list a producer-input check and validate_inputs work from.
+    Parameters
+    ----------
+    base_dir : str
+        Repository root.
+    proc_dir : str
+        The run's data/processed directory.
+    nfip_path : str
+        Path of the NFIP analysis extract.
 
-    *base_dir* is the repository root, *proc_dir* the run's data/processed,
-    *nfip_path* the analysis extract. Returns the StageInputs.
+    Returns
+    -------
+    list of core_io.StageInput
+        The files `_hashed_inputs` digests, plus the primary tables and
+        the primary manifest. The producer-input check and validate_inputs
+        work from this list.
     """
     primary_dir = os.path.join(base_dir, PATHS.primary_dir)
     primary_run = f"{PRIMARY_STAGE_SCRIPT} --income-basis {BASIS.basis}"
@@ -454,11 +460,19 @@ def stage_inputs(base_dir: str, proc_dir: str, nfip_path: str) -> list[core_io.S
 
 
 def producer_manifests(root: str) -> list[tuple[str, str]]:
-    """The manifests a producer-input check reads for this battery, each with the
-    script that writes it: 09's primary manifest of the resolved basis (the tract
-    files, the primary tables and the unmatched-tract log were derived from what
-    it lists) and 07's (the ACS tables, raw extracts and geography files the
-    battery re-reads are what it lists)."""
+    """Return the producer manifests the producer-input check reads.
+
+    Parameters
+    ----------
+    root : str
+        Repository root.
+
+    Returns
+    -------
+    list of tuple of str
+        (manifest path, writing script) for 09's primary manifest of the
+        resolved basis and for 07's manifest.
+    """
     return [
         (os.path.join(root, PATHS.primary_manifest), PRIMARY_STAGE_SCRIPT),
         (os.path.join(root, MATCH_STAGE_MANIFEST_PATH), MATCH_STAGE_SCRIPT),
@@ -466,14 +480,27 @@ def producer_manifests(root: str) -> list[tuple[str, str]]:
 
 
 def load_and_validate_primary(base_dir: str) -> dict[str, object]:
-    """
-    Read and validate every primary artefact this battery compares against, and
-    record a SHA-256 for each so the end of the run can prove none of them was
-    modified. Missing or malformed primary input is a hard failure: a robustness
-    battery with nothing to compare against has no meaning.
+    """Read, validate and hash every primary table the stage compares with.
 
-    *base_dir* is the repository root. Returns {tables: {name: frame},
-    hashes: {name: sha256}, dir}.
+    The hashes let the end of the run prove that no primary table changed.
+
+    Parameters
+    ----------
+    base_dir : str
+        Repository root.
+
+    Returns
+    -------
+    dict
+        Keys tables (name -> DataFrame), hashes (name -> SHA-256) and dir.
+
+    Raises
+    ------
+    FileNotFoundError
+        If a primary table is missing.
+    ValueError
+        If table 03 lacks a required column or has any benchmark row other
+        than CBO.
     """
     primary_dir = os.path.join(base_dir, PATHS.primary_dir)
     missing = [f for f in REQUIRED_PRIMARY
@@ -495,10 +522,8 @@ def load_and_validate_primary(base_dir: str) -> dict[str, object]:
             raise ValueError(
                 f"{PRIMARY_BENCHMARK} has no {required_col!r} column — the primary "
                 "output does not match the schema this robustness battery expects.")
-    # CBO is the only benchmark of the primary analysis (the mean-premium
-    # literature comparison is appendix-only, output/tables/sq1/appendix/). A
-    # second row here would mean the primary table had regained a competing
-    # benchmark, which this battery must not silently compare against.
+    # CBO is the only benchmark of the primary analysis; the mean-premium
+    # literature comparison is appendix-only (output/tables/sq1/appendix/).
     if set(bench["benchmark_id"]) != {"CBO"}:
         raise ValueError(
             f"{PRIMARY_BENCHMARK} must carry exactly one benchmark row (CBO); "
@@ -508,21 +533,31 @@ def load_and_validate_primary(base_dir: str) -> dict[str, object]:
 
 
 def assert_counting_unit_matches_config(df_fiar_by_year: dict[int, pd.DataFrame]) -> str:
-    """
-    Fail loudly unless every fiar_tract file was produced under the counting unit
-    this run is configured for.
+    """Check that every tract file used the configured counting unit.
 
-    A robustness estimate is only comparable with a primary estimate if both
-    count the same thing. ROB2 and ROB3 re-aggregate the raw policy rows through
-    07's own aggregate_year, i.e. under the CURRENT config, while the primary
-    frames come off disk from a previous 09 run. If the config changed in between,
-    every "relative difference" in this battery would be a difference of
-    definition wearing the label of a difference of assumption. That failure is
-    silent and the numbers look plausible, which is exactly why it is checked
-    rather than trusted.
+    Parameters
+    ----------
+    df_fiar_by_year : dict
+        Year mapped to the primary FIAR tract frame.
 
-    Returns the primary year's counting-unit label (callers in this file do not
-    use it).
+    Returns
+    -------
+    str
+        The primary year's counting-unit label (not used in this file).
+
+    Raises
+    ------
+    ValueError
+        If a frame has no counting_unit column or a unit other than the
+        one 07 derives from the current config.
+
+    Notes
+    -----
+    ROB2 and ROB3 re-aggregate the raw policy rows through 07's
+    aggregate_year under the current config, while the primary frames come
+    from an earlier 09 run. If the config changed in between, every
+    relative difference would measure a change of definition, not of
+    assumption, and the numbers would still look plausible.
     """
     expected = {year: _MATCH.counting_unit_label(year) for year in df_fiar_by_year}
     for year, df in df_fiar_by_year.items():
@@ -546,24 +581,28 @@ def assert_counting_unit_matches_config(df_fiar_by_year: dict[int, pd.DataFrame]
 
 
 def assert_primary_manifest_basis(base_dir: str) -> None:
-    """
-    Fail loudly unless the primary run this battery compares against was itself
-    executed on the income basis this run was invoked with.
+    """Check that the primary manifest records this run's income basis.
 
-    Two independent things are checked, because either alone can be satisfied by
-    accident: the `income_basis` column of every fiar_tract file (checked by
-    core.assert_frame_basis in _load_primary_frames), and the basis recorded in
-    the primary manifest — i.e. what 09 SAYS it did, against what the data SHOWS
-    it did.
+    Parameters
+    ----------
+    base_dir : str
+        Repository root.
 
-    The failure this prevents is silent and plausible-looking: every robustness
-    estimate would be recomputed on one denominator and compared against a
-    primary estimate built on another, and every "relative difference" in r06
-    would measure the denominator rather than the assumption under test.
+    Raises
+    ------
+    FileNotFoundError
+        If the primary manifest is missing.
+    ValueError
+        If the manifest has no income_basis block or records another
+        basis.
 
-    A manifest without an `income_basis` block is a pre-refactor manifest and is
-    also a hard failure — an unrecorded basis cannot be checked, and this
-    battery may not assume one.
+    Notes
+    -----
+    _load_primary_frames checks the income_basis column of every tract
+    file (core.assert_frame_basis); this function checks what 09's manifest
+    says. Either alone can pass by accident. A basis mismatch would make
+    every relative difference in r06 measure the denominator rather than
+    the assumption under test.
     """
     manifest_path = os.path.join(base_dir, PATHS.primary_manifest)
     if not os.path.exists(manifest_path):
@@ -590,9 +629,21 @@ def assert_primary_manifest_basis(base_dir: str) -> None:
 
 
 def assert_primary_unchanged(primary: dict[str, object]) -> None:
-    """Re-hash every primary artefact and fail loudly on any difference. Called
-    at the end of the run; this is the mechanical guarantee that 09b did not
-    touch a primary output."""
+    """Re-hash every primary table and fail on any difference.
+
+    Called at the end of the run, to prove that 09b changed no primary
+    output.
+
+    Parameters
+    ----------
+    primary : dict
+        The result of `load_and_validate_primary`.
+
+    Raises
+    ------
+    RuntimeError
+        If a table's hash changed.
+    """
     primary_dir = str(primary["dir"])
     before: dict[str, str] = primary["hashes"]        # type: ignore[assignment]
     for name, digest in before.items():
@@ -604,8 +655,18 @@ def assert_primary_unchanged(primary: dict[str, object]) -> None:
 
 
 def assert_robustness_only(written: list[str]) -> None:
-    """Every path this run wrote must sit under the robustness directory (plus
-    the robustness manifest and log). Fails loudly otherwise."""
+    """Check that every written path is a robustness output.
+
+    Parameters
+    ----------
+    written : list of str
+        Repository-relative paths the run wrote.
+
+    Raises
+    ------
+    RuntimeError
+        If a path lies outside the robustness directory, manifest and log.
+    """
     allowed_prefixes = (
         PATHS.robustness_dir.replace(os.sep, "/"),
         PATHS.robustness_manifest.replace(os.sep, "/"),
@@ -618,11 +679,21 @@ def assert_robustness_only(written: list[str]) -> None:
 
 
 def primary_estimate(primary: dict[str, object], benchmark_id: str) -> dict[str, float]:
-    """The primary point estimate and interval for one benchmark, read from
-    03_benchmark_comparison — never recomputed here.
+    """Read the primary estimate and interval for one benchmark from table 03.
 
-    *primary* is load_and_validate_primary's result, *benchmark_id* the
-    benchmark ("CBO"). Returns {estimate, ci_low, ci_high, benchmark_value, ...}."""
+    Parameters
+    ----------
+    primary : dict
+        The result of `load_and_validate_primary`.
+    benchmark_id : str
+        Benchmark id ("CBO").
+
+    Returns
+    -------
+    dict
+        Keys estimate, ci_low, ci_high, benchmark_value, n_tracts,
+        n_policies and benchmark_inside_ci.
+    """
     bench: pd.DataFrame = primary["tables"][PRIMARY_BENCHMARK]        # type: ignore[index]
     r = bench[bench["benchmark_id"] == benchmark_id].iloc[0]
     return {
@@ -639,11 +710,24 @@ def primary_estimate(primary: dict[str, object], benchmark_id: str) -> dict[str,
 def primary_distribution_stat(primary: dict[str, object], weighting: str,
                               statistic: str,
                               definition: str = core.FIAR_DEF_CBO) -> float:
-    """One statistic from the primary distribution table 02.
+    """Read one statistic from the primary distribution table 02.
 
-    *primary* is load_and_validate_primary's result; *weighting*, *statistic* and
-    *definition* (default the CBO analog) select the row. Returns its estimate,
-    or NaN when table 02 has no such row."""
+    Parameters
+    ----------
+    primary : dict
+        The result of `load_and_validate_primary`.
+    weighting : str
+        Value of the weighting column.
+    statistic : str
+        Value of the statistic column.
+    definition : str, default core.FIAR_DEF_CBO
+        FIAR definition of the row.
+
+    Returns
+    -------
+    float
+        The row's estimate, or NaN when table 02 has no such row.
+    """
     dist: pd.DataFrame = primary["tables"][PRIMARY_DISTRIB]           # type: ignore[index]
     sel = dist[(dist["fiar_definition"] == definition)
                & (dist["weighting"] == weighting)
@@ -658,17 +742,40 @@ def primary_distribution_stat(primary: dict[str, object], weighting: str,
 # =============================================================
 
 def equal_weighted_median(values: np.ndarray) -> float:
-    """The benchmark-aligned aggregate — identical to the primary analysis's,
-    because both call the same canonical weighted-quantile function."""
+    """Return the equally weighted median, the benchmark-aligned aggregate.
+
+    It equals the primary analysis's, because both call
+    core_stats.weighted_quantiles.
+
+    Parameters
+    ----------
+    values : numpy.ndarray
+        FIAR values, one per tract.
+
+    Returns
+    -------
+    float
+        The median.
+    """
     return core_stats.weighted_quantiles(values, core.equal_weights(len(values)), [50])[0]
 
 
 def concentration_ratios(values: np.ndarray, weights: np.ndarray) -> tuple[float, float]:
-    """(P90/P50, P95/P50) under the given weights.
+    """Return P90/P50 and P95/P50 under the given weights.
 
-    *values* are FIAR ratios, *weights* their weights (unit weights = equal
-    tracts), through core_stats.weighted_quantiles. Returns the two ratios, or
-    (NaN, NaN) when the weighted median is zero."""
+    Parameters
+    ----------
+    values : numpy.ndarray
+        FIAR values.
+    weights : numpy.ndarray
+        Weights; unit weights give equal tracts.
+
+    Returns
+    -------
+    tuple of float
+        (P90/P50, P95/P50), or (NaN, NaN) when the weighted median is
+        zero.
+    """
     p50, p90, p95 = core_stats.weighted_quantiles(values, weights, [50, 90, 95])
     if not p50:
         return (float("nan"), float("nan"))
@@ -676,12 +783,21 @@ def concentration_ratios(values: np.ndarray, weights: np.ndarray) -> tuple[float
 
 
 def holm_adjust(pvalues: list[float]) -> list[float]:
-    """
-    Holm-Bonferroni step-down adjustment, monotone and capped at 1.
+    """Apply the Holm-Bonferroni step-down adjustment.
 
-    Applied across the two upper-tail ratios wherever ROB5 reports a formal
-    test, so testing both P90/P50 and P95/P50 cannot inflate the family-wise
-    error rate.
+    ROB5 applies it across the two upper-tail ratios, so testing both
+    P90/P50 and P95/P50 cannot inflate the family-wise error rate.
+
+    Parameters
+    ----------
+    pvalues : list of float
+        Raw p-values; non-finite values are skipped.
+
+    Returns
+    -------
+    list of float
+        Adjusted p-values in input order, monotone and capped at 1; NaN
+        where the input was not finite.
     """
     m = len(pvalues)
     order = sorted(range(m), key=lambda i: (np.inf if not np.isfinite(pvalues[i]) else pvalues[i]))
@@ -702,12 +818,29 @@ def compare_to_primary(
     robust_value: float,
     tolerance: float = STABILITY_TOLERANCE_REL,
 ) -> tuple[float, float, bool]:
-    """(absolute difference, relative difference in %, within tolerance).
+    """Compare a robustness estimate with its reference value.
 
-    pd.NA is accepted and returns all-NaN: a difference row has no primary
-    estimate to compare against by construction (its estimate IS a difference),
-    and an audit row has neither. Coercing first keeps np.isfinite from raising
-    on pd.NA, whose truth value is deliberately ambiguous.
+    Parameters
+    ----------
+    primary_value : float
+        Reference value; may be pd.NA.
+    robust_value : float
+        Robustness estimate; may be pd.NA.
+    tolerance : float, default STABILITY_TOLERANCE_REL
+        Relative tolerance, as a ratio.
+
+    Returns
+    -------
+    tuple
+        (absolute difference, relative difference in percent, within
+        tolerance). NaN, NaN, False when either value is missing or not
+        finite.
+
+    Notes
+    -----
+    A difference row has no primary estimate by construction and an audit
+    row has neither, so pd.NA is caught before np.isfinite, which would
+    raise on it.
     """
     if pd.isna(primary_value) or pd.isna(robust_value):
         return (float("nan"), float("nan"), False)
@@ -722,17 +855,32 @@ def compare_to_primary(
 # =============================================================
 # 4  ROB1 — INCOME VINTAGE, ACS 5-year vs ACS 1-year (r01)
 # =============================================================
-# CHANGES: the income denominator, ACS 5-year -> ACS 1-year. NATIONAL by
-# default. ACS 1-year publishes no tract-level estimates, so this necessarily
-# operates on aggregate premium statistics rather than on a tract distribution -
-# stated explicitly, not glossed. Reference income values live in
-# data/reference/acs_income_reference.csv, not in this source file.
+# Reference income values live in data/reference/acs_income_reference.csv,
+# not in this source file.
 
 def load_acs_reference(base_dir: str) -> pd.DataFrame:
-    """
-    Read the version-controlled ACS reference table and validate that it covers
-    every year and geography ROB1 needs BEFORE any calculation runs, so a
-    missing vintage fails as a clear message rather than a KeyError mid-loop.
+    """Read the ACS reference table and check that it covers ROB1's needs.
+
+    The check runs before any calculation, so a missing vintage fails with
+    a clear message rather than a KeyError mid-loop.
+
+    Parameters
+    ----------
+    base_dir : str
+        Repository root.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The reference table.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the table is missing.
+    ValueError
+        If a column is missing, or a year and geography of ROB1 lacks an
+        ACS 5-year or 1-year value or has a non-positive one.
     """
     path = os.path.join(base_dir, ACS_REFERENCE_PATH)
     if not os.path.exists(path):
@@ -765,19 +913,31 @@ def run_rob1_income_vintage(
     df_fiar_by_year: dict[int, pd.DataFrame],
     df_reference: pd.DataFrame,
 ) -> pd.DataFrame:
-    """
-    ROB1 — CHANGES: the income denominator (ACS 5-year -> ACS 1-year).
-           HOLDS CONSTANT: the sample, the premium definition, the policy floor,
-           the rescue rules, the FIAR formulas.
+    """Run ROB1: the income denominator from ACS 5-year to ACS 1-year.
 
-    STRUCTURAL LIMITATION, stated rather than glossed: the ACS 1-year product
-    publishes estimates only for geographies of 65,000+ population and therefore
-    has NO tract-level data at all. A tract-level FIAR distribution simply cannot
-    be reproduced on a 1-year denominator. This check is consequently an
-    aggregate-level comparison — national mean premium over a national median
-    income — and it is NOT comparable to the tract-distribution statistics in
-    the primary table. Its role is to bound how much the denominator vintage
-    could move a burden ratio, not to restate the primary result.
+    ROB1 holds constant the sample, the premium definition, the policy
+    floor, the rescue rules and the FIAR formulas.
+
+    Parameters
+    ----------
+    df_fiar_by_year : dict
+        Year mapped to the primary FIAR tract frame.
+    df_reference : pandas.DataFrame
+        ACS reference table, as from `load_acs_reference`.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per year and geography.
+
+    Notes
+    -----
+    ACS 1-year publishes estimates only for geographies of 65,000+
+    population, so it has no tract-level data. ROB1 therefore compares
+    aggregates (national policy-weighted mean premium over national median
+    income) and is not comparable to the tract-distribution statistics of
+    the primary table. It bounds how much the denominator vintage could
+    move a burden ratio.
     """
     rows: list[dict[str, object]] = []
     for year in YEARS:
@@ -825,23 +985,27 @@ def run_rob1_income_vintage(
 # =============================================================
 # 5  ROB1b — PREVIOUS ACS 5-year VINTAGE, tract level (r01b)
 # =============================================================
-# CHANGES: the ACS 5-year VINTAGE of the tract income denominator, in the form
-# the primary estimand actually takes. Legacy-key tracts (retired 2010 GEOIDs
-# reconstructed by 07) get their previous-vintage denominator from 07's OWN
-# exact-partition function rather than being silently dropped by a merge on the
-# modern key. Where the previous vintage still cannot cover a tract, BOTH
-# estimates are computed on the same COMMON-SUPPORT subset and its size is
-# reported, so the difference isolates the denominator vintage instead of
-# absorbing a change of sample composition.
+# run_rob1b_income_vintage_tract_level documents the design of every
+# _rob1b_* part.
 
 def _rob1b_prior_vintage_frame(acs_path: str) -> pd.DataFrame:
-    """The previous ACS vintage: tract key, this basis's income and the bracket counts.
+    """Read the previous ACS vintage: key, basis income and bracket counts.
 
-    run_rob1b_income_vintage_tract_level's docstring is the documentation of every
-    _rob1b_* part."""
-    # The bracket columns come too: they are what 07's exact-partition
-    # reconstruction sums for a legacy-key tract, and reading them here means the
-    # previous vintage is handled by the same function as the primary one.
+    Parameters
+    ----------
+    acs_path : str
+        Path of the previous year's ACS analysis file.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Columns fips11 (11-digit string), median_hh_income (the basis
+        column, renamed) and the B19001 bracket columns with hh_total;
+        rows with a missing income are dropped.
+    """
+    # The bracket columns are what 07's exact-partition reconstruction sums
+    # for a legacy-key tract, so the previous vintage goes through the same
+    # function as the primary one.
     prior_cols = (["fips11", BASIS.acs_column] + list(_MATCH.B19001_COLS) + ["hh_total"])
     prior = pd.read_parquet(acs_path, columns=prior_cols)
     prior = prior.rename(columns={BASIS.acs_column: "median_hh_income"})
@@ -853,15 +1017,36 @@ def _rob1b_prior_vintage_frame(acs_path: str) -> pd.DataFrame:
 def _rob1b_recover_legacy_keys(
     full: pd.DataFrame, prior: pd.DataFrame, raw_dir: str, warnings: list[str],
 ) -> tuple[pd.DataFrame, int]:
-    """The primary tracts the previous vintage does not publish under their own key, offered
-    to 07's exact-partition reconstruction; returns the recovered rows and the number the
-    gate refused. The basis guard in front of the gate is the X-021 correction."""
-    # (2) LEGACY-KEY RECOVERY, through 07's own gate. Every primary tract the
-    # previous vintage does not publish under its own key is offered to
-    # rescue_vintage_tracts: a retired 2010 code with a complete exact partition
-    # is reconstructed, anything else is refused by the same rules that govern
-    # the primary pipeline. A non-vintage GEOID is unmapped in the relationship
-    # file and is refused too, so no pre-filter is needed here.
+    """Recover previous-vintage incomes for tracts missing under their key.
+
+    Parameters
+    ----------
+    full : pandas.DataFrame
+        Primary FIAR tract frame of the primary year.
+    prior : pandas.DataFrame
+        Previous vintage, as from `_rob1b_prior_vintage_frame`.
+    raw_dir : str
+        Directory of the geography files.
+    warnings : list of str
+        Extended in place when tracts cannot be offered to the
+        reconstruction.
+
+    Returns
+    -------
+    recovered : pandas.DataFrame
+        Primary rows of the reconstructed tracts with income_prior_vintage.
+    n_refused_by_gate : int
+        Number of tracts 07's gate refused.
+
+    Notes
+    -----
+    Every missing primary tract is offered to 07's rescue_vintage_tracts: a
+    retired 2010 code with a complete exact partition is reconstructed, and
+    anything else is refused by the rules of the primary pipeline. A
+    non-vintage GEOID is unmapped in the relationship file and refused too,
+    so no pre-filter is needed. Only a basis in 07.VINTAGE_RESCUE_BASES is
+    offered.
+    """
     crosswalk_path = os.path.join(raw_dir, CROSSWALK_FILENAME)
     ct_path = os.path.join(raw_dir, CT_RELATIONSHIP_FILENAME)
     missing = full[~full["fips11"].isin(set(prior["fips11"]))]
@@ -902,7 +1087,32 @@ def _rob1b_coverage(
     joined: pd.DataFrame, n_primary_full: int, n_direct: int, n_recovered: int,
     warnings: list[str],
 ) -> tuple[int, int, float, bool]:
-    """Common-support accounting, and the warning when coverage is incomplete."""
+    """Count the common support and warn when coverage is incomplete.
+
+    Parameters
+    ----------
+    joined : pandas.DataFrame
+        Tracts with both vintages' income (direct and recovered).
+    n_primary_full : int
+        Number of primary tracts.
+    n_direct : int
+        Number of direct key matches.
+    n_recovered : int
+        Number of reconstructed tracts.
+    warnings : list of str
+        Extended in place when coverage is incomplete.
+
+    Returns
+    -------
+    n_common : int
+        Tracts in the common support.
+    n_unavailable : int
+        Primary tracts without a previous-vintage income.
+    share_covered : float
+        Share n_common / n_primary_full.
+    coverage_complete : bool
+        True when every primary tract is covered.
+    """
     n_common = int(len(joined))
     n_unavailable = n_primary_full - n_common
     share_covered = n_common / n_primary_full if n_primary_full else float("nan")
@@ -922,15 +1132,41 @@ def _rob1b_coverage(
 def _rob1b_estimates(
     joined: pd.DataFrame, cpi_u: dict[int, float], prior_year: int,
 ) -> tuple[float, float, float, float, float, bool]:
-    """Both vintages' CBO analog on the SAME rows, deflated and nominal."""
+    """Compute both vintages' CBO analog on the same rows.
+
+    Parameters
+    ----------
+    joined : pandas.DataFrame
+        Common-support tracts with median_premium, median_hh_income and
+        income_prior_vintage.
+    cpi_u : dict
+        Year mapped to the CPI-U annual average.
+    prior_year : int
+        Year of the previous vintage.
+
+    Returns
+    -------
+    est_common_current : float
+        Current vintage on the common support.
+    est_prior_real : float
+        Previous vintage, restated in PRIMARY_YEAR dollars.
+    est_prior_nominal : float
+        Previous vintage, not deflated.
+    abs_d : float
+        Difference est_prior_real - est_common_current.
+    rel_d : float
+        That difference in percent of est_common_current.
+    within : bool
+        Whether rel_d is within STABILITY_TOLERANCE_REL.
+    """
     med_prem = joined["median_premium"].to_numpy(dtype=float)
     inc_now = joined["median_hh_income"].to_numpy(dtype=float)
     inc_prior_nominal = joined["income_prior_vintage"].to_numpy(dtype=float)
     inc_prior_real = inc_prior_nominal * cpi_u[PRIMARY_YEAR] / cpi_u[prior_year]
 
-    # BOTH estimates on the SAME rows: the reference is the current vintage on
-    # the common support, not the published full-sample primary estimate, so a
-    # composition difference can never be read as a vintage effect.
+    # The reference is the current vintage on the common support, not the
+    # full-sample primary estimate, so a composition difference cannot be
+    # read as a vintage effect.
     est_common_current = equal_weighted_median(med_prem / inc_now)
     est_prior_real = equal_weighted_median(med_prem / inc_prior_real)
     est_prior_nominal = equal_weighted_median(med_prem / inc_prior_nominal)
@@ -945,7 +1181,38 @@ def _rob1b_row(
     est_common_current: float, est_prior_real: float, est_prior_nominal: float,
     abs_d: float, rel_d: float, within: bool,
 ) -> pd.DataFrame:
-    """The one r01b row."""
+    """Build the one r01b row.
+
+    Parameters
+    ----------
+    full : pandas.DataFrame
+        Primary FIAR tract frame of the primary year.
+    joined : pandas.DataFrame
+        Common-support tracts.
+    cpi_u : dict
+        Year mapped to the CPI-U annual average.
+    prior_year : int
+        Year of the previous vintage.
+    n_primary_full, n_common, n_unavailable : int
+        Counts, as from `_rob1b_coverage`.
+    share_covered : float
+        Share of primary tracts in the common support.
+    coverage_complete : bool
+        Whether every primary tract is covered.
+    n_direct, n_recovered, n_refused_by_gate : int
+        Direct matches, reconstructed tracts and tracts 07's gate refused.
+    est_common_current, est_prior_real, est_prior_nominal : float
+        Estimates, as from `_rob1b_estimates`.
+    abs_d, rel_d : float
+        Absolute difference and relative difference in percent.
+    within : bool
+        Whether the difference is within tolerance.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row.
+    """
     same_tracts_claim = (
         "the SAME primary tracts" if coverage_complete else
         f"a common-support subset of {n_common:,} of the {n_primary_full:,} primary "
@@ -1027,66 +1294,46 @@ def run_rob1b_income_vintage_tract_level(
     warnings: list[str],
     cpi_u: dict[int, float],
 ) -> pd.DataFrame:
-    """
-    ROB1b — CHANGES: the ACS 5-year VINTAGE of the income denominator, at TRACT
-            LEVEL, for the primary analysis year.
-            HOLDS CONSTANT: the tract set, the premium definition, the policy
-            floor, the FIAR formulas, the aggregation.
+    """Run ROB1b: the previous ACS 5-year vintage as tract denominator.
 
-    WHY THIS EXISTS. ROB1 is the income-vintage check, but it cannot be a
-    tract-level one: the ACS 1-year product publishes estimates only for
-    geographies of 65,000+ population and has no tract-level data at all, so ROB1
-    is necessarily a national aggregate and is not comparable to the tract
-    distribution the primary analysis reports. ROB1b asks the vintage question in
-    the form the primary estimand actually takes, using data already in the
-    repository: the same tracts, the same premiums, with the PREVIOUS ACS 5-year
-    vintage's income in the denominator.
+    ROB1b changes the ACS 5-year vintage of the income denominator at
+    tract level for the primary year, and holds constant the tract set,
+    the premium definition, the policy floor, the FIAR formulas and the
+    aggregation. It asks ROB1's vintage question in the form the primary
+    estimand takes.
 
-    THE GEOGRAPHY PROBLEM, and why a plain merge is not enough. The primary
-    sample contains tracts whose analysis key is a retired 2010 GEOID —
-    reconstructed by 07 from their 2020 successors — and the previous ACS vintage
-    is published on the current geography. Merging the two on fips11 alone would
-    drop every one of those tracts silently, and the drop would be reported as
-    though the previous vintage simply had no income for them. Their denominator
-    is therefore reconstructed with 07's OWN exact-partition function, run
-    against the previous vintage's ACS frame: same topology gate, same
-    all-successors-present requirement, same grouped-data median, same refusal to
-    allocate. NO new estimator, NO averaging of successor medians, NO duplication
-    of a legacy value across successors, and NO reallocation of NFIP policies —
-    the NFIP tract stays the observation and only its alternative denominator is
-    reconstructed.
+    Parameters
+    ----------
+    proc_dir : str
+        The run's data/processed directory.
+    raw_dir : str
+        The run's data/raw directory.
+    df_fiar_by_year : dict
+        Year mapped to the primary FIAR tract frame.
+    warnings : list of str
+        Extended in place.
+    cpi_u : dict
+        Year mapped to the CPI-U annual average.
 
-    COMMON SUPPORT, stated rather than assumed. Some tracts have no usable
-    previous-vintage denominator even after that: the reconstruction refuses an
-    incomplete successor set, and some directly matched tracts have a suppressed
-    income in the earlier vintage. Those tracts cannot be part of a
-    vintage comparison at all. Both estimates are therefore computed on exactly
-    the same COMMON-SUPPORT subset, so the difference between them isolates the
-    denominator vintage and cannot absorb a change of sample composition. The
-    row reports the full primary N, the common-support N and the share covered;
-    the "same primary tracts" claim is made only when that share is 1.
+    Returns
+    -------
+    pandas.DataFrame
+        The ROB1b row, or an empty frame when the check is skipped (no
+        previous-vintage ACS file, no CPI-U value, or no match).
 
-    THE DOLLAR-YEAR CORRECTION, stated because ignoring it would manufacture a
-    result. ACS 5-year estimates are published in the dollars of their FINAL
-    survey year: the 2019-2023 vintage is in 2023 dollars, the 2020-2024 vintage
-    in 2024 dollars. Substituting the earlier vintage's income unadjusted would
-    divide a 2024 premium by a 2023-dollar income and report pure CPI inflation
-    as a vintage effect. The earlier income is therefore restated in the primary
-    year's dollars with the CPI-U table before any ratio is formed, and both
-    the nominal and the deflated comparisons are reported so the size of the
-    correction is visible rather than buried.
-
-    WHAT IT STILL CANNOT SEPARATE: a change of vintage moves both the survey
-    window and the dollar year. Deflation handles the second; the first is a real
-    difference in the population surveyed and is not corrected for, because it
-    cannot be.
-
-    If the earlier vintage's ACS file is absent, the check is SKIPPED with a
-    warning. It is never fabricated and no new data are pulled.
-
-    *proc_dir* and *raw_dir* are the run's data directories, *df_fiar_by_year*
-    the primary FIAR frames, *warnings* is extended in place, *cpi_u* holds the
-    CPI-U averages. Returns the ROB1b row(s), or an empty frame when skipped.
+    Notes
+    -----
+    Some primary tracts carry a retired 2010 GEOID that 07 rebuilt from
+    their 2020 successors, while the previous vintage uses the current
+    geography; a merge on fips11 would drop them silently. Their
+    denominator is rebuilt with 07's own exact-partition function on the
+    previous vintage, with no new estimator and no reallocation of
+    policies. Both estimates are computed on the same common-support
+    subset, so the difference isolates the vintage; "same primary tracts"
+    is claimed only at full coverage. ACS 5-year incomes are in the dollars
+    of the final survey year, so the earlier income is restated with CPI-U
+    before any ratio is formed, and the nominal result is reported too.
+    The change of survey window is not corrected, because it cannot be.
     """
     prior_year = PRIMARY_YEAR - 1
     acs_path = os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=prior_year))
@@ -1108,7 +1355,7 @@ def run_rob1b_income_vintage_tract_level(
     full = df_fiar_by_year[PRIMARY_YEAR]
     n_primary_full = int(len(full))
 
-    # (1) DIRECT MATCHES: the tract's own key exists in the previous vintage.
+    # Direct matches: the tract's own key exists in the previous vintage.
     direct = full.merge(
         prior[["fips11", "median_hh_income"]].rename(
             columns={"median_hh_income": "income_prior_vintage"}),
@@ -1134,9 +1381,8 @@ def run_rob1b_income_vintage_tract_level(
         est_common_current, est_prior_real, est_prior_nominal, abs_d, rel_d, within)
 
 
-#: Every function ROB1b is made of, the entry point included. The source lock
-#: test_both_estimates_are_computed_on_the_same_rows in
-#: tests/test_09b_upstream_alignment.py reads the source of ALL of these.
+#: Every function ROB1b is made of, the entry point included.
+#: tests/test_09b_upstream_alignment.py reads the source of all of them.
 _ROB1B_PARTS: tuple = (
     _rob1b_prior_vintage_frame, _rob1b_recover_legacy_keys, _rob1b_coverage,
     _rob1b_estimates, _rob1b_row, run_rob1b_income_vintage_tract_level,
@@ -1146,29 +1392,46 @@ _ROB1B_PARTS: tuple = (
 # =============================================================
 # 6  ROB2 — NO-CONTENTS-COVERAGE SUBSAMPLE (r02)
 # =============================================================
-# CHANGES: the sample, restricted to policies that did not purchase contents
-# coverage (totalContentsInsuranceCoverage == 0). The observed premium is STILL
-# total policyCost - the data carry no separately identified building-premium
-# component - so this does NOT isolate a contents-premium amount.
+# run_rob2_no_contents documents the design of every _rob2_* part; it calls
+# each once per year.
 
 def _rob2_no_contents_subsample(
     con: duckdb.DuckDBPyConnection, nfip_path: str, raw_dir: str, year: int,
 ) -> pd.DataFrame:
-    """One year's no-contents tracts that clear the floor, Connecticut-harmonised.
+    """Aggregate one year's no-contents policies to tracts above the floor.
 
-    run_rob2_no_contents's docstring is the documentation of every _rob2_* part. Each
-    is called once per year, from that function's loop over YEARS."""
-    # Same Steps A+B aggregation as the primary pipeline, with the single
-    # added contents condition; 07's own aggregate_year carries the flag.
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        Open DuckDB connection.
+    nfip_path : str
+        Path of the NFIP analysis extract.
+    raw_dir : str
+        Directory of the geography files.
+    year : int
+        Analysis year.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per tract with at least MIN_POLICIES_PER_TRACT
+        no-contents policies, keys Connecticut-harmonised.
+
+    Raises
+    ------
+    ValueError
+        If the Connecticut rename produces a duplicate tract key.
+    """
+    # 07's aggregate_year with building_only=True: the primary Steps A+B
+    # with the one added contents condition.
     with contextlib.redirect_stdout(io.StringIO()):
         df_sub = _MATCH.aggregate_year(con, nfip_path, year, building_only=True)
     df_sub["fips11"] = df_sub["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
     df_sub = df_sub[df_sub["n_policies"] >= MIN_POLICIES_PER_TRACT].copy()
 
-    # CONNECTICUT, in the same position 07 puts it: after the floor is
-    # applied to the raw keys and before anything is joined on them. It is a
-    # rename over the two official tract universes — injective, so no tract
-    # merges into another and the floor's verdict cannot change.
+    # Connecticut, in the position 07 puts it: after the floor and before
+    # any join. The rename is injective, so no tract merges into another and
+    # the floor's verdict cannot change.
     df_sub["fips11"], _ct_report = core_geo.harmonize_ct_tracts(
         df_sub["fips11"],
         os.path.join(raw_dir, CROSSWALK_FILENAME),
@@ -1185,20 +1448,34 @@ def _rob2_no_contents_subsample(
 def _rob2_reference_set(
     df_sub: pd.DataFrame, full: pd.DataFrame,
 ) -> tuple[list[str], pd.DataFrame, pd.DataFrame]:
-    """T, and the no-contents and all-policy frames restricted to T in T's order."""
-    # THE DENOMINATOR comes from the primary frame, not from a second ACS
-    # join. It is the same tract income under either route — bit-identical
-    # for a directly matched tract — but this route also carries the
-    # exact-partition income of a tract whose key is a retired 2010 GEOID,
-    # which an ACS join on the modern geography cannot see at all. The inner
-    # join is therefore the T intersection itself, made explicit below.
+    """Build the reference tract set T and both frames restricted to it.
+
+    Parameters
+    ----------
+    df_sub : pandas.DataFrame
+        No-contents tracts, as from `_rob2_no_contents_subsample`.
+    full : pandas.DataFrame
+        Primary FIAR tract frame of the year.
+
+    Returns
+    -------
+    T : list of str
+        Sorted tract keys in both frames.
+    sub_T : pandas.DataFrame
+        No-contents tracts with FIAR ratios, restricted to T in T's order.
+    full_T : pandas.DataFrame
+        Primary tracts restricted to T in T's order.
+    """
+    # The denominator comes from the primary frame, not a second ACS join.
+    # The income is identical for a directly matched tract, and this route
+    # also carries the exact-partition income of a retired 2010 GEOID,
+    # which an ACS join on the modern geography cannot see.
     df_sub = df_sub.merge(full[["fips11", "median_hh_income"]],
                           on="fips11", how="inner")
     df_sub = core.compute_fiar_ratios(df_sub)
 
-    # T — THE FIXED REFERENCE TRACT SET: the tracts clearing the floor in the
-    # no-contents subsample. Both ROB2a and ROB2b are computed on T, so the
-    # difference between them cannot be a difference of tract set.
+    # T, the fixed reference tract set. ROB2a and ROB2b are both computed on
+    # T, so their difference cannot be a difference of tract set.
     T = sorted(set(df_sub["fips11"]) & set(full["fips11"]))
     sub_T  = df_sub[df_sub["fips11"].isin(T)].set_index("fips11").loc[T].reset_index()
     full_T = full[full["fips11"].isin(T)].set_index("fips11").loc[T].reset_index()
@@ -1209,9 +1486,44 @@ def _rob2_intervals(
     T: list[str], full: pd.DataFrame, v_a: np.ndarray, v_b: np.ndarray, v_p: np.ndarray,
     year: int,
 ) -> tuple[int, tuple[float, float], np.ndarray, np.ndarray, tuple[float, float]]:
-    """The paired within-T interval and the unpaired selection interval."""
-    # Interval for the WITHIN-T difference: paired, because both sides share
-    # the tract set, so one resample of T's counties serves both.
+    """Bootstrap the within-T and the selection difference intervals.
+
+    Parameters
+    ----------
+    T : list of str
+        Reference tract set.
+    full : pandas.DataFrame
+        Primary FIAR tract frame of the year.
+    v_a : numpy.ndarray
+        CBO-analog values of the no-contents tracts on T.
+    v_b : numpy.ndarray
+        CBO-analog values of all policies on T.
+    v_p : numpy.ndarray
+        CBO-analog values of the full primary sample.
+    year : int
+        Analysis year, for the error message.
+
+    Returns
+    -------
+    n_valid_T : int
+        Finite within-T draws.
+    ci_comp : tuple of float
+        95% interval of ROB2a - ROB2b.
+    boot_b : numpy.ndarray
+        Replicate medians of v_b.
+    boot_p : numpy.ndarray
+        Replicate medians of v_p.
+    ci_sel : tuple of float
+        95% interval of ROB2b - primary.
+
+    Raises
+    ------
+    ValueError
+        If fewer than MIN_VALID_DRAW_SHARE of the within-T draws are
+        finite.
+    """
+    # The within-T interval is paired: both sides share the tract set, so
+    # one resample of T's counties serves both.
     counties_T = core.county_codes(pd.Series(T))
 
     def _within_T(idx: np.ndarray) -> tuple[float, float, float]:
@@ -1227,10 +1539,8 @@ def _rob2_intervals(
             f"were finite (minimum {MIN_VALID_DRAW_SHARE:.0%}).")
     ci_comp = core.percentile_ci(boot_T[:, 2], 95.0)
 
-    # Interval for the SELECTION difference (T vs the full sample). The two
-    # samples are nested, not paired, so each side is resampled on its own
-    # county set and the difference of the replicate medians is taken. That is
-    # an unpaired interval and is labelled as one.
+    # The selection interval (T vs the full sample) is unpaired: the samples
+    # are nested, so each side is resampled on its own county set.
     counties_full = core.county_codes(full["fips11"])
     boot_b = core.county_block_bootstrap(
         counties_T, lambda idx: equal_weighted_median(v_b[idx]), N_BOOT, RANDOM_SEED)
@@ -1241,7 +1551,22 @@ def _rob2_intervals(
 
 
 def _rob2_shared_columns(year: int, T: list[str], full: pd.DataFrame) -> dict[str, object]:
-    """The columns all four rows of one year carry."""
+    """Return the columns all four ROB2 rows of one year carry.
+
+    Parameters
+    ----------
+    year : int
+        Analysis year.
+    T : list of str
+        Reference tract set.
+    full : pandas.DataFrame
+        Primary FIAR tract frame of the year.
+
+    Returns
+    -------
+    dict
+        Column name mapped to value.
+    """
     shared = {
         "year": year,
         "reference_tract_set": (
@@ -1251,8 +1576,8 @@ def _rob2_shared_columns(year: int, T: list[str], full: pd.DataFrame) -> dict[st
         "n_tracts_primary": int(len(full)),
         "n_policies_primary": int(full["n_policies"].sum()),
         "fiar_mean_analog_definition": FIAR_MEAN_ANALOG_DEFINITION,
-        # The mean-premium analog of the FULL primary sample. 09d reads this
-        # pair (…_primary / …_robust) for its appendix robustness synthesis.
+        # The mean-premium analog of the full primary sample; 09d reads the
+        # pair (…_primary / …_robust).
         "fiar_mean_analog_primary": equal_weighted_median(
             full[core.FIAR_DEF_MEAN].to_numpy(dtype=float)),
         "premium_definition": (
@@ -1277,7 +1602,33 @@ def _rob2_rows(
     n_valid_T: int, ci_comp: tuple[float, float], boot_b: np.ndarray, boot_p: np.ndarray,
     ci_sel: tuple[float, float],
 ) -> None:
-    """One year's four rows — two levels, two differences — appended to `rows`."""
+    """Append one year's four ROB2 rows: two levels and two differences.
+
+    Parameters
+    ----------
+    rows : list of dict
+        Row list, extended in place.
+    shared : dict
+        Columns from `_rob2_shared_columns`.
+    T : list of str
+        Reference tract set.
+    full : pandas.DataFrame
+        Primary FIAR tract frame of the year.
+    sub_T, full_T : pandas.DataFrame
+        No-contents and all-policy tracts on T.
+    v_a, v_b : numpy.ndarray
+        CBO-analog values of sub_T and full_T.
+    est_a, est_b, est_p : float
+        ROB2a, ROB2b and full-sample estimates.
+    n_valid_T : int
+        Finite within-T draws.
+    ci_comp : tuple of float
+        Interval of ROB2a - ROB2b.
+    boot_b, boot_p : numpy.ndarray
+        Replicate medians on T and of the full sample.
+    ci_sel : tuple of float
+        Interval of ROB2b - primary.
+    """
     rows.append({**shared,
         "robustness_id": "ROB2a",
         "row_kind": "estimate",
@@ -1349,56 +1700,41 @@ def run_rob2_no_contents(
     raw_dir: str,
     df_fiar_by_year: dict[int, pd.DataFrame],
 ) -> pd.DataFrame:
-    """
-    ROB2 — the no-contents-coverage subsample, reported as a DECOMPOSITION.
+    """Run ROB2: the no-contents-coverage subsample, as a decomposition.
 
-    WHY A DECOMPOSITION. Flooring the no-contents SUBSAMPLE changes the retained
-    tracts as well as the policies, so a single row against the FULL primary
-    sample would move three things - the policies counted, the tracts retained
-    and the sample compared against - under a one-factor label.
+    ROB2 restricts the sample to policies without contents coverage
+    (totalContentsInsuranceCoverage == 0). Flooring that subsample changes
+    the retained tracts as well as the policies, so ROB2 fixes a reference
+    tract set T, the tracts that clear the floor in the subsample and are
+    in the primary sample, and reports four rows per year: ROB2a (T,
+    no-contents policies), ROB2b (T, all policies), ROB2a - ROB2b (policy
+    composition within T) and ROB2b - primary (tract selection).
 
-    THE FIX: a fixed reference tract set T = the tracts that clear the floor IN
-    THE NO-CONTENTS SUBSAMPLE. Everything is then reported on T or against it:
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        Open DuckDB connection.
+    nfip_path : str
+        Path of the NFIP analysis extract.
+    raw_dir : str
+        The run's data/raw directory.
+    df_fiar_by_year : dict
+        Year mapped to the primary FIAR tract frame.
 
-      ROB2a  tracts in T, no-contents policies only
-      ROB2b  tracts in T, ALL policies
-      ROB2a - ROB2b   within T: isolates POLICY COMPOSITION, because the tract
-                      set is identical on both sides and only which policies
-                      enter the tract statistics differs
-      ROB2b - primary T vs the full sample: isolates TRACT SELECTION, because
-                      every policy enters both sides and only the tract set differs
+    Returns
+    -------
+    pandas.DataFrame
+        The ROB2a, ROB2b and difference rows of every year.
 
-    The two differences are reported separately, each with its own interval, so
-    neither can absorb the other.
-
-    WHAT THIS STILL IS NOT. It does not isolate a contents-premium component.
-    The observed premium remains TOTAL policyCost; the redacted NFIP extract
-    carries no building/contents premium split. And households that decline
-    contents cover are not a random subset, so ROB2a - ROB2b is a composition
-    difference between self-selected groups, never the price of contents cover.
-
-    THE GEOGRAPHY IS THE PRIMARY ONE, and T is only a tract SELECTION within it.
-    Two things could break that: a join to the raw ACS table on the NFIP key
-    with no Connecticut harmonisation, which would fail for every legacy
-    CT-coded tract and drop Connecticut from T mechanically; and the absence of
-    an ACS row for a tract whose key is a retired 2010 GEOID, which would drop
-    the tracts 07 reconstructed for the same mechanical reason. Neither absence
-    would have anything to do with contents coverage.
-
-    Both are fixed at their source rather than patched afterwards. The CT rename
-    is applied through core_geo, exactly as 07 applies it and in the same
-    position — after the floor, before the join — and the DENOMINATOR is then
-    taken from the primary frame instead of from a second, independent ACS join.
-    That is what makes the geography identical by construction rather than by
-    coincidence: for a directly matched tract the primary frame carries the same
-    ACS value, and for a reconstructed tract it carries
-    the approved exact-partition income, so no vintage rule is re-implemented
-    here and none can drift from 07's. A tract still enters T only by clearing
-    the floor in the no-contents subsample AND being in the primary sample.
-
-    *con* is an open DuckDB connection, *nfip_path* the analysis extract,
-    *raw_dir* data/raw, *df_fiar_by_year* the primary FIAR frames. Returns the
-    ROB2a, ROB2b and difference rows.
+    Notes
+    -----
+    ROB2 does not isolate a contents premium: the premium is total
+    policyCost, since the extract has no building/contents split, and
+    households declining contents cover self-select. The geography stays
+    the primary one: the CT rename runs through core_geo in 07's position,
+    and the denominator comes from the primary frame, so CT tracts and
+    rebuilt retired-2010 tracts do not drop out of T for reasons unrelated
+    to contents coverage, and no vintage rule is re-implemented here.
     """
     rows: list[dict[str, object]] = []
     for year in YEARS:
@@ -1428,24 +1764,6 @@ def run_rob2_no_contents(
 # =============================================================
 # 7  ROB3 / ROB3b — FLOOR AND RESCUE RULES (r03)
 # =============================================================
-# ROB3   CHANGES: the minimum-policy floor only, 10 -> 25 (one factor at a time).
-#        The FINAL Stage-07 geography is held constant, because the sample is
-#        rebuilt through 07's OWN Step C and Step D functions with every geography
-#        input supplied: the same in-force definition, the same cross-year
-#        retention, the same Connecticut harmonisation, the same ACS vintage and
-#        join, the same exact-partition vintage reconstruction with its
-#        all-successors-present requirement and its refusal to reconstruct
-#        merge/many_to_many geography, the same grouped-data median, the same
-#        income basis and the same FIAR formulas. At the PRIMARY floor the rebuild
-#        reproduces the primary sample exactly, which is what makes the min-25 run
-#        a one-factor check rather than a second pipeline.
-# ROB3b  CHANGES: two rescue rules - no cross-year retention, no vintage income
-#        reconstruction - at the PRIMARY floor of 10. A MULTI-RULE sensitivity,
-#        reported separately and never labelled ROB3. The CONNECTICUT
-#        harmonisation stays ON: it is identifier harmonisation and part of the
-#        canonical geography, not a rescue, and disabling it would drop every
-#        legacy CT-coded tract from the comparison. So does the current ACS join.
-
 def _rebuild_sample(
     con: duckdb.DuckDBPyConnection,
     nfip_path: str,
@@ -1455,33 +1773,41 @@ def _rebuild_sample(
     cross_year_rescue: bool,
     vintage_rescue: bool,
 ) -> dict[int, pd.DataFrame]:
-    """
-    Rebuild the analysis sample from the raw policy rows using 07's OWN Step C
-    and Step D functions, with exactly the requested rules.
+    """Rebuild the analysis sample with 07's own Step C and Step D.
 
-    This is what makes ROB3 a genuine one-factor check: with cross_year_rescue
-    and vintage_rescue both True the ONLY thing that differs from the primary
-    sample is the value of *min_policies*. Every rule reaching the frame is the
-    primary pipeline's own code rather than a re-implementation — the in-force
-    definition, Step C, the Connecticut harmonisation, the ACS vintage and join,
-    the exact-partition vintage reconstruction with its all-successors-present
-    requirement, the refusal to reconstruct merge/many_to_many geography, the
-    grouped-data median, the income basis and the FIAR formulas.
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        Open DuckDB connection.
+    nfip_path : str
+        Path of the NFIP analysis extract.
+    proc_dir : str
+        The run's data/processed directory.
+    raw_dir : str
+        The run's data/raw directory.
+    min_policies : int
+        Minimum-policy floor per tract.
+    cross_year_rescue : bool
+        Keep a tract that clears the floor in another year.
+    vintage_rescue : bool
+        Keep the tracts 07 rebuilt from their 2020 successors.
 
-    BOTH GEOGRAPHY FILES ARE ALWAYS PASSED. The Connecticut rename is part of the
-    canonical geography, not a rescue: without ct_relationship_path every legacy
-    CT-coded tract fails the ACS join and silently leaves the rebuilt sample, and
-    core_geo needs the relationship file to build that rename at all. Passing
-    income_basis is what keeps the vintage gate honest for a non-primary basis,
-    which may not be reconstructed at all (07.VINTAGE_RESCUE_BASES).
+    Returns
+    -------
+    dict
+        Year mapped to the rebuilt tract frame with FIAR ratios.
 
-    *vintage_rescue* = False therefore does NOT withhold the crosswalk. It runs
-    the identical Step D and then drops the rows 07 marked
-    income_vintage_rescued. That is exactly the sample the reconstruction would
-    have produced had it not run, because match_acs APPENDS reconstructed rows to
-    the directly matched frame and never alters a directly matched row — and it
-    leaves the Connecticut harmonisation, the classification and the ACS join
-    untouched, which withholding the file would not.
+    Notes
+    -----
+    Every rule reaching the frame is the primary pipeline's own code, so
+    with both rescues on only `min_policies` differs from the primary
+    sample. Both geography files are always passed: the CT rename is
+    canonical geography, not a rescue, and income_basis keeps the vintage
+    gate right for a basis that may not be reconstructed
+    (07.VINTAGE_RESCUE_BASES). vintage_rescue=False therefore drops the
+    rows 07 marked income_vintage_rescued after the same Step D; match_acs
+    only appends rebuilt rows, so this is the sample without the
+    reconstruction.
     """
     with contextlib.redirect_stdout(io.StringIO()):
         raw_by_year = {}
@@ -1525,7 +1851,19 @@ def _rebuild_sample(
 
 
 def _sample_summary(df: pd.DataFrame) -> dict[str, float]:
-    """The comparison statistics every sample-based robustness check reports."""
+    """Compute the statistics every sample-based check reports.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Tract frame with the FIAR ratios and n_policies.
+
+    Returns
+    -------
+    dict
+        Keys cbo_analog, fiar_mean_analog, policy_weighted_p50, p90_p50,
+        p95_p50 (policy-weighted), n_tracts and n_policies.
+    """
     values = df[core.FIAR_DEF_CBO].to_numpy(dtype=float)
     means  = df[core.FIAR_DEF_MEAN].to_numpy(dtype=float)
     w      = df["n_policies"].to_numpy(dtype=float)
@@ -1548,31 +1886,36 @@ def run_rob3_policy_floor(
     raw_dir: str,
     df_fiar_by_year: dict[int, pd.DataFrame],
 ) -> pd.DataFrame:
-    """
-    ROB3  — CHANGES: the minimum-policy floor only (10 -> 25).
-            HOLDS CONSTANT: the FINAL Stage-07 geography and everything else —
-            the in-force definition, cross-year retention, Connecticut
-            harmonisation, the ACS vintage and join, the exact-partition vintage
-            reconstruction, the income basis, the FIAR definitions and the
-            aggregation. At the primary floor the rebuild reproduces the primary
-            sample exactly, which is what licenses the one-factor reading.
+    """Run ROB3 (policy floor 10 -> 25) and ROB3b (rescue rules removed).
 
-    Returns (the ROB3/ROB3b rows, the rebuilt samples per variant). The samples
-    are handed back rather than discarded so the band-comparison coverage can be
-    computed on exactly these frames.
+    ROB3 changes only the minimum-policy floor and holds the final 07
+    geography and everything else constant; at the primary floor the
+    rebuild reproduces the primary sample exactly, which licenses the
+    one-factor reading. ROB3b removes cross-year retention and the vintage
+    income reconstruction at the primary floor; the CT harmonisation and
+    the ACS join stay on, as canonical geography. ROB3b changes two rules,
+    so it is a separate row and never labelled ROB3.
 
-    ROB3b — CHANGES: the two rescue rules (cross-year retention OFF, vintage
-            income reconstruction OFF) at the PRIMARY floor of 10. The
-            Connecticut harmonisation and the current ACS join stay ON: they are
-            canonical geography, not rescues.
-            Reported as a SEPARATE row and never labelled a minimum-threshold
-            check, because it changes different assumptions.
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        Open DuckDB connection.
+    nfip_path : str
+        Path of the NFIP analysis extract.
+    proc_dir : str
+        The run's data/processed directory.
+    raw_dir : str
+        The run's data/raw directory.
+    df_fiar_by_year : dict
+        Year mapped to the primary FIAR tract frame.
 
-    Reporting the two separately keeps a floor effect from absorbing the rescue
-    rules.
-
-    *con*, *nfip_path* and *df_fiar_by_year* as for run_rob2_no_contents;
-    *proc_dir* and *raw_dir* are the data directories of the rebuild.
+    Returns
+    -------
+    rows : pandas.DataFrame
+        One row per variant and year.
+    rebuilt_by_variant : dict
+        Variant id mapped to its rebuilt samples by year, so that the band
+        coverage is computed on the same frames.
     """
     variants = [
         ("ROB3", "minimum-policy floor 10 -> 25",
@@ -1592,8 +1935,8 @@ def run_rob3_policy_floor(
     for rid, label, kwargs, held in variants:
         rebuilt = _rebuild_sample(con, nfip_path, proc_dir, raw_dir,
                                   **kwargs)  # type: ignore[arg-type]
-        # Kept so build_band_robustness can recompute table 07's statistics on
-        # the SAME rebuilt samples instead of rebuilding them a second time.
+        # build_band_robustness recomputes table 07's statistics on these
+        # samples instead of rebuilding them.
         rebuilt_by_variant[rid] = rebuilt
         for year in YEARS:
             rob = _sample_summary(rebuilt[year])
@@ -1612,10 +1955,8 @@ def run_rob3_policy_floor(
                 "n_policies_robust": int(rob["n_policies"]),
                 "n_tracts_primary": int(pri["n_tracts"]),
                 "n_policies_primary": int(pri["n_policies"]),
-                # The counting unit both sides were built under. A floor of 10 or
-                # 25 means different things depending on whether the counted
-                # record is a policy in force or a policy term, so the floor
-                # check is unreadable without it.
+                # A floor of 10 or 25 means different things for a policy in
+                # force and a policy term, so the row records the counting unit.
                 "counting_unit": _MATCH.counting_unit_label(year),
                 "in_force_mode": IN_FORCE_MODE,
                 "snapshot_date": _MATCH.in_force_snapshot_date(year),
@@ -1642,18 +1983,21 @@ def run_rob3_policy_floor(
 # =============================================================
 # 8  ROB4 — VINTAGE-CROSSWALK AUDIT (r04)
 # =============================================================
-# Audits 07's THREE final vintage outcomes - vintage_rescued,
-# vintage_requires_allocation, vintage_unrescued - against the authoritative
-# Census relationship topology (core_geo) and 07's own reconstruction contract: a
-# rescued tract must be an exact partition with no shared successor, an
-# allocation-required tract must have merge or many_to_many topology and must NOT
-# carry a data-gap reason, and an unrescued tract must carry one of 07's allowed
-# reasons. Per year the three outcomes must partition the candidate set exactly.
-# It computes NO income and produces NO estimate; a contradiction is an audit
-# failure to be corrected upstream in 07, never a new sensitivity model.
+# run_rob4_vintage_crosswalk documents the design of every _rob4_* part.
 
 def _txt(value: object) -> str:
-    """A cell as text, with every flavour of missing collapsing to ''."""
+    """Return a cell as text, with every kind of missing value as "".
+
+    Parameters
+    ----------
+    value : object
+        Cell value.
+
+    Returns
+    -------
+    str
+        The value as str, or "" for None and NA values.
+    """
     if value is None:
         return ""
     try:
@@ -1665,11 +2009,19 @@ def _txt(value: object) -> str:
 
 
 def _rob4_rule_sets() -> tuple[set[str], set[str], set[str]]:
-    """07's reason codes and core_geo's topology classes, as the audit's three rule sets.
+    """Return the audit's rule sets from 07's and core_geo's constants.
 
-    run_rob4_vintage_crosswalk's docstring documents every _rob4_* part."""
-    # 07's vocabulary, imported rather than re-invented: a reason code this file
-    # made up for itself would be an audit of nothing.
+    Returns
+    -------
+    allowed_reasons : set of str
+        The reasons 07 allows for an unrescued tract.
+    exact_topologies : set of str
+        The exact-partition topologies of core_geo.
+    allocation_topologies : set of str
+        The merge and many_to_many topologies.
+    """
+    # 07's vocabulary, imported: a reason code made up here would audit
+    # nothing.
     allowed_reasons = {
         _MATCH.UNRESCUED_MISSING_SUCCESSOR_ACS,
         _MATCH.UNRESCUED_DEGENERATE_BRACKETS,
@@ -1686,7 +2038,32 @@ def _rob4_tract_violations(
     method: str, reason: str, in_sample: bool, allowed_reasons: set[str],
     exact_topologies: set[str], allocation_topologies: set[str],
 ) -> list[str]:
-    """The rules one vintage candidate contradicts; empty when it contradicts none."""
+    """List the audit rules one vintage candidate contradicts.
+
+    Parameters
+    ----------
+    category : str
+        07's vintage outcome for the tract.
+    recorded_topology : str
+        Topology 07 recorded; "" if none.
+    true_topology : str
+        Topology from the relationship file.
+    max_preds : float
+        Largest number of 2010 predecessors of any 2020 successor.
+    method : str
+        Income rescue method from the FIAR frame; "" if none.
+    reason : str
+        07's unrescued reason; "" if none.
+    in_sample : bool
+        Whether the tract is in the retained analysis sample.
+    allowed_reasons, exact_topologies, allocation_topologies : set of str
+        The rule sets from `_rob4_rule_sets`.
+
+    Returns
+    -------
+    list of str
+        Violation codes; empty when the tract contradicts no rule.
+    """
     v: list[str] = []
     if recorded_topology and recorded_topology != true_topology:
         v.append("topology_disagrees_with_relationship_file")
@@ -1725,8 +2102,29 @@ def _rob4_audit_tract(
     tract_rows: list[dict[str, object]], allowed_reasons: set[str],
     exact_topologies: set[str], allocation_topologies: set[str],
 ) -> None:
-    """One vintage candidate: counted under its outcome, judged, and appended to
-    `tract_rows`."""
+    """Count, judge and record one vintage candidate.
+
+    Parameters
+    ----------
+    r : pandas.Series
+        Row of 07's unmatched-tract log.
+    year : int
+        Analysis year.
+    topo : pandas.DataFrame
+        Relationship-file topology, indexed by the 2010 tract code.
+    method_of : dict
+        Tract code mapped to its income rescue method.
+    retained_fips : set of str
+        Tracts of the retained analysis sample.
+    n_by_outcome : dict
+        Outcome counts, updated in place.
+    year_violations : list of str
+        The year's violation codes, extended in place.
+    tract_rows : list of dict
+        Per-tract audit rows, extended in place.
+    allowed_reasons, exact_topologies, allocation_topologies : set of str
+        The rule sets from `_rob4_rule_sets`.
+    """
     code = str(r["fips11"])
     category = str(r["category"])
     n_by_outcome[category] = n_by_outcome.get(category, 0) + 1
@@ -1770,8 +2168,26 @@ def _rob4_year_summary(
     n_by_outcome: dict[str, int], year_violations: list[str],
     summary_rows: list[dict[str, object]], warnings: list[str],
 ) -> None:
-    """One year's accounting identity and verdict, appended to `summary_rows`; the two
-    audit-failure warnings."""
+    """Append one year's accounting identity and verdict to the summary.
+
+    Parameters
+    ----------
+    year : int
+        Analysis year.
+    vintage : pandas.DataFrame
+        The year's vintage candidates.
+    tract_rows : list of dict
+        Per-tract audit rows of all years so far.
+    n_by_outcome : dict
+        The year's outcome counts.
+    year_violations : list of str
+        The year's violation codes.
+    summary_rows : list of dict
+        Summary rows, extended in place.
+    warnings : list of str
+        Extended in place when the outcomes do not partition the
+        candidates or a tract violates a rule.
+    """
     rows_year = [t for t in tract_rows if t["year"] == year]
     n_candidates = len(vintage)
     n_rescued = n_by_outcome.get(_MATCH.VINTAGE_RESCUED, 0)
@@ -1779,7 +2195,7 @@ def _rob4_year_summary(
     n_unresc = n_by_outcome.get(_MATCH.VINTAGE_UNRESCUED, 0)
     n_bare = n_by_outcome.get("vintage", 0)
     n_bad = sum(1 for t in rows_year if not t["audit_ok"])
-    # EXHAUSTIVE and MUTUALLY EXCLUSIVE: the outcomes must sum to the
+    # Exhaustive and mutually exclusive: the outcomes must sum to the
     # candidate set, and no GEOID may appear twice within one year.
     balanced = (n_rescued + n_alloc + n_unresc + n_bare == n_candidates
                 and len({t["fips11"] for t in rows_year}) == n_candidates)
@@ -1834,41 +2250,41 @@ def run_rob4_vintage_crosswalk(
     raw_dir: str,
     df_fiar_by_year: dict[int, pd.DataFrame],
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
-    """
-    ROB4 — audit 07's VINTAGE CLASSIFICATION against the authoritative Census
-    relationship topology and 07's own reconstruction contract.
+    """Run ROB4: audit 07's vintage classification.
 
-    THIS IS A DATA-INTEGRITY AUDIT, NOT A SECOND RECONSTRUCTION. It computes no
-    income, proposes no alternative estimator and produces no FIAR estimate. It
-    asks one question: did 07 route every retired-2010 candidate into an outcome
-    that the official relationship file and the approved rules actually support?
+    ROB4 is a data-integrity audit, not a second reconstruction: it
+    computes no income and no FIAR estimate. It checks that 07 routed every
+    retired-2010 candidate into an outcome that the Census relationship
+    topology (core_geo) and 07's reconstruction rules support.
 
-    THE THREE OUTCOMES IT AUDITS (07's own constants, never restated here):
+    Parameters
+    ----------
+    proc_dir : str
+        The run's data/processed directory.
+    raw_dir : str
+        The run's data/raw directory.
+    df_fiar_by_year : dict
+        Year mapped to the primary FIAR tract frame.
 
-      vintage_rescued              must have one_to_one or pure_split topology,
-                                   no successor shared with another legacy tract,
-                                   and - where the FIAR frame carries it - the
-                                   exact-partition rescue method. A rescued tract
-                                   must be IN the analysis sample.
-      vintage_requires_allocation  must have merge or many_to_many topology. It
-                                   is a methodological exclusion, so it must NOT
-                                   carry a data-gap reason: saying "the ACS data
-                                   were missing" about a decision misreports why
-                                   the tract is out.
-      vintage_unrescued            must carry one of 07's allowed reasons, and
-                                   must be OUT of the analysis sample.
+    Returns
+    -------
+    summary : pandas.DataFrame
+        One row per year.
+    tracts : pandas.DataFrame
+        One row per vintage candidate.
+    warnings : list of str
+        Skip and audit-failure warnings.
 
-    THE ACCOUNTING IDENTITY. Per year the three outcomes must partition the
-    candidate set exactly: every candidate accounted for once, none twice, none
-    lost. A silently vanishing vintage tract is the failure this exists to catch.
-
-    A contradiction is an AUDIT FAILURE - a warning and audit_pass=False - never
-    a new sensitivity model.
-
-    Returns (per-year summary, per-tract diagnostic, warnings).
-
-    *proc_dir* and *raw_dir* are the data directories, *df_fiar_by_year* the
-    primary FIAR frames.
+    Notes
+    -----
+    A rescued tract must have an exact-partition topology, no shared
+    successor, the exact-partition rescue method where the frame records
+    it, and be in the sample. An allocation-required tract must have merge
+    or many_to_many topology and no data-gap reason, since its exclusion
+    is a decision, not missing data. An unrescued tract must carry one of
+    07's allowed reasons and be out of the sample. Per year the outcomes
+    must partition the candidate set exactly. A contradiction is an audit
+    failure (a warning and audit_pass=False), to be fixed in 07.
     """
     warnings: list[str] = []
     unmatched_path = os.path.join(proc_dir, unmatched_tracts_filename())
@@ -1891,10 +2307,9 @@ def run_rob4_vintage_crosswalk(
     df_unmatched = pd.read_csv(unmatched_path, dtype={"fips11": str})
     df_unmatched["fips11"] = df_unmatched["fips11"].str.zfill(11)
 
-    # THE AUTHORITATIVE TOPOLOGY, from core_geo rather than re-derived here. The
-    # Connecticut relationship file is passed for the same reason 07 passes it:
-    # the successors of a retired CT tract are legacy-coded in the relationship
-    # file, and only the rename makes them comparable to the ACS universe.
+    # The topology comes from core_geo. The CT file is passed for the reason
+    # 07 passes it: the successors of a retired CT tract are legacy-coded in
+    # the relationship file, and only the rename matches them to the ACS.
     topo = core_geo.classify_vintage_topology(
         crosswalk_path, ct_path).set_index("legacy_fips11")
 
@@ -1911,9 +2326,8 @@ def run_rob4_vintage_crosswalk(
 
         retained = df_fiar_by_year.get(year)
         retained_fips = set(retained["fips11"]) if retained is not None else set()
-        # The rescue METHOD 07 stamps per row, where the FIAR frame carries it.
-        # It is what proves the grouped-data reconstruction actually ran, rather
-        # than the row having acquired its income some other way.
+        # The rescue method 07 stamps per row proves that the grouped-data
+        # reconstruction ran, rather than the income coming some other way.
         method_of: dict[str, str] = {}
         if retained is not None and "income_rescue_method" in retained.columns:
             method_of = dict(zip(retained["fips11"], retained["income_rescue_method"], strict=True))
@@ -1935,22 +2349,31 @@ def run_rob4_vintage_crosswalk(
 # =============================================================
 # 9  ROB5 — UPPER-TAIL CONCENTRATION (r05)
 # =============================================================
-# P90/P50 and P95/P50, reported SEPARATELY, each with its own county-block
-# bootstrap CI. Cross-year change is tested only on the BALANCED PANEL (paired);
-# the full-cross-section comparison is reported as DESCRIPTIVE because its
-# composition changes between years. Holm correction is applied across the two
-# ratios wherever a formal test is reported. Upper-tail concentration is NOT part
-# of H1.
+# run_rob5_concentration documents the design of every _rob5_* part. Each
+# bootstrap call seeds its own generator with `seed`.
 
 def _rob5_full_sample_levels(
     rows: list[dict[str, object]], df_fiar_by_year: dict[int, pd.DataFrame],
     n_boot: int, seed: int,
 ) -> None:
-    """Both ratios per year on the full cross-section, appended to `rows`.
+    """Append both ratios per year on the full cross-section.
 
-    run_rob5_concentration's docstring documents every _rob5_* part. Each
-    bootstrap call seeds its own generator with *seed*."""
-    # ---- levels, per year, full cross-section (descriptive) ----
+    Parameters
+    ----------
+    rows : list of dict
+        Row list, extended in place.
+    df_fiar_by_year : dict
+        Year mapped to the primary FIAR tract frame.
+    n_boot : int
+        Bootstrap draws.
+    seed : int
+        Bootstrap seed.
+
+    Raises
+    ------
+    ValueError
+        If fewer than MIN_VALID_DRAW_SHARE of the draws are finite.
+    """
     for year in YEARS:
         df = df_fiar_by_year[year]
         values = df[core.FIAR_DEF_CBO].to_numpy(dtype=float)
@@ -1986,11 +2409,29 @@ def _rob5_balanced_panel_levels(
     rows: list[dict[str, object]], df_fiar_by_year: dict[int, pd.DataFrame],
     df0: pd.DataFrame, df1: pd.DataFrame, n_boot: int, seed: int,
 ) -> list[str]:
-    """Both ratios per year on the balanced panel, appended to `rows`; returns the panel."""
-    # ---- levels on the BALANCED PANEL, for the composition contrast ----
-    # The same ratio computed on a composition-fixed sample. Comparing this
-    # against the full-cross-section level (above) is what actually tests
-    # whether the reported concentration depends on sample composition.
+    """Append both ratios per year on the balanced panel.
+
+    Compared with the full-cross-section level, the composition-fixed
+    level shows whether the concentration depends on sample composition.
+
+    Parameters
+    ----------
+    rows : list of dict
+        Row list, extended in place.
+    df_fiar_by_year : dict
+        Year mapped to the primary FIAR tract frame.
+    df0, df1 : pandas.DataFrame
+        Frames of the first and the last year.
+    n_boot : int
+        Bootstrap draws.
+    seed : int
+        Bootstrap seed.
+
+    Returns
+    -------
+    list of str
+        Sorted tract keys present in both years (the panel).
+    """
     panel_fips_lvl = sorted(set(df0["fips11"]) & set(df1["fips11"]))
     for year in YEARS:
         dfy = df_fiar_by_year[year]
@@ -2023,9 +2464,23 @@ def _rob5_paired_change(
     rows: list[dict[str, object]], df0: pd.DataFrame, df1: pd.DataFrame,
     panel_fips_lvl: list[str], y0: int, y1: int, n_boot: int, seed: int,
 ) -> None:
-    """The tested comparison: the paired change on the balanced panel, with its
-    null-centred p-values, Holm-adjusted across the two ratios; appended to `rows`."""
-    # ---- paired change on the balanced panel (the tested comparison) ----
+    """Append the tested paired change of both ratios on the balanced panel.
+
+    Parameters
+    ----------
+    rows : list of dict
+        Row list, extended in place.
+    df0, df1 : pandas.DataFrame
+        Frames of the first and the last year.
+    panel_fips_lvl : list of str
+        Panel tract keys, as from `_rob5_balanced_panel_levels`.
+    y0, y1 : int
+        First and last year.
+    n_boot : int
+        Bootstrap draws.
+    seed : int
+        Bootstrap seed.
+    """
     panel_fips = panel_fips_lvl
     p0 = df0.set_index("fips11").loc[panel_fips]
     p1 = df1.set_index("fips11").loc[panel_fips]
@@ -2046,9 +2501,8 @@ def _rob5_paired_change(
     for col in (0, 1):
         draws = boot_delta[:, col]
         draws = draws[np.isfinite(draws)]
-        # Null-centred: recentre the replicate distribution on H0 (delta = 0),
-        # then the two-sided tail proportion is a valid p-value. Plus-one
-        # correction, so p can never be exactly zero.
+        # Recentring the replicates on H0 (delta = 0) makes the two-sided tail
+        # proportion a valid p-value; the plus-one correction keeps p above 0.
         centred = draws - point_delta[col]
         extreme = int((np.abs(centred) >= abs(point_delta[col])).sum())
         raw_p.append((extreme + 1) / (len(draws) + 1))
@@ -2076,8 +2530,19 @@ def _rob5_unpaired_change(
     rows: list[dict[str, object]], df0: pd.DataFrame, df1: pd.DataFrame,
     y0: int, y1: int, seed: int,
 ) -> None:
-    """The descriptive full-cross-section year difference, appended to `rows`."""
-    # ---- unpaired full-cross-section change (descriptive only) ----
+    """Append the descriptive full-cross-section year difference.
+
+    Parameters
+    ----------
+    rows : list of dict
+        Row list, extended in place.
+    df0, df1 : pandas.DataFrame
+        Frames of the first and the last year.
+    y0, y1 : int
+        First and last year.
+    seed : int
+        Seed, recorded in the row only.
+    """
     for ratio, col in (("P90/P50", 0), ("P95/P50", 1)):
         a = concentration_ratios(df0[core.FIAR_DEF_CBO].to_numpy(dtype=float),
                                  df0["n_policies"].to_numpy(dtype=float))[col]
@@ -2102,38 +2567,38 @@ def run_rob5_concentration(
     n_boot: int = N_BOOT,
     seed: int = RANDOM_SEED,
 ) -> pd.DataFrame:
-    """
-    ROB5 — the shape of the upper tail. NOT part of H1: H1 is a statement about
-    the LEVEL of FIAR relative to the CBO benchmark, and this file may not
-    expand it.
+    """Run ROB5: the upper-tail concentration P90/P50 and P95/P50.
 
-    P90/P50 and P95/P50 are reported SEPARATELY throughout, each with its own
-    county-block bootstrap 95% CI. Four row kinds:
+    ROB5 is not part of H1, which concerns the level of FIAR relative to
+    the CBO benchmark. Each ratio is reported separately, policy-weighted,
+    with its own county-block bootstrap 95% interval.
 
-      kind = "level"           per year, full cross-section. Descriptive.
-      kind = "level_balanced_panel"
-                               per year, on the balanced panel. Descriptive.
-      kind = "paired_change"   the BALANCED PANEL (tracts present in both years),
-                               resampling counties as blocks and reusing the same
-                               drawn counties for both years within a replicate,
-                               so each tract's own year-to-year correlation is
-                               preserved. This is the only cross-year comparison
-                               given a formal test, because it is the only one
-                               whose composition is held fixed.
-      kind = "unpaired_change" the full-cross-section year difference. Reported
-                               DESCRIPTIVELY, with no interval and no test,
-                               because composition changes between years and the
-                               difference confounds tail growth with entry/exit.
+    Parameters
+    ----------
+    df_fiar_by_year : dict
+        Year mapped to the primary FIAR tract frame.
+    n_boot : int, default N_BOOT
+        Bootstrap draws.
+    seed : int, default RANDOM_SEED
+        Bootstrap seed.
 
-    Where a formal test is reported (the paired rows only) a bootstrap p-value
-    IS computed, from a NULL-CENTRED bootstrap: each replicate's delta has the
-    observed delta subtracted, which recentres the distribution on H0: delta = 0
-    and makes the tail proportion a valid p-value. It carries a plus-one
-    correction and is never allowed to print as 0.0000. Holm correction is
-    applied across the two ratios.
+    Returns
+    -------
+    pandas.DataFrame
+        One row per kind, year and ratio. Kinds: "level" (full
+        cross-section, descriptive), "level_balanced_panel" (descriptive),
+        "paired_change" and "unpaired_change"; only the level rows when
+        there is one year.
 
-    *df_fiar_by_year* are the primary FIAR frames, *n_boot* and *seed* the
-    county-block bootstrap. Returns one row per kind, year and ratio.
+    Notes
+    -----
+    Only the paired change on the balanced panel is tested, because only
+    its composition is fixed; one county resample serves both years, so
+    each tract's year-to-year correlation is kept. Its p-value comes from
+    a null-centred bootstrap with a plus-one correction, Holm-adjusted
+    across the two ratios. The unpaired full-cross-section change has no
+    interval and no test, because it confounds tail growth with tract
+    entry and exit.
     """
     rows: list[dict[str, object]] = []
 
@@ -2154,19 +2619,23 @@ def run_rob5_concentration(
 # =============================================================
 # 10  ROB7 — INCOME PRECISION GRID (r08)
 # =============================================================
-# ROB7 appears in r08 and in the manifest's `grid_reported_checks`, NOT in r06.
-# It is reported as a GRID and NO ROW ON THAT GRID IS THE RESULT (preregistration
-# A4). The question is whether the estimate depends on the precision of the
-# income denominator; the grid answers that at every cut-off, while a single
-# threshold answers it at one arbitrary point, and a threshold chosen after the
-# grid had been seen would be a post-hoc selection. r06's estimate rows carry a
-# stability verdict, so a grid row there would designate a threshold by
-# placement.
+# run_rob7_income_precision documents the design of every _rob7_* part.
 
 def _rob7_shared_columns(est_primary: float, n_all: int) -> dict[str, object]:
-    """The columns every ROB7 row carries.
+    """Return the columns every ROB7 row carries.
 
-    run_rob7_income_precision's docstring documents every _rob7_* part."""
+    Parameters
+    ----------
+    est_primary : float
+        CBO analog of the full primary sample.
+    n_all : int
+        Number of primary tracts.
+
+    Returns
+    -------
+    dict
+        Column name mapped to value.
+    """
     shared = {
         "year": PRIMARY_YEAR,
         "robustness_id": "ROB7",
@@ -2198,8 +2667,23 @@ def _rob7_no_moe_row(
     rows: list[dict[str, object]], shared: dict[str, object], fiar: np.ndarray,
     has_cv: np.ndarray, est_primary: float, n_all: int,
 ) -> None:
-    """The row for the tracts with no published MOE, appended to `rows`."""
-    # The tracts no threshold can classify, reported as their own row.
+    """Append the row that excludes the tracts with no published MOE.
+
+    Parameters
+    ----------
+    rows : list of dict
+        Row list, extended in place.
+    shared : dict
+        Columns from `_rob7_shared_columns`.
+    fiar : numpy.ndarray
+        CBO-analog values per tract.
+    has_cv : numpy.ndarray
+        Boolean mask of tracts with a finite, non-negative CV.
+    est_primary : float
+        CBO analog of the full primary sample.
+    n_all : int
+        Number of primary tracts.
+    """
     n_no_cv = int((~has_cv).sum())
     est_with_cv = equal_weighted_median(fiar[has_cv])
     abs_d, rel_d, within = compare_to_primary(est_primary, est_with_cv)
@@ -2220,7 +2704,25 @@ def _rob7_grid_rows(
     rows: list[dict[str, object]], shared: dict[str, object], fiar: np.ndarray,
     cv: np.ndarray, has_cv: np.ndarray, est_primary: float, n_all: int,
 ) -> None:
-    """One row per threshold of the pre-declared grid, appended to `rows`."""
+    """Append one row per threshold of ROB7_CV_GRID.
+
+    Parameters
+    ----------
+    rows : list of dict
+        Row list, extended in place.
+    shared : dict
+        Columns from `_rob7_shared_columns`.
+    fiar : numpy.ndarray
+        CBO-analog values per tract.
+    cv : numpy.ndarray
+        Coefficient of variation of the income per tract.
+    has_cv : numpy.ndarray
+        Boolean mask of tracts with a finite, non-negative CV.
+    est_primary : float
+        CBO analog of the full primary sample.
+    n_all : int
+        Number of primary tracts.
+    """
     for thr in ROB7_CV_GRID:
         keep = has_cv & (cv <= thr)
         est = equal_weighted_median(fiar[keep])
@@ -2243,44 +2745,38 @@ def run_rob7_income_precision(
     df_fiar_by_year: dict[int, pd.DataFrame],
     warnings: list[str],
 ) -> pd.DataFrame:
-    """
-    ROB7 — CHANGES: the sample, excluding tracts whose income denominator is
-           imprecisely estimated (coefficient of variation above a threshold).
-           HOLDS CONSTANT: the premium definition, the income definition, the
-           policy floor, the FIAR formulas, the aggregation.
+    """Run ROB7: exclude tracts whose income has a CV above a threshold.
 
-    WHY A GRID AND NOT ONE THRESHOLD. ROB7 is reported as a grid
-    (preregistration A4), and no CV threshold is designated as the result.
+    ROB7 holds constant the premium definition, the income definition, the
+    policy floor, the FIAR formulas and the aggregation. It is reported as
+    a grid over ROB7_CV_GRID, and no threshold is the result
+    (preregistration A4).
 
-    The question ROB7 asks is whether the estimate depends on the PRECISION of
-    the income denominator. A grid answers that question completely — it shows
-    the estimate at every cut-off on a declared range, which is the whole
-    dependence. A single cut-off answers it at one arbitrary point and discards
-    the rest.
+    Parameters
+    ----------
+    df_fiar_by_year : dict
+        Year mapped to the primary FIAR tract frame; the primary year's
+        frame is used.
+    warnings : list of str
+        Extended in place when the frame has no income_moe column.
 
-    Nominating one now would also be a post-hoc selection. The threshold
-    determines which tracts leave, and the tracts that leave are systematically
-    the ones with the least precisely measured incomes; a threshold chosen after
-    the grid has been seen is chosen with knowledge of what each choice does to
-    the estimate, which is exactly what pre-registration exists to prevent. The
-    Census Bureau's conventional marker of CV > 0.30 is on the grid, and
-    05_acs_quality_check.py uses it as a data-quality flag, but a general
-    convention is not this project's pre-declared choice and promoting it to
-    "the result" after the fact would not make it one.
+    Returns
+    -------
+    pandas.DataFrame
+        The no-MOE row and one row per grid threshold, or an empty frame
+        when the check is skipped.
 
-    ROB7 therefore has no stability verdict, appears in r08 and in the manifest,
-    and is deliberately absent from r06 — whose estimate rows carry a stability
-    verdict, so a grid row there would designate a threshold by placement.
-
-    The grid is declared in ROB7_CV_GRID, before the check was first executed and
-    not derived from the data, so it cannot be tuned to the answer. Reading it is
-    straightforward: if the estimate is flat across the grid, the choice does not
-    matter; if it moves monotonically, the imprecise tracts differ systematically
-    from the rest and the size of that difference is on the table.
-
-    Tracts with NO published MOE cannot be placed on either side of any
-    threshold. They are reported as their own row rather than silently kept or
-    silently dropped — both of which would be a decision disguised as an omission.
+    Notes
+    -----
+    The question is whether the estimate depends on the precision of the
+    income denominator; the grid answers it at every cut-off, while one
+    threshold answers it at one point. A threshold chosen after seeing the
+    grid would be a post-hoc selection, and the Census Bureau's CV > 0.30
+    convention is on the grid but is not this project's pre-declared
+    choice. ROB7 therefore has no stability verdict and is absent from r06,
+    where a row would designate a threshold by placement. A flat grid means
+    the choice does not matter. Tracts with no published MOE fit neither
+    side of any threshold and get their own row.
     """
     rows: list[dict[str, object]] = []
     df = df_fiar_by_year[PRIMARY_YEAR]
@@ -2311,17 +2807,23 @@ def run_rob7_income_precision(
 # =============================================================
 
 def _band_summary(df: pd.DataFrame) -> dict[str, dict[str, float]]:
-    """
-    The band comparison's three quantities, per weighting, on one sample:
+    """Compute the band comparison's three quantities per weighting.
 
-      share_inside_reference_band  share of the distribution inside CBO's
-                                   0.5%-1.5% range (range fixed, share measured)
-      central_band_low / _high     the interval holding the central two thirds
-                                   (share fixed, range measured)
+    The same core functions as primary table 07 are used, so a robustness
+    band and a primary band are the same construction.
 
-    Computed with the SAME core functions primary table 07 uses, so a robustness
-    band and a primary band are never two different constructions compared as if
-    they were one.
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Tract frame with the FIAR ratios and n_policies.
+
+    Returns
+    -------
+    dict
+        Weighting (equal, policy) mapped to share_inside_reference_band
+        (share of the distribution inside core.CBO_BENCHMARK_BAND) and
+        central_band_low / central_band_high (the interval holding
+        core.CENTRAL_MASS_SHARE of it).
     """
     values = df[core.FIAR_DEF_CBO].to_numpy(dtype=float)
     policy_w = df["n_policies"].to_numpy(dtype=float)
@@ -2342,27 +2844,32 @@ def build_band_robustness(
     rebuilt_by_variant: dict[str, dict[int, pd.DataFrame]],
     df_fiar_by_year: dict[int, pd.DataFrame],
 ) -> pd.DataFrame:
-    """
-    Robustness coverage for primary table 07, the burden-band comparison.
+    """Recompute primary table 07's band statistics on the ROB3 samples.
 
-    Table 07 is a REPORTED RESULT and gets the battery's coverage like the
-    others: its three statistics are recomputed here on the two rebuilt samples
-    ROB3 already produces — the stricter policy floor and the no-rescue variant —
-    and set against the primary values read from table 07.
+    Parameters
+    ----------
+    rebuilt_by_variant : dict
+        Variant id (ROB3, ROB3b) mapped to its rebuilt samples by year.
+    df_fiar_by_year : dict
+        Year mapped to the primary FIAR tract frame.
 
-    NO NEW INFERENTIAL CLAIM. The band comparison is descriptive in the primary
-    analysis and stays descriptive here: these rows carry point estimates and
-    their differences, no interval and no test, exactly like every other
-    sample-based robustness row. The CBO range remains a fixed published quantity
-    with no sampling uncertainty attached.
+    Returns
+    -------
+    pandas.DataFrame
+        One row per variant, weighting and statistic for the primary year.
+
+    Notes
+    -----
+    The primary values are computed with `_band_summary` on the primary
+    tract frame, not read from table 07. The rows are descriptive, like
+    the primary band comparison: point estimates and differences, no
+    interval and no test. The CBO range is a fixed published quantity.
     """
     rows: list[dict[str, object]] = []
     primary_band = _band_summary(df_fiar_by_year[PRIMARY_YEAR])
 
-    # Labels are DESCRIPTIONS of the parent check, deliberately not byte-copies
-    # of the variant tuples in run_rob3_policy_floor: those tuples are the
-    # single definition of what each variant changes, and a second copy of the
-    # same string here is a second thing that can drift.
+    # The labels describe the parent check and are not copies of the variant
+    # labels in run_rob3_policy_floor, which stay the one definition.
     for rid, label in (("ROB3", "parent check: stricter minimum-policy floor"),
                        ("ROB3b", "parent check: no cross-year and no vintage rescue")):
         rebuilt = rebuilt_by_variant.get(rid)
@@ -2408,29 +2915,23 @@ def build_band_robustness(
 # =============================================================
 # 12  ROB6 — THE ROBUSTNESS SUMMARY (r06)
 # =============================================================
-# WHAT A ROW OF r06 DECLARES ABOUT ITSELF
-#   row_kind           "estimate" or "audit". An audit measures a classification,
-#                      carries no estimate, and is not judged by the stability
-#                      tolerance.
-#   comparison_target  whether robustness_estimate is compared against the
-#                      PRIMARY ANALYSIS ESTIMATE or an INTERNAL REFERENCE computed
-#                      inside the check (ROB1's reference is its own 5-year
-#                      aggregate).
-#   conclusion_stable  within the tolerance AND the benchmark reading unchanged. A
-#                      row whose reading flips is SENSITIVE regardless of the
-#                      relative difference.
+# build_summary documents what every r06 row declares about itself. Each
+# _summary_rows_* helper takes `_row`, build_summary's row writer: a closure
+# over that call's row list and CBO estimate, hence not a module function.
 
 def _summary_rows_rob1(_row, r01: pd.DataFrame) -> None:
-    """ROB1's r06 row.
+    """Append ROB1's r06 row.
 
-    `_row` is build_summary's own row writer, passed in under its own name: a closure
-    over that call's row list and its CBO estimate, which is why it is not a module
-    function. build_summary's docstring documents every _summary_rows_* helper."""
-    # ROB1 — its reference value is its OWN ACS 5-year aggregate, computed inside
-    # the check, NOT the primary analysis estimate, and comparison_target says
-    # so. The aggregate is also not comparable to the CBO benchmark (a national
-    # mean premium over a national median income is not a tract distribution
-    # statistic), so no benchmark reading applies to it.
+    Parameters
+    ----------
+    _row : callable
+        The row writer of build_summary.
+    r01 : pandas.DataFrame
+        The ROB1 table.
+    """
+    # The reference is ROB1's own ACS 5-year aggregate, not the primary
+    # estimate. A national mean premium over a national median income is not
+    # comparable to the CBO benchmark, so no benchmark reading applies.
     if not r01.empty:
         r = r01[r01["year"] == PRIMARY_YEAR].iloc[0]
         _row("ROB1", GL.label("rob_ROB1"),
@@ -2450,17 +2951,22 @@ def _summary_rows_rob1(_row, r01: pd.DataFrame) -> None:
 
 
 def _summary_rows_rob1b(_row, r01b: pd.DataFrame) -> None:
-    """ROB1b's r06 row. `_row` is build_summary's row writer (see _summary_rows_rob1)."""
-    # ROB1b — the TRACT-LEVEL income-vintage check ROB1 structurally cannot be.
+    """Append ROB1b's r06 row.
+
+    Parameters
+    ----------
+    _row : callable
+        The row writer of build_summary.
+    r01b : pandas.DataFrame
+        The ROB1b table.
+    """
     if not r01b.empty:
         sub = r01b[r01b["year"] == PRIMARY_YEAR]
         if not sub.empty:
             r = sub.iloc[0]
-            # The reference is the CURRENT vintage on the SAME rows, so when the
-            # previous vintage does not cover every primary tract the comparison
-            # is internal to the check and must not be read against the published
-            # primary estimate: that difference would be sample composition, not
-            # denominator vintage.
+            # The reference is the current vintage on the same rows. Without
+            # full coverage the comparison is internal to the check: against
+            # the published primary estimate it would measure composition.
             complete = bool(r.get("coverage_complete", False))
             _row("ROB1b", GL.label("rob_ROB1b"),
                  str(r["assumption_changed"]),
@@ -2481,12 +2987,20 @@ def _summary_rows_rob1b(_row, r01b: pd.DataFrame) -> None:
 
 
 def _summary_rows_rob2(_row, cbo: dict[str, float], r02: pd.DataFrame) -> None:
-    """ROB2's four r06 rows: two levels and two differences. `_row` is
-    build_summary's row writer (see _summary_rows_rob1)."""
-    # ROB2
-    # A DECOMPOSITION, not one confounded row. The two LEVEL rows are compared
-    # against the primary estimate; the two DIFFERENCE rows are differences
-    # computed inside the check and carry their own intervals.
+    """Append ROB2's r06 rows: two levels and two differences.
+
+    The level rows are compared with the primary estimate; the difference
+    rows are computed inside the check and carry their own intervals.
+
+    Parameters
+    ----------
+    _row : callable
+        The row writer of build_summary.
+    cbo : dict
+        Primary CBO estimate, as from `primary_estimate`.
+    r02 : pandas.DataFrame
+        The ROB2 table.
+    """
     if not r02.empty:
         labels = {rid: GL.label(f"rob_{rid}") for rid in
                   ("ROB2a", "ROB2b", "ROB2a-ROB2b", "ROB2b-primary")}
@@ -2525,9 +3039,15 @@ def _summary_rows_rob2(_row, cbo: dict[str, float], r02: pd.DataFrame) -> None:
 
 
 def _summary_rows_rob3(_row, r03: pd.DataFrame) -> None:
-    """The r06 rows of ROB3 and ROB3b. `_row` is build_summary's row writer
-    (see _summary_rows_rob1)."""
-    # ROB3 / ROB3b
+    """Append the r06 rows of ROB3 and ROB3b.
+
+    Parameters
+    ----------
+    _row : callable
+        The row writer of build_summary.
+    r03 : pandas.DataFrame
+        The ROB3 table.
+    """
     for rid, label in (("ROB3", GL.label("rob_ROB3")),
                        ("ROB3b", GL.label("rob_ROB3b"))):
         sub = r03[(r03["robustness_id"] == rid) & (r03["year"] == PRIMARY_YEAR)]
@@ -2547,11 +3067,21 @@ def _summary_rows_rob3(_row, r03: pd.DataFrame) -> None:
 
 
 def _summary_rows_rob4(_row, cbo: dict[str, float], r04: pd.DataFrame) -> None:
-    """ROB4's r06 row: an audit row, never an estimate. `_row` is build_summary's
-    row writer (see _summary_rows_rob1)."""
-    # ROB4 — an AUDIT, not an estimate. Both estimate columns stay pd.NA and the
-    # number goes to audit_value beside the criterion that actually judges it, so
-    # a classification measure can never be read as a FIAR ratio.
+    """Append ROB4's r06 row, an audit row.
+
+    Both estimate columns stay pd.NA and the number goes to audit_value
+    beside its criterion, so a classification measure cannot be read as a
+    FIAR ratio. The primary year's row is used, else the last row.
+
+    Parameters
+    ----------
+    _row : callable
+        The row writer of build_summary.
+    cbo : dict
+        Primary CBO estimate, as from `primary_estimate`.
+    r04 : pandas.DataFrame
+        The ROB4 summary table.
+    """
     if not r04.empty:
         r = r04[r04["year"] == PRIMARY_YEAR].iloc[0] if (r04["year"] == PRIMARY_YEAR).any() \
             else r04.iloc[-1]
@@ -2583,12 +3113,24 @@ def _summary_rows_rob4(_row, cbo: dict[str, float], r04: pd.DataFrame) -> None:
 
 def _summary_rows_rob5(_row, cbo: dict[str, float], primary: dict[str, object],
                        r05: pd.DataFrame) -> None:
-    """ROB5's r06 rows, one per ratio. `_row` is build_summary's row writer
-    (see _summary_rows_rob1)."""
-    # ROB5 — one row per ratio, never a combined p-value. The contrast is the
-    # composition one: the primary estimate is the full-cross-section level read
-    # from the PRIMARY distribution table; the robustness estimate is the same
-    # ratio on the composition-fixed balanced panel.
+    """Append ROB5's r06 rows, one per ratio.
+
+    The primary estimate is the policy-weighted full-cross-section level
+    from table 02; the robustness estimate is the same ratio on the
+    balanced panel. A Holm-significant paired change makes the row not
+    stable.
+
+    Parameters
+    ----------
+    _row : callable
+        The row writer of build_summary.
+    cbo : dict
+        Primary CBO estimate, as from `primary_estimate`.
+    primary : dict
+        The result of `load_and_validate_primary`.
+    r05 : pandas.DataFrame
+        The ROB5 table.
+    """
     for ratio, stat_key in (("P90/P50", "p90_p50"), ("P95/P50", "p95_p50")):
         panel = r05[(r05["kind"] == "level_balanced_panel") & (r05["ratio"] == ratio)
                     & (r05["year"] == PRIMARY_YEAR)]
@@ -2621,11 +3163,15 @@ def _summary_rows_rob5(_row, cbo: dict[str, float], primary: dict[str, object],
 
 
 def _summary_rows_bands(_row, r07: pd.DataFrame) -> None:
-    """The r06 rows of the burden-band comparison. `_row` is build_summary's row
-    writer (see _summary_rows_rob1)."""
-    # BAND COMPARISON — its own row family: these rows recompute primary table
-    # 07's three statistics on the two rebuilt ROB3 samples. Descriptive, like the
-    # primary band comparison: point estimates only, no interval and no test.
+    """Append the r06 rows of the burden-band comparison.
+
+    Parameters
+    ----------
+    _row : callable
+        The row writer of build_summary.
+    r07 : pandas.DataFrame
+        The band table, as from `build_band_robustness`.
+    """
     if not r07.empty:
         stat_label = {
             "share_inside_reference_band": "share inside the CBO 0.5%-1.5% range",
@@ -2656,51 +3202,42 @@ def build_summary(
     r03: pd.DataFrame, r04: pd.DataFrame, r05: pd.DataFrame,
     r07: pd.DataFrame,
 ) -> pd.DataFrame:
-    """
-    One row per check and statistic (ROB6). States what changed, what was held
-    constant, the primary and robustness estimates side by side, retention, and
-    whether the SUBSTANTIVE conclusion changes.
+    """Build table r06 (ROB6), one row per check and statistic.
 
-    It deliberately produces NO H1 verdict: the H1 verdict is 09's, in
-    04_h1_summary. This table may only say whether a conclusion is stable.
+    Each row states what changed, what was held constant, the primary and
+    robustness estimates, retention and whether the conclusion is stable.
+    The table gives no H1 verdict; that is 09's, in 04_h1_summary.
 
-    THREE THINGS EVERY ROW DECLARES ABOUT ITSELF:
+    Parameters
+    ----------
+    primary : dict
+        The result of `load_and_validate_primary`.
+    r01, r01b, r02, r03, r04, r05, r07 : pandas.DataFrame
+        The check tables (r04 is the ROB4 summary).
 
-      row_kind           "estimate" or "audit". An audit row measures a
-                         classification, not a burden ratio, and cannot be
-                         judged by the stability tolerance. Its estimate columns
-                         are pd.NA and its number lives in audit_metric /
-                         audit_value.
-      comparison_target  whether robustness_estimate is compared against the
-                         PRIMARY ANALYSIS ESTIMATE or against an INTERNAL
-                         REFERENCE computed inside the check itself. ROB1's
-                         reference is its own ACS 5-year aggregate, which is not
-                         the primary estimate.
-      conclusion_stable  requires BOTH conditions:
-                         within tolerance AND the benchmark reading unchanged.
+    Returns
+    -------
+    pandas.DataFrame
+        Table r06.
 
-    THE BENCHMARK READING. STABILITY_TOLERANCE_REL defines stable as "within this
-    relative distance of the primary estimate AND does not change the benchmark
-    reading"; without the second half a check could move the estimate across the
+    Notes
+    -----
+    row_kind is "estimate" or "audit"; an audit row measures a
+    classification, has pd.NA estimates and its number in audit_value, and
+    is not judged by the tolerance. comparison_target says whether the
+    reference is the primary estimate or one computed inside the check.
+    conclusion_stable requires the tolerance and, for CBO-analog rows, an
+    unchanged benchmark reading, so that a check cannot cross the
     benchmark and still be called stable. The reading is
-    core.benchmark_verdict_directional evaluated at the robustness estimate, with
-    the primary interval TRANSPORTED to it (shifted by the difference in point
-    estimates). That transport is an assumption and is labelled as one in
-    benchmark_reading_basis: it asks whether the point estimate moved far enough
-    to flip the verdict, holding sampling variability fixed. It does not
-    re-estimate an interval, and a robustness row never gains an interval it did
-    not compute.
-
-    *primary* is load_and_validate_primary's result; *r01*, *r01b*, *r02*,
-    *r03*, *r04*, *r05* and *r07* are the check tables. Returns table r06, one
-    row per check and statistic.
+    core.benchmark_verdict_directional at the robustness estimate with the
+    primary interval shifted by the difference in point estimates; this
+    holds sampling variability fixed and re-estimates no interval.
     """
     cbo = primary_estimate(primary, "CBO")
     rows: list[dict[str, object]] = []
 
-    # Only a row whose statistic IS the CBO analog can have a benchmark reading:
-    # an upper-tail ratio or a band share is not comparable to a 0.8% burden
-    # benchmark, and giving it a reading would be a category error.
+    # Only a CBO-analog row has a benchmark reading: an upper-tail ratio or a
+    # band share is not comparable to a burden benchmark.
     def _reading(p_est: float, r_est: float) -> tuple[object, object, object]:
         if pd.isna(p_est) or pd.isna(r_est):
             return (pd.NA, pd.NA, pd.NA)
@@ -2724,8 +3261,8 @@ def build_summary(
 
         if benchmark_comparable:
             before, after, unchanged = _reading(p_est, r_est)
-            # BOTH conditions. A row whose reading flips is SENSITIVE however
-            # small the relative difference is.
+            # A row whose reading flips is sensitive however small the
+            # relative difference is.
             if unchanged is not pd.NA:
                 stable = bool(stable) and bool(unchanged)
         else:
@@ -2778,10 +3315,13 @@ def build_summary(
 # =============================================================
 
 def report_validation(primary: dict[str, object]) -> None:
-    """Print section 1: every primary input validated with its digest, and 09's
-    H1 verdict, which this battery reads and never re-decides.
+    """Print section 1: the validated primary tables and 09's H1 verdict.
 
-    *primary* is load_and_validate_primary's result. Returns nothing."""
+    Parameters
+    ----------
+    primary : dict
+        The result of `load_and_validate_primary`.
+    """
     print("=" * 70)
     print("SQ1 ROBUSTNESS - stability of the national FIAR results")
     print("=" * 70)
@@ -2795,18 +3335,37 @@ def report_validation(primary: dict[str, object]) -> None:
 
 
 def _fmt(value: object, width: int, dp: int = 4) -> str:
-    """A number, or 'n/a' where there is genuinely none. Never 0.0 for absent."""
+    """Format a number right-aligned, or "n/a" for a missing value.
+
+    Parameters
+    ----------
+    value : object
+        Number or NA.
+    width : int
+        Field width.
+    dp : int, default 4
+        Decimal places.
+
+    Returns
+    -------
+    str
+        The formatted field; a missing value never prints as 0.0.
+    """
     if pd.isna(value):
         return "n/a".rjust(width)
     return f"{float(value):{width}.{dp}f}"
 
 
 def report_checks(df_summary: pd.DataFrame) -> None:
-    """
-    ESTIMATE rows and AUDIT rows are printed in SEPARATE blocks with their own
-    criteria named. An audit measures a classification, not a burden ratio; it
-    cannot be judged by the stability tolerance, and the word "stable" must not
-    appear against a row whose criterion is not that tolerance.
+    """Print section 2: the estimate rows, then the audit rows.
+
+    The two blocks name their own criteria, so "stable" never appears
+    against an audit row, which the tolerance does not judge.
+
+    Parameters
+    ----------
+    df_summary : pandas.DataFrame
+        Table r06.
     """
     estimates = df_summary[df_summary["row_kind"] != "audit"]
     audits = df_summary[df_summary["row_kind"] == "audit"]
@@ -2853,19 +3412,21 @@ def report_checks(df_summary: pd.DataFrame) -> None:
 
 
 def report_stability(df_summary: pd.DataFrame, primary: dict[str, object]) -> None:
-    """Print section 3, do the substantive conclusions hold: each summary row's
-    interpretation, then the count of stable rows among those the tolerance
-    judges (audit and descriptive rows are counted apart).
+    """Print section 3: each row's interpretation and the stable count.
 
-    *df_summary* is table r06, *primary* load_and_validate_primary's result.
-    Returns nothing."""
+    Parameters
+    ----------
+    df_summary : pandas.DataFrame
+        Table r06.
+    primary : dict
+        The result of `load_and_validate_primary`.
+    """
     print("\n3. Do the substantive conclusions hold?")
     for _, r in df_summary.iterrows():
         print(f"   [{str(r['robustness_id']):<14}] {r['interpretation']}")
 
-    # Only rows the tolerance actually judges are counted. Audit rows and
-    # descriptive difference rows have no stability verdict, and folding them
-    # into an "N/M stable" tally would make that tally mean nothing.
+    # Only rows the tolerance judges are counted; audit and descriptive
+    # difference rows have no stability verdict.
     judged = df_summary[df_summary["conclusion_stable"].notna()]
     stable = judged[judged["conclusion_stable"].astype(bool)]
     n_audit = int((df_summary["row_kind"] == "audit").sum())
@@ -2887,7 +3448,11 @@ def report_stability(df_summary: pd.DataFrame, primary: dict[str, object]) -> No
 def report_warnings(warnings: list[str]) -> None:
     """Print section 4: the warnings requiring interpretation, or "none".
 
-    *warnings* are the run's warning lines. Returns nothing."""
+    Parameters
+    ----------
+    warnings : list of str
+        The run's warnings.
+    """
     print(f"\n4. Warnings requiring interpretation ({len(warnings)})")
     if not warnings:
         print("   none")
@@ -2896,11 +3461,17 @@ def report_warnings(warnings: list[str]) -> None:
 
 
 def report_outputs(written: list[str], manifest_path: str, runtime: float) -> None:
-    """Print section 5: every robustness output written, the manifest, the log
-    and the runtime.
+    """Print section 5: the outputs written, the manifest, log and runtime.
 
-    *written* are the files written (project-relative), *manifest_path* the
-    manifest's path, *runtime* in seconds. Returns nothing."""
+    Parameters
+    ----------
+    written : list of str
+        Project-relative paths written.
+    manifest_path : str
+        Path of the manifest.
+    runtime : float
+        Runtime in seconds.
+    """
     print("\n5. Robustness outputs")
     for p in written:
         print(f"   {p}")
@@ -2910,10 +3481,15 @@ def report_outputs(written: list[str], manifest_path: str, runtime: float) -> No
 
 
 def report_detail(tables: dict[str, pd.DataFrame], mode: str) -> None:
-    """Print every check table in full - full and debug modes only.
+    """Print every check table in full, in the full and debug modes only.
 
-    *tables* maps each table name to its frame (empty frames are skipped);
-    *mode* is one of REPORT_MODES ("summary", "full", "debug"). Returns nothing."""
+    Parameters
+    ----------
+    tables : dict
+        Table name mapped to its frame; empty frames are skipped.
+    mode : str
+        One of REPORT_MODES.
+    """
     if mode not in ("full", "debug"):
         return
     for name, df in tables.items():
@@ -2929,12 +3505,17 @@ def report_detail(tables: dict[str, pd.DataFrame], mode: str) -> None:
 # =============================================================
 
 def remove_stale_robustness_outputs(base_dir: str, warnings: list[str]) -> None:
-    """
-    Delete the flat data/processed/ robustness CSVs that
-    output/tables/sq1/robustness/ supersedes. Leaving them in place would put
-    two versions of the same check side by side.
+    """Delete the superseded flat robustness CSVs in data/processed.
 
-    Only files written by THIS analysis are removed.
+    Leaving them would put two versions of the same check side by side.
+    Only the listed files of this analysis are removed.
+
+    Parameters
+    ----------
+    base_dir : str
+        Repository root.
+    warnings : list of str
+        Extended in place with one line per removed file.
     """
     superseded = {
         "fiar_robustness_oneyear.csv":          OUT_R01,
@@ -2942,8 +3523,8 @@ def remove_stale_robustness_outputs(base_dir: str, warnings: list[str]) -> None:
         "fiar_robustness_min_policies.csv":     OUT_R03,
         "fiar_robustness_vintage_crosswalk.csv": OUT_R04,
         "fiar_concentration_full_sample.csv":   OUT_R05,
-        # The retired balanced-panel dispersion file; its successor is ROB5's
-        # paired-change rows.
+        # The balanced-panel dispersion files; ROB5's paired-change rows
+        # replace them.
         "fiar_panel_dispersion.csv":            OUT_R05,
         "fiar_panel_dispersion_bootstrap.csv":  OUT_R05,
     }
@@ -2956,16 +3537,27 @@ def remove_stale_robustness_outputs(base_dir: str, warnings: list[str]) -> None:
                             f"{PATHS.robustness_dir.replace(os.sep, '/')}/{replacement})")
 
 
-# Deliberately NOT core_io.write_table: this copy skips empty frames, so a
-# robustness check that produced no rows writes no file and appears in no
-# manifest. The shared writer has no such guard and would emit a header-only CSV.
 def write_table(df: pd.DataFrame, directory: str, filename: str,
                 written: list[str], base_dir: str) -> None:
-    """Write one check table as CSV (LF line endings) and record it.
+    """Write one check table as CSV with LF line endings and record it.
 
-    *df* is the table (an empty frame is not written), *directory* and
-    *filename* say where, *written* is extended with the project-relative path
-    (relative to *base_dir*). Returns nothing."""
+    Unlike core_io.write_table, this writer skips an empty frame, so a
+    check without rows writes no header-only CSV and appears in no
+    manifest.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        The table; an empty frame is not written.
+    directory : str
+        Output directory; created if needed.
+    filename : str
+        File name.
+    written : list of str
+        Extended in place with the project-relative path.
+    base_dir : str
+        Repository root.
+    """
     if df.empty:
         return
     os.makedirs(directory, exist_ok=True)
@@ -2981,24 +3573,46 @@ def write_manifest(
     input_paths_abs: list[str],
     producer_stale: list[dict[str, object]] | None = None,
 ) -> str:
-    """This run's provenance record, with the primary tables compared against
-    under depends_on_primary and the stability summary.
+    """Write the run's manifest, sq1_robustness_manifest.json of the basis.
 
-    *inputs* maps each input's project-relative path to its sha256 (recorded
-    through core_io.input_record), *input_paths_abs* lists them absolute;
-    *primary* gives the depends_on_primary digests; *outputs*, *warnings*,
-    *runtime_s*, *git* and *producer_stale* are recorded as given; *df_summary*
-    and *r08* give the result blocks. Writes the basis's
-    sq1_robustness_manifest.json and returns its project-relative path."""
+    Parameters
+    ----------
+    base_dir : str
+        Repository root.
+    primary : dict
+        The result of `load_and_validate_primary`; gives the
+        depends_on_primary digests and 09's H1 verdict.
+    inputs : dict
+        Project-relative input path mapped to its SHA-256.
+    outputs : list of str
+        Project-relative paths written.
+    warnings : list of str
+        The run's warnings.
+    runtime_s : float
+        Runtime in seconds.
+    df_summary : pandas.DataFrame
+        Table r06, recorded under checks.
+    git : dict
+        Git state from core_io.require_clean_working_tree.
+    r08 : pandas.DataFrame
+        The ROB7 grid, recorded under grid_reported_checks.
+    input_paths_abs : list of str
+        Absolute paths of all inputs.
+    producer_stale : list of dict or None, optional
+        Stale producer inputs overridden with --force.
+
+    Returns
+    -------
+    str
+        Project-relative path of the manifest.
+    """
     path = os.path.join(base_dir, PATHS.robustness_manifest)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     h1: pd.DataFrame = primary["tables"][PRIMARY_H1]             # type: ignore[index]
     extra: dict[str, object] = {
         "role": "robustness",
-        # WHICH DENOMINATOR every estimate in this battery was built on. Checked
-        # against the primary manifest's own block before any check runs, so a
-        # battery can never be compared against a primary tree built on another
-        # basis (assert_primary_manifest_basis).
+        # The denominator of every estimate; assert_primary_manifest_basis
+        # checks it against the primary manifest before any check runs.
         "income_basis": {
             "basis": BASIS.basis,
             "acs_table": BASIS.acs_table,
@@ -3019,12 +3633,10 @@ def write_manifest(
             "note": ("read-only. This run states no H1 verdict of its own and "
                      "writes no primary output."),
         },
-        # D4.4: with content_sha256 for an untracked intermediate (F-135)
+        # With content_sha256 for an untracked intermediate.
         "inputs": [core_io.input_record(p, h, base_dir) for p, h in inputs.items()],
-        # What ONE counted record is, in this run AND in the primary artefacts it
-        # compares against. assert_counting_unit_matches_config() has already
-        # proven the two agree; recording it here is what lets a reader confirm
-        # that without re-running anything.
+        # What one counted record is, here and in the primary artefacts;
+        # assert_counting_unit_matches_config() has checked that they agree.
         "counting_unit": {
             "in_force_mode": IN_FORCE_MODE,
             "snapshot_month_day": IN_FORCE_SNAPSHOT_MONTH_DAY,
@@ -3039,14 +3651,9 @@ def write_manifest(
         },
         "fiar_definitions": core.fiar_formulas(BASIS),
         "weighting_definitions": core.WEIGHTING_INTERPRETATION,
-        # Checks whose specification is NOT settled. The key is written even when
-        # the list is empty, so "no open decisions" is a statement this manifest
-        # makes rather than something a reader has to infer from a missing key.
-        #
-        # ROB7 is reported as a grid and no row on it is the result
-        # (preregistration A4; see run_rob7_income_precision). ROB7 stays absent
-        # from `checks` and from r06, whose estimate rows carry a stability
-        # verdict, and gets its own block below.
+        # Checks whose specification is not settled. The key is written even
+        # when empty, so "no open decisions" is stated, not inferred. ROB7 is
+        # absent from `checks` and gets its own block below.
         "open_decisions": [],
         "grid_reported_checks": [
             {
@@ -3078,10 +3685,8 @@ def write_manifest(
             {
                 "robustness_id": r["robustness_id"],
                 "label": r["robustness_label"],
-                # An AUDIT row has no estimate and no stability verdict, and a
-                # DIFFERENCE row has no primary estimate to compare against. Both
-                # are recorded as null rather than coerced to a number or to
-                # False, which would read as a measured result.
+                # Missing values of audit and difference rows are written as
+                # null, not coerced to a number or False.
                 "row_kind": r["row_kind"],
                 "comparison_target": r["comparison_target"],
                 "assumption_changed": r["assumption_changed"],
@@ -3138,11 +3743,24 @@ def write_manifest(
 # =============================================================
 
 def _resolve_run_dirs() -> tuple[str, str, str, str, str]:
-    """Every root and directory main() works with, resolved in ONE place.
+    """Resolve every root and directory main() works with.
 
-    The base_dir joins address the repository tree (X-025); 09b is primary-only
-    (PASS-1), so they cannot diverge from RUN_ROOT. raw_dir from base_dir is
-    correct: data/raw is repository-level."""
+    09b is primary-only, so the base_dir joins cannot diverge from
+    RUN_ROOT; data/raw is repository-level.
+
+    Returns
+    -------
+    base_dir : str
+        Repository root.
+    proc_dir : str
+        The data/processed directory under RUN_ROOT.
+    raw_dir : str
+        The data/raw directory.
+    rob_dir : str
+        The basis's robustness directory.
+    nfip_path : str
+        Path of the NFIP analysis extract.
+    """
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
     raw_dir  = os.path.join(base_dir, RAW_DATA_DIR)
@@ -3152,7 +3770,23 @@ def _resolve_run_dirs() -> tuple[str, str, str, str, str]:
 
 
 def _load_primary_frames(proc_dir: str) -> dict[int, pd.DataFrame]:
-    """The fiar_tract frame of every year, validated and checked against this run's basis."""
+    """Load and validate every year's tract file for this run's basis.
+
+    Parameters
+    ----------
+    proc_dir : str
+        The run's data/processed directory.
+
+    Returns
+    -------
+    dict
+        Year mapped to the fiar_tract frame.
+
+    Raises
+    ------
+    FileNotFoundError
+        If a year's tract file is missing.
+    """
     df_fiar_by_year: dict[int, pd.DataFrame] = {}
     for year in YEARS:
         path = os.path.join(proc_dir, fiar_tract_filename(year))
@@ -3172,7 +3806,35 @@ def _run_checks(
     df_reference: pd.DataFrame, cpi_u: dict[int, float], warnings: list[str],
     primary: dict[str, object],
 ) -> tuple[pd.DataFrame, ...]:
-    """The battery, in its fixed order; the DuckDB connection lives and dies in here."""
+    """Run the checks in their fixed order.
+
+    The DuckDB connection is opened and closed here.
+
+    Parameters
+    ----------
+    proc_dir : str
+        The run's data/processed directory.
+    raw_dir : str
+        The run's data/raw directory.
+    nfip_path : str
+        Path of the NFIP analysis extract.
+    df_fiar_by_year : dict
+        Year mapped to the primary FIAR tract frame.
+    df_reference : pandas.DataFrame
+        ACS reference table.
+    cpi_u : dict
+        Year mapped to the CPI-U annual average.
+    warnings : list of str
+        Extended in place.
+    primary : dict
+        The result of `load_and_validate_primary`.
+
+    Returns
+    -------
+    tuple of pandas.DataFrame
+        The tables r01, r01b, r02, r03, r04, r04_tract, r05, r06, r07 and
+        r08.
+    """
     con = duckdb.connect()
     con.execute("SET memory_limit='3GB'")
     con.execute("SET threads=2")
@@ -3201,8 +3863,21 @@ def _write_tables(
     r07: pd.DataFrame, r08: pd.DataFrame, rob_dir: str, written: list[str], base_dir: str,
     warnings: list[str],
 ) -> None:
-    """Retire the flat predecessors, write the ten tables, and refuse anything written
-    outside the robustness directory."""
+    """Remove superseded files, write the ten tables and check their paths.
+
+    Parameters
+    ----------
+    r01, r01b, r02, r03, r04, r04_tract, r05, r06, r07, r08 : pandas.DataFrame
+        The ten tables, as returned by `_run_checks`.
+    rob_dir : str
+        The basis's robustness directory.
+    written : list of str
+        Extended in place with the paths written.
+    base_dir : str
+        Repository root.
+    warnings : list of str
+        Extended in place.
+    """
     remove_stale_robustness_outputs(base_dir, warnings)
     write_table(r01, rob_dir, OUT_R01, written, base_dir)
     write_table(r01b, rob_dir, OUT_R01B, written, base_dir)
@@ -3219,12 +3894,29 @@ def _write_tables(
 
 def _hashed_inputs(base_dir: str, proc_dir: str, raw_dir: str,
                    nfip_path: str) -> tuple[list[str], dict[str, str]]:
-    """Every file the battery reads, and the hash of each one that exists."""
-    # EVERY file the battery reads, so the manifest hashes what the run actually
-    # depended on. The geography files and the per-year ACS inputs are listed
-    # because ROB1b, ROB2, ROB3/ROB3b and ROB4 reproduce 07's geography from them:
-    # a robustness claim built on an unrecorded relationship file cannot be
-    # attributed to the sample it describes.
+    """List the files the manifest hashes and hash each one that exists.
+
+    The geography files and per-year ACS inputs are included because
+    ROB1b, ROB2, ROB3/ROB3b and ROB4 rebuild 07's geography from them.
+
+    Parameters
+    ----------
+    base_dir : str
+        Repository root.
+    proc_dir : str
+        The run's data/processed directory.
+    raw_dir : str
+        The run's data/raw directory.
+    nfip_path : str
+        Path of the NFIP analysis extract.
+
+    Returns
+    -------
+    input_paths : list of str
+        Absolute paths of the inputs.
+    inputs : dict
+        Project-relative path mapped to SHA-256, for the existing files.
+    """
     input_paths = [nfip_path, os.path.join(base_dir, ACS_REFERENCE_PATH),
                    os.path.join(base_dir, core_io.CPI_U_REFERENCE_PATH),
                    os.path.join(proc_dir, unmatched_tracts_filename()),
@@ -3244,7 +3936,27 @@ def _print_report(
     r02: pd.DataFrame, r03: pd.DataFrame, r04: pd.DataFrame, r04_tract: pd.DataFrame,
     r05: pd.DataFrame, r07: pd.DataFrame, r08: pd.DataFrame, report_mode: str,
 ) -> None:
-    """The console report, in its fixed order."""
+    """Print the console report in its fixed order.
+
+    Parameters
+    ----------
+    primary : dict
+        The result of `load_and_validate_primary`.
+    r06 : pandas.DataFrame
+        The summary table.
+    warnings : list of str
+        The run's warnings.
+    written : list of str
+        Paths written.
+    manifest_path : str
+        Path of the manifest.
+    started : float
+        Start time from time.time().
+    r01, r01b, r02, r03, r04, r04_tract, r05, r07, r08 : pandas.DataFrame
+        The check tables, printed in full by `report_detail`.
+    report_mode : str
+        One of REPORT_MODES.
+    """
     report_validation(primary)
     report_checks(r06)
     report_stability(r06, primary)
@@ -3256,19 +3968,19 @@ def _print_report(
 
 
 def main(report_mode: str = "summary") -> None:
-    """Entry point: the SQ1 robustness battery for one income basis (primary run
-    only).
+    """Run the SQ1 robustness battery for one income basis.
 
-    Refuses to run in a pass. Checks 09's producer record and that 09's tables
-    are current, runs ROB1-ROB5, ROB7 (the income-precision grid, r08) and the
-    band coverage of primary table 07 (r07), writes the r0x tables and the r06
-    summary under the
-    basis's robustness directory, proves no primary table was modified, prints
-    the report in *report_mode* (one of REPORT_MODES) and writes the manifest.
-    Returns nothing."""
-    # X-025 / PASS-1: defined for the primary pass only; raises before
-    # anything is read or any log is opened.
-    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
+    The function validates the inputs and producer records, runs the
+    checks, writes the tables and the manifest, proves that no primary
+    table changed and prints the report.
+
+    Parameters
+    ----------
+    report_mode : str, default "summary"
+        One of REPORT_MODES.
+    """
+    # Primary pass only; raises before anything is read or a log is opened.
+    core_io.utf8_console()      # UTF-8 console, whatever the caller set
     core_io.require_primary_run("09b_SQ1_robustness")
     started = time.time()
     base_dir, proc_dir, raw_dir, rob_dir, nfip_path = _resolve_run_dirs()
@@ -3278,11 +3990,9 @@ def main(report_mode: str = "summary") -> None:
 
     git = core_io.require_clean_working_tree(base_dir, ALLOW_DIRTY, "09b_SQ1_robustness.py")
 
-    # Every declared input must exist, and the two stages whose outputs this
-    # battery reads must still describe the inputs they read: 09's manifest for
-    # the tract files, the primary tables and the unmatched-tract log, 07's for
-    # the ACS tables, raw extracts and geography files the battery re-reads.
-    # Silent when current; a refusal names the producer, the file and both digests.
+    # Every declared input must exist, and 09's and 07's manifests must still
+    # describe the inputs they read. A refusal names the producer, the file
+    # and both digests.
     core_io.validate_inputs(stage_inputs(base_dir, proc_dir, nfip_path), base_dir)
     producer_stale: list[dict[str, object]] = []
     for manifest_path, produced_by in producer_manifests(base_dir):
@@ -3295,15 +4005,13 @@ def main(report_mode: str = "summary") -> None:
 
     df_fiar_by_year = _load_primary_frames(proc_dir)
 
-    # Before any check runs: the primary frames on disk and the re-aggregations
-    # this battery is about to perform must count the same thing, and must be
-    # built on the same income denominator.
+    # Before any check: the primary frames and the re-aggregations must use
+    # the same counting unit and income denominator.
     assert_counting_unit_matches_config(df_fiar_by_year)
     assert_primary_manifest_basis(base_dir)
 
     df_reference = load_acs_reference(base_dir)
-    # The CPI-U annual averages, read and validated from the version-controlled
-    # reference table before anything deflates. Same file and same loader 09 uses.
+    # CPI-U annual averages, with the same file and loader as 09.
     cpi_u = core_io.load_cpi_u(base_dir, YEARS)
 
     r01, r01b, r02, r03, r04, r04_tract, r05, r06, r07, r08 = _run_checks(
@@ -3347,7 +4055,7 @@ if __name__ == "__main__":
                              "overridden.")
     args = parser.parse_args()
 
-    # Resolved BEFORE the log is opened: the log path is basis-dependent.
+    # Resolved before the log is opened: the log path depends on the basis.
     set_income_basis(args.income_basis)
 
     _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

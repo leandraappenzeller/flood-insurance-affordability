@@ -1,14 +1,15 @@
-"""test_figures_registry.py - 13's figure registry and the core_geo key helpers
+"""Tests for the figure registry of 13_figures.py and the core_geo key helpers.
 
-COVERS    13_figures; core_geo.{geoid, geoids, join_tracts, parent_geoid,
-          successor_rescue}
-PINS      runs git (git history / working-tree state)
-FIXTURES  fig
-DATA      reads tracked output/ tables
-REGISTER  CL-4.8
+The tests check that every registered figure has unique stems and
+declared inputs, that no function of 13_figures spells a path or joins
+geography outside core_geo, and that the core_geo helpers pad, join and
+rescue keys correctly.
 
-The figure registry of src/13_figures.py, and the core_geo key helpers it
-joins through."""
+Notes
+-----
+Runs git ls-files (skipped without git) and reads tracked output/ tables;
+the raw-relationship figure test uses synthetic panels.
+"""
 
 import ast
 import importlib.util
@@ -31,7 +32,13 @@ import core_geo  # noqa: E402
 
 @pytest.fixture(scope="module")
 def fig():
-    """13_figures.py, loaded once for the module."""
+    """Load 13_figures.py once for the module.
+
+    Returns
+    -------
+    module
+        The loaded 13_figures module.
+    """
     spec = importlib.util.spec_from_file_location("figures_registry_probe", FIG_PATH)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -48,9 +55,11 @@ def test_stems_unique_and_groups_allowed(fig):
 
 
 def test_the_2020_benchmark_figure_is_registered(fig):
-    """SQ1-2020 (FIG-B20): group sq1, its PNG, and exactly its six inputs - the
-    two tract files (equal-tract FIAR_median) and 09f's tables 03/04/05 beside
-    09's table 03."""
+    """The 2020 benchmark figure has group sq1, its PNG and its six inputs.
+
+    The inputs are the two tract files (equal-tract FIAR_median) and 09f's
+    tables 03, 04 and 05 beside 09's table 03.
+    """
     f = next(x for x in fig.FIGURES if x.stem == "fiar_benchmark_2020_vs_2024")
     assert f.group == "sq1"
     assert f.output == "output/figures/sq1/fiar_benchmark_2020_vs_2024.png"
@@ -82,7 +91,18 @@ def test_every_input_is_tracked_or_has_a_producer(fig):
 
 
 def _code_literals(tree):
-    """String constants inside function bodies, docstrings excluded."""
+    """Yield the string constants inside function bodies, except docstrings.
+
+    Parameters
+    ----------
+    tree : ast.Module
+        The parsed source.
+
+    Yields
+    ------
+    tuple of (int, str)
+        Line number and value of each constant.
+    """
     docs = {id(n.body[0].value) for n in ast.walk(tree)
             if isinstance(n, (ast.Module, ast.FunctionDef, ast.ClassDef)) and n.body
             and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
@@ -141,10 +161,13 @@ def test_successor_rescue_keeps_the_highest_rank():
 
 
 def test_raw_relationship_draws_bins_clipping_and_tau(fig, tmp_path):
-    """CL-4.8: on synthetic per-cell panels, sq2_raw_by_fiar draws 20 bins,
-    counts the points outside the 1st-99th percentile of y, draws the tau_hat
-    line at the summary's value and shades a band only where the HLS set does
-    not cover the full support (2026-10-26: the band is the HLS hull)."""
+    """The raw-relationship figure draws bins, clipping counts and tau_hat.
+
+    On synthetic per-cell panels, sq2_raw_by_fiar draws 20 bins, counts the
+    points outside the 1st-99th percentile of y, draws the tau_hat line at
+    the summary's value and shades the HLS hull only where the HLS set does
+    not cover the full support.
+    """
     rng = np.random.default_rng(7)
     n = 800
     uid = [f"u{i:04d}" for i in range(n)]

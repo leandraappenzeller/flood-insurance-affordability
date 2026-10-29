@@ -1,36 +1,16 @@
-"""test_sq2_imposed_tau.py - an imposed threshold is imposed
+"""Tests that 10b's imposed-threshold variant fits at the given tau.
 
-COVERS    10_SQ2_threshold.{apply_outcome_base_filters, build_threshold_grid,
-          drop_incomplete, estimate_eta_hat_sq, estimate_threshold,
-          fit_regime_ols} +3 more; 10b_SQ2_robustness._variant_estimate;
-          core_io.load_sibling
-PINS      -
-FIXTURES  -
-DATA      synthetic only
-REGISTER  D5
+The `imposed_cer_tau` variant of 10b_SQ2_robustness evaluates CDI and DII
+at CER's estimated threshold, so neither its estimate nor its inference
+may re-search tau (see docs/decisions_sq2.md). The tests check that the
+imposed path fits at exactly that tau, matches a direct fit there, does
+not depend on the seed and reports no existence test and no location
+interval. They also check that a free variant reproduces the primary
+Stage 2b confidence set of 10_SQ2_threshold.
 
-THE BUG THIS PINS, AND WHY IT IS ITS OWN THING. `10b_SQ2_robustness.py`'s
-`imposed_cer_tau` variant evaluates CDI and DII **at CER's estimated threshold**.
-It used to obtain its intervals from `bootstrap_threshold_and_slope`, which
-RE-SEARCHES tau inside every bootstrap draw. So the variant's inference described
-a threshold that had been re-estimated per draw, not the CER threshold it claimed
-to impose — the point estimate honoured the imposition and the uncertainty around
-it did not.
-
-THIS IS NOT A CONSEQUENCE OF EQUAL-TRACT WEIGHTING. The bug existed under policy
-weighting and would have survived the weighting change untouched; it disappears
-because the pairs bootstrap was deleted, which is a different decision again. Any
-movement in the `imposed_cer_tau` rows of `threshold_h3_robustness.csv` is
-therefore attributable to THIS fix and must not be read as an effect of the H3
-estimand. See docs/decisions_sq2.md, entry D5.
-
-WHAT IS ASSERTED. That the imposed path (a) fits at exactly the tau it was given,
-(b) never calls anything that searches, and (c) gives numerically identical
-results to a direct fit at that tau. Property (b) is checked structurally as well
-as behaviourally: a fit that happens to agree today would not stop a future edit
-from reintroducing a search.
-
-This test WRITES NOTHING.
+Notes
+-----
+Synthetic data only; the tests write nothing.
 """
 
 from __future__ import annotations
@@ -53,7 +33,22 @@ rob = core_io.load_sibling("10b_SQ2_robustness.py", "_robustness_for_imposed_tau
 
 
 def _frame(n: int = 600, seed: int = 5) -> pd.DataFrame:
-    """A panel with a break at 0.020 — deliberately NOT where we will impose."""
+    """Build a synthetic CER panel with a break at FIAR 0.020.
+
+    The break lies away from the imposed tau on purpose.
+
+    Parameters
+    ----------
+    n : int, default 600
+        Number of tracts.
+    seed : int, default 5
+        Seed of the noise.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per tract with FIAR_median, CER, weights and clusters.
+    """
     rng = np.random.default_rng(seed)
     q = np.linspace(0.002, 0.05, n)
     y = np.where(q <= 0.020, 0.05 + 1.0 * q, -0.30 + 18.0 * q) + rng.normal(0, 0.01, n)
@@ -69,8 +64,8 @@ def _frame(n: int = 600, seed: int = 5) -> pd.DataFrame:
     })
 
 
-# A tau far from the true break, so a re-searching implementation could not
-# possibly land on it by accident.
+# A tau far from the true break, so a re-searching implementation cannot
+# land on it by accident.
 IMPOSED_TAU = 0.0345
 
 
@@ -81,15 +76,17 @@ class TestTheImposedThresholdIsUsedVerbatim:
         y = df["CER"].to_numpy(float)
         X = np.empty((len(y), 0))
         fit = tr.fit_regime_ols(y, q, X, IMPOSED_TAU)
-        # the regime split is the one IMPOSED_TAU induces, not the true break's
+        # The regime split is the one IMPOSED_TAU induces, not the true break's.
         n_below = int((q <= IMPOSED_TAU).sum())
         assert int(fit["d"].sum()) == n_below
         assert n_below != int((q <= 0.020).sum()), \
             "the imposed tau must induce a different split from the true break"
 
     def test_free_search_would_have_chosen_somewhere_else(self) -> None:
-        """Guard the guard: if the free estimator happened to pick IMPOSED_TAU,
-        the tests below could not distinguish imposing from searching."""
+        """Check that a free search does not pick the imposed tau.
+
+        Otherwise the other tests could not tell imposing from searching.
+        """
         df = _frame()
         q = df["FIAR_median"].to_numpy(float)
         y = df["CER"].to_numpy(float)
@@ -100,9 +97,11 @@ class TestTheImposedThresholdIsUsedVerbatim:
         assert tau_free != IMPOSED_TAU
 
     def test_imposed_results_equal_a_direct_fit_at_that_tau(self) -> None:
-        """The behavioural statement: imposing tau must give exactly what fitting
-        at tau gives — same coefficients, same HC0 slope inference, same fitted
-        values at the threshold."""
+        """Check that imposing tau gives exactly a direct fit at tau.
+
+        Coefficients, HC0 slope inference and fitted values at the threshold
+        must agree.
+        """
         df = _frame()
         q = df["FIAR_median"].to_numpy(float)
         y = df["CER"].to_numpy(float)
@@ -122,9 +121,10 @@ class TestTheImposedThresholdIsUsedVerbatim:
             assert got[key] == pytest.approx(direct[key], rel=0, abs=1e-12), key
 
     def test_imposed_path_runs_no_existence_test(self) -> None:
-        """An imposed tau has no threshold of its own to test for, so the variant
-        must report NaN rather than a p-value borrowed from a search it did not
-        run."""
+        """Check that the imposed path reports a NaN existence p-value.
+
+        An imposed tau has no threshold of its own to test for.
+        """
         df = _frame()
         got = rob._variant_estimate(tr, df, "CER", "FIAR_median",
                                     tr.MIN_REGIME_FRAC, n_boot=5, seed=1,
@@ -137,8 +137,10 @@ class TestNothingInTheImposedPathCanSearch:
 
 
     def test_imposed_tau_is_reproducible_and_seed_independent(self) -> None:
-        """With no bootstrap left in the imposed path, the result is deterministic:
-        two different seeds must give bit-identical output."""
+        """Check that two seeds give bit-identical imposed results.
+
+        The imposed path runs no bootstrap, so it is deterministic.
+        """
         df = _frame()
         a = rob._variant_estimate(tr, df, "CER", "FIAR_median", tr.MIN_REGIME_FRAC,
                                   n_boot=5, seed=1, fixed_tau=IMPOSED_TAU)
@@ -152,8 +154,10 @@ class TestNothingInTheImposedPathCanSearch:
 
 class TestImposingIsDifferentFromSearching:
     def test_imposed_and_free_results_actually_differ(self) -> None:
-        """If imposing and searching gave the same numbers on this panel, every
-        test above would pass vacuously."""
+        """Check that imposed and free results differ on this panel.
+
+        Otherwise every test above would pass vacuously.
+        """
         df = _frame()
         imposed = rob._variant_estimate(tr, df, "CER", "FIAR_median", tr.MIN_REGIME_FRAC,
                                         n_boot=5, seed=1, fixed_tau=IMPOSED_TAU)
@@ -164,24 +168,26 @@ class TestImposingIsDifferentFromSearching:
 
 
 # =============================================================
-# STAGE 2b in 10b — requirement L of the Stage-2b brief
+# STAGE 2b in 10b
 # =============================================================
 
 class TestStage2bIsTheSameProcedureInBothFiles:
-    """10b must not grow a second threshold-uncertainty implementation. Every
-    robustness variant that ESTIMATES its threshold gets the LR confidence set
+    """Check that 10b uses 10_SQ2_threshold's Stage 2b procedure.
+
+    Every variant that estimates its threshold takes the LR confidence set
     from 10_SQ2_threshold's own functions, so a change to the method changes
-    both files at once or neither."""
+    both files or neither.
+    """
 
     @staticmethod
     def _stage2_frame(n: int = 1500, seed: int = 2) -> pd.DataFrame:
-        """A panel on which STAGE 2b actually SUCCEEDS, so the comparison is
-        between two computed sets rather than two identical failures. _frame()'s
-        evenly-spaced q with homoskedastic noise sends the r2 quadratic negative
-        at tau_hat; drawing q at random and letting the noise scale with q keeps
-        the nuisance-scale fit well posed. The seed is one on which the set comes
-        out NON-DEGENERATE (many candidates accepted, one component), so the
-        comparison below is between two computed sets, not two empty ones."""
+        """Build a panel on which Stage 2b yields a non-degenerate set.
+
+        Evenly spaced q with homoskedastic noise, as in _frame, sends the r2
+        quadratic negative at tau_hat. Random q with noise that scales with q
+        keeps the nuisance-scale fit well posed, and this seed gives a set
+        with many accepted candidates and one component.
+        """
         rng = np.random.default_rng(seed)
         q = rng.uniform(0.001, 0.03, n)
         below = q <= 0.012
@@ -200,14 +206,15 @@ class TestStage2bIsTheSameProcedureInBothFiles:
         })
 
     def test_a_free_variant_reproduces_the_primary_stage_2_set(self) -> None:
-        """Requirement L. On the same data and the same settings, 10b's free
-        (non-imposed, bivariate, no-controls) variant must return EXACTLY the
-        Stage-2b set the primary path computes — same eta, same bounds, same
-        component count, same flags. Bit-identical, because it is the same
-        code on the same inputs, not a parallel derivation."""
+        """Check that 10b's free variant reproduces the primary Stage 2b set.
+
+        On the same data and settings, the free bivariate variant without
+        controls must return bit-identical eta, bounds, component count and
+        flags, because it runs the same code on the same inputs.
+        """
         df = self._stage2_frame()
 
-        # --- the primary path, spelled out (this IS 10_SQ2_threshold's Stage 2)
+        # --- the primary path of 10_SQ2_threshold's Stage 2, spelled out
         sub = tr.drop_incomplete(
             tr.apply_outcome_base_filters(df, "CER", []).copy(),
             ["CER", "FIAR_median"], "REF", [])
@@ -218,18 +225,17 @@ class TestStage2bIsTheSameProcedureInBothFiles:
                                        tr.MIN_REGIME_FRAC)
         tau_hat, sse_seq, fit = tr.estimate_threshold(y, q, X, grid)
         eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat)
-        # The property under test is that the two files run the SAME Stage-2b
-        # procedure — not that it succeeds. Since nonpar=2 became primary it can
-        # legitimately fail (degenerate plug-in bandwidth), and when it does BOTH
-        # sides must fail identically. Agreement is the invariant either way.
+        # The test checks that both files run the same Stage 2b procedure, not
+        # that it succeeds. With nonpar=2 as primary it can fail (degenerate
+        # plug-in bandwidth); the test then skips.
         if not eta["ok"]:
             assert eta["nonpar"] == tr.ETA_NONPAR_PRIMARY
             pytest.skip(f"Stage 2b primary unavailable on this sample: "
                         f"{eta['failure_reason'][:80]}")
         lr = tr.lr_sequence_and_ci(sse_seq, grid, fit["sse"], len(y),
                                    eta["eta_hat_sq"])
-        # anti-vacuity: a set that accepted one candidate, or every candidate,
-        # would let a broken 10b agree with the primary by accident.
+        # A set that accepted one candidate, or every candidate, would let a
+        # broken 10b agree with the primary by accident.
         assert 1 < lr["n_accepted_robust"] < lr["n_candidates"]
 
         # --- 10b's free variant
@@ -250,10 +256,12 @@ class TestStage2bIsTheSameProcedureInBothFiles:
 
 
     def test_an_imposed_variant_gets_no_location_interval(self) -> None:
-        """An imposed threshold was not estimated here, so it has no sampling
-        distribution of its own to invert. Reporting CER's interval beside
-        CDI/DII's imposed tau would attribute CER's uncertainty to a number that
-        was handed to them."""
+        """Check that an imposed variant reports no tau confidence set.
+
+        An imposed threshold has no sampling distribution of its own to
+        invert; CER's interval beside CDI's or DII's imposed tau would
+        attribute CER's uncertainty to them.
+        """
         df = _frame()
         got = rob._variant_estimate(tr, df, "CER", "FIAR_median",
                                     tr.MIN_REGIME_FRAC, n_boot=5, seed=1,
@@ -267,8 +275,7 @@ class TestStage2bIsTheSameProcedureInBothFiles:
         assert got["tau_ci_covers_full_support"] is False
 
     def test_a_stage_2b_failure_does_not_fail_the_variant(self) -> None:
-        """Stage 2b is quarantined in 10b too: an imposed variant has no
-        confidence set at all, and still returns a complete, usable row."""
+        """Check that a variant without a tau set still returns a full row."""
         df = _frame()
         got = rob._variant_estimate(tr, df, "CER", "FIAR_median",
                                     tr.MIN_REGIME_FRAC, n_boot=5, seed=1,

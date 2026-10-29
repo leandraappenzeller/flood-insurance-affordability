@@ -1,31 +1,18 @@
-"""test_fiar.py - the FIAR calculation
+"""Tests for the tract FIAR calculation and the policy-weighted quantile.
 
-COVERS    07_acs_nfip_match; core_stats.weighted_quantiles;
-          sq1_core.compute_fiar_ratios
-PINS      -
-FIXTURES  make_policy (conftest), nfip_sample (conftest), acs_sample (conftest)
-DATA      synthetic only
-REGISTER  -
+FIAR (Flood Insurance Affordability Ratio) is a tract's mean SFH premium
+(policyCost) divided by its median household income. The tests run a
+local helper that mirrors 07_acs_nfip_match.py and takes the ratio from
+sq1_core.compute_fiar_ratios, and they check
+core_stats.weighted_quantiles. Every expected value is computed by hand
+from the test inputs and documented inline, so it does not depend on the
+code under test.
 
-FIAR = Flood Insurance Affordability Ratio
-     = mean SFH premium (policyCost) / median household income
-       aggregated at the census-tract level.
-
-All expected values are computed by hand from the test inputs and
-documented inline. This is the scientific testing standard: the
-expected result must be derivable independently of the code under test.
-
-Test structure
---------------
-TestFiarFormula        — core formula correctness
-TestFiarEdgeCases      — null income, zero income, single-policy tracts
-TestFiarAggregation    — tract-level groupby and year filtering
-TestFiarOnSample       — property-based tests on the real test sample
-                         (skipped if fixture files not present)
-TestFiarKFormula       — FIAR_k hand-computed values for all 16 brackets
-TestMinPoliciesFilter  — boundary cases for the >= MIN_POLICIES_PER_TRACT filter
-TestWeightedPercentile — policy-weighted P50 differs from unweighted median
-TestInnerJoinDrops     — territory tracts (no ACS match) are dropped and counted
+Notes
+-----
+Synthetic data, built with make_policy from conftest, except
+TestFiarOnSample, which uses the nfip_sample and acs_sample fixtures and
+is skipped when their files are absent.
 """
 
 from __future__ import annotations
@@ -38,9 +25,8 @@ import pandas as pd
 import pytest
 from conftest import make_policy
 
-# The canonical FIAR / weighted-quantile implementations, so these tests exercise
-# the shipped code rather than a local copy of it (sq1_core is side-effect-free,
-# so importing it here runs nothing and writes nothing).
+# Import the shipped FIAR and weighted-quantile code, not a local copy.
+# Importing sq1_core runs nothing and writes nothing.
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 
@@ -48,34 +34,33 @@ import core_stats
 import sq1_core as _core
 
 # =============================================================
-# HELPER: minimal FIAR computation (mirrors 06_fiar.py logic)
+# HELPER: minimal FIAR computation
 # =============================================================
 
 def compute_fiar(df_nfip: pd.DataFrame, df_acs: pd.DataFrame,
                  year: int) -> pd.DataFrame:
-    """
-    Minimal FIAR implementation for testing purposes.
+    """Compute tract FIAR for one year with a minimal pipeline.
 
-    Mirrors 07_acs_nfip_match.py: filters NFIP to policies in force during *year*
-    using the standard FEMA in-force condition, then aggregates to tract level
-    and joins ACS B19013 median household income.
+    The helper mirrors 07_acs_nfip_match.py: it keeps the policies in force
+    during `year` under the standard FEMA in-force condition, aggregates
+    them to tracts and joins ACS B19013 median household income.
 
     Parameters
     ----------
-    df_nfip : pd.DataFrame
-        NFIP policies with columns: censusTract, policyCost,
-        policyEffectiveDate, policyTerminationDate.
-    df_acs : pd.DataFrame
-        ACS B19013 estimates with columns: fips11, median_hh_income.
-        Pass the year-specific slice — no internal year filter is applied.
+    df_nfip : pandas.DataFrame
+        NFIP policies with the columns censusTract, policyCost,
+        policyEffectiveDate and policyTerminationDate.
+    df_acs : pandas.DataFrame
+        ACS B19013 estimates with the columns fips11 and median_hh_income,
+        already restricted to the year; the helper applies no year filter.
     year : int
         Analysis year (2023 or 2024).
 
     Returns
     -------
-    pd.DataFrame
-        Tract-level DataFrame with columns:
-        fips11, mean_premium, median_hh_income, fiar, n_policies.
+    pandas.DataFrame
+        One row per tract with fips11, mean_premium, median_hh_income,
+        fiar and n_policies.
     """
     yr_start = pd.Timestamp(f"{year}-01-01")
     yr_end   = pd.Timestamp(f"{year}-12-31")
@@ -98,11 +83,11 @@ def compute_fiar(df_nfip: pd.DataFrame, df_acs: pd.DataFrame,
     )
 
     merged = tract_agg.merge(acs_yr, on="fips11", how="left")
-    # The ratio itself comes from the canonical implementation, not from a local
-    # division, so these tests fail if sq1_core's FIAR formula ever changes.
-    # compute_fiar_ratios needs a median_premium column; this legacy helper only
-    # builds mean_premium, so the tract mean stands in for both and only the
-    # mean-premium ratio (FIAR_mean, the Choi definition) is read back.
+    # The ratio comes from sq1_core rather than a local division, so these
+    # tests fail if the shipped FIAR formula changes. compute_fiar_ratios
+    # needs a median_premium column; the helper builds only mean_premium, so
+    # the tract mean stands in for both and only the mean-premium ratio
+    # (FIAR_mean, the Choi definition) is read back.
     merged["median_premium"] = merged["mean_premium"]
     merged = _core.compute_fiar_ratios(merged)
     merged["fiar"] = merged[_core.FIAR_DEF_CHOI]
@@ -111,12 +96,38 @@ def compute_fiar(df_nfip: pd.DataFrame, df_acs: pd.DataFrame,
 
 
 def _nfip(*rows: dict[str, object]) -> pd.DataFrame:
-    """Shorthand: build a minimal NFIP DataFrame from policy dicts."""
+    """Build a minimal NFIP DataFrame from policy dicts.
+
+    Parameters
+    ----------
+    *rows : dict
+        One policy per dict, e.g. from make_policy.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per policy.
+    """
     return pd.DataFrame(list(rows))
 
 
 def _acs(fips: str, income: float, year: int = 2023) -> pd.DataFrame:
-    """Shorthand: build a one-row ACS B19013 DataFrame."""
+    """Build a one-row ACS B19013 DataFrame.
+
+    Parameters
+    ----------
+    fips : str
+        Tract FIPS code, stored as fips11.
+    income : float
+        Median household income.
+    year : int, default 2023
+        Analysis year.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row with fips11, median_hh_income and analysis_year.
+    """
     return pd.DataFrame([{"fips11": fips, "median_hh_income": income, "analysis_year": year}])
 
 
@@ -125,18 +136,12 @@ def _acs(fips: str, income: float, year: int = 2023) -> pd.DataFrame:
 # =============================================================
 
 class TestFiarFormula:
-    """
-    Hand-computed expected values:
+    """Check the FIAR formula against hand-computed values.
 
-    Tract 12086010200:
-      policyCost = [1200, 1800, 1500]  → mean = 1500.0
-      median_hh_income = 50_000
-      FIAR = 1500 / 50000 = 0.030
-
-    Tract 12086020100:
-      policyCost = [2400]              → mean = 2400.0
-      median_hh_income = 80_000
-      FIAR = 2400 / 80000 = 0.030
+    Tract 12086010200: policyCost [1200, 1800, 1500], mean 1500.0,
+    median_hh_income 50,000, FIAR = 1500 / 50000 = 0.030. Tract
+    12086020100: policyCost [2400], mean 2400.0, median_hh_income 80,000,
+    FIAR = 2400 / 80000 = 0.030.
     """
 
     def test_fiar_value_tract_1(self) -> None:
@@ -188,16 +193,17 @@ class TestFiarFormula:
 # =============================================================
 
 class TestFiarEdgeCases:
-    """
-    Edge cases that must be handled correctly to avoid silent errors
-    in the downstream threshold regression.
+    """Check edge cases that could cause silent errors downstream.
+
+    A wrong FIAR in these cases would pass unnoticed into the threshold
+    regression.
     """
 
     def test_null_income_produces_null_fiar(self) -> None:
-        """
-        Suppressed ACS tract (NaN income) must produce NaN FIAR — not zero,
-        not inf. These tracts are excluded from the Hansen regression but
-        retained in the attrition report.
+        """A suppressed ACS income (NaN) gives a NaN FIAR, not zero or inf.
+
+        Such tracts are excluded from the Hansen regression but kept in the
+        attrition report.
         """
         nfip = _nfip(make_policy(censusTract="99001010100", policyCost=1_000.0))
         acs  = pd.DataFrame([{
@@ -219,7 +225,7 @@ class TestFiarEdgeCases:
             "Zero income must not produce a finite positive FIAR"  # type: ignore[arg-type]
 
     def test_single_policy_tract(self) -> None:
-        """mean_premium must equal policyCost for a single-policy tract."""
+        """A single-policy tract's mean_premium equals its policyCost."""
         policy_cost = 900.0
         income      = 45_000.0
         nfip   = _nfip(make_policy(censusTract="99001010300", policyCost=policy_cost))
@@ -229,10 +235,7 @@ class TestFiarEdgeCases:
         assert result.loc[0, "fiar"] == pytest.approx(policy_cost / income, rel=1e-6)  # type: ignore[arg-type]
 
     def test_tract_missing_from_acs_produces_null_fiar(self) -> None:
-        """
-        Policies in a tract with no ACS match (e.g. territories) must yield
-        NaN FIAR after the left join.
-        """
+        """A tract without an ACS match, e.g. a territory, gets a NaN FIAR."""
         nfip = _nfip(make_policy(censusTract="72001000100", policyCost=800.0))
         acs  = _acs("12086010200", 50_000.0)
         result = compute_fiar(nfip, acs, 2023)
@@ -260,7 +263,7 @@ class TestFiarAggregation:
         assert result.loc[0, "mean_premium"] == pytest.approx(1_000.0)  # type: ignore[arg-type]
 
     def test_mean_premium_arithmetic(self) -> None:
-        """[600, 900, 1500] → mean = 1000.0"""
+        """The mean of [600, 900, 1500] is 1000.0."""
         nfip = _nfip(
             make_policy(id="x", censusTract="99001999900", policyCost=600.0),
             make_policy(id="y", censusTract="99001999900", policyCost=900.0),
@@ -296,9 +299,9 @@ class TestFiarAggregation:
 # =============================================================
 
 class TestFiarOnSample:
-    """
-    Property-based tests on the real test sample.
-    Skipped automatically if fixture files are not present.
+    """Check FIAR properties on the real test sample.
+
+    The tests are skipped when the fixture files are absent.
     """
 
     def test_fiar_non_negative(self, nfip_sample: pd.DataFrame,  # type: ignore[misc]
@@ -329,7 +332,7 @@ class TestFiarOnSample:
 
 
 # =============================================================
-# TEST CLASS 7 — policy-weighted percentile (vs. unweighted)
+# TEST CLASS 5 — policy-weighted percentile (vs. unweighted)
 # =============================================================
 
 def _policy_weighted_quantiles(
@@ -337,25 +340,36 @@ def _policy_weighted_quantiles(
     weights: np.ndarray[np.float64, np.dtype[np.float64]],
     quantiles: list[float],
 ) -> list[float]:
-    """The SHIPPED weighted-quantile implementation (core_stats.weighted_quantiles).
+    """Return weighted quantiles from the shipped implementation.
 
-    It delegates rather than re-implementing, so these tests cannot pass while
-    the shipped code drifts away from them: a change to the real algorithm is
-    caught here."""
+    The helper delegates to core_stats.weighted_quantiles instead of
+    re-implementing it, so a change to the shipped algorithm fails these
+    tests.
+
+    Parameters
+    ----------
+    fiar : numpy.ndarray
+        FIAR values, one per tract.
+    weights : numpy.ndarray
+        Weights aligned with `fiar`, e.g. policy counts.
+    quantiles : list of float
+        Quantile levels in percent.
+
+    Returns
+    -------
+    list of float
+        Quantile values in the requested order.
+    """
     return core_stats.weighted_quantiles(fiar, weights, quantiles)
 
 
 class TestWeightedPercentile:
-    """
-    The P50 must be policy-weighted.
+    """Check that the P50 is policy-weighted.
 
-    Setup:
-      Tract A: FIAR = 0.01, n_policies = 1
-      Tract B: FIAR = 0.05, n_policies = 99
-
-    Unweighted median of [0.01, 0.05] = 0.03 (midpoint).
-    Policy-weighted median: 99 / 100 = 99% of weight on FIAR=0.05,
-      so P50 must be at or very near 0.05, NOT 0.03.
+    Tract A has FIAR 0.01 and 1 policy, tract B FIAR 0.05 and 99 policies.
+    The unweighted median of [0.01, 0.05] is 0.03; the policy-weighted
+    median puts 99% of the weight on 0.05, so P50 must lie at or very near
+    0.05, not 0.03.
     """
 
     def test_weighted_p50_near_heavy_tract(self) -> None:
@@ -384,7 +398,8 @@ class TestWeightedPercentile:
         """Tracts with NaN FIAR must not influence the percentile."""
         fiar    = np.array([0.01, float("nan"), 0.05])
         weights = np.array([1.0,  1000.0,       1.0])
-        # NaN entry carries huge weight — must be excluded; result stays near [0.01, 0.05]
+        # The NaN entry carries a large weight; once it is excluded, P50
+        # lies between 0.01 and 0.05.
         p50 = _policy_weighted_quantiles(fiar, weights, [50])[0]
         assert np.isfinite(p50)
         assert 0.005 <= p50 <= 0.06

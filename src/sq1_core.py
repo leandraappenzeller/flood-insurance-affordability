@@ -1,65 +1,24 @@
-"""sq1_core.py - the SQ1 family core: benchmarks, income basis, FIAR, H1 rules
+"""Shared SQ1 code: benchmarks, income basis, FIAR and the H1 rules.
 
-PURPOSE   Defines once what SQ1 compares and how: the CBO (2017) and Choi
-          (2024) source facts, the income basis and its file names, the
-          canonical FIAR calculation, the weighted estimands, the county-block
-          bootstrap of 09/09b/09d/09e and the directional H1 verdict.
-          Everything a robustness check compares against the primary analysis
-          is computed by this same code, or the comparison would measure the
-          code difference rather than the assumption difference. Imported by
-          07b, 09, 09b, 09d, 09e and
-          13, and by six test modules.
-INPUTS    none (library); never reads a file.
-OUTPUTS   1 benchmarks    CBO_* / CHOI_* source facts and their page strings,
-                          CBO_BENCHMARK_BAND, CENTRAL_MASS_SHARE,
-                          qualitative_summary_position
-          2 vocabulary    COMPARABILITY_*, BURDEN_THRESHOLDS,
-                          DISTRIBUTION_PERCENTILES, WEIGHT_*,
-                          WEIGHTING_INTERPRETATION, FIAR_DEF_*, fiar_formula,
-                          fiar_formulas, BENCHMARK_DEFINITION
-          3 income basis  INCOME_BASIS_DEFAULT, INCOME_BASIS_CHOICES,
-                          *_FILENAME_TMPL, fiar_tract_filename_tmpl, BasisSpec,
-                          basis_spec, basis_spec_from_manifest, BasisPaths,
-                          basis_paths, assert_frame_basis, sample_definition
-          4 FIAR          compute_fiar_ratios
-          5 estimands     equal_weights, weighted_share_above,
-                          weighted_share_within, central_mass_percentiles,
-                          central_interval
-          6 distribution  share_above_key, share_above_keys, distribution_stats
-          7 bootstrap     county_codes, county_block_bootstrap, spearman_rho,
-                          valid_draws, percentile_ci
-          8 comparison    assert_benchmark_definition, benchmark_effect_sizes,
-                          band_comparison_metrics, benchmark_inside_ci,
-                          benchmark_direction, benchmark_inferential_status,
-                          benchmark_verdict_directional, h1_overall_verdict,
-                          format_pct
-          9 wording       PROHIBITED_ALWAYS, PROHIBITED_UNLESS_NEGATED,
-                          find_prohibited_wording, assert_no_prohibited_wording
-          10 validation   validate_fiar_frame, reconcile_counts
-          11 RR 2.0        rr2_audit, rr2_year_description
-CONTENTS  1 LITERATURE BENCHMARKS (CBO 2017, Choi 2024)    qualitative_summary_position
-          2 ANALYSIS VOCABULARY                            fiar_formula
-          3 INCOME BASIS - SPEC, FILENAMES AND OUTPUT TREE fiar_tract_filename_tmpl
-          4 FIAR CALCULATION                               compute_fiar_ratios
-          5 WEIGHTED ESTIMANDS                             equal_weights
-          6 DISTRIBUTION SUMMARY                           share_above_key
-          7 COUNTY-BLOCK BOOTSTRAP                         county_codes
-          8 BENCHMARK COMPARISON AND THE H1 VERDICT        assert_benchmark_definition
-          9 NARRATIVE WORDING GUARDS                       find_prohibited_wording
-          10 VALIDATION                                    validate_fiar_frame
-          11 RR 2.0 IMPLEMENTATION AUDIT                   rr2_audit
-CONTRACT  Family core: see core_io's LAYERING RULE. Importing this module prints
-          nothing, reads or writes no file, runs no analysis and mutates no
-          global state; every function is pure with respect to the filesystem
-          and the console (tests/test_sq1_core.py TestModuleHygiene). It
-          imports core_stats, labels and core_io (whose ARTEFACT NAMES
-          give the four filename templates, D4.2), and does NOT re-export
-          weighted_quantiles. No pipeline number: a library has no position in
-          the data-dependency order, so consumers write `import sq1_core as
-          core`. 13_figures declares src/sq1_core.py as a figure input (path
-          existence only). The twenty source-fact constants without a code
-          reader stay by register decision (CL-2 B2 (a)).
-REGISTER  D1; D5; A8.2; A8.5; CL-2 B2; X-021; X-025; C20
+The module defines once what SQ1 compares and how: the CBO (2017) and Choi
+(2024) source facts, the income basis and its file names, the FIAR
+calculation, the weighted estimands, the county-block bootstrap and the
+directional H1 verdict. A robustness check and the primary analysis use
+this same code, so a comparison measures the assumption difference and not
+a code difference. Stages 07b, 09, 09b, 09d, 09e and 13 and several test
+modules use it.
+
+Notes
+-----
+The module is a family core (see the layering rule in core_io). Importing
+it prints nothing, reads or writes no file and changes no global state;
+every function is pure with respect to the filesystem and the console
+(tests/test_sq1_core.py, TestModuleHygiene). It imports core_stats, labels
+and core_io, whose artefact names give the four file name templates, and
+does not re-export weighted_quantiles. The file name has no pipeline
+number, so consumers write `import sq1_core as core`. 13_figures declares
+the file as a figure input (path existence only). Some source-fact
+constants have no code reader and are kept as the record of the source.
 """
 
 from __future__ import annotations
@@ -70,9 +29,8 @@ from collections.abc import Callable, Sequence
 import numpy as np
 import pandas as pd
 
-# The neutral numerical layer. Imported, never re-exported: a caller that wants
-# weighted_quantiles imports core_stats itself, so this module cannot become a
-# second address for a function that is not its own.
+# core_stats is imported, never re-exported: a caller that wants
+# weighted_quantiles imports core_stats itself, so it has one address.
 import core_io
 import core_stats
 import labels as GL
@@ -92,13 +50,13 @@ import labels as GL
 #   with tracts equally weighted.
 #   PROJECT ANALOG: FIAR_median = median_premium / median_hh_income, aggregated
 #   as the equally-weighted median across retained tracts.
-#   COMPARABILITY: "close analog". The source is held and has been read, so the
-#   universe, the floor and the denominator definition are documented facts (see
-#   the Box 3 constants below). The residual gaps that keep this short of a
-#   replication are the DENOMINATOR POPULATION (CBO's is households in
-#   single-family residences, derived rather than published), the COUNTING UNIT,
-#   and the FLOOR. The analysis uses the project's own min-10 sample and never
-#   claims to replicate CBO's sample construction.
+#   COMPARABILITY: "close analog". The universe, the floor and the denominator
+#   definition are documented facts (see the Box 3 constants below). The
+#   residual gaps that keep this short of a replication are the denominator
+#   population (CBO's is households in single-family residences, derived rather
+#   than published), the counting unit and the floor. The analysis uses the
+#   project's own min-10 sample and never claims to replicate CBO's sample
+#   construction.
 #
 # Choi et al. (2024): "The effect of flood exposure on insurance adoption among
 #   US households." Reports a national median homeowner cost burden of 1% (p. 6;
@@ -113,12 +71,12 @@ import labels as GL
 #   a floor of ten policies per tract.
 #   PROJECT ANALOG: FIAR_mean = mean_premium / median_hh_income, aggregated as
 #   the equally-weighted median across retained tracts.
-#   ROLE: APPENDIX-ONLY, consumed exclusively by 09d_benchmark_appendix.py. It is
-#   NOT a benchmark of the primary SQ1 analysis, does not appear in any primary
-#   table, and cannot influence the H1 verdict (see h1_overall_verdict, which
-#   takes only the CBO comparison). Nothing in this project may describe it as
-#   an exact replication of Choi, or claim to use "the same aggregation as Choi",
-#   or present the 1% value as a universal or normative affordability threshold.
+#   ROLE: appendix only, used by 09d_benchmark_appendix.py alone. It is not a
+#   benchmark of the primary SQ1 analysis, appears in no primary table and
+#   cannot influence the H1 verdict (h1_overall_verdict takes only the CBO
+#   comparison). Nothing in this project may describe it as an exact
+#   replication of Choi, claim "the same aggregation as Choi", or present the
+#   1% value as a universal or normative affordability threshold.
 # --- the report, and the per-fact page references -------------------------
 CBO_REPORT: str = "CBO (2017), NFIP: Financial Soundness and Affordability"
 
@@ -141,20 +99,17 @@ CHOI_BENCHMARK: float = 0.010     # appendix-only; only change with a new source
 # centre: the central two thirds OF THE RATIOS lie between 0.5% and 1.5% of
 # household income (p. 18).
 #
-# THE UNIT IS TRACTS, NOT HOUSEHOLDS. The source says two thirds of the
-# RATIOS, and a ratio in this analysis is a tract-level quantity — one median
-# premium over one median income, per tract — so the reference share is a share
-# of TRACTS. The two are not interchangeable: a share of tracts and a share of
-# households differ whenever tract size correlates with the ratio, which is
-# exactly the correlation an affordability analysis is looking for. Nothing in
-# this project may describe this share as a share of households.
+# The unit is tracts, not households. A ratio here is one median premium over
+# one median income per tract, so the reference share is a share of tracts.
+# A share of tracts and a share of households differ whenever tract size
+# correlates with the ratio, exactly the correlation an affordability analysis
+# looks for; nothing in this project may call this share a share of
+# households.
 #
-# That range is a second, DISTRIBUTIONAL point of comparison and is deliberately
-# kept apart from CBO_BENCHMARK: the 0.8% median is the only quantity that
-# decides H1 (see h1_overall_verdict), while the band supports a descriptive
-# statement about SPREAD. A statement about spread is not a test of a hypothesis
-# about a central tendency, and nothing computed from this band may be reported
-# as one.
+# The range is a second, distributional point of comparison, kept apart from
+# CBO_BENCHMARK: the 0.8% median alone decides H1 (h1_overall_verdict), while
+# the band supports a descriptive statement about spread, which is not a test
+# of a hypothesis about a central tendency.
 CBO_BENCHMARK_BAND: tuple[float, float] = (0.005, 0.015)
 # Two thirds OF THE RATIOS = of tracts (p. 18). CBO_BENCHMARK_BAND_SHARE_UNIT
 # carries the unit into every generated string.
@@ -163,13 +118,12 @@ CBO_BENCHMARK_BAND_SHARE_UNIT: str = "tracts"
 CBO_BENCHMARK_BAND_SOURCE: str = CBO_SOURCE_BAND
 
 
-# The share of the distribution described by the project's "central mass"
-# interval, set to CBO's two thirds so the two constructions answer the same
-# question from opposite ends: the CBO band FIXES THE RANGE and reports the
-# share inside it; the central interval FIXES THE SHARE and reports the range
-# that holds it. Reporting both is what makes the comparison readable in either
-# direction — a share difference alone hides where the distribution moved, and
-# an interval alone hides how much mass the reference range still covers.
+# The share held by the project's "central mass" interval, set to CBO's two
+# thirds so the two constructions answer one question from opposite ends: the
+# CBO band fixes the range and reports the share inside it; the central
+# interval fixes the share and reports its range. A share difference alone
+# hides where the distribution moved, and an interval alone hides how much
+# mass the reference range still covers.
 CENTRAL_MASS_SHARE: float = CBO_BENCHMARK_BAND_SHARE
 
 CBO_BENCHMARK_SOURCE: str = CBO_SOURCE_MEDIAN
@@ -178,8 +132,7 @@ CHOI_BENCHMARK_SOURCE: str = "Choi et al. (2024), flood exposure and insurance a
 # --- CBO SAMPLE, PREMIUMS AND COVERAGE — the Box 3 and p. 19 facts --------
 # Documented here once so that no downstream file restates a source fact, and so
 # that every one of them carries the page that actually holds it. All read off
-# the source by the author; the values were re-checked against the report on
-# 2026-10-28 (CL-5.12), when the constants no stage read were removed.
+# the source by the author.
 
 # --- median annual premium, primary single-family non-condominium (p. 19) ---
 # The figure comparable to this project's sample.
@@ -187,8 +140,8 @@ CBO_PREMIUM_PRIMARY_SF_NONCONDO: float = 450.0     # 56% of all residential poli
 
 # --- median coverage (p. 19) ---
 # Structure plus contents. CBO's single-family non-condominium figure covers
-# PRIMARY AND NONPRIMARY residences together, which is a stated limitation of any
-# comparison against this project's primary-only sample.
+# primary and nonprimary residences together, a stated limitation of any
+# comparison with this project's primary-only sample.
 CBO_COVERAGE_SF_NONCONDO_TOTAL: float = 280_000.0
 
 # --- Box 3: the data snapshot (p. 20) and the universe share (p. 19) ---
@@ -200,13 +153,13 @@ CBO_UNIVERSE_SHARE_PRIMARY_SF_NONCONDO: float = 0.56
 # Box 3 records a policy weighting, but for a different quantity. It describes
 # two distinct uses of tract-level median income:
 #
-#   FIRST USE, income comparison. To compare the income of NFIP households with
+#   First use, income comparison. To compare the income of NFIP households with
 #   that of all US households in single-family homes, CBO used weighted averages
 #   — policy-share weights for the NFIP figure, single-family-residence-share
 #   weights for the population figure.
 #
-#   SECOND USE, the burden ratio. To compare income with premiums, CBO computed,
-#   FOR EACH TRACT, the ratio of the median premium to the median income. No
+#   Second use, the burden ratio. To compare income with premiums, CBO computed,
+#   for each tract, the ratio of the median premium to the median income. No
 #   weighting is stated for this computation.
 #
 # The 0.8% headline comes from the second use. Equal weighting therefore remains
@@ -223,24 +176,30 @@ CBO_AGGREGATION_JUSTIFICATION: str = (
 CBO_QUALITATIVE_SUMMARY: str = (
     "premiums for primary single-family homes generally amount to less than "
     "1 percent of household income")
-# The numeric value inside that sentence, so a report can state WHERE each
-# quantity falls relative to it instead of asserting that both do.
-#
-# IT IS A CHARACTERISATION OF CBO'S OWN RESULT, NOT A THRESHOLD. It says how CBO
-# summarised what it measured. It is not an affordability standard, nothing in
-# this project may test against it, and no verdict reads it — h1_overall_verdict
-# takes CBO_BENCHMARK and nothing else. It exists so that a reader who knows the
-# source is told, rather than left to work out, how this project's estimate sits
-# against CBO's own summary of its result.
+# The numeric value inside that sentence, so a report can state where each
+# quantity falls relative to it. It characterises CBO's own result and is not
+# a threshold or affordability standard: nothing tests against it and no
+# verdict reads it (h1_overall_verdict takes CBO_BENCHMARK alone). It tells a
+# reader how this project's estimate sits against CBO's summary of its result.
 CBO_QUALITATIVE_SUMMARY_VALUE: float = 0.01
 CBO_QUALITATIVE_SUMMARY_IS_NORMATIVE: bool = False
 
 
 def qualitative_summary_position(value: float,
                                  reference: float = CBO_QUALITATIVE_SUMMARY_VALUE) -> str:
-    """Where *value* falls relative to CBO's "less than 1 percent" summary.
+    """Return where a value falls relative to CBO's "less than 1 percent".
 
-    Returns "inside", "above" or "at". MEASURED, never asserted.
+    Parameters
+    ----------
+    value : float
+        Estimate to place.
+    reference : float, default CBO_QUALITATIVE_SUMMARY_VALUE
+        Value of CBO's summary sentence.
+
+    Returns
+    -------
+    str
+        "inside", "above" or "at"; "not measurable" for a non-finite value.
     """
     if not np.isfinite(value):
         return "not measurable"
@@ -256,7 +215,7 @@ CBO_INCOME_WEIGHTING_FINDING: str = (
     "somewhat higher than median income averaged across all tracts")
 
 
-# --- premium components (re-checked 2026-10-28, CL-5.13) ---
+# --- premium components ---
 # CBO counts the federal policy fee, the reserve fund assessment and the HFIAA
 # surcharge as part of premiums: p. 24 names them as "the fees and surcharges
 # that currently are included in premiums", and p. 8 defines rate-based receipts
@@ -270,15 +229,11 @@ CBO_PREMIUM_COMPONENT_ALIGNMENT: str = (
     "pp. 18-19 does not restate the definition. This project's policyCost "
     "includes all three")
 
-# PUBLICATION YEAR vs DATA YEAR — two things, two constants.
-#
-# CBO published the report in 2017, but the burden figures describe the policies
-# IN EFFECT ON 31 AUGUST 2016. Dating the comparison 2017 overstates by a year how
-# recent the reference is, and — because this project's own cross-section is
-# 2024 — it understates the gap the comparison spans by the same year. The
-# bibliographic citation stays "CBO (2017)", because that is how the report is
-# cited; the COMPARISON is dated 2016, because that is when the compared policies
-# were in force.
+# Publication year and data year are two constants. CBO published the report
+# in 2017, but the burden figures describe the policies in effect on
+# 31 August 2016. Dating the comparison 2017 would overstate how recent the
+# reference is and understate the gap to this project's 2024 cross-section.
+# The citation stays "CBO (2017)"; the comparison is dated 2016.
 CBO_BENCHMARK_YEAR: int = 2016                  # data year — what is compared
 CBO_BENCHMARK_DATA_DATE: str = "2016-08-31"     # policies in effect on this date
 CBO_BENCHMARK_PUBLICATION_YEAR: int = 2017      # bibliographic year — how it is cited
@@ -305,8 +260,8 @@ BURDEN_THRESHOLDS: tuple[float, ...] = (0.008, 0.010)
 # The distribution percentiles reported for the primary SQ1 table.
 DISTRIBUTION_PERCENTILES: tuple[int, ...] = (10, 25, 50, 75, 90, 95, 99)
 
-# Weighting identifiers. Used as literal column values so a reader (and a test)
-# can always tell which estimand a row belongs to.
+# Weighting identifiers, used as literal column values so a reader can tell
+# which estimand a row belongs to.
 WEIGHT_EQUAL: str = "equal_tract"
 WEIGHT_POLICY: str = "policy_count"
 
@@ -318,18 +273,15 @@ WEIGHTING_INTERPRETATION: dict[str, str] = {
                     "typical retained policy is located"),
 }
 
-# FIAR definition identifiers. Named after the CONSTRUCTION, not after a paper,
-# so the primary pipeline can refer to the mean-premium ratio without importing
-# any literature framing: FIAR_DEF_CHOI is an alias for exactly the same column,
-# used by 09d_benchmark_appendix.py, where the literature framing is the whole
-# point. 09 and 09b use FIAR_DEF_MEAN.
+# FIAR definition identifiers, named after the construction, not a paper, so
+# the primary pipeline (09, 09b) uses FIAR_DEF_MEAN without literature
+# framing; FIAR_DEF_CHOI is an alias for the same column, used by 09d.
 FIAR_DEF_CBO: str = "FIAR_median"
 FIAR_DEF_MEAN: str = "FIAR_mean"
 FIAR_DEF_CHOI: str = FIAR_DEF_MEAN        # appendix-facing alias (09d only)
 
-# The premium statistic in each definition's NUMERATOR. The denominator phrase
-# comes from the income basis, so the full formula string is basis-dependent and
-# is built by fiar_formula() / fiar_formulas() below.
+# The premium statistic in each definition's numerator. The denominator phrase
+# comes from the income basis, so fiar_formula() builds the full string.
 FIAR_NUMERATOR_PHRASE: dict[str, str] = {
     FIAR_DEF_CBO:  f"tract {GL.label('premium', False)}",
     FIAR_DEF_MEAN: f"tract {GL.label('premium_mean', False)}",
@@ -337,18 +289,33 @@ FIAR_NUMERATOR_PHRASE: dict[str, str] = {
 
 
 def fiar_formula(definition: str, spec: BasisSpec) -> str:
-    """The formula string for one FIAR definition under one income basis.
+    """Return the formula string of one FIAR definition under one basis.
 
-    This is a FUNCTION rather than a constant because the denominator is not
-    fixed: under --income-basis B25119_owner the denominator is the owner-
-    occupied median, and a hardcoded "tract median household income" would be
-    written — falsely — into the fiar_formula and project_fiar_formula columns
-    of every output table and into the run manifest. A formula string that does
-    not name the denominator it actually used is worse than no string at all,
-    because it reads as documentation.
+    Parameters
+    ----------
+    definition : str
+        FIAR definition, a key of FIAR_NUMERATOR_PHRASE.
+    spec : BasisSpec
+        Income basis, which supplies the denominator phrase.
 
-    The numerator phrase is the glossary's premium name (labels.py keys
-    "premium" / "premium_mean").
+    Returns
+    -------
+    str
+        "<definition> = <numerator phrase> / <denominator phrase>".
+
+    Raises
+    ------
+    ValueError
+        If `definition` is unknown.
+
+    Notes
+    -----
+    The string is built per basis because the denominator varies: under
+    --income-basis B25119_owner it is the owner-occupied median, and a fixed
+    "tract median household income" would be written falsely into the
+    formula columns of every table and into the manifest. The numerator
+    phrase is the glossary's premium name (labels.py keys "premium" and
+    "premium_mean").
     """
     if definition not in FIAR_NUMERATOR_PHRASE:
         raise ValueError(
@@ -359,17 +326,24 @@ def fiar_formula(definition: str, spec: BasisSpec) -> str:
 
 
 def fiar_formulas(spec: BasisSpec) -> dict[str, str]:
-    """Every FIAR definition's formula string under one basis: the manifest's
-    `fiar_definitions` block.
+    """Return every FIAR definition's formula string under one basis.
 
-    *spec* is the income basis (BasisSpec). Returns {definition: formula} for
-    every key of FIAR_NUMERATOR_PHRASE."""
+    Parameters
+    ----------
+    spec : BasisSpec
+        Income basis.
+
+    Returns
+    -------
+    dict
+        {definition: formula} for every key of FIAR_NUMERATOR_PHRASE, the
+        manifest's fiar_definitions block.
+    """
     return {d: fiar_formula(d, spec) for d in FIAR_NUMERATOR_PHRASE}
 
-# Which FIAR definition each comparison maps to. This mapping is enforced by
-# assert_benchmark_definition(): the CBO benchmark may only ever be compared
-# against FIAR_median, and the appendix's Choi reference only against FIAR_mean.
-# "CBO" is the primary benchmark (09); "Choi" is appendix-only (09d).
+# The FIAR definition each comparison maps to, enforced by
+# assert_benchmark_definition(): the CBO benchmark (primary, 09) only against
+# FIAR_median, the Choi reference (appendix, 09d) only against FIAR_mean.
 BENCHMARK_DEFINITION: dict[str, str] = {
     "CBO":  FIAR_DEF_CBO,
     "Choi": FIAR_DEF_MEAN,
@@ -379,18 +353,16 @@ BENCHMARK_DEFINITION: dict[str, str] = {
 # =============================================================
 # 3  INCOME BASIS — SPEC, FILENAMES AND OUTPUT TREE
 # =============================================================
-# Which ACS median is the FIAR denominator. ONE run resolves exactly ONE basis
-# (there is no multi-basis loop), and every input path, output path and log path
-# of that run is derived from the two mappings below. 07, the writer, keeps its
-# own copies of the matched / unmatched / sample-count templates, and
-# 10_SQ2_threshold spells the B19013 tract filename itself
-# (a register finding of D3.0).
+# Which ACS median is the FIAR denominator. One run resolves exactly one basis,
+# and every input, output and log path of the run derives from the two
+# mappings below. 07, the writer, keeps its own copies of the matched,
+# unmatched and sample-count templates, and 10_SQ2_threshold spells the B19013
+# tract file name itself.
 #
-# The BASIS DEFINITION itself — the ACS column, variable, table, universe and
-# whether the vintage rescue may interpolate B19001 brackets — is NOT defined
-# here. It is owned by 07_acs_nfip_match.INCOME_DEFINITIONS, which is what
-# actually produces the matched files, and is read from there by basis_spec().
-# Restating it in a second file is how the two would drift apart.
+# The basis definition itself (ACS column, variable, table, universe and
+# whether the vintage rescue may interpolate B19001 brackets) belongs to
+# 07_acs_nfip_match.INCOME_DEFINITIONS, which produces the matched files;
+# basis_spec() reads it from there, so the two cannot drift apart.
 
 INCOME_BASIS_DEFAULT: str = "B19013"
 
@@ -402,19 +374,26 @@ UNMATCHED_TRACTS_FILENAME_TMPL: str   = core_io.UNMATCHED_TRACTS_FILENAME_TMPL
 
 
 def fiar_tract_filename_tmpl(basis: str) -> str:
-    """The tract-file template with *basis* filled in and `{year}` left open.
+    """Return the tract-file template with the basis filled in.
 
-    For the stages that read ONE fixed basis (09d): they format the result
-    with the year alone; this is the `.replace("{basis}", ...)` expression,
-    written once so that neither derives it itself. *basis* is substituted as
-    given and is not validated here — the caller's own basis assertion on the
-    file it opens is what guards the value.
+    Stages that read one fixed basis (09d) format the result with the
+    year alone.
+
+    Parameters
+    ----------
+    basis : str
+        Income basis, substituted as given; the caller's basis assertion on
+        the file it opens guards the value.
+
+    Returns
+    -------
+    str
+        The template with `{year}` left open.
     """
     return FIAR_TRACT_FILENAME_TMPL.replace("{basis}", basis)
 
-# Basis -> output tree. The B19013 entry reproduces the paths its downstream
-# readers (09d, 13_figures) read BY PATH, so it may not be
-# renamed without changing them too.
+# Basis -> output tree. 09d and 13_figures read the B19013 paths by path, so
+# the entry cannot be renamed without changing them too.
 _BASIS_TREE: dict[str, dict[str, str]] = {
     "B19013": {
         "table_subdir":   ("sq1",),
@@ -432,33 +411,50 @@ INCOME_BASIS_CHOICES: tuple[str, ...] = tuple(_BASIS_TREE)
 
 
 class BasisSpec:
-    """What one income basis IS, read from 07_acs_nfip_match.INCOME_DEFINITIONS.
+    """Describe one income basis, as 07_acs_nfip_match.INCOME_DEFINITIONS does.
 
-    Attributes are exactly the facts 09/09b/09d/09e need in order to name the
-    denominator honestly in a table, a manifest or a console line:
+    The attributes are the facts 09, 09b, 09d and 09e need to name the
+    denominator correctly in a table, a manifest or a console line.
 
-      basis                 the identifier, e.g. "B25119_owner"
-      acs_column            column in acs_analysis_{year}.parquet
-      moe_column            the ACS 90% margin of error for acs_column
-      acs_variable          the ACS variable id, e.g. "B25119_002E"
-      acs_table             the ACS table id, e.g. "B25119"
-      universe              whose income the median describes
-      description           one-line denominator description, for printing
-      fiar_denominator_phrase
-                            how the denominator is NAMED inside a FIAR formula
-                            string, e.g. "tract median household income"
-      rescue_from_brackets  whether the vintage rescue may re-derive this median
-                            by interpolating the B19001 bracket distribution.
-                            FALSE means the basis may not be vintage-rescued at
-                            all: the only other estimator, the area-weighted
-                            average of successor medians, is withdrawn because
-                            the median is not linear — the asymmetry that makes
-                            a cross-basis comparison confounded (see 09e).
-                            Callers must not offer such a basis to
-                            rescue_vintage_tracts, which raises.
-      raw_filename_tmpl     the raw pre-06 ACS parquet for this basis
-      income_basis_value    the exact string 07 writes into the income_basis
-                            column, so a consumer can assert against it
+    Parameters
+    ----------
+    basis : str
+        Basis identifier, e.g. "B25119_owner".
+    spec : dict
+        The basis entry of INCOME_DEFINITIONS, or the equivalent rebuilt
+        from a manifest.
+
+    Attributes
+    ----------
+    basis : str
+        Basis identifier.
+    acs_column : str
+        Column in acs_analysis_{year}.parquet.
+    moe_column : str
+        ACS 90% margin of error for `acs_column`; "" when absent.
+    acs_variable : str
+        ACS variable id, e.g. "B25119_002E".
+    acs_table : str
+        ACS table id, e.g. "B25119".
+    universe : str
+        Whose income the median describes.
+    description : str
+        One-line denominator description, for printing.
+    fiar_denominator_phrase : str
+        Name of the denominator inside a FIAR formula string, e.g. "tract
+        median household income".
+    rescue_from_brackets : bool
+        Whether the vintage rescue may re-derive this median by
+        interpolating the B19001 brackets. False means no vintage rescue at
+        all: the only other estimator, the area-weighted average of
+        successor medians, is withdrawn because the median is not linear,
+        the asymmetry that confounds a cross-basis comparison (see 09e).
+        rescue_vintage_tracts raises for such a basis.
+    raw_filename_tmpl : str
+        Raw pre-06 ACS parquet of the basis.
+    income_basis_value : str
+        Exact string 07 writes into the income_basis column, so a consumer
+        can assert against it.
     """
 
     __slots__ = ("basis", "acs_column", "moe_column", "acs_variable", "acs_table",
@@ -467,6 +463,17 @@ class BasisSpec:
                  "fiar_denominator_phrase")
 
     def __init__(self, basis: str, spec: dict) -> None:
+        """Read the attributes from a basis specification.
+
+        Parameters
+        ----------
+        basis : str
+            Basis identifier.
+        spec : dict
+            Basis entry with acs_column, acs_variable, acs_table, universe,
+            description, rescue_from_brackets, raw_filename and
+            fiar_denominator_phrase, and optionally moe_column.
+        """
         self.basis = basis
         self.acs_column = str(spec["acs_column"])
         self.moe_column = str(spec.get("moe_column", ""))
@@ -480,21 +487,40 @@ class BasisSpec:
         self.income_basis_value = f"{basis} ({self.acs_variable})"
 
     def __repr__(self) -> str:                       # pragma: no cover - debugging aid
+        """Return a short representation for debugging.
+
+        Returns
+        -------
+        str
+            Basis and ACS variable.
+        """
         return f"BasisSpec({self.basis!r}, {self.acs_variable!r})"
 
 
 def basis_spec(basis: str, income_definitions: dict) -> BasisSpec:
-    """The BasisSpec for *basis*, read from 07's INCOME_DEFINITIONS.
+    """Return the BasisSpec of a basis from 07's INCOME_DEFINITIONS.
 
-    *income_definitions* is passed in rather than imported so this module keeps
-    its import contract: sq1_core imports nothing from the pipeline and reads no
-    file. Call it as
+    Parameters
+    ----------
+    basis : str
+        Income basis key.
+    income_definitions : dict
+        07_acs_nfip_match.INCOME_DEFINITIONS, passed in rather than
+        imported, because this module imports nothing from the pipeline.
+        Call as core.basis_spec(args.income_basis,
+        _MATCH.INCOME_DEFINITIONS).
 
-        core.basis_spec(args.income_basis, _MATCH.INCOME_DEFINITIONS)
+    Returns
+    -------
+    BasisSpec
+        The basis description.
 
-    Raises on an unknown basis, and on a spec missing any required field, so a
-    basis half-added to 07 fails loudly instead of producing a table whose
-    denominator column is silently wrong.
+    Raises
+    ------
+    ValueError
+        If `basis` is unknown or its entry lacks a required field, so a
+        basis half-added to 07 fails instead of producing a wrong
+        denominator column.
     """
     if basis not in income_definitions:
         raise ValueError(
@@ -515,17 +541,29 @@ def basis_spec(basis: str, income_definitions: dict) -> BasisSpec:
 
 
 def basis_spec_from_manifest(block: dict, label: str) -> BasisSpec:
-    """The BasisSpec a completed run RECORDED, read back from the `income_basis`
-    block of its manifest.
+    """Return the BasisSpec a completed run recorded in its manifest.
 
-    For consumers that must not import 07. 09d does not, by its own rule (its
-    module docstring) — that rule is what stops a "synthesis" from quietly
-    becoming a second pipeline — so it cannot call basis_spec(). Reading the
-    block back is not a second source of truth: 09 wrote it FROM 07's
-    INCOME_DEFINITIONS, so this is the same
-    definition, serialised, and it has the additional property of describing the
-    run that actually produced the tables being read rather than whatever 07 says
-    today.
+    Consumers that must not import 07, such as 09d by its own rule, cannot
+    call `basis_spec`. The block is not a second source of truth: 09 wrote
+    it from 07's INCOME_DEFINITIONS, and it describes the run that produced
+    the tables being read.
+
+    Parameters
+    ----------
+    block : dict
+        The manifest's income_basis block.
+    label : str
+        Name of the reader, used in error messages.
+
+    Returns
+    -------
+    BasisSpec
+        The recorded basis description.
+
+    Raises
+    ------
+    ValueError
+        If `block` is not a dict or lacks a required field.
     """
     if not isinstance(block, dict):
         raise ValueError(
@@ -551,24 +589,36 @@ def sample_definition(spec: BasisSpec, *, min_policies: int, in_force_mode: str,
                       snapshot_month_day: str, exclude_cancelled: bool,
                       rescue_clause: str = ("(cross-year rescue: retained if the floor "
                                             "is cleared in any analysis year)")) -> str:
-    """The SQ1 sample definition, the ONE text 09 and 09d both write (F-115,
-    CL-4.12). The caller passes its config values; this module reads no config.
+    """Return the SQ1 sample definition, the one text 09 and 09d both write.
 
-    The text states the COUNTING UNIT explicitly, because the same floor means
-    different things under the two in-force modes: *min_policies* policies in
-    force, or that many policy TERMS (roughly half as many continuously insured
-    households). In window mode (retired, docs/decisions_sq1.md D-CU) the
-    string carries no counting-unit sentence. Window mode is never used for
-    thesis outputs, and the counting_unit column written into every artefact
-    states what it counts.
+    The text names the counting unit, because the same floor means
+    different things under the two in-force modes: policies in force, or
+    that many policy terms (roughly half as many continuously insured
+    households).
 
-    *spec* is the income basis; *min_policies* the policy floor, *in_force_mode*
-    "snapshot" or "window", *snapshot_month_day* the snapshot date text and
-    *exclude_cancelled* the cancellation rule, all from the caller's config.
-    *rescue_clause* is the parenthesis that says how a tract below the floor
-    may still be retained; the default is the primary pair's cross-year
-    retention (09, 09d), a single-year caller (09f) passes its own.
-    Returns the definition as one string.
+    Parameters
+    ----------
+    spec : BasisSpec
+        Income basis.
+    min_policies : int
+        Policy floor, from the caller's config.
+    in_force_mode : str
+        "snapshot" or "window". In window mode (retired,
+        docs/decisions_sq1.md, D-CU; never used for thesis outputs) the text
+        has no counting-unit sentence.
+    snapshot_month_day : str
+        Snapshot date text.
+    exclude_cancelled : bool
+        Whether records cancelled on or before the snapshot are excluded.
+    rescue_clause : str, optional
+        Parenthesis saying how a tract below the floor may still be
+        retained; the default is the cross-year retention of 09 and 09d,
+        and a single-year caller (09f) passes its own.
+
+    Returns
+    -------
+    str
+        The definition as one string.
     """
     base = (
         f"US census tracts with >= {min_policies} in-force NFIP single-family "
@@ -595,11 +645,15 @@ def sample_definition(spec: BasisSpec, *, min_policies: int, in_force_mode: str,
 
 
 class BasisPaths:
-    """Every output path of one run, derived from the basis alone.
+    """Derive every output path of one run from the basis alone.
 
-    Both 09 and 09b build their whole output tree from this, so a basis's paths
-    are written down once and cannot disagree between the primary run and its
-    robustness battery.
+    09 and 09b build their output tree from this class, so the primary run
+    and its robustness battery cannot disagree about a basis's paths.
+
+    Parameters
+    ----------
+    basis : str
+        Income basis key with an entry in the output-tree table.
     """
 
     __slots__ = ("basis", "table_root", "primary_dir", "robustness_dir",
@@ -607,6 +661,18 @@ class BasisPaths:
                  "primary_log", "robustness_log")
 
     def __init__(self, basis: str) -> None:
+        """Build the paths of a basis's output tree.
+
+        Parameters
+        ----------
+        basis : str
+            Income basis key.
+
+        Raises
+        ------
+        ValueError
+            If the basis has no output tree.
+        """
         if basis not in _BASIS_TREE:
             raise ValueError(
                 f"basis_paths: no output tree defined for {basis!r}; "
@@ -618,7 +684,7 @@ class BasisPaths:
         self.primary_dir = os.path.join(root, "primary")
         self.robustness_dir = os.path.join(root, "robustness")
         self.diagnostics_dir = os.path.join(root, "diagnostics")
-        # Each manifest sits with the tables it describes (CL-3.6).
+        # Each manifest sits with the tables it describes.
         self.primary_manifest = os.path.join(self.primary_dir, core_io.SQ1_PRIMARY_MANIFEST)
         self.robustness_manifest = os.path.join(self.robustness_dir,
                                                 core_io.SQ1_ROBUSTNESS_MANIFEST)
@@ -626,26 +692,54 @@ class BasisPaths:
         self.robustness_log = os.path.join("output", "logs", tree["robustness_log"])
 
     def __repr__(self) -> str:                       # pragma: no cover - debugging aid
+        """Return a short representation for debugging.
+
+        Returns
+        -------
+        str
+            Basis and table root.
+        """
         return f"BasisPaths({self.basis!r} -> {self.table_root!r})"
 
 
 def basis_paths(basis: str) -> BasisPaths:
-    """The output tree for *basis*: output/tables/sq1/ for B19013,
-    output/tables/sq1/owner_income_B25119/ for the owner basis.
+    """Return the output tree of a basis.
 
-    *basis* is an income-basis key; returns a BasisPaths whose attributes name the
-    primary, robustness, diagnostics and appendix directories and the manifest and
-    log files of that tree (see BasisPaths)."""
+    Parameters
+    ----------
+    basis : str
+        Income basis key.
+
+    Returns
+    -------
+    BasisPaths
+        Paths under output/tables/sq1/ for B19013 and under
+        output/tables/sq1/owner_income_B25119/ for the owner basis: the
+        primary, robustness and diagnostics directories, manifests and logs.
+    """
     return BasisPaths(basis)
 
 
 def assert_frame_basis(df: pd.DataFrame, expected: BasisSpec, label: str) -> None:
-    """Fail loudly unless every row of *df* carries the expected income basis.
+    """Check that every row of a frame carries the expected income basis.
 
-    A prose assumption in a docstring is not a guard: every consumer that reads
-    a fiar_tract file by path is one renamed file away from computing its whole
-    analysis on the wrong denominator, and nothing in the numbers would look
-    wrong. This turns that into an immediate, named failure.
+    A consumer that reads a fiar_tract file by path is one renamed file away
+    from computing its analysis on the wrong denominator, and nothing in the
+    numbers would look wrong; the check makes that a named failure.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Frame with an income_basis column.
+    expected : BasisSpec
+        Basis the run was invoked with.
+    label : str
+        Name of the frame, used in error messages.
+
+    Raises
+    ------
+    ValueError
+        If the column is missing or holds any other basis.
     """
     if "income_basis" not in df.columns:
         raise ValueError(
@@ -669,31 +763,36 @@ def compute_fiar_ratios(
     df_matched: pd.DataFrame,
     bracket_midpoints: dict[str, float] | None = None,
 ) -> pd.DataFrame:
-    """
-    THE canonical FIAR calculation. Takes a matched tract frame (NFIP premium
-    statistics + ACS median household income, from 07_acs_nfip_match.py) and adds
+    """Add the FIAR ratios to a matched tract frame.
+
+    This is the canonical FIAR calculation::
 
         FIAR_median = median_premium / median_hh_income      (CBO analog)
         FIAR_mean   = mean_premium   / median_hh_income      (Choi analog)
         FIAR_<k>    = mean_premium   / midpoint_k            (B19001 brackets)
 
-    The two headline ratios share a denominator (median_hh_income: the ACS
-    median the run's income basis selects) and differ only in the premium
-    statistic in the numerator.
-    No stage reads the bracket ratios; they remain in the fiar_tract schema.
+    The two headline ratios share the denominator, the ACS median the run's
+    income basis selects, and differ only in the premium statistic. No
+    stage reads the bracket ratios; they remain in the fiar_tract schema.
 
     Parameters
     ----------
-    df_matched : pd.DataFrame
-        Must carry median_premium, mean_premium, median_hh_income.
-    bracket_midpoints : dict[str, float] | None
-        B19001 bracket column -> dollar midpoint. If None, no FIAR_k columns
-        are produced.
+    df_matched : pandas.DataFrame
+        Matched tract frame from 07_acs_nfip_match.py with median_premium,
+        mean_premium and median_hh_income.
+    bracket_midpoints : dict or None, optional
+        B19001 bracket column -> dollar midpoint; no FIAR_k columns when
+        None.
 
     Returns
     -------
-    pd.DataFrame
-        A copy of *df_matched* with the FIAR columns appended.
+    pandas.DataFrame
+        A copy of `df_matched` with the FIAR columns appended.
+
+    Raises
+    ------
+    ValueError
+        If a required column is missing.
     """
     required = {"median_premium", "mean_premium", "median_hh_income"}
     missing = required - set(df_matched.columns)
@@ -709,21 +808,29 @@ def compute_fiar_ratios(
 
 
 # =============================================================
-# 5  WEIGHTED ESTIMANDS  (one algorithm, used for BOTH weightings)
+# 5  WEIGHTED ESTIMANDS  (one algorithm, used for both weightings)
 # =============================================================
 
-# The algorithm itself is in core_stats.weighted_quantiles. It carries no SQ1
-# concept — a weighted quantile is the same computation whichever question asks
-# for it — and 10_SQ2_indicators and 10_SQ2_threshold need it
-# too, so it lives in the neutral layer and is NOT re-exported here: a caller
-# that wants it imports core_stats, exactly as those stages do. What remains in
-# this section is the SQ1-facing vocabulary built on it.
+# The algorithm is core_stats.weighted_quantiles, which SQ2 also uses; this
+# section holds the SQ1 vocabulary built on it.
 
 
 def equal_weights(n: int) -> np.ndarray:
-    """Unit weights, for the equal-tract-weighting estimand. Exists so that call
-    sites read `core_stats.weighted_quantiles(v, equal_weights(len(v)), qs)` and
-    it is visually obvious which estimand is being computed."""
+    """Return unit weights for the equal-tract-weighting estimand.
+
+    Call sites read core_stats.weighted_quantiles(v, equal_weights(len(v)),
+    qs), so the estimand is visible.
+
+    Parameters
+    ----------
+    n : int
+        Number of observations.
+
+    Returns
+    -------
+    numpy.ndarray
+        Array of n ones.
+    """
     return np.ones(int(n), dtype=float)
 
 
@@ -732,13 +839,25 @@ def weighted_share_above(
     weights: np.ndarray,
     threshold: float,
 ) -> float:
-    """Weighted share of observations STRICTLY above *threshold*, on the same
-    valid-observation rule as weighted_quantiles(). With unit weights this is
-    the plain share of tracts.
+    """Return the weighted share of observations strictly above a threshold.
 
-    *values* and *weights* are aligned arrays (non-finite values and
-    non-positive weights are dropped), *threshold* a ratio. Returns the share in
-    [0, 1], or NaN when no positive weight is left."""
+    The valid-observation rule is that of weighted_quantiles(); with unit
+    weights the result is the plain share of tracts.
+
+    Parameters
+    ----------
+    values : numpy.ndarray
+        Values; non-finite ones are dropped.
+    weights : numpy.ndarray
+        Weights aligned with `values`; non-positive ones are dropped.
+    threshold : float
+        Threshold as a ratio.
+
+    Returns
+    -------
+    float
+        Share in [0, 1]; NaN when no positive weight is left.
+    """
     values  = np.asarray(values,  dtype=float)
     weights = np.asarray(weights, dtype=float)
     valid = np.isfinite(values) & np.isfinite(weights) & (weights > 0)
@@ -754,19 +873,34 @@ def weighted_share_within(
     low: float,
     high: float,
 ) -> float:
-    """
-    Weighted share of observations inside the CLOSED interval [low, high], on the
-    same valid-observation rule as weighted_quantiles(). With unit weights this is
-    the plain share of tracts.
+    """Return the weighted share of observations in a closed interval.
 
-    The interval is closed at BOTH ends, unlike weighted_share_above(), which is
-    strict. On a continuous ratio the difference is immaterial; it is stated
-    because a reader comparing a "share inside 0.5%-1.5%" with a "share above
-    1.0%" is entitled to know that the two conventions differ.
+    The valid-observation rule is that of weighted_quantiles(); with unit
+    weights the result is the plain share of tracts. The interval is closed
+    at both ends, unlike the strict `weighted_share_above`; on a continuous
+    ratio the difference is immaterial, but a reader comparing the two
+    shares should know the conventions differ.
 
-    *values* and *weights* as for weighted_share_above; *low* and *high* bound
-    the interval (ValueError when high < low). Returns the share in [0, 1], or
-    NaN when no positive weight is left.
+    Parameters
+    ----------
+    values : numpy.ndarray
+        Values; non-finite ones are dropped.
+    weights : numpy.ndarray
+        Weights aligned with `values`; non-positive ones are dropped.
+    low : float
+        Lower bound.
+    high : float
+        Upper bound.
+
+    Returns
+    -------
+    float
+        Share in [0, 1]; NaN when no positive weight is left.
+
+    Raises
+    ------
+    ValueError
+        If `high` < `low`.
     """
     if not (high >= low):
         raise ValueError(
@@ -781,18 +915,27 @@ def weighted_share_within(
 
 
 def central_mass_percentiles(share: float = CENTRAL_MASS_SHARE) -> tuple[float, float]:
-    """
-    The two percentile levels (IN PERCENT, the unit weighted_quantiles expects)
-    that bracket the central *share* of a distribution with equal tail mass on
-    each side. share = 2/3 -> (16.667, 83.333).
+    """Return the percentile levels that bracket a central share.
 
-    Equal tails are a choice, not a fact about the data: the interval reported is
-    the one whose EXCLUDED mass is split evenly, which is not the shortest
-    interval holding that share on a skewed distribution. Stated here so the
-    construction is readable from the number alone.
+    Equal tails are a choice: the interval splits the excluded mass evenly,
+    which on a skewed distribution is not the shortest interval holding
+    the share.
 
-    *share* is the central mass, in (0, 1) (ValueError otherwise; default
-    CENTRAL_MASS_SHARE). Returns (lower percentile, upper percentile), in percent.
+    Parameters
+    ----------
+    share : float, default CENTRAL_MASS_SHARE
+        Central mass, in (0, 1).
+
+    Returns
+    -------
+    tuple of float
+        Lower and upper percentile in percent, the unit weighted_quantiles
+        expects; share = 2/3 gives (16.667, 83.333).
+
+    Raises
+    ------
+    ValueError
+        If `share` is not in (0, 1).
     """
     if not 0.0 < share < 1.0:
         raise ValueError(f"central_mass_percentiles: share must be in (0, 1), got {share}")
@@ -805,9 +948,25 @@ def central_interval(
     weights: np.ndarray,
     share: float = CENTRAL_MASS_SHARE,
 ) -> tuple[float, float]:
-    """The interval holding the central *share* of the weighted distribution —
-    the inverse view of weighted_share_within(): that function fixes the range
-    and returns the share, this one fixes the share and returns the range."""
+    """Return the interval holding the central share of the distribution.
+
+    This is the inverse view of `weighted_share_within`, which fixes the
+    range and returns the share.
+
+    Parameters
+    ----------
+    values : numpy.ndarray
+        Values.
+    weights : numpy.ndarray
+        Weights aligned with `values`.
+    share : float, default CENTRAL_MASS_SHARE
+        Central mass, in (0, 1).
+
+    Returns
+    -------
+    tuple of float
+        Lower and upper bound, equal-tailed.
+    """
     lo_q, hi_q = central_mass_percentiles(share)
     lo, hi = core_stats.weighted_quantiles(values, weights, [lo_q, hi_q])
     return (float(lo), float(hi))
@@ -818,22 +977,38 @@ def central_interval(
 # =============================================================
 
 def share_above_key(threshold: float) -> str:
-    """THE key under which distribution_stats() stores the exceedance share for
-    *threshold*.
+    """Return the key of the exceedance share for a threshold.
 
-    A function rather than a formatting convention repeated at each call site.
-    The producer and every consumer build the key the same way, so changing
-    BURDEN_THRESHOLDS cannot leave a reporter indexing a key that is not there.
+    The producer and every consumer build the key with this function, so
+    changing BURDEN_THRESHOLDS cannot leave a reporter indexing a missing
+    key.
+
+    Parameters
+    ----------
+    threshold : float
+        FIAR threshold as a ratio.
+
+    Returns
+    -------
+    str
+        Key under which distribution_stats() stores the share.
     """
     return f"share_above_{threshold:g}"
 
 
 def share_above_keys(thresholds: Sequence[float] = BURDEN_THRESHOLDS) -> list[str]:
-    """Every exceedance-share key, in the order the thresholds are declared.
+    """Return every exceedance-share key in threshold order.
 
-    *thresholds* are FIAR ratios (default BURDEN_THRESHOLDS); returns
-    [share_above_key(t) for each], the column names distribution_stats() writes,
-    so a consumer iterates the same keys the producer built."""
+    Parameters
+    ----------
+    thresholds : sequence of float, default BURDEN_THRESHOLDS
+        FIAR thresholds as ratios.
+
+    Returns
+    -------
+    list of str
+        The keys distribution_stats() writes.
+    """
     return [share_above_key(t) for t in thresholds]
 
 
@@ -843,19 +1018,28 @@ def distribution_stats(
     percentiles: Sequence[int] = DISTRIBUTION_PERCENTILES,
     thresholds: Sequence[float] = BURDEN_THRESHOLDS,
 ) -> dict[str, float]:
-    """
-    The full SQ1 distribution summary for ONE (definition, weighting) pair.
+    """Summarise the distribution for one definition and weighting.
 
-    All values are returned as DECIMAL RATIOS (0.0095 = 0.95% of household
-    income), never as percentages. Conversion to percent is a reporting
-    concern and happens only at the print/format layer, so that a percent
-    value can never be mistaken for a ratio in a machine-readable output.
+    Values are decimal ratios (0.0095 = 0.95% of household income), never
+    percentages; only the print layer converts, so a percent value cannot
+    be mistaken for a ratio in a machine-readable output.
+
+    Parameters
+    ----------
+    values : numpy.ndarray
+        FIAR values.
+    weights : numpy.ndarray
+        Weights aligned with `values`.
+    percentiles : sequence of int, default DISTRIBUTION_PERCENTILES
+        Percentile levels in percent.
+    thresholds : sequence of float, default BURDEN_THRESHOLDS
+        Thresholds of the exceedance shares.
 
     Returns
     -------
     dict
-        P{q} for each requested percentile, plus iqr, p90_p50, p95_p50,
-        share_above_{t}, n_obs and sum_weights.
+        P{q} for each percentile, iqr, p90_p50, p95_p50, the share_above
+        keys, n_obs and sum_weights.
     """
     values  = np.asarray(values,  dtype=float)
     weights = np.asarray(weights, dtype=float)
@@ -888,10 +1072,27 @@ def distribution_stats(
 # =============================================================
 
 def county_codes(fips11: pd.Series | np.ndarray) -> np.ndarray:
-    """The 5-digit county FIPS of each 11-digit tract FIPS. The bootstrap
-    clustering unit: NFIP premiums are set by flood zone, rate class and WYO
-    carrier, all of which are strongly correlated within a county, so tracts
-    are not independent draws."""
+    """Return the 5-digit county FIPS of each 11-digit tract FIPS.
+
+    The county is the bootstrap clustering unit: NFIP premiums are set by
+    flood zone, rate class and WYO carrier, all strongly correlated within a
+    county, so tracts are not independent draws.
+
+    Parameters
+    ----------
+    fips11 : pandas.Series or numpy.ndarray
+        Tract FIPS codes; zero-padded to 11 digits.
+
+    Returns
+    -------
+    numpy.ndarray
+        County codes.
+
+    Raises
+    ------
+    ValueError
+        If a code is not 11 digits after padding.
+    """
     s = pd.Series(fips11).astype(str).str.zfill(11)
     bad = s[s.str.len() != 11]
     if len(bad):
@@ -907,36 +1108,36 @@ def county_block_bootstrap(
     n_boot: int,
     seed: int,
 ) -> np.ndarray:
-    """
-    Resample COMPLETE COUNTIES with replacement and recompute *statistic* on
-    each draw.
+    """Resample whole counties with replacement and recompute a statistic.
 
     Every tract of a drawn county enters the replicate together, so the
-    within-county correlation of premiums is preserved and the resulting
-    interval reflects the number of independent geographic clusters (the
-    counties) rather than the number of tracts. An i.i.d. tract bootstrap
-    treats each tract as independent and produces an interval that is too
-    narrow on this data.
+    within-county correlation of premiums is kept and the interval reflects
+    the number of counties, not of tracts. An i.i.d. tract bootstrap gives
+    an interval that is too narrow on this data.
 
     Parameters
     ----------
-    counties : np.ndarray
-        Per-observation county code, aligned with the data the statistic
+    counties : numpy.ndarray
+        County code per observation, aligned with the data the statistic
         indexes into.
     statistic : callable
-        Takes an integer index array (positions into the original arrays) and
-        returns a float or a tuple of floats.
+        Takes an integer index array (positions into the original arrays)
+        and returns a float or a tuple of floats.
     n_boot : int
         Number of replicates.
     seed : int
-        np.random.default_rng seed.
+        Seed of np.random.default_rng.
 
     Returns
     -------
-    np.ndarray
-        Shape (n_boot,) if *statistic* returns a scalar, else (n_boot, k).
-        Replicates that produced a non-finite value are NOT removed here;
-        use valid_draws()/percentile_ci() which ignore them.
+    numpy.ndarray
+        Shape (n_boot,) for a scalar statistic, else (n_boot, k). Non-finite
+        replicates are kept; valid_draws() and percentile_ci() ignore them.
+
+    Raises
+    ------
+    ValueError
+        If `n_boot` < 1 or there are fewer than two counties.
     """
     if n_boot < 1:
         raise ValueError("county_block_bootstrap: n_boot must be >= 1")
@@ -964,13 +1165,23 @@ def county_block_bootstrap(
 
 
 def spearman_rho(x: np.ndarray, y: np.ndarray) -> float:
-    """
-    Spearman rank correlation = Pearson correlation of the ranks, via pandas
-    rank() (average ties).
+    """Return the Spearman rank correlation with average ties.
 
-    THE canonical implementation, used by 09e, so that no stage can drift
-    into two rank correlations that differ in their tie handling and then be
-    compared as though they were the same statistic.
+    This is the canonical implementation (used by 09e), so no two rank
+    correlations with different tie handling get compared as one statistic.
+
+    Parameters
+    ----------
+    x : numpy.ndarray
+        First variable.
+    y : numpy.ndarray
+        Second variable, aligned with `x`.
+
+    Returns
+    -------
+    float
+        Pearson correlation of the pandas ranks over pairs where both are
+        finite; NaN with fewer than three pairs or constant ranks.
     """
     valid = np.isfinite(x) & np.isfinite(y)
     if valid.sum() < 3:
@@ -983,9 +1194,21 @@ def spearman_rho(x: np.ndarray, y: np.ndarray) -> float:
 
 
 def valid_draws(boot: np.ndarray) -> int:
-    """Number of bootstrap replicates that produced a finite value. Reported in
-    every inferential output of 09, 09b, 09d and 09e so a silently-degenerate
-    bootstrap is visible."""
+    """Count the bootstrap replicates with a finite value.
+
+    Every inferential output of 09, 09b, 09d and 09e reports the count, so
+    a degenerate bootstrap is visible.
+
+    Parameters
+    ----------
+    boot : numpy.ndarray
+        Replicates, shape (n_boot,) or (n_boot, k).
+
+    Returns
+    -------
+    int
+        Number of replicates whose values are all finite.
+    """
     b = np.asarray(boot, dtype=float)
     if b.ndim == 1:
         return int(np.isfinite(b).sum())
@@ -993,12 +1216,21 @@ def valid_draws(boot: np.ndarray) -> int:
 
 
 def percentile_ci(boot: np.ndarray, level: float = 95.0) -> tuple[float, float]:
-    """Percentile bootstrap confidence interval, ignoring non-finite draws.
+    """Return a percentile bootstrap interval, ignoring non-finite draws.
 
-    *boot* holds the bootstrap draws of one statistic; *level* is the confidence
-    level in percent (default 95). Returns (lower, upper) - the (100 - level) / 2
-    and 100 - (100 - level) / 2 percentiles of the finite draws - or (NaN, NaN)
-    when no finite draw is left."""
+    Parameters
+    ----------
+    boot : numpy.ndarray
+        Bootstrap draws of one statistic.
+    level : float, default 95.0
+        Confidence level in percent.
+
+    Returns
+    -------
+    tuple of float
+        The (100 - level) / 2 and 100 - (100 - level) / 2 percentiles of
+        the finite draws; (NaN, NaN) when none is left.
+    """
     b = np.asarray(boot, dtype=float)
     b = b[np.isfinite(b)]
     if b.size == 0:
@@ -1013,10 +1245,24 @@ def percentile_ci(boot: np.ndarray, level: float = 95.0) -> tuple[float, float]:
 # =============================================================
 
 def assert_benchmark_definition(benchmark_id: str, fiar_definition: str) -> None:
-    """Fail loudly if a benchmark is about to be compared against the wrong FIAR
-    definition. The CBO benchmark is a median-premium construction and the Choi
-    benchmark a mean-premium construction; comparing either against the other's
-    ratio would silently change the estimand."""
+    """Check that a benchmark is compared with its own FIAR definition.
+
+    The CBO benchmark is a median-premium construction and the Choi
+    benchmark a mean-premium one; comparing either with the other's ratio
+    would change the estimand.
+
+    Parameters
+    ----------
+    benchmark_id : str
+        "CBO" or "Choi".
+    fiar_definition : str
+        FIAR definition about to be compared.
+
+    Raises
+    ------
+    ValueError
+        If the benchmark is unknown or maps to another definition.
+    """
     expected = BENCHMARK_DEFINITION.get(benchmark_id)
     if expected is None:
         raise ValueError(f"assert_benchmark_definition: unknown benchmark {benchmark_id!r}")
@@ -1028,26 +1274,27 @@ def assert_benchmark_definition(benchmark_id: str, fiar_definition: str) -> None
 
 
 def benchmark_effect_sizes(estimate: float, benchmark: float) -> dict[str, float]:
-    """
-    The three distinct "difference" quantities, each named for exactly what it
-    is. Confusing them is the most common way a burden comparison is
-    misreported.
+    """Return the three difference measures between estimate and benchmark.
 
-      absolute_difference        estimate - benchmark, in RATIO units
-                                 (e.g. 0.010 - 0.008 = 0.002)
-      difference_percentage_points
-                                 the same quantity expressed in percentage
-                                 points of household income (0.2 pp)
-      relative_difference_percent
-                                 the difference as a PERCENTAGE OF THE
-                                 BENCHMARK (0.002 / 0.008 = 25%)
+    Confusing them is the most common way a burden comparison is
+    misreported: "1.00% of income, which is 0.20 percentage points, or 25%,
+    above the 0.80% benchmark."
 
-    So: "1.00% of income, which is 0.20 percentage points — or 25% — above
-    the 0.80% benchmark."
+    Parameters
+    ----------
+    estimate : float
+        FIAR estimate as a ratio.
+    benchmark : float
+        Benchmark as a ratio.
 
-    *estimate* and *benchmark* are FIAR ratios. Returns {absolute_difference,
-    difference_percentage_points, relative_difference_percent}; the relative
-    difference is NaN for a zero benchmark.
+    Returns
+    -------
+    dict
+        Keys absolute_difference (estimate - benchmark in ratio units, e.g.
+        0.010 - 0.008 = 0.002), difference_percentage_points (the same in
+        percentage points, 0.2 pp) and relative_difference_percent (as a
+        percentage of the benchmark, 0.002 / 0.008 = 25%; NaN for a zero
+        benchmark).
     """
     abs_diff = float(estimate) - float(benchmark)
     return {
@@ -1064,35 +1311,38 @@ def band_comparison_metrics(
     ref_low: float,
     ref_high: float,
 ) -> dict[str, float]:
-    """
-    Compare a project interval [low, high] with a reference band
-    [ref_low, ref_high]. All inputs are RATIOS; every "_pp" output is in
-    percentage points of household income.
+    """Compare a project interval with a reference band.
 
-    Four distinct things a reader could mean by "how different are these bands",
-    each named for exactly what it is:
+    None of the measures is a test statistic: the reference band is a
+    fixed published range without sampling uncertainty, so a difference is
+    described, never a rejected null.
 
-      band_low_shift_pp / band_high_shift_pp
-          how far each EDGE moved. Two numbers, because a band can move by
-          stretching one edge without moving the other.
-      band_width_ratio
-          how much WIDER the project interval is (1.0 = same spread). Dispersion,
-          independent of level.
-      band_midpoint_shift_pp
-          how far the CENTRE of the band moved. Level, independent of spread.
-      band_overlap_coefficient
-          length of the intersection divided by the length of the union — 1.0 for
-          identical bands, 0.0 for disjoint ones. The single-number summary, and
-          the only one of the four that cannot be gamed by a shift and a stretch
-          cancelling out.
+    Parameters
+    ----------
+    low : float
+        Lower bound of the project interval, as a ratio.
+    high : float
+        Upper bound of the project interval.
+    ref_low : float
+        Lower bound of the reference band.
+    ref_high : float
+        Upper bound of the reference band.
 
-    None of these is a test statistic: the reference band is a fixed published
-    range with no sampling uncertainty attached, so a difference here is a
-    described difference, never a rejected null.
+    Returns
+    -------
+    dict
+        Keys band_low_shift_pp and band_high_shift_pp (how far each edge moved,
+        since a band can stretch at one edge only); band_width_ratio (1.0 =
+        same spread); band_midpoint_shift_pp (level, independent of
+        spread); band_overlap_coefficient (intersection over union, 1.0 for
+        identical and 0.0 for disjoint bands, the one summary a shift and a
+        stretch cannot cancel); and the widths and midpoints. "_pp" values
+        are percentage points of household income.
 
-    *low*, *high* bound the project interval, *ref_low*, *ref_high* the
-    reference band. Returns {band_low_shift_pp, band_high_shift_pp,
-    band_width_ratio, band_midpoint_shift_pp, band_overlap_coefficient}.
+    Raises
+    ------
+    ValueError
+        If the reference band is empty.
     """
     width     = float(high) - float(low)
     ref_width = float(ref_high) - float(ref_low)
@@ -1120,21 +1370,41 @@ def band_comparison_metrics(
 
 
 def benchmark_inside_ci(ci_lo: float, ci_hi: float, benchmark: float) -> bool:
-    """Whether the fixed benchmark lies inside the estimate's interval.
+    """Check whether the fixed benchmark lies inside the estimate's interval.
 
-    *ci_lo* and *ci_hi* are the interval's bounds and *benchmark* the published
-    value, all FIAR ratios. Returns True when ci_lo <= benchmark <= ci_hi (bounds
-    included). The benchmark carries no uncertainty of its own (see
-    benchmark_inferential_status)."""
+    Parameters
+    ----------
+    ci_lo : float
+        Lower bound of the interval, as a ratio.
+    ci_hi : float
+        Upper bound of the interval.
+    benchmark : float
+        Published value, without uncertainty of its own.
+
+    Returns
+    -------
+    bool
+        True when ci_lo <= benchmark <= ci_hi.
+    """
     return bool(ci_lo <= benchmark <= ci_hi)
 
 
 def benchmark_direction(estimate: float, benchmark: float) -> str:
-    """Direction of the point estimate relative to the benchmark.
+    """Return the direction of the point estimate relative to the benchmark.
 
-    *estimate* and *benchmark* are FIAR ratios; returns "above", "below" or
-    "equal" - a description of the point estimate only, which says nothing about
-    whether the difference exceeds sampling variation."""
+    Parameters
+    ----------
+    estimate : float
+        FIAR estimate as a ratio.
+    benchmark : float
+        Benchmark as a ratio.
+
+    Returns
+    -------
+    str
+        "above", "below" or "equal"; it says nothing about whether the
+        difference exceeds sampling variation.
+    """
     if estimate > benchmark:
         return "above"
     if estimate < benchmark:
@@ -1143,18 +1413,26 @@ def benchmark_direction(estimate: float, benchmark: float) -> str:
 
 
 def benchmark_inferential_status(ci_lo: float, ci_hi: float, benchmark: float) -> str:
-    """
-    Reading of the interval against the fixed benchmark.
+    """Return the reading of the interval against the fixed benchmark.
 
-    The benchmark is treated as a FIXED constant because CBO publishes no
-    sampling uncertainty for it. The interval therefore covers only
-    the sampling uncertainty of THIS study's estimate; a benchmark that is
-    itself uncertain would widen any honest comparison further. This limitation
-    is stated in every output that carries one of these strings.
+    The benchmark is a fixed constant because CBO publishes no sampling
+    uncertainty for it, so the interval covers only this study's sampling
+    uncertainty; an uncertain benchmark would widen the comparison further.
+    Every output carrying one of these strings states this limitation.
 
-    *ci_lo* and *ci_hi* bound the estimate's 95 % interval, *benchmark* is the
-    fixed published value (FIAR ratios). Returns one of the three sentences
-    above, the one every SQ1 table writes.
+    Parameters
+    ----------
+    ci_lo : float
+        Lower bound of the estimate's 95 % interval, as a ratio.
+    ci_hi : float
+        Upper bound of the interval.
+    benchmark : float
+        Fixed published value.
+
+    Returns
+    -------
+    str
+        One of three sentences, the one every SQ1 table writes.
     """
     if benchmark < ci_lo:
         return "estimate above benchmark; benchmark outside the 95 % CI"
@@ -1170,25 +1448,36 @@ def benchmark_verdict_directional(
     ci_hi: float,
     benchmark: float,
 ) -> str:
-    """
-    Per-benchmark verdict under the APPROVED DIRECTIONAL H1:
+    """Return the per-benchmark verdict under the directional H1.
 
-        H1: fully implemented risk-based pricing is associated with a FIAR
-            ABOVE the pre-reform CBO benchmark.
+    H1: fully implemented risk-based pricing is associated with a FIAR
+    above the pre-reform CBO benchmark.
 
-    Decision rule (interval-based, no p-value):
-      benchmark below the 95% CI lower bound  -> "supported"
-          (equivalent to a one-sided test at the 2.5% level in the
-           hypothesised direction)
-      benchmark above the 95% CI upper bound  -> "contradicted"
-          (the estimate is significantly BELOW the benchmark — the opposite of
-           what H1 predicts; reported as such, never as "not supported")
-      benchmark inside the interval           -> "not supported"
-      no finite interval                      -> "inconclusive (no valid interval)"
+    Parameters
+    ----------
+    estimate : float
+        FIAR estimate as a ratio. The function body does not use it.
+    ci_lo : float
+        Lower bound of the 95% interval.
+    ci_hi : float
+        Upper bound of the 95% interval.
+    benchmark : float
+        Benchmark as a ratio.
 
-    The function is direction-aware but not direction-blind: it can and does
-    return "contradicted", so a below-benchmark result is reported honestly
-    rather than collapsing into the same string as an inconclusive one.
+    Returns
+    -------
+    str
+        The verdict by the interval rule (no p-value)::
+
+            benchmark below the CI lower bound -> "supported"
+                (a one-sided test at the 2.5% level in the hypothesised
+                direction)
+            benchmark above the CI upper bound -> "contradicted"
+                (the estimate is significantly below the benchmark, the
+                opposite of H1; never reported as "not supported")
+            benchmark inside the interval      -> "not supported"
+            no finite interval                 -> "inconclusive (no valid
+                                                  interval)"
     """
     if not np.isfinite(ci_lo) or not np.isfinite(ci_hi):
         return "inconclusive (no valid interval)"
@@ -1203,10 +1492,23 @@ def h1_overall_verdict(
     cbo_verdict: str,
     cbo_comparability: str,
 ) -> str:
-    """
-    The single overall H1 verdict. CBO (2017) is the ONLY benchmark that decides
-    it — the verdict is a function of the CBO comparison and of nothing else.
+    """Return the single overall H1 verdict.
 
+    CBO (2017) is the only benchmark that decides it.
+
+    Parameters
+    ----------
+    cbo_verdict : str
+        Verdict of `benchmark_verdict_directional` for CBO.
+    cbo_comparability : str
+        Comparability status of the CBO comparison.
+
+    Returns
+    -------
+    str
+        "H1 supported", one of two "H1 not supported" forms, or a note that
+        no formal conclusion is available when comparability is only
+        approximate.
     """
     if cbo_comparability == COMPARABILITY_APPROX:
         return ("formal conclusion unavailable: benchmark comparability "
@@ -1219,16 +1521,23 @@ def h1_overall_verdict(
 
 
 def format_pct(x: float, dp: int = 2) -> str:
-    """Format a RATIO as a percent string for the console, "n/a" if not finite.
+    """Format a ratio as a percent string for the console.
 
-    *x* is a fraction, not an already-scaled percentage: the multiplication by
-    100 happens here, so a caller that has already scaled its value would print
-    a figure a hundred times too large. Non-finite input prints "n/a" rather
-    than "nan%": a display must not claim a quantity the computation does not
-    have.
+    The string is for display only; no artefact column is built from it.
 
-    Console formatting only. The returned string reaches print() and f-strings;
-    nothing reads it back, and no artefact column is built from it.
+    Parameters
+    ----------
+    x : float
+        A fraction, not an already-scaled percentage; the function
+        multiplies by 100.
+    dp : int, default 2
+        Decimal places.
+
+    Returns
+    -------
+    str
+        E.g. "0.95%"; "n/a" for a non-finite value, so the display does not
+        claim a quantity the computation lacks.
     """
     return "n/a" if not np.isfinite(x) else f"{100 * x:.{dp}f}%"
 
@@ -1237,9 +1546,8 @@ def format_pct(x: float, dp: int = 2) -> str:
 # 9  NARRATIVE WORDING GUARDS
 # =============================================================
 # The thesis-facing strings 09 and 09d generate (conclusions, interpretations,
-# summary rows) are screened against these lists before they are written. The point is
-# that a wording rule enforced only by a docstring drifts; one enforced by a
-# function that runs on every generated string cannot.
+# summary rows) are screened against these lists before they are written, so
+# the wording rule is enforced on every generated string.
 
 # Never permitted, in any form. Two families:
 #   - causal claims: nothing in this design identifies a counterfactual, so the
@@ -1268,9 +1576,8 @@ PROHIBITED_ALWAYS: tuple[str, ...] = (
     "cannot afford insurance",
 )
 
-# Permitted ONLY inside an explicit denial ("not an exact replication",
-# "rather than an exact replication"). The appendix has to be able to SAY that it
-# is not a replication, so a blanket ban on the phrase would be self-defeating.
+# Permitted only inside an explicit denial ("not an exact replication"),
+# because the appendix has to be able to say that it is not a replication.
 PROHIBITED_UNLESS_NEGATED: tuple[str, ...] = (
     "exact replication",
     "exact choi replication",
@@ -1289,14 +1596,22 @@ _NEGATION_WINDOW: int = 200
 
 
 def find_prohibited_wording(text: str) -> list[str]:
-    """
-    Return every prohibited phrase found in *text*, or an empty list if it is
-    clean. Case-insensitive. A PROHIBITED_UNLESS_NEGATED phrase counts as a
-    violation only when no negation appears in the *_NEGATION_WINDOW* characters
-    preceding it.
+    """Return every prohibited phrase found in a text.
 
-    Returns rather than raises, so a caller can accumulate violations across many
-    strings and report all of them at once.
+    The match is case-insensitive. A PROHIBITED_UNLESS_NEGATED phrase counts
+    only when no negation appears in the _NEGATION_WINDOW characters before
+    it. The function returns rather than raises, so a caller can collect
+    violations across many strings.
+
+    Parameters
+    ----------
+    text : str
+        Text to screen.
+
+    Returns
+    -------
+    list of str
+        The phrases found; empty when the text is clean.
     """
     low = str(text).lower()
     hits: list[str] = []
@@ -1317,9 +1632,23 @@ def find_prohibited_wording(text: str) -> list[str]:
 
 
 def assert_no_prohibited_wording(text: str, label: str) -> None:
-    """Fail loudly if a generated narrative string carries prohibited wording.
-    Called on every thesis-facing string the appendix and the primary analysis
-    write, so a wording violation stops the run instead of reaching the thesis."""
+    """Check that a generated narrative string has no prohibited wording.
+
+    The appendix and the primary analysis call it on every thesis-facing
+    string, so a violation stops the run instead of reaching the thesis.
+
+    Parameters
+    ----------
+    text : str
+        Generated string.
+    label : str
+        Name of the string, used in the error message.
+
+    Raises
+    ------
+    ValueError
+        If `find_prohibited_wording` finds a phrase.
+    """
     hits = find_prohibited_wording(text)
     if hits:
         raise ValueError(
@@ -1332,34 +1661,44 @@ def assert_no_prohibited_wording(text: str, label: str) -> None:
 # =============================================================
 
 def validate_fiar_frame(df: pd.DataFrame, label: str) -> None:
-    """
-    Assert the structural invariants every FIAR tract frame must satisfy.
-    Raises ValueError with a specific message on the first violation; never
-    warns and continues.
+    """Check the structural invariants of a FIAR tract frame.
 
-    SHARED SCHEMA — the columns every fiar_tract_{basis}_{year}.parquet must
-    carry, and which every consumer may rely on:
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        A fiar_tract frame.
+    label : str
+        Name of the frame, used in error messages.
 
-      fips11                  11-digit tract FIPS, unique, zero-padded
-      n_policies              the policy weight; POSITIVE (see counting_unit for
-                              what one counted record is)
-      median_hh_income        the FIAR denominator, POSITIVE, whichever ACS
-                              median the run's income basis selected
-      FIAR_median, FIAR_mean  the two ratios, non-negative where finite
-      income_basis            which ACS median the denominator IS, as
-                              "<basis> (<acs_variable>)" — see assert_frame_basis
-      income_vintage_rescued  whether that income was IMPUTED by the vintage
-                              crosswalk rescue rather than read from ACS. Required
-                              because the imputation is basis-dependent and biased
-                              for a basis with no bracket table, so any analysis
-                              comparing bases has to be able to exclude these
-                              tracts (09e) rather than assume they are alike.
-      counting_unit           what one n_policies record counts (checked by 09 at
-                              build time, not by this function)
+    Raises
+    ------
+    ValueError
+        On the first violated invariant, with a specific message.
 
-    A frame missing income_basis or income_vintage_rescued is rejected: both are
-    provenance that cannot be reconstructed downstream without re-deriving 07's
-    own join.
+    Notes
+    -----
+    The shared schema every fiar_tract_{basis}_{year}.parquet carries::
+
+        fips11                  11-digit tract FIPS, unique, zero-padded
+        n_policies              the policy weight, positive (counting_unit
+                                says what one record is)
+        median_hh_income        the FIAR denominator, positive, the ACS
+                                median the run's income basis selected
+        FIAR_median, FIAR_mean  the two ratios, non-negative where finite
+        income_basis            the denominator's ACS median, as
+                                "<basis> (<acs_variable>)"
+        income_vintage_rescued  whether the income was imputed by the
+                                vintage rescue; the imputation is
+                                basis-dependent and biased for a basis
+                                without bracket table, so a cross-basis
+                                analysis must be able to exclude these
+                                tracts (09e)
+        counting_unit           what one n_policies record counts (checked
+                                by 09 at build time, not here)
+
+    A frame without income_basis or income_vintage_rescued is rejected,
+    because that provenance cannot be reconstructed downstream without
+    redoing 07's join.
     """
     required = ["fips11", "n_policies", "median_hh_income",
                 FIAR_DEF_CBO, FIAR_DEF_MEAN,
@@ -1406,9 +1745,27 @@ def reconcile_counts(
     df: pd.DataFrame,
     label: str,
 ) -> None:
-    """Assert that a reported (tract, policy) pair actually reconciles with the
-    frame it claims to describe. Catches the class of bug where a table's
-    n_policies is carried over from a different sample than its n_tracts."""
+    """Check that a reported tract and policy count match their frame.
+
+    This catches a table whose n_policies comes from a different sample
+    than its n_tracts.
+
+    Parameters
+    ----------
+    n_tracts : int
+        Reported number of tracts.
+    n_policies : int
+        Reported number of policies.
+    df : pandas.DataFrame
+        Frame the counts describe.
+    label : str
+        Name of the table, used in error messages.
+
+    Raises
+    ------
+    ValueError
+        If either count differs from the frame.
+    """
     if len(df) != n_tracts:
         raise ValueError(
             f"[{label}] reported n_tracts={n_tracts:,} but frame has {len(df):,} rows")
@@ -1423,19 +1780,37 @@ def reconcile_counts(
 # =============================================================
 
 def rr2_audit(df: pd.DataFrame, year: int, sample_label: str) -> dict[str, object]:
-    """
-    Measure — rather than assert — how completely Risk Rating 2.0 is
-    implemented in a retained sample.
+    """Measure how completely RR 2.0 is implemented in a retained sample.
 
-    share_RR2 is a per-tract share of in-force policies rated under RR 2.0
-    (rateMethod == 'RatingEngine'; see 07_acs_nfip_match.py). The policy-weighted
-    share is the meaningful headline: it is the share of the sample's POLICIES
-    rated under RR 2.0, which is what "fully implemented" has to mean.
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Tract frame with share_RR2, the per-tract share of in-force
+        policies rated under RR 2.0 (rateMethod == 'RatingEngine'; see
+        07_acs_nfip_match.py), and n_policies.
+    year : int
+        Analysis year, recorded.
+    sample_label : str
+        Name of the sample, recorded.
 
-    Returns a flat record suitable for a machine-readable audit table. The
-    caller decides what to do with it; this function never raises on a low
-    share, because deciding whether a year may be called "fully implemented"
-    is a reporting judgement, not a data-integrity check.
+    Returns
+    -------
+    dict
+        Flat record for an audit table: policy counts and shares rated
+        and not rated under RR 2.0, tracts with missing or partial RR 2.0
+        information, and the min, quartiles and max of the tract shares.
+
+    Raises
+    ------
+    ValueError
+        If the frame has no share_RR2 column.
+
+    Notes
+    -----
+    The policy-weighted share is the headline, because "fully implemented"
+    has to mean the share of the sample's policies. A low share never
+    raises: whether a year may be called fully implemented is a reporting
+    judgement, not a data-integrity check.
     """
     if "share_RR2" not in df.columns:
         raise ValueError("rr2_audit: frame has no share_RR2 column")
@@ -1468,14 +1843,22 @@ def rr2_audit(df: pd.DataFrame, year: int, sample_label: str) -> dict[str, objec
 
 
 def rr2_year_description(audit: dict[str, object], threshold: float = 0.999) -> str:
-    """
-    Derive the phrase that may legitimately describe a year, from the measured
-    RR 2.0 share rather than from an assumption.
+    """Return the phrase that describes a year, from its measured RR 2.0 share.
 
-    "post-RR 2.0 / fully implemented" is returned ONLY when the policy-weighted
-    RR 2.0 share reaches *threshold*; otherwise the year is described as a
-    transition year and the actual share is embedded in the string so the
-    label can never drift away from the data.
+    Parameters
+    ----------
+    audit : dict
+        Record from `rr2_audit`.
+    threshold : float, default 0.999
+        Policy-weighted RR 2.0 share a year needs to be called fully
+        implemented.
+
+    Returns
+    -------
+    str
+        "post-RR 2.0 (fully implemented: ...)" when the share reaches the
+        threshold, else "RR 2.0 transition year (...)"; the measured share
+        is embedded, so the label cannot drift from the data.
     """
     share = float(audit["share_policies_rr2"])  # type: ignore[arg-type]
     if share >= threshold:

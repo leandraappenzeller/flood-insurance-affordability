@@ -1,21 +1,16 @@
-"""test_sq2_hls_diagnostics.py - the HLS E-series diagnostics
+"""Tests for the HLS E-series diagnostics in sq2_hls_diagnostics.
 
-COVERS    sq2_hls_diagnostics.{draw_eta, e7_grids, main, run_e7, run_e8,
-          run_e9} +2 more; sq2_hls_mc.{cell_seed, estimation_grid, simulate,
-          sse_sweep}
-PINS      source text read by the tests (text pins); runs git (git history /
-          working-tree state)
-FIXTURES  -
-DATA      synthetic only
-REGISTER  -
+The tests validate the committed artefacts by hash and smoke-run each
+diagnostic path (E7, E8, E9) end to end. They assert no coverage value:
+at the R used here coverage is noise, so the tests check only that each
+path runs, produces the declared schema and agrees with the
+configuration recorded in its manifest. Only `--run` re-derives the
+committed numbers.
 
-The E-series diagnostics module: artefact validation plus an end-to-end
-smoke run of each path.
-
-NO ASSERTION ON COVERAGE VALUES. At the R these tests use, coverage is noise;
-the point is that each path executes, produces the schema the artefact declares,
-and agrees with the configuration recorded in its manifest. The committed
-numbers are validated by hash, and re-derived only by `--run`.
+Notes
+-----
+Reads the committed E-series artefacts and their manifests; the smoke
+runs use simulated data from sq2_hls_mc.
 """
 from __future__ import annotations
 
@@ -37,12 +32,26 @@ import sq2_hls_mc as M  # noqa: E402
 
 
 def _artefact(name):
+    """Return the committed CSV of a diagnostic and its manifest path.
+
+    Parameters
+    ----------
+    name : str
+        Diagnostic key of D.DIAGS, e.g. "e8".
+
+    Returns
+    -------
+    csv : str
+        Path of the committed CSV.
+    manifest : str
+        Path of its manifest.
+    """
     csv = os.path.join(_ROOT, D.OUT_DIR, D.DIAGS[name][0])
     return csv, csv.replace(".csv", "_manifest.json")
 
 
 class TestCommittedArtefacts:
-    """Default invocation validates; it must not compute."""
+    """The default invocation validates the artefacts and computes nothing."""
 
     def test_validate_passes_on_the_committed_artefacts(self, capsys):
         assert D.validate(_ROOT) == 0
@@ -63,7 +72,7 @@ class TestCommittedArtefacts:
         assert "environment" in m and "git" in m
 
     def test_a_tampered_csv_is_caught(self, tmp_path, monkeypatch):
-        """The whole point of validating by hash rather than by existence."""
+        """Validation by hash, not by existence, catches a changed CSV."""
         import shutil
         fake = tmp_path / "repo"
         (fake / D.OUT_DIR).mkdir(parents=True)
@@ -162,8 +171,7 @@ class TestSmokeE9:
 
 
 class TestModuleShape:
-    """It is a diagnostic, not a stage, and it must stay one."""
-
+    """The module is a diagnostic, not a stage."""
 
     def test_default_main_does_not_compute(self, monkeypatch):
         called = []

@@ -1,16 +1,13 @@
-"""test_sq2_segmented.py - sq2_segmented on synthetic panels
+"""Tests for the segmented-regression robustness check of SQ2.
 
-COVERS    sq2_segmented.{build_table, fit_cell}
-PINS      -
-FIXTURES  -
-DATA      synthetic only
-REGISTER  -
+The tests run sq2_segmented.fit_cell and sq2_segmented.build_table. They
+check that a known kink is recovered inside its confidence interval, that
+the table carries the declared columns for every cell, and that a straight
+line gives no Davies evidence of a breakpoint.
 
-tests/test_sq2_segmented.py - behaviour of src/sq2_segmented.py on synthetic panels.
-
-Three checks: a known kink is recovered inside its confidence interval, the
-written table carries the declared columns for every cell, and a straight line
-gives no Davies evidence of a breakpoint.
+Notes
+-----
+Synthetic data only; skipped when piecewise_regression is not installed.
 """
 from __future__ import annotations
 
@@ -31,7 +28,25 @@ SEED = 7
 
 
 def _kink(n: int, psi: float, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
-    x = rng.uniform(0.0, 1.0, n)
+    """Draw a noisy continuous kink with slope 0.5 below and 2.5 above.
+
+    Parameters
+    ----------
+    n : int
+        Number of points.
+    psi : float
+        Breakpoint on the x scale.
+    rng : numpy.random.Generator
+        Random number generator for x and the noise.
+
+    Returns
+    -------
+    x : numpy.ndarray
+        Uniform draws on [0, 1].
+    y : numpy.ndarray
+        Kinked line plus normal noise with standard deviation 0.05.
+    """
+    x =rng.uniform(0.0, 1.0, n)
     y = 1.0 + 0.5 * x + 2.0 * np.maximum(x - psi, 0.0) + rng.normal(0.0, 0.05, n)
     return x, y
 

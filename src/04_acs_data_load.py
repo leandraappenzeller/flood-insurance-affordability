@@ -1,44 +1,28 @@
-"""04_acs_data_load.py - download the ACS tract tables from the Census API
+"""Download the ACS 5-year tract tables from the Census API.
 
-PURPOSE   Downloads the eight ACS 5-year tract tables for every analysis year,
-          all 50 states + DC, and owns the ACS vintage registry (which
-          analysis years have a level statistic at all - the 2025 rule).
-RUN       python src/04_acs_data_load.py [--allow-dirty] [--force] [--tables ...]
-          [--allow-missing-states]
-          --force is accepted for a uniform command line; the stage has no file
-          inputs, so it has no effect (F-28).
-CONTENTS   1 IMPORTS                                 (imports)
-           2 PROVENANCE                              ANALYSIS_NAME
-           3 CONSTANTS                               SENTINEL_MAP
-           4 THE 2025 DENOMINATOR RULE               ACS_DENOMINATOR_REUSE
-           5 HELPERS                                 handle_sentinels
-           6 MAIN LOOP                               fetch_state_table
-CONTRACT  The Census API key is CENSUS_API_KEY in the gitignored config.py;
-          it is passed to the API client and never printed or written.
-          04b, 06 and 07 load this module (04b for the API idiom; 06 and 07
-          for the vintage registry, acs_level_is_valid).
-REGISTER  F-28; PASS-1 (the 2025 denominator rule); D4.4
-
-Tables loaded:
-  B19013 — Median Household Income
-  B19001 — Household Income Distribution (16 bins)
-  B25003 — Tenure (owner vs. renter)
-  B17001 — Poverty Status
-  B25091 — Mortgage Status and Monthly Housing Costs
-  B25119 — Median Household Income by Tenure
-  B25032 — Tenure by Units in Structure     (owner-occupied SFH stock)
-  B25118 — Tenure by Household Income       (owner-occupied income brackets)
-
-ACS vintage mapping:
-  Analysis year 2023 → ACS 5-Year 2019–2023
-  Analysis year 2024 → ACS 5-Year 2020–2024
-
-Geographic unit: Census tract (joins to NFIP via 11-digit FIPS code)
-
-Run this script once. Re-run only if you need to refresh ACS data.
+The stage downloads the eight ACS 5-year tract tables of TABLE_DEFINITIONS
+(B19013, B19001, B25003, B17001, B25091, B25119, B25032, B25118) for every
+analysis year with a vintage of its own, for all 50 states and DC, and
+writes one raw parquet per table and year. Tracts carry the 11-digit FIPS
+code that joins them to the NFIP data. The stage also owns the ACS vintage
+registry, which says which analysis years admit a level statistic.
 
 Notes
 -----
+Run::
+
+    python src/04_acs_data_load.py [--allow-dirty] [--force]
+        [--tables B25032,B25118] [--allow-missing-states]
+
+Run first in the ACS chain; re-run only to refresh the ACS data. The
+stage refuses a dirty working tree unless --allow-dirty. It declares no
+file input, so --force is accepted for a uniform command line and changes
+nothing. The Census API key is CENSUS_API_KEY in the gitignored config.py;
+the stage passes it to the API client and never prints or writes it.
+
+04b loads this module for the download code, and 06 and 07 for the
+vintage registry (acs_vintage_for, acs_level_is_valid).
+
 Inputs:
 
 No file of the repository tree.
@@ -65,9 +49,8 @@ data/raw/acs_B25119_<year>.parquet
     Read by 05, 06, 07, 09b.
 output/tables/provenance/acs_data_load_manifest.json
 
-Its manifest's /outputs globs data/raw/acs_*.parquet and so also lists
-04b's B01001 and B03002 pulls until 04's next run (D4.6-3, fixed in D4.8:
-own_outputs); they are 04b's entries.
+The manifest lists only this stage's own files (own_outputs), not 04b's
+B01001 and B03002 pulls in the same directory.
 
 Log output/logs/acs_data_load.log.
 """
@@ -85,22 +68,21 @@ from config import CENSUS_API_KEY, RAW_DATA_DIR
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-# The neutral provenance layer - files, hashes, git, console.
+# Provenance layer: files, hashes, git, console.
 import core_io
 
-# YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
-# pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
-# list type — so the primary run is unchanged (core_io.PAIR_YEARS).
+# YEARS comes from the run context, not from config, so a pass runs on its
+# own pair. With FIA_PAIR unset it equals config.YEARS, values and list
+# type, so the primary run is unchanged (core_io.PAIR_YEARS).
 YEARS = list(core_io.run_context().years)
 
 
 import pandas as pd
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
-# set, in which case this stage's data/processed,
-# output/tables and output/logs move under the pass tree
-# while BASE_DIR keeps identifying the repository (core_io.run_root).
+# Data and output root. It equals BASE_DIR unless FIA_PAIR is set; then
+# data/processed, output/tables and output/logs move under the pass tree,
+# and BASE_DIR still names the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
 # #####################################################################
@@ -114,20 +96,27 @@ OUT_MANIFEST: str = os.path.join("output", "tables", "provenance",
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
-    """No file inputs: this stage DOWNLOADS from the Census API.
+    """Return no file inputs, because the stage downloads from the API.
 
-    The empty list is the honest declaration. Its inputs are an API
-    endpoint and a key, neither of which is a file that can be hashed or
-    go stale against something in this repository. The manifest still
-    records git state, environment and the outputs, which is what ties
-    the downloaded tables to a commit; what it cannot record is a digest
-    of an input that never existed on disk.
+    An API endpoint and a key cannot be hashed or go stale. The manifest
+    still records git state, environment and outputs, which ties the
+    downloaded tables to a commit.
+
+    Parameters
+    ----------
+    base_dir : str
+        Repository root; unused.
+
+    Returns
+    -------
+    list of core_io.StageInput
+        An empty list.
     """
     return []
 from collections.abc import Sequence
 from typing import Any
 
-# provides FIPS codes and state metadata for all 50 states + DC
+# FIPS codes and state metadata for the 50 states and DC.
 import us  # type: ignore[import-untyped]
 from census import Census  # type: ignore[import-untyped]
 
@@ -147,8 +136,8 @@ SENTINEL_MAP = {
     -555555555: "moe_not_applicable_controlled",
 }
 
-# Maps each analysis year to the corresponding ACS 5-year estimate vintage.
-# ACS 5-year estimates are named by their final year (e.g. "2023" = 2019–2023).
+# Analysis year -> ACS 5-year vintage, named by its final year
+# ("2023" = 2019-2023).
 ACS_VINTAGE: dict[int, int] = {
     2023: 2023,   # ACS 2019–2023
     2024: 2024,   # ACS 2020–2024
@@ -158,46 +147,53 @@ ACS_VINTAGE: dict[int, int] = {
 # 4  THE 2025 DENOMINATOR RULE
 # #####################################################################
 # No ACS 5-year vintage ends in 2025 before December 2026, so 2025 has no
-# covariates of its own. That is a hard fact about the data, not a gap to be
-# filled, and it splits cleanly in two:
+# covariates of its own. A change outcome (H6b, H2, H3) measures its
+# covariates at the interval's baseline year, 2024 for 2024->2025, so the
+# 2024 frame is a valid denominator for the 2025 change models. A level
+# statistic (a FIAR level, H6a, H1) for 2025 would divide a 2025 premium by
+# a 2024 income and is not a 2025 level.
 #
-#   a CHANGE outcome (H6b, H2, H3) is a difference between two NFIP snapshots.
-#   Its covariates are measured at the interval's BASELINE year, which for
-#   2024→2025 is 2024 — a year that does have a vintage. The 2024 frame is
-#   therefore a legitimate DENOMINATOR for the 2025 change models.
+# ACS_DENOMINATOR_REUSE[y] = v means: year y has no vintage of its own,
+# vintage v may stand in as the denominator of change outcomes only, and no
+# level statistic is valid for y. The reuse is registered per year, not
+# inferred from a missing file, so that an absent vintage cannot silently
+# produce a level statistic.
 #
-#   a LEVEL statistic (a FIAR level, H6a, H1) for 2025 would divide a 2025
-#   premium by a 2024 income. That is not a 2025 level and must not be produced,
-#   however easy it is to compute.
-#
-# So the reuse is registered EXPLICITLY, per year, rather than inferred from a
-# missing file — an absent vintage silently defaulting to the previous one is
-# exactly how a level statistic nobody sanctioned would appear in a table.
-#
-#   ACS_DENOMINATOR_REUSE[y] = v   means: analysis year `y` has NO vintage of
-#   its own; vintage `v` may stand in for the DENOMINATOR OF CHANGE-BASED
-#   OUTCOMES ONLY, and NO LEVEL STATISTIC IS VALID FOR YEAR `y`.
-#
-# Stage 04 downloads nothing for such a year; stage 06 writes the frame with
-# `acs_vintage_reused = True` and `acs_vintage_source = v`; stage 07 marks every
-# such row `fiar_level_valid = False`; stages 09/09b–09e refuse to compute a
-# level statistic for it. See docs/decisions_sq2.md D-G item 3.
+# Stage 04 downloads nothing for such a year; 06 writes the frame with
+# acs_vintage_reused = True and acs_vintage_source = v; 07 sets
+# fiar_level_valid = False on every such row; 09-09e refuse a level
+# statistic for it (docs/decisions_sq2.md, D-G item 3).
 ACS_DENOMINATOR_REUSE: dict[int, int] = {
     2025: 2024,   # ACS 2020–2024 stands in for the 2024→2025 change denominator
 }
 
 
 def acs_vintage_for(analysis_year: int, *, allow_reuse: bool = False) -> int:
-    """The ACS 5-year vintage for *analysis_year*.
+    """Return the ACS 5-year vintage for an analysis year.
 
-    RAISES on an unregistered year rather than defaulting to anything. A default
-    here would be a silent decision about which income year a burden is divided
-    by, taken by a `dict.get` instead of by the author.
+    The function raises on an unregistered year instead of defaulting,
+    because a default would silently decide which income year a burden is
+    divided by.
 
-    `allow_reuse=True` additionally accepts a year registered in
-    ACS_DENOMINATOR_REUSE and returns the vintage that stands in for it. Callers
-    that compute a LEVEL must leave it False, which is why False is the default:
-    the safe answer is the one you get by not thinking about it.
+    Parameters
+    ----------
+    analysis_year : int
+        Analysis year.
+    allow_reuse : bool, default False
+        Also accept a year of ACS_DENOMINATOR_REUSE and return the vintage
+        that stands in for it. Callers that compute a level must leave it
+        False.
+
+    Returns
+    -------
+    int
+        The ACS vintage (its final year).
+
+    Raises
+    ------
+    ValueError
+        If the year is a reuse year and `allow_reuse` is False, or if the
+        year is not registered.
     """
     if analysis_year in ACS_VINTAGE:
         return ACS_VINTAGE[analysis_year]
@@ -218,44 +214,73 @@ def acs_vintage_for(analysis_year: int, *, allow_reuse: bool = False) -> int:
 
 
 def acs_level_is_valid(analysis_year: int) -> bool:
-    """Whether a LEVEL statistic may be computed for *analysis_year*.
+    """Check whether a level statistic may be computed for a year.
 
-    False exactly for the reuse years. Read by stage 07 (which writes it into
-    every row as `fiar_level_valid`) and by the SQ1 stages (which refuse).
+    Stage 07 writes the result into every row as `fiar_level_valid`, and
+    the SQ1 stages refuse a level statistic when it is False.
+
+    Parameters
+    ----------
+    analysis_year : int
+        Analysis year.
+
+    Returns
+    -------
+    bool
+        True when the year has an ACS vintage of its own.
     """
     return analysis_year in ACS_VINTAGE
 
 
 def acs_download_years(years: "Sequence[int]") -> list[int]:
-    """The subset of *years* that stage 04 actually downloads.
+    """Return the analysis years that stage 04 downloads.
 
-    A reuse year is skipped: there is nothing at the Census to fetch for it, and
-    asking would return the previous vintage under a 2025 filename, which is the
-    confusion this registry exists to prevent.
+    A reuse year is skipped: the Census has nothing to fetch for it, and a
+    request would store the previous vintage under the reuse year's name.
+
+    Parameters
+    ----------
+    years : sequence of int
+        Analysis years of the run.
+
+    Returns
+    -------
+    list of int
+        The years registered in ACS_VINTAGE, in input order.
     """
     return [y for y in years if y in ACS_VINTAGE]
 
 def own_outputs(out_dir: str) -> list[str]:
-    """The raw files THIS stage writes and finds on disk: one per table of
-    TABLE_DEFINITIONS and analysis year. D4.8 (D4.6-3): the manifest listed
-    every data/raw/acs_*.parquet and so claimed 04b's B03002 and B01001 pulls,
-    which share the directory and the naming."""
+    """Return the raw files this stage writes that exist on disk.
+
+    04b writes its B03002 and B01001 pulls to the same directory under the
+    same naming, so the list is built from TABLE_DEFINITIONS, not a glob.
+
+    Parameters
+    ----------
+    out_dir : str
+        Directory of the raw ACS files.
+
+    Returns
+    -------
+    list of str
+        Sorted paths, one per table of TABLE_DEFINITIONS and year of YEARS.
+    """
     paths = [os.path.join(out_dir, f"acs_{t}_{y}.parquet")
              for t in TABLE_DEFINITIONS for y in YEARS]
     return sorted(p for p in paths if os.path.exists(p))
 
 
-# Table definitions: variables to pull and their human-readable labels.
-# 'E' suffix = estimate; 'M' suffix = margin of error (retained for QC).
-# For B19001: bins are labelled by their upper bound in dollars.
+# Variables to pull per table and their column labels. Suffix E is the
+# estimate, M the margin of error (kept for QC).
 TABLE_DEFINITIONS: dict[str, dict[str, Any]] = {
 
     "B19013": {
         "description": "Median Household Income",
-        # EA/MA = annotation columns for estimate and MOE, respectively.
-        # Pulled for B19013 only — needed to detect median- / median+
-        # (open-ended boundary values where the E column carries a real numeric
-        # value but is left-censored at $2,499 or right-censored at $250,001).
+        # EA/MA are the annotation columns of estimate and MOE. They detect
+        # median- and median+: open-ended boundary values whose E column
+        # holds a number left-censored at $2,499 or right-censored at
+        # $250,001.
         "variables": ("NAME", "B19013_001E", "B19013_001M",
                       "B19013_001EA", "B19013_001MA"),
         "labels":    ("name", "median_hh_income", "median_hh_income_moe",
@@ -267,7 +292,7 @@ TABLE_DEFINITIONS: dict[str, dict[str, Any]] = {
         "variables": (
             "NAME",
             "B19001_001E",                           # Total households
-            "B19001_001M",                           # MOE of total — tract-level QC only
+            "B19001_001M",                           # MOE of total, tract-level QC only
             "B19001_002E", "B19001_003E",            # < $10k, $10k–$15k
             "B19001_004E", "B19001_005E",            # $15k–$20k, $20k–$25k
             "B19001_006E", "B19001_007E",            # $25k–$30k, $30k–$35k
@@ -314,15 +339,12 @@ TABLE_DEFINITIONS: dict[str, dict[str, Any]] = {
 
     "B25119": {
         "description": "Median Household Income by Tenure",
-        # API universe (verified against
-        # api.census.gov/data/{2023,2024}/acs/acs5/groups/B25119.json):
-        # "Occupied housing units" — i.e. households, the same universe as
-        # B19013. _001 = all occupied units, _002 = owner occupied,
-        # _003 = renter occupied.
-        # Medians, like B19013, so the EA/MA annotation columns are pulled for
-        # ALL THREE estimates: each can be top- or bottom-coded independently.
-        # Labels are deliberately distinct from B19013's `median_hh_income`,
-        # which remains the FIAR denominator and must stay unambiguous.
+        # Universe per api.census.gov/data/{2023,2024}/acs/acs5/groups/B25119.json:
+        # "Occupied housing units", i.e. households, as for B19013. _001 = all
+        # occupied units, _002 = owner occupied, _003 = renter occupied.
+        # Each of the three medians can be top- or bottom-coded on its own, so
+        # each gets its EA/MA columns. The labels differ from B19013's
+        # median_hh_income, which stays the FIAR denominator.
         "variables": ("NAME",
                       "B25119_001E", "B25119_001M", "B25119_001EA", "B25119_001MA",
                       "B25119_002E", "B25119_002M", "B25119_002EA", "B25119_002MA",
@@ -338,12 +360,11 @@ TABLE_DEFINITIONS: dict[str, dict[str, Any]] = {
 
     "B25032": {
         "description": "Tenure by Units in Structure (owner-occupied SFH stock)",
-        # Loaded for the equity reconstruction. Universe (verified against
-        # api.census.gov/data/{2023,2024}/acs/acs5/groups/B25032.json in BOTH
-        # vintages): "Occupied housing units". Every variable below was located
-        # by its OFFICIAL LABEL, not by an assumed id — the labels are written
-        # out here so a future vintage that renumbers the table cannot silently
-        # change what is being summed:
+        # For the equity reconstruction. Universe per
+        # api.census.gov/data/{2023,2024}/acs/acs5/groups/B25032.json, both
+        # vintages: "Occupied housing units". Each variable was located by its
+        # official label, listed here so that a renumbering in a later vintage
+        # is visible:
         #
         #   B25032_001E  "Estimate!!Total:"
         #   B25032_002E  "Estimate!!Total:!!Owner-occupied housing units:"
@@ -354,16 +375,13 @@ TABLE_DEFINITIONS: dict[str, dict[str, Any]] = {
         #   B25032_009E  "...!!20 to 49"           _010E "...!!50 or more"
         #   B25032_011E  "...!!Mobile home"        _012E "...!!Boat, RV, van, etc."
         #
-        # The production quantity is the audited D2 construct
-        #     owner_occ_sfh = owner_occ_sfh_detached + owner_occ_sfh_attached
-        # (= B25032_003E + B25032_004E). The remaining eight owner categories are
-        # pulled so that 05_acs_quality_check.py can ASSERT the ten of them add
-        # to the published owner total rather than assume it, and so a later
-        # decision to move the structure boundary does not need a re-download.
-        #
-        # MOEs: only the two SFH components carry one here. They are the inputs
-        # to the denominator-uncertainty diagnostic; the audit's aggregation of
-        # the two ignores their covariance, which the diagnostic states.
+        # The analysis uses owner_occ_sfh = owner_occ_sfh_detached +
+        # owner_occ_sfh_attached (B25032_003E + B25032_004E). The other eight
+        # owner categories let 05_acs_quality_check.py assert that the ten add
+        # up to the owner total, and let the structure boundary move without a
+        # re-download. Only the two SFH components carry an MOE; they feed the
+        # denominator-uncertainty diagnostic, which ignores their covariance
+        # and says so.
         "variables": ("NAME",
                       "B25032_001E", "B25032_002E",
                       "B25032_003E", "B25032_003M",
@@ -382,15 +400,14 @@ TABLE_DEFINITIONS: dict[str, dict[str, Any]] = {
 
     "B25118": {
         "description": "Tenure by Household Income in the Past 12 Months",
-        # Loaded for the equity reconstruction (H7). Universe (verified against
-        # the official group metadata in both vintages): "Occupied housing
-        # units" — NOT "Households", which is B19001's. Full title: "Tenure by
-        # Household Income in the Past 12 Months (in {year} Inflation-Adjusted
-        # Dollars)", i.e. the SAME inflation basis and the SAME 5-year vintage
-        # as the B19001 pull beside it.
+        # For the equity reconstruction (H7). Universe per the official group
+        # metadata, both vintages: "Occupied housing units", not B19001's
+        # "Households". Full title: "Tenure by Household Income in the Past 12
+        # Months (in {year} Inflation-Adjusted Dollars)", so the inflation basis
+        # and vintage match the B19001 pull.
         #
-        # Official labels of the eleven owner-occupied categories, in the order
-        # they are pulled — the order IS the bracket order and is asserted in 05:
+        # Official labels of the eleven owner-occupied categories; the pull
+        # order is the bracket order, which 05 asserts:
         #   _003E "Estimate!!Total:!!Owner occupied:!!Less than $5,000"
         #   _004E "$5,000 to $9,999"      _005E "$10,000 to $14,999"
         #   _006E "$15,000 to $19,999"    _007E "$20,000 to $24,999"
@@ -398,16 +415,14 @@ TABLE_DEFINITIONS: dict[str, dict[str, Any]] = {
         #   _010E "$50,000 to $74,999"    _011E "$75,000 to $99,999"
         #   _012E "$100,000 to $149,999"  _013E "$150,000 or more"
         #
-        # ELEVEN categories against B19001's sixteen, and the top category opens
-        # at $150,000 rather than $200,000. That is not a defect but it is
-        # load-bearing: the within-bracket interpolation assumption does more
-        # work here, which is why H7 reports assumption-free bounds beside every
-        # level statement.
+        # Eleven categories against B19001's sixteen, with the top one opening
+        # at $150,000, not $200,000. The within-bracket interpolation therefore
+        # carries more weight, which is why H7 reports assumption-free bounds
+        # beside every level statement.
         #
-        # Owner-occupied households are NOT NFIP policyholders. B25118 is closer
-        # to the thesis's owner-occupied policy population than B19001 is, and
-        # is not identical to it; nothing derived from it may be called
-        # policyholder income.
+        # Owner-occupied households are not NFIP policyholders. B25118 is
+        # closer to the owner-occupied policy population than B19001, but
+        # nothing derived from it may be called policyholder income.
         "variables": ("NAME",
                       "B25118_001E", "B25118_002E", "B25118_002M",
                       "B25118_003E", "B25118_004E", "B25118_005E",
@@ -423,11 +438,10 @@ TABLE_DEFINITIONS: dict[str, dict[str, Any]] = {
     },
 }
 
-# All 50 states + DC, using the `us` library for FIPS codes.
-# us.states.STATES excludes DC and the territories (Puerto Rico etc.); DC is appended
+# us.states.STATES excludes DC and the territories, so DC is appended.
 ALL_STATES = us.states.STATES + [us.states.DC]
 
-# Columns that must remain as strings (not converted to float)
+# Columns that stay strings.
 NON_NUMERIC_COLS = {"name", "fips11", "state_fips", "county_fips", "tract_fips", "state_abbr"}
 
 
@@ -436,25 +450,23 @@ NON_NUMERIC_COLS = {"name", "fips11", "state_fips", "county_fips", "tract_fips",
 # #####################################################################
 
 def handle_sentinels(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Replace Census sentinel integers with NaN and create parallel _flag columns.
+    """Replace Census sentinel values with NaN and add _flag columns.
 
-    For every median-valued column that has an EA annotation column (B19013's
-    median_hh_income; B25119's three tenure medians): flag open-ended boundary
-    values via that EA annotation. These carry a valid numeric estimate but are
-    censored at the boundary of the open-ended interval — retained in the
-    estimate column, not replaced with NaN, which is why the reason is written
-    to the _flag column instead of the value being dropped.
+    A median column with an EA annotation column (B19013's
+    median_hh_income, B25119's three tenure medians) can hold a valid
+    estimate censored at an open-ended interval. That value is kept, and
+    the EA annotation goes into the _flag column.
 
     Parameters
     ----------
-    df : pd.DataFrame
-        ACS DataFrame after numeric conversion.
+    df : pandas.DataFrame
+        One ACS table after numeric conversion; modified in place.
 
     Returns
     -------
-    pd.DataFrame
-        DataFrame with sentinels replaced and _flag columns added.
+    pandas.DataFrame
+        The table with sentinels replaced and one _flag column per numeric
+        column.
     """
     numeric_cols = [
         col for col in df.columns
@@ -474,17 +486,13 @@ def handle_sentinels(df: pd.DataFrame) -> pd.DataFrame:
     # Open-ended boundary flag, one pass per EA annotation column.
     # Source: ACS Subject Definitions, "Derived Measures — Median."
     #
-    # The annotation string is written through VERBATIM — the jam-value
-    # vocabulary is never hardcoded here. Which strings actually occur, and how
-    # often, is measured at run time by print_annotation_values() below; that
-    # measurement is what documents the vocabulary, for B19013 and B25119 alike.
+    # The annotation string is copied verbatim, so no jam-value vocabulary is
+    # hardcoded; print_annotation_values reports which strings occur.
     #
-    # The mask requires the ESTIMATE to have survived sentinel replacement.
-    # A non-null EA on a NaN estimate means "suppressed" (EA = "-"), and the
-    # sentinel loop above has already written the specific suppression reason
-    # into the flag; overwriting it with the annotation string would lose
-    # information. What is added here is the other case: a valid numeric
-    # estimate that is nonetheless censored, which the sentinel loop cannot see.
+    # The mask requires a surviving estimate. A non-null EA on a NaN estimate
+    # means suppressed (EA = "-"), and the sentinel loop has already written
+    # the specific reason, which the annotation must not overwrite. This pass
+    # adds the case the sentinel loop cannot see: a valid but censored value.
     for ea_col in [c for c in df.columns if c.endswith("_ea")]:
         value_col = ea_col[:-len("_ea")]
         flag_col  = value_col + "_flag"
@@ -497,11 +505,13 @@ def handle_sentinels(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def print_suppression_summary(df: pd.DataFrame) -> None:
-    """Print a count of flagged values per _flag column.
+    """Print each flag reason with its count and share, per _flag column.
 
-    *df* is one ACS table as fetched; every column ending in _flag holds the
-    suppression or sentinel reason of a value. Prints each reason with its count
-    and share of rows; returns nothing."""
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        One ACS table after `handle_sentinels`.
+    """
     flag_cols = [col for col in df.columns if col.endswith("_flag")]
     for fcol in flag_cols:
         counts = df[fcol].value_counts(dropna=True)
@@ -512,13 +522,15 @@ def print_suppression_summary(df: pd.DataFrame) -> None:
 
 
 def print_annotation_values(df: pd.DataFrame) -> None:
-    """
-    Print the distinct non-null values, with counts, of every _ea / _ma column.
+    """Print the distinct non-null values and counts of each _ea/_ma column.
 
-    This is the measurement that replaces any assumption about which jam-value
-    strings a table uses. handle_sentinels() writes EA strings through verbatim,
-    so this output is the authoritative record of the vocabulary actually
-    present in the pulled vintage — for B19013 and for any further median table.
+    `handle_sentinels` copies EA strings verbatim, so this output records
+    which jam-value strings the pulled vintage uses.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        One ACS table.
     """
     annot_cols = [c for c in df.columns if c.endswith("_ea") or c.endswith("_ma")]
     if not annot_cols:
@@ -536,19 +548,22 @@ def print_annotation_values(df: pd.DataFrame) -> None:
 
 
 def compare_tract_coverage(out_dir: str) -> None:
-    """
-    Compare tract coverage between the two analysis-year vintages.
+    """Print the B19013 tract sets of the two analysis years and their difference.
 
-    Both ACS vintages use 2020 Census tract boundaries. Any difference in
-    tract counts between vintages indicates a boundary update or a newly
-    tabulated tract.
+    Both vintages use 2020 tract boundaries, so a difference means a
+    boundary update or a newly tabulated tract. The function does nothing
+    unless the run has exactly two years.
+
+    Parameters
+    ----------
+    out_dir : str
+        Directory of the raw ACS files.
     """
     if len(YEARS) != 2:
         return
 
-    # B19013 is the reference table only because it is the FIAR denominator.
-    # Whether the other tables cover the same tract set is NOT assumed here —
-    # it is tested per year by compare_table_coverage() below.
+    # B19013 is the reference because it is the FIAR denominator;
+    # compare_table_coverage checks the other tables against it.
     ref_table = "B19013"
     y1, y2 = sorted(YEARS)
 
@@ -589,20 +604,18 @@ def compare_tract_coverage(out_dir: str) -> None:
 
 
 def compare_table_coverage(out_dir: str) -> None:
-    """
-    Compare each table's tract set against the reference table B19013, per year.
+    """Print, per year, each table's tract set against B19013's.
 
-    Every table is pulled with the same 'for tract:* in state:{fips}' geography
-    request, so identical coverage is the expectation — but it is an expectation
-    about the API's row output, not a guarantee, and a table whose universe is
-    narrower than B19013's (e.g. B25119, occupied housing units by tenure) is
-    exactly where it could fail. Coverage is about which tracts have a ROW, not
-    about whether that row's estimate is suppressed; a table can return a full
-    tract set and still suppress most of its values.
+    Every table uses the same geography request, but identical coverage
+    is not guaranteed, least for a narrower universe such as B25119. A
+    table that misses B19013 tracts would drop them from the sample in
+    06's inner join. Coverage concerns which tracts have a row, not
+    whether its estimate is suppressed.
 
-    Any table that does not cover B19013's tract set would be unsafe to
-    inner-join in 06_acs_filters_applied.py, since the missing tracts would be
-    dropped from the analysis sample.
+    Parameters
+    ----------
+    out_dir : str
+        Directory of the raw ACS files.
     """
     ref_table = "B19013"
     other_tables = [t for t in TABLE_DEFINITIONS if t != ref_table]
@@ -649,19 +662,34 @@ def fetch_state_table(
     analysis_year: int,
     acs_vintage: int,
 ) -> pd.DataFrame | None:
-    """
-    Pull one ACS table for one state, for all of its tracts.
+    """Pull one ACS table for all tracts of one state.
 
-    Returns None (and logs a warning/error) if no data could be retrieved.
-    One failed state does not stop the loop over the others, but run_downloads
-    refuses to SAVE a table any state is missing from (D4.4), unless
-    --allow-missing-states says otherwise.
+    A failed state does not stop the loop over the others; the caller
+    decides whether a table with missing states may be saved.
+
+    Parameters
+    ----------
+    dataset : Any
+        Census acs5 client.
+    state : Any
+        State object of the `us` library.
+    table_def : dict
+        One entry of TABLE_DEFINITIONS.
+    analysis_year : int
+        Analysis year stamped into the rows.
+    acs_vintage : int
+        ACS vintage requested from the API.
+
+    Returns
+    -------
+    pandas.DataFrame or None
+        One row per tract with labelled columns, fips11, state_abbr,
+        analysis_year and acs_vintage; None when the API returned nothing
+        or raised, after printing a warning.
     """
     try:
-        # Pull all tracts for this state.
-        # 'for': 'tract:*' requests all tracts.
-        # 'in': f'state:{state.fips}' restricts to this state.
-        # National tract pulls are not supported by the Census API.
+        # The Census API does not serve national tract pulls, so the request
+        # asks for every tract of one state.
         raw: list[dict[str, Any]] = dataset.get(
             table_def["variables"],
             {"for": "tract:*", "in": f"state:{state.fips}"},
@@ -674,14 +702,13 @@ def fetch_state_table(
 
         df_state = pd.DataFrame(raw)
 
-        # Rename variable codes → labels; geography codes → _fips suffixes
         rename_map = dict(zip(table_def["variables"], table_def["labels"], strict=True))
         rename_map["state"]  = "state_fips"
         rename_map["county"] = "county_fips"
         rename_map["tract"]  = "tract_fips"
         df_state = df_state.rename(columns=rename_map)
 
-        # Construct 11-digit FIPS code: state(2) + county(3) + tract(6)
+        # 11-digit FIPS: state (2) + county (3) + tract (6).
         df_state["fips11"] = (
             df_state["state_fips"].astype(str).str.zfill(2) +
             df_state["county_fips"].astype(str).str.zfill(3) +
@@ -702,13 +729,21 @@ def fetch_state_table(
 
 
 def convert_numeric_columns(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Convert ACS estimate/MOE columns from object (API returns strings) to float.
+    """Convert the estimate and MOE columns from API strings to numbers.
 
-    Note: pd.to_numeric(..., errors="coerce") does NOT convert Census sentinel
-    values to NaN — they are valid integers. Sentinel replacement is handled
-    separately by handle_sentinels(). errors="coerce" here only catches
-    non-parsable strings.
+    Sentinel values parse as valid integers and survive this step;
+    `handle_sentinels` replaces them. errors="coerce" only turns
+    unparsable strings into NaN.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        One ACS table as fetched; modified in place.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The table with numeric estimate and MOE columns.
     """
     for col in df.columns:
         if col in NON_NUMERIC_COLS or col in {"analysis_year", "acs_vintage"}:
@@ -721,13 +756,21 @@ def convert_numeric_columns(df: pd.DataFrame) -> pd.DataFrame:
 
 def save_table(df: pd.DataFrame, table_id: str, analysis_year: int, out_dir: str,
                filename: str | None = None) -> None:
-    """Write the combined table to parquet and print a save summary.
+    """Write one national table to parquet and print a save summary.
 
-    *df* is the table of one *table_id* (e.g. "B19013") and ACS *analysis_year*
-    over every State; it is written to <out_dir>/acs_<table_id>_<year>.parquet,
-    or to <out_dir>/<filename> when *filename* is given.
-    Prints the tract count, the States covered and the file size; returns
-    nothing."""
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        The table over all states.
+    table_id : str
+        ACS table id, e.g. "B19013".
+    analysis_year : int
+        Analysis year, used in the default file name.
+    out_dir : str
+        Output directory.
+    filename : str or None, optional
+        File name; acs_<table_id>_<analysis_year>.parquet when None.
+    """
     output_filename = filename or f"acs_{table_id}_{analysis_year}.parquet"
     output_path = os.path.join(out_dir, output_filename)
     df.to_parquet(output_path, index=False)
@@ -749,19 +792,44 @@ def download_table_for_vintage(
     dataset: Any = None,
     allow_missing_states: bool = False,
 ) -> list[str] | None:
-    """Download ONE table of TABLE_DEFINITIONS for ONE ACS 5-year *vintage*.
+    """Download one table of TABLE_DEFINITIONS for one ACS 5-year vintage.
 
-    The body of run_downloads' table loop: fetch_state_table for every State of
-    *states* -> convert_numeric_columns -> handle_sentinels -> save_table to
-    *out_path* (a file path). No YEARS and no vintage registry are read: the
-    caller names the vintage. *analysis_year* (default: *vintage*) is the year
-    stamped into the table and printed; *dataset* is an open Census acs5
-    client (run_downloads passes its own), otherwise one is opened with
-    *api_key* (default: config's CENSUS_API_KEY). *allow_missing_states* as for
-    run_downloads.
+    The function fetches every state, converts the columns, replaces
+    sentinels and saves the table. It reads neither YEARS nor the vintage
+    registry: the caller names the vintage.
 
-    Returns the States that returned no data ([] on a complete download), or
-    None when no State returned data and nothing was saved.
+    Parameters
+    ----------
+    table : str
+        ACS table id, a key of TABLE_DEFINITIONS.
+    vintage : int
+        ACS 5-year vintage to request.
+    states : sequence of Any
+        State objects of the `us` library.
+    out_path : str
+        Path of the parquet file to write.
+    api_key : str or None, optional
+        Census API key used when `dataset` is None; config's
+        CENSUS_API_KEY when None.
+    analysis_year : int or None, optional
+        Year stamped into the table and printed; `vintage` when None.
+    dataset : Any, optional
+        Open Census acs5 client; opened from `api_key` when None.
+    allow_missing_states : bool, default False
+        Save the table although some states returned no data.
+
+    Returns
+    -------
+    list of str or None
+        Abbreviations of the states that returned no data (empty on a
+        complete download); None when no state returned data and nothing
+        was saved.
+
+    Raises
+    ------
+    SystemExit
+        If some states returned no data and `allow_missing_states` is
+        False.
     """
     table_def = TABLE_DEFINITIONS[table]
     if analysis_year is None:
@@ -812,34 +880,32 @@ def download_table_for_vintage(
 def run_downloads(c: Census, out_dir: str,
                   tables: "tuple[str, ...] | None" = None,
                   allow_missing_states: bool = False) -> dict[str, list[str]]:
-    """
-    Execute the outer (year × table × state) download loop.
+    """Run the download loop over years, tables and states.
 
     Parameters
     ----------
     c : Census
         Authenticated Census API client.
     out_dir : str
-        Absolute path to the directory where parquet files are saved.
-    tables : tuple[str, ...] | None
-        Restrict the download to these table ids. None (the default) pulls
-        every table in TABLE_DEFINITIONS, which is what a full refresh does.
+        Absolute path of the directory for the parquet files.
+    tables : tuple of str or None, optional
+        Table ids to download; every table of TABLE_DEFINITIONS when None.
+        The restriction lets a new table be added without rewriting the
+        raw files that frozen results were computed from.
+    allow_missing_states : bool, default False
+        Save a table although some states returned no data. Otherwise the
+        run stops with SystemExit and writes nothing for that table.
 
-        The restriction exists so that ADDING a table does not force a re-pull
-        of the tables the analysis is already frozen on. A re-pull of a
-        published 5-year vintage should return identical data, but "should" is
-        not a reproducibility argument: the existing raw parquets are inputs to
-        frozen results, and rewriting them as a side effect of adding a new
-        table would put every downstream artefact on a file that changed for no
-        recorded reason. Callers that want a genuine refresh pass nothing.
-    allow_missing_states : bool
-        D4.4. A table is national: by default it is saved only when EVERY state
-        of ALL_STATES returned data, and the run stops (SystemExit, nothing
-        written for that table) when one did not. True saves the incomplete
-        table anyway, with a warning.
+    Returns
+    -------
+    dict
+        Missing state abbreviations keyed by "<table_id> <analysis_year>",
+        for every table saved without some states; empty on a complete run.
 
-    Returns {"<table_id> <analysis_year>": [missing state abbreviations]} for
-    every table saved without some states - empty on a complete run.
+    Raises
+    ------
+    ValueError
+        If `tables` names an unknown table id.
     """
     print(f"States to process: {len(ALL_STATES)}")
     if tables is not None:
@@ -878,27 +944,30 @@ def run_downloads(c: Census, out_dir: str,
 def main(allow_dirty: bool = False, force: bool = False,
          tables: "tuple[str, ...] | None" = None,
          allow_missing_states: bool = False) -> None:
-    """Entry point: initialise API client, run downloads, then compare tract coverage.
+    """Download the tables, compare their tract coverage and write the manifest.
 
-    Downloads every table of TABLE_DEFINITIONS (or *tables*, a subset) for each
-    analysis year from the Census API into data/raw/, compares their tract
-    coverage and writes the manifest and log. A State missing from a table stops
-    the run unless *allow_missing_states* (D4.4; recorded in the manifest).
-    *allow_dirty* runs although the git tree is dirty (recorded in the manifest);
-    *force* is accepted for the shared CLI and changes nothing, as the stage
-    declares no file input. Returns nothing."""
-    # Artefacts that correspond to no commit cannot support a
-    # reproducibility claim; an input superseded by something it was
-    # derived from produces numbers about a sample that no longer
-    # exists. Both checked before any work.
-    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
+    Parameters
+    ----------
+    allow_dirty : bool, default False
+        Run although the git working tree is dirty; the manifest records it.
+    force : bool, default False
+        Accepted for the shared command line; changes nothing.
+    tables : tuple of str or None, optional
+        Table ids to download; all when None.
+    allow_missing_states : bool, default False
+        Save a table although some states returned no data; the manifest
+        records the missing states.
+    """
+    # Outputs of no commit cannot support a reproducibility claim, and a
+    # stale input describes a sample that no longer exists; both are checked
+    # before any work.
+    core_io.utf8_console()      # UTF-8 console, whatever the caller set
     _started = time.time()
     _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     _git = core_io.require_clean_working_tree(_base, allow_dirty, "04_acs_data_load.py")
     _inputs = stage_inputs(_base)
     _declared = core_io.validate_inputs(_inputs, _base)
-    # The same staleness guard as every stage. This stage declares no file
-    # inputs, so it always returns [] and --force changes nothing (F-28).
+    # The shared staleness guard; with no declared inputs it returns [].
     _stale = core_io.assert_inputs_not_stale(_inputs, _base, force,
                                              "04_acs_data_load.py")
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -913,9 +982,8 @@ def main(allow_dirty: bool = False, force: bool = False,
     compare_table_coverage(out_dir)
     print("\nScript finished.")
 
-    # The provenance record. The printed report above says what happened,
-    # for a human; it carries no digest, no git state and no environment,
-    # so it cannot tie an artefact to a commit. This is the record that can.
+    # The printed report has no digest, git state or environment; the
+    # manifest ties the outputs to a commit.
     _manifest = core_io.stage_manifest(
         analysis=ANALYSIS_NAME,
         script="04_acs_data_load.py",
@@ -930,8 +998,7 @@ def main(allow_dirty: bool = False, force: bool = False,
             "role": "ACS raw-table download (stage 04)",
             "declared_inputs": _declared,
             "config": {"years": list(YEARS), "api": "Census ACS 5-year"},
-            # D4.4: only on the --allow-missing-states path; a complete run's
-            # manifest is unchanged.
+            # Present only when --allow-missing-states saved an incomplete table.
             **({"missing_states": missing} if missing else {}),
         },
     )

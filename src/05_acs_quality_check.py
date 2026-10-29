@@ -1,111 +1,37 @@
-"""05_acs_quality_check.py - quality checks on the ACS tables
+"""Run variable-level quality checks on the raw ACS tables.
 
-PURPOSE   EVIDENCE ONLY: prints the checks behind 06's single filter
-          (suppression, structure, distributions, reliability, and the
-          table-specific additivity and cross-table checks). Writes no
-          artefact and no manifest; nothing reads it.
-RUN       python src/05_acs_quality_check.py [--allow-dirty] [--force]
-CONTENTS   1 SETUP                                   (imports)
-           2 PROVENANCE                              LOG_PATH
-CONTRACT  Each check runs once per analysis year (the run context's YEARS).
-REGISTER  (06 Filter 1)
-
-Variables checked:
-  B19013 — Median Household Income (1 value/tract)
-           FIAR core indicator: mean SFH premium / median HH income.
-  B19001 — Household Income Distribution (16 bins/tract)
-           Input for HBS(tau*): mean SFH premium / income-class midpoint,
-           evaluated separately for each of the 16 bins to capture
-           within-tract burden heterogeneity.
-  B25003 — Tenure: Owner- vs. Renter-Occupied Housing Units (3 values/tract)
-           Homeownership ratio per tract (owner_occupied / tenure_total).
-           NOTE: B25003 does NOT capture mortgage status. The "free and
-           clear" share (owner-occupied units held without a mortgage) is
-           reported separately under B25091 and is out of scope here.
-  B25091 — Mortgage Status of Owner-Occupied Units (3 values/tract)
-           "Free and clear" ratio per tract (without_mortgage /
-           owner_units_total). The dollar-value cost bins of B25091
-           (mortgage / non-mortgage monthly housing costs) are NOT
-           retrieved (not requested in 04_acs_data_load.py) and are
-           therefore out of scope here.
-  B25119 — Median Household Income by Tenure (3 medians/tract)
-           Median household income for all occupied units, for owner-occupied
-           units and for renter-occupied units. LOADED AND QUALITY-CHECKED
-           ONLY: B19013's median_hh_income remains the FIAR denominator and
-           the sole basis of the analysis sample. Whether B25119 is used
-           downstream is not decided here.
-  B25032 — Tenure by Units in Structure (owner-occupied SFH stock)
-  B25118 — Tenure by Household Income (owner-occupied income brackets)
-  B17001 — Poverty Status (2 values/tract)
-           Poverty ratio per tract (below_poverty / poverty_total), used as
-           a tract-level poverty indicator. IMPORTANT: B17001's universe is
-           the population for whom poverty status is determined (individuals,
-           including children), NOT households or housing units as in
-           B19001/B25003/B25091. Cross-table tract counts therefore differ
-           by construction and are not compared via exact equality here -
-           the goal is a stand-alone poverty indicator, not an ID match.
-
-General checks applied to every table:
-  (a) Suppression and missing values  — tracts excluded from FIAR by design
-  (b) Structural integrity            — flag consistency, negative values
-  (c) Empirical distribution          — range documentation, no filtering
-  (d) Statistical reliability         — CV documented per Census
-                                          standard (diagnostic only; not
-                                          used to exclude tracts from FIAR)
-
-Variable-specific checks:
-  B19013 (e) Boundary values    — censored median- / median+ estimates
-         (f) Annotation redundancy — EA/MA vs. _flag column consistency
-  B19001 (g) Bin additivity     — sum of 16 income bins == hh_total
-         (h) Zero-population tracts — undefined income shares (0/0)
-  B25003 (i) Additivity         — owner_occupied + renter_occupied == tenure_total
-         (j) Zero-occupancy tracts — undefined homeownership ratio (0/0)
-  B25119 (e2) Boundary values   — as (e), run per estimate; the annotation
-                                     vocabulary is measured, not assumed
-         (f2) Annotation redundancy — as (f), run per estimate
-         (r) Pull validation     — B25119_001 vs. B19013_001, same universe
-         (s) Sample coverage     — owner median present/absent within the
-                                     tracts 06 Filter 1 retains
-         (t) Suppression sets    — suppressed owner median vs. suppressed
-                                     median_hh_income: subset / superset /
-                                     overlap
-         (u) Cross-table         — owner_occupied == 0 implies no owner median
-                                     (and the same for renter), vs. B25003
-         (v) Reliability penalty — paired CV of the owner median against the
-                                     CV of median_hh_income
-         NO additivity check — medians do not add (see the section header)
-  B25091 (k) Additivity         — with_mortgage + without_mortgage == owner_units_total
-         (l) Zero-owner tracts    — undefined "free and clear" ratio (0/0)
-         (m) Cross-table equality — owner_units_total == B25003.owner_occupied,
-                                     for all tracts (not just the zero-valued
-                                     subsets of (j)/(l))
-  B17001 (n) Bound check        — below_poverty <= poverty_total (B17001's
-                                     universe also includes a third,
-                                     not-retrieved "at/above poverty" category,
-                                     so the two retrieved values need not sum
-                                     to a known total)
-         (o) Zero-population tracts — undefined poverty ratio (0/0)
-         (p) Universe comparison  — poverty_total (individuals) vs. B19001
-                                     hh_total (households), documenting the
-                                     different universe (not an ID match)
-         (q) Zero-universe cross-check — poverty_total == 0 tracts vs.
-                                     B19001 hh_total == 0 / B19013 suppressed
-                                     tracts, testing the expected subset
-                                     relationship
-
-Each check is run once per analysis year (the run context's YEARS).
-
-Unlike the NFIP dataset, ACS data are pre-processed by the Census Bureau
-and do not require filtering for invalid codes or structural inconsistencies
-of the same kind. Checks focus on aspects relevant for external data users.
-
-ACS 5-year estimates are released without table-level quality filtering
-(unlike 1-year products, which apply a median CV <= 61% threshold;
-U.S. Census Bureau, 2024b, Ch. 13.8, p. 13-10). Cell-level annotation codes are
-applied to both products. This script therefore applies its own CV check.
+The stage prints the evidence behind the single quality filter of 06. For
+each analysis year it checks the eight ACS tables for suppression,
+structure, distribution and reliability, and adds table-specific
+additivity and cross-table checks. It writes no artefact and no manifest,
+and no stage reads its output.
 
 Notes
 -----
+Run::
+
+    python src/05_acs_quality_check.py [--allow-dirty] [--force]
+
+Run after 04. The stage refuses a dirty working tree unless --allow-dirty
+and a stale input unless --force. Each check runs once per analysis year
+of the run context.
+
+The first six tables get four general checks: suppression and missing
+values, structural integrity, the empirical distribution (documented,
+never filtered) and, where the table carries MOEs, the CV as a diagnostic
+that excludes no tract. The median tables (B19013, B25119) add
+boundary-value and annotation checks; B19001, B25003 and B25091 add
+additivity, zero-universe and cross-table checks. B17001 counts
+individuals, not households, so it gets a bound check and a universe
+comparison instead. B25032 and B25118 get identity checks that stop the
+run when they fail.
+
+ACS 5-year estimates are released without table-level quality filtering
+(unlike 1-year products, which apply a median CV <= 61% threshold;
+U.S. Census Bureau, 2024b, Ch. 13.8, p. 13-10). Cell-level annotation codes
+are applied to both products. This script therefore applies its own CV
+check.
+
 Inputs:
 
 data/raw/acs_B17001_<year>.parquet
@@ -144,13 +70,13 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import pandas as pd
 
-# The neutral provenance layer - files, hashes, git, console.
+# Provenance layer: files, hashes, git, console.
 import core_io
 from config import RAW_DATA_DIR
 
-# YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
-# pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
-# list type — so the primary run is unchanged (core_io.PAIR_YEARS).
+# YEARS comes from the run context, not from config, so a pass runs on its
+# own pair. With FIA_PAIR unset it equals config.YEARS, values and list
+# type, so the primary run is unchanged (core_io.PAIR_YEARS).
 YEARS = list(core_io.run_context().years)
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -163,46 +89,50 @@ RAW_DIR  = os.path.join(BASE_DIR, RAW_DATA_DIR)
 CV_THRESHOLD = 30.0
 Z_90CI       = 1.645   # z-value for 90% confidence interval (all ACS MOEs)
 
-# EA boundary strings — empirically verified against acs_B19013_2023/2024.parquet.
+# EA boundary strings, as found in acs_B19013_2023/2024.parquet:
 # "2,500-"   -> median- (left-censored at $2,499);   5 tracts per vintage
 # "250,000+" -> median+ (right-censored at $250,001); ~483-553 tracts per vintage
-# "-"        -> suppressed estimate (E = NaN); NOT a boundary value
+# "-" marks a suppressed estimate (E = NaN), not a boundary value.
 EA_BOUNDARY_MINUS = "2,500-"
 EA_BOUNDARY_PLUS  = "250,000+"
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
-# set, in which case this stage's data/processed,
-# output/tables and output/logs move under the pass tree
-# while BASE_DIR keeps identifying the repository (core_io.run_root).
+# Data and output root. It equals BASE_DIR unless FIA_PAIR is set; then
+# data/processed, output/tables and output/logs move under the pass tree,
+# and BASE_DIR still names the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
 # #####################################################################
 # 2  PROVENANCE
 # #####################################################################
-# NO MANIFEST, as in 01 and 02: this stage writes no artefact, so a manifest
-# would carry an empty outputs list. It does get the clean-tree guard, the
-# staleness guard (it reads raw ACS tables that 04 produces) and a fixed-path
-# log, so the findings that justify 06's filters correspond to a commit.
+# No manifest, as in 01 and 02: the stage writes no artefact. The clean-tree
+# guard, the staleness guard and a fixed-path log still tie the findings
+# that justify 06's filter to a commit.
 LOG_PATH: str = os.path.join("output", "logs", "acs_quality_check.log")
 
 
 
-# The eight ACS tables this stage checks, in the order the checks below run them.
-# Listed here rather than imported: 05 is a per-table quality report, and each
-# block names its own table in its own f-string, so this is the one place that
-# has to agree with them.
+# The eight tables checked, in check order. Each block below names its table
+# in its own f-string, so this list must agree with them.
 CHECKED_ACS_TABLES: tuple[str, ...] = (
     "B19013", "B19001", "B25003", "B25119", "B25091", "B17001",
     "B25032", "B25118")
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
-    """Every raw ACS table this stage checks, one per (table, year).
+    """Return the raw ACS tables this stage checks, one per table and year.
 
-    *base_dir* is the repository root. Returns one StageInput per table of
-    CHECKED_ACS_TABLES and analysis year: data/raw/acs_<table>_<year>.parquet,
-    produced by 04."""
+    Parameters
+    ----------
+    base_dir : str
+        Repository root.
+
+    Returns
+    -------
+    list of core_io.StageInput
+        One entry per table of CHECKED_ACS_TABLES and analysis year:
+        data/raw/acs_<table>_<year>.parquet, produced by 04.
+    """
     raw = os.path.join(base_dir, RAW_DATA_DIR)
     return [core_io.StageInput(
         path=os.path.join(raw, f"acs_{table}_{year}.parquet"),
@@ -210,8 +140,8 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
         for year in YEARS for table in CHECKED_ACS_TABLES]
 
 # Bin columns in ascending income order, with their B19001 dollar ranges. A
-# module constant (D4.4), so tests/test_b19001_definitions_agree.py reads the
-# value rather than this file's text.
+# module constant, so tests/test_b19001_definitions_agree.py reads the value
+# rather than this file's text.
 BIN_COLS: list[str] = [
     "hh_lt10k",     # < $10,000
     "hh_10k_15k",   # $10,000-$14,999
@@ -233,16 +163,27 @@ BIN_COLS: list[str] = [
 
 
 def main(allow_dirty: bool = False, force: bool = False) -> None:
-    """Run every ACS variable-level quality check, table by table.
+    """Run every ACS quality check, table by table.
 
-    Every check runs inside this function rather than at import time, so the
-    provenance guards can run before any work.
+    The checks run inside this function rather than at import time, so the
+    provenance guards run before any work.
+
+    Parameters
+    ----------
+    allow_dirty : bool, default False
+        Run even though the git working tree is dirty.
+    force : bool, default False
+        Run even though a declared input is older than what it was derived
+        from.
+
+    Raises
+    ------
+    AssertionError
+        If a B25032 or B25118 identity check fails.
     """
-    # A quality check run against a superseded input reports on a sample that no
-    # longer exists, so both guards run before anything is read. No manifest:
-    # this stage writes no artefact (its header says so), and a manifest whose
-    # outputs list is empty records nothing the absence of one does not.
-    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
+    # A check run against a superseded input reports on a sample that no
+    # longer exists, so both guards run before anything is read.
+    core_io.utf8_console()      # UTF-8 console, whatever the caller set
     core_io.require_clean_working_tree(BASE_DIR, allow_dirty,
                                        "05_acs_quality_check.py")
     _inputs = stage_inputs(BASE_DIR)
@@ -257,22 +198,16 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # =============================================================
     # B19013 — MEDIAN HOUSEHOLD INCOME
     # =============================================================
-    # Primary FIAR denominator: FIAR = mean SFH premium / median_hh_income, per tract.
-    # Inflation-adjusted to vintage end year (2023 USD / 2024 USD respectively).
-    # Median interpolated within 101 x $2,500 intervals (ACS Subject Definitions,
-    # Appendix A). Open-ended boundary intervals produce censored values (see CHECK 3).
+    # FIAR denominator: FIAR = mean SFH premium / median_hh_income, per tract,
+    # in vintage end-year dollars. Median interpolated within 101 x $2,500
+    # intervals (ACS Subject Definitions, Appendix A). Open-ended boundary
+    # intervals produce censored values (see CHECK 3).
     #
-    # Columns in parquet file:
-    #   median_hh_income       (B19013_001E)  — point estimate, USD
-    #   median_hh_income_moe   (B19013_001M)  — margin of error at 90% CI
-    #   median_hh_income_ea    (B19013_001EA) — estimate annotation string
-    #   median_hh_income_ma    (B19013_001MA) — MOE annotation string (retained, not used)
-    #   median_hh_income_flag  — suppression/censoring reason; set by 04_acs_data_load.py
-    #                            from sentinel codes (E suppressed -> NaN) or EA annotation
-    #                            (boundary values -> valid numeric but censored)
-    #   median_hh_income_moe_flag — MOE suppression reason; set from sentinel codes
-    #   fips11                 — 11-digit FIPS (join key to NFIP)
-    #   state_abbr, analysis_year
+    # Columns: median_hh_income (B19013_001E), _moe (001M, 90% CI), _ea
+    # (001EA) and _ma (001MA, kept but unused) annotations, _flag (reason
+    # for suppression or censoring, set by 04 from a sentinel code or the EA
+    # annotation), _moe_flag (from sentinel codes), fips11, state_abbr,
+    # analysis_year.
     # =============================================================
 
     for year in YEARS:
@@ -288,11 +223,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # ----------------------------------------------------------
         # CHECK 1: DataFrame structure
         # ----------------------------------------------------------
-        # Verifies that all expected columns are present and have the
-        # correct dtypes. Annotation columns must remain strings;
-        # numeric columns must be float64 after sentinel replacement.
-        # Any unexpected dtype indicates a processing error in 04.
-        # ----------------------------------------------------------
+        # Annotation columns must stay strings and numeric columns float64
+        # after sentinel replacement; anything else means 04 went wrong.
         print("\n--- CHECK 1: DataFrame structure ---")
         expected = {
             "median_hh_income":         "float64",
@@ -316,25 +248,19 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             non_null = df[col].notna().sum()
             print(f"  {col:<40} {actual_dtype:<10} non-null: {non_null:>8,}   {status}")
 
-        # RESULT: All columns are present with the expected dtypes. The columns
-        # median_hh_income_ea, median_hh_income_ma, median_hh_income_flag and
-        # median_hh_income_moe_flag have an identical non-null count (1,971 tracts
-        # in 2023; 2,046 in 2024). This is expected: every tract that receives an
-        # E-side flag necessarily receives a MOE-side flag — Census either
-        # suppresses the MOE alongside the estimate, or assigns sentinel
-        # -333333333 when the median falls in an open-ended interval that
-        # prevents MOE interpolation (see CHECK 2b).
+        # RESULT: All columns present with the expected dtypes. The _ea, _ma,
+        # _flag and _moe_flag columns share one non-null count (1,971 in 2023;
+        # 2,046 in 2024): Census either suppresses the MOE with the estimate
+        # or sets -333333333 when the median falls in an open-ended interval
+        # (CHECK 2b).
 
         # ----------------------------------------------------------
         # CHECK 2: Suppression and missing values
         # ----------------------------------------------------------
-        # Sentinel codes in 04_acs_data_load.py are replaced with NaN;
-        # the reason is preserved in median_hh_income_flag. A NaN in
-        # median_hh_income means the tract has no usable income estimate
-        # and will be excluded from FIAR calculations by Filter 1 in
-        # 06_acs_filters_applied.py, before the join in 07_acs_nfip_match.py.
-        # This is a structural feature of small-population
-        # geographies, not a data error.
+        # 04 replaces sentinel codes with NaN and keeps the reason in
+        # median_hh_income_flag. A tract with a NaN median has no usable
+        # income estimate; Filter 1 of 06 drops it before the join in 07.
+        # Small-population tracts cause this; it is not a data error.
         #
         # Sentinel -> flag mapping (from SENTINEL_MAP in 04):
         #   -666666666 -> suppressed_insufficient_obs
@@ -343,7 +269,6 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         #   -222222222 -> moe_insufficient_obs       (MOE column only)
         #   -333333333 -> moe_open_ended_interval    (MOE column only)
         #   -555555555 -> moe_not_applicable_controlled (MOE column only)
-        # ----------------------------------------------------------
         nan_e   = df["median_hh_income"].isna().sum()
         nan_moe = df["median_hh_income_moe"].isna().sum()
 
@@ -367,19 +292,15 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         else:
             print("    No flags set.")
 
-        # RESULT: The two open-ended-interval EA codes (2,500- and 250,000+) are
-        # both summarised under a single MOE flag, "moe_open_ended_interval"
-        # (sentinel -333333333), consistently across both vintages.
+        # RESULT: Both open-ended EA codes (2,500- and 250,000+) map to one MOE
+        # flag, moe_open_ended_interval (-333333333), in both vintages.
 
         # ----------------------------------------------------------
         # CHECK 2b: Flag consistency (assertion-style)
         # ----------------------------------------------------------
-        # Every NaN in the E column must have a corresponding flag.
-        # No valid E value should carry a sentinel-derived flag
-        # (boundary flags "2,500-" / "250,000+" are the only permitted
-        # exception — valid numeric E with a flag).
-        # Failure here indicates a processing error in handle_sentinels().
-        # ----------------------------------------------------------
+        # Every NaN estimate needs a flag, and a valid estimate may carry only
+        # a boundary flag ("2,500-" / "250,000+"). A failure points to
+        # handle_sentinels() in 04.
         nan_e_mask      = df["median_hh_income"].isna()
         has_flag        = df["median_hh_income_flag"].notna()
         valid_with_flag = (~nan_e_mask & has_flag).sum()
@@ -410,24 +331,20 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         print("  NOTE: E-valid/MOE-NaN tracts are the boundary-value tracts from CHECK 3.")
         print("        They are excluded from the CV calculation in CHECK 6.")
 
-        # RESULT: Whenever E is NaN, MOE is NaN too — the only "E valid but MOE NaN"
-        # cases are the open-ended-interval (boundary) tracts (488 in 2023 / 558 in
-        # 2024, sentinel -333333333), which are exactly the tracts flagged in CHECK 3.
+        # RESULT: Whenever E is NaN, MOE is NaN too. The only "E valid but MOE
+        # NaN" tracts are the boundary tracts of CHECK 3 (488 in 2023 / 558 in
+        # 2024, sentinel -333333333).
 
         # ----------------------------------------------------------
         # CHECK 3: Open-ended boundary values (median- / median+)
         # ----------------------------------------------------------
         # When the interpolated median falls in the lowest (<$2,500) or
-        # highest (>=$250,000) interval, the Census Bureau cannot compute
-        # a precise median and reports a boundary value instead:
+        # highest (>=$250,000) interval, Census reports a boundary value:
         #   median-  EA = "2,500-"   E = $2,499    (left-censored)
         #   median+  EA = "250,000+" E = $250,001  (right-censored)
-        #
-        # These are NOT suppressed (E is numeric and non-NaN) but are
-        # analytically problematic: $2,499 inflates FIAR for low-income
-        # tracts; $250,001 deflates FIAR for high-income tracts.
-        # Both are flagged in median_hh_income_flag via the EA annotation.
-        # ----------------------------------------------------------
+        # These estimates are valid numbers, not suppressed, but $2,499
+        # inflates FIAR in lower-income tracts and $250,001 deflates it in
+        # higher-income tracts. The EA annotation flags both.
         if "median_hh_income_ea" not in df.columns:
             print("\n--- CHECK 3: Skipped - EA column absent. Re-run 04_acs_data_load.py. ---")
         else:
@@ -454,23 +371,15 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 for st, n in states.items():
                     print(f"    {st}: {n:,}")
 
-        # RESULT: median- tracts (n=5 per vintage) are not concentrated in any single
-        # state. median+ tracts are concentrated in CA, and the count grows from the
-        # 2023 to the 2024 vintage. The exact median- tracts are listed in CHECK 3b
-        # for manual cross-checking.
+        # RESULT: median- tracts (5 per vintage) cluster in no state. median+
+        # tracts cluster in CA, and their count grows from 2023 to 2024.
 
         # ----------------------------------------------------------
-        # CHECK 3b: Open-ended boundary values median- (specific census tracts)
+        # CHECK 3b: median- tracts, listed one by one
         # ----------------------------------------------------------
-        # Lists the individual median- tracts (E = $2,499) for manual
-        # cross-referencing against the Census Bureau's own data tools.
-        # NOTE: a manual cross-check against the Census Bureau's data
-        # visualisation tool ("Map" view, data.census.gov) did NOT reproduce
-        # these tracts as median- — that tool likely applies its own
-        # (undocumented) filtering. The "Table" view did reproduce these
-        # tracts as median- and is therefore used as the cross-check
-        # reference (see RESULT below).
-        # ----------------------------------------------------------
+        # The list is for a manual cross-check on data.census.gov. Use the
+        # "Table" view: the "Map" view did not show these tracts as median-,
+        # probably because it applies its own undocumented filtering.
         if "median_hh_income_ea" in df.columns:
             minus = df[df["median_hh_income_ea"] == EA_BOUNDARY_MINUS][
                 ["fips11", "state_abbr", "median_hh_income", "median_hh_income_ea",
@@ -479,10 +388,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print(f"\n--- CHECK 3b: median- tracts | Analysis Year {year} ---")
             print(minus.to_string(index=False))
 
-        # RESULT — manually identified census tracts with median- (E = $2,499),
-        # successfully cross-checked against the U.S. Census Bureau's data table
-        # tool (data.census.gov "Table" view), which reproduces these tracts as
-        # median- (E = $2,499, EA = "2,500-"):
+        # RESULT: The median- tracts, confirmed in the data.census.gov "Table"
+        # view (E = $2,499, EA = "2,500-"):
         #   2023:
         #     04013723306  Maricopa County, AZ    — Tract 7233.06
         #     17019000401  Champaign County, IL   — Tract 0004.01
@@ -499,11 +406,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # ----------------------------------------------------------
         # CHECK 4: Negative values
         # ----------------------------------------------------------
-        # Median household income is non-negative by definition.
-        # After sentinel replacement, no negative values should remain.
-        # A negative value here indicates an unhandled sentinel or a
-        # processing error in 04_acs_data_load.py.
-        # ----------------------------------------------------------
+        # A negative median means an unhandled sentinel or an error in 04.
         neg_count = (df["median_hh_income"] < 0).sum()
 
         print("\n--- CHECK 4: Negative values ---")
@@ -514,17 +417,14 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 ["fips11", "state_abbr", "median_hh_income", "median_hh_income_flag"]
             ].to_string(index=False))
 
-        # RESULT: No negative values in either vintage, as expected — Census
-        # estimates the median from non-negative income bins (B19001).
+        # RESULT: No negative values in either vintage.
 
         # ----------------------------------------------------------
         # CHECK 5: Empirical distribution
         # ----------------------------------------------------------
-        # No external plausibility bounds exist for tract-level median
-        # household income. The range is documented empirically.
-        # P1 and P99 characterise the tails without imposing arbitrary
-        # cutoffs. No filtering is applied based on these values.
-        # ----------------------------------------------------------
+        # No external plausibility bounds exist for a tract median, so the
+        # range is documented (P1 and P99 for the tails) and nothing is
+        # filtered.
         valid = df["median_hh_income"].dropna()
 
         print("\n--- CHECK 5: Empirical distribution ---")
@@ -540,27 +440,19 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         if valid.max() == 250001:
             print("  NOTE: Maximum = $250,001 - equals median+ boundary value.")
 
-        # RESULT: The minimum and maximum equal the open-interval boundary codes
-        # ($2,499 / $250,001), as expected from CHECK 3. The tract-level P50 is
-        # $75,313 (2023) and $77,449 (2024). These differ from the single
-        # household-weighted national median published by the Census Bureau,
-        # because P50 here is the unweighted median across tracts.
+        # RESULT: Minimum and maximum equal the boundary codes ($2,499 /
+        # $250,001). The tract-level P50 is $75,313 (2023) and $77,449
+        # (2024); it differs from the Census national median because it is
+        # an unweighted median across tracts.
 
         # ----------------------------------------------------------
         # CHECK 6: CV distribution (statistical reliability, diagnostic only)
         # ----------------------------------------------------------
-        # CV = SE / estimate = (MOE / 1.645) / estimate x 100
-        # CV > 30% flag (see CV_THRESHOLD).
-        # This check is diagnostic only: the main FIAR analysis uses all
-        # tracts regardless of MOE/CV. Income-class bins (low/middle/high)
-        # may apply their own CV ranges at a later analysis stage.
-        #
-        # Excluded from this CV calculation (not from FIAR):
-        #   — tracts with NaN in E (already captured in CHECK 2)
-        #   — tracts with NaN in MOE (captured in moe_flag; includes
-        #     all 488/558 boundary-value tracts where MOE = -333333333)
-        #   — tracts where E = 0 (CV undefined: division by zero)
-        # ----------------------------------------------------------
+        # CV = SE / estimate = (MOE / 1.645) / estimate x 100, flagged above
+        # CV_THRESHOLD. Diagnostic only: the FIAR analysis keeps every tract
+        # whatever its CV. The CV is undefined, and the tract left out here,
+        # when E or MOE is NaN, the MOE is flagged (this includes the 488/558
+        # boundary tracts) or E = 0.
         cv_mask = (
             df["median_hh_income"].notna() &
             df["median_hh_income_moe"].notna() &
@@ -596,24 +488,16 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         print("\n  Top 10 states by share of high-CV tracts:")
         print(state_cv.to_string())
 
-        # RESULT: Tracts with CV > 30% fall mostly in the 30-61% range, well below
-        # the Census 1-year threshold (CV > 61% = 0 tracts in both vintages). The
-        # share of tracts with CV > 30% is stable across vintages: 4.97% (2023,
-        # n=4,100) and 4.95% (2024, n=4,075). Tracts with CV > 30% are concentrated
-        # in the same states in both vintages: LA, MS, NM, NY, GA, AL and DC rank
-        # highest.
+        # RESULT: No tract exceeds the Census 1-year threshold of CV > 61%.
+        # The share above 30% is stable: 4.97% (2023, n=4,100) and 4.95%
+        # (2024, n=4,075), highest in LA, MS, NM, NY, GA, AL and DC in both
+        # vintages.
 
         # ----------------------------------------------------------
         # CHECK 6b: MOE distribution (5% CV bins, 0-61%)
         # ----------------------------------------------------------
-        # Documents the distribution of sampling uncertainty across
-        # tracts with a computable CV. Bins of 5 percentage points
-        # give a granular picture of where the CV > 30% threshold
-        # sits within the overall distribution.
-        # Tracts excluded from CV calculation (NaN in E or MOE,
-        # E = 0, flagged MOE) are reported separately for transparency.
-        # Re-uses df_cv from CHECK 6 — the mask is identical.
-        # ----------------------------------------------------------
+        # Shows where the 30% threshold sits in the CV distribution. Reuses
+        # df_cv from CHECK 6.
         n_excluded = len(df) - len(df_cv)
 
         print("\n--- CHECK 6b: MOE distribution (CV bins, 0-61%) ---")
@@ -642,30 +526,19 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # ----------------------------------------------------------
         # CHECK 7: EA/MA annotation redundancy
         # ----------------------------------------------------------
-        # Verifies the empirically established relationship between
-        # annotation columns and _flag columns (Diagnostics 1-4, June 2025):
-        #
-        #   median_hh_income_ea -> information fully captured in median_hh_income_flag
-        #     "2,500-"   -> flag = "2,500-"   (boundary, valid E)
-        #     "250,000+" -> flag = "250,000+" (boundary, valid E)
-        #     "-"        -> flag = suppressed_insufficient_obs (E = NaN)
-        #
-        #   median_hh_income_ma -> information fully captured in median_hh_income_moe_flag
-        #     "**"       -> moe_flag = moe_insufficient_obs
-        #     "***"      -> moe_flag = moe_open_ended_interval
-        #     (perfect synchrony verified: 0 orphan cases in both vintages)
-        #
-        # This check re-runs the orphan test as a regression guard.
-        # If any assertion fails, the annotation columns must NOT be dropped.
-        # ----------------------------------------------------------
+        # The _flag columns should carry everything the annotations carry:
+        #   EA "2,500-"   -> flag "2,500-"   (boundary, valid E)
+        #   EA "250,000+" -> flag "250,000+" (boundary, valid E)
+        #   EA "-"        -> flag suppressed_insufficient_obs (E = NaN)
+        #   MA "**"       -> moe_flag moe_insufficient_obs
+        #   MA "***"      -> moe_flag moe_open_ended_interval
+        # The orphan test guards that mapping; if it fails, the annotation
+        # columns must not be dropped.
         print("\n--- CHECK 7: EA/MA annotation redundancy ---")
 
         if "median_hh_income_ea" in df.columns:
-            # EA: every non-null EA value should be covered by _flag, and vice versa.
-            # Both counts should be identical: EA = "-" (suppressed tracts) is a valid
-            # non-null string in pandas, so EA non-null and flag non-null are expected
-            # to be perfectly synchronous. Verified empirically (Diagnostic 4, June 2025):
-            # EA non-null = flag non-null = 1,971 (2023) and 2,046 (2024), 0 orphans.
+            # EA = "-" is a non-null string, so EA and flag should be non-null
+            # on exactly the same tracts.
             ea_notnull   = df["median_hh_income_ea"].notna()
             flag_notnull = df["median_hh_income_flag"].notna()
             ea_orphan    = (ea_notnull & ~flag_notnull).sum()
@@ -690,10 +563,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         else:
             print("  MA column absent — skipping MA redundancy check.")
 
-        # RESULT: EA/MA annotations and the corresponding _flag columns are perfectly
-        # synchronous in both vintages (0 orphans). MA is therefore fully redundant
-        # with median_hh_income_moe_flag and is retained in the parquet file for
-        # completeness only — it is not used downstream.
+        # RESULT: 0 orphans in both vintages. EA and MA are redundant with the
+        # _flag columns; MA stays in the parquet file but nothing reads it.
 
     print("\nB19013 checks finished.")
 
@@ -701,35 +572,16 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # =============================================================
     # B19001 — HOUSEHOLD INCOME DISTRIBUTION (16 BINS)
     # =============================================================
-    # Input for HBS(tau*): for each tract, the mean SFH premium is divided by
-    # the income-class midpoint of each of the 16 B19001 bins, giving 16
-    # premium-to-income ratios per tract. Their spread captures within-tract
-    # burden heterogeneity. The midpoints themselves are defined in
-    # core_stats.py (B19001_MIDPOINTS); this script only validates the
-    # household COUNTS per bin, which serve as weights when aggregating
-    # across the 16 ratios.
+    # Input for HBS(tau*): the mean SFH premium divided by the midpoint of
+    # each of the 16 bins (core_stats.B19001_MIDPOINTS) gives 16 ratios per
+    # tract, weighted by the bin household counts checked here. B19001 has
+    # no annotation columns, so the boundary and annotation checks of
+    # B19013 do not apply; bin additivity (CHECK 3) takes their place.
     #
-    # Unlike B19013, B19001 has no EA/MA annotation columns (none requested in
-    # 04_acs_data_load.py — ACS does not publish median-style censoring
-    # annotations for simple count tables), so checks (e)/(f) from B19013 do
-    # not apply. Instead, the 16 bins must sum exactly to hh_total for every
-    # tract (CHECK 3) — this additivity is the structural guarantee the
-    # downstream HBS(tau*) calculation relies on.
-    #
-    # Columns in parquet file:
-    #   hh_total            (B19001_001E)  — total households, denominator for bin shares
-    #   hh_total_moe        (B19001_001M)  — margin of error of hh_total at 90% CI
-    #   hh_lt10k ... hh_200k_plus  (B19001_002E-017E) — 16 household-count bins
-    #                                  (see BIN_COLS below for bin boundaries)
-    #   <col>_flag          — suppression reason for each of the 18 numeric
-    #                          columns above; set by handle_sentinels() in
-    #                          04_acs_data_load.py from sentinel codes
-    #   fips11              — 11-digit FIPS (join key to NFIP)
-    #   state_abbr, analysis_year
-    #
-    # Note: per-bin MOEs are NOT retrieved (not requested in 04_acs_data_load.py)
-    # — only hh_total has a MOE. CHECK 7 (CV) is therefore limited to the tract
-    # total and does not assess the reliability of individual income-class counts.
+    # Columns: hh_total (B19001_001E) and hh_total_moe (001M, 90% CI), the
+    # 16 bins of BIN_COLS (002E-017E), a _flag column for each of these 18
+    # (set by handle_sentinels() in 04), fips11, state_abbr, analysis_year.
+    # 04 requests no per-bin MOE, so CHECK 7 assesses hh_total only.
     # =============================================================
 
 
@@ -746,11 +598,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # ----------------------------------------------------------
         # CHECK 1: DataFrame structure
         # ----------------------------------------------------------
-        # Verifies that hh_total, hh_total_moe and all 16 income bins are
-        # present as float64, that each has a corresponding _flag column,
-        # and that the join keys are present. Any missing column or
-        # unexpected dtype indicates a processing error in 04.
-        # ----------------------------------------------------------
+        # Each numeric column must be float64 with a string _flag column
+        # beside it; anything else means 04 went wrong.
         print("\n--- CHECK 1: DataFrame structure ---")
         expected_numeric = ["hh_total", "hh_total_moe"] + BIN_COLS
         expected_other = {
@@ -781,21 +630,14 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             status = "OK" if dtype_ok else f"UNEXPECTED dtype: {actual_dtype}"
             print(f"  {col:<22} {actual_dtype:<10}   {status}")
 
-        # RESULT: All 18 numeric columns (hh_total, hh_total_moe, 16 bins) and
-        # their 18 _flag columns are present with the expected dtypes (float64
-        # for values, object for flags). All numeric columns are fully non-null
-        # (84,400 tracts in 2023; 84,401 in 2024) — unlike B19013, B19001 cell
-        # counts are never suppressed (see CHECK 2).
+        # RESULT: All 18 numeric columns and their 18 _flag columns are present
+        # with the expected dtypes, and every numeric column is fully non-null
+        # (84,400 tracts in 2023; 84,401 in 2024).
 
         # ----------------------------------------------------------
         # CHECK 2: Suppression and missing values
         # ----------------------------------------------------------
-        # handle_sentinels() in 04_acs_data_load.py creates a _flag column for
-        # every numeric column (hh_total, hh_total_moe, and all 16 bins) and
-        # would record any sentinel-coded (suppressed) value there. This check
-        # confirms whether B19001 — unlike B19013's median — is published
-        # without tract-level suppression.
-        # ----------------------------------------------------------
+        # A suppressed value would appear as NaN with a sentinel flag.
         print("\n--- CHECK 2: Suppression and missing values ---")
         any_flags = False
         for col in ["hh_total", "hh_total_moe"] + BIN_COLS:
@@ -809,21 +651,15 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print("  No suppression flags and no NaN values in hh_total, hh_total_moe, "
                   "or any of the 16 bins.")
 
-        # RESULT: 0 flags and 0 NaN across hh_total, hh_total_moe and all 16 bins,
-        # in both vintages. Unlike B19013's median (which can be undefined for
-        # small-population tracts), B19001 reports a count — possibly 0 — for
-        # every tract, so no sentinel-based suppression occurs at this level.
+        # RESULT: 0 flags and 0 NaN in both vintages. Unlike a median, a count
+        # (possibly 0) exists for every tract, so nothing is suppressed.
 
         # ----------------------------------------------------------
         # CHECK 3: Bin additivity (structural integrity)
         # ----------------------------------------------------------
-        # The 16 income bins must sum exactly to hh_total for every tract —
-        # this is an internal Census Bureau identity (B19001_002E through
-        # B19001_017E sum to B19001_001E by construction) and the structural
-        # guarantee the HBS(tau*) calculation in 10_SQ2_threshold.py
-        # relies on when using the 16 bin counts as weights for the
-        # within-tract premium-to-income ratios.
-        # ----------------------------------------------------------
+        # B19001_002E to 017E sum to B19001_001E by construction. The
+        # HBS(tau*) calculation in 10_SQ2_threshold.py relies on this when it
+        # uses the bin counts as weights.
         bin_sum = df[BIN_COLS].sum(axis=1)
         diff = bin_sum - df["hh_total"]
         n_mismatch = (diff != 0).sum()
@@ -840,17 +676,11 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             mism["diff"] = diff[diff != 0]
             print(mism.to_string(index=False))
 
-        # RESULT: 0 mismatches in both vintages — the 16 bins sum exactly to
-        # hh_total for all 84,400 (2023) / 84,401 (2024) tracts. The bin counts
-        # can therefore be used directly as additive weights in
-        # 10_SQ2_threshold.py.
+        # RESULT: 0 mismatches in both vintages (84,400 / 84,401 tracts), so
+        # 10_SQ2_threshold.py can use the bin counts as additive weights.
 
         # ----------------------------------------------------------
         # CHECK 4: Negative values
-        # ----------------------------------------------------------
-        # Household counts are non-negative by definition. After sentinel
-        # replacement (CHECK 2 found none to replace), no negative values
-        # should remain in hh_total, hh_total_moe, or any of the 16 bins.
         # ----------------------------------------------------------
         print("\n--- CHECK 4: Negative values ---")
         neg_total = 0
@@ -862,18 +692,14 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         if neg_total == 0:
             print("  Negative values across hh_total, hh_total_moe and all 16 bins: 0")
 
-        # RESULT: No negative values in either vintage, as expected for count data.
+        # RESULT: No negative values in either vintage.
 
         # ----------------------------------------------------------
         # CHECK 5: Zero-population tracts
         # ----------------------------------------------------------
-        # Tracts with hh_total == 0 (no occupied households — e.g. industrial,
-        # airport, or park tracts) have an undefined income distribution
-        # (each bin share is 0/0). By CHECK 3, all 16 bins are 0 in these
-        # tracts too. These tracts must be excluded from the within-tract
-        # heterogeneity calculation (HBS(tau*)) in 10_SQ2_threshold.py, the
-        # same way NaN tracts are excluded for B19013.
-        # ----------------------------------------------------------
+        # A tract with hh_total == 0 (e.g. industrial, airport or park
+        # tracts) has 0/0 bin shares and must stay out of HBS(tau*) in
+        # 10_SQ2_threshold.py, as NaN tracts do for B19013.
         zero_mask = df["hh_total"] == 0
         n_zero = zero_mask.sum()
         bins_also_zero = (df.loc[zero_mask, BIN_COLS].sum(axis=1) == 0).all()
@@ -888,19 +714,14 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             for st, n in states.items():
                 print(f"    {st}: {n:,}")
 
-        # RESULT: 1,036 tracts (2023) / 1,042 tracts (2024) have hh_total == 0
-        # (~1.2% of all tracts), and all 16 bins are 0 in every one of these
-        # tracts, consistent with CHECK 3. Most concentrated in NY, MI, FL, CA
-        # and TX in both vintages.
+        # RESULT: 1,036 (2023) / 1,042 (2024) tracts, ~1.2%, all bins 0, most
+        # in NY, MI, FL, CA and TX.
 
         # ----------------------------------------------------------
         # CHECK 5b: Zero-population tracts (example per top state)
         # ----------------------------------------------------------
-        # Lists the topmost zero-population tract (by fips11) for each of
-        # the top states from CHECK 5, for manual cross-referencing against
-        # the Census Bureau's own data tools — analogous to CHECK 3b for the
-        # median- tracts of B19013.
-        # ----------------------------------------------------------
+        # The lowest fips11 per top state, for a manual cross-check on
+        # data.census.gov as in B19013 CHECK 3b.
         if n_zero > 0:
             print(f"\n--- CHECK 5b: Zero-population tracts | example per state | Analysis Year "
                   f"{year} ---")
@@ -910,10 +731,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 example = state_tracts.sort_values("fips11").iloc[0]
                 print(f"    {st}: fips11 = {example['fips11']}")
 
-        # RESULT — example zero-population tracts (hh_total == 0), one per top
-        # state from CHECK 5. The same five fips11 codes recur identically in
-        # both vintages (2023 and 2024), i.e. these tracts have hh_total == 0
-        # in both years:
+        # RESULT: The same five tracts appear in both vintages:
         #   36003940200  NY Allegany County -> Tract 9402.00
         #   26001990000  MI Alcona County -> Tract 9900.00
         #   12005990000  FL Bay County -> Tract 9900.00
@@ -923,13 +741,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # ----------------------------------------------------------
         # CHECK 5c: Cross-check against B19013 suppressed tracts
         # ----------------------------------------------------------
-        # B19001 zero-population tracts (hh_total == 0, CHECK 5) and B19013
-        # suppressed tracts (median_hh_income == NaN, see B19013 CHECK 2)
-        # both stem from the same underlying cause - too few sampled
-        # households for a reliable estimate. This check tests whether the
-        # two tract sets are identical, which would imply a single,
-        # consistent exclusion set for FIAR across both variables.
-        # ----------------------------------------------------------
+        # Zero-population tracts and suppressed B19013 medians share a cause,
+        # too few sampled households. If the sets nest, one filter serves
+        # both variables.
         print("\n--- CHECK 5c: hh_total == 0 vs. B19013 suppressed tracts ---")
         b19013_path = os.path.join(RAW_DIR, f"acs_B19013_{year}.parquet")
         if not os.path.exists(b19013_path):
@@ -961,25 +775,16 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 for f in sorted(suppressed_only)[:5]:
                     print(f"    {f}")
 
-        # RESULT: The two exclusion sets are not identical, but B19001's
-        # hh_total == 0 tracts are a strict subset of B19013's suppressed
-        # (E = NaN) tracts — every zero-population tract is also suppressed
-        # in B19013 (1,036/1,036 in 2023; 1,042/1,042 in 2024). B19013 additionally
-        # suppresses 447 (2023) / 446 (2024) tracts with hh_total > 0, where
-        # household counts exist but the sample was too small for a reliable
-        # median income estimate. Implication for 06_acs_filters_applied.py:
-        # Filter 1 on B19013's median_hh_income == NaN (the FIAR denominator)
-        # already excludes all B19001 zero-population tracts — no separate
-        # hh_total == 0 filter is needed for the join in 07_acs_nfip_match.py.
+        # RESULT: The hh_total == 0 tracts are a strict subset of the B19013
+        # suppressed tracts (1,036/1,036 in 2023; 1,042/1,042 in 2024). B19013
+        # also suppresses 447 / 446 tracts with hh_total > 0, where the sample
+        # was too small for a median. Filter 1 of 06 therefore removes every
+        # zero-population tract; no separate hh_total == 0 filter is needed.
 
         # ----------------------------------------------------------
         # CHECK 6: Empirical distribution (households per tract)
         # ----------------------------------------------------------
-        # No external plausibility bounds exist for the number of households
-        # per tract. The range is documented empirically; P1/P99 characterise
-        # the tails (including the zero-population tracts from CHECK 5) without
-        # imposing arbitrary cutoffs. No filtering is applied based on these values.
-        # ----------------------------------------------------------
+        # Documented, not filtered, as in B19013 CHECK 5.
         valid = df["hh_total"]
 
         print("\n--- CHECK 6: Empirical distribution (hh_total) ---")
@@ -990,27 +795,17 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         print(f"  P99:                        {valid.quantile(0.99):>10,.0f} households")
         print(f"  Maximum:                    {valid.max():>10,.0f} households")
 
-        # RESULT: hh_total ranges from 0 (zero-population tracts, CHECK 5) to
-        # roughly 10,500 (2023) / 12,800 (2024) households per tract, with a
-        # median around 1,450-1,460 — a plausible range for U.S. census tracts
-        # (typical target: ~1,500-3,000 households per tract).
+        # RESULT: hh_total runs from 0 (CHECK 5) to roughly 10,500 (2023) /
+        # 12,800 (2024) households per tract, with a median around
+        # 1,450-1,460, a plausible range for U.S. census tracts (typical
+        # target: ~1,500-3,000 households per tract).
 
         # ----------------------------------------------------------
         # CHECK 7: CV > 30% (statistical reliability of hh_total)
         # ----------------------------------------------------------
-        # CV = SE / estimate = (MOE / 1.645) / estimate x 100
-        # CV > 30% flag (see CV_THRESHOLD).
-        #
-        # LIMITATION: per-bin MOEs are not available (not requested in
-        # 04_acs_data_load.py), so this check assesses only the reliability
-        # of hh_total — the denominator used for bin shares. It does NOT
-        # assess the reliability of the individual 16 bin counts that feed
-        # HBS(tau*).
-        #
-        # Excluded from CV calculation:
-        #   — tracts where hh_total == 0 (CV undefined: division by zero;
-        #     these are the zero-population tracts from CHECK 5)
-        # ----------------------------------------------------------
+        # CV as in B19013 CHECK 6, for hh_total only (no per-bin MOEs), so
+        # the reliability of the 16 bin counts that feed HBS(tau*) stays
+        # unassessed. Tracts with hh_total == 0 have no CV.
         cv_mask = df["hh_total"] > 0
         df_cv = df[cv_mask].copy()
         df_cv["cv"] = (df_cv["hh_total_moe"].abs() / Z_90CI) / df_cv["hh_total"] * 100
@@ -1025,20 +820,16 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         print(f"  CV > {CV_THRESHOLD}%:               {n_above:>10,}  "
               f"({n_above / len(df_cv) * 100:.2f}%)")
 
-        # RESULT: hh_total has a low CV — median ~7.7% (2023) / 7.7% (2024), with
-        # only 0.39% (2023) / 0.37% (2024) of tracts above the 30% threshold.
-        # hh_total is therefore a robust denominator for the bin shares used in
-        # HBS(tau*); the per-bin CV (see LIMITATION above) is not assessed here.
+        # RESULT: Median CV ~7.7% in both vintages; only 0.39% (2023) / 0.37%
+        # (2024) of tracts exceed 30%. hh_total is a robust denominator for
+        # the bin shares.
 
         # ----------------------------------------------------------
         # CHECK 8: National income-bin distribution
         # ----------------------------------------------------------
-        # Aggregates household counts across all tracts for each of the 16
-        # bins, expressed as a share of the national total. This documents
-        # the overall shape of the income distribution that HBS(tau*) will
-        # weight against, and serves as a plausibility check against the
-        # Census Bureau's published national income distribution.
-        # ----------------------------------------------------------
+        # The national share of each bin shows the shape HBS(tau*) weights
+        # against and can be compared with the published national
+        # distribution.
         national = df[BIN_COLS].sum()
         national_pct = national / national.sum() * 100
 
@@ -1047,11 +838,10 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         for col in BIN_COLS:
             print(f"  {col:<14} {national[col]:>14,.0f}  {national_pct[col]:>9.2f}%")
 
-        # RESULT: The distribution is right-skewed with a secondary mass at the
-        # top end, consistent with U.S. household income data: the largest single
-        # bins are $75k-$100k (~12.7%/12.6%) and $200k+ (~12.6%/13.4%), while the
-        # bottom bin (<$10k) accounts for ~4.9%/5.0%. The $200k+ share grows from
-        # 2023 to 2024, consistent with nominal income growth between vintages.
+        # RESULT: Right-skewed with a second mass at the top: the largest bins
+        # are $75k-$100k (~12.7%/12.6%) and $200k+ (~12.6%/13.4%); <$10k
+        # holds ~4.9%/5.0%. The $200k+ share grows from 2023 to 2024,
+        # consistent with nominal income growth.
 
     print("\nB19001 checks finished.")
 
@@ -1059,28 +849,14 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # =============================================================
     # B25003 — TENURE (OWNER- VS. RENTER-OCCUPIED HOUSING UNITS)
     # =============================================================
-    # Homeownership ratio per tract: owner_occupied / tenure_total.
+    # Homeownership ratio per tract: owner_occupied / tenure_total. B25003
+    # carries no mortgage status; the "free and clear" share comes from
+    # B25091 below.
     #
-    # IMPORTANT SCOPE NOTE: B25003 reports occupied housing units by tenure
-    # (owner-occupied vs. renter-occupied). It does NOT contain any information
-    # on mortgage status. The "free and clear" share (owner-occupied units held
-    # without a mortgage) is reported separately under B25091
-    # (owner_units_total / with_mortgage / without_mortgage) and is therefore
-    # NOT assessed in this section.
-    #
-    # Columns in parquet file:
-    #   tenure_total        (B25003_001E) — total occupied housing units
-    #   owner_occupied       (B25003_002E) — owner-occupied housing units
-    #   renter_occupied      (B25003_003E) — renter-occupied housing units
-    #   <col>_flag           — suppression reason for each of the 3 numeric
-    #                          columns above; set by handle_sentinels() in
-    #                          04_acs_data_load.py from sentinel codes
-    #   fips11               — 11-digit FIPS (join key to NFIP)
-    #   state_abbr, analysis_year
-    #
-    # LIMITATION: no MOE variables were requested for B25003 (unlike B19013/
-    # B19001), so no CV / statistical-reliability check is possible for this
-    # table.
+    # Columns: tenure_total (B25003_001E, occupied units), owner_occupied
+    # (002E), renter_occupied (003E), a _flag column for each (set by
+    # handle_sentinels() in 04), fips11, state_abbr, analysis_year. 04
+    # requests no MOE for B25003, so no CV check is possible.
     # =============================================================
 
     for year in YEARS:
@@ -1096,11 +872,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # ----------------------------------------------------------
         # CHECK 1: DataFrame structure
         # ----------------------------------------------------------
-        # Verifies that tenure_total, owner_occupied and renter_occupied are
-        # present as float64, that each has a corresponding _flag column, and
-        # that the join keys are present. Any missing column or unexpected
-        # dtype indicates a processing error in 04.
-        # ----------------------------------------------------------
+        # As in B19001 CHECK 1.
         print("\n--- CHECK 1: DataFrame structure ---")
         TENURE_COLS = ["tenure_total", "owner_occupied", "renter_occupied"]
 
@@ -1130,12 +902,6 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # ----------------------------------------------------------
         # CHECK 2: Suppression and missing values
         # ----------------------------------------------------------
-        # handle_sentinels() creates a _flag column for tenure_total,
-        # owner_occupied and renter_occupied and would record any
-        # sentinel-coded (suppressed) value there. This check documents
-        # whether B25003 - like B19001's counts - is published without
-        # tract-level suppression.
-        # ----------------------------------------------------------
         print("\n--- CHECK 2: Suppression and missing values ---")
         any_flags = False
         for col in TENURE_COLS:
@@ -1149,18 +915,13 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print("  No suppression flags and no NaN values in tenure_total, "
                   "owner_occupied, or renter_occupied.")
 
-        # RESULT: 0 flags and 0 NaN across all three columns, in both vintages -
-        # like B19001, B25003 reports occupied-housing-unit counts without
-        # tract-level suppression.
+        # RESULT: 0 flags and 0 NaN in both vintages, as for B19001.
 
         # ----------------------------------------------------------
         # CHECK 3: Additivity (structural integrity)
         # ----------------------------------------------------------
-        # owner_occupied + renter_occupied must sum exactly to tenure_total -
-        # this is an internal Census Bureau identity (B25003_002E + B25003_003E
-        # = B25003_001E by construction) and the structural guarantee the
-        # homeownership ratio relies on.
-        # ----------------------------------------------------------
+        # B25003_002E + B25003_003E = B25003_001E by construction; the
+        # homeownership ratio relies on it.
         occ_sum = df["owner_occupied"] + df["renter_occupied"]
         diff = occ_sum - df["tenure_total"]
         n_mismatch = (diff != 0).sum()
@@ -1177,16 +938,10 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             mism["diff"] = diff[diff != 0]
             print(mism.to_string(index=False))
 
-        # RESULT: 0 mismatches in both vintages - owner_occupied and
-        # renter_occupied sum exactly to tenure_total for all 84,400 (2023) /
-        # 84,401 (2024) tracts.
+        # RESULT: 0 mismatches in both vintages (84,400 / 84,401 tracts).
 
         # ----------------------------------------------------------
         # CHECK 4: Negative values
-        # ----------------------------------------------------------
-        # Housing-unit counts are non-negative by definition. After sentinel
-        # replacement, no negative values should remain in tenure_total,
-        # owner_occupied or renter_occupied.
         # ----------------------------------------------------------
         print("\n--- CHECK 4: Negative values ---")
         neg_total = 0
@@ -1199,17 +954,13 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print("  Negative values across tenure_total, owner_occupied and "
                   "renter_occupied: 0")
 
-        # RESULT: No negative values in either vintage, as expected for count data.
+        # RESULT: No negative values in either vintage.
 
         # ----------------------------------------------------------
         # CHECK 5: Zero-occupancy tracts
         # ----------------------------------------------------------
-        # Tracts with tenure_total == 0 (no occupied housing units - e.g.
-        # industrial, airport, or park tracts) have an undefined homeownership
-        # ratio (0/0). By CHECK 3, owner_occupied and renter_occupied are both
-        # 0 in these tracts too. These tracts must be excluded from any
-        # downstream use of the homeownership ratio.
-        # ----------------------------------------------------------
+        # A tract with tenure_total == 0 has an undefined homeownership ratio
+        # (0/0) and must stay out of any use of it.
         zero_mask = df["tenure_total"] == 0
         n_zero = zero_mask.sum()
         components_also_zero = (
@@ -1227,21 +978,15 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             for st, n in states.items():
                 print(f"    {st}: {n:,}")
 
-        # RESULT: 1,036 tracts (2023) / 1,042 tracts (2024) have tenure_total == 0
-        # (~1.2% of all tracts) - the same tract count as the B19001 zero-population
-        # tracts (05_acs_quality_check.py, B19001 CHECK 5), concentrated in the same
-        # states (NY, MI, FL, CA, TX). owner_occupied and renter_occupied are both 0
-        # in every one of these tracts, consistent with CHECK 3.
+        # RESULT: 1,036 (2023) / 1,042 (2024) tracts, ~1.2%, the same count and
+        # states as the B19001 zero-population tracts; owner and renter
+        # counts are 0 in all of them.
 
         # ----------------------------------------------------------
         # CHECK 5a: Cross-check against B19013 suppressed tracts
         # ----------------------------------------------------------
-        # As for B19001 (CHECK 5c above), this checks whether B25003's
-        # zero-occupancy tracts (tenure_total == 0, CHECK 5) are a strict
-        # subset of B19013's suppressed (median_hh_income == NaN) tracts -
-        # i.e. whether filtering on B19013's suppression flag for FIAR already
-        # excludes all B25003 zero-occupancy tracts.
-        # ----------------------------------------------------------
+        # As B19001 CHECK 5c: does Filter 1 of 06 already remove every
+        # zero-occupancy tract?
         print("\n--- CHECK 5a: tenure_total == 0 vs. B19013 suppressed tracts ---")
         b19013_path = os.path.join(RAW_DIR, f"acs_B19013_{year}.parquet")
         if not os.path.exists(b19013_path):
@@ -1271,12 +1016,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # ----------------------------------------------------------
         # CHECK 6: Empirical distribution of the homeownership ratio
         # ----------------------------------------------------------
-        # ratio = owner_occupied / tenure_total, i.e. the share of occupied
-        # housing units that are owner-occupied. Zero-occupancy tracts
-        # (CHECK 5) are excluded (ratio undefined, 0/0). No external
-        # plausibility bounds exist; the range is documented empirically and
-        # no filtering is applied based on these values.
-        # ----------------------------------------------------------
+        # Share of occupied units that are owner-occupied, on tracts with
+        # tenure_total > 0; documented, not filtered.
         df_ratio = df.loc[~zero_mask].copy()
         df_ratio["owner_ratio"] = df_ratio["owner_occupied"] / df_ratio["tenure_total"]
         ratio = df_ratio["owner_ratio"]
@@ -1292,12 +1033,10 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         out_of_bounds = ((ratio < 0) | (ratio > 1)).sum()
         print(f"  Ratios outside [0, 1] (should be 0): {out_of_bounds:>6,}")
 
-        # RESULT: 83,364 (2023) / 83,359 (2024) tracts have a defined homeownership
-        # ratio (i.e. tenure_total > 0). The ratio spans the full [0, 1] range
-        # (some tracts are 100% renter- or 100% owner-occupied), with a tract-level
-        # median around 0.71 - consistent with the U.S. national homeownership rate
-        # being roughly two-thirds, since the unweighted tract median tends to skew
-        # slightly higher than the population-weighted national figure.
+        # RESULT: 83,364 (2023) / 83,359 (2024) tracts have a defined ratio. It
+        # spans [0, 1], with a tract-level median around 0.71; the national
+        # homeownership rate is roughly two-thirds, and an unweighted tract
+        # median tends to sit slightly above the weighted national figure.
 
     print("\nB25003 checks finished.")
 
@@ -1305,42 +1044,23 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # =============================================================
     # B25119 — MEDIAN HOUSEHOLD INCOME BY TENURE
     # =============================================================
-    # Loaded and quality-checked only. B19013's median_hh_income remains the FIAR
-    # denominator and the sole basis of the analysis sample (06_acs_filters_applied.py
-    # Filter 1). Nothing in this section decides whether B25119 is used downstream;
-    # every CHECK below reports what it measured and stops there.
+    # Loaded and checked only: B19013's median_hh_income stays the FIAR
+    # denominator and the sole basis of the analysis sample (Filter 1 of 06).
+    # The checks report what they measure and decide nothing.
     #
-    # API universe, verified against
-    # api.census.gov/data/{2023,2024}/acs/acs5/groups/B25119.json:
-    # "Occupied housing units". ACS defines a household as the occupants of one
-    # occupied housing unit, so B25119_001 and B19013_001 describe the same
-    # universe — CHECK 8 tests whether they in fact agree per tract.
+    # The API universe is "Occupied housing units"
+    # (api.census.gov/data/{2023,2024}/acs/acs5/groups/B25119.json). ACS
+    # defines a household as the occupants of one occupied unit, so
+    # B25119_001 and B19013_001 describe the same universe (CHECK 8).
     #
-    # Columns in parquet file (three estimates, each with the full median apparatus):
-    #   median_hh_income_tenure_total  (B25119_001E)  — all occupied units, USD
-    #   median_hh_income_owner         (B25119_002E)  — owner-occupied units, USD
-    #   median_hh_income_renter        (B25119_003E)  — renter-occupied units, USD
-    #   <est>_moe                      (B25119_00nM)  — margin of error at 90% CI
-    #   <est>_ea                       (B25119_00nEA) — estimate annotation string
-    #   <est>_ma                       (B25119_00nMA) — MOE annotation string
-    #   <est>_flag                     — suppression/censoring reason; set by
-    #                                    04_acs_data_load.py from sentinel codes
-    #                                    (E suppressed -> NaN) or from the EA
-    #                                    annotation (boundary value -> valid
-    #                                    numeric but censored)
-    #   <est>_moe_flag                 — MOE suppression reason, from sentinel codes
-    #   fips11, state_abbr, analysis_year
+    # Columns: three estimates, median_hh_income_tenure_total (B25119_001E),
+    # _owner (002E) and _renter (003E), each with _moe, _ea, _ma, _flag and
+    # _moe_flag columns as in B19013; fips11, state_abbr, analysis_year.
     #
-    # NO ADDITIVITY CHECK IS WRITTEN — deliberately. B25003 CHECK 3 tests
-    # owner_occupied + renter_occupied == tenure_total because those are counts,
-    # which add. B25119 contains MEDIANS, which do not: the median of a union of
-    # two groups is not the sum, nor any fixed function, of the two group medians.
-    # A "median additivity" test would be meaningless and is omitted on purpose,
-    # not by oversight.
-    #
-    # The B19013 battery (CHECKs 1, 2, 2b, 3, 3b, 4, 5, 6, 6b, 7) is replicated
-    # below for all three estimates, followed by five checks specific to this table
-    # (CHECKs 8-12).
+    # There is no additivity check, because medians do not add: the median of
+    # a union of two groups is no fixed function of the two group medians.
+    # CHECKs 1-7 repeat the B19013 battery per estimate; CHECKs 8-12 are
+    # specific to this table.
     # =============================================================
 
     # The three estimates, in table order. Every generic check loops over these.
@@ -1350,16 +1070,14 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         "median_hh_income_renter",
     ]
 
-    # The estimate this table exists to provide, and the one CHECKs 3b/6b/9/10/12
-    # single out: owner-occupied households are the population that pays NFIP
-    # premiums on a single-family home.
+    # CHECKs 3b/6b/9/10/12 single out the owner median: owner-occupied
+    # households pay NFIP premiums on a single-family home.
     B25119_OWNER = "median_hh_income_owner"
 
-    # Flag labels that originate from a Census SENTINEL code, mirroring the VALUES
-    # of SENTINEL_MAP in 04_acs_data_load.py. Any other flag value must have come
-    # from an EA annotation string, which is what CHECK 2b uses to tell a censored
-    # (valid-but-boundary) estimate apart from a suppressed one — WITHOUT
-    # hardcoding the jam-value strings themselves, which are measured in CHECK 3.
+    # Flag labels that come from a sentinel code (the values of SENTINEL_MAP
+    # in 04). Any other flag came from an EA annotation, so CHECK 2b can tell
+    # a censored estimate from a suppressed one without hardcoding the
+    # boundary strings, which CHECK 3 measures.
     SENTINEL_FLAG_LABELS = {
         "suppressed_insufficient_obs",
         "suppressed_small_geography",
@@ -1382,12 +1100,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # ----------------------------------------------------------
         # CHECK 1: DataFrame structure
         # ----------------------------------------------------------
-        # Verifies that all six columns per estimate (value, MOE, EA, MA, flag,
-        # moe_flag) are present with the correct dtypes. Annotation and flag
-        # columns must remain strings; value and MOE columns must be float64
-        # after sentinel replacement. Any unexpected dtype indicates a
-        # processing error in 04.
-        # ----------------------------------------------------------
+        # As B19013 CHECK 1, for the six columns of each estimate.
         print("\n--- CHECK 1: DataFrame structure ---")
         for est in B25119_ESTIMATES:
             expected = {
@@ -1419,32 +1132,20 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             status = "OK" if dtype_ok else f"UNEXPECTED dtype: {actual_dtype}"
             print(f"  {col:<40} {actual_dtype:<10}   {status}")
 
-        # RESULT: All 18 B25119 columns (3 estimates x value/MOE/EA/MA/flag/moe_flag)
-        # are present with the expected dtypes. Non-null counts fall as the universe
-        # narrows: median_hh_income_tenure_total 82,917 (2023) / 82,913 (2024),
-        # median_hh_income_owner 80,443 / 80,380, median_hh_income_renter 72,249 /
-        # 71,951 of 84,400 / 84,401 tracts. Within each estimate the EA, MA, flag and
-        # moe_flag columns share an identical non-null count (1,971 / 2,046 for
-        # tenure_total; 5,201 / 5,472 for owner; 12,516 / 12,827 for renter) - the
-        # same E-side/MOE-side synchrony B19013 CHECK 1 documents. tenure_total's
-        # 1,971 / 2,046 equals B19013's count exactly.
+        # RESULT: All 18 columns present with the expected dtypes. Non-null
+        # estimates fall as the universe narrows, 2023 / 2024 of 84,400 /
+        # 84,401 tracts: tenure_total 82,917 / 82,913, owner 80,443 / 80,380,
+        # renter 72,249 / 71,951. Within each estimate the _ea, _ma, _flag and
+        # _moe_flag columns share one non-null count (tenure_total 1,971 /
+        # 2,046, equal to B19013; owner 5,201 / 5,472; renter 12,516 /
+        # 12,827).
 
         # ----------------------------------------------------------
         # CHECK 2: Suppression and missing values, by sentinel category
         # ----------------------------------------------------------
-        # Same logic as B19013 CHECK 2, run three times. A NaN in an estimate
-        # means the tract has no usable median for that tenure group. Unlike
-        # B19013, two of the three estimates describe a SUBPOPULATION of the
-        # tract's households, so more suppression is structurally possible.
-        #
-        # Sentinel -> flag mapping (from SENTINEL_MAP in 04):
-        #   -666666666 -> suppressed_insufficient_obs
-        #   -999999999 -> suppressed_small_geography
-        #   -888888888 -> not_applicable
-        #   -222222222 -> moe_insufficient_obs           (MOE column only)
-        #   -333333333 -> moe_open_ended_interval        (MOE column only)
-        #   -555555555 -> moe_not_applicable_controlled  (MOE column only)
-        # ----------------------------------------------------------
+        # As B19013 CHECK 2, per estimate (same sentinel mapping). The owner
+        # and renter medians describe a subpopulation of the households, so
+        # they can be suppressed more often.
         print("\n--- CHECK 2: Suppression and missing values ---")
         for est in B25119_ESTIMATES:
             nan_e   = df[est].isna().sum()
@@ -1469,31 +1170,23 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             else:
                 print("      No flags set.")
 
-        # RESULT: Only ONE E-side sentinel category occurs for any of the three
-        # estimates, in both vintages: suppressed_insufficient_obs (-666666666).
-        # suppressed_small_geography, not_applicable and moe_not_applicable_controlled
-        # never appear. On the MOE side only moe_insufficient_obs (paired 1:1 with the
-        # suppressed estimates) and moe_open_ended_interval (paired 1:1 with the
-        # boundary values of CHECK 3) occur - the same two-code pattern as B19013.
-        # Suppression rises steeply as the universe narrows: 1.76% / 1.76% for
-        # tenure_total, 4.69% / 4.76% for owner, 14.40% / 14.75% for renter.
+        # RESULT: The only E-side sentinel in either vintage is
+        # suppressed_insufficient_obs (-666666666). On the MOE side only
+        # moe_insufficient_obs (1:1 with the suppressed estimates) and
+        # moe_open_ended_interval (1:1 with the boundary values of CHECK 3)
+        # occur, as for B19013. Suppression rises as the universe narrows:
+        # 1.76% / 1.76% tenure_total, 4.69% / 4.76% owner, 14.40% / 14.75%
+        # renter.
 
         # ----------------------------------------------------------
         # CHECK 2b: Flag consistency (assertion-style)
         # ----------------------------------------------------------
-        # Same four assertions as B19013 CHECK 2b, per estimate:
-        #   (a) every NaN estimate carries a flag,
-        #   (b) a valid (non-NaN) estimate may carry a flag ONLY if that flag came
-        #       from an EA annotation, never from a sentinel code — this is the
-        #       censored-but-valid case,
-        #   (c) an estimate that is NaN must not have a valid MOE,
-        #   (d) a valid estimate with a NaN MOE is the boundary case of CHECK 3
-        #       and is excluded from the CV calculation in CHECK 6.
-        # Test (b) is expressed against SENTINEL_FLAG_LABELS rather than against
-        # literal jam strings, so it does not assume B25119 uses B19013's
-        # vocabulary. Failure here indicates a processing error in
-        # handle_sentinels() in 04_acs_data_load.py.
-        # ----------------------------------------------------------
+        # As B19013 CHECK 2b, per estimate: (a) every NaN estimate has a flag;
+        # (b) a valid estimate carries no sentinel-derived flag (tested
+        # against SENTINEL_FLAG_LABELS, so B19013's boundary strings are not
+        # assumed); (c) no NaN estimate has a valid MOE; (d) a valid estimate
+        # with a NaN MOE is a boundary case of CHECK 3. A failure points to
+        # handle_sentinels() in 04.
         print("\n--- CHECK 2b: Flag consistency ---")
         for est in B25119_ESTIMATES:
             nan_e_mask       = df[est].isna()
@@ -1526,33 +1219,22 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         print("\n  NOTE: E-valid/MOE-NaN tracts are the boundary-value tracts from "
               "CHECK 3.\n        They are excluded from the CV calculation in CHECK 6.")
 
-        # RESULT: All four tests pass for all three estimates in both vintages:
-        # 0 NaN-without-flag, 0 valid estimates carrying a sentinel-derived flag,
-        # 0 cases of NaN E with a valid MOE. The "valid E with flag" counts
-        # (488 / 1,244 / 365 in 2023; 558 / 1,451 / 377 in 2024, for tenure_total /
-        # owner / renter) are exactly the E-valid/MOE-NaN counts and exactly the
-        # boundary-tract counts of CHECK 3 - i.e. every valid-but-flagged estimate is
-        # an open-ended boundary value, none is a mislabelled suppression.
+        # RESULT: All four tests pass for every estimate in both vintages. The
+        # "valid E with flag" counts (tenure_total / owner / renter: 488 /
+        # 1,244 / 365 in 2023, 558 / 1,451 / 377 in 2024) equal the
+        # E-valid/MOE-NaN counts and the boundary counts of CHECK 3: every
+        # flagged valid estimate is a boundary value, none a mislabelled
+        # suppression.
 
         # ----------------------------------------------------------
         # CHECK 3: Open-ended boundary values (via the EA annotation)
         # ----------------------------------------------------------
-        # Run separately per estimate — each of the three medians is interpolated
-        # independently and can be top- or bottom-coded independently of the
-        # other two.
-        #
-        # A boundary value is an estimate that is NOT suppressed (E is numeric)
-        # but carries an EA annotation, meaning the interpolated median fell in
-        # an open-ended interval and Census reports the interval boundary instead
-        # of a precise median. Such values are analytically problematic: they
-        # compress the tails of the income distribution.
-        #
-        # The annotation VOCABULARY is measured here, not assumed: whichever
-        # strings occur are printed with their counts and with the estimate range
-        # they carry, so a top-code and a bottom-code are identifiable from the
-        # data. Whether B25119 uses the same jam strings as B19013 ("2,500-" /
-        # "250,000+") is a finding of this check, not an input to it.
-        # ----------------------------------------------------------
+        # A boundary value is a valid estimate with an EA annotation; it
+        # compresses the tails of the income distribution. Each median is
+        # interpolated, and can be top- or bottom-coded, on its own, so the
+        # check runs per estimate. It prints whichever annotation strings
+        # occur with their counts and estimate ranges, so whether B25119
+        # shares B19013's strings is measured, not assumed.
         print("\n--- CHECK 3: Open-ended boundary values ---")
         for est in B25119_ESTIMATES:
             ea_col = f"{est}_ea"
@@ -1571,32 +1253,25 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 print("      Top states: "
                       + ", ".join(f"{st} ({n:,})" for st, n in states.items()))
 
-        # RESULT: B25119 uses the SAME annotation vocabulary as B19013 - measured
-        # here, not assumed: '2,500-' always carries E = $2,499 exactly, and
-        # '250,000+' always carries E = $250,001 exactly, for all three estimates in
-        # both vintages. No third annotation value occurs on a valid estimate.
-        # Boundary counts, 2023 / 2024:
+        # RESULT: B25119 uses B19013's strings: '2,500-' always carries E =
+        # $2,499 and '250,000+' always E = $250,001, for every estimate in
+        # both vintages, and no third value occurs. Boundary counts, 2023 /
+        # 2024:
         #   tenure_total    5 /   5 bottom-coded,   483 /   553 top-coded
         #   owner          13 /  15 bottom-coded, 1,231 / 1,436 top-coded
         #   renter        112 / 110 bottom-coded,   253 /   267 top-coded
-        # The owner median is top-coded roughly 2.5x as often as the all-household
-        # median (1.46% / 1.70% vs. 0.57% / 0.66% of tracts), concentrated in CA and
-        # NY. The renter median shows the mirror pattern - bottom-coding is 22x as
-        # frequent as for tenure_total (112 vs. 5 tracts in 2023).
+        # The owner median is top-coded about 2.5x as often as the all-household
+        # median (1.46% / 1.70% vs. 0.57% / 0.66% of tracts), mostly in CA and
+        # NY. The renter median mirrors this: bottom-coding is 22x as frequent
+        # as for tenure_total (112 vs. 5 tracts in 2023).
 
         # ----------------------------------------------------------
         # CHECK 3b: Bottom-coded owner-occupied medians (specific tracts)
         # ----------------------------------------------------------
-        # Lists the individual tracts whose owner-occupied median is bottom-coded,
-        # for manual cross-referencing against data.census.gov ("Table" view — the
-        # "Map" view applies its own undocumented filtering; see B19013 CHECK 3b).
-        #
-        # "Bottom-coded" is IDENTIFIED FROM THE DATA, not from a hardcoded string:
-        # among the boundary tracts of CHECK 3, the bottom code is the annotation
-        # value whose estimates sit at the low end of the boundary estimates. If
-        # only one annotation value occurs, no bottom code is distinguishable and
-        # the check says so rather than guessing.
-        # ----------------------------------------------------------
+        # A list for a manual cross-check, as in B19013 CHECK 3b. The bottom
+        # code is taken from the data, as the annotation value with the lowest
+        # boundary estimate. With a single annotation value the check says
+        # that it reports it as the bottom code by construction.
         print(f"\n--- CHECK 3b: Bottom-coded {B25119_OWNER} tracts | Analysis Year {year} ---")
         ea_col   = f"{B25119_OWNER}_ea"
         boundary = df[df[B25119_OWNER].notna() & df[ea_col].notna()]
@@ -1617,11 +1292,10 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                   f"({len(bottom):,} tracts)")
             print(bottom.to_string(index=False))
 
-        # RESULT: The bottom code is identified from the data as '2,500-' (its tracts
-        # carry the minimum boundary estimate, $2,499); the top code '250,000+' also
-        # occurs, so the identification is not degenerate. 13 tracts in 2023 and 15 in
-        # 2024 carry a bottom-coded owner median, against 5 per vintage for B19013's
-        # median_hh_income (B19013 CHECK 3b). Eight tracts recur in both vintages:
+        # RESULT: The bottom code is '2,500-' ($2,499); '250,000+' also occurs,
+        # so the identification is not degenerate. 13 (2023) and 15 (2024)
+        # tracts have a bottom-coded owner median, against 5 per vintage for
+        # median_hh_income. These tracts recur in both vintages:
         #   06019007102  Fresno County, CA
         #   12057010824  Hillsborough County, FL
         #   13121008400  Fulton County, GA
@@ -1636,11 +1310,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # ----------------------------------------------------------
         # CHECK 4: Negative values
         # ----------------------------------------------------------
-        # Median household income is non-negative by definition. After sentinel
-        # replacement, no negative values should remain in any of the three
-        # estimates. A negative value indicates an unhandled sentinel or a
-        # processing error in 04_acs_data_load.py.
-        # ----------------------------------------------------------
+        # As B19013 CHECK 4, per estimate.
         print("\n--- CHECK 4: Negative values ---")
         neg_total = 0
         for est in B25119_ESTIMATES:
@@ -1654,18 +1324,12 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         if neg_total == 0:
             print("  Negative values across all three estimates: 0")
 
-        # RESULT: No negative values in any of the three estimates in either vintage,
-        # as expected - Census interpolates these medians from non-negative income
-        # bins, and CHECK 2 confirms every sentinel was replaced.
+        # RESULT: No negative values in any estimate or vintage.
 
         # ----------------------------------------------------------
         # CHECK 5: Empirical distribution
         # ----------------------------------------------------------
-        # No external plausibility bounds exist for tract-level median household
-        # income by tenure. The range is documented empirically; P1 and P99
-        # characterise the tails without imposing arbitrary cutoffs. No filtering
-        # is applied based on these values.
-        # ----------------------------------------------------------
+        # As B19013 CHECK 5: documented, not filtered.
         print("\n--- CHECK 5: Empirical distribution ---")
         print(f"  {'Estimate':<32} {'N valid':>9} {'Min':>10} {'P1':>10} "
               f"{'P50':>10} {'P99':>10} {'Max':>10}")
@@ -1679,29 +1343,19 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                   f"{valid.quantile(0.50):>10,.0f} {valid.quantile(0.99):>10,.0f} "
                   f"{valid.max():>10,.0f}")
 
-        # RESULT: All three distributions are bounded by the two boundary codes of
-        # CHECK 3 ($2,499 minimum, $250,001 maximum), as expected. The tract-level
-        # medians separate cleanly by tenure, 2023 / 2024:
+        # RESULT: All three distributions lie between the boundary codes ($2,499,
+        # $250,001). The tract-level medians separate by tenure, 2023 / 2024:
         #   tenure_total  P50 $75,313 / $77,449   (identical to B19013, see CHECK 8)
         #   owner         P50 $92,137 / $94,712
         #   renter        P50 $51,953 / $53,634
-        # The owner P99 equals the top code ($250,001) in both vintages, i.e. more
-        # than 1% of tracts have a right-censored owner median - consistent with the
-        # elevated top-coding counted in CHECK 3.
+        # The owner P99 equals the top code ($250,001) in both vintages: more
+        # than 1% of tracts have a right-censored owner median (CHECK 3).
 
         # ----------------------------------------------------------
         # CHECK 6: CV distribution (statistical reliability, diagnostic only)
         # ----------------------------------------------------------
-        # CV = SE / estimate = (MOE / 1.645) / estimate x 100.
-        # CV > 30% flag (see CV_THRESHOLD).
-        #
-        # Exclusion basis is IDENTICAL to B19013 CHECK 6 so the two are
-        # comparable (CHECK 12 makes that comparison explicit):
-        #   — tracts with NaN in E, or NaN in MOE
-        #   — tracts where E = 0 (CV undefined: division by zero)
-        #   — tracts with a flagged MOE, which is what excludes the
-        #     boundary-value tracts of CHECK 3
-        # ----------------------------------------------------------
+        # Same CV and same exclusions as B19013 CHECK 6, so CHECK 12 can
+        # compare the two.
         print("\n--- CHECK 6: CV distribution ---")
         b25119_cv_frames = {}
         for est in B25119_ESTIMATES:
@@ -1742,22 +1396,18 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print("    Top 10 states by share of high-CV tracts:")
             print(state_cv.to_string())
 
-        # RESULT: Reliability degrades monotonically as the universe narrows, in both
-        # vintages. Median CV: 12.4% / 12.5% (tenure_total), 13.3% / 13.5% (owner),
-        # 22.1% / 22.4% (renter). Share above the CV > 30% threshold: 4.97% / 4.95%
-        # (tenure_total, identical to B19013 CHECK 6 as expected from CHECK 8),
-        # 9.57% / 9.62% (owner), 31.11% / 32.20% (renter). No tract exceeds the
-        # Census 1-year threshold of CV > 61% for any estimate. High-CV tracts
-        # concentrate in the same states as for B19013 (LA, MS, NM, NY, GA, DC, TX),
-        # with DC ranking first for the owner median (22.15% / 21.66%).
+        # RESULT: Reliability falls as the universe narrows. Median CV: 12.4% /
+        # 12.5% (tenure_total), 13.3% / 13.5% (owner), 22.1% / 22.4%
+        # (renter). Share above 30%: 4.97% / 4.95% (tenure_total, equal to
+        # B19013 CHECK 6, as CHECK 8 explains), 9.57% / 9.62% (owner), 31.11%
+        # / 32.20% (renter). No estimate exceeds CV > 61%. High-CV tracts
+        # cluster in the B19013 states (LA, MS, NM, NY, GA, DC, TX); DC ranks
+        # first for the owner median (22.15% / 21.66%).
 
         # ----------------------------------------------------------
         # CHECK 6b: MOE distribution (5% CV bins, 0-61%)
         # ----------------------------------------------------------
-        # Documents where the CV > 30% threshold sits within the overall
-        # distribution of sampling uncertainty for the owner-occupied median.
-        # Re-uses the CHECK 6 frame — the mask is identical.
-        # ----------------------------------------------------------
+        # As B19013 CHECK 6b, for the owner median, on the CHECK 6 frame.
         df_cv = b25119_cv_frames[B25119_OWNER]
         n_excluded = len(df) - len(df_cv)
 
@@ -1786,22 +1436,15 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 marker = "  <-- CV > 30% threshold" if label == "30-35%" else ""
                 print(f"  {label:<20} {n:>8,}  {pct:>6.2f}%  {cumul:>8.2f}%{marker}")
 
-        # RESULT: The owner-median CV distribution is unimodal with its mass in the
-        # 5-15% range (57.83% / 57.08% of tracts cumulatively below 15%). The
-        # CV > 30% threshold sits at the 90.43% / 90.38% cumulative point, i.e. it
-        # cuts off roughly the top decile rather than a thin tail. Only 66 / 53
-        # tracts exceed 61%. 5,201 / 5,472 tracts are excluded from the CV
-        # calculation entirely (NaN in E or MOE, E = 0, or flagged MOE).
+        # RESULT: Unimodal, with its mass at 5-15% (57.83% / 57.08% of tracts
+        # below 15%). The 30% threshold sits at the 90.43% / 90.38% cumulative
+        # point, so it cuts off roughly the top decile, not a thin tail. 66 /
+        # 53 tracts exceed 61%; 5,201 / 5,472 tracts have no CV.
 
         # ----------------------------------------------------------
         # CHECK 7: EA/MA annotation redundancy
         # ----------------------------------------------------------
-        # Same regression guard as B19013 CHECK 7, per estimate: if EA is fully
-        # covered by <est>_flag and MA is fully covered by <est>_moe_flag (zero
-        # orphans in both directions), the annotation columns carry no information
-        # the flag columns do not already have. If any orphan appears, the
-        # annotation columns must NOT be treated as redundant.
-        # ----------------------------------------------------------
+        # As B19013 CHECK 7, per estimate.
         print("\n--- CHECK 7: EA/MA annotation redundancy ---")
         for est in B25119_ESTIMATES:
             print(f"\n  {est}:")
@@ -1824,25 +1467,16 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 print("    WARNING: MA and moe_flag are out of sync — "
                       "do not treat MA as redundant.")
 
-        # RESULT: 0 orphans in every direction, for all three estimates and both
-        # vintages; EA <-> flag and MA <-> moe_flag are perfectly synchronous. The
-        # annotation columns are therefore fully redundant with the _flag columns for
-        # B25119 as well, and are retained in the parquet file for completeness only.
+        # RESULT: 0 orphans for every estimate and vintage; the annotation
+        # columns are redundant here too and are kept for completeness only.
 
         # ----------------------------------------------------------
         # CHECK 8: Pull validation against B19013
         # ----------------------------------------------------------
-        # ACS defines a household as the occupants of one occupied housing unit,
-        # so B25119_001 (median_hh_income_tenure_total, universe "Occupied housing
-        # units") and B19013_001 (median_hh_income, universe "Households") describe
-        # the SAME universe and should agree per tract.
-        #
-        # This is a validation of the PULL, not a substantive finding: a large or
-        # systematic discrepancy would mean the variable list or the label mapping
-        # in 04_acs_data_load.py is wrong, not that the two tables are measuring
-        # something interestingly different. Both are reported to the whole dollar,
-        # so the rounding unit against which "differ" is judged is 1 USD.
-        # ----------------------------------------------------------
+        # B25119_001 and B19013_001 describe the same universe (see the
+        # section header) and should agree per tract. A discrepancy would mean
+        # a wrong variable list or label mapping in 04, not a finding. Both
+        # are whole dollars, so "differ" means by more than 1 USD.
         print("\n--- CHECK 8: median_hh_income_tenure_total vs. B19013 median_hh_income ---")
         b19013_path = os.path.join(RAW_DIR, f"acs_B19013_{year}.parquet")
         if not os.path.exists(b19013_path):
@@ -1886,30 +1520,19 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                     print("  10 largest absolute differences:")
                     print(worst.to_string(index=False))
 
-        # RESULT: B25119_001 reproduces B19013_001 EXACTLY. All 82,917 (2023) and
-        # 82,913 (2024) tracts where both are non-null are equal to the dollar -
-        # maximum absolute difference 0, mean absolute difference 0.00 - and the two
-        # NaN sets coincide perfectly (0 tracts non-null in one and NaN in the other,
-        # in either direction). The pull and the label mapping in 04_acs_data_load.py
-        # are therefore confirmed correct, and B25119's other two estimates can be
-        # read as a decomposition of the same universe that produces
-        # median_hh_income. Note that this makes median_hh_income_tenure_total an
-        # exact duplicate of median_hh_income across the whole analysis sample.
+        # RESULT: B25119_001 reproduces B19013_001 exactly: all 82,917 (2023) and
+        # 82,913 (2024) tracts with both values agree to the dollar, and the
+        # two NaN sets coincide. The pull and label mapping in 04 are correct,
+        # and median_hh_income_tenure_total duplicates median_hh_income.
 
         # ----------------------------------------------------------
         # CHECK 9: Coverage within the analysis sample
         # ----------------------------------------------------------
-        # Restricted to the tracts that 06_acs_filters_applied.py Filter 1 retains
-        # (median_hh_income non-null): how many of those also carry a non-null
-        # owner-occupied median, and how many do not.
-        #
-        # This is the number that determines whether B25119_002 is usable at tract
-        # level at all — a tract missing from this column is a tract the analysis
-        # currently keeps. The ten largest such tracts by owner_occupied (B25003)
-        # are listed so the pattern is visible: if the gaps were confined to tracts
-        # with a handful of owner households the implication would differ from
-        # gaps in tracts with hundreds.
-        # ----------------------------------------------------------
+        # Among the tracts Filter 1 of 06 keeps, how many lack an owner
+        # median? Each such tract is one the analysis keeps, so the count
+        # decides whether B25119_002 is usable at tract level. The ten
+        # largest gaps by owner_occupied (B25003) show whether the gaps are
+        # confined to tracts with a handful of owner households.
         print(f"\n--- CHECK 9: {B25119_OWNER} coverage within the Filter-1 sample ---")
         b25003_path = os.path.join(RAW_DIR, f"acs_B25003_{year}.parquet")
         if not os.path.exists(b19013_path) or not os.path.exists(b25003_path):
@@ -1947,28 +1570,21 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                       f"max {absent['owner_occupied'].max():,.0f} | "
                       f"zero-owner tracts: {int((absent['owner_occupied'] == 0).sum()):,}")
 
-        # RESULT: Within the tracts 06 Filter 1 retains, the owner median is present
-        # for 80,263 of 82,917 (96.80%) in 2023 and 80,216 of 82,913 (96.75%) in 2024.
-        # It is absent for 2,654 (3.20%) and 2,697 (3.25%) tracts respectively - every
-        # one of which the analysis currently keeps on the strength of a valid
-        # median_hh_income. Of those gaps, 506 / 527 are tracts with owner_occupied
-        # == 0, where no owner median can exist (CHECK 11). The remaining ~2,150 have
-        # owner households: median 85 / 87 owner-occupied units, maximum 2,055 / 2,099
-        # (36061013900, New York County, NY, in both vintages). The gaps are
-        # therefore not confined to trivially small tracts.
+        # RESULT: The owner median is present for 80,263 of 82,917 (96.80%)
+        # retained tracts in 2023 and 80,216 of 82,913 (96.75%) in 2024, and
+        # absent for 2,654 (3.20%) and 2,697 (3.25%). Of these gaps, 506 / 527
+        # have owner_occupied == 0, where no owner median can exist (CHECK
+        # 11). The other ~2,150 have owner households: median 85 / 87 units,
+        # maximum 2,055 / 2,099 (36061013900, New York County, NY). The gaps
+        # are not confined to trivially small tracts.
 
         # ----------------------------------------------------------
         # CHECK 10: Suppression set relationship
         # ----------------------------------------------------------
-        # Following B19001 CHECK 5c, B25003 CHECK 5a and B17001 CHECK 8: is the
-        # set of tracts with a suppressed owner-occupied median a subset of, a
-        # superset of, or merely overlapping with the set of tracts with a
-        # suppressed median_hh_income (B19013)?
-        #
-        # The relationship is what decides whether B19013's existing suppression
-        # filter would already cover B25119's gaps, or whether using B25119 would
-        # require its own exclusion set.
-        # ----------------------------------------------------------
+        # As B19001 CHECK 5c, B25003 CHECK 5a and B17001 CHECK 8: is the set of
+        # suppressed owner medians a subset, a superset or an overlap of the
+        # suppressed median_hh_income set? The answer decides whether Filter 1
+        # would cover B25119's gaps or B25119 needs its own exclusion set.
         print(f"\n--- CHECK 10: suppressed {B25119_OWNER} vs. suppressed median_hh_income ---")
         if not os.path.exists(b19013_path):
             print(f"  SKIPPED - {os.path.basename(b19013_path)} not found.")
@@ -2004,37 +1620,26 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 for f in sorted(b19013_only)[:5]:
                     print(f"    {f}")
 
-        # RESULT: The two suppression sets are NOT nested in either direction -
-        # unlike B19001 CHECK 5c, B25003 CHECK 5a and B17001 CHECK 8, where every
-        # zero-universe set was a strict subset of B19013's suppressed tracts.
+        # RESULT: The sets do not nest in either direction, unlike the
+        # zero-universe sets of B19001, B25003 and B17001.
         #   2023: owner-suppressed 3,957 | B19013-suppressed 1,483 | both 1,303 |
         #         owner-only 2,654 | B19013-only 180
         #   2024: owner-suppressed 4,021 | B19013-suppressed 1,488 | both 1,324 |
         #         owner-only 2,697 | B19013-only 164
-        # Mechanical implication for any downstream script: 06_acs_filters_applied.py
-        # Filter 1 does NOT cover B25119's gaps. A tract can carry a valid
-        # median_hh_income and no owner median (2,654 / 2,697 cases), and - in the
-        # other direction - 180 / 164 tracts have an owner median but no
-        # median_hh_income at all, so they are already absent from the analysis
-        # sample. Using the owner median would require its own exclusion set; the
-        # existing Filter 1 does not serve that purpose.
+        # Filter 1 of 06 does not cover B25119's gaps: 2,654 / 2,697 tracts
+        # have a valid median_hh_income and no owner median, and 180 / 164
+        # tracts have an owner median but are already outside the sample. Using
+        # the owner median would need its own exclusion set.
 
         # ----------------------------------------------------------
         # CHECK 11: Consistency with B25003
         # ----------------------------------------------------------
-        # A tract with owner_occupied == 0 has no owner households, so an
-        # owner-occupied median cannot be defined for it. The implication
-        #     owner_occupied == 0  =>  median_hh_income_owner is NaN
-        # must hold without exception; a violation would mean the two tables
-        # disagree about the same population, i.e. a pull or mapping error.
-        #
-        # The CONVERSE
-        #     median_hh_income_owner is NaN  =>  owner_occupied == 0
-        # does NOT follow and is not expected to hold: Census also suppresses the
-        # median where owner households exist but too few were sampled. That
-        # direction is therefore reported as a COUNT, explicitly not as a
-        # violation. The same pair of tests is run for renter.
-        # ----------------------------------------------------------
+        # owner_occupied == 0 => median_hh_income_owner is NaN must always
+        # hold; a violation means the tables disagree about one population,
+        # i.e. a pull or mapping error. The converse need not hold, because
+        # Census also suppresses a median when too few owner households were
+        # sampled, so it is reported as a count, not a violation. The same
+        # pair of tests runs for renters.
         print("\n--- CHECK 11: consistency with B25003 tenure counts ---")
         if not os.path.exists(b25003_path):
             print(f"  SKIPPED - {os.path.basename(b25003_path)} not found.")
@@ -2070,30 +1675,20 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                           f"P50 {converse[count_col].quantile(0.50):,.0f} | "
                           f"max {converse[count_col].max():,.0f}")
 
-        # RESULT: 0 violations of the required implication, for both tenure groups and
-        # both vintages: no tract with owner_occupied == 0 has a defined owner median
-        # (1,653 / 1,664 such tracts), and no tract with renter_occupied == 0 has a
-        # defined renter median (1,286 / 1,250 such tracts). B25119 and B25003 agree
-        # about the same population.
-        # The converse, reported as a count and explicitly NOT a violation: 2,304 /
-        # 2,357 tracts have owner households (median 126 / 130, max 2,055 / 2,099) but
-        # no published owner median, and 10,865 / 11,200 have renter households
-        # (median 166 / 169, max 3,035 / 2,630) but no published renter median -
-        # Census suppression on sample size, exactly as the check's rationale
-        # anticipates.
+        # RESULT: 0 violations for both tenure groups and vintages (1,653 / 1,664
+        # tracts with owner_occupied == 0; 1,286 / 1,250 with renter_occupied
+        # == 0). Converse counts: 2,304 / 2,357 tracts have owner households
+        # (median 126 / 130, max 2,055 / 2,099) but no owner median, and
+        # 10,865 / 11,200 have renter households (median 166 / 169, max 3,035
+        # / 2,630) but no renter median.
 
         # ----------------------------------------------------------
         # CHECK 12: Reliability comparison against B19013
         # ----------------------------------------------------------
-        # The owner-occupied median is estimated from a SUBPOPULATION of the
-        # households behind B19013's median, so its MOE is expected to be larger.
-        # This check measures the size of that penalty rather than asserting it.
-        #
-        # Comparison is PAIRED: only tracts where both CVs are computable enter,
-        # and the exclusion basis is the one CHECK 6 (and B19013 CHECK 6) already
-        # use — non-null E and MOE, E > 0, unflagged MOE, which is what drops the
-        # boundary-value tracts from both sides.
-        # ----------------------------------------------------------
+        # The owner median comes from a subpopulation of the households behind
+        # B19013's median, so its MOE should be larger; the check measures
+        # that penalty. The comparison is paired: only tracts where both CVs
+        # exist under the CHECK 6 exclusions enter.
         print(f"\n--- CHECK 12: CV of {B25119_OWNER} vs. CV of median_hh_income ---")
         if not os.path.exists(b19013_path):
             print(f"  SKIPPED - {os.path.basename(b19013_path)} not found.")
@@ -2149,17 +1744,15 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 print(f"    Median CV — owner: {paired['cv_owner'].median():.2f}%  |  "
                       f"B19013: {paired['cv_b19013'].median():.2f}%")
 
-        # RESULT: The subpopulation penalty is real but modest at the median, and
-        # two-sided across tracts. On the paired sample (79,023 tracts in 2023;
-        # 78,759 in 2024) the owner CV exceeds the B19013 CV in 56.67% / 56.72% of
-        # tracts; the median difference is +0.77 / +0.78 percentage points and the
-        # mean +2.02 / +2.00 pp, but the spread runs from P1 = -22.22 / -22.54 pp to
-        # P99 = +35.04 / +35.01 pp - in a substantial minority of tracts the owner
-        # median is the MORE precise of the two.
-        # The threshold share is where the penalty concentrates: 9.48% / 9.54% of
-        # paired tracts exceed CV > 30% for the owner median against 4.42% / 4.37%
-        # for median_hh_income - roughly double. Median CV: owner 13.33% / 13.47%
-        # vs. B19013 12.22% / 12.35%.
+        # RESULT: The penalty is modest at the median and runs both ways. On the
+        # paired sample (79,023 tracts in 2023; 78,759 in 2024) the owner CV
+        # is larger in 56.67% / 56.72% of tracts; the median difference is
+        # +0.77 / +0.78 pp and the mean +2.02 / +2.00 pp, but P1 = -22.22 /
+        # -22.54 pp and P99 = +35.04 / +35.01 pp, so in a substantial minority
+        # of tracts the owner median is the more precise. The penalty shows at
+        # the threshold: 9.48% / 9.54% of paired tracts exceed 30% for the
+        # owner median against 4.42% / 4.37% for median_hh_income. Median CV:
+        # owner 13.33% / 13.47%, B19013 12.22% / 12.35%.
 
     print("\nB25119 checks finished.")
 
@@ -2168,32 +1761,13 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # B25091 — MORTGAGE STATUS OF OWNER-OCCUPIED HOUSING UNITS
     # =============================================================
     # "Free and clear" ratio per tract: without_mortgage / owner_units_total,
-    # i.e. the share of owner-occupied housing units held without a mortgage.
-    # B25003 (Tenure) gives only the owner- vs. renter-occupied split (see
-    # above) and carries no mortgage information; B25091 is the source for the
-    # "free and clear" share.
+    # the share of owner-occupied units held without a mortgage.
     #
-    # Columns in parquet file:
-    #   owner_units_total   (B25091_001E) — total owner-occupied housing units
-    #   with_mortgage        (B25091_002E) — owner-occupied units with a mortgage
-    #                                          (incl. home equity loans / similar debt)
-    #   without_mortgage     (B25091_008E) — owner-occupied units without a mortgage
-    #                                          ("free and clear")
-    #   <col>_flag           — suppression reason for each of the 3 numeric
-    #                          columns above; set by handle_sentinels() in
-    #                          04_acs_data_load.py from sentinel codes
-    #   fips11               — 11-digit FIPS (join key to NFIP)
-    #   state_abbr, analysis_year
-    #
-    # SCOPE NOTE: B25091 also publishes monthly-housing-cost bins for both the
-    # with- and without-mortgage populations (e.g. "less than $250", "$250 to
-    # $399", ...). These bins are NOT retrieved (not requested in
-    # 04_acs_data_load.py) and are therefore not assessed here - only the
-    # total/with/without-mortgage counts needed for the "free and clear" ratio.
-    #
-    # LIMITATION: no MOE variables were requested for B25091 (unlike B19013/
-    # B19001), so no CV / statistical-reliability check is possible for this
-    # table.
+    # Columns: owner_units_total (B25091_001E), with_mortgage (002E, incl.
+    # home equity loans and similar debt), without_mortgage (013E), a _flag
+    # column for each (set by handle_sentinels() in 04), fips11, state_abbr,
+    # analysis_year. 04 requests neither the monthly-housing-cost bins nor
+    # any MOE, so neither is checked and no CV check is possible.
     # =============================================================
 
     for year in YEARS:
@@ -2212,11 +1786,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # ----------------------------------------------------------
         # CHECK 1: DataFrame structure
         # ----------------------------------------------------------
-        # Verifies that owner_units_total, with_mortgage and without_mortgage
-        # are present as float64, that each has a corresponding _flag column,
-        # and that the join keys are present. Any missing column or unexpected
-        # dtype indicates a processing error in 04.
-        # ----------------------------------------------------------
+        # As in B19001 CHECK 1.
         print("\n--- CHECK 1: DataFrame structure ---")
         MORTGAGE_COLS = ["owner_units_total", "with_mortgage", "without_mortgage"]
 
@@ -2246,10 +1816,6 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # ----------------------------------------------------------
         # CHECK 2: Suppression and missing values
         # ----------------------------------------------------------
-        # handle_sentinels() creates a _flag column for owner_units_total,
-        # with_mortgage and without_mortgage and would record any
-        # sentinel-coded (suppressed) value there.
-        # ----------------------------------------------------------
         print("\n--- CHECK 2: Suppression and missing values ---")
         any_flags = False
         for col in MORTGAGE_COLS:
@@ -2263,18 +1829,13 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print("  No suppression flags and no NaN values in owner_units_total, "
                   "with_mortgage, or without_mortgage.")
 
-        # RESULT: 0 flags and 0 NaN across all three columns, in both vintages -
-        # like B25003, B25091 reports owner-occupied-unit counts without
-        # tract-level suppression.
+        # RESULT: 0 flags and 0 NaN in both vintages, as for B25003.
 
         # ----------------------------------------------------------
         # CHECK 3: Additivity (structural integrity)
         # ----------------------------------------------------------
-        # with_mortgage + without_mortgage must sum exactly to owner_units_total -
-        # this is an internal Census Bureau identity (B25091_002E + B25091_008E
-        # = B25091_001E by construction) and the structural guarantee the
-        # "free and clear" ratio relies on.
-        # ----------------------------------------------------------
+        # with_mortgage + without_mortgage = owner_units_total by construction;
+        # the "free and clear" ratio relies on it.
         mortgage_sum = df["with_mortgage"] + df["without_mortgage"]
         diff = mortgage_sum - df["owner_units_total"]
         n_mismatch = (diff != 0).sum()
@@ -2292,19 +1853,13 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             mism["diff"] = diff[diff != 0]
             print(mism.to_string(index=False))
 
-        # RESULT: 0 mismatches in both vintages - with_mortgage and
-        # without_mortgage sum exactly to owner_units_total for all 84,400 (2023)
-        # / 84,401 (2024) tracts. (This identity check catches a variable-mapping
-        # error in 04_acs_data_load.py: B25091_008E - a cost-burden bin within the
-        # "with mortgage" group - pulled as "without_mortgage" instead of
-        # B25091_013E, the actual "without a mortgage" total.)
+        # RESULT: 0 mismatches in both vintages (84,400 / 84,401 tracts). The
+        # identity catches a mapping error in 04 such as pulling B25091_008E,
+        # a cost bin of the "with mortgage" group, as without_mortgage instead
+        # of B25091_013E.
 
         # ----------------------------------------------------------
         # CHECK 4: Negative values
-        # ----------------------------------------------------------
-        # Housing-unit counts are non-negative by definition. After sentinel
-        # replacement, no negative values should remain in owner_units_total,
-        # with_mortgage or without_mortgage.
         # ----------------------------------------------------------
         print("\n--- CHECK 4: Negative values ---")
         neg_total = 0
@@ -2317,18 +1872,14 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print("  Negative values across owner_units_total, with_mortgage and "
                   "without_mortgage: 0")
 
-        # RESULT: No negative values in either vintage, as expected for count data.
+        # RESULT: No negative values in either vintage.
 
         # ----------------------------------------------------------
         # CHECK 5: Zero-owner tracts
         # ----------------------------------------------------------
-        # Tracts with owner_units_total == 0 (no owner-occupied housing units -
-        # e.g. tracts that are 100% renter-occupied, or have zero occupied
-        # units at all) have an undefined "free and clear" ratio (0/0). By
-        # CHECK 3, with_mortgage and without_mortgage are both 0 in these
-        # tracts too. These tracts must be excluded from any downstream use
-        # of the "free and clear" ratio.
-        # ----------------------------------------------------------
+        # A tract with owner_units_total == 0 (all renters, or no occupied
+        # units) has an undefined "free and clear" ratio (0/0) and must stay
+        # out of any use of it.
         zero_mask = df["owner_units_total"] == 0
         n_zero = zero_mask.sum()
         components_also_zero = (
@@ -2347,23 +1898,16 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             for st, n in states.items():
                 print(f"    {st}: {n:,}")
 
-        # RESULT: 1,653 tracts (2023) / 1,664 tracts (2024) have owner_units_total
-        # == 0 (~2% of all tracts) - more than the 1,036/1,042 B25003
-        # zero-occupancy tracts (CHECK 5b confirms why: this set also includes
-        # occupied tracts that are 100% renter-occupied). with_mortgage and
-        # without_mortgage are both 0 in every one of these tracts, consistent
-        # with CHECK 3.
+        # RESULT: 1,653 (2023) / 1,664 (2024) tracts, ~2%, more than the 1,036
+        # / 1,042 B25003 zero-occupancy tracts (CHECK 5b explains why); both
+        # components are 0 in all of them.
 
         # ----------------------------------------------------------
         # CHECK 5b: Cross-check against B25003 zero-occupancy tracts
         # ----------------------------------------------------------
-        # B25091's zero-owner tracts (owner_units_total == 0, CHECK 5) include
-        # both (a) tracts with zero occupied housing units at all (the same
-        # tracts as B25003 CHECK 5) and (b) tracts that are occupied but 100%
-        # renter-occupied (owner_occupied == 0 in B25003, but tenure_total > 0).
-        # This check tests whether the B25091 zero-owner set is a superset of
-        # the B25003 zero-occupancy set, which would confirm this interpretation.
-        # ----------------------------------------------------------
+        # The zero-owner set should contain the B25003 zero-occupancy tracts
+        # plus the occupied tracts with no owners (owner_occupied == 0,
+        # tenure_total > 0).
         print("\n--- CHECK 5b: owner_units_total == 0 vs. B25003 zero-occupancy tracts ---")
         b25003_path = os.path.join(RAW_DIR, f"acs_B25003_{year}.parquet")
         if not os.path.exists(b25003_path):
@@ -2385,25 +1929,16 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print(f"  B25003 tenure_total == 0 is subset of B25091 zero-owner: "
                   f"{zero_tenure_fips <= zero_owner_fips}")
 
-        # RESULT: B25091's zero-owner set is identical to B25003's
-        # owner_occupied == 0 set (1,653/1,653 in 2023, 1,664/1,664 in 2024) and
-        # is a strict superset of B25003's tenure_total == 0 set (1,036/1,042
-        # tracts). The additional ~600 tracts are occupied but 100%
-        # renter-occupied (owner_occupied == 0, tenure_total > 0) - confirming
-        # the interpretation in CHECK 5. CHECK 5c below extends this comparison
-        # from the zero-valued subsets to all tracts, confirming that
-        # owner_units_total and owner_occupied describe the same universe.
+        # RESULT: The zero-owner set equals B25003's owner_occupied == 0 set
+        # (1,653 in 2023, 1,664 in 2024) and strictly contains its
+        # tenure_total == 0 set (1,036 / 1,042). The extra ~600 tracts are
+        # occupied by renters only.
 
         # ----------------------------------------------------------
         # CHECK 5c: Full equality check (owner_units_total == B25003.owner_occupied)
         # ----------------------------------------------------------
-        # B25091's owner_units_total ("total owner-occupied housing units") and
-        # B25003's owner_occupied ("owner-occupied housing units") describe the
-        # same universe and should therefore be identical for every tract -
-        # the strongest possible consistency test between the two tables.
-        # CHECK 5b above compares only the zero-valued subsets; this check
-        # compares all tracts.
-        # ----------------------------------------------------------
+        # Both columns count owner-occupied housing units, so they should be
+        # equal on every tract, not only on the zero subsets of CHECK 5b.
         print("\n--- CHECK 5c: owner_units_total == B25003.owner_occupied (all tracts) ---")
         if df_b25003 is None:
             print(f"  SKIPPED - {os.path.basename(b25003_path)} not found.")
@@ -2426,23 +1961,14 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 mism["diff"] = diff[diff != 0]
                 print(mism.head(10).to_string(index=False))
 
-        # RESULT: owner_units_total (B25091) and owner_occupied (B25003) are
-        # exactly identical for all 84,400 (2023) / 84,401 (2024) tracts - 0
-        # mismatches. The two tables describe the same universe of
-        # owner-occupied housing units; B25091's "free and clear" ratio
-        # (without_mortgage / owner_units_total, CHECK 6) and B25003's
-        # homeownership ratio (owner_occupied / tenure_total) therefore share
-        # the same numerator-defining population.
+        # RESULT: 0 mismatches on all 84,400 (2023) / 84,401 (2024) tracts. The
+        # "free and clear" ratio and the homeownership ratio rest on the same
+        # owner-occupied population.
 
         # ----------------------------------------------------------
         # CHECK 6: Empirical distribution of the "free and clear" ratio
         # ----------------------------------------------------------
-        # ratio = without_mortgage / owner_units_total, i.e. the share of
-        # owner-occupied housing units held without a mortgage. Zero-owner
-        # tracts (CHECK 5) are excluded (ratio undefined, 0/0). No external
-        # plausibility bounds exist; the range is documented empirically and
-        # no filtering is applied based on these values.
-        # ----------------------------------------------------------
+        # On tracts with owner_units_total > 0; documented, not filtered.
         df_ratio = df.loc[~zero_mask].copy()
         df_ratio["free_and_clear_ratio"] = (df_ratio["without_mortgage"]
                                             / df_ratio["owner_units_total"])
@@ -2459,10 +1985,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         out_of_bounds = ((ratio < 0) | (ratio > 1)).sum()
         print(f"  Ratios outside [0, 1] (should be 0): {out_of_bounds:>6,}")
 
-        # RESULT: 82,747 (2023) / 82,737 (2024) tracts have a defined "free and
-        # clear" ratio (i.e. owner_units_total > 0). The ratio spans the full
-        # [0, 1] range, with a tract-level median around 0.39 - i.e. in a typical
-        # tract, roughly 39% of owner-occupied units are held without a mortgage.
+        # RESULT: 82,747 (2023) / 82,737 (2024) tracts have a defined ratio. It
+        # spans [0, 1], with a tract-level median around 0.39.
 
     print("\nB25091 checks finished.")
 
@@ -2470,38 +1994,20 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # =============================================================
     # B17001 — POVERTY STATUS
     # =============================================================
-    # Poverty ratio per tract: below_poverty / poverty_total, i.e. the share of
-    # the population for whom poverty status is determined that falls below the
-    # poverty line. Used as a tract-level poverty indicator.
+    # Poverty ratio per tract: below_poverty / poverty_total.
     #
-    # SCOPE / UNIVERSE NOTE: B17001's universe is "population for whom poverty
-    # status is determined" - individuals, not households (B19001) or housing
-    # units (B25003/B25091). This universe is larger and includes groups absent
-    # from the household/housing tables (e.g. children under 5, group-quarters
-    # residents). The two retrieved variables do NOT exhaustively partition
-    # poverty_total: B17001_001E = total population for whom poverty status is
-    # determined, B17001_002E = population below the poverty level. A third
-    # category, population at/above the poverty level (B17001_031E), is NOT
-    # retrieved. Therefore below_poverty <= poverty_total (CHECK 3), not an
-    # additive identity as in B19001/B25003/B25091. Because the universe differs
-    # from the other tables, no exact-ID cross-table equality check (analogous
-    # to B25091 CHECK 5c) is performed here - CHECK 7 instead documents the
-    # difference in scale (individuals vs. households) for context.
+    # The universe is the population for whom poverty status is determined:
+    # individuals, not households or housing units, and it includes groups
+    # the household tables lack (e.g. children under 5, group-quarters
+    # residents). 04 retrieves B17001_001E (that population) and 002E (below
+    # the poverty level) but not the at/above category (B17001_031E), so
+    # CHECK 3 tests below_poverty <= poverty_total instead of additivity.
+    # Because the universe differs, there is no tract-by-tract equality check
+    # as in B25091 CHECK 5c; CHECK 7 documents the difference in scale.
     #
-    # Columns in parquet file:
-    #   poverty_total       (B17001_001E) — population for whom poverty status
-    #                                         is determined
-    #   below_poverty        (B17001_002E) — population with income below the
-    #                                         poverty level
-    #   <col>_flag           — suppression reason for each of the 2 numeric
-    #                          columns above; set by handle_sentinels() in
-    #                          04_acs_data_load.py from sentinel codes
-    #   fips11               — 11-digit FIPS (join key to NFIP)
-    #   state_abbr, analysis_year
-    #
-    # LIMITATION: no MOE variables were requested for B17001 (as for B25003/
-    # B25091), so no CV / statistical-reliability check is possible for this
-    # table.
+    # Columns: poverty_total, below_poverty, a _flag column for each (set by
+    # handle_sentinels() in 04), fips11, state_abbr, analysis_year. 04
+    # requests no MOE, so no CV check is possible.
     # =============================================================
 
     for year in YEARS:
@@ -2520,11 +2026,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # ----------------------------------------------------------
         # CHECK 1: DataFrame structure
         # ----------------------------------------------------------
-        # Verifies that poverty_total and below_poverty are present as
-        # float64, that each has a corresponding _flag column, and that
-        # the join keys are present. Any missing column or unexpected
-        # dtype indicates a processing error in 04.
-        # ----------------------------------------------------------
+        # As in B19001 CHECK 1.
         print("\n--- CHECK 1: DataFrame structure ---")
         POVERTY_COLS = ["poverty_total", "below_poverty"]
 
@@ -2554,10 +2056,6 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # ----------------------------------------------------------
         # CHECK 2: Suppression and missing values
         # ----------------------------------------------------------
-        # handle_sentinels() creates a _flag column for poverty_total and
-        # below_poverty and would record any sentinel-coded (suppressed)
-        # value there.
-        # ----------------------------------------------------------
         print("\n--- CHECK 2: Suppression and missing values ---")
         any_flags = False
         for col in POVERTY_COLS:
@@ -2571,19 +2069,12 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print("  No suppression flags and no NaN values in poverty_total "
                   "or below_poverty.")
 
-        # RESULT: 0 flags and 0 NaN across both columns, in both vintages -
-        # like B25003/B25091, B17001 reports population counts without
-        # tract-level suppression.
+        # RESULT: 0 flags and 0 NaN in both vintages.
 
         # ----------------------------------------------------------
         # CHECK 3: Bound check (below_poverty <= poverty_total)
         # ----------------------------------------------------------
-        # Unlike B19001/B25003/B25091, the two retrieved B17001 variables do not
-        # form an additive identity - poverty_total also covers a third,
-        # not-retrieved "at/above poverty" category. below_poverty must therefore
-        # not exceed poverty_total; a violation would indicate a processing
-        # error or a mapped variable mismatch.
-        # ----------------------------------------------------------
+        # A violation would mean a processing error or a mismapped variable.
         diff = df["below_poverty"] - df["poverty_total"]
         n_violation = (diff > 0).sum()
 
@@ -2599,15 +2090,10 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             viol["diff"] = diff[diff > 0]
             print(viol.to_string(index=False))
 
-        # RESULT: 0 violations in both vintages - below_poverty never exceeds
-        # poverty_total.
+        # RESULT: 0 violations in both vintages.
 
         # ----------------------------------------------------------
         # CHECK 4: Negative values
-        # ----------------------------------------------------------
-        # Population counts are non-negative by definition. After sentinel
-        # replacement, no negative values should remain in poverty_total
-        # or below_poverty.
         # ----------------------------------------------------------
         print("\n--- CHECK 4: Negative values ---")
         neg_total = 0
@@ -2619,16 +2105,13 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         if neg_total == 0:
             print("  Negative values across poverty_total and below_poverty: 0")
 
-        # RESULT: No negative values in either vintage, as expected for count data.
+        # RESULT: No negative values in either vintage.
 
         # ----------------------------------------------------------
         # CHECK 5: Zero-population tracts
         # ----------------------------------------------------------
-        # Tracts with poverty_total == 0 (no population for whom poverty status
-        # is determined) have an undefined poverty ratio (0/0). By CHECK 3,
-        # below_poverty must also be 0 in these tracts. These tracts must be
-        # excluded from any downstream use of the poverty ratio.
-        # ----------------------------------------------------------
+        # A tract with poverty_total == 0 has an undefined poverty ratio (0/0)
+        # and must stay out of any use of it.
         zero_mask = df["poverty_total"] == 0
         n_zero = zero_mask.sum()
         below_also_zero = (df.loc[zero_mask, "below_poverty"] == 0).all()
@@ -2643,21 +2126,13 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             for st, n in states.items():
                 print(f"    {st}: {n:,}")
 
-        # RESULT: 979 tracts (2023) / 983 tracts (2024) have poverty_total == 0
-        # (~1.16% of all tracts), and below_poverty is 0 in every one of these
-        # tracts, consistent with CHECK 3. Concentrated in NY, MI, FL, CA and TX,
-        # similar to the zero-population/zero-occupancy tracts of B19001/B25003.
+        # RESULT: 979 (2023) / 983 (2024) tracts, ~1.16%, below_poverty 0 in
+        # all of them, mostly in NY, MI, FL, CA and TX as for B19001/B25003.
 
         # ----------------------------------------------------------
         # CHECK 6: Empirical distribution of the poverty ratio
         # ----------------------------------------------------------
-        # ratio = below_poverty / poverty_total, i.e. the share of the
-        # population for whom poverty status is determined that falls below
-        # the poverty line. Zero-population tracts (CHECK 5) are excluded
-        # (ratio undefined, 0/0). No external plausibility bounds exist; the
-        # range is documented empirically and no filtering is applied based
-        # on these values.
-        # ----------------------------------------------------------
+        # On tracts with poverty_total > 0; documented, not filtered.
         df_ratio = df.loc[~zero_mask].copy()
         df_ratio["poverty_ratio"] = df_ratio["below_poverty"] / df_ratio["poverty_total"]
         ratio = df_ratio["poverty_ratio"]
@@ -2673,22 +2148,14 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         out_of_bounds = ((ratio < 0) | (ratio > 1)).sum()
         print(f"  Ratios outside [0, 1] (should be 0): {out_of_bounds:>6,}")
 
-        # RESULT: 83,421 (2023) / 83,418 (2024) tracts have a defined poverty
-        # ratio (i.e. poverty_total > 0). The ratio spans the full [0, 1] range,
-        # with a tract-level median around 0.105/0.106 - i.e. in a typical
-        # tract, roughly 10.5% of the population for whom poverty status is
-        # determined falls below the poverty line.
+        # RESULT: 83,421 (2023) / 83,418 (2024) tracts have a defined ratio. It
+        # spans [0, 1], with a tract-level median around 0.105/0.106.
 
         # ----------------------------------------------------------
         # CHECK 7: Universe comparison (poverty_total vs. B19001 hh_total)
         # ----------------------------------------------------------
-        # B17001's universe (individuals) differs from B19001's universe
-        # (households). This check does NOT compare tract IDs for exact
-        # equality (no such relationship is expected) - it documents the
-        # typical ratio of poverty_total (population) to hh_total
-        # (households) per tract, as context for interpreting the poverty
-        # indicator alongside the income-based indicators.
-        # ----------------------------------------------------------
+        # Persons per household, as context for reading the poverty indicator
+        # beside the income indicators; no equality is expected.
         print("\n--- CHECK 7: Universe comparison (poverty_total vs. B19001 hh_total) ---")
         b19001_path = os.path.join(RAW_DIR, f"acs_B19001_{year}.parquet")
         if not os.path.exists(b19001_path):
@@ -2707,31 +2174,19 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print(f"    P50:    {merged['persons_per_hh'].quantile(0.50):>8.2f}")
             print(f"    P99:    {merged['persons_per_hh'].quantile(0.99):>8.2f}")
 
-        # RESULT: poverty_total exceeds hh_total in every tract, with a
-        # tract-level median of ~2.5 persons per household (P1 ~1.5, P99 ~4.1),
-        # consistent with B17001 covering individuals (including those not
-        # captured by household-based tables, e.g. children) rather than
-        # households. This confirms the two tables describe different universes
-        # and explains why no exact-ID equality check (as in B25091 CHECK 5c)
-        # is performed for B17001.
+        # RESULT: poverty_total exceeds hh_total in every tract, with a median
+        # of ~2.5 persons per household (P1 ~1.5, P99 ~4.1), as expected for a
+        # count of individuals.
 
         # ----------------------------------------------------------
         # CHECK 8: Zero-universe tracts vs. B19001 zero-household / B19013
         #          suppressed tracts
         # ----------------------------------------------------------
-        # The 979/983 zero-universe tracts from CHECK 5 (poverty_total == 0)
-        # are fewer than the 1,036/1,042 zero-household tracts of B19001
-        # (hh_total == 0, B19001 CHECK 5). This is expected: B17001's universe
-        # (population for whom poverty status is determined) also includes
-        # non-institutional group quarters such as dormitories and shelters,
-        # which are absent from B19001's household universe. A tract can
-        # therefore have hh_total == 0 while still having poverty_total > 0.
-        # This check tests whether the 979/983 zero-universe tracts are a
-        # strict subset of B19001's zero-household tracts (analogous to
-        # B19001 CHECK 5c, which found hh_total == 0 to be a subset of
-        # B19013's suppressed tracts), and reports the same relationship
-        # against B19013's suppressed (median_hh_income == NaN) tracts.
-        # ----------------------------------------------------------
+        # B17001's universe also includes non-institutional group quarters
+        # such as dormitories and shelters, which B19001 lacks, so a tract can
+        # have hh_total == 0 and poverty_total > 0. The check tests whether
+        # the poverty_total == 0 tracts are a subset of B19001's
+        # zero-household tracts and of B19013's suppressed tracts.
         print("\n--- CHECK 8: poverty_total == 0 vs. B19001 hh_total == 0 / B19013 suppressed ---")
         b19001_path = os.path.join(RAW_DIR, f"acs_B19001_{year}.parquet")
         b19013_path = os.path.join(RAW_DIR, f"acs_B19013_{year}.parquet")
@@ -2758,45 +2213,38 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 for f in sorted(only_poverty_zero)[:5]:
                     print(f"    {f}")
 
-        # RESULT: 979/979 (2023) and 983/983 (2024) zero-universe tracts
-        # (poverty_total == 0) are a strict subset of both B19001's
-        # zero-household tracts (1,036/1,042) and B19013's suppressed tracts
-        # (1,483/1,488) - confirmed empirically, as expected from the
-        # universe argument above. No tract has poverty_total == 0 with
-        # hh_total > 0. Implication for 06_acs_filters_applied.py: B19013's
-        # suppression filter (median_hh_income == NaN, Filter 1), already used
-        # to exclude zero-household tracts for B19001/B25003/B25091, also
-        # covers every B17001 zero-universe tract - no separate
-        # poverty_total == 0 filter is needed for the join in
-        # 07_acs_nfip_match.py.
+        # RESULT: The 979 (2023) and 983 (2024) poverty_total == 0 tracts are a
+        # strict subset of both B19001's zero-household tracts (1,036 / 1,042)
+        # and B19013's suppressed tracts (1,483 / 1,488). Filter 1 of 06
+        # therefore also removes every B17001 zero-universe tract; no separate
+        # poverty_total == 0 filter is needed.
 
     print("\nB17001 checks finished.")
 
     # =============================================================
     # B25032 — TENURE BY UNITS IN STRUCTURE (owner-occupied SFH stock)
     # =============================================================
-    # Loaded for the equity reconstruction. The production quantity is the
-    # audited D2 construct
+    # Loaded for the equity reconstruction. The quantity used is the D2
+    # construct
     #
     #     owner_occ_sfh = owner_occ_sfh_detached + owner_occ_sfh_attached
     #                   = B25032_003E            + B25032_004E
     #
-    # which is the denominator of the descriptive "relative observed NFIP
-    # presence" ratio and the housing-market-size control in the equity models.
-    # Every check below is an IDENTITY the published table must satisfy, not a
-    # tolerance: if one stops holding, the variable ids no longer mean what the
-    # labels in 04_acs_data_load.py say they mean, and the run must stop rather
-    # than silently sum the wrong categories.
+    # the denominator of the descriptive "relative observed NFIP presence"
+    # ratio and the housing-market-size control in the equity models. Each
+    # check is an identity, not a tolerance: if one fails, the variable ids no
+    # longer mean what 04's labels say, and the run stops rather than sum the
+    # wrong categories.
     #
-    # WHAT THIS TABLE DOES NOT ESTABLISH. D2 is broader than the population that
-    # can appear in the NFIP numerator: it includes owner-occupied seasonal and
-    # second homes, units in non-participating and emergency-program
-    # communities, and condominium units — no ACS variable separates condominium
-    # tenure form from the "1, attached" STRUCTURE category (0 of 1,199 published
-    # 2024 5-year table groups and 0 of 28,475 published variables mention
-    # condominiums). All three mismatches point the same way, so a ratio built on
-    # it sits BELOW a true policy-per-eligible-unit rate by an unknown amount. It
-    # is a policy-to-stock ratio, never a take-up, penetration, insurance or
+    # D2 is broader than the population that can appear in the NFIP
+    # numerator: it includes owner-occupied seasonal and second homes, units
+    # in non-participating and emergency-program communities, and condominium
+    # units (no ACS variable separates condominium tenure from the "1,
+    # attached" structure category; 0 of 1,199 published 2024 5-year table
+    # groups and 0 of 28,475 published variables mention condominiums). All
+    # three push the same way, so a ratio built on D2 sits below a true
+    # policy-per-eligible-unit rate by an unknown amount. It is a
+    # policy-to-stock ratio, never a take-up, penetration, insurance or
     # coverage rate.
     # =============================================================
     B25032_OWNER_CATS = [
@@ -2821,10 +2269,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # ----------------------------------------------------------
         # CHECK 1: the ten owner categories add to the published owner total
         # ----------------------------------------------------------
-        # B25032_002E is the published owner-occupied subtotal and its ten
-        # structure categories are a PARTITION of it, so they must add to it
-        # exactly. These are counts, which add; nothing here is a median.
-        # ----------------------------------------------------------
+        # The ten structure categories partition the owner subtotal
+        # B25032_002E, so they must add to it exactly.
         cat_sum = df[B25032_OWNER_CATS].sum(axis=1)
         d_cat = (cat_sum - df["owner_occ_structure_total"]).abs()
         print("\n--- CHECK 1: owner categories sum to owner total ---")
@@ -2839,11 +2285,10 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # ----------------------------------------------------------
         # CHECK 2: B25032's owner total equals B25003's owner_occupied
         # ----------------------------------------------------------
-        # Two different published tables, one concept. If they agreed only
-        # approximately, switching the housing-stock construct from B25003 to a
-        # B25032 subset would change the structure restriction AND the level at
-        # the same time, and the two could not be told apart afterwards.
-        # ----------------------------------------------------------
+        # Two tables, one concept. If they agreed only approximately, moving
+        # the housing-stock construct from B25003 to a B25032 subset would
+        # change the structure restriction and the level at once, and the two
+        # effects could not be told apart.
         b25003_path = os.path.join(RAW_DIR, f"acs_B25003_{year}.parquet")
         if os.path.exists(b25003_path):
             t = pd.read_parquet(b25003_path, columns=["fips11", "owner_occupied"])
@@ -2862,19 +2307,15 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # ----------------------------------------------------------
         # CHECK 3: the D2 construct, its zero tracts and its attached share
         # ----------------------------------------------------------
-        # Zero D2 is NOT a data error and NOT grounds for dropping a tract: it
-        # means the tract holds no owner-occupied single-family stock, so the
-        # RATIO is undefined there while every other variable is fine. The count
-        # is reported here so the later "denominator > 0" population flag has a
-        # measured expectation rather than a silent one.
+        # Zero D2 is not a data error and no reason to drop a tract: only the
+        # ratio is undefined there. The count gives the later "denominator >
+        # 0" population flag a measured expectation.
         #
-        # The attached share is reported because a detached-only denominator was
-        # considered and rejected on construct grounds: the NFIP numerator does
-        # not exclude attached single-family dwellings, so removing them from the
-        # denominator would count policies whose stock is not in the base. It is
-        # small nationally and very large in a few places, so the choice is not a
-        # rounding matter.
-        # ----------------------------------------------------------
+        # The attached share matters because a detached-only denominator was
+        # rejected on construct grounds: the NFIP numerator does not exclude
+        # attached single-family dwellings, so dropping them from the
+        # denominator would count policies whose stock is not in the base. The
+        # share is small nationally and very large in a few places.
         d2 = df["owner_occ_sfh_detached"] + df["owner_occ_sfh_attached"]
         n_zero = int((d2 == 0).sum())
         att = float(df["owner_occ_sfh_attached"].sum() / d2.sum())
@@ -2891,11 +2332,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # ----------------------------------------------------------
         # CHECK 4: MOE availability on the two SFH components
         # ----------------------------------------------------------
-        # The MOEs are carried for the denominator-uncertainty diagnostic. Census
-        # MOE sentinels are already mapped to NaN upstream by handle_sentinels();
-        # what matters here is how much of the denominator carries a usable
-        # published MOE at all.
-        # ----------------------------------------------------------
+        # The MOEs serve the denominator-uncertainty diagnostic; 04 already
+        # maps MOE sentinels to NaN. The check counts how many are missing.
         for c in ("owner_occ_sfh_detached_moe", "owner_occ_sfh_attached_moe"):
             n_na = int(df[c].isna().sum())
             print(f"  {c:<32} missing: {n_na:>7,}  median: {df[c].median():,.0f}")
@@ -2905,20 +2343,20 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # =============================================================
     # B25118 — TENURE BY HOUSEHOLD INCOME (owner-occupied brackets)
     # =============================================================
-    # Loaded for the equity reconstruction. B25118 is the PRIMARY H7
-    # income-distribution universe; B19001 is retained unchanged as the named H7
-    # sensitivity and is not replaced anywhere.
+    # Loaded for the equity reconstruction. B25118 is the primary H7
+    # income-distribution universe; B19001 stays unchanged as the H7
+    # sensitivity.
     #
-    # Universe: "Occupied housing units" (B19001's is "Households"), same 5-year
-    # vintage and same inflation basis as the B19001 pull beside it.
+    # Universe: "Occupied housing units" (B19001's is "Households"), same
+    # 5-year vintage and inflation basis as the B19001 pull.
     #
-    # ELEVEN owner categories against B19001's sixteen, and the top category
-    # opens at $150,000 rather than $200,000. The bracket ORDER is what the
-    # interpolator walks, so CHECK 2 asserts the declared order is a contiguous
-    # increasing partition rather than trusting the id sequence.
+    # Eleven owner categories against B19001's sixteen, and the top category
+    # opens at $150,000, not $200,000. The interpolator walks the brackets in
+    # order, so CHECK 2 asserts a contiguous increasing partition rather than
+    # trusting the id sequence.
     #
-    # Owner-occupied households are NOT NFIP policyholders. Nothing derived from
-    # this table may be called policyholder income.
+    # Owner-occupied households are not NFIP policyholders; nothing derived
+    # from this table may be called policyholder income.
     # =============================================================
     B25118_BRACKETS = [
         ("owner_hh_lt5k",        0.0,      5000.0),
@@ -2962,9 +2400,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # CHECK 2: bracket edges are contiguous and strictly increasing
         # ----------------------------------------------------------
         # The interpolator assumes bracket k covers [edge_lo_k, edge_hi_k) and
-        # that edge_hi_k == edge_lo_{k+1}. Assert the declared edge table has
-        # that shape before any mass is placed inside it.
-        # ----------------------------------------------------------
+        # edge_hi_k == edge_lo_{k+1}.
         ok = True
         for i in range(len(B25118_BRACKETS) - 1):
             _c, lo, hi = B25118_BRACKETS[i]
@@ -3001,10 +2437,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # ----------------------------------------------------------
         # CHECK 4: coverage against B19001, and the open-top mass
         # ----------------------------------------------------------
-        # Reported, not filtered. The open-top share is the quantity that makes
-        # the low end of the H7 burden grid uncertain under this universe, so it
-        # is measured here rather than asserted inside the H7 block.
-        # ----------------------------------------------------------
+        # Reported, not filtered. The open-top share makes the low end of the
+        # H7 burden grid uncertain under this universe, so it is measured here.
         b19001_path = os.path.join(RAW_DIR, f"acs_B19001_{year}.parquet")
         if os.path.exists(b19001_path):
             h = pd.read_parquet(b19001_path, columns=["fips11", "hh_total"])

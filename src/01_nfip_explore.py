@@ -1,46 +1,29 @@
-"""01_nfip_explore.py - exploratory checks on the variables 00 does not carry
+"""Explore the raw NFIP variables that 00 does not carry forward.
 
-PURPOSE   EVIDENCE ONLY: reads the raw extract, measures the variables 00
-          does not carry forward, and prints what it finds. It writes no
-          artefact and no manifest, nothing reads it, and re-running it
-          changes no number. Each filter 03 applies on those variables is
-          justified by a measurement here.
-INPUTS    data/raw/FimaNfipPoliciesV2.parquet (73,601,802 records, 2026-08
-            re-pull); 00 need not have run
-OUTPUTS   none (console; log output/logs/nfip_explore.log)
-RUN       python src/01_nfip_explore.py [--allow-dirty]
-CONTENTS   1 IMPORTS                                 (imports)
-           2 PROVENANCE                              LOG_PATH
-           3 CONSTANTS                               MOBILE_HOME_FLOOR_CODE
-CONTRACT  Mirrors 00's pre-filter (the window condition is licensed here by
-          tests/test_in_force_single_definition.py). Filters 18 and 23 drop
-          NULLs here; 03 keeps them (F-29). MOBILE_HOME_FLOOR_CODE is a copy
-          (F-66).
-REGISTER  D-S3; F-29; F-66
+The stage is evidence only. It reads the raw extract, measures the
+variables that 00_nfip_data_load.py does not load, and prints what it
+finds. Each filter that 03_nfip_filters_applied.py applies to those
+variables in its WHERE clause is justified by a measurement here, which is
+why the stage stays in the repository although it writes no artefact and
+nothing reads it.
 
-ROLE IN THE PIPELINE (D-S3): THIS STAGE PRODUCES NO ARTEFACT AND FEEDS
-NOTHING. It is a one-off EVIDENCE stage: it reads the raw extract, measures
-the variables that 00_nfip_data_load.py does not carry forward, and prints
-what it finds. Nothing downstream reads it, and re-running it changes no
-number anywhere in the project.
+Notes
+-----
+Run::
 
-Its output is an ARGUMENT, not data. Each filter that
-03_nfip_filters_applied.py applies in its WHERE clause is justified by a
-measurement taken here, and this file is where a reader checks that the
-justification matches the data. That is why it stays in the repository
-rather than being deleted as dead weight, and why it is not part of the SQ1
-chain: that chain exists to keep artefacts in dependency order, and this
-stage produces no artefact and has no place in that order.
+    python src/01_nfip_explore.py [--allow-dirty]
 
-Examines variables that are NOT loaded into the analytical dataset
-in 00_nfip_data_load.py. Checks motivate additional filters applied
-directly in the WHERE clause of 03_nfip_filters_applied.py, since these
-variables are not available in nfip_sfh_primary.parquet.
+The stage reads only data/raw/FimaNfipPoliciesV2.parquet, so 00 need not
+have run, and writes only the console log output/logs/nfip_explore.log.
+It has no manifest and is not part of the SQ1 chain, because it produces
+no artefact. It mirrors 00's pre-filter, and
+tests/test_in_force_single_definition.py licenses the window condition
+here. MOBILE_HOME_FLOOR_CODE is a copy of the value in nfip_universes.
 
-Filters are applied cumulatively in the order in which exclusion
-criteria were established. Each check adds the filter for the
-variable being examined on top of all previously established
-filters, mirroring the sequential sample restriction in 00_nfip_data_load.py:
+Filters are applied cumulatively in the order the exclusion criteria were
+established. Each check adds the filter for its variable on top of all
+earlier ones, mirroring the sequential restriction in 00::
+
   (1)  BASE_FILTER: occupancyType IN (1, 11), policies in force 2023/2024
   (2)  + agricultureStructureIndicator = false
   (3)  + condominiumCoverageTypeCode = 'N'
@@ -57,20 +40,12 @@ filters, mirroring the sequential sample restriction in 00_nfip_data_load.py:
   (14) + tenantIndicator = false
   (15) + stateOwnedIndicator = false
 
-The cumulative filters (2)-(15) below are the single source of truth for
-this ordering: each check's WHERE clause is built from BASE_FILTER plus
-all filters established so far, so the SQL always mirrors the table above.
-
-Note: positions (2)-(15) refer to this script's own cumulative chain only.
-In 03_nfip_filters_applied.py, these same filters are renumbered Filter
-13-26 (applied after Filter 1-12 from 02_nfip_quality_check.py), since
-the analysis-ready dataset combines both scripts' findings into a single
-sequence. The "FILTER n" labels in CUMULATIVE_FILTERS and the "Generates:"
-comments below already use the 03_nfip_filters_applied.py numbering (13-26).
-Filters 18 and 23 differ in one respect: this script drops NULLs, 03 keeps
-them (the OR ... IS NULL clauses of nfip_universes).
-
-Reads only the raw extract; 00_nfip_data_load.py need not have run.
+CUMULATIVE_FILTERS is the single source of this order: each check's WHERE
+clause is BASE_FILTER plus all filters established so far. Positions
+(2)-(15) are this script's own; 03 numbers the same filters 13-26, after
+filters 1-12 from 02_nfip_quality_check.py, and the "FILTER n" labels and
+"Generates:" comments use 03's numbers. Filters 18 and 23 drop NULLs
+here, while 03 keeps them (the OR ... IS NULL clauses of nfip_universes).
 """
 
 # #####################################################################
@@ -86,50 +61,43 @@ from config import NFIP_PATH
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-# The neutral provenance layer - files, hashes, git, console.
+# Provenance layer: files, hashes, git, console.
 import core_io
 
-# YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
-# pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
-# list type — so the primary run is unchanged (core_io.PAIR_YEARS).
+# YEARS comes from the run context, not from config, so a pass runs on its
+# own pair. With FIA_PAIR unset it equals config.YEARS, values and list
+# type, so the primary run is unchanged (core_io.PAIR_YEARS).
 YEARS = list(core_io.run_context().years)
 
 import duckdb
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
-# set, in which case this stage's data/processed,
-# output/tables and output/logs move under the pass tree
-# while BASE_DIR keeps identifying the repository (core_io.run_root).
+# Data and output root. It equals BASE_DIR unless FIA_PAIR is set; then
+# data/processed, output/tables and output/logs move under the pass tree,
+# and BASE_DIR still names the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
 # #####################################################################
 # 2  PROVENANCE
 # #####################################################################
-# NO MANIFEST, deliberately. This stage writes no artefact (see the ROLE
-# header above): a manifest whose outputs list is empty would record that
-# nothing was produced, which the absence of a manifest already says. What
-# it does get is the two guards that mean something here - a clean tree, so
-# the measurements quoted in the filter justifications correspond to a
-# commit, and a fixed-path log, so the last run's evidence is findable.
+# No manifest: its outputs list would be empty. The stage keeps two guards:
+# a clean tree, so the measurements quoted in the filter justifications
+# correspond to a commit, and a fixed-path log, so the last run's evidence
+# can be found.
 LOG_PATH: str = os.path.join("output", "logs", "nfip_explore.log")
 
 
 # #####################################################################
 # 3  CONSTANTS
 # #####################################################################
-# Mobile-home floor code under pre-RR2.0 occupancyType = 1 coding
+# Mobile-home floor code under pre-RR 2.0 occupancyType = 1 coding.
 MOBILE_HOME_FLOOR_CODE = 5
-# Year bounds for analysis window (derived from config.YEARS for robustness,
-# but retained here as explicit constants for SQL generation clarity)
+# Bounds of the analysis window, kept as named constants for the SQL.
 ANALYSIS_YEAR_MIN = min(YEARS)
 ANALYSIS_YEAR_MAX = max(YEARS)
 
 # Cumulative filters (2)-(15), applied in order on top of BASE_FILTER.
-# Each entry is (SQL condition, label for the resulting filter in
-# 03_nfip_filters_applied.py). filters_through(n) returns the AND-joined
-# conditions for entries [0, n), i.e. everything established before
-# the check at table position (n + 2).
+# Each entry is (SQL condition, label of the filter in 03).
 CUMULATIVE_FILTERS: list[tuple[str, str]] = [
     ("agricultureStructureIndicator = false", "FILTER 13"),
     ("condominiumCoverageTypeCode = 'N'", "FILTER 14"),
@@ -149,10 +117,13 @@ CUMULATIVE_FILTERS: list[tuple[str, str]] = [
 
 
 def build_base_filter() -> str:
-    """
-    Construct the cumulative base WHERE clause shared across all exploratory checks.
-    Uses module-level constants; the SQL restates the owner single-family selector
-    that 00_nfip_data_load.py takes from nfip_universes.
+    """Build the base WHERE clause shared by all checks.
+
+    Returns
+    -------
+    str
+        WHERE clause with the owner single-family selector that 00 takes
+        from nfip_universes and the in-force window of the analysis years.
     """
     return f"""
     WHERE occupancyType IN (1, 11)
@@ -168,29 +139,57 @@ def build_base_filter() -> str:
 
 
 def filters_through(n: int) -> str:
-    """
-    Return the AND-joined SQL conditions for CUMULATIVE_FILTERS[0:n], i.e.
-    every filter established before the check at table position (n + 2).
+    """Return the cumulative filter conditions established so far.
+
+    Parameters
+    ----------
+    n : int
+        Number of leading CUMULATIVE_FILTERS entries to include.
+
+    Returns
+    -------
+    str
+        The conditions of CUMULATIVE_FILTERS[:n], each prefixed with AND:
+        every filter established before the check at table position n + 2.
     """
     return "".join(f"\n    AND {condition}" for condition, _ in CUMULATIVE_FILTERS[:n])
 
 
 def header_from_column(column: str) -> str:
-    """Convert a camelCase column name into a 'SPACED UPPER CASE' section header.
+    """Convert a camelCase column name into a spaced upper-case header.
 
-    *column* is an NFIP field name such as "rateMethod"; returns "RATE METHOD":
-    a space before every inner capital, then upper case."""
+    Parameters
+    ----------
+    column : str
+        NFIP field name, e.g. "rateMethod".
+
+    Returns
+    -------
+    str
+        The name with a space before every inner capital, in upper case,
+        e.g. "RATE METHOD".
+    """
     return re.sub(r"(?<!^)(?=[A-Z])", " ", column).upper()
 
 
 def print_distribution(con: duckdb.DuckDBPyConnection, nfip_path: str,
                         column: str, where_clause: str) -> None:
-    """Print the value distribution of *column* under *where_clause*.
+    """Print the value distribution of a column under a WHERE clause.
 
-    *con* is an open DuckDB connection, *nfip_path* the parquet file queried,
-    *column* the field counted and *where_clause* a full WHERE clause (or "").
-    Prints a section header and one row per value with its count and percentage,
-    most frequent first; returns nothing."""
+    The output is a section header and one row per value with its count
+    and percentage, most frequent first.
+
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        Open DuckDB connection.
+    nfip_path : str
+        Parquet file to query.
+    column : str
+        Field to count.
+    where_clause : str
+        Full WHERE clause, or "".
+    """
     print(f"\n--- {header_from_column(column)} ---")
     print(con.execute(f"""
         SELECT {column}, COUNT(*) AS count,
@@ -202,17 +201,24 @@ def print_distribution(con: duckdb.DuckDBPyConnection, nfip_path: str,
 
 
 def print_skip(column: str, reason: str) -> None:
-    """Print a section header noting that no check was performed for *column*.
+    """Print a section header noting that a column was not checked.
 
-    *reason* completes the sentence "No check performed: ...". Returns nothing; the
-    skip is printed so the evidence log shows every column was considered."""
+    The skip is printed so the evidence log shows every column was
+    considered.
+
+    Parameters
+    ----------
+    column : str
+        Field that was not checked.
+    reason : str
+        Completes the sentence "No check performed: ...".
+    """
     print(f"\n--- {header_from_column(column)} ---")
     print(f"No check performed: {reason}.")
 
 
 def run_checks(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
-    """
-    Execute all exploratory variable checks sequentially.
+    """Run all exploratory variable checks in order.
 
     Parameters
     ----------
@@ -229,10 +235,9 @@ def run_checks(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
     # ------------------------------------------------------------------
     print_distribution(con, nfip_path, "agricultureStructureIndicator",
                         base_filter + filters_through(0))
-    # Agricultural structures are excluded by the occupancyType filter.
-    # This check should confirm no agricultural structures remain in the sample.
-    # The 261 remaining entries with agricultureStructureIndicator = true are
-    # excluded in 03_nfip_filters_applied.py. Generates: FILTER 13
+    # The occupancyType filter should exclude agricultural structures; the
+    # 261 remaining entries with agricultureStructureIndicator = true are
+    # excluded in 03. Generates: FILTER 13
 
     # ------------------------------------------------------------------
     # CHECK: baseFloodElevation
@@ -252,7 +257,7 @@ def run_checks(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
     print_distribution(con, nfip_path, "condominiumCoverageTypeCode",
                         base_filter + filters_through(1))
     # 0.08% condominium unit policies (codes other than 'N') remain; excluded
-    # in 03_nfip_filters_applied.py. Generates: FILTER 14
+    # in 03. Generates: FILTER 14
 
     # ------------------------------------------------------------------
     # CHECK: construction
@@ -260,8 +265,7 @@ def run_checks(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
     # ------------------------------------------------------------------
     print_distribution(con, nfip_path, "construction",
                         base_filter + filters_through(2))
-    # 29,012 entries with construction = true excluded in 03_nfip_filters_applied.py.
-    # Generates: FILTER 15
+    # 29,012 entries with construction = true excluded in 03. Generates: FILTER 15
 
     # ------------------------------------------------------------------
     # CHECK: elevationCertificateIndicator
@@ -289,7 +293,7 @@ def run_checks(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
     # ------------------------------------------------------------------
     print_distribution(con, nfip_path, "houseOfWorshipIndicator",
                         base_filter + filters_through(3))
-    # 36 entries with houseOfWorshipIndicator = true excluded in 03_nfip_filters_applied.py.
+    # 36 entries with houseOfWorshipIndicator = true excluded in 03.
     # Generates: FILTER 16
 
     # ------------------------------------------------------------------
@@ -314,8 +318,7 @@ def run_checks(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
     # ------------------------------------------------------------------
     print_distribution(con, nfip_path, "nonProfitIndicator",
                         base_filter + filters_through(4))
-    # 10,282 non-profit entries excluded in 03_nfip_filters_applied.py.
-    # Generates: FILTER 17
+    # 10,282 non-profit entries excluded in 03. Generates: FILTER 17
 
     # ------------------------------------------------------------------
     # CHECK: numberOfFloorsInInsuredBuilding
@@ -332,8 +335,8 @@ def run_checks(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
         GROUP BY occupancyType ORDER BY count DESC
     """).df().to_string(index=False))
     # BASE_FILTER excludes occupancyType = 1 AND floors = 5 (mobile homes).
-    # 5 remaining entries with occupancyType = 11 and floors = 5 excluded
-    # in 03_nfip_filters_applied.py. Generates: FILTER 18
+    # The 5 remaining entries with occupancyType = 11 and floors = 5 are
+    # excluded in 03. Generates: FILTER 18
 
     # ------------------------------------------------------------------
     # CHECK: obstructionType
@@ -476,7 +479,7 @@ def run_checks(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
     # ------------------------------------------------------------------
     print_distribution(con, nfip_path, "programTypeIndicator",
                         base_filter + filters_through(14))
-    # Verification: confirms no Emergency Program observations remain after
+    # Verification: no Emergency Program observations remain after the
     # regularEmergencyProgramIndicator = 'R' filter.
 
     # ------------------------------------------------------------------
@@ -498,15 +501,16 @@ def run_checks(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
 
 
 def main(allow_dirty: bool = False) -> None:
-    """Entry point: set up DuckDB connection and run all exploratory checks.
+    """Run all exploratory checks on the raw extract.
 
-    *allow_dirty* runs although the git tree is dirty. Opens a DuckDB connection
-    (3 GB, two threads) and runs run_checks on the raw extract (NFIP_PATH): the
-    printed evidence behind 03's filters. Writes no file and returns nothing."""
-    # Clean-tree guard only: this stage reads the raw extract, which is
-    # derived from nothing in the repository, so there is no upstream
-    # artefact that could supersede it and nothing for a staleness check.
-    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
+    Parameters
+    ----------
+    allow_dirty : bool, default False
+        Run although the git working tree is dirty.
+    """
+    # Clean-tree guard only: the raw extract derives from nothing in the
+    # repository, so there is nothing for a staleness check.
+    core_io.utf8_console()      # UTF-8 console, whatever the caller set
     core_io.require_clean_working_tree(BASE_DIR, allow_dirty,
                                        "01_nfip_explore.py")
     con = duckdb.connect()

@@ -1,58 +1,38 @@
-"""sq2_segmented.py - segmented regression as a robustness check on the SQ2 threshold
+"""Compare a segmented-regression breakpoint with the SQ2 Hansen threshold.
 
-PURPOSE   Does a second, independent breakpoint estimator put the FIAR
-          breakpoint where Hansen's threshold regression puts tau_hat? For each
-          of the three FIAR bivariate cells (CER, CDI and DII against FIAR) it
-          fits one segmented regression and sets the result beside
-          10_SQ2_threshold's tau_hat and LR set. It concludes nothing and enters
-          no verdict.
-RUN       python src/sq2_segmented.py [--allow-dirty]; after
-            10_SQ2_threshold.py --mode final. Refuses a dirty working tree
-            unless --allow-dirty is given; the manifest records which. Tables
-            and manifest go under the run root, the figure under the
-            repository's output/figures/.
-CONTENTS  THE FIT            search_range
-          HANSEN'S SET       lr_set_components
-          ONE ROW PER CELL   analyse_cell
-          THE FIGURE         make_figure
-CONTRACT  Text pin: "figure_path = os.path.join(RUN_ROOT, FIGURE_REL)"
-          (test_pass_safety). The model and what its numbers are worth follow.
-REGISTER  CL-3.10 (piecewise-regression 1.5.0)
-
-THE MODEL. piecewise_regression.Fit (Pilgrim 2021, JOSS; Muggeo 2003, iterative
-algorithm) with one breakpoint:
-
-    y = c + alpha1 * x + beta1 * max(x - psi, 0) + e,   x = FIAR
-
-It is a CONTINUOUS KINK: the two lines meet at psi, there is no jump. Hansen's
-model in 10 is fully switching, with its own intercept and slope in each
-regime. The two estimators therefore answer related but different questions.
-
-WHAT THE NUMBERS ARE WORTH.
-  * Standard errors are classical OLS, computed by the package. There is no HC0
-    and no clustering. The confidence intervals are descriptive and are not
-    comparable with the inference of the main analysis.
-  * The fit is univariate (outcome on FIAR). It corresponds to the bivariate
-    specification only. For CDI and DII the thesis primary is the controlled
-    cell, so for those two outcomes this check is set beside a comparison
-    cell, not the headline one (the row carries is_thesis_primary_cell).
-  * The algorithm can converge to a local optimum. The fit therefore starts at
-    Hansen's tau_hat (start_values) and runs n_boot = 100 bootstrap restarts.
-    The restarts draw from numpy's global generator, which is seeded with
-    10_SQ2_threshold.RANDOM_SEED before each fit; the seed column records it.
-  * THE SEARCH RANGE. The breakpoint may lie anywhere strictly between the 2nd
-    and the 98th percentile of FIAR in the cell. This is the package's
-    parameter min_distance_to_edge = 0.02: in version 1.5.0 the allowed region
-    is np.quantile(x, 0.02) to np.quantile(x, 0.98) (its docstring calls the
-    parameter a proportion of the data range; the code takes quantiles). The
-    two bounds are recorded as search_low and search_high. If Hansen's tau_hat
-    lies outside them (tau_hat_in_search_range False), the start value is
-    rejected by the package and the cell reports converged False.
-  * The Davies test is the package's: a test of a change in slope anywhere in
-    the data, independent of the start value.
+The stage is a robustness check for SQ2: does a second, independent
+breakpoint estimator put the FIAR breakpoint where Hansen's threshold
+regression puts tau_hat? For each FIAR bivariate cell (CER, CDI and DII
+against FIAR) it fits one segmented regression and sets the result beside
+10_SQ2_threshold's tau_hat and LR set. It writes one table row per cell, a
+figure and a manifest, and it enters no verdict.
 
 Notes
 -----
+Run::
+
+    python src/sq2_segmented.py [--allow-dirty]
+
+Run after 10_SQ2_threshold.py --mode final. The stage refuses a dirty
+working tree unless --allow-dirty, and the manifest records which. The
+table, manifest and figure go under the run root.
+
+The model is piecewise_regression.Fit (Pilgrim 2021, JOSS; Muggeo 2003,
+iterative algorithm) with one breakpoint psi:
+y = c + alpha1 * x + beta1 * max(x - psi, 0) + e with x = FIAR. This
+continuous kink has no jump, unlike Hansen's fully switching model, so
+the two answer related but different questions. The fit is univariate
+and matches only the bivariate cell, which for CDI and DII is not the
+thesis primary (is_thesis_primary_cell). Its classical OLS standard
+errors (no HC0, no clustering) make the intervals descriptive only.
+
+The fit can stop at a local optimum, so it starts at tau_hat and runs
+N_BOOT restarts, seeded with 10_SQ2_threshold.RANDOM_SEED. The
+breakpoint must lie strictly between the 2nd and 98th FIAR percentiles
+(piecewise-regression 1.5.0 takes min_distance_to_edge as quantiles); a
+tau_hat outside is rejected as a start value and the cell reports
+converged False. The Davies test checks for a slope change anywhere.
+
 Inputs:
 
 data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet
@@ -70,11 +50,9 @@ data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet
 output/tables/sq2/primary/threshold_h3_summary.csv
     From 10_SQ2_threshold.
 
-Artefacts of 10_SQ2_threshold.py --mode final only, no sample rebuilt (stem
-= intermediates_stem(outcome, "FIAR", "bivariate")): from the panel fiar
-and outcome_value, from the profile gamma and accepted_robust, from the
-summary tau_hat, the tau_ci columns, is_thesis_primary_cell, outcome_label
-and intermediates_stem.
+The stage rebuilds no sample. It reads fiar and outcome_value from the
+panel, gamma and accepted_robust from the profile, and tau_hat, the
+tau_ci columns and the cell keys from the summary.
 
 Outputs:
 
@@ -82,9 +60,8 @@ output/figures/sq2/sq2r_segmented_vs_hansen.png
 output/tables/sq2/robustness/sq2_segmented_breakpoints.csv
 output/tables/sq2/robustness/sq2_segmented_manifest.json
 
-Breakpoints: one row per cell. The figure is drawn here, not by
-13_figures.py (13's registry draws only its own); its sha256 is in this
-stage's manifest.
+The figure is drawn here, not by 13_figures.py, whose registry draws
+only its own figures; its sha256 is in this stage's manifest.
 """
 from __future__ import annotations
 
@@ -109,9 +86,9 @@ import core_io  # noqa: E402
 import labels as GL  # noqa: E402
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
-# set, in which case this stage's data/processed and
-# output/tables move under the pass tree (core_io.run_root).
+# The data and output root: BASE_DIR unless FIA_PAIR is set, in which
+# case data/processed and output/tables move under the pass tree
+# (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
 # The three cells this check reads: FIAR as threshold variable, bivariate.
@@ -157,20 +134,45 @@ COLUMNS: tuple[str, ...] = (
 # THE FIT
 # ===========================================================================
 def search_range(x: np.ndarray) -> tuple[float, float]:
-    """The region the package lets the breakpoint take, computed the way the
-    package computes it (piecewise_regression 1.5.0, Muggeo's range check).
+    """Return the region in which the package lets the breakpoint lie.
 
-    *x* is the regressor. Returns (low, high) at EDGE_QUANTILE from each end."""
+    The bounds are computed as piecewise_regression 1.5.0 computes them in
+    its range check.
+
+    Parameters
+    ----------
+    x : numpy.ndarray
+        The regressor (FIAR).
+
+    Returns
+    -------
+    tuple of float
+        The EDGE_QUANTILE and 1 - EDGE_QUANTILE quantiles of `x`.
+    """
     x = np.asarray(x, dtype=float)
     return float(np.quantile(x, EDGE_QUANTILE)), float(np.quantile(x, 1.0 - EDGE_QUANTILE))
 
 
 def fit_cell(x: np.ndarray, y: np.ndarray, start: float, seed: int) -> dict[str, Any]:
-    """One segmented fit with one breakpoint, started at *start*.
+    """Fit a segmented regression with one breakpoint.
 
-    Returns the estimates, the Davies p-value and the fitted object (under
-    "_fit", for the figure). A fit that does not converge returns NaN for every
-    estimate and converged False.
+    Parameters
+    ----------
+    x : numpy.ndarray
+        The regressor (FIAR).
+    y : numpy.ndarray
+        The outcome.
+    start : float
+        Start value of the breakpoint.
+    seed : int
+        Seed of numpy's global generator, which the bootstrap restarts use.
+
+    Returns
+    -------
+    dict
+        The keys converged, davies_p, the breakpoint and slope estimates with their
+        confidence intervals, and the fitted object under "_fit" for the
+        figure. A fit that does not converge has NaN for every estimate.
     """
     x = np.asarray(x, dtype=float)
     y = np.asarray(y, dtype=float)
@@ -194,8 +196,8 @@ def fit_cell(x: np.ndarray, y: np.ndarray, start: float, seed: int) -> dict[str,
         breakpoint_ci_low=float(bp["confidence_interval"][0]),
         breakpoint_ci_high=float(bp["confidence_interval"][1]),
         slope_below=float(a1["estimate"]), slope_above=float(a2["estimate"]),
-        # beta1 is the package's change in gradient at the breakpoint,
-        # i.e. alpha2 - alpha1, with its own standard error.
+        # beta1 is the package's change in gradient at the breakpoint
+        # (alpha2 - alpha1), with its own standard error.
         slope_change=float(b1["estimate"]),
         slope_change_ci_low=float(b1["confidence_interval"][0]),
         slope_change_ci_high=float(b1["confidence_interval"][1]))
@@ -206,10 +208,18 @@ def fit_cell(x: np.ndarray, y: np.ndarray, start: float, seed: int) -> dict[str,
 # HANSEN'S SET
 # ===========================================================================
 def lr_set_components(profile: pd.DataFrame) -> list[tuple[float, float]]:
-    """Runs of consecutive accepted candidates, as (first, last) gamma.
+    """Return the runs of consecutive accepted candidates of an LR profile.
 
-    *profile* holds gamma and accepted_robust. Returns the runs in ascending
-    order."""
+    Parameters
+    ----------
+    profile : pandas.DataFrame
+        LR profile with the columns gamma and accepted_robust.
+
+    Returns
+    -------
+    list of tuple of float
+        One (first, last) gamma pair per run, in ascending order.
+    """
     p = profile.sort_values("gamma")
     gamma = p["gamma"].to_numpy(dtype=float)
     acc = p["accepted_robust"].to_numpy(dtype=bool)
@@ -227,7 +237,22 @@ def lr_set_components(profile: pd.DataFrame) -> list[tuple[float, float]]:
 
 
 def _within(value: float, low: float, high: float) -> Any:
-    """low <= value <= high, or None when any of the three is missing."""
+    """Check whether a value lies in a closed interval.
+
+    Parameters
+    ----------
+    value : float
+        Value to test.
+    low : float
+        Lower bound.
+    high : float
+        Upper bound.
+
+    Returns
+    -------
+    bool or None
+        Whether low <= value <= high; None when any of the three is missing.
+    """
     if any(pd.isna(v) for v in (value, low, high)):
         return None
     return bool(low <= value <= high)
@@ -238,11 +263,31 @@ def _within(value: float, low: float, high: float) -> Any:
 # ===========================================================================
 def analyse_cell(panel: pd.DataFrame, profile: pd.DataFrame, summary_row: pd.Series,
                  seed: int) -> tuple[dict[str, Any], dict[str, Any]]:
-    """The output row for one cell, and the fit (for the figure).
+    """Build the output row for one cell.
 
-    *panel* holds the cell's fiar and outcome_value, *profile* its LR profile,
-    *summary_row* its threshold_h3_summary.csv row, *seed* the bootstrap seed.
-    Raises ValueError on a non-finite value. Returns (row, fit)."""
+    Parameters
+    ----------
+    panel : pandas.DataFrame
+        The cell's panel with the columns fiar and outcome_value.
+    profile : pandas.DataFrame
+        The cell's LR profile with the columns gamma and accepted_robust.
+    summary_row : pandas.Series
+        The cell's row of threshold_h3_summary.csv.
+    seed : int
+        Bootstrap seed.
+
+    Returns
+    -------
+    row : dict
+        The output row, keyed by the names in COLUMNS.
+    fit : dict
+        The result of `fit_cell`, for the figure.
+
+    Raises
+    ------
+    ValueError
+        If the panel holds a non-finite FIAR or outcome value.
+    """
     x = panel["fiar"].to_numpy(dtype=float)
     y = panel["outcome_value"].to_numpy(dtype=float)
     if not (np.isfinite(x).all() and np.isfinite(y).all()):
@@ -285,12 +330,34 @@ def analyse_cell(panel: pd.DataFrame, profile: pd.DataFrame, summary_row: pd.Ser
 def build_table(proc_dir: str, summary: pd.DataFrame, seed: int,
                 stem_of: Callable[[str, str, str], str],
                 ) -> tuple[pd.DataFrame, dict[str, dict[str, Any]], list[str]]:
-    """Every cell's row, the fits and panels (for the figure), and the paths read.
+    """Analyse every cell and collect the table, the figure data and inputs.
 
-    *proc_dir* is where the cells' panels and profiles are read, *summary*
-    threshold_h3_summary.csv, *seed* the bootstrap seed and *stem_of* 10's
-    intermediates_stem. Raises ValueError unless the summary holds exactly one
-    row per cell with the expected stem."""
+    Parameters
+    ----------
+    proc_dir : str
+        Directory of the cells' panel and profile parquets.
+    summary : pandas.DataFrame
+        The table threshold_h3_summary.csv.
+    seed : int
+        Bootstrap seed.
+    stem_of : callable
+        10's intermediates_stem(outcome, threshold_variable, specification).
+
+    Returns
+    -------
+    frame : pandas.DataFrame
+        One row per cell, with the columns in COLUMNS.
+    figure_data : dict
+        Per outcome, the panel, the fit and the row, for the figure.
+    inputs : list of str
+        The parquet paths read.
+
+    Raises
+    ------
+    ValueError
+        If the summary does not hold exactly one row per cell, or a row's
+        stem differs from `stem_of`.
+    """
     rows, figure_data, inputs = [], {}, []
     for outcome in OUTCOMES:
         stem = stem_of(outcome, CANDIDATE, SPECIFICATION)
@@ -321,10 +388,20 @@ def build_table(proc_dir: str, summary: pd.DataFrame, seed: int,
 # THE FIGURE
 # ===========================================================================
 def make_figure(figure_data: dict[str, dict[str, Any]], path: str) -> None:
-    """Three panels: 20 equal-count FIAR bins, the two-piece line, both marks.
+    """Draw one panel per outcome: binned means, the fit and both thresholds.
 
-    FIAR and the outcome are fractions in the panel and the table; the figure
-    draws both in percent (x 100), as its axis labels say."""
+    Each panel shows the means of N_BINS equal-count FIAR bins, the
+    segmented fit with the breakpoint and its CI when it converged, and
+    Hansen's tau_hat. FIAR and the outcome are fractions in the data; the
+    figure draws both in percent.
+
+    Parameters
+    ----------
+    figure_data : dict
+        Per outcome, the panel, fit and row from `build_table`.
+    path : str
+        PNG file to write.
+    """
     y0, y1 = (min(core_io.run_context().years), max(core_io.run_context().years))
     fig, axes = plt.subplots(1, len(OUTCOMES), figsize=(15, 4.6))
     entries: dict[str, Any] = {}
@@ -347,7 +424,7 @@ def make_figure(figure_data: dict[str, dict[str, Any]], path: str) -> None:
                        label="segmented breakpoint")
         ax.axvline(100 * row["hansen_tau_hat"], color="black", ls="--", lw=1.3, zorder=3,
                    label=f"{GL.TAU_HAT} of the threshold model")
-        # non-convergence is stated under the panel title, where it covers no data
+        # Non-convergence goes under the panel title, where it covers no data.
         ax.set_title(GL.title(outcome) + ("" if row["converged"]
                                           else "\n(segmented regression did not converge)"))
         ax.set_xlabel(X_LABEL)
@@ -355,8 +432,8 @@ def make_figure(figure_data: dict[str, dict[str, Any]], path: str) -> None:
         ax.grid(True, alpha=0.22, zorder=0)
         for h, lab in zip(*ax.get_legend_handles_labels(), strict=True):
             entries.setdefault(lab, h)
-    # One legend for the three panels; no title and no in-figure note (author
-    # rulings 2026-10-20, 2026-10-26): the caption carries them.
+    # One legend for the three panels; the caption carries the title and
+    # the note.
     fig.legend(list(entries.values()), list(entries.keys()), loc="lower center",
                bbox_to_anchor=(0.5, 0.0), ncol=len(entries), fontsize=8.5, frameon=False)
     print("  caption note: specifications without controls; segmented regression "
@@ -370,13 +447,19 @@ def make_figure(figure_data: dict[str, dict[str, Any]], path: str) -> None:
 
 # ===========================================================================
 def main(argv: list[str] | None = None) -> int:
-    """Entry point: segmented regression beside the Hansen threshold, the FIAR
-    bivariate cells (robustness; enters no verdict).
+    """Run the stage.
 
-    *argv* are the arguments (--allow-dirty). Writes
-    sq2_segmented_breakpoints.csv and the manifest beside 10's robustness
-    tables and the figure sq2r_segmented_vs_hansen.png. Returns 0."""
-    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
+    Parameters
+    ----------
+    argv : list of str or None, optional
+        Command-line arguments; sys.argv when None.
+
+    Returns
+    -------
+    int
+        Exit status 0.
+    """
+    core_io.utf8_console()      # UTF-8 console, whatever the caller set
     parser = argparse.ArgumentParser(description="Segmented regression beside the "
                                      "SQ2 Hansen threshold, FIAR bivariate cells.")
     parser.add_argument("--allow-dirty", action="store_true",
@@ -399,8 +482,8 @@ def main(argv: list[str] | None = None) -> int:
 
     written: list[str] = []
     core_io.write_table(frame, robustness_dir, CSV_NAME, written, BASE_DIR)
-    # PASS-1: the figure under RUN_ROOT like the table beside it (the
-    # repository root on the primary pass, pairs/<pair> under a pass).
+    # The figure goes under RUN_ROOT like the table: the repository root
+    # on the primary pass, pairs/<pair> under a pass.
     figure_path = os.path.join(RUN_ROOT, FIGURE_REL)
     make_figure(figure_data, figure_path)
     written.append(core_io.project_relative(figure_path, BASE_DIR))
@@ -416,7 +499,7 @@ def main(argv: list[str] | None = None) -> int:
         input_paths=inputs, outputs=written,
         runtime_seconds=time.time() - started, git=git, seed=seed,
         extra={
-            **core_io.primary_reads_extra(inputs),   # PASS-1, ruling 2
+            **core_io.primary_reads_extra(inputs),
             "package": "piecewise-regression "
                        + importlib.metadata.version("piecewise-regression"),
             "model": "continuous kink, one breakpoint (no jump)",

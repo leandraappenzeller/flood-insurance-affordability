@@ -1,135 +1,46 @@
-"""15_nfip_long_run_policy_count.py - national NFIP policies in force, 2009-2025
+"""Build the national NFIP policies-in-force series, 2009-2025.
 
-PURPOSE   Builds the annual national NFIP policies-in-force series at
-          calendar-year-end point-in-time snapshots, as DESCRIPTIVE CONTEXT for
-          the thesis. It answers one question - how large was the NFIP book on
-          31 December of each year - and nothing else. No hypothesis is tested
-          here and no equity quantity is computed.
-RUN       python src/15_nfip_long_run_policy_count.py --allow-dirty
-          python src/15_nfip_long_run_policy_count.py --allow-dirty --api-all-years
-          python src/15_nfip_long_run_policy_count.py --allow-dirty --no-api
-          also [--force] [--offline] (cached responses only). Primary-only
-          (core_io.PRIMARY_ONLY_STAGES).
-CONTENTS  1 IMPORTS                       (imports)
-          2 PROVENANCE                    ANALYSIS_NAME
-          3 CONSTANTS                     RAW_RELPATH
-          4 STAGE INPUTS                  stage_inputs
-          5 THE IN-FORCE RULE             _in_force_sql
-          6 THE OPENFEMA API CLIENT       OpenFemaClient
-          7 THE LOCAL EXTRACT             local_series,
-                                          sfh_safety_and_premium,
-                                          sfh_premium_table
-          8 SERIES ASSEMBLY               sanity_check, gate_verdicts
-          9 FIGURES                       write_sfh_premium_figure,
-                                          long_run_table, draw_reform_events,
-                                          write_long_run_figure
-          10 MAIN                         main
-CONTRACT  EVERY YEAR 2009-2025 COMES FROM THE LOCAL EXTRACT (author decision
-          2026-10-05, closing F-105). 2025 is published only behind TWO
-          local-vs-API checks, at 2024-12-31 (the source-vintage bridge) and at
-          2025-12-31, both against VINTAGE_BRIDGE_MAX_ABS_PCT fixed before the
-          comparison (GATE_YEARS); a difference beyond it at either date stops
-          the run, because the two sources are then not the same object. Without
-          an API answer for 2025 (--no-api, or an offline cache without it) 2025
-          is NA, not a number, in the count and premium tables alike;
-          tests/test_nfip_long_run_policy_count.py locks the rule. The in-force
-          rule is asked of 07_acs_nfip_match.in_force_predicate through the one
-          checked wrapper (test_in_force_single_definition counts its sites).
-          THE SFH MEDIAN PREMIUM (CL-4.11) comes from the SAME per-snapshot
-          queries as the SFH safety check, on nfip_universes' owner_sfh
-          predicate restricted to 50 states + DC. The 2023/2024 medians must
-          equal 03's nfip_sfh_analysis.parquet, or the stage stops. owner_sfh
-          keeps the rows 03's quality filters 1-12 drop (0.31 % in 2023, 0.07 %
-          in 2024, almost all a NULL censusTract; F-130). Real columns need a
-          CPI-U annual average for every year: a missing year stops the run
-          before the scan (scripts/cpi_u_fetch.py).
-REGISTER  D2 (closed 2026-10-05: 2025 from the extract, F-105); D-CU; author
-          decision 3 (2026-08-25, primary-only); CL-4.11; F-125; F-130;
-          FIG-LR; FIG-PR2 (the SFH premium figure in the long-run layout);
-          CL-5.10 (the diagnostic tables and the CL-4.12 portfolio removed)
-
-WHAT THIS STAGE OWNS, AND WHAT IT DELIBERATELY DOES NOT
--------------------------------------------------------
-It owns the ALL-NFIP national stock: every occupancy type, every program, every
-jurisdiction. It does NOT own, and must never be read as, the thesis analytical
-sample: that sample is owner-occupied single-family, built by 00 -> 03 -> 07,
-and it is roughly half of this. The two are reconciled in the implementation
-doc; they are not interchangeable.
-
-It is also NOT the CER. CER is a tract-level 2023->2024 change measure inside
-the analytical panel. This is a national stock at annual snapshots. Same word
-"policies", different population, different unit, different years.
-
-The local extract's path is resolved HERE rather than from config.NFIP_PATH,
-which points at a directory that does not exist on this machine. Repairing that
-constant is 00_nfip_data_load.py's business, not this stage's, and doing it here
-would change a file this analysis has no reason to touch.
-
-WHY THE SERIES BEGINS IN 2009
-------------------------------
-OpenFEMA's v2 policy dataset declares its temporal coverage as "Beginning
-January 1, 2009 (ongoing)", and FEMA states that because of data-retention
-policy in place before 2009 it does not hold complete earlier policy records.
-The local extract contains no record with an effective date before 2009-01-01.
-2000-2008 is therefore not a hard year — it is an absent one, and this stage
-emits no row for it rather than a zero that would read as a measurement.
-
-THE COUNTING UNIT, AND WHY IT IS NOT THE ROW COUNT
----------------------------------------------------
-The national quantity is SUM(policyCount). FEMA defines policyCount as "insured
-units in an active status", and it is not 1 nationally: a Residential
-Condominium Building Association Policy is one row covering up to 1,203 units.
-Counting rows understates FEMA's own published series by about 20% in every
-year; summing policyCount matches it to within about 2%. The row count is kept
-in every output as a diagnostic column, never as the headline.
-
-Inside the thesis SFH universe policyCount is exactly 1 in every year, so
-COUNT(*) and SUM(policyCount) coincide there and the SQ1-SQ4 results are
-untouched by this. That equivalence is a property of the SFH filter — which is
-what removes condominium master policies — not of the NFIP book, and this stage
-re-measures it rather than assuming it.
-
-THE IN-FORCE RULE
------------------
-Asked of 07_acs_nfip_match.in_force_predicate through the checked wrapper
-_in_force_sql() below, exactly as every other stage does. The rule is not
-written out here in any form. The OpenFEMA API needs the same rule in OData
-rather than SQL, so _api_snapshot_filter() builds it and then ASSERTS that the
-canonical SQL predicate carries the same three clauses — a translation that
-checks itself against the definition instead of drifting from it.
-
-SOURCE VINTAGES, AND WHERE EACH YEAR COMES FROM
-------------------------------------------------
-Every year 2009-2025 comes from the local extract. It is checksummed,
-archived, and will still exist after OpenFEMA v2 is withdrawn on 2026-10-15,
-which the API will not.
-
-Until 2026-10-05 2025 came from the API: the rule was set when the local
-extract was right-censored at approximately 2025-09. The 2026-08-25 re-pull
-covers 2025 in full (local = API in every effective month through 2025-12,
-measured by the monthly completeness check that CL-5.10 removed), and the
-author decided (2026-10-05, closing F-105 and the D2 question) that 2025 is
-taken from the extract like every other year. The API keeps its role as the
-independent cross-check: both sources are computed at 2024-12-31 (the
-source-vintage bridge) and at 2025-12-31, and each date is compared against a
-tolerance fixed BEFORE the comparison (VINTAGE_BRIDGE_MAX_ABS_PCT). If either
-check fails the run stops: the two sources are then not the same object, and
-the stage reports rather than picks one. Without an API answer for 2025 the
-2025 check cannot be evaluated, and 2025 is NA in every table.
-
---api-all-years additionally recomputes the local years from the API as an
-independent single-vintage cross-check. It is best effort: the required years
-(the bridge year and 2025, the two check dates) must succeed, but the endpoint sheds load under
-sustained querying, and losing a cross-check year weakens the evidence without
-touching the deliverable, so it is recorded rather than fatal.
-
-Every API response is cached under data/raw/openfema_v2_api/, so a re-run
-resumes rather than restarts and costs seconds; the cache is hashed into the
-manifest, which is what keeps the 2025 check reproducible after the endpoint
-is withdrawn.
+The stage counts the national NFIP stock at each calendar year-end as
+descriptive context; it tests no hypothesis and computes no equity
+quantity. The stock covers every occupancy type, program and jurisdiction,
+so it is neither the owner-occupied single-family analysis sample of
+00 -> 03 -> 07 (about half of it) nor the tract-level CER. The stage also
+builds the owner-SFH median premium 2009-2025 and draws both series as
+Figures 2 and 3 of the thesis.
 
 Notes
 -----
+Run::
+
+    python src/15_nfip_long_run_policy_count.py --allow-dirty
+        [--force] [--no-api | --offline] [--api-all-years]
+
+Run after 03, on the primary run only (core_io.PRIMARY_ONLY_STAGES). The
+stage refuses a dirty working tree unless --allow-dirty and a stale input
+unless --force.
+
+Every year comes from the local extract, which is archived and outlives
+the OpenFEMA v2 API (withdrawn 2026-10-15). The API is the independent
+cross-check: both sources are counted at 2024-12-31 and 2025-12-31
+(GATE_YEARS), and a difference beyond VINTAGE_BRIDGE_MAX_ABS_PCT, fixed
+before the comparison, stops the run because the two sources are then not
+the same object. Without an API answer for 2025 (--no-api, or an offline
+cache without it), 2025 is NA in the count and premium tables. API
+responses are cached under data/raw/openfema_v2_api/ and hashed into the
+manifest, so the check stays reproducible after the endpoint is gone.
+
+The stage resolves the extract path itself (RAW_RELPATH) because
+config.NFIP_PATH points at a directory that does not exist; repairing that
+constant belongs to 00_nfip_data_load.py.
+
+The count is SUM(policyCount), FEMA's "insured units in an active status",
+not the row count: one condominium association policy can cover up to
+1,203 units, and counting rows understates FEMA's published series by
+about 20% in every year, while the sum matches it within about 2%. Inside
+the SFH universe policyCount is 1 in every year, so SQ1-SQ4 are unaffected;
+the stage re-measures this on every run. The in-force rule comes from
+07_acs_nfip_match.in_force_predicate through the checked wrapper.
+
 Inputs:
 
 data/processed/nfip_sfh_analysis.parquet
@@ -143,11 +54,8 @@ data/reference/fema_policies_in_force_<year>_<year>.csv
 data/reference/nfip_reform_events.csv
     Reference file.
 
-The local OpenFEMA v2 extract (pulled 2026-08-25, refreshed 2026-06-01);
-the OpenFEMA v2 API (frozen 2026-06-01) for the years the extract cannot
-support and the source-vintage bridge, every response cached under
-data/raw/openfema_v2_api/; nfip_sfh_analysis for the 2023/2024 median check
-- so 15 runs after 03.
+The stage also reads the OpenFEMA v2 API (dataset frozen 2026-06-01) for
+the check dates.
 
 Outputs:
 
@@ -158,14 +66,8 @@ output/tables/pipeline/nfip_long_run/nfip_policies_in_force_<year>_<year>.csv
 output/tables/pipeline/nfip_long_run/nfip_policies_in_force_validation_<year>_<year>.csv
 output/tables/pipeline/nfip_long_run/nfip_sfh_median_premium_<year>_<year>.csv
 
-The series 2009-2025 and its validation against FEMA's published series
-2009-2018 (the "about 2 %" of the Figure 2 caption); the owner-SFH median
-premium (CL-4.11); the series 1978-2025 Figure 2 draws. The checks (local
-vs API at both gate dates, policyCount integrity, the SFH counting unit,
-the SFH median against 03) stop the run or warn; their numbers are printed
-to the log, not written as tables (CL-5.10). Figures drawn here, not by 13:
-since CL-5.2 the two of the thesis, policies in force 1978-2025 (Figure 2)
-and the owner-SFH median premium 2009-2025 (Figure 3).
+The checks stop the run or warn and print their numbers to the log; they
+write no table. This stage, not 13, draws Figures 2 and 3.
 
 Log output/logs/nfip_long_run_policy_count.log.
 """
@@ -196,15 +98,14 @@ import labels as GL
 import nfip_universes
 from config import IN_FORCE_MODE, IN_FORCE_SNAPSHOT_MONTH_DAY
 
-# The project's single in-force definition. Reached through the wrapper below,
-# never called anywhere else in this file.
+# 07 holds the project's single in-force definition; this file reaches it only
+# through the wrapper in section 5.
 _MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_longrun_match")
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
-# set, in which case this stage's data/processed,
-# output/tables and output/logs move under the pass tree
-# while BASE_DIR keeps identifying the repository (core_io.run_root).
+# Data and output root. It equals BASE_DIR unless FIA_PAIR is set; then
+# data/processed, output/tables and output/logs move under the pass tree,
+# and BASE_DIR still names the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
 # #####################################################################
@@ -217,11 +118,11 @@ OUT_MANIFEST: str = os.path.join("output", "tables", "pipeline", "nfip_long_run"
                                  "nfip_long_run_policy_count_manifest.json")
 OUT_DIR: str = os.path.join("output", "tables", "pipeline", "nfip_long_run")
 FIG_DIR: str = os.path.join("output", "figures", "diagnostics")
-# CL-4.11: the median annual premium of owner-occupied single-family policies.
+# The median annual premium of owner-occupied single-family policies.
 SFH_PREMIUM_TABLE: str = "nfip_sfh_median_premium_2009_2025.csv"
 SFH_PREMIUM_FIG: str = "nfip_sfh_median_premium_2009_2025.png"
-# FIG-LR: policies in force 1978-2025, FEMA's published counts to 2008 and this
-# stage's series from 2009, one line.
+# Policies in force 1978-2025 as one line: FEMA's published counts to 2008,
+# this stage's series from 2009.
 LONG_RUN_TABLE: str = "nfip_policies_in_force_1978_2025.csv"
 LONG_RUN_FIG: str = "nfip_policies_in_force_1978_2025.png"
 
@@ -229,11 +130,11 @@ LONG_RUN_FIG: str = "nfip_policies_in_force_1978_2025.png"
 # 3  CONSTANTS
 # #####################################################################
 
-# The local raw extract, relative to the repository root. Resolved here because
-# config.NFIP_PATH is stale (see the header).
+# The local raw extract, relative to the repository root (config.NFIP_PATH is
+# stale; see the module docstring).
 RAW_RELPATH: str = os.path.join("data", "raw", "FimaNfipPoliciesV2.parquet")
 
-# --- the SFH median premium (CL-4.11) ------------------------------------------
+# --- the SFH median premium ----------------------------------------------------
 #: 03's analysis file: the 2023/2024 reference the SFH median must reproduce.
 ANALYSIS_RELPATH: str = os.path.join("data", "processed", core_io.NFIP_ANALYSIS_FILENAME)
 #: The CPI-U annual averages (BLS CUUR0000SA0), the series 03, 09 and 13 deflate with.
@@ -253,33 +154,34 @@ TABLE05_POLICY_LEVEL_MEDIAN: dict[int, float] = {2023: 797.0, 2024: 907.0}
 CBO_2016_MEDIAN_PREMIUM: float = 450.0
 #: The snapshot year that cross-check note is attached to.
 CBO_2016_MEDIAN_PREMIUM_YEAR: int = 2016
-#: main(): the snapshot year of the counting-unit diagnostics (the primary year).
+#: The snapshot year of the counting-unit diagnostics in main (the primary year).
 COUNTING_UNIT_YEAR: int = 2024
 
-# The first year OpenFEMA v2 can support, and why. Not a tuning parameter: it is
-# the dataset's declared temporal coverage.
+# The first year OpenFEMA v2 supports: the dataset's declared coverage, not a
+# tuning parameter. The local extract holds no record effective before
+# 2009-01-01, so the stage emits no row for earlier years rather than a zero
+# that would read as a measurement.
 FIRST_OBSERVABLE_YEAR: int = 2009
 FIRST_OBSERVABLE_REASON: str = (
     "OpenFEMA v2 declares its temporal coverage as 'Beginning January 1, 2009 "
     "(ongoing)'; FEMA states it does not hold complete policy records from "
     "before 2009 because of data-retention policy then in force.")
 
-# The requested range, carried into every output so a reader never has to infer
-# which years were asked for and which could be answered.
+# The requested range, carried into every output so a reader sees which years
+# were asked for and which could be answered.
 REQUESTED_YEARS: tuple[int, ...] = tuple(range(2009, 2026))
-# The broader range the 2000-2025 feasibility work covered, documented but not computed.
+# Earlier years, documented in the outputs but not computed.
 NOT_OBSERVABLE_YEARS: tuple[int, ...] = tuple(range(2000, 2009))
 
-# The index base for the presentation column.
 INDEX_BASE_YEAR: int = 2009
 
 # FEMA, "Total Policies in Force by Calendar Year", measured at calendar
-# year-end. The page was retired from fema.gov during 2020; these values are
+# year-end. The page was retired from fema.gov during 2020; the values come
 # from the Internet Archive capture of 2020-06-01, whose own "Last Updated"
-# stamp is 05/08/2020. The whole table, 1978-2018, is the tracked reference
-# FEMA_PIF_RELPATH (FIG-LR) - its one home. The validation reads the overlap with
-# the microdata, 2009-2018; 1978-2008 is drawn in the long-run figure only, since
-# no microdata exist to compare it against.
+# stamp is 05/08/2020. The tracked reference FEMA_PIF_RELPATH holds the whole
+# table, 1978-2018, and is the values' only home. The validation reads the
+# overlap with the microdata, 2009-2018; the long-run figure alone draws
+# 1978-2008.
 FEMA_PIF_RELPATH: str = os.path.join("data", "reference",
                                      "fema_policies_in_force_1978_2018.csv")
 #: The reform events the long-run figure marks (dates, labels, citations).
@@ -290,9 +192,20 @@ FEMA_VALIDATION_YEARS: tuple[int, ...] = tuple(range(2009, 2019))
 
 def fema_published_pif(base_dir: str,
                        years: tuple[int, ...] = FEMA_VALIDATION_YEARS) -> dict[int, int]:
-    """FEMA's published year-end counts of *years*, read from FEMA_PIF_RELPATH.
+    """Return FEMA's published year-end counts, read from the reference file.
 
-    *base_dir* is the repository root. Returns {year: policies in force}."""
+    Parameters
+    ----------
+    base_dir : str
+        Repository root.
+    years : tuple of int, default FEMA_VALIDATION_YEARS
+        Years to return.
+
+    Returns
+    -------
+    dict
+        Policies in force by year.
+    """
     t = pd.read_csv(os.path.join(base_dir, FEMA_PIF_RELPATH))
     t = t[t["year"].isin(years)]
     return {int(y): int(v) for y, v in zip(t["year"], t["policies_in_force"], strict=True)}
@@ -306,9 +219,9 @@ FEMA_PUBLISHED_SOURCE: str = (
     "page 'Last Updated: 05/08/2020'). Measured at calendar year-end.")
 
 # The 50 states plus the District of Columbia, as propertyState codes. The
-# jurisdiction split is reported rather than chosen silently: FEMA's published
-# series turns out to match the ALL-jurisdiction total more closely, which is
-# evidence about what that series counts.
+# stage reports both jurisdiction totals rather than choosing one silently;
+# FEMA's published series matches the all-jurisdiction total more closely,
+# which is evidence about what that series counts.
 # The split string is kept on purpose (SIM905): 51 codes read as a list here.
 STATES_50_DC: frozenset[str] = frozenset(
     "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN "  # noqa: SIM905
@@ -317,15 +230,15 @@ STATES_50_DC: frozenset[str] = frozenset(
 TERRITORIES: frozenset[str] = frozenset({"PR", "VI", "GU", "AS", "MP"})
 
 # --- the source-vintage gate -------------------------------------------------
-# Fixed BEFORE the bridge was computed, and stated here so it cannot be chosen
-# after seeing the answer. The series exists to be read for year-over-year
-# movement; the smallest absolute year-over-year change it carries is 0.16
-# percentage points. A vintage difference an order of magnitude below that
-# cannot change the sign or the magnitude of any reading taken from the series,
-# so it is not a version break. Anything larger is, and stops the run.
+# The gate was fixed before the bridge was computed, so it cannot be chosen
+# after seeing the answer. The series is read for year-over-year movement, and
+# its smallest absolute year-over-year change is 0.16 percentage points. A
+# vintage difference an order of magnitude below that cannot change the sign
+# or size of any such reading, so it is not a version break; a larger one
+# stops the run.
 VINTAGE_BRIDGE_YEAR: int = 2024
-#: The last requested year: taken from the extract, published only behind its own
-#: local-vs-API check at its snapshot date (author decision 2026-10-05, F-105).
+#: The last requested year: taken from the extract and published only behind
+#: its own local-vs-API check at its snapshot date.
 LAST_YEAR: int = REQUESTED_YEARS[-1]
 #: The two dates both sources are compared at, each against the same tolerance.
 GATE_YEARS: tuple[int, ...] = (VINTAGE_BRIDGE_YEAR, LAST_YEAR)
@@ -344,9 +257,9 @@ API_UA: str = "Mozilla/5.0 (research; ETH Zurich masters thesis, NFIP descriptiv
 API_PAGE: int = 10000
 API_TIMEOUT: int = 420
 # The endpoint sheds load with HTTP 503 under sustained querying, so the client
-# both throttles and retries. These are not arbitrary: at API_TRIES = 6 and a
-# 60 s backoff ceiling a single year's run was shed mid-pass, and the throttle
-# is what stops the burst that provokes it in the first place.
+# both throttles and retries. With 6 tries and a 60 s backoff ceiling a single
+# year's run was shed mid-pass; the throttle prevents the burst that provokes
+# the shedding.
 API_TRIES: int = 9
 API_MAX_BACKOFF: float = 120.0
 API_MIN_INTERVAL_S: float = 0.35
@@ -355,12 +268,11 @@ API_CACHE_RELPATH: str = os.path.join("data", "raw", "openfema_v2_api",
 # Months of effective-date history each snapshot is partitioned over. NFIP terms
 # are annual, but the Flood Insurance Application also offers a 3-year term, so a
 # policy effective up to three years before a snapshot can still be in force at
-# it. 48 months covers that with a year to spare, and the partition sum is
-# checked against an independent total so the coverage is proved, not assumed.
+# it. 48 months covers that with a year to spare; OpenFemaClient.snapshot checks
+# the coverage against an independent total.
 API_LOOKBACK_MONTHS: int = 48
-# Wall-clock budget for the OPTIONAL cross-check years (--api-all-years). The
-# required years are outside it: they are the deliverable and must succeed or
-# stop the run.
+# Wall-clock budget for the optional cross-check years (--api-all-years). The
+# required years are outside it: they must succeed or stop the run.
 API_OPTIONAL_BUDGET_S: float = 900.0
 
 
@@ -369,29 +281,38 @@ API_OPTIONAL_BUDGET_S: float = 900.0
 # #####################################################################
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
-    """Every repository file this stage reads: the local OpenFEMA extract, 03's
-    analysis file, the CPI-U reference and, since FIG-LR, FEMA's published counts
-    and the reform events.
+    """Return every repository file this stage reads.
 
-    The extract's depends_on is empty: it is a downloaded OpenFEMA release, derived
-    from nothing inside this repository, so no upstream artefact can supersede
-    it. The API is not a StageInput because it is not a file; its identity is
-    recorded in the manifest instead, together with the digest of the cache the
-    responses were written to.
+    Parameters
+    ----------
+    base_dir : str
+        Repository root.
+
+    Returns
+    -------
+    list of core_io.StageInput
+        The local OpenFEMA extract, 03's analysis file, the CPI-U reference,
+        FEMA's published counts and the reform events.
+
+    Notes
+    -----
+    The extract has no depends_on: it is a downloaded OpenFEMA release, so
+    no artefact in the repository can supersede it. The API is not a file;
+    the manifest records its identity and the digest of the response cache.
     """
     raw = os.path.join(base_dir, RAW_RELPATH)
     return [
         core_io.StageInput(
             path=raw,
             produced_by="(downloaded from OpenFEMA - FimaNfipPoliciesV2)"),
-        # CL-4.11: the reference for the 2023/2024 SFH median, and the deflator.
+        # The reference for the 2023/2024 SFH median, and the deflator.
         core_io.StageInput(
             path=os.path.join(base_dir, ANALYSIS_RELPATH),
             produced_by="03_nfip_filters_applied.py", depends_on=(raw,)),
         core_io.StageInput(
             path=os.path.join(base_dir, CPI_RELPATH),
             produced_by="(tracked; BLS CPI-U annual averages, scripts/cpi_u_fetch.py)"),
-        # FIG-LR: the validation counts 2009-2018 and the long-run figure.
+        # The validation counts 2009-2018 and the long-run figure.
         core_io.StageInput(
             path=os.path.join(base_dir, FEMA_PIF_RELPATH),
             produced_by="(tracked; FEMA's published counts 1978-2018, archived page)"),
@@ -405,16 +326,23 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
 # 5  THE IN-FORCE RULE  (one wrapper, checked, used at every site)
 # #####################################################################
 
-#: 07's checked in-force wrapper (D4.4: the one copy). The name stays, so the
-#: call sites below and the callers outside this file keep reading it.
+#: 07's checked in-force wrapper, the only copy. The name stays, so the call
+#: sites below and the callers outside this file keep reading it.
 _in_force_sql = _MATCH.in_force_sql_checked
 
 
 def _require_snapshot_mode() -> None:
-    """This stage is a point-in-time series and has no meaning under the window.
+    """Stop unless the in-force mode is the point-in-time snapshot.
 
-    Refusing is the whole point: under "window" the same code would emit a
-    number about policy TERMS and call it a stock.
+    Raises
+    ------
+    RuntimeError
+        If config.IN_FORCE_MODE is not "snapshot".
+
+    Notes
+    -----
+    Under "window" the same code would count policy terms and call the
+    result a stock.
     """
     if IN_FORCE_MODE != "snapshot":
         raise RuntimeError(
@@ -424,14 +352,31 @@ def _require_snapshot_mode() -> None:
 
 
 def _api_snapshot_filter(year: int) -> str:
-    """The canonical in-force rule for *year*, expressed as an OData filter.
+    """Return the in-force rule for one snapshot year as an OData filter.
 
-    The OpenFEMA API speaks OData, not SQL, so the rule has to be written in a
-    second syntax. To stop the two from drifting, the canonical SQL predicate is
-    fetched from the checked wrapper and its clauses are asserted here: same
-    snapshot date, same three conditions, same cancellation handling. If 07 or
-    config changes in a way this translation does not follow, the assertion
-    fails instead of the API quietly answering a different question.
+    Parameters
+    ----------
+    year : int
+        Snapshot year.
+
+    Returns
+    -------
+    str
+        The OData filter.
+
+    Raises
+    ------
+    RuntimeError
+        If the canonical SQL predicate lacks a clause the translation uses.
+
+    Notes
+    -----
+    The OpenFEMA API speaks OData, not SQL. To keep the two syntaxes from
+    drifting, the function fetches the canonical SQL predicate from the
+    checked wrapper and checks that it carries the same snapshot date,
+    conditions and cancellation handling. A change in 07 or config that the
+    translation does not follow then stops the run instead of letting the
+    API answer a different question.
     """
     _require_snapshot_mode()
     d = _MATCH.in_force_snapshot_date(year)
@@ -460,16 +405,40 @@ def _api_snapshot_filter(year: int) -> str:
 
 
 def _eff_window_odata(start: str, end: str) -> str:
-    """OData clause restricting policyEffectiveDate to [start, end)."""
+    """Return an OData clause restricting the effective date to a window.
+
+    Parameters
+    ----------
+    start : str
+        First day of the window, ISO date, included.
+    end : str
+        Day after the window, ISO date, excluded.
+
+    Returns
+    -------
+    str
+        The clause, starting with " and ".
+    """
     return (f" and policyEffectiveDate ge '{start}T00:00:00.000Z'"
             f" and policyEffectiveDate lt '{end}T00:00:00.000Z'")
 
 
 def month_windows(year: int, months_back: int) -> list[tuple[str, str]]:
-    """Half-open [start, end) month windows ending with *year*-12.
+    """Return half-open month windows that end with December of a year.
 
-    *year* is the last year, *months_back* the number of months. Returns the
-    (start, end) ISO dates, ascending."""
+    Parameters
+    ----------
+    year : int
+        Year of the last month.
+    months_back : int
+        Number of months.
+
+    Returns
+    -------
+    list of tuple of str
+        The (start, end) ISO dates of each window, ascending; end is the
+        first day of the next month.
+    """
     out: list[tuple[str, str]] = []
     y, m = year, 12
     for _ in range(months_back):
@@ -484,16 +453,31 @@ def month_windows(year: int, months_back: int) -> list[tuple[str, str]]:
 # #####################################################################
 
 class OpenFemaClient:
-    """A retrying, caching reader for the OpenFEMA v2 policy endpoint.
+    """Read the OpenFEMA v2 policy endpoint with retries and a disk cache.
 
-    Every result is cached to disk by query, for three reasons: the API is slow
-    and rate-limited, a re-run must not depend on the service being up, and
-    OpenFEMA v2 is withdrawn on 2026-10-15 — after which the cache is the only
-    way this series can be reproduced at all. The cache is hashed into the run
-    manifest so it is an auditable artefact rather than a convenience.
+    The client caches every result by query: the API is slow and
+    rate-limited, a re-run must not depend on the service, and after the
+    endpoint's withdrawal the cache is the only way to reproduce the API
+    figures.
+
+    Parameters
+    ----------
+    cache_path : str
+        JSON file of cached responses.
+    offline : bool, default False
+        Answer from the cache only; a cache miss raises RuntimeError.
     """
 
     def __init__(self, cache_path: str, offline: bool = False) -> None:
+        """Load the response cache if it exists and reset the counters.
+
+        Parameters
+        ----------
+        cache_path : str
+            JSON file of cached responses.
+        offline : bool, default False
+            Answer from the cache only.
+        """
         self.cache_path = cache_path
         self.offline = offline
         self.requests = 0
@@ -506,6 +490,29 @@ class OpenFemaClient:
 
     # --- plumbing ---------------------------------------------------------
     def _get(self, params: dict[str, str]) -> dict:
+        """Send one throttled GET request, retrying network failures.
+
+        Parameters
+        ----------
+        params : dict
+            OData query parameters.
+
+        Returns
+        -------
+        dict
+            The decoded JSON body.
+
+        Raises
+        ------
+        RuntimeError
+            If every one of API_TRIES attempts fails.
+
+        Notes
+        -----
+        Only network, HTTP, timeout and decode failures are retried, with
+        exponential backoff up to API_MAX_BACKOFF; any other exception is a
+        bug and propagates at once.
+        """
         url = API_BASE + "?" + urllib.parse.urlencode(params)
         delay, last = 4.0, "no attempt made"
         for attempt in range(API_TRIES):
@@ -519,7 +526,6 @@ class OpenFemaClient:
                 self.requests += 1
                 self._last_call = time.time()
                 return body
-            # D4.4: network, HTTP, timeout and decode failures retry; a bug raises.
             except (OSError, ValueError, http.client.HTTPException) as exc:
                 self._last_call = time.time()
                 code = getattr(exc, "code", None)
@@ -534,6 +540,25 @@ class OpenFemaClient:
             f"restarts; --no-api produces the local-extract years only.")
 
     def _cached(self, key: str, fn):
+        """Return the cached value of a query, computing and storing it on a miss.
+
+        Parameters
+        ----------
+        key : str
+            Cache key of the query.
+        fn : callable
+            Function without arguments that computes the value.
+
+        Returns
+        -------
+        object
+            The cached or computed value.
+
+        Raises
+        ------
+        RuntimeError
+            If the client is offline and the cache has no entry for `key`.
+        """
         if key in self.cache:
             self.cache_hits += 1
             return self.cache[key]
@@ -546,17 +571,31 @@ class OpenFemaClient:
         return value
 
     def save(self) -> None:
-        """Write the response cache to its JSON file (sorted keys, LF), creating the
-        directory. No argument; returns nothing."""
+        """Write the response cache to its JSON file.
+
+        The file gets sorted keys and LF line endings; the directory is
+        created if needed.
+        """
         os.makedirs(os.path.dirname(self.cache_path), exist_ok=True)
         with open(self.cache_path, "w", encoding="utf-8", newline="\n") as fh:
             json.dump(self.cache, fh, indent=1, sort_keys=True)
 
     # --- queries ----------------------------------------------------------
     def count(self, filt: str) -> int:
-        """Number of records matching *filt*. One cheap request.
+        """Return the number of records that match a filter.
 
-        Cached; under --offline a miss raises RuntimeError. Returns the count."""
+        One cheap, cached request.
+
+        Parameters
+        ----------
+        filt : str
+            OData filter.
+
+        Returns
+        -------
+        int
+            The record count the API reports.
+        """
         def _run() -> int:
             body = self._get({"$inlinecount": "allpages", "$top": "1",
                               "$select": "id", "$filter": filt})
@@ -564,12 +603,30 @@ class OpenFemaClient:
         return int(self._cached("count|" + filt, _run))
 
     def sum_extra_units(self, filt: str, expected_rows: int) -> int:
-        """sum(policyCount - 1) over records matching *filt*, which must already
-        restrict to policyCount > 1.
+        """Return the sum of policyCount - 1 over the records of a filter.
 
-        Paged, and the page walk is checked against the count the API reported
-        for the same filter: a short read would silently undercount the stock,
-        and that is exactly the failure this whole stage exists to avoid.
+        Parameters
+        ----------
+        filt : str
+            OData filter, already restricted to policyCount > 1.
+        expected_rows : int
+            Record count the API reported for `filt`.
+
+        Returns
+        -------
+        int
+            The extra insured units beyond one per record.
+
+        Raises
+        ------
+        RuntimeError
+            If the page walk does not return `expected_rows` records.
+
+        Notes
+        -----
+        The function pages through the records and checks the page walk
+        against the reported count, because a short read would undercount
+        the stock without notice.
         """
         def _run() -> int:
             values: list[int] = []
@@ -593,19 +650,33 @@ class OpenFemaClient:
         return int(self._cached(f"extra|{expected_rows}|" + filt, _run))
 
     def snapshot(self, year: int) -> dict[str, object]:
-        """One year's national stock, with its coverage proof.
+        """Return one year's national stock from the API, with its coverage proof.
 
+        Parameters
+        ----------
+        year : int
+            Snapshot year.
+
+        Returns
+        -------
+        dict
+            The keys year, snapshot_date, active_rows, policies_in_force,
+            rows_policycount_gt1, extra_units_from_policycount and
+            partition_residual_rows.
+
+        Raises
+        ------
+        RuntimeError
+            If the month partition leaves active records uncovered.
+
+        Notes
+        -----
         SUM(policyCount) = COUNT(*) + sum(policyCount - 1 | policyCount > 1).
-        The API will not scan `policyCount gt 1` across the whole table, but it
-        will inside an effective-date window, so the snapshot is partitioned by
-        month and the parts are added up. The partition sum is then checked
-        against an independently obtained total for the same snapshot: if the
-        two agree, the windows demonstrably covered every active record.
-
-        *year* is the snapshot year. Raises RuntimeError when the partition leaves
-        records uncovered. Returns {year, snapshot_date, active_rows,
-        policies_in_force, rows_policycount_gt1, extra_units_from_policycount,
-        partition_residual_rows}.
+        The API does not scan `policyCount gt 1` across the whole table, but
+        it does inside an effective-date window, so the method partitions the
+        snapshot by month and adds up the parts. It then checks the partition
+        sum against an independent total for the same snapshot; agreement
+        shows that the windows covered every active record.
         """
         base = _api_snapshot_filter(year)
         total_rows = self.count(base)
@@ -648,17 +719,28 @@ class OpenFemaClient:
 
 def local_series(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
                  years: tuple[int, ...] | list[int]) -> pd.DataFrame:
-    """Per-jurisdiction active rows and policyCount for every year, in ONE scan.
+    """Count active rows and policyCount per jurisdiction and year in one scan.
 
-    The parquet is 4.7 GB. Seventeen separate scans would read it seventeen
-    times for no gain: the snapshot conditions are independent column
-    comparisons, so they can all be evaluated as FILTER clauses in a single
-    grouped aggregate. Only the four columns the rule and the unit need are
-    projected.
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        Open DuckDB connection.
+    raw_sql_path : str
+        Path of the extract in SQL form (forward slashes).
+    years : tuple of int or list of int
+        Snapshot years.
 
-    *con* is an open DuckDB connection, *raw_sql_path* the extract's path in
-    SQL form, *years* the snapshot years. Returns one row per (propertyState,
-    year) with any active row: active_rows, policies_in_force, year.
+    Returns
+    -------
+    pandas.DataFrame
+        One row per propertyState and year with any active row, with the
+        columns propertyState, active_rows, policies_in_force and year.
+
+    Notes
+    -----
+    The parquet is 4.7 GB. The snapshot conditions are independent column
+    comparisons, so one grouped aggregate evaluates all years as FILTER
+    clauses instead of scanning the file once per year.
     """
     _require_snapshot_mode()
     parts = []
@@ -685,11 +767,19 @@ def local_series(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
 
 
 def national_from_jurisdictions(juris: pd.DataFrame) -> pd.DataFrame:
-    """Collapse the per-jurisdiction frame to national totals and scope splits.
+    """Collapse the per-jurisdiction counts to national totals and scope splits.
 
-    *juris* is local_series' frame. Returns one row per year: totals, the 50
-    states + DC and territory splits, and the jurisdictions present or
-    missing."""
+    Parameters
+    ----------
+    juris : pandas.DataFrame
+        Output of `local_series`.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per year: the all-jurisdiction totals, the 50 states + DC
+        and territory splits, and the jurisdictions present or missing.
+    """
     def _scope(df: pd.DataFrame, keep) -> pd.Series:
         sub = df[df.propertyState.isin(keep)]
         return pd.Series({"active_rows": int(sub.active_rows.sum()),
@@ -722,16 +812,27 @@ def national_from_jurisdictions(juris: pd.DataFrame) -> pd.DataFrame:
 
 def counting_unit_diagnostic(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
                              year: int) -> pd.DataFrame:
-    """Why one row is not one insured unit: the policyCount distribution, and
-    the structural reason for the large values.
+    """Describe why one row is not one insured unit at one snapshot.
 
-    Descriptive only. Nothing here becomes a filter — the whole point of the
-    series is that condominium master policies are counted as the units they
-    insure, not dropped for being awkward.
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        Open DuckDB connection.
+    raw_sql_path : str
+        Path of the extract in SQL form.
+    year : int
+        Snapshot year.
 
-    *con* is an open DuckDB connection, *raw_sql_path* the extract's path in
-    SQL form, *year* the snapshot year. Returns the integrity, distribution and
-    structure rows in one frame.
+    Returns
+    -------
+    pandas.DataFrame
+        The integrity row, the policyCount value distribution and the
+        occupancy and condominium structure of the rows with policyCount > 1.
+
+    Notes
+    -----
+    The diagnostic is descriptive; nothing in it becomes a filter. The
+    series counts condominium master policies as the units they insure.
     """
     pred = _in_force_sql(year)
     dist = con.execute(f"""
@@ -773,8 +874,15 @@ def counting_unit_diagnostic(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
 
 
 def sfh_where_sql() -> str:
-    """owner_sfh (nfip_universes: stage 00's occupancy selector and stage 03's
-    filters 13-26) restricted to the 50 states + DC, as one SQL boolean."""
+    """Return the owner-SFH universe in the 50 states + DC as one SQL boolean.
+
+    Returns
+    -------
+    str
+        The owner_sfh predicate of nfip_universes (stage 00's occupancy
+        selector and stage 03's filters 13-26) and the propertyState
+        restriction.
+    """
     states = ", ".join(f"'{s}'" for s in sorted(STATES_50_DC))
     return (f"({nfip_universes.occupancy_predicate(SFH_UNIVERSE)})\n"
             f"      AND {nfip_universes.explore_filter_sql(SFH_UNIVERSE, alias='')}\n"
@@ -783,15 +891,29 @@ def sfh_where_sql() -> str:
 
 def sfh_safety_check(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
                      years: tuple[int, ...] | list[int]) -> pd.DataFrame:
-    """policyCount inside the thesis SFH universe, per year.
+    """Return the policyCount check inside the thesis SFH universe, per year.
 
-    This is a code-safety check on the EXISTING analyses, not a historical
-    series: it shows that within occupancyType in (1, 11) the row count and the
-    insured-unit count coincide, so the national counting-unit finding does not
-    reach back into SQ1-SQ4. No trend is computed from it and none should be.
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        Open DuckDB connection.
+    raw_sql_path : str
+        Path of the extract in SQL form.
+    years : tuple of int or list of int
+        Snapshot years.
 
-    *con*, *raw_sql_path* and *years* as for local_series. Returns one row per
-    year.
+    Returns
+    -------
+    pandas.DataFrame
+        One row per year with the row count, the policyCount sum and range,
+        and count_equals_sum.
+
+    Notes
+    -----
+    The check guards the existing analyses and is not a historical series:
+    it shows that within occupancyType in (1, 11) the row count and the
+    insured-unit count coincide, so the national counting-unit finding does
+    not reach SQ1-SQ4. No trend is computed from it.
     """
     return _sfh_snapshot_queries(con, raw_sql_path, years, sfh_where=None)[0]
 
@@ -799,20 +921,36 @@ def sfh_safety_check(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
 def sfh_safety_and_premium(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
                            years: tuple[int, ...] | list[int]
                            ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """sfh_safety_check, plus the SFH median premium from the SAME per-snapshot
-    queries (CL-4.11).
+    """Return the SFH safety check and the SFH median premium from one query set.
 
-    owner_sfh AND 50 states + DC is a subset of the occupancyType IN (1, 11)
-    rows those queries already select, so FILTER clauses add the owner-SFH
-    count, median(policyCost) and the count with a NULL buildingDescriptionCode
-    (filter 23 keeps those rows) without another pass over the extract. A
-    national median in the per-state scan (local_series) would cost minutes:
-    it is per state there. The safety table keeps its columns; the premium
-    frame also carries each year's in-force predicate, so the consistency check
-    asks 03's file under the identical condition.
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        Open DuckDB connection.
+    raw_sql_path : str
+        Path of the extract in SQL form.
+    years : tuple of int or list of int
+        Snapshot years.
 
-    *con*, *raw_sql_path* and *years* as for local_series. Returns (the safety
-    table, the premium frame).
+    Returns
+    -------
+    safety : pandas.DataFrame
+        The table of `sfh_safety_check`.
+    premium : pandas.DataFrame
+        One row per year with n_policies_sfh, median_premium_nominal,
+        n_building_description_null and the in-force predicate used.
+
+    Notes
+    -----
+    owner_sfh in the 50 states + DC is a subset of the occupancyType IN
+    (1, 11) rows the safety queries select, so FILTER clauses add the
+    owner-SFH count, the median policyCost and the count with a NULL
+    buildingDescriptionCode (filter 23 keeps those rows) without another
+    pass over the extract; `local_series` groups by state and would need
+    minutes for a national median. The premium frame carries each year's
+    predicate, so `sfh_analysis_medians` asks 03's file under the identical
+    condition. owner_sfh keeps the rows 03's quality filters 1-12 drop
+    (0.31 % in 2023, 0.07 % in 2024, almost all a NULL censusTract).
     """
     return _sfh_snapshot_queries(con, raw_sql_path, years, sfh_where=sfh_where_sql())
 
@@ -820,6 +958,27 @@ def sfh_safety_and_premium(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
 def _sfh_snapshot_queries(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
                           years: tuple[int, ...] | list[int], sfh_where: str | None
                           ) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+    """Run the per-snapshot SFH queries, with or without the premium columns.
+
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        Open DuckDB connection.
+    raw_sql_path : str
+        Path of the extract in SQL form.
+    years : tuple of int or list of int
+        Snapshot years.
+    sfh_where : str or None
+        SQL boolean of the owner-SFH universe; None skips the premium
+        columns.
+
+    Returns
+    -------
+    safety : pandas.DataFrame
+        One row per year with the safety counts and count_equals_sum.
+    premium : pandas.DataFrame or None
+        The premium frame, or None when `sfh_where` is None.
+    """
     rows, prem = [], []
     safety = ["sfh_active_rows", "sfh_sum_policyCount", "min_policyCount",
               "max_policyCount", "n_rows_policycount_ne_1"]
@@ -861,14 +1020,29 @@ def sfh_analysis_medians(con: duckdb.DuckDBPyConnection, analysis_sql_path: str,
                          sfh: pd.DataFrame,
                          years: tuple[int, ...] = SFH_PREMIUM_CHECK_YEARS
                          ) -> dict[int, float]:
-    """median(policyCost) of 03's nfip_sfh_analysis.parquet at each check year,
-    under the in-force predicate the scan used (read from *sfh*, never rebuilt)
-    and the same 50 states + DC restriction. A query over 03's 2.5M-row file,
-    not a second pass over the extract.
+    """Return the median policyCost of 03's analysis file at each check year.
 
-    *con* is an open DuckDB connection, *analysis_sql_path* 03's file in SQL
-    form, *sfh* the premium frame (its predicate column), *years* the check
-    years. Returns {year: median}."""
+    The query uses the in-force predicate the scan used, read from `sfh`
+    and never rebuilt, and the same 50 states + DC restriction. It runs
+    over 03's 2.5M-row file, not a second pass over the extract.
+
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        Open DuckDB connection.
+    analysis_sql_path : str
+        Path of 03's nfip_sfh_analysis.parquet in SQL form.
+    sfh : pandas.DataFrame
+        Premium frame of `sfh_safety_and_premium`; its predicate column is
+        read.
+    years : tuple of int, default SFH_PREMIUM_CHECK_YEARS
+        Check years.
+
+    Returns
+    -------
+    dict
+        Median policyCost by year.
+    """
     states = ", ".join(f"'{s}'" for s in sorted(STATES_50_DC))
     pred = sfh.set_index("year")["predicate"]
     return {y: float(con.execute(
@@ -878,9 +1052,23 @@ def sfh_analysis_medians(con: duckdb.DuckDBPyConnection, analysis_sql_path: str,
 
 
 def assert_sfh_matches_analysis(sfh: pd.DataFrame, reference: dict[int, float]) -> None:
-    """The 2023/2024 SFH medians must EQUAL 03's file's. Same universe, same
-    snapshot rule, same in-force predicate: a difference is a universe or
-    predicate mismatch, and the run stops rather than publishing it."""
+    """Check that the SFH medians equal those of 03's file at the check years.
+
+    Both use the same universe, snapshot rule and in-force predicate, so a
+    difference is a universe or predicate mismatch.
+
+    Parameters
+    ----------
+    sfh : pandas.DataFrame
+        Premium frame of `sfh_safety_and_premium`.
+    reference : dict
+        Median by year from `sfh_analysis_medians`.
+
+    Raises
+    ------
+    RuntimeError
+        If any year's median differs from the reference.
+    """
     got = sfh.set_index("year")["median_premium_nominal"]
     bad = {y: (float(got[y]), v) for y, v in reference.items() if float(got[y]) != v}
     if bad:
@@ -894,13 +1082,29 @@ def assert_sfh_matches_analysis(sfh: pd.DataFrame, reference: dict[int, float]) 
 
 
 def load_sfh_cpi(base_dir: str, years: list[int]) -> dict[int, float]:
-    """The CPI-U annual averages the real column needs, or a stop with the fix.
+    """Return the CPI-U annual averages the real column needs.
 
-    No silent nominal-only series: every year of the table needs its BLS annual
-    average in data/reference/cpi_u_reference.csv before the scan starts.
+    The stage writes no nominal-only series: every year of the table needs
+    its BLS annual average in data/reference/cpi_u_reference.csv before the
+    scan starts.
 
-    *base_dir* is the repository root, *years* the table's years. Returns
-    {year: CPI-U annual average}."""
+    Parameters
+    ----------
+    base_dir : str
+        Repository root.
+    years : list of int
+        Years of the table; the real-dollar year is added.
+
+    Returns
+    -------
+    dict
+        CPI-U annual average by year.
+
+    Raises
+    ------
+    SystemExit
+        If a year is missing, with the commands that fetch it.
+    """
     need = sorted(set(years) | {SFH_PREMIUM_REAL_YEAR})
     try:
         return core_io.load_cpi_u(base_dir, required_years=need)
@@ -918,12 +1122,26 @@ def load_sfh_cpi(base_dir: str, years: list[int]) -> dict[int, float]:
 def sfh_premium_table(sfh: pd.DataFrame, cpi: dict[int, float],
                       cbo_value: float = CBO_2016_MEDIAN_PREMIUM,
                       withheld: dict[int, str] | None = None) -> pd.DataFrame:
-    """The published table: one row per snapshot, real values through
-    core_stats.deflate_to, the notes a reader needs in each row. A year in
-    *withheld* (2025 without its API check) is NA with the reason as its note.
+    """Build the published SFH median premium table.
 
-    *sfh* is the premium frame, *cpi* the CPI-U averages, *cbo_value* the CBO
-    2016 median premium the rows are read against."""
+    Parameters
+    ----------
+    sfh : pandas.DataFrame
+        Premium frame of `sfh_safety_and_premium`.
+    cpi : dict
+        CPI-U annual average by year.
+    cbo_value : float, default CBO_2016_MEDIAN_PREMIUM
+        CBO (2017) median premium quoted in the 2016 note.
+    withheld : dict or None, optional
+        Years to write as NA, with the reason used as their note (2025
+        without its API check).
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per requested year: counts, nominal and real median
+        (core_stats.deflate_to), CPI-U, source and notes.
+    """
     withheld = withheld or {}
     rows = []
     for _, r in sfh.iterrows():
@@ -969,11 +1187,23 @@ def sfh_premium_table(sfh: pd.DataFrame, cpi: dict[int, float],
 # #####################################################################
 
 def add_derived_columns(df: pd.DataFrame) -> pd.DataFrame:
-    """Year-over-year change and the 2009 = 100 index, from exact counts.
+    """Add the year-over-year change and the 2009 = 100 index.
 
-    Rounding happens here and only here: the differences are formed from the
-    unrounded integers, then the presentation columns are rounded, so a reader
-    who re-derives a change from the rounded columns gets the same answer.
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Series with year, policies_in_force and active_rows.
+
+    Returns
+    -------
+    pandas.DataFrame
+        A sorted copy with yoy_absolute_change, yoy_pct_change,
+        index_2009_100 and policies_per_active_row.
+
+    Notes
+    -----
+    The function forms the differences from the unrounded counts and rounds
+    only the presentation columns; no other function rounds.
     """
     out = df.sort_values("year").reset_index(drop=True).copy()
     obs = out.policies_in_force.astype("Float64")
@@ -990,9 +1220,23 @@ def add_derived_columns(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def sanity_check(df: pd.DataFrame) -> list[str]:
-    """Structural checks on every observed year. Violations are reported, not
-    silently repaired: a stock below its own row count means the counting unit
-    broke, and quietly clamping it would hide exactly that."""
+    """Run the structural checks on every observed year.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Series after `add_derived_columns`.
+
+    Returns
+    -------
+    list of str
+        One message per violation; empty when all checks pass.
+
+    Notes
+    -----
+    Violations are reported, not repaired: a stock below its own row count
+    means the counting unit broke, and clamping it would hide that.
+    """
     problems: list[str] = []
     for _, r in df.iterrows():
         if pd.isna(r.policies_in_force):
@@ -1013,12 +1257,26 @@ def sanity_check(df: pd.DataFrame) -> list[str]:
 
 
 def validation_table(series: pd.DataFrame) -> pd.DataFrame:
-    """The series against FEMA's published calendar-year-end counts.
+    """Compare the series with FEMA's published calendar-year-end counts.
 
-    Levels AND movements: a reconstruction can sit a fixed distance below a
-    published aggregate and still reproduce its dynamics exactly, and that is a
-    different — and for a descriptive trend, more relevant — claim than matching
-    the level. Both are reported so neither can be quoted alone.
+    Parameters
+    ----------
+    series : pandas.DataFrame
+        Published series after `add_derived_columns`.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per validation year with an observed count: level and
+        year-over-year differences, and the level difference a row count
+        would give.
+
+    Notes
+    -----
+    The table reports levels and movements. A reconstruction can sit a
+    fixed distance below a published aggregate and still reproduce its
+    dynamics exactly, which for a descriptive trend is the more relevant
+    claim; reporting both keeps either from being quoted alone.
     """
     s = series.set_index("year")
     rows = []
@@ -1054,11 +1312,25 @@ def validation_table(series: pd.DataFrame) -> pd.DataFrame:
 
 
 def bridge_table(local: pd.DataFrame, api: pd.DataFrame) -> pd.DataFrame:
-    """Local vintage against API vintage, at every year both can see.
+    """Compare the local and the API vintage at every year both cover.
 
-    The design requires one bridge year. Sixteen are reported because the
-    question the bridge answers — are these two sources the same statistical
-    object — is answered far better by sixteen agreements than by one.
+    Parameters
+    ----------
+    local : pandas.DataFrame
+        National series from the local extract.
+    api : pandas.DataFrame
+        National series from the API.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per common year: both counts, their differences, the gate
+        and whether the year passed it.
+
+    Notes
+    -----
+    The gate needs only the check dates, but agreement in every common year
+    is stronger evidence that the two sources are the same object.
     """
     loc_y = local.set_index("year")
     a = api.set_index("year")
@@ -1087,11 +1359,20 @@ def bridge_table(local: pd.DataFrame, api: pd.DataFrame) -> pd.DataFrame:
 
 
 def gate_verdicts(bridge: pd.DataFrame) -> dict[int, bool | None]:
-    """Each GATE_YEARS date: True/False if both sources answered there, None if
-    the bridge has no row for it (no API answer). The stage stops on a False,
-    and publishes LAST_YEAR only on a True.
+    """Return the gate verdict at each check date.
 
-    *bridge* is the local-vs-API bridge table (empty: every verdict None)."""
+    Parameters
+    ----------
+    bridge : pandas.DataFrame
+        Output of `bridge_table`; may be empty.
+
+    Returns
+    -------
+    dict
+        For each year of GATE_YEARS, whether the gate passed, or None when
+        the bridge has no row for it (no API answer). The stage stops on a
+        False and publishes LAST_YEAR only on a True.
+    """
     rows = bridge.set_index("year") if not bridge.empty else pd.DataFrame()
     return {y: (bool(rows.at[y, "gate_passed"]) if y in rows.index else None)
             for y in GATE_YEARS}
@@ -1102,9 +1383,9 @@ def gate_verdicts(bridge: pd.DataFrame) -> dict[int, bool | None]:
 # #####################################################################
 
 
-#: FIG-PR2: the SFH median premium figure in the long-run layout. Its x-limits
-#: (half a year of margin either side of 2009-2025) and y-axis top; the event
-#: labels sit at the policies figure's shares of the axis (LONG_RUN_LABEL_Y).
+#: The SFH median premium figure in the long-run layout: its x-limits (half a
+#: year of margin either side of 2009-2025) and y-axis top. The event labels
+#: sit at the policies figure's shares of the axis (LONG_RUN_LABEL_Y).
 SFH_PREMIUM_XLIM: tuple[str, str] = ("2009-07-01", "2026-07-01")
 SFH_PREMIUM_Y_MAX: float = 1200.0
 SFH_PREMIUM_YLABEL: str = (f"Median premium, owner-occupied single-family policies "
@@ -1116,15 +1397,27 @@ SFH_PREMIUM_NOTE: str = (
 
 
 def write_sfh_premium_figure(tbl: pd.DataFrame, events: pd.DataFrame, path: str) -> bool:
-    """The SFH median premium in 2024 dollars (SFH_PREMIUM_REAL_COLUMN), one solid
-    line with markers at the year-ends, in the long-run figure's layout
-    (write_long_run_figure, FIG-PR2): the three periods in the header strip, the
-    reform lines inside SFH_PREMIUM_XLIM with their labels along the bottom, y
-    from 0, horizontal grid only, no grey span (no year is missing), no title.
-    Nominal is not drawn (author ruling). Years without a value are not drawn.
+    """Draw the SFH median premium figure in the long-run layout.
 
-    *tbl* is the premium table, *events* read_reform_events', *path* the PNG
-    written. Returns write_long_run_figure's value."""
+    The figure shows the real median (SFH_PREMIUM_REAL_COLUMN) as one line
+    with markers at the year-ends, in the layout of `write_long_run_figure`
+    without the grey no-data span and with one tick per year. The nominal
+    median and years without a value are not drawn.
+
+    Parameters
+    ----------
+    tbl : pandas.DataFrame
+        Output of `sfh_premium_table`.
+    events : pandas.DataFrame
+        Output of `read_reform_events`.
+    path : str
+        PNG file to write.
+
+    Returns
+    -------
+    bool
+        The value of `write_long_run_figure`.
+    """
     obs = tbl[tbl[SFH_PREMIUM_REAL_COLUMN].notna()].reset_index(drop=True)
     return write_long_run_figure(
         obs, events, path, note=SFH_PREMIUM_NOTE, xlim=SFH_PREMIUM_XLIM, no_data_note=None,
@@ -1133,16 +1426,16 @@ def write_sfh_premium_figure(tbl: pd.DataFrame, events: pd.DataFrame, path: str)
         ylabel=SFH_PREMIUM_YLABEL)
 
 
-# --- FIG-LR: policies in force 1978-2025 (chapter 2 background) -------------
+# --- policies in force 1978-2025 (chapter 2 background) ---------------------
 #: The three narrative periods of the chapter: (title, start, end).
 LONG_RUN_PERIODS: tuple[tuple[str, str, str], ...] = (
     ("Part 1: 1968-2012", "1968-01-01", "2012-07-06"),
     ("Part 2: 2012-2021", "2012-07-06", "2021-10-01"),
     ("Part 3: 2021-present", "2021-10-01", "2026-01-01"))
-#: The header strip the period titles sit in (FIG-LR-d): its height as a share
-#: of the figure, directly on top of the plot.
+#: Height of the header strip that holds the period titles, as a share of the
+#: figure, directly on top of the plot.
 LONG_RUN_HEADER_FRAC: float = 0.05
-#: The x-limits: half a year of margin either side (FIG-LR-b).
+#: The x-limits: half a year of margin either side.
 LONG_RUN_XLIM: tuple[str, str] = ("1967-07-01", "2026-07-01")
 #: The policies figure's y-axis top (millions) and the two heights its event
 #: labels alternate between; the SFH premium figure keeps the same shares.
@@ -1150,7 +1443,7 @@ LONG_RUN_Y_MAX: float = 6.5
 LONG_RUN_LABEL_Y: tuple[float, float] = (0.12, 1.55)
 #: The last year drawn from FEMA's published counts; the stage's series follows.
 LONG_RUN_FEMA_LAST_YEAR: int = 2008
-#: The header note over the no-data span (FIG-LR-e).
+#: The header note over the no-data span.
 LONG_RUN_NO_DATA_NOTE: str = "no published annual series before 1978"
 LONG_RUN_SOURCE_FEMA: str = "FEMA"
 LONG_RUN_SOURCE_OWN: str = "OpenFEMA reconstruction"
@@ -1161,26 +1454,59 @@ LONG_RUN_NOTE: str = (
 
 
 def read_reform_events(path: str) -> pd.DataFrame:
-    """The reform events, every column as text (a month-precision date stays YYYY-MM).
+    """Read the reform events with every column as text.
 
-    *path* is the events file. Returns the frame."""
+    A month-precision date stays YYYY-MM.
+
+    Parameters
+    ----------
+    path : str
+        Events file.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The events.
+    """
     return pd.read_csv(path, dtype=str, keep_default_na=False)
 
 
 def event_date(date: str) -> pd.Timestamp:
-    """An event's date; a month-precision date (YYYY-MM) is drawn on the 15th.
+    """Return the date at which an event is drawn.
 
-    *date* is the events file's date cell. Returns the timestamp."""
+    Parameters
+    ----------
+    date : str
+        Date cell of the events file; a month-precision date (YYYY-MM) is
+        drawn on the 15th.
+
+    Returns
+    -------
+    pandas.Timestamp
+        The date.
+    """
     return pd.Timestamp(date if len(date) == 10 else f"{date}-15")
 
 
 def long_run_table(fema: pd.DataFrame, series: pd.DataFrame) -> pd.DataFrame:
-    """One row per year 1978-2025: FEMA's published count to LONG_RUN_FEMA_LAST_YEAR,
-    the stage's own series from the next year on, joined without any adjustment.
+    """Join FEMA's published counts and the stage's series into one table.
 
-    *fema* is the FEMA_PIF_RELPATH table, *series* the stage's series. Returns
-    year, policies_in_force, source and fema_published (FEMA's count in the
-    overlap years 2009-2018, empty elsewhere)."""
+    FEMA's counts run to LONG_RUN_FEMA_LAST_YEAR and the stage's series
+    from the next year on, joined without any adjustment.
+
+    Parameters
+    ----------
+    fema : pandas.DataFrame
+        The FEMA_PIF_RELPATH table.
+    series : pandas.DataFrame
+        The stage's published series.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per year with year, policies_in_force, source and
+        fema_published (FEMA's count in the overlap years, empty elsewhere).
+    """
     a = fema.loc[fema["year"] <= LONG_RUN_FEMA_LAST_YEAR, ["year", "policies_in_force"]]
     a = a.assign(source=LONG_RUN_SOURCE_FEMA)
     b = series.loc[series["year"] > LONG_RUN_FEMA_LAST_YEAR, ["year", "policies_in_force"]]
@@ -1197,13 +1523,24 @@ def long_run_table(fema: pd.DataFrame, series: pd.DataFrame) -> pd.DataFrame:
 
 def draw_reform_events(ax, events: pd.DataFrame, label_y: tuple[float, float],
                        xlim: tuple[str, str]) -> None:
-    """The reform lines of the long-run layout, one home for FIG-LR and the SFH
-    premium figure (FIG-PR2): a thin vertical line per event inside *xlim*, the
-    period boundaries (BW-12, Risk Rating 2.0) heavier, each short label rotated
-    and right-aligned against its line, alternating between the two heights of
-    *label_y* (data units) in date order.
+    """Draw the reform lines of the long-run layout for both figures.
 
-    *ax* is the plot, *events* read_reform_events' frame. Returns nothing."""
+    Each event inside `xlim` gets a thin vertical line, the period
+    boundaries (BW-12, Risk Rating 2.0) a heavier one. Each short label is
+    rotated and right-aligned against its line, alternating between the
+    two heights of `label_y` in date order.
+
+    Parameters
+    ----------
+    ax : matplotlib.axes.Axes
+        The plot.
+    events : pandas.DataFrame
+        Output of `read_reform_events`.
+    label_y : tuple of float
+        The two label heights in data units.
+    xlim : tuple of str
+        The x-limits as ISO dates.
+    """
     x_lo, x_hi = (pd.Timestamp(d) for d in xlim)
     inside = [e for _, e in events.iterrows() if x_lo <= event_date(e["date"]) <= x_hi]
     for i, e in enumerate(inside):
@@ -1221,21 +1558,38 @@ def draw_long_run(ax, table: pd.DataFrame, events: pd.DataFrame,
                   label_y: tuple[float, float] = LONG_RUN_LABEL_Y,
                   ylabel: str = "Policies in force (millions)",
                   xlim: tuple[str, str] = LONG_RUN_XLIM, shade_no_data: bool = True) -> None:
-    """Draw the plot of the long-run figure on *ax*: one line of the policies in
-    force at each year-end, a thin vertical line per event with its short label
-    staggered along the bottom - the two period boundaries (BW-12, Risk Rating
-    2.0) drawn heavier (draw_reform_events) - and the no-data span from the
-    programme's start to the first data point shaded (FIG-LR-c). The period
-    titles and the pre-1978 note are not drawn here: they sit in the header
-    strip above the plot (draw_period_header, FIG-LR-d, FIG-LR-e).
+    """Draw the plot of the long-run figure.
 
-    *table* is long_run_table's frame, *events* read_reform_events'. The rest
-    draws another series in the same layout (FIG-PR2, the SFH median premium):
-    *column* of *table* divided by *scale* is the line, *y_max* the top of the
-    y-axis, *label_y* the two event-label heights, *ylabel* the y-axis label,
-    *xlim* the x-limits, *shade_no_data* whether the no-data span is drawn; the
-    defaults are the policies figure's. The data line carries gid *column*.
-    Returns nothing."""
+    The plot shows one line of the series at each year-end, the reform
+    lines of `draw_reform_events`, and a shaded no-data span from the
+    programme's start to the first data point. The period titles and the
+    pre-1978 note sit in the header strip (`draw_period_header`). The
+    defaults draw the policies figure; the SFH premium figure overrides
+    them.
+
+    Parameters
+    ----------
+    ax : matplotlib.axes.Axes
+        The plot.
+    table : pandas.DataFrame
+        Output of `long_run_table`, or the premium table.
+    events : pandas.DataFrame
+        Output of `read_reform_events`.
+    column : str, default "policies_in_force"
+        Column of `table` drawn as the line; also the line's gid.
+    scale : float, default 1e6
+        Divisor applied to `column`.
+    y_max : float, default LONG_RUN_Y_MAX
+        Top of the y-axis.
+    label_y : tuple of float, default LONG_RUN_LABEL_Y
+        The two event-label heights in data units.
+    ylabel : str, default "Policies in force (millions)"
+        The y-axis label.
+    xlim : tuple of str, default LONG_RUN_XLIM
+        The x-limits as ISO dates.
+    shade_no_data : bool, default True
+        Whether to shade the no-data span.
+    """
     x_lo, x_hi = (pd.Timestamp(d) for d in xlim)
     x = [pd.Timestamp(int(y), 12, 31) for y in table["year"]]
     if shade_no_data:
@@ -1244,8 +1598,8 @@ def draw_long_run(ax, table: pd.DataFrame, events: pd.DataFrame,
     ax.plot(x, table[column].astype(float) / scale, "-", color="#1f4e79",
             lw=1.8, marker="o", ms=3, zorder=3, gid=column)
     draw_reform_events(ax, events, label_y, xlim)
-    # half a year of margin: the 2025 marker clears the right spine, NFIA 1968
-    # the left one (FIG-LR-b)
+    # Half a year of margin: the 2025 marker clears the right spine, NFIA 1968
+    # the left one.
     ax.set_xlim(x_lo, x_hi)
     ax.set_ylim(0, y_max)
     ax.set_ylabel(ylabel, fontsize=GL.STYLE_AXIS_LABEL)
@@ -1257,22 +1611,34 @@ def draw_long_run(ax, table: pd.DataFrame, events: pd.DataFrame,
 def draw_period_header(fig, ax, table: pd.DataFrame,
                        xlim: tuple[str, str] = LONG_RUN_XLIM,
                        no_data_note: str | None = LONG_RUN_NO_DATA_NOTE) -> list[tuple]:
-    """The header strip of the long-run figure (FIG-LR-d): a thin axes of
-    LONG_RUN_HEADER_FRAC of the figure's height on top of *ax* (shared x, no
-    gap, no ticks, no spines), one box per period spanning its dates - the first
-    from the left x-limit, the open-ended last to the right one, so the strip
-    spans the plot's full width - light grey with a thin
-    dark border, adjacent boxes sharing their border line, the title centred in
-    one line at GL.STYLE_ANNOT. Inside the Part 1 box, above the plot's grey
-    no-data span (the left x-limit to the first data point), the pre-1978 note,
-    left-aligned at 7 pt (FIG-LR-e).
+    """Draw the header strip with the period titles above the plot.
 
-    *fig* is the figure, *ax* the plot, already laid out, *table* long_run_table's
-    frame (its first year-end bounds the note). *xlim* is the plot's x-limits
-    and *no_data_note* the note (None: no note, for a figure without a no-data
-    span - FIG-PR2); the defaults are the policies figure's. Returns one (text,
-    x0, x1, fallback text, fallback size) per label, x in date numbers, for
-    fit_period_titles."""
+    The strip is a thin axes of LONG_RUN_HEADER_FRAC of the figure's height
+    on top of `ax`, sharing its x-axis, without gap, ticks or spines. It
+    holds one light grey box per period with the title centred in one line
+    at GL.STYLE_ANNOT; the outer boxes run to the x-limits. Inside the
+    Part 1 box, above the grey no-data span, the pre-1978 note sits
+    left-aligned at 7 pt.
+
+    Parameters
+    ----------
+    fig : matplotlib.figure.Figure
+        The figure.
+    ax : matplotlib.axes.Axes
+        The plot, already laid out.
+    table : pandas.DataFrame
+        The plotted table; its first year-end bounds the note.
+    xlim : tuple of str, default LONG_RUN_XLIM
+        The plot's x-limits as ISO dates.
+    no_data_note : str or None, default LONG_RUN_NO_DATA_NOTE
+        The note; None draws none, for a figure without a no-data span.
+
+    Returns
+    -------
+    list of tuple
+        One (text, x0, x1, fallback text, fallback size) per label, x in
+        date numbers, for `fit_period_titles`.
+    """
     import matplotlib.dates as mdates
     import matplotlib.transforms as mtransforms
     from matplotlib.patches import Rectangle
@@ -1284,8 +1650,8 @@ def draw_period_header(fig, ax, table: pd.DataFrame,
     out = []
     for k, (title, start, end) in enumerate(LONG_RUN_PERIODS):
         last = k == len(LONG_RUN_PERIODS) - 1
-        # the outer boxes run to the x-limits, so the strip spans the plot's full
-        # width, flush with both spines (FIG-LR-d2)
+        # The outer boxes run to the x-limits, so the strip spans the plot's
+        # full width, flush with both spines.
         x0 = mdates.date2num(x_lo if k == 0 else pd.Timestamp(start))
         x1 = mdates.date2num(x_hi if last else pd.Timestamp(end))
         hax.add_patch(Rectangle((x0, 0), x1 - x0, 1, facecolor="#e8e8e8",
@@ -1306,12 +1672,16 @@ def draw_period_header(fig, ax, table: pd.DataFrame,
 
 
 def fit_period_titles(header: list[tuple]) -> None:
-    """Fall back to the two-line form (at its own size) for each header label
-    whose one line is wider than its span less a 3 pt pad on either side
-    (measured on the drawn figure, after layout): a period title in its box,
-    the pre-1978 note over the no-data span.
+    """Switch header labels that do not fit their span to the two-line form.
 
-    *header* is draw_period_header's list. Returns nothing."""
+    A label falls back when its one-line width, measured on the drawn
+    figure after layout, exceeds its span less a 3 pt pad on either side.
+
+    Parameters
+    ----------
+    header : list of tuple
+        Output of `draw_period_header`.
+    """
     for text, x0, x1, fallback, fallback_size in header:
         fig = text.figure
         r = fig.canvas.get_renderer()
@@ -1327,27 +1697,46 @@ def write_long_run_figure(table: pd.DataFrame, events: pd.DataFrame, path: str,
                           no_data_note: str | None = LONG_RUN_NO_DATA_NOTE,
                           tick_years: int | None = 5, title: str | None = None,
                           **draw) -> bool:
-    """The chapter 2 background figure: NFIP policies in force 1978-2025 as one
-    line, the reforms marked (draw_long_run), the three periods titled in a
-    header strip on top of the plot (draw_period_header, fit_period_titles), the
-    source note printed for the caption; no title and no in-figure note (the
-    caption carries both, author ruling 2026-10-20).
+    """Write the chapter 2 figure of NFIP policies in force, 1978-2025.
 
-    *table* is long_run_table's frame, *events* read_reform_events', *path* the
-    PNG written. The rest draws another series in the same layout (FIG-PR2, the
-    SFH median premium): *note* is the source note, *xlim* the x-limits,
-    *no_data_note* the header note over the grey no-data span (None: neither is
-    drawn), *tick_years* the x-tick step in years (None: one tick at each
-    plotted year-end, labelled with its year), *title* the figure title
-    (None: none), and *draw* passes on to
-    draw_long_run; the defaults are the policies figure's. Returns False when
-    matplotlib is unavailable, True otherwise."""
+    The figure shows the series as one line with the reforms marked
+    (`draw_long_run`) and the three periods titled in the header strip. The
+    source note is printed for the caption; the figure has no title and no
+    in-figure note, because the caption carries both. The defaults draw the
+    policies figure; the SFH premium figure overrides them.
+
+    Parameters
+    ----------
+    table : pandas.DataFrame
+        Output of `long_run_table`, or the premium table.
+    events : pandas.DataFrame
+        Output of `read_reform_events`.
+    path : str
+        PNG file to write.
+    note : str, default LONG_RUN_NOTE
+        Source note printed for the caption.
+    xlim : tuple of str, default LONG_RUN_XLIM
+        The x-limits as ISO dates.
+    no_data_note : str or None, default LONG_RUN_NO_DATA_NOTE
+        Header note over the grey no-data span; None draws neither.
+    tick_years : int or None, default 5
+        X-tick step in years; None puts one tick at each plotted year-end.
+    title : str or None, optional
+        Figure title; None draws none.
+    **draw
+        Passed on to `draw_long_run`.
+
+    Returns
+    -------
+    bool
+        False when matplotlib is unavailable, True otherwise.
+    """
     try:
         import matplotlib
         matplotlib.use("Agg")
         import matplotlib.dates as mdates
         import matplotlib.pyplot as plt
-    except ImportError as exc:     # D4.4: only a missing matplotlib skips the figure
+    except ImportError as exc:     # only a missing matplotlib skips the figure
         print(f"  figure skipped: matplotlib unavailable ({type(exc).__name__}: {exc})")
         return False
 
@@ -1364,8 +1753,8 @@ def write_long_run_figure(table: pd.DataFrame, events: pd.DataFrame, path: str,
     if title:
         fig.suptitle(title, fontsize=GL.STYLE_TITLE, y=0.995, va="top")
         title_frac = 0.06
-    # the plot is laid out first, leaving the strip's height (and the title's)
-    # free at the top; the strip is then placed on the plot's top spine (FIG-LR-d)
+    # Lay out the plot first, leaving the strip's height (and the title's) free
+    # at the top; then place the strip on the plot's top spine.
     fig.tight_layout(rect=(0, 0, 1, 1 - LONG_RUN_HEADER_FRAC - title_frac))
     fit_period_titles(draw_period_header(fig, ax, table, xlim=xlim,
                                          no_data_note=no_data_note))
@@ -1382,20 +1771,31 @@ def write_long_run_figure(table: pd.DataFrame, events: pd.DataFrame, path: str,
 def main(allow_dirty: bool = False, force: bool = False,
          use_api: bool = True, offline: bool = False,
          api_all_years: bool = False) -> None:
-    """Build the series, validate it, and write the tables. Orchestration only.
+    """Build the series, validate it, and write the tables and figures.
 
-    Primary run only. Checks a clean working tree (unless *allow_dirty*) and
-    the declared inputs (stale ones refused unless *force*); stops before the
-    scan when a CPI-U year is missing. *use_api* runs the OpenFEMA pass (without
-    it the last year is written as NA), *offline* uses the cached responses
-    only, *api_all_years* also queries every year the extract covers. Writes the
-    tables under output/tables/pipeline/nfip_long_run/, the figures under
-    output/figures/diagnostics/ and the manifest. Returns nothing."""
-    # Author decision 3, 2026-08-25: this stage is defined for the primary
-    # pass on the primary universe only. Its paths would resolve under a
-    # pass, which is exactly why the refusal is explicit — a resolvable
-    # path is not a specified design.
-    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
+    Parameters
+    ----------
+    allow_dirty : bool, default False
+        Run on a dirty git working tree.
+    force : bool, default False
+        Run although a declared input is stale.
+    use_api : bool, default True
+        Run the OpenFEMA API pass; without it the last year is NA.
+    offline : bool, default False
+        Use only the cached API responses.
+    api_all_years : bool, default False
+        Also query the API for every year the extract covers.
+
+    Raises
+    ------
+    RuntimeError
+        If a required API year fails, a gate fails or cannot be evaluated,
+        a sanity check fails, or policyCount has invalid values.
+    """
+    # The stage is defined for the primary pass on the primary universe only.
+    # Its paths would resolve under a pass, so the refusal is explicit: a
+    # resolvable path is not a specified design.
+    core_io.utf8_console()      # UTF-8 console, whatever the caller set
     core_io.require_primary_run("15_nfip_long_run_policy_count")
     started = time.time()
     base_dir = BASE_DIR
@@ -1410,9 +1810,8 @@ def main(allow_dirty: bool = False, force: bool = False,
 
     raw_path = os.path.join(base_dir, RAW_RELPATH)
     raw_sql_path = raw_path.replace("\\", "/")
-    # CL-4.11: stop BEFORE the scan if a CPI-U year is missing (no nominal-only).
-    # Every requested year comes from the extract (F-105, 2026-10-05); LAST_YEAR
-    # is published only behind its own API check (below).
+    # Stop before the scan if a CPI-U year is missing. Every requested year comes
+    # from the extract; LAST_YEAR is published only behind its own API check.
     local_years = list(REQUESTED_YEARS)
     sfh_cpi = load_sfh_cpi(base_dir, local_years)
     out_dir = os.path.join(RUN_ROOT, OUT_DIR)
@@ -1451,12 +1850,9 @@ def main(allow_dirty: bool = False, force: bool = False,
               f"policies={r.policies_in_force:>10,}")
 
     # --- the API, single vintage -----------------------------------------
-    # The API is REQUIRED for the two GATE_YEARS and optional for the rest: both
-    # sources are compared at VINTAGE_BRIDGE_YEAR and at LAST_YEAR; without both,
-    # LAST_YEAR cannot be published at all.
-    # Every other year is a cross-check, so a third-party outage there degrades
-    # the evidence rather than the deliverable — it is recorded as a warning
-    # instead of failing a run whose required output is already complete.
+    # The API is required for the two GATE_YEARS; without both, LAST_YEAR cannot
+    # be published. Every other year is a cross-check, so an outage there
+    # narrows the evidence, not the deliverable, and is recorded as a warning.
     client = None
     nat_api = pd.DataFrame()
     api_failures: dict[int, str] = {}
@@ -1464,20 +1860,16 @@ def main(allow_dirty: bool = False, force: bool = False,
         print("\n[2] OpenFEMA v2 API — refreshed source (dataset frozen 2026-06-01)")
         client = OpenFemaClient(os.path.join(base_dir, API_CACHE_RELPATH), offline=offline)
         required = list(GATE_YEARS)
-        # Required years FIRST, deliberately. The endpoint sheds load and a
-        # cross-check year can take many minutes of backoff; querying in year
-        # order would leave the deliverable queued behind work that is optional
-        # by construction, and an outage late in the run would then cost the
-        # series rather than the cross-check it was supposed to cost.
+        # Query the required years first. A cross-check year can take many
+        # minutes of backoff, and an outage late in the run should cost the
+        # cross-check, not the series.
         optional = [y for y in REQUESTED_YEARS if y not in required] if api_all_years else []
         recs = []
         optional_started = None
         for y in required + optional:
-            # The optional phase is bounded. A shed request retries with backoff,
-            # and a year that keeps being shed can absorb hours across its ~50
-            # partition queries — for evidence that is, by construction, a bonus.
-            # Cached years cost nothing and are always taken; the budget only
-            # stops the run from chasing an endpoint that is refusing to serve.
+            # The optional phase has a time budget: a year that keeps being shed
+            # can absorb hours across its ~50 partition queries. Cached years
+            # cost almost nothing against the budget.
             if y in optional:
                 if optional_started is None:
                     optional_started = time.time()
@@ -1552,12 +1944,9 @@ def main(allow_dirty: bool = False, force: bool = False,
         gate_passed = True
 
     # --- the published series --------------------------------------------
-    # Every year comes from the local extract: a checksummed, archived file that
-    # will still exist after
-    # OpenFEMA v2 is withdrawn (author decision 2026-10-05, F-105). LAST_YEAR is
-    # published only when its own local-vs-API check passed (a failed check has
-    # already stopped the run); without an API answer it is NA in the count
-    # and premium tables alike.
+    # LAST_YEAR is published only when its own local-vs-API check passed (a
+    # failed check has already stopped the run); without an API answer it is NA
+    # in the count and premium tables alike.
     publish_last = bool(gate_passed) and not nat_api.empty
     withheld: dict[int, str] = {} if publish_last else {LAST_YEAR: (
         f"{LAST_YEAR} not published: no API answer was read in this run, so its "
@@ -1647,7 +2036,7 @@ def main(allow_dirty: bool = False, force: bool = False,
             "active rows. The national total is a sum of this field; publishing it "
             "without understanding those values would be unsound.")
     sfh, sfh_prem = sfh_safety_and_premium(con, raw_sql_path, local_years)
-    # CL-4.11: the SFH median must reproduce 03's file at 2023 and 2024.
+    # The SFH median must reproduce 03's file at 2023 and 2024.
     sfh_reference = sfh_analysis_medians(
         con, os.path.join(base_dir, ANALYSIS_RELPATH).replace(os.sep, "/"), sfh_prem)
     assert_sfh_matches_analysis(sfh_prem, sfh_reference)
@@ -1670,14 +2059,14 @@ def main(allow_dirty: bool = False, force: bool = False,
                         "nfip_policies_in_force_validation_2009_2018.csv",
                         written, base_dir)
     core_io.write_table(sfh_tbl, out_dir, SFH_PREMIUM_TABLE, written, base_dir)
-    # FIG-LR: the long-run table; the events it marks are read from the reference.
+    # The long-run table; the events it marks are read from the reference.
     fema_ref = pd.read_csv(os.path.join(base_dir, FEMA_PIF_RELPATH))
     events = read_reform_events(os.path.join(base_dir, REFORM_EVENTS_RELPATH))
     long_run = long_run_table(fema_ref, series)
     core_io.write_table(long_run, out_dir, LONG_RUN_TABLE, written, base_dir)
 
-    # The two figures of the thesis (CL-5.2): Figure 3, the owner-SFH median
-    # premium, and Figure 2, policies in force 1978-2025.
+    # Figure 3, the owner-SFH median premium, and Figure 2, policies in force
+    # 1978-2025.
     fig_written: list[str] = []
     fig_path = os.path.join(base_dir, FIG_DIR, SFH_PREMIUM_FIG)
     if write_sfh_premium_figure(sfh_tbl, events, fig_path):
@@ -1780,7 +2169,7 @@ def main(allow_dirty: bool = False, force: bool = False,
                 "fixed_before_comparison": True,
                 "check_dates": [_MATCH.in_force_snapshot_date(y) for y in GATE_YEARS],
                 "passed": gate_passed,
-                # The gate's own numbers, since CL-5.10 no bridge table is written.
+                # The gate's own numbers; no bridge table is written.
                 "pct_difference_local_vs_api": (
                     {} if bridge.empty else
                     {str(int(r.year)): float(r.policies_pct_difference)
@@ -1799,7 +2188,7 @@ def main(allow_dirty: bool = False, force: bool = False,
                 "the thesis analytical sample and not the CER. It identifies no "
                 "causal effect of Risk Rating 2.0 or of any other reform; movements "
                 "around a reform date are description, not estimation."),
-            # Figures are untracked; their sha256 is tracked here (CL-3.5).
+            # Figures are untracked; their sha256 is tracked here.
             "figure_sha256": core_io.figure_hashes(fig_written, base_dir),
         },
     )

@@ -1,24 +1,17 @@
-"""test_sq1_policy_level_ct_join.py - 09's policy-level record joins Connecticut
+"""Tests that 09's policy-level record keeps Connecticut policies.
 
-COVERS    09_SQ1_national.{policy_level_premium_and_coverage, ct_geography_paths,
-          stage_inputs}
-PINS      monkeypatched: core_geo.ct_tract_map
-FIXTURES  a synthetic in-force parquet in tmp_path
-DATA      synthetic only
-REGISTER  F-137
+07 renames Connecticut's legacy tract GEOIDs to planning-region GEOIDs,
+but the policies carry the legacy codes. 09's policy-level record
+(`policy_level_premium_and_coverage`) therefore renames them with
+core_geo.harmonize_ct_tracts and 07's two Census files before the join.
+The tests pin that a legacy CT policy reaches its planning-region key, a
+non-CT policy is counted as without the rename, an empty CT path turns
+the rename off (07's convention), and a missing CT file raises.
 
-WHAT BROKE. 07 renames Connecticut's legacy tract GEOIDs to the planning-region
-GEOIDs, so the retained tracts of fiar_tract carry the new keys; the policies in
-nfip_sfh_analysis.parquet carry the raw (legacy) codes. 09's policy-level record
-joined the raw codes to the renamed keys, and every Connecticut policy fell out
-of the premium and coverage columns of tables 03 and 05 (about 13,700 a year).
-
-THE FIX renames the policies' codes with 07's own function,
-core_geo.harmonize_ct_tracts, and 07's two Census files before the join. These
-tests pin, on a mini frame: a legacy CT policy reaches its planning-region key;
-a non-CT policy is counted exactly as before; the policy count equals the tract
-sample's; an empty CT path keeps the rename off deliberately (07's convention);
-and a missing CT file raises instead of dropping Connecticut quietly.
+Notes
+-----
+Synthetic data only: an in-force parquet in tmp_path, with
+core_geo.ct_tract_map monkeypatched.
 """
 from __future__ import annotations
 
@@ -36,17 +29,39 @@ LEGACY, RENAMED, OTHER, NOT_RETAINED = ("09001010100", "09120010100",
 
 @pytest.fixture(scope="module")
 def m09():
-    """09_SQ1_national.py, loaded once for the module."""
+    """Load 09_SQ1_national.py once for the module.
+
+    Returns
+    -------
+    module
+        The loaded stage module.
+    """
     return helpers.load_stage("09_SQ1_national.py", "_sq1_national_f137")
 
 
 @pytest.fixture()
 def world(tmp_path, monkeypatch, m09):
-    """Four policies in force on 2024-12-31 and two retained tracts.
+    """Build four policies in force on 2024-12-31 and two retained tracts.
 
-    Two policies carry the LEGACY code of a Connecticut tract whose retained
-    key is the planning-region GEOID, one carries a retained non-CT tract, one
-    a tract outside the sample."""
+    Two policies carry the legacy code of a Connecticut tract whose
+    retained key is the planning-region GEOID, one carries a retained
+    non-CT tract, and one a tract outside the sample.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Directory for the policy parquet and the two empty Census files.
+    monkeypatch : pytest.MonkeyPatch
+        Replaces core_geo.ct_tract_map with a fixed legacy-to-renamed map.
+    m09 : module
+        The loaded 09 stage.
+
+    Returns
+    -------
+    dict
+        Paths under the keys nfip, crosswalk and ct, and the tract sample
+        frame under sample.
+    """
     monkeypatch.setattr(m09.core_geo, "ct_tract_map",
                         lambda crosswalk, ct: {LEGACY: RENAMED})
     n = 4
@@ -68,6 +83,22 @@ def world(tmp_path, monkeypatch, m09):
 
 
 def _record(m09, world, ct_path):
+    """Run 09's policy-level record for 2024 on the synthetic world.
+
+    Parameters
+    ----------
+    m09 : module
+        The loaded 09 stage.
+    world : dict
+        The `world` fixture.
+    ct_path : str
+        Connecticut relationship file; empty turns the rename off.
+
+    Returns
+    -------
+    dict
+        The record returned by `policy_level_premium_and_coverage`.
+    """
     return m09.policy_level_premium_and_coverage(
         duckdb.connect(), world["nfip"], world["sample"]["fips11"], 2024,
         crosswalk_path=world["crosswalk"], ct_relationship_path=ct_path)
@@ -86,9 +117,11 @@ def test_the_policy_count_equals_the_tract_sample(m09, world):
 
 
 def test_a_non_ct_policy_is_counted_as_before(m09, world):
-    """Without the rename (empty path, 07's deliberate-off convention) only the
-    non-CT policy joins: exactly the pre-fix result, and the non-CT policy's
-    own statistics do not depend on the rename."""
+    """Check that without the rename only the non-CT policy joins.
+
+    An empty CT path turns the rename off, as in 07, and the non-CT
+    policy's statistics do not depend on the rename.
+    """
     rec = _record(m09, world, "")
     assert rec["n_policies"] == 1
     assert rec["policy_level_mean_premium"] == pytest.approx(500.0)
@@ -101,7 +134,7 @@ def test_a_missing_ct_file_raises(m09, world, tmp_path):
 
 
 def test_09_declares_the_two_census_files(m09, tmp_path):
-    """The files the rename reads are declared inputs, at 07's paths."""
+    """Check that the files the rename reads are declared at 07's paths."""
     crosswalk, ct = m09.ct_geography_paths(str(tmp_path))
     declared = {os.path.normpath(i.path)
                 for i in m09.stage_inputs(str(tmp_path / "data" / "processed"),

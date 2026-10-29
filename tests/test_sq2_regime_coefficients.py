@@ -1,42 +1,17 @@
-"""test_sq2_regime_coefficients.py - 10d describes the fit 10 reported
+"""Tests that 10d's regime decomposition describes the fit 10 reported.
 
-COVERS    10_SQ2_threshold.controls_for; 10d_SQ2_regime_coefficients.main;
-          core_io.load_sibling
-PINS      source text read by the tests (text pins); runs git (git history /
-          working-tree state)
-FIXTURES  tr, mod, summary, coefs, means, identifiers
-DATA      reads tracked output/ tables
-REGISTER  D-C
+10d_SQ2_regime_coefficients.py refits each cell at its tau_hat to recover
+the HC0 covariance, which 10_SQ2_threshold.py does not persist. A refit
+could describe a different sample, control set or column order, so the
+tests require 10d's beta row to reproduce 10's summary exactly (absolute
+difference 0) on all twelve cells. They also pin the post-selection
+caveat on every output row, the coefficient set from controls_for, the
+Wald algebra, the control means, and that 10d reaches no verdict.
 
-PURPOSE
--------
-10d_SQ2_regime_coefficients.py refits each cell at its tau_hat to recover the HC0
-covariance, because 10_SQ2_threshold.py persists fitted values but not vcov. A
-refit is a second estimation, and a second estimation is a chance to describe a
-DIFFERENT model from the one the thesis reports — a different sample, a different
-control set, a different design-matrix column order.
-
-The tie-down is exact reproduction: 10d's `beta` row is the same contrast that
-10's `regime_relationship()` reports as delta_beta, so on every one of the twelve
-cells the four shared quantities must agree to ABS DIFF 0 — not to a tolerance.
-Anything above zero means the refit is not the reported fit, and the whole file
-is then describing something else.
-
-WHAT ELSE IS PINNED
--------------------
-* The caveat is on EVERY row of BOTH outputs. A decomposition of a post-selection
-  fit read without it is read as an existence test, which is precisely the
-  misreading this stage exists to prevent.
-* The coefficient set per cell is exactly what `controls_for()` returns, plus
-  alpha and beta. A control silently added or dropped would change the Wald df.
-* Single-restriction Wald == z^2, the algebraic identity that would break first
-  if the R matrix or the contrast were built wrong.
-* 10d reaches no verdict: it neither imports nor names `assign_h3_verdict`, and
-  writes no column a verdict could be read out of.
-
-RUN
----
-  conda run -n python_course python -m pytest tests/test_sq2_regime_coefficients.py -v
+Notes
+-----
+Reads the tracked tables and manifest under output/tables/sq2/primary/,
+skipped when absent, and parses 10d's source.
 """
 
 from __future__ import annotations
@@ -69,6 +44,20 @@ KEY = ["threshold_variable", "outcome", "specification"]
 
 
 def _read(path: str, label: str) -> pd.DataFrame:
+    """Read a 10d output table, or skip the test when it is absent.
+
+    Parameters
+    ----------
+    path : str
+        Path of the CSV.
+    label : str
+        File name used in the skip message.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The table, read with round-trip float precision.
+    """
     if not os.path.exists(path):
         pytest.skip(f"{label} absent; run 10d_SQ2_regime_coefficients.py first")
     return pd.read_csv(path, float_precision="round_trip")
@@ -76,31 +65,61 @@ def _read(path: str, label: str) -> pd.DataFrame:
 
 @pytest.fixture(scope="module")
 def tr():
-    """10_SQ2_threshold.py, loaded once for the module."""
+    """Load 10_SQ2_threshold.py once for the module.
+
+    Returns
+    -------
+    module
+        The loaded stage module.
+    """
     return core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_regime_coef_test")
 
 
 @pytest.fixture(scope="module")
 def mod():
-    """10d_SQ2_regime_coefficients.py, loaded once for the module."""
+    """Load 10d_SQ2_regime_coefficients.py once for the module.
+
+    Returns
+    -------
+    module
+        The loaded stage module.
+    """
     return core_io.load_sibling("10d_SQ2_regime_coefficients.py", "_sq2_regime_coef_test")
 
 
 @pytest.fixture(scope="module")
 def summary() -> pd.DataFrame:
-    """threshold_h3_summary.csv."""
+    """Read threshold_h3_summary.csv, the summary 10 reports.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The summary table.
+    """
     return _read(SUMMARY_PATH, "threshold_h3_summary.csv")
 
 
 @pytest.fixture(scope="module")
 def coefs() -> pd.DataFrame:
-    """threshold_h3_regime_coefficients.csv."""
+    """Read threshold_h3_regime_coefficients.csv, written by 10d.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The coefficient and joint-Wald table.
+    """
     return _read(COEF_PATH, "threshold_h3_regime_coefficients.csv")
 
 
 @pytest.fixture(scope="module")
 def means() -> pd.DataFrame:
-    """threshold_h3_control_means.csv."""
+    """Read threshold_h3_control_means.csv, written by 10d.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The control means per regime.
+    """
     return _read(MEANS_PATH, "threshold_h3_control_means.csv")
 
 
@@ -109,7 +128,7 @@ def means() -> pd.DataFrame:
 # =============================================================
 
 class TestReproducesTheReportedFit:
-    """Exact, not approximate. A tolerance here would hide a different model."""
+    """Exact, not approximate: a tolerance would hide a different model."""
 
     @pytest.mark.parametrize("summary_col,coef_col", [
         ("beta_below", "estimate_below"),
@@ -131,8 +150,7 @@ class TestReproducesTheReportedFit:
             f"NOT the fit 10 reported, so its decomposition describes another model.")
 
     def test_regime_sizes_match_the_reported_split(self, summary, coefs):
-        """10 reports its own n_below/n_above. The refit must land on the SAME
-        split, not merely on a sample of the same total size."""
+        """Check that the refit lands on 10's split, not only its total size."""
         beta = coefs[(coefs["row_kind"] == "coefficient")
                      & (coefs["coefficient"] == "beta")]
         merged = summary.merge(beta, on=KEY, suffixes=("_s", "_c"))
@@ -146,7 +164,7 @@ class TestReproducesTheReportedFit:
             "a different estimation sample")
 
     def test_tau_hat_is_read_not_reestimated(self, summary, coefs):
-        """10d must not search a grid. Every tau it reports is the summary's."""
+        """Check that every tau 10d reports is the summary's, not a new search."""
         merged = summary.merge(coefs, on=KEY, suffixes=("_s", "_c"))
         assert (merged["tau_hat_s"] - merged["tau_hat_c"]).abs().max() == 0.0
 
@@ -213,8 +231,11 @@ class TestCoefficientSet:
 class TestWaldAlgebra:
 
     def test_single_restriction_wald_equals_z_squared(self, tr, coefs):
-        """With one control, W = z^2 exactly. This is the identity that breaks
-        first if R, the contrast or the covariance block is assembled wrongly."""
+        """Check W = z^2 for one control.
+
+        The identity breaks first if R, the contrast or the covariance block
+        is assembled wrongly.
+        """
         walds = coefs[(coefs["row_kind"] == "joint_wald")
                       & (coefs["wald_controls_df"] == 1)]
         assert len(walds) > 0, "no single-control cell to check the identity on"
@@ -276,8 +297,7 @@ class TestControlMeans:
         assert np.allclose(pooled, means["x_bar_pooled"], rtol=1e-12)
 
     def test_control_means_agree_with_the_coefficient_table(self, means, coefs):
-        """The same means appear on the control rows of the coefficient table;
-        two spellings of one number must not drift."""
+        """Check that the means equal those on the coefficient table's rows."""
         rows = coefs[(coefs["row_kind"] == "coefficient")
                      & (~coefs["coefficient"].isin(["alpha", "beta"]))]
         m = means.merge(rows, left_on=KEY + ["control"],
@@ -293,11 +313,17 @@ class TestControlMeans:
 
 @pytest.fixture(scope="module")
 def identifiers() -> set:
-    """Every NAME 10d actually references, from the AST.
+    """Collect every name 10d references, from its AST.
 
-    A raw text search cannot be used here: this stage's docstring names the very
-    functions it must not call, in order to say that it does not call them. Only
-    the parsed identifiers distinguish a call from a disclaimer.
+    Returns
+    -------
+    set
+        The ast.Name ids and ast.Attribute attrs of the stage source.
+
+    Notes
+    -----
+    A text search would not work: 10d's docstring names the functions it
+    must not call, to say that it does not call them.
     """
     tree = ast.parse(Path(STAGE_PATH).read_text(encoding="utf-8"))
     out: set = set()
@@ -337,6 +363,6 @@ class TestScopeOfTheStage:
         assert man.get("caveat") == mod.POST_SELECTION_CAVEAT
 
     def test_importable_without_running(self, mod):
-        """A __main__ guard, so tests and other stages can import it."""
+        """Check that the imported stage exposes main and the caveat."""
         assert hasattr(mod, "main") and callable(mod.main)
         assert hasattr(mod, "POST_SELECTION_CAVEAT")

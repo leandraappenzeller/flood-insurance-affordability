@@ -1,35 +1,15 @@
-"""helpers.py - helpers shared by several test modules
+"""Helpers shared by several test modules.
 
-COVERS    -
-PINS      -
-FIXTURES  -
-DATA      -
-REGISTER  D3.5; CL-4.12 (F-123); D4.4
+The module holds one copy of each helper that two or more test modules
+need: a stage loader, change-ledger look-ups, the empty-container
+footprint test, fixture-file writers and a synthetic threshold-data
+generator. The test modules call them through thin wrappers of their own
+names.
 
-One copy of each helper that two or more test modules used to define
-identically (D3.5, author's WEITER of 2026-10-05). The modules keep their own
-names for them as thin wrappers, so no test body changed. Plain functions, not
-fixtures: pytest.ini puts tests/ on the path, so a module imports them with
-`import helpers`.
-
-  load_stage                 a numbered src/ stage by file name
-                             (09b_upstream_alignment, ct_geography,
-                             sq1_appendix, stage07_repair, vintage_topology)
-  ledger_for,                the change-ledger look-ups of
-  licensed_columns           test_sq1_regression and test_sq2_regression,
-                             over the ledger the caller passes
-  scalar_leaves,             the two reference walks of the empty-container
-  empty_container_paths      footprint tests in the same two modules
-  empty_container_footprint_class
-                             those tests themselves, one class (D4.4)
-  write_crosswalk            the Census relationship file fixture of
-                             stage07_repair and vintage_topology
-  make_synthetic_threshold_data
-                             the known-threshold generator of test_threshold
-                             and test_threshold_h3
-  write_manifest_json,       the producer-manifest and file writers of
-  touch                      test_sq1_appendix and test_sq1_core (CL-4.12,
-                             F-123)
+Notes
+-----
+Plain functions, not fixtures: pytest.ini puts tests/ on the path, so a
+module imports them with `import helpers`.
 """
 
 from __future__ import annotations
@@ -50,8 +30,24 @@ SRC = os.path.join(REPO_ROOT, "src")
 # =============================================================
 
 def load_stage(filename: str, alias: str, directory: str = SRC):
-    """Import a numbered src/ module by path (its name starts with a digit), or a
-    module of another *directory* (scripts/)."""
+    """Import a module by file path.
+
+    Numbered src/ modules need this because their names start with a digit.
+
+    Parameters
+    ----------
+    filename : str
+        File name of the module, e.g. "09b_SQ1_robustness.py".
+    alias : str
+        Module name to import it under.
+    directory : str, default SRC
+        Directory that holds the file, e.g. scripts/.
+
+    Returns
+    -------
+    module
+        The executed module.
+    """
     spec = importlib.util.spec_from_file_location(alias, os.path.join(directory, filename))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -63,12 +59,38 @@ def load_stage(filename: str, alias: str, directory: str = SRC):
 # =============================================================
 
 def ledger_for(ledger: Iterable, artefact: str) -> list:
-    """Every entry of *ledger* covering *artefact*."""
+    """Return every ledger entry that covers one artefact.
+
+    Parameters
+    ----------
+    ledger : Iterable
+        Change-ledger entries with an `artefact` attribute.
+    artefact : str
+        Repository-relative artefact path.
+
+    Returns
+    -------
+    list
+        The entries whose `artefact` equals `artefact`.
+    """
     return [e for e in ledger if e.artefact == artefact]
 
 
 def licensed_columns(ledger: Iterable, artefact: str) -> set[str]:
-    """The union of columns any entry of *ledger* licenses for *artefact*."""
+    """Return the columns that any ledger entry licenses for an artefact.
+
+    Parameters
+    ----------
+    ledger : Iterable
+        Change-ledger entries with `artefact` and `columns` attributes.
+    artefact : str
+        Repository-relative artefact path.
+
+    Returns
+    -------
+    set of str
+        Union of the `columns` of the matching entries.
+    """
     cols: set[str] = set()
     for e in ledger_for(ledger, artefact):
         cols.update(e.columns)
@@ -76,8 +98,23 @@ def licensed_columns(ledger: Iterable, artefact: str) -> set[str]:
 
 
 def scalar_leaves(obj: object, prefix: str = "") -> dict[str, object]:
-    """The scalar leaves only, without the empty-container rule: the reference the
-    footprint test measures _flatten against."""
+    """Flatten a JSON tree to its scalar leaves.
+
+    Unlike regression_compare._flatten, empty containers yield no leaf;
+    the footprint test uses this as its reference.
+
+    Parameters
+    ----------
+    obj : object
+        JSON tree (dicts, lists and scalars).
+    prefix : str, default ""
+        Path prefix for the keys.
+
+    Returns
+    -------
+    dict
+        Slash path (list items as [i]) mapped to the scalar value.
+    """
     out: dict[str, object] = {}
     if isinstance(obj, dict):
         for k, v in obj.items():
@@ -91,7 +128,20 @@ def scalar_leaves(obj: object, prefix: str = "") -> dict[str, object]:
 
 
 def empty_container_paths(obj: object, prefix: str = "") -> list[str]:
-    """The paths of every empty dict or list inside *obj*."""
+    """Return the paths of every empty dict or list in a JSON tree.
+
+    Parameters
+    ----------
+    obj : object
+        JSON tree (dicts, lists and scalars).
+    prefix : str, default ""
+        Path prefix, in the form `scalar_leaves` uses.
+
+    Returns
+    -------
+    list of str
+        One path per empty container.
+    """
     out: list[str] = []
     if isinstance(obj, dict):
         if not obj:
@@ -111,7 +161,19 @@ def empty_container_paths(obj: object, prefix: str = "") -> list[str]:
 # =============================================================
 
 def write_manifest_json(path: str, script: str, pairs, extra=None) -> None:
-    """A minimal producer manifest at *path*: the script and its input digests."""
+    """Write a minimal producer manifest: the script and its input digests.
+
+    Parameters
+    ----------
+    path : str
+        Manifest path; its directory is created.
+    script : str
+        Value of the "script" key.
+    pairs : iterable of tuple of str
+        (path, sha256) pairs for the "inputs" list.
+    extra : dict or None, optional
+        Further top-level keys merged into the manifest.
+    """
     os.makedirs(os.path.dirname(path), exist_ok=True)
     body = {"script": script, "inputs": [{"path": p, "sha256": d} for p, d in pairs]}
     body.update(extra or {})
@@ -120,7 +182,15 @@ def write_manifest_json(path: str, script: str, pairs, extra=None) -> None:
 
 
 def touch(path: str, payload: bytes = b"x") -> None:
-    """Write *payload* to *path*, creating its directory."""
+    """Write bytes to a file, creating its directory.
+
+    Parameters
+    ----------
+    path : str
+        File path.
+    payload : bytes, default b"x"
+        Content to write.
+    """
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "wb") as fh:
         fh.write(payload)
@@ -131,7 +201,22 @@ def touch(path: str, payload: bytes = b"x") -> None:
 # =============================================================
 
 def write_crosswalk(tmp_path, header: str, rows) -> str:
-    """Write *header* and pipe-joined *rows* as tab20_fixture.txt; its path."""
+    """Write a Census relationship-file fixture as tab20_fixture.txt.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Directory to write into (pytest's tmp_path).
+    header : str
+        Header line.
+    rows : iterable of sequence
+        Data rows; each is written pipe-joined.
+
+    Returns
+    -------
+    str
+        Path of the written file.
+    """
     lines = [header] + ["|".join(str(v) for v in r) for r in rows]
     p = tmp_path / "tab20_fixture.txt"
     p.write_text("\n".join(lines), encoding="utf-8")
@@ -147,9 +232,42 @@ def make_synthetic_threshold_data(
     alpha1: float = 0.0, alpha2: float = 0.0, noise_sd: float = 0.0015,
     n_clusters: int = 50, seed: int = 7,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Synthetic (y, q, X, w, cluster_ids) with a KNOWN threshold gamma_true
-    and known beta1 < beta2. Cluster ids are county-like blocks so bootstrap
-    resampling has structure."""
+    """Generate threshold-regression data with a known threshold.
+
+    Parameters
+    ----------
+    n : int, default 3000
+        Number of observations.
+    gamma_true : float, default 0.012
+        Threshold on q; regime 1 is q <= gamma_true.
+    beta1 : float, default 0.3
+        Slope on q in regime 1.
+    beta2 : float, default 4.0
+        Slope on q in regime 2.
+    alpha1 : float, default 0.0
+        Intercept in regime 1.
+    alpha2 : float, default 0.0
+        Intercept in regime 2.
+    noise_sd : float, default 0.0015
+        Standard deviation of the normal noise on y.
+    n_clusters : int, default 50
+        Number of cluster ids, assigned round-robin.
+    seed : int, default 7
+        Seed of the random generator.
+
+    Returns
+    -------
+    y : numpy.ndarray
+        Outcome.
+    q : numpy.ndarray
+        Threshold variable, uniform on [0.001, 0.03].
+    X : numpy.ndarray
+        Covariate matrix with zero columns.
+    w : numpy.ndarray
+        Unit weights.
+    cluster_ids : numpy.ndarray
+        County-like cluster labels, so bootstrap resampling has structure.
+    """
     rng = np.random.default_rng(seed)
     q = rng.uniform(0.001, 0.03, n)
     d = (q <= gamma_true).astype(float)
@@ -161,30 +279,45 @@ def make_synthetic_threshold_data(
 
 
 # =============================================================
-# EMPTY-CONTAINER FOOTPRINT (D4.4)
+# EMPTY-CONTAINER FOOTPRINT
 # =============================================================
 
 def empty_container_footprint_class(artefacts: Iterable[str], repo_root: str = REPO_ROOT):
-    """The TestEmptyContainersAreLeaves class of test_sq1_regression and
-    test_sq2_regression, which carried two identical copies (D4.4). A module
-    binds the result under that name with ITS pinned JSON manifests, so pytest
-    collects it there with the same ids as before."""
+    """Build the TestEmptyContainersAreLeaves class for pinned manifests.
+
+    test_sq1_regression and test_sq2_regression bind the result under that
+    name with their own pinned JSON manifests, so pytest collects it there.
+
+    Parameters
+    ----------
+    artefacts : Iterable of str
+        Repository-relative paths of the pinned JSON manifests.
+    repo_root : str, default REPO_ROOT
+        Root that the artefact paths are relative to.
+
+    Returns
+    -------
+    type
+        The test class, parametrized over `artefacts`.
+    """
     import pytest
 
     from regression_compare import _flatten
 
     class TestEmptyContainersAreLeaves:
-        """The footprint of the empty-container rule on this module's pinned
-        manifests: every scalar leaf of a pinned manifest is still there with its
-        value, and the only other leaves are the empty containers themselves. The
-        rule's behaviour on synthetic manifests is held in
-        tests/test_regression_compare.py."""
+        """Footprint of the empty-container rule on the pinned manifests.
+
+        The rule's behaviour on synthetic manifests is tested in
+        tests/test_regression_compare.py.
+        """
 
         @pytest.mark.parametrize("artefact", list(artefacts))
         def test_a_pinned_manifest_gains_exactly_its_empty_containers(self, artefact):
-            """The footprint of the rule on the real manifests: every scalar leaf is
-            still there with its value, and the only other leaves are the empty
-            containers themselves."""
+            """Check that only the empty containers are added as leaves.
+
+            Every scalar leaf keeps its value, and the only other leaves are
+            the empty containers themselves.
+            """
             path = os.path.join(repo_root, artefact)
             if not os.path.exists(path):
                 pytest.skip("covered by test_artefact_present")

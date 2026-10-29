@@ -1,265 +1,38 @@
-"""11_SQ3_equity.py - SQ3: the distribution of observed NFIP protection, H4-H7
+"""Fit the SQ3 equity models H4-H7 and write their tables and figures.
 
-PURPOSE   How is observed NFIP protection distributed and changing across
-          socioeconomic and racial-ethnic lines, and to what extent do
-          tract-level affordability measures obscure within-tract burden?
-          Standard models only: one statsmodels call per outcome type,
-          cluster-robust on county, the same six diagnostics for every model,
-          and no estimator of this project's own.
-RUN       python src/11_SQ3_equity.py [--allow-dirty] [--force]; after 08, 09,
-            10_SQ2_indicators and 07b. Pass-capable (fits H5a-d and EXIT only, R4).
-CONTENTS  1 IMPORTS AND RUN CONTEXT        SCRIPT
-          2 INPUTS AND OUTPUTS             IN_ACS
-          3 THE MODEL SPECIFICATION        RACE_SHARES
-          4 PURE FUNCTIONS                 safe_div
-          5 ESTIMATION AND DIAGNOSTICS     _family
-          6 FIGURES                        DIAG_SCALE
-          7 AVERAGE MARGINAL EFFECTS       AME_HYPS
-          8 THE STAGE                      policy_counts_2024
-CONTRACT  READ BY 11b AND 11c through core_io.load_sibling, so these names are
-          an interface: 11c reads MODELS, SAMPLE_NAME, select_sample, CONTROLS,
-          FE_COL, the IN_* paths, add_controls, add_outcomes,
-          add_poverty_forms, build_tract_table, flag_rescue_successors,
-          load_unit_table, policy_counts_2024, rescue_successor_set and
-          stage_inputs; 11b reads county_key, safe_div, fit_model,
-          coefficient_rows, diagnostics and FAMILY_LABEL;
-          tests/test_sq3_hypotheses.py reads MODELS, select_sample, design,
-          fit_model, coefficient_rows and the outcome builders.
-          LAYERING: imports core_io, core_geo (the Connecticut rename for the
-          flood-risk join) and core_stats (the B19001 midpoints of MIS); no
-          sq1_core. Inside functions called from main() only: sq2_core (the
-          one 2024 policy count 11b also uses), 11b through load_sibling (for
-          rescue_successors) and 11c through load_sibling (_cluster_mean, for
-          cluster_mean, the bin-mean CI of the figures). 11c loads THIS module
-          too, so both loads must stay deferred.
-          IMPORT CONTRACT: importing this module reads no file, prints nothing
-          and writes nothing; sq2_core (which loads 07 when imported), 11b and
-          11c are imported inside functions called from main().
-REGISTER  D1 (B1 controls); D-CU; C20; CL-3.13; CL-3.14; CL-4.5; CL-4.9;
-          CL-4.10 (F-38); PASS-1 (R4, F-23); preregistration_sq4.md A5, A8-A10, G1;
-          D4.9 (H7a/H7b = SQ4 H9: D-SPEC, D-M1, A2; EXIT); SQ3-DIR (numbering)
-
-HYPOTHESES AND MODELS
----------------------
-    H4  2024 levels against the poverty rate
-        H4a  any observed policy            GLM Binomial (logit)     owner units,
-                                                                     excl. rescue
-        H4b  max-coverage share             GLM Binomial on a share  observed
-                                            = fractional logit
-                                            (Papke & Wooldridge 1996,
-                                            Sec. 2, eqs. 4, 5 and 9)
-        H4b-USD  mean coverage per policy   GLM Gamma (log link)     observed
-                 (sensitivity: the dollar form H4b had until CL-4.9)
-        H4c  contents coverage share        fractional logit         observed
-        H4d  mean building deductible       GLM Gamma (log link)     observed
-    H5  2023->2024 changes against the poverty rate, positive = adverse
-        H5a  CER   share of the 2023 base lost               OLS
-        H5b  CDI   decline in mean coverage per policy       OLS
-        H5b-MAX    decline in the max-coverage share         OLS (sensitivity)
-        H5c  CTU   decline in the contents coverage share    OLS
-        H5d  DII   change in the mean building deductible    OLS
-    EXIT  presence exit (every policy lost), the robustness check of H5a
-          (methods 3.5, "complete exit"; role robustness, no verdict)
-        EXIT         GLM Binomial, + book size                     exit
-        EXIT-nosize  without the book-size control                 exit
-        EXIT-2       units with >= 2 policies                      exit2
-    H6  2024 levels against racial and ethnic composition: the same outcomes
-        as H4a-d (and H4b-USD) on four shares (Black NH, Hispanic, Asian NH,
-        other; White NH omitted), each a JOINT Wald test of the four.
-        H6a-P..H6d-P add the poverty share (linear, as in H4) as a control;
-        the JOINT test stays over the four shares. sq3_h6_poverty.csv puts
-        both specifications side by side.
-    H7  community premium relief: the CRS class used to rate the policy, 2024
-        levels against the poverty rate (D4.9; see H7 AND EXIT below; labelled
-        H4e until SQ3-DIR)
-        H7a   share rated with a CRS   fractional logit    observed
-                  discount class (1-9)
-        H7b   mean CRS class among     OLS                 observed_crs
-                  class 1-9 policies
-        H7b-5 the same, >= 5 such      OLS (sensitivity)   observed_crs5
-                  policies
-    MIS the tract-median affordability rule against the household brackets
-        (the misclassification appendix; labelled H7 until SQ3-DIR, now without
-        a hypothesis number): a household is burdened when the FIAR of its own
-        income bracket, median_premium / bracket midpoint (preregistration_sq4.md
-        G1: the median premium on both sides), exceeds the threshold; it is
-        compared, household by household, with the tract rule FIAR_median.
-        Until CL-4.9 the bracket FIAR was 09's FIAR_hh_* (mean_premium /
-        midpoint). MIS is DESCRIPTIVE (table and figure): the pre-registered
-        confirmatory test is not implemented.
-
-MAX-COVERAGE SHARE (CL-4.9). cov_sum / (BLDG_MAX_USD * n_policies + CONT_MAX_USD
-* n_contents): the tract's building plus contents coverage in force over the
-Regular Program maximum its policies could carry (44 CFR 61.6, 1-4 family
-residential). cov_sum, n_policies and n_contents are the panel sums of
-10_SQ2_indicators (cov_sum from _coverage_expr, n_contents = policies with
-contents coverage > 0). A share above 1 + SHARE_TOL stops the run; the float
-excess below it (apportioned tract counts, at most one ulp) is clipped to 1 and
-counted in the manifest.
-
-AVERAGE MARGINAL EFFECTS (F-38, CL-4.10). sq3_marginal_effects.csv carries the
-AME of every regressor of the binomial and fractional logits (H4a-c and H7a
-in all three poverty forms, EXIT and its two sensitivities, H6a-c, H6a-P..H6c-P;
-a pass writes the table for EXIT; with a 95 % CI, ci95_low/ci95_high, from the
-same fit): statsmodels get_margeff(at="overall",
-method="dydx") on the fitted GLM, on the same county-clustered covariance as the
-coefficients. In pp of the outcome per pp of a share regressor (the 0-1 dydx), or
-per log point of a log regressor (x 100). The quadratic form reports one poverty
-row, the total derivative mean(mu (1 - mu) (b1 + 2 b2 p)) with a delta-method SE.
-sq3_coefficients.csv carries the same 95 % CI per term, the results' own
-conf_int (normal, as the p; NaN on the JOINT and STATE_FE rows).
-
-VERDICTS (SQ3-DIR, 2026-10-17). sq3_verdicts.csv applies the rule of methods 3.4
-(THE VERDICT RULE, at DIRECTION): alpha 5 %, the two-sided county-cluster p of
-the fits above, no correction; directed models (H4a-c and H4b-USD negative,
-H5a-c, H5b-MAX and EXIT* positive, H7a negative, H7b and H7b-5 positive) are
-supported / contradicted / not supported by sign and p, undirected ones (H4d,
-H5d, H6a-d and their sensitivities) supported when p < 0.05. Focal estimate: the
-linear poverty slope; H6: the JOINT Wald p of sq3_h6_poverty.csv, with one info
-row per share (sign and p, no verdict). The words are 10b's (H2). Sensitivity
-and robustness rows carry their role and enter no main verdict; a pass writes
-its H5 and EXIT rows. No model is re-fitted.
-
-ROLE. Every model row carries role: primary, sensitivity (H4b-USD, H6b-USD,
-H5b-MAX, H7b-5), robustness (EXIT, EXIT-nosize, EXIT-2; SQ3-DIR) or poverty
-control (H6a-P..H6d-P).
-REGISTRATION (D4.9). The coefficient, diagnostic and AME rows of H7a/H7b and EXIT
-carry registration (the AME rows since D4.9b, in both lanes): H7a/H7b
-"preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by author decision
-2026-10-09", EXIT "not preregistered (author decision
-2026-10-09)"; empty for every other model, whose status is stated here and in
-the register.
-
-Every regression uses cov_type="cluster" on the five-digit county FIPS.
-H4b-d and H6b-d are conditional on policies being observed; H4a says poverty
-predicts that selection, so the estimand is conditional by construction and
-the chapter must say so.
-
-SAMPLES (CL-4.5, 2026-09-30). SAMPLE_NAME holds the wording every reader uses.
-  owner_units_excl  H4a, H6a (CL-4.9): owner_units without the rescue
-               successors (below).
-  owner_units  every tract of acs_analysis_2024 with owner-occupied
-               housing units (owner_occupied = B25003_002E > 0). The outcome
-               has_policy is 1 when at least one in-force policy carries the
-               tract's code at the 31 December 2024 snapshot, counted by
-               sq2_core.aggregate_outcome_year_ct_harmonised (n_policies =
-               COUNT(*), through 07_acs_nfip_match.in_force_predicate), the count
-               11b_SQ3_coverage_gaps uses. The FIAR set plays no part in it.
-               Until CL-4.5 has_policy also required FIAR-2024 membership, so
-               tracts with 1-9 policies were coded as holding none.
-  observed     H4b-d, H6b-d: at least 10 in-force policies in 2023 or 2024 (the
-               FIAR-2024 set: 07's minimum-policies threshold with cross-year
-               retention), with a row in acs_analysis_2024 and at least one
-               2024 policy in dyn_panel_tract (in_fiar_sample, 24,850 tracts).
-               The 633 other FIAR-2024 tracts are in neither ACS 2024 file
-               (analysis or race); 239 are in Texas and 201 in Florida, and their
-               FIAR_median distribution matches the rest (median 0.0106 vs
-               0.0102; measured 2026-09-28 with C:/cl1_runs/check_633.py,
-               read-only). They are dropped for missing covariates, not for the
-               outcome.
-  cer, cdidii  H5a, H5b-d: the in_cer_sample / in_cdidii_sample flags of
-               dyn_panel_unit (C20, below): one row per tract UNIT.
-  observed_crs H7b: observed tracts with at least one policy rated with a
-               CRS discount class (1-9); observed_crs5 at least CRS_DEPTH_MIN_SENS.
-  exit, exit2  EXIT: tract units with at least one (two) policies in force at the
-               first year end.
-
-C20 - TREATMENT A (merged tract units, 2026-09-30). The CHANGE models H5a-d
-and EXIT are fitted on 07b_tract_units.py's UNITS, not on tracts: a retired 2010
-tract code carrying policies is merged with its 2020 successors, because FEMA's
-re-geocoding between the snapshots otherwise reads as exit at the old code and
-gain at the new ones. build_unit_table reads the unit sums and sample flags of
-data/processed/dyn_panel_unit.parquet (10_SQ2_indicators) and the unit
-covariates of data/processed/unit_panel_2023_2024.parquet (07b): poverty from the
-summed ACS 2024 counts (below_poverty / poverty_total), log_owner_occ from the
-summed owner-occupied units, flood_eal from the summed FLOOD_EALT, State and
-county of the unit's largest 2020 member. The LEVEL models H4 and H6 are
-untouched and stay on the tract table.
-A tract whose policies still carry a retired 2010 code reads as holding none
-under has_policy. Those rescue successors - has_policy = 0 and a successor of a
-retired 2010 code carrying 2024 policies, by 11b_SQ3_coverage_gaps's own
-rescue_successors, the set 11b excludes - are excluded from H4a and H6a since
-CL-4.9 (sample owner_units_excl); their number and the resulting n are in the
-manifest.
-
-H7 AND EXIT (D4.9, author decision 2026-10-09; the first written decision -
-no earlier one exists; labelled H4e and H5e until SQ3-DIR, 2026-10-17). H7 is
-SQ4's preregistered H9 (D-SPEC, D-M1, A2):
-crsClassCode is the CRS class USED TO RATE THE POLICY, never "community
-participation". Its counts come from the call that counts has_policy
-(policy_counts_2024: sq2_core.aggregate_outcome_year_ct_harmonised with
-include_crs, 07's in-force predicate - one counting definition, D-CU). Two
-measures, reported separately: H7a, class 1-9 policies over policies in
-force (NULL and class 10 = no discount, D-M1), a fractional logit on the
-observed sample; H7b, the policy-weighted mean class among class 1-9
-policies (lower = deeper, class units, no percentage mapping, A2), OLS on the
-observed tracts with at least one such policy, and on at least five as the
-sensitivity. B1 + State FE are a CHOICE: the preregistration names no
-controls. EXIT is NOT preregistered: presence exit on 07b's merged units,
-1 = at least one policy at the first year end and none at the second, GLM
-Binomial on units with at least one policy, with B1 + State FE and the book
-size log_n_policies_y0 (without it the outcome is mostly book size: 1,120 of
-the 1,300 exits of 2023->2024 are one-policy units); EXIT-nosize drops the
-book size, EXIT-2 keeps it on units with at least two policies. Both run the
-six diagnostics, the three poverty forms (H7) and the AMEs (the logits).
-11c reports H7's tercile descriptives (D-SPEC).
-
-CONTROL SET (CL-3.13, 2026-09-29)
----------------------------------
-Every model conditions on D1's B1 set: log_owner_occ = log1p(owner_occupied,
-B25003_002E) and flood_eal = log1p(FLOOD_EALT), FLOOD_EALT = CFLD_EALT +
-IFLD_EALT from 08's data/processed/nri_flood_index_tract.parquet (Connecticut
-tract codes renamed through core_geo before the join), plus State fixed effects
-(one dummy per State, the first dropped); standard errors stay cluster-robust on
-county. For H4a-d this restores the recorded specification (D1 B1;
-preregistration_sq4.md A5, A8-A10; decisions_sq4.md:825-826, 1135, 1338). For
-H5a-d and H6a-d the controls are new in CL-3.13, an author decision of
-2026-09-29, not preregistered. R1 (decisions_sq4.md:209-211) concerns the old
-H6 premium mechanism block and applies to no current model. The 2026-09-28
-rebuild ran without controls; the register entry records its bivariate numbers
-as superseded. Analysis tracts without an NRI row drop from every fit; their
-number is printed and recorded in the manifest as n_no_nri_eal. The coefficient
-table reports const, the focal regressors and the two controls; the State
-dummies appear as one STATE_FE row, the joint Wald test of all of them. The H4
-and H5 model curves are the average prediction over each model's fitted
-sample, with poverty set to each value and every tract keeping its own
-controls and State.
-
-POVERTY FORM, H4 (CL-3.14)
---------------------------
-H4a-d are fitted in three poverty forms with the same controls, family and
-sample: linear (poverty; the preregistered form, preregistration_sq4.md A5,
-A8-A10, and the primary), log (log(poverty_pct + 1), poverty in percent) and
-quadratic (poverty + poverty^2). All three are in sq3_coefficients.csv under
-the column spec; H7a, H7b and H7b-5 are fitted in the same three forms
-(POVERTY_FORM_HYPS), H5, EXIT and H6 rows carry linear; each such row of
-sq3_diagnostics.csv
-carries aic_ and deviance_ of the three and best_spec_by_aic. The six
-diagnostics are those of the linear primary. The H4 figure draws, per panel,
-the form with the lowest AIC, read from the best_spec_by_aic column of the
-sq3_diagnostics.csv this run writes (CL-4.9; until then the log form only).
-
-FIGURES (CL-4.9). Bin means carry a county-clustered 95 % CI (11c's
-cluster_mean, loaded lazily; labels.ci('mean_county_cluster')). Model curves
-run from the 5th to the 95th percentile of the panel's poverty share. The
-diagnostic figures of the dollar outcomes plot fitted and calibration values in
-USD thousand.
-
-DIAGNOSTICS, the same six per model
------------------------------------
-    fit             R2 (OLS) or deviance and Pearson dispersion (GLM)
-    concentration   share of the squared residuals in the largest 1/10/100
-    influence       Cook's D, maximum and count above 4/n, from a plain refit
-                    (influence is a property of the design, not of the
-                    standard errors)
-    link / form     Pregibon link test (GLM) or RESET on fitted^2, fitted^3,
-                    both with county-clustered covariance
-    collinearity    VIF, where there is more than one regressor
-    calibration     observed against predicted by decile of the fitted value
-plus a four-panel figure per model.
+SQ3 asks how observed NFIP protection is distributed and changing across
+socioeconomic and racial-ethnic lines, and how far tract-level
+affordability measures hide within-tract burden. The stage fits standard
+statsmodels models only: one call per outcome type, cluster-robust on the
+five-digit county FIPS, with the same six diagnostics for every model. It
+writes the coefficient, diagnostic, marginal-effect, verdict, sample and
+misclassification tables and two figures.
 
 Notes
 -----
+Run::
+
+    python src/11_SQ3_equity.py [--allow-dirty] [--force]
+
+Run after 07b, 08, 09 and 10_SQ2_indicators. The stage refuses a dirty
+working tree unless --allow-dirty and a stale input unless --force, and
+the manifest records either override. In a pass (FIA_PAIR set) it fits
+only the change models H5a-d and EXIT; the levels stay the primary run's
+2024.
+
+The level models (H4, H6, H7) run on the tract table, the change models
+(H5, EXIT) on 07b's merged tract units, because FEMA's re-geocoding
+between the snapshots would otherwise read as exit at the old code and
+gain at the new ones. H4b-d and H6b-d are conditional on observed
+policies, and H4a says poverty predicts that selection, so the estimand
+is conditional by construction. Section 3 states the models, samples,
+controls and the verdict rule.
+
+11b, 11c and the tests load this module through core_io.load_sibling, so
+its public names are an interface. Importing it reads no file, prints
+nothing and writes nothing: sq2_core, 10b, 11b and 11c are loaded inside
+functions that main() calls, and 11c loads this module too.
+
 Inputs:
 
 data/processed/acs_analysis_<year>.parquet
@@ -283,9 +56,9 @@ data/raw/acs22_cousub22_tract22_st09.txt
 data/raw/tab20_tract20_tract10_natl.txt
     Raw download.
 
-Nfip_sfh_analysis gives the 2024 presence count (policy_counts_2024);
-dyn_panel_tract the levels, dyn_panel_unit the changes (C20). In a pass
-only the two change-model files, under the run root (R4).
+nfip_sfh_analysis gives the 2024 presence count, dyn_panel_tract the
+levels and dyn_panel_unit the changes. A pass reads only the two
+change-model files, under the run root.
 
 Outputs:
 
@@ -300,12 +73,9 @@ output/tables/sq3/primary/sq3_misclassification.csv
 output/tables/sq3/primary/sq3_sample.csv
 output/tables/sq3/primary/sq3_verdicts.csv
 
-The figures are drawn here, not by 13; their sha256 is under figure_sha256
-in the manifest (F-50). Two figures since CL-5.2, both of the primary run:
-sq3_H4_poverty (H7a/H7b as its last panels, D4.9) and
-sq3_misclassification. A pass writes sq3_marginal_effects.csv for EXIT and
-draws no figure; the coefficient and diagnostic tables carry the column
-registration.
+The two figures are drawn here, not by 13, in the primary run only; the
+manifest records their sha256 under figure_sha256. A pass writes
+sq3_marginal_effects.csv for EXIT and draws no figure.
 
 Log output/logs/11_SQ3_equity.log.
 """
@@ -339,9 +109,9 @@ BASE_DIR: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # config lazily, and `python src/11_SQ3_equity.py` puts only src/ on the path.
 if BASE_DIR not in sys.path:
     sys.path.append(BASE_DIR)
-# F-23 (PASS-1): the data/output root. Identical to BASE_DIR on the primary pass;
-# pairs/<pair> under a pass, where this stage's tables, figures, log and the
-# change-model inputs live. The level inputs are the primary tree's (BASE_DIR).
+# The data and output root: BASE_DIR in the primary run, pairs/<pair> in a
+# pass, where this stage's tables, figures, log and change-model inputs live.
+# The level inputs are always the primary tree's (BASE_DIR).
 RUN_ROOT: str = core_io.run_root()
 
 # #####################################################################
@@ -349,32 +119,40 @@ RUN_ROOT: str = core_io.run_root()
 # #####################################################################
 
 # --- inputs -----------------------------------------------------------------
-#: ACS 2024 in every run (R4): y1 of the primary pair, y0 of the 2024->2025 pass.
+#: ACS 2024 in every run: y1 of the primary pair, y0 of the 2024->2025 pass.
 UNIT_ACS_YEAR: int = 2024
 IN_ACS = os.path.join("data", "processed",
                       core_io.ACS_ANALYSIS_FILENAME_TMPL.format(year=UNIT_ACS_YEAR))
 IN_RACE = os.path.join("data", "processed",
                        core_io.ACS_RACE_FILENAME_TMPL.format(year=UNIT_ACS_YEAR))
 IN_DYN = os.path.join("data", "processed", core_io.DYN_PANEL_TRACT_FILENAME)
-# C20: the change side. dyn_panel_unit is 10_SQ2_indicators' unit panel; the unit
+# The change side: dyn_panel_unit is 10_SQ2_indicators' unit panel; the unit
 # covariates come from 07b's unit panel of the run's pair (unit_panel_relpath).
 IN_DYN_UNIT = os.path.join("data", "processed", core_io.DYN_PANEL_UNIT_FILENAME)
 
 
 def run_years() -> tuple[int, ...]:
-    """PASS-1: the run's pair - (2023, 2024) on the primary pass, (2024, 2025)
-    in the pass. A function, not a constant: resolving the years reads config,
-    which a clean-interpreter import of this module must not need.
+    """Return the run's pair of years.
 
-    No argument. Returns the pair's two years, ascending."""
+    The years are resolved at call time, because resolving them reads
+    config, which a clean-interpreter import of this module must not need.
+
+    Returns
+    -------
+    tuple of int
+        (2023, 2024) in the primary run, (2024, 2025) in the pass.
+    """
     return tuple(sorted(core_io.run_context().years))
 
 
 def unit_panel_relpath() -> str:
-    """07b's unit panel of the run's pair (07b UNIT_PANEL_TMPL).
+    """Return the path of 07b's unit panel for the run's pair.
 
-    No argument. Returns the project-relative path
-    data/processed/unit_panel_<y0>_<y1>.parquet."""
+    Returns
+    -------
+    str
+        Project-relative path data/processed/unit_panel_<y0>_<y1>.parquet.
+    """
     y = run_years()
     return os.path.join("data", "processed", f"unit_panel_{y[0]}_{y[-1]}.parquet")
 
@@ -395,9 +173,9 @@ IN_CT_REL = os.path.join("data", "raw", core_geo.CT_RELATIONSHIP_FILENAME)
 # --- outputs ----------------------------------------------------------------
 OUT_TABLES = os.path.join("output", "tables", "sq3", "primary")
 OUT_FIGURES = os.path.join("output", "figures", "sq3")
-#: F-50 (D4.1): every figure this run saved, hashed into the manifest
-#: (figure_sha256) - figures are untracked, so the manifest is the only record
-#: of which PNG is current. Cleared at the start of main().
+#: Every figure this run saved, hashed into the manifest (figure_sha256).
+#: Figures are untracked, so the manifest is the only record of which PNG is
+#: current. Cleared at the start of main().
 FIGURES_WRITTEN: list[str] = []
 OUT_LOG = os.path.join("output", "logs", "11_SQ3_equity.log")
 OUT_COEF = "sq3_coefficients.csv"
@@ -417,6 +195,53 @@ OUT_MANIFEST = "sq3_manifest.json"
 # #####################################################################
 # 3  THE MODEL SPECIFICATION
 # #####################################################################
+# MODELS lists every model with its outcome, regressors, family and sample:
+#   H4a-d    2024 levels against the poverty rate: any observed policy (GLM
+#            Binomial, logit), max-coverage share and contents coverage share
+#            (GLM Binomial on a share = fractional logit; Papke & Wooldridge
+#            1996, Sec. 2, eqs. 4, 5 and 9), mean building deductible (GLM
+#            Gamma, log link). H4b-USD, mean coverage per policy (Gamma), is a
+#            sensitivity.
+#   H5a-d    2023->2024 changes on tract units by OLS, positive = adverse: CER
+#            (share of the 2023 base lost), CDI (decline in mean coverage per
+#            policy), CTU (decline in the contents coverage share), DII (change
+#            in the mean building deductible). H5b-MAX, the decline in the
+#            max-coverage share, is a sensitivity.
+#   EXIT     presence exit (every policy lost), the robustness check of H5a
+#            (methods 3.5, "complete exit"); GLM Binomial on units with at
+#            least one policy at the first year end. Not preregistered.
+#   H6a-d    the H4 outcomes against four shares (Black NH, Hispanic, Asian NH,
+#            other; White NH omitted), tested by a JOINT Wald test of the four.
+#            H6a-P..H6d-P add the linear poverty share as a control; the JOINT
+#            test stays over the four shares.
+#   H7a-b    the CRS class used to rate the policy (crsClassCode, never
+#            "community participation"), from the same 2024 count as
+#            has_policy. H7a: class 1-9 policies over policies in force (NULL
+#            and class 10 = no discount), fractional logit. H7b: the
+#            policy-weighted mean class among class 1-9 policies (lower =
+#            deeper, class units, no percentage mapping), OLS. SQ4's
+#            preregistered H9 (D-SPEC, D-M1, A2); 11c reports its tercile
+#            descriptives.
+#   MIS      the tract-median affordability rule against the household
+#            brackets (see misclassification); descriptive, the preregistered
+#            confirmatory test is not implemented.
+#
+# Controls: every model conditions on the B1 set of docs/decisions_sq4.md
+# (D1), log_owner_occ = log1p(owner_occupied, B25003_002E) and flood_eal =
+# log1p(FLOOD_EALT) from 08 (FLOOD_EALT = CFLD_EALT + IFLD_EALT, Connecticut
+# codes renamed before the join), plus State fixed effects (first State
+# dropped). For H4a-d this is the recorded specification
+# (preregistration_sq4.md A5, A8-A10; decisions_sq4.md:825-826, 1135, 1338).
+# For H5a-d, H6a-d, H7 and EXIT the controls are an author choice, not
+# preregistered. Tracts without an NRI row drop from every fit
+# (n_no_nri_eal in the manifest). The State dummies appear as one STATE_FE
+# row, their joint Wald test.
+#
+# Poverty forms: H4a-d, H4b-USD and H7 are also fitted with log(poverty_pct +
+# 1) and poverty + poverty^2 (POVERTY_SPECS); linear is the preregistered
+# primary (preregistration_sq4.md A5, A8-A10), and the diagnostics are the
+# linear fit's. sq3_diagnostics.csv carries the AIC and deviance of the three
+# forms and best_spec_by_aic, which the H4 figure draws per panel.
 
 RACE_SHARES: tuple[str, ...] = ("black_nh_share", "hispanic_share",
                                 "asian_nh_share", "other_share")
@@ -439,9 +264,8 @@ CONT_MAX_USD: float = float(nfip_universes.NFIP_MAX_CONTENTS_COVERAGE_USD)
 #: the float excess below it is clipped to 1 and counted.
 SHARE_TOL: float = 1e-12
 
-# (hypothesis, label, outcome column, regressors, family, sample)
-# D1's B1 control set (docs/decisions_sq4.md:825-826): the two controls and
-# State fixed effects on FE_COL. See CONTROL SET in the docstring.
+# The B1 control set (docs/decisions_sq4.md:825-826): the two controls and
+# State fixed effects on FE_COL.
 CONTROLS: tuple[str, ...] = ("log_owner_occ", "flood_eal")
 FE_COL: str = "state_fips"
 
@@ -454,7 +278,10 @@ POVERTY_SPECS: dict[str, tuple[tuple[str, ...], object]] = {
 }
 
 # sample -> the words for it, for every table, footnote and console line (11c
-# reads this too). See SAMPLES in the docstring.
+# reads this too). select_sample defines each sample. has_policy counts any
+# in-force 2024 policy, whatever the FIAR set. Of the FIAR-2024 tracts, 633
+# are in neither ACS 2024 file and drop from "observed" for missing
+# covariates, not for the outcome.
 SAMPLE_NAME: dict[str, str] = {
     "owner_units": "ACS tracts with owner-occupied units",
     "owner_units_excl": ("ACS tracts with owner-occupied units, rescue successors "
@@ -464,24 +291,23 @@ SAMPLE_NAME: dict[str, str] = {
     "cer": f"{GL.abbr('CER')} sample of {GL.label('tract_unit_plural', False)}",
     "cdidii": (f"{GL.abbr('CDI')}/{GL.abbr('DII')} sample of "
                f"{GL.label('tract_unit_plural', False)}"),
-    # D4.9 (H7b): the observed tracts whose mean class exists, and the
-    # sensitivity on at least CRS_DEPTH_MIN_SENS such policies
+    # H7b: the observed tracts whose mean class exists, and the sensitivity
+    # on at least CRS_DEPTH_MIN_SENS such policies
     "observed_crs": ("observed tracts with at least one policy rated with a CRS "
                      "discount class (1-9)"),
     "observed_crs5": ("observed tracts with at least 5 policies rated with a CRS "
                       "discount class (1-9)"),
-    # D4.9 (EXIT): presence exit, on the merged tract units
+    # EXIT: presence exit, on the merged tract units
     "exit": (f"{GL.label('tract_unit_plural', False)} with at least one policy in "
              f"force at the first year end"),
     "exit2": (f"{GL.label('tract_unit_plural', False)} with at least two policies in "
               f"force at the first year end"),
 }
-#: H7b's sensitivity floor: class 1-9 policies per tract (the floor of the
-#: retired sq3_h9_core's H9b sensitivity, author ruling 2026-10-09).
+#: H7b's sensitivity floor: class 1-9 policies per tract.
 CRS_DEPTH_MIN_SENS: int = 5
 
+# (hypothesis, label, outcome column, regressors, family, sample, controls)
 # family: 'binomial' | 'gamma' | 'fractional' | 'ols'
-# sample: 'owner_units_excl' | 'observed' | 'cer' | 'cdidii'
 # controls: True = CONTROLS plus State fixed effects
 RACE_POV: tuple[str, ...] = (*RACE_SHARES, "poverty")
 MODELS: tuple[tuple[str, str, str, tuple[str, ...], str, str, bool], ...] = (
@@ -542,12 +368,12 @@ ROLE: dict[str, str] = {
     "H4b-USD": "sensitivity", "H6b-USD": "sensitivity", "H5b-MAX": "sensitivity",
     **{f"H6{x}-P": "poverty control" for x in "abcd"},
     "H7b-5": "sensitivity",
-    # SQ3-DIR: presence exit is the robustness check of H5a (methods 3.5)
+    # presence exit is the robustness check of H5a (methods 3.5)
     "EXIT": "robustness", "EXIT-nosize": "robustness", "EXIT-2": "robustness",
 }
-#: hypothesis -> its registration status, written into the coefficient and
-#: diagnostic tables (column registration; empty for every other model, whose
-#: status is in the docstring and the register). Author rulings 2026-10-09.
+#: hypothesis -> its registration status, written into the coefficient,
+#: diagnostic, AME and verdict rows (column registration; empty for every
+#: other model).
 H7_REGISTRATION: str = ("preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by "
                          "author decision 2026-10-09")
 EXIT_REGISTRATION: str = "not preregistered (author decision 2026-10-09)"
@@ -555,21 +381,31 @@ REGISTRATION: dict[str, str] = {
     **{h: H7_REGISTRATION for h in ("H7a", "H7b", "H7b-5")},
     **{h: EXIT_REGISTRATION for h in ("EXIT", "EXIT-nosize", "EXIT-2")},
 }
-#: Controls a model adds to CONTROLS (author ruling 2026-10-09): EXIT conditions
-#: on the unit's book size, since without it presence exit is mostly book size
-#: (1,120 of 1,300 exits in 2023->2024 are one-policy units); EXIT-nosize is the
-#: sensitivity without it, EXIT-2 keeps it on units with >= 2 policies.
+#: Controls a model adds to CONTROLS. EXIT conditions on the unit's book size,
+#: since without it presence exit is mostly book size (1,120 of 1,300 exits in
+#: 2023->2024 are one-policy units); EXIT-nosize is the sensitivity without it,
+#: EXIT-2 keeps it on units with >= 2 policies.
 EXTRA_CONTROLS: dict[str, tuple[str, ...]] = {
     "EXIT": ("log_n_policies_y0",), "EXIT-2": ("log_n_policies_y0",),
 }
 
 
 def model_controls(hyp: str, ctl: bool) -> tuple[str, ...]:
-    """The control columns of model *hyp*: CONTROLS plus its EXTRA_CONTROLS when
-    the model is controlled (*ctl*), nothing otherwise.
+    """Return the control columns of a model.
 
-    *hyp* is the model id, *ctl* whether it is controlled. Returns the column
-    names, in order."""
+    Parameters
+    ----------
+    hyp : str
+        Model id.
+    ctl : bool
+        Whether the model is controlled.
+
+    Returns
+    -------
+    tuple of str
+        CONTROLS plus the model's EXTRA_CONTROLS, in order; empty when
+        `ctl` is False.
+    """
     return (*CONTROLS, *EXTRA_CONTROLS.get(hyp, ())) if ctl else ()
 #: The regressors the JOINT Wald row of a model tests: the four shares, also
 #: when poverty is a control (H6a-P..H6d-P). Default: all focal regressors.
@@ -577,36 +413,43 @@ JOINT_TERMS: dict[str, tuple[str, ...]] = {f"H6{x}-P": RACE_SHARES for x in "abc
 
 
 def role(hyp: str) -> str:
-    """The model's role in the tables: its ROLE entry, "primary" when it has none.
+    """Return a model's role in the tables.
 
-    *hyp* is the model id. Returns the role string."""
+    Parameters
+    ----------
+    hyp : str
+        Model id.
+
+    Returns
+    -------
+    str
+        Its ROLE entry, "primary" when it has none.
+    """
     return ROLE.get(hyp, "primary")
 
-#: PASS-1 (R4): a pass fits the change models only. The SQ3 levels (H4, H6,
-#: H7) and MIS stay the primary run's 2024; the pass's manifest says so.
+#: A pass fits the change models only. The SQ3 levels (H4, H6, H7) and MIS
+#: stay the primary run's 2024; the pass's manifest says so.
 PASS_MODELS = tuple(m for m in MODELS if m[5] in UNIT_SAMPLES)
 PASS_SKIPPED_NOTE = ("H4, H6, H7 and MIS skipped (PASS-1 R4): the SQ3 levels stay the "
                      "primary run's 2024; a pass fits the change models H5a-d and EXIT "
                      "only")
-#: The models fitted in the three poverty forms (CL-3.14): the LEVEL models on
-#: the poverty rate alone - H4a-d, H4b-USD and (D4.9) H7a, H7b, H7b-5. Derived,
-#: not a prefix test: H7 left the "H4" prefix with SQ3-DIR.
+#: The models fitted in the three poverty forms: the level models on the
+#: poverty rate alone (H4a-d, H4b-USD, H7a, H7b, H7b-5).
 POVERTY_FORM_HYPS: tuple[str, ...] = tuple(
     m[0] for m in MODELS if m[3] == ("poverty",) and m[5] not in UNIT_SAMPLES)
 
-# THE VERDICT RULE (SQ3-DIR, methods 3.4; register decisions_sq1.md SQ3-DIR).
-# Written in the methods chapter before this code and applied as written: alpha
-# 5 %, the two-sided county-cluster p of the existing fits, no correction across
-# hypotheses. A DIRECTED model is "supported" when its focal coefficient has the
-# stated sign and p < alpha, "contradicted" when it has the opposite sign and
-# p < alpha, "not supported" otherwise; an UNDIRECTED one is "supported" when
-# p < alpha whatever the sign, "not supported" otherwise. The focal estimate is
-# the linear poverty slope (the preregistered form, CL-3.14) for H4, H5, H7 and
-# EXIT, and the JOINT Wald test over the four shares for H6. Every model of
-# MODELS has its direction here; sensitivities (H4b-USD, H6b-USD, H5b-MAX,
-# H6x-P, H7b-5) and the robustness rows (EXIT*) take their parent's direction,
-# carry their role and enter no main verdict. Signs: every outcome is oriented
-# so that positive = erosion for H5; a higher CRS class is a smaller discount.
+# THE VERDICT RULE (methods 3.4; docs/decisions_sq1.md, SQ3-DIR), written in
+# the methods chapter before this code and applied as written: alpha 5 %, the
+# two-sided county-cluster p of the existing fits, no correction across
+# hypotheses. A directed model is "supported" when its focal coefficient has
+# the stated sign and p < alpha, "contradicted" when it has the opposite sign
+# and p < alpha, "not supported" otherwise; an undirected one is "supported"
+# when p < alpha whatever the sign. The focal estimate is the linear poverty
+# slope for H4, H5, H7 and EXIT, and the JOINT Wald test over the four shares
+# for H6. Sensitivities and robustness rows take their parent's direction,
+# carry their role and enter no main verdict. Signs: every H5 outcome is
+# oriented so that positive = erosion; a higher CRS class is a smaller
+# discount.
 NEGATIVE, POSITIVE, UNDIRECTED = "negative", "positive", "undirected"
 DIRECTION: dict[str, str] = {
     "H4a": NEGATIVE, "H4b": NEGATIVE, "H4b-USD": NEGATIVE, "H4c": NEGATIVE,
@@ -621,7 +464,7 @@ DIRECTION: dict[str, str] = {
 VERDICT_ALPHA: float = 0.05
 VERDICT_RULE: str = "methods 3.4; two-sided county-cluster p; alpha 0.05; no correction"
 #: The verdict table's role: its model's role, the poverty-control models as the
-#: sensitivities they are (register SQ3-DIR).
+#: sensitivities they are.
 VERDICT_ROLE: dict[str, str] = {"poverty control": "sensitivity"}
 VERDICT_COLUMNS: tuple[str, ...] = (
     "hypothesis", "role", "outcome", "term", "expected_direction", "coef", "se", "p",
@@ -635,10 +478,20 @@ DYN_PRODUCER = "10_SQ2_indicators.py"
 # #####################################################################
 
 def safe_div(a, b) -> np.ndarray:
-    """Elementwise a/b with NaN where b is not a positive finite number.
+    """Divide elementwise, with NaN where the divisor is not positive.
 
-    *a* and *b* are aligned array-likes, coerced to float (unparseable values
-    become NaN). Returns the float array."""
+    Parameters
+    ----------
+    a : array-like
+        Numerators, coerced to float (unparseable values become NaN).
+    b : array-like
+        Denominators aligned with `a`, coerced the same way.
+
+    Returns
+    -------
+    numpy.ndarray
+        The quotient, NaN where b is not a positive finite number.
+    """
     a = pd.to_numeric(pd.Series(a), errors="coerce").to_numpy(dtype=float)
     b = pd.to_numeric(pd.Series(b), errors="coerce").to_numpy(dtype=float)
     ok = np.isfinite(b) & (b > 0)
@@ -648,9 +501,23 @@ def safe_div(a, b) -> np.ndarray:
 
 
 def county_key(state_fips, county_fips) -> pd.Series:
-    """Five-digit county FIPS. acs_analysis carries the 3-digit code within
-    the state, so county 001 in Florida and county 001 in Texas would
-    otherwise be one cluster."""
+    """Build the five-digit county FIPS.
+
+    acs_analysis carries the 3-digit code within the state, so county 001
+    in Florida and county 001 in Texas would otherwise be one cluster.
+
+    Parameters
+    ----------
+    state_fips : array-like
+        State FIPS codes.
+    county_fips : array-like
+        County FIPS codes within the state, aligned with `state_fips`.
+
+    Returns
+    -------
+    pandas.Series
+        Zero-padded state plus county code.
+    """
     return (pd.Series(state_fips).astype(str).str.zfill(2)
             + pd.Series(county_fips).astype(str).str.zfill(3))
 
@@ -658,17 +525,29 @@ def county_key(state_fips, county_fips) -> pd.Series:
 def build_tract_table(acs: pd.DataFrame, race: pd.DataFrame,
                       dyn: pd.DataFrame, analysis_fips: Sequence[str],
                       policy_counts: pd.DataFrame) -> pd.DataFrame:
-    """One row per ACS tract with poverty, composition, the 2023/2024 panel
-    sums and the sample flags.
+    """Build the tract table of the level models.
 
-    *policy_counts* (fips11, n_policies; policy_counts_2024) decides
-    has_policy: at least one in-force 2024 policy, whatever the FIAR set.
-    *analysis_fips*, the 2024 FIAR tract set, decides in_fiar_sample, the
-    H4b-d / H6b-d sample. dyn_panel_tract is wider than that and only supplies
-    columns, never the sample.
+    Parameters
+    ----------
+    acs : pandas.DataFrame
+        ACS tract variables.
+    race : pandas.DataFrame
+        Race and ethnicity shares per tract.
+    dyn : pandas.DataFrame
+        The dyn_panel_tract frame; it supplies columns, never the sample.
+    analysis_fips : sequence of str
+        The 2024 FIAR tract set, which decides in_fiar_sample (the H4b-d
+        and H6b-d sample).
+    policy_counts : pandas.DataFrame
+        The fips11 and n_policies of `policy_counts_2024`, which decide
+        has_policy (at least one in-force 2024 policy); with the CRS
+        columns, `add_crs` adds the H7 measures.
 
-    *acs* holds the ACS tract variables, *race* the composition shares, *dyn*
-    dyn_panel_tract. Returns the tract table.
+    Returns
+    -------
+    pandas.DataFrame
+        One row per ACS tract with poverty, composition, the 2023/2024
+        panel sums and the sample flags.
     """
     a = acs[["fips11", "state_fips", "county_fips", "poverty_total",
              "below_poverty"]].copy()
@@ -712,13 +591,28 @@ CRS_COUNTS: tuple[str, ...] = ("n_crs_discount", "n_crs_class10", "n_crs_null",
 
 
 def add_crs(t: pd.DataFrame, policy_counts: pd.DataFrame) -> pd.DataFrame:
-    """D4.9 (H7): the two tract measures of the CRS class used to rate the
-    policy, from the same 2024 snapshot as has_policy (D-M1, A2):
-      crs_discount_share  class 1-9 policies over policies in force
-      crs_depth           policy-weighted mean class among class 1-9 policies
-                          (lower = deeper; NaN where the tract has none)
-    plus n_crs_discount. Raises ValueError when class 1-9, class 10 and NULL do
-    not add up to the policies in force (an out-of-range class)."""
+    """Add the two H7 measures of the CRS class used to rate the policy.
+
+    Parameters
+    ----------
+    t : pandas.DataFrame
+        Tract table.
+    policy_counts : pandas.DataFrame
+        The 2024 counts of `policy_counts_2024`, with the CRS_COUNTS columns.
+
+    Returns
+    -------
+    pandas.DataFrame
+        A copy with the CRS_COUNTS columns, crs_discount_share (class 1-9
+        policies over policies in force) and crs_depth (policy-weighted
+        mean class among class 1-9 policies; NaN where the tract has none).
+
+    Raises
+    ------
+    ValueError
+        If class 1-9, class 10 and NULL do not add up to the policies in
+        force, which means a class outside 1-10.
+    """
     c = policy_counts.assign(fips11=policy_counts["fips11"].astype(str)).set_index("fips11")
     tot = c["n_crs_discount"] + c["n_crs_class10"] + c["n_crs_null"]
     bad = int((tot != c["n_policies"]).sum())
@@ -734,13 +628,34 @@ def add_crs(t: pd.DataFrame, policy_counts: pd.DataFrame) -> pd.DataFrame:
 
 
 def max_coverage_share(cov_sum, n_policies, n_contents) -> np.ndarray:
-    """cov_sum / (BLDG_MAX_USD * n_policies + CONT_MAX_USD * n_contents), NaN
-    where the denominator is not positive. Raises ValueError when a share
-    exceeds 1 + SHARE_TOL (coverage above the 44 CFR 61.6 limits is a data
-    defect, not rounding); the float excess below that is clipped to 1.
+    """Compute the coverage in force over the maximum the policies could carry.
 
-    *cov_sum*, *n_policies* and *n_contents* are aligned per-tract sums.
-    Returns the share array."""
+    The share is cov_sum / (BLDG_MAX_USD * n_policies + CONT_MAX_USD *
+    n_contents), the Regular Program maximum of 44 CFR 61.6. The inputs are
+    the panel sums of 10_SQ2_indicators, where n_contents counts the
+    policies with contents coverage > 0.
+
+    Parameters
+    ----------
+    cov_sum : array-like
+        Building plus contents coverage in force.
+    n_policies : array-like
+        Policies, aligned with `cov_sum`.
+    n_contents : array-like
+        Policies with contents coverage, aligned with `cov_sum`.
+
+    Returns
+    -------
+    numpy.ndarray
+        The share, NaN where the denominator is not positive; float excess
+        up to SHARE_TOL is clipped to 1.
+
+    Raises
+    ------
+    ValueError
+        If a share exceeds 1 + SHARE_TOL, because coverage above the limits
+        is a data defect, not rounding.
+    """
     den = (BLDG_MAX_USD * pd.to_numeric(pd.Series(n_policies), errors="coerce")
            + CONT_MAX_USD * pd.to_numeric(pd.Series(n_contents), errors="coerce"))
     share = safe_div(cov_sum, den)
@@ -752,16 +667,43 @@ def max_coverage_share(cov_sum, n_policies, n_contents) -> np.ndarray:
 
 
 def n_share_above_one(t: pd.DataFrame, sfx: str) -> int:
-    """Rows whose max-coverage share of snapshot *sfx* exceeds 1 before the
-    clip (all within SHARE_TOL, or max_coverage_share has stopped the run)."""
+    """Count rows whose max-coverage share exceeds 1 before the clip.
+
+    Every such row is within SHARE_TOL, or `max_coverage_share` would have
+    stopped the run.
+
+    Parameters
+    ----------
+    t : pandas.DataFrame
+        Tract or unit table with the panel sums.
+    sfx : str
+        Snapshot suffix, "y0" or "y1".
+
+    Returns
+    -------
+    int
+        Number of rows.
+    """
     den = (BLDG_MAX_USD * pd.to_numeric(t[f"n_policies_{sfx}"], errors="coerce")
            + CONT_MAX_USD * pd.to_numeric(t[f"n_contents_{sfx}"], errors="coerce"))
     return int((safe_div(t[f"cov_sum_{sfx}"], den) > 1.0).sum())
 
 
 def add_outcomes(t: pd.DataFrame) -> pd.DataFrame:
-    """Level outcomes for 2024 and the change margins, each oriented so that
-    positive = adverse. Transparent recomputations from the panel sums."""
+    """Add the level outcomes and the change margins from the panel sums.
+
+    Parameters
+    ----------
+    t : pandas.DataFrame
+        Tract or unit table with the panel sums of both snapshots.
+
+    Returns
+    -------
+    pandas.DataFrame
+        A copy with the max-coverage shares, mean coverage and deductible,
+        and CER, CDI, CTU, DII_building and max_share_decline, each change
+        oriented so that positive = adverse.
+    """
     t = t.copy()
     for sfx in ("y0", "y1"):
         t[f"max_share_{sfx}"] = max_coverage_share(
@@ -784,14 +726,32 @@ def add_outcomes(t: pd.DataFrame) -> pd.DataFrame:
 
 def add_controls(t: pd.DataFrame, acs: pd.DataFrame, nri: pd.DataFrame,
                  crosswalk: str, ct_relationship: str) -> tuple[pd.DataFrame, dict]:
-    """D1's B1 controls onto the tract table: log_owner_occ from ACS
-    B25003_002E and flood_eal from 08's tract flood index, whose Connecticut
-    codes are renamed first (the join 11b_SQ3_coverage_gaps.py makes).
+    """Add the B1 controls to the tract table.
 
-    *t* is the tract table, *acs* the ACS tract variables (owner_occupied),
-    *nri* 08's tract flood index; *crosswalk* and *ct_relationship* are the
-    paths of the Census files of the Connecticut rename. Returns (the table
-    with log_owner_occ and flood_eal, the CT rename report)."""
+    The flood index's Connecticut codes are renamed before the join, as in
+    11b_SQ3_coverage_gaps.py.
+
+    Parameters
+    ----------
+    t : pandas.DataFrame
+        Tract table.
+    acs : pandas.DataFrame
+        ACS tract variables with owner_occupied (B25003_002E).
+    nri : pandas.DataFrame
+        08's tract flood index with FLOOD_EALT.
+    crosswalk : str
+        Path of the Census tract relationship file.
+    ct_relationship : str
+        Path of the Connecticut relationship file.
+
+    Returns
+    -------
+    table : pandas.DataFrame
+        The table with log_owner_occ = log1p(owner_occupied) and flood_eal
+        = log1p(FLOOD_EALT).
+    report : dict
+        Connecticut rename report.
+    """
     o = acs[["fips11", "owner_occupied"]].copy()
     o["fips11"] = o["fips11"].astype(str)
     e = nri[["fips11", "FLOOD_EALT"]].copy()
@@ -804,10 +764,19 @@ def add_controls(t: pd.DataFrame, acs: pd.DataFrame, nri: pd.DataFrame,
 
 
 def add_poverty_forms(t: pd.DataFrame) -> pd.DataFrame:
-    """The two extra poverty columns H4 is also fitted on.
+    """Add the two extra poverty columns of the alternative forms.
 
-    *t* is the tract table (not modified). Returns a copy with log_poverty_pct1
-    = log(100 * poverty + 1) and poverty_sq = poverty^2."""
+    Parameters
+    ----------
+    t : pandas.DataFrame
+        Tract or unit table; not modified.
+
+    Returns
+    -------
+    pandas.DataFrame
+        A copy with log_poverty_pct1 = log(100 * poverty + 1) and
+        poverty_sq = poverty^2.
+    """
     t = t.copy()
     t["log_poverty_pct1"] = np.log(100.0 * t["poverty"] + 1.0)
     t["poverty_sq"] = t["poverty"] ** 2
@@ -815,14 +784,26 @@ def add_poverty_forms(t: pd.DataFrame) -> pd.DataFrame:
 
 
 def build_unit_table(dyn_unit: pd.DataFrame, unit_panel: pd.DataFrame) -> pd.DataFrame:
-    """C20: one row per tract unit for the change models H5a-d and EXIT.
+    """Build the unit table of the change models H5a-d and EXIT.
 
-    *dyn_unit* (dyn_panel_unit) supplies the pooled sums of both snapshots and the
-    in_cer_sample / in_cdidii_sample flags; *unit_panel* (07b) supplies the
-    covariates as sums of counts over the unit's 2020 member tracts (ACS
-    UNIT_ACS_YEAR) and the unit's State and county. Rates are recomputed from the
-    sums. The outcome formulas and control transforms are this file's own
-    (add_outcomes, the log1p of add_controls, add_poverty_forms)."""
+    Rates are recomputed from the sums; the outcomes and control transforms
+    are the ones the tract table uses.
+
+    Parameters
+    ----------
+    dyn_unit : pandas.DataFrame
+        The dyn_panel_unit frame: the pooled sums of both snapshots and the
+        in_cer_sample and in_cdidii_sample flags.
+    unit_panel : pandas.DataFrame
+        07b's unit panel: covariates as sums of counts over the unit's 2020
+        member tracts (ACS UNIT_ACS_YEAR), and the unit's State and county.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per tract unit with outcomes, controls, poverty forms and
+        the presence-exit columns.
+    """
     keep = ["unit_id", "n_policies_y0", "n_policies_y1", "n_contents_y0",
             "n_contents_y1", "cov_sum_y0", "cov_sum_y1",
             "ded_b_sum_y0", "ded_b_sum_y1", "n_ded_b_y0", "n_ded_b_y1",
@@ -849,10 +830,21 @@ def build_unit_table(dyn_unit: pd.DataFrame, unit_panel: pd.DataFrame) -> pd.Dat
 
 
 def add_exit(t: pd.DataFrame) -> pd.DataFrame:
-    """D4.9 (EXIT): presence exit on the unit table - 1 when the unit had at
-    least one policy in force at the first year end and none at the second, 0
-    when it kept at least one, NaN when it had none at the first - and the
-    book-size control log_n_policies_y0 = log(policies at the first year end)."""
+    """Add the EXIT outcome and its book-size control to the unit table.
+
+    Parameters
+    ----------
+    t : pandas.DataFrame
+        Unit table with n_policies_y0 and n_policies_y1.
+
+    Returns
+    -------
+    pandas.DataFrame
+        A copy with presence_exit (1 when the unit had at least one policy
+        in force at the first year end and none at the second, 0 when it
+        kept at least one, NaN when it had none at the first) and
+        log_n_policies_y0 = log(policies at the first year end).
+    """
     t = t.copy()
     n0 = pd.to_numeric(t["n_policies_y0"], errors="coerce")
     n1 = pd.to_numeric(t["n_policies_y1"], errors="coerce")
@@ -862,18 +854,44 @@ def add_exit(t: pd.DataFrame) -> pd.DataFrame:
 
 
 def load_unit_table(base_dir: str) -> pd.DataFrame:
-    """build_unit_table on IN_DYN_UNIT and the run's unit panel.
+    """Read the unit files and build the unit table.
 
-    *base_dir* is the root both are read under (the run root). Returns the unit
-    table the change models are fitted on."""
+    Parameters
+    ----------
+    base_dir : str
+        Root that both IN_DYN_UNIT and the run's unit panel are read under
+        (the run root).
+
+    Returns
+    -------
+    pandas.DataFrame
+        The unit table of `build_unit_table`.
+    """
     return build_unit_table(pd.read_parquet(os.path.join(base_dir, IN_DYN_UNIT)),
                             pd.read_parquet(os.path.join(base_dir, unit_panel_relpath())))
 
 
 def flag_rescue_successors(t: pd.DataFrame, successors) -> pd.DataFrame:
-    """rescue_successor: has_policy = 0 and the tract succeeds a retired 2010
-    code carrying 2024 policies (*successors*, 11b's rescue_successors) - the
-    tracts 11b excludes, and owner_units_excl drops."""
+    """Flag the rescue successors that owner_units_excl drops.
+
+    A tract whose policies still carry a retired 2010 code reads as holding
+    none under has_policy, so these tracts are excluded from H4a and H6a,
+    as 11b excludes them.
+
+    Parameters
+    ----------
+    t : pandas.DataFrame
+        Tract table with has_policy.
+    successors : iterable of str
+        2020 tracts that succeed a retired 2010 code carrying 2024 policies
+        (11b's rescue_successors).
+
+    Returns
+    -------
+    pandas.DataFrame
+        A copy with the flag rescue_successor, true where has_policy is 0
+        and the tract is in `successors`.
+    """
     t = t.copy()
     t["rescue_successor"] = ((t["has_policy"] == 0)
                              & t["fips11"].astype(str).isin(set(successors)))
@@ -881,14 +899,30 @@ def flag_rescue_successors(t: pd.DataFrame, successors) -> pd.DataFrame:
 
 
 def select_sample(t: pd.DataFrame, sample: str) -> pd.DataFrame:
-    """The rows of one named model sample.
+    """Select the rows of one named model sample.
 
-    *t* is the tract or unit table, *sample* one of owner_units,
-    owner_units_excl (rescue successors dropped), observed (the FIAR tracts),
-    cer, cdidii, observed_crs and observed_crs5 (FIAR tracts with at least one /
-    CRS_DEPTH_MIN_SENS CRS-discounted policies), exit and exit2 (at least one /
-    two baseline policies). Returns the selected rows; raises ValueError on an
-    unknown name."""
+    Parameters
+    ----------
+    t : pandas.DataFrame
+        Tract or unit table.
+    sample : str
+        One of owner_units (tracts with owner-occupied units), owner_units_excl
+        (without rescue successors), observed (the FIAR tracts), cer and
+        cdidii (the flags of dyn_panel_unit), observed_crs and
+        observed_crs5 (FIAR tracts with at least one or CRS_DEPTH_MIN_SENS
+        CRS-discounted policies), exit and exit2 (at least one or two
+        policies at the first year end).
+
+    Returns
+    -------
+    pandas.DataFrame
+        The selected rows.
+
+    Raises
+    ------
+    ValueError
+        If `sample` is unknown.
+    """
     if sample == "owner_units":
         return t[t["owner_occupied"] > 0]
     if sample == "owner_units_excl":
@@ -911,9 +945,22 @@ def select_sample(t: pd.DataFrame, sample: str) -> pd.DataFrame:
 
 
 def household_fiar(fiar24: pd.DataFrame) -> np.ndarray:
-    """The household FIAR per tract and bracket (rows x BRACKETS): the tract's
-    median_premium over the bracket's midpoint (core_stats.B19001_MIDPOINTS),
-    preregistration_sq4.md G1 - the median premium on both sides of MIS."""
+    """Compute the household FIAR per tract and income bracket.
+
+    The tract's median_premium is divided by the bracket midpoint
+    (core_stats.B19001_MIDPOINTS), so MIS uses the median premium on both
+    sides (preregistration_sq4.md G1).
+
+    Parameters
+    ----------
+    fiar24 : pandas.DataFrame
+        The 2024 fiar_tract file with median_premium.
+
+    Returns
+    -------
+    numpy.ndarray
+        Array of shape (tracts, len(BRACKETS)).
+    """
     mp = pd.to_numeric(fiar24["median_premium"], errors="coerce").to_numpy(dtype=float)
     mid = np.array([core_stats.B19001_MIDPOINTS[f"hh_{b}"] for b in BRACKETS])
     return mp[:, None] / mid[None, :]
@@ -921,14 +968,26 @@ def household_fiar(fiar24: pd.DataFrame) -> np.ndarray:
 
 def misclassification(fiar24: pd.DataFrame,
                          grid: Sequence[float] = BURDEN_GRID) -> pd.DataFrame:
-    """The tract-median rule against the household brackets, one row per
-    burden threshold.
+    """Compare the tract-median burden rule with the household brackets (MIS).
 
-    A tract is burdened when FIAR_median exceeds the threshold; a household
-    when the FIAR of its own income bracket does (household_fiar, G1). Weights
-    are the sixteen bracket counts. 'missed' are burdened households in
-    tracts the rule does not flag, 'wrongly_flagged' the reverse. Descriptive: no
-    test.
+    A tract is burdened when FIAR_median exceeds the threshold, a household
+    when the FIAR of its own income bracket does (`household_fiar`). The
+    weights are the sixteen bracket counts. Descriptive; no test.
+
+    Parameters
+    ----------
+    fiar24 : pandas.DataFrame
+        The 2024 fiar_tract file with FIAR_median, median_premium and the hh_*
+        bracket counts.
+    grid : sequence of float, default BURDEN_GRID
+        Burden thresholds.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per threshold with household counts and shares; "missed"
+        are burdened households in tracts the rule does not flag,
+        "wrongly flagged" the reverse.
     """
     hh = fiar24[[f"hh_{b}" for b in BRACKETS]].to_numpy(dtype=float)
     fh = household_fiar(fiar24)
@@ -967,6 +1026,18 @@ def misclassification(fiar24: pd.DataFrame,
 # #####################################################################
 
 def _family(name: str):
+    """Return the statsmodels GLM family of a model family name.
+
+    Parameters
+    ----------
+    name : str
+        "gamma" or a binomial family ("binomial", "fractional").
+
+    Returns
+    -------
+    statsmodels.genmod.families.Family
+        Gamma with log link for "gamma", Binomial otherwise.
+    """
     import statsmodels.api as sm
     if name == "gamma":
         return sm.families.Gamma(sm.families.links.Log())
@@ -975,12 +1046,27 @@ def _family(name: str):
 
 def design(d: pd.DataFrame, xcols: Sequence[str], controls: Sequence[str] = (),
            fe_col: str | None = None) -> tuple[np.ndarray, list[str]]:
-    """The design matrix and its column names: const, the focal regressors,
-    the controls, then one dummy per value of *fe_col* with the first dropped.
+    """Build the design matrix of a model.
 
-    *d* is the sample, *xcols* the focal regressors, *controls* the controls
-    and *fe_col* the fixed-effect column (None: no fixed effects). Returns (X,
-    names)."""
+    Parameters
+    ----------
+    d : pandas.DataFrame
+        Sample.
+    xcols : sequence of str
+        Focal regressors.
+    controls : sequence of str, optional
+        Control columns.
+    fe_col : str or None, optional
+        Fixed-effect column; no fixed effects when None.
+
+    Returns
+    -------
+    X : numpy.ndarray
+        Columns const, the focal regressors, the controls, then one dummy
+        per value of `fe_col` with the first dropped.
+    names : list of str
+        Column names of `X`.
+    """
     import statsmodels.api as sm
     Xdf = d[[*xcols, *controls]].astype(float)
     if fe_col is not None:
@@ -994,9 +1080,32 @@ def design(d: pd.DataFrame, xcols: Sequence[str], controls: Sequence[str] = (),
 def fit_model(frame: pd.DataFrame, ycol: str, xcols: Sequence[str],
               family: str, controls: Sequence[str] = (),
               fe_col: str | None = None):
-    """One statsmodels fit, cluster-robust on county, on the focal regressors,
-    the *controls* and fixed effects on *fe_col*. Returns (results, design
-    frame, groups) or None with a reason string."""
+    """Fit one model, cluster-robust on county.
+
+    Parameters
+    ----------
+    frame : pandas.DataFrame
+        Sample with county, the outcome and the regressors.
+    ycol : str
+        Outcome column.
+    xcols : sequence of str
+        Focal regressors.
+    family : str
+        "ols", "binomial", "fractional" or "gamma".
+    controls : sequence of str, optional
+        Control columns.
+    fe_col : str or None, optional
+        Fixed-effect column; no fixed effects when None.
+
+    Returns
+    -------
+    fitted : tuple or None
+        (results, design frame, county groups); None when the model is not
+        estimated.
+    reason : str or None
+        Why the model was not estimated: fewer than 100 usable rows, a
+        fractional outcome outside [0, 1] or a non-positive Gamma outcome.
+    """
     import statsmodels.api as sm
     cols = ["county", ycol, *xcols, *controls, *([fe_col] if fe_col else [])]
     d = frame[cols].replace([np.inf, -np.inf], np.nan).dropna()
@@ -1018,8 +1127,19 @@ def fit_model(frame: pd.DataFrame, ycol: str, xcols: Sequence[str],
 
 
 def deviance(res) -> float:
-    """The deviance of a fit: a GLM's own, the residual sum of squares of an OLS
-    fit (the Gaussian deviance; D4.9, H7b is the first OLS level model)."""
+    """Return the deviance of a fit.
+
+    Parameters
+    ----------
+    res : statsmodels results
+        Fitted GLM or OLS results.
+
+    Returns
+    -------
+    float
+        A GLM's own deviance, or the residual sum of squares of an OLS fit
+        (the Gaussian deviance; H7b is an OLS level model).
+    """
     return float(res.deviance if hasattr(res, "deviance") else res.ssr)
 
 
@@ -1036,16 +1156,42 @@ def coefficient_rows(hyp: str, label: str, ycol: str, xcols: Sequence[str],
                      controls: Sequence[str] = (),
                      spec: str = "linear",
                      joint_terms: Sequence[str] | None = None) -> list[dict]:
-    """One row per regressor (const, focal, controls), a JOINT Wald row over
-    *joint_terms* (default: the focal regressors) when they are more than one,
-    and a STATE_FE row, the joint Wald test of every fixed-effect dummy, when
-    the fit has any.
+    """Build the coefficient-table rows of one fit.
 
-    *hyp*, *label*, *ycol* and *spec* label the rows; *xcols* and *controls*
-    are the regressors in design order, *family* the model family, *res* the
-    fitted results, *n* and *n_counties* the sample sizes. ci95_low/ci95_high
-    are the results' own conf_int(CI_ALPHA) on the same county-clustered
-    covariance (NaN on the Wald rows). Returns the rows as dicts."""
+    Parameters
+    ----------
+    hyp : str
+        Model id.
+    label : str
+        Outcome label.
+    ycol : str
+        Outcome column.
+    xcols : sequence of str
+        Focal regressors, in design order.
+    family : str
+        Model family, a key of FAMILY_LABEL.
+    res : statsmodels results
+        Fitted results.
+    n : int
+        Sample size.
+    n_counties : int
+        Number of county clusters.
+    controls : sequence of str, optional
+        Controls, in design order.
+    spec : str, default "linear"
+        Poverty form.
+    joint_terms : sequence of str or None, optional
+        Regressors of the JOINT Wald row; the focal regressors when None.
+
+    Returns
+    -------
+    list of dict
+        One row per regressor (const, focal, controls), a JOINT row when
+        `joint_terms` has more than one term, and a STATE_FE row, the joint
+        Wald test of every fixed-effect dummy, when the fit has any.
+        ci95_low and ci95_high are the results' own conf_int(CI_ALPHA) on
+        the county-clustered covariance, NaN on the Wald rows.
+    """
     names = ["const", *xcols, *controls]
     ci = np.asarray(res.conf_int(alpha=CI_ALPHA), dtype=float)
     rows = []
@@ -1091,12 +1237,18 @@ def coefficient_rows(hyp: str, label: str, ycol: str, xcols: Sequence[str],
 
 
 def diagnostic_errors() -> tuple[type[BaseException], ...]:
-    """D4.4: the numerical failures a diagnostic may meet on a fitted design - a
-    singular matrix, a perfectly separated or degenerate auxiliary fit, a
-    decile split that cannot be made. diagnostics() records these in
-    diag_failures; anything else is a programming error and raises.
+    """Return the numerical failures a diagnostic may meet.
 
-    No argument. Returns the exception classes."""
+    These are a singular matrix, a perfectly separated or degenerate
+    auxiliary fit, and a decile split that cannot be made. `diagnostics`
+    records them in diag_failures; anything else is a programming error and
+    raises.
+
+    Returns
+    -------
+    tuple of type
+        The exception classes.
+    """
     from statsmodels.tools.sm_exceptions import MissingDataError, PerfectSeparationError
     return (np.linalg.LinAlgError, ValueError, ZeroDivisionError, FloatingPointError,
             PerfectSeparationError, MissingDataError)
@@ -1106,11 +1258,44 @@ def diagnostics(res, d: pd.DataFrame, ycol: str, xcols: Sequence[str],
                 family: str, g: np.ndarray, controls: Sequence[str] = (),
                 fe_col: str | None = None,
                 vif_each: bool = False) -> dict:
-    """The six checks, on the full design the model was fitted on. VIF covers
-    the focal regressors and the controls, not the fixed-effect dummies;
-    *vif_each* adds one vif_<regressor> per focal regressor. A check that fails
-    numerically (diagnostic_errors) leaves its numbers NaN and is named, with
-    the error, in diag_failures ("" when every check ran). Returns the numbers."""
+    """Run the six diagnostics on the full design the model was fitted on.
+
+    The checks are fit (R2 for OLS; deviance and Pearson dispersion for a
+    GLM), the share of the squared residuals in the largest 1/10/100,
+    Cook's D from a plain refit (influence is a property of the design,
+    not of the standard errors), a Pregibon link test (GLM) or RESET on
+    fitted^2 and fitted^3 with county-clustered covariance, VIF, and
+    calibration by decile of the fitted value.
+
+    Parameters
+    ----------
+    res : statsmodels results
+        Fitted results.
+    d : pandas.DataFrame
+        Design frame of the fit.
+    ycol : str
+        Outcome column.
+    xcols : sequence of str
+        Focal regressors.
+    family : str
+        Model family.
+    g : numpy.ndarray
+        County cluster codes.
+    controls : sequence of str, optional
+        Controls.
+    fe_col : str or None, optional
+        Fixed-effect column.
+    vif_each : bool, default False
+        Add one vif_<regressor> per focal regressor.
+
+    Returns
+    -------
+    dict
+        The numbers. VIF covers the focal regressors and the controls, not
+        the fixed-effect dummies. A check that fails numerically
+        (`diagnostic_errors`) leaves its numbers NaN and is named in
+        diag_failures, which is "" when every check ran.
+    """
     import statsmodels.api as sm
     errors = diagnostic_errors()
     failures: list[str] = []
@@ -1152,9 +1337,9 @@ def diagnostics(res, d: pd.DataFrame, ycol: str, xcols: Sequence[str],
 
     try:
         if family == "ols":
-            # RESET exactly as statsmodels linear_reset(power=3, test_type="fitted"), built here
-            # because linear_reset (statsmodels 0.14.6) does not pass cov_kwargs on to OLS.fit
-            # and so cannot use the county-clustered covariance.
+            # RESET exactly as statsmodels linear_reset(power=3, test_type="fitted"), built
+            # here because linear_reset (statsmodels 0.14.6) does not pass cov_kwargs on to
+            # OLS.fit and so cannot use the county-clustered covariance.
             Z = np.column_stack([X, fitted ** 2, fitted ** 3])
             aux = sm.OLS(y, Z).fit(cov_type="cluster", cov_kwds={"groups": g})
             k = X.shape[1]
@@ -1220,12 +1405,19 @@ DIAG_SCALE: dict[str, tuple[float, str]] = {
 
 
 def draw_misclassification(mis: pd.DataFrame, path: str) -> None:
-    """Draw MIS: the share of households the tract-median rule misses, wrongly
-    flags and the absolute net difference, by burden threshold.
-    Descriptive.
+    """Draw the MIS figure.
 
-    *mis* is the MIS table, *path* the PNG written. Records the file in
-    FIGURES_WRITTEN; returns nothing."""
+    The figure shows, by burden threshold, the share of households the
+    tract-median rule misses or wrongly flags, and the absolute net
+    difference. The file is recorded in FIGURES_WRITTEN.
+
+    Parameters
+    ----------
+    mis : pandas.DataFrame
+        The table of `misclassification`.
+    path : str
+        PNG path.
+    """
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -1279,7 +1471,8 @@ PANEL_UNITS: dict[str, tuple[str, float, str]] = {
 RATE_PANELS: frozenset[str] = frozenset({"presence_exit"})
 MIN_BIN_N: int = 30   # a share class with fewer tracts is not drawn
 Z95: float = 1.96     # every whisker is a 95 % confidence interval
-#: The bin-mean CI of every result figure (CL-4.9).
+#: The bin-mean CI of every result figure: county-clustered, from 11c's
+#: cluster_mean.
 CI_KEY: str = "mean_county_cluster"
 #: Model curves run between these quantiles of the panel's poverty share.
 CURVE_QUANTILES: tuple[float, float] = (0.05, 0.95)
@@ -1287,15 +1480,40 @@ CURVE_QUANTILES: tuple[float, float] = (0.05, 0.95)
 
 @functools.lru_cache(maxsize=1)
 def _cluster_mean():
-    """11c's cluster_mean (OLS on a constant, cluster-robust on county): the one
-    county-clustered mean of SQ3, loaded lazily - 11c loads this module."""
+    """Load 11c's cluster_mean, the one county-clustered mean of SQ3.
+
+    The load is lazy because 11c loads this module.
+
+    Returns
+    -------
+    callable
+        The function cluster_mean (OLS on a constant, cluster-robust on
+        county).
+    """
     return core_io.load_sibling("11c_SQ3_group_means.py",
                                 "_group_means_for_sq3_equity").cluster_mean
 
 
 def _bin_means(d: pd.DataFrame, xcol: str, ycol: str, bins) -> pd.DataFrame:
-    """Mean of *xcol* and *ycol* within *bins*, n, and the county-clustered
-    standard error of the *ycol* mean (11c.cluster_mean on d['county'])."""
+    """Compute bin means with a county-clustered standard error.
+
+    Parameters
+    ----------
+    d : pandas.DataFrame
+        Sample with county, `xcol` and `ycol`.
+    xcol : str
+        Column whose bin mean is the x position.
+    ycol : str
+        Outcome column.
+    bins : pandas.Series
+        Bin of each row.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Per bin: x (mean of `xcol`), y (mean of `ycol`), n and se, the
+        county-clustered standard error of the `ycol` mean.
+    """
     cm = _cluster_mean()
     rows = {}
     for key, g in d.groupby(bins, observed=True):
@@ -1305,6 +1523,13 @@ def _bin_means(d: pd.DataFrame, xcol: str, ycol: str, bins) -> pd.DataFrame:
 
 
 def _curve_range_note() -> str:
+    """Describe the poverty range the model curves cover.
+
+    Returns
+    -------
+    str
+        Footnote fragment naming the CURVE_QUANTILES as percentiles.
+    """
     lo, hi = (int(round(100 * q)) for q in CURVE_QUANTILES)
     return (f"drawn from the {lo}th to the {hi}th percentile of the "
             f"{GL.label('poverty', False)}")
@@ -1317,10 +1542,18 @@ CURVE_NOTE: str = (f"Model curve: average prediction over the fitted sample with
 
 
 def h4_curve_note(best: dict) -> str:
-    """The H4 footnote: the form drawn in each panel and the AIC rule.
+    """Write the H4 figure footnote with the form drawn in each panel.
 
-    *best* maps each H4 panel's model to its lowest-AIC poverty form. Returns the
-    footnote text."""
+    Parameters
+    ----------
+    best : dict
+        Each H4 panel's model mapped to its lowest-AIC poverty form.
+
+    Returns
+    -------
+    str
+        The footnote text.
+    """
     forms = ", ".join(f"{h} {best.get(h, 'none')}" for h in sorted(best))
     return (f"Model curve per panel: the {GL.label('poverty', False)} form (linear, "
             f"log, quadratic) with the lowest AIC, read from best_spec_by_aic in "
@@ -1336,14 +1569,37 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
                         specs: Sequence[str] = ("linear",),
                         note: str = CURVE_NOTE,
                         best: dict | None = None) -> None:
-    """One panel per hypothesis: 20 poverty-quantile bin means with their 95 %
-    county-clustered confidence intervals (points) and the fitted model's curve
-    (line): at each poverty value,
-    poverty is set to that value for every tract in the fitted sample, each
-    tract keeps its own controls and State, the model predicts on the response
-    scale and the predictions are averaged (the construction of an average
-    partial effect; for OLS it equals the prediction at the means). *best*
-    (hypothesis -> form) overrides *specs* per panel."""
+    """Draw one panel per hypothesis against the poverty rate.
+
+    Each panel shows 20 poverty-quantile bin means with their 95 %
+    county-clustered confidence intervals and the fitted model's curve. At
+    each poverty value the curve sets poverty to that value for every tract
+    in the fitted sample, keeps each tract's own controls and State, and
+    averages the predictions on the response scale (the construction of an
+    average partial effect; for OLS it equals the prediction at the means).
+    The file is recorded in FIGURES_WRITTEN.
+
+    Parameters
+    ----------
+    t : pandas.DataFrame
+        Tract table.
+    fits : dict
+        Map hypothesis -> poverty form -> {"res", "X"} of the fits.
+    hyps : sequence of str
+        Hypotheses, one panel each, in MODELS order.
+    title : str
+        Figure title.
+    path : str
+        PNG path.
+    zero_line : bool
+        Draw a zero line and label the y axis as a change over the period.
+    specs : sequence of str, default ("linear",)
+        Poverty forms drawn.
+    note : str, default CURVE_NOTE
+        Footnote text before the panel list.
+    best : dict or None, optional
+        Map hypothesis -> form; overrides `specs` per panel.
+    """
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -1412,8 +1668,20 @@ CURVE_STYLE: dict[str, tuple[str, str, str]] = {
 
 
 def h6_side_by_side(coef: pd.DataFrame) -> pd.DataFrame:
-    """H6a-d without and with the poverty control, one row per hypothesis and
-    term (the four shares, poverty, JOINT over the four shares)."""
+    """Set H6a-d without and with the poverty control side by side.
+
+    Parameters
+    ----------
+    coef : pandas.DataFrame
+        Coefficient table of this run.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per hypothesis and term (the four shares, poverty, and
+        JOINT over the four shares), with coef, se, z, p_two_sided and n
+        of both specifications.
+    """
     rows = []
     for x in "abcd":
         base, pov = f"H6{x}", f"H6{x}-P"
@@ -1435,12 +1703,17 @@ def h6_side_by_side(coef: pd.DataFrame) -> pd.DataFrame:
 
 @functools.cache
 def verdict_words() -> dict[str, str]:
-    """The three verdict words and the no-verdict marker, imported from
-    10b_SQ2_robustness (H2's), so SQ2 and SQ3 say the same thing in the same
-    words. Loaded on first use, never at import (IMPORT CONTRACT).
+    """Return the verdict words of 10b_SQ2_robustness.
 
-    Returns {"supported", "contradicted", "not supported", "descriptive"} ->
-    the words."""
+    SQ2 and SQ3 thus say the same thing in the same words. 10b is loaded on
+    first use, never at import.
+
+    Returns
+    -------
+    dict
+        "supported", "contradicted", "not supported" and "descriptive"
+        (the no-verdict marker) mapped to H2's words.
+    """
     rob = core_io.load_sibling("10b_SQ2_robustness.py", "_rob_for_sq3_verdicts")
     return {"supported": rob.H2_VERDICT_SUPPORTED,
             "contradicted": rob.H2_VERDICT_CONTRADICTED,
@@ -1450,12 +1723,29 @@ def verdict_words() -> dict[str, str]:
 
 def assign_verdict(coef: float, p: float, direction: str,
                    alpha: float = VERDICT_ALPHA) -> str:
-    """The methods-3.4 verdict of one focal estimate (see THE VERDICT RULE).
+    """Assign the verdict of one focal estimate under THE VERDICT RULE.
 
-    *coef* is the focal coefficient (ignored when undirected; NaN for a joint
-    test), *p* its two-sided p, *direction* NEGATIVE, POSITIVE or UNDIRECTED,
-    *alpha* the level, applied strictly (p == alpha is not significant).
-    Returns one of the three verdict words."""
+    Parameters
+    ----------
+    coef : float
+        Focal coefficient; ignored when undirected, NaN for a joint test.
+    p : float
+        Two-sided p-value.
+    direction : str
+        NEGATIVE, POSITIVE or UNDIRECTED.
+    alpha : float, default VERDICT_ALPHA
+        Level, applied strictly: p == alpha is not significant.
+
+    Returns
+    -------
+    str
+        One of the three verdict words.
+
+    Raises
+    ------
+    ValueError
+        If `direction` is unknown.
+    """
     w = verdict_words()
     if not np.isfinite(p) or p >= alpha:
         return w["not supported"]
@@ -1470,16 +1760,32 @@ def assign_verdict(coef: float, p: float, direction: str,
 
 
 def verdict_rows(coef: pd.DataFrame, h6: pd.DataFrame | None) -> pd.DataFrame:
-    """sq3_verdicts.csv: one verdict row per fitted model of MODELS, in MODELS
-    order, plus, for H6a-d, one row per share with its sign and p and no
-    verdict (info).
+    """Build sq3_verdicts.csv from the fitted coefficients.
 
-    *coef* is the coefficient table this run wrote, *h6* the H6-poverty table
-    (None in a pass, which fits no H6 model). Focal estimate: the linear poverty
-    row (H4, H5, H7, EXIT); for H6a-d and H6a-P..H6d-P the JOINT Wald p of the
-    H6-poverty table (without / with poverty), which must equal the coefficient
-    table's JOINT row - it is copied from it; H6b-USD (not in that table) its
-    JOINT row. No model is re-fitted. Returns the frame in VERDICT_COLUMNS."""
+    The focal estimate is the linear poverty row for H4, H5, H7 and EXIT.
+    For H6a-d and H6a-P..H6d-P it is the JOINT Wald p of the H6-poverty
+    table, which must equal the coefficient table's JOINT row; H6b-USD,
+    which is not in that table, uses its JOINT row. No model is re-fitted.
+
+    Parameters
+    ----------
+    coef : pandas.DataFrame
+        Coefficient table of this run.
+    h6 : pandas.DataFrame or None
+        H6-poverty table; None in a pass, which fits no H6 model.
+
+    Returns
+    -------
+    pandas.DataFrame
+        In VERDICT_COLUMNS, one verdict row per fitted model in MODELS
+        order and, for the primary H6 models, one row per share with its
+        sign and p and no verdict.
+
+    Raises
+    ------
+    AssertionError
+        If the two tables disagree on a JOINT p.
+    """
     lin = coef[coef["spec"] == "linear"]
     fitted = set(lin["hypothesis"])
     rows: list[dict] = []
@@ -1525,8 +1831,14 @@ def verdict_rows(coef: pd.DataFrame, h6: pd.DataFrame | None) -> pd.DataFrame:
 
 
 # #####################################################################
-# 7  AVERAGE MARGINAL EFFECTS OF THE LOGITS (F-38, CL-4.10)
+# 7  AVERAGE MARGINAL EFFECTS OF THE LOGITS
 # #####################################################################
+# sq3_marginal_effects.csv carries the AME of every regressor of the binomial
+# and fractional logits, in every poverty form fitted: statsmodels
+# get_margeff(at="overall", method="dydx") on the fitted GLM, on the same
+# county-clustered covariance as the coefficients, with a 95 % CI. A pass
+# writes the table for EXIT.
+
 #: The binomial and fractional logits whose AMEs sq3_marginal_effects.csv carries.
 AME_HYPS: tuple[str, ...] = ("H4a", "H4b", "H4c", "H7a", "EXIT", "EXIT-nosize",
                              "EXIT-2", "H6a", "H6b", "H6c", "H6a-P", "H6b-P", "H6c-P")
@@ -1545,6 +1857,18 @@ AME_LOG_TERMS: frozenset[str] = frozenset({"log_owner_occ", "flood_eal",
 
 
 def _ame_term_noun(term: str) -> str:
+    """Name a regressor in the AME scale text.
+
+    Parameters
+    ----------
+    term : str
+        Regressor column.
+
+    Returns
+    -------
+    str
+        Its label; the column name itself when it has none.
+    """
     if term == "poverty":
         return GL.label("poverty", False)
     if term in RACE_SHARES:
@@ -1558,12 +1882,28 @@ def _ame_term_noun(term: str) -> str:
 
 
 def ame_scale(ycol: str, term: str, total: bool = False) -> tuple[float, str]:
-    """(multiplier from the 0-1 dydx, scale text). The outcome is a 0-1 share or
-    probability, written in pp; a share regressor is per pp of the share, which
-    leaves the 0-1 dydx unchanged; a log regressor is per log point (x 100).
+    """Return the scale of an AME row.
 
-    *ycol* is the outcome, *term* the regressor, *total* marks the quadratic
-    total effect."""
+    The outcome is a 0-1 share or probability, written in pp. A share
+    regressor is per pp of the share, which leaves the 0-1 dydx unchanged;
+    a log regressor is per log point (x 100).
+
+    Parameters
+    ----------
+    ycol : str
+        Outcome column.
+    term : str
+        Regressor column.
+    total : bool, default False
+        Mark the quadratic total effect in the text.
+
+    Returns
+    -------
+    multiplier : float
+        Factor applied to the 0-1 dydx.
+    text : str
+        Scale text.
+    """
     outcome = AME_OUTCOME_NOUN.get(ycol, ycol)
     if term in AME_LOG_TERMS:
         return 100.0, f"pp of {outcome} per log point of {_ame_term_noun(term)}"
@@ -1573,12 +1913,30 @@ def ame_scale(ycol: str, term: str, total: bool = False) -> tuple[float, str]:
 
 def quadratic_total_ame(res, X: np.ndarray, p_col: int = 1,
                         q_col: int = 2) -> tuple[float, float]:
-    """The total derivative d mean / d poverty of a logit-link GLM with poverty
-    in column *p_col* and poverty^2 in *q_col*, averaged over the fitted sample:
-    mean(mu (1 - mu) (b_p + 2 b_q p)). SE by the delta method on the results'
-    own (county-clustered) covariance, with a central-difference gradient.
+    """Compute the total poverty AME of a quadratic logit-link GLM.
 
-    *res* is the fitted GLM, *X* its design. Returns (AME, SE)."""
+    The AME is mean(mu (1 - mu) (b_p + 2 b_q p)) over the fitted sample.
+    The SE is by the delta method on the results' own county-clustered
+    covariance, with a central-difference gradient.
+
+    Parameters
+    ----------
+    res : statsmodels results
+        Fitted GLM.
+    X : numpy.ndarray
+        Its design matrix.
+    p_col : int, default 1
+        Column of poverty.
+    q_col : int, default 2
+        Column of poverty^2.
+
+    Returns
+    -------
+    ame : float
+        Total derivative d mean / d poverty.
+    se : float
+        Its standard error.
+    """
     X = np.asarray(X, dtype=float)
     beta = np.asarray(res.params, dtype=float)
     p = X[:, p_col]
@@ -1601,17 +1959,37 @@ def quadratic_total_ame(res, X: np.ndarray, p_col: int = 1,
 def marginal_effect_rows(hyp: str, spec: str, ycol: str, xcols: Sequence[str],
                          res, X: np.ndarray, n: int,
                          controls: Sequence[str] = ()) -> list[dict]:
-    """The AME of every focal regressor and control of one fitted logit-link
-    GLM: statsmodels get_margeff(at="overall", method="dydx") on the GLM
-    results (county-clustered covariance), except the quadratic poverty form,
-    whose single poverty row is the total derivative (quadratic_total_ame).
-    Columns: AME_COLUMNS. ci95_low/ci95_high: get_margeff's conf_int(CI_ALPHA),
-    and for the quadratic total effect AME -/+ z(1 - CI_ALPHA/2) * SE (normal,
-    as its p).
+    """Build the AME rows of one fitted logit-link GLM.
 
-    *hyp* and *spec* label the rows, *ycol* is the outcome, *xcols* and
-    *controls* the regressors in design order, *res* the fitted GLM, *X* its
-    design and *n* the sample size. Returns the rows as dicts."""
+    In the quadratic poverty form the single poverty row is the total
+    derivative of `quadratic_total_ame`, with CI AME -/+ z(1 - CI_ALPHA/2)
+    * SE (normal, as its p); every other row takes get_margeff's
+    conf_int(CI_ALPHA).
+
+    Parameters
+    ----------
+    hyp : str
+        Model id.
+    spec : str
+        Poverty form.
+    ycol : str
+        Outcome column.
+    xcols : sequence of str
+        Focal regressors, in design order.
+    res : statsmodels results
+        Fitted GLM.
+    X : numpy.ndarray
+        Its design matrix.
+    n : int
+        Sample size.
+    controls : sequence of str, optional
+        Controls, in design order.
+
+    Returns
+    -------
+    list of dict
+        One row per focal regressor and control, in AME_COLUMNS.
+    """
     from scipy import stats
     rows = []
     terms = [*xcols, *controls]
@@ -1644,14 +2022,27 @@ def marginal_effect_rows(hyp: str, spec: str, ycol: str, xcols: Sequence[str],
 
 def policy_counts_2024(base_dir: str, context: str = SCRIPT
                        ) -> tuple[pd.DataFrame, dict]:
-    """In-force policies per tract code at the POLICY_YEAR snapshot, Connecticut
-    codes renamed: sq2_core.aggregate_outcome_year_ct_harmonised, the call
-    11b_SQ3_coverage_gaps makes - since D4.9 with include_crs, so H7's CRS
-    class counts come from the same rows and the same in-force predicate.
-    Returns (fips11, n_policies and the CRS_COUNTS columns, the CT report).
+    """Count in-force policies per tract code at the POLICY_YEAR snapshot.
 
-    *base_dir* is the root the inputs are read under, *context* names the
-    caller in the CT rename's messages."""
+    The count is sq2_core.aggregate_outcome_year_ct_harmonised, the call
+    11b_SQ3_coverage_gaps makes, with include_crs, so H7's CRS class counts
+    come from the same rows and the same in-force predicate. Connecticut
+    codes are renamed.
+
+    Parameters
+    ----------
+    base_dir : str
+        Root the inputs are read under.
+    context : str, default SCRIPT
+        Caller named in the Connecticut rename's messages.
+
+    Returns
+    -------
+    counts : pandas.DataFrame
+        Columns fips11, n_policies and CRS_COUNTS.
+    report : dict
+        Connecticut rename report.
+    """
     import duckdb
 
     import sq2_core
@@ -1669,9 +2060,24 @@ def policy_counts_2024(base_dir: str, context: str = SCRIPT
 
 
 def rescue_successor_set(counts: pd.DataFrame, base_dir: str) -> set[str]:
-    """The 2020 tracts that succeed a retired 2010 code carrying 2024 policies,
-    by 11b_SQ3_coverage_gaps's own rescue_successors and relationship reader:
-    the set 11b excludes (CL-4.9 ruling S1). flag_rescue_successors applies it."""
+    """Return the 2020 tracts that succeed a retired 2010 code with policies.
+
+    The set comes from 11b_SQ3_coverage_gaps's own rescue_successors and
+    relationship reader, so it is the set 11b excludes;
+    `flag_rescue_successors` applies it.
+
+    Parameters
+    ----------
+    counts : pandas.DataFrame
+        The 2024 counts of `policy_counts_2024`.
+    base_dir : str
+        Root the Census files are read under.
+
+    Returns
+    -------
+    set of str
+        Successor tract codes.
+    """
     m11b = core_io.load_sibling("11b_SQ3_coverage_gaps.py", "_coverage_gaps_for_sq3")
     rel = m11b._read_relationship(os.path.join(base_dir, IN_CROSSWALK),
                                   os.path.join(base_dir, IN_CT_REL))
@@ -1680,8 +2086,22 @@ def rescue_successor_set(counts: pd.DataFrame, base_dir: str) -> set[str]:
 
 def stage_inputs(base_dir: str, run_root: str | None = None
                  ) -> list[core_io.StageInput]:
-    """PASS-1: in a pass only the two change-model files, under *run_root*
-    (R4: the level inputs belong to the primary run's H4/H6/H7 and MIS)."""
+    """Return every file this stage reads.
+
+    Parameters
+    ----------
+    base_dir : str
+        Repository root.
+    run_root : str or None, optional
+        Data root of a pass; `base_dir` when None.
+
+    Returns
+    -------
+    list of core_io.StageInput
+        In the primary run, the inputs of every model; in a pass only the
+        two change-model files under `run_root`, because the level inputs
+        belong to the primary run's H4, H6, H7 and MIS.
+    """
     if not core_io.run_context().is_primary:
         r = lambda p: os.path.join(run_root or base_dir, p)  # noqa: E731
         return [core_io.StageInput(r(IN_DYN_UNIT), DYN_PRODUCER),
@@ -1705,23 +2125,31 @@ def stage_inputs(base_dir: str, run_root: str | None = None
 
 def main(allow_dirty: bool = False, force: bool = False,
          base_dir: str = BASE_DIR, run_root: str = RUN_ROOT) -> None:
-    """Entry point: SQ3 equity models.
+    """Fit the SQ3 models and write the tables, figures and manifest.
 
-    Checks a clean working tree (unless *allow_dirty*) and the declared inputs
-    (stale ones refused unless *force*); *base_dir* is the repository root and
-    *run_root* the root outputs are written under (base_dir on the primary
-    pass). On the primary pass it fits MODELS, the level models included, and
-    writes the coefficient, diagnostics, H6-poverty, verdict, AME, MIS and sample tables
-    under output/tables/sq3/primary/ and the H4, H5, H6 and MIS figures under
-    output/figures/sq3/. A pass fits PASS_MODELS only: no level models, so no
-    H6-poverty or MIS table, verdicts for its H5 and EXIT rows and only the H5
-    figure. Then writes the manifest.
-    Returns nothing."""
+    The primary run fits MODELS and writes every table under
+    output/tables/sq3/primary/ and the H4 and MIS figures under
+    output/figures/sq3/. A pass fits PASS_MODELS only, so it writes no
+    H6-poverty or MIS table, verdicts for its H5 and EXIT rows only, and no
+    figure.
+
+    Parameters
+    ----------
+    allow_dirty : bool, default False
+        Run even though the git working tree is dirty; the manifest records
+        it.
+    force : bool, default False
+        Run even though a declared input is stale; the manifest records it.
+    base_dir : str, default BASE_DIR
+        Repository root.
+    run_root : str, default RUN_ROOT
+        Root the outputs are written under; `base_dir` in the primary run.
+    """
     core_io.utf8_console()
     FIGURES_WRITTEN.clear()
     started = time.time()
     label = SCRIPT
-    # F-23: outputs under run_root (== base_dir on the primary pass).
+    # Outputs under run_root (== base_dir in the primary run).
     tables_dir = os.path.join(run_root, OUT_TABLES)
     figures_dir = os.path.join(run_root, OUT_FIGURES)
 
@@ -1729,15 +2157,15 @@ def main(allow_dirty: bool = False, force: bool = False,
     inputs = stage_inputs(base_dir, run_root)
     declared = core_io.validate_inputs(inputs, base_dir)
     stale = core_io.assert_inputs_not_stale(inputs, base_dir, force, label)
-    # PASS-1 (R4): levels on the primary run only; a pass runs the same loop
-    # over PASS_MODELS.
+    # Levels in the primary run only; a pass runs the same loop over
+    # PASS_MODELS.
     level = core_io.run_context().is_primary
     models = MODELS if level else PASS_MODELS
 
     print(f"[{label}] {ANALYSIS_NAME}")
     print(f"  commit {git.get('commit')}  {git.get('reproducibility_status')}")
 
-    tu_t = load_unit_table(run_root)          # C20: the change models' frame
+    tu_t = load_unit_table(run_root)          # the change models' frame
     t = None
     level_rows: list[dict] = []
     if level:
@@ -1783,7 +2211,7 @@ def main(allow_dirty: bool = False, force: bool = False,
                 f"{int(tu_t.loc[tu_t['in_cdidii_sample'], 'is_merged'].sum()):,} merged)",
          "n": int(tu_t["in_cdidii_sample"].sum())},
     ]
-    # D4.9: the H7 and EXIT samples, appended so every earlier row keeps its place
+    # The H7 and EXIT samples, appended so every earlier row keeps its place
     new_rows: list[dict] = []
     if level:
         new_rows += [{"set": f"{SAMPLE_NAME[s]} ({h})", "n": len(select_sample(t, s))}
@@ -1887,17 +2315,17 @@ def main(allow_dirty: bool = False, force: bool = False,
     h6 = h6_side_by_side(coef) if level else None
     if level:
         core_io.write_table(h6, tables_dir, OUT_H6_POVERTY, written, base_dir)
-    # SQ3-DIR: the methods-3.4 verdicts (a pass: its H5 and EXIT rows)
+    # The methods-3.4 verdicts (a pass: its H5 and EXIT rows)
     verdicts = verdict_rows(coef, h6)
     core_io.write_table(verdicts, tables_dir, OUT_VERDICTS, written, base_dir)
     if level or ame_rows:
-        # a pass has logit AMEs since D4.9 (EXIT); before, it fitted OLS only
+        # a pass has logit AMEs for EXIT
         core_io.write_table(pd.DataFrame(ame_rows, columns=list(AME_COLUMNS)),
                             tables_dir, OUT_AME, written, base_dir)
     if level:
         mis = misclassification(fiar24)
         core_io.write_table(mis, tables_dir, OUT_MIS, written, base_dir)
-    # D4.9b: the EXIT samples' units without a control, dropped from the fit (the
+    # The EXIT samples' units without a control, dropped from the fit (the
     # model n is read from the fitted results); appended after every earlier row
     dropped = []
     for samp, hyp in (("exit", "EXIT"), ("exit2", "EXIT-2")):
@@ -1910,8 +2338,8 @@ def main(allow_dirty: bool = False, force: bool = False,
     sample = pd.concat([sample, pd.DataFrame(dropped)], ignore_index=True)
     core_io.write_table(sample, tables_dir, OUT_SAMPLE, written, base_dir)
 
-    # The two figures of the thesis (CL-5.2): H4 with H7's two measures as its
-    # last panels (D4.9 author ruling) and the misclassification figure.
+    # The two figures of the thesis: H4 with H7's two measures as its last
+    # panels, and the misclassification figure.
     h4_panels = ("H4a", "H4b", "H4c", "H4d", "H7a", "H7b")
     if level:
         draw_misclassification(mis, os.path.join(figures_dir, "sq3_misclassification.png"))
@@ -2040,7 +2468,7 @@ if __name__ == "__main__":
                               "something it was derived from. The manifest "
                               "records which.")
     _args = _parser.parse_args()
-    _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, OUT_LOG))   # F-23
+    _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, OUT_LOG))
     sys.stdout = _tee
     try:
         main(allow_dirty=_args.allow_dirty, force=_args.force)

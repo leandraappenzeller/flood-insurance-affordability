@@ -1,39 +1,20 @@
-"""test_pass_safety.py - the pass mechanism cannot damage the primary run
+"""Tests that the pass mechanism cannot damage the primary run.
 
-COVERS    04_acs_data_load; 07_acs_nfip_match; 09_SQ1_national.main;
-          10_SQ2_threshold;
-          core_io.{assert_not_primary_tree, git_state, primary_input,
-          primary_reads_extra, primary_years, repo_root} +4 more;
-          nfip_universes.{explore_filter_clauses, failure_flag_sql}
-PINS      source text of src/ (text pins); monkeypatched PAIR_YEARS,
-          _resolve_run_dirs, validate_inputs; runs git
-FIXTURES  _clean_env
-DATA      synthetic only
-REGISTER  CL-4.1; D-H; D-J; F-23; F-30; PASS-1; X-025
+`core_io.run_context()` moves where a run writes. Everything frozen in
+the project (the SQ1 and SQ2 baselines, the ledger, the tracked SQ3
+artefacts) lives in the primary tree, so the mechanism can fail silently
+in two ways: it changes something when no pass is configured, or it fails
+to re-root something when a pass is configured and a pass overwrites the
+primary tree. These tests guard against both.
 
-PURPOSE
--------
-`core_io.run_context()` moves where a run writes. Everything frozen in this
-project — the SQ1 and SQ2 baselines, the ledger, the tracked SQ3 artefacts —
-lives in the primary tree, so the mechanism has exactly two ways to be wrong,
-and both are silent:
-
-  1. it changes something when NOTHING is configured, so the primary run stops
-     reproducing its own frozen values;
-  2. it fails to change something when a pass IS configured, so a pass writes
-     its numbers over the primary tree.
-
-The tests here are the standing proof against both. `test_context_unset_is_identity`
-and `test_no_base_dir_left_in_a_rerooted_path` are the two the author named as
-the acceptance criterion for the A3 split.
-
-WHY THE GREP TEST IS A TEST AND NOT A ONE-OFF CHECK
----------------------------------------------------
-The split is only as good as its completeness: one `os.path.join(BASE_DIR,
-"output", "tables", ...)` left behind is one artefact a pass writes into the
-primary tree. A check run once during the refactor proves the state on that day;
-a test proves it on every day after, including the day someone adds a stage by
-copying an old one.
+Notes
+-----
+Synthetic data only; some tests create a temporary git repository. Many
+tests read the source text of src/ modules and pin call sites or phrases
+there, because the failure they catch, a path built from the wrong root,
+is a property of the source. A runtime test would see only the branches
+that happen to execute, and a one-off grep would not catch a stage added
+later by copying an old one.
 """
 
 from __future__ import annotations
@@ -57,13 +38,19 @@ import core_io  # noqa: E402
 
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
-    """Every test states its own configuration; none inherits the caller's."""
+    """Unset the pass variables so no test inherits the caller's.
+
+    Parameters
+    ----------
+    monkeypatch : pytest.MonkeyPatch
+        Fixture used to delete the environment variables.
+    """
     monkeypatch.delenv(core_io.FIA_PAIR_ENV, raising=False)
     monkeypatch.delenv(core_io.FIA_UNIVERSE_ENV, raising=False)
 
 
 # =============================================================
-# 1. UNSET IS IDENTITY  — the acceptance criterion
+# 1. UNSET IS IDENTITY
 # =============================================================
 
 class TestUnsetIsIdentity:
@@ -72,7 +59,7 @@ class TestUnsetIsIdentity:
         assert core_io.run_root() == core_io.repo_root()
 
     def test_context_unset_is_identity(self):
-        """Every path the context resolves is the pre-split path, enumerated."""
+        """Check every path the unset context resolves, one by one."""
         ctx = core_io.run_context()
         root = core_io.repo_root()
         assert ctx.pair == "primary"
@@ -85,15 +72,15 @@ class TestUnsetIsIdentity:
         assert ctx.logs_dir == os.path.join(root, "output", "logs")
 
     def test_every_module_resolves_run_root_to_the_repo_root(self):
-        """No module may hold a RUN_ROOT that differs from the checkout."""
+        """Check that no module holds a RUN_ROOT other than the checkout."""
         root = core_io.repo_root()
         checked = 0
         for path in sorted(glob.glob(os.path.join(SRC, "*.py"))):
             text = Path(path).read_text(encoding="utf-8")
             if "RUN_ROOT" not in text:
                 continue
-            # read the declaration statically: importing 47 stages here would
-            # execute them, which is what load_sibling's caveat warns about
+            # Read the declaration statically: importing the stages here would
+            # execute them, which load_sibling's caveat warns about.
             assert re.search(r"^RUN_ROOT(?:: str)? = (core_io\.run_root\(\)|C\.RUN_ROOT)$",
                              text, re.M), f"{os.path.basename(path)}: RUN_ROOT is not the context's"
             checked += 1
@@ -101,7 +88,10 @@ class TestUnsetIsIdentity:
         assert root == core_io.run_root()
 
     def test_an_empty_variable_is_the_same_as_unset(self, monkeypatch):
-        """`set FIA_PAIR=` on Windows leaves an empty string, not an absence."""
+        """Check that an empty variable counts as unset.
+
+        `set FIA_PAIR=` on Windows leaves an empty string, not an absence.
+        """
         monkeypatch.setenv(core_io.FIA_PAIR_ENV, "")
         monkeypatch.setenv(core_io.FIA_UNIVERSE_ENV, "   ")
         assert core_io.run_context().is_primary is True
@@ -109,19 +99,19 @@ class TestUnsetIsIdentity:
 
 
 # =============================================================
-# 2. NO BASE_DIR LEFT IN A RE-ROOTED PATH  — the grep, as a test
+# 2. NO BASE_DIR LEFT IN A RE-ROOTED PATH
 # =============================================================
 
 REROOTED = r'(?:"data",\s*"processed"|"output",\s*"tables"|"output",\s*"logs"|PROCESSED_DATA_DIR)'
 
 
 def test_no_base_dir_left_in_a_rerooted_path():
-    """A module-level root must never build a re-rooted path.
+    """Check that no module-level BASE_DIR builds a re-rooted path.
 
-    `base_dir` as a FUNCTION PARAMETER is deliberately excluded: those are
-    dependency-injection seams the tests use to point a stage at a tmp_path, and
-    the caller is what decides which root to pass. The module-level constants
-    are what this guards.
+    One such path left behind is one artefact a pass writes into the
+    primary tree. A `base_dir` function parameter is excluded: tests use it
+    to point a stage at a tmp_path, and the caller decides which root to
+    pass.
     """
     offenders = []
     pat = re.compile(r'os\.path\.join\(\s*(?:\n\s*)?BASE_DIR\s*,\s*(?:\n\s*)?' + REROOTED)
@@ -169,7 +159,7 @@ class TestPassCannotWritePrimaryTree:
             assert os.path.join("pairs", "2024_2025") in d
 
     def test_shared_trees_do_not_move(self, monkeypatch):
-        """data/raw, data/reference and output/figures are shared, not re-rooted."""
+        """Check that data/raw, data/reference and output/figures stay shared."""
         monkeypatch.setenv(core_io.FIA_PAIR_ENV, "2024_2025")
         assert core_io.repo_root() == os.path.dirname(
             os.path.dirname(os.path.abspath(core_io.__file__)))
@@ -192,14 +182,21 @@ class TestConfiguration:
             core_io.run_context()
 
     def test_a_set_universe_variable_is_refused(self, monkeypatch):
-        """CL-4.1 removed the universe passes. A shell that still sets the
-        variable must not run silently as the primary pass."""
+        """Check that a set universe variable raises.
+
+        Universe passes do not exist; a shell that sets the variable must
+        not run silently as the primary pass.
+        """
         monkeypatch.setenv(core_io.FIA_UNIVERSE_ENV, "mobile_home")
         with pytest.raises(ValueError, match="universe passes were removed"):
             core_io.run_context()
 
     def test_no_three_year_years_configuration(self, monkeypatch):
-        """The 60 min/max(YEARS) sites are not refactored; three years is refused."""
+        """Check that three configured years are refused.
+
+        The 60 sites that use min(YEARS) or max(YEARS) are not refactored
+        for more than two years.
+        """
         monkeypatch.setattr(core_io, "PAIR_YEARS",
                             dict(core_io.PAIR_YEARS, primary=(2022, 2023, 2024)))
         with pytest.raises(ValueError, match="exactly two"):
@@ -207,7 +204,7 @@ class TestConfiguration:
 
     @pytest.mark.parametrize("pair,expected", [("2024_2025", (2024, 2025))])
     def test_a_pass_carries_its_own_years(self, monkeypatch, pair, expected):
-        """A pass must not change when config.YEARS changes."""
+        """Check that a pass keeps its years when config.YEARS changes."""
         monkeypatch.setenv(core_io.FIA_PAIR_ENV, pair)
         assert core_io.run_context().years == expected
 
@@ -217,9 +214,11 @@ class TestConfiguration:
 
     def test_stage_manifest_emits_the_pass_block_on_the_production_path(
             self, monkeypatch, tmp_path):
-        """X-004a: the PRODUCTION path, not just the helper. Every manifest a
-        stage writes must say which pass produced it, so an artefact found on
-        disk can be attributed without its directory."""
+        """Check that stage_manifest itself writes the pass block.
+
+        Every manifest says which pass produced it, so an artefact found on
+        disk can be attributed without its directory.
+        """
         monkeypatch.delenv(core_io.FIA_PAIR_ENV, raising=False)
         monkeypatch.delenv(core_io.FIA_UNIVERSE_ENV, raising=False)
         ctx = core_io.run_context()
@@ -232,8 +231,11 @@ class TestConfiguration:
 
     def test_stage_manifest_needs_no_config_for_the_pass_block(
             self, monkeypatch, tmp_path):
-        """The reason `years` is NOT in the pass block: config.py is gitignored,
-        so a fresh clone has none. A manifest must still be buildable there."""
+        """Check that the pass block needs no config.py.
+
+        config.py is gitignored, so a fresh clone has none; this is why
+        `years` is not in the pass block.
+        """
         monkeypatch.delenv(core_io.FIA_PAIR_ENV, raising=False)
         monkeypatch.delenv(core_io.FIA_UNIVERSE_ENV, raising=False)
         monkeypatch.setitem(sys.modules, "config", None)   # import config -> raises
@@ -249,19 +251,18 @@ class TestConfiguration:
 # =============================================================
 
 class TestPrimaryOnlyStages:
-    """A stage whose paths merely RESOLVE under a pass is not a stage whose
-    design has been specified for that pass. These eight abort instead.
+    """Check the stages that abort under a pass.
 
-    PASS-1 (author rulings 2026-09-30, R3): 09c and 13 are in the pass chain
-    and come off the list; 09 and 09b (X-025, now enforced) and 11b and 11c
-    (outside the pass) go on. CL-5.3 (2026-10-28): 03b, 03c, 14 and 14b are
-    deleted and leave it."""
+    A stage whose paths resolve under a pass is not thereby designed for
+    that pass. These eight are not, and abort instead (PASS-1 in
+    docs/decisions_sq1.md).
+    """
 
     def test_the_list_matches_the_authors_enumeration(self):
         expected = {
             "09_SQ1_national", "09b_SQ1_robustness",
             "09d_benchmark_appendix", "09e_income_basis_comparison",
-            # SQ1-2020 (2026-10-15): the 2020 benchmark, primary-only by design (D2)
+            # The 2020 benchmark, primary-only by design.
             "09f_SQ1_benchmark_2020",
             "11b_SQ3_coverage_gaps", "11c_SQ3_group_means",
             "15_nfip_long_run_policy_count",
@@ -273,7 +274,7 @@ class TestPrimaryOnlyStages:
             assert os.path.exists(os.path.join(SRC, f"{name}.py")), name
 
     def test_every_listed_stage_calls_the_guard(self):
-        """The guard is only worth anything if the stage actually calls it."""
+        """Check that each listed stage calls the guard."""
         missing = []
         for name in core_io.PRIMARY_ONLY_STAGES:
             text = Path(os.path.join(SRC, f"{name}.py")).read_text(encoding="utf-8")
@@ -303,13 +304,12 @@ class TestPrimaryOnlyStages:
 # =============================================================
 
 class TestArtefactTrees:
-    """A pass writes its whole tree under `pairs/`.
+    """Check which untracked files the clean-tree guard excuses.
 
-    If the clean-tree guard did not excuse untracked files there, the FIRST
-    stage of a pass would leave the tree dirty and the SECOND would refuse to
-    start — the guard would make a pass unrunnable. Excusing them is therefore
-    necessary; excusing anything MORE would be a hole, so both directions are
-    pinned here.
+    A pass writes its whole tree under `pairs/`. If the guard did not
+    excuse untracked files there, the first stage of a pass would leave the
+    tree dirty and the second would refuse to start. Excusing anything more
+    would be a hole, so both directions are tested.
     """
 
     def test_the_pass_roots_are_excused(self):
@@ -356,7 +356,7 @@ class TestArtefactTrees:
         "src/new_stage.py",
         "tests/test_new.py",
         "docs/note.md",
-        "pairs.py",                     # a file merely NAMED like the tree
+        "pairs.py",                     # a file only named like the tree
         "notpairs/output/tables/x.csv",
     ])
     def test_an_untracked_file_elsewhere_is_still_dirty(self, tmp_path, rel):
@@ -370,8 +370,11 @@ class TestArtefactTrees:
 
     def test_a_modified_tracked_file_counts_even_under_a_pass_root(self,
                                                                   tmp_path):
-        """Only UNTRACKED files are excused. A tracked artefact that CHANGED is
-        exactly what the guard exists to catch."""
+        """Check that a changed tracked artefact still makes the tree dirty.
+
+        Only untracked files are excused; a changed tracked artefact is what
+        the guard exists to catch.
+        """
         import subprocess
         repo = self._repo(tmp_path)
         f = repo / "pairs" / "2024_2025" / "output" / "tables" / "r.csv"
@@ -387,30 +390,31 @@ class TestArtefactTrees:
 
 
 # =============================================================
-# 7. REUSE MUST NEVER BECOME THE DEFAULT
+# 7. REUSE NEVER BECOMES THE DEFAULT
 # =============================================================
-# `acs_vintage_for(year, allow_reuse=True)` returns the PREVIOUS vintage for a
+# `acs_vintage_for(year, allow_reuse=True)` returns the previous vintage for a
 # year that has none of its own (2025 -> 2024). That is admissible for the
-# denominator of a CHANGE outcome and for nothing else. The flag defaults to
-# False so the safe answer is the one a caller gets without thinking; this pins
-# the other half — that no call site turns it on outside the pass path.
-#
-# It is a grep, deliberately, for the same reason
-# `test_no_base_dir_left_in_a_rerooted_path` is: the property is about the
-# SOURCE — which sites ask for reuse — and a runtime test would only see the
-# branches that happen to execute.
+# denominator of a change outcome and for nothing else. The flag defaults to
+# False; the grep below checks that no call site turns it on outside the pass
+# path.
 
 #: Files permitted to request a reused vintage, mapped to the reason. A new
 #: entry is an author decision about where a non-contemporaneous income
-#: denominator may be used, so the list is short and each line says why.
+#: denominator may be used.
 ALLOW_REUSE_CALL_SITES: dict[str, str] = {
-    # (empty) — the [2024, 2025] change models take their denominator from the
-    # 2024 frame stage 06 already wrote, so nothing needs to ask for reuse at
-    # the call site. If that changes, add the file here with its reason.
+    # Empty: the [2024, 2025] change models take their denominator from the
+    # 2024 frame stage 06 already wrote, so no call site asks for reuse.
 }
 
 
 def _load_acs_registry():
+    """Load 04_acs_data_load.py, which holds the ACS vintage registry.
+
+    Returns
+    -------
+    module
+        The loaded 04_acs_data_load module.
+    """
     spec = importlib.util.spec_from_file_location(
         "_acs_registry_for_test", os.path.join(SRC, "04_acs_data_load.py"))
     mod = importlib.util.module_from_spec(spec)
@@ -440,8 +444,11 @@ def test_no_call_site_requests_a_reused_vintage_outside_the_pass_path():
 
 
 def test_the_reuse_flag_defaults_to_false_and_is_keyword_only():
-    """The safe answer must be the one a caller gets by not thinking about it,
-    and `acs_vintage_for(2025, True)` must not be spellable by accident."""
+    """Check that allow_reuse defaults to False and is keyword-only.
+
+    The safe answer is the one a caller gets by default, and
+    `acs_vintage_for(2025, True)` cannot be written by accident.
+    """
     import inspect
     sig = inspect.signature(_load_acs_registry().acs_vintage_for)
     assert sig.parameters["allow_reuse"].default is False
@@ -461,7 +468,7 @@ def test_a_reuse_year_has_no_valid_level():
 
 
 def test_the_two_registries_do_not_overlap():
-    """A year cannot both have a vintage and borrow one."""
+    """Check that no year both has a vintage and borrows one."""
     acs = _load_acs_registry()
     assert set(acs.ACS_VINTAGE) & set(acs.ACS_DENOMINATOR_REUSE) == set()
 
@@ -481,10 +488,17 @@ def test_stage_04_does_not_download_a_reuse_year():
 
 
 # =============================================================
-# 8. NATIONAL-PRIMARY TERCILE CUTS, AND THE D-H DELTA TABLE
+# 8. NATIONAL-PRIMARY TERCILE CUTS AND THE ELIGIBILITY DELTA TABLE
 # =============================================================
 
 def _load_threshold():
+    """Load 10_SQ2_threshold.py as a module.
+
+    Returns
+    -------
+    module
+        The loaded 10_SQ2_threshold module.
+    """
     spec = importlib.util.spec_from_file_location(
         "_threshold_for_test", os.path.join(SRC, "10_SQ2_threshold.py"))
     mod = importlib.util.module_from_spec(spec)
@@ -494,12 +508,11 @@ def _load_threshold():
 
 
 class TestTercileCutsAreNationalPrimary:
-    """A tract's income band must not depend on which pass looked at it.
+    """Check that a tract's income band does not depend on the pass.
 
-    The two intervals are reported side by side (D-J item 3). If each pass cut
-    its own terciles, the same tract could be "low" in one block and "medium" in
-    another purely because the cut points moved — and side-by-side bands that do
-    not mean the same thing are worse than no bands at all.
+    The two intervals are reported side by side. If each pass cut its own
+    terciles, the same tract could be "low" in one block and "medium" in
+    another only because the cut points moved.
     """
 
     def test_the_primary_run_reads_its_own_baseline(self):
@@ -522,7 +535,7 @@ class TestTercileCutsAreNationalPrimary:
         proc = os.path.join(ctx.run_root, "data", "processed")
         path, rec = tr.tercile_cut_source(proc)
         primary_base = min(core_io.primary_years())
-        # the PRIMARY tree, and the PRIMARY baseline year — not this run's
+        # The primary tree and the primary baseline year, not this run's.
         assert path.startswith(os.path.join(ctx.repo_root, "data", "processed"))
         assert not path.startswith(proc) or ctx.is_primary
         assert f"_{primary_base}." in os.path.basename(path)
@@ -530,8 +543,10 @@ class TestTercileCutsAreNationalPrimary:
         assert "does not depend on which pass" in rec["income_tercile_cuts_note"]
 
     def test_the_pass_baseline_is_not_what_is_read(self, monkeypatch):
-        """The point of the rule, stated as its own test: the [2024, 2025] pass
-        has BASELINE_YEAR 2024 and still cuts on 2023."""
+        """Check that the [2024, 2025] pass still cuts on 2023.
+
+        Its own BASELINE_YEAR is 2024.
+        """
         monkeypatch.setenv("FIA_PAIR", "2024_2025")
         tr = _load_threshold()
         assert tr.BASELINE_YEAR == 2024
@@ -551,8 +566,11 @@ class TestTercileCutsAreNationalPrimary:
 
 
 class TestPairEligibilityDelta:
-    """PASS-1 R2 (was D-H): pass-specific eligibility, and this table sizes it
-    on unit_id, nationally and per state."""
+    """Check the table that sizes pass-specific eligibility.
+
+    Eligibility is pass-specific (PASS-1 in docs/decisions_sq1.md), and the
+    table compares the two passes on unit_id, nationally and per state.
+    """
 
     def test_the_primary_run_writes_nothing(self):
         tr = _load_threshold()
@@ -575,8 +593,11 @@ class TestPairEligibilityDelta:
         assert "RULED (PASS-1 R2" in text
 
     def test_primary_reads_are_recorded_only_in_a_pass(self, monkeypatch):
-        """PASS-1 ruling 2: the primary manifest gains nothing; a pass records
-        every input outside its own root, and none under it."""
+        """Check that only a pass records its reads of the primary tree.
+
+        The primary manifest gains nothing; a pass records every input
+        outside its own root and none under it.
+        """
         shared = core_io.primary_input("data/processed/fiar_tract_B19013_2024.parquet")
         assert core_io.primary_reads_extra([shared]) == {}
         monkeypatch.setenv("FIA_PAIR", "2024_2025")
@@ -586,10 +607,13 @@ class TestPairEligibilityDelta:
             "data/processed/fiar_tract_B19013_2024.parquet"]
 
     def test_synthetic_panels_on_unit_id(self, monkeypatch, tmp_path):
-        """Two hand-made unit panels: eligibility is in_fiar_panel; units are
-        matched on unit_id; the national row and one row per state count
-        both / one-only; the policy columns count 2024, the shared year, from
-        n_policies_y1 of the primary pair and n_policies_y0 of the pass."""
+        """Check the delta table on two hand-made unit panels.
+
+        Eligibility is in_fiar_panel and units match on unit_id. The
+        national row and one row per state count units in both panels or in
+        one only. The policy columns count 2024, the shared year, from
+        n_policies_y1 of the primary pair and n_policies_y0 of the pass.
+        """
         import pandas as pd
         monkeypatch.setenv("FIA_PAIR", "2024_2025")
         tr = _load_threshold()
@@ -633,8 +657,7 @@ class TestPairEligibilityDelta:
                 by_state.loc["48", "n_pass_only"]) == (1, 0, 2)
 
     def test_a_missing_file_is_reported_not_skipped(self, monkeypatch, tmp_path):
-        """No run has happened yet, so the pass has no tract file. That is a
-        row saying so, not an absent row."""
+        """Check that a pass without a tract file gets a row saying so."""
         monkeypatch.setenv("FIA_PAIR", "2024_2025")
         tr = _load_threshold()
         path = tr.write_pair_eligibility_delta(
@@ -655,17 +678,15 @@ class TestPairEligibilityDelta:
 
 
 # =============================================================
-# 9. THE REMAINING §6 PAIR-SAFETY TESTS
+# 9. FURTHER PAIR-SAFETY TESTS
 # =============================================================
-# The 2022 extension audit's list of future regression tests (removed in
-# CL-4.1), §6, named four tests as NEW. One is above (three-year
-# configuration); these are the rest.
 
 
 class TestSq1PrimaryYearIsPinned:
-    """§6: "once `09_SQ1_national.PRIMARY_YEAR` stops being `max(YEARS)`,
-    assert it equals 2024 regardless of configuration, so a pass cannot
-    re-point the frozen H1 benchmark"."""
+    """Check that PRIMARY_YEAR is 2024 under any configuration.
+
+    A pass then cannot re-point the frozen H1 benchmark.
+    """
 
     @staticmethod
     def _primary_year(path: str) -> int:
@@ -693,8 +714,11 @@ class TestSq1PrimaryYearIsPinned:
             self._primary_year("09_SQ1_national.py")
 
     def test_the_pin_is_checked_against_the_primary_pair(self):
-        """The stages assert the pin is in YEARS under the primary run, so a
-        config change makes a sentence rather than a silent mismatch."""
+        """Check that 09 asserts the pinned year is in YEARS.
+
+        Under the primary run a config change then stops the stage with a
+        message instead of a silent mismatch.
+        """
         src = Path(os.path.join(SRC, "09_SQ1_national.py")).read_text(encoding="utf-8")
         assert "_ctx.is_primary and PRIMARY_YEAR not in YEARS" in src
 
@@ -703,9 +727,11 @@ class TestSq1PrimaryYearIsPinned:
 
 
 class TestStage03AttritionReconciles:
-    """§6: "the per-filter 13-26 breakdown's final count equals the applied
-    conjunction's, for EVERY configured pair. This is the test that would have
-    caught EQ22-004"."""
+    """Check that stage 03's per-filter breakdown reconciles.
+
+    The final count of the per-filter breakdown equals the count of the
+    applied conjunction, for every configured pair.
+    """
 
     def test_the_reconciliation_assertion_exists_in_the_stage(self):
         src = Path(os.path.join(SRC, "03_nfip_filters_applied.py")).read_text(encoding="utf-8")
@@ -714,9 +740,11 @@ class TestStage03AttritionReconciles:
 
     @pytest.mark.parametrize("universe", ["owner_sfh"])
     def test_the_flags_reconcile_with_the_conjunction(self, universe):
-        """The property itself, on a synthetic table with NULLs in every
-        filtered column — the case in which a flag and the conjunction
-        can disagree."""
+        """Check the reconciliation on a table with NULLs in every column.
+
+        NULLs are the case in which a flag and the conjunction can
+        disagree.
+        """
         duckdb = pytest.importorskip("duckdb")
         sys.path.insert(0, SRC)
         import nfip_universes as U  # noqa: PLC0415
@@ -725,8 +753,8 @@ class TestStage03AttritionReconciles:
         cols = sorted({m for _, c in clauses
                        for m in re.findall(r"\br\.(\w+)", c)})
         con = duckdb.connect()
-        # three rows per column: true-ish, false-ish and NULL, so every clause
-        # meets a NULL somewhere
+        # Three rows per column (true-ish, false-ish and NULL), so every clause
+        # meets a NULL.
         decls = ", ".join(f'"{c}" VARCHAR' for c in cols)
         con.execute(f"CREATE TABLE raw(id INTEGER, {decls})")
         vals = {
@@ -774,8 +802,11 @@ class TestStage03AttritionReconciles:
 
 
 class TestSq1RefusesAnInvalidLevelYear:
-    """§3 of the brief: a year whose denominator is a reused vintage has no
-    valid level statistic, and every table stage 09 writes is a level."""
+    """Check that 09 refuses a year whose ACS vintage is reused.
+
+    Such a year has no valid level statistic, and every table stage 09
+    writes is a level.
+    """
 
     def test_the_refusal_is_in_the_loader(self):
         src = Path(os.path.join(SRC, "09_SQ1_national.py")).read_text(encoding="utf-8")
@@ -783,8 +814,10 @@ class TestSq1RefusesAnInvalidLevelYear:
         assert "refusing to compute a LEVEL statistic" in src
 
     def test_it_reads_the_flag_from_the_data_not_a_registry(self):
-        """09's module-hygiene contract pins the siblings it may load by path to
-        07 alone; the flag therefore travels in the file."""
+        """Check that 09 reads the level flag from the data.
+
+        09 may load only 07 by path, so the flag travels in the file.
+        """
         src = Path(os.path.join(SRC, "09_SQ1_national.py")).read_text(encoding="utf-8")
         assert "load_sibling(\"04_acs_data_load.py\"" not in src
         assert 'df["fiar_level_valid"]' in src
@@ -796,15 +829,26 @@ class TestSq1RefusesAnInvalidLevelYear:
 
 
 # =============================================================
-# PASS-1 (a) - the 2024->2025 change chain writes under RUN_ROOT
+# 10. THE 2024->2025 CHANGE CHAIN WRITES UNDER RUN_ROOT
 # =============================================================
-# Author rulings 2026-09-30 (R3): 07b -> 09c -> 10_SQ2_indicators -> sq2_hls ->
-# 10_SQ2_threshold -> 10b -> 10d -> 10e -> sq2_segmented -> 11 (H5) -> 13 run
-# in the pass. Each root below was a site the PASS-1 census found building a
-# pass output (or a pass read) from the repository root. Text-level, like the
-# grep in section 2: the failure is a path spelled from the wrong root.
+# 07b -> 09c -> 10_SQ2_indicators -> sq2_hls -> 10_SQ2_threshold -> 10b -> 10d
+# -> 10e -> sq2_segmented -> 11 (H5) -> 13 run in the pass. Each check below
+# pins a site that builds a pass output or read from RUN_ROOT. The checks read
+# source text, like section 2.
 
 def _src(name: str) -> str:
+    """Return the source text of a module under src/.
+
+    Parameters
+    ----------
+    name : str
+        File name under src/.
+
+    Returns
+    -------
+    str
+        The file's text.
+    """
     return open(os.path.join(SRC, name), encoding="utf-8").read()
 
 
@@ -825,8 +869,11 @@ class TestPassChainRoots:
             f"{name} still resolves an output directory from the repository root")
 
     def test_sq2_hls_reads_and_writes_on_run_root(self):
-        """F-30: the points are written where 10 reads them, and the Part B
-        diagnostic is a declared file under the run's logs, not in %TEMP%."""
+        """Check that sq2_hls writes its points where 10 reads them.
+
+        The Part B diagnostic is a declared file under the run's logs, not
+        in %TEMP%.
+        """
         text = _src("sq2_hls.py")
         assert 'resolve_out_dirs("final", run_root)' in text
         assert 'os.environ.get("TEMP"' not in text
@@ -834,7 +881,7 @@ class TestPassChainRoots:
         assert "load_mandatory_points(\n            RUN_ROOT," in _src("10_SQ2_threshold.py")
 
     def test_11_writes_under_run_root(self):
-        """F-23: tables, figures and the log under RUN_ROOT."""
+        """Check that 11 writes tables, figures and the log under RUN_ROOT."""
         text = _src("11_SQ3_equity.py")
         assert "tables_dir = os.path.join(run_root, OUT_TABLES)" in text
         assert "figures_dir = os.path.join(run_root, OUT_FIGURES)" in text
@@ -851,8 +898,10 @@ class TestPassChainRoots:
 
 
 class TestX025StageNineRefusesAPass:
-    """X-025, enforced (PASS-1): 09 raises when FIA_PAIR is set, before it reads
-    anything - the input validation is the first file access in main()."""
+    """Check that 09 raises under a pass before it reads anything.
+
+    The input validation is the first file access in main().
+    """
 
     def test_09_raises_before_reading(self, monkeypatch):
         monkeypatch.setenv("FIA_PAIR", "2024_2025")
@@ -870,8 +919,10 @@ class TestX025StageNineRefusesAPass:
             mod.main()
 
     def test_the_guard_also_precedes_the_log(self):
-        """The __main__ block opens the primary log in write mode; the guard
-        comes first there too."""
+        """Check that the guard precedes the log in the __main__ block.
+
+        The __main__ block opens the primary log in write mode.
+        """
         for name, stage in (("09_SQ1_national.py", "09_SQ1_national"),
                             ("09b_SQ1_robustness.py", "09b_SQ1_robustness")):
             text = _src(name)

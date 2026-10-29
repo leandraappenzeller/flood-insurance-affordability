@@ -1,22 +1,15 @@
-"""test_acs_data_load.py - 04's download loop with a fake Census client
+"""Tests for the download loop of 04_acs_data_load.py with a fake client.
 
-COVERS    04_acs_data_load.run_downloads
-PINS      -
-FIXTURES  acs (the stage module), FakeCensus
-DATA      synthetic only; tables written to tmp_path
-REGISTER  D4.4
+A national ACS table is saved only when it is complete. A complete
+download is saved and reports no missing state; one failed state stops
+the run before the table is written; allow_missing_states=True saves the
+table and returns the missing states, which main() records in the
+manifest.
 
-A national ACS table is complete or it is not saved. Before D4.4 a state whose
-API call failed was skipped and the remaining states were saved as the
-national table. Now:
-
-  * a complete download is saved and returns no missing states;
-  * one failed state stops the run before that table is written;
-  * --allow-missing-states (allow_missing_states=True) saves the table and
-    returns the missing states, which main() records in the manifest.
-
-No network: the client is a fake that answers every state but the ones it is
-told to fail.
+Notes
+-----
+Synthetic data only, written to tmp_path. No network: the fake client
+answers every state except the ones it is told to fail.
 """
 from __future__ import annotations
 
@@ -35,7 +28,13 @@ TABLE = "B19013"
 
 @pytest.fixture(scope="module")
 def acs():
-    """04_acs_data_load.py, loaded once for the module."""
+    """Load 04_acs_data_load.py once for the module.
+
+    Returns
+    -------
+    module
+        The stage module.
+    """
     spec = importlib.util.spec_from_file_location(
         "_acs_data_load_under_test", os.path.join(_SRC, "04_acs_data_load.py"))
     m = importlib.util.module_from_spec(spec)
@@ -45,6 +44,14 @@ def acs():
 
 
 class _Dataset:
+    """Fake acs5 dataset that returns two tracts per state or fails.
+
+    Parameters
+    ----------
+    fail : set of str
+        State FIPS codes whose request raises ConnectionError.
+    """
+
     def __init__(self, fail: set[str]):
         self.fail = fail
 
@@ -61,11 +68,38 @@ class _Dataset:
 
 
 class FakeCensus:
+    """Fake Census client whose acs5 dataset fails the given states.
+
+    Parameters
+    ----------
+    fail : set of str, optional
+        State FIPS codes whose request raises ConnectionError.
+    """
+
     def __init__(self, fail: set[str] = frozenset()):
+        """Build the fake acs5 dataset.
+
+        Parameters
+        ----------
+        fail : set of str, optional
+            State FIPS codes whose request raises ConnectionError.
+        """
         self.acs5 = _Dataset(set(fail))
 
 
 def _written(out_dir):
+    """Return the table files written to a directory.
+
+    Parameters
+    ----------
+    out_dir : str or pathlib.Path
+        Directory the download loop wrote to.
+
+    Returns
+    -------
+    list of str
+        Sorted names of the files of the tested table.
+    """
     return sorted(f for f in os.listdir(out_dir) if f.startswith(f"acs_{TABLE}_"))
 
 
@@ -83,8 +117,24 @@ def test_one_failed_state_stops_the_run_before_the_table_is_written(acs, tmp_pat
 
 
 def _recording_fetch(acs, monkeypatch):
-    """Replace fetch_state_table by a recorder that passes through to the real
-    one (with the fake client), so the frames are what the stage would build."""
+    """Replace the state fetch by a recorder that calls the real one.
+
+    The recorder passes through to the real function with the fake client,
+    so the frames are the ones the stage would build.
+
+    Parameters
+    ----------
+    acs : module
+        The stage module from the `acs` fixture.
+    monkeypatch : pytest.MonkeyPatch
+        Fixture used to replace the function.
+
+    Returns
+    -------
+    list of tuple
+        Recorded calls as (table, state abbreviation, analysis year,
+        ACS vintage), filled as the loop runs.
+    """
     calls = []
     real = acs.fetch_state_table
 
@@ -99,8 +149,7 @@ def _recording_fetch(acs, monkeypatch):
 
 def test_run_downloads_calls_every_year_table_and_state_in_order(acs, tmp_path,
                                                                  monkeypatch):
-    """SB-2: the table loop moved into download_table_for_vintage; the fetch
-    calls (year, then table, then State) and the files written are unchanged."""
+    """Check the fetch order (year, then table, then state) and the files."""
     calls = _recording_fetch(acs, monkeypatch)
     missing = acs.run_downloads(FakeCensus(), str(tmp_path))
     years = acs.acs_download_years(acs.YEARS)
@@ -114,8 +163,11 @@ def test_run_downloads_calls_every_year_table_and_state_in_order(acs, tmp_path,
 
 def test_download_table_for_vintage_needs_no_registered_year(acs, tmp_path,
                                                              monkeypatch):
-    """The vintage is the caller's: a year outside ACS_VINTAGE downloads to the
-    named file, stamped with that vintage, and reports nothing missing."""
+    """Check that a year outside ACS_VINTAGE downloads with the given vintage.
+
+    The file goes to the named path, is stamped with that vintage, and
+    nothing is reported missing.
+    """
     calls = _recording_fetch(acs, monkeypatch)
     out = tmp_path / "any_name.parquet"
     two = acs.ALL_STATES[:2]

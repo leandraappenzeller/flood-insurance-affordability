@@ -1,20 +1,18 @@
-"""test_sq2_hls_unscaled.py - MC-U: the grid bootstrap with and without the kernel scale
+"""Tests for the HLS grid bootstrap with and without the kernel scale.
 
-COVERS    sq2_hls_mc.{one_replication, run_cell} under `scale`;
-          sq2_hls_diagnostics.{_f_star, _step1, _e7_replications, run_e7,
-          run_e9_cell, sc_verdict, sc_write, scale_comparison_main, main}
-PINS      tests/fixtures/hls_mc_kernel_golden.json - the kernel path's output,
-          captured at 8081334 (src/ identical to ce198a6) BEFORE `scale` existed
-FIXTURES  tmp_path for every runner write
-DATA      none; simulated samples only
-REGISTER  MC-U (docs/decisions_sq1.md, 8081334; author rulings D1-D4 2026-10-06)
+The tests cover the MC-U comparison (docs/decisions_sq1.md) in sq2_hls_mc
+and sq2_hls_diagnostics. The kernel path must reproduce the validated
+statistic draw for draw; the unscaled arm must be the raw QLR on both
+sides; a two-arm run must give each arm what a one-arm run gives; and a
+pass that burns grids must consume E7's random stream exactly, so that
+coverage_scaled_first200 is a reproduction check.
 
-The kernel path must be the validated statistic unchanged, draw for draw: the
-golden fixture is the proof, compared EXACTLY (floats round-trip through JSON).
-The unscaled arm must be the raw QLR on both sides; a two-arm run must give each
-arm exactly what a one-arm run gives; and a pass that burns grids must consume
-E7's stream exactly, which is what makes coverage_scaled_first200 a
-reproduction check rather than a coincidence.
+Notes
+-----
+Simulated samples only. tests/fixtures/hls_mc_kernel_golden.json holds the
+kernel path's output captured before the `scale` option existed; results
+are compared exactly (floats round-trip through JSON). Runner writes go to
+tmp_path.
 """
 from __future__ import annotations
 
@@ -42,7 +40,18 @@ NB = GOLDEN["n_boot"]
 
 
 def plain(x):
-    """numpy -> JSON-native, the conversion the fixture was written with."""
+    """Convert numpy values to JSON-native ones, as the fixture was written.
+
+    Parameters
+    ----------
+    x : object
+        A value, possibly nested in dicts, lists or tuples.
+
+    Returns
+    -------
+    object
+        The same structure with numpy arrays and scalars converted.
+    """
     if isinstance(x, dict):
         return {str(k): plain(v) for k, v in x.items()}
     if isinstance(x, (list, tuple)):
@@ -59,11 +68,29 @@ def plain(x):
 
 
 def _cell(design, phi, g0, n):
+    """Return a Monte Carlo cell specification.
+
+    Parameters
+    ----------
+    design : str
+        The simulation design ("A", "B" or "C").
+    phi : str or None
+        The design parameter phi.
+    g0 : str
+        Position of the true threshold, e.g. "median".
+    n : int
+        Sample size.
+
+    Returns
+    -------
+    dict
+        The cell with keys design, phi, gamma0 and n.
+    """
     return {"design": design, "phi": phi, "gamma0": g0, "n": n}
 
 
 # =============================================================
-# 1. The kernel path equals the fixture captured before the switch
+# 1. The kernel path equals the fixture captured before `scale` existed
 # =============================================================
 class TestKernelGolden:
     @pytest.mark.parametrize("i", range(len(GOLDEN["run_cell"])))
@@ -78,8 +105,8 @@ class TestKernelGolden:
 
     @pytest.mark.parametrize("i", range(len(GOLDEN["run_cell_long"])))
     def test_run_cell_long(self, i):
-        # R = 40: enough hits that a changed critical value shows; computed
-        # from ce198a6:src itself (run_cell_long_source in the fixture)
+        # R = 40 gives enough hits that a changed critical value shows; the
+        # fixture records the source it was computed from (run_cell_long_source).
         g = GOLDEN["run_cell_long"][i]
         res = M.run_cell(g["cell"], seed=M.cell_seed(g["cell"]), r=g["r"],
                          n_boot=NB)
@@ -126,7 +153,6 @@ class TestKernelGolden:
         assert plain(res) == g["result"]
 
     def test_the_fixture_was_captured_on_the_pre_switch_source(self):
-        # ce198a6:src, the anchor of MC-U; 8081334 changed docs/ only
         assert GOLDEN["captured_at"].startswith("8081334")
         assert GOLDEN["src_tree"] == GOLDEN["run_cell_long_tree"] == \
             "ead7b7845d56c396a03dd2f9696e3dcdb68d201c"
@@ -280,6 +306,18 @@ TINY = (
 
 
 def _read(path):
+    """Read a CSV file into a list of row dicts.
+
+    Parameters
+    ----------
+    path : str or pathlib.Path
+        The CSV file.
+
+    Returns
+    -------
+    list of dict
+        One dict per row.
+    """
     import csv
     with open(path, encoding="utf-8", newline="") as fh:
         return list(csv.DictReader(fh))
@@ -351,7 +389,23 @@ class TestRunner:
 # 5. The decision rule, applied by code
 # =============================================================
 def _rows(cov_u, cov_s=None, kink=None):
-    """Synthetic coverage rows for the six n = 500 plan cells (+ the kink)."""
+    """Build synthetic coverage rows for the six n = 500 plan cells.
+
+    Parameters
+    ----------
+    cov_u : float
+        Deviation of the unscaled coverage from the published value.
+    cov_s : float or None, optional
+        Deviation of the scaled coverage; 0 when None.
+    kink : float or None, optional
+        Deviation of the n = 23,000 kink cell's unscaled coverage from
+        nominal; no kink rows when None.
+
+    Returns
+    -------
+    list of dict
+        The coverage rows.
+    """
     rows = []
     for s in D.SC_PLAN[:6]:
         pub = D._sc_published(s)

@@ -1,66 +1,23 @@
-"""core_io.py - run context, provenance and file I/O for every stage
+"""Run context, provenance and file I/O shared by every stage.
 
-PURPOSE   Makes a stage's run reproducible: where it may read and write in this
-          pass, which commit, interpreter and input files produced an artefact,
-          and the manifest that records it. It knows about files, hashes, git,
-          the interpreter and the console, and nothing about what any stage
-          computes. Imported by every stage, by the family cores and by the
-          scripts.
-INPUTS    none (library). Reads only when called: data/reference/
-          cpi_u_reference.csv (load_cpi_u), data/provenance.json and the
-          environment files (provenance_block), git, and the files a caller
-          hashes.
-OUTPUTS   1 run context   RunContext, run_context, run_root, repo_root,
-                          primary_years, assert_not_primary_tree, primary_input,
-                          primary_reads_extra, require_primary_run,
-                          FIA_PAIR_ENV, FIA_UNIVERSE_ENV, PAIR_YEARS,
-                          PRIMARY_ONLY_STAGES, ARTEFACT_TREES
-          2 file identity sha256_file, project_relative, tracked_digest,
-                          table_content_digest, cached_content_digest,
-                          content_digest_eligible, CONTENT_DIGEST_VERSION,
-                          seed_content_digest_session,
-                          CONTENT_DIGEST_SESSION_CACHE_ENV
-          3 layering      load_sibling
-          4 git state     git_state, require_clean_working_tree
-          5 environment   environment_info, ENVIRONMENT_FILES, PROVENANCE_FILE
-          6 provenance    file_provenance, provenance_block
-          7 console       Tee, utf8_console
-          8 inputs        StageInput, validate_inputs, assert_inputs_not_stale,
-                          recorded_input_hashes, assert_producer_inputs_current,
-                          TRACKED_REFERENCE_ORIGIN
-          9 manifest      stage_manifest, input_record, write_table, write_csv,
-                          figure_hashes, write_manifest, is_text_column
-          10 references   load_cpi_u, CPI_U_REFERENCE_PATH,
-                          CPI_U_REFERENCE_FILENAME, CPI_U_SERIES_ID
-          11 names        the file names more than one module types:
-                          *_FILENAME, *_FILENAME_TMPL, *_TABLE,
-                          SQ1_*_MANIFEST, HLS_ALGORITHM_DOC
-          12 attrition    apply_filter, print_attrition_report, AttritionLog
-CONTENTS  1 RUN CONTEXT                                    RunContext
-          2 FILE IDENTITY                                  sha256_file
-          3 THE LAYERING RULE AND SIBLING-STAGE IMPORT     load_sibling
-          4 GIT STATE                                      git_state
-          5 ENVIRONMENT                                    environment_info
-          6 PROVENANCE                                     file_provenance
-          7 CONSOLE LOGGING                                Tee
-          8 INPUT DECLARATION, VALIDATION AND STALENESS    StageInput
-          9 MANIFEST SCAFFOLDING AND TABLE WRITING         stage_manifest
-          10 VERSIONED REFERENCE TABLES                    load_cpi_u
-          11 ARTEFACT NAMES                                NFIP_ANALYSIS_FILENAME
-          12 FILTER ATTRITION                              apply_filter
-CONTRACT  Importing this module MUST NOT print anything, read or write any
-          file, run a subprocess or mutate global state; every helper touches
-          the filesystem, git or the console only when CALLED. Holds THE
-          LAYERING RULE (section 3), which core_stats, core_geo and sq2_core
-          point to. Tests monkeypatch PAIR_YEARS, validate_inputs,
-          require_clean_working_tree, load_cpi_u, assert_producer_inputs_current,
-          write_table and write_manifest (test_pass_safety, test_sq1_core,
-          test_sq1_appendix): each is read through
-          this module at call time. test_nfip_v2_provenance_pull reads this
-          file's text for PROVENANCE_FILE; test_pass_safety exempts it from the
-          BASE_DIR sweep by name and pins require_primary_run's message.
-REGISTER  D9; A3 (run context); X-023; X-025; C24; A8.5; CL-4.1; PASS-1;
-          D4.1 (F-134, F-135, F-48, F-49, F-50); D4.2; D4.4
+The module makes a stage's run reproducible: it says where a run may read
+and write, records which commit, interpreter and input files produced an
+artefact, and builds the manifest that records it. It also holds the
+layering rule, the CPI-U reference loader, the file names several modules
+share and the filter-attrition helpers. It knows files, hashes, git, the
+interpreter and the console, and nothing about what a stage computes.
+Every stage, the family cores and the scripts import it.
+
+Notes
+-----
+Importing the module prints nothing, reads or writes no file, runs no
+subprocess and changes no global state; pandas is imported inside the
+functions that need it. When called, helpers read
+data/reference/cpi_u_reference.csv, data/provenance.json, the environment
+files, git and the files a caller hashes. Tests monkeypatch PAIR_YEARS,
+validate_inputs, require_clean_working_tree, load_cpi_u,
+assert_producer_inputs_current, write_table and write_manifest, so stages
+read them through this module at call time.
 """
 
 from __future__ import annotations
@@ -77,51 +34,34 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:                    # annotations only; False at runtime, so the
-    import pandas as pd  # IMPORT CONTRACT above is not weakened
+if TYPE_CHECKING:                    # annotations only; False at runtime, so
+    import pandas as pd  # importing core_io still imports no pandas
 
 _SRC_DIR: str = os.path.dirname(os.path.abspath(__file__))
 
 # =============================================================
-# 1  RUN CONTEXT — the two roles of the project root, separated
+# 1  RUN CONTEXT: the two roles of the project root
 # =============================================================
-# The project root has two roles that must be separable: the GIT ROOT (what
-# identifies the repository — the clean-tree guard, the commit, the tracked
-# digest, the path a thesis-facing artefact is relativised against) and the
-# DATA/OUTPUT ROOT (where `data/processed`, `output/tables` and `output/logs`
-# live). A time pass has to move the second without moving the first, so the
-# two are separated here:
+# The git root identifies the repository (clean-tree guard, commit, tracked
+# digest, the base of every recorded path); the data/output root holds
+# data/processed, output/tables and output/logs. A time pass moves the second
+# and not the first:
 #
-#     repo_root()   always the checkout. Never moves.
-#     run_root()    the data/output root. Moves under FIA_PAIR.
+#     repo_root()   always the checkout
+#     run_root()    the data/output root; moves under FIA_PAIR
 #
-# With the environment variable unset the two are the same string, so every
-# path in the project is character-identical to the single-root layout's. That
-# identity is the acceptance criterion, not a hope: it is proved by
-# `tests/test_pass_safety.py::test_context_unset_is_identity`.
+# With FIA_PAIR unset the two are the same string, so every path equals the
+# single-root layout's (tests/test_pass_safety.py::test_context_unset_is_identity).
 #
-# WHY AN ENVIRONMENT VARIABLE AND NOT A CLI FLAG
-# ----------------------------------------------
-# A pass is a property of a whole RUN — a dozen stages in sequence, each its own
-# process. A flag would have to be threaded through every one of them and would
-# be forgotten on exactly one, which is the failure that silently mixes a pass
-# result into the primary tree. The variable is set once for the sequence and
-# read at import, so a stage cannot be run "half in" a pass.
-#
-# WHY THE PASS SEGMENT SITS AT THE ROOT
-# -------------------------------------
-# `<repo>/pairs/2024_2025/output/tables/...`, not
-# `<repo>/output/tables/pairs/2024_2025/...`. One prefix decides everything
-# below it, so a stage that forgets to route ONE path cannot land that path in
-# the primary tree — it lands nowhere and fails loudly. The alternative layout
-# needs each tree to be re-rooted separately, and any site that is missed writes
-# into the primary tree successfully and silently. The invariant is worth more
-# than the prettier directory listing.
+# A pass is set by an environment variable, not a CLI flag, because it spans a
+# dozen stage processes: a flag forgotten on one of them would mix a pass
+# result into the primary tree. The pass segment sits at the root
+# (<repo>/pairs/2024_2025/output/tables/...), so a path a stage forgets to
+# route fails instead of landing in the primary tree.
 
 FIA_PAIR_ENV: str = "FIA_PAIR"
-#: The retired universe selector. The universe passes were removed in CL-4.1
-#: (docs/decisions_sq1.md); a run that still sets this variable is refused
-#: rather than silently run as the primary pass.
+#: The retired universe selector (docs/decisions_sq1.md); a run that still
+#: sets it is refused instead of run as the primary pass.
 FIA_UNIVERSE_ENV: str = "FIA_UNIVERSE"
 
 #: The configured pairs. `primary` takes its years from `config.YEARS`; the
@@ -139,10 +79,10 @@ PASS_ROLE_BY_PAIR: dict[str, str] = {
     "2024_2025": "replication_2024_2025",
 }
 
-#: The three trees re-rooted and guarded here. `data/raw` and `data/reference`
-#: are SHARED (one download, one CPI table). `output/figures` also moves under a
-#: pass (13 writes it from run_root()) but is not listed, so the guard does not
-#: cover it: a register finding of D3.0.
+#: The three trees re-rooted and guarded here. data/raw and data/reference are
+#: shared (one download, one CPI table). output/figures also moves under a pass
+#: (13 writes it from run_root()) but is not listed, so the guard does not
+#: cover it.
 REROOTED_TREES: tuple[tuple[str, ...], ...] = (
     ("data", "processed"),
     ("output", "tables"),
@@ -152,17 +92,30 @@ REROOTED_TREES: tuple[tuple[str, ...], ...] = (
 
 @dataclass(frozen=True)
 class RunContext:
-    """What pass this process is running, and where it may write.
+    """Describe the pass this process runs and where it may write.
 
-    `universe` is always PRIMARY_UNIVERSE. It stays a field so that every
-    manifest keeps recording it, exactly as the committed manifests do.
+    `years` is a property, not a field: resolving the primary pair's years
+    needs `config`, which a fresh clone lacks, while the roots need
+    nothing. `run_root()` therefore works without a personal config.
 
-    `years` is a PROPERTY, not a field, and that is deliberate. Resolving the
-    primary pair's years needs `config`, which a fresh clone does not have; the
-    ROOTS need nothing. Keeping them apart means `run_root()` — the thing every
-    path expression in the project calls — stays answerable without a
-    personal config, so core_io remains importable exactly as its layering rule
-    promises. Only a caller that actually asks for `years` pays that cost.
+    Attributes
+    ----------
+    pair : str
+        "primary" or a key of PAIR_YEARS.
+    universe : str
+        Always PRIMARY_UNIVERSE; kept so every manifest records it.
+    pass_role : str
+        Role from PASS_ROLE_BY_PAIR.
+    repo_root : str
+        Checkout root.
+    run_root : str
+        Data and output root of the run.
+    processed_dir : str
+        data/processed under `run_root`.
+    tables_dir : str
+        output/tables under `run_root`.
+    logs_dir : str
+        output/logs under `run_root`.
     """
     pair: str
     universe: str
@@ -175,16 +128,24 @@ class RunContext:
 
     @property
     def years(self) -> tuple[int, ...]:
-        """The two analysis years of this run's pair, as a sorted tuple.
+        """Return the two analysis years of this run's pair.
 
-        Resolved on access from config (the primary pair) or the pass's pair name, and
-        validated here: anything but exactly two years raises ValueError, because the
-        pipeline reads min(YEARS) / max(YEARS) as baseline and current at many sites
-        and none of them is defined for a third year."""
+        The years come from config for the primary pair and from PAIR_YEARS
+        for a pass.
+
+        Returns
+        -------
+        tuple of int
+            The two years.
+
+        Raises
+        ------
+        ValueError
+            If the pair has other than two years: many sites read
+            min(YEARS) and max(YEARS) as baseline and current, and none is
+            defined for a third year.
+        """
         years = _resolve_years(self.pair)
-        # The pipeline's many min/max(YEARS) sites assume exactly two years, so
-        # a third year is refused rather than silently producing a design
-        # nobody has specified.
         if len(years) != 2:
             raise ValueError(
                 f"the analysis years for pair {self.pair!r} are {list(years)}; "
@@ -195,46 +156,79 @@ class RunContext:
 
     @property
     def is_primary(self) -> bool:
-        """True when this run is the primary pair (no FIA_PAIR set), False in a pass.
+        """Check whether this run is the primary pair (FIA_PAIR unset).
 
-        The stages branch on it for what only the primary run does: the levels of SQ1
-        and SQ3, the primary-only stages (require_primary_run)."""
+        Stages branch on it for what only the primary run does: the SQ1 and
+        SQ3 levels and the primary-only stages.
+
+        Returns
+        -------
+        bool
+            True on the primary run, False in a pass.
+        """
         return self.pair == "primary"
 
     def as_pass_block(self) -> dict[str, object]:
-        """Which pass produced an artefact — WITHOUT `years`.
+        """Return the pass block that `stage_manifest` writes into every manifest.
 
-        This is the block `stage_manifest` emits on every manifest. It
-        deliberately omits `years`, because resolving them for the primary
-        pair imports `config`, which is gitignored and absent from a fresh
-        clone or a CI checkout: putting `years` here would make EVERY manifest
-        build — and so every stage, and the tests that build a manifest — fail
-        without a personal config. The years of a run are already recorded by
-        the stages that have them (as `config.years` in their own `extra`).
-        See `years` above for the same reasoning about `run_root()`.
+        The block omits `years`: resolving them for the primary pair imports
+        the gitignored config, so every manifest build would fail without a
+        personal config. Stages record their years in their own `extra`.
 
-        Returns {pair, universe, pass_role}, read from this context; no argument.
+        Returns
+        -------
+        dict
+            The keys pair, universe and pass_role.
         """
         return {"pair": self.pair, "universe": self.universe,
                 "pass_role": self.pass_role}
 
 
 def repo_root() -> str:
-    """The checkout root. Derived from this file, so it is right in a worktree,
-    a clone or a CI checkout, and it never moves under a pass."""
+    """Return the checkout root.
+
+    The root is derived from this file, so it is right in a worktree, a
+    clone or a CI checkout, and it never moves under a pass.
+
+    Returns
+    -------
+    str
+        The parent directory of src/.
+    """
     return os.path.dirname(_SRC_DIR)
 
 
 def _env(name: str) -> str:
+    """Return an environment variable stripped, or "" when unset.
+
+    Parameters
+    ----------
+    name : str
+        Variable name.
+
+    Returns
+    -------
+    str
+        The stripped value.
+    """
     return (os.environ.get(name) or "").strip()
 
 
 def _resolve_years(pair: str) -> tuple[int, ...]:
-    """The analysis years for *pair*.
+    """Return the analysis years of a pair.
 
-    `config` is imported HERE rather than at module level: core_io is the neutral
-    layer and must stay importable without a personal config (a fresh clone has
-    none). Only the primary pair needs it.
+    `config` is imported here, not at module level, so core_io stays
+    importable without a personal config; only the primary pair needs it.
+
+    Parameters
+    ----------
+    pair : str
+        Key of PAIR_YEARS.
+
+    Returns
+    -------
+    tuple of int
+        The pair's years.
     """
     fixed = PAIR_YEARS[pair]
     if fixed is not None:
@@ -244,15 +238,21 @@ def _resolve_years(pair: str) -> tuple[int, ...]:
 
 
 def run_context() -> RunContext:
-    """Resolve FIA_PAIR into roots, years and a pass role.
+    """Resolve FIA_PAIR into roots and a pass role.
 
-    Not cached. Reading an environment variable and joining six paths is far
-    cheaper than the confusion a stale cache causes in a test that sets the
-    variable per case, and no stage calls this in a loop.
+    The result is not cached, so a test can set the variable per case; no
+    stage calls this in a loop. `RunContext.years` checks the two-year rule.
 
-    Raises on an unknown pair, and whenever the retired FIA_UNIVERSE is set.
-    The `len(years) == 2` rule is enforced by `RunContext.years`, where the
-    years are actually resolved.
+    Returns
+    -------
+    RunContext
+        The context of this process.
+
+    Raises
+    ------
+    ValueError
+        If FIA_PAIR names an unknown pair or the retired FIA_UNIVERSE is
+        set.
     """
     pair = _env(FIA_PAIR_ENV) or "primary"
     universe = _env(FIA_UNIVERSE_ENV)
@@ -285,24 +285,32 @@ def run_context() -> RunContext:
 
 
 def run_root() -> str:
-    """The data/output root of this process: repo_root() on the primary pass,
-    pairs/<pair> under a pass (FIA_PAIR). No argument; read from run_context(),
-    so a stage resolves its data/processed, output/tables and output/logs from the
-    same place as every other stage of the run."""
+    """Return the data and output root of this process.
+
+    Every stage of a run resolves data/processed, output/tables and
+    output/logs from here.
+
+    Returns
+    -------
+    str
+        The repo_root() on the primary run, pairs/<pair> under a pass.
+    """
     return run_context().run_root
 
 
 def primary_years() -> tuple[int, ...]:
-    """`config.YEARS` — the PRIMARY pair, whatever pass is running.
+    """Return the primary pair's years, whatever pass is running.
 
-    A different question from `run_context().years`, which is THIS run's pair.
-    Some quantities are deliberately national-primary and must not be re-derived
-    per pass — the income-tercile cut points above all. Bands cut on each pass's
-    own baseline would put the same tract in different income groups depending
-    on which pass looked at it, and the passes would stop being comparable,
-    which is the only reason for running them side by side.
+    `run_context().years` answers for this run's pair instead. Some
+    quantities stay national-primary in every pass, above all the
+    income-tercile cut points: cut on each pass's own baseline, they would
+    put a tract in different groups per pass and the passes would stop
+    being comparable.
 
-    Takes no argument; returns the primary pair's years as a sorted tuple.
+    Returns
+    -------
+    tuple of int
+        The values of config.YEARS.
     """
     return _resolve_years("primary")
 
@@ -310,10 +318,25 @@ def primary_years() -> tuple[int, ...]:
 def assert_not_primary_tree(path: str, ctx: RunContext | None = None) -> str:
     """Refuse a path that a pass would resolve into the primary tree.
 
-    The last line of defence behind the root split: if a stage builds a path from
-    `repo_root()` by mistake — or from a hard-coded string — a non-primary run
-    must not write it. Returns *path* unchanged so it can wrap
-    a path expression at the point of use.
+    This is the last guard behind the root split: a path built from
+    `repo_root()` or a hard-coded string must not be written by a pass.
+
+    Parameters
+    ----------
+    path : str
+        Path about to be written.
+    ctx : RunContext or None, optional
+        Run context; `run_context()` when None.
+
+    Returns
+    -------
+    str
+        `path` unchanged, so the call can wrap a path expression.
+
+    Raises
+    ------
+    RuntimeError
+        If a pass would write under a re-rooted tree of the primary tree.
     """
     ctx = ctx or run_context()
     if ctx.is_primary:
@@ -332,27 +355,17 @@ def assert_not_primary_tree(path: str, ctx: RunContext | None = None) -> str:
     return path
 
 
-#: Trees whose UNTRACKED files the clean-tree guard excuses. A stage that writes
-#: a result table must not make the tree dirty for every stage after it, or the
-#: chain could never run without --allow-dirty and every manifest of the thesis
-#: run would record a dirty tree.
-#:
-#: `pairs/` is on the list because a pass writes its whole tree under it:
-#: without it the FIRST stage of a pass would leave
-#: untracked files that the SECOND stage refuses to start on — the guard would
-#: make a pass unrunnable. Only UNTRACKED files, and only here: a modified or
-#: deleted TRACKED file still counts wherever it lives, and an untracked file
-#: anywhere else (a new source file, say) still counts.
+#: Trees whose untracked files the clean-tree guard excuses, so that a stage
+#: writing a result does not make the tree dirty for every later stage. pairs/
+#: is listed because a pass writes its whole tree there. A modified or deleted
+#: tracked file still counts anywhere, and so does an untracked file elsewhere.
 ARTEFACT_TREES: tuple[str, ...] = ("output/", "data/", "pairs/")
 
 
-#: Stages that are defined for the primary pass only.
-#: Nothing in the pass chain (PASS-1, R3) invokes these under a pass,
-#: and a stage whose paths merely RESOLVE is not the same as a stage
-#: whose design has been specified for that cell. They abort at start rather
-#: than quietly producing an artefact nobody has agreed the meaning of.
-#:
-#: 09 and 09b: root mixing (X-025). 11b and 11c: outside the pass chain.
+#: Stages defined for the primary pass only. The pass chain does not run them,
+#: and paths that merely resolve do not make a design specified for a pass, so
+#: they abort at start. 09 and 09b mix roots; 11b and 11c are outside the pass
+#: chain.
 PRIMARY_ONLY_STAGES: tuple[str, ...] = (
     "09_SQ1_national",
     "09b_SQ1_robustness",
@@ -366,28 +379,43 @@ PRIMARY_ONLY_STAGES: tuple[str, ...] = (
 
 
 def primary_input(relpath: str) -> str:
-    """The PRIMARY tree's copy of a shared input, for any run (PASS-1).
+    """Return the primary tree's copy of a shared input, for any run.
 
-    A pass rebuilds only the change-outcome chain; the inputs it shares with the
-    primary run (acs_analysis and fiar_tract of the reference year, the NRI
-    tract index, and the NFIP analysis file for 07b's in-force check) exist only
-    in the primary tree and are READ there, never rebuilt or copied. On the
-    primary pass this is exactly the path run_root() would give. Read-only: every write still goes
-    through run_root() and assert_not_primary_tree. A stage records what it read
-    this way with primary_reads_extra().
+    A pass rebuilds only the change-outcome chain. The inputs it shares with
+    the primary run (acs_analysis and fiar_tract of the reference year, the
+    NRI tract index, the NFIP analysis file for 07b's in-force check) are
+    read from the primary tree, never rebuilt or copied. Writes still go
+    through run_root(); `primary_reads_extra` records such reads.
+
+    Parameters
+    ----------
+    relpath : str
+        Project-relative path, with / or \\ separators.
+
+    Returns
+    -------
+    str
+        Absolute path under repo_root(); on the primary run the same path
+        run_root() would give.
     """
     return os.path.join(repo_root(), *str(relpath).replace("\\", "/").split("/"))
 
 
 def primary_reads_extra(paths: Sequence[str]) -> dict[str, object]:
-    """The manifest block of primary-tree reads (PASS-1), to splat
-    into a stage manifest's ``extra``. Empty on the primary pass, whose manifest
-    is unchanged. In a pass: one file_provenance record (path relative to the
-    repository root, sha256, size, mtime) per declared input that lies OUTSIDE
-    the pass's run root - the files the pass reads from the primary tree.
+    """Return the manifest block of the inputs a pass reads from the primary tree.
 
-    *paths* are the stage's declared input paths (absolute); returns {} or
-    {"primary_tree_reads": [file_provenance record, ...]}."""
+    Parameters
+    ----------
+    paths : sequence of str
+        The stage's declared input paths (absolute).
+
+    Returns
+    -------
+    dict
+        Empty on the primary run. In a pass, {"primary_tree_reads": [...]}
+        with one `file_provenance` record per path outside the run root,
+        for merging into the manifest's `extra`.
+    """
     ctx = run_context()
     if ctx.is_primary:
         return {}
@@ -398,9 +426,21 @@ def primary_reads_extra(paths: Sequence[str]) -> dict[str, object]:
 
 
 def require_primary_run(stage_name: str, ctx: RunContext | None = None) -> None:
-    """Abort *stage_name* when a pass is configured.
+    """Abort a primary-only stage when a pass is configured.
 
-    Called at the top of `main()` in every stage listed in PRIMARY_ONLY_STAGES.
+    Every stage of PRIMARY_ONLY_STAGES calls this at the top of `main()`.
+
+    Parameters
+    ----------
+    stage_name : str
+        Stage name for the message.
+    ctx : RunContext or None, optional
+        Run context; `run_context()` when None.
+
+    Raises
+    ------
+    SystemExit
+        If the run is a pass.
     """
     ctx = ctx or run_context()
     if ctx.is_primary:
@@ -415,8 +455,20 @@ def require_primary_run(stage_name: str, ctx: RunContext | None = None) -> None:
 # =============================================================
 
 def sha256_file(path: str, chunk: int = 1 << 20) -> str:
-    """SHA-256 of a file, streamed so the multi-hundred-MB NFIP parquet does not
-    have to be held in memory."""
+    """Return the SHA-256 of a file, read in chunks to bound memory.
+
+    Parameters
+    ----------
+    path : str
+        File path.
+    chunk : int, optional
+        Read size in bytes; 1 MiB by default.
+
+    Returns
+    -------
+    str
+        The hex digest.
+    """
     h = hashlib.sha256()
     with open(path, "rb") as fh:
         for block in iter(lambda: fh.read(chunk), b""):
@@ -424,30 +476,25 @@ def sha256_file(path: str, chunk: int = 1 << 20) -> str:
     return h.hexdigest()
 
 
-#: F-134/F-135 (D4.1, 2026-10-06). A byte digest says two FILES are equal; for an
-#: untracked intermediate that a producer rewrites, the question a manifest has
-#: to answer is whether the CONTENT is equal. The content digest is recorded
-#: beside the byte digest, never instead of it, and its value carries this tag
-#: so a later definition cannot be mistaken for this one.
+#: A byte digest says two files are equal; for an untracked intermediate that a
+#: producer rewrites, a manifest must say whether the content is equal. The
+#: content digest is recorded beside the byte digest, never instead of it, and
+#: carries this tag so a later definition cannot be mistaken for this one.
 CONTENT_DIGEST_VERSION: str = "content-v1"
-#: Inputs that get a content digest: the untracked intermediates. Raw extracts
-#: keep their byte digest only (their bytes ARE the provenance) and tracked
-#: tables are compared by git and the regression ledgers.
+#: Suffixes of the untracked intermediates that get a content digest. Raw
+#: extracts keep only their byte digest, and git and the regression ledgers
+#: compare tracked tables.
 _CONTENT_DIGEST_SUFFIXES: tuple[str, ...] = (".parquet", ".csv")
-#: The per-directory cache of content digests, keyed by file name and byte
-#: digest, so a file version is digested once however many stages read it.
+#: Per-directory cache of content digests, keyed by file name and byte digest,
+#: so a file version is digested once however many stages read it.
 CONTENT_DIGEST_CACHE: str = ".content_digest.json"
-#: Setting this environment variable to "off" stops the cache from being
-#: WRITTEN (it is still read). tests/conftest.py sets it for the session, so a
-#: test that builds a manifest over real inputs - or starts a stage that does,
-#: as test_sq1_appendix starts 09d - never writes under data/.
+#: Set to "off" to stop writes to that cache (it is still read).
+#: tests/conftest.py sets it so that no test writes under data/.
 CONTENT_DIGEST_CACHE_ENV: str = "FIA_CONTENT_DIGEST_CACHE"
-#: D4.2: a second cache, one JSON file named by this environment variable and
-#: kept OUTSIDE the project tree, keyed by (file suffix, byte digest) rather than
-#: by directory. tests/conftest.py points it at a pytest temp file, so a file
-#: version is digested once per test session even when the reader is a stage
-#: subprocess in an isolated temporary root, where no sidecar exists and none
-#: may be written. Unset, nothing is read or written there.
+#: Names a second cache file outside the project tree, keyed by (suffix, byte
+#: digest). tests/conftest.py points it at a pytest temp file, so a stage
+#: subprocess in an isolated test root, where no sidecar may be written, still
+#: digests each file version once per session. Unset, it is not used.
 CONTENT_DIGEST_SESSION_CACHE_ENV: str = "FIA_CONTENT_DIGEST_SESSION_CACHE"
 _CONTENT_NA: str = "\x00NA"
 #: In-process memo in front of table_content_digest, keyed by (absolute path,
@@ -457,9 +504,19 @@ _CONTENT_DIGEST_MEMO: dict[tuple[str, int, int, str], str] = {}
 
 
 def content_digest_eligible(relpath: str) -> bool:
-    """Whether a project-relative *relpath* gets a content digest: a parquet or
-    CSV file under data/processed/ (primary tree) or pairs/<pair>/data/processed/
-    (a pass tree). Returns a bool and reads nothing."""
+    """Check whether a project-relative path gets a content digest.
+
+    Parameters
+    ----------
+    relpath : str
+        Project-relative path.
+
+    Returns
+    -------
+    bool
+        True for a parquet or CSV file under data/processed/ or
+        pairs/<pair>/data/processed/.
+    """
     rel = relpath.replace("\\", "/")
     in_processed = (rel.startswith("data/processed/")
                     or (rel.startswith("pairs/") and "/data/processed/" in rel))
@@ -467,13 +524,23 @@ def content_digest_eligible(relpath: str) -> bool:
 
 
 def _canonical_column(series: pd.Series) -> pd.Series:
-    """One column in the content-v1 canonical form.
+    """Convert one column to the content-v1 canonical form.
 
-    Numbers (bool included) become float64, so a value written as int 3 and as
-    float 3.0 is the same content; -0.0 becomes 0.0 and every NaN the one
-    canonical NaN. Everything else becomes text, every missing value one
-    sentinel. Integers beyond 2**53 lose precision here - none of the project's
-    intermediates carries one (identifiers are strings)."""
+    Numbers, bool included, become float64, so int 3 and float 3.0 are the
+    same content; -0.0 becomes 0.0 and every NaN one canonical NaN. Other
+    values become text, with one sentinel for missing values. Integers
+    beyond 2**53 lose precision; the project's identifiers are strings.
+
+    Parameters
+    ----------
+    series : pandas.Series
+        Column to convert.
+
+    Returns
+    -------
+    pandas.Series
+        The canonical column.
+    """
     import numpy as np
     import pandas as pd
     if pd.api.types.is_numeric_dtype(series) or pd.api.types.is_bool_dtype(series):
@@ -491,18 +558,28 @@ def _canonical_column(series: pd.Series) -> pd.Series:
 
 
 def table_content_digest(path: str, batch_rows: int = 500_000) -> str:
-    """The content-v1 digest of one parquet or CSV table at *path*.
+    """Return the content-v1 digest of a parquet or CSV table.
 
-    Canonical form: columns sorted by name; each value canonicalised by
-    _canonical_column; one 64-bit hash per row (pandas.util.hash_pandas_object,
-    whose key is fixed, over the canonical columns in sorted order); the row
-    hashes SORTED, so row order is not content; then SHA-256 over the column
-    names and the sorted row hashes. Schema metadata (pandas, arrow), dtypes and
-    file layout are not content. A CSV is read as text (every cell a string), so
-    its content is what was written, independent of line endings.
+    Parameters
+    ----------
+    path : str
+        Parquet or CSV file.
+    batch_rows : int, default 500_000
+        Rows read per batch, which bounds memory.
 
-    Returns "content-v1:<64 hex>". Reads the file in batches of *batch_rows*, so
-    memory stays bounded for the 7.7-million-row NFIP file.
+    Returns
+    -------
+    str
+        "content-v1:<64 hex>".
+
+    Notes
+    -----
+    The columns are sorted by name and canonicalised by
+    `_canonical_column`; pandas.util.hash_pandas_object (fixed key) hashes
+    each row; the row hashes are sorted, so row order is not content; and
+    SHA-256 runs over the column names and the sorted row hashes. Schema
+    metadata, dtypes and file layout are not content. A CSV is read as
+    text, so its content does not depend on line endings.
     """
     import numpy as np
     import pandas as pd
@@ -531,15 +608,26 @@ def table_content_digest(path: str, batch_rows: int = 500_000) -> str:
 
 
 def cached_content_digest(path: str, byte_sha256: str) -> str:
-    """table_content_digest(*path*), cached beside the file in
-    CONTENT_DIGEST_CACHE under (file name, *byte_sha256*): a file version is
-    digested once, and a rewrite with new bytes is digested again. A cache that
-    cannot be read or written is ignored, never trusted half-way; with
-    CONTENT_DIGEST_CACHE_ENV set to "off" nothing is written.
+    """Return a table's content digest, cached beside the file.
 
-    Before computing, the session cache (CONTENT_DIGEST_SESSION_CACHE_ENV, when
-    set) and the in-process memo are consulted; a computed digest is added to
-    both. Neither lives under the project tree."""
+    The cache CONTENT_DIGEST_CACHE is keyed by file name and byte digest,
+    so a rewrite with new bytes is digested again. A cache that cannot be
+    read or written is ignored; with CONTENT_DIGEST_CACHE_ENV "off"
+    nothing is written. On a miss the session cache and the in-process
+    memo are tried first.
+
+    Parameters
+    ----------
+    path : str
+        Parquet or CSV file.
+    byte_sha256 : str
+        The file's byte digest.
+
+    Returns
+    -------
+    str
+        The content-v1 digest.
+    """
     cache_path = os.path.join(os.path.dirname(os.path.abspath(path)), CONTENT_DIGEST_CACHE)
     name = os.path.basename(path)
     cache = _read_json_or_empty(cache_path)
@@ -560,7 +648,18 @@ def cached_content_digest(path: str, byte_sha256: str) -> str:
 
 
 def _read_json_or_empty(path: str) -> dict:
-    """The JSON object at *path*, or {} when it is missing or unreadable."""
+    """Read a JSON object, or return {} when it is missing or unreadable.
+
+    Parameters
+    ----------
+    path : str
+        JSON file.
+
+    Returns
+    -------
+    dict
+        The object; {} also when the file holds no object.
+    """
     try:
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
@@ -570,16 +669,41 @@ def _read_json_or_empty(path: str) -> dict:
 
 
 def _session_key(name: str, byte_sha256: str) -> str:
-    """The session-cache key of a file version: (suffix, byte digest)."""
+    """Return the session-cache key of a file version.
+
+    Parameters
+    ----------
+    name : str
+        File name or path; only its suffix is used.
+    byte_sha256 : str
+        The file's byte digest.
+
+    Returns
+    -------
+    str
+        "<lower-case suffix>:<byte digest>".
+    """
     return f"{os.path.splitext(name)[1].lower()}:{byte_sha256}"
 
 
 def seed_content_digest_session(session_path: str, sidecars: Sequence[str]) -> int:
-    """Write the session cache at *session_path* from the CONTENT_DIGEST_CACHE
-    sidecars in *sidecars*, which are only READ (a missing one is skipped).
+    """Write the session cache from existing per-directory cache files.
+
     tests/conftest.py seeds it from the primary tree's data/processed, so a
-    stage run in an isolated test root finds the digests the real runs left.
-    Returns the number of entries written."""
+    stage run in an isolated test root finds the digests of the real runs.
+
+    Parameters
+    ----------
+    session_path : str
+        Session cache file to write; existing entries are kept.
+    sidecars : sequence of str
+        CONTENT_DIGEST_CACHE files to read; a missing one is skipped.
+
+    Returns
+    -------
+    int
+        Number of entries in the written cache.
+    """
     session = _read_json_or_empty(session_path)
     for sidecar in sidecars:
         for name, hit in _read_json_or_empty(sidecar).items():
@@ -593,10 +717,23 @@ def seed_content_digest_session(session_path: str, sidecars: Sequence[str]) -> i
 
 
 def _session_or_memo_digest(path: str, byte_sha256: str) -> str:
-    """table_content_digest(*path*) through the session cache and the
-    in-process memo (see CONTENT_DIGEST_SESSION_CACHE_ENV, _CONTENT_DIGEST_MEMO).
-    The session key is (suffix, byte digest): equal bytes read the same way have
-    one content digest wherever the file lies."""
+    """Return a table's content digest through the session cache and memo.
+
+    The session key is (suffix, byte digest), because equal bytes read the
+    same way have one content digest wherever the file lies.
+
+    Parameters
+    ----------
+    path : str
+        Parquet or CSV file.
+    byte_sha256 : str
+        The file's byte digest.
+
+    Returns
+    -------
+    str
+        The content-v1 digest.
+    """
     st = os.stat(path)
     memo_key = (os.path.abspath(path), st.st_size, st.st_mtime_ns, byte_sha256)
     session_path = os.environ.get(CONTENT_DIGEST_SESSION_CACHE_ENV, "")
@@ -624,8 +761,23 @@ def _session_or_memo_digest(path: str, byte_sha256: str) -> str:
 
 
 def project_relative(path: str, base_dir: str) -> str:
-    """Path relative to the project root, with forward slashes. Thesis-facing
-    outputs must never embed an absolute user path."""
+    """Return a path relative to the project root, with forward slashes.
+
+    Thesis-facing outputs must never embed an absolute user path.
+
+    Parameters
+    ----------
+    path : str
+        Path to convert.
+    base_dir : str
+        Project root.
+
+    Returns
+    -------
+    str
+        The relative path; the base name when the two lie on different
+        Windows drives.
+    """
     try:
         rel = os.path.relpath(os.path.abspath(path), os.path.abspath(base_dir))
     except ValueError:                      # different drive on Windows
@@ -633,39 +785,45 @@ def project_relative(path: str, base_dir: str) -> str:
     return rel.replace(os.sep, "/")
 
 
-#: Field separator of the digest lines built by tracked_digest(): TWO spaces
-#: between the blob hash and the path. tests/test_sq2_slopes.py re-types it
-#: independently when it reproduces the recipe by hand.
+#: Separator between blob hash and path in tracked_digest's lines: two spaces.
+#: tests/test_sq2_slopes.py re-types it to reproduce the recipe by hand.
 _TRACKED_DIGEST_SEP: str = "  "
 
 
 def tracked_digest(base_dir: str, pathspec: str = "output/tables"
                    ) -> dict[str, object]:
-    """One digest over the TRACKED files under *pathspec*, for the brief-to-brief
-    baseline quoted as "tracked-only baseline <hash> over <n> files".
+    """Return one digest over the tracked files under a pathspec.
 
-    THE RECIPE, stated so a future reader can reproduce it by hand:
+    The digest answers whether the committed artefact set still matches a
+    baseline, so it reads git's blob hashes, not the files on disk: an
+    uncommitted edit or a stray untracked file must not move it. Paths are
+    in the hash, so two artefacts that swap names change it.
 
-      1. `git ls-files -s -- <pathspec>` in *base_dir*. Each line is
-         "<mode> <blob-sha1> <stage>", then a TAB, then "<path>".
-      2. Keep the blob SHA-1 (field 2) and the path; drop mode and stage.
-      3. Sort by PATH, bytewise, as Python's sorted() orders str.
-      4. Join as "<blob-sha1>", two spaces, "<path>" -- one line each, joined
-         by a single newline, with NO trailing newline.
-      5. SHA-256 of that text, UTF-8 encoded.
+    Parameters
+    ----------
+    base_dir : str
+        Repository root.
+    pathspec : str, default "output/tables"
+        Git pathspec.
 
-    WHY THE BLOB SHA-1 AND NOT THE FILE BYTES. The question this answers is
-    "does the COMMITTED artefact set still match the baseline", so it must read
-    what git has rather than what is on disk: an uncommitted edit, or a stray
-    untracked artefact, must not move the number. Reading the index also costs
-    one git call instead of re-hashing several hundred megabytes.
+    Returns
+    -------
+    dict
+        The keys digest, n_files, pathspec and recipe, so the digest says
+        what it counted.
 
-    WHY PATHS ARE IN THE HASH. Two artefacts could swap names with every blob
-    unchanged; including the path makes that a different digest.
+    Raises
+    ------
+    RuntimeError
+        If git ls-files fails or prints an unparsable line.
 
-    Returns a dict rather than a bare string: a digest that does not say what it
-    counted cannot be compared against a brief that quotes a file count beside
-    it, and silently digesting the wrong pathspec is the failure this guards.
+    Notes
+    -----
+    The recipe, to reproduce by hand: run `git ls-files -s -- <pathspec>`
+    in `base_dir`; keep the blob SHA-1 and the path of each line; sort by
+    path as Python's sorted() orders str; join "<blob-sha1>", two spaces,
+    "<path>" lines with single newlines and no trailing newline; take
+    SHA-256 of the UTF-8 text.
     """
     out = subprocess.run(["git", "ls-files", "-s", "--", pathspec],
                          cwd=base_dir, capture_output=True, text=True,
@@ -700,11 +858,9 @@ def tracked_digest(base_dir: str, pathspec: str = "output/tables"
 # =============================================================
 # 3  THE LAYERING RULE AND SIBLING-STAGE IMPORT
 # =============================================================
-# THE NEUTRAL LAYER. This module knows about files, hashes, git, the interpreter
-# and the console. It does not know what a FIAR is, what CBO published, what a
-# burden threshold is, or what any hypothesis says. That is the whole point of
-# it: SQ2 and SQ3 need a manifest exactly as much as SQ1 does, and manifest
-# machinery inside the SQ1 helper library would mean importing SQ1 to reach it.
+# This module knows files, hashes, git, the interpreter and the console, not
+# FIAR, benchmarks or hypotheses: SQ2 and SQ3 need a manifest as much as SQ1,
+# and they must not import SQ1 to reach one.
 #
 # LAYERING RULE (the one copy; core_stats, core_geo, labels and sq2_core point here)
 #
@@ -714,65 +870,51 @@ def tracked_digest(base_dir: str, pathspec: str = "output/tables"
 #     stages       (00-15)                 sit above both
 #
 #     stages 00-15 may import the core layer.
-#     ONLY these stages import sq1_core: 07b, 09, 09b, 09d, 09e, 13.
-#     ONLY these stages import sq2_core: 07b, 10_SQ2_threshold,
+#     Only these stages import sq1_core: 07b, 09, 09b, 09d, 09e, 13.
+#     Only these stages import sq2_core: 07b, 10_SQ2_threshold,
 #     10_SQ2_indicators, 11, 11b.
 #     Stages never import each other's private symbols.
 #
-# An SQ2 or SQ3 stage that imports sq1_core is asserting that it knows SQ1's
-# benchmarks and verdicts, which is false and would make the SQ1 constants
-# reachable -- and therefore changeable -- from outside SQ1. The same holds in the
-# other direction for sq2_core, and the two family cores may not import each
-# other.
-#
-# THE LAST LINE covers SIDEWAYS imports. An SQ3 stage reaching PRIVATE symbols
-# of 10_SQ2_indicators.py or 10_SQ2_threshold.py is the same violation as a
-# downward import, and loading a stage to borrow a function also EXECUTES that
-# stage, which is the caveat in load_sibling's docstring below. The SQ2 indicator
-# machinery is public in sq2_core; load_sibling remains for what it is for,
-# reaching a digit-prefixed STAGE when a stage is genuinely what you need.
-#
-# weighted_quantiles lives in core_stats.py, the neutral NUMERICAL layer, as this
-# file is the neutral PROVENANCE layer: a shared algorithm is moved to that
-# layer, never excused as a cross-family import. What does NOT live here is
-# anything that computes a statistic: this module is about files, core_stats is
-# about numbers, and a stage that needs both imports both. Splitting them keeps
-# "how do I record what I did" separable from "how do I compute it".
-#
-# The one named exception for 03b (CBO published-fact constants from sq1_core,
-# A8.5) went with 03b in CL-5.3: no stage outside SQ1 imports sq1_core.
+# A stage outside SQ1 that imports sq1_core would make SQ1's benchmarks and
+# verdicts reachable, and changeable, from outside SQ1; the same holds for
+# sq2_core, and the two family cores do not import each other. Reaching private
+# symbols of another stage sideways is the same violation, and loading a stage
+# executes it (see load_sibling). A shared algorithm moves down to the core
+# layer instead: core_stats holds the numerical rules, this module the
+# provenance, and a stage that needs both imports both.
 
 def load_sibling(filename: str, alias: str, src_dir: str | None = None):
-    """
-    Import a numbered sibling stage from src/ by FILE PATH.
+    """Import a numbered sibling stage from src/ by file path.
 
-    The repo convention this exists for: a module name starting with a digit is
-    not a valid Python identifier, so `import 07_acs_nfip_match` is a syntax
-    error and a stage that needs ONE definition from another stage has to reach
-    it through importlib. Every stage that needs a definition from a numbered
-    stage calls this function.
+    A module name that starts with a digit is not a Python identifier, so a
+    stage that needs a definition from a numbered stage loads it through
+    importlib. This is the only loader; stages do not keep private copies.
 
-    THIS FUNCTION IS THE ONLY LOADER. A stage that grows a private copy has
-    reintroduced the thing this docstring is about; import this one instead.
+    Parameters
+    ----------
+    filename : str
+        Stage file under `src_dir`.
+    alias : str
+        Module name to register it under.
+    src_dir : str or None, optional
+        Directory of the stage; src/ when None.
 
-    *src_dir* defaults to the directory this module lives in, which IS src/, so
-    a caller elsewhere in the tree does not have to compute it.
+    Returns
+    -------
+    module
+        The executed module.
 
-    CALLING this EXECUTES the target module top to bottom, so it is a
-    REQUIREMENT ON THE CALLEE, not a guarantee this function can make: a stage
-    that is loaded this way MUST guard its pipeline behind
-    `if __name__ == "__main__":`, so that a load reads no data, runs no
-    analysis, prints nothing and writes nothing.
+    Raises
+    ------
+    ImportError
+        If the file cannot be loaded.
 
-    tests/test_figures_import_is_side_effect_free.py holds that guard in place
-    for 13_figures.py, the one stage whose pipeline is large enough to make the
-    difference visible.
-
-    Importing core_io itself still does none of those things.
-
-    *filename* is the stage file under *src_dir*, *alias* the module name it
-    is registered under; returns the executed module object, and raises
-    ImportError when the file cannot be loaded.
+    Notes
+    -----
+    Loading executes the target module top to bottom, so a stage loaded
+    this way must guard its pipeline behind `if __name__ == "__main__":`.
+    tests/test_figures_import_is_side_effect_free.py checks that guard for
+    13_figures.py.
     """
     path = os.path.join(src_dir if src_dir is not None else _SRC_DIR, filename)
     spec = importlib.util.spec_from_file_location(alias, path)
@@ -788,21 +930,31 @@ def load_sibling(filename: str, alias: str, src_dir: str | None = None):
 # =============================================================
 
 def git_state(base_dir: str) -> dict[str, object]:
-    """Current commit and working-tree cleanliness, for the run manifest.
-    Returns {'commit': None, ...} rather than raising when git is unavailable.
+    """Return the current commit and working-tree state for a manifest.
 
-    *base_dir* is the repository to ask. Returns {commit, branch,
-    working_tree_dirty, dirty_entries, untracked_artefacts_ignored}; untracked
-    files under ARTEFACT_TREES do not make the tree dirty (counted in the last
-    key), every other change does."""
+    Untracked files under ARTEFACT_TREES do not make the tree dirty, because
+    cleanliness concerns the code, not the artefacts; every other change
+    does.
+
+    Parameters
+    ----------
+    base_dir : str
+        Repository to ask.
+
+    Returns
+    -------
+    dict
+        The keys commit, branch, working_tree_dirty, dirty_entries and
+        untracked_artefacts_ignored; values are None, not an exception,
+        when git is unavailable.
+    """
     def _run(*args: str) -> str | None:
         try:
             out = subprocess.run(
                 ["git", *args], cwd=base_dir, capture_output=True,
                 text=True, timeout=20, check=False)
-            # rstrip of the line end only: `git status --porcelain` starts a
-            # modified-tracked-file line with a space, and strip() would drop it
-            # from the first entry; rev-parse output loses just its newline.
+            # Strip only the line end: a porcelain line for a modified tracked
+            # file starts with a space, which strip() would drop.
             return out.stdout.rstrip("\r\n") if out.returncode == 0 else None
         except (OSError, subprocess.SubprocessError):
             return None
@@ -811,14 +963,6 @@ def git_state(base_dir: str) -> dict[str, object]:
     status = _run("status", "--porcelain")
     branch = _run("rev-parse", "--abbrev-ref", "HEAD")
 
-    # Cleanliness is a question about the CODE, not about the artefacts. A stage
-    # that writes a result table would otherwise make the tree dirty for every
-    # stage after it, so the chain could never run without --allow-dirty, and
-    # every manifest of the run that produces the thesis numbers would record a
-    # dirty tree. UNTRACKED files under the artefact trees are therefore excluded
-    # — but only untracked ones, and only there: a modified or deleted tracked
-    # file still counts wherever it lives, and an untracked file anywhere else
-    # (a new source file, say) still counts.
     def _is_artefact_noise(line: str) -> bool:
         if not line.startswith("?? "):
             return False
@@ -846,17 +990,31 @@ def require_clean_working_tree(
     allow_dirty: bool,
     script_label: str,
 ) -> dict[str, object]:
-    """
-    Refuse to start when the git working tree is dirty, unless *allow_dirty*.
+    """Refuse to start on a dirty git working tree unless allowed.
 
-    A run whose outputs correspond to no commit cannot support a reproducibility
-    claim: the manifest records a commit hash, but the code that actually ran was
-    the commit PLUS an unknown set of edits, and nothing in the artefact says so.
-    Printing a warning was not enough — the artefact outlives the console.
+    Outputs of a dirty tree correspond to the recorded commit plus unknown
+    edits, so they cannot support a reproducibility claim; a warning would
+    not outlive the console.
 
-    Returns the git state (extended with the flag and a human-readable status) so
-    the caller can record in its manifest both whether the tree was dirty and
-    whether the run was explicitly permitted to proceed anyway.
+    Parameters
+    ----------
+    base_dir : str
+        Repository root.
+    allow_dirty : bool
+        Proceed although the tree is dirty.
+    script_label : str
+        Script name for the error message.
+
+    Returns
+    -------
+    dict
+        The `git_state` record plus allow_dirty_flag and a readable
+        reproducibility_status, for the manifest.
+
+    Raises
+    ------
+    RuntimeError
+        If the tree is dirty and `allow_dirty` is False.
     """
     state = dict(git_state(base_dir))
     dirty = state.get("working_tree_dirty")
@@ -898,11 +1056,15 @@ PROVENANCE_FILE: str = os.path.join("data", "provenance.json")
 
 
 def environment_info() -> dict[str, object]:
-    """The interpreter, platform and package versions of this process, for a manifest.
+    """Return the interpreter, platform and package versions of this process.
 
-    No argument. Returns {python_version, platform, packages}, packages mapping
-    numpy, pandas, duckdb, pyarrow, scipy and matplotlib to their __version__, or
-    "not installed" where the import fails."""
+    Returns
+    -------
+    dict
+        The keys python_version, platform and packages; packages maps
+        numpy, pandas, duckdb, pyarrow, scipy and matplotlib to their
+        __version__, or to "not installed".
+    """
     versions: dict[str, str] = {}
     for name in ("numpy", "pandas", "duckdb", "pyarrow", "scipy", "matplotlib"):
         try:
@@ -921,18 +1083,25 @@ def environment_info() -> dict[str, object]:
 # =============================================================
 
 def file_provenance(path: str, base_dir: str) -> dict[str, object]:
-    """Everything recordable about one input file: project-relative path,
-    SHA-256, size and modification time, and - for an untracked intermediate
-    (content_digest_eligible) - its content-v1 digest, cached per file version.
+    """Return the provenance record of one input file.
 
-    Size and mtime are not redundant beside the digest. A digest says two files
-    are the same; a size and an mtime say WHICH file was on disk at run time, so
-    a reader chasing a changed digest can tell a re-downloaded input apart from a
+    Size and mtime are kept beside the digest: they say which file was on
+    disk at run time, so a reader can tell a re-downloaded input from a
     re-derived one.
 
-    *path* is the file (absolute), *base_dir* the root its path is recorded
-    against. Returns {path, sha256, size_bytes, modified_utc, status: "read"} plus
-    content_sha256 where eligible, or {path, status: "absent"} for a missing file.
+    Parameters
+    ----------
+    path : str
+        File (absolute).
+    base_dir : str
+        Root the path is recorded against.
+
+    Returns
+    -------
+    dict
+        The keys path, sha256, size_bytes, modified_utc and status "read",
+        plus content_sha256 for an untracked intermediate; path and status
+        "absent" for a missing file.
     """
     rel = project_relative(path, base_dir)
     if not os.path.exists(path):
@@ -953,25 +1122,27 @@ def file_provenance(path: str, base_dir: str) -> dict[str, object]:
 
 
 def provenance_block(input_paths: Sequence[str], base_dir: str) -> dict[str, object]:
-    """The `provenance` block every manifest carries.
+    """Return the provenance block every manifest carries.
 
-    Three things, and the third is the honest one:
+    Upstream acquisition facts live in the gitignored data/provenance.json,
+    written by scripts/nfip_v2_provenance_pull.py and
+    scripts/raw_inputs_provenance_fetch.py. Without that file the block
+    lists the missing facts explicitly, so it does not read as complete.
 
-      inputs       one record per input file ACTUALLY read by this run
-      environment  the pinned environment files and their digests, so a manifest
-                   identifies the package versions its numbers were produced with
-      upstream     data/provenance.json if it exists, embedded verbatim
+    Parameters
+    ----------
+    input_paths : sequence of str
+        Files the run read (absolute).
+    base_dir : str
+        Repository root for the records and data/provenance.json.
 
-    UPSTREAM ACQUISITION FACTS live in data/provenance.json, which is gitignored
-    and written by scripts/nfip_v2_provenance_pull.py and
-    scripts/raw_inputs_provenance_fetch.py. A run without that file records
-    which facts are missing, explicitly, rather than leaving the absence to be
-    inferred, because a provenance block that is silent about what it does not
-    know reads as though it knows everything.
-
-    *input_paths* are the files read (absolute), *base_dir* the repository root
-    the records and data/provenance.json are resolved against. Returns
-    {inputs, environment, upstream}.
+    Returns
+    -------
+    dict
+        The keys inputs (one `file_provenance` record per file),
+        environment_files (the pinned environment files and their digests)
+        and upstream_acquisition (data/provenance.json verbatim, or an
+        "absent" record).
     """
     env: list[dict[str, object]] = []
     for name in ENVIRONMENT_FILES:
@@ -1016,52 +1187,71 @@ def provenance_block(input_paths: Sequence[str], base_dir: str) -> dict[str, obj
 # =============================================================
 
 class Tee:
-    """Duplicate stdout to a run log.
+    """Duplicate stdout to a stage's log file.
 
-    Reporting stays plain print() at the call sites; the transcript is captured
-    here so the full detail always reaches the stage's log file even when the
-    console is in summary mode.
+    Call sites keep plain print(); the full transcript reaches the log. The
+    log is opened in write mode, so a re-run replaces its stage's single
+    fixed-path log.
 
-    The log is opened in WRITE mode, so a re-run REPLACES its stage's log rather
-    than leaving a second file behind. output/logs/ accumulated four naming
-    conventions for the same stages precisely because each run was free to
-    invent a new filename; one fixed path per stage makes "the log of the last
-    run of stage X" a question with one answer.
+    Parameters
+    ----------
+    stream : object
+        Console stream to write through, usually sys.stdout.
+    path : str
+        Log file; its directory is created.
     """
 
     def __init__(self, stream, path: str) -> None:
+        """Open the log file for writing.
+
+        Parameters
+        ----------
+        stream : object
+            Console stream.
+        path : str
+            Log file.
+        """
         self._stream = stream
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        # a handle that lives as long as the Tee: close() closes it (SIM115 by design)
+        # The handle lives as long as the Tee; close() closes it.
         self._fh = open(path, "w", encoding="utf-8")  # noqa: SIM115
 
     def write(self, data: str) -> int:
-        """Write *data* to the console stream and to the log file; return its length,
-        as a text stream's write() does."""
+        """Write text to the console stream and the log file.
+
+        Parameters
+        ----------
+        data : str
+            Text to write.
+
+        Returns
+        -------
+        int
+            Its length, as a text stream's write() returns.
+        """
         self._stream.write(data)
         self._fh.write(data)
         return len(data)
 
     def flush(self) -> None:
-        """Flush the console stream and the log file; returns nothing."""
+        """Flush the console stream and the log file."""
         self._stream.flush()
         self._fh.flush()
 
     def close(self) -> None:
-        """Close the log file (the console stream stays open); returns nothing."""
+        """Close the log file; the console stream stays open."""
         self._fh.close()
 
 
 def utf8_console() -> None:
-    """Make stdout and stderr write UTF-8, with unencodable characters escaped.
+    """Make stdout and stderr write UTF-8, escaping unencodable characters.
 
-    F-48: the stages print glossary strings (an arrow, tau-hat). On a Windows
-    console, or with stdout redirected to a file under cp1252, the first such
-    print raised UnicodeEncodeError - in 09b after its tables were written.
-    Called first in every stage's main(), so a run no longer depends on the
-    caller setting PYTHONIOENCODING. A stream that cannot be reconfigured (a
-    test's capture object, an already-wrapped Tee) is left as it is. Changes
-    the two process streams; returns nothing."""
+    The stages print glossary strings (an arrow, tau-hat), which raise
+    UnicodeEncodeError on a Windows console or under cp1252 redirection.
+    Every stage's main() calls this first, so a run does not depend on
+    PYTHONIOENCODING. A stream that cannot be reconfigured (a test capture,
+    a Tee) is left as it is.
+    """
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
         if reconfigure is None:
@@ -1078,17 +1268,19 @@ def utf8_console() -> None:
 
 @dataclass(frozen=True)
 class StageInput:
-    """One file a stage declares it reads.
+    """Declare one file a stage reads.
 
-    path         absolute path on disk
-    produced_by  the script a reader must run to create it. A FileNotFoundError
-                 that names the producing script is actionable; one that names
-                 only the missing path sends the reader to grep.
-    depends_on   absolute paths this input is DERIVED FROM. If any of them is
-                 newer than *path*, the input is superseded and the stage would
-                 silently run on stale data. Empty for a raw or hand-curated
-                 input, which is derived from nothing inside the repository.
-    optional     a missing optional input is recorded, not raised.
+    Attributes
+    ----------
+    path : str
+        Absolute path on disk.
+    produced_by : str
+        Script that creates it, named in the error when it is missing.
+    depends_on : tuple of str
+        Absolute paths the input is derived from; if one is newer, the
+        input is stale. Empty for a raw or hand-curated input.
+    optional : bool
+        A missing optional input is recorded, not raised.
     """
 
     path: str
@@ -1097,18 +1289,31 @@ class StageInput:
     optional: bool = False
 
 
-#: produced_by for an input that is version-controlled and produced by no script:
-#: a reference table tracked in the repository. Named once so every stage that
-#: reads such a table declares it the same way.
+#: produced_by of a version-controlled reference table that no script
+#: produces, named once so every stage declares such a table the same way.
 TRACKED_REFERENCE_ORIGIN: str = "(version-controlled reference table; nothing to run)"
 
 
 def validate_inputs(inputs: Sequence[StageInput], base_dir: str) -> list[dict[str, object]]:
-    """Every declared non-optional input must exist. Fails naming the producer.
+    """Check that every non-optional declared input exists.
 
-    Returns one record per input so the manifest can state which optional inputs
-    were absent, rather than leaving their absence to be inferred from a missing
-    output.
+    Parameters
+    ----------
+    inputs : sequence of StageInput
+        Declared inputs.
+    base_dir : str
+        Repository root for the recorded paths.
+
+    Returns
+    -------
+    list of dict
+        One record per input (path, produced_by, status), so the manifest
+        states which optional inputs were absent.
+
+    Raises
+    ------
+    FileNotFoundError
+        If a required input is missing; the message names its producer.
     """
     missing = [i for i in inputs if not i.optional and not os.path.exists(i.path)]
     if missing:
@@ -1129,19 +1334,34 @@ def assert_inputs_not_stale(
     force: bool,
     script_label: str,
 ) -> list[dict[str, object]]:
-    """
-    Refuse to run on a superseded intermediate, unless *force*.
+    """Refuse to run on a superseded intermediate unless forced.
 
-    An input is STALE when something it was derived from is newer than it is.
-    That state is invisible at run time: the file parses, the columns are right,
-    the script completes, and the numbers describe a sample that no longer
-    exists.
+    An input is stale when something it was derived from is newer. The
+    stage would complete, and its numbers would describe a sample that no
+    longer exists. The check compares modification times, because a digest
+    shows that files differ, never which came first.
 
-    Compares modification times, which is the only signal available: a digest
-    proves two files differ, never which came first.
+    Parameters
+    ----------
+    inputs : sequence of StageInput
+        Declared inputs with their `depends_on` paths.
+    base_dir : str
+        Repository root for the recorded paths.
+    force : bool
+        Run although an input is stale.
+    script_label : str
+        Script name for the error message.
 
-    Returns one record per stale input (empty when nothing is stale) so a
-    --force run records in its manifest exactly what it overrode.
+    Returns
+    -------
+    list of dict
+        One record per stale input, empty when none is, so a forced run
+        records what it overrode.
+
+    Raises
+    ------
+    RuntimeError
+        If an input is stale and `force` is False.
     """
     stale: list[dict[str, object]] = []
     for i in inputs:
@@ -1155,10 +1375,9 @@ def assert_inputs_not_stale(
             if dep_mtime > own:
                 stale.append({
                     "input": project_relative(i.path, base_dir),
-                    # Milliseconds, not seconds: two files written moments apart
-                    # would otherwise print the same timestamp, and a message
-                    # reading "X (12:00:01) is older than Y (12:00:01)" looks
-                    # like the guard is wrong when it is right.
+                    # Milliseconds: at second resolution two files written
+                    # moments apart print the same time, and the message
+                    # looks wrong.
                     "input_modified_utc": datetime.fromtimestamp(
                         own, tz=UTC).isoformat(timespec="milliseconds"),
                     "newer_dependency": project_relative(dep, base_dir),
@@ -1188,17 +1407,30 @@ def assert_inputs_not_stale(
 def recorded_input_hashes(
     manifest: object, manifest_label: str, produced_by: str,
 ) -> list[tuple[str, str]]:
-    """The (path, sha256) pairs a producer manifest recorded under /inputs.
+    """Return the (path, sha256) pairs a producer manifest recorded under /inputs.
 
-    Every manifest stage_manifest() builds carries that list, one entry per input
-    file the producer read, with its digest at the time. A manifest without the
-    list, or an entry without both fields, is malformed for this purpose and
-    raises rather than verifying nothing: an unverifiable claim of currency is
-    worth less than an absent one.
+    A manifest without the list, or an entry without both fields, raises
+    instead of verifying nothing.
 
-    *manifest* is the loaded JSON, *manifest_label* and *produced_by* name it
-    and its writer in the error message. Returns the list of (path, sha256) in
-    /inputs order; raises RuntimeError when the list or a field is missing.
+    Parameters
+    ----------
+    manifest : object
+        Loaded manifest JSON.
+    manifest_label : str
+        Manifest name for the error message.
+    produced_by : str
+        Script that writes it, for the error message.
+
+    Returns
+    -------
+    list of tuple of str
+        The pairs in /inputs order.
+
+    Raises
+    ------
+    RuntimeError
+        If the manifest is not a dict, has no /inputs list or an entry
+        lacks path or sha256.
     """
     if not isinstance(manifest, dict):
         raise RuntimeError(
@@ -1228,32 +1460,48 @@ def assert_producer_inputs_current(
     script_label: str,
     entries: Callable[[dict[str, object], str, str], list[tuple[str, str]]] | None = None,
 ) -> list[dict[str, object]]:
-    """
-    Refuse to run when the stage that produced an input read files that have
-    since changed, unless *force*.
+    """Refuse to run when a producer's recorded inputs have changed, unless forced.
 
-    The producer's manifest records, for every file it read, the digest it had
-    at the time. Re-hashing those files answers whether the producer's outputs
-    still describe the inputs on disk, without a timestamp: a byte-identical
-    rewrite hashes the same and passes; a changed file under an old modification
-    time hashes differently and is refused. The check reaches one producer deep;
-    the producer's own guard covers its producers at its next run.
+    The producer's manifest records the digest of every file it read.
+    Re-hashing them shows whether its outputs still describe the files on
+    disk, independent of timestamps. The check reaches one producer deep;
+    each producer's own guard covers its producers.
 
-    *manifest_path* is the producer's manifest and *produced_by* the script that
-    writes it, named when the manifest is missing. *entries* reads the
-    (path, sha256) pairs out of the loaded manifest; the default reads /inputs,
-    and a caller whose producer records further digests under another key passes
-    a reader that appends them. Paths are project-relative and are resolved
-    against *base_dir*.
+    Parameters
+    ----------
+    manifest_path : str
+        The producer's manifest.
+    produced_by : str
+        Script that writes it, named when it is missing.
+    base_dir : str
+        Root the recorded project-relative paths resolve against.
+    force : bool
+        Run although a recorded input changed.
+    script_label : str
+        Script name for the error message.
+    entries : callable or None, optional
+        Reader of the (path, sha256) pairs from the loaded manifest;
+        `recorded_input_hashes` when None. A caller whose producer records
+        further digests under another key passes a reader that adds them.
 
-    A missing manifest raises FileNotFoundError and a malformed one RuntimeError,
-    both naming the producer script and the path: without the manifest nothing
-    can be verified, and running anyway would be the silent failure this guard
-    exists for. A listed file that no longer exists is recorded with status
-    "absent", not raised; a listed file whose digest differs is recorded with
-    status "changed" and, without *force*, refused - unless the producer
-    recorded a content digest for it and the content is unchanged (F-135). Returns every record so a
-    --force run can write what it overrode into its manifest.
+    Returns
+    -------
+    list of dict
+        One record per listed file that is "absent" or "changed", so a
+        forced run can record what it overrode.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the manifest is missing.
+    RuntimeError
+        If the manifest is malformed, or a listed file changed and `force`
+        is False.
+
+    Notes
+    -----
+    A changed byte digest is accepted when the producer recorded a content
+    digest for the file and the content is unchanged.
     """
     rel = project_relative(manifest_path, base_dir)
     if not os.path.exists(manifest_path):
@@ -1277,9 +1525,9 @@ def assert_producer_inputs_current(
     read_entries = entries if entries is not None else recorded_input_hashes
     pairs = read_entries(manifest, rel, produced_by)
 
-    # F-135 (D4.1): where the producer recorded a content digest, a file whose
-    # bytes changed but whose content did not (a re-run of ITS producer) is
-    # still the file the producer read.
+    # Where the producer recorded a content digest, a file whose bytes changed
+    # but whose content did not (a re-run of its own producer) is still the
+    # file the producer read.
     recorded_content = {r["path"]: r["content_sha256"] for r in manifest.get("inputs", [])
                         if isinstance(r, dict) and isinstance(r.get("content_sha256"), str)}
     records: list[dict[str, object]] = []
@@ -1330,17 +1578,27 @@ def assert_producer_inputs_current(
 # =============================================================
 
 def input_record(rel_path: str, sha256: str, base_dir: str) -> dict[str, object]:
-    """One /inputs record for a project-relative *rel_path* whose byte digest the
-    caller has already computed: path and SHA-256, plus content_sha256 for an
-    untracked intermediate (F-135), so the regression ledgers can compare the
-    content of an input whose bytes a producer re-run is free to change.
+    """Build one /inputs record from a byte digest the caller computed.
 
-    D4.4: the stages that pass their own "inputs" list through stage_manifest's
-    `extra` (09, 09b, 09e) build it with this, so their top-level list carries
-    the content digest as stage_manifest's own does.
+    The content digest lets the regression ledgers compare an input whose
+    bytes a producer re-run may change. Stages 09, 09b and 09e build their
+    own "inputs" list with this.
 
-    Returns {path, sha256} or {path, sha256, content_sha256}; *base_dir* is
-    the root *rel_path* is resolved against for the content digest."""
+    Parameters
+    ----------
+    rel_path : str
+        Project-relative path.
+    sha256 : str
+        Byte digest of the file.
+    base_dir : str
+        Root `rel_path` resolves against for the content digest.
+
+    Returns
+    -------
+    dict
+        The keys path and sha256, plus content_sha256 for an untracked
+        intermediate.
+    """
     rec: dict[str, object] = {"path": rel_path, "sha256": sha256}
     if content_digest_eligible(rel_path):
         rec["content_sha256"] = cached_content_digest(os.path.join(base_dir, rel_path),
@@ -1349,7 +1607,20 @@ def input_record(rel_path: str, sha256: str, base_dir: str) -> dict[str, object]
 
 
 def _input_record(path: str, base_dir: str) -> dict[str, object]:
-    """input_record for an absolute *path*, hashed here."""
+    """Hash an absolute path and build its /inputs record.
+
+    Parameters
+    ----------
+    path : str
+        File (absolute).
+    base_dir : str
+        Project root.
+
+    Returns
+    -------
+    dict
+        The `input_record` result.
+    """
     return input_record(project_relative(path, base_dir), sha256_file(path), base_dir)
 
 
@@ -1369,30 +1640,46 @@ def stage_manifest(
 ) -> dict[str, object]:
     """Build the manifest every stage writes.
 
-    The fixed part is what makes two manifests comparable: analysis, script,
-    pair/universe/pass_role, executed_utc, runtime, environment, git, per-input
-    SHA-256, outputs, seed and warnings. Stage-specific content goes in *extra*,
-    which is merged at the top level so an SQ1 manifest keeps the shape it
-    already has.
+    The fixed keys make two manifests comparable; stage-specific content
+    goes in `extra`, merged at the top level.
 
-    `seed` is recorded as an explicit null when a stage draws no randomness.
-    Omitting the key would make "this stage is deterministic" and "nobody wrote
-    the seed down" look the same in the file.
+    Parameters
+    ----------
+    analysis : str
+        Description of the stage's analysis.
+    script : str
+        Stage file name.
+    base_dir : str
+        Repository root every path is recorded against.
+    input_paths : sequence of str
+        Files read (absolute); those that exist are hashed into /inputs
+        and /provenance/inputs.
+    outputs : sequence of str
+        Files written (project-relative).
+    runtime_seconds : float
+        Run time.
+    git : dict
+        Result of `git_state` or `require_clean_working_tree`.
+    seed : int or None, optional
+        Random seed; an explicit null for a deterministic stage, so it
+        differs from a seed nobody recorded.
+    warnings : sequence of str, optional
+        Warnings to record.
+    stale_inputs : sequence of dict, optional
+        Records the staleness guard overrode.
+    extra : dict or None, optional
+        Stage-specific keys merged last.
 
-    The keyword arguments: *analysis* and *script* name the stage; *base_dir* is
-    the repository root every path is recorded against; *input_paths* the files
-    read (absolute; the ones that exist are hashed into /inputs and
-    /provenance/inputs); *outputs* the files written (project-relative);
-    *runtime_seconds*, *git* (git_state or require_clean_working_tree), *seed*,
-    *warnings* and *stale_inputs* (the staleness guard's overridden records) are
-    recorded as given. Returns the manifest dict; write_manifest writes it.
+    Returns
+    -------
+    dict
+        The manifest; `write_manifest` writes it.
     """
     manifest: dict[str, object] = {
         "analysis": analysis,
         "script": script,
-        # Which pass and universe produced this artefact. Emitted here
-        # so it cannot be forgotten by a stage, and BEFORE `extra` is merged so
-        # a stage may still override it deliberately.
+        # The pass block is emitted here so no stage can forget it, and before
+        # `extra` is merged so a stage can still override it.
         **run_context().as_pass_block(),
         "executed_utc": datetime.now(UTC).isoformat(timespec="seconds"),
         "runtime_seconds": round(float(runtime_seconds), 3),
@@ -1412,19 +1699,25 @@ def stage_manifest(
 
 def write_table(df: pd.DataFrame, directory: str, filename: str, written: list[str],
                 base_dir: str) -> None:
-    """Write *df* to *directory*/*filename* as CSV and record it in *written*.
+    """Write a frame as CSV and record its project-relative path.
 
-    index=False, always: the frames these stages build carry their key columns
-    explicitly, so a written index would add an unnamed column that the frozen
-    baselines do not have and that a reader cannot interpret.
+    The frame is written as received, without index and with LF line
+    endings (`write_csv`): the frames carry their key columns, so an index
+    would add an unnamed column the frozen baselines lack.
 
-    *written* is the caller's running list of outputs for the run manifest, and
-    it accumulates PROJECT-RELATIVE paths (via project_relative) rather than
-    absolute ones — a thesis-facing manifest must not embed a local user path.
-    The list is mutated in place; nothing is returned.
-
-    The frame is written as received. This function computes, rounds, filters
-    and reorders nothing. Line endings are LF on every platform (write_csv).
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Table to write.
+    directory : str
+        Output directory; created if needed.
+    filename : str
+        File name.
+    written : list of str
+        The caller's output list for the manifest; the project-relative
+        path is appended in place.
+    base_dir : str
+        Project root.
     """
     os.makedirs(directory, exist_ok=True)
     path = os.path.join(directory, filename)
@@ -1433,36 +1726,66 @@ def write_table(df: pd.DataFrame, directory: str, filename: str, written: list[s
 
 
 def write_csv(df: pd.DataFrame, path_or_handle, **kwargs) -> None:
-    """*df* to CSV at *path_or_handle* without the index and with LF line
-    endings on every platform (F-49: pandas otherwise writes CRLF on Windows,
-    so a re-run there rewrote every byte of a table whose numbers had not
-    moved). Further to_csv keywords pass through. A handle must be opened
-    with newline="" so the LF reaches the file untranslated. Writes the file;
-    returns nothing."""
+    """Write a frame as CSV without index and with LF line endings.
+
+    pandas writes CRLF on Windows, which would rewrite every byte of a table
+    whose numbers did not change.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Table to write.
+    path_or_handle : str or file object
+        Target; a handle must be opened with newline="".
+    **kwargs
+        Further to_csv keywords.
+    """
     df.to_csv(path_or_handle, index=False, lineterminator="\n", **kwargs)
 
 
 def figure_hashes(paths: Sequence[str], base_dir: str) -> dict[str, str]:
-    """{project-relative path: SHA-256} for every figure in *paths* that exists.
+    """Return the SHA-256 of every figure that exists.
 
-    F-50: figures are untracked (output/figures/ is gitignored), so the manifest
-    is the only record of which PNG a run produced; without the hash a
-    superseded figure cannot be told from the current one. 11b, 15 and
-    sq2_segmented recorded this inline; every figure writer now calls this.
+    output/figures/ is gitignored, so the manifest is the only record of
+    which PNG a run produced. Every figure writer calls this.
 
-    *paths* are the figure files (absolute), *base_dir* the root the keys are
-    relative to; a path that does not exist is left out of the returned dict."""
+    Parameters
+    ----------
+    paths : sequence of str
+        Figure files (absolute).
+    base_dir : str
+        Root the keys are relative to.
+
+    Returns
+    -------
+    dict
+        Digests keyed by project-relative path; missing files are left out.
+    """
     return {project_relative(p, base_dir): sha256_file(p)
             for p in paths if os.path.exists(p)}
 
 
 def write_manifest(path: str, manifest: dict[str, object], base_dir: str) -> str:
-    """Write *manifest* as indented JSON and return its project-relative path,
-    which the caller appends to its own output list."""
+    """Write a manifest as indented JSON.
+
+    Parameters
+    ----------
+    path : str
+        Manifest file; its directory is created.
+    manifest : dict
+        The manifest; manifest_path is added in place.
+    base_dir : str
+        Project root.
+
+    Returns
+    -------
+    str
+        Project-relative path of the manifest, for the caller's output list.
+    """
     os.makedirs(os.path.dirname(path), exist_ok=True)
     manifest["manifest_path"] = project_relative(path, base_dir)
-    # D4.2e: LF on every platform, as write_csv (F-49); a manifest written CRLF
-    # differs from its LF index blob only in line endings.
+    # LF on every platform, as write_csv; a CRLF manifest would differ from
+    # its LF index blob in line endings only.
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
         json.dump(manifest, fh, indent=2, default=str)
     return project_relative(path, base_dir)
@@ -1470,25 +1793,32 @@ def write_manifest(path: str, manifest: dict[str, object], base_dir: str) -> str
 
 # --- the wording-sweep column predicate ------------------------------------
 def is_text_column(series: pd.Series) -> bool:
-    """Whether a wording sweep must read this column: object OR string dtype.
+    """Check whether a wording sweep must read a column.
 
-    Under pandas 3 with future.infer_string enabled, a column of text has dtype
-    "str" (StringDtype), not object, so a guard written as a comparison of the
-    dtype with object skips every prose column and screens nothing while
-    passing. Neither pandas predicate covers the sweep's set on its own:
-    is_string_dtype() is True for a string-dtype column and, for an object
-    column, only when its elements are inferred as strings (False for an
-    object column of ints, of bools with missing values, or of mixed values);
-    is_object_dtype() is True for every object column and False for "str". The
-    disjunction is therefore NECESSARY to select every object column and every
-    string-dtype column. A categorical whose categories are strings is selected
-    too, because is_string_dtype() infers it from the categories.
+    This is the one definition of a text column for the wording guards
+    (tests/test_text_column_predicate.py).
 
-    This is the ONE definition of "text column" for the repository's wording
-    guards. tests/test_text_column_predicate.py fails if a dtype-based text
-    filter appears anywhere else.
+    Parameters
+    ----------
+    series : pandas.Series
+        Column to test.
+
+    Returns
+    -------
+    bool
+        True for object or string dtype, including a categorical with
+        string categories.
+
+    Notes
+    -----
+    Under pandas 3 with future.infer_string, text has dtype "str", not
+    object, so a test against object alone would skip every prose column.
+    Neither pandas predicate suffices alone: is_string_dtype() is False for
+    an object column of ints, of bools with missing values or of mixed
+    values, and is_object_dtype() is False for "str". The disjunction
+    selects both.
     """
-    import pandas as pd  # local: see IMPORT CONTRACT
+    import pandas as pd  # local: importing core_io imports no pandas
 
     return bool(pd.api.types.is_object_dtype(series)
                 or pd.api.types.is_string_dtype(series))
@@ -1497,25 +1827,21 @@ def is_text_column(series: pd.Series) -> bool:
 # =============================================================
 # 10  VERSIONED REFERENCE TABLES
 # =============================================================
-# A published constant an analysis compares against, or deflates with, is DATA:
-# it has a source, a series identifier and a retrieval date, and it belongs in a
-# version-controlled file rather than in a dict in a script. Hardcoding it puts
-# a number a reader cannot audit into code a reader cannot cite, and — as
-# happened with the CPI-U here — lets a source comment point at a page the values
-# did not come from.
+# A published constant an analysis compares against or deflates with is data:
+# it has a source, a series identifier and a retrieval date, so it lives in a
+# version-controlled file a reader can audit, not in a dict in a script.
 #
-# The loader lives in this module, not in sq1_core, for two reasons: it READS A
-# FILE, which sq1_core's import contract forbids, and its hash belongs in the
-# manifest, which is this module's business. It carries no SQ1 concept: the
-# CPI-U is a national price index, not a benchmark, a verdict or a FIAR.
+# The loader lives here, not in sq1_core, because it reads a file, which
+# sq1_core's import contract forbids, and its hash belongs in the manifest.
+# The CPI-U is a national price index, not an SQ1 concept.
 
 CPI_U_REFERENCE_FILENAME: str = "cpi_u_reference.csv"
 CPI_U_REFERENCE_PATH: str = os.path.join("data", "reference", CPI_U_REFERENCE_FILENAME)
 
 # The one series this project deflates with: All Urban Consumers, All Items,
-# U.S. city average, not seasonally adjusted, 1982-84=100. Asserted rather than
-# assumed, because a regional or seasonally adjusted series has the same shape
-# and would deflate silently and wrongly.
+# U.S. city average, not seasonally adjusted, 1982-84=100. It is asserted,
+# because a regional or seasonally adjusted series has the same shape and
+# would deflate silently and wrongly.
 CPI_U_SERIES_ID: str = "CUUR0000SA0"
 CPI_U_REQUIRED_COLUMNS: frozenset[str] = frozenset({
     "year", "series_id", "index_value", "basis", "geography",
@@ -1524,27 +1850,36 @@ CPI_U_REQUIRED_COLUMNS: frozenset[str] = frozenset({
 
 
 def load_cpi_u(base_dir: str, required_years: Sequence[int] = ()) -> dict[int, float]:
+    """Read and validate the version-controlled CPI-U annual averages.
+
+    Validation runs before any caller deflates, so a missing year fails
+    with a message instead of a KeyError mid-table; there is no fallback.
+    The values are the BLS-published annual averages, not means of monthly
+    values; the two differ in the last digit and only the published one is
+    citable.
+
+    Parameters
+    ----------
+    base_dir : str
+        Repository root.
+    required_years : sequence of int, optional
+        Years that must be present.
+
+    Returns
+    -------
+    dict
+        Index values keyed by year.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the reference file is missing.
+    ValueError
+        If a required column is missing, the series is not
+        CPI_U_SERIES_ID alone, a year is duplicated, an index value is not
+        positive or a required year is absent.
     """
-    Read and validate the version-controlled CPI-U annual averages.
-
-    Returns {year: index_value}. Validation runs BEFORE any caller can deflate,
-    so a missing year fails as a sentence rather than as a KeyError halfway
-    through a table, and there is NO fallback: a deflator that silently defaults
-    is a deflator nobody notices is wrong.
-
-    Checked here:
-      * the file exists;
-      * every required column is present;
-      * exactly one series ID appears, and it is CPI_U_SERIES_ID;
-      * every year in *required_years* is present;
-      * no year is duplicated;
-      * every index value is positive.
-
-    The values are the BLS-PUBLISHED ANNUAL AVERAGES, not means computed from
-    monthly values; the two differ in the last digit and only the published one
-    is citable.
-    """
-    import pandas as pd  # local: see IMPORT CONTRACT
+    import pandas as pd  # local: importing core_io imports no pandas
 
     path = os.path.join(base_dir, CPI_U_REFERENCE_PATH)
     rel = CPI_U_REFERENCE_PATH.replace(os.sep, "/")
@@ -1591,12 +1926,10 @@ def load_cpi_u(base_dir: str, required_years: Sequence[int] = ()) -> dict[int, f
 # =============================================================
 # 11. ARTEFACT NAMES
 # =============================================================
-# D4.2: the file names more than one module types, each defined once. Names
-# only: which directory a stage reads them from (its run root, the primary
-# tree, a pass tree) stays with the stage, because that choice is the stage's
-# PASS-1 contract, not a spelling. A template's fields are filled where it is
-# used; the stage that writes a file and every stage that reads it take the
-# name from here.
+# File names that more than one module uses, each defined once; the writer
+# and every reader take the name from here. Names only: which tree a stage
+# reads from stays with the stage. A template's fields are filled where it
+# is used.
 
 # --- data/raw ---------------------------------------------------------------
 #: The Census 2020 <-> 2010 tract relationship file (07's vintage rescue).
@@ -1649,11 +1982,9 @@ HLS_ALGORITHM_DOC: str = "sq2_hls_grid_bootstrap_algorithm.md"
 # =============================================================
 # 12. FILTER ATTRITION
 # =============================================================
-# D4.4: the filter-and-report pair four stages carried as copies (03, 06, 07,
-# 10_SQ2_threshold). A stage applies its filters through apply_filter, which
-# logs each step, and prints the table once with print_attrition_report. The
-# three formatting choices that differed between the copies are parameters, so
-# every stage prints exactly what it printed before.
+# Shared by 03, 06, 07 and 10_SQ2_threshold. A stage applies each filter with
+# apply_filter, which logs the step, and prints the table once with
+# print_attrition_report, whose parameters cover the stages' formatting.
 
 #: One row per filter step: (filter_id, description, n_removed, n_remaining).
 AttritionLog = list[tuple[str, str, int, int]]
@@ -1661,12 +1992,27 @@ AttritionLog = list[tuple[str, str, int, int]]
 
 def apply_filter(df: pd.DataFrame, mask: pd.Series, filter_id: str, description: str,
                  attrition_log: AttritionLog) -> pd.DataFrame:
-    """*df* restricted to the rows where *mask* is True; appends (filter_id,
-    description, n_removed, n_remaining) to *attrition_log* and prints one
-    summary line.
+    """Keep the rows where a mask is True, log the step and print one line.
 
-    Returns that restricted frame (*df* itself is not modified);
-    *attrition_log* is extended in place."""
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Rows before the filter; not modified.
+    mask : pandas.Series
+        Boolean mask aligned with `df`.
+    filter_id : str
+        Filter label.
+    description : str
+        What the filter removes.
+    attrition_log : AttritionLog
+        Log; (filter_id, description, n_removed, n_remaining) is appended
+        in place.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The rows that pass.
+    """
     n_before = len(df)
     df = df[mask]
     n_removed = n_before - len(df)
@@ -1680,12 +2026,29 @@ def print_attrition_report(attrition_log: AttritionLog, n_start: int | None = No
                            n_final: int | None = None, unit: str = "tracts",
                            removed_pct_decimals: int = 4,
                            signed_removed: bool = False) -> None:
-    """Print the attrition table of *attrition_log*. *n_start* / *n_final*
-    default to the log's own first pre-filter count and last remaining count,
-    so the table is internally consistent by construction. *unit* names what is
-    counted ("tracts", "records"); *removed_pct_decimals* is the precision of
-    the removed share; *signed_removed* prints a negative removal (a step that
-    ADDS rows, 07's vintage rescue) with its sign. A zero start prints 0 %."""
+    """Print the attrition table of a log.
+
+    Parameters
+    ----------
+    attrition_log : AttritionLog
+        Filter steps.
+    n_start : int or None, optional
+        Starting count; the log's first pre-filter count when None.
+    n_final : int or None, optional
+        Final count; the log's last remaining count when None.
+    unit : str, default "tracts"
+        What is counted, e.g. "records".
+    removed_pct_decimals : int, default 4
+        Decimals of the removed share.
+    signed_removed : bool, default False
+        Print a negative removal (a step that adds rows, as 07's vintage
+        rescue) with its sign.
+
+    Notes
+    -----
+    With the defaults the table is consistent with the log by
+    construction. A zero start prints 0 %.
+    """
     if n_start is None:
         n_start = (attrition_log[0][2] + attrition_log[0][3]) if attrition_log else 0
     if n_final is None:

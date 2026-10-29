@@ -1,25 +1,28 @@
-"""sq2_h2a_breadth.py - how broadly the H2a policy loss is shared across counties
+"""Describe how broadly the H2a policy loss is shared across counties.
 
-PURPOSE   Describes the H2a result (net policy loss rate, CER) beyond its
-          preregistered test: how many tract units and counties lost or gained
-          policies, the gross losses and gains behind the net change, and the
-          one county whose exclusion moves the policy-weighted mean most, with
-          the mean and its county block interval without that county.
-          DESCRIPTIVE ONLY, added 2026-10-19 after the H2 results were known:
-          it states no verdict and changes none (docs/decisions_sq2.md,
-          H2A-BREADTH).
-RUN       python scripts/sq2_h2a_breadth.py [--allow-dirty]; after 10b. Under
-          FIA_PAIR=2024_2025 it reads and writes the pass tree.
-CONTRACT  The sample, weights, clusters, draw count and seed are H2's own: the
-          CER panel of 10, weighted by baseline in-force policies, county
-          clusters, and the bootstrap_draws and seed 10b recorded in its CSV;
-          the bootstrap is 10b's own function. The script first reproduces
-          10b's CER mean and interval and stops if it cannot, so every number
-          it adds describes the tested sample.
-REGISTER  Entry 5; D-A; H2A-BREADTH
+The script describes the H2a result (net policy loss rate, CER) beyond its
+preregistered test. It counts the tract units and counties that lost or
+gained policies, the gross losses and gains behind the net change, and the
+county whose exclusion moves the policy-weighted mean most, with the mean
+and its county block interval without that county. The analysis is
+descriptive, was added after the H2 results were known, and states no
+verdict (docs/decisions_sq2.md, H2A-BREADTH).
 
 Notes
 -----
+Run::
+
+    python scripts/sq2_h2a_breadth.py [--allow-dirty]
+
+Run after 10b. Under FIA_PAIR=2024_2025 the script reads and writes the
+pass tree.
+
+The sample, weights, clusters, draw count and seed are H2's own: the CER
+panel of 10, weighted by baseline in-force policies, with county clusters
+and the bootstrap_draws and seed that 10b recorded; the bootstrap is 10b's
+own function. The script first reproduces 10b's CER mean and interval and
+stops if it cannot, so every number it adds describes the tested sample.
+
 Inputs:
 
 data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet
@@ -35,9 +38,9 @@ output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth.csv
 output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth_manifest.json
 output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_counties.csv
 
-Sq2_h2a_breadth: one row, the breadth statistics and the leave-one- county-
-out mean; sq2_h2a_counties: one row per county, its baseline policies, net
-change and the mean without it, largest influence first.
+sq2_h2a_breadth.csv has one row with the breadth statistics and the
+leave-one-county-out mean; sq2_h2a_counties.csv has one row per county,
+largest influence first.
 """
 
 from __future__ import annotations
@@ -75,7 +78,19 @@ ROLE_NOTE = ("descriptive; added 2026-10-19 after the H2 results were known; "
 
 
 def input_paths(run_root: str = RUN_ROOT) -> dict[str, str]:
-    """The three files this script reads, under *run_root*."""
+    """Return the paths of the three files this script reads.
+
+    Parameters
+    ----------
+    run_root : str, default RUN_ROOT
+        Root under which the paths are built.
+
+    Returns
+    -------
+    dict
+        Paths keyed "panel" (CER panel of 10), "units" (unit panel of 07b)
+        and "h2" (10b's H2 year-change table).
+    """
     y0, y1 = sorted(core_io.run_context().years)
     processed = os.path.join(run_root, "data", "processed")
     return {
@@ -88,8 +103,21 @@ def input_paths(run_root: str = RUN_ROOT) -> dict[str, str]:
 
 def stage_inputs(base_dir: str = BASE_DIR,
                  run_root: str | None = None) -> list[core_io.StageInput]:
-    """Every file this script reads (D4.7b), as core_io.StageInput records,
-    under *run_root* (*base_dir* when omitted, as in 10_SQ2_threshold)."""
+    """Return every file this script reads, with the stage that writes it.
+
+    Parameters
+    ----------
+    base_dir : str, default BASE_DIR
+        Repository root; used as the root when `run_root` is None.
+    run_root : str or None, optional
+        Root under which the paths are built.
+
+    Returns
+    -------
+    list of core_io.StageInput
+        The panel (from 10_SQ2_threshold), the unit panel (from 07b) and
+        the H2 table (from 10b).
+    """
     paths = input_paths(run_root or base_dir)
     return [
         core_io.StageInput(path=paths["panel"], produced_by="10_SQ2_threshold.py"),
@@ -99,9 +127,27 @@ def stage_inputs(base_dir: str = BASE_DIR,
 
 
 def load_cer_sample(panel_path: str, units_path: str) -> pd.DataFrame:
-    """H2a's sample: one row per tract unit with its CER, its baseline policies
-    (the H2 weight), its later-year policies and its county. Fails when a unit
-    has no weight or county, or when the panel's CER disagrees with the counts."""
+    """Load H2a's sample with its weights, later-year policies and counties.
+
+    Parameters
+    ----------
+    panel_path : str
+        CER panel of 10_SQ2_threshold.
+    units_path : str
+        Unit panel of 07b.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per tract unit with unit_id, outcome, cer, weight (baseline
+        policies, the H2 weight), policies_later and county.
+
+    Raises
+    ------
+    ValueError
+        If the panel is not a CER panel, a unit has no policy counts or
+        county, or the panel's CER disagrees with the counts.
+    """
     panel = pd.read_parquet(panel_path, columns=["unit_id", "outcome", "outcome_value"])
     if set(panel["outcome"]) != {OUTCOME}:
         raise ValueError(f"{panel_path} is not a {OUTCOME} panel")
@@ -118,8 +164,24 @@ def load_cer_sample(panel_path: str, units_path: str) -> pd.DataFrame:
 
 
 def reproduce_h2(sample: pd.DataFrame, h2_row: pd.Series, rob) -> None:
-    """Recompute 10b's CER mean and interval on *sample* with 10b's own bootstrap,
-    draw count and seed; raise unless all three match *h2_row*."""
+    """Recompute 10b's CER mean and interval and stop unless they match.
+
+    Parameters
+    ----------
+    sample : pandas.DataFrame
+        H2a sample from `load_cer_sample`.
+    h2_row : pandas.Series
+        CER row of 10b's H2 table, with mean_change, ci_low_pp, ci_high_pp,
+        bootstrap_draws and seed.
+    rob : module
+        The loaded 10b_SQ2_robustness module, whose bootstrap is used.
+
+    Raises
+    ------
+    AssertionError
+        If the mean or either interval bound differs by more than
+        REPRODUCTION_TOL.
+    """
     v, w = sample["cer"].to_numpy(float), sample["weight"].to_numpy(float)
     point = rob._h2_weighted_mean(v, w)
     boot = rob._h2_cluster_bootstrap(v, w, sample["county"].to_numpy(),
@@ -132,10 +194,26 @@ def reproduce_h2(sample: pd.DataFrame, h2_row: pd.Series, rob) -> None:
 
 
 def county_table(sample: pd.DataFrame) -> pd.DataFrame:
-    """One row per county: baseline policies, net policy loss, its own loss rate,
-    and the policy-weighted mean CER of the sample without that county. Because
-    the H2 weight is the baseline count, that mean is the aggregate loss rate of
-    the remaining counties. Sorted by influence, largest first."""
+    """Build the county table with each county's leave-one-out mean.
+
+    Parameters
+    ----------
+    sample : pandas.DataFrame
+        H2a sample from `load_cer_sample`.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per county with units, policies_baseline, net_loss,
+        loss_rate, mean_without_county and influence, sorted by absolute
+        influence, largest first.
+
+    Notes
+    -----
+    Because the H2 weight is the baseline count, the policy-weighted mean
+    CER without a county equals the aggregate loss rate of the remaining
+    counties, so no re-weighting is needed.
+    """
     counties = (sample.assign(net_loss=sample["weight"] - sample["policies_later"])
                 .groupby("county", as_index=False)
                 .agg(units=("unit_id", "size"), policies_baseline=("weight", "sum"),
@@ -151,8 +229,27 @@ def county_table(sample: pd.DataFrame) -> pd.DataFrame:
 
 def breadth_summary(sample: pd.DataFrame, counties: pd.DataFrame, h2_row: pd.Series,
                     rob) -> dict[str, object]:
-    """The one-row summary: breadth over units and counties, gross flows, and the
-    most influential county with the mean and its interval without it."""
+    """Build the one-row breadth summary.
+
+    Parameters
+    ----------
+    sample : pandas.DataFrame
+        H2a sample from `load_cer_sample`.
+    counties : pandas.DataFrame
+        County table from `county_table`; its first row is the most
+        influential county.
+    h2_row : pandas.Series
+        CER row of 10b's H2 table.
+    rob : module
+        The loaded 10b_SQ2_robustness module.
+
+    Returns
+    -------
+    dict
+        Breadth over units and counties, gross flows, and the most
+        influential county with the mean and its county block interval
+        without it.
+    """
     loss = sample["weight"] - sample["policies_later"]
     top = counties.iloc[0]
     rest = sample[sample["county"] != top["county"]]
@@ -189,7 +286,13 @@ def breadth_summary(sample: pd.DataFrame, counties: pd.DataFrame, h2_row: pd.Ser
 
 
 def report(summary: dict[str, object]) -> None:
-    """Console block. Reporting only."""
+    """Print the breadth summary to the console.
+
+    Parameters
+    ----------
+    summary : dict
+        Summary from `breadth_summary`.
+    """
     s = summary
     print(f"\nH2a breadth, {s['years']} ({s['role']})")
     print(f"  units  : {s['n_units']:,}; lost {s['share_units_loss']:.1%}, gained "
@@ -208,8 +311,13 @@ def report(summary: dict[str, object]) -> None:
 
 
 def main(allow_dirty: bool = False) -> None:
-    """Reproduce H2's CER result, then write the breadth summary, the county
-    table and the manifest under the run's diagnostics folder."""
+    """Reproduce H2's CER result, then write the summary, counties and manifest.
+
+    Parameters
+    ----------
+    allow_dirty : bool, default False
+        Run even though the git working tree is dirty.
+    """
     core_io.utf8_console()
     started = time.time()
     git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty, SCRIPT)

@@ -1,23 +1,17 @@
-"""test_reproducible_io.py - the D4.1 reproducibility helpers of core_io
+"""Tests for the reproducibility helpers of core_io.
 
-COVERS    core_io.{table_content_digest, cached_content_digest,
-          content_digest_eligible, stage_manifest, file_provenance,
-          write_csv, write_table, figure_hashes, utf8_console}
-PINS      -
-FIXTURES  tmp_path for every file
-DATA      synthetic only
-REGISTER  D4.1 (F-134, F-135, F-48, F-49, F-50)
+The content digest ignores row order, column order, int-versus-float dtype,
+compression and line endings, but sees a changed value or a renamed column.
+The digest caches are keyed by the byte digest, and
+FIA_CONTENT_DIGEST_CACHE=off (set by conftest) stops the sidecar from being
+written. The tests also pin that manifests and input records carry
+content_sha256 for intermediates only, that write_csv and write_table write
+LF, and the behaviour of figure_hashes, utf8_console, environment_info and
+the attrition report.
 
-What each helper promises, each test failing on the opposite:
-
-  * the content digest is blind to row order, column order, dtype (int vs
-    float of the same value), compression and line endings, and sees a moved
-    value or a renamed column;
-  * the digest cache is keyed by the byte digest, and FIA_CONTENT_DIGEST_CACHE
-    =off (set by conftest for the whole session) stops it from being written;
-  * a manifest records content_sha256 for untracked intermediates only;
-  * write_csv / write_table write LF on every platform; figure_hashes hashes
-    what exists; utf8_console makes a cp1252 stream print the glossary arrow.
+Notes
+-----
+Synthetic data only; every file lives in tmp_path.
 """
 from __future__ import annotations
 
@@ -40,6 +34,18 @@ import core_io  # noqa: E402
 
 
 def _frame(n: int = 200) -> pd.DataFrame:
+    """Build a seeded synthetic frame with mixed column types.
+
+    Parameters
+    ----------
+    n : int, default 200
+        Number of rows.
+
+    Returns
+    -------
+    pandas.DataFrame
+        String, integer, float, boolean and nullable-string columns.
+    """
     rng = np.random.default_rng(4)
     return pd.DataFrame({
         "unit_id": [f"{i:011d}" for i in range(n)],
@@ -105,7 +111,7 @@ class TestContentDigest:
         assert core_io.cached_content_digest(str(p), "sha-1") == d
 
     def test_session_cache_and_memo_spare_the_recomputation(self, tmp_path, monkeypatch):
-        # D4.2: equal bytes at another path (a stage subprocess's isolated root)
+        # Equal bytes at another path (a stage subprocess's isolated root)
         # come from the session cache; nothing is written beside either file.
         a, b = tmp_path / "a" / "x.parquet", tmp_path / "b" / "x.parquet"
         a.parent.mkdir()
@@ -234,9 +240,22 @@ def test_utf8_console_makes_a_cp1252_stream_print_the_arrow(monkeypatch):
 def test_utf8_console_leaves_an_unconfigurable_stream_alone(monkeypatch):
     class Plain:
         def write(self, s):
+            """Discard the text.
+
+            Parameters
+            ----------
+            s : str
+                Text to write.
+
+            Returns
+            -------
+            int
+                Length of `s`.
+            """
             return len(s)
 
         def flush(self):
+            """Do nothing."""
             pass
     monkeypatch.setattr(sys, "stdout", Plain())
     monkeypatch.setattr(sys, "stderr", Plain())
@@ -244,7 +263,7 @@ def test_utf8_console_leaves_an_unconfigurable_stream_alone(monkeypatch):
 
 
 def test_environment_info_records_an_absent_package_and_raises_on_a_bug(monkeypatch):
-    """D4.4: environment_info catches (ImportError, AttributeError) only."""
+    """Check that environment_info catches ImportError and AttributeError only."""
     import builtins
     real = builtins.__import__
 
@@ -265,8 +284,10 @@ def test_environment_info_records_an_absent_package_and_raises_on_a_bug(monkeypa
 
 
 def test_attrition_report_formats_and_a_zero_start(capsys):
-    """D4.4: core_io's attrition pair (03, 06, 07, 10_SQ2_threshold). The
-    formatting choices that differed between the copies are parameters."""
+    """Check core_io's attrition pair, used by 03, 06, 07 and 10_SQ2_threshold.
+
+    The formatting choices are parameters of print_attrition_report.
+    """
     import pandas as pd
     log: list = []
     df = core_io.apply_filter(pd.DataFrame({"x": range(10)}),
@@ -285,9 +306,11 @@ def test_attrition_report_formats_and_a_zero_start(capsys):
 
 
 def test_input_record_adds_the_content_digest_for_intermediates_only(tmp_path):
-    """D4.4: input_record (09, 09b, 09e build their /inputs with it) carries
-    content_sha256 for data/processed tables, not for raw files, and is what
-    _input_record returns."""
+    """Check that input_record digests data/processed tables, not raw files.
+
+    09, 09b and 09e build their input records with it, and _input_record
+    returns the same record.
+    """
     proc, raw = tmp_path / "data" / "processed", tmp_path / "data" / "raw"
     proc.mkdir(parents=True)
     raw.mkdir(parents=True)

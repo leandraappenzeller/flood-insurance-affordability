@@ -1,36 +1,18 @@
-"""test_sq1_appendix.py - the SQ1 Choi appendix (09d)
+"""Tests for the SQ1 Choi appendix, 09d_benchmark_appendix.py.
 
-COVERS    09_SQ1_national; 09b_SQ1_robustness;
-          09d_benchmark_appendix.{_conclusion_text, _equal_weighted_median,
-          assert_appendix_only, assert_identical_samples, main,
-          producer_manifests} +2 more; core_io.{is_text_column,
-          project_relative, sha256_file}; core_stats.weighted_quantiles;
-          sq1_core.{assert_no_prohibited_wording, basis_paths,
-          benchmark_effect_sizes, equal_weights, find_prohibited_wording,
-          weighted_share_above}
-PINS      source text read by the tests (text pins); monkeypatched: FORCE,
-          _resolve_run_dirs, require_clean_working_tree,
-          set_basis_from_primary_manifest; runs git (git history / working-tree
-          state); runs a Python subprocess
-FIXTURES  -
-DATA      needs fiar_tract_B19013_{YEAR}.parquet from 09; 7 of 53 ids skip
-          without it
-REGISTER  D4.4 (runs_stage on the two 09d runs)
+The Choi comparison is a supplementary appendix, not part of the primary
+analysis. The tests check that the appendix measure is the mean-premium
+ratio, that it shares the primary sample, that it cannot reach the H1
+verdict or write upstream, that its wording carries no causal or
+normative-threshold claim, and that its arithmetic and outputs are
+reproducible. They import the shipped code (sq1_core, 09, 09b, 09d)
+instead of re-implementing any formula.
 
-These tests guard the properties that moving the Choi comparison out of the
-primary analysis was carried out to establish. They import the SHIPPED code
-(sq1_core, 09, 09b, 09d) rather than re-implementing any formula, so they cannot
-pass while the shipped code drifts.
-
-Grouped by what they protect:
-  1  the appendix measure is the MEAN-premium ratio, correctly constructed
-  2  the appendix and the primary comparison share one sample
-  3  the reference value and the comparability posture
-  4  the appendix cannot reach the primary H1 verdict
-  5  the appendix does not recompute or overwrite anything upstream
-  6  generated wording carries no causal or normative-threshold claim
-  7  effect sizes and share definitions are arithmetically correct
-  8  import purity and reproducibility
+Notes
+-----
+Many tests read the tables in output/tables/sq1/ or
+fiar_tract_B19013_2024.parquet from 09 and are skipped when these are
+absent. Two tests marked runs_stage run 09d as a subprocess.
 """
 
 import io
@@ -72,37 +54,58 @@ MANIFEST = os.path.join(APPENDIX_DIR, "sq1_choi_appendix_manifest.json")
 
 
 def _load(filename: str, alias: str):
-    """Import a numbered sibling module by path (their names start with a digit)."""
+    """Import a numbered src/ module by path.
+
+    Parameters
+    ----------
+    filename : str
+        File name of the module in src/.
+    alias : str
+        Module name to import it under.
+
+    Returns
+    -------
+    module
+        The imported module.
+    """
     return helpers.load_stage(filename, alias)
 
 
 def _sha256(path: str) -> str:
+    """Return the SHA-256 hex digest of a file.
+
+    Parameters
+    ----------
+    path : str
+        File path.
+
+    Returns
+    -------
+    str
+        Hex digest.
+    """
     return core_io.sha256_file(path)
 
 
 def _run_09d(output_dir):
-    """Run 09d for real, writing into *output_dir* instead of the published tree.
+    """Run 09d as a subprocess, writing into a test directory.
 
-    Two tests below execute 09d as a subprocess, deliberately: "it reproduces"
-    and "it does not touch upstream" are claims about what the script DOES, and
-    asserting them in prose would prove nothing.
+    Writing to the published tree and restoring it afterwards would risk
+    leaving the published appendix overwritten after an interrupt, and its
+    manifest restamped with the test interpreter. With --output-dir the run
+    opens no published file, and 09d's appendix-only guard follows the
+    parameter. --allow-dirty is passed because a test run is not a thesis
+    artefact.
 
-    Running it against its fixed paths and putting the thesis's Choi appendix
-    back afterwards — five CSVs, the log and the manifest — from a snapshot taken
-    beforehand would be strictly weaker than not writing: an interrupt, a failing
-    assertion inside the block, or a crash between the run and the restore would
-    leave the published appendix overwritten, and because the manifest records
-    the interpreter of the run that wrote it, a suite run under a different
-    Python would restamp the published appendix with the TEST environment's
-    version — after which the artefact agrees with the test environment for a
-    reason that has nothing to do with the analysis having been run there.
+    Parameters
+    ----------
+    output_dir : str or pathlib.Path
+        Directory that receives the appendix outputs.
 
-    09d takes --output-dir, so these runs never open a published file at all and
-    there is nothing to put back. The appendix-only guard inside 09d follows the
-    parameter: it refuses any write outside THIS directory just as strictly.
-
-    --allow-dirty: a test run is not a thesis artefact, and the working tree is
-    routinely dirty while the suite is being run.
+    Returns
+    -------
+    subprocess.CompletedProcess
+        The finished run, with captured stdout and stderr.
     """
     return subprocess.run(
         [sys.executable, os.path.join(_SRC, "09d_benchmark_appendix.py"),
@@ -126,7 +129,7 @@ needs_tracts = pytest.mark.skipif(
 class TestAppendixMeasure:
     @needs_tracts
     def test_fiar_mean_equals_mean_premium_over_median_income(self):
-        """Requirement 1: the appendix measure is exactly what its name says."""
+        """Check that FIAR_mean is the mean premium over median income."""
         tr = pd.read_parquet(os.path.join(PROC_DIR, f"fiar_tract_B19013_{YEAR}.parquet"),
                              columns=["FIAR_mean", "mean_premium", "median_hh_income"])
         expected = tr["mean_premium"].to_numpy(float) / tr["median_hh_income"].to_numpy(float)
@@ -134,9 +137,11 @@ class TestAppendixMeasure:
 
     @needs_tracts
     def test_the_appendix_uses_the_mean_premium_not_the_median_premium(self):
-        """Requirement 3. Premiums are right-skewed, so on real data the two
-        ratios differ; an appendix that had silently taken the median-premium
-        column would land on the CBO number instead."""
+        """Use the mean-premium ratio, not the median-premium ratio.
+
+        Premiums are right-skewed, so on real data the two ratios differ; the
+        median-premium column would land on the CBO number instead.
+        """
         app = _load("09d_benchmark_appendix.py", "_app_measure")
         assert app.CHOI_REFERENCE == core.CHOI_BENCHMARK
         assert core.BENCHMARK_DEFINITION["Choi"] == "FIAR_mean"
@@ -152,9 +157,7 @@ class TestAppendixMeasure:
 
     @needs_tracts
     def test_the_national_statistic_is_an_equally_weighted_median(self):
-        """Requirement 4. Recompute the estimand straight from the tract file and
-        check the stored value matches the EQUAL-weighted median, not the
-        policy-weighted one."""
+        """Match the equally weighted median, not the policy-weighted one."""
         app = _load("09d_benchmark_appendix.py", "_app_agg")
         tr = pd.read_parquet(os.path.join(PROC_DIR, f"fiar_tract_B19013_{YEAR}.parquet"),
                              columns=["FIAR_mean", "n_policies"])
@@ -179,8 +182,7 @@ class TestAppendixMeasure:
 class TestSampleEquivalence:
     @needs_appendix
     def test_cbo_and_choi_comparisons_use_identical_tract_and_policy_totals(self):
-        """Requirement 2 and 12: the CBO-Choi difference must not be produced by
-        a sample difference."""
+        """Keep a sample difference from producing the CBO-Choi difference."""
         primary = pd.read_csv(os.path.join(
             PRIMARY_DIR, f"03_benchmark_comparison_{YEAR}.csv"))
         cbo = primary[primary["benchmark_id"] == "CBO"].iloc[0]
@@ -202,8 +204,7 @@ class TestSampleEquivalence:
 
     @needs_tracts
     def test_the_sample_equivalence_check_fails_loudly_when_samples_differ(self):
-        """The guard must actually fire. Feed it a frame where one ratio is NaN
-        for a tract the other has, and it must raise rather than warn."""
+        """Raise, not warn, when one ratio is NaN for a tract the other has."""
         app = _load("09d_benchmark_appendix.py", "_app_equiv")
         df = pd.DataFrame({
             "fips11": ["12086000101", "12086000102"],
@@ -221,14 +222,12 @@ class TestSampleEquivalence:
 
 class TestReferenceAndComparability:
     def test_the_reference_value_is_stored_as_one_hundredth(self):
-        """Requirement 5."""
         assert core.CHOI_BENCHMARK == 0.0100
         app = _load("09d_benchmark_appendix.py", "_app_ref")
         assert app.CHOI_REFERENCE == 0.0100
 
 
     def test_exact_replication_is_false_and_the_role_is_supplementary(self):
-        """Requirement 7."""
         app = _load("09d_benchmark_appendix.py", "_app_role")
         assert app.EXACT_REPLICATION is False
         assert app.INFERENTIAL_ROLE == "supplementary"
@@ -249,7 +248,7 @@ class TestReferenceAndComparability:
 
     @needs_appendix
     def test_the_reference_is_described_as_a_study_specific_split(self):
-        """Requirement 6: never as a universal or normative threshold."""
+        """Never describe the reference as a universal or normative threshold."""
         a05 = pd.read_csv(A05).iloc[0]
         desc = str(a05["choi_reference_description"]).lower()
         assert "study-specific" in desc
@@ -285,7 +284,6 @@ class TestNoInfluenceOnH1:
 
     @needs_appendix
     def test_no_stale_choi_row_remains_in_the_primary_h1_table(self):
-        """Requirement 23."""
         b = pd.read_csv(os.path.join(PRIMARY_DIR, f"03_benchmark_comparison_{YEAR}.csv"))
         assert set(b["benchmark_id"]) == {"CBO"}
         h = pd.read_csv(os.path.join(PRIMARY_DIR, f"04_h1_summary_{YEAR}.csv"))
@@ -294,8 +292,10 @@ class TestNoInfluenceOnH1:
 
     @needs_tracts
     def test_fiar_mean_remains_available_downstream(self):
-        """Requirement 9: the shared tract files must keep the column, because
-        09d, 10_SQ2 and 13_figures all read it from there."""
+        """Keep FIAR_mean in the shared tract files.
+
+        09d, 10_SQ2 and 13_figures read it from there.
+        """
         for year in (2023, 2024):
             path = os.path.join(PROC_DIR, f"fiar_tract_B19013_{year}.parquet")
             if not os.path.exists(path):
@@ -336,7 +336,7 @@ class TestIsolationFromUpstream:
     @pytest.mark.runs_stage
     @needs_appendix
     def test_running_the_appendix_leaves_every_upstream_hash_untouched(self, tmp_path):
-        """Requirements 20, 21, 22 — executed for real, not asserted in prose."""
+        """Run 09d and check that no upstream file hash changes."""
         watched = [os.path.join(PROC_DIR, f"fiar_tract_B19013_{y}.parquet") for y in (2023, 2024)]
         watched += [os.path.join(PRIMARY_DIR, f) for f in os.listdir(PRIMARY_DIR)]
         if os.path.isdir(ROBUSTNESS_DIR):
@@ -361,7 +361,7 @@ class TestIsolationFromUpstream:
 
     @needs_appendix
     def test_the_robustness_values_match_09b_exactly(self):
-        """The synthesis must REPRODUCE 09b's numbers, not approximate them."""
+        """Reproduce 09b's robustness numbers, not approximate them."""
         a04 = pd.read_csv(A04)
         for filename, rid in (("r02_no_contents_coverage_subsample.csv", "ROB2"),
                               ("r03_minimum_policy_floor.csv", "ROB3"),
@@ -394,14 +394,12 @@ class TestIsolationFromUpstream:
 
 class TestGeneratedWording:
     def test_the_wording_guard_catches_a_causal_claim(self):
-        """Requirement 16."""
         assert core.find_prohibited_wording("RR 2.0 caused the difference")
         assert core.find_prohibited_wording("this raised FIAR by 0.2 points")
         with pytest.raises(ValueError, match="prohibited phrase"):
             core.assert_no_prohibited_wording("RR 2.0 raised the burden", "t")
 
     def test_the_wording_guard_catches_a_normative_threshold_claim(self):
-        """Requirement 17."""
         for phrase in ("a universal affordability threshold",
                        "the verified 1% affordability threshold",
                        "these tracts are objectively unaffordable",
@@ -472,7 +470,6 @@ class TestGeneratedWording:
 class TestArithmetic:
     @needs_appendix
     def test_percentage_point_differences_are_correct(self):
-        """Requirement 13."""
         a02 = pd.read_csv(A02).iloc[0]
         est, ref = float(a02["estimate"]), float(a02["benchmark_value"])
         assert float(a02["absolute_difference"]) == pytest.approx(est - ref)
@@ -481,7 +478,7 @@ class TestArithmetic:
 
     @needs_appendix
     def test_relative_differences_are_correct(self):
-        """Requirement 14: relative to the REFERENCE, not to the estimate."""
+        """Express relative differences against the reference, not the estimate."""
         a02 = pd.read_csv(A02).iloc[0]
         est, ref = float(a02["estimate"]), float(a02["benchmark_value"])
         assert float(a02["relative_difference_percent"]) == pytest.approx(
@@ -503,7 +500,6 @@ class TestArithmetic:
 
     @needs_appendix
     def test_the_equal_tract_and_policy_weighted_shares_are_distinct_quantities(self):
-        """Requirement 15."""
         a03 = pd.read_csv(A03)
         share = a03[a03["statistic"].str.startswith("share_above")]
         assert set(share["weighting"]) == {core.WEIGHT_EQUAL, core.WEIGHT_POLICY}
@@ -542,7 +538,7 @@ class TestArithmetic:
 
 class TestImportPurityAndReproducibility:
     def test_importing_the_appendix_has_no_side_effects(self):
-        """Requirement 18: no print, no file write, no analysis at import."""
+        """Print nothing, write nothing and run no analysis at import."""
         import contextlib
         buf = io.StringIO()
         appendix_before = (sorted(os.listdir(APPENDIX_DIR))
@@ -558,13 +554,12 @@ class TestImportPurityAndReproducibility:
     @pytest.mark.runs_stage
     @needs_tracts
     def test_repeated_runs_with_the_same_inputs_reproduce_identical_outputs(self, tmp_path):
-        """Requirement 19. The seed is fixed, so the bootstrap interval - the only
-        stochastic output - must be byte-identical across runs.
+        """Produce byte-identical outputs in two fresh runs.
 
-        Two FRESH runs into two directories are compared. The published tables
-        are not one of them: between a code commit and its artefact commit they
-        may lawfully differ from the current code, and that difference belongs
-        to the regression ledger (tests/test_sq1_regression.py), not here.
+        The seed is fixed, so the bootstrap interval, the only stochastic
+        output, must not change. The published tables are not compared: they
+        may differ from the current code until the artefacts are committed,
+        which tests/test_sq1_regression.py tracks.
         """
         first, second = tmp_path / "first", tmp_path / "second"
         for out in (first, second):
@@ -628,8 +623,10 @@ class TestImportPurityAndReproducibility:
 
 
 class TestPositionHeldWording:
-    """09d's robustness reading says that the qualitative position held; the word
-    09b reserves for its tolerance-and-reading criterion does not appear."""
+    """Check that 09d says the qualitative position held, not "stable".
+
+    09b reserves "stable" for its tolerance-and-reading criterion.
+    """
 
     def _reading(self, any_flip: bool) -> str:
         app = _load("09d_benchmark_appendix.py", "_app_held")
@@ -648,13 +645,16 @@ class TestPositionHeldWording:
 
 
 # =============================================================
-# 12 - THE INPUT DECLARATION AND THE PRODUCER MANIFESTS
+# 9 - THE INPUT DECLARATION AND THE PRODUCER MANIFESTS
 # =============================================================
 
 class TestInputDeclaration:
-    """stage_inputs() names every file the appendix reads and producer_manifests()
-    the two manifests whose recorded digests those files are checked against.
-    What the appendix hashes into its own manifest is unchanged."""
+    """Check the declared inputs and the producer manifests of 09d.
+
+    stage_inputs() names every file the appendix reads, and
+    producer_manifests() the two manifests whose digests those files are
+    checked against.
+    """
 
     def test_the_declaration_starts_with_the_hashed_tract_files_and_names_the_rest(self, tmp_path):
         app = _load("09d_benchmark_appendix.py", "_app_declared")
@@ -706,27 +706,54 @@ class TestInputDeclaration:
 
 
 # =============================================================
-# 13 - THE PRODUCER-INPUT CHECK IS WIRED INTO main()
+# 10 - THE PRODUCER-INPUT CHECK IS WIRED INTO main()
 # =============================================================
 
 class _Sentinel(Exception):
-    """Raised by the first real step after the guard: reaching it proves the
-    guard let the run proceed."""
+    """Signal that the run got past the producer guard.
+
+    The first real step after the guard raises it.
+    """
 
 
 def _write_manifest_json(path: str, script: str, pairs, extra=None) -> None:
+    """Write a minimal producer manifest through helpers.write_manifest_json.
+
+    Parameters
+    ----------
+    path : str
+        Manifest path.
+    script : str
+        Value of the "script" key.
+    pairs : iterable of tuple of str
+        (path, sha256) pairs for the "inputs" list.
+    extra : dict or None, optional
+        Further top-level keys.
+    """
     helpers.write_manifest_json(path, script, pairs, extra)
 
 
 def _touch(path: str, payload: bytes = b"x") -> None:
+    """Write bytes to a file through helpers.touch.
+
+    Parameters
+    ----------
+    path : str
+        File path.
+    payload : bytes, default b"x"
+        Content to write.
+    """
     helpers.touch(path, payload)
 
 
 class TestProducerGuardWiring:
-    """main() validates the declaration and checks 09's manifest, and 09b's through
-    robustness_manifest_entries when a robustness table is present, before the
-    basis is even read; a changed primary table that 09b compared against is
-    refused naming 09b; --force proceeds."""
+    """Check that main() runs the producer guard before reading the basis.
+
+    main() validates the declaration and checks 09's manifest, and 09b's
+    through robustness_manifest_entries when a robustness table is present.
+    A changed primary table that 09b compared against is refused naming 09b;
+    --force proceeds.
+    """
 
 
     def _root(self, tmp_path, app, with_robustness=True):

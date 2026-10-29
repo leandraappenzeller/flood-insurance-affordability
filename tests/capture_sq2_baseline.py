@@ -1,90 +1,38 @@
-"""capture_sq2_baseline.py - freezes the SQ2 regression baseline
+"""Freeze the SQ2 artefacts as the regression baseline, or check them.
 
-COVERS    core_io.sha256_file, core_io.environment_info
-PINS      writes tests/baseline/sq2_current (MANIFEST.json, artefacts/); runs
-          git (commit and clean state)
-FIXTURES  -
-DATA      reads the SQ2 artefacts in output/ and data/processed (author-run
-          script, not collected)
-REGISTER  C20; CL-1; CL-4.7; D-RULE; D9; X-019; D3.5 (A-2)
+The script freezes the SQ2 final artefacts (threshold tables, run
+manifests, dynamic-indicator panels and national CSVs, 07b's tract-unit
+manifest and the B19013 tract files) into tests/baseline/sq2_current/ and
+records in MANIFEST.json what was frozen and how.
+tests/test_sq2_regression.py uses the baseline to show which artefacts a
+later change moved.
 
-D3.5 (2026-10-05, A-2): diagnostics/sq2_collinearity_by_regime.csv left the
-artefact set, the frozen baseline and git tracking; no stage has written it
-since 2026-08-10. sha256_file is core_io's. The text below is kept as written.
+Notes
+-----
+Run::
 
-PURPOSE
--------
-Freeze every artefact the SQ2 script family produces into
-`tests/baseline/sq2_current/` and record what was frozen, and how, in
-`tests/baseline/sq2_current/MANIFEST.json`, so that
-`tests/test_sq2_regression.py` can prove which artefacts a later change did and
-did not move.
+    python tests/capture_sq2_baseline.py [--check]
 
-WHY `sq2_current/` AND NOT `tests/baseline/` DIRECTLY
-----------------------------------------------------
-`tests/baseline/tables/` and `tests/baseline/data/` are ALREADY OCCUPIED by the
-pre-correction annual-window fixture that `tests/test_regression_counting_unit.py`
-reproduces under `config.IN_FORCE_MODE = "window"`, and `tests/baseline/sq1_current/`
-is the SQ1 change-ledger baseline. Neither is touched here. The SQ2 baseline gets
-its own directory beside them, on the same reasoning that produced `sq1_current/`:
-a baseline that shares a directory with a different fixture cannot be re-frozen
-without destroying the other one.
+Without a flag the script overwrites the baseline; with --check it
+compares the current artefacts with the baseline, writes nothing and
+exits non-zero on any difference. It runs no analysis script, writes
+only under tests/baseline/sq2_current/, and stops if a listed artefact is
+missing.
 
-TWO STRATEGIES, DECLARED PER ARTEFACT
--------------------------------------
-`copy`        the file is byte-copied into `artefacts/` and its SHA-256 recorded.
-              The regression suite then compares it column by column, so a change
-              is attributable to named columns and can be declared in the ledger
-              at column granularity.
+Each artefact has a strategy. `copy` byte-copies the file, so the
+regression suite can compare it column by column. `hash_shape` records
+only the SHA-256, the row count and the columns of the large parquet
+files, which would otherwise be committed at every re-freeze; such a file
+can only be compared as a whole, so a ledger entry for it can only cover
+the whole file. Run logs are not captured, because they embed wall-clock
+runtimes.
 
-`hash_shape`  only the SHA-256, the row count and the column list are recorded —
-              the file itself is NOT copied. Used for the large parquet files
-              (~16 MB across the three), which would otherwise be committed into
-              the repository at every re-freeze. The cost is real and is stated
-              here rather than discovered later: a `hash_shape` artefact can only
-              be compared as "identical / not identical" plus a shape delta, so a
-              ledger entry covering one can only be a whole-file licence. Column-
-              level declaration is impossible for these three by construction.
-
-WHAT IS CAPTURED
-----------------
-The SQ2 final artefacts named in the Phase-2 brief: the H2 year-change table, the
-two SQ2 run manifests and (D4.2) 10_SQ2_threshold's own manifest, the
-collinearity diagnostic, the three threshold tables,
-the dynamic-indicator panel and its two national CSVs, and the two B19013 tract
-files the SQ2 stages read.
-
-C20 (CL-4.7, after 95b925a). The CHANGE outcomes run on 07b's tract units, so
-the set follows them: dyn_panel_tract_zone.parquet is gone (10_SQ2_indicators no
-longer writes it), dyn_panel_unit.parquet and dyn_panel_unit_zone.parquet are
-frozen as hash_shape like the tract panel, and 07b's tract_units_manifest.json is
-copied so the unit rule's counts are part of the frozen record.
-dyn_panel_tract.parquet stays: it is the unchanged LEVEL input.
-
-Run logs are deliberately NOT captured: they embed wall-clock runtimes, so they
-can never be byte-identical between two runs and would make the ledger useless.
-
-RUN
----
-  python tests/capture_sq2_baseline.py            [--check]
-
-  (no flag)  re-freeze: overwrite the baseline with the current artefacts
-  --check    verify the current artefacts against the frozen baseline and exit
-             non-zero on any difference, without writing anything
-
-WHOSE CAPTURE COUNTS
---------------------
-The AUTHOR's. A baseline is a citable-state record, so it is produced in the
-author's environment (Python 3.12.13, conda-forge win-64) — `docs/decisions_sq1.md`,
-D9. An agent-produced capture is a wiring proof and is deleted again; the
-MANIFEST records the interpreter precisely so the two cannot be confused.
-
-THIS FILE MAY NEVER
--------------------
-  * run any analysis script itself (the caller decides what has been run);
-  * capture a file it did not find on disk (a missing artefact is an error,
-    never a silently smaller baseline);
-  * write anywhere outside `tests/baseline/sq2_current/`.
+The baseline has its own directory because tests/baseline/tables/ and
+tests/baseline/data/ hold the annual-window fixture of
+tests/test_regression_counting_unit.py and sq1_current/ holds the SQ1
+baseline. A citable baseline is captured in the author's environment
+(Python 3.12.13, conda-forge win-64; docs/decisions_sq1.md); the manifest
+records the interpreter so that another capture is recognisable.
 """
 
 from __future__ import annotations
@@ -111,44 +59,33 @@ BASELINE_DIR = os.path.join(REPO_ROOT, "tests", "baseline", "sq2_current")
 ARTEFACT_DIR = os.path.join(BASELINE_DIR, "artefacts")
 MANIFEST_PATH = os.path.join(BASELINE_DIR, "MANIFEST.json")
 
-# Strategy names. Kept as constants because `test_sq2_regression.py` imports
-# them and branches on them; a string typo would otherwise silently route an
-# artefact into the wrong comparison.
+# Strategy names. test_sq2_regression.py imports them and branches on them,
+# so a typo cannot route an artefact into the wrong comparison.
 COPY = "copy"
 HASH_SHAPE = "hash_shape"
 
-# The SQ2 artefact set, project-relative, ordered so the manifest reads
-# tables-first. Every entry MUST exist; a missing one is an error, because a
-# baseline that quietly describes eleven of twelve artefacts would licence the
-# twelfth to drift unnoticed.
+# The SQ2 artefact set, project-relative, tables first. A missing entry is an
+# error, because a baseline that describes eleven of twelve artefacts would
+# let the twelfth drift unnoticed.
 ARTEFACTS: tuple[tuple[str, str], ...] = (
     ("output/tables/sq2/robustness/threshold_h2_year_change.csv", COPY),
     ("output/tables/sq2/primary/sq2_indicators_manifest.json", COPY),
     ("output/tables/sq2/robustness/sq2_robustness_manifest.json", COPY),
-    # D-RULE move (2026-08-02): the three citable threshold tables left
-    # data/processed/ for output/tables/sq2/. Contents unchanged — the move
-    # was verified by SHA-256 before and after — so re-freezing is a path
-    # update, not a numbers update. (The third, threshold_h3_hbs.csv, was
-    # removed with its producer code in CL-5.11.)
     ("output/tables/sq2/primary/threshold_h3_summary.csv", COPY),
     ("output/tables/sq2/robustness/threshold_h3_robustness.csv", COPY),
-    # CL-1 B5a (2026-09-16): the PRIMARY Stage-2b confidence set (HLS grid
-    # bootstrap, primary since 2026-08-22) joins the frozen set, captured with
-    # the X-019 column mandatory_points_coincident.
+    # The primary Stage-2b confidence set (HLS grid bootstrap).
     ("output/tables/sq2/primary/threshold_h3_hls_set.csv", COPY),
-    # D4.2 (2026-10-06): 10_SQ2_threshold's own manifest joins the frozen set,
-    # so the inputs, digests and settings behind the three threshold tables
-    # are compared too, not only the tables.
+    # 10_SQ2_threshold's manifest, so the inputs, digests and settings behind
+    # the threshold tables are compared too.
     ("output/tables/sq2/primary/threshold_h3_manifest.json", COPY),
     ("data/processed/dyn_income_group_national.csv", COPY),
     ("data/processed/dyn_income_levels_national.csv", COPY),
     ("data/processed/dyn_decomposition_tercile_national.csv", COPY),
     ("data/processed/dyn_zone_contrast_national.csv", COPY),
     ("data/processed/dyn_panel_tract.parquet", HASH_SHAPE),
-    # C20 treatment A (95b925a, CL-4.7): the change side is on tract units.
-    # dyn_panel_tract_zone.parquet is no longer written; its successor is the
-    # unit x zone panel. The unit panel joins it, and 07b's manifest records the
-    # unit rule's own numbers (n units, merged, sizes, cross-state).
+    # The CHANGE outcomes run on 07b's tract units; dyn_panel_tract.parquet
+    # above is the LEVEL input. 07b's manifest records the unit rule's counts
+    # (n units, merged, sizes, cross-state).
     ("data/processed/dyn_panel_unit.parquet", HASH_SHAPE),
     ("data/processed/dyn_panel_unit_zone.parquet", HASH_SHAPE),
     ("output/tables/provenance/tract_units_manifest.json", COPY),
@@ -162,11 +99,22 @@ HASH_SHAPE_ARTEFACTS: tuple[str, ...] = tuple(p for p, how in ARTEFACTS if how =
 
 
 def parquet_shape(path: str) -> tuple[int, list[str]]:
-    """(row count, column names) of a parquet file, from its FOOTER only.
+    """Return the row count and column names of a parquet file.
 
-    Read from the metadata rather than by loading the frame: the point of the
-    `hash_shape` strategy is to describe a large file without paying to
-    materialise it, and the footer carries both quantities exactly.
+    The function reads only the footer metadata, so a large `hash_shape`
+    file is described without loading it.
+
+    Parameters
+    ----------
+    path : str
+        Path of the parquet file.
+
+    Returns
+    -------
+    n_rows : int
+        Row count.
+    columns : list of str
+        Column names in schema order.
     """
     import pyarrow.parquet as pq
     handle = pq.ParquetFile(path)
@@ -174,15 +122,19 @@ def parquet_shape(path: str) -> tuple[int, list[str]]:
 
 
 def environment_info() -> tuple[dict[str, object], str]:
-    """(environment description, where it came from).
+    """Describe the Python environment of the capture.
 
-    `core_io.environment_info()` is the project's own recorder and is what every
-    run manifest under `output/` uses, so reusing it makes the baseline's
-    environment block directly comparable with a run's. It lives in `src/`, which
-    this module puts on the path when it loads, where it also imports
-    core_io.sha256_file (D3.5): core_io is therefore always importable here, a
-    missing core_io fails the import of this module, and the fallback branch
-    below is never taken (F-121). The source is recorded in the block either way.
+    The function uses core_io.environment_info, which every run manifest
+    under output/ uses, so the baseline's environment block is comparable
+    with a run's. This module already imports core_io at load time, so the
+    sys/platform fallback is not reached in practice.
+
+    Returns
+    -------
+    env : dict
+        Environment description.
+    source : str
+        Where the description came from.
     """
     src = os.path.join(REPO_ROOT, "src")
     if src not in sys.path:
@@ -190,24 +142,25 @@ def environment_info() -> tuple[dict[str, object], str]:
     try:
         import core_io
         return core_io.environment_info(), "core_io.environment_info"
-    except (ImportError, AttributeError) as exc:  # D4.4: an unimportable core_io only
+    except (ImportError, AttributeError) as exc:  # an unimportable core_io only
         return ({"python_version": sys.version.split()[0],
                  "platform": platform.platform()},
                 f"sys+platform fallback ({type(exc).__name__})")
 
 
 def git_info() -> dict[str, object]:
-    """The commit the baseline was captured at, and whether the tree was clean.
+    """Record the commit of the capture and whether the tree was clean.
 
-    A baseline captured from a dirty tree does not correspond to any commit, so
-    the fact is recorded rather than assumed away.
+    A baseline from a dirty tree corresponds to no commit, so the state is
+    recorded. The baseline directory is excluded from the dirty check: it is
+    this script's output, and counting it would make `working_tree_dirty`
+    always true.
 
-    The baseline directory itself is EXCLUDED from that judgement. It is an
-    output of this script, not part of the source tree whose cleanliness is in
-    question, and counting it would make `working_tree_dirty` unconditionally
-    true — on the first capture because the directory is new and untracked, and
-    on every re-capture because the previous one is still there. A flag that is
-    always true cannot do the one job it exists for.
+    Returns
+    -------
+    dict
+        Commit, branch, `working_tree_dirty` and the dirty entries; commit,
+        branch and the flag are None, with an error message, if git fails.
     """
     def _run(*args: str) -> str:
         return subprocess.run(("git",) + args, cwd=REPO_ROOT, capture_output=True,
@@ -230,11 +183,13 @@ def git_info() -> dict[str, object]:
 
 
 def verify_present() -> None:
-    """Every listed artefact exists, or the capture stops.
+    """Check that every listed artefact exists.
 
-    Reported as ONE list of everything missing rather than aborting on the first
-    gap, so a caller who has not run part of the chain learns the whole story in
-    one go.
+    Raises
+    ------
+    FileNotFoundError
+        If any artefact is missing; the message lists all missing ones, not
+        only the first.
     """
     missing = [path for path, _ in ARTEFACTS
                if not os.path.isfile(os.path.join(REPO_ROOT, path))]
@@ -247,7 +202,19 @@ def verify_present() -> None:
 
 
 def describe(path: str) -> dict[str, object]:
-    """The manifest record for one artefact, according to its strategy."""
+    """Build the manifest record of one artefact according to its strategy.
+
+    Parameters
+    ----------
+    path : str
+        Project-relative path, a key of STRATEGY.
+
+    Returns
+    -------
+    dict
+        Strategy and SHA-256, plus the byte size for `copy` or the row
+        count and columns for `hash_shape`.
+    """
     absolute = os.path.join(REPO_ROOT, path)
     how = STRATEGY[path]
     record: dict[str, object] = {"strategy": how, "sha256": sha256_file(absolute)}
@@ -262,24 +229,20 @@ def describe(path: str) -> dict[str, object]:
 
 
 def clear_artefact_dir() -> None:
-    """Empty `artefacts/` of FILES, tolerating a directory Windows will not unlink.
+    """Delete every file under `artefacts/`, tolerating undeletable folders.
 
-    WHY THIS IS NOT `shutil.rmtree`. This repository lives inside a OneDrive
-    folder, and the sync client holds transient handles on DIRECTORIES. rmtree
-    deletes the files first and only then calls os.rmdir, so when that handle is
-    held it raises PermissionError [WinError 5] having ALREADY removed the
-    contents -- leaving the baseline HALF DELETED. That is a worse state than a
-    stale baseline: the artefacts still present look authoritative, and nothing
-    on disk says the rest were lost. It happened twice on 2026-08-07 and was
-    recovered from git both times; this function is the fix.
+    The repository lives in a OneDrive folder whose sync client holds
+    transient handles on directories. shutil.rmtree would remove the files
+    and then fail on os.rmdir, leaving a half-deleted baseline that looks
+    complete. Only the files must go: an empty leftover directory carries
+    no stale artefact, and `capture` writes into it. The function retries
+    each file briefly and ignores directories it cannot remove.
 
-    What actually has to go is the FILES. A leftover empty directory carries no
-    stale artefact, git does not track one, and `capture()` writes straight into
-    it. So: unlink every file, retrying briefly because the handle is transient,
-    then try to remove the directories and shrug if one refuses.
-
-    Raises only if a FILE survives every attempt -- that, and only that, would
-    make the next capture describe a mixture of two runs.
+    Raises
+    ------
+    PermissionError
+        If a file survives every attempt, because the next capture would
+        then mix two runs.
     """
     if not os.path.exists(ARTEFACT_DIR):
         return
@@ -298,7 +261,7 @@ def clear_artefact_dir() -> None:
                     else:
                         time.sleep(0.25)
         for name in dirs:
-            with contextlib.suppress(OSError):   # empty and harmless -- see the docstring
+            with contextlib.suppress(OSError):   # empty and harmless
                 os.rmdir(os.path.join(root, name))
     with contextlib.suppress(OSError):
         os.rmdir(ARTEFACT_DIR)
@@ -312,11 +275,16 @@ def clear_artefact_dir() -> None:
 
 
 def capture() -> int:
-    """Freeze the baseline: copy what is copied, describe what is hashed."""
+    """Freeze the baseline and write its manifest.
+
+    Returns
+    -------
+    int
+        Exit code 0.
+    """
     verify_present()
-    # Read the git state BEFORE writing anything, so the recorded commit and
-    # dirtiness describe the tree the artefacts came from rather than the tree
-    # as this function has just left it.
+    # Read the git state before writing anything, so it describes the tree
+    # the artefacts came from.
     git = git_info()
     clear_artefact_dir()
 
@@ -361,7 +329,18 @@ def capture() -> int:
 
 
 def check() -> int:
-    """Compare the current artefacts against the frozen manifest."""
+    """Compare the current artefacts with the frozen manifest.
+
+    Returns
+    -------
+    int
+        Exit code: 0 if every artefact matches, 1 otherwise.
+
+    Raises
+    ------
+    FileNotFoundError
+        If no manifest exists.
+    """
     if not os.path.exists(MANIFEST_PATH):
         raise FileNotFoundError(
             f"No baseline manifest at {MANIFEST_PATH}. "

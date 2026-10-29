@@ -1,43 +1,16 @@
-"""test_sq2_cleanup.py - the retired SQ2 conventions stay retired
+"""Tests that SQ2 applies no Holm correction and uses a regime-size floor.
 
-COVERS    10_SQ2_threshold.{build_threshold_grid,
-          build_threshold_grid_hansen_trim}; core_io.load_sibling
-PINS      -
-FIXTURES  tr
-DATA      needs the frozen CDI panel; 1 of 7 ids skip without it
-REGISTER  C2; C20; CL-1; CL-4.7; D-A; D-B
+SQ2 decides its support flags on raw p-values and restricts threshold
+candidates by a regime-size floor instead of a quantile trim. The tests
+check the written CSVs, because a reader cites the artefacts: an unused
+or all-NaN Holm column would read as a correction that was applied. They
+also check that the two grid rules of 10_SQ2_threshold agree when the
+trim is inert and that the floor restricts the real CDI sample.
 
-PURPOSE
--------
-Commit 1a removed the Holm correction from SQ2 (author decision 2026-08-20, D-A:
-three margins, three questions, three conclusions). Commit 1b removes the
-quantile trim in favour of a regime-size floor. Both are decisions that a later
-edit could silently undo — by reintroducing a column, by leaving a stale
-docstring that a reader takes for the rule, or by a variant quietly correcting
-its own p-values. This file is the standing guard on both.
-
-WHY A COLUMN TEST AND NOT A CODE TEST
---------------------------------------
-The decision is about what the ARTEFACTS claim. A Holm column that is computed
-but unused is still a column a thesis reader will find and cite, and a column
-retained as all-NaN is worse than absent: it reads as "the correction was applied
-and came back empty". So the assertion is over the written CSVs, not over the
-call graph — with one call-graph assertion beside it (holm_correction has no
-caller) so that a reintroduction has to fail two tests, not one.
-
-WHY holm_correction() IS NOW ASSERTED ABSENT (decision 6b, 2026-09-16)
-----------------------------------------------------------------------
-Until 2026-09-16 this file pinned the opposite: D-A retired the RULE, not the
-utility, so holm_correction() was asserted present and uncalled (retention
-2026-08-20, reconfirmed 2026-08-24). Author decision 6b (2026-09-14, recorded in
-docs/decisions_sq2.md with CL-1 B1) supersedes that retention: the function and
-the other zero-caller symbols listed in _CL1_B1_DELETED were deleted, and the
-guard is now an ABSENCE-LOCK, so a reintroduction of the utility — and with it
-the invitation to apply it — fails here.
-
-RUN
----
-  conda run -n python_course python -m pytest tests/test_sq2_cleanup.py -v
+Notes
+-----
+Reads the tables under output/tables/sq2 and the frozen CDI panel in
+data/processed; each test skips when its file is absent.
 """
 
 from __future__ import annotations
@@ -62,18 +35,26 @@ SQ2_ROBUSTNESS_DIR = os.path.join(REPO_ROOT, "output", "tables", "sq2", "robustn
 
 @pytest.fixture(scope="module")
 def tr():
-    """10_SQ2_threshold.py, loaded once for the module."""
+    """Load 10_SQ2_threshold.py once for the module.
+
+    Returns
+    -------
+    module
+        The loaded stage module.
+    """
     return core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_cleanup_test")
 
 
 # =============================================================
-# D-A — no Holm anywhere in the artefacts
+# No Holm correction in the artefacts
 # =============================================================
 
 
 def test_summary_records_that_no_correction_is_applied():
-    """Absence of a Holm column is not self-documenting; the artefact must SAY
-    what multiplicity handling it used."""
+    """Check that the summary states its multiplicity handling as none.
+
+    A missing Holm column documents nothing, so the artefact must say it.
+    """
     p = os.path.join(SQ2_TABLE_DIR, "threshold_h3_summary.csv")
     if not os.path.exists(p):
         pytest.skip("threshold_h3_summary.csv absent; run 10 first")
@@ -84,19 +65,20 @@ def test_summary_records_that_no_correction_is_applied():
 
 
 # =============================================================
-# The support flags are decided on the RAW p
+# The support flags are decided on the raw p
 # =============================================================
 
 def test_alpha_comparison_uses_the_raw_p(tr):
-    """The rule itself, exercised on the frozen numbers rather than asserted in
-    prose: CER's existence p is below alpha raw and was above it under Holm, so
-    this is the case that distinguishes the two rules."""
+    """Check both support flags against the raw p-values and alpha.
+
+    CER's existence p is below alpha raw and above it under Holm, so the
+    frozen numbers distinguish the two rules.
+    """
     p = os.path.join(SQ2_TABLE_DIR, "threshold_h3_summary.csv")
     if not os.path.exists(p):
         pytest.skip("threshold_h3_summary.csv absent; run 10 first")
-    # ONE ROW PER OUTCOME. Since C2.4 the summary carries 12 cells, so an
-    # outcome-indexed lookup returns a Series; the D-A rule is checked on the
-    # thesis-primary cell, which is the one the verdict is read from.
+    # The summary carries several cells per outcome, so the rule is checked
+    # on the thesis-primary cell, from which the verdict is read.
     d = pd.read_csv(p)
     if "is_thesis_primary_cell" in d.columns:
         d = d[d["is_thesis_primary_cell"].astype(bool)]
@@ -113,7 +95,7 @@ def test_alpha_comparison_uses_the_raw_p(tr):
 
 
 # =============================================================
-# D-B — the trim is retired; admissibility is a regime-size floor
+# Admissibility is a regime-size floor, not a trim
 # =============================================================
 
 
@@ -122,9 +104,11 @@ def test_min_regime_frac_is_five_percent(tr):
 
 
 def test_the_two_grid_rules_agree_when_the_trim_is_inert(tr):
-    """A trim of 0 restricts nothing, so the legacy function must then return
-    exactly what the pipeline rule returns. If these ever diverge, one of them
-    has grown a rule the other does not have."""
+    """Check that the trim grid with trim 0 equals the floor grid.
+
+    A trim of 0 restricts nothing, so a difference means one function has
+    a rule the other lacks.
+    """
     rng = np.random.default_rng(11)
     q = rng.gamma(2.0, 0.006, 600)
     a = tr.build_threshold_grid(q, None, tr.MIN_REGIME_FRAC)
@@ -133,10 +117,12 @@ def test_the_two_grid_rules_agree_when_the_trim_is_inert(tr):
 
 
 def test_the_floor_binds_on_the_real_samples(tr):
-    """D-B's floor is the only admissibility rule now, so it must actually
-    restrict. Checked on the frozen panels, not a synthetic sample."""
+    """Check that the regime-size floor restricts the frozen CDI panel.
+
+    The floor is the only admissibility rule, so it must bind on real data.
+    """
     import pandas as _pd
-    # the FIAR/bivariate CDI cell, named explicitly (2026-08-21)
+    # The FIAR/bivariate CDI cell.
     panel = os.path.join(REPO_ROOT, "data", "processed",
                          "threshold_h3_panel_CDI_FIAR_bivariate.parquet")
     if not os.path.exists(panel):
@@ -151,7 +137,7 @@ def test_the_floor_binds_on_the_real_samples(tr):
         assert tr.MIN_REGIME_FRAC * n <= c <= (1.0 - tr.MIN_REGIME_FRAC) * n
 
 
-# --- ANCHOR 1: the legacy row reproduces the pre-D-B primary -----------------
+# --- The legacy trim row and its precision ---------------------------------
 
 def test_legacy_variant_row_exists():
     p = os.path.join(SQ2_ROBUSTNESS_DIR, "threshold_h3_robustness.csv")
@@ -166,9 +152,10 @@ def test_legacy_variant_row_exists():
 
 
 def test_legacy_row_carries_full_precision_eta():
-    """eta_hat_sq is stored at full precision in this row (it was the input of
-    the trim diagnostic, deleted in CL-5.3); a rounded value would hide a
-    precision loss in 10b."""
+    """Check that the legacy row stores eta_hat_sq at full precision.
+
+    A rounded value would hide a precision loss in 10b.
+    """
     import csv as _csv
     p = os.path.join(SQ2_ROBUSTNESS_DIR, "threshold_h3_robustness.csv")
     if not os.path.exists(p):

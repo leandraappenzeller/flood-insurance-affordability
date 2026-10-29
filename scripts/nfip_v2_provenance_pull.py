@@ -1,62 +1,33 @@
-"""nfip_v2_provenance_pull.py - a dated, hashed OpenFEMA v2 re-pull
+"""Download the OpenFEMA v2 NFIP policies extract with dated provenance.
 
-PURPOSE   Downloads the NFIP policies extract into a staging directory and
-          records its five acquisition facts (D-G item 1).
-INPUTS    the OpenFEMA v2 datasets metadata and bulk parquet
-OUTPUTS   the extract in --staging; data/provenance.json (merged)
-RUN       python scripts/nfip_v2_provenance_pull.py --staging DIR
-          [--metadata-only] - stage-00 provenance; the move into data/raw is
-          the author's
-REGISTER  D-G
+The script downloads the NFIP policies extract into a staging directory
+and records the acquisition facts that docs/decisions_sq2.md, D-G item 1,
+requires: pull timestamp, the publisher's lastDataSetRefresh, sha256,
+endpoint and filter. It adds the row count and a schema hash, because a
+hash says nothing a human can check and an upstream column rename would
+otherwise surface in stage 00 as a Binder Error mid-run. It writes a
+sidecar in staging and merges the entry into data/provenance.json.
 
-PURPOSE
--------
-Replace the undated, right-censored NFIP extract with one whose acquisition
-facts are written down at the moment of acquisition, as required by
-`docs/decisions_sq2.md`, D-G item 1.
+Notes
+-----
+Run::
 
-The extract this repository has used until now
-(`data/raw/FimaNfipPoliciesV2.parquet`, 71,194,889 rows) carries **no recorded
-pull date anywhere** — no `data/provenance.json`, no stage-00 manifest, no
-stage-07 manifest. Its only dated fact is a filesystem mtime, which OneDrive
-rewrites. Its content stops at approximately 2025-09, and nothing in the repository
-explains the gap between those two dates. This script exists so that the next
-reader is never in that position again.
+    python scripts/nfip_v2_provenance_pull.py --staging DIR [--metadata-only]
 
-WHAT IT RECORDS, AND WHY THOSE FIVE FIELDS
-------------------------------------------
-D-G item 1 names five acquisition facts. They are genuinely distinct, and the
-incident above is what shows why:
+The pull timestamp and lastDataSetRefresh are distinct facts: a file can
+have a recent pull date and stale content. For v2, lastDataSetRefresh is
+frozen at 2026-06-01, because FEMA deprecated the dataset. A filter of
+null means the full dataset, not "not recorded".
 
-  pull timestamp UTC      when *we* downloaded it. A file can have a recent pull
-                          date and stale content, which is exactly what happened.
-  lastDataSetRefresh      when *the publisher* last refreshed the source. For v2
-                          this is frozen at 2026-06-01: the dataset is deprecated
-                          and FEMA has stopped updating it.
-  sha256                  which bytes we actually hold.
-  endpoint                where it came from, so the pull can be repeated.
-  filter                  what was asked for. `null` here means the FULL dataset,
-                          which is not the same as "unknown" and is written down
-                          as `null` rather than omitted.
-
-`row_count` and `schema_hash` are added because a hash identifies bytes but says
-nothing a human can check, and because a silent column rename upstream would
-otherwise reach stage 00 as a `Binder Error` in the middle of a long run.
-
-THE PROVENANCE FILE SCHEMA
---------------------------
-`core_io.PROVENANCE_FILE` (= `data/provenance.json`) is READ by
-`core_io.provenance_block()`, which embeds it verbatim into every stage
-manifest, but `core_io` declares no schema for it — it only describes what it
-would say if the file were ABSENT (`src/core_io.py:437-459`). So this script
-defines the schema, and this docstring is its specification:
+core_io.provenance_block embeds data/provenance.json verbatim into every
+stage manifest but declares no schema for it, so this script defines it::
 
     {
       "schema_version": "1.0",
       "generated_utc":  "<ISO-8601 UTC, seconds>",
       "entries": {
         "<repo-relative path of the raw file>": {
-          "pull_timestamp_utc":    "<ISO-8601 UTC, when WE downloaded it>",
+          "pull_timestamp_utc":    "<ISO-8601 UTC, when the download started>",
           "last_data_set_refresh": "<publisher's lastDataSetRefresh, verbatim>",
           "sha256":                "<64 hex chars of the file as stored>",
           "endpoint":              "<URL actually fetched>",
@@ -68,59 +39,20 @@ defines the schema, and this docstring is its specification:
       }
     }
 
-The seven keys above the `details` block are REQUIRED and are checked by
-`validate_provenance_document()`; `details` is where anything else goes, so that
-adding information can never change the shape another reader depends on. The
-file is a MAPPING keyed by path, not a list, so a second raw input (the ACS
-tables, the relationship files, the NRI archive) is added by a later task
-without rewriting what is already there.
+`validate_provenance_document` checks the seven keys above `details`;
+anything else goes into `details`, so added information never changes the
+shape. Entries are keyed by path, so other raw inputs can be added later.
 
-WHY THE USER-AGENT IS `curl/...` AND NOT A BROWSER STRING
----------------------------------------------------------
-This is not cargo cult. Measured against the live service on 2026-08-25:
-`www.fema.gov` serves the bulk-download URLs to a `curl/8.5.0` user-agent
-(HTTP 206 on a ranged GET) and returns **HTTP 403 to every `Mozilla/...`
-string tried**, including the research user-agent that
-`src/15_nfip_long_run_policy_count.py` uses successfully against the *API*
-host path. The JSON API tolerates both; the bulk-download path does not. The
-same WAF is why `fema.gov/about/openfema/api` and the dataset's own data page
-answer 403 to every client. If a future run starts getting 403s,
-the user-agent is the first thing to look at, not the last.
-
-THE ROUTE: A FULL-FILE PARQUET, NOT API PAGING
-----------------------------------------------
-The v1 `DataSets` metadata record for `FimaNfipPolicies` advertises a
-`distribution` block with two bulk files, csv ("x-large (> 10GB)") and parquet
-("large (500MB - 10GB)"). The parquet one is real: 4,886,972,727 bytes, magic
-`PAR1`, and the server honours `Range`, so the download is resumable. That makes
-API paging — 7,361 requests at `$top=10000`, against an endpoint documented to
-shed load with HTTP 503 under sustained querying — unnecessary. This script
-therefore takes the bulk file and does NO format conversion, which also means
-there is no cast table to get wrong: the column types are whatever FEMA wrote.
-
-`compare_schemas()` still runs, because "no conversion" is a claim that has to be
-checked rather than assumed, and a type that changed upstream must be reported
-even though this script did not cause it.
-
-IDEMPOTENT AND RESUMABLE
-------------------------
-The download streams to `<final>.part` and resumes with a `Range` header from
-whatever is already there, so an interrupted 4.9 GB transfer costs only what it
-had not yet fetched. `.part` IS the checkpoint — there is no second checkpoint
-file to fall out of step with it. If the final file already exists, it is
-verified rather than re-fetched.
-
-WHAT THIS SCRIPT DOES NOT DO
-----------------------------
-It does not touch `data/raw/`, and it does not run any pipeline stage. It writes
-into a staging directory outside the repository; moving the file into place is a
-deliberate, manual author step (see the hand-over section of the run report), so
-that no pipeline input is ever replaced as a side effect of a download.
-
-RUN
----
-  python scripts/nfip_v2_provenance_pull.py --staging C:/nfip_repull_2026-08
-  python scripts/nfip_v2_provenance_pull.py --staging ... --metadata-only
+The user-agent is curl/8.5.0 because the bulk-download path of
+www.fema.gov answered HTTP 403 to every Mozilla/... string tried
+(measured 2026-08-25); the JSON API accepts both. The script takes the
+full bulk parquet named in the metadata's distribution block instead of
+paging the API (7,361 requests at $top=10000 against an endpoint that
+sheds load with HTTP 503). It converts nothing; `compare_schemas` still
+reports any type change FEMA made. The download resumes from
+<final>.part, which is the only checkpoint; an existing final file is
+verified, not re-fetched. The script never writes data/raw/: moving the
+file there is a manual author step.
 """
 
 from __future__ import annotations
@@ -140,20 +72,18 @@ import requests
 # =============================================================
 # CONSTANTS
 # =============================================================
-# The metadata endpoint is v1 even for a v2 dataset: /api/open/v2/DataSets is a
-# 404. Established by the 2025 feasibility check and re-confirmed 2026-08-25.
+# The metadata endpoint is v1 even for a v2 dataset: /api/open/v2/DataSets
+# returns 404.
 META_URL: str = "https://www.fema.gov/api/open/v1/DataSets"
 FIELDS_URL: str = "https://www.fema.gov/api/open/v1/DataSetFields"
 API_BASE: str = "https://www.fema.gov/api/open/v2/FimaNfipPolicies"
 DATASET: str = "FimaNfipPolicies"
 DATASET_VERSION: int = 2
 
-# See the docstring: a Mozilla/... string gets 403 from the bulk-download path.
+# A Mozilla/... string gets 403 from the bulk-download path (module docstring).
 USER_AGENT: str = "curl/8.5.0"
 
-# The full dataset is taken, so there is no filter. Recorded as None, and
-# serialised as JSON null, because "no filter" and "filter not recorded" must
-# not look the same in the provenance file.
+# The full dataset, so no filter: JSON null, which differs from an absent key.
 PULL_FILTER: str | None = None
 
 CHUNK_BYTES: int = 8 * 1024 * 1024
@@ -165,8 +95,7 @@ PROVENANCE_RELPATH: str = os.path.join("data", "provenance.json")
 RAW_RELPATH: str = "data/raw/FimaNfipPoliciesV2.parquet"
 PROVENANCE_SCHEMA_VERSION: str = "1.0"
 
-# The seven keys every entry in data/provenance.json must carry. Five are D-G
-# item 1; row_count and schema_hash are the two additions the docstring explains.
+# The seven keys every entry of data/provenance.json must carry.
 REQUIRED_ENTRY_KEYS: tuple[str, ...] = (
     "pull_timestamp_utc",
     "last_data_set_refresh",
@@ -177,9 +106,8 @@ REQUIRED_ENTRY_KEYS: tuple[str, ...] = (
     "schema_hash",
 )
 
-# The metadata keys lifted verbatim from the publisher's record. Recorded as the
-# publisher wrote them — no reformatting, no timezone normalisation — because a
-# provenance record that "tidies" its source can no longer be compared to it.
+# Metadata keys copied verbatim from the publisher's record, without
+# reformatting, so the record can still be compared with its source.
 METADATA_KEYS: tuple[str, ...] = (
     "name", "title", "version", "lastDataSetRefresh", "lastRefresh",
     "recordCount", "depDate", "depApiMessage", "depWebMessage", "webService",
@@ -188,22 +116,44 @@ METADATA_KEYS: tuple[str, ...] = (
 
 
 # =============================================================
-# PURE HELPERS  (no network, no filesystem — these are what the tests exercise)
+# PURE HELPERS (no network, no filesystem; the tests exercise these)
 # =============================================================
 
 def utc_now_iso() -> str:
-    """Current UTC instant, ISO-8601, second resolution."""
+    """Return the current UTC time as ISO-8601 with second resolution.
+
+    Returns
+    -------
+    str
+        The timestamp.
+    """
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def parse_dataset_metadata(payload: dict[str, Any]) -> dict[str, Any]:
-    """Lift the one `FimaNfipPolicies` v2 record out of a v1 `DataSets` reply.
+    """Extract the FimaNfipPolicies v2 record from a v1 DataSets reply.
 
-    The endpoint answers with `{"DataSets": [ ... ]}` and returns every VERSION
-    of a dataset when filtered by name alone, so the version is matched here as
-    well. Raising on 0 or >1 matches is deliberate: silently taking `[0]` would
-    make a future v2-plus-v4 listing pull the wrong record's refresh date into a
-    provenance file that claims to be exact.
+    Filtered by name alone, the endpoint returns every version of the
+    dataset, so the version is matched too. Taking the first record
+    silently could record another version's refresh date.
+
+    Parameters
+    ----------
+    payload : dict
+        Parsed JSON reply, {"DataSets": [...]}.
+
+    Returns
+    -------
+    dict
+        The one matching metadata record.
+
+    Raises
+    ------
+    TypeError
+        If `payload` is not a dict.
+    ValueError
+        If the reply has no DataSets list or not exactly one matching
+        record.
     """
     if not isinstance(payload, dict):
         raise TypeError(f"DataSets payload must be a dict, got "
@@ -223,20 +173,47 @@ def parse_dataset_metadata(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def metadata_block(record: dict[str, Any]) -> dict[str, Any]:
-    """The publisher's record, reduced to METADATA_KEYS, values verbatim.
+    """Reduce the publisher's record to METADATA_KEYS, values verbatim.
 
-    A key the publisher did not send is OMITTED rather than stored as None, so
-    that "FEMA stopped publishing recordCount" is distinguishable from "FEMA
-    published recordCount: null".
+    A key the publisher did not send is omitted, not stored as None, so a
+    missing key differs from a published null.
+
+    Parameters
+    ----------
+    record : dict
+        Publisher metadata record.
+
+    Returns
+    -------
+    dict
+        The keys of METADATA_KEYS present in `record`.
     """
     return {k: record[k] for k in METADATA_KEYS if k in record}
 
 
 def download_url_from(record: dict[str, Any], fmt: str = "parquet") -> str:
-    """The bulk-download URL for *fmt* out of the metadata `distribution` block.
+    """Return the bulk-download URL of a format from the distribution block.
 
-    Read from the metadata rather than hard-coded, so that a URL move is
-    followed automatically and shows up in the recorded endpoint.
+    The URL is read from the metadata, not hard-coded, so a moved URL is
+    followed and recorded as the endpoint.
+
+    Parameters
+    ----------
+    record : dict
+        Publisher metadata record.
+    fmt : str, default "parquet"
+        Distribution format.
+
+    Returns
+    -------
+    str
+        The accessURL of that format.
+
+    Raises
+    ------
+    ValueError
+        If the record has no distribution list, the format is not offered
+        or its entry has no accessURL.
     """
     dist = record.get("distribution")
     if not isinstance(dist, list):
@@ -254,16 +231,36 @@ def download_url_from(record: dict[str, Any], fmt: str = "parquet") -> str:
 
 
 def canonical_schema_map(schema: Iterable[tuple[str, str]]) -> dict[str, str]:
-    """`{column: arrow type}` from an ordered (name, type) sequence."""
+    """Build a column-to-type map from (name, type) pairs.
+
+    Parameters
+    ----------
+    schema : iterable of tuple of str
+        Ordered (column name, arrow type) pairs.
+
+    Returns
+    -------
+    dict
+        Arrow type strings keyed by column name.
+    """
     return {str(name): str(dtype) for name, dtype in schema}
 
 
 def schema_hash(schema_map: dict[str, str]) -> str:
-    """A stable digest of a column-name/type map.
+    """Return a stable digest of a column-to-type map.
 
-    Sorted by name, so a pure column REORDER upstream does not read as a schema
-    change — reordering columns in a parquet file changes nothing any stage can
-    observe, since every read is by name.
+    The map is sorted by name, so a pure column reorder upstream does not
+    count as a change; every stage reads columns by name.
+
+    Parameters
+    ----------
+    schema_map : dict
+        Arrow type strings keyed by column name.
+
+    Returns
+    -------
+    str
+        The sha256 hex digest of the canonical JSON.
     """
     canonical = json.dumps(schema_map, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
@@ -272,15 +269,28 @@ def schema_hash(schema_map: dict[str, str]) -> str:
 def compare_schemas(old: dict[str, str],
                     new: dict[str, str],
                     required: Sequence[str]) -> dict[str, Any]:
-    """The schema-cast table: what changed between two column-name/type maps.
+    """Compare two column-to-type maps.
 
-    Returns four lists and one verdict. `type_changed` is the row that matters:
-    this script performs NO conversion, so anything listed there is a change FEMA
-    made, which the caller must report rather than absorb.
+    The script converts nothing, so every entry of `type_changed` is a
+    change FEMA made, which the caller must report.
 
-    `required` is checked separately from the full column set because a column
-    disappearing from the 81 is a curiosity, while one of the 44 that stages 00
-    and 03 name disappearing is a stop condition.
+    Parameters
+    ----------
+    old : dict
+        Schema of the previous extract.
+    new : dict
+        Schema of the new extract.
+    required : sequence of str
+        Columns that stages 00 and 03 read. They are checked on their own,
+        because losing one of them stops the pipeline while losing another
+        column does not.
+
+    Returns
+    -------
+    dict
+        Column counts, the removed, added, type-changed and missing
+        required columns, an empty casts_applied list and the verdict
+        `identical`.
     """
     old_names, new_names = set(old), set(new)
     required_set = set(required)
@@ -297,7 +307,7 @@ def compare_schemas(old: dict[str, str],
         "added": sorted(new_names - old_names),
         "type_changed": type_changed,
         "missing_required": missing_required,
-        "casts_applied": [],          # this route converts nothing; see docstring
+        "casts_applied": [],          # this route converts nothing
         "identical": (not (old_names ^ new_names)) and not type_changed,
     }
 
@@ -306,7 +316,32 @@ def build_entry(*, pull_timestamp_utc: str, last_data_set_refresh: str,
                 sha256: str, endpoint: str, filter_: str | None,
                 row_count: int, schema_hash_: str,
                 details: dict[str, Any] | None = None) -> dict[str, Any]:
-    """One `entries` value, in the schema this module's docstring specifies."""
+    """Build one value of `entries` in the schema of the module docstring.
+
+    Parameters
+    ----------
+    pull_timestamp_utc : str
+        ISO-8601 UTC time the download started.
+    last_data_set_refresh : str
+        Publisher's lastDataSetRefresh, verbatim.
+    sha256 : str
+        Hex digest of the stored file.
+    endpoint : str
+        URL fetched.
+    filter_ : str or None
+        OData filter applied; None for the full dataset.
+    row_count : int
+        Rows in the file.
+    schema_hash_ : str
+        Digest from `schema_hash`.
+    details : dict or None, optional
+        Free-form additional facts; an empty dict when None.
+
+    Returns
+    -------
+    dict
+        The entry.
+    """
     return {
         "pull_timestamp_utc": pull_timestamp_utc,
         "last_data_set_refresh": last_data_set_refresh,
@@ -320,11 +355,24 @@ def build_entry(*, pull_timestamp_utc: str, last_data_set_refresh: str,
 
 
 def validate_provenance_document(doc: dict[str, Any]) -> None:
-    """Raise unless *doc* satisfies the schema in this module's docstring.
+    """Check a provenance document against the schema of the module docstring.
 
-    Called before the file is written, not after, so a malformed document never
-    reaches disk to be embedded verbatim into a stage manifest by
-    `core_io.provenance_block()`.
+    The check runs before the file is written, so a malformed document
+    never reaches a stage manifest through `core_io.provenance_block`.
+
+    Parameters
+    ----------
+    doc : dict
+        Provenance document.
+
+    Raises
+    ------
+    TypeError
+        If the document, its entries or an entry has the wrong type, or a
+        filter is neither a string nor None.
+    ValueError
+        If a top-level or required entry key is missing, row_count is not a
+        non-negative int, or a digest is not 64 characters.
     """
     if not isinstance(doc, dict):
         raise TypeError(f"provenance document must be a dict, got "
@@ -362,13 +410,25 @@ def validate_provenance_document(doc: dict[str, Any]) -> None:
 def merge_provenance(existing: dict[str, Any] | None,
                      new_entries: dict[str, Any],
                      generated_utc: str) -> dict[str, Any]:
-    """Fold *new_entries* into an existing provenance document.
+    """Merge new entries into an existing provenance document.
 
-    Entries are merged BY PATH and replaced wholesale, never deep-merged: a
-    half-updated record — new sha256 beside an old pull date — is worse than
-    either version alone. Paths not mentioned are carried through untouched, so
-    ACS and NRI entries written by a later task survive a later NFIP-only
-    re-pull.
+    Entries are replaced whole by path, never deep-merged: a new sha256
+    beside an old pull date would be worse than either record. Other paths
+    are kept unchanged.
+
+    Parameters
+    ----------
+    existing : dict or None
+        Current document, or None when there is none.
+    new_entries : dict
+        Entries keyed by repo-relative path.
+    generated_utc : str
+        ISO-8601 UTC time written as generated_utc.
+
+    Returns
+    -------
+    dict
+        The merged, validated document.
     """
     doc: dict[str, Any] = {
         "schema_version": PROVENANCE_SCHEMA_VERSION,
@@ -389,6 +449,13 @@ def merge_provenance(existing: dict[str, Any] | None,
 # =============================================================
 
 def _session() -> requests.Session:
+    """Open an HTTP session with the script's user-agent.
+
+    Returns
+    -------
+    requests.Session
+        The session.
+    """
     s = requests.Session()
     s.headers.update({"User-Agent": USER_AGENT, "Accept": "*/*"})
     return s
@@ -396,14 +463,36 @@ def _session() -> requests.Session:
 
 def _get_json(sess: requests.Session, url: str,
               params: dict[str, str] | None = None) -> dict[str, Any]:
-    """GET with bounded exponential backoff. The endpoint sheds load with 503."""
+    """GET a JSON reply with bounded exponential backoff.
+
+    The endpoint sheds load with HTTP 503, so failures are retried.
+
+    Parameters
+    ----------
+    sess : requests.Session
+        HTTP session.
+    url : str
+        URL to fetch.
+    params : dict or None, optional
+        Query parameters.
+
+    Returns
+    -------
+    dict
+        The parsed JSON reply.
+
+    Raises
+    ------
+    RuntimeError
+        If all HTTP_TRIES attempts fail.
+    """
     delay, last = 4.0, "no attempt made"
     for attempt in range(HTTP_TRIES):
         try:
             r = sess.get(url, params=params, timeout=HTTP_TIMEOUT)
             r.raise_for_status()
             return r.json()
-        except (requests.RequestException, ValueError) as exc:   # D4.4: HTTP or JSON
+        except (requests.RequestException, ValueError) as exc:   # HTTP or JSON error
             last = f"{type(exc).__name__}: {exc}"
             if attempt < HTTP_TRIES - 1:
                 time.sleep(delay)
@@ -412,13 +501,35 @@ def _get_json(sess: requests.Session, url: str,
 
 
 def fetch_metadata(sess: requests.Session) -> dict[str, Any]:
-    """The publisher's metadata record for FimaNfipPolicies v2."""
+    """Fetch the publisher's metadata record for FimaNfipPolicies v2.
+
+    Parameters
+    ----------
+    sess : requests.Session
+        HTTP session.
+
+    Returns
+    -------
+    dict
+        The metadata record.
+    """
     payload = _get_json(sess, META_URL, {"$filter": f"name eq '{DATASET}'"})
     return parse_dataset_metadata(payload)
 
 
 def fetch_field_names(sess: requests.Session) -> list[str]:
-    """Every field name the API declares for this dataset version."""
+    """Fetch every field name the API declares for this dataset version.
+
+    Parameters
+    ----------
+    sess : requests.Session
+        HTTP session.
+
+    Returns
+    -------
+    list of str
+        Field names, paged in batches of 1,000.
+    """
     names: list[str] = []
     skip = 0
     while True:
@@ -435,11 +546,22 @@ def fetch_field_names(sess: requests.Session) -> list[str]:
 
 def api_record_count(sess: requests.Session,
                      odata_filter: str | None = None) -> int:
-    """`$inlinecount` row count, i.e. what the service believes it holds NOW.
+    """Return the row count the service reports now, via $inlinecount.
 
-    Asked again after the download so that rows added mid-transfer are measured
-    rather than assumed away. For a frozen, deprecated dataset the two counts
-    should be equal, and the point of measuring is to find out if that is false.
+    main asks after the download, so rows added during the transfer are
+    measured, not assumed away.
+
+    Parameters
+    ----------
+    sess : requests.Session
+        HTTP session.
+    odata_filter : str or None, optional
+        OData filter; the full dataset when None.
+
+    Returns
+    -------
+    int
+        The reported count.
     """
     params = {"$inlinecount": "allpages", "$top": "1", "$select": "id"}
     if odata_filter:
@@ -450,11 +572,31 @@ def api_record_count(sess: requests.Session,
 
 def download_resumable(sess: requests.Session, url: str,
                        dest: str) -> dict[str, Any]:
-    """Stream *url* to *dest*, resuming from `<dest>.part` if it exists.
+    """Stream a URL to a file, resuming from `<dest>.part` if it exists.
 
-    The `.part` file is the checkpoint. Its size is the resume offset, so there
-    is nothing to keep in sync with it and nothing to corrupt by crashing between
-    two writes.
+    The size of the .part file is the resume offset, so no second
+    checkpoint can fall out of step with it.
+
+    Parameters
+    ----------
+    sess : requests.Session
+        HTTP session.
+    url : str
+        URL to download.
+    dest : str
+        Final file path.
+
+    Returns
+    -------
+    dict
+        Transfer facts: bytes, declared_total, elapsed_s, mb_per_s and
+        resumed_from.
+
+    Raises
+    ------
+    RuntimeError
+        If the file on disk is smaller or larger than the declared total;
+        the .part file is kept for a resume.
     """
     part = dest + ".part"
     have = os.path.getsize(part) if os.path.exists(part) else 0
@@ -467,9 +609,8 @@ def download_resumable(sess: requests.Session, url: str,
     t0 = time.time()
     with sess.get(url, headers=headers, stream=True, timeout=HTTP_TIMEOUT) as r:
         if have and r.status_code == 200:
-            # Server ignored the Range header: restart rather than concatenate a
-            # full body onto a partial one, which would produce a corrupt file
-            # whose size looks plausible.
+            # The server ignored Range: restart, because appending a full body
+            # to a partial one gives a corrupt file of plausible size.
             print("  server ignored Range — restarting from zero")
             have = 0
         r.raise_for_status()
@@ -513,10 +654,23 @@ def download_resumable(sess: requests.Session, url: str,
 # FILE FACTS
 # =============================================================
 
-# Own copy; the reference copy is core_io.sha256_file. This script imports no
-# project code, so it stays runnable on a staging download without src/.
+# A copy of core_io.sha256_file: the script imports no project code, so it
+# runs on a staging download without src/.
 def sha256_file(path: str, chunk: int = CHUNK_BYTES) -> str:
-    """The sha256 hex digest of the file at *path*, read in chunks."""
+    """Return the sha256 hex digest of a file, read in chunks.
+
+    Parameters
+    ----------
+    path : str
+        File path.
+    chunk : int, optional
+        Read size in bytes; CHUNK_BYTES by default.
+
+    Returns
+    -------
+    str
+        The hex digest.
+    """
     h = hashlib.sha256()
     with open(path, "rb") as fh:
         for block in iter(lambda: fh.read(chunk), b""):
@@ -525,23 +679,58 @@ def sha256_file(path: str, chunk: int = CHUNK_BYTES) -> str:
 
 
 def parquet_schema_map(path: str) -> dict[str, str]:
-    """{column: type} of a parquet file, from its schema only."""
+    """Read the column-to-type map of a parquet file from its schema.
+
+    Parameters
+    ----------
+    path : str
+        Parquet file.
+
+    Returns
+    -------
+    dict
+        Arrow type strings keyed by column name.
+    """
     import pyarrow.parquet as pq
     s = pq.read_schema(path)
     return canonical_schema_map((f.name, str(f.type)) for f in s)
 
 
 def parquet_row_count(path: str) -> int:
-    """Row count from the parquet FOOTER — metadata only, no column scan."""
+    """Read the row count from the parquet footer, without a column scan.
+
+    Parameters
+    ----------
+    path : str
+        Parquet file.
+
+    Returns
+    -------
+    int
+        Number of rows.
+    """
     import pyarrow.parquet as pq
     return int(pq.ParquetFile(path).metadata.num_rows)
 
 
 def column_facts(path: str, columns: Sequence[str]) -> dict[str, Any]:
-    """Null counts for *columns*, and min/max of the three date fields.
+    """Count nulls per column and summarise the three date fields.
 
-    DuckDB rather than pyarrow: this reads 44 columns of a 73.6-million-row file
-    and the query is a streaming aggregate, so memory stays flat.
+    DuckDB runs the query as a streaming aggregate, so memory stays flat
+    on a file of some 73.6 million rows.
+
+    Parameters
+    ----------
+    path : str
+        Parquet file.
+    columns : sequence of str
+        Columns to count nulls in.
+
+    Returns
+    -------
+    dict
+        "null_counts" per column and "date_ranges" with min, max and
+        non-null count of each date field present in `columns`.
     """
     import duckdb
     con = duckdb.connect()
@@ -573,14 +762,13 @@ def column_facts(path: str, columns: Sequence[str]) -> dict[str, Any]:
 # =============================================================
 # THE 44 FIELDS STAGES 00 AND 03 READ
 # =============================================================
-# Transcribed from the two stages, with the line ranges they came from, rather
-# than imported: importing 00 pulls in `config`, which is gitignored and absent
-# from a fresh clone, and this script must be runnable before the pipeline is.
-# `tests/test_nfip_v2_provenance_pull.py` re-derives both lists from the source
-# files and fails if they drift.
+# Transcribed, not imported: importing 00 pulls in the gitignored config,
+# absent from a fresh clone, and this script must run before the pipeline.
+# tests/test_nfip_v2_provenance_pull.py re-derives both lists and fails if
+# they drift.
 
-# src/00_nfip_data_load.py:97-160 — 30 in the SELECT list, plus one read only by
-# the WHERE clause (numberOfFloorsInInsuredBuilding, the legacy mobile-home proxy).
+# Stage 00: the 30 SELECT_COLUMNS, plus numberOfFloorsInInsuredBuilding (the
+# legacy mobile-home proxy), which only its WHERE clause reads.
 STAGE00_FIELDS: tuple[str, ...] = (
     "occupancyType", "policyEffectiveDate", "policyTerminationDate",
     "id", "censusTract", "countyCode", "propertyState", "reportedZipCode",
@@ -596,8 +784,8 @@ STAGE00_FIELDS: tuple[str, ...] = (
     "numberOfFloorsInInsuredBuilding",
 )
 
-# src/03_nfip_filters_applied.py:319-339 and 356-377 — explore filters 13-26,
-# applied by joining the raw parquet back on `id`.
+# Stage 03: explore filters 13-26 (from nfip_universes), applied by joining
+# the raw parquet on id.
 STAGE03_FIELDS: tuple[str, ...] = (
     "agricultureStructureIndicator", "condominiumCoverageTypeCode",
     "construction", "houseOfWorshipIndicator", "nonProfitIndicator",
@@ -609,10 +797,12 @@ STAGE03_FIELDS: tuple[str, ...] = (
 
 
 def required_fields() -> list[str]:
-    """The de-duplicated union of the two stages' raw-field reads, in order.
+    """Return the union of the raw fields that stages 00 and 03 read.
 
-    44 names. Stage 00's SELECT list holds 30 entries, not 29, which is why this
-    is one more than the count carried in earlier notes.
+    Returns
+    -------
+    list of str
+        The 44 names, de-duplicated, stage 00's first.
     """
     out: list[str] = []
     for name in STAGE00_FIELDS + STAGE03_FIELDS:
@@ -626,7 +816,24 @@ def required_fields() -> list[str]:
 # =============================================================
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Pull the OpenFEMA v2 extract into staging, hash it, write the provenance."""
+    """Pull the extract into staging, hash it and write the provenance.
+
+    Parameters
+    ----------
+    argv : sequence of str or None, optional
+        Command-line arguments; sys.argv when None.
+
+    Returns
+    -------
+    int
+        Exit status 0.
+
+    Raises
+    ------
+    SystemExit
+        If a field that stages 00 or 03 read is missing from the API's
+        field list or from the downloaded file.
+    """
     ap = argparse.ArgumentParser(
         description="Dated, hashed OpenFEMA v2 re-pull with a provenance sidecar.")
     ap.add_argument("--staging", required=True,

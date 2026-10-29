@@ -1,40 +1,35 @@
-"""10d_SQ2_regime_coefficients.py - what differs across the regimes at tau_hat
+"""Decompose the SQ2 threshold fits coefficient by coefficient at tau_hat.
 
-PURPOSE   Hansen's sup-LM existence test is computed on the FULLY SWITCHING
-          model, in which EVERY coefficient may differ across the two regimes,
-          so it rejects the no-threshold null when ANY of them does - including
-          a censoring-control coefficient that has nothing to do with the burden
-          response. For the two thesis primaries introduced by D-E,
-              CDI / FIAR / censoring_controls   existence p = 0.0005
-              DII / FIAR / censoring_controls   existence p = 0.0005
-          the p-value alone does NOT establish that the FIAR relationship
-          changes at tau_hat. This stage decomposes the fitted model coefficient
-          by coefficient, with a joint Wald test per block (the FIAR pair, the
-          controls), so a reader can see which it is.
-          IT IS NOT AN EXISTENCE TEST. Every quantity is computed AT the
-          already-estimated tau_hat, which was selected on the same data by
-          minimising SSE over a grid, so the Wald statistics are POST-SELECTION
-          (their nominal chi-squared ignores the search; under the no-threshold
-          null tau_hat is not identified - Hansen 1996, p. 415). The existence question
-          is answered once, by Stage 1 of 10_SQ2_threshold.py. What these
-          numbers support is a DESCRIPTIVE decomposition; the caveat
-          (POST_SELECTION_CAVEAT) is written into every row of both outputs.
-RUN       python src/10d_SQ2_regime_coefficients.py [--allow-dirty]; after 10.
-CONTENTS  1 IMPORTS AND CONFIGURATION    ANALYSIS_NAME
-          2 ONE CELL                     _coefficient_rows
-          3 REPORTING                    _print_report
-          4 MAIN                         main
-CONTRACT  NOTHING IS RE-IMPLEMENTED: the sample, design matrix, OLS fit and HC0
-          covariance come from 10_SQ2_threshold.py's own functions
-          (build_base_panel, assemble_outcomes, build_controls,
-          prepare_cell_sample, controls_for, fit_regime_ols, hc0_vcov); a second
-          copy would be a second definition of what was estimated. No bootstrap,
-          no grid search, no re-estimation of tau. test_sq2_regime_coefficients
-          parses this file's AST.
-REGISTER  D-E
+Hansen's sup-LM existence test runs on the fully switching model, in which
+every coefficient may differ across the two regimes, so it rejects the
+no-threshold null when any of them does, including a censoring-control
+coefficient unrelated to the burden response. For the two thesis primaries
+(CDI and DII on FIAR with censoring controls, existence p = 0.0005) the
+p-value alone therefore does not show that the FIAR relationship changes at
+tau_hat. The stage reports each coefficient's regime difference and a joint
+Wald test per block (the FIAR pair, the controls), so a reader can see which
+block differs.
 
 Notes
 -----
+Run::
+
+    python src/10d_SQ2_regime_coefficients.py [--allow-dirty]
+
+Run after 10. The stage refuses a dirty working tree unless --allow-dirty.
+
+It is not an existence test. Every quantity is computed at the tau_hat that
+10 selected on the same data by minimising SSE over a grid, so the Wald
+statistics are post-selection: their nominal chi-squared ignores the search,
+and under the no-threshold null tau_hat is not identified (Hansen 1996,
+p. 415). Stage 1 of 10_SQ2_threshold.py answers the existence question.
+POST_SELECTION_CAVEAT says so on every row of both outputs.
+
+The sample, design matrix, OLS fit and HC0 covariance come from
+10_SQ2_threshold.py's own functions, so the stage holds no second
+definition of what was estimated. It runs no bootstrap, no grid search and
+no re-estimation of tau.
+
 Inputs:
 
 data/processed/nfip_sfh_analysis.parquet
@@ -46,10 +41,9 @@ data/processed/unit_panel_<year>_<year>.parquet
 output/tables/sq2/primary/threshold_h3_summary.csv
     From 10_SQ2_threshold.
 
-The summary gives the twelve cells and their tau_hat (READ, never re-
-estimated); the panel is rebuilt through 10's builders; the two unit files,
-read through 10's build_base_panel, are recorded from the D4.8 run on
-(D4.6-2).
+The summary gives the twelve cells and their tau_hat, which the stage reads
+and never re-estimates; the panel, including the two unit files, is rebuilt
+through 10's builders.
 
 Outputs:
 
@@ -57,10 +51,8 @@ output/tables/sq2/primary/sq2_regime_coefficients_manifest.json
 output/tables/sq2/primary/threshold_h3_control_means.csv
 output/tables/sq2/primary/threshold_h3_regime_coefficients.csv
 
-Regime_coefficients: one row per (cell, coefficient) plus one Wald row per
-cell; control_means: per-control regime means (what a controlled regime-fit
-figure would need).
-
+The coefficient table has one row per (cell, coefficient) plus one Wald row
+per cell; the control-means table gives each control's mean per regime.
 Log output/logs/sq2_regime_coefficients.log.
 """
 
@@ -86,10 +78,9 @@ sys.path.append(os.path.join(BASE_DIR, "src"))
 
 import core_io  # noqa: E402
 
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
-# set, in which case this stage's data/processed,
-# output/tables and output/logs move under the pass tree
-# while BASE_DIR keeps identifying the repository (core_io.run_root).
+# Data and output root. It equals BASE_DIR unless FIA_PAIR is set; then
+# data/processed, output/tables and output/logs move under the pass tree,
+# and BASE_DIR still names the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
 ANALYSIS_NAME: str = "SQ2 H3 per-coefficient regime decomposition at tau_hat"
@@ -100,8 +91,8 @@ MEANS_FILENAME = "threshold_h3_control_means.csv"
 MANIFEST_FILENAME = "sq2_regime_coefficients_manifest.json"
 LOG_PATH: str = os.path.join("output", "logs", "sq2_regime_coefficients.log")
 
-# The caveat, written once and carried on EVERY row of both outputs. A reader who
-# opens the CSV without the docstring must still meet it.
+# Carried on every row of both outputs, so a reader of the CSV alone still
+# meets it.
 POST_SELECTION_CAVEAT: str = (
     "conditional on estimated tau_hat; post-selection; NOT an existence test "
     "(Hansen 1996, p. 415, nuisance-parameter problem); descriptive decomposition "
@@ -112,14 +103,37 @@ POST_SELECTION_CAVEAT: str = (
 # #####################################################################
 
 def _coefficient_rows(tr, row: pd.Series, df: pd.DataFrame) -> tuple[list, list, dict]:
-    """Decompose one summary cell. Returns (coef_rows, mean_rows, wald_row)."""
+    """Decompose one summary cell into coefficient, mean and Wald rows.
+
+    Parameters
+    ----------
+    tr : module
+        The loaded 10_SQ2_threshold module.
+    row : pandas.Series
+        The cell's row of threshold_h3_summary.csv.
+    df : pandas.DataFrame
+        The panel rebuilt through 10's builders.
+
+    Returns
+    -------
+    coef_rows : list of dict
+        One row per coefficient (alpha, beta, each control).
+    mean_rows : list of dict
+        One row per control with its mean below, above and pooled.
+    wald_row : dict
+        The joint Wald tests of the FIAR pair and of the controls.
+
+    Raises
+    ------
+    AssertionError
+        If the rebuilt sample size differs from the summary's n_tracts.
+    """
     outcome = str(row["outcome"])
     q_col = str(row["threshold_variable_column"])
     spec = str(row["specification"])
     tau = float(row["tau_hat"])
     controls: list[str] = tr.controls_for(outcome, spec)
 
-    # THE SAMPLE AND THE DESIGN COME FROM 10, NOT FROM HERE.
     sub, _meta = tr.prepare_cell_sample(df, outcome, q_col, controls)
     y = sub[outcome].to_numpy(dtype=float)
     q = sub[q_col].to_numpy(dtype=float)
@@ -152,12 +166,11 @@ def _coefficient_rows(tr, row: pd.Series, df: pd.DataFrame) -> tuple[list, list,
 
     def _pair(name_lo: str, name_hi: str, label: str,
               mean_lo: float, mean_hi: float) -> dict[str, Any]:
-        """One coefficient's below/above pair and the HC0 test of the difference.
+        """Return one coefficient's regime pair and the HC0 test of the gap.
 
-        Var(a - b) = V[a,a] + V[b,b] - 2 V[a,b] -- the same two-coefficient
-        contrast regime_relationship() uses for delta_beta, so the beta row here
-        must reproduce that column exactly (tests/test_sq2_regime_coefficients.py
-        asserts abs diff 0).
+        Var(a - b) = V[a,a] + V[b,b] - 2 V[a,b] is the contrast that
+        regime_relationship() uses for delta_beta, so the beta row
+        reproduces that column exactly (tests/test_sq2_regime_coefficients.py).
         """
         i, j = names.index(name_lo), names.index(name_hi)
         lo, hi = float(coef[i]), float(coef[j])
@@ -165,8 +178,7 @@ def _coefficient_rows(tr, row: pd.Series, df: pd.DataFrame) -> tuple[list, list,
         se = float(np.sqrt(max(var, 0.0)))
         diff = hi - lo
         z = diff / se if se > 0 else np.nan
-        # TWO-SIDED here, deliberately: this is a decomposition, not the
-        # directional H3 test. Stage 4A's one-sided p stays where it is.
+        # Two-sided: this is a decomposition, not the directional H3 test.
         p = float(2.0 * stats.norm.sf(abs(z))) if np.isfinite(z) else np.nan
         return {**key, "coefficient": label,
                 "estimate_below": lo, "estimate_above": hi,
@@ -177,8 +189,7 @@ def _coefficient_rows(tr, row: pd.Series, df: pd.DataFrame) -> tuple[list, list,
                 "caveat": POST_SELECTION_CAVEAT}
 
     coef_rows: list[dict[str, Any]] = []
-    # alpha: the regressor is the constant, so "mean" is the regime SIZE, which
-    # is the only informative count for an intercept.
+    # For the intercept the "mean" columns hold the regime sizes.
     coef_rows.append(_pair("alpha1", "alpha2", "alpha",
                            float(n_below), float(n_above)))
     coef_rows.append(_pair("beta1", "beta2", "beta",
@@ -200,13 +211,11 @@ def _coefficient_rows(tr, row: pd.Series, df: pd.DataFrame) -> tuple[list, list,
                           "n_below": n_below, "n_above": n_above,
                           "caveat": POST_SELECTION_CAVEAT})
 
-    # --- the two joint Wald tests -----------------------------------------
     def _wald(pairs: list[tuple[str, str]]) -> tuple[float, int, float]:
-        """Joint HC0 Wald test that every named pair is equal across regimes.
+        """Return the joint HC0 Wald test that every pair is equal.
 
-        R theta = 0 with one row per pair; W = (R b)' (R V R')^-1 (R b) ~ chi2(df)
-        under the null AND under the caveat above -- the distribution ignores that
-        tau_hat was chosen on this data.
+        W = (R b)' (R V R')^-1 (R b) with one row of R per pair, referred to
+        chi2(df); the reference ignores that tau_hat was chosen on this data.
         """
         if not pairs:
             return (np.nan, 0, np.nan)
@@ -242,7 +251,13 @@ def _coefficient_rows(tr, row: pd.Series, df: pd.DataFrame) -> tuple[list, list,
 # #####################################################################
 
 def _print_report(out: pd.DataFrame) -> None:
-    """Console report. Reporting only -- reads what was just computed."""
+    """Print the joint Wald tests per cell.
+
+    Parameters
+    ----------
+    out : pandas.DataFrame
+        The combined coefficient and Wald table.
+    """
     w = out[out["row_kind"] == "joint_wald"]
     print(f"\n{'=' * 96}")
     print("JOINT WALD TESTS AT tau_hat -- which block differs across the regimes?")
@@ -269,36 +284,51 @@ def _print_report(out: pd.DataFrame) -> None:
 # #####################################################################
 
 def manifest_read_paths(tr: Any, summary_path: str, nfip_path: str) -> list[str]:
-    """The files this stage reads, as its manifest records them (those that
-    exist): 10's summary, the NFIP analysis file and - D4.8 (D4.6-2) - 07b's two
-    unit files, which the panel rebuilt through 10's build_base_panel reads.
+    """Return the files the stage reads, as its manifest records them.
 
-    *tr* is the loaded 10_SQ2_threshold module, *summary_path* 10's summary,
-    *nfip_path* the NFIP analysis file. Returns the existing paths, in order."""
+    Parameters
+    ----------
+    tr : module
+        The loaded 10_SQ2_threshold module.
+    summary_path : str
+        Path to 10's summary table.
+    nfip_path : str
+        Path to the NFIP analysis file.
+
+    Returns
+    -------
+    list of str
+        The summary, the NFIP file and 07b's two unit files (read by 10's
+        build_base_panel), in that order, keeping those that exist.
+    """
     return [p for p in (summary_path, nfip_path, *tr.unit_file_paths(RUN_ROOT))
             if os.path.exists(p)]
 
 
 def main(allow_dirty: bool = False) -> None:
-    """Entry point: the per-coefficient decomposition of 10's fitted switching
-    models at their own tau_hat (descriptive; estimates nothing new).
+    """Run the decomposition and write both tables and the manifest.
 
-    Checks a clean working tree (unless *allow_dirty*); raises RuntimeError when
-    10's summary is missing. Rebuilds the panel through 10's builders, writes
-    threshold_h3_regime_coefficients.csv and threshold_h3_control_means.csv
-    beside 10's results, prints the report and writes the manifest. Returns
-    nothing."""
-    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
+    The tables go beside 10's results.
+
+    Parameters
+    ----------
+    allow_dirty : bool, default False
+        Run with an uncommitted working tree.
+
+    Raises
+    ------
+    RuntimeError
+        If 10's summary table is missing.
+    """
+    core_io.utf8_console()      # UTF-8 console, whatever the caller set
     t0 = time.perf_counter()
     git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty,
                                              "10d_SQ2_regime_coefficients.py")
     tr = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_10d")
 
-    # The output location is 10's own, resolved by 10's own function: a second
-    # spelling of "output/tables/sq2" here could drift away from the stage whose
-    # fits this file describes.
-    # PASS-1: results and intermediates under RUN_ROOT (the repository root on
-    # the primary pass, pairs/<pair> under a pass).
+    # 10's own function resolves the output location, so it cannot drift from
+    # the stage whose fits this file describes; under a pass it is below
+    # RUN_ROOT.
     dirs = tr.resolve_out_dirs("final", RUN_ROOT)
     proc_dir, results_dir = dirs["proc_dir"], dirs["results_dir"]
     nfip_path = os.path.join(proc_dir, tr.NFIP_ANALYSIS_FILENAME)
@@ -363,7 +393,7 @@ def main(allow_dirty: bool = False) -> None:
         git=git,
         seed=None,
         extra={
-            **core_io.primary_reads_extra(read_paths),   # PASS-1, ruling 2
+            **core_io.primary_reads_extra(read_paths),   # a pass's primary-tree reads
             "role": ("descriptive per-coefficient decomposition of the fitted "
                      "switching model at tau_hat; estimates nothing new"),
             "caveat": POST_SELECTION_CAVEAT,

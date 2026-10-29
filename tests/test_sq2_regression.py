@@ -1,85 +1,34 @@
-"""test_sq2_regression.py - the SQ2 change ledger
+"""Tests that a change to SQ2 moves exactly what the change ledger declares.
 
-COVERS    capture_sq2_baseline, regression_compare
-PINS      frozen baseline tests/baseline/sq2_current
-FIXTURES  -
-DATA      needs the SQ2 artefacts on disk (duplicates skip); 9 of 41 ids skip
-          without it
-REGISTER  C2; C4-R; CL-1; D-A; D-B; D-C; D-D; D-E; D-F; D-RULE; D10; D2; D3;
-          D4; D5; D6; D7; D8; D9; X-019; X-020
+The tests compare the SQ2 artefacts on disk with the frozen baseline in
+tests/baseline/sq2_current. Every artefact and column a change may move
+is listed in `LEDGER` with its task and reason. An artefact outside the
+ledger must be unchanged, a ledger artefact may change only in its
+declared columns, and every declared change must have happened
+(`test_ledger_entries_are_live`), so stale entries cannot excuse later
+drift.
 
-PURPOSE
--------
-Prove, artefact by artefact, that a change to the SQ2 script family moved
-EXACTLY what it was supposed to move and nothing else.
+Notes
+-----
+Reads the artefacts already on disk and the baseline that
+tests/capture_sq2_baseline.py writes; runs no analysis and never changes
+the baseline. Run the SQ2 chain first, or the comparison is against stale
+artefacts. A missing current artefact fails. Without the baseline every
+test skips with `PENDING_REASON`, because a suite that passed on a
+missing baseline would report no regressions while checking nothing.
 
-The mechanism is the one `tests/test_sq1_regression.py` established, applied to
-the SQ2 artefact set: a declared CHANGE LEDGER. Every artefact and column that a
-commit is ALLOWED to change is listed in `LEDGER` below, with the task that
-changes it and the reason. The test then asserts two things:
+CSV numeric columns are compared within `RTOL`, string columns exactly
+and manifests modulo their volatile keys (tests/regression_compare.py).
+A byte-copied artefact is compared column by column, so an entry may name
+columns. An artefact frozen as SHA-256 plus shape cannot be attributed to
+a column, so `test_ledger_is_well_formed` allows only the whole-file
+licence ("*",) for it.
 
-  1. every artefact NOT on the ledger is identical to the frozen baseline —
-     numerically identical to within `RTOL` for CSV numeric columns, exactly
-     equal for CSV string columns, identical modulo the volatile keys for a run
-     manifest, and identical by SHA-256 and shape for a `hash_shape` artefact;
-
-  2. every artefact ON the ledger changed ONLY in the declared columns — a
-     ledger entry is a licence to change the named columns, never a blanket
-     exemption for the whole file.
-
-An undeclared change fails the test. A declared change that did not happen also
-fails it (`test_ledger_entries_are_live`), so the ledger cannot accumulate stale
-entries that quietly excuse future drift.
-
-THE TWO STRATEGIES, AND WHAT EACH CAN DECLARE
----------------------------------------------
-`tests/capture_sq2_baseline.py` freezes nine artefacts by byte copy and three
-large parquet files as SHA-256 + (rows, columns). That asymmetry has a
-consequence this file enforces rather than hides:
-
-  * a `copy` artefact is compared column by column, so a ledger entry may name
-    individual columns;
-  * a `hash_shape` artefact is compared as a digest, so a difference cannot be
-    attributed to a column. A ledger entry covering one must therefore use the
-    whole-file licence `("*",)`, and `test_ledger_is_well_formed` rejects any
-    column-level entry for such an artefact instead of letting it silently
-    licence nothing.
-
-RETIREMENT
-----------
-A ledger entry describes a TRANSITION from one frozen baseline to the next. Once
-the chain has been run and the baseline re-frozen from that run, the transition
-has happened: the declared columns no longer differ from the baseline, and the
-entry is spent. It is then RETIRED — moved into `RETIRED` below, stamped with
-the date and the reason — rather than deleted, so the record of what changed and
-why survives in this file. `LEDGER` holds only entries that are still live;
-retired entries license nothing and are not checked for liveness.
-
-THE BASELINE, AND WHY THIS SUITE MAY SKIP
------------------------------------------
-`tests/baseline/sq2_current/`, written by `tests/capture_sq2_baseline.py` in the
-AUTHOR's environment. Until she has captured it, the directory does not exist —
-and this module then SKIPS every test with the reason recorded in
-`PENDING_REASON`. It never passes and never fails in that state. A suite that
-passed on a missing baseline would report "no regressions" while checking
-nothing, which is worse than reporting nothing at all.
-
-WHAT THIS FILE MAY NEVER DO
----------------------------
-  * run an analysis script (it compares artefacts already on disk);
-  * re-capture or modify the baseline;
-  * skip an artefact silently — a missing current artefact is a failure, and a
-    missing BASELINE skips the whole module loudly and by name.
-
-RUN
----
-  python -m pytest tests/test_sq2_regression.py -v
-
-If the SQ2 chain has not been run since the last edit, the comparison is against
-stale artefacts. Run the chain first:
-  python src/10_SQ2_indicators.py
-  python src/10_SQ2_threshold.py  --mode final
-  python src/10b_SQ2_robustness.py
+An entry describes the transition between two frozen baselines. Add it
+to `LEDGER`, run the chain and this module, and only then re-capture the
+baseline, because a re-capture overwrites the evidence. A spent entry
+moves into `RETIRED` through `_retire`: it keeps the record of what
+changed and why, licenses nothing and is not checked for liveness.
 """
 
 from __future__ import annotations
@@ -94,9 +43,8 @@ import pytest
 import helpers
 
 # The artefact list, the strategies and the two file primitives come from the
-# capture script rather than being restated here. One source: a list that
-# disagreed with the script that wrote the baseline would be a ledger with a
-# blind spot, and nothing would report it.
+# capture script: a list that disagreed with the script that wrote the baseline
+# would give the ledger a blind spot that nothing reports.
 _TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _TESTS_DIR not in sys.path:
     sys.path.insert(0, _TESTS_DIR)
@@ -121,21 +69,13 @@ from regression_compare import (  # noqa: E402 - the path is set above
     is_licensed,
 )
 
-# The exact reason every test carries while the author's capture is outstanding.
-#
-# The capture HAS happened — the baseline is present and this module has been
-# comparing against it since the author froze it, so the skip below is dormant.
-# The mechanism stays because it is not a one-off: a baseline is re-frozen after
-# every accepted numeric change, and between a `--freeze` that is planned and one
-# that is done, this is what stops the suite reporting "no regressions" while
-# checking nothing. Noted on 2026-08-02 so that a reader who finds "Phase 2
-# pending" does not take it for the current state of the repository.
+# The skip reason while no baseline is captured. The baseline exists, so the
+# skip is dormant; it stays because the baseline is re-captured after every
+# accepted numeric change.
 PENDING_REASON = "sq2 baseline not yet captured by the author (Phase 2 pending)"
 
 BASELINE_PRESENT = os.path.exists(MANIFEST_PATH)
 
-# Module-level: with no baseline there is nothing to compare against, so every
-# test below skips rather than passing vacuously.
 pytestmark = pytest.mark.skipif(not BASELINE_PRESENT, reason=PENDING_REASON)
 
 
@@ -145,30 +85,29 @@ pytestmark = pytest.mark.skipif(not BASELINE_PRESENT, reason=PENDING_REASON)
 
 @dataclass(frozen=True)
 class LedgerEntry:
-    """One declared, intentional change.
+    """One declared, intentional change to an SQ2 artefact.
 
-    artefact  project-relative path, exactly as it appears in MANIFEST.json.
-    columns   the columns this change is allowed to touch. ("*",) licenses the
-              whole file and must carry a reason saying why a column-level
-              declaration was not possible — a changed row COUNT, for example,
-              or a `hash_shape` artefact, which is not compared column-wise at
-              all.
-    change    added | modified | removed | restructured | new_file | moved
-
-              "moved" is a PATH change with identical bytes: the artefact left
-              one location for another and nothing about its contents differs.
-              It needs its own kind because both mechanisms below key on the
-              path — a moved artefact is a NEW key in the baseline and its old
-              key disappears — so without it a path move reads as either a
-              stale entry or an undeclared deletion.
-    task      the brief's task number, so a reviewer can find the intent.
-    reason    why the artefact moves. Read by a human, not by the test.
-
-    retired_on      ISO date the entry was retired, empty while it is live.
-    retired_reason  why it was retired. Both are set by `_retire` when the
-                    declared change has been realised and frozen into the
-                    baseline; a retired entry stays readable here but licenses
-                    nothing, because it is not in `LEDGER`.
+    Attributes
+    ----------
+    artefact : str
+        Project-relative path, exactly as in MANIFEST.json.
+    columns : tuple of str
+        Columns or JSON key paths the change may touch. ("*",) licenses the
+        whole file; its reason must say why no column-level declaration
+        was possible, e.g. a changed row count or a hash_shape artefact.
+    change : str
+        One of added, modified, removed, restructured, new_file, moved.
+        "moved" is a path change with identical bytes. It needs its own kind
+        because the checks key on the path, so a move would otherwise read
+        as a stale entry or an undeclared deletion.
+    task : str
+        Task identifier, so a reviewer can find the intent.
+    reason : str
+        Why the artefact moves; read by a human, not by the test.
+    retired_on : str
+        ISO date the entry was retired; empty while it is live.
+    retired_reason : str
+        Why it was retired; set with `retired_on` by `_retire`.
     """
 
     artefact: str
@@ -182,20 +121,31 @@ class LedgerEntry:
 
 def _retire(entries: tuple[LedgerEntry, ...], on: str,
             reason: str) -> tuple[LedgerEntry, ...]:
-    """Stamp a retirement date and reason onto spent entries."""
+    """Stamp a retirement date and reason onto spent entries.
+
+    Parameters
+    ----------
+    entries : tuple of LedgerEntry
+        Spent entries.
+    on : str
+        ISO date of the retirement.
+    reason : str
+        Why the entries are spent.
+
+    Returns
+    -------
+    tuple of LedgerEntry
+        Copies of `entries` with `retired_on` and `retired_reason` set.
+    """
     return tuple(replace(e, retired_on=on, retired_reason=reason) for e in entries)
 
 
 # ===============================================================
 # RETIREMENT — spent entries, kept for the record
 # ===============================================================
-# TWO groups, concatenated. Each is stamped by its OWN _retire() call, because
-# _retire applies one date and one reason to everything handed to it and the two
-# groups were spent by two different final cycles. Nothing here licenses anything.
-#
-# Group 1 — all four Phase-3/3b entries: realised by the author's factory final
-# (commits 83b91b1 + d2303a9), frozen into the baseline re-captured on
-# 2026-07-31 at d2303a9. They license nothing anymore.
+# Each group has its own _retire() call, because _retire applies one date and
+# one reason to all entries it receives. Nothing retired licenses anything.
+# Retired entries keep their text exactly as committed.
 RETIRED: tuple[LedgerEntry, ...] = _retire((
     LedgerEntry(
         artefact="data/processed/dyn_decomposition_tercile_national.csv",
@@ -253,12 +203,6 @@ RETIRED: tuple[LedgerEntry, ...] = _retire((
 ), on="2026-07-31", reason=(
     "spent: realised by the factory final and absorbed into the baseline "
     "re-frozen on 2026-07-31 (author environment, commit d2303a9)")) + _retire((
-    # Group 2 — the three W4/W5 entries added by task 3 of the brief of
-    # 2026-07-31 rev. b (commit ed80cbe). Realised by the author's W4/W5 final
-    # cycle (factory re-run at f77e264, 12 final at 2c306cd) and absorbed into
-    # the baseline re-frozen the same day. Their text is reproduced exactly as
-    # committed: a retired entry is the project's record of what changed and
-    # why, so retirement moves it, never rewords it.
     LedgerEntry(
         artefact="data/processed/dyn_decomposition_tercile_national.csv",
         columns=("*",),
@@ -314,19 +258,10 @@ RETIRED: tuple[LedgerEntry, ...] = _retire((
 
 
 # ---------------------------------------------------------------
-# ACTIVE
+# PATH MOVES
 # ---------------------------------------------------------------
-# Each commit appends its own entries. An entry is a licence to change the named
-# columns of the named artefact — never a blanket exemption for the file.
-#
-# The three entries below are the D-RULE path move (cleanup brief, Tranche B).
-# They are unusual: the CONTENTS did not change at all. The move was performed by
-# shutil.move with SHA-256 taken before and after, and the digests are identical,
-# so nothing about the numbers was licensed here. What the ledger had to absorb
-# was that the baseline MANIFEST keys were old paths while the artefact list
-# named new ones — which `test_baseline_covers_every_listed_artefact` reported
-# as a mismatch until the author re-froze. That was expected and stated in the
-# brief; it was a re-freeze, not a regression.
+# Three artefacts moved with identical contents; only the baseline keys
+# changed.
 _DRULE_MOVES: tuple[LedgerEntry, ...] = (
     LedgerEntry(
         artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
@@ -365,9 +300,6 @@ _DRULE_MOVES: tuple[LedgerEntry, ...] = (
     ),
 )
 
-# Retired 2026-08-02: the re-freeze has happened — the baseline manifest now
-# carries the new paths and the artefacts are byte-identical, so all three
-# entries are spent.
 RETIRED = RETIRED + _retire(
     _DRULE_MOVES,
     on="2026-08-02",
@@ -377,24 +309,11 @@ RETIRED = RETIRED + _retire(
 )
 
 # ---------------------------------------------------------------
-# UPSTREAM ONLY — the Stage-07 geography repair (2026-08-09)
+# UPSTREAM ONLY — the Stage-07 geography repair
 # ---------------------------------------------------------------
-# 09 writes the two fiar_tract_B19013 parquets and SQ2 reads them. They moved
-# because STAGE 07 changed, not because anything in the SQ2 family did:
-# Connecticut is now harmonised through core_geo, and a retired 2010 tract is
-# reconstructed only where the official relationship makes its 2020 successors a
-# COMPLETE exact partition — merge/many_to_many cases require an allocation rule
-# and are refused, an incomplete successor set is refused, and the withdrawn
-# area-weighted successor-median fallback is gone. The sample is therefore
-# 25,505 tracts in 2023 and 25,486 in 2024, and each row carries two new
-# provenance columns (vintage_topology, income_rescue_method).
-#
-# THIS DECLARES THE UPSTREAM INPUT AND NOTHING ELSE. No SQ2 result is licensed
-# by it and no SQ2 baseline is re-frozen here: 10_SQ2_indicators.py and
-# 10_SQ2_threshold.py have NOT been re-run against the repaired tract files, so
-# every SQ2 artefact must still come back byte-identical to its frozen baseline
-# and this suite is meant to fail if one does not. When SQ2 is recomputed, its
-# own results are declared then — not now, and not by this entry.
+# 09 writes the two fiar_tract_B19013 parquets that SQ2 reads. They moved
+# because stage 07 changed; these entries license the upstream input and no
+# SQ2 result.
 _STAGE07_GEOGRAPHY_UPSTREAM: tuple[LedgerEntry, ...] = tuple(
     LedgerEntry(
         artefact=f"data/processed/fiar_tract_B19013_{year}.parquet",
@@ -417,38 +336,12 @@ _STAGE07_GEOGRAPHY_UPSTREAM: tuple[LedgerEntry, ...] = tuple(
 
 
 # ---------------------------------------------------------------
-# LIVE — the Stage-07 repair's DOWNSTREAM consequences in 10_SQ2_indicators
+# The Stage-07 repair downstream, in 10_SQ2_indicators
 # ---------------------------------------------------------------
-# These seven artefacts already differ from the baseline, so unlike the D3-D9
-# blocks below they satisfy test_ledger_entries_are_live TODAY and belong in
-# LEDGER rather than in PENDING.
-#
-# THE CAUSAL CHAIN, MEASURED RATHER THAN ASSERTED. The repair changed
-# fiar_tract_B19013_2023.parquet (already licensed above). 10_SQ2_indicators
-# reads that file through core_stats.national_income_tercile_cuts to place every
-# tract in an income tercile, and `income_group == "unknown"` means exactly
-# "absent from that panel" -- verified on the live panel: 314 unknown tracts, of
-# which 314 are absent from fiar_tract and 0 are present. So a tract that the
-# repair added to the FIAR panel stops being "unknown" and joins a tercile.
-#
-# THE DECISIVE EVIDENCE THAT NOTHING ELSE MOVED. In
-# dyn_decomposition_tercile_national.csv the tercile counts move by
-# +26 / +86 / +165 with unknown at -277 -- and 26 + 86 + 165 - 277 = 0. The
-# CER sample is 24,528 tracts before and after. The "ALL" row, which is computed
-# over that whole sample and is INDEPENDENT of the income grouping, is identical
-# to 1e-12 in every one of its nine numeric fields (n_tracts,
-# total_coverage_change, extensive_component, intensive_component,
-# extensive_share, intensive_share, baseline_coverage, ext_rate, cushion_rate).
-#
-# That is what rules out the nine commits between the baseline's indicator run
-# (bf1d471, 2026-07-31) and the current one (097c736, 2026-08-09) -- the sq2_core
-# extractions, the dead-name deletions, the mode rename. An indicator formula, a
-# roll-up, a sample rule or a deductible map that had moved would have moved the
-# ALL row too. None did. The ONLY thing that changed is which income group each
-# of an unchanged set of tracts belongs to.
-#
-# The tercile cut points moved accordingly, from (75330, 106300) to
-# (75313.0, 106391.81), which is the same repair reaching the same function.
+# 10_SQ2_indicators cuts its income terciles on fiar_tract_B19013_2023
+# (core_stats.national_income_tercile_cuts), and "unknown" means absent from
+# that panel. Tracts the repair added to the panel joined a tercile; the "ALL"
+# row of the decomposition stayed identical, so only the grouping moved.
 _STAGE07_GEOGRAPHY_DOWNSTREAM: tuple[LedgerEntry, ...] = (
     LedgerEntry(
         artefact="data/processed/dyn_income_group_national.csv",
@@ -576,22 +469,11 @@ _STAGE07_GEOGRAPHY_DOWNSTREAM: tuple[LedgerEntry, ...] = (
 )
 
 # ---------------------------------------------------------------
-# D-A — no multiplicity correction anywhere in SQ2 (commit 1a, 2026-08-20)
+# D-A — no multiplicity correction anywhere in SQ2
 # ---------------------------------------------------------------
-# docs/decisions_sq2.md, entry D-A. CER, CDI and DII are three separate
-# questions about three separate margins; each is now concluded on its OWN RAW p
-# at H3_ALPHA. The Holm columns are removed rather than blanked, because a column
-# named for a correction that is not applied invites a reader to go looking for
-# the adjusted number.
-#
-# WHY EVERY ENTRY IS COLUMN-LEVEL AND NOT ("*",). This change is precisely
-# locatable: no estimate moves. tau_hat, both regime lines, every standard error
-# and every raw p are BIT-IDENTICAL to the frozen baseline in all three tables
-# (verified before the ledger was written), and commit 1a leaves the threshold
-# grid untouched — the grid change is commit 1b and will carry its own entries.
-# A whole-file licence here would hide that, and would also hide the one thing
-# worth seeing: `slope_increase_supported` is NOT in any list below, because no
-# outcome's slope flag flipped. Only the EXISTENCE flag moved, and only for CER.
+# docs/decisions_sq2.md, D-A. CER, CDI and DII are three separate questions,
+# each concluded on its own raw p at H3_ALPHA; the Holm columns are removed.
+# The entries are column-level because no estimate moved.
 _DA_NO_MULTIPLICITY: tuple[LedgerEntry, ...] = (
     LedgerEntry(
         artefact="output/tables/sq2/robustness/threshold_h2_year_change.csv",
@@ -632,34 +514,11 @@ LEDGER: tuple[LedgerEntry, ...] = (
 
 
 # ---------------------------------------------------------------
-# PENDING — declared here, moved into LEDGER by the AUTHOR's final run
+# D2 — bivariate, fully switching primary model
 # ---------------------------------------------------------------
-# D2 (2026-08-07): the primary model became BIVARIATE and fully switching, and
-# the completeness filter stopped naming the controls. See docs/decisions_sq2.md
-# entry D2 and preregistration Entry 6 (ratified 2026-08-07).
-#
-# WHY THESE SIT IN PENDING AND NOT IN LEDGER. The code change is done; the
-# artefacts on disk are not, because only the author may produce them. Until she
-# re-runs the chain, every artefact below still MATCHES the frozen baseline, and
-# a LEDGER entry declaring a change that has not happened fails
-# test_ledger_entries_are_live -- correctly, since that test exists to stop the
-# ledger accumulating declarations nobody realised. So they wait here.
-#
-# THE ORDER MATTERS, and it is not the obvious one:
-#   1. author runs   src/10_SQ2_threshold.py --mode final,  then
-#                    src/10b_SQ2_robustness.py
-#   2. MOVE these entries into LEDGER
-#   3. python -m pytest tests/test_sq2_regression.py   <- the actual check: it
-#      proves the run moved exactly these artefacts and nothing else. This step
-#      is the whole point and CANNOT be done after a re-freeze, because a
-#      re-freeze overwrites the evidence it compares against.
-#   4. python tests/capture_sq2_baseline.py            <- only now
-#   5. retire the entries with _retire(), dated, naming the freeze.
-#
-# EVERY ENTRY IS A WHOLE-FILE LICENCE, and each says why below. That is a real
-# loss of precision and is not hidden: this change moves the model, the sample
-# and two artefact schemas at once, so there is no subset of columns that could
-# honestly be named.
+# docs/decisions_sq2.md, D2, and docs/preregistration_sq2.md, Entry 6. It moved
+# the model, the sample and two schemas at once, so every entry is a
+# whole-file licence.
 _D2_BIVARIATE: tuple[LedgerEntry, ...] = (
     LedgerEntry(
         artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
@@ -745,11 +604,6 @@ _D2_BIVARIATE: tuple[LedgerEntry, ...] = (
     ),
 )
 
-# NOT declared, and deliberately: 10_SQ2_indicators.py was not touched, so
-# sq2_indicators_manifest.json, the four dyn_*_national.csv files and the two
-# dyn_panel_tract parquets must come back byte-identical. So must the two
-# fiar_tract_B19013 parquets, which 09 writes. If any of them moves, that is an
-# undeclared change and this suite is meant to fail on it.
 RETIRED = RETIRED + _retire(
     _D2_BIVARIATE,
     on="2026-08-07",
@@ -761,54 +615,26 @@ RETIRED = RETIRED + _retire(
             "environment (python 3.12.13)"),
 )
 # ---------------------------------------------------------------
-# PENDING — D3, the one-sided confirmatory slope test (2026-08-07)
+# D3 — the one-sided confirmatory slope test
 # ---------------------------------------------------------------
-# The confirmatory slope null became the INEQUALITY H0: delta_beta <= 0 (H1:
-# delta_beta > 0), replacing the two-sided H0: delta_beta = 0. See
-# docs/decisions_sq2.md entry D3.
-#
-# SAME PLACE, SAME REASON AS D2 BEFORE IT: the code change is done, the artefacts
-# are not, because only the author may produce them. Until she re-runs, both files
-# below still MATCH the frozen baseline and a LEDGER entry would fail
-# test_ledger_entries_are_live. The procedure is the one D2 used, unchanged:
-#   1. author runs  src/10_SQ2_threshold.py --mode final,  then
-#                   src/10b_SQ2_robustness.py
-#   2. MOVE this block into LEDGER  (LEDGER = _D3_ONE_SIDED_SLOPE)
-#   3. python -m pytest tests/test_sq2_regression.py   <- the actual check
-#   4. python tests/capture_sq2_baseline.py            <- only now
-#   5. retire with _retire(), dated, naming the freeze.
-#
-# THESE ARE COLUMN-LEVEL LICENCES, NOT WHOLE-FILE ONES, and that is the point.
-# D2 moved the model and the sample, so nothing narrower than ("*",) was honest.
-# D3 moves neither: the estimator, the grid, the sample, the seeds and the draw
-# generation are untouched, and a different TAIL of the same bootstrap
-# distribution is read. So tau_hat, both cluster CI bounds, both regime slopes,
-# beta_difference and its CI, every existence column and every level-jump column
-# must come back IDENTICAL, and naming only the slope columns is what asserts it.
-# Measured in smoke mode before this was written: tau_hat is bit-identical to the
-# baseline for all three outcomes.
-#
-# EXPECTED NOT TO MOVE, and therefore deliberately NOT declared:
-#   shape_label, slope_evidence, outcome_h3_verdict (summary) and shape_label,
-#   verdict (robustness). In the frozen baseline no outcome of the summary has a
-#   supported slope change and every shape_label reads "No statistically clear
-#   slope change"; the one-sided p-values are near the corresponding two-sided
-#   half and stay far above H3_ALPHA, so no verdict should flip. If one does, this
-#   entry is INCOMPLETE rather than wrong -- extend it with the column and the
-#   reason instead of widening it to ("*",).
+# The slope null became H0: delta_beta <= 0 (H1: delta_beta > 0) instead of the
+# two-sided H0: delta_beta = 0 (docs/decisions_sq2.md, D3). The estimator,
+# grid, sample and draws are unchanged and only another tail of the same
+# bootstrap distribution is read, so naming only the slope columns asserts
+# that everything else stayed identical.
 _D3_ONE_SIDED_SLOPE: tuple[LedgerEntry, ...] = (
     LedgerEntry(
         artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
         columns=(
-            # GONE — the two-sided confirmatory test and everything that served it
+            # Removed: the two-sided confirmatory test and what served it
             "slope_change_p_raw_two_sided", "slope_change_p_holm_two_sided",
             "slope_change_p_centered_two_sided", "slope_change_p_centered_holm_two_sided",
             "slope_change_methods_agree", "slope_change_supported",
             "slope_change_p_conditional_two_sided", "slope_change_p_conditional_one_sided",
-            # GONE — the Stage-4A quantity under its old name and its old interval
+            # Removed: the Stage-4A quantity under its old name, with its interval
             "beta_difference", "beta_difference_ci_low", "beta_difference_ci_high",
             "beta_difference_per_0p1pp_fiar",
-            # NEW — the one-sided test, and the quantity renamed to match its null
+            # Added: the one-sided test, and the quantity renamed to match its null
             "slope_hypothesis",
             "slope_p_one_sided", "slope_p_one_sided_holm", "slope_increase_supported",
             "delta_beta", "delta_beta_se", "delta_beta_z", "delta_beta_per_0p1pp_fiar",
@@ -869,56 +695,12 @@ _D3_ONE_SIDED_SLOPE: tuple[LedgerEntry, ...] = (
     ),
 )
 
-# NOT declared, and deliberately: threshold_h3_hbs.csv depends on CER's tau_hat,
-# which does not move, so it must come back byte-identical. So must
-# threshold_h2_year_change.csv and diagnostics/sq2_collinearity_by_regime.csv --
-# H2 is two-sided and untouched by D3, and the collinearity diagnostic reads no
-# slope p-value at all. So must sq2_robustness_manifest.json: 10b writes the same
-# outputs from the same inputs. If any of them moves, that is an undeclared change
-# and this suite is meant to fail on it.
 # ---------------------------------------------------------------
-# PENDING — D9, the H3 semantic safeguard (2026-08-10)
+# D9 — the H3 semantic safeguard
 # ---------------------------------------------------------------
-# The fitted level shift J = Yhat(tau+) - Yhat(tau-) is DESCRIPTIVE, because no
-# formal continuity/jump test is conducted for it. It therefore contributes
-# nothing to the H3 verdict, and three columns were added to the summary so that
-# an artefact says so rather than relying on a reader knowing it. See
-# docs/decisions_sq2.md entry D9.
-#
-# SAME PLACE AND SAME REASON AS D2 AND D3 BEFORE IT: the code change is done, the
-# artefact is not, because only the author may produce it. Until she re-runs,
-# threshold_h3_summary.csv still MATCHES the frozen baseline and a LEDGER entry
-# would fail test_ledger_entries_are_live. Procedure unchanged:
-#   1. author runs  src/10_SQ2_threshold.py --mode final,  then
-#                   src/10b_SQ2_robustness.py
-#   2. MOVE this block into LEDGER  (with the D3 block; see step 2 note below)
-#   3. python -m pytest tests/test_sq2_regression.py   <- the actual check
-#   4. python tests/capture_sq2_baseline.py            <- only now
-#   5. retire with _retire(), dated, naming the freeze.
-#
-# THIS IS A SEMANTIC / PROVENANCE CHANGE, NOT A RESULT CHANGE. Not one estimate
-# moves because of it: no estimator, test, p-value, threshold estimate,
-# confidence set, bootstrap or decision rule was touched by D9. The three columns
-# are prose ABOUT quantities that were already in the file.
-#
-# THREE COLUMNS, NOT TWO. The author's instruction named
-# fitted_pattern_descriptive and level_shift_inferential_status. The live code
-# writes a third beside them, level_shift_descriptive_note, which carries the
-# per-outcome sentence with the level shift's MAGNITUDE in percentage points.
-# It is declared here because the ledger must describe what the code does, not
-# what the instruction anticipated; leaving it undeclared would make the final
-# run fail on an undeclared column.
-#
-# NO RENAME IS DECLARED, and that is deliberate. An intermediate working-tree
-# column named h3_threshold_pattern existed between the D8 and D9 edits of
-# 2026-08-10 and was renamed to fitted_pattern_descriptive before anything was
-# run. It never reached this baseline, any committed artefact or any thesis
-# output (verified: `git log -S h3_threshold_pattern -- tests/baseline/
-# output/tables/sq2/` is empty, and the frozen summary does not contain the
-# string). Declaring a removal of a column the baseline never held would be a
-# declaration of a change that did not happen, which is exactly what
-# test_ledger_entries_are_live exists to catch. So this is an ADDITION of three
-# columns and nothing else.
+# The fitted level shift J = Yhat(tau+) - Yhat(tau-) is descriptive, because no
+# continuity or jump test is run for it, so it does not enter the H3 verdict.
+# Three summary columns say so (docs/decisions_sq2.md, D9); no estimate moves.
 _D9_SEMANTIC_SAFEGUARD: tuple[LedgerEntry, ...] = (
     LedgerEntry(
         artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
@@ -948,33 +730,13 @@ _D9_SEMANTIC_SAFEGUARD: tuple[LedgerEntry, ...] = (
     ),
 )
 
-# NOT declared, and deliberately: threshold_h3_robustness.csv gains NONE of these
-# three columns -- 10b builds its own frame and does not call build_h3_summary,
-# verified by AST over its dict literals. Nor do threshold_h3_hbs.csv,
-# threshold_h2_year_change.csv or sq2_robustness_manifest.json, which D9 does not
-# touch at all. If any of them moves, that is an undeclared change and this suite
-# is meant to fail on it.
 
 # ---------------------------------------------------------------
-# PENDING — D4, D5, D6 and D7/D8 (2026-08-07 .. 2026-08-10)
+# D4, D5, D6 and D7/D8
 # ---------------------------------------------------------------
-# ALL FOUR ARE CODE-COMPLETE AND ARTEFACT-PENDING, exactly like D3 and D9. The
-# threshold artefacts on disk are byte-identical to this baseline in every one of
-# the six files the SQ2 baseline freezes for them, so a LEDGER entry for any of
-# them would fail test_ledger_entries_are_live today. Measured, not assumed: of
-# the fifteen frozen artefacts only nine differ, and not one of the nine is a
-# threshold artefact.
-#
-# The column lists below are therefore PREDICTIONS of the schema the author's
-# final run will produce. They were derived from the live source rather than
-# guessed: an AST walk of build_h3_summary()'s dict literals gives the exact
-# column set the current code emits (75 columns), compared against this
-# baseline's 76. build_h3_summary uses no ** spread and no loop pass-through, so
-# that column set is complete.
-#
-# 87 columns differ in total (44 removed, 43 added), and EVERY ONE is attributed:
-# D3=20, D4=7, D6=30, D7/D8=27, D9=3. UNEXPLAINED = 0. Verified against the
-# frozen baseline and the live build_h3_summary() schema on 2026-08-10.
+# The column lists were derived from build_h3_summary()'s dict literals. All 87
+# summary columns that differ (44 removed, 43 added) are attributed: D3=20,
+# D4=7, D6=30, D7/D8=27, D9=3.
 _D4_EQUAL_TRACT: tuple[LedgerEntry, ...] = (
     LedgerEntry(
         artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
@@ -999,15 +761,10 @@ _D4_EQUAL_TRACT: tuple[LedgerEntry, ...] = (
     ),
 )
 
-# D5 - `imposed_cer_tau` genuinely imposes the threshold (2026-08-07).
-# NO ENTRY IS MANUFACTURED FOR IT HERE. D5 changes only the imposed-tau ROWS of
-# threshold_h3_robustness.csv, and that file is currently byte-identical to the
-# baseline, so there is nothing live to declare. When the author re-runs, D5's
-# movement lands in columns this ledger already declares for D3 and D4 on that
-# same file; the ledger has no row-level scope, so a separate D5 entry naming the
-# same columns would license nothing extra and would read as a second, competing
-# declaration of the same cells. Recorded here so the absence is a decision
-# rather than an oversight.
+# D5 (`imposed_cer_tau` imposes the threshold) has no entry on purpose. It
+# changes only the imposed-tau rows of threshold_h3_robustness.csv, in columns
+# that D3 and D4 already declare; the ledger has no row-level scope, so a D5
+# entry would license nothing extra.
 
 _D6_HANSEN_LR_SET: tuple[LedgerEntry, ...] = (
     LedgerEntry(
@@ -1049,11 +806,10 @@ _D7_D8_METHOD_LOCK: tuple[LedgerEntry, ...] = (
     LedgerEntry(
         artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
         columns=("shape_label", "slope_evidence",
-                 # Stage 3 now reports BOTH regime intercepts beside both slopes,
-                 # which is the same "show the two fitted lines" change as the
-                 # fitted_*_at_tau columns below. Moved here from D3 on 2026-08-10:
-                 # they are not part of the slope HYPOTHESIS, they are part of the
-                 # fitted-model REPORTING.
+                 # Stage 3 reports both regime intercepts beside both slopes, the
+                 # same "show the two fitted lines" change as the fitted_*_at_tau
+                 # columns below: fitted-model reporting, not the slope
+                 # hypothesis.
                  "alpha_below", "alpha_above",
                  "level_jump", "level_jump_ci_low", "level_jump_ci_high",
                  "level_jump_p_raw_two_sided", "level_jump_p_holm_two_sided",
@@ -1085,55 +841,21 @@ _D7_D8_METHOD_LOCK: tuple[LedgerEntry, ...] = (
     ),
 )
 
-# RESOLVED 2026-08-10 — n_before_completeness_filter and n_full_exit_retained.
-# Both were in this baseline, both are computed by estimate_outcome_h3, and both
-# stopped being EMITTED as summary columns in bbf7c5a "WIP: SQ2 refactor through
-# Stage 2 diagnostics" (2026-08-07) with no decision approving it. Rather than
-# ledger a schema regression nobody approved, the two lines were RESTORED to
-# build_h3_summary. The file is back on the baseline schema for those two
-# columns, so they need no licence here and none is given: after the final run
-# they must come back with values, not vanish. If either disappears again this
-# suite is meant to fail on it.
+# n_before_completeness_filter and n_full_exit_retained get no licence: they
+# stay in build_h3_summary, and the suite fails if either disappears.
 
 PENDING_UNTIL_AUTHOR_FINAL_RUN: tuple[LedgerEntry, ...] = (
     _D3_ONE_SIDED_SLOPE + _D4_EQUAL_TRACT + _D6_HANSEN_LR_SET
     + _D7_D8_METHOD_LOCK + _D9_SEMANTIC_SAFEGUARD)
 
-# STEP 2 OF THE PROCEDURE, EXECUTED 2026-08-10. The author's final runs are done
-# -- 10_SQ2_threshold.py --mode final at commit 6478707 and 10b_SQ2_robustness.py
-# at d9634bd, both against a clean tree -- so the pending declarations are now
-# LIVE and test_ledger_entries_are_live checks them for real. It sits HERE and
-# not at the LEDGER assignment further up because the pending blocks are not
-# defined yet at that point.
-
 # ===============================================================
-# POST-FINAL-RUN RECONCILIATION (2026-08-10)
+# FINAL-RUN RECONCILIATION
 # ===============================================================
-# The pending blocks above were PREDICTIONS, derived from build_h3_summary()'s
-# source before the final run existed. They were right about the schema and
-# incomplete about everything the schema does not capture: values that move
-# because an upstream sample moved, artefacts other than the summary, and the
-# robustness file's own copy of the same schema changes.
-#
-# These entries close that gap against the artefacts that now exist. Each names
-# its causal chain, and each distinguishes a DIRECT change (the decision changes
-# this field) from a DOWNSTREAM one (the decision moved an upstream quantity and
-# this is derived from it).
-#
-# THE TWO UPSTREAM FACTS THAT DRIVE MOST OF IT, both already licensed above:
-#
-#   (1) THE SAMPLE MOVED. fiar_tract_B19013_2023.parquet changed in the Stage-07
-#       geography repair, and 10_SQ2_threshold's CT harmonisation put the SQ2
-#       threshold path on the same tract keys. CER: 26,309 -> 25,505 tracts and
-#       2,002 -> 2,014 counties; CDI/DII: 23,690 -> 23,462 and 1,916 -> 1,924.
-#       The county gain is Connecticut's planning regions joining; the tract loss
-#       is the repair's exact-partition restriction on vintage rescue.
-#
-#   (2) THE ESTIMATOR MOVED. D4 replaced policy weighting with equal-tract
-#       weighting, so every estimate computed on that sample moves with it.
-#
-# Anything derived from either moves as a matter of arithmetic. That is stated
-# per entry rather than waved at.
+# The blocks above predicted the schema from source. These entries add what
+# the schema does not capture: values that moved because the sample moved
+# (the Stage-07 repair and the CT harmonisation) or the estimator moved (D4,
+# equal-tract weighting), artefacts other than the summary, and the robustness
+# file's copy of the same schema changes.
 _FINAL_RUN_RECONCILIATION: tuple[LedgerEntry, ...] = (
 
     # ---- threshold_h3_summary.csv: the 15 the predictions missed ----------
@@ -1292,12 +1014,6 @@ _FINAL_RUN_RECONCILIATION: tuple[LedgerEntry, ...] = (
     ),
 )
 
-# STEP 5 OF THE PROCEDURE, EXECUTED 2026-08-10: every licence above is SPENT.
-# The baseline was re-captured from the final artefacts (commit f5c4161), so the
-# declared differences no longer exist to be licensed and test_ledger_entries_are_live
-# would fail on all twenty -- correctly, because that test exists to stop the
-# ledger accumulating exemptions nobody realised. They are retired rather than
-# deleted, so the record of what moved and why survives in this file.
 RETIRED = RETIRED + _retire(
     _STAGE07_GEOGRAPHY_UPSTREAM + _STAGE07_GEOGRAPHY_DOWNSTREAM
     + PENDING_UNTIL_AUTHOR_FINAL_RUN + _FINAL_RUN_RECONCILIATION,
@@ -1310,47 +1026,12 @@ RETIRED = RETIRED + _retire(
             "baseline re-captured at commit f5c4161."))
 
 # ===============================================================
-# LIVE — D10: canonical environment migration 3.14.6 -> 3.12.13 (2026-08-11)
+# D10 — the move to the Python 3.12.13 environment
 # ===============================================================
-# WHAT HAPPENED, AND WHAT DID NOT
-#
-# The SQ2 chain was re-run, unchanged, under the author's actual thesis
-# environment: miniforge3/envs/python_course, CPython 3.12.13 conda-forge win-64.
-# The previous freeze had been produced under a standalone CPython 3.14.6 that no
-# other stage in this repository has ever used. NO METHOD, NO SPECIFICATION AND
-# NO INPUT MOVED, and that is verified rather than asserted: both manifests record
-# an IDENTICAL config block (seed 42, n_boot 2000 primary / 500 robustness,
-# mode=final, alpha 0.05, trim 0.15, min_regime_frac 0.10, spec fully_switching,
-# equal-tract weighting, CBO FIAR, q_col FIAR_median) and IDENTICAL input sha256
-# digests. Only /environment, /executed_utc, /git and /runtime_seconds differ, and
-# all four are already in VOLATILE_MANIFEST_KEYS, so no manifest key is declared
-# below and none needs to be.
-#
-# WHY THERE IS ANYTHING TO DECLARE AT ALL
-#
-# Of the fifteen frozen artefacts, TWELVE are byte-identical across the two
-# interpreters — including threshold_h3_hbs.csv, all 5,950,128 bytes and 25,505
-# per-tract rows of it, and threshold_h2_year_change.csv with its county-block
-# bootstrap p-values. Byte-identity there pins the estimation sample, the regime
-# split and tau_hat exactly.
-#
-# In the two summary artefacts every DECISION field is likewise bit-identical:
-# tau_hat and tau_hat_pct to the last digit for all three outcomes, n_tracts /
-# n_below / n_above / n_counties, existence_p_raw and existence_p_holm,
-# threshold_supported, slope_increase_supported, outcome_h3_verdict, and the whole
-# Hansen LR set — n_candidates, n_accepted, n_components (14 / 39 / 1) and the
-# exact component boundary strings.
-#
-# What moves is last-bit arithmetic noise in continuous estimates, and the ledger
-# already tolerates that: RTOL is 1e-12 and absorbs all but EIGHT column-instances,
-# which land between 1.2e-12 and 3.3e-12 — one to three parts in a trillion, just
-# over a threshold chosen for CSV round-tripping rather than for cross-interpreter
-# arithmetic. Those eight are declared here individually.
-#
-# THE DECLARATION IS DELIBERATELY THIS SMALL. A ('*',) whole-file licence would
-# have been easier to write and would have licensed the two artefacts that carry
-# every H3 conclusion in the thesis, permanently, on the strength of a rounding
-# difference. Each column below is named because each one, measurably, moved.
+# The unchanged SQ2 chain re-run under another interpreter moved only
+# last-bit noise. RTOL absorbs all but eight column instances (1.2e-12 to
+# 3.3e-12 relative), which are named one by one; a whole-file licence would
+# have covered the artefacts that carry every H3 conclusion.
 _D10_ENVIRONMENT_MIGRATION: tuple[LedgerEntry, ...] = (
     LedgerEntry(
         artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
@@ -1402,11 +1083,6 @@ _D10_ENVIRONMENT_MIGRATION: tuple[LedgerEntry, ...] = (
     ),
 )
 
-# RETIRED the same day it was declared, which is correct rather than hasty: D10
-# licensed a difference between two FROZEN states, and the moment the 3.12.13
-# artefacts became the baseline that difference stopped existing. Left in the file
-# so the migration stays readable -- this is the only record that the canonical
-# SQ2 numbers once came from a different interpreter, and what exactly that cost.
 RETIRED = RETIRED + _retire(
     _D10_ENVIRONMENT_MIGRATION,
     on="2026-08-11",
@@ -1419,19 +1095,11 @@ RETIRED = RETIRED + _retire(
             "frozen into the SQ2 baseline re-captured at commit 2c6ce41."))
 
 # ---------------------------------------------------------------
-# D-B — regime-size floor replaces the quantile trim (commit 1b, 2026-08-20)
+# D-B — regime-size floor replaces the quantile trim
 # ---------------------------------------------------------------
-# docs/decisions_sq2.md, entry D-B. TRIM_FRACTION is deleted and MIN_REGIME_FRAC
-# goes 0.10 -> 0.05, so the threshold GRID changes and every quantity estimated
-# AT tau_hat moves with it. That is the single declared numeric change of 1b.
-#
-# WHAT DID NOT MOVE, and why the entries are column-level rather than ("*",):
-# the SAMPLE is untouched. n_tracts, n_counties, sample_definition,
-# n_before_completeness_filter, n_full_exit_retained, the outcome labels, the
-# weighting/dependence/heteroskedasticity strings and every D-A column from 1a
-# are all absent from the lists below, because they are identical to the
-# baseline. Naming the moved columns is what makes that visible; a whole-file
-# licence would assert nothing.
+# docs/decisions_sq2.md, D-B. MIN_REGIME_FRAC replaces TRIM_FRACTION, so the
+# threshold grid and every quantity estimated at tau_hat move. The sample does
+# not, so the entries name the moved columns wherever the row set allows.
 _DB_REGIME_FLOOR: tuple[LedgerEntry, ...] = (
     LedgerEntry(
         artefact="output/tables/sq2/robustness/threshold_h3_robustness.csv",
@@ -1469,7 +1137,7 @@ _DB_REGIME_FLOOR: tuple[LedgerEntry, ...] = (
 
 # ---------------------------------------------------------------
 # C2 — intersection-union Stage 4A, censoring controls, two candidates
-#      (D-C / D-D / D-E / D-F, 2026-08-20)
+#      (docs/decisions_sq2.md, D-C to D-F)
 # ---------------------------------------------------------------
 _C2_SPECIFICATION: tuple[LedgerEntry, ...] = (
     LedgerEntry(
@@ -1543,32 +1211,18 @@ _C2_SPECIFICATION: tuple[LedgerEntry, ...] = (
     ),
 )
 
-# THE LIVE LEDGER. This assignment is the authoritative one -- every LEDGER
-# binding above it is superseded here, so a declaration that is not named below
-# licenses nothing however it was grouped earlier in the file.
-# [2026-09-15: superseded in turn by the post-re-freeze LEDGER assignment after
-#  _REFREEZE_2026_09; the note below is the record of 2026-08-20.]
-#
-# Live: _DA_NO_MULTIPLICITY (commit 1a) and _DB_REGIME_FLOOR (commit 1b), both
-# 2026-08-20, each defined above with a column-level entry per artefact wherever
-# the comparison allows one. Everything else is retired and licenses nothing; the
-# next UNDECLARED change to any SQ2 artefact is meant to fail this suite.
-#
-# threshold_h2_year_change.csv is NOT in _DB_REGIME_FLOOR, deliberately: H2 does
-# not estimate a threshold, so the grid change cannot reach it, and it is
-# bit-identical to the 1a run. Its 1a entry stays live for the Holm columns.
+# threshold_h2_year_change.csv is not in _DB_REGIME_FLOOR: H2 estimates no
+# threshold, so the grid change cannot reach it.
 # ---------------------------------------------------------------
 # Per-cell intermediates — every cell writes, every consumer selects
-# (2026-08-21)
 # ---------------------------------------------------------------
 _CELL_INTERMEDIATES: tuple[LedgerEntry, ...] = (
     LedgerEntry(
         artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
-        # ONLY the added column is declared. test_ledger_entries_are_live checks
-        # each named column against diff_artefact's changed set, and a column
-        # that is GONE never appears there -- naming `wrote_intermediates` here
-        # reads as a stale declaration and fails liveness. The drop is recorded
-        # in the reason below, which is where it is legible anyway.
+        # Only the added column is declared: test_ledger_entries_are_live checks
+        # each named column against diff_artefact's changed set, where a removed
+        # column never appears, so naming `wrote_intermediates` would fail
+        # liveness. The reason records the drop.
         columns=("intermediates_stem",),
         change="modified",
         task="per-cell intermediates (2026-08-21)",
@@ -1591,7 +1245,7 @@ _CELL_INTERMEDIATES: tuple[LedgerEntry, ...] = (
 )
 
 # ---------------------------------------------------------------
-# Part C — the HLS grid-bootstrap set replaces Stage 2b (2026-08-23)
+# Part C — the HLS grid-bootstrap set replaces Stage 2b
 # ---------------------------------------------------------------
 _PARTC_HLS_SET: tuple[LedgerEntry, ...] = (
     LedgerEntry(
@@ -1609,27 +1263,11 @@ _PARTC_HLS_SET: tuple[LedgerEntry, ...] = (
 )
 
 # ===============================================================
-# THE ONE RE-FREEZE (2026-09-14) — STEP 1: DECLARED, NOT YET LIVE
-#   (STEP 2 EXECUTED 2026-09-15, tranche C4-R: see the retirement below the block.
-#    The paragraph that follows is the STEP-1 record, left as it was written.)
+# THE RE-FREEZE ON THE OPENFEMA V2 RE-PULL
 # ===============================================================
-# These are PREDICTIONS derived from source, exactly as the pending blocks of
-# 2026-08-10 were: the changes are committed in the CODE (pre-freeze-prep,
-# 1657ca7) but no artefact on disk carries them yet, because the author has not
-# re-run the chain. Declaring them LIVE now would fail
-# test_ledger_entries_are_live for the right reason — the declared change has
-# not happened — so this block is deliberately NOT added to LEDGER below.
-#
-# STEP 2, at the re-freeze: add _REFREEZE_2026_09 to LEDGER, let
-# test_ledger_entries_are_live verify each declared change against the author's
-# fresh artefacts, and only then re-capture the baseline. Re-capturing first
-# would make the transition invisible and the entries stale in one step.
-#
-# WHAT IS DECLARED, AND WHAT IS NOT. Only the two INTENTIONAL schema deltas of
-# pre-freeze-prep. The re-pull's own value movements are NOT ledgered: a ledger
-# entry licenses a named column, and the 2026-08-25 OpenFEMA v2 re-pull moves
-# essentially every number in every artefact, which is a baseline REPLACEMENT
-# and not a licensable transition. That replacement is what the re-freeze is.
+# Only the intentional schema changes are declared. The re-pull moved nearly
+# every number in every artefact, which is a baseline replacement, not a
+# licensable transition.
 _REFREEZE_2026_09: tuple[LedgerEntry, ...] = (
     LedgerEntry(
         artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
@@ -1671,22 +1309,6 @@ _REFREEZE_2026_09: tuple[LedgerEntry, ...] = (
     ),
 )
 
-# STEP 2, EXECUTED 2026-09-15 (tranche C4-R). _REFREEZE_2026_09 was added to the
-# live ledger beside every entry already in it, and liveness was measured BEFORE
-# anything was retired, in a throwaway worktree at 05ce105 — run B's final
-# artefacts against the baseline as it stood before 811796a re-captured it — with
-# this file as it is now minus the retirement below:
-#
-#   git worktree add --detach C:\wt_verify 05ce105
-#   python -m pytest -o addopts="" -p no:cacheprovider \
-#       tests/test_sq2_regression.py::test_ledger_entries_are_live         PASSED
-#
-# and entry by entry with the test's own branch logic: 11 of 11 declared changes
-# LIVE (D-A 2, D-B 2, C2 2, cell intermediates 1, Part C 1, re-freeze 3 — the
-# re-freeze summary entry includes eta_bandwidth, which is live as an ADDED column
-# although its values are structurally null, X-020), and the 2 C2 new_file entries
-# skipped as new files. At the re-freeze tip (1d99e59) the same 11 are identical to
-# the re-captured baseline: every one is spent, and is retired here together.
 RETIRED = RETIRED + _retire(
     _DA_NO_MULTIPLICITY + _DB_REGIME_FLOOR
     + tuple(e for e in _C2_SPECIFICATION if e.change != "new_file")
@@ -1699,19 +1321,8 @@ RETIRED = RETIRED + _retire(
 )
 
 # ===============================================================
-# CL-1 B5 (2026-09-16) — STEP 1: DECLARED, NOT YET LIVE
+# eta_bandwidth removed; the HLS set enters the baseline
 # ===============================================================
-# Two intentional schema changes, committed in the CODE with this block but not
-# yet on disk: the author's final run (10 -> 10b -> 10e) realises them. Adding
-# them to LEDGER now would fail test_ledger_entries_are_live for the right
-# reason -- the declared change has not happened -- so the block is staged
-# here and NOT in LEDGER, the re-freeze form.
-#
-# STEP 2, after that run: add _B5_2026_09 to LEDGER; test_ledger_entries_are_live
-# must report both LIVE; add threshold_h3_hls_set.csv to ARTEFACTS in
-# tests/capture_sq2_baseline.py (B5a); re-capture the baseline; retire both
-# entries; re-measure the threshold_h3_summary.csv pin in
-# tests/test_pass_invariance.py (n_columns 103 -> 102).
 _B5_2026_09: tuple[LedgerEntry, ...] = (
     LedgerEntry(
         artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
@@ -1740,17 +1351,6 @@ _B5_2026_09: tuple[LedgerEntry, ...] = (
     ),
 )
 
-# THE LIVE LEDGER after the re-freeze: only the two C2 new_file entries. Neither
-# artefact is in the SQ2 baseline artefact set, so neither was ever spent, and
-# whether they are captured depends on whether the thesis cites them —
-# pending citation decision (appendix), 2026-09-15. Kept, not retired, and not
-# added to any baseline in this tranche. Every other change to an SQ2 artefact is
-# undeclared drift again and is meant to fail this suite.
-# CL-1 B5 STEP 2 (2026-09-16). Part 1 (commit A) put _B5_2026_09 in LEDGER and
-# measured both entries LIVE against the pre-capture baseline (the register
-# entry "CL-1 B5 step 2, part 1" holds the verbatim output). Part 2 (this
-# commit) re-captured the baseline from the same 725a930 artefacts, so both
-# entries are spent and retire together; LEDGER is back to the two C2 files.
 RETIRED = RETIRED + _retire(
     _B5_2026_09,
     on="2026-09-16",
@@ -1762,17 +1362,10 @@ RETIRED = RETIRED + _retire(
 LEDGER = tuple(e for e in _C2_SPECIFICATION if e.change == "new_file")
 
 # ===============================================================
-# D2 (2026-10-01) — STEP 1: DECLARED, NOT YET LIVE
+# LABELS FROM THE GLOSSARY
 # ===============================================================
-# Text only: the labels and constant sentences of 10_SQ2_threshold / 10b now come
-# from src/labels.py. No number, row or column moves. Staged here and NOT in
-# LEDGER (the B5 form): until the author re-runs 10 -> 10b the artefacts still
-# match the baseline, and test_ledger_entries_are_live would rightly call these
-# entries dead.
-#
-# STEP 2, after that run: add _D2_2026_10 to LEDGER; test_ledger_entries_are_live
-# must report all three LIVE; scripts/d2_label_diff.py must report no numeric
-# difference; re-capture the SQ2 baseline; retire the three entries.
+# Text only: the labels and constant sentences of 10_SQ2_threshold and 10b
+# come from src/labels.py. No number, row or column moves.
 _D2_2026_10: tuple[LedgerEntry, ...] = (
     LedgerEntry(
         artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
@@ -1820,24 +1413,11 @@ RETIRED = RETIRED + _retire(
 )
 
 # ===============================================================
-# CH-1 (2026-10-06) - the full-chain confirmation run, RETIRED
+# THE FULL-CHAIN CONFIRMATION RUN
 # ===============================================================
-# The run re-wrote the 07b panel that 10_SQ2_indicators reads. The file record
-# moved in three keys, licensed one by one: the sha256 in both input lists, and
-# size_bytes (20669954 -> 20669962, +8 bytes), which the provenance list carries
-# too. Index [7] is the panel's position in both lists; nothing else in the
-# manifest moved.
-#
-# The reason below is corrected from the one committed with the live entry
-# (837ace3), which read "parquet bytes not stable across writes". F-134,
-# measured 2026-10-06: the panel on disk, read back and re-written three times
-# with 07b's own call (df.to_parquet(path, index=False)) into a scratch
-# directory, reproduced its sha256 5e85290b... and its 20669962 bytes each
-# time. The writer is byte-deterministic; the bytes moved because 07b built a
-# different frame. The old file is not recoverable (only its sha256, size and
-# mtime are frozen), so WHICH bytes differ cannot be shown. Post hand-in fix: a
-# content digest of the table next to the file sha256 in the manifests'
-# input records, so a byte move with identical content does not move them.
+# The run re-wrote the 07b panel that 10_SQ2_indicators reads (index [7] in both
+# input lists). 07b's parquet writer is byte-deterministic, so the bytes moved
+# because 07b built a different frame.
 _CHAIN_2026_10: tuple[LedgerEntry, ...] = (
     LedgerEntry(
         artefact="output/tables/sq2/primary/sq2_indicators_manifest.json",
@@ -1856,11 +1436,6 @@ _CHAIN_2026_10: tuple[LedgerEntry, ...] = (
     ),
 )
 
-# STEP 3 (2026-10-06). Step 1 (837ace3) put the entry in LEDGER and measured it
-# LIVE against the pre-capture baseline; the author re-captured the SQ2 baseline
-# from the same run in c0f9b30. With the entry still live there,
-# test_ledger_entries_are_live reports all three keys "did not change": spent.
-# LEDGER is back to the two C2 new_file entries.
 RETIRED = RETIRED + _retire(
     _CHAIN_2026_10,
     on="2026-10-06",
@@ -1870,44 +1445,13 @@ RETIRED = RETIRED + _retire(
 )
 
 # ===============================================================
-# D4.2 (2026-10-06) - the content digests realised; RETIRED 2026-10-08
+# CONTENT DIGESTS OF THE INPUT RECORDS
 # ===============================================================
-# D4.1 (f537a7b, F-134/F-135) records a content digest beside the byte digest
-# of every untracked intermediate a stage reads (core_io.content_digest_eligible:
-# data/processed/*.parquet|csv). No stage has run since, so the frozen manifests
-# below carry no content_sha256 yet; the author's next chain run adds the key to
-# each eligible input record, in both input lists, and that is the ONLY change
-# these entries license. Every manifest named here holds at least one eligible
-# record in /inputs and in /provenance/inputs (counted on the frozen copies).
-#
-# The switch, not a PENDING tuple: an entry in LEDGER that did not happen fails
-# test_ledger_entries_are_live, so the entries wait until the run has made them
-# true. The author's procedure (CH-1):
-#   1. run the chain;
-#   2. set D42_CONTENT_DIGEST_LIVE = True and run this module: it proves the run
-#      added the key and changed nothing else (cannot be done after step 3);
-#   3. re-capture the baseline;
-#   4. retire: move the tuple into RETIRED with _retire(), dated, naming the
-#      capture, and set the switch back to False.
-#
-# D4.2f (2026-10-08). The night run moved more than content_sha256; every
-# extra key is licensed below by name, measured in the author's tree:
-# - data/processed CSV inputs (fiar_sample_counts_*, fiar_unmatched_tracts_*,
-#   both bases): sha256 and size_bytes. 07 rewrote them with the D4.1 LF
-#   writers; sha256 of each file with LF turned back into CRLF equals the
-#   frozen sha256, so the content is unchanged.
-# - the SQ1 primary / robustness tables pinned by hash in 09b's
-#   depends_on_primary and 09d's input_hashes: renormalised to LF by the
-#   renormalise commit (F-49); the same CRLF check reproduces every frozen hash.
-# - data/processed/unit_panel_2023_2024.parquet (09c, 10_SQ2_indicators):
-#   sha256 and size_bytes (+39 bytes). 07b now writes its aggregates ORDER BY
-#   unit_id (D4.1, F-134); the new file is sorted by unit_id, the old one is
-#   not recoverable, and every table that reads the panel was byte-identical
-#   in the night run.
-# modified_utc is not licensed: it is volatile (regression_compare), never a
-# change. The top-level /inputs of the 09 / 09b / 09e manifests carry no
-# content_sha256 (those stages hash their inputs themselves), so only the
-# /provenance list is licensed there (the live check of 9b6fcbb failed on it).
+# Manifests record a content digest beside the byte digest of every untracked
+# intermediate a stage reads (core_io.content_digest_eligible). The first run
+# added the key to each eligible input record; 07b also rewrote the unit panel
+# sorted by unit_id. modified_utc is volatile (regression_compare) and needs no
+# licence.
 _D42_CONTENT_DIGEST: tuple[LedgerEntry, ...] = tuple(
     LedgerEntry(
         artefact=path,
@@ -1937,9 +1481,6 @@ _D42_CONTENT_DIGEST: tuple[LedgerEntry, ...] = tuple(
                 "content digest recorded from this run on"),
     ),
 )
-# RETIRED 2026-10-08: verified LIVE with the switch on against the pre-capture
-# baseline, then realised in the re-capture f300218. The switch is gone;
-# LEDGER is back to the two C2 new_file entries.
 RETIRED = RETIRED + _retire(
     _D42_CONTENT_DIGEST,
     on="2026-10-08",
@@ -1949,17 +1490,12 @@ RETIRED = RETIRED + _retire(
 )
 
 # ===============================================================
-# D4.8 (2026-10-09) - 10 and 10b record every input they read; RETIRED 2026-10-09
+# 10 AND 10b RECORD EVERY INPUT THEY READ
 # ===============================================================
-# D4.6-2 / D4.6-4: 10_SQ2_threshold's stage_inputs now declares 07b's two unit
-# files (read by build_base_panel) and sq2_hls's mandatory points (read by
-# Stage 2b), and its manifest hashes the whole declaration instead of a
-# hand-typed dict of three files (so the two declared Census files are hashed
-# too). 10b takes 10's declaration (tr.stage_inputs), so its lists grow the
-# same way. Each list changes length and order, so every index shifts: the
-# entries licence the three input subtrees, and nothing else in either manifest.
-# Procedure (CH-1): run 10 -> 10b (run_d48); set the switch on and run this
-# module (both entries LIVE, nothing else moved); re-capture; retire.
+# 10_SQ2_threshold's stage_inputs declares 07b's two unit files and sq2_hls's
+# mandatory points, and its manifest hashes the whole declaration; 10b takes
+# 10's declaration. Every index of the input lists shifts, so the entries
+# license the three input subtrees and nothing else.
 _D48_DECLARED_READS: tuple[LedgerEntry, ...] = tuple(
     LedgerEntry(
         artefact=path,
@@ -1975,9 +1511,6 @@ _D48_DECLARED_READS: tuple[LedgerEntry, ...] = tuple(
         "output/tables/sq2/robustness/sq2_robustness_manifest.json",
     )
 )
-# RETIRED 2026-10-09: verified LIVE with the switch on against the pre-capture
-# baseline, then realised in the re-capture 8be98bc. The switch is gone;
-# LEDGER is back to the two C2 new_file entries.
 RETIRED = RETIRED + _retire(
     _D48_DECLARED_READS,
     on="2026-10-09",
@@ -1987,17 +1520,12 @@ RETIRED = RETIRED + _retire(
 )
 
 # ---------------------------------------------------------------
-# SQ2-DED (run_sq2ded) - the DII is the building deductible; RETIRED 2026-10-17
+# THE DII IS THE BUILDING DEDUCTIBLE
 # ---------------------------------------------------------------
-# SQ2-DED (author ruling 2026-10-17): the DII of H2 and H3 is the BUILDING
-# deductible; the combined deductible becomes 10b's combined_deductible variant
-# (DII only) and an H2 row with role "robustness". The entries below were
-# measured on the worktree dry run of 2026-10-17 (sq2_hls -> 10 -> 10b -> 10d ->
-# 10e -> sq2_segmented -> the DII diagnostics -> 13), staged in d3899e5 (as
-# 8e3985a on sq-analysis) and realised by the author's run_sq2ded
-# (76186db..0c1ab4a, every declared table on its dry-run sha256).
-# Every CER and CDI row is byte-identical in the dry run; the column licences
-# below are what the four DII rows of each table move.
+# The DII of H2 and H3 is the building deductible; the combined deductible
+# becomes 10b's combined_deductible variant (DII only) and an H2 row with role
+# "robustness". Every CER and CDI row stays byte-identical; the column licences
+# are what the DII rows of each table move.
 _SQ2DED_SUMMARY_COLUMNS: tuple[str, ...] = (
     "alpha_above", "alpha_below", "beta_above", "beta_above_p_one_sided",
     "beta_above_per_0p1pp_fiar", "beta_above_se", "beta_above_z", "beta_below",
@@ -2051,11 +1579,6 @@ _SQ2DED_2026_10: tuple[LedgerEntry, ...] = (
                 "variants (combined_deductible added); the verdict-change warnings "
                 "follow the new DII primary"),
 )
-# RETIRED 2026-10-17: put in LEDGER and verified LIVE against the pre-capture
-# baseline on the author's run_sq2ded artefacts at 0c1ab4a (each entry covers
-# exactly its artefact's changes, none dead, nothing undeclared), then realised
-# in the SQ2 baseline re-captured from the same artefacts (commit 0c1ab4a, clean
-# tree). LEDGER is back to the two C2 new_file entries.
 RETIRED = RETIRED + _retire(
     _SQ2DED_2026_10,
     on="2026-10-17",
@@ -2065,15 +1588,14 @@ RETIRED = RETIRED + _retire(
 )
 
 # ===============================================================
-# CL-5.11 (2026-10-28) - four SQ2 tables the thesis does not cite
+# LIVE — four SQ2 tables the thesis does not cite
 # ===============================================================
 # 10 no longer writes threshold_h3_candidate_comparison.csv,
 # threshold_h3_poverty_missing_profile.csv and threshold_h3_hbs.csv; 10b no
-# longer writes threshold_h3_hls_set_b999.csv. The two C2 new_file entries that
-# made up LEDGER since the 2026-09 re-freeze named the first two: their artefacts
-# are gone, so they are retired. threshold_h3_hbs.csv left ARTEFACTS, MANIFEST.json
-# and the frozen copies with them. What remains to license is the two frozen
-# manifests' list of written files.
+# longer writes threshold_h3_hls_set_b999.csv. The two C2 new_file entries
+# named the first two, so they are retired. What remains to license is the two
+# frozen manifests' list of written files. The level-jump note entries below
+# are live too.
 RETIRED = RETIRED + _retire(
     tuple(e for e in _C2_SPECIFICATION if e.change == "new_file"),
     on="2026-10-28",
@@ -2114,12 +1636,34 @@ LEDGER = _CL511_2026_10 + _CL513_2026_10
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:
-    """Every ledger entry covering *artefact*."""
+    """Return every live ledger entry covering an artefact.
+
+    Parameters
+    ----------
+    artefact : str
+        Project-relative artefact path.
+
+    Returns
+    -------
+    list of LedgerEntry
+        The entries of `LEDGER` for `artefact`.
+    """
     return helpers.ledger_for(LEDGER, artefact)
 
 
 def licensed_columns(artefact: str) -> set[str]:
-    """The union of columns any ledger entry licenses for *artefact*."""
+    """Return the union of columns the live ledger licenses for an artefact.
+
+    Parameters
+    ----------
+    artefact : str
+        Project-relative artefact path.
+
+    Returns
+    -------
+    set of str
+        Licensed columns or key paths; contains "*" for a whole-file licence.
+    """
     return helpers.licensed_columns(LEDGER, artefact)
 
 
@@ -2128,7 +1672,13 @@ def licensed_columns(artefact: str) -> set[str]:
 # =============================================================
 
 def read_baseline() -> dict[str, dict]:
-    """{project-relative path: frozen record} for every artefact in MANIFEST.json."""
+    """Read the frozen record of every artefact from MANIFEST.json.
+
+    Returns
+    -------
+    dict
+        Project-relative path to its frozen record.
+    """
     with open(MANIFEST_PATH, encoding="utf-8") as fh:
         return json.load(fh)["artefacts"]
 
@@ -2141,7 +1691,20 @@ ALL_ARTEFACTS: tuple[str, ...] = tuple(path for path, _ in ARTEFACTS)
 
 
 def _pair(artefact: str) -> tuple[str, str]:
-    """(frozen path, current path) for one byte-copied artefact."""
+    """Return the frozen and the current path of a byte-copied artefact.
+
+    Parameters
+    ----------
+    artefact : str
+        Project-relative artefact path.
+
+    Returns
+    -------
+    frozen : str
+        Path of the copy under the baseline directory.
+    current : str
+        Path in the working tree.
+    """
     return (os.path.join(ARTEFACT_DIR, artefact),
             os.path.join(REPO_ROOT, artefact))
 
@@ -2152,7 +1715,23 @@ def _pair(artefact: str) -> tuple[str, str]:
 
 
 def diff_artefact(artefact: str) -> set[str]:
-    """Every changed column (CSV) or JSON key path, for one byte-copied artefact."""
+    """Return every changed CSV column or JSON key path of an artefact.
+
+    Parameters
+    ----------
+    artefact : str
+        Project-relative path of a byte-copied artefact.
+
+    Returns
+    -------
+    set of str
+        Changed columns (CSV) or key paths (JSON).
+
+    Raises
+    ------
+    AssertionError
+        If the artefact is neither CSV nor JSON.
+    """
     old_path, new_path = _pair(artefact)
     if artefact.endswith(".json"):
         return diff_json(old_path, new_path)
@@ -2169,8 +1748,10 @@ def diff_artefact(artefact: str) -> set[str]:
 
 @pytest.mark.parametrize("artefact", ALL_ARTEFACTS)
 def test_artefact_present(artefact: str) -> None:
-    """Every frozen artefact still exists. A regression baseline cannot be
-    satisfied by deleting the artefact it describes."""
+    """Check that every frozen artefact still exists.
+
+    Deleting an artefact must not satisfy its regression baseline.
+    """
     current = os.path.join(REPO_ROOT, artefact)
     assert os.path.exists(current), (
         f"{artefact} is in the baseline but absent from the working tree. "
@@ -2179,19 +1760,16 @@ def test_artefact_present(artefact: str) -> None:
 
 @pytest.mark.parametrize("artefact", COPY_ARTEFACTS)
 def test_only_declared_changes(artefact: str) -> None:
-    """The core assertion for byte-copied artefacts: nothing changed that the
-    ledger did not license."""
+    """Check that a byte-copied artefact changed only where licensed."""
     current = os.path.join(REPO_ROOT, artefact)
     if not os.path.exists(current):
         pytest.skip("covered by test_artefact_present")
 
     licensed = licensed_columns(artefact)
     if "*" in licensed:
-        # The whole file is licensed, so the column-level diff cannot change
-        # the outcome — and for a MOVED artefact it cannot even be computed,
-        # because the frozen copy still sits under the old path. Skipped for
-        # the same reason test_hash_and_shape_unchanged skips a whole-file
-        # licence.
+        # With the whole file licensed the column diff cannot change the
+        # outcome, and for a moved artefact it cannot be computed, because the
+        # frozen copy sits under the old path.
         pytest.skip("declared in the ledger as a whole-file change")
     changed = diff_artefact(artefact)
     undeclared = {c for c in changed if not is_licensed(c, licensed)}
@@ -2205,11 +1783,10 @@ def test_only_declared_changes(artefact: str) -> None:
 
 @pytest.mark.parametrize("artefact", HASH_SHAPE_ARTEFACTS)
 def test_hash_and_shape_unchanged(artefact: str) -> None:
-    """The core assertion for artefacts frozen as SHA-256 + shape.
+    """Check an artefact frozen as SHA-256 plus shape.
 
-    The digest is the assertion; the shape is reported alongside it so that a
-    failure says WHAT moved — rows, columns, or values within an unchanged
-    shape — rather than only that the bytes differ.
+    The digest decides; the shape is reported beside it, so a failure says
+    whether rows, columns or values within an unchanged shape moved.
     """
     current = os.path.join(REPO_ROOT, artefact)
     if not os.path.exists(current):
@@ -2245,19 +1822,17 @@ def test_hash_and_shape_unchanged(artefact: str) -> None:
 
 
 def test_ledger_entries_are_live() -> None:
-    """Every ledger entry describes a change that actually happened.
+    """Check that every live ledger entry describes a change that happened.
 
-    Without this, a stale entry would sit in the ledger licensing a column that
-    no longer moves — and would silently excuse a future, unrelated change to
-    that same column.
+    A stale entry would license a column that no longer moves and excuse a
+    later, unrelated change to it.
     """
     dead: list[str] = []
     for entry in LEDGER:
         current = os.path.join(REPO_ROOT, entry.artefact)
         if entry.artefact not in BASELINE:
-            # A new_file has no baseline entry yet by definition; a moved one
-            # has its entry under the OLD path, which this baseline still
-            # holds. Neither is a stale declaration.
+            # A new_file has no baseline entry yet; a moved one has it under
+            # the old path. Neither is a stale declaration.
             if entry.change not in ("new_file", "moved"):
                 dead.append(f"{entry.artefact}: not in the baseline and not "
                             f"declared 'new_file' or 'moved'")
@@ -2283,9 +1858,10 @@ def test_ledger_entries_are_live() -> None:
 
 
 def test_ledger_is_well_formed() -> None:
-    """Every entry names a task and a reason, names an artefact this baseline
-    actually covers, and a whole-file licence explains itself. A ledger without
-    reasons is a list of exemptions."""
+    """Check that every entry has a task, a reason and a covered artefact.
+
+    A ledger without reasons is a list of exemptions.
+    """
     for entry in LEDGER:
         assert entry.task, f"{entry.artefact}: ledger entry has no task"
         assert len(entry.reason) > 20, (
@@ -2298,8 +1874,7 @@ def test_ledger_is_well_formed() -> None:
             f"{entry.artefact}: not part of the SQ2 baseline artefact set. Add it to "
             "ARTEFACTS in tests/capture_sq2_baseline.py, or correct the path.")
         # A hash_shape artefact is compared by digest, so a column-level licence
-        # would name columns this suite never inspects — it would read as a
-        # precise declaration while licensing nothing at all.
+        # would name columns this suite never inspects and license nothing.
         if STRATEGY.get(entry.artefact) == HASH_SHAPE:
             assert entry.columns == ("*",), (
                 f"{entry.artefact} is frozen as SHA-256 + shape, which cannot be "
@@ -2308,11 +1883,11 @@ def test_ledger_is_well_formed() -> None:
 
 
 def test_baseline_covers_every_listed_artefact() -> None:
-    """The frozen manifest describes exactly the artefact set this suite checks.
+    """Check that the frozen manifest covers exactly the listed artefacts.
 
-    Guards the failure mode the capture script's `verify_present` is designed to
-    prevent, from the other side: a baseline captured against an older artefact
-    list would leave the difference unchecked and unreported.
+    A baseline captured against an older artefact list would leave the
+    difference unchecked; the capture script's `verify_present` guards the
+    other side.
     """
     frozen = set(BASELINE)
     listed = set(ALL_ARTEFACTS)
@@ -2328,6 +1903,6 @@ def test_baseline_covers_every_listed_artefact() -> None:
 # THE COMPARISON ITSELF - what diff_json can and cannot see
 # =============================================================
 
-# One class for both regression modules (D4.4); this module's pinned manifests.
+# One class for both regression modules, run on this module's JSON artefacts.
 TestEmptyContainersAreLeaves = helpers.empty_container_footprint_class(
     [a for a in COPY_ARTEFACTS if a.endswith(".json")])

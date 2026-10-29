@@ -1,75 +1,29 @@
-"""test_pass_invariance.py - a pass cannot move a frozen 2023/2024 number
+"""Tests that adding a pass cannot move a frozen 2023/2024 number.
 
-COVERS    04_acs_data_load.acs_vintage_for; core_io.primary_years
-PINS      frozen baseline tests/baseline/pass_invariance
-FIXTURES  -
-DATA      needs the frozen pass inputs in data/processed; 11 of 15 ids skip
-          without it
-REGISTER  C20; C4-R; CL-4.1; CL-4.7; X-020
+Each test compares a current primary-tree artefact (NFIP samples, tract
+aggregates, ACS frames, SQ2 indicator panels and the SQ1 and SQ2 summary
+tables) with a pin the author measured on the frozen artefacts and pasted
+into PINS. A pin holds values, not file bytes, so the check fails on a
+changed number and not on a rewritten file. One test also checks that the
+ACS vintage registry covers every configured year.
 
-PURPOSE
--------
-The guarantee this file makes enforceable:
+Notes
+-----
+Reads data/processed and output/tables; a comparison skips with its reason
+when the artefact or its pin is absent.
+test_the_baseline_directory_is_declared never skips and says so when no
+pin is armed. The pins live in this file rather than as
+byte copies in tests/baseline/pass_invariance/, because two artefacts are
+NFIP parquets of about 270 MB and 330 MB.
 
-    **adding a pass cannot move a frozen 2023/2024 number.**
-
-The 2022 extension audit (removed in CL-4.1) executed every one of these once
-against its shadow. Here they become permanent, as properties of artefacts, so
-they fail on a run rather than on a reading.
-
-ARMED BY THE RE-FREEZE — PINNED IN THIS FILE (C4-R)
----------------------------------------------------
-Every test below compares a CURRENT primary-tree artefact against a PIN measured
-by the author on the re-freeze artefacts (run B, 05ce105, and the S1 heal) with
-the measurement script of tranche C4-R (`d3c_measure_pass_invariance.py`), whose
-output is pasted into PINS below verbatim. The pins live here rather than as byte
-copies in tests/baseline/pass_invariance/, because two of the fifteen artefacts
-are the NFIP analysis parquets (~270 MB and ~330 MB), which a byte-copy baseline
-would commit at every re-freeze.
-
-An artefact without a pin SKIPS WITH ITS REASON, which is the only honest state:
-a red test would report "not measured yet", which is not a defect; a green test
-would be a lie. `test_the_baseline_directory_is_declared` never skips: if every
-comparison skipped, it says so, so a run cannot be read as having proved
-invariance when it proved nothing.
-
-WHAT IS COMPARED, AND WHAT IS NOT
----------------------------------
-Values — never a file hash and never a log line (§7 of the same document: both
-fail for reasons unrelated to any number). A pin is:
-
-  * the SHAPE: row count, distinct row-key count, column count, and a SHA-256 over
-    the sorted "name:TYPE" lines;
-  * a SHA-256 over VALUES: per column, the exact HUGEINT sum over rows of
-    hash(row key | value) — order-independent, keyed on the row so swapped values
-    are caught, and (unlike compare_values.column_digest's bit_xor) not blind to a
-    duplicated row — then hashed over the sorted "name=sum" lines.
-
-The file's own SHA-256 at capture is recorded in each pin as provenance and is
-never asserted. DuckDB's hash() and its DOUBLE->VARCHAR cast are version-specific,
-so the DuckDB version at capture is pinned too, and a different version fails
-with "re-measure" rather than reporting a false drift.
-
-CORRECTED WITH THE PINS (the module had never been armed, so nothing had
-exercised them): the SQ3 tables live under h6a_levels/ and h6b_changes/;
-04_h1_summary_2024.csv has no `statistic` column (one row, keyed by
-research_question); threshold_h3_summary.csv has no `indicator` column (twelve
-cells, keyed by threshold_variable, outcome and specification);
-dyn_income_group_national.csv is keyed by (indicator, group), not fips11; the
-dyn panels have no fips11 either (fips11_2020, and fips11_2020 x zone); and CSV
-artefacts are read as CSV (all text), not through read_parquet.
-
-C20 - A DECLARED MOVE (95b925a; CL-4.7, 2026-09-30)
---------------------------------------------------
-Treatment A (07b tract units) legitimately moved two pinned artefacts: the
-national income-group table and the SQ2 threshold summary are now computed on
-tract units. Their pins were RE-PINNED (C20) from the author's run of
-scripts/c20_measure_pins.py (2026-09-30T11:20:29Z, HEAD ff291c3, duckdb 1.5.4),
-which calls this file's fingerprint(); pasted verbatim. The zone panel is no
-longer dyn_panel_tract_zone.parquet (not written since C20) but
-dyn_panel_unit_zone.parquet, keyed (unit_id, zone), pinned by the same
-measurement. Every other pin is untouched: the level artefacts (dyn_panel_tract,
-fiar_tract, acs, nfip) must not move, and C20 does not move them.
+The value digest sums hash(row key | value) per column as an exact
+HUGEINT, so it is order-independent, catches swapped values and, unlike
+the bit_xor of compare_values.column_digest, a duplicated row. DuckDB's
+hash() and its DOUBLE->VARCHAR cast are version-specific, so a different
+DuckDB version fails with a request to re-measure. The tract-unit
+treatment (07b) moved the national income-group table and the SQ2
+threshold summary, whose pins were re-measured; the level artefacts must
+not move.
 """
 
 from __future__ import annotations
@@ -91,35 +45,47 @@ if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
 
 import core_io  # noqa: E402
 
-#: Kept: the directory is tracked (README only) and documents where the pins went.
+#: Tracked directory with a README only; it explains where the pins live.
 BASELINE_DIR = os.path.join(REPO_ROOT, "tests", "baseline", "pass_invariance")
 
 
 @dataclass(frozen=True)
 class _Pin:
+    """Measured fingerprint of one artefact.
+
+    Attributes
+    ----------
+    key : tuple of str
+        Row-key columns the pin was measured on.
+    n_rows : int
+        Row count.
+    n_keys : int
+        Distinct row-key count.
+    n_columns : int
+        Column count.
+    columns_sha256 : str
+        SHA-256 over the sorted "name:TYPE" lines.
+    values_sha256 : str
+        SHA-256 over the sorted per-column value sums.
+    file_sha256_at_capture : str
+        SHA-256 of the file at capture; provenance only, never asserted.
+    mtime_at_capture : str
+        Modification time of the file at capture; provenance only.
+    """
+
     key: tuple[str, ...]
     n_rows: int
     n_keys: int
     n_columns: int
     columns_sha256: str
     values_sha256: str
-    file_sha256_at_capture: str      # provenance only — never asserted (§7)
-    mtime_at_capture: str            # provenance only
+    file_sha256_at_capture: str
+    mtime_at_capture: str
 
 
-# ---- author-measured, pasted VERBATIM ---------------------------------------
-# Source: d3c_measure_pass_invariance_v2.py --reuse d3c_out.txt, an author run on
-# the run-B artefacts (duckdb 1.5.4, python_course). Eight entries reuse v1's
-# per-column sums (size, mtime, column names and footer rows re-checked, types
-# read from the footer); the other seven were measured by v2. Reuse cross-check on
-# matched_tract_B19013_2023: fresh fingerprint == reused pin -> True. Keys:
-# measured (see d3c v2 output). file_sha256_at_capture / mtime_at_capture are
-# provenance only (§7). threshold_h3_summary.csv RE-MEASURED by the author (X-020:
-# n_columns 103 -> 102): d3c_measure_pass_invariance_v2.py FRESH run from
-# C:\thesis\Code, tool sha256
-# 7092679f009a3748b4cd861e998a870cfd68ed4d20c882823acff433244075f8, output
-# C:\cl1_runs\d3c_b5_remeasure.txt; spot-check acs_analysis_2024 reproduced
-# verbatim. Pasted VERBATIM. Every other pin is unchanged.
+# ---- author-measured, pasted verbatim ---------------------------------------
+# The author measured these pins with fingerprint() on the frozen artefacts
+# (DuckDB 1.5.4). Do not edit them by hand; re-measure instead.
 DUCKDB_AT_CAPTURE = "1.5.4"
 PINS: dict[str, _Pin] = {
     "data/processed/nfip_sfh_analysis.parquet": _Pin(
@@ -176,15 +142,14 @@ PINS: dict[str, _Pin] = {
         values_sha256="7a1793e4d252e03bc12b1f138e98e77f3b72b7f7723a85410dd71e5dbb30d939",
         file_sha256_at_capture="c6ed9751da065fed9fdeb2dfe4d1928b257f881720b7451f80d210a5772ca161",
         mtime_at_capture="2026-09-14 20:02:26"),
-    # RE-PINNED (C20, CL-4.7): c20_measure_pins.py at ff291c3, pasted verbatim.
-    # Superseded pre-C20 values_sha256 0ebe4aed..., file 8b5b8588....
+    # Re-measured after the tract-unit treatment.
     "data/processed/dyn_income_group_national.csv": _Pin(
         key=('indicator', 'group'), n_rows=24, n_keys=24, n_columns=14,
         columns_sha256="f4ab03a72b29728047d9d6bd3b449eac68c0f23118507597b4f7635c6f969833",
         values_sha256="dc6dac9f1e5208beed2fea5dd96afab78a21918a85479dca1dc3908d3e5ade99",
         file_sha256_at_capture="e18857ca185ca29095f5b767576b694b7d87a74428788c46dd81e031d9d95478",
         mtime_at_capture="2026-09-30 10:20:45"),
-    # NEW (C20, CL-4.7): the unit x zone panel replaces dyn_panel_tract_zone.
+    # The unit x zone panel replaces dyn_panel_tract_zone.
     "data/processed/dyn_panel_unit_zone.parquet": _Pin(
         key=('unit_id', 'zone'), n_rows=82598, n_keys=82598, n_columns=31,
         columns_sha256="79293a900e8a32e57f6f5144acb940458f6585eeb63fc48a2bc5f9fa61419358",
@@ -197,11 +162,6 @@ PINS: dict[str, _Pin] = {
         values_sha256="610026c5e64b6f8b26d12b6d64136145efed490fe9d165513a040b0a33d7c81e",
         file_sha256_at_capture="58230d6e0f3107300aa8e98191101c7bd19d1cee7d2ce17d8a86c05677c71000",
         mtime_at_capture="2026-10-01 10:47:18"),
-    # RE-PINNED (CL-5.13, 2026-10-28): fingerprint() on the author's run at
-    # 7a34a9d; only level_jump_note moved (the HLS wording), every other column's
-    # sum is unchanged. Superseded values_sha256 d90a61c9... (SQ2-DED, 0c1ab4a),
-    # file 09e5411a...; before that bdbb4bfa... (C20, ff291c3), file 32d0d11d...;
-    # before that e32cd726..., file 2660cc79....
     "output/tables/sq2/primary/threshold_h3_summary.csv": _Pin(
         key=('threshold_variable', 'outcome', 'specification'), n_rows=12, n_keys=12, n_columns=102,
         columns_sha256="670ac215a741cc4cea656e9c55efa1145af55601325bfacd9b8468f0d599b65f",
@@ -213,8 +173,29 @@ PINS: dict[str, _Pin] = {
 
 
 # ---- verbatim from d3c_measure_pass_invariance.py -----------------------------
+# The pins were measured with this code; any change makes them incomparable.
 def fingerprint(path: str, key: tuple[str, ...]) -> dict[str, object]:
-    """Shape + a SHA-256 over values (never over file bytes) of one artefact."""
+    """Return the shape and a SHA-256 over the values of one artefact.
+
+    Parameters
+    ----------
+    path : str
+        Path of a parquet or CSV file; a CSV is read with every column as
+        text.
+    key : tuple of str
+        Row-key columns.
+
+    Returns
+    -------
+    dict
+        Keys n_rows, n_keys, n_columns, columns_sha256, values_sha256 and
+        per_column (column name to its value sum as text).
+
+    Raises
+    ------
+    KeyError
+        If a key column is absent from the file.
+    """
     p = path.replace("\\", "/")
     src = (f"read_parquet('{p}')" if p.endswith(".parquet")
            else f"read_csv('{p}', header=true, all_varchar=true)")
@@ -252,7 +233,18 @@ def fingerprint(path: str, key: tuple[str, ...]) -> dict[str, object]:
 
 
 def _require(relpath: str, key: tuple[str, ...]) -> None:
-    """Compare one artefact against its pin, or skip with the reason."""
+    """Compare one artefact with its pin, or skip with the reason.
+
+    The test skips when the pin or the artefact is absent and fails when
+    the DuckDB version differs from the one at capture.
+
+    Parameters
+    ----------
+    relpath : str
+        Artefact path relative to the repository root, as keyed in PINS.
+    key : tuple of str
+        Row-key columns; must equal the pin's key.
+    """
     pin = PINS.get(relpath)
     if pin is None:
         pytest.skip(
@@ -280,16 +272,14 @@ def _require(relpath: str, key: tuple[str, ...]) -> None:
 
 
 # =============================================================
-# 0. THE FILE MUST SAY WHEN IT IS PROVING NOTHING
+# 0. SAY WHEN THE RUN PROVES NOTHING
 # =============================================================
 
 def test_the_baseline_directory_is_declared():
-    """Never skips. If every other test here skipped, this is what a reader
-    sees to know that the run proved nothing about invariance."""
+    """Report, without skipping, when no comparison is armed."""
     assert BASELINE_DIR.startswith(REPO_ROOT)
-    # README.md DOES NOT ARM ANYTHING, and neither does anything else in that
-    # directory: the pins live in PINS above. Only a measured pin arms a
-    # comparison.
+    # Only a pin in PINS arms a comparison; nothing in the baseline
+    # directory does.
     armed = bool(PINS)
     if not armed:
         print("\n  PASS-INVARIANCE TESTS ARE NOT ARMED: PINS in "
@@ -299,10 +289,10 @@ def test_the_baseline_directory_is_declared():
 
 
 # =============================================================
-# 1. NFIP SNAPSHOTS  (§1)
+# 1. NFIP SNAPSHOTS
 # =============================================================
-# "assert the ids, not the count. Two different sets of the same size would
-# pass a count test." — the id is the row key of every per-column sum.
+# The policy id is the row key of every per-column sum, so two different
+# sets of the same size do not pass.
 
 class TestNfipSnapshots:
 
@@ -314,7 +304,7 @@ class TestNfipSnapshots:
 
 
 # =============================================================
-# 2. TRACT AGGREGATES  (§2)
+# 2. TRACT AGGREGATES
 # =============================================================
 
 class TestTractAggregates:
@@ -333,20 +323,21 @@ class TestTractAggregates:
 
 
 # =============================================================
-# 3. ACS  (§3)
+# 3. ACS
 # =============================================================
 
 class TestAcs:
 
     @pytest.mark.parametrize("year", [2023, 2024])
     def test_acs_analysis_is_unchanged(self, year):
-        # the vintage-provenance columns are covered for the same reason as
-        # fiar_level_valid above
+        # The pins cover the vintage-provenance columns too.
         _require(f"data/processed/acs_analysis_{year}.parquet", key=("fips11",))
 
     def test_the_vintage_registry_covers_every_configured_year(self):
-        """§3, and it does NOT need a baseline: a missing year must raise,
-        never default. This one is armed today."""
+        """Check that a year without its own vintage raises, never defaults.
+
+        This test needs no pin or data.
+        """
         import importlib.util
         spec = importlib.util.spec_from_file_location(
             "_acs_for_invariance", os.path.join(SRC, "04_acs_data_load.py"))
@@ -365,16 +356,13 @@ class TestAcs:
 
 
 # =============================================================
-# 4. INDICATORS  (§4)
+# 4. INDICATORS
 # =============================================================
 
 class TestIndicators:
 
-    # Keys MEASURED on the run-B files (d3c v2): neither panel has a `fips11`
-    # column. dyn_panel_tract is one row per fips11_2020 (66,597 rows, 66,597
-    # distinct). C20 (95b925a): the zone panel is now the UNIT x zone panel,
-    # dyn_panel_unit_zone.parquet, keyed (unit_id, zone); the tract zone panel
-    # is no longer written.
+    # Neither panel has a fips11 column: dyn_panel_tract has one row per
+    # fips11_2020, and the zone panel is keyed (unit_id, zone).
     def test_the_dynamic_panel_is_unchanged(self):
         _require("data/processed/dyn_panel_tract.parquet", key=("fips11_2020",))
 
@@ -383,14 +371,13 @@ class TestIndicators:
                  key=("unit_id", "zone"))
 
     def test_the_national_income_groups_are_unchanged(self):
-        """The tercile cut points: if these move, every band in the thesis
-        moves with them."""
+        """Check the tercile cut points, on which every income band rests."""
         _require("data/processed/dyn_income_group_national.csv",
                  key=("indicator", "group"))
 
 
 # =============================================================
-# 5. FROZEN MODEL BLOCKS  (§5)
+# 5. FROZEN MODEL BLOCKS
 # =============================================================
 
 class TestFrozenModelBlocks:

@@ -1,113 +1,35 @@
-"""11c_SQ3_group_means.py - SQ3 descriptive group means: terciles, majority, bins
+"""Tabulate unadjusted SQ3 group means by poverty tercile, majority and bin.
 
-PURPOSE   Unadjusted group and bin means of the H4a-d and H5a-d outcomes, as
-          tables: poverty terciles, majority group, raw poverty-share bins and
-          LOWESS (the thesis cites the bin and tercile means in Appendix F).
-          No controls, no State fixed effects, no model: every number
-          describes the sample and none is an effect. The models are in
-          11_SQ3_equity.py, which this stage does not change. Two national
-          tract maps of the same samples, Figures 5 and 6 of the thesis: the
-          majority group (H4a sample) and the share of policies rated with a
-          CRS discount class (H7a sample). The group-mean figures were removed
-          in CL-5.2; the tables keep their names in the figure column.
-RUN       python src/11c_SQ3_group_means.py [--allow-dirty] [--force]; after 11's
-            inputs exist.
-CONTENTS  PURE FUNCTIONS    panel_name .. lowess_curve
-          TABLE BUILDERS    universe_name
-          MAPS              group_name .. draw_maps
-          THE STAGE         main
-CONTRACT  Reads 11 through core_io.load_sibling (MODELS, SAMPLE_NAME,
-          select_sample, CONTROLS, FE_COL, the IN_* paths and the builders), and
-          11 loads THIS module lazily for cluster_mean (the county-clustered
-          mean of SQ3, the CI of 11's bin means): cluster_mean's signature is an
-          interface. Labels, units, CI wording, period and sign convention come
-          from labels.py (author ruling C4). The maps use 11b's geometry
-          reader and draw_class_map, loaded in main(). IMPORT CONTRACT:
-          importing this module reads no file, prints nothing and writes
-          nothing (loading 11 is side-effect free); the pipeline runs from
-          main().
-REGISTER  CL-4.4 (ruling S1); CL-4.9; CL-4.10; C20; D4.9 (H7 terciles); SQ3-DIR
-
-SAMPLES
--------
-The estimation samples of 11_SQ3_equity, reached through core_io.load_sibling
-and built by 11's own functions in 11's main() order:
-build_tract_table -> add_outcomes -> add_controls -> add_poverty_forms, then
-select_sample(t, sample) per model of 11.MODELS. The complete-case rule of
-11.fit_model (its dropna over county, the outcome, the focal
-regressors, 11.model_controls and 11.FE_COL) is not callable on its own and is the
-ONE line stated again here, in estimation_sample(), with the column list built
-from 11's constants (author ruling S1, CL-4.4). Samples per panel:
-    H4a        ACS tracts with owner-occupied units, rescue successors
-               excluded                                 ('owner_units_excl')
-    H4b-USD, H4c, H4d  at least 10 in-force policies in 2023 or 2024 ('observed')
-    H5a        in_cer_sample of dyn_panel_unit          ('cer')
-    H5b-d      in_cdidii_sample of dyn_panel_unit       ('cdidii')
-    (C20: H5 runs on 11's unit table, E11.load_unit_table; one row per unit)
-    H4b-share  11's H4b, the max-coverage share, sample 'observed' (CL-4.10):
-               tercile and majority tables and figures only, rows appended
-    H7a, H7b  11's H7 (D4.9, H4e until SQ3-DIR; the CRS class used to rate the
-               policy; samples 'observed' and 'observed_crs'): the tercile table
-               only, rows appended after every earlier row (D-SPEC H9's tercile
-               descriptives)
-The H5 samples are 11's, not the FIAR-2024 tracts: the CER sample keeps exits.
-The coverage panel is 11's H4b-USD (mean coverage per policy in USD; since
-CL-4.9 11's H4b is the max-coverage share). The rescue successors are flagged
-with 11's flag_rescue_successors and rescue_successor_set, as 11's main() does.
-H4d and H5d are the building deductible, as 11 fits them. Poverty share is
-11's column `poverty` (below_poverty / poverty_total); the cluster is 11's
-`county` (five-digit FIPS).
-
-COMMON CUT. Terciles of `poverty` cut once, at the 1/3 and 2/3 quantiles of the
-H4a estimation sample; n and the two cut points are printed and go into the
-manifest. Every panel uses them, the FIAR-2024 and change panels included.
-A tract at a cut point belongs to the lower tercile.
-
-MAJORITY GROUP. The group with more than 50 % of the tract population
-(race_total, B03002) in acs_race_2024: white_nh_share, black_nh_share,
-hispanic_share, asian_nh_share. Every other tract - other-majority, no
-majority, or no population - is "none of these". The counts and population
-of the text panel are on the H4a estimation sample.
-
-BINS. Poverty-share bins of 2 pp from 0 to 40 %, one open bin at 40 % and
-above, left-closed. A bin with fewer than 100 tracts merges into its left
-neighbour (the first bin into its right), repeated until none is left; per
-panel, since the samples differ. The dot sits at the mean poverty share of its
-bin. Resulting edges are in sq3_raw_bins.csv.
-
-CI. Every whisker: mean +/- 1.96 * SE, SE from statsmodels OLS of the outcome
-on a constant with cov_type='cluster' on county (labels.ci('mean_county_cluster')).
-
-LOWESS. statsmodels.nonparametric.smoothers_lowess.lowess, frac=0.3, it=0,
-evaluated on 200 poverty-share values from 0 to the sample maximum (the table);
-the figure draws that stored curve only up to the 99th percentile of the
-panel's poverty share (a LOWESS value at x does not depend on the other grid
-points, so the drawn curve is what an evaluation to the 99th percentile would
-give). No confidence band. H4a (binary) draws the curve without the points.
-The H4 dollar panels and every H5 panel clip the y-axis to the 1st-99th
-percentile of the outcome; the curve is fitted on every point.
-
-MAPS (2026-10-22). Census tracts of the contiguous US, drawn as 11b draws its
-overview maps (11b.overview_geometry, 11b.draw_class_map; no title, no
-footnote - the thesis caption carries them):
-    sq3_map_majority     the majority group of every tract of the H4a
-                         estimation sample, in the colours of the majority
-                         figure; tracts outside it hatched white
-    sq3_map_crs_discount H7a's outcome, the share of in-force policies rated
-                         with a CRS discount class (1-9), in four classes
-                         (CRS_LABELS) on the H7a estimation sample; tracts
-                         outside it plain white. 0 % includes NULL and class
-                         10 (D-M1); the counts per class are printed and go
-                         into the manifest.
-A map shows area, not population: large rural tracts dominate the picture.
-
-Tables keep the computed scale (shares as fractions, USD); figures scale to the
-glossary unit. Labels, units, CI wording, period and sign convention come from
-labels.py; titles and footnote sentence frames are written here, as in 11
-(author ruling C4).
+The stage describes the H4a-d and H5a-d outcomes on 11's estimation
+samples: means by poverty tercile, by majority group and by raw
+poverty-share bin, and a LOWESS curve. It uses no controls, no State fixed
+effects and no model, so every number describes the sample and none is an
+effect; the models are in 11_SQ3_equity.py. The thesis cites the bin and
+tercile means in Appendix F. The stage also draws two national tract
+maps, Figures 5 and 6: the majority group and the CRS discount share.
 
 Notes
 -----
+Run::
+
+    python src/11c_SQ3_group_means.py [--allow-dirty] [--force]
+
+Run once 11's inputs exist, on the primary run only. The stage refuses a
+dirty working tree unless --allow-dirty and a stale input unless --force.
+
+The stage loads 11 through core_io.load_sibling and rebuilds its samples
+with 11's own functions in the order of 11's main(). The complete-case
+rule of 11.fit_model is not callable on its own, so `estimation_sample`
+restates it from 11's constants. 11 in turn loads this module lazily for
+`cluster_mean`, the CI of its bin means, so that signature is an
+interface. Importing the module reads no file, prints nothing and writes
+nothing.
+
+Tables keep the computed scale (shares as fractions, USD). Labels, units,
+CI wording, period and sign convention come from labels.py; titles and
+footnote sentence frames are written here, as in 11. The figure column of
+the tables holds the FIG_* labels; the stage draws no group-mean figure.
+
 Inputs:
 
 data/processed/acs_analysis_<year>.parquet
@@ -135,8 +57,8 @@ data/raw/tab20_tract20_tract10_natl.txt
 data/raw/us-states.geojson
     Raw download.
 
-11_SQ3_equity's own inputs (11.stage_inputs), through 11's builders; the
-map geometry as 11b reads it.
+These are 11's declared inputs (11.stage_inputs), read through 11's
+builders, and the map geometry as 11b reads it.
 
 Outputs:
 
@@ -147,8 +69,6 @@ output/tables/sq3/primary/sq3_group_means_manifest.json
 output/tables/sq3/primary/sq3_group_means_terciles.csv
 output/tables/sq3/primary/sq3_raw_bins.csv
 output/tables/sq3/primary/sq3_raw_lowess.csv
-
-Unadjusted group means, no model.
 
 Log output/logs/11c_SQ3_group_means.log.
 """
@@ -171,8 +91,8 @@ import labels as GL  # noqa: E402
 SCRIPT = "11c_SQ3_group_means.py"
 ANALYSIS_NAME = "SQ3 descriptive group means: poverty terciles, majority group, raw bins"
 BASE_DIR: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The DATA/OUTPUT root for tables and the log (core_io.run_root); figures stay
-# under BASE_DIR, as in 11.
+# Root for tables and the log (core_io.run_root); figures stay under BASE_DIR,
+# as in 11.
 RUN_ROOT: str = core_io.run_root()
 
 # 11's sample code, so both stages describe the same tracts.
@@ -198,28 +118,45 @@ FIG_H5_LOWESS = "sq3_H5_raw_lowess"
 FIG_MAP_MAJORITY = f"sq3_map_majority_{Y1}"
 FIG_MAP_CRS = f"sq3_map_crs_discount_{Y1}"
 
+# The panels and 11's samples (11.MODELS):
+#   H4a                ACS tracts with owner-occupied units, rescue successors
+#                      excluded ('owner_units_excl')
+#   H4b-USD, H4c, H4d  at least 10 in-force policies in 2023 or 2024
+#                      ('observed'); H4b-USD is the mean coverage per policy
+#                      in USD, H4d the building deductible
+#   H5a                in_cer_sample of dyn_panel_unit ('cer')
+#   H5b-d              in_cdidii_sample of dyn_panel_unit ('cdidii'); H5d is
+#                      the building deductible
+# H5 runs on 11's unit table (one row per unit), not on the FIAR-2024 tracts,
+# so the CER sample keeps exits.
 H4: tuple[str, ...] = ("H4a", "H4b-USD", "H4c", "H4d")
 H5: tuple[str, ...] = ("H5a", "H5b", "H5c", "H5d")
 MODEL: dict[str, tuple] = {m[0]: m for m in E11.MODELS}
-# CL-4.10: 11's H4b, the max-coverage share (11.max_coverage_share through
-# 11.add_outcomes, sample 'observed'), drawn beside the dollar coverage panel in
-# the tercile and majority figures. Its rows are APPENDED to both tables so every
-# earlier row keeps its place; the raw-bin and LOWESS outputs do not carry it.
+# 11's H4b, the max-coverage share (sample 'observed'), beside the dollar
+# coverage panel. Its rows are appended to the tercile and majority tables so
+# every earlier row keeps its place; the raw-bin and LOWESS tables omit it.
 SHARE_PANEL: tuple[str, ...] = ("H4b",)
 #: model code -> panel name in the tables, where the two differ.
 PANEL_NAME: dict[str, str] = {"H4b": "H4b-share"}
-#: D4.9: H7's tercile descriptives (D-SPEC H9: "gradient regression + tercile
-#: descriptives"), the share and the depth. Rows APPENDED to the tercile table,
-#: after every earlier row; no figure (the model panels are 11's panel e).
+#: H7's tercile descriptives, the CRS discount share and depth (samples
+#: 'observed' and 'observed_crs'). Rows are appended to the tercile table only.
 CRS_PANELS: tuple[str, ...] = ("H7a", "H7b")
 CRS_TABLE_ONLY: str = "table only (H7, D-SPEC tercile descriptives)"
 
 
 def panel_name(hyp: str) -> str:
-    """The panel name a model's rows carry: its PANEL_NAME entry, the model id
-    when it has none.
+    """Return the panel name a model's rows carry in the tables.
 
-    *hyp* is the model id. Returns the name."""
+    Parameters
+    ----------
+    hyp : str
+        Model id.
+
+    Returns
+    -------
+    str
+        The PANEL_NAME entry, or the model id when there is none.
+    """
     return PANEL_NAME.get(hyp, hyp)
 
 
@@ -245,12 +182,13 @@ NONE_GROUP: str = "none"
 MAJORITY_ORDER: tuple[str, ...] = (*MAJORITY_KEYS, NONE_GROUP)
 MAJORITY_SHARE: float = 0.5
 POP_COL: str = "race_total"
-#: Bar colour of group j: matplotlib's C<j> at this opacity on white; the map
-#: draws the same colour opaque (group_color), because tract rings overlap.
+#: Opacity of group j's colour, matplotlib's C<j>, on white; the map draws it
+#: opaque (group_color), because tract rings overlap.
 GROUP_ALPHA: float = 0.75
 
 #: CRS map classes of crs_discount_share: exactly 0, below one half, below one,
 #: exactly 1 (CRS ratings are per community, so most tracts sit at 0 or 1).
+#: 0 % includes a NULL class and class 10.
 CRS_LABELS: tuple[str, ...] = ("0 %", "> 0 to < 50 %", "50 to < 100 %", "100 %")
 CRS_COLORS: tuple[str, ...] = ("#d9d9d9", "#bae4b3", "#74c476", "#238b45")
 
@@ -271,9 +209,23 @@ CI_KEY: str = "mean_county_cluster"
 # =============================================================
 
 def estimation_sample(t: pd.DataFrame, hyp: str) -> pd.DataFrame:
-    """The rows of *t* that 11 fits model *hyp* on: select_sample, then the
-    complete-case rule of 11.fit_model (11:385-386) over the same columns.
-    All columns of *t* are kept."""
+    """Return the rows that 11 fits a model on.
+
+    Parameters
+    ----------
+    t : pandas.DataFrame
+        Tract or unit table built by 11's functions.
+    hyp : str
+        Model id, a key of MODEL.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The rows of `t` that pass 11's select_sample and then the
+        complete-case rule of 11.fit_model (no missing or infinite value in
+        county, the outcome, the focal regressors, the controls and the
+        fixed-effect column); all columns are kept.
+    """
     _h, _lab, ycol, xcols, _fam, samp, ctl = MODEL[hyp]
     frame = E11.select_sample(t, samp)
     controls = E11.model_controls(hyp, ctl)
@@ -284,10 +236,27 @@ def estimation_sample(t: pd.DataFrame, hyp: str) -> pd.DataFrame:
 
 
 def cluster_mean(y, groups) -> tuple[int, float, float]:
-    """(n, mean, SE): OLS of *y* on a constant, cluster-robust on *groups*.
+    """Return the mean and its cluster-robust standard error.
 
-    *y* holds the values, *groups* the cluster per value. Returns (0, NaN,
-    NaN) for no values, and a NaN SE for one value or a single cluster."""
+    The estimate is statsmodels OLS of `y` on a constant with
+    cov_type='cluster'. 11 calls this function for the CI of its bin means.
+
+    Parameters
+    ----------
+    y : array_like
+        Values.
+    groups : array_like
+        Cluster of each value.
+
+    Returns
+    -------
+    n : int
+        Number of values.
+    mean : float
+        The mean; NaN when there is no value.
+    se : float
+        The standard error; NaN for fewer than two values or one cluster.
+    """
     import statsmodels.api as sm
     y = np.asarray(y, dtype=float)
     n = len(y)
@@ -301,35 +270,86 @@ def cluster_mean(y, groups) -> tuple[int, float, float]:
 
 
 def mean_row(d: pd.DataFrame, ycol: str) -> dict:
-    """n, mean, se and the 95 % CI of *ycol* in *d*, clustered on county.
+    """Return n, mean, SE and the 95 % CI of an outcome, clustered on county.
 
-    *d* is the sample (with a county column), *ycol* the outcome. Returns
-    {n, mean, se, ci_lo, ci_hi}."""
+    The CI is mean +/- 1.96 * SE (labels.ci('mean_county_cluster')).
+
+    Parameters
+    ----------
+    d : pandas.DataFrame
+        The sample, with a county column (five-digit FIPS).
+    ycol : str
+        Outcome column.
+
+    Returns
+    -------
+    dict
+        The keys n, mean, se, ci_lo and ci_hi.
+    """
     n, m, se = cluster_mean(d[ycol], d["county"])
     return {"n": n, "mean": m, "se": se, "ci_lo": m - Z95 * se, "ci_hi": m + Z95 * se}
 
 
 def tercile_cuts(poverty) -> tuple[float, float]:
-    """The 1/3 and 2/3 quantiles of *poverty*.
+    """Return the 1/3 and 2/3 quantiles of the poverty share.
 
-    *poverty* holds the poverty shares. Returns (lo, hi)."""
+    main cuts once, on the H4a estimation sample, and every panel uses
+    these cut points.
+
+    Parameters
+    ----------
+    poverty : array_like
+        Poverty shares (11's column `poverty`).
+
+    Returns
+    -------
+    lo : float
+        Lower cut point.
+    hi : float
+        Upper cut point.
+    """
     lo, hi = np.quantile(np.asarray(poverty, dtype=float), [1 / 3, 2 / 3])
     return float(lo), float(hi)
 
 
 def assign_tercile(poverty, lo: float, hi: float) -> pd.Series:
-    """'low' / 'middle' / 'high' by the cut points; a tract at a cut point
-    belongs to the lower tercile.
+    """Assign each poverty share to the low, middle or high tercile.
 
-    *poverty* holds the poverty shares, *lo* and *hi* the cut points. Returns
-    the labels as strings."""
+    A tract at a cut point belongs to the lower tercile.
+
+    Parameters
+    ----------
+    poverty : array_like
+        Poverty shares.
+    lo : float
+        Lower cut point.
+    hi : float
+        Upper cut point.
+
+    Returns
+    -------
+    pandas.Series
+        The tercile labels as strings.
+    """
     return pd.cut(pd.Series(poverty, dtype=float), [-np.inf, lo, hi, np.inf],
                   right=True, labels=list(TERCILES)).astype(str)
 
 
 def majority_group(shares: pd.DataFrame) -> pd.Series:
-    """The group with a share above one half of the tract population, else
-    NONE_GROUP (other-majority, no majority, missing shares)."""
+    """Return the group with more than half of each tract's population.
+
+    Parameters
+    ----------
+    shares : pandas.DataFrame
+        Tract table with the race share columns of GL.RACE_COLUMN for
+        MAJORITY_KEYS (shares of race_total, ACS B03002).
+
+    Returns
+    -------
+    pandas.Series
+        The group key per tract; NONE_GROUP for an other-majority tract, a
+        tract without majority and a tract with missing shares.
+    """
     out = pd.Series(NONE_GROUP, index=shares.index, dtype=object)
     for k in MAJORITY_KEYS:
         s = pd.to_numeric(shares[GL.RACE_COLUMN[k]], errors="coerce")
@@ -338,17 +358,32 @@ def majority_group(shares: pd.DataFrame) -> pd.Series:
 
 
 def initial_edges() -> list[float]:
-    """0, 2, ..., 40 % and an open top.
+    """Return the initial bin edges: steps of BIN_WIDTH to BIN_TOP, open top.
 
-    Steps of BIN_WIDTH up to BIN_TOP. No argument; returns the edges."""
+    Returns
+    -------
+    list of float
+        0, 0.02, ..., 0.40 and infinity.
+    """
     n = int(round(BIN_TOP / BIN_WIDTH))
     return [round(i * BIN_WIDTH, 10) for i in range(n + 1)] + [np.inf]
 
 
 def bin_counts(x, edges: Sequence[float]) -> np.ndarray:
-    """Tracts per left-closed bin [edges[i], edges[i+1]).
+    """Count the values in each left-closed bin.
 
-    *x* holds the values, *edges* the bin edges. Returns the counts per bin."""
+    Parameters
+    ----------
+    x : array_like
+        Values.
+    edges : sequence of float
+        Bin edges; bin i is [edges[i], edges[i+1]).
+
+    Returns
+    -------
+    numpy.ndarray
+        Count per bin.
+    """
     x = np.asarray(x, dtype=float)
     return np.array([int(((x >= lo) & (x < hi)).sum())
                      for lo, hi in zip(edges[:-1], edges[1:], strict=True)])
@@ -356,9 +391,27 @@ def bin_counts(x, edges: Sequence[float]) -> np.ndarray:
 
 def merge_bins(x, edges: Sequence[float] | None = None,
                min_n: int = MIN_BIN_N) -> tuple[list[float], list[tuple[float, float]]]:
-    """Merge every bin with fewer than *min_n* tracts into its left neighbour
-    (the first bin into its right) until none is left. Returns the resulting
-    edges and the merged bins (lo, hi) that are wider than one step."""
+    """Merge small bins until every bin holds at least `min_n` tracts.
+
+    A small bin merges into its left neighbour, the first bin into its
+    right one. The merge runs per panel, since the samples differ.
+
+    Parameters
+    ----------
+    x : array_like
+        Poverty shares.
+    edges : sequence of float or None, optional
+        Initial edges; `initial_edges` when None.
+    min_n : int, default MIN_BIN_N
+        Minimum tracts per bin.
+
+    Returns
+    -------
+    edges : list of float
+        The resulting edges.
+    merged : list of tuple of float
+        The (lo, hi) bins wider than one step.
+    """
     edges = list(initial_edges() if edges is None else edges)
     i = 0
     while len(edges) > 2 and i < len(edges) - 1:
@@ -378,10 +431,24 @@ def merge_bins(x, edges: Sequence[float] | None = None,
 
 
 def lowess_curve(x, y, grid) -> np.ndarray:
-    """statsmodels LOWESS (frac, it as the module constants) evaluated on *grid*.
+    """Evaluate the statsmodels LOWESS curve on a grid.
 
-    *x* and *y* are the aligned values, *grid* the evaluation points. Returns
-    the curve on *grid*."""
+    The fit uses LOWESS_FRAC and LOWESS_IT and draws no confidence band.
+
+    Parameters
+    ----------
+    x : array_like
+        Poverty shares.
+    y : array_like
+        Outcome values aligned with `x`.
+    grid : array_like
+        Evaluation points.
+
+    Returns
+    -------
+    numpy.ndarray
+        The curve at each grid point.
+    """
     from statsmodels.nonparametric.smoothers_lowess import lowess
     return np.asarray(lowess(np.asarray(y, dtype=float), np.asarray(x, dtype=float),
                              frac=LOWESS_FRAC, it=LOWESS_IT, xvals=np.asarray(grid)),
@@ -393,20 +460,44 @@ def lowess_curve(x, y, grid) -> np.ndarray:
 # =============================================================
 
 def universe_name(samp: str) -> str:
-    """The sample's name as the tables write it (11's SAMPLE_NAME).
+    """Return a sample's name as the tables write it (11's SAMPLE_NAME).
 
-    *samp* is the sample key. Returns the name."""
+    Parameters
+    ----------
+    samp : str
+        Sample key.
+
+    Returns
+    -------
+    str
+        The name.
+    """
     return E11.SAMPLE_NAME[samp]
 
 
 def tercile_rows(samples: dict, hyps: Sequence[str], figure: str,
                  lo: float, hi: float) -> list[dict]:
-    """The tercile means of each panel: per model and poverty tercile, n, mean,
-    se and 95 % CI of the outcome (mean_row).
+    """Return the tercile means of each panel.
 
-    *samples* maps each model to its estimation sample, *hyps* are the models,
-    *figure* labels the rows, *lo* and *hi* are the tercile cuts. Returns the
-    rows as dicts."""
+    Parameters
+    ----------
+    samples : dict
+        Estimation sample by model id.
+    hyps : sequence of str
+        Model ids.
+    figure : str
+        Label written in the figure column.
+    lo : float
+        Lower tercile cut.
+    hi : float
+        Upper tercile cut.
+
+    Returns
+    -------
+    list of dict
+        One row per model and tercile with the cuts and the `mean_row`
+        fields.
+    """
     rows = []
     for hyp in hyps:
         ycol = MODEL[hyp][2]
@@ -420,11 +511,24 @@ def tercile_rows(samples: dict, hyps: Sequence[str], figure: str,
 
 def majority_rows(samples: dict, hyps: Sequence[str],
                   head_from: str | None = None) -> list[dict]:
-    """Group means per panel; the tract and population counts of every row come
-    from the sample of *head_from* (default the first panel: H4a).
+    """Return the majority-group means of each panel.
 
-    *samples* maps each model to its sample (with the _major column), *hyps*
-    are the models. Returns one row per model and group."""
+    Parameters
+    ----------
+    samples : dict
+        Estimation sample by model id, each with the _major column.
+    hyps : sequence of str
+        Model ids.
+    head_from : str or None, optional
+        Model whose sample gives every row's tract and population counts;
+        the first of `hyps` when None.
+
+    Returns
+    -------
+    list of dict
+        One row per model and group with the counts and the `mean_row`
+        fields.
+    """
     base = samples[head_from or hyps[0]]
     head = {g: (int((base["_major"] == g).sum()),
                 float(pd.to_numeric(base.loc[base["_major"] == g, POP_COL],
@@ -440,12 +544,27 @@ def majority_rows(samples: dict, hyps: Sequence[str],
 
 
 def bin_rows(samples: dict, hyps: Sequence[str], figure: str) -> tuple[list[dict], dict]:
-    """The poverty-bin means of each panel: per model, bins of BIN_WIDTH merged
-    until each holds MIN_BIN_N tracts (merge_bins), with the mean row and the
-    bin's mean poverty (_x, for the plot).
+    """Return the poverty-bin means of each panel.
 
-    *samples* maps each model to its sample, *hyps* are the models, *figure*
-    labels the rows. Returns (rows, {model: the merged bins})."""
+    The bins come from `merge_bins` per model.
+
+    Parameters
+    ----------
+    samples : dict
+        Estimation sample by model id.
+    hyps : sequence of str
+        Model ids.
+    figure : str
+        Label written in the figure column.
+
+    Returns
+    -------
+    rows : list of dict
+        One row per model and bin with the bin edges, the `mean_row`
+        fields and the bin's mean poverty share (_x).
+    merges : dict
+        The merged bins of `merge_bins` by model id.
+    """
     rows, merges = [], {}
     for hyp in hyps:
         d, ycol = samples[hyp], MODEL[hyp][2]
@@ -459,11 +578,25 @@ def bin_rows(samples: dict, hyps: Sequence[str], figure: str) -> tuple[list[dict
 
 
 def lowess_rows(samples: dict, hyps: Sequence[str], figure: str) -> list[dict]:
-    """The LOWESS curve of each panel on LOWESS_GRID points from 0 to the
-    sample's highest poverty share.
+    """Return the LOWESS curve of each panel.
 
-    *samples* maps each model to its sample, *hyps* are the models, *figure*
-    labels the rows. Returns one row per model and grid point."""
+    Each curve is evaluated on LOWESS_GRID points from 0 to the sample's
+    highest poverty share.
+
+    Parameters
+    ----------
+    samples : dict
+        Estimation sample by model id.
+    hyps : sequence of str
+        Model ids.
+    figure : str
+        Label written in the figure column.
+
+    Returns
+    -------
+    list of dict
+        One row per model and grid point.
+    """
     rows = []
     for hyp in hyps:
         d, ycol = samples[hyp], MODEL[hyp][2]
@@ -480,17 +613,40 @@ def lowess_rows(samples: dict, hyps: Sequence[str], figure: str) -> list[dict]:
 # =============================================================
 
 def group_name(g: str) -> str:
-    """The display name of a majority group: "none of these" for NONE_GROUP,
-    the glossary label otherwise.
+    """Return the display name of a majority group.
 
-    *g* is the group key. Returns the name."""
+    Parameters
+    ----------
+    g : str
+        Group key.
+
+    Returns
+    -------
+    str
+        "none of these" for NONE_GROUP, the glossary label otherwise.
+    """
     return "none of these" if g == NONE_GROUP else GL.label(g, False)
 
 
 def crs_class(share) -> np.ndarray:
-    """The CRS map class of each crs_discount_share in *share*: 0 for exactly
-    0, 1 below one half, 2 below one, 3 for exactly 1 (indices into
-    CRS_LABELS). A missing share raises ValueError: the H7a sample has none."""
+    """Return the CRS map class of each discount share.
+
+    Parameters
+    ----------
+    share : array_like
+        Values of crs_discount_share.
+
+    Returns
+    -------
+    numpy.ndarray
+        Indices into CRS_LABELS: 0 for exactly 0, 1 below one half, 2 below
+        one, 3 for exactly 1.
+
+    Raises
+    ------
+    ValueError
+        If a share is missing; the H7a sample has none.
+    """
     s = np.asarray(share, dtype=float)
     if np.isnan(s).any():
         raise ValueError(f"{int(np.isnan(s).sum())} missing crs_discount_share values")
@@ -498,14 +654,39 @@ def crs_class(share) -> np.ndarray:
 
 
 def class_counts(classes: dict[str, int], labels: Sequence[str]) -> dict[str, int]:
-    """Tracts per class label of *classes* (fips11 -> index into *labels*)."""
+    """Count the tracts per class label.
+
+    Parameters
+    ----------
+    classes : dict
+        Class index into `labels` by fips11.
+    labels : sequence of str
+        Class labels.
+
+    Returns
+    -------
+    dict
+        Tract count by label.
+    """
     n = pd.Series(list(classes.values())).value_counts()
     return {lab: int(n.get(i, 0)) for i, lab in enumerate(labels)}
 
 
 def group_color(j: int) -> tuple[float, float, float]:
-    """The opaque colour of a C<j> bar at GROUP_ALPHA on white: overlapping
-    tract rings would darken a translucent fill."""
+    """Return the opaque colour of matplotlib's C<j> at GROUP_ALPHA on white.
+
+    Overlapping tract rings would darken a translucent fill.
+
+    Parameters
+    ----------
+    j : int
+        Index of the matplotlib colour cycle.
+
+    Returns
+    -------
+    tuple of float
+        RGB values.
+    """
     import matplotlib.colors as mcolors
     r, g, b = mcolors.to_rgb(f"C{j}")
     return tuple(1.0 - GROUP_ALPHA * (1.0 - c) for c in (r, g, b))
@@ -513,13 +694,33 @@ def group_color(j: int) -> tuple[float, float, float]:
 
 def draw_maps(samples: dict, base_dir: str,
               figures_dir: str) -> tuple[dict[str, dict], list[str]]:
-    """Draw the majority-group map (H4a sample) and the CRS discount map (H7a
-    sample) with 11b's geometry and draw_class_map.
+    """Draw the majority-group map and the CRS discount map.
 
-    *samples* maps each model to its estimation sample (H4a with _major),
-    *base_dir* is the repository root, *figures_dir* where the PNGs go.
-    Returns ({figure stem: tracts per legend class}, the two geometry files
-    read, for the manifest)."""
+    Both maps show the census tracts of the contiguous US as 11b draws its
+    overview maps (overview_geometry, draw_class_map), without title or
+    footnote; the thesis caption carries them. The majority map colours
+    the H4a sample and hatches other tracts white. The CRS map shows H7a's
+    outcome, the share of in-force policies rated with a CRS discount class
+    (1-9), in the four CRS_LABELS classes on the H7a sample; other tracts
+    stay plain white. A map shows area, not population, so large rural
+    tracts dominate the picture.
+
+    Parameters
+    ----------
+    samples : dict
+        Estimation sample by model id; H4a with the _major column.
+    base_dir : str
+        Repository root.
+    figures_dir : str
+        Directory of the PNG files.
+
+    Returns
+    -------
+    classes : dict
+        Tracts per legend class by figure stem.
+    shapes : list of str
+        The two geometry files read, for the manifest.
+    """
     m11b = core_io.load_sibling("11b_SQ3_coverage_gaps.py", "_coverage_gaps_for_maps")
     shapes = [os.path.join(base_dir, m11b.US_TRACT_SHP),
               os.path.join(base_dir, m11b.US_STATES_GEOJSON)]
@@ -556,17 +757,26 @@ def draw_maps(samples: dict, base_dir: str,
 
 def main(allow_dirty: bool = False, force: bool = False,
          base_dir: str = BASE_DIR, run_root: str = RUN_ROOT) -> None:
-    """Entry point: SQ3 group means - unadjusted descriptives beside 11's models
-    (primary run only).
+    """Rebuild 11's samples and write the group-mean tables and the maps.
 
-    Checks a clean working tree (unless *allow_dirty*) and 11's declared inputs
-    (stale ones refused unless *force*); *base_dir* is the repository root,
-    *run_root* the root the tables are written under. Rebuilds 11's samples,
-    writes the tercile, majority-group, raw-bin and LOWESS tables under
-    output/tables/sq3/primary/, the seven figures under output/figures/sq3/ and
-    the manifest. Returns nothing."""
-    # PASS-1 (R3): outside the 2024->2025 pass.
-    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
+    Parameters
+    ----------
+    allow_dirty : bool, default False
+        Run on a dirty git working tree.
+    force : bool, default False
+        Run although a declared input is stale.
+    base_dir : str, default BASE_DIR
+        Repository root.
+    run_root : str, default RUN_ROOT
+        Root the tables and the manifest are written under.
+
+    Raises
+    ------
+    SystemExit
+        If the race file lacks the population or share columns.
+    """
+    # The stage is outside the 2024->2025 pass.
+    core_io.utf8_console()      # UTF-8 console, whatever the caller set
     core_io.require_primary_run("11c_SQ3_group_means")
     started = time.time()
     label = SCRIPT
@@ -581,7 +791,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     print(f"[{label}] {ANALYSIS_NAME}")
     print(f"  commit {git.get('commit')}  {git.get('reproducibility_status')}")
 
-    # 11's sample path, in main()'s order (11:801-811).
+    # 11's sample path, in the order of 11's main().
     acs = pd.read_parquet(os.path.join(base_dir, E11.IN_ACS))
     race = pd.read_parquet(os.path.join(base_dir, E11.IN_RACE))
     dyn = pd.read_parquet(os.path.join(base_dir, E11.IN_DYN))
@@ -607,7 +817,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     t["_major"] = majority_group(t).to_numpy()
 
     samples = {h: estimation_sample(t, h) for h in (*H4, *SHARE_PANEL, *CRS_PANELS)}
-    # C20: the change panels use 11's unit table, as 11 fits H5a-d on it.
+    # The change panels use 11's unit table, as 11 fits H5a-d on it.
     t_units = E11.load_unit_table(base_dir)
     samples.update({h: estimation_sample(t_units, h) for h in H5})
     warnings: list[str] = []
@@ -638,8 +848,7 @@ def main(allow_dirty: bool = False, force: bool = False,
                         written, base_dir)
     core_io.write_table(pd.DataFrame(lw4 + lw5), tables_dir, OUT_LOWESS, written, base_dir)
 
-    # The two figures of the thesis (CL-5.2): Figures 5 and 6, the maps. The
-    # tables above keep the figure names of the group-mean figures as labels.
+    # Figures 5 and 6 of the thesis, the maps.
     fig = lambda stem: os.path.join(figures_dir, f"{stem}.png")  # noqa: E731
     map_classes, map_shapes = draw_maps(samples, base_dir, figures_dir)
     for stem, counts in map_classes.items():

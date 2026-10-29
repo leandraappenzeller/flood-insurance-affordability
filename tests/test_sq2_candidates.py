@@ -1,28 +1,17 @@
-"""test_sq2_candidates.py - two threshold variables in the summary
+"""Tests for the two threshold variables in the SQ2 threshold summary.
 
-COVERS    10_SQ2_threshold; core_io.load_sibling
-PINS      source text read by the tests (text pins)
-FIXTURES  tr, summary
-DATA      reads tracked output/ tables
-REGISTER  C2; C20; CL-4.7; D-F
+10_SQ2_threshold.py runs the threshold analysis for a second threshold
+variable, poverty_rate, beside FIAR (Appendix G.1), so
+threshold_h3_summary.csv has a threshold_variable column and 12 rows
+(2 candidates x 3 outcomes x 2 specifications). The panel is 07b's tract
+units, and a unit's poverty_rate comes from the summed ACS counts of its
+2020 member tracts, so the poverty candidate runs on the same units as
+FIAR; the last test pins that.
 
-PURPOSE
--------
-C2.4 (D-F, 2026-08-20) runs the whole pipeline for a SECOND threshold variable,
-poverty_rate, beside FIAR (Appendix G.1): threshold_h3_summary.csv carries a
-threshold_variable column and 12 rows (2 candidates x 3 outcomes x 2
-specifications).
-
-Since C20 (95b925a; CL-4.7) the panel is 07b's tract units, and a unit's
-poverty_rate is recomputed from the SUMMED ACS counts of its 2020 member tracts,
-so no unit lacks one: the poverty candidate runs on the same units as FIAR. The
-last test pins that; should a unit ever lack a poverty rate again, it fails.
-(The common-sample candidate comparison and the poverty-missing profile were
-removed in CL-5.11: the thesis reports neither.)
-
-RUN
----
-  conda run -n python_course python -m pytest tests/test_sq2_candidates.py -v
+Notes
+-----
+Reads the tracked table output/tables/sq2/primary/threshold_h3_summary.csv;
+skipped when it is absent.
 """
 
 from __future__ import annotations
@@ -46,11 +35,29 @@ SUMMARY = os.path.join(TABLES, "threshold_h3_summary.csv")
 
 @pytest.fixture(scope="module")
 def tr():
-    """10_SQ2_threshold.py, loaded once for the module."""
+    """Load 10_SQ2_threshold.py once for the module.
+
+    Returns
+    -------
+    module
+        The loaded stage module.
+    """
     return core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_cand_test")
 
 
 def _read(path: str) -> pd.DataFrame:
+    """Read a CSV table, or skip the test when it is absent.
+
+    Parameters
+    ----------
+    path : str
+        Path of the CSV file.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The table.
+    """
     if not os.path.exists(path):
         pytest.skip(f"{os.path.basename(path)} absent; run 10 first")
     return pd.read_csv(path)
@@ -58,7 +65,13 @@ def _read(path: str) -> pd.DataFrame:
 
 @pytest.fixture(scope="module")
 def summary() -> pd.DataFrame:
-    """threshold_h3_summary.csv."""
+    """Read the threshold summary table.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The table threshold_h3_summary.csv.
+    """
     return _read(SUMMARY)
 
 
@@ -102,9 +115,10 @@ def test_each_candidate_column_matches_its_declared_source(summary, tr):
 
 
 def test_the_poverty_candidate_runs_on_the_same_units(summary):
-    """C20: every unit has a poverty rate (summed counts), so the poverty
-    candidate is estimated on exactly FIAR's units. Before C20 this asserted the
-    644 ACS join misses as a smaller n."""
+    """Check that the poverty candidate uses exactly FIAR's units.
+
+    Every unit has a poverty rate from summed counts, so n_tracts agrees.
+    """
     f = summary[(summary["threshold_variable"] == "FIAR")
                 & (summary["specification"] == "bivariate")].set_index("outcome")
     p = summary[(summary["threshold_variable"] == "poverty")

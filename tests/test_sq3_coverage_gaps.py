@@ -1,15 +1,12 @@
-"""test_sq3_coverage_gaps.py - 11b on synthetic frames
+"""Tests for the coverage-gap tables of 11b_SQ3_coverage_gaps.py.
 
-COVERS    11b_SQ3_coverage_gaps.{build_tract_frame, counts_table, logit_table,
-          profile_table, rescue_successors, state_table}; core_io.load_sibling
-PINS      -
-FIXTURES  -
-DATA      synthetic only
-REGISTER  -
+The tests check the zero-policy tract counts with their rescue
+successors, the state uptake and risk ratios, and the columns of the
+written tables.
 
-tests/test_sq3_coverage_gaps.py - behaviour of src/11b_SQ3_coverage_gaps.py on
-synthetic frames: zero-policy tracts and rescue successors, the state ratios,
-and the columns of the written tables.
+Notes
+-----
+Synthetic data only.
 """
 from __future__ import annotations
 
@@ -28,6 +25,26 @@ G = core_io.load_sibling("11b_SQ3_coverage_gaps.py", "_coverage_gaps_under_test"
 
 
 def _synthetic(n: int = 400, seed: int = 0):
+    """Build random ACS, race, NRI and policy-count frames for Florida tracts.
+
+    Parameters
+    ----------
+    n : int, default 400
+        Number of tracts.
+    seed : int, default 0
+        Seed of the random generator.
+
+    Returns
+    -------
+    acs : pandas.DataFrame
+        Tenure, poverty and income columns per tract.
+    race : pandas.DataFrame
+        Race and ethnicity shares per tract.
+    nri : pandas.DataFrame
+        FLOOD_EALT per tract, zero for about a fifth of the tracts.
+    counts : pandas.DataFrame
+        Poisson policy counts per tract.
+    """
     rng = np.random.default_rng(seed)
     fips = [f"12{c:03d}{i:06d}" for i, c in zip(range(n), rng.integers(1, 30, n), strict=True)]
     acs = pd.DataFrame({
@@ -51,7 +68,8 @@ def _synthetic(n: int = 400, seed: int = 0):
 def test_zero_tracts_are_counted_and_successors_excluded():
     acs, race, nri, counts = _synthetic()
     zero = counts.loc[counts["n_policies"] == 0, "fips11"].tolist()
-    # one retired 2010 code, carrying policies, whose 2020 successor is a zero tract
+    # One retired 2010 code, carrying policies, whose 2020 successor is a
+    # zero tract.
     rel = pd.DataFrame({"GEOID_TRACT_10": ["12999000001", zero[0]],
                         "GEOID_TRACT_20": [zero[0], zero[0]]})
     counts = pd.concat([counts, pd.DataFrame({"fips11": ["12999000001"],

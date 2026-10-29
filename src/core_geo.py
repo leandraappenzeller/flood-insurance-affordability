@@ -1,35 +1,23 @@
-"""core_geo.py - Census geography: Connecticut GEOIDs, tract vintages, GEOID keys
+"""Census geography: Connecticut GEOIDs, tract vintages and GEOID keys.
 
-PURPOSE   Answers the geography questions every tract join depends on, each
-          independent of the others: the one legacy-to-planning-region rename
-          of Connecticut tract GEOIDs, the shape of each 2010 tract's
-          relationship to the 2020 tracts, and the spelling of a GEOID key and
-          the joins on it. Pure geography: nothing here knows what a policy, a
-          premium, an income or a counting unit is. Used by 07, 07b, 09b,
-          10_SQ2_indicators, 10_SQ2_threshold, 11, 11b, 13 and sq2_core.
-INPUTS    none (library). Reads only when called, from paths the caller
-          passes: tab20_tract20_tract10_natl.txt and
-          acs22_cousub22_tract22_st09.txt (Census downloads in data/raw/).
-OUTPUTS   1 Connecticut  ct_tract_map, build_ct_tract_map, harmonize_ct_tracts,
-                         format_ct_report, ct_water_tract_geoids,
-                         CT_RELATIONSHIP_FILENAME, CT_LEGACY_COUNTY_FIPS,
-                         CT_PLANNING_REGION_FIPS, CT_STATE_FIPS,
-                         CT_EXPECTED_TRACT_PAIRS, CT_HARMONISATION_METHOD
-          2 topology     classify_vintage_topology, TOPOLOGY_*,
-                         VINTAGE_TOPOLOGIES, EXACT_PARTITION_TOPOLOGIES,
-                         EXHAUSTION_ABS_M2, EXHAUSTION_REL
-          3 GEOID keys   GEOID_WIDTH, geoid, geoids, parent_geoid, join_tracts,
-                         successor_rescue
-CONTENTS  1 CONNECTICUT IDENTIFIER HARMONISATION   ct_water_tract_geoids
-          2 TRACT-VINTAGE TOPOLOGY 2010 -> 2020     _load_relationship
-          3 GEOID KEYS AND TRACT JOINS              geoid
-CONTRACT  Core layer: see core_io's LAYERING RULE. Importing this module prints
-          nothing, reads or writes no data file, runs no subprocess and mutates
-          no global state; the CT mapping is built on the first CALL and cached
-          per (crosswalk_path, ct_relationship_path) pair. Tests monkeypatch
-          ct_tract_map (test_fiar_response, test_sq2_ct_harmonisation), so
-          harmonize_ct_tracts reads it through the module global.
-REGISTER  C20; C22 (CL-3.5); D-SQ4-CT (archive)
+The module answers the geography questions every tract join depends on:
+the rename of Connecticut tract GEOIDs from legacy counties to planning
+regions, the shape of each 2010 tract's relationship to the 2020 tracts,
+and the spelling of a GEOID key and the joins on it. It knows nothing
+about policies, premiums, incomes or counting units. Stages 07, 07b, 09b,
+10_SQ2_indicators, 10_SQ2_threshold, 11, 11b and 13 and the library
+sq2_core use it.
+
+Notes
+-----
+The module belongs to the core layer (see the layering rule in core_io).
+Importing it prints nothing, reads or writes no file, runs no subprocess
+and changes no global state; pandas is imported inside the functions.
+The functions read only the Census files whose paths the caller passes
+(tab20_tract20_tract10_natl.txt and acs22_cousub22_tract22_st09.txt in
+data/raw/). The CT mapping and the topology are built on the first call
+and cached per input paths. Tests monkeypatch ct_tract_map, so
+harmonize_ct_tracts reads it through the module global.
 """
 
 from __future__ import annotations
@@ -39,85 +27,52 @@ from typing import Any
 # ===========================================================================
 # 1  CONNECTICUT IDENTIFIER HARMONISATION
 # ===========================================================================
-# WHAT THIS IS FOR. The U.S. Census Bureau replaced Connecticut's eight counties
-# with nine Councils of Governments / Planning Regions as the county-equivalent
-# geography, effective with the 2022 vintage. Tract GEOIDs are
+# With the 2022 vintage the U.S. Census Bureau replaced Connecticut's eight
+# counties with nine Councils of Governments / Planning Regions as the
+# county-equivalent geography. Tract GEOIDs are
 # `state + county-equivalent + tract`, so every Connecticut tract identifier
-# changed: `09001`-`09015` became `09110`-`09190`.
+# changed: `09001`-`09015` became `09110`-`09190`. The ACS extracts (06) and
+# the FEMA NRI artefact (08) use the new GEOIDs; the NFIP policy records (03)
+# and the Census 2020<->2010 crosswalk use the legacy ones. Without a mapping
+# every NFIP-to-ACS or NFIP-to-NRI join fails for Connecticut, and every stage
+# that makes such a join calls this one mapping, so that no two paths disagree
+# about which tracts exist.
 #
-# The project's inputs sit on BOTH sides of that change:
+# The mapping is a rename, not a crosswalk: it allocates, weights and
+# aggregates nothing. It is a bijection on the 879 non-water Connecticut
+# tracts, and it is forced rather than chosen, because (i) the official 2020
+# and 2022 CT tract universes have identical sets of six-digit tract codes and
+# (ii) within each universe every non-99xx tract code occurs exactly once.
+# build_ct_tract_map asserts both on every build, so a changed input file
+# raises instead of mapping fewer tracts. No Census file maps old to new tracts
+# directly (none of the seven files in the 2022 Connecticut collection does),
+# which is why the mapping is derived from the two universes.
 #
-#     ACS extracts (06)                  -> 2022-vintage planning-region GEOIDs
-#     FEMA NRI artefact (08)             -> 2022-vintage planning-region GEOIDs
-#     NFIP policy records (03)           -> legacy county-based GEOIDs
-#     Census 2020<->2010 crosswalk       -> legacy county-based GEOIDs
-#
-# so any NFIP-to-ACS or NFIP-to-NRI tract join fails for all of Connecticut. This
-# section holds the ONE mapping that closes that gap, and every stage that joins
-# NFIP tract keys to ACS or NRI calls it (07, 07b, 09b, 10_SQ2_indicators,
-# 11, 11b, and sq2_core's outcome aggregation). Two copies of a geography rule is
-# how two paths would come to disagree about which tracts exist.
-#
-# WHY THIS IS A RENAME AND NOT A CROSSWALK. Nothing here allocates, weights,
-# imputes, splits or aggregates. The mapping is a BIJECTION on the 879 non-water
-# Connecticut tracts, and it is *forced* rather than chosen:
-#
-#   (i)  the official 2020 CT tract universe and the official 2022 CT tract
-#        universe have IDENTICAL sets of six-digit tract codes;
-#   (ii) within each universe every non-99xx tract code occurs EXACTLY ONCE.
-#
-# Two finite sets with identical elements, each unique on both sides, admit exactly
-# one correspondence. There is no successor to select and no prefix rule to assume.
-# Both conditions are ASSERTED in build_ct_tract_map() on every build, so the day
-# an input file changes shape this raises instead of quietly mapping fewer tracts.
-#
-# WHAT THIS DELIBERATELY DOES NOT DO.
-#   * It does not map the legacy COUNTY codes. It cannot: planning regions are
-#     built from towns, and towns cross the old county lines, so legacy Fairfield
-#     County (09001) distributes across FOUR planning regions. A county-level
-#     recode would be wrong. The mapping is tract-level and only tract-level.
-#
-#   * It does not touch the four legacy 99xx WATER tracts (09001990000,
-#     09007990100, 09009990000, 09011990100). They are the only place where the
-#     correspondence is not forced -- 09001990000 genuinely splits into
-#     09120990000 + 09190990000, and the 9901 pair is a 2->2 re-partition -- and
-#     resolving them would require an allocation rule. They carry no NFIP policy,
-#     coverage or deductible in either analysis year, so excluding them costs
-#     nothing and asserting they carry nothing is cheaper than assuming it.
-#     ct_water_tract_geoids() exposes them so callers can assert that.
-#
-#   * It does not allocate across the 2010->2020 tract vintage. 07
-#     (rescue_vintage_tracts), 07b (the merged tract units) and
-#     10_SQ2_indicators (crosswalk_harmonize, level inputs) own that; section 2
-#     only classifies the topology, and section 3 carries rows to successors by a
-#     caller's ranking rule.
-#
-#   * It does not know what a policy, a premium or a FIAR ratio is.
+# The mapping is tract-level only. Planning regions are built from towns, and
+# towns cross the old county lines (legacy Fairfield County, 09001, spreads
+# over four planning regions), so a county-level recode would be wrong. The
+# four legacy 99xx water tracts (09001990000, 09007990100, 09009990000,
+# 09011990100) stay unmapped: 09001990000 splits into 09120990000 +
+# 09190990000 and the 9901 pair is a 2->2 re-partition, so mapping them would
+# need an allocation rule. They carry no NFIP policy, coverage or deductible in
+# either analysis year; ct_water_tract_geoids lets callers assert that. The
+# 2010->2020 vintage allocation belongs to 07, 07b and 10_SQ2_indicators.
 #
 # SOURCES. Both files are official U.S. Census Bureau products.
 #
 #   tab20_tract20_tract10_natl.txt
-#       Census 2020-to-2010 national tract relationship file, the tract-vintage
-#       crosswalk input of the stages that join NFIP to ACS/NRI. Its 2020 columns
-#       carry Connecticut under the LEGACY county codes together with each
-#       tract's TIGER-published land and water area.
+#       Census 2020-to-2010 national tract relationship file. Its 2020 columns
+#       carry Connecticut under the legacy county codes.
 #
 #   acs22_cousub22_tract22_st09.txt
-#       Census 2022 Connecticut relationship file, published FOR this
+#       Census 2022 Connecticut relationship file, published for this
 #       county-equivalent change:
 #       https://www.census.gov/geographies/reference-files/time-series/geo/relationship-files.2022.html
-#       Its tract columns carry the planning-region GEOIDs and the same TIGER area
-#       attributes.
+#       Its tract columns carry the planning-region GEOIDs.
 #
 #   Background: ACS user note 2023-01, "Change to County-Equivalents in the State
 #   of Connecticut for 2022 ACS"; "Final Change to County Equivalents in
 #   Connecticut" (www2.census.gov/geo/pdfs/reference/ct_county_equiv_change.pdf).
-#
-# A direct old-tract-to-new-tract Census relationship file does NOT exist; the
-# 2022 Connecticut collection contains seven files and none of them is one. That
-# is why the correspondence is established from the two universes rather than read
-# off a crosswalk, and why conditions (i) and (ii) are asserted rather than
-# trusted.
 
 # Connecticut's eight legacy counties: Fairfield, Hartford, Litchfield,
 # Middlesex, New Haven, New London, Tolland, Windham.
@@ -133,18 +88,17 @@ CT_PLANNING_REGION_FIPS: frozenset[str] = frozenset({  # [-] Census definitions 
 
 CT_STATE_FIPS: str = "09"
 
-# The Census 2022 Connecticut relationship file. A manual Census download, like
-# NRI_Table_CensusTracts.csv; see SOURCES above for the URL.
+# The Census 2022 Connecticut relationship file, a manual download (URL under
+# SOURCES above).
 CT_RELATIONSHIP_FILENAME: str = "acs22_cousub22_tract22_st09.txt"
 
-# The number of non-water Connecticut census tracts the bijection must cover.
-# Asserted, not assumed: a build that produces a different count raises, because
-# a silent change here would silently change which tracts enter every national
-# analysis. Verified against both official files.
+# The number of non-water Connecticut tracts the bijection must cover, checked
+# against both official files. A build with another count raises, because the
+# change would alter which tracts enter every national analysis.
 CT_EXPECTED_TRACT_PAIRS: int = 879
 
-# Human-readable provenance string, stamped into the harmonisation report so an
-# artefact carries the method that produced its keys.
+# Provenance string, stamped into the harmonisation report so that an artefact
+# records the method that produced its keys.
 CT_HARMONISATION_METHOD: str = (
     "Connecticut legacy-county to planning-region tract GEOID rename, forced "
     "bijection over the official Census 2020 and 2022 tract universes "
@@ -152,32 +106,49 @@ CT_HARMONISATION_METHOD: str = (
     "no allocation, no weighting, no imputation"
 )
 
-# Cache keyed by the two source paths, so a caller that passes different files
+# Cache keyed by the two source paths, so that a caller passing other files
 # (a test fixture, say) never receives another caller's mapping.
 _MAP_CACHE: dict[tuple[str, str], dict[str, str]] = {}
 
 
 def ct_water_tract_geoids() -> frozenset[str]:
-    """The four legacy Connecticut 99xx water tracts, which the mapping excludes.
+    """Return the four legacy Connecticut 99xx water tracts.
 
-    Callers that harmonise NFIP quantities should assert these carry nothing:
-    they are the only tracts whose successor is not forced, and the exclusion is
-    only harmless while they stay empty.
+    The mapping excludes them because their successor is not forced. The
+    exclusion is harmless only while they carry nothing, so callers that
+    harmonise NFIP quantities should assert that they are empty.
+
+    Returns
+    -------
+    frozenset of str
+        The four legacy water-tract GEOIDs.
     """
     return frozenset({"09001990000", "09007990100", "09009990000", "09011990100"})
 
 
 def _read_ct_universes(crosswalk_path: str, ct_relationship_path: str):
-    """The two official CT tract universes, as (legacy, new) DataFrames.
+    """Read the two official Connecticut tract universes.
 
-    ONLY THE GEOID COLUMN IS READ from each file. The mapping is established
-    from the two code sets and their uniqueness (see build_ct_tract_map), so the
-    TIGER area attributes are not an input to it: they were the diagnostic's
-    independent CORROBORATION, not a column this function would read and never
-    use. Reading less also means a caller can hand in any file carrying the
-    GEOID column -- which is what the crosswalk unit tests do.
+    Only the GEOID column is read from each file, because the mapping rests
+    on the two code sets alone. A caller can therefore pass any file with
+    that column, as the crosswalk unit tests do. Both returned frames have
+    the columns geoid, tract6 and is_water.
+
+    Parameters
+    ----------
+    crosswalk_path : str
+        Census 2020-to-2010 tract relationship file.
+    ct_relationship_path : str
+        Census 2022 Connecticut relationship file.
+
+    Returns
+    -------
+    legacy : pandas.DataFrame
+        Connecticut tracts with legacy county GEOIDs.
+    new : pandas.DataFrame
+        Connecticut tracts with planning-region GEOIDs.
     """
-    import pandas as pd  # local: see IMPORT CONTRACT
+    import pandas as pd  # local: keeps the module import free of pandas
 
     legacy = pd.read_csv(
         crosswalk_path, sep="|", dtype=str, encoding="utf-8-sig",
@@ -203,29 +174,35 @@ def _read_ct_universes(crosswalk_path: str, ct_relationship_path: str):
 
 def build_ct_tract_map(crosswalk_path: str,
                        ct_relationship_path: str) -> dict[str, str]:
-    """The legacy-to-planning-region tract mapping, with its proof.
+    """Build the legacy-to-planning-region tract mapping and check it.
 
-    Returns {legacy_fips11: new_fips11} over the 879 non-water Connecticut
-    tracts. Raises ValueError if the forced-bijection conditions do not hold, so
-    a changed input file fails loudly rather than mapping a subset.
+    Parameters
+    ----------
+    crosswalk_path : str
+        Census 2020-to-2010 tract relationship file.
+    ct_relationship_path : str
+        Census 2022 Connecticut relationship file.
 
-    The five conditions checked here ARE the argument that this is a rename:
+    Returns
+    -------
+    dict
+        {legacy_fips11: new_fips11} over the 879 non-water Connecticut
+        tracts.
 
-      1. every non-99xx tract code is unique within the 2020 universe;
-      2. every non-99xx tract code is unique within the 2022 universe;
-      3. the two code sets are identical;
-      4. the result is a bijection (as many distinct targets as sources);
-      5. every target sits in a planning region and every source in a legacy
-         county, i.e. nothing maps to itself or across states.
+    Raises
+    ------
+    ValueError
+        If any of the five conditions below fails, so that a changed input
+        file fails loudly rather than mapping a subset.
 
-    Conditions 1-3 are what makes the correspondence forced: given them, there
-    is exactly one way to pair the two universes, so no choice is made and no
-    assumption about the GEOID's structure is introduced. 4 and 5 then confirm
-    the object that came out is the object that was intended.
-
-    *crosswalk_path* is the Census 2020-2010 tract relationship file,
-    *ct_relationship_path* the 2022 Connecticut relationship file; both are read
-    through _read_ct_universes.
+    Notes
+    -----
+    The conditions are: (1) and (2) every non-99xx tract code is unique
+    within the 2020 and within the 2022 universe; (3) the two code sets are
+    identical; (4) the result is a bijection of CT_EXPECTED_TRACT_PAIRS
+    pairs; (5) every source lies in a legacy county and every target in a
+    planning region. Conditions 1-3 force the pairing, so no choice is made
+    and no GEOID structure is assumed; 4 and 5 confirm the result.
     """
     legacy, new = _read_ct_universes(crosswalk_path, ct_relationship_path)
     leg = legacy[~legacy["is_water"]]
@@ -254,8 +231,8 @@ def build_ct_tract_map(crosswalk_path: str,
             "identical sets the mapping would require choosing a successor, "
             "which this module does not do.")
 
-    # The pairing itself: each legacy GEOID to the single 2022 GEOID carrying the
-    # same tract code. Conditions 1-3 above are what make that single.
+    # Pair each legacy GEOID with the 2022 GEOID of the same tract code;
+    # conditions 1-3 make that GEOID unique.
     by_code = nw.set_index("tract6")["geoid"]
     mapping = dict(zip(leg["geoid"], leg["tract6"].map(by_code), strict=True))
 
@@ -277,16 +254,24 @@ def build_ct_tract_map(crosswalk_path: str,
 
 
 def ct_tract_map(crosswalk_path: str, ct_relationship_path: str) -> dict[str, str]:
-    """build_ct_tract_map(), cached per source-file pair.
+    """Return the Connecticut tract mapping, cached per source-file pair.
 
-    The harmonising stages call this several times per run and the underlying
-    files are ~18.7 MB and ~136 kB, so the cache is a runtime courtesy, not a
-    correctness device: the builder is pure and returns the same mapping every
-    time.
+    The cache only saves run time: the stages call this several times per
+    run, the files are about 18.7 MB and 136 kB, and the builder returns the
+    same mapping every time.
 
-    *crosswalk_path* and *ct_relationship_path* as for build_ct_tract_map.
-    Returns a copy of the cached {legacy_fips11: new_fips11}, so a caller cannot
-    change the cache.
+    Parameters
+    ----------
+    crosswalk_path : str
+        Census 2020-to-2010 tract relationship file.
+    ct_relationship_path : str
+        Census 2022 Connecticut relationship file.
+
+    Returns
+    -------
+    dict
+        A copy of the cached {legacy_fips11: new_fips11}, so that a caller
+        cannot change the cache.
     """
     key = (str(crosswalk_path), str(ct_relationship_path))
     if key not in _MAP_CACHE:
@@ -296,33 +281,36 @@ def ct_tract_map(crosswalk_path: str, ct_relationship_path: str) -> dict[str, st
 
 def harmonize_ct_tracts(fips11, crosswalk_path: str, ct_relationship_path: str,
                         mapping: dict[str, str] | None = None):
-    """Rename legacy Connecticut tract GEOIDs to their planning-region GEOIDs.
+    """Rename legacy Connecticut tract GEOIDs to planning-region GEOIDs.
 
-    *fips11* is a pandas Series of 11-digit tract GEOIDs. Every value outside
-    Connecticut's legacy counties is returned UNCHANGED and untouched, so this
-    is safe to apply to a national frame: 49 states and DC pass through
-    bit-identically, which is what the regression tests pin.
+    Every value outside Connecticut's legacy counties passes through
+    unchanged, so the function is safe on a national frame. It substitutes
+    key values only: it creates and drops no row and reads no numeric
+    column. Because the mapping is injective, a later group-by on the
+    renamed key cannot merge two Connecticut tracts.
 
-    Returns (harmonised_series, report), where *report* carries the counts a
-    caller should print and the method string an artefact should record:
+    Parameters
+    ----------
+    fips11 : pandas.Series
+        11-digit tract GEOIDs.
+    crosswalk_path : str
+        Census 2020-to-2010 tract relationship file.
+    ct_relationship_path : str
+        Census 2022 Connecticut relationship file.
+    mapping : dict or None, optional
+        Mapping to use instead of `ct_tract_map`'s.
 
-        n_input                rows handed in
-        n_ct_legacy            rows carrying a legacy CT county prefix
-        n_ct_mapped            of those, renamed
-        n_ct_unmapped          of those, left alone (water tracts, or a 2010-
-                               vintage CT code that has no 2020 identity)
-        unmapped_geoids        the unmapped ones, sorted -- a list, never a count
-                               alone, because "a few didn't map" is not a finding
-        n_non_ct               rows left untouched
-        method                 CT_HARMONISATION_METHOD
-
-    NOTHING IS AGGREGATED HERE. The operation is a value substitution on a key
-    column: no row is created, no row is dropped, no numeric column is read. A
-    caller that afterwards groups by the harmonised key is doing its own
-    aggregation and owns that decision -- but for Connecticut it cannot collide,
-    because the mapping is injective (asserted in build_ct_tract_map).
+    Returns
+    -------
+    mapped : pandas.Series
+        The harmonised GEOIDs.
+    report : dict
+        The counts n_input; n_ct_legacy (rows with a legacy CT county prefix);
+        n_ct_mapped and n_ct_unmapped (of those, renamed and left alone:
+        water tracts or 2010-vintage codes); unmapped_geoids (sorted list);
+        n_non_ct; and method (CT_HARMONISATION_METHOD).
     """
-    import pandas as pd  # local: see IMPORT CONTRACT
+    import pandas as pd  # local: keeps the module import free of pandas
 
     if mapping is None:
         mapping = ct_tract_map(crosswalk_path, ct_relationship_path)
@@ -330,9 +318,8 @@ def harmonize_ct_tracts(fips11, crosswalk_path: str, ct_relationship_path: str,
     s = pd.Series(fips11).astype(str)
     is_ct = s.str[:5].isin(CT_LEGACY_COUNTY_FIPS)
     mapped = s.where(~is_ct, s.map(mapping))
-    # .map() yields NaN for a legacy CT GEOID that is not in the bijection --
-    # the water tracts, and any 2010-vintage CT code. Those keep their original
-    # value rather than becoming NaN: this function renames, it never deletes.
+    # .map() yields NaN for a legacy CT GEOID outside the bijection (water
+    # tracts, 2010-vintage codes); those keep their value, so nothing is lost.
     unmapped_mask = is_ct & mapped.isna()
     mapped = mapped.where(~unmapped_mask, s)
 
@@ -349,12 +336,21 @@ def harmonize_ct_tracts(fips11, crosswalk_path: str, ct_relationship_path: str,
 
 
 def format_ct_report(report: dict, context: str = "") -> str:
-    """One console line for a harmonisation report, in the stages' house style.
+    """Format a harmonisation report as a console line.
 
-    *report* is the dict harmonize_ct_tracts returns (n_ct_legacy, n_ct_mapped,
-    n_non_ct, n_ct_unmapped, unmapped_geoids); *context* names the caller in the
-    label. Returns the line, with a second indented line listing up to six
-    unrenamed GEOIDs when some are left; nothing is printed here."""
+    Parameters
+    ----------
+    report : dict
+        The report returned by `harmonize_ct_tracts`.
+    context : str, default ""
+        Name of the caller, shown in the label.
+
+    Returns
+    -------
+    str
+        The line; when GEOIDs are left unrenamed, a second indented line
+        lists up to six of them. Nothing is printed.
+    """
     label = f"CT geography [{context}]" if context else "CT geography"
     if not report["n_ct_legacy"]:
         return f"  {label}: no legacy Connecticut GEOIDs present."
@@ -373,26 +369,19 @@ def format_ct_report(report: dict, context: str = "") -> str:
 # ===========================================================================
 # 2  TRACT-VINTAGE TOPOLOGY — 2010 -> 2020
 # ===========================================================================
-# WHY THIS EXISTS. Stage 07 reconstructs a retired 2010 tract's ACS income by
-# summing its 2020 successors' B19001 bracket counts. That is EXACT when the
-# successors partition the legacy tract and nothing else, and it is WRONG when a
-# successor also contains another legacy tract: the sum then describes a larger
-# geography than the tract it is attributed to. Measured on the live relationship
-# file, the second case is the majority of retired tracts, and the over-counted
-# geography reaches a median factor of about 1.5.
+# Stage 07 reconstructs a retired 2010 tract's ACS income by summing its 2020
+# successors' B19001 bracket counts. The sum is exact when the successors
+# partition the legacy tract and nothing else, and wrong when a successor also
+# contains another legacy tract: the sum then describes a larger geography. On
+# the relationship file the second case covers most retired tracts, and the
+# over-counted geography reaches a median factor of about 1.5. The distinction
+# depends only on the official relationship file, so it is decided once, here.
 #
-# The distinction is a property of the official Census relationship and of
-# nothing else — not of the income, not of the sample, not of any result — so it
-# is decided once, here, from the file, and every consumer reads the answer.
-#
-# STRICT BY DESIGN. Every relationship row counts toward the predecessor count,
-# including rows whose AREALAND_PART is zero. A zero-land intersection is still
-# an official statement that the two tracts meet, and treating it as absent
-# would be a judgement about which official rows matter. A land-only reading
-# reclassifies a further ~73 tracts per year as pure; it is a legitimate
-# alternative and is NOT what this function implements. If it is ever wanted it
-# belongs beside this function under its own name, never as a parameter that
-# quietly changes what "pure" means.
+# Every relationship row counts toward the predecessor count, including rows
+# whose AREALAND_PART is zero: a zero-land intersection is still an official
+# statement that the two tracts meet. A land-only reading would reclassify
+# about 73 more tracts per year as pure; it would need its own function, not a
+# parameter that changes what "pure" means.
 
 TOPOLOGY_ONE_TO_ONE: str = "one_to_one"
 TOPOLOGY_PURE_SPLIT: str = "pure_split"
@@ -405,15 +394,15 @@ VINTAGE_TOPOLOGIES: tuple[str, ...] = (
     TOPOLOGY_MANY_TO_MANY, TOPOLOGY_UNMAPPED,
 )
 
-# The two topologies for which summing WHOLE successors reconstructs the legacy
-# tract exactly. Everything else would need an allocation rule, and this project
-# does not have one.
+# The two topologies for which summing whole successors reconstructs the legacy
+# tract exactly. Every other topology would need an allocation rule, which the
+# project does not have.
 EXACT_PARTITION_TOPOLOGIES: frozenset[str] = frozenset(
     {TOPOLOGY_ONE_TO_ONE, TOPOLOGY_PURE_SPLIT})
 
-# Land-area exhaustion tolerance. The Census relationship rows partition the
-# legacy tract exactly; this exists for float representation and for the
-# published integers' own rounding, not as a tuning knob. Both forms must hold.
+# Land-area exhaustion tolerance. The relationship rows partition the legacy
+# tract exactly; the tolerance absorbs float representation and the rounding
+# of the published integers and is not a tuning knob.
 EXHAUSTION_ABS_M2: float = 1.0
 EXHAUSTION_REL: float = 1e-9
 
@@ -421,13 +410,27 @@ _TOPOLOGY_CACHE: dict[str, pd.DataFrame] = {}   # noqa: F821
 
 
 def _load_relationship(crosswalk_path: str):
-    """The official 2020<->2010 tract relationship file, as a tidy frame.
+    """Read the official 2020<->2010 tract relationship file.
 
-    Hard-fails on a duplicated (2020, 2010) pair: the topology is a cardinality
-    statement, and a duplicated row would inflate a predecessor count and silently
-    turn a pure split into a many-to-many.
+    Parameters
+    ----------
+    crosswalk_path : str
+        Census 2020-to-2010 tract relationship file.
+
+    Returns
+    -------
+    pandas.DataFrame
+        GEOID_TRACT_20 and GEOID_TRACT_10 zero-padded to 11 digits, and
+        AREALAND_TRACT_10 and AREALAND_PART as floats.
+
+    Raises
+    ------
+    ValueError
+        If a (2020, 2010) pair occurs twice, which would inflate a
+        predecessor count and turn a pure split into a many-to-many, or if
+        a legacy tract states more than one land area.
     """
-    import pandas as pd  # local: see IMPORT CONTRACT
+    import pandas as pd  # local: keeps the module import free of pandas
 
     rel = pd.read_csv(
         crosswalk_path, sep="|", dtype=str, encoding="utf-8-sig",
@@ -447,8 +450,8 @@ def _load_relationship(crosswalk_path: str):
             f"relationship rows, e.g. {offenders}. Predecessor counts would be "
             "inflated and a pure split could be misread as many-to-many; "
             "refusing to classify.")
-    # One legacy tract must state one land area. A second value would make
-    # exhaustion untestable.
+    # A second land area for one legacy tract would make exhaustion
+    # untestable.
     multi_area = (rel.groupby("GEOID_TRACT_10")["AREALAND_TRACT_10"]
                   .nunique(dropna=False))
     bad = sorted(multi_area[multi_area > 1].index)
@@ -463,46 +466,36 @@ def classify_vintage_topology(crosswalk_path: str,
                               ct_relationship_path: str | None = None):
     """Classify every 2010 tract's relationship to the 2020 tract universe.
 
-    Returns a DataFrame indexed by nothing, one row per legacy tract, with:
+    Parameters
+    ----------
+    crosswalk_path : str
+        Census 2020-to-2010 tract relationship file.
+    ct_relationship_path : str or None, optional
+        Census 2022 Connecticut relationship file. When given, the 2020
+        successor GEOIDs are renamed to planning-region GEOIDs, so that a
+        caller can reach the ACS/NRI universe directly; the topology does
+        not change.
 
-        legacy_fips11                   the retired 2010 GEOID
-        vintage_topology                one of VINTAGE_TOPOLOGIES
-        n_successors                    distinct 2020 successors
-        max_predecessors_per_successor  the number that decides the topology
-        successors                      comma-separated, harmonised
-        exhausts_legacy_land            whether the parts sum to the whole
-        is_exact_partition              topology in EXACT_PARTITION_TOPOLOGIES
+    Returns
+    -------
+    pandas.DataFrame
+        One row per legacy tract with legacy_fips11, n_successors,
+        max_predecessors_per_successor, successors (comma-separated),
+        exhausts_legacy_land, vintage_topology (one of VINTAGE_TOPOLOGIES)
+        and is_exact_partition.
 
-    *ct_relationship_path*, when given, harmonises the 2020 successor GEOIDs
-    through the Connecticut rename BEFORE they are returned, so a caller can use
-    them to reach the ACS/NRI universe directly. It does not affect the topology
-    itself: renaming an identifier changes no cardinality.
-
-    THE CLASSIFICATION, and why each condition is there:
-
-      one_to_one    exactly one successor, and that successor has exactly one
-                    predecessor. Summing it reconstructs the legacy tract because
-                    it IS the legacy tract.
-
-      pure_split    two or more successors, every one of them with exactly one
-                    predecessor, and their parts exhausting the legacy tract's
-                    land. Summing them reconstructs the legacy tract because they
-                    partition it: no gap (exhaustion) and no overlap with another
-                    legacy tract (the predecessor condition).
-
-      merge         one successor that has more than one predecessor. Its counts
-                    describe the legacy tract PLUS at least one other, so summing
-                    it over-attributes.
-
-      many_to_many  two or more successors, at least one of which has more than
-                    one predecessor. Same problem, distributed.
-
-      unmapped      the legacy GEOID appears nowhere in the relationship file.
-
-    Nothing here is a judgement call. Every branch is a cardinality read off the
-    official file, plus one arithmetic identity.
+    Notes
+    -----
+    one_to_one: one successor with one predecessor, which is the legacy
+    tract itself. pure_split: two or more successors, each with one
+    predecessor, whose land parts exhaust the legacy tract, so they
+    partition it without gap or overlap. merge: one successor with more
+    than one predecessor, whose counts also describe another legacy tract.
+    many_to_many: two or more successors, at least one with more than one
+    predecessor. unmapped: the legacy GEOID is absent from the file. Each
+    class is a cardinality read off the file plus one land-area identity.
     """
-    import pandas as pd  # local: see IMPORT CONTRACT
+    import pandas as pd  # local: keeps the module import free of pandas
 
     key = f"{crosswalk_path}||{ct_relationship_path or ''}"
     if key in _TOPOLOGY_CACHE:
@@ -513,7 +506,7 @@ def classify_vintage_topology(crosswalk_path: str,
         rel["GEOID_TRACT_20"], _ = harmonize_ct_tracts(
             rel["GEOID_TRACT_20"], crosswalk_path, ct_relationship_path)
 
-    # STRICT: every official relationship row counts, zero-land rows included.
+    # Every official relationship row counts, zero-land rows included.
     pred_per_successor = rel.groupby("GEOID_TRACT_20")["GEOID_TRACT_10"].nunique()
     rel["_preds"] = rel["GEOID_TRACT_20"].map(pred_per_successor)
 
@@ -549,38 +542,54 @@ def classify_vintage_topology(crosswalk_path: str,
 
 
 # ===========================================================================
-# 3  GEOID KEYS AND TRACT JOINS  (CL-3.5)
+# 3  GEOID KEYS AND TRACT JOINS
 # ===========================================================================
-# The spelling of a Census key and the joins on it, in one place. 13_figures
-# pads, slices and joins tract codes only through the functions below.
-#
-# NOTHING HERE HARMONISES. geoids() pads a code to its width and parent_geoid()
-# cuts one to its parent level; neither renames a Connecticut tract nor maps a
-# 2010 tract to 2020. The CT rename is harmonize_ct_tracts() above, and a join
-# that needs it must call it first. successor_rescue() applies a caller's
-# ranking rule to the Census 2010->2020 relationship rows it is handed; it does
-# not classify topology (that is classify_vintage_topology's question).
+# The spelling of a Census key and the joins on it, in one place; 13_figures
+# pads, slices and joins tract codes only through these functions. None of
+# them renames a Connecticut tract or maps a 2010 tract to 2020: a join that
+# needs the CT rename must call harmonize_ct_tracts first.
 
 #: Digits in a Census GEOID at each level.
 GEOID_WIDTH: dict[str, int] = {"state": 2, "county": 5, "tract": 11}
 
 
 def geoid(value, level: str) -> str:
-    """One GEOID as a string zero-padded to the width of *level*.
+    """Return one GEOID as a string zero-padded to the width of its level.
 
-    *value* is the code (int or str); *level* is "state", "county" or "tract"
-    (GEOID_WIDTH: 2, 5 and 11 digits). Returns str(value) padded with leading
-    zeros; a longer value is returned unchanged, never truncated."""
+    Parameters
+    ----------
+    value : int or str
+        The code.
+    level : str
+        "state", "county" or "tract" (2, 5 and 11 digits, GEOID_WIDTH).
+
+    Returns
+    -------
+    str
+        The value as a string padded with leading zeros; a longer value is
+        returned unchanged, never truncated.
+    """
     return str(value).zfill(GEOID_WIDTH[level])
 
 
 def geoids(values, level: str):
-    """A Series of GEOIDs zero-padded to the width of *level*.
+    """Return GEOIDs zero-padded to the width of their level.
 
-    Values already held as strings are padded as they are, so a missing value
-    stays missing; any other dtype is converted with astype(str) first.
+    Parameters
+    ----------
+    values : array-like
+        The codes.
+    level : str
+        "state", "county" or "tract".
+
+    Returns
+    -------
+    pandas.Series
+        The padded GEOIDs. String values are padded as they are, so a
+        missing value stays missing; other dtypes go through astype(str)
+        first.
     """
-    import pandas as pd  # local: see IMPORT CONTRACT
+    import pandas as pd  # local: keeps the module import free of pandas
 
     s = pd.Series(values)
     if not pd.api.types.is_string_dtype(s):
@@ -589,10 +598,23 @@ def geoids(values, level: str):
 
 
 def parent_geoid(values, level: str):
-    """The *level* prefix of already-padded GEOIDs: a str for a str, else a
-    Series (a tract's county is its first five digits, its state the first
-    two)."""
-    import pandas as pd  # local: see IMPORT CONTRACT
+    """Return the prefix of padded GEOIDs at a parent level.
+
+    A tract's county is its first five digits, its state the first two.
+
+    Parameters
+    ----------
+    values : str or array-like
+        Padded GEOIDs.
+    level : str
+        "state", "county" or "tract".
+
+    Returns
+    -------
+    str or pandas.Series
+        A str for a str input, otherwise a Series.
+    """
+    import pandas as pd  # local: keeps the module import free of pandas
 
     width = GEOID_WIDTH[level]
     if isinstance(values, str):
@@ -601,29 +623,50 @@ def parent_geoid(values, level: str):
 
 
 def join_tracts(left, right, on: str, how: str = "inner"):
-    """Join two tract-level frames on their already-padded key column *on*.
+    """Join two tract-level frames on a padded key column.
 
-    Both frames must carry the key in the same vintage and the same Connecticut
-    coding; this function checks neither and changes neither.
+    Both frames must carry the key in the same vintage and the same
+    Connecticut coding; the function checks and changes neither.
 
-    *left* and *right* are the two frames, *how* the pandas merge type
-    (default "inner"). Returns the merged frame.
+    Parameters
+    ----------
+    left : pandas.DataFrame
+        Left frame.
+    right : pandas.DataFrame
+        Right frame.
+    on : str
+        Key column.
+    how : str, default "inner"
+        The pandas merge type.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The merged frame.
     """
     return left.merge(right, on=on, how=how)
 
 
 def successor_rescue(relationship, frame, rank: str):
-    """Carry 2010-keyed rows of *frame* onto their 2020 successor tracts.
+    """Carry 2010-keyed rows onto their 2020 successor tracts.
 
-    *relationship* holds padded GEOID_TRACT_10 / GEOID_TRACT_20 columns (the
-    Census 2020-to-2010 tract relationship file); *frame* is keyed by
-    GEOID_TRACT_10. Every relationship row is joined to *frame*, the result is
-    sorted by *rank* descending, and each 2020 successor keeps its first row:
-    where several 2010 tracts feed one successor, the one with the highest
-    *rank* wins.
+    Where several 2010 tracts feed one successor, the row with the highest
+    `rank` wins. The function does not classify the topology.
 
-    Returns one row per 2020 successor (GEOID_TRACT_20), with the columns of
-    *relationship* and *frame*.
+    Parameters
+    ----------
+    relationship : pandas.DataFrame
+        Rows of the Census 2020-to-2010 tract relationship file with padded
+        GEOID_TRACT_10 and GEOID_TRACT_20 columns.
+    frame : pandas.DataFrame
+        Rows keyed by GEOID_TRACT_10.
+    rank : str
+        Column of the joined frame by which the successor's row is chosen.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per GEOID_TRACT_20, with the columns of both inputs.
     """
     return (relationship.merge(frame, on="GEOID_TRACT_10")
             .sort_values(rank, ascending=False)

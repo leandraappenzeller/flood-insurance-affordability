@@ -1,28 +1,26 @@
-"""sq2_build_durlauf_johnson.py - rebuild Hansen's Section-5 reference dataset
+"""Rebuild the Durlauf-Johnson reference sample of Hansen (2000) Section 5.
 
-PURPOSE   Reads hansen/dur_john.dat (the Durlauf-Johnson file distributed with
-          Hansen's own replication code) and writes the 96-country sample and
-          the transformed variables Hansen (2000) Section 5 uses.
-INPUTS    hansen/dur_john.dat (column meanings from hansen/dj_readme.R)
-OUTPUTS   data/reference/dur_john_python.csv           96 rows, named columns
-            -> sq2_validate_hansen.py
-          data/reference/dur_john_python.manifest.json input SHA-256, git
-            state, environment, and the row count after EVERY individual filter
-            step - so a future reader can see where rows went
-RUN       python src/sq2_build_durlauf_johnson.py
-CONTENTS  load_raw, apply_hansen_filters, hansen_transforms, build, main
-CONTRACT  NO PIPELINE DIGIT in the filename, deliberately: it reads hansen/ and
-          writes data/reference/, touching no analysis stage, and a digit
-          prefix would force an importlib shim on every consumer. The
-          preparation and the external anchor follow.
-REGISTER  Hansen (2000) Section 5; hansen/growth.R
+The script reads hansen/dur_john.dat, the Durlauf-Johnson file distributed
+with Hansen's replication code, and writes the 96-country sample with the
+transformed variables Hansen (2000) Section 5 uses. It writes
+data/reference/dur_john_python.csv, read by sq2_validate_hansen.py, and a
+manifest with the input SHA-256, git state, environment and the row count
+after each filter step.
 
-THE PREPARATION IS NOT INVENTED HERE. Every filter, every column index and every
-transform below is transcribed from Hansen's own `hansen/growth.R`, which is the
-script that produced the published Section-5 results, with the column meanings
-from `hansen/dj_readme.R`. Where this file states a rule it also names the line
-of `growth.R` it came from, so the transcription is auditable rather than
-asserted.
+Notes
+-----
+Run::
+
+    python src/sq2_build_durlauf_johnson.py
+
+The file name has no pipeline digit because the script touches no
+analysis stage, and a digit prefix would force an importlib shim on every
+consumer.
+
+Every filter, column index and transform is transcribed from Hansen's
+hansen/growth.R, the script behind the published Section 5 results, with
+the column meanings from hansen/dj_readme.R; each rule names its growth.R
+line::
 
     growth.R L25-40   five filters, in this order:
                         col 5  (GDP60)  != -999
@@ -31,27 +29,23 @@ asserted.
                         col 11 (LIT60)  != -999
                         col 2  (NONOIL) == 1
     growth.R L44-51   transforms:
-                        diff  = log(GDP85) - log(GDP60)      <- the dependent variable
-                        q     = GDP60                        <- threshold variable, LEVEL
+                        diff  = log(GDP85) - log(GDP60)   <- dependent variable
+                        q     = GDP60                     <- threshold, level
                         gdp60 = log(GDP60)
                         iony  = log(IONY / 100)
-                        pgro  = log(POPGRO / 100 + 0.05)     <- log(n + g + delta), g+delta = 0.05
+                        pgro  = log(POPGRO / 100 + 0.05)  <- log(n + g + delta)
                         sch   = log(SCHOOL / 100)
-                        lit   = LIT60                        <- threshold variable, LEVEL
+                        lit   = LIT60                     <- threshold, level
 
-    Note that the dependent variable is the LOG DIFFERENCE of GDP85 and GDP60,
-    NOT column 7 (GDPGRO). Hansen does not read column 7 at all.
+The dependent variable is the log difference of GDP85 and GDP60, not
+column 7 (GDPGRO), which Hansen does not read.
 
-THE EXTERNAL ANCHOR, and the reason this file can be trusted. The output must
-have EXACTLY 96 rows — Hansen's published n. That count is not a parameter of
-this script and is not adjustable: if the transcription above is wrong the count
-will not be 96, and the script raises rather than writing a file. Nothing here
-may be tuned until the count comes out right and then called validated.
-
-The downstream published counts (18 / 78 at gamma-hat = 863; 40 and 19 inside the
-confidence intervals) are ESTIMATION results, not build-time checks. They belong
-to the replication runner's comparison blocks, where they bind exactly. Checking
-them here would make the build circular.
+The output must have exactly 96 rows, Hansen's published n. The count is
+an external anchor, not a parameter: if the transcription is wrong, the
+script raises instead of writing a file. The published estimation counts
+(18 / 78 at gamma-hat = 863; 40 and 19 inside the confidence intervals)
+are checked by the replication runner, not here, which would make the
+build circular.
 """
 
 from __future__ import annotations
@@ -74,8 +68,8 @@ OUT_DIR = os.path.join("data", "reference")
 OUT_CSV = core_io.DUR_JOHN_CSV_FILENAME
 OUT_MANIFEST = core_io.DUR_JOHN_MANIFEST_FILENAME
 
-# Column names in dur_john.dat order (hansen/dj_readme.R). 1-indexed there,
-# 0-indexed here; the comments carry the R index so the mapping is checkable.
+# Column names in dur_john.dat order (hansen/dj_readme.R). The comments carry
+# the 1-based R index so the mapping can be checked.
 RAW_COLUMNS: list[str] = [
     "NUMBER",   # 1  country number in the Summers-Heston dataset
     "NONOIL",   # 2  1 for non-oil-producing countries
@@ -83,7 +77,7 @@ RAW_COLUMNS: list[str] = [
     "OECD",     # 4  1 for OECD countries
     "GDP60",    # 5  per-capita GDP in 1960
     "GDP85",    # 6  per-capita GDP in 1985
-    "GDPGRO",   # 7  average growth rate 1960-1985  (NOT used by Hansen's model)
+    "GDPGRO",   # 7  average growth rate 1960-1985  (not used by Hansen's model)
     "POPGRO",   # 8  average growth rate of working-age population 1960-1985
     "IONY",     # 9  average investment/GDP 1960-1985
     "SCHOOL",   # 10 average secondary-school enrolment share 1960-1985
@@ -94,15 +88,30 @@ MISSING_CODE = -999.0
 # growth.R L44: g + delta, Hansen's (and Mankiw-Romer-Weil's) fixed 0.05.
 G_PLUS_DELTA: float = 0.05
 
-# The published sample size. An anchor, not a setting.
+# Hansen's published sample size: an anchor, not a setting.
 HANSEN_N: int = 96
 
 
 def load_raw(base_dir: str) -> pd.DataFrame:
-    """The raw file as a named frame. Whitespace-delimited, no header.
+    """Read the whitespace-delimited raw file into a named frame.
 
-    *base_dir* is the repository root. Raises FileNotFoundError when the file
-    is missing, ValueError on a column count other than RAW_COLUMNS'."""
+    Parameters
+    ----------
+    base_dir : str
+        Repository root.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The raw rows with the columns of RAW_COLUMNS.
+
+    Raises
+    ------
+    FileNotFoundError
+        If hansen/dur_john.dat is missing.
+    ValueError
+        If the column count differs from RAW_COLUMNS.
+    """
     path = os.path.join(base_dir, RAW_PATH)
     if not os.path.exists(path):
         raise FileNotFoundError(
@@ -115,15 +124,22 @@ def load_raw(base_dir: str) -> pd.DataFrame:
 
 
 def apply_hansen_filters(raw: pd.DataFrame) -> tuple[pd.DataFrame, list[dict[str, object]]]:
-    """
-    growth.R L25-40's five filters, in HIS order, each logged separately.
+    """Apply the five filters of growth.R L25-40 in Hansen's order.
 
-    The order is preserved even though these filters commute, because the
-    per-step counts are the audit trail: a reader comparing against growth.R
-    should be able to follow it line by line.
+    The filters commute, but the order is kept because the per-step counts
+    are the audit trail a reader follows against growth.R line by line.
 
-    *raw* is load_raw's frame. Returns (the filtered frame, one audit record
-    per step).
+    Parameters
+    ----------
+    raw : pandas.DataFrame
+        Frame returned by `load_raw`.
+
+    Returns
+    -------
+    df : pandas.DataFrame
+        Filtered frame with a fresh index.
+    steps : list of dict
+        One audit record per step with step, rule, removed and remaining.
     """
     steps: list[dict[str, object]] = []
     df = raw
@@ -145,12 +161,23 @@ def apply_hansen_filters(raw: pd.DataFrame) -> tuple[pd.DataFrame, list[dict[str
 
 
 def hansen_transforms(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    growth.R L44-51's transforms, same names as his `dat` columns.
+    """Compute the transforms of growth.R L44-51 under Hansen's names.
 
-    `diff` is the LOG DIFFERENCE log(GDP85) - log(GDP60), which is what Hansen
-    regresses; column 7 (GDPGRO) is never read by his script and is carried here
-    only so the output stays a faithful superset of the raw file.
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Filtered frame from `apply_hansen_filters`.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Columns country_number, the model columns diff, gdp60, iony,
+        pgro, sch, q and lit, and the raw columns carried through.
+
+    Notes
+    -----
+    GDPGRO is carried through only so the output stays a superset of the
+    raw file.
     """
     out = pd.DataFrame(index=df.index)
     out["country_number"] = df["NUMBER"].astype(int)
@@ -160,8 +187,8 @@ def hansen_transforms(df: pd.DataFrame) -> pd.DataFrame:
     out["iony"] = np.log(df["IONY"].to_numpy(float) / 100.0)
     out["pgro"] = np.log(df["POPGRO"].to_numpy(float) / 100.0 + G_PLUS_DELTA)
     out["sch"] = np.log(df["SCHOOL"].to_numpy(float) / 100.0)
-    out["q"] = df["GDP60"].to_numpy(float)          # threshold variable 1, LEVEL
-    out["lit"] = df["LIT60"].to_numpy(float)        # threshold variable 2, LEVEL
+    out["q"] = df["GDP60"].to_numpy(float)          # threshold variable 1, level
+    out["lit"] = df["LIT60"].to_numpy(float)        # threshold variable 2, level
     # --- carried through, unused by the model -------------------------------
     for col in ("NONOIL", "INTER", "OECD", "GDP60", "GDP85", "GDPGRO", "POPGRO", "IONY",
                 "SCHOOL", "LIT60"):
@@ -170,10 +197,27 @@ def hansen_transforms(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def build(base_dir: str) -> tuple[pd.DataFrame, dict[str, object]]:
-    """Raw file -> the 96-row analysis frame, with the per-step audit trail.
+    """Build the 96-row analysis frame and its per-step audit trail.
 
-    *base_dir* is the repository root. Raises ValueError when the sample is not
-    Hansen's 96 rows or a model column is not finite. Returns (frame, audit)."""
+    Parameters
+    ----------
+    base_dir : str
+        Repository root.
+
+    Returns
+    -------
+    out : pandas.DataFrame
+        Frame from `hansen_transforms`.
+    audit : dict
+        Raw and final row counts, the filter steps and whether the count
+        matches Hansen's published n.
+
+    Raises
+    ------
+    ValueError
+        If the sample does not have HANSEN_N rows or a model column is not
+        finite.
+    """
     raw = load_raw(base_dir)
     n_raw = len(raw)
     print(f"Read {RAW_PATH}: {n_raw} rows x {raw.shape[1]} columns")
@@ -185,7 +229,7 @@ def build(base_dir: str) -> tuple[pd.DataFrame, dict[str, object]]:
 
     out = hansen_transforms(filtered)
 
-    # THE ANCHOR. Not adjustable, and checked before anything is written.
+    # The anchor, checked before anything is written.
     if len(out) != HANSEN_N:
         raise ValueError(
             f"Rebuilt sample has {len(out)} rows, not Hansen's published {HANSEN_N}. "
@@ -209,10 +253,8 @@ def build(base_dir: str) -> tuple[pd.DataFrame, dict[str, object]]:
 
 
 def main() -> None:
-    """Entry point: build the Durlauf-Johnson reference sample and write it to
-    data/reference/ with its manifest (the raw file's sha256, the audit trail,
-    git state and environment). Returns nothing."""
-    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
+    """Build the reference sample and write it with its manifest."""
+    core_io.utf8_console()      # UTF-8 console, whatever the caller set
     out_dir = os.path.join(BASE_DIR, OUT_DIR)
     os.makedirs(out_dir, exist_ok=True)
     frame, audit = build(BASE_DIR)
@@ -235,12 +277,8 @@ def main() -> None:
         "git": core_io.git_state(BASE_DIR),
         "environment": core_io.environment_info(),
         "outputs": [core_io.project_relative(csv_path, BASE_DIR)],
-        # WAS A STATIC STRING asserting "Agent-produced". That is a claim about
-        # WHO ran the script, hardcoded into the output of the run — so it kept
-        # saying "agent" after the author ran it herself, which is exactly
-        # backwards for a provenance record. It is now derived from the
-        # environment the manifest already reports, so the note and the
-        # environment block can never disagree.
+        # The note is derived from the environment the manifest reports, so
+        # the note and the environment block cannot disagree about who ran it.
         "note": (f"Produced under python {core_io.environment_info()['python_version']}; "
                  f"citability is governed by docs/decisions_sq1.md D9 — an artefact is "
                  f"provisional unless it was produced in the author's own environment, "

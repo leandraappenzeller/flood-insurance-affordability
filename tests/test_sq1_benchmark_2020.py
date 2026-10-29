@@ -1,21 +1,17 @@
-"""test_sq1_benchmark_2020.py - SQ1-2020: the 09f benchmark stage
+"""Tests for the 2020 FIAR benchmark stage (09f_SQ1_benchmark_2020).
 
-COVERS    09f_SQ1_benchmark_2020.{stage_inputs, output_paths, ensure_acs,
-          build_acs_frame, build_fiar_frame, build_statistics, build_comparison,
-          write_outputs, main}
-PINS      the pre-registration literals (docs/decisions_sq1.md, "SQ1-2020
-          (2026-10-15)"); monkeypatched: 04.download_table_for_vintage
-FIXTURES  synthetic ACS tables and a synthetic matched tract frame in tmp_path
-DATA      synthetic only
-REGISTER  SQ1-2020
+The pre-registration (docs/decisions_sq1.md, section SQ1-2020) is binding,
+so its literals are pinned here as literals, not read back from the
+module: a change that moves one fails here. The other tests check that the
+statistics are deterministic, the stage is primary-only and a node of
+io_index and the data-flow diagram, its manifest hashes what it declares,
+it writes nothing outside its prefixed targets, and its ACS step composes
+04 and 06 on the prefixed file names.
 
-The pre-registration is binding, so its literals are pinned here as LITERALS,
-not read back from the module: a change to the stage that moves one of them
-fails here rather than passing silently. The other tests pin what the brief
-asks of the stage: the statistics are deterministic; it is primary-only; it is
-a node of io_index and the data-flow diagram with outputs of its own; its
-manifest hashes what it declares; it writes nothing outside its prefixed
-targets; and the ACS step composes 04 and 06 on the prefixed file names.
+Notes
+-----
+Synthetic data only: ACS tables and a matched tract frame built in
+tmp_path, with 04's download_table_for_vintage monkeypatched.
 """
 from __future__ import annotations
 
@@ -36,11 +32,24 @@ STAGE = "09f_SQ1_benchmark_2020"
 
 @pytest.fixture(scope="module")
 def m():
-    """09f, loaded once for the module."""
+    """Load 09f once for the module.
+
+    Returns
+    -------
+    module
+        The loaded stage.
+    """
     return helpers.load_stage(f"{STAGE}.py", "_sq1_benchmark_2020_under_test")
 
 
 def _source() -> str:
+    """Return the stage's source text.
+
+    Returns
+    -------
+    str
+        Contents of src/09f_SQ1_benchmark_2020.py.
+    """
     with open(os.path.join(SRC, f"{STAGE}.py"), encoding="utf-8") as fh:
         return fh.read()
 
@@ -84,9 +93,11 @@ def test_the_bootstrap_rule_is_09s(m):
 
 
 def test_rr2_year_description_is_not_used(m):
-    """2020 predates RR 2.0; the stage calls no RR 2.0 label and writes its own
-    (09's build_sample_audit computes one, which table 01 replaces; pinned in
-    test_table_02_has_09s_columns_and_table_01_the_pre_reform_label)."""
+    """2020 predates RR 2.0, so the stage calls no RR 2.0 label.
+
+    Table 01 replaces the label 09's build_sample_audit computes; another
+    test below pins that.
+    """
     assert "rr2_year_description(" not in _source()
 
 
@@ -130,6 +141,21 @@ def test_09f_is_a_node_of_the_data_flow_diagram():
 # =============================================================
 
 def _fake_acs_table(table: str, n: int = 6) -> pd.DataFrame:
+    """Return a synthetic ACS table in 04's layout.
+
+    Parameters
+    ----------
+    table : str
+        "B19013" for the median table; any other name gives the B19001
+        bins.
+    n : int, default 6
+        Number of tracts; for B19013 the last median is NaN.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per tract with 04's key columns.
+    """
     fips = [f"0100100{i:04d}" for i in range(n)]
     base = pd.DataFrame({"fips11": fips, "name": "Tract", "state_abbr": "AL",
                          "analysis_year": 2020, "acs_vintage": 2020, "state_fips": "01",
@@ -147,6 +173,21 @@ def _fake_acs_table(table: str, n: int = 6) -> pd.DataFrame:
 
 @pytest.fixture()
 def fake_download(m, monkeypatch):
+    """Replace 04's download with one that writes a synthetic table.
+
+    Parameters
+    ----------
+    m : module
+        The loaded stage.
+    monkeypatch : pytest.MonkeyPatch
+        The pytest fixture.
+
+    Returns
+    -------
+    list of tuple
+        One entry per call: table, vintage, State count, file name and
+        analysis year.
+    """
     calls = []
 
     def fake(table, vintage, states, out_path, api_key=None, *, analysis_year=None,
@@ -198,6 +239,18 @@ def test_the_acs_frame_is_06s_merge_and_filter(m, tmp_path, fake_download):
 # =============================================================
 
 def _matched_frame(n: int = 40) -> pd.DataFrame:
+    """Return a synthetic matched tract frame in 07's layout.
+
+    Parameters
+    ----------
+    n : int, default 40
+        Number of tracts, spread over eight counties of state 01.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per tract with premiums, income and the B19001 bins.
+    """
     import core_stats
     rng = np.random.default_rng(7)
     df = pd.DataFrame({
@@ -220,6 +273,18 @@ def _matched_frame(n: int = 40) -> pd.DataFrame:
 
 
 def _coverage(n: int) -> dict[str, float]:
+    """Return a fixed policy-level premium and coverage record.
+
+    Parameters
+    ----------
+    n : int
+        Policy count of the record.
+
+    Returns
+    -------
+    dict
+        The fields 09's benchmark comparison reads.
+    """
     return {"n_policies": float(n), "policy_level_median_premium": 700.0,
             "policy_level_mean_premium": 800.0,
             "policy_level_median_building_coverage": 250_000.0,
@@ -229,6 +294,22 @@ def _coverage(n: int) -> dict[str, float]:
 
 
 def _statistics(m, n_boot: int = 60):
+    """Run the stage's statistics on the synthetic frame.
+
+    Parameters
+    ----------
+    m : module
+        The loaded stage.
+    n_boot : int, default 60
+        Bootstrap draws.
+
+    Returns
+    -------
+    df : pandas.DataFrame
+        The FIAR tract frame.
+    tables : dict
+        The tables from build_statistics.
+    """
     m._SQ1.set_income_basis("B19013")
     df = m.build_fiar_frame(_matched_frame())
     unmatched = pd.DataFrame({"year": [2020], "fips11": ["01001999999"], "n_policies": [12],
@@ -269,8 +350,10 @@ def test_the_sample_text_states_no_cross_year_retention_and_09s_is_untouched(m):
 
 
 def test_the_sample_text_is_sq1_cores_with_the_single_year_clause(m):
-    """SB-6: the text comes from sq1_core.sample_definition with 09f's clause;
-    the default path still carries 09's cross-year clause."""
+    """The text is sq1_core.sample_definition with 09f's clause.
+
+    The default path still carries 09's cross-year clause.
+    """
     _, t = _statistics(m)
     assert set(t["audit"]["sample"]) == {m.sample_definition()}
     default = m._SQ1.core.sample_definition(
@@ -285,7 +368,7 @@ def test_the_sample_text_is_sq1_cores_with_the_single_year_clause(m):
 
 
 def test_table_03_drops_the_h1_verdict_and_09_keeps_it(m):
-    """R-a: 2020 is a benchmark, not an H1 test; 09's own table is unchanged."""
+    """2020 is a benchmark, not an H1 test; 09's own table is unchanged."""
     df, t = _statistics(m)
     assert "h1_verdict_this_benchmark" not in t["benchmark"].columns
     cov = _coverage(int(df["n_policies"].sum()))
@@ -297,8 +380,10 @@ def test_table_03_drops_the_h1_verdict_and_09_keeps_it(m):
 
 
 def test_every_other_tract_gets_a_cause_row(m):
-    """R-c: each tract 07 leaves as "other" is listed with its cause; the
-    Alaska tract has the established one, an unknown one says so."""
+    """Each tract 07 leaves as "other" is listed with its cause.
+
+    The Alaska tract has the established cause; an unknown one says so.
+    """
     unmatched = pd.DataFrame({
         "fips11": ["02261000300", "99999999999", "01001000100"],
         "category": ["other", "other", "suppressed"], "n_policies": [11, 3, 20],

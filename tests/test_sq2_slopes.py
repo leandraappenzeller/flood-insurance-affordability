@@ -1,61 +1,34 @@
-"""test_sq2_slopes.py - 10e's sweep describes the reported set and fit
+"""Tests that 10e's slope sweep describes the reported HLS set and fit.
 
-COVERS    10_SQ2_threshold; 10e_SQ2_slopes; core_io.{load_sibling,
-          tracked_digest}; sq2_hls; sq2_slopes.{accepted_set_for_cell,
-          cell_key, intermediates_stem, read_exact, slope_row_at}
-PINS      runs git (git history / working-tree state)
-FIXTURES  inputs, hls_mod, threshold_mod, rebuilt
-DATA      needs 10's LR-profile parquets; 7 of 17 ids skip without it
-REGISTER  D1; D3; D5; X-019
+10e_SQ2_slopes.py refits the production model at every gamma the HLS
+confidence set accepts. The tests pin that it sweeps the right set and
+the right fit, both by exact reproduction where possible: hull, measure
+and component count with `==` against threshold_h3_hls_set.csv, and the
+refit at tau_hat against the nine slope columns of
+threshold_h3_summary.csv. They also pin component_id, determinism, the
+manifest, the absence of verdict columns and core_io.tracked_digest.
 
-PURPOSE
--------
-10e_SQ2_slopes.py refits the production model at every gamma the HLS confidence
-set accepts. Two things can silently go wrong, and both would look like a
-finished artefact:
+Notes
+-----
+threshold_h3_hls_grid.csv has one row per bootstrap grid point (G = 49)
+with QLR interpolated onto that coarse grid; it is a reporting view. The
+confidence set is the acceptance on the full Stage-2 grid (about
+20,500-22,900 points per cell), and the 49-point view reproduces neither
+its hull nor its component count.
 
-  1. IT SWEEPS THE WRONG SET. `threshold_h3_hls_grid.csv` holds one row per
-     BOOTSTRAP grid point (G = 49) with QLR interpolated onto that coarse grid.
-     It is a reporting view. The confidence set is the acceptance on the FULL
-     Stage-2 grid (~20,500-22,900 points per cell), and deriving the set from the
-     49-point view reproduces neither the hull nor the component count that
-     threshold_h3_hls_set.csv reports. A sweep over the wrong object would run,
-     produce numbers, and describe nothing.
+The panel parquets carry fips11, the outcome and q but not the controls,
+which 10 computes in flight. Six of the twelve cells are controlled, so
+their sample must be rebuilt through 10's own builders, and the tests
+check that the rebuild estimates the reported model.
 
-  2. IT SWEEPS THE WRONG FIT. The per-cell panel parquets carry fips11, the
-     outcome and q, but NOT the controls, which 10 computes in flight. Six of the
-     twelve cells are controlled, so the sample must be rebuilt through 10's own
-     builders -- and a rebuild is a chance to estimate a different model on a
-     different sample.
+pandas' default CSV float parser can land 1 ulp off the written value, so
+the `==` asserts fail under it and pass under float_precision="round_trip"
+(as in 13_figures.py). A test reproduces this, so that removing
+read_exact() shows what breaks.
 
-Both are tied down by exact reproduction, not by tolerance where a tolerance is
-avoidable: hull, measure and component count with `==` against the set table, and
-the refit at tau_hat against threshold_h3_summary.csv's nine slope columns.
-
-THE FLOAT-PARSER TRAP IS PINNED AS A TEST, NOT A COMMENT
---------------------------------------------------------
-pandas' default CSV float parser lands up to 1 ulp off the written value. Under
-it these `==` asserts FAIL; under float_precision="round_trip" they pass. That is
-recorded at 13_figures.py:6545 and reproduced here as an executable test, so a
-future reader who "simplifies" read_exact() away is told exactly what breaks.
-
-WHAT ELSE IS PINNED
--------------------
-* component_id agrees with sq2_hls.mask_components, and every accepted row of the
-  49-point grid view falls inside a derived component.
-* Scope A is DETERMINISTIC: sq2_slopes draws no randomness at all (source sweep),
-  and a repeated sweep is bit-identical; the manifest records no seed.
-* The manifest declares BOTH artefacts. (The Part C lesson: an artefact the
-  manifest does not name is an artefact nobody can trace.)
-* NO VERDICT is recomputed or restated -- neither module names assign_h3_verdict,
-  and no output carries a verdict column.
-* core_io.tracked_digest reproduces its own documented recipe.
-* NEITHER artefact is ledger-guarded today. Asserted so the fact is
-  recorded rather than remembered; this test does not add them.
-
-RUN
----
-  conda run -n python_course python -m pytest tests/test_sq2_slopes.py -v
+Reads the committed tables under output/tables/sq2/primary and 10's
+LR-profile and panel parquets in data/processed; tests skip when these
+are absent. The tracked_digest tests run git.
 """
 
 from __future__ import annotations
@@ -97,6 +70,20 @@ N_CELLS = 12
 # =============================================================
 
 def _require(path: str, label: str) -> str:
+    """Return a path, or skip the test when the file does not exist.
+
+    Parameters
+    ----------
+    path : str
+        File that the test needs.
+    label : str
+        Name of the file in the skip message.
+
+    Returns
+    -------
+    str
+        `path`, unchanged.
+    """
     if not os.path.exists(path):
         pytest.skip("%s absent; run %s first" % (label, "10_SQ2_threshold.py"))
     return path
@@ -104,7 +91,14 @@ def _require(path: str, label: str) -> str:
 
 @pytest.fixture(scope="module")
 def inputs():
-    """The three committed tables the sweep is defined against, read exactly."""
+    """Read the three committed tables the sweep is defined against.
+
+    Returns
+    -------
+    dict
+        The summary, set and grid tables under the keys "summary", "set"
+        and "grid", each read with sq2_slopes.read_exact.
+    """
     for p, lab in ((SUMMARY_PATH, "threshold_h3_summary.csv"),
                    (HLS_SET_PATH, "threshold_h3_hls_set.csv"),
                    (HLS_GRID_PATH, "threshold_h3_hls_grid.csv")):
@@ -118,20 +112,47 @@ def inputs():
 
 @pytest.fixture(scope="module")
 def hls_mod():
-    """sq2_hls.py, loaded once for the module."""
+    """Load sq2_hls.py once for the module.
+
+    Returns
+    -------
+    module
+        The loaded sq2_hls module.
+    """
     return core_io.load_sibling("sq2_hls.py", "_sq2_hls_for_slopes_tests")
 
 
 @pytest.fixture(scope="module")
 def threshold_mod():
-    """10_SQ2_threshold.py, loaded once for the module."""
+    """Load 10_SQ2_threshold.py once for the module.
+
+    Returns
+    -------
+    module
+        The loaded 10_SQ2_threshold module.
+    """
     return core_io.load_sibling("10_SQ2_threshold.py", "_sq2_thr_for_slopes_tests")
 
 
 @pytest.fixture(scope="module")
 def rebuilt(inputs, hls_mod):
-    """The full-grid accepted set rebuilt for every cell. Reads committed
-    artefacts only -- no stage run and no DuckDB."""
+    """Rebuild the full-grid accepted set for every cell.
+
+    The fixture reads committed artefacts only; it runs no stage and no
+    DuckDB query.
+
+    Parameters
+    ----------
+    inputs : dict
+        The `inputs` fixture.
+    hls_mod : module
+        The `hls_mod` fixture.
+
+    Returns
+    -------
+    dict
+        The result of sq2_slopes.accepted_set_for_cell, keyed by cell key.
+    """
     out = {}
     for _, set_row in inputs["set"].iterrows():
         key = slopes.cell_key(set_row)
@@ -152,6 +173,20 @@ def rebuilt(inputs, hls_mod):
 
 
 def _read_produced(path: str, label: str):
+    """Read an artefact of 10e, or skip the test when it is absent.
+
+    Parameters
+    ----------
+    path : str
+        Parquet or CSV file written by 10e_SQ2_slopes.py.
+    label : str
+        Name of the file in the skip message.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The artefact; a CSV is read with round-trip floats.
+    """
     if not os.path.exists(path):
         pytest.skip("%s absent; run 10e_SQ2_slopes.py first" % label)
     if path.endswith(".parquet"):
@@ -164,11 +199,10 @@ def _read_produced(path: str, label: str):
 # =============================================================
 
 def test_rebuilt_set_reproduces_the_set_table_exactly(rebuilt, inputs):
-    """Hull, measure and component count, `==` on all twelve cells.
+    """Check hull, measure and component count with `==` on all twelve cells.
 
-    accepted_set_for_cell raises on mismatch, so reaching here is most of the
-    assertion; the explicit comparison below states it as a test rather than
-    relying on a helper's internal raise.
+    accepted_set_for_cell already raises on a mismatch; the explicit
+    comparison states the check as a test.
     """
     assert len(rebuilt) == N_CELLS
     for _, row in inputs["set"].iterrows():
@@ -181,12 +215,11 @@ def test_rebuilt_set_reproduces_the_set_table_exactly(rebuilt, inputs):
 
 
 def test_the_set_is_the_full_grid_not_the_49_point_view(rebuilt, inputs):
-    """The object swept is the FULL Stage-2 grid, and the coarse view is NOT a
-    substitute for it.
+    """Check that the swept set is the full grid and the coarse view differs.
 
-    Both halves matter. If the full grid were only ~49 points the sweep would be
-    trivial; if the coarse view happened to reproduce the set table, the whole
-    distinction this module rests on would be imaginary.
+    If the full grid had only about 49 points, the sweep would be trivial;
+    if the coarse view reproduced the set table, the full-grid rebuild
+    would be unnecessary.
     """
     coarse_would_do = 0
     for _, row in inputs["set"].iterrows():
@@ -197,11 +230,9 @@ def test_the_set_is_the_full_grid_not_the_49_point_view(rebuilt, inputs):
               & (inputs["grid"]["outcome"] == key[1])
               & (inputs["grid"]["specification"] == key[2]))
         view = inputs["grid"][gm].sort_values("gamma_j")
-        # The coarse view has G rows, and G is 49 only when no mandatory point
-        # coincides with a reference point: (poverty, CER, bivariate) has one
-        # coincidence and G = 48 in run B (X-019, union identity
-        # G = n_reference + n_survivors - n_coincident). The set table's own G is
-        # the bound, read from the same committed artefact family.
+        # The coarse view has G rows, with G = n_reference + n_survivors -
+        # n_coincident; G is 49 only when no mandatory point coincides with
+        # a reference point, so the bound is the set table's own G.
         assert len(view) == int(row["G"]), (key, len(view), row["G"])
         acc = view["accepted"].astype(bool).to_numpy()
         if not acc.any():
@@ -216,11 +247,10 @@ def test_the_set_is_the_full_grid_not_the_49_point_view(rebuilt, inputs):
 
 
 def test_the_default_float_parser_breaks_the_exact_asserts(rebuilt, inputs):
-    """The trap read_exact() exists to avoid, reproduced (author decision D1).
+    """Reproduce the float-parser trap that read_exact() avoids.
 
-    Under pandas' default CSV parser at least one cell's hull no longer compares
-    equal to the rebuilt value; under round_trip all twelve do. Delete
-    read_exact() and this is what happens.
+    Under pandas' default CSV parser at least one cell's hull no longer
+    equals the rebuilt value; under round_trip all twelve do.
     """
     loose = pd.read_csv(HLS_SET_PATH, comment="#")           # default parser
     n_broken = 0
@@ -236,18 +266,18 @@ def test_the_default_float_parser_breaks_the_exact_asserts(rebuilt, inputs):
         "requirement documented at 13_figures.py:6545 no longer bites and this "
         "test has stopped protecting anything")
 
-    # ...and the round-trip read, on the same file, breaks nothing.
+    # The round-trip read of the same file breaks nothing.
     for _, row in inputs["set"].iterrows():
         key = slopes.cell_key(row)
         assert rebuilt[key]["hull_low"] == float(row["hls_set_low"]), key
 
 
 def test_intermediates_templates_match_the_producers(threshold_mod):
-    """sq2_slopes must read the intermediates under 10's OWN spelling.
+    """Check that sq2_slopes reads the intermediates under 10's own names.
 
-    The stem carries the cell identity; a second spelling here could drift and
-    silently open a different cell -- the 2026-08-21 bug that
-    tests/test_sq2_intermediates.py exists to prevent.
+    The stem carries the cell identity; a second spelling could drift and
+    open a different cell without notice (see also
+    tests/test_sq2_intermediates.py).
     """
     assert slopes.LR_PROFILE_TMPL == threshold_mod.THRESHOLD_H3_LR_PROFILE_TMPL
     assert slopes.PANEL_TMPL == threshold_mod.THRESHOLD_H3_PANEL_TMPL
@@ -258,7 +288,7 @@ def test_intermediates_templates_match_the_producers(threshold_mod):
 # =============================================================
 
 def test_component_ids_agree_with_mask_components(rebuilt, hls_mod):
-    """1-based, gamma-ordered, and pinned to the producer's own component rule."""
+    """Check that ids are 1-based, gamma-ordered and match mask_components."""
     for key, got in rebuilt.items():
         gamma, acc, cid = got["gamma"], got["accepted"], got["component_id"]
         comps = got["components"]
@@ -269,13 +299,11 @@ def test_component_ids_agree_with_mask_components(rebuilt, hls_mod):
             assert int(sel.sum()) == int(n_pts), (key, c)
             assert float(gamma[sel].min()) == float(lo), (key, c)
             assert float(gamma[sel].max()) == float(hi), (key, c)
-        # ids increase with gamma
         assert np.all(np.diff(cid[acc]) >= 0), key
 
 
 def test_every_accepted_grid_row_falls_inside_a_component(rebuilt, inputs):
-    """Author decision D5: the 49-point view must not accept a gamma that lies
-    outside every component of the full-grid set."""
+    """Check that no gamma accepted in the 49-point view lies outside the set."""
     for _, row in inputs["set"].iterrows():
         key = slopes.cell_key(row)
         gm = ((inputs["grid"]["threshold_variable"] == key[0])
@@ -293,15 +321,27 @@ def test_every_accepted_grid_row_falls_inside_a_component(rebuilt, inputs):
 # =============================================================
 
 def _bivariate_cells(summary):
+    """Return the bivariate rows of the summary table.
+
+    Parameters
+    ----------
+    summary : pandas.DataFrame
+        The table threshold_h3_summary.csv.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The rows whose specification is "bivariate".
+    """
     return summary[summary["specification"] == "bivariate"]
 
 
 def test_refit_at_tau_hat_reproduces_the_summary_bivariate(inputs, threshold_mod):
-    """The six bivariate cells, refit straight off the committed panel parquet.
+    """Refit the six bivariate cells from the committed panel parquets.
 
-    Bivariate cells need no controls, so this runs without rebuilding the panel
-    and pins the estimation path itself -- independently of whether 10e has been
-    run. The controlled cells are covered by the artefact test below.
+    Bivariate cells need no controls, so the test pins the estimation path
+    without rebuilding the panel and without a run of 10e. The artefact
+    test below covers the controlled cells.
     """
     tr = threshold_mod
     checked = 0
@@ -326,8 +366,11 @@ def test_refit_at_tau_hat_reproduces_the_summary_bivariate(inputs, threshold_mod
 
 
 def test_the_produced_sweep_pins_to_the_summary_at_tau_hat(inputs):
-    """All twelve cells, from the artefact: the is_tau_hat row reproduces
-    threshold_h3_summary.csv on the nine slope columns and both counts."""
+    """Check the is_tau_hat row of all twelve cells against the summary.
+
+    The row must reproduce the nine slope columns and both counts of
+    threshold_h3_summary.csv.
+    """
     over = _read_produced(OVER_SET_PATH, slopes.SLOPES_OVER_SET_FILENAME)
     seen = 0
     for _, row in inputs["summary"].iterrows():
@@ -345,7 +388,7 @@ def test_the_produced_sweep_pins_to_the_summary_at_tau_hat(inputs):
 
 
 def test_the_sweep_covers_exactly_the_accepted_set(rebuilt):
-    """One row per accepted gamma per cell -- no silent cap, no padding."""
+    """Check one row per accepted gamma per cell, with no cap or padding."""
     over = _read_produced(OVER_SET_PATH, slopes.SLOPES_OVER_SET_FILENAME)
     for key, got in rebuilt.items():
         m = ((over["threshold_variable"] == key[0]) & (over["outcome"] == key[1])
@@ -376,7 +419,7 @@ def test_the_sweep_is_reproducible(rebuilt, inputs, threshold_mod):
     design = {"y": panel["outcome_value"].to_numpy(dtype=float), "q": q,
               "X": np.empty((q.size, 0), dtype=float), "x_names": None,
               "controls": []}
-    # a handful of accepted gamma is enough: identical inputs, identical outputs
+    # A handful of accepted gamma values is enough.
     acc_gamma = rebuilt[key]["gamma"][rebuilt[key]["accepted"]][:25]
     a = [slopes.slope_row_at(tr, design, float(g)) for g in acc_gamma]
     b = [slopes.slope_row_at(tr, design, float(g)) for g in acc_gamma]
@@ -391,19 +434,27 @@ def test_the_manifest_records_a_deterministic_sweep():
 
 
 # =============================================================
-# 5  THE MANIFEST DECLARES EVERY OUTPUT  (the Part C lesson)
+# 5  THE MANIFEST DECLARES EVERY OUTPUT
 # =============================================================
 
 def _read_manifest():
+    """Read the 10e manifest, or skip the test when it is absent.
+
+    Returns
+    -------
+    dict
+        The parsed sq2_slopes_manifest.json.
+    """
     if not os.path.exists(MANIFEST_PATH):
         pytest.skip("sq2_slopes_manifest.json absent; run 10e_SQ2_slopes.py first")
     return json.load(open(MANIFEST_PATH, encoding="utf-8"))
 
 
 def test_the_manifest_declares_both_artefacts():
-    """An artefact the manifest does not name is an artefact nobody can trace.
-    Part C shipped without one such declaration; this is the check that
-    would have caught it."""
+    """Check that the manifest names both artefacts and nothing else.
+
+    An artefact the manifest does not name cannot be traced.
+    """
     man = _read_manifest()
     declared = set(man["outputs"])
     for fn in (slopes.SLOPES_OVER_SET_FILENAME, slopes.SLOPES_SUMMARY_FILENAME):
@@ -444,8 +495,7 @@ def test_no_output_carries_a_verdict_column():
 # =============================================================
 
 def test_tracked_digest_reproduces_its_documented_recipe():
-    """The docstring's recipe, re-executed by hand here. A digest whose recipe is
-    only prose is a digest nobody can check a brief against."""
+    """Re-execute the digest recipe from tracked_digest's docstring by hand."""
     got = core_io.tracked_digest(REPO_ROOT, "output/tables")
     out = subprocess.run(["git", "ls-files", "-s", "--", "output/tables"],
                          cwd=REPO_ROOT, capture_output=True, text=True, check=True)
@@ -463,8 +513,10 @@ def test_tracked_digest_reproduces_its_documented_recipe():
 
 
 def test_tracked_digest_moves_when_a_tracked_blob_moves():
-    """Two different pathspecs must not collide, and the count must follow the
-    pathspec -- the failure mode is silently digesting the wrong tree."""
+    """Check that two pathspecs give different digests and file counts.
+
+    This catches a digest of the wrong tree.
+    """
     a = core_io.tracked_digest(REPO_ROOT, "output/tables")
     b = core_io.tracked_digest(REPO_ROOT, "src")
     assert a["digest"] != b["digest"]

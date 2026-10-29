@@ -1,53 +1,28 @@
-"""capture_sq1_baseline.py - freezes the SQ1 regression baseline
+"""Freeze the SQ1 artefacts as the regression baseline, or check them.
 
-COVERS    core_io.sha256_file
-PINS      writes tests/baseline/sq1_current (MANIFEST.sha256, artefacts/)
-FIXTURES  -
-DATA      reads the SQ1 artefacts in output/ and data/processed (author-run
-          script, not collected)
-REGISTER  -
+The script copies every artefact of the SQ1 chain (07, 09, 09b, 09d,
+09e) for both income bases into tests/baseline/sq1_current/ and records
+a SHA-256 for each in MANIFEST.sha256 there. tests/test_sq1_regression.py
+uses the baseline to show which artefacts a later change moved.
 
-PURPOSE
--------
-Copy every artefact the SQ1 script family produces into
-`tests/baseline/sq1_current/` and record a SHA-256 for each in
-`tests/baseline/sq1_current/MANIFEST.sha256`, so that
-`tests/test_sq1_regression.py` can prove which artefacts a later change did and
-did not move.
+Notes
+-----
+Run::
 
-WHY NOT `tests/baseline/` DIRECTLY
-----------------------------------
-`tests/baseline/tables/sq1/` and `tests/baseline/data/` are ALREADY OCCUPIED by
-a different, older fixture: the pre-correction annual-window artefacts that
-`tests/test_regression_counting_unit.py` reproduces under
-`config.IN_FORCE_MODE = "window"`. Those files are a frozen historical record of
-a superseded counting unit and must not be overwritten by a snapshot-mode run;
-doing so would silently destroy the evidence that the counting-unit refactor
-changed nothing but the definition. The SQ1 change-ledger baseline therefore
-lives in its own subdirectory beside it.
+    python tests/capture_sq1_baseline.py [--check]
 
-WHAT IS CAPTURED
-----------------
-Everything the SQ1 chain (07 -> 09 -> 09b -> 09d -> 09e) writes, for BOTH income
-bases: the primary/robustness/appendix/diagnostic tables, the run
-manifests, and the shared analytical parquet files in data/processed/.
+Without a flag the script overwrites the baseline; with --check it
+compares the current artefacts with the baseline, writes nothing and
+exits non-zero on any difference. It runs no analysis script, and a
+pattern that matches no file is an error, so a partial run cannot be
+frozen as a complete one.
 
-Run logs are deliberately NOT captured: they embed wall-clock runtimes, so they
-can never be byte-identical between two runs and would make the ledger useless.
-
-RUN
----
-  python tests/capture_sq1_baseline.py            [--check]
-
-  (no flag)  re-freeze: overwrite the baseline with the current artefacts
-  --check    verify the current artefacts against the frozen baseline and exit
-             non-zero on any difference, without writing anything
-
-THIS FILE MAY NEVER
--------------------
-  * run any analysis script itself (the caller decides what has been run);
-  * capture a file it did not find on disk (a missing artefact is an error,
-    never a silently smaller baseline).
+The baseline has its own subdirectory because tests/baseline/tables/sq1/
+and tests/baseline/data/ hold the annual-window artefacts that
+tests/test_regression_counting_unit.py reproduces under
+config.IN_FORCE_MODE = "window"; a snapshot-mode capture must not
+overwrite them. Run logs are not captured, because they embed wall-clock
+runtimes and are never byte-identical between runs.
 """
 
 from __future__ import annotations
@@ -69,10 +44,8 @@ BASELINE_DIR = os.path.join(REPO_ROOT, "tests", "baseline", "sq1_current")
 ARTEFACT_DIR = os.path.join(BASELINE_DIR, "artefacts")
 MANIFEST_PATH = os.path.join(BASELINE_DIR, "MANIFEST.sha256")
 
-# Glob patterns, project-relative, that define the SQ1 artefact set. Ordered so
-# the manifest reads primary-first. Every pattern MUST match at least one file;
-# a pattern that matches nothing means the chain did not run to completion and
-# is reported as an error rather than quietly shrinking the baseline.
+# Project-relative glob patterns that define the SQ1 artefact set. Every
+# pattern must match at least one file (see discover).
 ARTEFACT_PATTERNS: tuple[str, ...] = (
     "output/tables/sq1/primary/*.csv",
     "output/tables/sq1/robustness/*.csv",
@@ -95,11 +68,18 @@ ARTEFACT_PATTERNS: tuple[str, ...] = (
 
 
 def discover() -> list[str]:
-    """Every artefact path, project-relative with forward slashes, sorted.
+    """Return every artefact path that the patterns match.
 
-    Raises if a pattern matches nothing: the baseline must describe a COMPLETE
-    run, and a pattern that silently matches zero files would freeze a partial
-    one as if it were the whole thing.
+    Returns
+    -------
+    list of str
+        Project-relative paths with forward slashes, sorted and unique.
+
+    Raises
+    ------
+    FileNotFoundError
+        If a pattern matches no file, which means the chain did not run to
+        completion.
     """
     found: list[str] = []
     empty: list[str] = []
@@ -119,7 +99,18 @@ def discover() -> list[str]:
 
 
 def read_manifest() -> dict[str, str]:
-    """The frozen {project-relative path: sha256} mapping."""
+    """Read the frozen manifest.
+
+    Returns
+    -------
+    dict
+        Project-relative path mapped to its SHA-256 hex digest.
+
+    Raises
+    ------
+    FileNotFoundError
+        If no manifest exists.
+    """
     if not os.path.exists(MANIFEST_PATH):
         raise FileNotFoundError(
             f"No baseline manifest at {MANIFEST_PATH}. "
@@ -136,7 +127,13 @@ def read_manifest() -> dict[str, str]:
 
 
 def capture() -> int:
-    """Copy every artefact into the baseline tree and write the manifest."""
+    """Copy every artefact into the baseline tree and write the manifest.
+
+    Returns
+    -------
+    int
+        Exit code 0.
+    """
     paths = discover()
     if os.path.exists(ARTEFACT_DIR):
         shutil.rmtree(ARTEFACT_DIR)
@@ -159,7 +156,14 @@ def capture() -> int:
 
 
 def check() -> int:
-    """Compare the current artefacts against the frozen manifest."""
+    """Compare the current artefacts with the frozen manifest.
+
+    Returns
+    -------
+    int
+        Exit code: 0 if every artefact is byte-identical, 1 if any is
+        missing, added or changed.
+    """
     frozen = read_manifest()
     current = {rel: sha256_file(os.path.join(REPO_ROOT, rel)) for rel in discover()}
 

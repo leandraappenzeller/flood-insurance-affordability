@@ -1,47 +1,22 @@
-"""test_sq2_ct_harmonisation.py - the SQ2 threshold path joins Connecticut
+"""Tests that the SQ2 threshold path joins Connecticut tracts.
 
-COVERS    10_SQ2_threshold; core_geo.{ct_tract_map, harmonize_ct_tracts};
-          sq2_core.{aggregate_outcome_year,
-          aggregate_outcome_year_ct_harmonised}
-PINS      monkeypatched: ct_tract_map
-FIXTURES  make_policy (conftest), make_df (conftest)
-DATA      needs the Census relationship files in data/raw; 13 of 16 ids skip
-          without it
-REGISTER  C20; CL-4.7
+Raw NFIP `censusTract` carries Connecticut's legacy county-based tract
+GEOIDs (09001-09015), while 07_acs_nfip_match.py renames its key through
+core_geo.harmonize_ct_tracts to the 2022 planning-region GEOIDs
+(09110-09190). sq2_core.aggregate_outcome_year re-aggregates raw NFIP
+without the rename, so the SQ2 threshold path uses
+sq2_core.aggregate_outcome_year_ct_harmonised, which renames the key
+column and nothing else.
 
-WHAT BROKE, AND WHAT THESE TESTS PIN
-
-Raw NFIP `censusTract` carries Connecticut's LEGACY county-based tract GEOIDs
-(09001-09015). `07_acs_nfip_match.py` renames its tract key through
-`core_geo.harmonize_ct_tracts`, so `fiar_tract_B19013_{year}.parquet` carries the
-2022 PLANNING-REGION GEOIDs (09110-09190).
-
-`sq2_core.aggregate_outcome_year` re-aggregates raw NFIP and did NOT rename, so
-every Connecticut join in the SQ2 threshold path missed completely. Measured on
-the 2026-08-10 tree: 282 of 25,505 baseline tracts divergent, ALL Connecticut,
-ALL NaN on the fresh side, ZERO elsewhere.
-`10_SQ2_threshold._assert_cer_denominator_agrees` raised on exactly that, so the
-stage could not run at all.
-
-The fix is `sq2_core.aggregate_outcome_year_ct_harmonised`, a RENAME of the key
-column and nothing else, which `assemble_outcomes` opts into.
-
-WHY THESE TESTS AND NOT A REGRESSION BASELINE
----------------------------------------------
-A frozen-artefact comparison would prove the numbers moved; it would not prove
-WHY, and it could not distinguish "Connecticut now joins" from "something else
-also changed". Each test below isolates one property of the repair:
-
-  A  key convergence      the two sides resolve to the SAME final GEOID
-  B  quantity conservation the rename moves identifiers, never quantities
-  C  non-CT pass-through   nothing outside Connecticut changes, bit for bit
-  D  denominator agreement the guard passes, and for the right reason
-  E  no silent bad mapping a colliding mapping raises instead of merging tracts
-  F  both-year consistency 2023 and 2024 get the same treatment
-
-RUN
----
-  python -m pytest tests/test_sq2_ct_harmonisation.py -v
+Notes
+-----
+Each test class isolates one property, which a regression baseline could
+not: (A) both sides resolve to the same GEOID, (B) the rename moves no
+quantity, (C) non-CT rows stay bit-identical, (D) the CER denominator
+guard of 10_SQ2_threshold.py passes and can still raise, (E) a colliding
+mapping raises instead of merging tracts, and (F) both outcome years get
+the same key. Synthetic NFIP policies from conftest; most tests also need
+the Census relationship files in data/raw and skip without them.
 """
 
 from __future__ import annotations
@@ -74,6 +49,13 @@ needs_census = pytest.mark.skipif(
 
 
 def _load_threshold():
+    """Load 10_SQ2_threshold.py as a module.
+
+    Returns
+    -------
+    module
+        The loaded 10_SQ2_threshold module.
+    """
     path = os.path.join(_SRC, "10_SQ2_threshold.py")
     spec = importlib.util.spec_from_file_location("_sq2_thr_ct_test", path)
     mod = importlib.util.module_from_spec(spec)
@@ -84,26 +66,50 @@ def _load_threshold():
 
 tr = _load_threshold()
 
-# A real Connecticut legacy tract and the planning-region GEOID the official
-# relationship files map it to. Resolved from the files at run time rather than
-# hardcoded, so the test cannot drift from the canonical mapping.
+# A real Connecticut legacy tract. Its planning-region GEOID is resolved from
+# the relationship files at run time, so the test cannot drift from the
+# canonical mapping.
 _CT_LEGACY_SAMPLE = "09001010101"
 
 
 def _one_real_ct_pair() -> tuple[str, str]:
-    """(legacy GEOID, planning-region GEOID) from the canonical mapping."""
+    """Return one legacy CT GEOID and its planning-region GEOID.
+
+    Returns
+    -------
+    legacy : str
+        `_CT_LEGACY_SAMPLE` if the mapping has it, else the first legacy key.
+    planning : str
+        The planning-region GEOID that core_geo.ct_tract_map assigns.
+    """
     m = core_geo.ct_tract_map(XWALK, CTREL)
     legacy = _CT_LEGACY_SAMPLE if _CT_LEGACY_SAMPLE in m else sorted(m)[0]
     return legacy, m[legacy]
 
 
 def _nfip_parquet(tmp_path, tracts: list[str], per_tract: int = 2) -> str:
-    """A synthetic in-force NFIP file with *per_tract* policies per tract.
+    """Write a synthetic in-force NFIP file.
 
-    postFIRMConstructionIndicator is passed explicitly because conftest's
-    make_policy() does not carry it and aggregate_outcome_year's
-    include_controls=True branch reads it — the same reason
-    tests/test_threshold.py::TestAggregateOutcomeYear supplies it."""
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Directory to write nfip.parquet into.
+    tracts : list of str
+        Tract GEOIDs, written to censusTract.
+    per_tract : int, default 2
+        Number of policies per tract.
+
+    Returns
+    -------
+    str
+        Path of the parquet file.
+
+    Notes
+    -----
+    postFIRMConstructionIndicator is set explicitly because make_policy
+    does not carry it and the include_controls=True branch of
+    aggregate_outcome_year reads it.
+    """
     policies = []
     for i, t in enumerate(tracts):
         for j in range(per_tract):
@@ -125,8 +131,7 @@ _NUMERIC = ["n_policies", "mean_coverage", "mean_coverage_building",
 # ===========================================================================
 @needs_census
 class TestAKeyConvergence:
-    """A Connecticut NFIP row on a legacy key and its Stage-07/FIAR counterpart
-    must resolve to the SAME final tract GEOID."""
+    """Check that a legacy CT key resolves to 07's FIAR key."""
 
     def test_legacy_nfip_key_becomes_the_planning_region_key(self, tmp_path):
         legacy, planning = _one_real_ct_pair()
@@ -145,8 +150,10 @@ class TestAKeyConvergence:
         assert rep["n_ct_mapped"] == 1 and rep["n_ct_unmapped"] == 0
 
     def test_the_target_is_07s_key_not_an_independent_mapping(self, tmp_path):
-        """Anti-drift: the target must come from core_geo's bijection, which is
-        the same object 07 uses. A second CT mapping is the failure this pins."""
+        """Check that the target comes from the core_geo mapping 07 uses.
+
+        A second CT mapping is the failure this test catches.
+        """
         legacy, planning = _one_real_ct_pair()
         assert core_geo.ct_tract_map(XWALK, CTREL)[legacy] == planning
         harmonised, _ = core_geo.harmonize_ct_tracts(
@@ -159,7 +166,7 @@ class TestAKeyConvergence:
 # ===========================================================================
 @needs_census
 class TestBQuantityConservation:
-    """Identifiers change; policy, coverage and deductible quantities do not."""
+    """Check that the rename changes identifiers and no quantity."""
 
     def test_every_additive_and_mean_quantity_is_preserved(self, tmp_path):
         legacy, _ = _one_real_ct_pair()
@@ -179,7 +186,7 @@ class TestBQuantityConservation:
             assert a == pytest.approx(b, rel=0, abs=1e-9), f"{col} moved"
 
     def test_policy_counts_are_preserved_exactly_not_approximately(self, tmp_path):
-        """n_policies is a COUNT. Any tolerance at all would be wrong."""
+        """Check n_policies without tolerance, because it is a count."""
         legacy, _ = _one_real_ct_pair()
         path = _nfip_parquet(tmp_path, [legacy, "12086010200"], per_tract=4)
         con = duckdb.connect()
@@ -193,7 +200,7 @@ class TestBQuantityConservation:
         assert int(after["n_policies"].sum()) == 8
 
     def test_the_key_dtype_does_not_change(self, tmp_path):
-        """The join key's dtype is part of "nothing but the values changed"."""
+        """Check that the rename keeps the dtype of the join key."""
         legacy, _ = _one_real_ct_pair()
         path = _nfip_parquet(tmp_path, [legacy, "12086010200"])
         con = duckdb.connect()
@@ -211,7 +218,7 @@ class TestBQuantityConservation:
 # ===========================================================================
 @needs_census
 class TestCNonConnecticutPassThrough:
-    """No non-Connecticut row may change, in any column, at all."""
+    """Check that no non-Connecticut row changes in any column."""
 
     def test_non_ct_rows_are_bit_identical(self, tmp_path):
         legacy, _ = _one_real_ct_pair()
@@ -253,15 +260,15 @@ class TestCNonConnecticutPassThrough:
 # ===========================================================================
 @needs_census
 class TestDDenominatorAgreement:
-    """The case that used to raise must now pass, and the guard must still be
-    capable of raising.
+    """Check that the CER denominator guard passes and can still raise.
 
-    C20 (95b925a, CL-4.7): the guard compares a UNIT's n_policies (07b's unit
-    panel) with this stage's per-code aggregate summed per unit through 07b's
-    tract_units map (10_SQ2_threshold._unit_basecheck). What these tests prove is
-    unchanged: the Connecticut rename is what makes the two sides meet, and a
-    genuine count mismatch still stops the run. Here every code is its own unit,
-    keyed by its planning-region (or Florida) code, as 07b writes it."""
+    The guard compares a unit's n_policies from 07b's unit panel with the
+    per-code aggregate summed per unit through 07b's tract_units map
+    (10_SQ2_threshold._unit_basecheck). The Connecticut rename makes the
+    two sides meet, and a real count mismatch still stops the run. Here
+    every code is its own unit, keyed by its planning-region (or Florida)
+    code, as 07b writes it.
+    """
 
     def _base(self, keys: list[str], counts: list[int]) -> pd.DataFrame:
         return pd.DataFrame({
@@ -291,8 +298,11 @@ class TestDDenominatorAgreement:
         tr._assert_cer_denominator_agrees(df, 2023, "test")   # must not raise
 
     def test_without_harmonisation_the_same_case_still_raises(self, tmp_path):
-        """Anti-vacuity: proves the test above measures the FIX, not a
-        pre-existing match."""
+        """Check that the raw aggregate fails the guard.
+
+        This shows that the previous test measures the rename and not a
+        match that exists without it.
+        """
         legacy, planning = _one_real_ct_pair()
         path = _nfip_parquet(tmp_path, [legacy, "12086010200"], per_tract=2)
         con = duckdb.connect()
@@ -307,8 +317,7 @@ class TestDDenominatorAgreement:
             tr._assert_cer_denominator_agrees(df, 2023, "test")
 
     def test_the_guard_still_catches_a_genuine_count_mismatch(self, tmp_path):
-        """The repair must not have blunted the guard: a real disagreement
-        between the unit count and the per-code sum must still raise."""
+        """Check that a unit count unlike the per-code sum still raises."""
         legacy, planning = _one_real_ct_pair()
         path = _nfip_parquet(tmp_path, [legacy, "12086010200"], per_tract=2)
         con = duckdb.connect()
@@ -328,11 +337,11 @@ class TestDDenominatorAgreement:
 # TEST E — no silent bad mapping
 # ===========================================================================
 class TestENoSilentBadMapping:
-    """A mapping that would merge two tracts into one key must raise, not sum."""
+    """Check that a mapping merging two tracts raises instead of summing."""
 
     def test_a_colliding_mapping_raises(self, tmp_path, monkeypatch):
         path = _nfip_parquet(tmp_path, ["09001010101", "09001010102"])
-        # A deliberately NON-injective mapping: both legacy tracts -> one key.
+        # A non-injective mapping: both legacy tracts -> one key.
         bad = {"09001010101": "09110010101", "09001010102": "09110010101"}
         monkeypatch.setattr(core_geo, "ct_tract_map", lambda *a, **k: bad)
         con = duckdb.connect()
@@ -345,8 +354,11 @@ class TestENoSilentBadMapping:
 
     @needs_census
     def test_unmapped_ct_keys_are_reported_as_a_list_never_a_bare_count(self, tmp_path):
-        """Water tracts and retired 2010 CT codes legitimately do not map. They
-        must be VISIBLE, so a caller can tell "expected" from "went missing"."""
+        """Check that unmapped CT keys are listed, not only counted.
+
+        Water tracts and retired 2010 CT codes do not map. The list lets a
+        caller tell an expected gap from a lost tract.
+        """
         path = _nfip_parquet(tmp_path, ["09001990000", "12086010200"])
         con = duckdb.connect()
         try:
@@ -377,8 +389,11 @@ class TestENoSilentBadMapping:
 # ===========================================================================
 @needs_census
 class TestFBothYearConsistency:
-    """Both outcome years must receive the same identifier convention, or a
-    tract's baseline count and its later-year count describe different tracts."""
+    """Check that both outcome years get the same tract key.
+
+    Otherwise a tract's baseline count and its later-year count would
+    describe different tracts.
+    """
 
     def test_both_years_map_the_same_legacy_key_to_the_same_target(self, tmp_path):
         legacy, planning = _one_real_ct_pair()
@@ -404,7 +419,7 @@ class TestFBothYearConsistency:
 
 
 # ===========================================================================
-# The stage must DECLARE the geography files it now depends on
+# The stage declares the geography files it depends on
 # ===========================================================================
 class TestTheStageDeclaresTheGeographyInputs:
     def test_both_census_files_are_declared_stage_inputs(self):

@@ -1,35 +1,26 @@
-"""test_sq2_existence.py - Stage 1 reproduces thr_het.R
+"""Tests that the Stage 1 existence test reproduces Hansen's thr_het.R.
 
-COVERS    10_SQ2_threshold.{_existence_prepare, _sup_lm_het,
-          build_threshold_grid_hansen_trim, existence_test};
-          core_io.load_sibling
-PINS      -
-FIXTURES  -
-DATA      synthetic only
-REGISTER  -
-
-WHAT THIS PROVES. That the vectorised sup-LM sweep in `10_SQ2_threshold.py`
-computes the same numbers as Hansen's published loop, and that the bootstrap
-around it is his.
-
-THE ORACLE. `_hansen_quick2_sn()` below is a LITERAL transcription of
-thr_het.R L176-190 — the loop, the accumulation, the rank test, in his order,
+The vectorised sup-LM sweep in 10_SQ2_threshold.py must compute the same
+numbers as Hansen's published loop, and the bootstrap around it must be
+his. The oracle `_hansen_quick2_sn` is a literal transcription of thr_het.R
+L176-190: the loop, the accumulation and the rank test, in his order,
 without vectorisation. The production code computes the same quantities as
-cumulative sums indexed at his cqq cutoffs and batches the k-by-k algebra. That
-reordering is the only difference, and this file exists to prove it is only a
-reordering. Testing a vectorised implementation against a vectorised oracle would
-prove nothing about the reordering, which is exactly where such a rewrite breaks.
+cumulative sums at his cqq cutoffs and batches the k-by-k algebra; a
+vectorised oracle could not test that reordering, which is where such a
+rewrite breaks. The plus-one Monte-Carlo p-value, which replaces his
+`mean(fboot >= ftest)`, is a deviation and is tested as one.
 
-HIS FORMULA, for reference while reading the transcription:
+Notes
+-----
+His formula, for reading the transcription::
+
     mm(g)   = sum_{q<=g} x_i x_i'        vv(g)  = sum_{q<=g} xe_i xe_i'
     sume(g) = sum_{q<=g} x_i e_i         vi     = sum_ALL xe_i xe_i'
     mmi(g)  = vv - mm mi vv - vv mi mm + mm mi vi mi mm
     sn(g)   = sume' mmi^-1 sume, or 0 when mmi is rank-deficient
 
-WHAT IS NOT HANSEN, and is tested AS a deviation: the plus-one Monte-Carlo
-p-value, which replaces his `mean(fboot >= ftest)`.
-
-This test WRITES NOTHING.
+Synthetic data, plus hansen/dur_john.dat when present (that test is
+skipped otherwise). Nothing is written.
 """
 
 from __future__ import annotations
@@ -56,8 +47,22 @@ _HANSEN_DAT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__fil
 # thr_het.R L176-190, transcribed line by line
 # --------------------------------------------------------------------------
 def _hansen_quick2_sn(Zs: np.ndarray, e: np.ndarray, cqq: np.ndarray) -> np.ndarray:
-    """His inner loop, unvectorised. Zs is the q-SORTED design, e the sorted
-    null residuals, cqq his cumulative low-regime counts."""
+    """Compute Hansen's sn sequence with his inner loop, unvectorised.
+
+    Parameters
+    ----------
+    Zs : numpy.ndarray
+        Design matrix sorted by q.
+    e : numpy.ndarray
+        Null residuals in the same order.
+    cqq : numpy.ndarray
+        His cumulative low-regime counts, one per candidate.
+
+    Returns
+    -------
+    numpy.ndarray
+        The statistic sn at each candidate; 0 where mmi is rank-deficient.
+    """
     n, k = Zs.shape
     mi = np.linalg.inv(Zs.T @ Zs)
     xe = Zs * e[:, None]
@@ -82,6 +87,30 @@ def _hansen_quick2_sn(Zs: np.ndarray, e: np.ndarray, cqq: np.ndarray) -> np.ndar
 
 
 def _setup(q: np.ndarray, y: np.ndarray, X: np.ndarray, trim: float = 0.15):
+    """Build the grid, the prepared design and the sorted null residuals.
+
+    Parameters
+    ----------
+    q : numpy.ndarray
+        Threshold variable.
+    y : numpy.ndarray
+        Outcome.
+    X : numpy.ndarray
+        Extra regressors, possibly with zero columns.
+    trim : float, default 0.15
+        Hansen trimming share of the grid.
+
+    Returns
+    -------
+    grid : numpy.ndarray
+        Candidate thresholds.
+    prep : dict
+        Output of 10's _existence_prepare.
+    Zs : numpy.ndarray
+        Design sorted by q.
+    e : numpy.ndarray
+        Null residuals of the sorted outcome.
+    """
     grid = tr.build_threshold_grid_hansen_trim(q, trim, None, 0.0)
     prep = tr._existence_prepare(q, X, grid)
     Zs, mi, order = prep["Zs"], prep["mi"], prep["order"]
@@ -91,6 +120,28 @@ def _setup(q: np.ndarray, y: np.ndarray, X: np.ndarray, trim: float = 0.15):
 
 
 def _synth(n=300, seed=0, k_extra=0, break_at=None):
+    """Return heteroskedastic synthetic data, optionally with a planted break.
+
+    Parameters
+    ----------
+    n : int, default 300
+        Number of observations.
+    seed : int, default 0
+        Seed of the random generator.
+    k_extra : int, default 0
+        Number of extra normal regressors.
+    break_at : float or None, default None
+        Threshold above which a slope of 8 is added; None plants no break.
+
+    Returns
+    -------
+    q : numpy.ndarray
+        Threshold variable, gamma-distributed.
+    y : numpy.ndarray
+        Outcome.
+    X : numpy.ndarray
+        Extra regressors, shape (n, k_extra).
+    """
     rng = np.random.default_rng(seed)
     q = rng.gamma(2.0, 0.006, n)
     X = rng.normal(size=(n, k_extra)) if k_extra else np.empty((n, 0))
@@ -150,8 +201,10 @@ class TestSweepMatchesHansensLoop:
 # =============================================================
 class TestBootstrapConstruction:
     def test_replicate_refits_and_recomputes(self) -> None:
-        """quick=2 recomputes vi and vv from the REFITTED bootstrap residual.
-        Reproduce one replicate by hand and check it lands on the same sn."""
+        """One replicate by hand lands on the same sn as the sweep.
+
+        quick=2 recomputes vi and vv from the refitted bootstrap residual.
+        """
         q, y, X = _synth(seed=7)
         grid, prep, Zs, e = _setup(q, y, X)
         mi, n = prep["mi"], prep["n"]
@@ -173,8 +226,10 @@ class TestBootstrapConstruction:
         assert 0.0 < a["existence_p"] <= 1.0
 
     def test_plus_one_convention_and_its_floor(self) -> None:
-        """The declared deviation from his mean(fboot >= ftest): the p can never
-        be 0, and its smallest attainable value is 1/(1+B)."""
+        """The p is never 0, and its smallest value is 1/(1+B).
+
+        This is the declared deviation from his mean(fboot >= ftest).
+        """
         q, y, X = _synth(seed=13, break_at=0.010)   # strong break -> no draw beats it
         grid = tr.build_threshold_grid_hansen_trim(q, 0.15, None, 0.0)
         for B in (10, 50):
@@ -183,8 +238,10 @@ class TestBootstrapConstruction:
             assert p > 0.0
 
     def test_power_a_real_break_beats_a_flat_null(self) -> None:
-        """Sanity, not calibration: a large planted break must give a smaller p
-        than data with no break at all, at the same draw count and seed."""
+        """A large planted break gives a smaller p than no break.
+
+        A sanity check, not calibration: same draw count and seed.
+        """
         grid_kw = dict(n_boot=40, seed=8)
         q1, y1, X1 = _synth(n=400, seed=21, break_at=0.011)
         g1 = tr.build_threshold_grid_hansen_trim(q1, 0.15, None, 0.0)
@@ -196,7 +253,7 @@ class TestBootstrapConstruction:
 
 
 # =============================================================
-# 3. The retired branches are gone
+# 3. One procedure, one p-value
 # =============================================================
 class TestSingleProcedure:
 

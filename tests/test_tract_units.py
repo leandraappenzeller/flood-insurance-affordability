@@ -1,26 +1,16 @@
-"""test_tract_units.py - the C20 unit rule of 07b
+"""Tests for the merged tract units of 07b_tract_units.
 
-COVERS    07_acs_nfip_match.interpolate_median_from_b19001;
-          07b_tract_units.{build_units, locate_units, unit_aggregates,
-          unit_income, with_written_dtypes, write_unit_file};
-          core_io.load_sibling; core_stats;
-          sq1_core.compute_fiar_ratios
-PINS      -
-FIXTURES  -
-DATA      synthetic only
-REGISTER  C20; D4.1 (F-134: the write-twice test)
+A pure split forms one unit whose policies are summed over its codes
+(through 07's in-force predicate) and whose income is the median
+interpolated from its 2020 members' summed B19001 brackets. A
+many-to-many chain forms one connected component, and an unchanged tract
+is its own unit and keeps its tract income and FIAR. Further tests pin
+byte-identical unit files across runs, sorted aggregates and the written
+dtypes.
 
-Three behaviours on synthetic inputs in tmp_path:
-
-  1. a pure split forms ONE unit whose policies are the sum over its codes
-     (grouped in SQL through 07's in-force predicate) and whose income is the
-     median interpolated from the summed B19001 brackets of its 2020 members;
-  2. a many-to-many chain forms ONE connected component;
-  3. an unchanged tract is its own unit and keeps its tract income and FIAR.
-
-RUN
----
-  python -m pytest tests/test_tract_units.py -v
+Notes
+-----
+Synthetic data only, written to tmp_path.
 """
 
 from __future__ import annotations
@@ -49,10 +39,36 @@ BRACKETS = list(core_stats.B19001_COLS)
 
 
 def _rel(pairs):
+    """Build a 2010-to-2020 tract relationship table.
+
+    Parameters
+    ----------
+    pairs : list of tuple of str
+        (2010 code, 2020 code) pairs.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Columns GEOID_TRACT_10 and GEOID_TRACT_20.
+    """
     return pd.DataFrame(pairs, columns=["GEOID_TRACT_10", "GEOID_TRACT_20"])
 
 
 def _acs(rows):
+    """Build an ACS frame with B19001 bracket counts.
+
+    Parameters
+    ----------
+    rows : list of tuple
+        (code, bracket counts, median income) per tract, the counts in
+        B19001 bracket order.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per tract with fips11, median_hh_income, the bracket
+        columns and hh_total.
+    """
     out = []
     for code, counts, median in rows:
         r = {"fips11": code, "median_hh_income": median,
@@ -63,7 +79,16 @@ def _acs(rows):
 
 
 def _policies(path, rows):
-    """rows: (code, effective, termination, cost). Everything else in force."""
+    """Write a policy parquet with one row per given policy.
+
+    Parameters
+    ----------
+    path : str
+        Parquet file to write.
+    rows : list of tuple
+        (code, effective date, termination date, policyCost) per policy;
+        every other field takes a fixed value that keeps it in force.
+    """
     pd.DataFrame([{
         "censusTract": code, "policyEffectiveDate": pd.Timestamp(e),
         "policyTerminationDate": pd.Timestamp(t), "cancellationDateOfFloodPolicy": pd.NaT,
@@ -152,11 +177,30 @@ def test_an_unchanged_tract_is_its_own_unit_and_keeps_its_fiar():
 
 
 # =============================================================
-# D4.1 (F-134) - the unit files are reproducible byte for byte
+# The unit files are reproducible byte for byte
 # =============================================================
 def _many_policies(path, n_codes=400, per_code=25, seed=11):
-    """Many codes, float costs and coverages, so a GROUP BY and a SUM over
-    DOUBLE have something to reorder."""
+    """Write many random policies over many tract codes.
+
+    Float costs and coverages give a GROUP BY and a SUM over DOUBLE
+    something to reorder.
+
+    Parameters
+    ----------
+    path : str
+        Parquet file to write.
+    n_codes : int, default 400
+        Number of tract codes.
+    per_code : int, default 25
+        Policies per code.
+    seed : int, default 11
+        Seed of the random generator.
+
+    Returns
+    -------
+    list of str
+        The tract codes.
+    """
     rng = np.random.default_rng(seed)
     codes = [f"0100100{i:04d}" for i in range(n_codes)]
     rows = []
@@ -181,8 +225,7 @@ def _many_policies(path, n_codes=400, per_code=25, seed=11):
 
 
 def test_aggregation_and_write_are_byte_identical_across_runs(tmp_path):
-    """F-134: two runs on DuckDB's DEFAULT thread count (D4.1b: the threads
-    stay as they were) give the same unit-panel bytes."""
+    """Check that two runs on DuckDB's default threads write equal bytes."""
     import duckdb
     nfip = str(tmp_path / "nfip.parquet")
     codes = _many_policies(nfip)

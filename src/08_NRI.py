@@ -1,90 +1,38 @@
-"""08_NRI.py - the NRI Flood Risk Indicator, the single canonical flood index
+"""Build the NRI Flood Risk Indicator per tract and per state.
 
-PURPOSE   The ONE place the flood index is built: FLOOD_EALT = CFLD_EALT +
-          IFLD_EALT (coastal + inland) per tract and per state, written once
-          as a reusable artefact; every consumer reads it instead of
-          re-deriving it from the raw CSV.
-RUN       python src/08_NRI.py [--allow-dirty] [--force]
-CONTENTS   1 SETUP                                   (imports)
-           2 PROVENANCE                              ANALYSIS_NAME
-           3 NaN DIAGNOSTICS                         print_nan_diagnostics
-           4 TRACT-LEVEL INDEX                       build_tract_index
-           5 STATE-LEVEL ROLLUP                      build_state_rollup
-           6 VERIFY                                  verify
-           7 MAIN                                    main
-CONTRACT  Nothing downstream reads the raw NRI CSV (14 only names it in two
-          console notes and declares it); the stored sums are bit-stable for
-          every consumer (below). Tsunami enters only the robustness variant
-          FLOOD_EALT_tsun_robust (14b).
-REGISTER  B6 (closed: the index has readers); NRI v1.20.0
-
-The ONE place the flood index is built. FEMA's National Risk Index (NRI)
-estimates, for every US census tract, the Expected Annual Loss (EAL, $/yr) from
-each of 18 natural hazards. This script defines the project's canonical
-"NRI Flood Risk Indicator" as the sum of the two clean, nationally-comparable
-flood hazards (coastal + inland) and writes it once as a reusable artifact;
-every other script that needs a tract's flood risk reads that artifact instead
-of re-deriving it from the raw CSV with its own hazard list.
-
-CANONICAL DEFINITION
---------------------
-    NRI Flood Risk Indicator  (column FLOOD_EALT)
-        = CFLD_EALT + IFLD_EALT
-        CFLD = "NRI Coastal Flood Risk" — ocean / storm surge
-        IFLD = "NRI Inland Flood Risk"  — rivers, streams, heavy rain
-               (older NRI releases called this RFLD "Riverine Flooding")
-The two components are kept as columns, so a consumer that wants a single margin
-can read it directly — but FLOOD_EALT (coastal + inland) is the canonical
-indicator used across the project.
-
-WHY HURRICANE (HRCN) IS EXCLUDED
---------------------------------
-Hurricane is excluded because the National Risk Index models it as a WIND hazard,
-with coastal and inland flooding accounted for separately (CFLD = storm surge,
-IFLD = hurricane rainfall). FEMA notes that the underlying loss records may
-nonetheless combine wind and water damage, so HRCN is not a clean flood figure.
-
-WHY TSUNAMI (TSUN) IS EXCLUDED FROM THE PRIMARY DEFINITION
-----------------------------------------------------------
-Tsunami is excluded from the primary indicator because modelled loss estimates
-exist only for ten Pacific states and territories, while the Great Lakes, East
-Coast and Gulf Coast regions could not be estimated. Zero values for those
-regions therefore reflect a COVERAGE GAP rather than absence of hazard, which
-would bias a national rank comparison. Tsunami is retained ONLY as a robustness
-variant (see below), never in the headline indicator.
-
-METHODOLOGICAL NOTE (coastal vs inland are not measured the same way)
----------------------------------------------------------------------
-CFLD is largely a function of mapped zones with definitional return periods,
-whereas IFLD is largely a function of modelled loss rates and observed event
-frequencies. A comparison of the coastal/inland SHARES between states therefore
-also measures a methodological difference, not only a difference in risk — keep
-this in mind when reading component shares.
-
-TSUNAMI-ROBUSTNESS VARIANT
---------------------------
-    NRI Flood Risk Indicator Tsunami Robustness  (column FLOOD_EALT_tsun_robust)
-        = CFLD_EALT + IFLD_EALT + TSUN_EALT
-This is the ONLY place tsunami enters the flood measure. It was read by the case-study
-robustness report (14b_casestudies_robustness.py, deleted in CL-5.3); no stage reads it
-now, and it is never the primary indicator.
-
-EAL is additive, so a NULL hazard EAL means "no such exposure" and is COALESCEd
-to 0 before summing (FEMA marks it "not applicable"). The RISKS 0-100 index is
-NOT additive and is not part of this index.
-
-UNIVERSE: the 51 standard analysis states (50 states + DC; STATEFIPS <= 56). US
-territories (AS/GU/MP/PR/VI) are excluded — same universe as every consumer, and
-what keeps the national percentile well-defined.
-
-Reading the stored artefact rather than re-summing also makes these numbers
-BIT-STABLE. DuckDB's parallel SUM over the ~72k raw tract rows is not associative
-in floating point: repeated calls in a single process returned state totals
-differing in the last ULP (measured on CA, GA, NY, PA, TX). The sum is computed
-once, here, and every consumer reads that one value.
+FEMA's National Risk Index (NRI) estimates, for every US census tract, the
+Expected Annual Loss (EAL, $/yr) from each of 18 natural hazards. The
+stage defines the project's flood index as FLOOD_EALT = CFLD_EALT +
+IFLD_EALT (coastal plus inland flood; older NRI releases called IFLD
+"RFLD", Riverine Flooding) and keeps both components as columns. It writes
+a tract file and a state rollup, which every other stage reads instead of
+re-deriving the index from the raw CSV.
 
 Notes
 -----
+Run::
+
+    python src/08_NRI.py [--allow-dirty] [--force]
+
+The stage refuses a dirty working tree unless --allow-dirty and a stale
+input unless --force, and the manifest records either override.
+
+Hurricane (HRCN) is excluded: the NRI models it as a wind hazard, with
+storm surge in CFLD and hurricane rainfall in IFLD, and FEMA notes that
+its loss records may still mix wind and water damage. Tsunami (TSUN) is
+excluded because modelled losses exist only for ten Pacific states and
+territories; its zeros elsewhere are a coverage gap that would bias a
+national rank. It enters only the robustness column FLOOD_EALT_tsun_robust
+(CFLD + IFLD + TSUN), which no stage reads.
+
+CFLD rests largely on mapped zones with definitional return periods, IFLD
+on modelled loss rates and observed event frequencies, so coastal and
+inland shares between states also measure a method difference. EAL is
+additive, so a NULL hazard EAL (FEMA: "not applicable") counts as 0; the
+non-additive RISKS 0-100 index is not used. The universe is the 50 states
+and DC (STATEFIPS <= 56), as for every consumer. DuckDB's parallel SUM is
+not associative in floating point, so the sums are computed once here.
+
 Inputs:
 
 data/raw/NRI_Table_CensusTracts.csv
@@ -100,7 +48,7 @@ data/processed/nri_flood_index_tract.parquet
     Read by 07b, 11, 11b, 11c.
 output/tables/pipeline/nri/nri_manifest.json
 
-Log output/logs/nri_index.log.
+Log: output/logs/nri_index.log.
 """
 
 # #####################################################################
@@ -117,15 +65,13 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-# The neutral provenance layer — files, hashes, git, console.
 import core_io
 from config import PROCESSED_DATA_DIR, RAW_DATA_DIR
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
-# set, in which case this stage's data/processed,
-# output/tables and output/logs move under the pass tree
-# while BASE_DIR keeps identifying the repository (core_io.run_root).
+# The data and output root. It equals BASE_DIR unless FIA_PAIR is set; then
+# data/processed, output/tables and output/logs move under the pass tree
+# while BASE_DIR still identifies the repository.
 RUN_ROOT: str = core_io.run_root()
 RAW_DIR  = os.path.join(BASE_DIR, RAW_DATA_DIR)
 PROC_DIR = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
@@ -138,12 +84,11 @@ NRI_SOURCE_URL   = (
     "NRI_Table_CensusTracts/NRI_Table_CensusTracts.zip"
 )
 
-# Every flood-related hazard prefix kept as a component column. IFLD is the current
-# FEMA name for what older NRI versions called RFLD.
+# Every flood-related hazard prefix kept as a component column.
 FLOOD_COMPONENT_PREFIXES: list[str] = ["CFLD", "IFLD", "TSUN"]
-# The NRI Flood Risk Indicator (canonical / primary) = coastal + inland only.
+# The NRI Flood Risk Indicator: coastal + inland only.
 FLOOD_INDICATOR_PREFIXES: list[str] = ["CFLD", "IFLD"]
-# The tsunami-robustness variant = coastal + inland + tsunami (robustness only).
+# The tsunami-robustness variant: coastal + inland + tsunami.
 FLOOD_ROBUST_PREFIXES: list[str] = ["CFLD", "IFLD", "TSUN"]
 FLOOD_HAZARD_LABELS: dict[str, str] = {
     "CFLD": "NRI Coastal Flood Risk (CFLD)",
@@ -151,7 +96,7 @@ FLOOD_HAZARD_LABELS: dict[str, str] = {
     "TSUN": "Tsunami (TSUN)",
 }
 
-# Output artifact filenames (relative to PROCESSED_DATA_DIR).
+# Output file names, relative to PROCESSED_DATA_DIR.
 NRI_TRACT_INDEX_FILENAME = core_io.NRI_TRACT_FILENAME
 NRI_STATE_INDEX_FILENAME = core_io.NRI_STATE_FILENAME
 
@@ -166,12 +111,22 @@ OUT_MANIFEST: str = os.path.join("output", "tables", "pipeline", "nri", "nri_man
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
-    """The single file this stage reads.
+    """Declare the raw NRI tract table, the only file this stage reads.
 
-    depends_on is empty: the NRI table is a downloaded FEMA release, derived from
-    nothing inside this repository, so there is no upstream artefact that could
-    supersede it. The staleness guard therefore has nothing to check here — which
-    is a fact worth recording rather than a reason to omit the guard.
+    Parameters
+    ----------
+    base_dir : str
+        Repository root.
+
+    Returns
+    -------
+    list of core_io.StageInput
+        One entry, with no depends_on.
+
+    Notes
+    -----
+    The table is a downloaded FEMA release derived from nothing in the
+    repository, so the staleness guard has nothing to check.
     """
     raw = os.path.join(base_dir, RAW_DATA_DIR)
     return [core_io.StageInput(
@@ -179,8 +134,8 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
         produced_by="(downloaded from hazards.fema.gov — see NRI_SOURCE_URL)",
     )]
 
-# Standard analysis universe: 50 states + DC. STATEFIPS 01..56 (territory codes
-# 60/66/69/72/78 are all > 56), so a single numeric bound cleanly excludes them.
+# 50 states + DC are STATEFIPS 01..56; territory codes 60/66/69/72/78 are all
+# above 56, so one bound excludes them.
 STATEFIPS_MAX = 56
 
 
@@ -189,11 +144,19 @@ STATEFIPS_MAX = 56
 # #####################################################################
 
 def print_nan_diagnostics(con: duckdb.DuckDBPyConnection, nri_path_sql: str) -> None:
-    """Report how many tracts carry a NULL ('not applicable') EAL per flood
-    hazard BEFORE it is COALESCEd to $0. A NULL EAL is a real observation (the
-    hazard does not apply to that tract), not missing data — this makes the
-    treatment explicit and auditable rather than silent. Tsunami's very high NULL
-    share is exactly the coverage gap that keeps it out of the primary indicator."""
+    """Print the count of NULL EALs per flood hazard before they become 0.
+
+    A NULL EAL means the hazard does not apply to the tract, not missing
+    data; printing the counts makes that treatment visible. Tsunami's high
+    NULL share is its coverage gap.
+
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        Open DuckDB connection.
+    nri_path_sql : str
+        Path of the raw NRI CSV, with forward slashes for SQL.
+    """
     null_select = ",\n        ".join(
         f"SUM(CASE WHEN {p}_EALT IS NULL THEN 1 ELSE 0 END) AS {p}_EALT_null"
         for p in FLOOD_COMPONENT_PREFIXES
@@ -221,24 +184,30 @@ def print_nan_diagnostics(con: duckdb.DuckDBPyConnection, nri_path_sql: str) -> 
 # #####################################################################
 
 def build_tract_index(con: duckdb.DuckDBPyConnection, nri_path_sql: str) -> pd.DataFrame:
-    """Build the canonical per-tract NRI Flood Risk Indicator (50 states + DC).
+    """Build the per-tract NRI Flood Risk Indicator for 50 states and DC.
 
-    Returns one row per tract: fips11 (11-char), state_fips (2-char),
-    STATEABBRV, STATE, the CFLD/IFLD/TSUN component EALs (NaN -> 0),
-    FLOOD_EALT (coastal + inland = canonical indicator),
-    FLOOD_EALT_tsun_robust (+ tsunami = robustness variant), the national
-    percentile rank (0-100) of each across the whole 51-state universe, and
-    POPULATION.
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        Open DuckDB connection.
+    nri_path_sql : str
+        Path of the raw NRI CSV, with forward slashes for SQL.
 
-    WHY POPULATION IS HERE. It is not a flood quantity, and on its own it would
-    not earn a place in a flood-index artefact. It is here because 11_SQ3_equity
-    needs POPULATION and reading it from the raw CSV there would give the project
-    TWO NRI readers with two different universes: this file's 51-state,
-    valid-tract filter (84,093 tracts) and a raw read that bypasses it (85,154
-    rows). Carrying POPULATION through the same filter is what makes 08's artefact
-    the single NRI source in fact and not only in intent. It is passed through
-    UNCHANGED — no COALESCE, no recoding — so a NULL population stays NULL and is
-    visible rather than silently zeroed.
+    Returns
+    -------
+    pandas.DataFrame
+        One row per tract, sorted by fips11: fips11 (11 characters),
+        state_fips (2 characters), STATEABBRV, STATE, the CFLD, IFLD and
+        TSUN EALs (NULL as 0), FLOOD_EALT, FLOOD_EALT_tsun_robust,
+        POPULATION and the national percentile ranks (0-100) of the two
+        flood sums.
+
+    Notes
+    -----
+    POPULATION is not a flood quantity. It is here because 11_SQ3_equity
+    needs it, and reading it from the raw CSV there would create a second
+    NRI reader with another universe (85,154 raw rows against 84,093
+    tracts here). It passes through unchanged, so a NULL stays NULL.
     """
     comp_select = ",\n        ".join(
         f"COALESCE({p}_EALT, 0) AS {p}_EALT" for p in FLOOD_COMPONENT_PREFIXES
@@ -260,10 +229,8 @@ def build_tract_index(con: duckdb.DuckDBPyConnection, nri_path_sql: str) -> pd.D
         ORDER BY fips11
     """).df()
 
-    # National percentile of the canonical indicator (and its robustness variant).
-    # Flood EAL has an exact-zero point mass (tracts with no modelled flood
-    # exposure); rank(pct) assigns those tied ranks the average percentile, which
-    # is the intended behaviour.
+    # Flood EAL has a point mass at exactly zero (no modelled flood exposure);
+    # rank(pct) gives those ties their average percentile, as intended.
     df["flood_pctl_national"] = df["FLOOD_EALT"].rank(pct=True) * 100.0
     df["flood_pctl_national_tsun_robust"] = df["FLOOD_EALT_tsun_robust"].rank(pct=True) * 100.0
     return df
@@ -274,14 +241,26 @@ def build_tract_index(con: duckdb.DuckDBPyConnection, nri_path_sql: str) -> pd.D
 # #####################################################################
 
 def build_state_rollup(df_tract: pd.DataFrame) -> pd.DataFrame:
-    """Roll the per-tract indicator up to state level (51 states + DC).
+    """Roll the per-tract indicator up to the 50 states and DC.
 
-    One row per state: the CFLD/IFLD/TSUN component EAL sums, FLOOD_EALT (canonical
-    = coastal + inland), FLOOD_EALT_tsun_robust (+ tsunami), n_tracts,
-    FLOOD_EALT_per_tract (size-normalised — the state TOTAL is partly just a
-    function of how many tracts a state has), each state's share and rank in the
-    US flood-EAL distribution, and the dominant flood hazard (among the indicator
-    margins). Read by 11b (the state comparison of Appendix G).
+    Parameters
+    ----------
+    df_tract : pandas.DataFrame
+        Output of `build_tract_index`.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per state, sorted by FLOOD_EALT descending: the component
+        EAL sums, FLOOD_EALT, FLOOD_EALT_tsun_robust, n_tracts,
+        FLOOD_EALT_per_tract, the US share and rank, and the dominant
+        indicator hazard with its label.
+
+    Notes
+    -----
+    FLOOD_EALT_per_tract normalises for size, because a state total partly
+    reflects its tract count. 11b reads the rollup for the state comparison
+    of Appendix G.
     """
     comp_cols = [f"{p}_EALT" for p in FLOOD_COMPONENT_PREFIXES]
     agg = {c: "sum" for c in comp_cols}
@@ -294,9 +273,9 @@ def build_state_rollup(df_tract: pd.DataFrame) -> pd.DataFrame:
     grp["FLOOD_EALT_per_tract"] = grp["FLOOD_EALT"] / grp["n_tracts"]
     grp["flood_us_share"] = grp["FLOOD_EALT"] / grp["FLOOD_EALT"].sum()
     grp["flood_us_rank"]  = grp["FLOOD_EALT"].rank(ascending=False, method="min").astype(int)
-    # Dominant flood hazard = the INDICATOR component (coastal/inland) with the
-    # largest state-level EAL. Tsunami is excluded here — it is robustness-only and
-    # its coverage gap would make a "dominant tsunami" state meaningless.
+    # The dominant hazard is the indicator component with the largest state
+    # EAL. Tsunami's coverage gap would make a "dominant tsunami" state
+    # meaningless.
     indicator_cols = [f"{p}_EALT" for p in FLOOD_INDICATOR_PREFIXES]
     grp["dominant_hazard"] = grp[indicator_cols].idxmax(axis=1).str.replace("_EALT", "",
                                                                             regex=False)
@@ -310,18 +289,33 @@ def build_state_rollup(df_tract: pd.DataFrame) -> pd.DataFrame:
 
 def verify(con: duckdb.DuckDBPyConnection, nri_path_sql: str,
            df_tract: pd.DataFrame, df_state: pd.DataFrame) -> None:
-    """Independent cross-checks against the raw CSV: the 51-state total vs. the
-    all-tracts (incl. territories) total should differ only by the territory
-    tracts, and Florida's coastal-flood EAL recomputed from raw must match the
-    rollup exactly.
+    """Cross-check the two indices against the raw CSV and print the checks.
 
-    *con* is an open DuckDB connection, *nri_path_sql* the raw CSV path as SQL
-    text, *df_tract* and *df_state* the two indices built from it. Asserts (raises
-    AssertionError on a mismatch), prints the checks and returns nothing."""
+    The check prints the gap between the 51-unit total and the total over
+    all tracts including territories, recomputes Florida's CFLD EAL from
+    the raw file, and checks that FLOOD_EALT and FLOOD_EALT_tsun_robust
+    equal their component sums per tract.
+
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        Open DuckDB connection.
+    nri_path_sql : str
+        Path of the raw NRI CSV, with forward slashes for SQL.
+    df_tract : pandas.DataFrame
+        Output of `build_tract_index`.
+    df_state : pandas.DataFrame
+        Output of `build_state_rollup`.
+
+    Raises
+    ------
+    AssertionError
+        If the state count is not 51 or a check fails.
+    """
     assert len(df_state) == 51, f"Expected 51 states+DC, got {len(df_state)}."
 
-    # Independent recompute of the coastal + inland indicator across ALL tracts
-    # (incl. territories); the 51-state rollup should differ only by the territories.
+    # Recompute coastal + inland over all tracts, territories included; the
+    # gap to the 51-unit rollup is the territories.
     us_incl_terr = con.execute(f"""
         SELECT SUM(COALESCE(CFLD_EALT,0)) + SUM(COALESCE(IFLD_EALT,0)) AS flood_eal_all
         FROM read_csv('{nri_path_sql}')
@@ -342,8 +336,6 @@ def verify(con: duckdb.DuckDBPyConnection, nri_path_sql: str,
     print(f"Spot-check FL coastal flooding EAL: rollup=${fl_table:,.0f}  "
           f"independent recompute=${fl_check:,.0f}  MATCH")
 
-    # Sanity: FLOOD_EALT must equal coastal + inland, and the robustness variant
-    # must equal FLOOD_EALT + tsunami, per tract.
     ind_cols   = [f"{p}_EALT" for p in FLOOD_INDICATOR_PREFIXES]
     resid = (df_tract["FLOOD_EALT"] - df_tract[ind_cols].sum(axis=1)).abs().max()
     assert resid < 1e-6, f"FLOOD_EALT != CFLD+IFLD (max resid {resid})."
@@ -357,24 +349,27 @@ def verify(con: duckdb.DuckDBPyConnection, nri_path_sql: str,
 # #####################################################################
 
 def main(allow_dirty: bool = False, force: bool = False) -> None:
-    """Entry point: the NRI flood risk indicator (CFLD + IFLD), by tract and by State.
+    """Run the stage: build, verify and write both indices and the manifest.
 
-    Reads FEMA's National Risk Index tract table (data/raw/NRI_Table_CensusTracts.csv,
-    a manual download), builds FLOOD_EALT = coastal + inland flood expected annual
-    loss, writes data/processed/nri_flood_index_tract.parquet and
-    nri_flood_index_state.parquet, verifies them against the raw file (verify) and
-    writes the manifest and log.
-    *allow_dirty* runs although the git tree is dirty (recorded in the manifest);
-    *force* runs although a declared input is older than what it was derived from
-    (the overridden inputs are recorded).
-    Returns nothing."""
-    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
+    Parameters
+    ----------
+    allow_dirty : bool, default False
+        Run although the git working tree is dirty; the manifest records it.
+    force : bool, default False
+        Run although a declared input is older than what it was derived
+        from; the manifest records the overridden inputs.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the raw NRI CSV is absent; it must be downloaded by hand.
+    """
+    core_io.utf8_console()      # UTF-8 console, whatever the caller set
     _started = time.time()
     print("Script started.")
 
-    # Artefacts that correspond to no commit cannot support a reproducibility
-    # claim; an input superseded by something it was derived from produces
-    # numbers about a sample that no longer exists. Both checked before any work.
+    # Outputs from no commit cannot be reproduced, and a superseded input
+    # describes a sample that no longer exists; both are checked first.
     _git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty, "08_NRI.py")
     _inputs = stage_inputs(BASE_DIR)
     _declared = core_io.validate_inputs(_inputs, BASE_DIR)
@@ -411,8 +406,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
               f"({100*r['flood_us_share']:.1f}% of US flood EAL)  "
               f"dominant: {r['dominant_hazard_label']}")
 
-    # Top 5 states by each indicator component, side by side — shows how the
-    # coastal / inland rankings differ from the combined indicator.
+    # Top 5 states by each component, side by side, to show how the coastal
+    # and inland rankings differ from the combined indicator.
     print("\nTop 5 states by indicator component (EALT, $/yr):")
     comp_cols = [f"{p}_EALT" for p in FLOOD_INDICATOR_PREFIXES]
     comp_top = {
@@ -439,11 +434,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     print(f"\nSaved {len(df_tract):,} tracts to {NRI_TRACT_INDEX_FILENAME}")
     print(f"Saved {len(df_state)} states to {NRI_STATE_INDEX_FILENAME}")
 
-    # The provenance record. The printed lines above say what was written, for a
-    # human; they carry no digest, no git state and no environment, so they cannot
-    # tie an artefact to a commit. This is the record that can — and it is what
-    # makes 08 the single NRI source in a checkable sense: every consumer's
-    # numbers now trace back through one manifest to one input digest.
+    # The printed lines carry no digest, git state or environment; the
+    # manifest ties every consumer's NRI numbers to one input digest.
     _manifest = core_io.stage_manifest(
         analysis=ANALYSIS_NAME,
         script="08_NRI.py",
@@ -485,9 +477,7 @@ if __name__ == "__main__":
                          help="run even though a declared input is older than something it "
                               "was derived from. The manifest records which.")
     _args = _parser.parse_args()
-    # Console tee to the stage's ONE fixed log path, opened in write mode — the
-    # same convention as the SQ1 stages (core_io.Tee's docstring says why one
-    # fixed path per stage rather than a new filename per run).
+    # Tee the console to the stage's one fixed log path (see core_io.Tee).
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]

@@ -1,40 +1,24 @@
-"""test_vintage_topology.py - the vintage rescue is exact or withheld
-
-COVERS    07_acs_nfip_match.rescue_vintage_tracts; 09b_SQ1_robustness;
-          core_geo.classify_vintage_topology
-PINS      -
-FIXTURES  fixture_crosswalk
-DATA      needs the Census files in data/raw; 15 of 26 ids skip without it
-REGISTER  -
-
-WHAT THIS PROVES.
+"""Tests that the vintage income rescue is exact or withheld.
 
 Stage 07 reconstructs a retired 2010 tract's ACS income by summing its 2020
-successors' B19001 bracket counts. That is EXACT when the successors partition
-the legacy tract and nothing else, and it is WRONG when a successor also
-contains another legacy tract — the sum then describes a larger geography than
-the tract it is attributed to. A rescue that makes no such distinction
-over-attributes geography, on the live relationship file, to about 62 % of
+successors' B19001 bracket counts. The sum is exact when the successors
+partition the legacy tract and nothing else, and wrong when a successor
+also contains another legacy tract. On the live relationship file a rescue
+without that distinction over-attributes geography to about 62 % of
 retired tracts, by a median factor of roughly 1.5 and up to 147x.
 
-The repair is a GATE, not a new estimator: one_to_one and pure_split are
-reconstructed exactly as before, merge and many_to_many are refused. The tests
-below pin the gate, both halves of it, and the things that must NOT have moved.
-
-  1. THE CLASSIFIER IS CORRECT on hand-built relationship fixtures, for all five
-     topologies, so its verdict does not depend on the live file.
-  2. STRICT MEANS STRICT. A zero-land relationship row still counts toward a
-     successor's predecessor count. That choice is what keeps "pure" honest, and
-     a future reader might reasonably assume the opposite.
-  3. THE GATE ADMITS one_to_one and pure_split.
-  4. THE GATE REFUSES merge and many_to_many, and — the part that matters — no
-     bracket count from a shared successor is ever summed into a legacy tract.
-  5. A REFUSED TRACT IS LABELLED, not dropped: vintage_requires_allocation is a
-     deliberate methodological exclusion and must never read as a failed rescue.
-  6. NOTHING ELSE MOVED. Direct matches, non-CT rows, the Connecticut ordering
-     and the NFIP quantities are all unchanged.
-
-These tests WRITE NOTHING.
+Notes
+-----
+The tests check core_geo.classify_vintage_topology on hand-built fixtures
+for every topology, including the strict rule that a zero-land
+relationship row still counts as a predecessor. They check that
+07_acs_nfip_match.rescue_vintage_tracts reconstructs one_to_one and
+pure_split tracts, refuses merge and many_to_many tracts without summing
+any shared successor's brackets, and labels a refused tract instead of
+dropping it. They also check the Connecticut tracts and that
+09b_SQ1_robustness audits every vintage outcome. The tests on the live
+file need the two Census files in data/raw and skip without them; nothing
+is written.
 """
 
 from __future__ import annotations
@@ -65,6 +49,20 @@ needs_census = pytest.mark.skipif(
 
 
 def _load_stage(filename: str, alias: str):
+    """Load a stage module from src/ under an alias.
+
+    Parameters
+    ----------
+    filename : str
+        File name of the stage under src/.
+    alias : str
+        Module name to register it under.
+
+    Returns
+    -------
+    module
+        The loaded stage module.
+    """
     return helpers.load_stage(filename, alias)
 
 
@@ -88,9 +86,9 @@ _ROWS = [
     ("22222000501", "11111000500", 1000, 500),
     ("22222000502", "11111000500", 1000, 500),
     ("22222000502", "11111000600", 3000, 3000),
-    # pure_split with a ZERO-LAND second predecessor on one successor. Under the
-    # STRICT rule this is many_to_many; under a land-only reading it would be a
-    # pure split. Test 2 pins which one this project implements.
+    # A split with a zero-land second predecessor on one successor. The strict
+    # rule makes it many_to_many; a land-only reading would make it a pure
+    # split. TestStrictMeansStrict pins the strict rule.
     ("22222000701", "11111000700", 1000, 400),
     ("22222000702", "11111000700", 1000, 600),
     ("22222000702", "11111000800", 5000, 0),
@@ -99,12 +97,23 @@ _ROWS = [
 
 @pytest.fixture()
 def fixture_crosswalk(tmp_path):
-    """A synthetic crosswalk file under tmp_path."""
+    """Write the synthetic relationship file with every topology.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Directory to write into.
+
+    Returns
+    -------
+    str
+        Path of the written file.
+    """
     return helpers.write_crosswalk(tmp_path, _HEADER, _ROWS)
 
 
 class TestTheClassifier:
-    """Requirement 1. Every topology, on geography built by hand."""
+    """Check the classifier on every topology, on hand-built geography."""
 
     @staticmethod
     def _topo(path):
@@ -126,8 +135,11 @@ class TestTheClassifier:
         assert exact == {"11111000100", "11111000200"}
 
     def test_a_non_exhausting_split_is_not_pure(self, tmp_path):
-        """Exhaustion is a separate condition from the predecessor count: two
-        unshared successors that leave a gap are still not a partition."""
+        """Check that unshared successors leaving a gap are no partition.
+
+        Exhaustion of the legacy land is a condition separate from the
+        predecessor count.
+        """
         p = tmp_path / "gap.txt"
         p.write_text("\n".join([
             _HEADER,
@@ -160,7 +172,11 @@ class TestTheClassifier:
 
 
 class TestStrictMeansStrict:
-    """Requirement 2. A zero-land relationship row still counts."""
+    """Check that a zero-land relationship row still counts.
+
+    The strict rule keeps "pure" honest; a reader might assume the
+    opposite.
+    """
 
     def test_a_zero_land_second_predecessor_blocks_purity(self, fixture_crosswalk):
         t = core_geo.classify_vintage_topology(fixture_crosswalk).set_index("legacy_fips11")
@@ -175,7 +191,7 @@ class TestStrictMeansStrict:
 
 @needs_census
 class TestTheGate:
-    """Requirements 3-5, against the live relationship file."""
+    """Check the rescue gate against the live relationship file."""
 
     @staticmethod
     def _eq():
@@ -231,9 +247,11 @@ class TestTheGate:
                 == self._eq().VINTAGE_REQUIRES_ALLOCATION).all()
 
     def test_no_shared_successor_bracket_is_ever_summed(self):
-        """Requirement 4, stated as the thing that must not happen. A refused
-        tract must come back with NO income at all - not a partial one, not a
-        zero, not a NaN-filled bracket row."""
+        """Check that a refused tract carries no income at all.
+
+        Neither a partial income, nor a zero, nor a bracket row may reach
+        it.
+        """
         eq = self._eq()
         ids = self._examples(core_geo.TOPOLOGY_MANY_TO_MANY, n=5)
         rescued, rest = self._run(ids)
@@ -244,7 +262,7 @@ class TestTheGate:
                 "successor may reach it")
 
     def test_a_refused_tract_is_labelled_not_dropped(self):
-        """Requirement 5. Excluded on purpose is not the same as failed."""
+        """Check that a refused tract is labelled, not dropped or failed."""
         eq = self._eq()
         ids = (self._examples(core_geo.TOPOLOGY_MERGE, n=2)
                + self._examples(core_geo.TOPOLOGY_PURE_SPLIT, n=2))
@@ -270,17 +288,26 @@ class TestTheGate:
 
 
 def eq_method():
-    """07's exact income-rescue method label."""
+    """Return 07's label for the exact income-rescue method.
+
+    Returns
+    -------
+    str
+        The value of INCOME_RESCUE_METHOD_EXACT.
+    """
     eq = _load_stage("07_acs_nfip_match.py", "_vt_eq_m")
     return eq.INCOME_RESCUE_METHOD_EXACT
 
 
 @needs_census
 class TestConnecticutInteraction:
-    """Requirements 9 and 10. The CT ordering survives, and the four CT
-    retired-2010 tracts get the treatment their topology earns."""
+    """Check the Connecticut ordering and the four retired CT tracts.
 
-    # Established in the CT diagnostics: three are pure splits, one is not.
+    Each of the four retired 2010 CT tracts gets the treatment its topology
+    earns.
+    """
+
+    # From the CT diagnostics: three are pure splits, one is not.
     CT_CASES = {
         "09001050300": core_geo.TOPOLOGY_PURE_SPLIT,
         "09007680100": core_geo.TOPOLOGY_PURE_SPLIT,
@@ -294,9 +321,12 @@ class TestConnecticutInteraction:
         assert t.loc[legacy, "vintage_topology"] == expected
 
     def test_the_successors_are_planning_region_coded(self):
-        """The CT rename runs on the SUCCESSORS, after the vintage relationship —
-        the order the identifiers force. If it ran first it would be a no-op and
-        the successors would stay legacy-coded."""
+        """Check that the CT successors are planning-region coded.
+
+        The CT rename runs on the successors, after the vintage
+        relationship, as the identifiers require. Run first, it would do
+        nothing and the successors would stay legacy-coded.
+        """
         t = core_geo.classify_vintage_topology(XWALK, CTREL).set_index("legacy_fips11")
         for legacy in self.CT_CASES:
             succ = t.loc[legacy, "successors"].split(", ")
@@ -314,9 +344,10 @@ class TestConnecticutInteraction:
 
 @needs_census
 class TestNothingElseMoved:
-    """Requirements 11-13, at the level this test file can reach without
-    re-running the stage. The end-to-end before/after comparison lives in the
-    repair report's diagnostics."""
+    """Check that the rescue bases did not change.
+
+    The tests reach only what is visible without re-running the stage.
+    """
 
 
     def test_only_b19013_may_be_vintage_rescued(self):
@@ -329,8 +360,11 @@ class TestNothingElseMoved:
 
 
 class TestConsumersOfTheCategoryVocabulary:
-    """Requirement 14. A renamed category that a consumer does not know about is
-    a silently shrunk figure or a silently narrowed audit."""
+    """Check that consumers know every vintage outcome category.
+
+    A category that a consumer does not know shrinks a figure or narrows an
+    audit without a warning.
+    """
 
     def test_rob4_audits_every_vintage_outcome(self):
         rob = _load_stage("09b_SQ1_robustness.py", "_vt_rob")

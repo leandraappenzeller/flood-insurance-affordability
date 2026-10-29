@@ -1,19 +1,19 @@
-"""test_sq3_verdicts.py - the methods-3.4 verdicts of SQ3 (SQ3-DIR)
+"""Tests for the SQ3 verdict rule of methods section 3.4.
 
-COVERS    11_SQ3_equity.{assign_verdict, verdict_words, verdict_rows, DIRECTION,
-          VERDICT_ALPHA, VERDICT_RULE, MODELS}; 10b_SQ2_robustness (the words)
-PINS      -
-FIXTURES  -
-DATA      synthetic, except test_the_written_table_follows_its_coefficients,
-          which reads output/tables/sq3/primary/ and skips until 11 has written
-          sq3_verdicts.csv
-REGISTER  SQ3-DIR
+The tests cover the verdict functions, DIRECTION and MODELS of
+11_SQ3_equity.py and the verdict words it takes from 10b_SQ2_robustness.
+The rule: alpha 5 %, the two-sided county-cluster p, no correction. A
+directed hypothesis is supported when the coefficient has the stated sign
+and p < 0.05, contradicted when it has the opposite sign and p < 0.05, and
+not supported otherwise; an undirected one is supported when p < 0.05
+whatever the sign. H6 is decided on the joint Wald test over the four
+shares.
 
-The rule (methods 3.4, register SQ3-DIR): alpha 5 %, the two-sided
-county-cluster p, no correction. Directed: supported when the coefficient has
-the stated sign and p < 0.05, contradicted when the opposite sign and
-p < 0.05, not supported otherwise. Undirected: supported when p < 0.05 whatever
-the sign. H6 is decided on the JOINT Wald test over the four shares.
+Notes
+-----
+Synthetic data, except test_the_written_table_follows_its_coefficients,
+which reads output/tables/sq3/primary/ and is skipped until 11 has written
+sq3_verdicts.csv.
 """
 
 from __future__ import annotations
@@ -112,6 +112,15 @@ class TestDirection:
 # =============================================================
 
 def _coef() -> pd.DataFrame:
+    """Build synthetic coefficient rows for every model of 11.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Rows in the layout of sq3_coefficients.csv: the race shares, the
+        poverty term and a JOINT row for multi-term models (H6c with a
+        non-significant joint p), one linear and one log row otherwise.
+    """
     rows = []
 
     def add(h, term, coef, p, spec="linear", outcome="y"):
@@ -188,7 +197,7 @@ class TestTheTable:
 
 
 # =============================================================
-# the written table, once 11 has run with SQ3-DIR
+# the written table, once 11 has run
 # =============================================================
 
 def test_the_written_table_follows_its_coefficients():

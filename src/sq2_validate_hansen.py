@@ -1,67 +1,43 @@
-"""sq2_validate_hansen.py - replicate Hansen (2000) Section 5 with THIS estimator
+"""Replicate Hansen (2000) Section 5 with the SQ2 threshold estimator.
 
-PURPOSE   Runs Hansen's own Durlauf-Johnson data through 10_SQ2_threshold.py
-          and compares against the results Hansen (2000) publishes in Section 5
-          (pp. 587-588): validation against a KNOWN EXTERNAL TRUTH, not against
-          a second implementation of the same idea. The production estimator is
-          NOT adapted to pass: it is imported through core_io.load_sibling and
-          nothing in it is copied, wrapped or overridden; every setting below is
-          passed as an ARGUMENT to functions that already take it.
-RUN       python src/sq2_validate_hansen.py --mode smoke        (legacy, n_boot=200)
-          python src/sq2_validate_hansen.py --mode final        (legacy, n_boot=1000)
-          python src/sq2_validate_hansen.py --emit validation   (the validation artefact)
-CONTENTS  (design, targets, constants)              REF_CSV
-          THE VALIDATION ARTEFACT (2026-08-24)      VALIDATION_OUT_DIR
-          THE VALIDATION EMITTER                    _vrow
-CONTRACT  NO PIPELINE DIGIT in the filename, deliberately: no position in the
-          data-dependency order (it reads data/reference/ and hansen/), and a
-          digit prefix would force an importlib shim in the test that imports
-          it. Citability follows docs/decisions_sq1.md D9: only runs from the
-          author's own environment are citable; the manifest records who
-          produced this table. What this can and cannot validate follows.
-REGISTER  D9 (decisions_sq1); Rule 3 of the governing brief; 2026-07-29;
-          2026-08-24
-
-WHAT THIS CAN VALIDATE, AND WHAT IT STRUCTURALLY CANNOT
--------------------------------------------------------
-The estimator's design is `_null_design(q, X) = [1, q, X]`: the threshold
-variable is ALWAYS also a regressor, in all three specs. That is right for this
-project — FIAR is both the running variable and the regressor whose slope H3 is
-about — but it is not Hansen's design. His `thr_est`/`thr_het` take the threshold
-variable as a separate argument and it need not appear in x.
-
-  * Hansen's OUTPUT threshold IS reachable, exactly. His regressors are
-    x = [1, gdp60, iony, pgro, sch] with gdp60 = log(GDP60), and his threshold
-    variable is q = GDP60 (the LEVEL). Passing q = gdp60 and X = [iony, pgro, sch]
-    gives the null design [1, gdp60, iony, pgro, sch] — HIS x exactly — and,
-    because log is strictly monotone, splitting on log(GDP60) partitions the
-    sample identically to splitting on GDP60. Same partitions => same SSE(gamma),
-    same LR profile, same score statistic. Only the LABEL of the split point
-    changes, and it maps back exactly by looking the observed country up rather
-    than exponentiating.
-
-  * Hansen's LITERACY threshold is NOT reachable. His literacy runs keep the same
-    x = [1, gdp60, iony, pgro, sch] while thresholding on `lit`, which is neither
-    in x nor a monotone transform of anything in it. Passing q = lit forces lit
-    into the design, giving a six-column null model where Hansen has five — a
-    different model, not his. No assignment of (q, X) reproduces it.
-
-Per Rule 3 of the governing brief, the literacy blocks are therefore REPORTED AS
-BLOCKED rather than approximated, and no parameter is added to the estimator to
-reach them. They appear in the output table with attribution "blocked" so the
-gap is visible in the artefact and not only in a report.
-
-TRIMMING — PER BLOCK, FOLLOWING HANSEN
---------------------------------------
-`growth.R` calls `thr_het(dat, 1, dum, 6, 0.15, rep)`: his EXISTENCE test trims at
-0.15. It calls `thr_est(dat, na, 1, dum, 6, h)`, which takes no trim argument: his
-ESTIMATION grid is untrimmed. This runner follows him per block rather than
-applying one trim everywhere. The minimum-regime constraint is reduced to the
-rank requirement of the fully switching design (k columns per regime), which is
-the weakest constraint under which every candidate split is estimable.
+The script runs Hansen's own Durlauf-Johnson data through
+10_SQ2_threshold.py and compares the result with the figures Hansen (2000)
+publishes in Section 5 (pp. 587-588). This validates the estimator against
+a known external truth, not against a second implementation. The
+estimator is not adapted to pass: it is imported through
+core_io.load_sibling, and every setting is passed as an argument to a
+function that already takes it.
 
 Notes
 -----
+Run::
+
+    python src/sq2_validate_hansen.py --mode smoke|final
+    python src/sq2_validate_hansen.py --emit validation [--n-boot N]
+
+Run after sq2_build_durlauf_johnson.py. The file name has no pipeline digit,
+because the script has no place in the data-dependency order and a test
+imports it. Only runs from the author's own environment are citable
+(docs/decisions_sq1.md, D9); the manifest records who produced the table.
+
+The estimator's null design is [1, q, X], so the threshold variable is
+always a regressor; FIAR is both the running variable and the regressor
+whose slope H3 is about. Hansen's output threshold is still reachable
+exactly: his x = [1, gdp60, iony, pgro, sch] with gdp60 = log(GDP60) and
+q = GDP60, so passing q = gdp60 and X = [iony, pgro, sch] gives his x, and
+log is monotone, so the partitions, SSE(gamma), LR profile and score
+statistic are the same. Only the split label changes, and it maps back by
+looking up the observed country. His literacy threshold is not reachable:
+he keeps the same x while thresholding on lit, and q = lit would give a
+six-column null model where he has five. The literacy targets are
+reported as blocked, not approximated.
+
+Trimming follows Hansen per block: growth.R's thr_het call trims the
+existence test at 0.15, and thr_est takes no trim, so the estimation grid
+is untrimmed. The regime floor is reduced to the rank requirement of the
+fully switching design, the weakest constraint under which every split
+is estimable.
+
 Inputs:
 
 data/reference/dur_john_python.csv
@@ -69,9 +45,8 @@ data/reference/dur_john_python.csv
 hansen/dur_john.dat
     Hansen's replication files.
 
-Dur_john_python.csv and its manifest come from
-sq2_build_durlauf_johnson.py; hansen/dur_john.dat is checked against that
-manifest.
+The reference CSV and its manifest come from sq2_build_durlauf_johnson.py;
+hansen/dur_john.dat is checked against that manifest.
 
 Outputs:
 
@@ -80,12 +55,10 @@ output/tables/sq2/diagnostics/hansen_replication/hansen_replication.manifest.jso
 output/tables/sq2/diagnostics/hansen_validation/hansen_validation.csv
 output/tables/sq2/diagnostics/hansen_validation/hansen_validation_manifest.json
 
---emit legacy (the default, unchanged since 2026-07-29) writes
-hansen_replication/; --emit validation (2026-08-24) writes
-hansen_validation/: the SAME estimation reshaped into target / ours / diff
-/ verdict with tolerances fixed before its first run. Neither emitter opens
-the other's file. hansen_replication.manifest.json is the legacy format (no
-/outputs; its table is listed from EXTRA_OUTPUTS).
+--emit legacy (the default) writes hansen_replication/; --emit validation
+writes hansen_validation/, the same estimation as target / ours / diff /
+verdict with tolerances fixed before its first run. Neither opens the
+other's file.
 """
 
 from __future__ import annotations
@@ -106,10 +79,9 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import core_io  # noqa: E402
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
-# set, in which case this stage's data/processed,
-# output/tables and output/logs move under the pass tree
-# while BASE_DIR keeps identifying the repository (core_io.run_root).
+# Data and output root. It equals BASE_DIR unless FIA_PAIR is set; then
+# data/processed, output/tables and output/logs move under the pass tree,
+# and BASE_DIR still names the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 REF_CSV = os.path.join("data", "reference", core_io.DUR_JOHN_CSV_FILENAME)
 REF_MANIFEST = os.path.join("data", "reference", core_io.DUR_JOHN_MANIFEST_FILENAME)
@@ -118,7 +90,7 @@ OUT_DIR = os.path.join("output", "tables", "sq2", "diagnostics", "hansen_replica
 OUT_CSV = "hansen_replication.csv"
 OUT_MANIFEST = "hansen_replication.manifest.json"
 
-# --- design, fixed in docs/decisions_sq2.md before this ran -------------------
+# Design, fixed in docs/decisions_sq2.md before the first run.
 HANSEN_N: int = 96
 TEST_TRIM: float = 0.15        # growth.R's thr_het call
 EST_TRIM: float = 0.0          # thr_est takes no trim argument
@@ -126,8 +98,8 @@ SEEDS: tuple[int, ...] = (42, 43, 44)
 FINAL_N_BOOT: int = 1000
 SMOKE_N_BOOT: int = 200
 
-# --- published targets: as reported (author-confirmed 2026-07-29) ------------
-# The paper is not held in this repository. These are NOT repository-verified.
+# Published targets as reported and confirmed by the author. The paper is not
+# held in this repository, so they are not verified against it here.
 T_P_SPLIT1_OUTPUT: float = 0.088
 T_P_SPLIT1_LITERACY: float = 0.214
 T_GAMMA_SPLIT1: float = 863.0
@@ -142,27 +114,24 @@ T_GAMMA_SPLIT2_LIT: float = 45.0
 T_ALPHA: float = 0.10
 
 # =============================================================
-# THE VALIDATION ARTEFACT (author decision, 2026-08-24)
+# THE VALIDATION ARTEFACT
 # =============================================================
-# A SECOND EMITTER, NOT A SECOND RUN. build_validation_table() below reads the
-# same estimator through the same blocks main() uses and reshapes the result into
-# the target/ours/diff/verdict form the validation brief asks for. main()'s own
-# path and schema are UNTOUCHED, so
-# output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv
-# keeps its bytes and its readers.
+# A second emitter, not a second estimator: build_validation_table() runs the
+# same estimation as main() and reshapes it into target/ours/diff/verdict.
+# main()'s path and schema stay as they are.
 
 VALIDATION_OUT_DIR = os.path.join("output", "tables", "sq2", "diagnostics",
                                   "hansen_validation")
 VALIDATION_CSV = "hansen_validation.csv"
 VALIDATION_MANIFEST = "hansen_validation_manifest.json"
 
-#: Tolerances, fixed by the author on 2026-08-24 BEFORE any run of this emitter.
+#: Tolerances, fixed by the author before the first run of this emitter.
 TOL_EXACT: str = "exact"
 TOL_BAND: str = "+-0.02"
 EXISTENCE_BAND: float = 0.02
 
-#: Where each target comes from. ONE of them is in this repository; the rest are
-#: not, and the artefact has to say so on every row rather than in a docstring.
+#: Where each target comes from. Only one is in this repository, and every
+#: row of the artefact says which.
 PROV_IN_REPO: str = (
     "in-repo: hansen/growth.R prints 'Sub-Sample, Incomes over 863'")
 PROV_AUTHOR: str = (
@@ -222,14 +191,47 @@ VALIDATION_HEADER_COMMENT: str = (
 
 
 def _mc_band(p: float, n_boot: int) -> float:
-    """+-2 standard errors of a Monte-Carlo proportion. The ATTRIBUTION boundary
-    declared in docs/decisions_sq2.md -- NOT a pass criterion."""
+    """Return two standard errors of a Monte-Carlo proportion.
+
+    The band is the attribution boundary declared in docs/decisions_sq2.md,
+    not a pass criterion.
+
+    Parameters
+    ----------
+    p : float
+        The proportion.
+    n_boot : int
+        Number of draws.
+
+    Returns
+    -------
+    float
+        2 sqrt(p (1 - p) / n_boot).
+    """
     return 2.0 * float(np.sqrt(max(p * (1.0 - p), 0.0) / n_boot))
 
 
 def load_reference(base_dir: str) -> pd.DataFrame:
-    """The rebuilt 96-country sample, with its manifest checked against the raw
-    file it claims to come from."""
+    """Load the rebuilt 96-country sample and check it against the raw file.
+
+    Parameters
+    ----------
+    base_dir : str
+        The repository root.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The reference sample.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the reference CSV is missing.
+    ValueError
+        If it does not have HANSEN_N rows, or its manifest records a
+        different hash of hansen/dur_john.dat than the file on disk.
+    """
     csv_path = os.path.join(base_dir, REF_CSV)
     if not os.path.exists(csv_path):
         raise FileNotFoundError(
@@ -251,16 +253,20 @@ def load_reference(base_dir: str) -> pd.DataFrame:
 
 
 def hansen_design(df: pd.DataFrame) -> dict[str, np.ndarray]:
-    """
-    Hansen's Section-5 variables, as `growth.R` L44-51 constructs them.
+    """Build Hansen's Section-5 variables as growth.R L44-51 constructs them.
 
-    `q_model` is log(GDP60) and is what the estimator receives as its threshold
-    variable; `q_level` is GDP60 itself and is used ONLY to map results back to
-    the units Hansen publishes. The two are order-isomorphic, so every partition,
-    SSE, LR value and score statistic is identical under either.
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        The reference sample from `load_reference`.
 
-    *df* is the reference data (load_reference). Returns {y, q_model, q_level,
-    lit, X, w, clusters}: unit weights and one cluster per row.
+    Returns
+    -------
+    dict
+        Keys y, q_model, q_level, lit, X, w (unit weights) and clusters
+        (one per row). q_model is log(GDP60), the threshold variable the
+        estimator receives; q_level is GDP60 and serves only to map results
+        back to Hansen's units.
     """
     return {
         "y": df["diff"].to_numpy(float),
@@ -269,38 +275,87 @@ def hansen_design(df: pd.DataFrame) -> dict[str, np.ndarray]:
         "lit": df["lit"].to_numpy(float),
         "X": df[["iony", "pgro", "sch"]].to_numpy(float),
         "w": np.ones(len(df), dtype=float),
-        # One cluster per row. With per-observation units v_g(gamma)*u_g'
-        # collapses to v_g(gamma)*v_g(gamma)', which IS his thr_het.R L138
-        # formula - see the Stage-1 note "WHY THE CLUSTER GENERALISATION IS
-        # GONE" in 10_SQ2_threshold.py. Nothing approximate about the reduction.
+        # With one cluster per row, v_g(gamma)*u_g' collapses exactly to
+        # v_g(gamma)*v_g(gamma)', his thr_het.R L138 formula.
         "clusters": np.arange(len(df)),
     }
 
 
 def _min_regime_frac(n: int, n_controls: int) -> float:
-    """The rank requirement, expressed as a share: a fully switching regime needs
-    at least k = 1 (intercept) + 1 (threshold variable) + n_controls rows to be
-    estimable. This is the weakest constraint under which every candidate split
-    can be fitted, which is what Hansen's untrimmed estimation grid assumes."""
+    """Return the rank requirement of a fully switching regime as a share.
+
+    Parameters
+    ----------
+    n : int
+        Sample size.
+    n_controls : int
+        Number of controls.
+
+    Returns
+    -------
+    float
+        (2 + n_controls) / n: one row each for the intercept, the threshold
+        variable and every control.
+    """
     return (2 + n_controls) / n
 
 
 def _level_of(q_model: np.ndarray, q_level: np.ndarray, value: float) -> float:
-    """Map a grid point in log space back to the GDP1960 level it came from, by
-    looking up the observation rather than exponentiating -- so the reported
-    number is the country's actual published figure, not a float round-trip."""
+    """Map a grid point in log space back to its GDP1960 level.
+
+    The function looks the observation up rather than exponentiating, so
+    the result is the country's published figure, not a float round trip.
+
+    Parameters
+    ----------
+    q_model : numpy.ndarray
+        The threshold variable in log space.
+    q_level : numpy.ndarray
+        GDP1960 levels, aligned with `q_model`.
+    value : float
+        The grid point in log space.
+
+    Returns
+    -------
+    float
+        The level; NaN when no observation matches.
+    """
     m = np.isclose(q_model, value, rtol=0.0, atol=1e-12)
     return float(q_level[m][0]) if m.any() else float("nan")
 
 
-# Hansen's kernel block lives in 10_SQ2_threshold.hansen_kernel_eta_hat_sq(),
-# one copy: this module validates the SAME function the analysis runs, which is
-# what a replication is for. See tr.hansen_kernel_eta_hat_sq for the
-# line-by-line R correspondence.
+# Hansen's kernel block lives only in 10_SQ2_threshold.hansen_kernel_eta_hat_sq(),
+# so the module validates the function the analysis runs.
 
 
 def _row(target: str, target_value: Any, realised: Any, tol_class: str,
          attribution: str, verdict: str, note: str = "", **extra: Any) -> dict[str, Any]:
+    """Return one row of the legacy replication table.
+
+    Parameters
+    ----------
+    target : str
+        Name of the target.
+    target_value : object
+        Hansen's published value.
+    realised : object
+        The value this run produced.
+    tol_class : str
+        The tolerance class.
+    attribution : str
+        Attribution class of a difference ("a", "b", "c", "-", "blocked").
+    verdict : str
+        The verdict.
+    note : str, default ""
+        Free-text note.
+    **extra
+        Further columns.
+
+    Returns
+    -------
+    dict
+        The row.
+    """
     return {"target": target, "target_value": target_value, "realised": realised,
             "tolerance_class": tol_class, "attribution": attribution,
             "verdict": verdict, "note": note, **extra}
@@ -308,24 +363,36 @@ def _row(target: str, target_value: Any, realised: Any, tol_class: str,
 
 def block_existence(tr, d: dict[str, np.ndarray], label: str, sub: np.ndarray,
                     n_boot: int, target_p: float) -> list[dict[str, Any]]:
-    """Existence test on `sub`, under every declared seed. Hansen's thr_het trim.
+    """Run the existence test on a subsample under every declared seed.
 
-    *tr* is the loaded 10_SQ2_threshold module, *d* hansen_design's arrays,
-    *label* names the rows, *sub* indexes the sample, *n_boot* the draws and
-    *target_p* Hansen's published p. Returns the result rows."""
+    Parameters
+    ----------
+    tr : module
+        The loaded 10_SQ2_threshold module.
+    d : dict
+        The arrays of `hansen_design`.
+    label : str
+        Names the rows.
+    sub : numpy.ndarray
+        Indices of the subsample.
+    n_boot : int
+        Bootstrap draws.
+    target_p : float
+        Hansen's published p.
+
+    Returns
+    -------
+    list of dict
+        The result rows.
+    """
     y, q, X = d["y"][sub], d["q_model"][sub], d["X"][sub]
-    # HIS rule, named explicitly (D-B, 2026-08-20): this block reproduces
-    # Hansen's PUBLISHED numbers, which came from his quantile trim. The
-    # project's own grid rule no longer has one, and using it here would be
-    # replicating something Hansen did not run.
+    # Hansen's quantile trim, which produced his published numbers; the
+    # project's own grid rule has none (docs/decisions_sq2.md, D-B).
     grid = tr.build_threshold_grid_hansen_trim(q, TEST_TRIM, tr.GRID_MAX_POINTS,
                                               _min_regime_frac(len(y), X.shape[1]))
     rows: list[dict[str, Any]] = []
-    # ONE existence procedure since D4: Hansen's heteroskedastic sup-LM
-    # (thr_het.R, quick=2) with a per-OBSERVATION Gaussian multiplier -- which is
-    # his own bootstrap unit, so this validator now compares like with like. The
-    # homoskedastic thr_test.R route it used to report alongside is gone with the
-    # branch that computed it.
+    # Hansen's heteroskedastic sup-LM (thr_het.R, quick=2) with a
+    # per-observation Gaussian multiplier, his own bootstrap unit.
     p_het = {}
     for seed in SEEDS:
         p_het[seed] = float(tr.existence_test(y, q, X, grid, n_boot, seed)["existence_p"])
@@ -345,10 +412,25 @@ def block_existence(tr, d: dict[str, np.ndarray], label: str, sub: np.ndarray,
 
 
 def block_estimation_split1(tr, d: dict[str, np.ndarray]) -> tuple[list[dict[str, Any]], float]:
-    """gamma-hat, regime counts, LR interval, countries inside. Deterministic.
+    """Compare the deterministic split-1 estimation with Hansen's figures.
 
-    *tr* is the loaded 10_SQ2_threshold module, *d* hansen_design's arrays.
-    Returns (rows, gamma-hat on the model scale)."""
+    The rows cover gamma-hat, the regime counts, the LR interval and the
+    countries inside it.
+
+    Parameters
+    ----------
+    tr : module
+        The loaded 10_SQ2_threshold module.
+    d : dict
+        The arrays of `hansen_design`.
+
+    Returns
+    -------
+    rows : list of dict
+        The result rows.
+    tau : float
+        The estimate gamma-hat on the model (log) scale.
+    """
     y, q, X = d["y"], d["q_model"], d["X"]
     n = len(y)
     # thr_est.R takes no trim argument; EST_TRIM = 0.0 expresses that through
@@ -369,18 +451,11 @@ def block_estimation_split1(tr, d: dict[str, np.ndarray]) -> tuple[list[dict[str
              "pass" if (n_low, n_high) == (T_REGIME_LOW, T_REGIME_HIGH) else "FINDING"),
     ]
 
-    # eta^2 two ways: the project's, and Hansen's own nonpar=2 kernel.
-    #
-    # r1 = (x_i'(theta1-theta2))^2 comes from the estimator's OWN
-    # _regime_difference(), the same function estimate_eta_hat_sq() uses, rather
-    # than from a second copy of the regime-coefficient bookkeeping here. The two
-    # eta^2 routes then differ in exactly one thing -- how the ratio is smoothed
-    # at gamma-hat -- which is what makes the attribution measurable.
-    # estimate_eta_hat_sq now returns a status dict; Stage 2b can fail cleanly.
-    # EXPLICIT nonpar=1: this row is the QUADRATIC contrast to Hansen's kernel.
-    # Since 2026-08-10 the estimator's DEFAULT is nonpar=2, so omitting the
-    # argument here would silently make both rows the same statistic and the
-    # declared divergence would vanish for the wrong reason.
+    # eta^2 two ways: the quadratic route and Hansen's nonpar=2 kernel. r1
+    # comes from the estimator's own _regime_difference(), so the two routes
+    # differ only in how the ratio is smoothed at gamma-hat. nonpar=1 is
+    # passed explicitly because the estimator's default is nonpar=2, which
+    # would make both rows the same statistic.
     _eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau,
                                   nonpar=tr.ETA_NONPAR_QUADRATIC)
     eta_project = _eta["eta_hat_sq"] if _eta["ok"] else float("nan")
@@ -396,10 +471,8 @@ def block_estimation_split1(tr, d: dict[str, np.ndarray]) -> tuple[list[dict[str
                              note="eta^2 non-finite"))
             continue
         lr = tr.lr_sequence_and_ci(sse_seq, grid, fit["sse"], n, eta)
-        # REPLICATION ONLY. Hansen publishes an INTERVAL, so the comparable
-        # object is the hull of the accepted set -- taken here, deliberately and
-        # locally, purely to compare like with like against his printed numbers.
-        # The analysis pipeline does NOT collapse the set this way; it keeps the
+        # Replication only: Hansen publishes an interval, so the comparable
+        # object is the hull of the accepted set. The analysis keeps the
         # components (10_SQ2_threshold.accepted_set_components).
         comps = lr["components_robust"]
         if not comps:
@@ -417,11 +490,10 @@ def block_estimation_split1(tr, d: dict[str, np.ndarray]) -> tuple[list[dict[str
                          "EXACT", "-" if inside == T_INSIDE_CI else "b",
                          "pass" if inside == T_INSIDE_CI else "divergence (declared class b)"))
 
-    # Hansen's h=0 branch, reported because it is the same LR machinery with the
-    # only difference being the scale -- it isolates eta^2 as the sole divergence.
+    # Hansen's h=0 branch: the same LR machinery with only the scale changed,
+    # which isolates eta^2 as the sole divergence. The hull is again for
+    # replication only.
     lr0 = tr.lr_sequence_and_ci(sse_seq, grid, fit["sse"], n, 1.0)
-    # Hull, for replication against his printed interval only -- see the note in
-    # block_estimation_split1 on why the pipeline itself keeps the components.
     comps0 = lr0["components_homosk"]
     lo0, hi0 = (comps0[0][0], comps0[-1][1]) if comps0 else (float("nan"), float("nan"))
     rows.append(_row("95% LR interval, split 1 [homoskedastic, Hansen h=0 formula]",
@@ -434,9 +506,18 @@ def block_estimation_split1(tr, d: dict[str, np.ndarray]) -> tuple[list[dict[str
 
 
 def block_blocked(reason: str) -> list[dict[str, Any]]:
-    """The literacy targets, recorded in the artefact rather than omitted.
+    """Return the literacy targets as blocked rows rather than omit them.
 
-    *reason* is the note every row carries. Returns the five BLOCKED rows."""
+    Parameters
+    ----------
+    reason : str
+        The note every row carries.
+
+    Returns
+    -------
+    list of dict
+        The five blocked rows.
+    """
     out = []
     for name, tgt in (("existence p (split 1, literacy)", T_P_SPLIT1_LITERACY),
                       ("existence p (split 2, literacy)", T_P_SPLIT2_LITERACY),
@@ -449,11 +530,23 @@ def block_blocked(reason: str) -> list[dict[str, Any]]:
 
 
 def run(mode: str) -> tuple[pd.DataFrame, dict[str, Any]]:
-    """The legacy replication: existence tests on both splits, the split-1
-    estimation, the LR critical value and the blocked literacy rows.
+    """Run the legacy replication without writing anything.
 
-    *mode* is "smoke" or "final" (SMOKE_N_BOOT / FINAL_N_BOOT draws). Returns
-    (the comparison frame, the manifest dict); writes nothing."""
+    It covers the existence tests on both splits, the split-1 estimation,
+    the LR critical value and the blocked literacy rows.
+
+    Parameters
+    ----------
+    mode : str
+        "smoke" (SMOKE_N_BOOT draws) or "final" (FINAL_N_BOOT draws).
+
+    Returns
+    -------
+    frame : pandas.DataFrame
+        The comparison table.
+    manifest : dict
+        The manifest.
+    """
     t0 = time.perf_counter()
     n_boot = SMOKE_N_BOOT if mode == "smoke" else FINAL_N_BOOT
     tr = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_hansen_validation")
@@ -502,10 +595,8 @@ def run(mode: str) -> tuple[pd.DataFrame, dict[str, Any]]:
                    "seeds": list(SEEDS),
                    "test_trim": TEST_TRIM, "estimation_trim": EST_TRIM,
                    "min_regime_frac": _min_regime_frac(n, d["X"].shape[1])},
-        # Both inputs are hashed, not just the raw file. The reference CSV
-        # carries the published targets this replication is validated
-        # against, so a silent edit to it would move the pass/fail line
-        # while the manifest still claimed the same run.
+        # Both inputs are hashed: an edit to the reference CSV would otherwise
+        # change the results while the manifest claimed the same run.
         "inputs": {"reference_csv": REF_CSV.replace(os.sep, "/"),
                    "reference_csv_sha256": core_io.sha256_file(
                        os.path.join(BASE_DIR, REF_CSV)),
@@ -528,7 +619,34 @@ def run(mode: str) -> tuple[pd.DataFrame, dict[str, Any]]:
 def _vrow(target: str, target_value: Any, ours: Any, diff: Any, tolerance: str,
           verdict: str, eta_variant: str, provenance: str,
           note: str = "") -> dict[str, Any]:
-    """One row of the validation artefact. Column order is fixed here."""
+    """Return one row of the validation artefact, in fixed column order.
+
+    Parameters
+    ----------
+    target : str
+        Name of the target.
+    target_value : object
+        Hansen's published value.
+    ours : object
+        The value this run produced.
+    diff : object
+        The difference ours minus target, or NA.
+    tolerance : str
+        The tolerance applied.
+    verdict : str
+        The verdict.
+    eta_variant : str
+        The eta^2 route, or "(none)".
+    provenance : str
+        Where the target comes from.
+    note : str, default ""
+        Free-text note.
+
+    Returns
+    -------
+    dict
+        The row.
+    """
     return {"target": target, "target_value": target_value, "ours": ours,
             "diff": diff, "tolerance": tolerance, "verdict": verdict,
             "eta_variant": eta_variant, "target_provenance": provenance,
@@ -536,30 +654,54 @@ def _vrow(target: str, target_value: Any, ours: Any, diff: Any, tolerance: str,
 
 
 def _verdict_exact(ours: Any, target: Any) -> str:
+    """Return "pass" if the values are equal, else "FINDING".
+
+    Parameters
+    ----------
+    ours : object
+        The value this run produced.
+    target : object
+        Hansen's published value.
+
+    Returns
+    -------
+    str
+        The verdict.
+    """
     return "pass" if ours == target else "FINDING"
 
 
 def build_validation_table(tr, d: dict[str, np.ndarray], n_boot: int,
                            seeds: tuple[int, ...] = SEEDS) -> pd.DataFrame:
-    """The Hansen Section-5 comparison, as target / ours / diff / verdict.
+    """Build the Section-5 comparison as target / ours / diff / verdict.
 
-    ONE estimation, TWO eta-variants. The threshold, the grid and the fit are
-    computed once and shared, so the two variant blocks differ in exactly one
-    thing -- how the nuisance scale is smoothed at gamma_hat. That is what makes
-    the divergence attributable rather than merely observed.
+    The threshold, grid and fit are computed once, so the two eta-variant
+    blocks differ only in how the nuisance scale is smoothed at gamma_hat,
+    which makes a divergence attributable. Targets that do not depend on
+    the variant appear once, with eta_variant "(none)", so no tally counts
+    them twice.
 
-    Variant-independent targets (gamma_hat, the regime split, the LR critical
-    value, the existence p-values) are emitted ONCE with eta_variant '(none)'.
-    Emitting them twice would double-count them in any pass/fail tally.
+    Parameters
+    ----------
+    tr : module
+        The loaded 10_SQ2_threshold module.
+    d : dict
+        The arrays of `hansen_design`.
+    n_boot : int
+        Bootstrap draws of each existence test.
+    seeds : tuple of int, default SEEDS
+        Seeds of the existence tests.
 
-    *tr* is the loaded 10_SQ2_threshold module, *d* hansen_design's arrays,
-    *n_boot* the draws and *seeds* the seeds (default SEEDS).
+    Returns
+    -------
+    pandas.DataFrame
+        One row per (target, eta-variant), with n_boot, seeds and n_sample.
     """
     y, q, X = d["y"], d["q_model"], d["X"]
     n = len(y)
     rows: list[dict[str, Any]] = []
 
-    # --- estimation, exactly as block_estimation_split1 does it --------------
+    # Estimation, as in block_estimation_split1.
     grid = tr.build_threshold_grid_hansen_trim(
         q, EST_TRIM, tr.GRID_MAX_POINTS, _min_regime_frac(n, X.shape[1]))
     tau, sse_seq, fit = tr.estimate_threshold(y, q, X, grid)
@@ -584,7 +726,7 @@ def build_validation_table(tr, d: dict[str, np.ndarray], n_boot: int,
         "(none)", PROV_AUTHOR,
         note="also the split-2 subsample size (growth.R: indx <- q > qhat1)"))
 
-    # --- the two eta-variants, from the SAME fit -----------------------------
+    # The two eta-variants, from the same fit.
     r1 = tr._regime_difference(q, X, fit["coef"]) ** 2
     _eq = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau,
                                  nonpar=tr.ETA_NONPAR_QUADRATIC)
@@ -604,9 +746,8 @@ def build_validation_table(tr, d: dict[str, np.ndarray], n_boot: int,
                                   note="eta^2 non-finite"))
             continue
         lr = tr.lr_sequence_and_ci(sse_seq, grid, fit["sse"], n, eta)
-        # REPLICATION ONLY: Hansen publishes an INTERVAL, so the comparable
-        # object is the hull of the accepted set. The analysis pipeline does NOT
-        # collapse the set this way -- it keeps the components.
+        # Replication only: the hull of the accepted set, as in
+        # block_estimation_split1.
         comps = lr["components_robust"]
         lo, hi = (comps[0][0], comps[-1][1]) if comps else (float("nan"), float("nan"))
         lo_l = _level_of(q, d["q_level"], lo)
@@ -623,13 +764,10 @@ def build_validation_table(tr, d: dict[str, np.ndarray], n_boot: int,
                           inside - T_INSIDE_CI, TOL_EXACT,
                           _verdict_exact(inside, T_INSIDE_CI), tag, PROV_AUTHOR))
 
-    # --- DECLARED DIVERGENCE, DECIDED BY THE DATA, NOT HARD-CODED ------------
-    # The brief fixes the LR targets as "exact for whichever eta-variant
-    # reproduces them, the other reported as the documented divergence". Which
-    # variant that is must therefore be READ OFF the run, never assumed: if one
-    # variant hits a target exactly, the other's miss is a declared divergence
-    # (kernel vs quadratic smoothing of the nuisance scale at gamma_hat); if
-    # NEITHER hits it, both stay FINDING and the stop condition has fired.
+    # The declared divergence is read off the run, not assumed. If one variant
+    # hits an LR target exactly, the other's miss is a declared divergence
+    # (the smoothing of the nuisance scale); if neither does, both stay
+    # FINDING.
     variant_targets = ("95% LR interval low, split 1",
                        "95% LR interval high, split 1",
                        "countries inside 95% LR interval")
@@ -650,7 +788,7 @@ def build_validation_table(tr, d: dict[str, np.ndarray], n_boot: int,
                       "(none)", PROV_AUTHOR,
                       note="-2*ln(1-sqrt(0.95)); Hansen Table I"))
 
-    # --- existence, both splits, every declared seed -------------------------
+    # Existence, both splits, every declared seed.
     grid_test = tr.build_threshold_grid_hansen_trim(
         q, TEST_TRIM, tr.GRID_MAX_POINTS, _min_regime_frac(n, X.shape[1]))
     sub2 = np.flatnonzero(q > tau)
@@ -662,10 +800,9 @@ def build_validation_table(tr, d: dict[str, np.ndarray], n_boot: int,
         gsub = pre_grid if pre_grid is not None else tr.build_threshold_grid_hansen_trim(
             q[sub], TEST_TRIM, tr.GRID_MAX_POINTS,
             _min_regime_frac(len(sub), X.shape[1]))
-        # +-2 Monte-Carlo standard errors of a proportion at the TARGET p. Carried
-        # on every row so a near-miss can be read against the noise of the
-        # bootstrap that produced it rather than against the band alone. This is
-        # context, NOT a second tolerance: the pass/fail column uses +-0.02 only.
+        # Two Monte-Carlo standard errors at the target p, on every row so a
+        # near-miss can be read against the bootstrap noise. Context only: the
+        # verdict uses the +-0.02 band.
         mc = _mc_band(target_p, n_boot)
         tol = TOL_BAND if band_is_fixed else (
             TOL_BAND + " (by analogy; NOT author-fixed for this target)")
@@ -678,8 +815,8 @@ def build_validation_table(tr, d: dict[str, np.ndarray], n_boot: int,
             elif band_is_fixed:
                 verdict = "FINDING"
             else:
-                # The band was never fixed for this target, so a miss here is
-                # REPORTED, not a failure against a declared tolerance.
+                # No band was fixed for this target, so a miss is reported,
+                # not failed.
                 verdict = "outside band (band not author-fixed)"
             rows.append(_vrow(
                 "existence p (%s), seed %d" % (label, seed), target_p, round(p, 6),
@@ -687,7 +824,7 @@ def build_validation_table(tr, d: dict[str, np.ndarray], n_boot: int,
                 note="B=%d, trim=%.2f, %d grid points; +-2 MC s.e. at the target "
                      "= +-%.4f" % (n_boot, TEST_TRIM, len(gsub), mc)))
 
-    # --- the literacy blocks, recorded rather than omitted -------------------
+    # The literacy blocks, recorded rather than omitted.
     blocked = ("Hansen thresholds on literacy while keeping x = [1, gdp60, iony, "
                "pgro, sch]. This estimator's null design is [1, q, X], so q = lit "
                "would give a six-column null model where Hansen has five. Not "
@@ -709,13 +846,24 @@ def build_validation_table(tr, d: dict[str, np.ndarray], n_boot: int,
 
 def run_validation_artefact(n_boot: int | None = None,
                             seeds: tuple[int, ...] = SEEDS) -> tuple[pd.DataFrame, str]:
-    """Thin runner: build the table, write it and its core_io.stage_manifest.
+    """Build the validation table and write it with its manifest.
 
-    Writes ONLY under output/tables/sq2/diagnostics/hansen_validation/. main()'s
-    legacy artefact is not opened, let alone rewritten.
+    The function writes only under VALIDATION_OUT_DIR and does not open
+    the legacy artefact.
 
-    *n_boot* is the draws (None: FINAL_N_BOOT), *seeds* the seeds. Returns
-    (the table, the CSV path).
+    Parameters
+    ----------
+    n_boot : int or None, optional
+        Bootstrap draws; FINAL_N_BOOT when None.
+    seeds : tuple of int, default SEEDS
+        Seeds of the existence tests.
+
+    Returns
+    -------
+    frame : pandas.DataFrame
+        The validation table.
+    csv_path : str
+        Path of the written CSV.
     """
     t0 = time.perf_counter()
     n_boot = FINAL_N_BOOT if n_boot is None else int(n_boot)
@@ -772,10 +920,13 @@ def run_validation_artefact(n_boot: int | None = None,
 
 
 def main_validation(n_boot: int | None = None) -> None:
-    """CLI entry for the validation artefact.
+    """Write the validation artefact and print the table and verdict counts.
 
-    *n_boot* is the draws (None: FINAL_N_BOOT). Prints the table and the
-    verdict counts; returns nothing."""
+    Parameters
+    ----------
+    n_boot : int or None, optional
+        Bootstrap draws; FINAL_N_BOOT when None.
+    """
     frame, csv_path = run_validation_artefact(n_boot)
     print("=" * 104)
     print("HANSEN (2000) SECTION 5 VALIDATION")
@@ -800,12 +951,14 @@ def main_validation(n_boot: int | None = None) -> None:
 
 
 def main(mode: str = "smoke") -> None:
-    """Entry point: the legacy replication artefact.
+    """Write the legacy replication table and manifest and print them.
 
-    *mode* is "smoke" or "final". Runs run(), writes hansen_replication.csv and
-    its manifest under output/tables/sq2/diagnostics/hansen_replication/ and
-    prints the comparison. Returns nothing."""
-    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
+    Parameters
+    ----------
+    mode : str, default "smoke"
+        "smoke" or "final".
+    """
+    core_io.utf8_console()      # UTF-8 console, whatever the caller set
     frame, manifest = run(mode)
     out_dir = os.path.join(RUN_ROOT, OUT_DIR)
     os.makedirs(out_dir, exist_ok=True)
@@ -833,10 +986,7 @@ def main(mode: str = "smoke") -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Hansen (2000) Section 5 replication.")
     parser.add_argument("--mode", choices=["smoke", "final"], default="smoke")
-    # TWO EMITTERS, ONE REPLICATION. --emit legacy keeps the 2026-07-29 artefact
-    # and its schema exactly as they were; --emit validation writes the
-    # target/ours/diff/verdict table under output/tables/sq2/diagnostics/. Neither
-    # touches the other's file, and --emit is the ONLY switch between them.
+    # --emit is the only switch between the two emitters.
     parser.add_argument("--emit", choices=["legacy", "validation"],
                         default="legacy",
                         help="legacy: "

@@ -1,68 +1,28 @@
-"""test_ct_geography.py - the Connecticut tract rename is a rename
+"""Tests that the Connecticut tract rename is an identifier substitution.
 
-COVERS    07_acs_nfip_match.{counting_unit_label, diagnose_unmatched_tracts,
-          rescue_vintage_tracts}; 10_SQ2_indicators.crosswalk_harmonize;
-          core_geo.{build_ct_tract_map, classify_vintage_topology,
-          ct_tract_map, ct_water_tract_geoids, harmonize_ct_tracts}
-PINS      -
-FIXTURES  -
-DATA      needs the Census files in data/raw and dyn_panel_tract; 27 of 38 ids
-          skip without it
-REGISTER  -
+core_geo renames Connecticut's legacy county-based tract GEOIDs to the
+2022 planning-region GEOIDs so that NFIP records join the ACS and NRI
+universes. A rename that quietly allocated, aggregated or dropped
+anything would look like a working fix from outside, so the tests check
+the claim, together with how 07_acs_nfip_match.py routes the four CT
+tracts that also carry a retired 2010 code.
 
-WHAT THIS PROVES, AND WHY EACH PART IS HERE.
+Notes
+-----
+The rename must be forced (identical, unique tract-code sets in both
+Census universes, else build_ct_tract_map raises), a bijection of 879
+pairs, exact in additive NFIP totals (a rename does no arithmetic, so no
+tolerance applies) and bit-identical outside Connecticut. The water
+tracts stay out of the map and must carry nothing in the live panel.
+07 and 10_SQ2_indicators.py must resolve the same successor geography.
+A retired 2010 CT code is not in the bijection, so the vintage rescue
+must run before the rename, and a tract with both problems must reach
+the rescue rather than the ct_reorg category.
 
-`core_geo` renames Connecticut's legacy county-based tract GEOIDs to the 2022
-planning-region GEOIDs so the NFIP records can join the ACS and NRI universes.
-The whole claim is that this is an IDENTIFIER SUBSTITUTION and nothing else. A
-substitution that quietly allocated, aggregated or dropped anything would look
-exactly like a working fix from the outside, so the claim is tested rather than
-asserted:
-
-  1. THE MAPPING IS FORCED, not chosen. The two official Census tract universes
-     have identical, individually-unique tract-code sets, so exactly one pairing
-     exists. If that ever stops holding, build_ct_tract_map must raise instead of
-     mapping a subset.
-  2. IT IS A BIJECTION. 879 sources, 879 distinct targets — so no two legacy
-     tracts can ever land on one key, which is what makes "no aggregation"
-     structurally true rather than a promise.
-  3. CONSERVATION. Additive NFIP quantities are identical before and after, at
-     EXACT equality. No tolerance is granted: a rename performs no arithmetic, so
-     there is nothing for a tolerance to absorb.
-  4. NON-CT INVARIANCE. Every row outside Connecticut is returned bit-identical.
-     This is the property that lets the rename be applied to a national frame,
-     and the one a careless implementation would break.
-  5. THE WATER TRACTS STAY OUT, and stay empty. They are the only tracts whose
-     successor is not forced; excluding them is only harmless while they carry
-     nothing, so that is checked against the live panel rather than assumed.
-  6. BOTH PATHS USE THE SAME MAPPING. 07 and 10_SQ2_indicators are the two
-     places a tract key is finalised; two copies of a geography rule is how they
-     would come to disagree about which tracts exist.
-
-RESIDUAL-VINTAGE ROUTING. A Connecticut tract can carry TWO independent
-problems at once: a legacy county-equivalent identifier, and a retired 2010
-tract code. A classifier that assigned the first matching category would erase
-the second and keep such tracts (the four in CT_RESIDUAL_VINTAGE_TRACTS below)
-out of the vintage rescue that knows how to resolve them. The tests below pin
-the properties the routing depends on:
-
-  7. THE TWO PROPERTIES ARE INDEPENDENT, and a tract carrying both reaches the
-     vintage rescue rather than being absorbed by the CT category.
-  8. THE ORDER IS FORCED. A retired 2010 CT code is not in core_geo's bijection,
-     so the vintage relationship must run first and core_geo second. Applying
-     them the other way round is a no-op that leaves a GEOID no ACS file holds.
-  9. NOTHING OUTSIDE CONNECTICUT MOVES, including the classification of every
-     non-CT unmatched tract.
- 10. THE COUNTING UNIT IS THE PROJECT'S. Under the canonical
-     IN_FORCE_MODE = "snapshot" one record is a POLICY IN FORCE, and new CT
-     output says so through counting_unit_label() rather than spelling a
-     competing definition.
-
-Tests that need the real Census files are skipped, loudly, when those files are
-absent — data/ is gitignored, so a fresh clone has no inputs. Everything that can
-be proven on a fixture is proven on a fixture and never skips.
-
-These tests WRITE NOTHING.
+Tests that need the Census files in data/raw or
+data/processed/dyn_panel_tract.parquet skip when they are absent
+(data/ is gitignored); what a fixture can show never skips. The tests
+write nothing.
 """
 
 from __future__ import annotations
@@ -101,21 +61,57 @@ needs_panel = pytest.mark.skipif(
 
 
 def _load_stage(filename: str, alias: str):
+    """Load a stage module from src/ by file path.
+
+    Parameters
+    ----------
+    filename : str
+        File name of the stage under src/.
+    alias : str
+        Module name to load it under.
+
+    Returns
+    -------
+    module
+        The loaded module, from helpers.load_stage.
+    """
     return helpers.load_stage(filename, alias)
 
 
 # ===========================================================================
-# FIXTURE: two synthetic "official universes" with the same structure as the
-# real ones. Everything provable without the real files is proven here.
+# FIXTURE: two synthetic universes shaped like the official ones
 # ===========================================================================
 def _write_fixture(tmp_path, *, legacy_codes, new_codes, water_legacy=("990000",),
                    water_new=("990000", "990100"), dup_new_code=None):
     """Write a crosswalk-shaped and a CT-relationship-shaped file.
 
-    *dup_new_code* adds a SECOND new-side tract carrying an existing tract code
-    under a different planning region. That is the shape a real duplicate takes;
-    appending the code again cannot produce one here, because the fixture picks
-    the region by row index and the two rows would collapse to one GEOID."""
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Directory to write into.
+    legacy_codes : list of str
+        Six-digit tract codes of the legacy (2020) universe, placed in
+        alternating legacy counties.
+    new_codes : list of str
+        Six-digit tract codes of the 2022 universe, placed in alternating
+        planning regions.
+    water_legacy : tuple of str, default ("990000",)
+        Water-tract codes appended to the legacy universe.
+    water_new : tuple of str, default ("990000", "990100")
+        Water-tract codes appended to the 2022 universe.
+    dup_new_code : str or None, optional
+        Code of a second 2022 tract under another planning region, the
+        shape a real duplicate takes. Appending the code to `new_codes`
+        cannot produce one, because the region is picked by row index and
+        the two rows would collapse to one GEOID.
+
+    Returns
+    -------
+    crosswalk : str
+        Path of the crosswalk-shaped file, with one non-CT row.
+    ct_relationship : str
+        Path of the CT-relationship-shaped file.
+    """
     xw = tmp_path / "tab20.txt"
     rows = ["|".join(["GEOID_TRACT_20", "AREALAND_TRACT_20", "AREAWATER_TRACT_20"])]
     for i, code in enumerate(list(legacy_codes) + list(water_legacy)):
@@ -139,12 +135,13 @@ _CODES = [f"{n:06d}" for n in (100100, 100200, 100300, 200100, 200200)]
 
 
 class TestTheMappingIsForcedNotChosen:
-    """Requirement 1. The builder must refuse anything it would have to guess."""
+    """Check that the builder refuses anything it would have to guess."""
 
     def test_identical_unique_code_sets_build_a_map(self, tmp_path):
         xw, ct = _write_fixture(tmp_path, legacy_codes=_CODES, new_codes=_CODES)
-        # CT_EXPECTED_TRACT_PAIRS pins the real universe, so the fixture asserts
-        # the four structural conditions directly through the builder's raises.
+        # CT_EXPECTED_TRACT_PAIRS pins the real universe, so a valid
+        # five-pair fixture fails the pair count; the fixture tests therefore
+        # assert through the builder's raises.
         with pytest.raises(ValueError, match="expected .* tract pairs, built 5"):
             core_geo.build_ct_tract_map(xw, ct)
 
@@ -167,7 +164,7 @@ class TestTheMappingIsForcedNotChosen:
             core_geo.build_ct_tract_map(xw, ct)
 
     def test_the_error_names_the_offending_codes(self, tmp_path):
-        """A failure that says only 'sets differ' cannot be acted on."""
+        """Check that the error names the codes, so it can be acted on."""
         xw, ct = _write_fixture(tmp_path, legacy_codes=_CODES,
                                 new_codes=_CODES[:-1] + ["999999"])
         with pytest.raises(ValueError) as e:
@@ -177,7 +174,7 @@ class TestTheMappingIsForcedNotChosen:
 
 @needs_census
 class TestTheRealMapping:
-    """Requirements 1 and 2, against the two official Census files."""
+    """Check the forced bijection against the two official Census files."""
 
     def test_builds_and_is_a_bijection(self):
         m = core_geo.ct_tract_map(XWALK, CTREL)
@@ -206,16 +203,18 @@ class TestTheRealMapping:
         assert a == b
 
     def test_tract_code_is_preserved_but_was_not_the_algorithm(self):
-        """The six-digit code survives every pair. That is a CONSEQUENCE of the
-        forced bijection, and it is recorded here so a future reader can see the
-        two independent facts agree — not so the mapping can be replaced by a
-        string operation."""
+        """Check that the six-digit code survives every pair.
+
+        This is a consequence of the forced bijection, recorded so that the
+        two facts can be seen to agree; it does not license replacing the
+        mapping with a string operation.
+        """
         m = core_geo.ct_tract_map(XWALK, CTREL)
         assert all(k[5:] == v[5:] for k, v in m.items())
 
 
 class TestNonConnecticutIsUntouched:
-    """Requirement 4. The property that makes it safe on a national frame."""
+    """Check that non-CT keys are untouched, so a national frame is safe."""
 
     @needs_census
     def test_every_non_ct_value_is_returned_bit_identical(self):
@@ -231,8 +230,7 @@ class TestNonConnecticutIsUntouched:
 
     @needs_census
     def test_a_planning_region_geoid_is_left_alone(self):
-        """Idempotence. Applying the rename twice must equal applying it once,
-        or a re-run of a stage would corrupt an already-harmonised key."""
+        """Check idempotence, so a stage re-run keeps harmonised keys intact."""
         m = core_geo.ct_tract_map(XWALK, CTREL)
         once = pd.Series(sorted(m.values())[:50])
         twice, rep = core_geo.harmonize_ct_tracts(once, XWALK, CTREL)
@@ -241,8 +239,11 @@ class TestNonConnecticutIsUntouched:
 
     @needs_census
     def test_an_unmappable_ct_geoid_is_kept_not_dropped(self):
-        """A 2010-vintage CT code and a water tract have no planning-region
-        identity. They must come back unchanged — never NaN, never missing."""
+        """Check that unmappable CT GEOIDs come back unchanged, never NaN.
+
+        A 2010-vintage CT code and a water tract have no planning-region
+        identity.
+        """
         s = pd.Series(["09001990000", "09001020300", "09001010101"])
         out, rep = core_geo.harmonize_ct_tracts(s, XWALK, CTREL)
         assert out.iloc[0] == "09001990000"
@@ -255,10 +256,11 @@ class TestNonConnecticutIsUntouched:
 
 @needs_census
 class TestConservationUnderTheRename:
-    """Requirement 3. Exact equality, no tolerance."""
+    """Check that additive totals are exactly equal after the rename."""
 
     @staticmethod
     def _frame(n=400, seed=7):
+        """Build a frame of half CT legacy and half New York tracts."""
         rng = np.random.default_rng(seed)
         m = core_geo.ct_tract_map(XWALK, CTREL)
         ct_ids = sorted(m)[:n // 2]
@@ -289,8 +291,7 @@ class TestConservationUnderTheRename:
             np.testing.assert_array_equal(df2[col].to_numpy(), df[col].to_numpy())
 
     def test_keys_stay_unique_so_nothing_can_be_aggregated(self):
-        """The structural version of 'no aggregation': if the harmonised keys are
-        still unique, a later groupby cannot merge two tracts into one."""
+        """Check that harmonised keys stay unique, so no groupby can merge two."""
         df = self._frame()
         assert df["fips11"].is_unique
         out, _ = core_geo.harmonize_ct_tracts(df["fips11"], XWALK, CTREL)
@@ -300,18 +301,20 @@ class TestConservationUnderTheRename:
 @needs_census
 @needs_panel
 class TestAgainstTheLivePanel:
-    """Requirement 5, and the end-to-end numbers the diagnostic reported."""
+    """Check the water tracts and the end-to-end join on the live panel."""
 
     @staticmethod
     def _ct_panel():
+        """Read the Connecticut rows of the live panel."""
         df = pd.read_parquet(PANEL)
         df["fips11_2020"] = df["fips11_2020"].astype(str)
         return df[df["fips11_2020"].str[:2] == "09"].copy()
 
     def test_the_water_tracts_carry_nothing(self):
-        """Excluding them is only harmless while this holds. Checked against the
-        data, because 'they are water tracts' is a reason to expect it, not
-        evidence that it is so."""
+        """Check on the data that the excluded water tracts carry nothing.
+
+        Excluding them is harmless only while this holds.
+        """
         df = pd.read_parquet(PANEL)
         df["fips11_2020"] = df["fips11_2020"].astype(str)
         water = df[df["fips11_2020"].isin(core_geo.ct_water_tract_geoids())]
@@ -325,15 +328,12 @@ class TestAgainstTheLivePanel:
                 "and an allocation decision is required")
 
     def test_every_ct_panel_tract_is_a_harmonised_identity(self):
-        """No legacy county key survives into the panel (the four water tracts
-        aside, which the mapping excludes by design), every other CT key is a
-        target of the forced bijection, and harmonising the panel a second time
-        renames nothing.
+        """Check that every CT panel key is a target of the bijection.
 
-        The panel's CT keys are already planning-region GEOIDs, so a test that fed
-        them to harmonize_ct_tracts and required every one to be renamed would
-        fail on a correct panel (0 legacy keys among 715 CT rows in run B), not on
-        a defect.
+        Apart from the excluded water tracts, no legacy county key survives
+        into the panel, and harmonising the panel again renames nothing.
+        The panel's CT keys are already planning-region GEOIDs, so
+        requiring each to be renamed would fail on a correct panel.
         """
         ct = self._ct_panel()
         keys = ct["fips11_2020"]
@@ -353,7 +353,7 @@ class TestAgainstTheLivePanel:
         assert (out.to_numpy() == keys.to_numpy()).all()
 
     def test_harmonised_keys_join_the_acs_and_nri_universes(self):
-        """The point of the whole exercise, on live data."""
+        """Check on live data that harmonised CT keys join ACS and NRI."""
         ct = self._ct_panel()
         out, _ = core_geo.harmonize_ct_tracts(ct["fips11_2020"], XWALK, CTREL)
         for name in ("acs_analysis_2023.parquet", "acs_analysis_2024.parquet",
@@ -366,15 +366,11 @@ class TestAgainstTheLivePanel:
             assert not missing, f"{len(missing)} harmonised CT keys absent from {name}"
 
     def test_the_legacy_keys_join_nothing(self):
-        """Anti-vacuity: without the rename the join fails completely, so the
-        test above is measuring the fix and not a pre-existing match.
+        """Check that the legacy keys join no ACS row, so the fix is real.
 
-        The legacy keys are DERIVED: each panel key's pre-image under the
-        bijection, i.e. exactly the key that tract would carry without the rename.
-        Intersecting the panel's own keys with the ACS universe would prove
-        nothing: the panel carries planning-region keys (see
-        test_every_ct_panel_tract_is_a_harmonised_identity), so the intersection
-        would be the full CT set.
+        The legacy keys are each panel key's pre-image under the bijection,
+        the key the tract would carry without the rename. The panel's own
+        keys are already planning-region keys and would match in full.
         """
         ct = self._ct_panel()
         acs = os.path.join(_PROC, "acs_analysis_2024.parquet")
@@ -409,11 +405,10 @@ class TestTheStagesDeclareTheNewInput:
 # ===========================================================================
 # RESIDUAL-VINTAGE ROUTING
 # ===========================================================================
-# The four Connecticut tracts involved, verified against the official Census
-# 2010<->2020 relationship file (ctr01/ctr03 in the diagnostics directory).
-# Each is a retired 2010 code that split into exactly two 2020 successors, and
-# both successors carry Connecticut LEGACY county codes until core_geo renames
-# them.
+# Four Connecticut tracts, each a retired 2010 code that split into two 2020
+# successors with legacy county codes until core_geo renames them.
+# test_the_successors_are_the_official_ones checks the pairs against the
+# Census 2010-2020 relationship file.
 CT_RESIDUAL_VINTAGE_TRACTS: dict[str, tuple[str, str]] = {
     "09001050300": ("09001050301", "09001050302"),
     "09007680100": ("09007680101", "09007680102"),
@@ -423,6 +418,20 @@ CT_RESIDUAL_VINTAGE_TRACTS: dict[str, tuple[str, str]] = {
 
 
 def _unmatched_frame(fips: list[str], policies: list[float] | None = None):
+    """Build a frame of unmatched tracts.
+
+    Parameters
+    ----------
+    fips : list of str
+        Tract GEOIDs.
+    policies : list of float or None, optional
+        Policy count per tract; 1.0 each when None.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Columns fips11 and n_policies.
+    """
     return pd.DataFrame({
         "fips11": fips,
         "n_policies": policies if policies is not None else [1.0] * len(fips),
@@ -430,12 +439,15 @@ def _unmatched_frame(fips: list[str], policies: list[float] | None = None):
 
 
 class TestTheTwoPropertiesAreIndependent:
-    """Requirement 7. A tract can be BOTH a CT identifier problem and a
-    2010->2020 vintage problem, and the classifier must not let the first label
-    erase the second."""
+    """Check that a CT label does not erase a 2010-vintage problem.
+
+    A tract can have a CT identifier problem and a 2010-2020 vintage
+    problem at once.
+    """
 
     @staticmethod
     def _classify(fips, *, raw_acs_fips=frozenset(), crosswalk_2010=None):
+        """Classify unmatched tracts with 07's diagnose_unmatched_tracts."""
         eq = _load_stage("07_acs_nfip_match.py", "_ct_cls")
         return eq.diagnose_unmatched_tracts(
             _unmatched_frame(list(fips)), set(raw_acs_fips), 2024,
@@ -448,28 +460,31 @@ class TestTheTwoPropertiesAreIndependent:
             "absorbed by the ct_reorg label and can never reach the rescue")
 
     def test_a_ct_tract_the_crosswalk_does_not_know_stays_ct_reorg(self):
-        """ct_reorg keeps its meaning: a CT identifier the rename could not
-        resolve AND the rescue cannot reach."""
+        """Check that ct_reorg means unresolved by the rename and the rescue."""
         out = self._classify(["09001990000"], crosswalk_2010={"09001050300"})
         assert out["category"].iloc[0] == "ct_reorg"
 
     def test_without_the_crosswalk_the_classification_is_the_old_one(self):
-        """The parameter defaults to None, and that default must reproduce the
-        pre-change behaviour exactly - otherwise every caller that does not pass
-        it silently changes."""
+        """Check that the default None keeps the classification without it.
+
+        Otherwise every caller that does not pass the crosswalk would change
+        silently.
+        """
         out = self._classify(["09001050300"])
         assert out["category"].iloc[0] == "ct_reorg"
 
     def test_a_non_ct_tract_is_unaffected_by_the_crosswalk_argument(self):
-        """Requirement 9, at the unit level: the CT route is gated on the CT
-        prefix, so supplying the crosswalk cannot move a non-CT tract."""
+        """Check that the crosswalk cannot move a non-CT tract.
+
+        The CT route is gated on the CT prefix.
+        """
         non_ct = ["36061000100", "01001020100"]
         a = self._classify(non_ct, crosswalk_2010=set(non_ct))
         b = self._classify(non_ct)
         pd.testing.assert_series_equal(a["category"], b["category"])
 
     def test_every_row_gets_exactly_one_category_and_none_is_discarded(self):
-        """Requirements 1 and 2. Nothing may vanish between input and output."""
+        """Check that no row vanishes between input and output."""
         fips = (list(CT_RESIDUAL_VINTAGE_TRACTS) + ["09001990000", "72001000100",
                                                     "36061000100", "01001020100"])
         out = self._classify(fips, raw_acs_fips={"36061000100"},
@@ -483,7 +498,7 @@ class TestTheTwoPropertiesAreIndependent:
 
 @needs_census
 class TestTheOrderIsForcedByTheIdentifiers:
-    """Requirement 8, and Phase 3 of the brief: decided from live identifiers."""
+    """Check on live identifiers that the vintage rescue must run first."""
 
     def test_a_retired_2010_ct_code_is_not_in_the_bijection(self):
         m = core_geo.ct_tract_map(XWALK, CTREL)
@@ -516,8 +531,7 @@ class TestTheOrderIsForcedByTheIdentifiers:
                 f"{legacy}: successors {renamed} are not all in the ACS file")
 
     def test_the_successors_are_the_official_ones(self):
-        """The successor pairs are read from the Census relationship file, not
-        from the constant above."""
+        """Check the successor pairs against the Census relationship file."""
         rel = pd.read_csv(XWALK, sep="|", dtype=str, encoding="utf-8-sig",
                           usecols=["GEOID_TRACT_10", "GEOID_TRACT_20"])
         rel["GEOID_TRACT_10"] = rel["GEOID_TRACT_10"].str.zfill(11)
@@ -530,20 +544,17 @@ class TestTheOrderIsForcedByTheIdentifiers:
 
 
 class TestTheRescueRenamesItsSuccessors:
-    """Requirement 5, on a fixture so it never skips."""
+    """Check that the vintage rescue renames the CT successors."""
 
 
     @needs_census
     def test_the_rescue_produces_one_row_per_retired_tract(self, tmp_path):
-        """Requirement 9: no new duplicate final GEOIDs. A split tract has two
-        successors and must still come back as ONE row on its own key.
+        """Check that a split tract comes back as one row on its own key.
 
-        Three of these four CT tracts are pure splits and are reconstructed;
-        09009180100 is many_to_many — one of its successors also contains
-        another 2010 tract — so it is excluded as vintage_requires_allocation
-        rather than having that successor's households summed into it. The test
-        pins the one-row-per-tract property on the tracts that legitimately get
-        one.
+        Three of the four CT tracts are pure splits and are reconstructed.
+        09009180100 is many_to_many (one successor also contains another
+        2010 tract), so it is excluded as vintage_requires_allocation
+        rather than having that successor's households summed into it.
         """
         eq = _load_stage("07_acs_nfip_match.py", "_ct_rescue3")
         acs_path = os.path.join(_PROC, "acs_analysis_2024.parquet")
@@ -565,17 +576,17 @@ class TestTheRescueRenamesItsSuccessors:
             topology=topo)
         assert set(rescued["fips11"]) == pure
         assert rescued["fips11"].is_unique
-        # the fourth is excluded on purpose, and says so
+        # The fourth is excluded with its reason.
         assert set(rest["fips11"]) == set(CT_RESIDUAL_VINTAGE_TRACTS) - pure
         assert (rest["vintage_outcome"] == eq.VINTAGE_REQUIRES_ALLOCATION).all()
-        # Requirement 7/8: the NFIP quantity is carried, never recomputed.
+        # The NFIP quantity is carried, never recomputed.
         assert float(rescued["n_policies"].sum()) == sum(policies[g] for g in pure)
         # Only the ACS side is reconstructed.
         assert rescued["median_hh_income"].notna().all()
 
     @needs_census
     def test_without_the_ct_rename_the_same_call_rescues_nothing(self):
-        """Anti-vacuity for the test above: the rename is what makes it work."""
+        """Check that the rescue recovers nothing without the CT rename."""
         eq = _load_stage("07_acs_nfip_match.py", "_ct_rescue4")
         acs_path = os.path.join(_PROC, "acs_analysis_2024.parquet")
         if not os.path.exists(acs_path):
@@ -585,7 +596,7 @@ class TestTheRescueRenamesItsSuccessors:
         df_acs["fips11"] = df_acs["fips11"].astype(str)
         df_vintage = _unmatched_frame(list(CT_RESIDUAL_VINTAGE_TRACTS))
         # The topology is CT-harmonised (a rename changes no cardinality), but
-        # the RESCUE is not: its successors stay legacy-coded and match no ACS
+        # the rescue is not: its successors stay legacy-coded and match no ACS
         # row, so even the exact-partition tracts recover nothing.
         topo = core_geo.classify_vintage_topology(XWALK, CTREL)
         rescued, rest = eq.rescue_vintage_tracts(
@@ -597,13 +608,14 @@ class TestTheRescueRenamesItsSuccessors:
 
 @needs_census
 class TestStage07AndStage10AgreeOnTheGeography:
-    """Requirement 6, stated as what the data actually supports.
+    """Check that stages 07 and 10 agree on the successor geography.
 
-    The two stages do NOT produce the same key for a SPLIT tract, and that is
-    pre-existing national behaviour rather than anything Connecticut-specific:
-    Stage 10 ALLOCATES a retired tract across its successors, Stage 07's rescue
-    keeps one row on the retired GEOID and reconstructs its income. What they
-    must agree on is the underlying GEOGRAPHY - the successor identities."""
+    The two stages give a split tract different keys, nationally and not
+    only in Connecticut: Stage 10 allocates a retired tract across its
+    successors, while Stage 07's rescue keeps one row on the retired GEOID
+    and reconstructs its income. They must agree on the successor
+    identities.
+    """
 
     def test_both_stages_resolve_the_same_successor_geoids(self):
         ind = _load_stage("10_SQ2_indicators.py", "_ct_s10")
@@ -623,8 +635,7 @@ class TestStage07AndStage10AgreeOnTheGeography:
         assert counts["split"] == len(CT_RESIDUAL_VINTAGE_TRACTS)
 
     def test_stage_10_conserves_the_allocated_totals(self):
-        """Requirement 8 on the Stage-10 side: allocation moves quantities
-        between keys, it does not create or destroy them."""
+        """Check that Stage 10's allocation conserves the totals."""
         ind = _load_stage("10_SQ2_indicators.py", "_ct_s10b")
         df = pd.DataFrame({
             "fips11": list(CT_RESIDUAL_VINTAGE_TRACTS),
@@ -639,8 +650,11 @@ class TestStage07AndStage10AgreeOnTheGeography:
 
 
 class TestSnapshotCountingUnit:
-    """Requirement 12. The canonical mode is snapshot, so one record is a POLICY
-    IN FORCE and no new output may call it a policy term."""
+    """Check that CT output uses the project's counting-unit label.
+
+    Under the canonical IN_FORCE_MODE "snapshot" one record is a policy in
+    force, and counting_unit_label must not call it a policy term.
+    """
 
     def test_the_canonical_label_is_the_only_definition(self):
         eq = _load_stage("07_acs_nfip_match.py", "_ct_cu")

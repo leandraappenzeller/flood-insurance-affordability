@@ -1,29 +1,17 @@
-"""regression_compare.py - the comparison primitives of the two change ledgers
+"""Comparison primitives shared by the SQ1 and SQ2 change ledgers.
 
-COVERS    -
-PINS      -
-FIXTURES  -
-DATA      -
-REGISTER  -
+tests/test_sq1_regression.py and tests/test_sq2_regression.py compare
+frozen baselines with the working tree, and a ledger licenses the changes
+they find. This module decides once what counts as a change: a JSON
+manifest is compared leaf by leaf outside the volatile keys, a CSV or
+parquet table column by column within RTOL, and a ledger entry licenses a
+key, a column or a JSON subtree.
 
-tests/test_sq1_regression.py and tests/test_sq2_regression.py compare frozen
-baselines with the working tree and let a ledger license the changes they find.
-The primitives that decide WHAT COUNTS AS A CHANGE live here, once:
-
-  * a JSON manifest is flattened to slash-paths and compared leaf by leaf
-    (_flatten, _leaves_equal, diff_json), outside the keys that cannot be
-    identical between two runs (VOLATILE_MANIFEST_KEYS, _is_volatile);
-  * a CSV or parquet table is compared column by column within RTOL
-    (_columns_equal, diff_csv, diff_parquet), a changed row count being the
-    pseudo-column "*";
-  * a changed key or column is licensed by a ledger entry that names it, or
-    a whole JSON subtree of it (is_licensed).
-
-Nothing here chooses a ledger, a baseline or a path. The leaf, column and
-licence primitives are pure functions of their arguments and of the two
-constants below; the three diff functions read the two files they are handed,
-and nothing else. Each suite keeps its own ledger, baseline, artefact list and
-the dispatch by artefact kind.
+Notes
+-----
+The module chooses no ledger, baseline or path; each suite keeps its own.
+The leaf, column and licence functions are pure, and the diff functions
+read only the two files they are given.
 """
 
 from __future__ import annotations
@@ -35,43 +23,30 @@ import numpy as np
 import pandas as pd
 
 # Relative tolerance for numeric comparison. Float round-tripping through CSV
-# text is exact well below this, so a difference above it is a real change,
-# never formatting noise.
+# text is exact well below this, so a larger difference is a real change.
 RTOL: float = 1e-12
 
 # =============================================================
 # THE IGNORE LIST
 # =============================================================
-# Manifest keys that CANNOT be identical between two runs of identical code, and
-# whose difference therefore says nothing about BEHAVIOUR. Compared as
-# slash-joined paths into the JSON tree. Anything not listed here IS compared.
-# An entry may carry "[*]" where a list index stands; see _volatile_entry_matches.
+# Manifest keys, as slash-joined paths, that must differ between two runs of
+# identical code on identical inputs and so say nothing about behaviour. A key
+# belongs here only under that rule; every other key is compared. An entry may
+# carry "[*]" where a list index stands (see _volatile_entry_matches).
 #
-# /environment is here because an interpreter difference is a fact about
-# provenance, not about whether the code moved a number; a ledger entry for it
-# would be a standing licence and would blind both suites to environment drift.
-# The concern is SPLIT instead: the ledgers do not ask it, and
-# tests/test_environment_agreement.py asks it directly, of every manifest under
-# output/, against the interpreter actually running.
-#
-# The rule for adding to this list: a key belongs here only if two runs of
-# IDENTICAL code on IDENTICAL inputs must differ in it. Anything that can be
-# identical across such runs is a result and must be compared.
+# /environment is here because a ledger entry for it would be a standing
+# licence that hides environment drift; tests/test_environment_agreement.py
+# checks every manifest under output/ against the running interpreter instead.
 VOLATILE_MANIFEST_KEYS: tuple[str, ...] = (
     "/executed_utc",        # wall-clock time of the run
     "/runtime_seconds",     # wall-clock duration of the run
     "/git",                 # commit, branch and working-tree state
-    "/environment",         # interpreter, platform and package versions —
-                            # checked by test_environment_agreement.py instead
+    "/environment",         # interpreter, platform and package versions
     "/provenance/inputs[*]/modified_utc",
-                            # the modification time each input file carried
-                            # on disk when the stage read it. A byte-identical
-                            # rewrite of an input gives it a new stamp and
-                            # changes nothing the stage computes; the record's
-                            # path, sha256 and size_bytes stay compared, and
-                            # core_io.assert_producer_inputs_current re-hashes
-                            # the inputs a producer recorded, so the stamp is
-                            # provenance, not content
+                            # file mtime at read time: a byte-identical rewrite
+                            # changes it; path, sha256 and size_bytes stay
+                            # compared, and core_io.assert_producer_inputs_current
+                            # re-hashes the recorded inputs
 )
 
 
@@ -80,25 +55,35 @@ VOLATILE_MANIFEST_KEYS: tuple[str, ...] = (
 # =============================================================
 
 def is_licensed(name: str, licensed: set[str]) -> bool:
-    """Whether one changed column / JSON key is covered by the ledger.
+    """Check whether a ledger entry covers one changed column or JSON key.
 
-    An entry ending in `/*` licenses a whole JSON SUBTREE. That exists for one
-    honest reason: a manifest key like `/outputs[7]` is a position in a list, and
-    when the list changes length every later index differs. Declaring forty
-    shifted indices would describe the shift rather than the change. `/outputs/*`
-    says what actually happened — this run writes a different set of files — and
-    is still scoped to that one key, never to the manifest as a whole.
+    Parameters
+    ----------
+    name : str
+        Changed column name or slash-path of a JSON key.
+    licensed : set of str
+        Ledger entries.
 
-    An entry may also carry "[*]" where a list index stands
-    ("/inputs[*]/content_sha256"); it then licenses that key at every index,
-    and the key's own subtree, nothing else.
+    Returns
+    -------
+    bool
+        True when an entry names `name` or a subtree containing it.
+
+    Notes
+    -----
+    An entry ending in `/*` licenses a whole JSON subtree. A key such as
+    `/outputs[7]` is a list position, and when the list changes length
+    every later index differs; `/outputs/*` declares the real change (a
+    different set of files) and stays scoped to that one key. An entry
+    with "[*]" where a list index stands ("/inputs[*]/content_sha256")
+    licenses that key at every index, and its subtree.
     """
     if name in licensed:
         return True
     for entry in licensed:
         if "[*]" in entry and not entry.endswith("/*"):
-            # "/inputs[*]/content_sha256": any list index at the [*] position,
-            # the same matcher the volatile list uses (D4.1).
+            # Any list index at the [*] position, matched like the volatile
+            # list.
             if _volatile_entry_matches(entry, name):
                 return True
             continue
@@ -117,13 +102,26 @@ def is_licensed(name: str, licensed: set[str]) -> bool:
 # =============================================================
 
 def _flatten(obj: object, prefix: str = "") -> dict[str, object]:
-    """A JSON tree as {slash-path: leaf value}.
+    """Flatten a JSON tree to a mapping of slash-paths to leaf values.
 
-    An EMPTY dict or list is itself a leaf, valued by the empty container: a
-    container with no children would otherwise yield no key path at all, and a
-    key that is present and empty, absent, filling from empty or emptying would
-    compare as unchanged. A non-empty container still contributes no leaf of its
-    own; its children do."""
+    Parameters
+    ----------
+    obj : object
+        JSON value (dict, list or scalar).
+    prefix : str, default ""
+        Path of `obj` within the whole tree.
+
+    Returns
+    -------
+    dict
+        Leaf values keyed by path; a list index is written "[i]".
+
+    Notes
+    -----
+    An empty dict or list is itself a leaf. Without that, a key that is
+    empty, absent, filling or emptying would compare as unchanged. A
+    non-empty container adds no leaf of its own; its children do.
+    """
     out: dict[str, object] = {}
     if isinstance(obj, dict):
         if not obj:
@@ -141,18 +139,42 @@ def _flatten(obj: object, prefix: str = "") -> dict[str, object]:
 
 
 def _is_volatile(key: str) -> bool:
+    """Check whether a leaf path falls under VOLATILE_MANIFEST_KEYS.
+
+    Parameters
+    ----------
+    key : str
+        Slash-path of a JSON leaf.
+
+    Returns
+    -------
+    bool
+        True when any volatile entry matches `key`.
+    """
     return any(_volatile_entry_matches(v, key) for v in VOLATILE_MANIFEST_KEYS)
 
 
 def _volatile_entry_matches(entry: str, key: str) -> bool:
-    """One entry of VOLATILE_MANIFEST_KEYS against one leaf path.
+    """Match one volatile-key entry against one leaf path.
 
-    An entry is a subtree stem: it covers the key itself, a child reached by a
-    key ("/x/y") and a child reached by a list index ("/x[3]"). An entry may
-    carry "[*]" where a list index stands; it then matches any "[<digits>]" at
-    that position and is otherwise the same stem. No other wildcard exists:
-    _flatten writes an index as "[<digits>]" and never a literal "*", so an
-    entry spelled with "/*" matches nothing.
+    Parameters
+    ----------
+    entry : str
+        Subtree stem, optionally with "[*]" where a list index stands.
+    key : str
+        Slash-path of a JSON leaf.
+
+    Returns
+    -------
+    bool
+        True when `key` is the stem itself or a child of it.
+
+    Notes
+    -----
+    A child is reached by a key ("/x/y") or a list index ("/x[3]"). "[*]"
+    matches any "[<digits>]" at its position. No other wildcard exists:
+    `_flatten` never writes a literal "*", so an entry with "/*" matches
+    nothing.
     """
     if "[*]" not in entry:
         return key == entry or key.startswith(entry + "/") or key.startswith(entry + "[")
@@ -162,11 +184,22 @@ def _volatile_entry_matches(entry: str, key: str) -> bool:
 
 
 def _leaves_equal(a: object, b: object) -> bool:
-    """Whether two JSON leaves are equal, counting NaN as equal to NaN.
+    """Check whether two JSON leaves are equal, counting NaN as equal to NaN.
 
-    A manifest legitimately stores NaN where a quantity does not exist, and
-    plain `!=` reports NaN != NaN, which would flag every such field as changed
-    on every run.
+    A manifest stores NaN where a quantity does not exist, and plain `!=`
+    would flag every such field as changed on every run.
+
+    Parameters
+    ----------
+    a : object
+        Old leaf value.
+    b : object
+        New leaf value.
+
+    Returns
+    -------
+    bool
+        True when equal; two floats are compared within RTOL.
     """
     if isinstance(a, float) and isinstance(b, float):
         if np.isnan(a) and np.isnan(b):
@@ -183,13 +216,25 @@ _BYTE_FIELDS: tuple[str, ...] = ("sha256", "size_bytes")
 
 
 def _drop_byte_fields_where_content_equal(old: dict, new: dict) -> None:
-    """F-135 (D4.1, 2026-10-06): an input record that carries content_sha256 on
-    BOTH sides, with the same value, is compared by content: its sha256 and
-    size_bytes are removed from both trees before flattening. Only untracked
-    intermediates carry content_sha256 (core_io.content_digest_eligible), so a
-    raw extract or a tracked table is still compared byte for byte, and a
-    record whose content moved still shows its byte fields as changed.
-    Records are paired by path, not by position. Mutates both trees."""
+    """Remove byte fields from input records whose content digest agrees.
+
+    An input record with the same content_sha256 on both sides is compared
+    by content: its sha256 and size_bytes are removed from both trees.
+    Only untracked intermediates carry content_sha256
+    (core_io.content_digest_eligible), so a raw extract or a tracked table
+    is still compared byte for byte.
+
+    Parameters
+    ----------
+    old : dict
+        Baseline manifest tree; modified in place.
+    new : dict
+        Working-tree manifest tree; modified in place.
+
+    Notes
+    -----
+    Records are paired by path, not by position.
+    """
     for keys in _INPUT_LISTS:
         lo, ln = old, new
         for k in keys:
@@ -211,9 +256,21 @@ def _drop_byte_fields_where_content_equal(old: dict, new: dict) -> None:
 
 
 def diff_json(old_path: str, new_path: str) -> set[str]:
-    """The set of non-volatile JSON key paths that differ. An input record whose
-    content digest is equal on both sides is compared by content only
-    (_drop_byte_fields_where_content_equal)."""
+    """Return the non-volatile key paths that differ between two JSON files.
+
+    Parameters
+    ----------
+    old_path : str
+        Baseline JSON file.
+    new_path : str
+        Working-tree JSON file.
+
+    Returns
+    -------
+    set of str
+        Slash-paths of the changed leaves. An input record with equal
+        content digests is compared by content only.
+    """
     with open(old_path, encoding="utf-8") as fh:
         old_tree = json.load(fh)
     with open(new_path, encoding="utf-8") as fh:
@@ -228,8 +285,21 @@ def diff_json(old_path: str, new_path: str) -> set[str]:
 
 
 def _columns_equal(a: pd.Series, b: pd.Series) -> bool:
-    """Whether one column is unchanged: numerics within RTOL, everything else
-    exactly, with NaN counted as equal to NaN in both cases."""
+    """Check whether a column is unchanged.
+
+    Parameters
+    ----------
+    a : pandas.Series
+        Baseline column.
+    b : pandas.Series
+        Working-tree column.
+
+    Returns
+    -------
+    bool
+        True when numeric columns agree within RTOL and other columns
+        exactly, with NaN equal to NaN.
+    """
     if len(a) != len(b):
         return False
     if pd.api.types.is_numeric_dtype(a) and pd.api.types.is_numeric_dtype(b):
@@ -242,16 +312,30 @@ def _columns_equal(a: pd.Series, b: pd.Series) -> bool:
 
 
 def diff_csv(old_path: str, new_path: str, comment: str | None = None) -> set[str]:
-    """The set of column names that differ between two CSVs.
+    """Return the column names that differ between two CSV files.
 
-    A changed ROW COUNT cannot be attributed to any single column, so it is
-    reported as the pseudo-column "*", which only a ("*",) ledger entry can
-    license. That is deliberate: a table that gained or lost rows is a
-    structural change and must be declared as one.
+    Parameters
+    ----------
+    old_path : str
+        Baseline CSV file.
+    new_path : str
+        Working-tree CSV file.
+    comment : str or None, optional
+        Comment character passed to pandas; '#' skips a leading comment
+        header, None reads every line as data.
 
-    *comment* is handed to pandas: a suite whose baselined CSVs carry a leading
-    '#' comment header reads them with comment='#'; None reads every line as
-    data.
+    Returns
+    -------
+    set of str
+        Changed, added or removed columns, or "*" when the row count
+        changed.
+
+    Notes
+    -----
+    A changed row count cannot be attributed to one column, so it is
+    reported as the pseudo-column "*", which only a ("*",) ledger entry
+    licenses: a table that gained or lost rows must be declared as a
+    structural change.
     """
     old = pd.read_csv(old_path, comment=comment)
     new = pd.read_csv(new_path, comment=comment)
@@ -266,7 +350,21 @@ def diff_csv(old_path: str, new_path: str, comment: str | None = None) -> set[st
 
 
 def diff_parquet(old_path: str, new_path: str) -> set[str]:
-    """The set of column names that differ between two parquet files."""
+    """Return the column names that differ between two parquet files.
+
+    Parameters
+    ----------
+    old_path : str
+        Baseline parquet file.
+    new_path : str
+        Working-tree parquet file.
+
+    Returns
+    -------
+    set of str
+        Changed, added or removed columns, or "*" when the row count
+        changed.
+    """
     old = pd.read_parquet(old_path)
     new = pd.read_parquet(new_path)
     changed = (set(old.columns) ^ set(new.columns))

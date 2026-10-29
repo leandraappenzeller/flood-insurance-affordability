@@ -1,42 +1,19 @@
-"""test_nfip_v2_provenance_pull.py - the NFIP v2 re-pull's parsers
+"""Tests for the parsers and validators of the NFIP v2 re-pull script.
 
-COVERS    scripts/nfip_v2_provenance_pull.py; nfip_universes
-PINS      source text read by the tests (text pins)
-FIXTURES  datasets_payload, good_entry, good_doc
-DATA      synthetic only (no network, no data/raw)
-REGISTER  D-G
+scripts/nfip_v2_provenance_pull.py downloads a 4.9 GB file from a service
+that is deprecated and will be withdrawn on 2026-10-15. The tests pin the
+metadata parser, which must pick the v2 record from a list of all dataset
+versions; the provenance-JSON validator, which must reject a malformed
+document before core_io.provenance_block() embeds it in every stage
+manifest; and the schema comparison, which must report a renamed or
+retyped column. A drift guard re-derives the 44 required field names,
+transcribed into the script because it runs before `config` exists, from
+src/00_nfip_data_load.py and nfip_universes.
 
-PURPOSE
--------
-`scripts/nfip_v2_provenance_pull.py` downloads a 4.9 GB file from a service
-that is deprecated and will be withdrawn on 2026-10-15. Nothing here touches
-that service: every test runs against fixtures built in-process, so the suite
-stays runnable after v2 is gone and stays honest while it is up (a test that
-silently depends on a live endpoint reports the endpoint's health, not the
-code's).
-
-WHAT IS UNDER TEST, AND WHY THESE THREE THINGS
-----------------------------------------------
-  1. THE METADATA PARSER. It picks one record out of a list that contains every
-     VERSION of the dataset. Taking `[0]` would work today and write the wrong
-     `lastDataSetRefresh` into a provenance file the moment FEMA lists a v4 —
-     an error that produces a plausible date, not a crash, so only a test finds it.
-
-  2. THE PROVENANCE-JSON SCHEMA. `core_io.provenance_block()` embeds
-     `data/provenance.json` VERBATIM into every stage manifest. A malformed or
-     half-filled document therefore propagates into artefacts that are frozen
-     and compared against baselines. The validator has to reject before the
-     write, and these tests are what say it does.
-
-  3. THE SCHEMA-CAST TABLE. This route converts nothing, so the cast table's job
-     is purely to REPORT what FEMA changed. Its failure mode is silence — a
-     renamed column reported as "identical" — which is exactly the failure a
-     nine-hour pipeline run should not discover for us.
-
-Plus one drift guard: the 44 required field names are transcribed into the
-script (it must run before `config` exists), and `test_field_lists_match_the_stages`
-re-derives them from `src/00_*.py` and `src/03_*.py` so the transcription cannot
-rot without the suite saying so.
+Notes
+-----
+Synthetic data only: no network and no data/raw, so the tests stay
+runnable after the v2 service is gone.
 """
 
 from __future__ import annotations
@@ -57,7 +34,13 @@ SCRIPT_PATH = os.path.join(REPO_ROOT, "scripts", "nfip_v2_provenance_pull.py")
 
 
 def _load_module():
-    """Import the script by path: `scripts/` is not a package."""
+    """Import the script by path, because scripts/ is not a package.
+
+    Returns
+    -------
+    module
+        The loaded script.
+    """
     spec = importlib.util.spec_from_file_location("nfip_v2_provenance_pull",
                                                   SCRIPT_PATH)
     assert spec is not None and spec.loader is not None
@@ -70,12 +53,18 @@ pull = _load_module()
 
 
 # =============================================================
-# FIXTURES — shaped like the real replies, trimmed to what is read
+# FIXTURES: shaped like the real replies, trimmed to what is read
 # =============================================================
 
 @pytest.fixture
 def datasets_payload() -> dict:
-    """A `DataSets` reply carrying TWO versions, as the live endpoint does."""
+    """Return a DataSets reply that carries two versions, as the endpoint does.
+
+    Returns
+    -------
+    dict
+        The reply, with a v1 and a v2 record.
+    """
     return {
         "metadata": {"count": 2},
         "DataSets": [
@@ -109,7 +98,13 @@ def datasets_payload() -> dict:
 
 @pytest.fixture
 def good_entry() -> dict:
-    """A valid provenance entry with placeholder digests."""
+    """Build a valid provenance entry with placeholder digests.
+
+    Returns
+    -------
+    dict
+        The entry from `build_entry`.
+    """
     return pull.build_entry(
         pull_timestamp_utc="2026-08-25T09:44:12+00:00",
         last_data_set_refresh="2026-06-01T23:31:01.731Z",
@@ -124,7 +119,18 @@ def good_entry() -> dict:
 
 @pytest.fixture
 def good_doc(good_entry) -> dict:
-    """A valid provenance document holding good_entry."""
+    """Return a valid provenance document that holds `good_entry`.
+
+    Parameters
+    ----------
+    good_entry : dict
+        The `good_entry` fixture.
+
+    Returns
+    -------
+    dict
+        The document, keyed by schema_version, generated_utc and entries.
+    """
     return {"schema_version": "1.0",
             "generated_utc": "2026-08-25T10:00:00+00:00",
             "entries": {pull.RAW_RELPATH: good_entry}}
@@ -209,7 +215,7 @@ class TestProvenanceSchema:
             assert key in good_entry
 
     def test_the_five_D_G_fields_are_required(self):
-        """D-G item 1 names these five; they are not optional."""
+        """Check that the five core provenance fields are required."""
         for key in ("pull_timestamp_utc", "last_data_set_refresh", "sha256",
                     "endpoint", "filter"):
             assert key in pull.REQUIRED_ENTRY_KEYS
@@ -253,7 +259,7 @@ class TestProvenanceSchema:
             pull.validate_provenance_document(good_doc)
 
     def test_the_document_round_trips_through_json(self, good_doc):
-        """It is written with json.dump and read back by core_io."""
+        """Check the round trip; the script writes with json.dump."""
         reloaded = json.loads(json.dumps(good_doc))
         pull.validate_provenance_document(reloaded)
         assert reloaded["entries"][pull.RAW_RELPATH]["filter"] is None
@@ -269,7 +275,7 @@ class TestMergeProvenance:
 
     def test_unrelated_entries_survive_an_nfip_only_repull(self, good_doc,
                                                            good_entry):
-        """Task 4's ACS and NRI rows must not be dropped by a later NFIP pull."""
+        """Check that ACS and NRI entries survive a later NFIP pull."""
         acs = dict(good_entry, sha256="c" * 64, endpoint="https://acs.invalid")
         good_doc["entries"]["data/raw/acs_B19013_2023.parquet"] = acs
         merged = pull.merge_provenance(
@@ -280,7 +286,7 @@ class TestMergeProvenance:
 
     def test_an_entry_is_replaced_wholesale_never_deep_merged(self, good_doc,
                                                               good_entry):
-        """A new sha256 beside an old pull date is worse than either alone."""
+        """Check replacement; a new sha256 beside an old pull date would mislead."""
         fresh = pull.build_entry(
             pull_timestamp_utc="2026-09-01T00:00:00+00:00",
             last_data_set_refresh="2026-06-01T23:31:01.731Z",
@@ -364,7 +370,7 @@ class TestSchemaComparison:
         assert out["identical"] is False
 
     def test_this_route_declares_no_casts(self):
-        """The bulk parquet is stored as served, so the cast list stays empty."""
+        """Check the empty cast list; the bulk parquet is stored as served."""
         assert pull.compare_schemas(OLD, dict(OLD), REQ)["casts_applied"] == []
 
 
@@ -376,7 +382,7 @@ class TestSchemaHash:
         assert re.fullmatch(r"[0-9a-f]{64}", h)
 
     def test_column_order_does_not_change_the_hash(self):
-        """Every stage reads by name, so a reorder is not a schema change."""
+        """Check order independence; every stage reads columns by name."""
         reordered = {k: OLD[k] for k in reversed(list(OLD))}
         assert pull.schema_hash(reordered) == pull.schema_hash(OLD)
 
@@ -395,7 +401,7 @@ class TestSchemaHash:
 
 
 # =============================================================
-# 4. DRIFT GUARD — the transcribed field lists vs the stages themselves
+# 4. DRIFT GUARD: the transcribed field lists vs the stages
 # =============================================================
 
 class TestRequiredFields:
@@ -412,9 +418,8 @@ class TestRequiredFields:
     def test_field_lists_match_the_stages(self):
         """Re-derive both lists from src/ and fail if the transcription drifted.
 
-        D4.4: stage 00's columns are its SELECT_COLUMNS constant, read from the
-        loaded module (00's pipeline is behind __main__), not parsed out of the
-        query text.
+        Stage 00's columns are its SELECT_COLUMNS constant, read from the
+        loaded module (00's pipeline is behind __main__).
         """
         s00 = os.path.join(REPO_ROOT, "src", "00_nfip_data_load.py")
         s03 = os.path.join(REPO_ROOT, "src", "03_nfip_filters_applied.py")
@@ -432,15 +437,11 @@ class TestRequiredFields:
             "the stage-00 field list in scripts/nfip_v2_provenance_pull.py has "
             "drifted from src/00_nfip_data_load.py")
 
-        # Stage 03's filter clauses come from `src/nfip_universes.py`, so that
-        # the stage-00 occupancy selector and filter 18 — opposite statements
-        # about the same field — cannot drift apart. The fields are therefore
-        # derived from the GENERATED SQL rather than from either file's text,
-        # which is also what makes this survive a move of the clauses.
-        #
-        # `id` comes back too: it is the join key (`ON k.id = r.id`), not a
-        # filter variable, and it is carried in the stage-00 list, so the union
-        # is what has to cover it.
+        # Stage 03's filter clauses come from src/nfip_universes.py, so the
+        # fields are derived from the generated SQL rather than from either
+        # file's text. `id` comes back too: it is the join key
+        # (`ON k.id = r.id`), not a filter variable, and the stage-00 list
+        # carries it.
         text03 = Path(s03).read_text(encoding="utf-8")
         assert "nfip_universes.explore_filter_clauses" in text03, (
             "stage 03 no longer builds its filters from nfip_universes, so this "
@@ -460,8 +461,8 @@ class TestRequiredFields:
         assert derived03 - {"id"} == set(pull.STAGE03_FIELDS), (
             "the stage-03 field list in scripts/nfip_v2_provenance_pull.py has "
             "drifted from the filter clauses in src/nfip_universes.py")
-        # The property that actually matters: nothing stage 03 reads off the raw
-        # file is missing from the union the pull verifies.
+        # Nothing stage 03 reads off the raw file may be missing from the
+        # union the pull verifies.
         assert derived03 <= set(pull.required_fields()), (
             "stage 03 reads a raw column the re-pull does not verify: "
             f"{sorted(derived03 - set(pull.required_fields()))}")
@@ -480,18 +481,18 @@ class TestRequiredFields:
 class TestPullConstants:
 
     def test_the_user_agent_is_not_a_browser_string(self):
-        """Measured 2026-08-25: Mozilla/... gets 403 from the bulk-download path."""
+        """Check the agent; Mozilla/... got 403 from the bulk path (2026-08-25)."""
         assert "Mozilla" not in pull.USER_AGENT
 
     def test_the_filter_is_none_meaning_the_full_dataset(self):
         assert pull.PULL_FILTER is None
 
     def test_the_metadata_endpoint_is_v1(self):
-        """/api/open/v2/DataSets is a 404; the metadata endpoint stayed at v1."""
+        """Check v1; /api/open/v2/DataSets returns 404."""
         assert "/v1/DataSets" in pull.META_URL
 
     def test_the_provenance_path_matches_core_io(self):
-        """`core_io.PROVENANCE_FILE` is what stage manifests embed."""
+        """Check the path against core_io.PROVENANCE_FILE, which manifests embed."""
         core_io_text = Path(os.path.join(REPO_ROOT, "src", "core_io.py")).read_text(
             encoding="utf-8")
         assert 'PROVENANCE_FILE' in core_io_text

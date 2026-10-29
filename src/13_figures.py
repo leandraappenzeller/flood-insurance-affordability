@@ -1,72 +1,42 @@
-"""13_figures.py - the thesis figures for methods and data, SQ1 and SQ2
+"""Draw the thesis figures for methods and data, SQ1 and SQ2.
 
-PURPOSE   Draws the thesis figures of stage 13 from declared inputs, one
-          function per figure family, everything else decided by one registry.
-          The registry holds the figures the thesis shows (Sections 4.1 and
-          4.2, Appendices A, C, D, E and G) and the two Choi et al. (2024)
-          figures kept for Appendix G; every other figure was removed on
-          2026-10-28 (CL-5.2). Geography: every GEOID is padded, cut and joined
-          through core_geo. C20: the SQ2 threshold figures draw
-          07b_tract_units.py's UNITS (a retired 2010 tract code carrying
-          policies merged with its 2020 successors) and state their counts in
-          units (of which k merged). The LEVEL figures (FIAR) are untouched.
-RUN       python src/13_figures.py [--force] [--allow-stale] [--allow-dirty]
-            --force        overwrite PNGs that already exist; without it an
-                           existing PNG is left in place and recorded as not
-                           drawn
-            --allow-stale  run although a declared input is older than
-                           something it derives from
-                           (core_io.assert_inputs_not_stale)
-            --allow-dirty  run on a dirty working tree; such figures
-                           correspond to no commit
-          A figure is drawn when every declared input exists and carries its
-          declared columns. Every run that draws at least one figure writes the
-          manifest. The exit code is 1 when any registered figure was not drawn
-          for a reason other than "PNG exists and no --force".
-CONTENTS  1 IMPORTS AND RUN CONTEXT                  SCRIPT
-          2 STYLE                                    YEAR_COLORS
-          3 REGISTRY TYPES                           Input
-          4 LOADED DEFINITIONS                       _match_module
-          5 SHARED VOCABULARY                        UNMATCHED_VINTAGE_FAMILY
-          6 GEOMETRY HELPERS (also used by 11b)      _NONCONTIG_FIPS
-          7 DATA FIGURES (group data)                draw_attrition_waterfall
-          8 SQ1 FIGURES (group sq1)                  _NRI_VINTAGE
-          9 SQ2 HELPER: TRACT UNITS                  _units_merged
-          10a SQ2 FIGURES: H2 CONTEXT (h2_)          H2_CONTEXT_YEARS
-          10 SQ2 FIGURES: THE H3 THRESHOLD (sq2t_)   _sq2t_stem
-          11 SQ2 FIGURES: RAW RELATIONSHIPS (sq2_raw_) RAW_VARIABLES
-          12 THE REGISTRY                            _P00 .. FIGURES
-          13 THE STAGE                               _abs .. main
-CONTRACT  THE REGISTRY IS THE CONTRACT. FIGURES (section 12) holds one
-          Figure(stem, group, inputs, draw) per figure: stem = the file name
-          without extension; group = the output folder; inputs = {key:
-          Input(repo path, declared columns, producing script)}; draw =
-          draw_<family>(inputs, out_path), bound to its parameters. It alone
-          decides where a figure is written and what it reads; stage_inputs(),
-          the input checks, the manifest (sha256 per registered stem) and the
-          tests (test_figures_registry, test_figures_full_run) all derive from
-          it, and no draw function names a path. Appendix placement is a
-          manuscript decision and is not a folder.
-          PASS SELECTION: in a pass only stems starting with
-          PASS_FIGURE_PREFIXES = ("sq2t_", "sq2_raw_") are drawn; every other figure is recorded as
-          PASS_SKIPPED.
-          Text pins: '_SQ2T_FIG_CANDIDATE = "FIAR"' and
-          '_SQ2T_FIG_SPEC = "bivariate"' (test_sq2_intermediates);
-          "require_clean_working_tree(BASE_DIR, allow_dirty, SCRIPT)"
-          (test_pass_safety); exactly one call site of the in-force wrapper
-          (test_in_force_single_definition); no path literal inside a function
-          and no GEOID padding, slicing or joining outside core_geo
-          (test_figures_registry, which scans this file's text, docstrings
-          included).
-          Importing this module reads no file, prints nothing and writes nothing.
-REGISTER  CL-3.5; C20; PASS-1; CL-4.8; CL-4.10; F-69
-
-COUNTS
-------
-Computed from FIGURES when the module is imported:
+The stage draws the figures of Sections 4.1 and 4.2 and Appendices A, C,
+D, E and G, plus the two Choi et al. (2024) figures kept for Appendix G.
+Each figure family has one draw function, and one registry, FIGURES,
+decides everything else. The SQ2 threshold figures draw the tract units of
+07b_tract_units.py (a retired 2010 tract code that carries policies,
+merged with its 2020 successors) and state their counts in units, of which
+k merged; the FIAR level figures count tracts.
 
 Notes
 -----
+Run::
+
+    python src/13_figures.py [--force] [--allow-stale] [--allow-dirty]
+
+--force overwrites existing PNGs; without it an existing PNG stays and is
+recorded as not drawn. A figure is drawn when every declared input exists
+and carries its declared columns. A run that draws at least one figure
+writes the manifest. The exit code is 1 when a registered figure was not
+drawn for a reason other than an existing PNG or a pass.
+
+The registry is the contract. FIGURES holds one Figure(stem, group,
+inputs, draw) per figure: stem is the file name without extension, group
+the output folder, inputs maps keys to Input(repo path, declared columns,
+producing script), and draw is draw_<family>(inputs, out_path) bound to
+its parameters. stage_inputs(), the input checks, the manifest and the
+figure tests all derive from it, and no draw function names a path.
+Appendix placement is a manuscript decision, not a folder. In a pass only
+stems starting with PASS_FIGURE_PREFIXES are drawn; the rest are recorded
+as PASS_SKIPPED.
+
+Every GEOID is padded, cut and joined through core_geo. Tests read this
+file's text, docstrings included: they pin the _SQ2T_FIG_* assignments,
+the require_clean_working_tree call, one call site of the in-force
+wrapper, and no path literal in a function or GEOID handling outside
+core_geo. Importing the module reads no file, prints nothing and writes
+nothing.
+
 Inputs:
 
 data/processed/fiar_tract_B19013_<year>.parquet
@@ -147,9 +117,9 @@ output/figures/sq2/sq2t_hls_sets_primary.png
 output/figures/sq2/sq2t_regime_fits_primary.png
 output/tables/provenance/figures_manifest.json
 
-Output/figures/<group>/<stem>.png, group in GROUPS; the manifest records
-the sha256 of every PNG drawn and every registered figure not drawn, with
-the reason.
+Each PNG goes to output/figures/<group>/<stem>.png. The manifest records
+the sha256 of every PNG drawn and each figure not drawn, with the reason.
+Figure counts, computed from FIGURES at import:
 """
 
 # #####################################################################
@@ -188,9 +158,8 @@ from config import MIN_POLICIES_PER_TRACT
 SCRIPT = "13_figures.py"
 ANALYSIS_NAME = "Figures - methods and data, SQ1 and SQ2"
 BASE_DIR: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The data and output root. Equal to BASE_DIR on the primary pass; under the
-# 2024->2025 pass (PASS-1, R3) pairs/2024_2025, where the pass's figures and
-# figures manifest are written.
+# The data and output root: BASE_DIR on the primary run; pairs/2024_2025 in
+# the 2024->2025 pass, where the pass's figures and manifest are written.
 RUN_ROOT: str = core_io.run_root()
 YEARS: list[int] = list(core_io.run_context().years)
 
@@ -203,9 +172,9 @@ DPI = 150
 #: does not make the exit code 1.
 EXISTS_NO_FORCE = "PNG exists and --force not given"
 
-#: PASS-1 (R3/R4): what a pass draws - the change-outcome figures only. Every
-#: other figure is a level or SQ1 figure of the primary run; a pass records it
-#: as not drawn with PASS_SKIPPED, which does not make the exit code 1.
+#: What a pass draws: the change-outcome figures only. Every other figure is a
+#: level or SQ1 figure of the primary run; a pass records it as not drawn with
+#: PASS_SKIPPED, which does not make the exit code 1.
 PASS_FIGURE_PREFIXES: tuple[str, ...] = ("sq2t_", "sq2_raw_")
 PASS_SKIPPED = "PASS-1: a primary-run figure, not drawn in a pass"
 #: Inputs a pass reads from the primary tree, never from its own root: the raw
@@ -219,13 +188,13 @@ BENIGN_NOT_DRAWN: tuple[str, ...] = (EXISTS_NO_FORCE, PASS_SKIPPED)
 # #####################################################################
 # 2  STYLE
 # #####################################################################
-# The text sizes by role are labels.STYLE_* (D4.2).
+# The text sizes by role are labels.STYLE_*.
 
 # Okabe-Ito blue and orange: distinguishable under the common colour-vision
-# deficiencies and in greyscale. 2025 (the PASS-1 pass's later year) takes the
+# deficiencies and in greyscale. 2025 (the pass's later year) takes the
 # Okabe-Ito bluish green, so 2024 keeps its orange in both runs. 2020 (the
-# SQ1-2020 benchmark, 09f) takes the Okabe-Ito reddish purple, which none of
-# the others uses and which sits apart from 2024's orange.
+# 2020 benchmark, 09f) takes the Okabe-Ito reddish purple, which none of the
+# others uses and which sits apart from 2024's orange.
 YEAR_COLORS: dict[int, str] = {2020: "#CC79A7", 2023: "#0072B2", 2024: "#E69F00",
                                2025: "#009E73"}
 
@@ -236,7 +205,7 @@ MARGIN_COLORS: dict[str, str] = {"CER": "#1f4e79", "CDI": "#c0392b",
 
 
 def _apply_style() -> None:
-    """The rcParams defaults every figure inherits. Called once, from run()."""
+    """Set the rcParams text sizes that every figure inherits."""
     plt.rcParams.update({
         "figure.titlesize":      GL.STYLE_TITLE,
         "axes.titlesize":        GL.STYLE_TITLE,
@@ -249,9 +218,23 @@ def _apply_style() -> None:
 
 
 def year_color(year: int) -> str:
-    """YEAR_COLORS[year], failing loudly on a year nobody has given a colour.
+    """Return the colour of a year from YEAR_COLORS.
 
-    *year* is the year. Returns the colour; raises KeyError on an unknown year."""
+    Parameters
+    ----------
+    year : int
+        Analysis year.
+
+    Returns
+    -------
+    str
+        Hex colour.
+
+    Raises
+    ------
+    KeyError
+        If no colour is assigned to the year.
+    """
     try:
         return YEAR_COLORS[int(year)]
     except KeyError:
@@ -260,26 +243,62 @@ def year_color(year: int) -> str:
 
 
 def _save(fig, out_path: str, tight: bool = True) -> None:
-    """The one save: PNG at DPI, then close."""
+    """Save a figure as PNG at DPI and close it.
+
+    Parameters
+    ----------
+    fig : matplotlib.figure.Figure
+        Figure to save.
+    out_path : str
+        PNG to write.
+    tight : bool, default True
+        Use bbox_inches="tight".
+    """
     fig.savefig(out_path, dpi=DPI, bbox_inches="tight" if tight else None)
     plt.close(fig)
     print(f"Saved: {core_io.project_relative(out_path, BASE_DIR)}")
 
 
 def _caption_note(note: str) -> None:
-    """Thesis figures carry no figure title and no in-figure note: the thesis
-    caption does, in the text's own type (author ruling 2026-10-20; drawn
-    titles scaled to different sizes with the figures' widths). The note is
-    printed instead, so the caption can be written from the numbers the figure
-    was drawn with. Panel titles of multi-panel figures stay."""
+    """Print a caption note instead of drawing it.
+
+    Parameters
+    ----------
+    note : str
+        Note text; runs of whitespace are collapsed.
+
+    Notes
+    -----
+    Thesis figures carry no figure title and no in-figure note; the thesis
+    caption carries them in the text's own type, because drawn titles
+    scaled with the figures' widths. Printing the note lets the caption be
+    written from the numbers the figure was drawn with. Panel titles of
+    multi-panel figures stay.
+    """
     print("  caption note: " + " ".join(note.split()))
 
 
 def _assert_drawn(figure: str, label: str, drawn: float, artefact: float,
                   tol: float = 1e-9) -> None:
-    """Refuse to save a figure whose printed number disagrees with its source.
+    """Stop a figure whose printed number disagrees with its source.
 
-    *tol* is absolute and matches the decimals the label shows.
+    Parameters
+    ----------
+    figure : str
+        Figure stem, for the message.
+    label : str
+        What the number is, for the message.
+    drawn : float
+        Value the figure would show.
+    artefact : float
+        Value in the source artefact.
+    tol : float, default 1e-9
+        Absolute tolerance, matching the decimals the label shows.
+
+    Raises
+    ------
+    AssertionError
+        If either value is not finite or they differ by more than `tol`.
     """
     if not (np.isfinite(drawn) and np.isfinite(artefact)):
         raise AssertionError(f"{figure}: {label} is not finite (drawn={drawn!r}, "
@@ -291,7 +310,18 @@ def _assert_drawn(figure: str, label: str, drawn: float, artefact: float,
 
 
 def _format_p(p: float) -> str:
-    """p to three decimals, or 'p < 0.001'."""
+    """Format a p-value to three decimals, or as 'p < 0.001'.
+
+    Parameters
+    ----------
+    p : float
+        The p-value.
+
+    Returns
+    -------
+    str
+        "p < 0.001" or "p = 0.xxx".
+    """
     return "p < 0.001" if p < 0.001 else f"p = {p:.3f}"
 
 
@@ -301,9 +331,18 @@ def _format_p(p: float) -> str:
 
 @dataclass(frozen=True)
 class Input:
-    """One file a figure reads: repo-relative path, the columns it reads (empty
-    when the file is not tabular or is read whole), and the script that
-    produces it."""
+    """One file a figure reads.
+
+    Attributes
+    ----------
+    path : str
+        Repository-relative path.
+    columns : tuple of str
+        Columns the figure reads; empty when the file is not tabular or is
+        read whole.
+    produced_by : str
+        Script that produces the file.
+    """
     path: str
     columns: tuple[str, ...] = ()
     produced_by: str = ""
@@ -311,6 +350,20 @@ class Input:
 
 @dataclass(frozen=True)
 class Figure:
+    """One registered figure.
+
+    Attributes
+    ----------
+    stem : str
+        File name without extension.
+    group : str
+        Output folder, one of GROUPS.
+    inputs : Mapping of str to Input
+        Declared inputs, keyed as the draw function reads them.
+    draw : callable
+        Draw function taking (inputs, out_path), with `inputs` mapped to
+        absolute paths.
+    """
     stem: str
     group: str
     inputs: Mapping[str, Input]
@@ -318,17 +371,51 @@ class Figure:
 
     @property
     def output(self) -> str:
-        """The figure's PNG, project-relative: FIGURE_ROOT/<group>/<stem>.png."""
+        """Return the project-relative PNG path, FIGURE_ROOT/<group>/<stem>.png.
+
+        Returns
+        -------
+        str
+            Path with forward slashes.
+        """
         return "/".join((FIGURE_ROOT, self.group, self.stem + ".png"))
 
 
 def _cols(inp: Input, *columns: str) -> Input:
-    """*inp* declaring *columns*."""
+    """Return a copy of an input that declares the given columns.
+
+    Parameters
+    ----------
+    inp : Input
+        Input to copy.
+    *columns : str
+        Columns to declare.
+
+    Returns
+    -------
+    Input
+        The copy.
+    """
     return replace(inp, columns=tuple(columns))
 
 
 def _per_year(key: str, inp: Input, years=None) -> dict[str, Input]:
-    """{key_<year>: inp with {year} filled} for every year in *years*."""
+    """Return one input per year, with {year} filled in its path.
+
+    Parameters
+    ----------
+    key : str
+        Key prefix; each entry is keyed <key>_<year>.
+    inp : Input
+        Input whose path contains {year}.
+    years : iterable of int or None, optional
+        Years; YEARS when None.
+
+    Returns
+    -------
+    dict of str to Input
+        One input per year.
+    """
     return {f"{key}_{y}": replace(inp, path=inp.path.format(year=y))
             for y in (YEARS if years is None else years)}
 
@@ -339,33 +426,71 @@ def _per_year(key: str, inp: Input, years=None) -> dict[str, Input]:
 
 @functools.cache
 def _match_module():
-    """07_acs_nfip_match.py, for its in-force predicate."""
+    """Load 07_acs_nfip_match.py once, for its checked in-force wrapper.
+
+    Returns
+    -------
+    module
+        The loaded stage module.
+    """
     return core_io.load_sibling("07_acs_nfip_match.py", "_acsnfip_match_for_figures")
 
 
 @functools.cache
 def sq2_threshold_module():
-    """10_SQ2_threshold.py, for its verdict string, alpha and cell stems.
+    """Load 10_SQ2_threshold.py once, for its verdict string, alpha and stems.
 
-    Through core_io.load_sibling. No argument; returns the module."""
+    Returns
+    -------
+    module
+        The loaded stage module.
+    """
     return core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_figures")
 
 
 @functools.cache
 def _hls_module():
-    """sq2_hls.py, for the accepted-set component rule."""
+    """Load sq2_hls.py once, for the accepted-set component rule.
+
+    Returns
+    -------
+    module
+        The loaded module.
+    """
     return core_io.load_sibling("sq2_hls.py", "_sq2_hls_for_figures")
 
 
 def _n_draws(frame: pd.DataFrame) -> int:
-    """The bootstrap draw count a producer recorded in its own table (the
-    county block bootstrap of 09 / 09b), for labels.ci("county_block_bootstrap")."""
+    """Return the bootstrap draw count a producer recorded in its table.
+
+    Parameters
+    ----------
+    frame : pandas.DataFrame
+        Table with a bootstrap_draws column (the county block bootstrap of
+        09 or 09b).
+
+    Returns
+    -------
+    int
+        Largest recorded draw count.
+    """
     return int(pd.to_numeric(frame["bootstrap_draws"], errors="coerce").max())
 
 
 def _cell_display(cell: tuple[str, str, str]) -> tuple[str, str, str]:
-    """A threshold cell (outcome, threshold variable, specification) in glossary
-    words, for titles and axes only: the tuple itself stays the selection key."""
+    """Return a threshold cell in glossary words, for titles and axes.
+
+    Parameters
+    ----------
+    cell : tuple of str
+        (outcome, threshold variable, specification); the tuple itself
+        stays the selection key.
+
+    Returns
+    -------
+    tuple of str
+        The three parts as labels, or unchanged where labels has none.
+    """
     outcome, variable, spec = cell
     return (GL.label(outcome, False) if outcome in GL.LABEL else outcome,
             GL.label(RAW_VARIABLES[variable], False) if variable in RAW_VARIABLES else variable,
@@ -373,9 +498,13 @@ def _cell_display(cell: tuple[str, str, str]) -> tuple[str, str, str]:
 
 
 def h3_verdict_insufficient() -> str:
-    """The producer's own INSUFFICIENT verdict string.
+    """Return the INSUFFICIENT verdict string of 10_SQ2_threshold.
 
-    No argument. Returns the string."""
+    Returns
+    -------
+    str
+        The producer's own string.
+    """
     return sq2_threshold_module().H3_VERDICT_INSUFFICIENT
 
 
@@ -391,7 +520,7 @@ UNMATCHED_VINTAGE_FAMILY: tuple[str, ...] = (
 
 _SQ2T_OUTCOMES: tuple[str, ...] = ("CER", "CDI", "DII")
 
-# The regime-fit panels draw the FIAR BIVARIATE cell: in a controlled fit the
+# The regime-fit panels draw the FIAR bivariate cell: in a controlled fit the
 # fitted values carry the control contribution and would not lie on the drawn
 # line. For CDI and DII that is not the thesis primary (the controlled cell in
 # the tables); it stays so until the controlled regime fit at control means
@@ -423,7 +552,25 @@ _NONCONTIG_FIPS: tuple[str, ...] = ("02", "15", "60", "66", "69", "72", "78")
 
 
 def _albers(lon, lat):
-    """Albers equal-area conic for the contiguous US."""
+    """Project longitude and latitude with an Albers equal-area conic.
+
+    The projection uses the standard parallels 29.5 and 45.5 degrees, origin
+    latitude 23 and central meridian -96, on a unit sphere.
+
+    Parameters
+    ----------
+    lon : array_like
+        Longitudes in degrees.
+    lat : array_like
+        Latitudes in degrees.
+
+    Returns
+    -------
+    x : numpy.ndarray
+        Projected easting.
+    y : numpy.ndarray
+        Projected northing.
+    """
     lon = np.asarray(lon, float)
     lat = np.asarray(lat, float)
     _p1, _p2, _p0, _l0 = np.radians([29.5, 45.5, 23.0, -96.0])
@@ -438,7 +585,18 @@ def _albers(lon, lat):
 
 
 def _exterior_rings(geom: dict) -> list:
-    """Exterior rings of a GeoJSON Polygon/MultiPolygon as coordinate lists."""
+    """Return the exterior rings of a GeoJSON Polygon or MultiPolygon.
+
+    Parameters
+    ----------
+    geom : dict
+        GeoJSON geometry.
+
+    Returns
+    -------
+    list
+        One coordinate list per exterior ring; empty for other types.
+    """
     t, cs = geom["type"], geom["coordinates"]
     if t == "Polygon":
         return [cs[0]]
@@ -448,15 +606,37 @@ def _exterior_rings(geom: dict) -> list:
 
 
 def _load_json(path: str) -> dict:
+    """Read a JSON file.
+
+    Parameters
+    ----------
+    path : str
+        File to read, UTF-8.
+
+    Returns
+    -------
+    dict
+        The parsed content.
+    """
     with open(path, encoding="utf-8") as fh:
         return json.load(fh)
 
 
 def _read_tract_shapes(shp_path: str):
-    """(bbox, [(tract GEOID, [ring, ...]), ...]) from a Census tract shapefile.
+    """Read the tract rings from a Census tract shapefile.
 
-    One entry per record; a ring is its list of (lon, lat) points and only
-    rings of three or more points are kept.
+    Parameters
+    ----------
+    shp_path : str
+        Shapefile path.
+
+    Returns
+    -------
+    bbox : list of float
+        Bounding box of the shapefile.
+    shapes : list of tuple
+        One (tract GEOID, rings) per record; a ring is a list of (lon, lat)
+        points, and only rings of three or more points are kept.
     """
     import shapefile
     sf = shapefile.Reader(shp_path)
@@ -479,10 +659,23 @@ def _read_tract_shapes(shp_path: str):
 
 
 def draw_attrition_waterfall(inputs: dict, out_path: str) -> None:
-    """Tract counts from the census tracts with policies in force to the analysis
-    sample, twin bars per year, with the policies on retired 2010 codes as an
-    inset (Appendix C). A step that removes nothing in any year (the Connecticut
-    renaming, by construction) is computed and asserted but not drawn."""
+    """Draw the tract attrition from policies in force to the analysis sample.
+
+    Twin bars per year show each step, and an inset shows the policies on
+    retired 2010 codes (Appendix C).
+
+    Parameters
+    ----------
+    inputs : dict
+        Absolute path of each declared input ("audit", "unmatched").
+    out_path : str
+        PNG to write.
+
+    Notes
+    -----
+    A step that removes nothing in any year (the Connecticut renaming, by
+    construction) is computed and asserted but not drawn.
+    """
     df_aud = pd.read_csv(inputs["audit"])
     df_unm = pd.read_csv(inputs["unmatched"], dtype={"fips11": str})
     df_unm["fips11"] = core_geo.geoids(df_unm["fips11"], "tract")
@@ -635,12 +828,31 @@ def draw_attrition_waterfall(inputs: dict, out_path: str) -> None:
 
 
 def draw_nfip_sample_flow(inputs: dict, out_path: str) -> None:
-    """The NFIP sample construction as a flow diagram (Appendix A): the raw
-    extract, stage 00's two pre-filters, stage 03's 26 quality filters, the
-    analysis file and stage 07's year-end snapshots, with the records each
-    step removes. Every count is read from its artefact (row counts from the
-    parquet footers, the snapshots from 09's audit table); the figure states
-    no number of its own."""
+    """Draw the NFIP sample construction as a flow diagram (Appendix A).
+
+    The diagram runs from the raw extract through stage 00's two
+    pre-filters and stage 03's 26 quality filters to the analysis file and
+    stage 07's year-end snapshots, with the records each step removes.
+
+    Parameters
+    ----------
+    inputs : dict
+        Absolute path of each declared input ("raw", "prefiltered",
+        "analysis", "audit").
+    out_path : str
+        PNG to write.
+
+    Raises
+    ------
+    AssertionError
+        If the row counts do not shrink from step to step.
+
+    Notes
+    -----
+    Every count is read from its artefact (row counts from the parquet
+    footers, the snapshots from 09's audit table); the figure states no
+    number of its own.
+    """
     import pyarrow.parquet as pq
 
     def shape(path: str) -> tuple[int, int]:
@@ -733,14 +945,31 @@ _NRI_VINTAGE = "v1.20.0"
 def draw_income_vs_fiar(inputs: dict, out_path: str, *, fiar_col: str, color: str,
                         pin_origin: bool, panel_title_size: "float | None",
                         legend_size: float, ylabel: str, title: str) -> None:
-    """Tract median household income against a FIAR column, OLS line with
-    Pearson r and p, one panel per year.
+    """Draw tract median income against FIAR, one panel per year.
 
-    *inputs* maps each of the figure's declared inputs to its absolute path,
-    *out_path* is the PNG written. *fiar_col* is the FIAR column, read from
-    fiar_<year> per year; *color* the scatter colour, *pin_origin* starts both axes
-    at 0, *panel_title_size* the panel title size (None: default), *legend_size* the
-    legend size, *ylabel* and *title* the text. Returns nothing."""
+    Each panel shows an OLS line with Pearson r and p.
+
+    Parameters
+    ----------
+    inputs : dict
+        Absolute path of each declared input ("fiar_<year>" per year).
+    out_path : str
+        PNG to write.
+    fiar_col : str
+        FIAR column to plot.
+    color : str
+        Scatter colour.
+    pin_origin : bool
+        Start both axes at 0.
+    panel_title_size : float or None
+        Panel title size; the rcParams default when None.
+    legend_size : float
+        Legend font size.
+    ylabel : str
+        Y-axis label.
+    title : str
+        Figure title.
+    """
     fig, axes = plt.subplots(1, len(YEARS), figsize=(6 * len(YEARS), 6), sharey=True)
     if len(YEARS) == 1:
         axes = [axes]
@@ -781,12 +1010,24 @@ def draw_income_vs_fiar(inputs: dict, out_path: str, *, fiar_col: str, color: st
 
 def draw_income_vs_fiar_by_contents(inputs: dict, out_path: str, *, fiar_col: str,
                                     ylabel: str, title: str) -> None:
-    """As draw_income_vs_fiar, split into building-only tracts and tracts with
-    any contents coverage, each with its own OLS line.
+    """Draw income against FIAR, split by contents coverage.
 
-    *inputs* maps each of the figure's declared inputs to its absolute path,
-    *out_path* is the PNG written. *fiar_col* is the FIAR column, *ylabel* and
-    *title* the text. Returns nothing."""
+    As `draw_income_vs_fiar`, with building-only tracts and tracts with any
+    contents coverage drawn apart, each with its own OLS line.
+
+    Parameters
+    ----------
+    inputs : dict
+        Absolute path of each declared input ("fiar_<year>" per year).
+    out_path : str
+        PNG to write.
+    fiar_col : str
+        FIAR column to plot.
+    ylabel : str
+        Y-axis label.
+    title : str
+        Figure title.
+    """
     palette = {
         "has_contents": (f"{GL.label('contents', False)} > 0", "#e07b39", 0.05),
         "no_contents":  (f"{GL.label('contents', False)} = 0", "steelblue", 0.45),
@@ -842,10 +1083,28 @@ H1_BAND_TOP_PCT: float = 5.0
 
 
 def h1_policy_bands(fiar_pct: np.ndarray, n_policies: np.ndarray) -> pd.DataFrame:
-    """In-force policies and tracts per FIAR band; every policy carries its
-    tract's ratio. *fiar_pct* is each tract's FIAR_median in % of income,
-    *n_policies* its in-force policy count. Returns one row per band, lowest
-    first: label, policies, tracts, share (of all policies, in %)."""
+    """Count in-force policies and tracts per FIAR band.
+
+    Every policy carries its tract's ratio.
+
+    Parameters
+    ----------
+    fiar_pct : numpy.ndarray
+        Each tract's FIAR_median in % of income.
+    n_policies : numpy.ndarray
+        Each tract's in-force policy count.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per band, lowest first: label, policies, tracts and share
+        (of all policies, in %).
+
+    Raises
+    ------
+    ValueError
+        If a tract FIAR lies below 0 %.
+    """
     inner = np.arange(0.0, H1_BAND_TOP_PCT + H1_BAND_WIDTH_PCT / 2, H1_BAND_WIDTH_PCT)
     edges = np.append(inner, np.inf)
     band = pd.cut(fiar_pct, edges, right=False, labels=False)
@@ -862,10 +1121,18 @@ def h1_policy_bands(fiar_pct: np.ndarray, n_policies: np.ndarray) -> pd.DataFram
 
 
 def draw_h1_policies_by_band(inputs: dict, out_path: str) -> None:
-    """Bar chart of the headline-year SQ1 sample: in-force policies per FIAR_median
-    band (each policy at its tract's ratio), the share of all policies on each
-    bar. Totals checked against the sample audit 09 writes. Reads fiar_max and
-    audit; returns nothing."""
+    """Draw the in-force policies of the headline year per FIAR_median band.
+
+    Each policy sits at its tract's ratio, and each bar shows its share of
+    all policies. The totals are checked against 09's sample audit.
+
+    Parameters
+    ----------
+    inputs : dict
+        Absolute path of each declared input ("fiar_max", "audit").
+    out_path : str
+        PNG to write.
+    """
     yr = max(YEARS)
     df = pd.read_parquet(inputs["fiar_max"], columns=["FIAR_median", "n_policies"])
     mask = df["FIAR_median"].notna() & df["n_policies"].gt(0)
@@ -911,12 +1178,21 @@ def draw_h1_policies_by_band(inputs: dict, out_path: str) -> None:
 
 
 def draw_benchmark_timeline(inputs: dict, out_path: str) -> None:
-    """The H1 benchmark comparison with the 2020 snapshot added, in the layout of
-    15's long-run figures (boxed axes, one grid direction, a left-aligned grey
-    note, author ruling 2026-10-18): CBO's published 2016 value as a fixed point
-    and this thesis's equal-tract median FIAR for 2020 (09f) and 2024 (09), each
-    with its county-block CI, on one axis, the benchmark as a dashed line.
-    Reads the two benchmark tables (one CBO row each); returns nothing."""
+    """Draw the H1 benchmark comparison with the 2020 snapshot added.
+
+    CBO's published 2016 value is a fixed point and a dashed line; this
+    thesis's equal-tract median FIAR for 2020 (09f) and 2024 (09) is drawn
+    with its county-block CI on the same axis. The layout follows 15's
+    long-run figures.
+
+    Parameters
+    ----------
+    inputs : dict
+        Absolute path of each declared input ("bench_2020", "bench_2024",
+        one CBO row each).
+    out_path : str
+        PNG to write.
+    """
     line_col, bench_col = "#1f4e79", "#d35400"
     rows = []
     for key in ("bench_2020", "bench_2024"):
@@ -967,11 +1243,26 @@ def draw_benchmark_timeline(inputs: dict, out_path: str) -> None:
 
 
 def draw_benchmark_2020_vs_2024(inputs: dict, out_path: str) -> None:
-    """SQ1-2020: equal-tract ECDFs of FIAR_median at year-end 2020 (09f, pre-
-    reform) and 2024 (09), the pre-registered statistic. The P50 of each year
-    and its 95 % interval are read from 09f's table 05, never recomputed here;
-    the drawn ECDF must cross 50 % within 0.005 pp of them. A level benchmark:
-    no difference is drawn or printed."""
+    """Draw the equal-tract ECDFs of FIAR_median for 2020 and 2024.
+
+    Year-end 2020 (09f, before the reform) and 2024 (09) are compared on
+    the preregistered statistic. The figure is a level benchmark, so no
+    difference is drawn or printed.
+
+    Parameters
+    ----------
+    inputs : dict
+        Absolute path of each declared input ("fiar_2020", "fiar_2024",
+        "comparison", "bench_2020", "bench_2024", "attrition").
+    out_path : str
+        PNG to write.
+
+    Notes
+    -----
+    The P50 of each year and its 95 % interval come from 09f's table 05
+    and are not recomputed; the drawn ECDF must cross 50 % within 0.005 pp
+    of them.
+    """
     figure = "fiar_benchmark_2020_vs_2024"
     yr0, yr1 = 2020, max(YEARS)
     comp = pd.read_csv(inputs["comparison"])
@@ -1050,11 +1341,25 @@ def draw_benchmark_2020_vs_2024(inputs: dict, out_path: str) -> None:
 
 
 # #####################################################################
-# 9  SQ2 HELPER: TRACT UNITS (C20)
+# 9  SQ2 HELPER: TRACT UNITS
 # #####################################################################
 
 def _units_merged(units_path: str, geo_keys) -> int:
-    """How many of *geo_keys* (07b unit ids) are merged tract units (C20)."""
+    """Count the merged tract units among the given unit ids.
+
+    Parameters
+    ----------
+    units_path : str
+        Unit map of 07b, with unit_id and is_merged.
+    geo_keys : iterable of str
+        07b unit ids.
+
+    Returns
+    -------
+    int
+        Number of merged units; an id missing from the map counts as not
+        merged.
+    """
     u = (pd.read_parquet(units_path, columns=["unit_id", "is_merged"])
          .drop_duplicates("unit_id").set_index("unit_id")["is_merged"])
     return int(pd.Series(list(geo_keys), dtype=str).map(u).fillna(False).astype(bool).sum())
@@ -1064,25 +1369,47 @@ def _units_merged(units_path: str, geo_keys) -> int:
 # 10a  SQ2 FIGURES: H2 CONTEXT (h2_)
 # #####################################################################
 
-#: Section 4.3, H2 context (author rulings 2026-10-18): the snapshot years shown.
-#: All three are read from the 2024->2025 pass tree's analysis file, the one file
-#: that holds the 2025 snapshot; its 2023 and 2024 counts equal the primary file's.
+#: Section 4.3, H2 context: the snapshot years shown. All three are read from
+#: the 2024->2025 pass tree's analysis file, the one file that holds the 2025
+#: snapshot; its 2023 and 2024 counts equal the primary file's.
 H2_CONTEXT_YEARS: tuple[int, ...] = (2023, 2024, 2025)
 
-#: One colour per quantity, the same in figures A and B (author ruling
-#: 2026-10-18: not one colour per year). Each quantity takes the colour of the
-#: H2 margin it underlies: policies -> CER, coverage -> CDI, deductible -> DII.
+#: One colour per quantity, not per year, the same in figures A and B. Each
+#: quantity takes the colour of the H2 margin it underlies: policies -> CER,
+#: coverage -> CDI, deductible -> DII.
 H2_QUANTITY_COLORS: dict[str, str] = {"policies": MARGIN_COLORS["CER"],
                                       "coverage": MARGIN_COLORS["CDI"],
                                       "deductible": MARGIN_COLORS["DII"]}
 
 
 def _h2_universe_totals(nfip_path: str, years: tuple[int, ...]) -> pd.DataFrame:
-    """Per 31 December of *years*, over every policy of the analysis universe in
-    *nfip_path*: the policies in force, their total and mean coverage (building
-    plus contents, the CDI coverage of Section 3.3.2) and their mean building
-    deductible (the DII deductible; codes through nfip_universes.DEDUCTIBLE_USD,
-    an unmapped code drops out of the mean as in sq2_core). One row per year."""
+    """Total the policies, coverage and deductible in force at each year-end.
+
+    Parameters
+    ----------
+    nfip_path : str
+        Analysis file whose every policy enters the totals.
+    years : tuple of int
+        Years whose 31 December snapshot is counted.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per year with policies, coverage (total),
+        coverage_per_policy and building_deductible_per_policy.
+
+    Raises
+    ------
+    ValueError
+        If no policy is in force at a year-end.
+
+    Notes
+    -----
+    Coverage is building plus contents, the CDI coverage of Section 3.3.2.
+    The building deductible is the DII deductible, mapped through
+    nfip_universes.DEDUCTIBLE_USD; an unmapped code drops out of the mean,
+    as in sq2_core.
+    """
     nfip_sql = nfip_path.replace("\\", "/")
     coverage = "totalBuildingInsuranceCoverage + COALESCE(totalContentsInsuranceCoverage, 0)"
     deductible = ("CASE " + " ".join(f"WHEN buildingDeductibleCode = '{code}' THEN {usd}"
@@ -1107,11 +1434,21 @@ def _h2_universe_totals(nfip_path: str, years: tuple[int, ...]) -> pd.DataFrame:
 
 def _draw_h2_bars(tot: pd.DataFrame, panels: tuple, title: str, note: str,
                   out_path: str) -> None:
-    """One bar panel per (column, scale, y label, value format, colour) of
-    *panels*: the years of *tot* as bars from zero, all in the panel's colour
-    (one colour per quantity, not per year), each value on its
-    bar; *title* and *note* go to the thesis caption (printed, not drawn).
-    Saves *out_path*."""
+    """Draw one bar panel per quantity, with the years as bars.
+
+    Parameters
+    ----------
+    tot : pandas.DataFrame
+        Year totals from `_h2_universe_totals`.
+    panels : tuple
+        One (column, scale, y label, value format, colour) per panel.
+    title : str
+        Caption title, printed, not drawn.
+    note : str
+        Caption note, printed, not drawn.
+    out_path : str
+        PNG to write.
+    """
     fig, axes = plt.subplots(1, len(panels), figsize=(10, 4.6))
     x = np.arange(len(tot))
     for ax, (col, scale, ylabel, fmt, colour) in zip(np.atleast_1d(axes), panels,
@@ -1142,8 +1479,18 @@ _H2_UNIVERSE_NOTE = ("Owner-occupied single-family primary residences (Section 3
 
 
 def draw_h2_universe_totals(inputs: dict, out_path: str) -> None:
-    """H2 context figure A: policies in force and total coverage at the three
-    year-ends (all universe policies, not the H2 samples). Reads nfip."""
+    """Draw H2 context figure A: policies in force and total coverage.
+
+    The bars cover every policy of the analysis universe at the three
+    year-ends, not the H2 samples.
+
+    Parameters
+    ----------
+    inputs : dict
+        Absolute path of each declared input ("nfip").
+    out_path : str
+        PNG to write.
+    """
     _draw_h2_bars(_h2_universe_totals(inputs["nfip"], H2_CONTEXT_YEARS),
                   (("policies", 1e6, "Policies in force (millions)", "{:.2f}",
                     H2_QUANTITY_COLORS["policies"]),
@@ -1154,9 +1501,19 @@ def draw_h2_universe_totals(inputs: dict, out_path: str) -> None:
 
 
 def draw_h2_per_policy(inputs: dict, out_path: str) -> None:
-    """H2 context figure B: mean coverage and mean building deductible per policy
-    at the three year-ends (all universe policies, not the H2 samples; the means
-    behind CDI and DII, Section 3.3.2). Reads nfip."""
+    """Draw H2 context figure B: mean coverage and deductible per policy.
+
+    The bars cover every policy of the analysis universe at the three
+    year-ends, not the H2 samples; they are the means behind CDI and DII
+    (Section 3.3.2).
+
+    Parameters
+    ----------
+    inputs : dict
+        Absolute path of each declared input ("nfip").
+    out_path : str
+        PNG to write.
+    """
     _draw_h2_bars(_h2_universe_totals(inputs["nfip"], H2_CONTEXT_YEARS),
                   (("coverage_per_policy", 1e3,
                     f"Mean coverage per policy ({GL.USD_THOUSAND})", "{:,.1f}",
@@ -1172,28 +1529,64 @@ def draw_h2_per_policy(inputs: dict, out_path: str) -> None:
 # #####################################################################
 # 10  SQ2 FIGURES: THE H3 THRESHOLD (sq2t_)
 # #####################################################################
-# FIAR on the x-axis in PERCENT of household income, outcomes in PERCENTAGE
-# POINTS; a slope printed per 0.1 pp of FIAR comes from the summary's
+# FIAR on the x-axis in percent of household income, outcomes in percentage
+# points; a slope printed per 0.1 pp of FIAR comes from the summary's
 # *_per_0p1pp_fiar columns.
 
 def _sq2t_stem(outcome: str) -> str:
-    """The stem of the cell the regime-fit figures draw, asked of the
-    producer's own intermediates_stem()."""
+    """Return the stem of the drawn cell, from the producer's own naming.
+
+    Parameters
+    ----------
+    outcome : str
+        "CER", "CDI" or "DII".
+
+    Returns
+    -------
+    str
+        The intermediates_stem of the FIAR bivariate cell, asked of 10.
+    """
     return sq2_threshold_module().intermediates_stem(outcome, _SQ2T_FIG_CANDIDATE,
                                                      _SQ2T_FIG_SPEC)
 
 
 def _check_cell_file(path: str, expected_name: str) -> None:
-    """Refuse a declared intermediates file that is not the drawn cell's."""
+    """Stop when a declared intermediates file is not the drawn cell's.
+
+    Parameters
+    ----------
+    path : str
+        Declared file.
+    expected_name : str
+        File name of the drawn cell.
+
+    Raises
+    ------
+    ValueError
+        If the base name of `path` differs from `expected_name`.
+    """
     if os.path.basename(path) != expected_name:
         raise ValueError(f"declared input {os.path.basename(path)} is not the drawn "
                          f"cell's file {expected_name}")
 
 
 def h3_estimate_is_drawable(row, required: "tuple[str, ...]" = ()) -> bool:
-    """A threshold row is drawable unless its verdict is the producer's
-    INSUFFICIENT string or a quantity the figure places is not finite. An
-    unsupported hypothesis is a result and stays drawable."""
+    """Check whether a threshold row can be drawn.
+
+    Parameters
+    ----------
+    row : pandas.Series or dict
+        Summary row.
+    required : tuple of str, default ()
+        Columns the figure places, which must be finite.
+
+    Returns
+    -------
+    bool
+        False when the verdict is the producer's INSUFFICIENT string or a
+        required value is missing or not finite. An unsupported hypothesis
+        is a result and stays drawable.
+    """
     insufficient = h3_verdict_insufficient()
     for column in ("outcome_h3_verdict", "verdict"):
         verdict = row.get(column) if hasattr(row, "get") else None
@@ -1210,8 +1603,26 @@ def h3_estimate_is_drawable(row, required: "tuple[str, ...]" = ()) -> bool:
 
 
 def _sq2t_summary_row(summary: pd.DataFrame, outcome: str):
-    """The one summary row of the drawn cell for *outcome*, selected by the
-    same stem the panel is read from, or None when it did not estimate."""
+    """Return the summary row of the drawn cell for one outcome.
+
+    Parameters
+    ----------
+    summary : pandas.DataFrame
+        The H3 summary table.
+    outcome : str
+        "CER", "CDI" or "DII".
+
+    Returns
+    -------
+    pandas.Series or None
+        The row selected by the same stem the panel is read from, or None
+        when the cell did not estimate a drawable tau_hat.
+
+    Raises
+    ------
+    ValueError
+        If more than one row carries the stem.
+    """
     sel = summary[summary["outcome"] == outcome]
     if "intermediates_stem" in sel.columns:
         want = _sq2t_stem(outcome)
@@ -1229,9 +1640,23 @@ def _sq2t_summary_row(summary: pd.DataFrame, outcome: str):
 
 
 def sq2t_fig2_text_box(row, alpha: float) -> str:
-    """The inferential text of sq2t Figure 2: the D-C intersection-union rule,
-    its two one-sided components with the summary's own supported flags, the
-    verdict, and the D-D level-jump p set apart as entering no verdict."""
+    """Build the inferential text of the CER level-shift figure.
+
+    Parameters
+    ----------
+    row : pandas.Series
+        Summary row of the drawn cell.
+    alpha : float
+        One-sided level of each component.
+
+    Returns
+    -------
+    str
+        The intersection-union rule, its two one-sided components with the
+        summary's own supported flags, the verdict, and the level-jump p,
+        set apart as entering no verdict (docs/decisions_sq2.md, D-C and
+        D-D).
+    """
     def component(label: str, p_col: str, flag_col: str) -> str:
         p = float(row.get(p_col, float("nan")))
         if not np.isfinite(p):
@@ -1258,8 +1683,19 @@ def sq2t_fig2_text_box(row, alpha: float) -> str:
 
 
 def _control_contribution(panel: pd.DataFrame) -> np.ndarray:
-    """Each unit's fitted value minus its own regime's FIAR line: the part the
-    controls contribute (zero in a bivariate cell)."""
+    """Return each unit's control contribution to its fitted value.
+
+    Parameters
+    ----------
+    panel : pandas.DataFrame
+        Regime panel of one cell.
+
+    Returns
+    -------
+    numpy.ndarray
+        Fitted value minus the unit's own regime FIAR line; zero in a
+        bivariate cell.
+    """
     fiar = panel["fiar"].to_numpy(dtype=float)
     fitted = panel["fitted"].to_numpy(dtype=float)
     a1, a2 = float(panel["alpha_below"].iloc[0]), float(panel["alpha_above"].iloc[0])
@@ -1269,9 +1705,25 @@ def _control_contribution(panel: pd.DataFrame) -> np.ndarray:
 
 
 def _sq2t_regime_lines(panel: pd.DataFrame):
-    """The two fitted regime lines as functions of FIAR-in-percent returning
-    percentage points, both anchored at the same unweighted mean control
-    contribution (D4: one tract, one observation)."""
+    """Return the two fitted regime lines and their coefficients.
+
+    Both lines sit at the same unweighted mean control contribution, since
+    one tract counts as one observation.
+
+    Parameters
+    ----------
+    panel : pandas.DataFrame
+        Regime panel of one cell.
+
+    Returns
+    -------
+    line_below : callable
+        FIAR in percent to the fitted outcome in pp, below tau_hat.
+    line_above : callable
+        The same above tau_hat.
+    coefficients : tuple of float
+        (alpha_below, alpha_above, beta_below, beta_above).
+    """
     a1, a2 = float(panel["alpha_below"].iloc[0]), float(panel["alpha_above"].iloc[0])
     b1, b2 = float(panel["beta_below"].iloc[0]), float(panel["beta_above"].iloc[0])
     offset = float(np.mean(_control_contribution(panel)))
@@ -1281,17 +1733,32 @@ def _sq2t_regime_lines(panel: pd.DataFrame):
 
 
 def draw_cer_regime_fit(inputs: dict, out_path: str) -> None:
-    """The level jump at tau_hat for CER without controls (Appendix E.3): the
-    binned outcome with county-clustered CIs and both regime lines in the style
-    of sq2t_regime_fits_primary, the two fitted values at tau_hat and the
-    descriptive jump between them. No title, no in-figure test box (author
-    rulings 2026-10-20, 2026-10-26): the test results go to the caption note."""
+    """Draw the level jump at tau_hat for CER without controls (Appendix E.3).
+
+    The figure shows the binned outcome with county-clustered CIs, both
+    regime lines in the style of sq2t_regime_fits_primary, the two fitted
+    values at tau_hat and the descriptive jump between them. The test
+    results go to the caption note, not into the figure.
+
+    Parameters
+    ----------
+    inputs : dict
+        Absolute path of each declared input ("summary", "panel_CER",
+        "units").
+    out_path : str
+        PNG to write.
+
+    Raises
+    ------
+    ValueError
+        If CER has no estimated threshold or a unit has no county.
+    """
     _check_cell_file(inputs["panel_CER"],
                      core_io.THRESHOLD_H3_PANEL_FILENAME_TMPL.format(stem=_sq2t_stem("CER")))
     summary = pd.read_csv(inputs["summary"])
     panel = pd.read_parquet(inputs["panel_CER"])
     r2 = _sq2t_summary_row(summary, "CER")
-    n_merged = _units_merged(inputs["units"], panel["unit_id"])      # C20
+    n_merged = _units_merged(inputs["units"], panel["unit_id"])
     if r2 is None:
         raise ValueError("CER has no estimated threshold to draw")
     units = _raw_units(inputs)
@@ -1318,7 +1785,7 @@ def draw_cer_regime_fit(inputs: dict, out_path: str) -> None:
     ax.axvline(tau, color="black", ls="--", lw=1.3, zorder=3,
                label=f"{GL.TAU_HAT} = {tau:.2f} {GL.PCT} (point estimate)")
 
-    # Descriptive: the two fitted values and their difference (D9).
+    # Descriptive: the two fitted values and their difference.
     y_lo = float(r2.get("fitted_below_at_tau_pp", line_lo(tau)))
     y_hi = float(r2.get("fitted_above_at_tau_pp", line_hi(tau)))
     _assert_drawn("sq2t_fig2_cer_regime_level_shift", "fitted below tau_hat (pp)",
@@ -1363,37 +1830,76 @@ def draw_cer_regime_fit(inputs: dict, out_path: str) -> None:
           f"fitted_gap={gap:+.2f}pp [descriptive]")
 
 
-#: H3 illustration (2026-10-19): the thesis-primary cell of each outcome (D-E).
-#: Checked against the summary's is_thesis_primary_cell when drawn, so a change
-#: of the primary in 10 fails here instead of drawing the wrong cell.
+#: H3 illustration: the thesis-primary cell of each outcome. Checked against
+#: the summary's is_thesis_primary_cell when drawn, so a change of the primary
+#: in 10 fails here instead of drawing the wrong cell.
 SQ2T_PRIMARY_SPEC: dict[str, str] = {"CER": "bivariate", "CDI": "censoring_controls",
                                      "DII": "censoring_controls"}
 #: Both regime lines take the margin's colour (MARGIN_COLORS, as the LOWESS of
-#: sq2_raw_zoom_by_fiar; author ruling 2026-10-20); tau_hat and the gap between
-#: the two lines mark the regimes.
+#: sq2_raw_zoom_by_fiar); tau_hat and the gap between the lines mark the regimes.
 SQ2T_FIT_LABEL: str = f"fitted regimes, below and above {GL.TAU_HAT}"
 
 
 def _sq2t_primary_stem(outcome: str) -> str:
-    """The intermediates stem of *outcome*'s thesis-primary cell."""
+    """Return the intermediates stem of an outcome's thesis-primary cell.
+
+    Parameters
+    ----------
+    outcome : str
+        "CER", "CDI" or "DII".
+
+    Returns
+    -------
+    str
+        <outcome>_FIAR_<specification from SQ2T_PRIMARY_SPEC>.
+    """
     return f"{outcome}_{_SQ2T_FIG_CANDIDATE}_{SQ2T_PRIMARY_SPEC[outcome]}"
 
 
 def adjusted_outcome_pp(panel: pd.DataFrame) -> np.ndarray:
-    """Each unit's outcome in pp with its own control contribution replaced by
-    the common mean one at which _sq2t_regime_lines draws both lines, so bins of
-    it lie on the lines. In a bivariate cell the contribution is zero and the
-    outcome is returned unchanged."""
+    """Return each unit's outcome in pp at the mean control contribution.
+
+    Each unit's own control contribution is replaced by the mean one at
+    which `_sq2t_regime_lines` draws both lines, so bins of the result lie
+    on the lines.
+
+    Parameters
+    ----------
+    panel : pandas.DataFrame
+        Regime panel of one cell.
+
+    Returns
+    -------
+    numpy.ndarray
+        Adjusted outcome in pp; unchanged in a bivariate cell.
+    """
     contribution = _control_contribution(panel)
     value = panel["outcome_value"].to_numpy(dtype=float)
     return 100.0 * (value - (contribution - contribution.mean()))
 
 
 def draw_regime_fits_primary(inputs: dict, out_path: str) -> None:
-    """H3 illustration: per outcome its thesis-primary cell as binned outcome
-    against FIAR, both fitted regime lines and tau_hat. A controlled cell shows
-    the outcome at the mean control contribution, the level the lines are drawn
-    at. Descriptive; draws no verdict. Reads summary, the three panels, units."""
+    """Draw each outcome's thesis-primary cell with its fitted regimes.
+
+    Each panel shows the binned outcome against FIAR, both fitted regime
+    lines and tau_hat. A controlled cell shows the outcome at the mean
+    control contribution, the level at which the lines are drawn. The
+    figure is descriptive and draws no verdict.
+
+    Parameters
+    ----------
+    inputs : dict
+        Absolute path of each declared input ("summary", "panel_<outcome>"
+        per outcome, "units").
+    out_path : str
+        PNG to write.
+
+    Raises
+    ------
+    ValueError
+        If a stem is not the one thesis-primary cell of its outcome, or a
+        unit has no county.
+    """
     summary = pd.read_csv(inputs["summary"])
     units = _raw_units(inputs)
     per = GL.period(min(YEARS), max(YEARS))
@@ -1478,17 +1984,54 @@ def draw_regime_fits_primary(inputs: dict, out_path: str) -> None:
 
 
 def _read_exact(path: str) -> pd.DataFrame:
-    """A CSV read with round-trip floats and '#' header comments: the Part E
-    asserts compare these values with ==, and pandas' default parser can land
-    1 ulp off the written value."""
+    """Read a CSV with round-trip floats, skipping '#' header comments.
+
+    Parameters
+    ----------
+    path : str
+        CSV file.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The table.
+
+    Notes
+    -----
+    The confidence-set checks compare these values with ==, and pandas'
+    default parser can land 1 ulp off the written value.
+    """
     return pd.read_csv(path, comment="#", float_precision="round_trip")
 
 
 def _hls_curve(row, lr_profile_path: str, summary: pd.DataFrame):
-    """(gamma, QLR_n/xi_hat, n, sse(tau_hat)) for one cell, from artefacts only:
-    n (summary) x (sse - sse(tau_hat)) / sse(tau_hat) / xi_hat (set table). The
-    SSE route works in all twelve cells, including those where Hansen's eta
-    estimate failed and lr_homosk is NaN."""
+    """Derive the scaled QLR curve of one cell from its SSE profile.
+
+    The curve is n x (sse - sse(tau_hat)) / sse(tau_hat) / xi_hat, with n
+    from the summary and xi_hat from the set table. This route works in all
+    twelve cells, including those where Hansen's eta estimate failed and
+    lr_homosk is NaN.
+
+    Parameters
+    ----------
+    row : pandas.Series
+        Set-table row of the cell, with tau_hat and xi_hat.
+    lr_profile_path : str
+        Parquet SSE profile of the cell (gamma, sse).
+    summary : pandas.DataFrame
+        The H3 summary table, for n_tracts.
+
+    Returns
+    -------
+    gamma : numpy.ndarray
+        Candidate thresholds.
+    qlr : numpy.ndarray
+        QLR_n / xi_hat at each candidate.
+    n : int
+        Number of tracts.
+    sse_tau : float
+        SSE at the candidate nearest tau_hat.
+    """
     prof = pd.read_parquet(lr_profile_path, columns=["gamma", "sse"])
     m = ((summary["threshold_variable"] == row.threshold_variable)
          & (summary["outcome"] == row.outcome)
@@ -1502,7 +2045,20 @@ def _hls_curve(row, lr_profile_path: str, summary: pd.DataFrame):
 
 
 def _cell_rows(frame: pd.DataFrame, cell: tuple[str, str, str]) -> pd.DataFrame:
-    """Rows of *frame* for cell = (outcome, threshold variable, specification)."""
+    """Return the rows of one threshold cell.
+
+    Parameters
+    ----------
+    frame : pandas.DataFrame
+        Table with outcome, threshold_variable and specification columns.
+    cell : tuple of str
+        (outcome, threshold variable, specification).
+
+    Returns
+    -------
+    pandas.DataFrame
+        The matching rows.
+    """
     outcome, variable, spec = cell
     return frame[(frame["threshold_variable"] == variable) & (frame["outcome"] == outcome)
                  & (frame["specification"] == spec)]
@@ -1511,8 +2067,8 @@ def _cell_rows(frame: pd.DataFrame, cell: tuple[str, str, str]) -> pd.DataFrame:
 _HLS_TOL = 1e-8
 
 
-#: Legend labels of the confidence-set figures, in words (author ruling
-#: 2026-10-26: no titles, no notation-only labels; the caption explains).
+#: Legend labels of the confidence-set figures, in words rather than notation;
+#: the caption explains.
 HLS_LBL_STAT: str = "test statistic at the candidate threshold"
 HLS_LBL_CRIT: str = "bootstrap critical value (95th percentile), interpolated"
 HLS_LBL_SET: str = "95 % confidence set"
@@ -1524,15 +2080,42 @@ HLS_SPEC_WORDS: dict[str, str] = {"bivariate": "without controls",
 
 
 def _hls_panel(ax, inputs: dict, cell: tuple[str, str, str], *, legend: bool) -> dict:
-    """Draw the HLS grid-bootstrap 95% set of one cell on *ax*: the SSE-derived
-    QLR/xi curve, the interpolated bootstrap critical line, the accepted set,
-    tau_hat, gamma_tilde, the mandatory local minima and Hansen's set as a bar.
-    The threshold variable is drawn in percent (x 100), as the axis label says.
+    """Draw the HLS grid-bootstrap 95 % set of one cell.
 
-    The derived curve is asserted against the grid table's own qlr_scaled at
-    every bootstrap node, and the recomputed hull, measure and component count
-    against the set table exactly, before anything is drawn. Returns what was
-    drawn (curve deviation, hull, components, measure, tau_hat in percent)."""
+    The panel shows the SSE-derived QLR/xi curve, the interpolated bootstrap
+    critical line, the accepted set, tau_hat, gamma_tilde, the mandatory
+    local minima and Hansen's set as a bar. The threshold variable is drawn
+    in percent, as the axis label says.
+
+    Parameters
+    ----------
+    ax : matplotlib.axes.Axes
+        Axes to draw on.
+    inputs : dict
+        Absolute paths keyed "hls_set", "hls_grid", "summary", "mandatory"
+        and "lr_profile".
+    cell : tuple of str
+        (outcome, threshold variable, specification).
+    legend : bool
+        Draw a legend below the axes.
+
+    Returns
+    -------
+    dict
+        What was drawn: curve deviation, hull, component count, measure,
+        tau_hat and gamma_tilde in percent, and full support.
+
+    Raises
+    ------
+    ValueError
+        If the set table does not hold exactly one row for the cell.
+
+    Notes
+    -----
+    Before anything is drawn, the derived curve is asserted against the
+    grid table's qlr_scaled at every bootstrap node, and the recomputed
+    hull, measure and component count exactly against the set table.
+    """
     hls_set = _read_exact(inputs["hls_set"])
     hls_grid = _read_exact(inputs["hls_grid"])
     summary = pd.read_csv(inputs["summary"])
@@ -1590,8 +2173,8 @@ def _hls_panel(ax, inputs: dict, cell: tuple[str, str, str], *, legend: bool) ->
     ylo, yhi = ax.get_ylim()
     bar_y = ylo - 0.06 * (yhi - ylo)
     if pd.notna(hlo) and pd.notna(hhi):
-        # named in the legend, not beside the bar: a label at the bar's end ran
-        # over the frame (set reaching the grid edge) or over the kink line
+        # named in the legend, not beside the bar: a label at the bar's end
+        # runs over the frame (set reaching the grid edge) or the kink line
         ax.plot([s * float(hlo), s * float(hhi)], [bar_y, bar_y], lw=4.0, color="0.35",
                 solid_capstyle="butt", clip_on=False, zorder=8, label=HLS_LBL_HANSEN)
     else:
@@ -1614,7 +2197,20 @@ def _hls_panel(ax, inputs: dict, cell: tuple[str, str, str], *, legend: bool) ->
 
 
 def _hls_note(cell: tuple[str, str, str], d: dict) -> str:
-    """The caption numbers of one confidence-set panel."""
+    """Return the caption numbers of one confidence-set panel.
+
+    Parameters
+    ----------
+    cell : tuple of str
+        (outcome, threshold variable, specification).
+    d : dict
+        What `_hls_panel` drew.
+
+    Returns
+    -------
+    str
+        One caption sentence.
+    """
     lo, hi = d["hull_pct"]
     return (f"{', '.join(_cell_display(cell))}: {GL.TAU_HAT} = {d['tau_pct']:.2f} %; "
             f"95 % set, outer hull {lo:.2f}-{hi:.2f} %, {d['n_components']} component(s), "
@@ -1624,9 +2220,22 @@ def _hls_note(cell: tuple[str, str, str], d: dict) -> str:
 
 
 def draw_hls_sets_primary(inputs: dict, out_path: str) -> None:
-    """Appendix E.2: the HLS 95% sets of the three thesis-primary cells
-    (SQ2T_PRIMARY_SPEC), one panel each, checked against the summary's
-    is_thesis_primary_cell so a change of the primary in 10 fails here."""
+    """Draw the HLS 95 % sets of the three thesis-primary cells (Appendix E.2).
+
+    Parameters
+    ----------
+    inputs : dict
+        Absolute path of each declared input ("lr_profile_<outcome>" per
+        outcome, "hls_set", "hls_grid", "mandatory", "summary").
+    out_path : str
+        PNG to write.
+
+    Raises
+    ------
+    ValueError
+        If a stem is not the one thesis-primary cell of its outcome, so a
+        change of the primary in 10 fails here.
+    """
     summary = pd.read_csv(inputs["summary"])
     fig, axes = plt.subplots(len(_SQ2T_OUTCOMES), 1, figsize=(11.0, 4.2 * len(_SQ2T_OUTCOMES)))
     notes, entries = [], {}
@@ -1661,7 +2270,7 @@ def draw_hls_sets_primary(inputs: dict, out_path: str) -> None:
 
 
 # #####################################################################
-# 11  SQ2 FIGURES: RAW RELATIONSHIPS (sq2_raw_, CL-4.8)
+# 11  SQ2 FIGURES: RAW RELATIONSHIPS (sq2_raw_)
 # #####################################################################
 # CER, CDI and DII against the threshold variable of the bivariate H3 cell,
 # per tract unit, before any model: every unit, 20 quantile-bin means with a
@@ -1673,27 +2282,49 @@ RAW_VARIABLES: dict[str, str] = {"FIAR": "FIAR_axis", "poverty": "poverty"}
 RAW_N_BINS: int = 20
 RAW_LOWESS_FRAC: float = 0.3
 RAW_Z95: float = 1.96
-#: Author rulings 2026-10-18: the LOWESS line takes the outcome's margin colour
-#: (MARGIN_COLORS, as in the H2 context bars); the bin means are neutral.
+#: The LOWESS line takes the outcome's margin colour (MARGIN_COLORS, as in the
+#: H2 context bars); the bin means are neutral.
 RAW_BIN_COLOR: str = "#333333"
-#: The band of sq2_raw_by_*: the outer hull of the bivariate cell's HLS set
-#: (author ruling 2026-10-26; before: Hansen's LR set).
+#: The band of sq2_raw_by_*: the outer hull of the bivariate cell's HLS set.
 RAW_SET_LABEL: str = "outer bounds of the 95 % confidence set"
 
 
 def _raw_lowess_legend() -> "tuple[tuple, dict]":
-    """One LOWESS legend handle showing the three margin colours side by side,
-    and the handler_map that draws it."""
+    """Return a legend handle with the three margin colours side by side.
+
+    Returns
+    -------
+    handle : tuple of matplotlib.lines.Line2D
+        One line per margin colour.
+    handler_map : dict
+        The handler map that draws the tuple as one entry.
+    """
     handle = tuple(Line2D([], [], color=MARGIN_COLORS[o], lw=2.0) for o in _SQ2T_OUTCOMES)
     return handle, {tuple: HandlerTuple(ndivide=None, pad=0.4)}
 
 
 def cluster_mean_ci(y, cluster) -> "tuple[float, float, int]":
-    """The mean of *y*, its CR1 county-clustered standard error and the number
-    of clusters G: SE = sqrt(G/(G-1)) * sqrt(sum_g (sum_{i in g} (y_i - mean))^2) / n.
-    Unweighted, as 10 weights (one unit = one observation). SE is NaN when G < 2.
+    """Return the mean, its CR1 county-clustered SE and the cluster count.
 
-    *y* holds the values, *cluster* the county per value. Returns (mean, SE, G)."""
+    SE = sqrt(G/(G-1)) * sqrt(sum_g (sum_{i in g} (y_i - mean))^2) / n. The
+    mean is unweighted, as in 10 (one unit, one observation).
+
+    Parameters
+    ----------
+    y : array_like
+        Values.
+    cluster : array_like
+        County of each value.
+
+    Returns
+    -------
+    mean : float
+        Mean of `y`.
+    se : float
+        CR1 standard error; NaN when G < 2.
+    n_clusters : int
+        Number of clusters G.
+    """
     y = np.asarray(y, dtype=float)
     g = pd.Series(np.asarray(cluster)).astype(str).to_numpy()
     mean = float(y.mean())
@@ -1705,10 +2336,26 @@ def cluster_mean_ci(y, cluster) -> "tuple[float, float, int]":
 
 
 def raw_bins(x, y, cluster, n_bins: int = RAW_N_BINS) -> pd.DataFrame:
-    """*n_bins* x-quantile bins: bin, x_mean, y_mean, se (CR1), n, n_counties.
+    """Summarise y in x-quantile bins with county-clustered SEs.
 
-    *x*, *y* and *cluster* are aligned; bins come from pd.qcut (duplicate edges
-    dropped, so fewer bins are possible). Returns one row per bin."""
+    Parameters
+    ----------
+    x : array_like
+        Binning variable.
+    y : array_like
+        Values, aligned with `x`.
+    cluster : array_like
+        County of each value, aligned with `x`.
+    n_bins : int, default RAW_N_BINS
+        Number of quantile bins; pandas.qcut drops duplicate edges, so
+        fewer bins are possible.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per bin with bin, x_mean, y_mean, se (CR1), n and
+        n_counties.
+    """
     d = pd.DataFrame({"x": np.asarray(x, dtype=float), "y": np.asarray(y, dtype=float),
                       "c": np.asarray(cluster)})
     d["bin"] = pd.qcut(d["x"], n_bins, labels=False, duplicates="drop")
@@ -1721,7 +2368,27 @@ def raw_bins(x, y, cluster, n_bins: int = RAW_N_BINS) -> pd.DataFrame:
 
 
 def _raw_summary_row(summary: pd.DataFrame, outcome: str, variable: str):
-    """The one bivariate summary row of the (outcome, variable) cell."""
+    """Return the one bivariate summary row of an (outcome, variable) cell.
+
+    Parameters
+    ----------
+    summary : pandas.DataFrame
+        The H3 summary table.
+    outcome : str
+        "CER", "CDI" or "DII".
+    variable : str
+        Threshold variable, "FIAR" or "poverty".
+
+    Returns
+    -------
+    pandas.Series
+        The row.
+
+    Raises
+    ------
+    ValueError
+        If the cell does not have exactly one bivariate row.
+    """
     sel = summary[(summary["outcome"] == outcome)
                   & (summary["threshold_variable"] == variable)
                   & (summary["specification"] == "bivariate")]
@@ -1732,16 +2399,49 @@ def _raw_summary_row(summary: pd.DataFrame, outcome: str, variable: str):
 
 
 def _raw_units(inputs: dict) -> pd.DataFrame:
-    """The unit map (county, is_merged) indexed by unit_id as text."""
+    """Read the unit map, indexed by unit_id as text.
+
+    Parameters
+    ----------
+    inputs : dict
+        Absolute paths of the figure's inputs; "units" is read.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per unit with unit_id, county and is_merged.
+    """
     units = (pd.read_parquet(inputs["units"], columns=["unit_id", "county", "is_merged"])
              .drop_duplicates("unit_id"))
     return units.set_index(units["unit_id"].astype(str))
 
 
 def _raw_cell(inputs: dict, o: str, variable: str, units: pd.DataFrame) -> dict:
-    """The (outcome *o*, *variable*) bivariate cell in percent: x, y and the
-    county per finite unit, n_merged among them. Checks the file name, the
-    variable, unique unit ids and a county for every unit."""
+    """Read one bivariate cell in percent, with each unit's county.
+
+    Parameters
+    ----------
+    inputs : dict
+        Absolute paths of the figure's inputs; "panel_<o>" is read.
+    o : str
+        Outcome, "CER", "CDI" or "DII".
+    variable : str
+        Threshold variable, "FIAR" or "poverty".
+    units : pandas.DataFrame
+        Unit map from `_raw_units`.
+
+    Returns
+    -------
+    dict
+        The x, y and county of every unit with finite x and y, and n_merged
+        among them.
+
+    Raises
+    ------
+    ValueError
+        If the file is not the cell's, holds another threshold variable,
+        repeats a unit_id, or has a unit without a county.
+    """
     path = inputs[f"panel_{o}"]
     _check_cell_file(path, core_io.THRESHOLD_H3_PANEL_FILENAME_TMPL.format(
         stem=f"{o}_{variable}_bivariate"))
@@ -1768,10 +2468,31 @@ def _raw_cell(inputs: dict, o: str, variable: str, units: pd.DataFrame) -> dict:
 
 
 def draw_raw_relationship(inputs: dict, out_path: str, *, variable: str) -> dict:
-    """Three panels (CER, CDI, DII) against *variable* ("FIAR" or "poverty").
+    """Draw CER, CDI and DII against a threshold variable, one panel each.
 
-    Returns what each panel drew (bins, points clipped, the tau_hat line), so a
-    test can check the figure without reading pixels; run() ignores it."""
+    Parameters
+    ----------
+    inputs : dict
+        Absolute path of each declared input ("panel_<outcome>" per
+        outcome, "summary", "hls_set", "units").
+    out_path : str
+        PNG to write.
+    variable : str
+        Threshold variable, "FIAR" or "poverty".
+
+    Returns
+    -------
+    dict
+        Per outcome what the panel drew (bins, points clipped, the tau_hat
+        line, the band), so a test can check the figure without reading
+        pixels; run() ignores it.
+
+    Raises
+    ------
+    ValueError
+        If the HLS set table does not hold exactly one bivariate row for
+        a cell.
+    """
     from statsmodels.nonparametric.smoothers_lowess import lowess
 
     key = RAW_VARIABLES[variable]
@@ -1896,16 +2617,33 @@ def draw_raw_relationship(inputs: dict, out_path: str, *, variable: str) -> dict
     return drawn
 
 
-#: Detail view (author rulings 2026-10-18): no unit points, one y-scale per
-#: panel fitted to the bin CIs and the LOWESS curve (zero always inside), x
-#: limited to the 1st-99th percentile, no tau_hat and no LR set. The full view
-#: above stays (appendix): it alone shows the unit dispersion and tau_hat.
+#: Detail view: no unit points, one y-scale per panel fitted to the bin CIs
+#: and the LOWESS curve (zero always inside), x limited to the 1st-99th
+#: percentile, no tau_hat and no set. The full view above (appendix) alone
+#: shows the unit dispersion and tau_hat. RAW_ZOOM_PAD pads the y-range.
 RAW_ZOOM_PAD: float = 0.08
 
 
 def draw_raw_relationship_zoom(inputs: dict, out_path: str, *, variable: str) -> dict:
-    """Detail view of draw_raw_relationship: the same cells, bins and LOWESS,
-    on axes zoomed to them. Returns per outcome the bins, n, xlim and ylim."""
+    """Draw the detail view of `draw_raw_relationship`.
+
+    The view shows the same cells, bins and LOWESS on axes zoomed to them.
+
+    Parameters
+    ----------
+    inputs : dict
+        Absolute path of each declared input ("panel_<outcome>" per
+        outcome, "units").
+    out_path : str
+        PNG to write.
+    variable : str
+        Threshold variable, "FIAR" or "poverty".
+
+    Returns
+    -------
+    dict
+        Per outcome the bins, n, xlim and ylim.
+    """
     from statsmodels.nonparametric.smoothers_lowess import lowess
 
     key = RAW_VARIABLES[variable]
@@ -2003,7 +2741,7 @@ _FIAR_MAX = replace(_FIAR, path=_FIAR.path.format(year=_MAX_YEAR))
 _AUDIT = Input(f"output/tables/sq1/primary/{core_io.SQ1_AUDIT_TABLE}",
                ("year", "n_tracts_in_force_raw", "n_tracts"), _P09)
 _BENCH = Input(f"output/tables/sq1/primary/03_benchmark_comparison_{_MAX_YEAR}.csv", (), _P09)
-# SQ1-2020 (09f): the 2020 benchmark's tract file (untracked, like _FIAR) and tables.
+# 09f: the 2020 benchmark's tract file (untracked, like _FIAR) and tables.
 _P09F = "09f_SQ1_benchmark_2020.py"
 _BENCH2020_DIR = "output/tables/sq1/benchmark_2020/"
 _FIAR_2020 = Input("data/processed/sq1_benchmark_fiar_tract_2020.parquet", ("FIAR_median",),
@@ -2017,7 +2755,7 @@ _BENCH_2020 = Input(_BENCH2020_DIR + "sq1_benchmark_03_benchmark_comparison_2020
 _ATTR_2020 = Input(_BENCH2020_DIR + "sq1_benchmark_04_attrition_2020.csv",
                    ("section", "description", "tracts"), _P09F)
 
-# C20: the unit map gives each 07b tract UNIT its county and its member 2020 tracts.
+# The unit map gives each 07b tract unit its county and its member 2020 tracts.
 #: The 2024->2025 pass tree's analysis file: it holds the 2025 snapshot (H2 context).
 _REPLICATION_PAIR = "2024_2025"       # the core_io.PAIR_YEARS key of the replication window
 _NFIP_PASS = Input(f"pairs/{_REPLICATION_PAIR}/data/processed/"
@@ -2079,6 +2817,18 @@ _LR_PROFILE = {
 
 
 def _unmatched(*columns: str) -> dict[str, Input]:
+    """Return the unmatched-tracts input keyed "unmatched", with columns.
+
+    Parameters
+    ----------
+    *columns : str
+        Columns to declare.
+
+    Returns
+    -------
+    dict of str to Input
+        {"unmatched": the declared input}.
+    """
     return {"unmatched": _cols(_UNMATCHED, *columns)}
 
 
@@ -2193,25 +2943,58 @@ FIGURES: tuple[Figure, ...] = (
 # #####################################################################
 
 def _abs(base_dir: str, rel: str) -> str:
-    """*rel* under *base_dir*; in a pass, a shared input (SHARED_INPUT_PREFIXES)
-    under the repository root instead (PASS-1)."""
+    """Return the absolute path of a project-relative path.
+
+    Parameters
+    ----------
+    base_dir : str
+        Root to resolve under.
+    rel : str
+        Project-relative path with forward slashes.
+
+    Returns
+    -------
+    str
+        `rel` under `base_dir`; in a pass, a shared input
+        (SHARED_INPUT_PREFIXES) resolves under the repository root instead.
+    """
     if rel.startswith(SHARED_INPUT_PREFIXES) and not core_io.run_context().is_primary:
         base_dir = BASE_DIR
     return os.path.join(base_dir, *rel.split("/"))
 
 
 def in_this_run(fig: "Figure") -> bool:
-    """Every figure on the primary pass; PASS_FIGURE_PREFIXES in a pass.
+    """Check whether a figure is drawn in this run.
 
-    *fig* is the registered figure. Returns whether it is drawn in this run."""
+    Parameters
+    ----------
+    fig : Figure
+        Registered figure.
+
+    Returns
+    -------
+    bool
+        True on the primary run; in a pass, True only for stems starting
+        with PASS_FIGURE_PREFIXES.
+    """
     return (core_io.run_context().is_primary
             or fig.stem.startswith(PASS_FIGURE_PREFIXES))
 
 
 def stage_inputs(base_dir: str = RUN_ROOT) -> list[core_io.StageInput]:
-    """Every data file FIGURES declares, once. All optional: a missing input
-    stops only the figures that declare it, and they are recorded as not drawn.
-    Source files (.py) are code, recorded by git, and excluded."""
+    """Return every data file the figures of this run declare, once.
+
+    Parameters
+    ----------
+    base_dir : str, default RUN_ROOT
+        Root the inputs are resolved under.
+
+    Returns
+    -------
+    list of core_io.StageInput
+        All optional: a missing input stops only the figures that declare
+        it. Source files (.py) are excluded, because git records code.
+    """
     seen: dict[str, Input] = {}
     for fig in filter(in_this_run, FIGURES):
         for inp in fig.inputs.values():
@@ -2222,7 +3005,18 @@ def stage_inputs(base_dir: str = RUN_ROOT) -> list[core_io.StageInput]:
 
 
 def _tabular_columns(path: str) -> set[str]:
-    """Column names of a CSV or parquet file without reading its rows."""
+    """Return the column names of a CSV or parquet file without its rows.
+
+    Parameters
+    ----------
+    path : str
+        CSV or parquet file.
+
+    Returns
+    -------
+    set of str
+        Column names.
+    """
     if path.endswith(".parquet"):
         import pyarrow.parquet as pq
         return set(pq.read_schema(path).names)
@@ -2230,11 +3024,23 @@ def _tabular_columns(path: str) -> set[str]:
 
 
 def unmet_inputs(fig: Figure, base_dir: str, schemas: dict) -> "str | None":
-    """Why *fig* cannot be drawn from what is on disk, or None.
+    """Return why a figure cannot be drawn from what is on disk.
 
-    *fig* is the registered figure, *base_dir* the root its inputs are under,
-    *schemas* a cache of column sets per input path (filled in place). Returns the
-    first reason (an absent input, then missing declared columns), or None."""
+    Parameters
+    ----------
+    fig : Figure
+        Registered figure.
+    base_dir : str
+        Root its inputs are under.
+    schemas : dict
+        Cache of column sets per input path, filled in place.
+
+    Returns
+    -------
+    str or None
+        The first reason (an absent input, then missing declared columns),
+        or None when the figure can be drawn.
+    """
     for inp in fig.inputs.values():
         if not os.path.exists(_abs(base_dir, inp.path)):
             return f"input absent: {inp.path} (produced by {inp.produced_by})"
@@ -2251,15 +3057,32 @@ def unmet_inputs(fig: Figure, base_dir: str, schemas: dict) -> "str | None":
 
 def run(base_dir: str = RUN_ROOT, *, force: bool = False, allow_stale: bool = False,
         allow_dirty: bool = False) -> int:
-    """Draw every registered figure that can be drawn; return the exit code.
+    """Draw every registered figure that can be drawn.
 
-    *base_dir* is the root inputs are read and figures written under; *force*
-    redraws existing PNGs, *allow_stale* runs over stale inputs (recorded) and
-    *allow_dirty* on a dirty working tree. A draw that raises or writes no PNG is
-    recorded as not drawn. Writes the manifest when at least one figure was drawn.
-    Returns 1 when a figure was not drawn for a non-benign reason, else 0."""
+    Parameters
+    ----------
+    base_dir : str, default RUN_ROOT
+        Root that inputs are read and figures written under.
+    force : bool, default False
+        Redraw existing PNGs.
+    allow_stale : bool, default False
+        Run over stale inputs; the manifest records them.
+    allow_dirty : bool, default False
+        Run on a dirty working tree.
+
+    Returns
+    -------
+    int
+        1 when a figure was not drawn for a reason outside
+        BENIGN_NOT_DRAWN, else 0.
+
+    Notes
+    -----
+    A draw that raises or writes no PNG is recorded as not drawn. The
+    manifest is written when at least one figure was drawn.
+    """
     started = time.time()
-    # git lives at the repository root, not under a pass root (PASS-1).
+    # git lives at the repository root, not under a pass root.
     git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty, SCRIPT)
     inputs = stage_inputs(base_dir)
     declared = core_io.validate_inputs(inputs, base_dir)
@@ -2307,7 +3130,7 @@ def run(base_dir: str = RUN_ROOT, *, force: bool = False, allow_stale: bool = Fa
             extra={
                 "declared_inputs": declared,
                 **core_io.primary_reads_extra([i.path for i in inputs
-                                               if os.path.exists(i.path)]),   # PASS-1
+                                               if os.path.exists(i.path)]),
                 "figures_drawn": {p: drawn[p] for p in sorted(drawn)},
                 "figures_not_drawn": {s: not_drawn[s] for s in sorted(not_drawn)},
                 "n_figures_registered": len(FIGURES),
@@ -2327,10 +3150,19 @@ def run(base_dir: str = RUN_ROOT, *, force: bool = False, allow_stale: bool = Fa
 
 
 def main(argv: "list[str] | None" = None) -> int:
-    """Entry point: parse --force, --allow-stale and --allow-dirty and run().
+    """Parse the command line and run the stage.
 
-    *argv* are the arguments (None: sys.argv). Returns run()'s exit code."""
-    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
+    Parameters
+    ----------
+    argv : list of str or None, optional
+        Arguments; sys.argv when None.
+
+    Returns
+    -------
+    int
+        The exit code of `run`.
+    """
+    core_io.utf8_console()      # UTF-8 console, whatever the caller set
     parser = argparse.ArgumentParser(description=ANALYSIS_NAME)
     parser.add_argument("--force", action="store_true",
                         help="overwrite registered PNGs that already exist")
@@ -2345,6 +3177,13 @@ def main(argv: "list[str] | None" = None) -> int:
 
 
 def _counts() -> str:
+    """Return the figure counts per group, appended to the module docstring.
+
+    Returns
+    -------
+    str
+        One indented line per group and a total line.
+    """
     families = {getattr(f.draw, "func", f.draw).__name__ for f in FIGURES}
     lines = [f"    {g:<12} {sum(f.group == g for f in FIGURES):>3} figures" for g in GROUPS]
     lines.append(f"    {'total':<12} {len(FIGURES):>3} figures, {len(families)} draw functions")

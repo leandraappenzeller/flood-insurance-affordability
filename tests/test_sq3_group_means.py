@@ -1,15 +1,13 @@
-"""test_sq3_group_means.py - 11c on synthetic inputs
+"""Tests for the poverty terciles, group means and bins of stage 11c.
 
-COVERS    11c_SQ3_group_means.{assign_tercile, bin_counts, majority_group,
-          mean_row, merge_bins, tercile_cuts}; core_io.load_sibling
-PINS      -
-FIXTURES  -
-DATA      synthetic only
-REGISTER  -
+The tests load src/11c_SQ3_group_means.py with core_io.load_sibling and
+check the tercile cut, the county-clustered group mean against a
+hand-computed standard error, the majority group with its "none" class,
+and the merging of poverty bins with too few tracts.
 
-tests/test_sq3_group_means.py - behaviour of src/11c_SQ3_group_means.py on
-synthetic inputs: the tercile cut and the county-clustered group mean, the
-majority group with its "none" class, and the merging of thin poverty bins.
+Notes
+-----
+Synthetic data only.
 """
 from __future__ import annotations
 
@@ -44,7 +42,7 @@ def test_tercile_cut_and_cluster_mean(tmp_path) -> None:
 
     sub = d[terc.to_numpy() == "middle"]
     row = G.mean_row(sub, "y")
-    # cluster-robust SE of a mean, by hand: G/(G-1) * sum_g (sum_i e_gi)^2 / N^2
+    # Cluster-robust SE of a mean, by hand: G/(G-1) * sum_g (sum_i e_gi)^2 / N^2
     e = sub["y"] - sub["y"].mean()
     s = e.groupby(sub["county"]).sum()
     se = np.sqrt(len(s) / (len(s) - 1) * float((s ** 2).sum())) / len(sub)
@@ -64,7 +62,7 @@ def test_majority_group_including_none() -> None:
         "other_share":    [0.05, 0.05, 0.05, 0.05, 0.90, 0.05, 0.05, np.nan],
     })
     got = list(G.majority_group(shares))
-    # other-majority, no majority, exactly one half and no population: none
+    # Other-majority, no majority, exactly one half and no population: none.
     assert got == ["white_nh", "black_nh", "hispanic", "asian_nh",
                    "none", "none", "none", "none"]
 

@@ -1,17 +1,20 @@
-"""
-config_template.py — configuration template
-============================================
-SETUP:
-  1. Copy this file to the repo root as config.py
-  2. Paste your Census API key into CENSUS_API_KEY
-  3. Place FimaNfipPoliciesV2.parquet under data/raw/
-  4. config.py is gitignored and is never committed
+"""Hold the project configuration that every stage imports.
 
-Every name a stage module imports from config is defined here with the
-project's canonical value. Thirty-four modules import from config; the names
-they use are: CENSUS_API_KEY, EXCLUDE_CANCELLED_AT_SNAPSHOT, IN_FORCE_MODE,
-IN_FORCE_SNAPSHOT_MONTH_DAY, MIN_POLICIES_PER_TRACT, NFIP_PATH, OCCUPANCY_TYPE,
-OUTPUT_FIGURES_DIR, PROCESSED_DATA_DIR, RAW_DATA_DIR, YEARS.
+Every name a stage imports from ``config`` is defined here with the value
+the analysis uses: CENSUS_API_KEY, EXCLUDE_CANCELLED_AT_SNAPSHOT,
+IN_FORCE_MODE, IN_FORCE_SNAPSHOT_MONTH_DAY, MIN_POLICIES_PER_TRACT,
+NFIP_PATH, OCCUPANCY_TYPE, OUTPUT_FIGURES_DIR, PROCESSED_DATA_DIR,
+RAW_DATA_DIR and YEARS.
+
+Notes
+-----
+Setup:
+
+1. Copy this file to the repository root as ``config.py``.
+2. Paste your Census API key into CENSUS_API_KEY.
+3. Place FimaNfipPoliciesV2.parquet under ``data/raw/``.
+
+``config.py`` is gitignored and never committed, because it holds the key.
 """
 
 import os
@@ -19,8 +22,8 @@ import os
 # =============================================================
 # PATHS
 # =============================================================
-# Repo root = the directory this file lives in. Relative paths are resolved by
-# the stage scripts against the repo root.
+# The repository root is the directory of this file. The stages resolve the
+# relative paths below against it.
 _BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 RAW_DATA_DIR       = "data/raw/"
@@ -52,12 +55,12 @@ OCCUPANCY_TYPE = [1, 11]
 # What one NFIP record counts as. NFIP terms are annual (03 Filter 19:
 # policyTermIndicator = 1), so the two modes count different things:
 #
-#   "snapshot"  policies in force on a SINGLE date. One record = one policy in
+#   "snapshot"  policies in force on a single date. One record = one policy in
 #               force. This is the analysis definition.
-#   "window"    every policy term OVERLAPPING the calendar year; counts policy
-#               TERMS, not policies (measured ratio window/snapshot 1.9993-2.0421,
-#               03b_counting_unit_A_window_vs_snapshot.csv). RETAINED ONLY for
-#               regression-testing against pre-correction results.
+#   "window"    every policy term overlapping the calendar year; counts policy
+#               terms, not policies (measured ratio window/snapshot 1.9993-2.0421,
+#               03b_counting_unit_A_window_vs_snapshot.csv). Kept only for
+#               regression tests against earlier results.
 IN_FORCE_MODE: str = "snapshot"                    # "snapshot" | "window"
 
 # Month-day of the snapshot, applied to each analysis year. 31 December is the
@@ -90,7 +93,7 @@ except (ValueError, TypeError) as _exc:
 # =============================================================
 # TRACT ELIGIBILITY
 # =============================================================
-# Floor on policies IN FORCE per tract per year. Governs the SQ1 universe and
+# Floor on policies in force per tract per year. Governs the SQ1 universe and
 # the SQ2 CDI/DII both-years rule; CER is exempt; SQ3 applies no floor in its
 # primary designs.
 MIN_POLICIES_PER_TRACT = 10
@@ -98,25 +101,24 @@ MIN_POLICIES_PER_TRACT = 10
 # =============================================================
 # TIME PASS  (environment, not config)
 # =============================================================
-# One OPTIONAL environment variable selects the alternative run. It does not
-# belong in this file: a pass spans a dozen stages, each its own process, so the
-# choice has to be set once for the sequence rather than edited into a config
-# that a later run would silently inherit.
+# One optional environment variable selects the alternative run. It is not set
+# in this file: a pass spans a dozen stages, each its own process, so the choice
+# is set once for the sequence rather than edited into a config that a later
+# run would silently inherit.
 #
 #   FIA_PAIR      primary | 2024_2025      (default: primary)
 #
-# UNSET, everything behaves exactly as it did before the variable existed:
-# core_io.run_root() == core_io.repo_root(), YEARS below governs, and every path
-# is character-identical to the primary tree.
+# Unset, the run is the primary run: core_io.run_root() == core_io.repo_root(),
+# YEARS below applies, and every path is the primary tree's.
 #
 # When it is set, `data/processed`, `output/tables` and `output/logs` move under
 #   <repo>/pairs/<pair>/...
 # while `data/raw`, `data/reference` and `output/figures` stay shared, and
 # `YEARS` for the pass comes from core_io.PAIR_YEARS rather than from the value
-# below. FIA_UNIVERSE was removed in CL-4.1; a run that sets it is refused.
+# below. A run that sets the retired variable FIA_UNIVERSE is refused.
 #
 # Nine stages are defined for the primary run only and refuse to start under
-# a pass — see core_io.PRIMARY_ONLY_STAGES and docs/decisions_sq4.md D-J.
+# a pass (core_io.PRIMARY_ONLY_STAGES; docs/decisions_sq4.md, D-J).
 #
 #   Windows:  set FIA_PAIR=2024_2025   ...   set FIA_PAIR=
 #   POSIX:    FIA_PAIR=2024_2025 python src/10_SQ2_indicators.py

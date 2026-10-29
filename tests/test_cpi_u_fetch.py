@@ -1,28 +1,15 @@
-"""test_cpi_u_fetch.py - CPI-U is fetched for the right year
+"""Tests for scripts/cpi_u_fetch.py, the CPI-U year check.
 
-COVERS    scripts/cpi_u_fetch.py
-PINS      -
-FIXTURES  tests/fixtures/cpi_u_bulk_three_lines.txt
-DATA      synthetic only (no network)
-REGISTER  F-116; CL-4.12
+The script checks that each CPI-U value is the one BLS publishes for the
+year asked. The tests pin that check, including a replay of a v1 JSON API
+reply that served 2024 and 2025 when 2022 was asked for, and the --file,
+--append and --verify paths.
 
-PURPOSE
--------
-`core_io.load_cpi_u()` validates the reference CSV but never sees BLS output, so
-it cannot know whether a row's value is the value BLS publishes FOR THAT YEAR.
-`scripts/cpi_u_fetch.py` is where that check lives, and this is where the check
-is held to its job.
-
-THE CASE THIS IS BUILT ON (2026-08-25)
---------------------------------------
-The unauthenticated v1 JSON API, asked for `startyear=2022&endyear=2022`,
-answered `REQUEST_SUCCEEDED` with an `Annual` value of 321.943 — the **2025**
-annual average — and no 2022 row at all. Right series, right magnitude, success
-status, wrong year. `test_the_v1_api_shaped_reply_is_rejected` replays that
-reply verbatim from the recorded response and requires it to raise.
-
-No network anywhere here: every fixture is a literal, so the tests keep working
-when BLS is throttling, which it does aggressively.
+Notes
+-----
+Synthetic data and tests/fixtures/cpi_u_bulk_three_lines.txt; no
+network, so the tests work while BLS throttles. One test reads the
+tracked data/reference/cpi_u_reference.csv.
 """
 
 from __future__ import annotations
@@ -38,6 +25,13 @@ SCRIPT = os.path.join(REPO_ROOT, "scripts", "cpi_u_fetch.py")
 
 
 def _load():
+    """Import scripts/cpi_u_fetch.py as the module cpi_u_fetch.
+
+    Returns
+    -------
+    module
+        The executed script module.
+    """
     spec = importlib.util.spec_from_file_location("cpi_u_fetch", SCRIPT)
     mod = importlib.util.module_from_spec(spec)
     sys.modules["cpi_u_fetch"] = mod
@@ -86,9 +80,9 @@ class TestTheYearCheck:
         assert cpi.select_annual_average(rows, 2024) == 313.689
 
     def test_the_v1_api_shaped_reply_is_rejected(self):
-        """The recorded incident: asked for 2022, served 2024–2026.
+        """Reject a reply that serves other years than the one asked for.
 
-        Values verbatim from the 2026-08-25 response.
+        The values are verbatim from a recorded v1 API response.
         """
         served = cpi.parse_bulk([
             "CUUR0000SA0\t2024\tM13\t313.689\t",
@@ -101,7 +95,7 @@ class TestTheYearCheck:
         assert "ignores startyear/endyear" in msg
 
     def test_the_mismatch_is_its_own_exception_type(self):
-        """'served the wrong year' must be distinguishable from 'no data'."""
+        """Tell "served the wrong year" apart from "no data"."""
         assert issubclass(cpi.YearMismatch, ValueError)
         with pytest.raises(ValueError, match="no rows at all"):
             cpi.select_annual_average([], 2022)
@@ -163,7 +157,6 @@ class TestCompareAgainstTheReferenceTable:
         table = cpi.read_reference(
             os.path.join(REPO_ROOT, cpi.REFERENCE_CSV))
         assert table[2022] == 292.655
-        # the four rows that pre-date 2026-08-25, unchanged
         assert table[1994] == 148.2
         assert table[2016] == 240.007
         assert table[2023] == 304.702
@@ -185,9 +178,11 @@ class TestContactAddress:
 
 
 class TestLocalFileAndAppend:
-    """--file and --append (CL-4.12, F-116), on the three-line bulk file in
-    tests/fixtures and a reference CSV in tmp_path. No network: --file never
-    downloads, and fetch_bulk is replaced by a guard that fails if called."""
+    """Tests of --file and --append on the three-line fixture bulk file.
+
+    The reference CSV lives in tmp_path. fetch_bulk is replaced by a guard
+    that fails if called, so --file must not download.
+    """
 
     BULK_FILE = os.path.join(REPO_ROOT, "tests", "fixtures", "cpi_u_bulk_three_lines.txt")
     HEADER = ("year,series_id,index_value,basis,geography,seasonal_adjustment,"

@@ -1,78 +1,49 @@
-"""sq2_hls_mc.py - Monte Carlo validation of the HLS grid bootstrap (A.7), archived
+"""Validate the HLS grid bootstrap by Monte Carlo on the A.7 designs.
 
-PURPOSE   Part D of brief 3: the Monte Carlo validation of the HLS grid
-          bootstrap on A.7's designs, BEFORE Part C touched real data.
-          ARCHIVED METHOD EVIDENCE, NOT A PIPELINE STAGE (CL-1 B3, 2026-09-16):
-          nothing in the pipeline imports this module's results; its committed
-          coverage table is the validation record A.7 cites, and
-          docs/decisions_sq2.md says it is not re-run. READ THE BANDWIDTH
-          PARAGRAPHS BELOW AS HISTORY: the leave-one-out CV rule they describe
-          was withdrawn on 2026-08-21 for the Epanechnikov rule of thumb with
-          c = 1 (sq2_hls.ROT_C); cv_bandwidth is kept as the superseded method
-          record.
-RUN       python src/sq2_hls_mc.py (not re-run; see PURPOSE)
-CONTENTS  A.7 - the designs                          R_REPLICATIONS
-          A.7 - the 30 validation cells, as literals A7_CELLS
-          A.7 - data generation                      simulate
-          The concentrated SSE sweep                 sse_sweep
-          One replication: STEP 1-5 of A.5, then A.4 _fit_full
-          The large-n behaviour check                LARGE_N_CELL
-          Entry point                                COVERAGE_RELPATH
-CONTRACT  The designs, jump sizes, grids, replication count and published
-          coverage targets are A.7's; the statistic and the bootstrap are A.3
-          to A.5; the scale estimator comes from sq2_hls (Part A). Imported by
-          sq2_hls_diagnostics; tests/test_sq2_hls_mc.py checks the matrix
-          bootstrap against a per-draw computation. `scale` (SCALES, MC-U
-          2026-10-06) on one_replication and run_cell: "kernel" (default) is
-          the validated statistic unchanged, "none" drops xi_hat on both
-          sides, "both" runs the two on the same draws;
-          tests/test_sq2_hls_unscaled.py holds the kernel path to a golden
-          fixture captured before the switch existed.
-REGISTER  A.3-A.7 of docs/sq2_hls_grid_bootstrap_algorithm.md; CL-1 B3
-
-WHAT IS BEING VALIDATED, AND AGAINST WHAT
-------------------------------------------
-HLS (Section 5) estimate the scale with Epanechnikov + the minimum-MSE bandwidth
-of Haerdle & Linton (1994). This project uses the rule of thumb
-a = 2.344 * s_q * n^(-1/5) instead (A.3, amended 2026-08-21). The Monte Carlo
-therefore compares TWO BANDWIDTH RULES against one published table; if the gate
-fails, the bandwidth rule is the first suspect (A.7). The bandwidth rule is not
-tuned here under any circumstances.
-
-THE ESTIMATED MODEL
--------------------
-A.1 fixes it: x_t = (1, x_t2', q_t)', fully switching. Composed with A.7's
-designs that gives
-    design A   regressors (1, x_t, q_t)   — x_t ~ N(2,1) is a separate variable
-    design B   regressors (1, q_t)        — Table 2's header is "q_t = x_t"
-    design C   regressors (1, q_t)
-This is A.1 read together with A.7, not a detail taken from the paper.
-
-WHY THE BOOTSTRAP IS A MATRIX AND NOT A LOOP
----------------------------------------------
-For a fixed null gamma_j the B draws differ ONLY in y*: the design, and hence
-every cross-product that does not involve y, is shared. Sweeping the candidate
-grid while maintaining the running above-regime cross-products turns the whole
-bootstrap into O(n k B + G k^2 B) instead of O(B G n k^2). At the gate's size
-that is the difference between hours and minutes, and
-`tests/test_sq2_hls_mc.py` checks it against a direct per-draw computation.
+The module runs the SQ2 threshold confidence set (HLS grid bootstrap) on
+the simulated designs of A.7 and compares its coverage with the thirty
+published cells of HLS Tables 1-3, plus ungated checks at production
+sample size. It is archived method evidence, not a pipeline stage:
+nothing in the pipeline reads its results, and its committed coverage
+table is the validation record that A.7 cites. sq2_hls_diagnostics
+imports it.
 
 Notes
 -----
+Run::
+
+    python src/sq2_hls_mc.py [--trim T] [--r R]
+
+docs/decisions_sq2.md records that the table is not re-run. Designs,
+jump sizes, grids, replication count and coverage targets are A.7's; the
+statistic and bootstrap follow A.3-A.5 (algorithm document), with the
+scale estimator from sq2_hls.
+
+HLS (Section 5) use the minimum-MSE bandwidth of Haerdle & Linton (1994);
+this project uses the rule of thumb a = c * 2.344 * s_q * n^(-1/5) with
+c = 1 (sq2_hls.ROT_C; A.3). The Monte Carlo thus compares two bandwidth
+rules against one published table; if the gate fails, the bandwidth rule
+is the first suspect (A.7), and it is never tuned here.
+
+For a fixed null gamma_j the B draws differ only in y*, so `sse_sweep`
+shares every cross-product without y and runs in O(n k B + G k^2 B)
+instead of O(B G n k^2); tests/test_sq2_hls_mc.py checks it against a
+per-draw computation. The `scale` option ("kernel", "none", "both") is
+described at SCALES.
+
 Inputs:
 
 docs/sq2_hls_grid_bootstrap_algorithm.md
     Document.
 
-The 30 cells, checked against A7_CHECKSUM; everything is cited to that file
-at commit 109e056. Simulated data only.
+The 30 cells are checked against A7_CHECKSUM. Simulated data only.
 
 Outputs:
 
 output/tables/sq2/diagnostics/hls_mc/sq2_hls_mc_coverage.csv
 output/tables/sq2/diagnostics/hls_mc/sq2_hls_mc_manifest.json
 
-The A.7 record (never rewritten by a D3 batch).
+The coverage table is the validation record that A.7 cites.
 """
 
 from __future__ import annotations
@@ -106,28 +77,39 @@ ZETAS: tuple[float, ...] = (0.90, 0.95, 0.99)
 #: A.7 (author decision): +-0.02 around the published bootstrap coverage.
 TOLERANCE: float = 0.02
 
-#: MC-U (2026-10-06): which statistic the region compares. "kernel" is A.4 as
-#: validated, xi_hat^-1 QLR_n against the quantiles of xi_hat*^-1 QLR*, and the
-#: default everywhere. "none" drops the scale on BOTH sides: QLR_n against the
-#: quantiles of the raw QLR*. "both" evaluates the two on the
-#: SAME draws; its kernel arm is a kernel-only run, draw for draw.
+#: Which statistic the region compares. "kernel" (the default) is A.4 as
+#: validated: xi_hat^-1 QLR_n against the quantiles of xi_hat*^-1 QLR*.
+#: "none" drops the scale on both sides: QLR_n against the quantiles of the
+#: raw QLR*. "both" evaluates the two on the same draws; its kernel arm equals
+#: a kernel-only run, draw for draw.
 SCALES: tuple[str, ...] = ("kernel", "none", "both")
 
 
 def _check_scale(scale: str) -> None:
+    """Check that a scale option is one of SCALES.
+
+    Parameters
+    ----------
+    scale : str
+        The option to check.
+
+    Raises
+    ------
+    ValueError
+        If `scale` is not in SCALES.
+    """
     if scale not in SCALES:
         raise ValueError("scale must be one of %s, not %r" % (", ".join(SCALES), scale))
 
-#: A.7: "10 % extreme q discarded". READING, reported with the results: the
-#: companion sentence in the same section says "after 10 % trimming", and both
-#: Hansen's `trim_per` and HLS's "7.5 % at each end" are PER-SIDE fractions, so
-#: 10 % is read per side (the middle 80 % is kept). `TRIM_PER_SIDE` is a
-#: constant rather than a literal so the alternative reading can be run without
-#: touching anything else, which `main(--trim ...)` does.
+#: A.7: "10 % extreme q discarded". This is a reading, reported with the
+#: results: the same section says "after 10 % trimming", and both Hansen's
+#: `trim_per` and HLS's "7.5 % at each end" are per-side fractions, so 10 % is
+#: read per side (the middle 80 % is kept). `main --trim` runs the other
+#: reading.
 TRIM_PER_SIDE: float = 0.10
 
-#: A.7: delta = n^(-phi) sqrt(10)/4 for designs A and B, as SIX LITERALS that
-#: the code asserts against the formula (A.7 requires the assertion by name).
+#: A.7: delta = n^(-phi) sqrt(10)/4 for designs A and B, as six literals that
+#: the code asserts against the formula, as A.7 requires.
 DELTA_LITERALS: dict[tuple[str, int], float] = {
     ("1/4", 100): 0.25, ("1/4", 250): 0.1988, ("1/4", 500): 0.1672,
     ("1/8", 100): 0.4446, ("1/8", 250): 0.3965, ("1/8", 500): 0.3636,
@@ -138,10 +120,18 @@ PHI_VALUE: dict[str, float] = {"1/4": 0.25, "1/8": 0.125}
 
 
 def assert_delta_literals(atol: float = 5e-5) -> None:
-    """The six literals of A.7 against delta = n^(-phi) sqrt(10)/4.
+    """Check the six delta literals of A.7 against n^(-phi) sqrt(10)/4.
 
-    *atol* is the tolerance. Raises AssertionError on a literal further off;
-    returns nothing."""
+    Parameters
+    ----------
+    atol : float, default 5e-5
+        Absolute tolerance.
+
+    Raises
+    ------
+    AssertionError
+        If a literal differs from the formula by more than `atol`.
+    """
     for (phi, n), lit in sorted(DELTA_LITERALS.items()):
         formula = n ** (-PHI_VALUE[phi]) * math.sqrt(10.0) / 4.0
         if abs(formula - lit) > atol:
@@ -156,7 +146,7 @@ def assert_delta_literals(atol: float = 5e-5) -> None:
 # HLS Tables 1 and 2 (p. 300) and 3 (p. 301) of the JoE version, coverage
 # columns of the bootstrap rows (B/rap), each cell zeta = 0.90 / 0.95 / 0.99.
 # Transcribed from the reference file and checked against a checksum computed
-# FROM that file, so a silent edit on either side fails rather than passes.
+# from that file, so an edit on either side fails.
 A7_CELLS: list[dict[str, Any]] = [
     # --- Table 1: design A, q_t != x_t ------------------------------------
     {"design": "A", "phi": "1/4", "gamma0": "median", "n": 100, "cov": [0.756, 0.833, 0.928]},
@@ -193,15 +183,27 @@ A7_CELLS: list[dict[str, Any]] = [
     {"design": "C", "phi": None, "gamma0": "3rd quartile", "n": 500, "cov": [0.877, 0.943, 0.984]},
 ]
 
-#: sha256 of the cells parsed straight out of the reference file's three tables,
-#: computed at Phase 0 of this brief. `assert_cells_match_reference` recomputes
-#: it from the file and compares, so neither the literals above nor the file can
-#: drift without failing.
+#: sha256 of the cells parsed from the reference file's three tables.
+#: `assert_cells_match_reference` recomputes it from the file, so neither the
+#: literals above nor the file can drift without failing.
 A7_CHECKSUM: str = "c6aa379c57567ea164cf10d84653ece70f1731ccbf6c3ab89f1da83e3bcef5f1"
 REFERENCE_RELPATH: str = os.path.join("docs", core_io.HLS_ALGORITHM_DOC)
 
 
 def _parse_reference_cells(text: str) -> list[dict[str, Any]]:
+    """Parse the three coverage tables of A.7 from the reference file.
+
+    Parameters
+    ----------
+    text : str
+        Text of the algorithm document.
+
+    Returns
+    -------
+    list of dict
+        One cell per design, phi, gamma0 position and n, with the keys of
+        A7_CELLS.
+    """
     lines = text.split("\n")
 
     def rows(a: str, z: str) -> list[str]:
@@ -225,11 +227,26 @@ def _parse_reference_cells(text: str) -> list[dict[str, Any]]:
 
 
 def assert_cells_match_reference(base_dir: str) -> str:
-    """The 30 literals above against the reference file itself.
+    """Check the 30 cell literals against the reference file.
 
-    Two failures are caught by one check: a literal mistyped here, and a table
-    edited there. The checksum is over the PARSED cells, so reformatting the
+    The check catches both a literal mistyped here and a table edited in
+    the file. The checksum covers the parsed cells, so reformatting the
     markdown does not trip it but changing a number does.
+
+    Parameters
+    ----------
+    base_dir : str
+        Repository root.
+
+    Returns
+    -------
+    str
+        The checksum of the parsed cells.
+
+    Raises
+    ------
+    AssertionError
+        If the checksum, the cell count or any cell differs.
     """
     path = os.path.join(base_dir, REFERENCE_RELPATH)
     parsed = _parse_reference_cells(Path(path).read_text(encoding="utf-8"))
@@ -259,38 +276,64 @@ def assert_cells_match_reference(base_dir: str) -> str:
 def simulate(design: str, phi: str | None, gamma0_pos: str, n: int,
              rng: np.random.Generator, production_structure: bool = False
              ) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
-    """One A.7 sample. Returns (y, q, W, gamma_0), W the FULL regressor matrix.
+    """Draw one A.7 sample.
 
-    THE ESTIMATED DESIGN IS PER SETTING (A.7, author decision 2026-08-21, which
-    HLS Section 5 does not state). B and C: x_t = (1, q_t)'. A: x_t = (1, x_t)',
-    with q_t NOT a regressor, following Hansen (2000, Section 4.2), although HLS
-    eq. 2 assumes q_t is an element of x_t — Table 1's header "q_t != x_t" says
-    the threshold variable is a separate variable there. All coefficients switch
-    in every setting.
+    Parameters
+    ----------
+    design : str
+        "A", "B" or "C".
+    phi : str or None
+        "1/4" or "1/8" for designs A and B; None for C.
+    gamma0_pos : str
+        "median" or "3rd quartile".
+    n : int
+        Sample size.
+    rng : numpy.random.Generator
+        Random generator.
+    production_structure : bool, default False
+        For design A only, add q_t as a regressor (see Notes).
 
-    `production_structure=True` overrides this for setting A only, giving
-    (1, x_t, q_t): the threshold variable as a regressor PLUS a further
-    regressor, which is what the SQ2 cells actually estimate. That design is
-    UNGATED — it has no published counterpart — and is reported against nominal
-    coverage as a limitation (A.7, A.10).
+    Returns
+    -------
+    y : numpy.ndarray
+        Outcome.
+    q : numpy.ndarray
+        Threshold variable.
+    W : numpy.ndarray
+        The full regressor matrix.
+    gamma0 : float
+        True threshold.
 
-    Errors are eps_t = |q_t| e_t with e_t, q_t independent standard normal, so
-    E(eps^2 | q) = q^2 — the heteroskedasticity the scale estimator exists for.
+    Raises
+    ------
+    ValueError
+        If `design` is unknown.
 
-    A/B: E q_t = 2, gamma_0 = 2 (median) or 2.674 (third quartile).
-    C:   gamma_0 = 0 FIXED, and the DISTRIBUTION of q moves instead —
-         E q_t = 0 puts gamma_0 at the median, E q_t = -0.674 puts it at the
-         third quartile (author confirmation 2026-08-21).
+    Notes
+    -----
+    The estimated design differs by setting (A.7; HLS Section 5 does not
+    state it), and all coefficients switch. B and C: x_t = (1, q_t)'.
+    A: x_t = (1, x_t)' with q_t not a regressor, following Hansen (2000,
+    Section 4.2), although HLS eq. 2 assumes q_t is an element of x_t;
+    Table 1's header "q_t != x_t" makes q_t a separate variable there.
+    `production_structure` gives A the regressors (1, x_t, q_t), the
+    structure of the SQ2 cells; that design has no published counterpart
+    and is reported against nominal coverage (A.7, A.10).
+
+    Errors are eps_t = |q_t| e_t with e_t standard normal, so
+    E(eps^2 | q) = q^2, the heteroskedasticity the scale estimator targets.
+    A/B: q_t ~ N(2, 1) and gamma_0 = 2 (median) or 2.674 (third quartile).
+    C: gamma_0 = 0 is fixed and E q_t = 0 or -0.674 places it at the median
+    or the third quartile.
     """
     if design in ("A", "B"):
         q = rng.normal(2.0, 1.0, n)
         gamma0 = 2.0 if gamma0_pos == "median" else 2.674
         delta = DELTA_LITERALS.get((str(phi), n))
         if delta is None:
-            # A.7 tabulates delta only for n = 100/250/500. The ungated
-            # large-n block needs the FORMULA, delta = n^(-phi) sqrt(10)/4.
-            # The six published literals are still asserted against this same
-            # formula by assert_delta_literals(), so the two cannot drift.
+            # A.7 tabulates delta only for n = 100/250/500, so the ungated
+            # large-n block uses the formula, against which
+            # assert_delta_literals() checks the six literals.
             delta = float(n ** -PHI_VALUE[str(phi)] * math.sqrt(10.0) / 4.0)
     elif design == "C":
         mean_q = 0.0 if gamma0_pos == "median" else -0.674
@@ -320,20 +363,42 @@ def simulate(design: str, phi: str | None, gamma0_pos: str, n: int,
 
 def estimation_grid(q: np.ndarray, n_points: int | None = None,
                     trim: float = TRIM_PER_SIDE) -> np.ndarray:
-    """A.7: n/2 equidistant points after discarding the extreme q.
+    """Return A.7's estimation grid of equidistant points on the trimmed q.
 
-    *q* is the threshold variable, *n_points* the count (None: n // 2), *trim*
-    the share cut from each tail. Returns the grid."""
+    Parameters
+    ----------
+    q : numpy.ndarray
+        Threshold variable.
+    n_points : int or None, optional
+        Number of points; n // 2 when None.
+    trim : float, default TRIM_PER_SIDE
+        Share of q cut from each tail.
+
+    Returns
+    -------
+    numpy.ndarray
+        The grid.
+    """
     lo, hi = np.quantile(q, trim), np.quantile(q, 1.0 - trim)
     m = int(q.size // 2) if n_points is None else int(n_points)
     return np.linspace(float(lo), float(hi), m)
 
 
 def bootstrap_grid(grid: np.ndarray, m: int = N_BOOTSTRAP_GRID) -> np.ndarray:
-    """A.6/A.7: `m` equidistant points of the realised support.
+    """Return the A.6/A.7 bootstrap grid of equidistant support points.
 
-    *grid* is the estimation grid (its first and last point bound the
-    support). Returns the *m* points."""
+    Parameters
+    ----------
+    grid : numpy.ndarray
+        Estimation grid; its first and last points bound the support.
+    m : int, default N_BOOTSTRAP_GRID
+        Number of points.
+
+    Returns
+    -------
+    numpy.ndarray
+        The `m` points.
+    """
     return np.linspace(float(grid[0]), float(grid[-1]), int(m))
 
 
@@ -342,21 +407,33 @@ def bootstrap_grid(grid: np.ndarray, m: int = N_BOOTSTRAP_GRID) -> np.ndarray:
 # ---------------------------------------------------------------------------
 def sse_sweep(q: np.ndarray, W: np.ndarray, Y: np.ndarray,
               grid: np.ndarray) -> np.ndarray:
-    """Concentrated SSE(gamma) for EVERY column of Y, over the whole grid.
+    """Compute the concentrated SSE over the grid for every column of Y.
 
-    Model y = W beta + W_above(gamma) delta + e. Concentrating out beta,
+    Parameters
+    ----------
+    q : numpy.ndarray
+        Threshold variable.
+    W : numpy.ndarray
+        Regressor matrix, shape (n, k).
+    Y : numpy.ndarray
+        Outcomes, one column per draw (a transposed array is accepted).
+    grid : numpy.ndarray
+        Candidate thresholds.
 
-        SSE(gamma) = SSE_null - u(gamma)' V(gamma)^-1 u(gamma)
-        u = Wa'y - Sa S^-1 W'y ,   V = Sa - Sa S^-1 Sa ,   Sa = Wa'Wa
+    Returns
+    -------
+    numpy.ndarray
+        SSE of shape (n_grid, n_draws). A gamma whose above regime is rank
+        deficient gets SSE_null: the split buys nothing.
 
-    with S = W'W and Wa = W restricted to q > gamma. Only Sa and Wa'y depend on
-    gamma, and both shrink monotonically as gamma rises, so the sweep maintains
-    them by removing each observation exactly once: O(n k B) for the whole
-    sweep plus O(G k^2 B) for the solves.
-
-    Returns (n_grid, n_draws). A gamma whose above-regime is rank deficient
-    returns SSE_null for every draw, which is what "this split buys nothing"
-    means; it is not an error and is not special-cased away.
+    Notes
+    -----
+    For y = W beta + W_above(gamma) delta + e, concentrating out beta gives
+    SSE(gamma) = SSE_null - u' V^-1 u with u = Wa'y - Sa S^-1 W'y,
+    V = Sa - Sa S^-1 Sa, Sa = Wa'Wa, S = W'W and Wa = W restricted to
+    q > gamma. Only Sa and Wa'y depend on gamma, and both shrink as gamma
+    rises, so the sweep removes each observation once: O(n k B) plus
+    O(G k^2 B) for the solves.
     """
     q = np.asarray(q, float).ravel()
     W = np.asarray(W, float)
@@ -400,7 +477,30 @@ def sse_sweep(q: np.ndarray, W: np.ndarray, Y: np.ndarray,
 # One replication: STEP 1-5 of A.5, then the region of A.4
 # ---------------------------------------------------------------------------
 def _fit_full(q: np.ndarray, W: np.ndarray, y: np.ndarray, gamma: float):
-    """OLS at a fixed gamma; returns (coef, delta_hat, resid, sse)."""
+    """Fit the fully switching model by OLS at a fixed threshold.
+
+    Parameters
+    ----------
+    q : numpy.ndarray
+        Threshold variable.
+    W : numpy.ndarray
+        Regressor matrix.
+    y : numpy.ndarray
+        Outcome.
+    gamma : float
+        Threshold.
+
+    Returns
+    -------
+    coef : numpy.ndarray
+        All coefficients, W first, then the above-regime shifts.
+    delta_hat : numpy.ndarray
+        The above-regime shifts.
+    resid : numpy.ndarray
+        Residuals.
+    sse : float
+        Sum of squared residuals.
+    """
     Z = np.column_stack([W, W * (q > gamma).astype(float)[:, None]])
     coef, *_ = np.linalg.lstsq(Z, y, rcond=None)
     resid = y - Z @ coef
@@ -408,12 +508,32 @@ def _fit_full(q: np.ndarray, W: np.ndarray, y: np.ndarray, gamma: float):
 
 
 def _xi_star_by_group(q, W, Y, grid, i_star, a):
-    """xi_hat* for every draw (eq. 18), grouped by the draw's own gamma_hat*.
+    """Compute xi_hat* (eq. 18) for every draw, grouped by gamma_hat*.
 
-    Draws that landed on the SAME grid point share a design, so they share one
-    factorisation. Without the grouping this is 399 least-squares solves per
-    bootstrap grid point per replication, which is where a naive implementation
-    spends all its time.
+    Draws with the same gamma_hat* share a design and hence one
+    least-squares solve; without the grouping each bootstrap grid point
+    would need 399 solves per replication.
+
+    Parameters
+    ----------
+    q : numpy.ndarray
+        Threshold variable.
+    W : numpy.ndarray
+        Regressor matrix.
+    Y : numpy.ndarray
+        Bootstrap outcomes, shape (n, B).
+    grid : numpy.ndarray
+        Estimation grid.
+    i_star : numpy.ndarray
+        Grid index of each draw's gamma_hat*.
+    a : float
+        Bandwidth.
+
+    Returns
+    -------
+    numpy.ndarray
+        The value of xi_hat* per draw; NaN where the denominator is not
+        positive.
     """
     n, B = Y.shape
     xi = np.full(B, np.nan)
@@ -440,14 +560,41 @@ def one_replication(design: str, phi: str | None, gamma0_pos: str, n: int,
                     n_boot: int = B_BOOTSTRAP, c: float = H.ROT_C,
                     production_structure: bool = False,
                     scale: str = "kernel") -> dict[str, Any]:
-    """A.5 STEP 1-5 plus the A.4 region, for one sample. Returns per-zeta hits.
+    """Run A.5 STEP 1-5 and the A.4 region on one simulated sample.
 
-    `scale` (SCALES): "kernel" returns exactly what it always returned. "none"
-    returns the raw arm's hits under "hits" and never computes xi_hat, so a
-    degenerate scale cannot drop the replication. "both" returns the kernel
-    dict plus "hits_unscaled"; a failed xi_hat drops the replication for both
-    arms, before any multiplier is drawn, as in a kernel-only run. "none" and
-    "both" also return "qlr_g0", the raw QLR_n at gamma_0.
+    Parameters
+    ----------
+    design : str
+        "A", "B" or "C".
+    phi : str or None
+        "1/4" or "1/8" for designs A and B; None for C.
+    gamma0_pos : str
+        "median" or "3rd quartile".
+    n : int
+        Sample size.
+    rng : numpy.random.Generator
+        Random generator for the sample and the multipliers.
+    trim : float, default TRIM_PER_SIDE
+        Share of q cut from each tail of the estimation grid.
+    n_boot : int, default B_BOOTSTRAP
+        Bootstrap draws per bootstrap grid point.
+    c : float, default sq2_hls.ROT_C
+        Bandwidth constant.
+    production_structure : bool, default False
+        Passed to `simulate`.
+    scale : str, default "kernel"
+        One of SCALES.
+
+    Returns
+    -------
+    dict
+        The flag "ok" and, when ok, "hits" (per zeta, whether gamma_0 lies
+        in the region), the bandwidth a, n_a3, xi_hat and gamma_hat; a
+        failed xi_hat gives ok False and a reason. "none" returns the raw arm under
+        "hits" and never computes xi_hat, so a degenerate scale cannot drop
+        the replication. "both" adds "hits_unscaled"; there a failed xi_hat
+        drops the replication for both arms. "none" and "both" also return
+        "qlr_g0", the raw QLR_n at gamma_0.
     """
     _check_scale(scale)
     y, q, W, gamma0 = simulate(design, phi, gamma0_pos, n, rng,
@@ -460,10 +607,9 @@ def one_replication(design: str, phi: str | None, gamma0_pos: str, n: int,
     gamma_hat, sse_hat = float(grid[i_hat]), float(sse_seq[i_hat])
     coef_hat, delta_hat, resid, _ = _fit_full(q, W, y, gamma_hat)
 
-    # the ONE bandwidth (A.3, author decision 2026-08-21): the rule-of-thumb
-    # scale at c = 1, chosen a priori, computed once on the original sample and
-    # reused unchanged in every draw. The CV rule is withdrawn; `cv_bandwidth`
-    # is retained in sq2_hls but not called here.
+    # One bandwidth (A.3): the rule of thumb, computed once on the original
+    # sample and reused unchanged in every draw. sq2_hls.cv_bandwidth is not
+    # called here.
     a = H.rot_bandwidth(q, c)
     if scale == "none":
         xi_hat_val = float("nan")
@@ -474,8 +620,8 @@ def one_replication(design: str, phi: str | None, gamma0_pos: str, n: int,
                     "a": a, "at_edge": False}
         xi_hat_val = float(xi["xi_hat"])
 
-    # QLR_n at gamma_0 itself, exactly (not read off the grid): coverage asks
-    # whether gamma_0 is in the region, so the curve is evaluated there.
+    # QLR_n exactly at gamma_0, not read off the grid: coverage asks whether
+    # gamma_0 is in the region.
     sse_at_g0 = float(sse_sweep(q, W, y[:, None], np.array([gamma0]))[0, 0])
     qlr_g0 = n * (sse_at_g0 - sse_hat) / sse_hat
 
@@ -484,10 +630,9 @@ def one_replication(design: str, phi: str | None, gamma0_pos: str, n: int,
     fstar = np.empty((bgrid.size, len(ZETAS)))
     fraw = np.empty((bgrid.size, len(ZETAS)))      # the "none" arm's F*
     for jb, gj in enumerate(bgrid):
-        # STEP 2 under the V1 deviation (A.5, 2026-08-21): alpha_hat is
-        # RE-ESTIMATED at the null gamma_j; the residuals stay those of the
-        # STEP 1 fit at gamma_hat. One implementation, in sq2_hls, shared with
-        # Part C.
+        # STEP 2 under the V1 DEVIATION (algorithm document, A.5): alpha_hat
+        # is re-estimated at the null gamma_j; the residuals stay those of the
+        # STEP 1 fit at gamma_hat. sq2_hls holds the one implementation.
         eta = rng.standard_normal((n, n_boot))            # A.5: eta ~ N(0,1)
         Ystar = H.v1_bootstrap_sample(q, W, y, gj, resid, eta)["y_star"]
         sse_star = sse_sweep(q, W, Ystar, grid)            # (G, B)
@@ -529,18 +674,35 @@ def run_cell(cell: dict[str, Any], seed: int, r: int = R_REPLICATIONS,
              trim: float = TRIM_PER_SIDE, n_boot: int = B_BOOTSTRAP,
              progress: bool = False, c: float = H.ROT_C,
              scale: str = "kernel") -> dict[str, Any]:
-    """One A.7 cell: `r` replications, coverage at each zeta.
+    """Run the replications of one cell and compute coverage at each zeta.
 
-    `scale` is passed to one_replication. With "kernel" the result is what it
-    always was; otherwise it also carries "scale" and "n_dropped_xi", and with
-    "both" "coverage" is the kernel arm and "coverage_unscaled" the raw arm,
-    over the same valid replications.
+    Parameters
+    ----------
+    cell : dict
+        The cell (design, phi, gamma0, n, optionally production_structure).
+    seed : int
+        Seed of the cell's generator.
+    r : int, default R_REPLICATIONS
+        Number of replications.
+    trim : float, default TRIM_PER_SIDE
+        Share of q cut from each tail of the estimation grid.
+    n_boot : int, default B_BOOTSTRAP
+        Bootstrap draws per bootstrap grid point.
+    progress : bool, default False
+        Print progress every 100 replications.
+    c : float, default sq2_hls.ROT_C
+        Bandwidth constant.
+    scale : str, default "kernel"
+        One of SCALES, passed to `one_replication`.
 
-    *cell* is the A7 cell, *seed* its seed, *r* the replications, *trim*,
-    *n_boot* and *c* the estimator's settings, *progress* prints every 100
-    replications.
-    Returns coverage, n_valid, R, the bandwidth medians, the failures, the
-    runtime and the seed.
+    Returns
+    -------
+    dict
+        The keys coverage, n_valid, R, the medians of a and n*a^3, c,
+        production_structure, share_at_c_grid_edge, failures, seconds and
+        seed. Unless `scale` is "kernel", also "scale" and "n_dropped_xi";
+        with "both", "coverage" is the kernel arm and "coverage_unscaled"
+        the raw arm over the same valid replications.
     """
     _check_scale(scale)
     rng = np.random.default_rng(seed)
@@ -590,31 +752,37 @@ def run_cell(cell: dict[str, Any], seed: int, r: int = R_REPLICATIONS,
 #: Seeds are a deterministic function of the cell, recorded in the manifest, so
 #: a rerun of one cell reproduces it without rerunning the other twenty-nine.
 def cell_seed(cell: dict[str, Any]) -> int:
-    """The cell's seed: the first 8 hex digits of sha256("design|phi|gamma0|n").
+    """Return the cell's seed.
 
-    *cell* is the A7 cell. Returns the seed as an int."""
+    Parameters
+    ----------
+    cell : dict
+        The cell, with design, phi, gamma0 and n.
+
+    Returns
+    -------
+    int
+        The first 8 hex digits of sha256("design|phi|gamma0|n").
+    """
     key = f"{cell['design']}|{cell['phi']}|{cell['gamma0']}|{cell['n']}"
     return int(hashlib.sha256(key.encode()).hexdigest()[:8], 16)
 
 # ---------------------------------------------------------------------------
 # The large-n behaviour check
 # ---------------------------------------------------------------------------
-#: NOT an A.7 cell and NOT gated. A.7 stops at n = 500; the production cells run
-#: at n ~ 23,000, a factor of forty-six beyond anything the paper reports. This
-#: one design is run at production scale so that Part C does not meet a first
-#: surprise on real data: the published column is empty for it and
-#: `within_tolerance` is left blank, because there is nothing published to
-#: compare it with. Design C is chosen because its jump (delta = 2) is fixed
-#: rather than shrinking with n, so coverage should sit at nominal.
+#: Not an A.7 cell and not gated. A.7 stops at n = 500, while the production
+#: cells run at n ~ 23,000, so this one design is run at production scale.
+#: Nothing is published for it, so `published` and `within_tolerance` stay
+#: blank. Design C has a fixed jump (delta = 2) that does not shrink with n, so
+#: coverage should sit at nominal.
 LARGE_N_CELL: dict[str, Any] = {
     "design": "C", "phi": None, "gamma0": "3rd quartile", "n": 23000,
 }
-#: UNGATED (A.7, author decision 2026-08-21). Setting A estimated with
-#: (1, x, q), all switching: the threshold variable as a regressor PLUS a
-#: further regressor, which is the structure the SQ2 production cells actually
-#: have. HLS publish nothing for it, so it is reported against NOMINAL coverage
-#: and carried into A.10 and the Methods chapter as a limitation. At n = 250-500
-#: it covers below nominal by 0.034 on average (E6); these rows ask whether that
+#: Ungated (A.7). Setting A estimated with (1, x, q), all switching: the
+#: threshold variable as a regressor plus a further regressor, the structure
+#: of the SQ2 production cells. HLS publish nothing for it, so it is reported
+#: against nominal coverage and as a limitation (A.10). At n = 250-500 it
+#: covers below nominal by 0.034 on average; these rows ask whether that gap
 #: closes at production scale.
 UNGATED_CELLS: list[dict[str, Any]] = [
     {"design": "A", "phi": "1/8", "gamma0": "3rd quartile", "n": 2000,
@@ -626,15 +794,15 @@ UNGATED_CELLS: list[dict[str, Any]] = [
 ]
 
 #: Fewer replications than A.7's 1,000: at n = 23,000 a replication costs ~9 s,
-#: so 1,000 would be 2.6 h for a check that is descriptive, not gated. The
-#: Monte Carlo standard error at 200 replications and coverage 0.95 is 0.015.
+#: so 1,000 would take 2.6 h for a descriptive check. The Monte Carlo standard
+#: error at 200 replications and coverage 0.95 is 0.015.
 LARGE_N_REPLICATIONS: int = 200
 
 
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
-#: The one artefact this module owns.
+#: The coverage table and its manifest.
 COVERAGE_RELPATH: str = os.path.join(
     "output", "tables", "sq2", "diagnostics", "hls_mc", "sq2_hls_mc_coverage.csv")
 COVERAGE_MANIFEST_RELPATH: str = os.path.join(
@@ -644,12 +812,26 @@ COVERAGE_MANIFEST_RELPATH: str = os.path.join(
 def _rows_for(cell: dict[str, Any], res: dict[str, Any],
               published: list[float] | None,
               block: str = "gated") -> list[dict[str, Any]]:
-    """One row per nominal level, in ZETAS order.
+    """Build the coverage-table rows of one cell, one per nominal level.
 
-    `published` is None for every UNGATED row, which is what leaves `published`,
-    `abs_diff` and `within_tolerance` empty and `gated` False: an ungated design
-    has no published counterpart, and filling those columns with the nominal
-    level would silently turn a descriptive row into a gated one.
+    Parameters
+    ----------
+    cell : dict
+        The cell.
+    res : dict
+        The result of `run_cell`.
+    published : list of float or None
+        Published coverage per zeta; None for an ungated row, which leaves
+        published, abs_diff and within_tolerance empty and gated False.
+        Filling them with the nominal level would turn a descriptive row
+        into a gated one.
+    block : str, default "gated"
+        Label of the row block.
+
+    Returns
+    -------
+    list of dict
+        One row per zeta, in ZETAS order.
     """
     rows = []
     for zi, z in enumerate(ZETAS):
@@ -681,21 +863,24 @@ def _rows_for(cell: dict[str, Any], res: dict[str, Any],
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Run the A.7 cells plus the large-n check and write the coverage table.
+    """Run the A.7 cells and the large-n checks and write the coverage table.
 
-    `--trim` exists because 10 % per side is a READING of A.7 (see
-    TRIM_PER_SIDE); `--r` sets the replications.
+    `--trim` exists because 10 % per side is a reading of A.7 (see
+    TRIM_PER_SIDE); `--r` sets the replications. `--cells` and
+    `--no-large-n` are refused: the table is written whole, so a partial run
+    would replace the committed CSV with a subset.
 
-    `--cells` and `--no-large-n` are REFUSED (F-31, D1): the table is written
-    whole, so a partial run would replace the committed coverage CSV with a
-    subset. (`--cells A100` named every phi/gamma0 cell of design A at n = 100,
-    2 or 4 cells, not one.) A cell is rerun by rerunning the table.
+    Parameters
+    ----------
+    argv : list of str or None, optional
+        Command-line arguments; sys.argv[1:] when None.
     """
     import pandas as pd
 
     argv = list(sys.argv[1:] if argv is None else argv)
 
     def _opt(flag, cast, default):
+        """Return the cast value after `flag` in argv, or the default."""
         return cast(argv[argv.index(flag) + 1]) if flag in argv else default
 
     trim = _opt("--trim", float, TRIM_PER_SIDE)
@@ -710,9 +895,9 @@ def main(argv: list[str] | None = None) -> None:
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     sys.path.insert(0, os.path.join(base_dir, "src"))
     import core_io
-    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
+    core_io.utf8_console()      # UTF-8 console, whatever the caller set
 
-    # --- the two assertions that must precede any arithmetic --------------
+    # --- the two assertions that precede any arithmetic -------------------
     assert_delta_literals()
     checksum = assert_cells_match_reference(base_dir)
     print("A.7 cells match the reference file (checksum %s...)" % checksum[:16])

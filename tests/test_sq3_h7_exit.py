@@ -1,23 +1,16 @@
-"""test_sq3_h7_exit.py - H7 (the CRS class used to rate the policy) and EXIT (presence exit)
+"""Tests for H7 (the CRS class used to rate the policy) and EXIT.
 
-COVERS    sq2_core.aggregate_outcome_year (include_crs); 11_SQ3_equity.{add_crs,
-          add_exit, build_tract_table, select_sample, model_controls, deviance,
-          coefficient_rows, MODELS, REGISTRATION}; 11c_SQ3_group_means.
-          {estimation_sample, CRS_PANELS}; labels (the three D4.9 keys)
-PINS      -
-FIXTURES  make_policy, make_df (conftest); tmp_path
-DATA      synthetic only
-REGISTER  D4.9
+H7 is SQ4's preregistered H9; EXIT, presence exit, is not preregistered.
+The tests pin the project's own parts: the CRS counts come from the same
+query and in-force predicate as n_policies; NULL and class 10 form the
+no-discount group; the depth is the mean class among class 1-9 policies,
+lower meaning deeper; exit is at least one policy at the first year-end
+and none at the second, on units; EXIT carries the book-size control and
+two variants; every H7 and EXIT row states its registration.
 
-D4.9 (author decision 2026-10-09) estimates H7 (labelled H4e, and EXIT H5e, until
-SQ3-DIR 2026-10-17) - SQ4's preregistered H9
-(D-SPEC, D-M1, A2) - and EXIT, which is not preregistered. These tests pin the
-parts that are this project's own: the CRS counts come from the same query and
-in-force predicate as n_policies; NULL and class 10 form the no-discount group;
-the depth is the mean class among class 1-9 policies, lower = deeper; exit is
->= 1 policy at the first year end and none at the second, on units; EXIT carries
-the book-size control and its two sensitivities; every H7 / EXIT row says how
-it is registered.
+Notes
+-----
+Synthetic data only, built with make_policy and make_df from conftest.
 """
 
 from __future__ import annotations
@@ -47,12 +40,25 @@ BY = {m[0]: m for m in SQ3.MODELS}
 
 
 # =============================================================
-# THE COUNT: one query, one in-force predicate (D-CU)
+# THE COUNT: one query, one in-force predicate
 # =============================================================
 
 def _crs_policies(tmp_path) -> str:
-    """Five 2023 policies in one tract with classes 5, 9, 10, NULL, 3 and one in
-    a second tract with class 7."""
+    """Write 2023 policies with known CRS classes in two tracts.
+
+    One tract holds classes 5, 9, 10, NULL and 3, the other one policy of
+    class 7.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Directory of the parquet file.
+
+    Returns
+    -------
+    str
+        Path of the parquet file.
+    """
     tract, other = "12086010200", "12086010300"
     rows = [make_policy(id=f"p{i}", censusTract=tract, crsClassCode=c)
             for i, c in enumerate([5.0, 9.0, 10.0, np.nan, 3.0])]
@@ -84,10 +90,22 @@ def test_include_crs_is_off_by_default_and_changes_no_other_column(tmp_path):
 
 
 # =============================================================
-# H7: the two tract measures (D-M1, A2)
+# H7: the two tract measures
 # =============================================================
 
 def _counts(**over) -> pd.DataFrame:
+    """Build CRS counts for two tracts, with columns optionally overridden.
+
+    Parameters
+    ----------
+    **over
+        Columns that replace the defaults.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The counts frame.
+    """
     c = {"fips11": ["a", "b"], "n_policies": [10, 4], "n_crs_discount": [6, 0],
          "n_crs_class10": [1, 1], "n_crs_null": [3, 3],
          "crs_class_mean_discount": [6.5, np.nan]}
@@ -139,7 +157,7 @@ def test_the_exit_samples_are_one_and_two_policies_at_the_first_year_end():
 
 
 # =============================================================
-# THE MODEL TABLE (author rulings 2026-10-09)
+# THE MODEL TABLE
 # =============================================================
 
 def test_h7_is_a_fractional_share_and_an_ols_depth_with_its_sensitivity():
@@ -157,7 +175,7 @@ def test_exit_is_a_logit_with_book_size_and_two_robustness_variants():
     assert SQ3.model_controls("EXIT-2", True) == (*SQ3.CONTROLS, "log_n_policies_y0")
     assert SQ3.model_controls("EXIT-nosize", True) == SQ3.CONTROLS
     assert BY["EXIT-2"][5] == "exit2"
-    # SQ3-DIR: presence exit is the robustness check of H5a, all three rows
+    # Presence exit is the robustness check of H5a, all three rows.
     assert {SQ3.role(h) for h in ("EXIT", "EXIT-nosize", "EXIT-2")} == {"robustness"}
 
 
@@ -197,7 +215,7 @@ def test_the_book_size_control_enters_the_design_and_the_coefficient_table():
     assert [r["term"] for r in rows][:5] == ["const", "poverty", "log_owner_occ",
                                              "flood_eal", "log_n_policies_y0"]
     assert rows[4]["coef"] < 0          # a bigger book exits less often
-    # D4.9b: the AME rows state the registration too, in both lanes
+    # The AME rows state the registration too, in both lanes.
     X = SQ3.design(dd, ("poverty",), controls, SQ3.FE_COL)[0]
     ame = SQ3.marginal_effect_rows("EXIT", "linear", "presence_exit", ("poverty",), res, X,
                                    len(dd), controls)
@@ -213,7 +231,7 @@ def test_the_deviance_of_an_ols_fit_is_its_residual_sum_of_squares():
 
 
 # =============================================================
-# 11c: H7's tercile descriptives (D-SPEC)
+# 11c: H7's tercile descriptives
 # =============================================================
 
 def test_11c_reports_h7_terciles_on_11s_samples():

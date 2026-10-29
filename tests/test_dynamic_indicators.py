@@ -1,19 +1,17 @@
-"""test_dynamic_indicators.py - 10_SQ2_indicators' CER/CDI/DII/CTU
+"""Tests for the dynamic coverage-erosion indicators of 10_SQ2_indicators.
 
-COVERS    10_SQ2_indicators
-PINS      -
-FIXTURES  make_policy (conftest)
-DATA      synthetic only
-REGISTER  -
+The indicators are CER (extensive), CDI (intensive coverage),
+DII_building, DII_contents and DII_combined (intensive deductible) and CTU
+(contents take-up). The tests also cover the crosswalk, income terciles,
+the margin decomposition with its W4 rate gaps and the flood-zone split
+with its W5 extensions (see docs/decisions_sq4.md). Every expected value
+is computed by hand from the test inputs and documented inline, so it
+does not depend on the code under test.
 
-Dynamic coverage-erosion indicators: CER (extensive), CDI (intensive coverage),
-DII_building / DII_contents / DII_combined (intensive deductible), CTU (contents
-take-up). All expected values are hand-computed from the inputs and documented
-inline — the scientific testing standard (expected result derivable independently
-of the code under test). Mirrors the structure of tests/test_fiar.py.
-
-The module under test has a numeric filename ("10_...py"), which is not a legal
-Python module name, so it is loaded by path via importlib.
+Notes
+-----
+Synthetic data only, partly built with make_policy from conftest. The
+module under test has a numeric file name, so it is loaded by path.
 """
 
 from __future__ import annotations
@@ -27,9 +25,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-# The synthetic policy factory conftest already uses for the filter tests. Reused
-# here so the zone fixtures are in-force under the SAME snapshot definition the
-# rest of the suite exercises, rather than a second hand-built record shape.
+# The conftest policy factory, so the zone fixtures are in force under the
+# same snapshot definition as the rest of the suite.
 from conftest import make_policy
 
 # =============================================================
@@ -51,10 +48,19 @@ SUM_COLS = dyn.SUM_COLS
 # =============================================================
 
 def _year_frame(*rows: dict) -> pd.DataFrame:
-    """
-    Build a harmonised per-year frame (one row per 2020 tract) with all SUM_COLS
-    present. Each row dict must carry fips11_2020 and any SUM_COLS to override;
-    everything else defaults to 0. state_fips derived from the fips prefix.
+    """Build a harmonised per-year frame, one row per 2020 tract.
+
+    Parameters
+    ----------
+    *rows : dict
+        One dict per tract with fips11_2020 and the SUM_COLS to set; other
+        sums default to 0, and state_fips comes from the fips prefix.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The frame with every SUM_COLS column; an empty frame keeps the
+        schema.
     """
     cols = ["fips11_2020", "state_fips", "year", "share_contents"] + SUM_COLS
     out = []
@@ -74,16 +80,39 @@ def _year_frame(*rows: dict) -> pd.DataFrame:
 
 
 def _panel(y0_rows: list[dict], y1_rows: list[dict]) -> pd.DataFrame:
+    """Build a two-year tract panel through the module's build_panel.
+
+    Parameters
+    ----------
+    y0_rows : list of dict
+        Baseline-year rows, as for `_year_frame`.
+    y1_rows : list of dict
+        Follow-up-year rows, as for `_year_frame`.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The panel that build_panel returns.
+    """
     return dyn.build_panel(_year_frame(*y0_rows), _year_frame(*y1_rows))
 
 
 def _zone_year_frame(*rows: dict) -> pd.DataFrame:
-    """
-    A harmonised per-year frame carrying ZONE_SUM_COLS (SUM_COLS + premium_sum).
+    """Build a harmonised per-year frame with ZONE_SUM_COLS.
 
-    Mirrors _year_frame; the extra column is the W5/E3 premium the zone path
-    allocates alongside the coverage dollars. A `zone` key in a row is folded into
-    the composite panel key exactly as _unit_panel_for(by_zone=True) does it.
+    Like `_year_frame`, plus premium_sum, which the zone path allocates
+    beside the coverage dollars for the E3 drift.
+
+    Parameters
+    ----------
+    *rows : dict
+        One dict per cell. A `zone` key is folded into the composite panel
+        key, as _unit_panel_for(by_zone=True) does.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The frame with every ZONE_SUM_COLS column.
     """
     cols = (["fips11_2020", "state_fips", "year", "share_contents"]
             + dyn.ZONE_SUM_COLS)
@@ -107,11 +136,23 @@ def _zone_year_frame(*rows: dict) -> pd.DataFrame:
 
 
 def _zone_panel(y0_rows: list[dict], y1_rows: list[dict]) -> pd.DataFrame:
-    """
-    A zone panel, built the way _unit_panel_for(by_zone=True) builds one: the composite
-    "<tract>|<zone>" key through build_panel, then split back into fips11_2020 and
-    zone. Uses the real build_panel (with sum_cols=ZONE_SUM_COLS) rather than
-    hand-assembling a frame, so the fixture exercises the code path under test.
+    """Build a zone panel the way _unit_panel_for(by_zone=True) does.
+
+    The composite "<tract>|<zone>" key goes through the real build_panel
+    with sum_cols=ZONE_SUM_COLS and is then split into fips11_2020 and
+    zone, so the fixture runs the code path under test.
+
+    Parameters
+    ----------
+    y0_rows : list of dict
+        Baseline-year cells, as for `_zone_year_frame`.
+    y1_rows : list of dict
+        Follow-up-year cells, as for `_zone_year_frame`.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The panel with fips11_2020, zone and county_fips columns.
     """
     panel = dyn.build_panel(_zone_year_frame(*y0_rows), _zone_year_frame(*y1_rows),
                             sum_cols=dyn.ZONE_SUM_COLS)
@@ -123,7 +164,20 @@ def _zone_panel(y0_rows: list[dict], y1_rows: list[dict]) -> pd.DataFrame:
 
 
 def _national(panel: pd.DataFrame, mask=None):
-    """Aggregate (national ratio-of-sums) indicator row."""
+    """Return the national ratio-of-sums indicator row.
+
+    Parameters
+    ----------
+    panel : pandas.DataFrame
+        Tract panel.
+    mask : pandas.Series or None, optional
+        Rows to include; all rows when None.
+
+    Returns
+    -------
+    pandas.Series
+        The single row of rollup_geo at the national level.
+    """
     if mask is None:
         mask = pd.Series([True] * len(panel), index=panel.index)
     return dyn.rollup_geo(panel, mask, "national").iloc[0]
@@ -134,7 +188,8 @@ def _national(panel: pd.DataFrame, mask=None):
 # =============================================================
 
 class TestOuterJoinAndCER:
-    """
+    """Check that the outer join keeps exits and that CER has the right sign.
+
     Tract 12->0 : exit, CER = (12-0)/12 = 1.0
     Tract 10->20: stable, CER = (10-20)/10 = -1.0
     """
@@ -170,7 +225,8 @@ class TestOuterJoinAndCER:
 # =============================================================
 
 class TestRatioOfSumsVsEqualWeight:
-    """
+    """Check that ratio-of-sums CDI differs from the equal-weight mean.
+
     Two tracts, one tiny. Coverage means:
       Tract A (large): 100 policies, cov 100*250000 -> Cbar_y0=250000;
                        Y1 cov 100*200000 -> Cbar_y1=200000; CDI_A = 0.20
@@ -215,7 +271,8 @@ class TestRatioOfSumsVsEqualWeight:
 # =============================================================
 
 class TestDIIBuildingSign:
-    """
+    """Check that a building deductible increase gives a positive DII.
+
     All building deductibles '5' ($5,000) -> 'A' ($10,000).
       Db_y0 = 5000, Db_y1 = 10000
       DII_building = +1 * (10000-5000)/5000 = +1.0  (positive = deductible increase)
@@ -238,10 +295,11 @@ class TestDIIBuildingSign:
 # =============================================================
 
 class TestDIIContentsConditional:
-    """
-    Contents holders' contents deductible is unchanged ($2,000 both years), so
-    DII_contents must be 0 — regardless of arbitrary building deductibles on the
-    (many) non-contents policies in the same tract.
+    """Check that DII_contents uses contents holders only.
+
+    The contents holders' deductible stays at $2,000, so DII_contents must
+    be 0 whatever the building deductibles of the other policies in the
+    tract do.
       Dc_y0 = Dc_y1 = 2000 -> DII_contents = 0.
     """
 
@@ -256,7 +314,7 @@ class TestDIIContentsConditional:
         )
         row = _national(panel)
         assert row["DII_contents"] == pytest.approx(0.0, abs=1e-9)
-        # sanity: building DII DID move
+        # The building DII did move.
         assert row["DII_building"] > 0
 
 
@@ -265,12 +323,12 @@ class TestDIIContentsConditional:
 # =============================================================
 
 class TestDIICombinedConfound:
-    """
-    Building deductible held constant ($1,000); all contents coverage dropped Y0->Y1.
+    """Check that DII_combined shows the contents take-up confound.
+
+    Building deductible held at $1,000; all contents coverage dropped Y0->Y1.
       Dk_y0 = (1000 + 1000) = 2000 per policy ; Dk_y1 = 1000 per policy
-      DII_combined = +1 * (1000-2000)/2000 = -0.5  (combined exposure FELL)
+      DII_combined = +1 * (1000-2000)/2000 = -0.5  (combined exposure fell)
       DII_building ~ 0 ; CTU = 1.0 - 0.0 = +1.0 (>0)
-    Confirms the confound is visible, not hidden.
     """
 
     def test_combined_falls_while_building_flat_and_ctu_positive(self) -> None:
@@ -296,10 +354,11 @@ class TestDIICombinedConfound:
 # =============================================================
 
 class TestCrosswalkAllocation:
-    """
-    One 2010-only tract (not in the 2020 universe) is split 60/40 into two 2020
-    tracts. Counts must allocate 0.6 / 0.4; the direct-only (stable) subset must
-    exclude it entirely.
+    """Check the 60/40 crosswalk split and its exclusion in stable mode.
+
+    One 2010-only tract (not in the 2020 universe) splits 60/40 into two
+    2020 tracts. Counts must allocate 0.6 / 0.4; the direct-only (stable)
+    subset must exclude it.
     """
 
     def _crosswalk_file(self) -> str:
@@ -358,7 +417,8 @@ class TestCrosswalkAllocation:
 # =============================================================
 
 class TestContentsTakeupLink:
-    """
+    """Check that dropped contents coverage lifts CDI_total above CDI_building.
+
     A tract drops all contents coverage Y0->Y1.
       Total scope: Cbar_y0 = 250000 (200k bldg + 50k contents), Cbar_y1 = 200000
         -> CDI_total = (250000-200000)/250000 = 0.20
@@ -394,7 +454,8 @@ class TestContentsTakeupLink:
 # =============================================================
 
 class TestContentsCap:
-    """
+    """Check that CONTENTS_CAP clamps contents coverage above the cap.
+
     A contents value of $150,000 must be clamped to $100,000 when the guard is on.
       total (capped)   = 200000 + min(150000, 100000) = 300000
       total (uncapped) = 200000 + 150000              = 350000
@@ -404,10 +465,10 @@ class TestContentsCap:
     def _synthetic_parquet(self) -> str:
         df = pd.DataFrame([{
             "censusTract": "12086010200",
-            # One annual term spanning the 2023-12-31 snapshot: aggregate_year
-            # filters through 07_acs_nfip_match.in_force_predicate, which asks for
-            # term > the snapshot date and reads the cancellation date, so a
-            # term closing ON that date is out and the column must exist.
+            # One annual term spanning the 2023-12-31 snapshot. aggregate_year
+            # filters through 07_acs_nfip_match.in_force_predicate, which needs
+            # a term ending after the snapshot date and reads the cancellation
+            # date, so that column must exist.
             "policyEffectiveDate": pd.Timestamp("2023-01-01"),
             "policyTerminationDate": pd.Timestamp("2024-01-01"),
             "cancellationDateOfFloodPolicy": pd.NaT,
@@ -442,14 +503,15 @@ class TestContentsCap:
 
 
 # =============================================================
-# TEST 10 — deductible code mapping is faithful (V9)
+# TEST 10 — deductible code mapping is faithful
 # =============================================================
 
 class TestDeductibleMapping:
-    """
-    The DuckDB CASE expression maps codes to dollars per nfip_universes.DEDUCTIBLE_USD
-    and yields
-    NULL for an unknown code (so it is ignored by SUM/AVG, never fabricated).
+    """Check the deductible code to dollar mapping.
+
+    The DuckDB CASE expression maps codes to dollars per
+    nfip_universes.DEDUCTIBLE_USD and yields NULL for an unknown code, which
+    SUM and AVG then ignore.
     """
 
     def test_case_maps_known_codes_and_nulls_unknown(self) -> None:
@@ -469,11 +531,12 @@ class TestDeductibleMapping:
 
 
 # =============================================================
-# TEST 11 — weighted quantiles (income-tercile cut points, Step I3)
+# TEST 11 — weighted quantiles (income-tercile cut points)
 # =============================================================
 
 class TestWeightedQuantiles:
-    """
+    """Check the midpoint weighted quantiles behind the tercile cuts.
+
     _weighted_quantiles uses midpoint cumulative-weight positions
     pos_i = (cumsum(w)_i - 0.5*w_i) / sum(w).
 
@@ -482,7 +545,7 @@ class TestWeightedQuantiles:
       q=0.5 interpolates between (0.25->0) and (0.75->10): 0->10 at frac 0.5 => 5.0.
     Weighted 3:1 toward the low value, values [0, 10]:
       cum = [3, 4], total = 4 -> pos = [0.375, 0.875].
-      q=0.5: frac = (0.5-0.375)/0.5 = 0.25 => 2.5  (median pulled DOWN by the weight).
+      q=0.5: frac = (0.5-0.375)/0.5 = 0.25 => 2.5  (median pulled down by the weight).
     """
 
     def test_equal_weight_median_is_midpoint(self) -> None:
@@ -512,35 +575,46 @@ class TestWeightedQuantiles:
         assert got[0] == pytest.approx(5.0)
 
     def test_levels_are_a_fraction_not_a_percent(self) -> None:
-        # This function's levels are a FRACTION in [0, 1]; the project's other two
-        # implementations (core_stats.weighted_quantiles and
-        # 10_SQ2_threshold.policy_weighted_quantiles) take PERCENT. 50 and 0.5 must
-        # therefore give different answers, so a future silent change of convention
-        # fails here rather than moving an income-tercile cut.
+        # This function takes levels as a fraction in [0, 1]; the project's other
+        # two implementations (core_stats.weighted_quantiles and
+        # 10_SQ2_threshold.policy_weighted_quantiles) take a percent. 50 and 0.5
+        # must give different answers, so a change of convention fails here
+        # rather than moving an income-tercile cut.
         vals = np.array([0.0, 10.0, 20.0, 30.0])
         wts  = np.array([1.0, 1.0, 1.0, 1.0])
         as_fraction = dyn._weighted_quantiles(vals, wts, [0.5])[0]
         as_percent  = dyn._weighted_quantiles(vals, wts, [50.0])[0]
         assert as_fraction != as_percent
         assert as_fraction == pytest.approx(15.0)   # 0.5 -> the median
-        # And the confusion is SILENT: 50 does not raise, it clamps to the maximum
-        # (np.interp has no out-of-grid error), which is what makes the convention
-        # worth pinning rather than documenting.
+        # 50 does not raise but clamps to the maximum (np.interp has no
+        # out-of-grid error), so the confusion would be silent.
         assert as_percent == pytest.approx(float(vals.max()))
 
 
 # =============================================================
-# TEST 12 — income-group assignment (Step I3)
+# TEST 12 — income-group assignment
 # =============================================================
 
 def _income_df(mapping: dict[str, float]) -> pd.DataFrame:
-    """Tract -> median_hh_income frame keyed on fips11_2020 (assign_income_groups input)."""
+    """Build the tract income frame that assign_income_groups reads.
+
+    Parameters
+    ----------
+    mapping : dict
+        Maps fips11_2020 to median household income.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Columns fips11_2020 and median_hh_income.
+    """
     return pd.DataFrame({"fips11_2020": list(mapping.keys()),
                          "median_hh_income": list(mapping.values())})
 
 
 class TestAssignIncomeGroups:
-    """
+    """Check the policy-weighted income tercile assignment.
+
     Three tracts, one in-force policy each (equal policy weight), incomes 30k/60k/90k.
     Policy-weighted terciles land at 45k and 75k (hand-computed via the midpoint rule),
     so each tract falls in its own group: 30->low, 60->medium, 90->high.
@@ -567,7 +641,7 @@ class TestAssignIncomeGroups:
         assert (info["n_tracts_low"], info["n_tracts_medium"], info["n_tracts_high"]) == (1, 1, 1)
 
     def test_policy_weight_lowers_low_cut(self) -> None:
-        # Heap the baseline policies onto the LOWEST-income tract: the first third of the
+        # Heap the baseline policies onto the lowest-income tract: the first third of the
         # policy mass is now reached at a lower income, so the low/medium cut must drop
         # below the equal-weight 45k.
         panel = self._panel()
@@ -589,24 +663,24 @@ class TestAssignIncomeGroups:
         assert info["n_tracts_low"] + info["n_tracts_medium"] + info["n_tracts_high"] == 2
 
     def test_explicit_canonical_cuts_used_verbatim(self) -> None:
-        # The pipeline passes the CANONICAL national cut points (from
-        # 10_SQ2_threshold._national_income_tercile_cuts) — they must be used
-        # AS GIVEN, never re-derived from the local reference sample, and the
-        # info dict must record the canonical source.
+        # The pipeline passes the canonical national cut points (from
+        # 10_SQ2_threshold._national_income_tercile_cuts). They must be used as
+        # given, not re-derived from the local reference sample, and the info
+        # dict must record the canonical source.
         panel = self._panel()
         inc = _income_df({self._FA: 30_000, self._FB: 60_000, self._FC: 90_000})
         ref = pd.Series([True] * len(panel), index=panel.index)
         group, info = dyn.assign_income_groups(panel, inc, ref, cuts=(59_000.0, 61_000.0))
         by_fips = dict(zip(panel["fips11_2020"], group, strict=True))
-        # local cut would say 30->low/60->medium/90->high at 45k/75k; the explicit
-        # cuts move the bands: 30->low, 60->medium (59k < 60k <= 61k), 90->high
+        # The local cuts would be 45k/75k; the explicit cuts move the bands:
+        # 30->low, 60->medium (59k < 60k <= 61k), 90->high.
         assert by_fips[self._FA] == "low"
         assert by_fips[self._FB] == "medium"
         assert by_fips[self._FC] == "high"
         assert info["income_cut_low_medium"] == pytest.approx(59_000.0)
         assert info["income_cut_medium_high"] == pytest.approx(61_000.0)
         assert info["income_cut_source"].startswith("canonical national")
-        # boundary rule identical to sq2._income_tercile_masks: <= is inclusive
+        # Boundary rule as in sq2._income_tercile_masks: <= is inclusive.
         group2, _ = dyn.assign_income_groups(panel, inc, ref, cuts=(60_000.0, 61_000.0))
         assert dict(zip(panel["fips11_2020"], group2, strict=True))[self._FB] == "low"
 
@@ -619,16 +693,17 @@ class TestAssignIncomeGroups:
 
 
 # =============================================================
-# TEST 13 — income-group comparison (Step I3): gradient + consistency
+# TEST 13 — income-group comparison: gradient + consistency
 # =============================================================
 
 class TestIncomeGroupTests:
-    """
-    Six tracts in six distinct counties: three labelled "low" that each shed half their
-    policies (CER = (10-5)/10 = 0.5) and three labelled "high" that each shed a tenth
-    (CER = (10-9)/10 = 0.1). income_group_tests must (a) recover a low>high CER gradient,
-    (b) report each group's pooled aggregate IDENTICALLY to a direct rollup on the same
-    masked subset (single source of truth), and (c) be deterministic under a fixed seed.
+    """Check the income-group comparison of income_group_tests.
+
+    Six tracts in six counties: three "low" that each shed half their
+    policies (CER = (10-5)/10 = 0.5) and three "high" that each shed a tenth
+    (CER = (10-9)/10 = 0.1). The function must recover a low>high CER
+    gradient, report each group's pooled aggregate exactly as a direct
+    rollup on the same masked subset, and be deterministic under a seed.
     """
 
     _LOW  = ["01001000100", "01003000100", "01005000100"]
@@ -657,8 +732,8 @@ class TestIncomeGroupTests:
         assert cer.loc["low", "county_median"] == pytest.approx(0.5)
 
     def test_pooled_aggregate_matches_direct_rollup(self) -> None:
-        # The Step I3 pooled aggregate must equal a plain rollup on the masked subset,
-        # so the split can never silently diverge from the headline indicator formulas.
+        # The pooled aggregate must equal a plain rollup on the masked subset, so
+        # the split cannot diverge from the headline indicator formulas.
         panel, group, mask, info = self._panel_group_mask()
         res = dyn.income_group_tests(panel, mask, mask, group, info, n_boot=50, seed=0)
         for grp in ("low", "high"):
@@ -690,11 +765,12 @@ class TestIncomeGroupTests:
 
 
 # =============================================================
-# STEP 5.2 — margin decomposition per income tercile (SQ4 H8a)
+# Margin decomposition per income tercile (SQ4 H8a)
 # =============================================================
 
 class TestDecompositionByIncomeGroup:
-    """
+    """Check the margin decomposition per income tercile against hand values.
+
     Four tracts, one per county, each with 10 baseline policies (so all four clear
     MIN_POLICIES under the CER/baseline rule) and $1,000,000 of baseline coverage —
     a baseline mean of $100,000 per policy everywhere. Every expected value below is
@@ -713,9 +789,9 @@ class TestDecompositionByIncomeGroup:
 
       ALL          extensive = 700,000  intensive = 600,000  total = 1,300,000
 
-    The fixture is deliberately H8a-shaped: the low tercile loses policies outright
-    (share 1.0) and the high tercile only thins (share 0.0), so the headline gap is
-    exactly +1.0 and any sign or pairing error is visible rather than subtle.
+    The fixture is H8a-shaped: the low tercile loses policies outright (share
+    1.0) and the high tercile only thins (share 0.0), so the headline gap is
+    exactly +1.0 and a sign or pairing error is plain to see.
     """
 
     _A, _B, _C, _D = ("01001000100", "01003000100", "01005000100", "01007000100")
@@ -757,10 +833,10 @@ class TestDecompositionByIncomeGroup:
         assert g["ALL"]["extensive_share"] == pytest.approx(700_000.0 / 1_300_000.0)
 
     def test_all_row_is_the_step5_decomposition_itself(self) -> None:
-        """The ALL row must BE the headline decomposition, not a recomputation of it.
+        """Check that the ALL row equals margin_decomposition exactly.
 
-        This is the guarantee that adding the tercile split cannot move the number
-        Step 5 prints and dyn_distribution stores.
+        The tercile split then cannot move the headline number that
+        dyn_distribution stores.
         """
         panel, group, mask = self._fixture()
         headline = dyn.margin_decomposition(panel, mask)
@@ -769,7 +845,7 @@ class TestDecompositionByIncomeGroup:
             assert all_row[key] == pytest.approx(value, rel=0, abs=0), key
 
     def test_dollar_components_are_exactly_additive(self) -> None:
-        """low + medium + high + unknown == ALL, for all three dollar quantities."""
+        """Check low + medium + high + unknown == ALL for the dollar columns."""
         g = self._by_group()
         parts = ["low", "medium", "high", "unknown"]
         for key in ("extensive_component", "intensive_component", "total_coverage_change"):
@@ -782,10 +858,10 @@ class TestDecompositionByIncomeGroup:
                     == pytest.approx(row["total_coverage_change"], rel=1e-12)), name
 
     def test_shares_combine_by_dollar_weight_not_by_plain_sum(self) -> None:
-        """The SHARES are ratios: a dollar-weighted average recovers ALL's share.
+        """Check that a dollar-weighted average of shares recovers ALL's share.
 
-        Documented as a test because summing them instead is the obvious mistake —
-        here the four group shares sum to 2.0 while ALL's share is ~0.538.
+        Summing the shares is the obvious mistake: here they sum to 2.0 while
+        ALL's share is about 0.538.
         """
         g = self._by_group()
         parts = ["low", "medium", "high", "unknown"]
@@ -804,7 +880,7 @@ class TestDecompositionByIncomeGroup:
 
 
 class TestDecompositionGapBootstrap:
-    """The H8a headline extensive_share(low) - extensive_share(high) and its CI."""
+    """Check the H8a gap extensive_share(low) - extensive_share(high) and CI."""
 
     def _fixture(self) -> tuple[pd.DataFrame, pd.Series, pd.Series]:
         return TestDecompositionByIncomeGroup()._fixture()
@@ -816,7 +892,7 @@ class TestDecompositionGapBootstrap:
         assert row["point"] == pytest.approx(1.0)
 
     def test_point_matches_the_group_rows_it_is_reported_beside(self) -> None:
-        """The gap row and the group rows must agree — they land in one CSV."""
+        """Check that the gap agrees with the group rows in the same CSV."""
         panel, group, mask = self._fixture()
         groups = dyn.decomposition_by_income_group(panel, group, mask).set_index("group")
         gap = dyn.decomposition_gap_bootstrap(panel, group, mask, n_boot=25, seed=0).iloc[0]
@@ -840,7 +916,7 @@ class TestDecompositionGapBootstrap:
         pd.testing.assert_frame_equal(a, b)
 
     def test_gap_reverses_when_the_terciles_swap(self) -> None:
-        """Sign check: relabelling low as high must flip the gap to -1.0."""
+        """Check that swapping the low and high labels flips the gap to -1.0."""
         panel, group, mask = self._fixture()
         swapped = group.replace({"low": "high", "high": "low"})
         row = dyn.decomposition_gap_bootstrap(panel, swapped, mask, n_boot=25, seed=0).iloc[0]
@@ -848,14 +924,15 @@ class TestDecompositionGapBootstrap:
 
 
 # =============================================================
-# W4 (post hoc) — baseline-normalised rate gaps, on the SAME draws
+# W4 (post hoc) — baseline-normalised rate gaps, on the same draws
 # =============================================================
 
 class TestW4BaselineNormalisedRates:
-    """
-    The W4 companion statistics on the H8a fixture above. Every expected value is
-    hand-computed from the SAME four tracts (each 10 baseline policies,
-    $1,000,000 baseline coverage, so baseline_coverage = $1,000,000 per tract):
+    """Check the post hoc W4 rate gaps on the H8a fixture.
+
+    Every expected value is hand-computed from the same four tracts (each 10
+    baseline policies and $1,000,000 baseline coverage, so
+    baseline_coverage = $1,000,000 per tract):
 
       A  low       ext = 500,000  int =       0  -> ext_rate +0.5  cushion  0.0
       B  high      ext =       0  int = 500,000  -> ext_rate  0.0  cushion -0.5
@@ -894,7 +971,7 @@ class TestW4BaselineNormalisedRates:
         assert g["ALL"]["cushion_rate"] == pytest.approx(-0.15)
 
     def test_denominator_is_strictly_positive_in_every_group(self) -> None:
-        """The reason W4 exists: a sum of P0*Cbar0 terms, none of them negative."""
+        """Check that the denominator, a sum of P0*Cbar0 terms, is positive."""
         g = self._by_group()
         for name, row in g.items():
             assert row["baseline_coverage"] > 0.0, name
@@ -906,7 +983,7 @@ class TestW4BaselineNormalisedRates:
             g["ALL"]["baseline_coverage"], rel=1e-12)
 
     def test_baseline_weighted_average_of_rates_recovers_all(self) -> None:
-        """Unlike the shares, the rates DO combine — by baseline weight."""
+        """Check that the rates, unlike the shares, combine by baseline weight."""
         g = self._by_group()
         parts = ["low", "medium", "high", "unknown"]
         for rate in ("ext_rate", "cushion_rate"):
@@ -961,12 +1038,11 @@ class TestW4BaselineNormalisedRates:
             g.loc["low", "cushion_rate"] - g.loc["high", "cushion_rate"], rel=1e-12)
 
     def test_share_gap_row_is_bit_stable_through_the_refactor(self) -> None:
-        """The W4 refactor must not move ONE bit of the preregistered statistic.
+        """Check the preregistered share gap bit for bit against plain arithmetic.
 
-        The share gap is recomputed here from the pre-W4 arithmetic, written out
-        literally, and compared with `==` — not approx. If evaluating three
-        statistics per draw ever changed the draw sequence or the summation
-        order, this fails.
+        The share gap and its bootstrap are written out literally here and
+        compared with `==`, not approx, so a change of draw sequence or
+        summation order from the extra rate statistics fails.
         """
         panel, group, mask = self._fixture()
         P0 = panel["n_policies_y0"].to_numpy(dtype=float)
@@ -1005,11 +1081,10 @@ class TestW4BaselineNormalisedRates:
         assert int(got["n_boot"]) == len(fin)
 
     def test_all_three_statistics_use_one_draw_sequence(self) -> None:
-        """Same seed, same draws: the rate rows must not consume extra randomness.
+        """Check that the same seed reproduces every row exactly.
 
-        A second generator, or a second call into the same one, would make the
-        'evaluated on identical resamples' claim false. Running the whole thing
-        twice must reproduce every row exactly.
+        A second generator or call would break the claim that all three
+        statistics use identical resamples.
         """
         panel, group, mask = self._fixture()
         a = dyn.decomposition_gap_bootstrap(panel, group, mask, n_boot=35, seed=5)
@@ -1017,7 +1092,7 @@ class TestW4BaselineNormalisedRates:
         pd.testing.assert_frame_equal(a, b)
 
     def test_every_row_reports_the_same_draw_and_cluster_counts(self) -> None:
-        """Shared draws are visible in the artefact: identical B and clusters."""
+        """Check that every row reports the same draw and cluster counts."""
         panel, group, mask = self._fixture()
         out = dyn.decomposition_gap_bootstrap(panel, group, mask, n_boot=30, seed=0)
         assert out["n_counties_total"].nunique() == 1
@@ -1025,11 +1100,11 @@ class TestW4BaselineNormalisedRates:
 
 
 # =============================================================
-# STEP 5.3 — flood-zone split (SQ4 H8c, decision D-zone)
+# Flood-zone split (SQ4 H8c; docs/decisions_sq4.md)
 # =============================================================
 
 class TestZoneClassification:
-    """The SFHA rule itself, evaluated through the SAME SQL the pipeline runs."""
+    """Check the SFHA rule through the SQL the pipeline runs."""
 
     def test_sfha_classification_of_zone_codes(self) -> None:
         codes = ["A", "AE", "AH", "AO", "A99", "V", "VE", "X", "C", "D"]
@@ -1050,14 +1125,13 @@ class TestZoneClassification:
 
 
 class TestZoneAggregates:
-    """
-    Zone aggregates must be a pure PARTITION of the tract aggregates: splitting by
-    zone may move rows between groups but must never create or destroy a policy, a
-    coverage dollar or a deductible dollar.
+    """Check that the zone aggregates partition the tract aggregates.
 
-    Fixture: tract A holds 2 SFHA (AE) + 3 non-SFHA (X) policies, tract B holds 1
-    SFHA (VE) policy — all in force at the 2023 snapshot via the conftest policy
-    factory, whose default term (2023-01-01 -> 2024-01-01) is in force on 2023-12-31.
+    Splitting by zone may move rows between groups but must not create or
+    destroy a policy, a coverage dollar or a deductible dollar. Tract A
+    holds 2 SFHA (AE) and 3 non-SFHA (X) policies, tract B 1 SFHA (VE)
+    policy; the conftest factory's default term (2023-01-01 -> 2024-01-01)
+    is in force on 2023-12-31.
     """
 
     _TA, _TB = "12086010200", "12086010300"
@@ -1086,7 +1160,7 @@ class TestZoneAggregates:
             by_zone = dyn.aggregate_year(duckdb.connect(), path, 2023, "total", None,
                                          by_zone=True)
         summed = by_zone.groupby("fips11", as_index=False)[SUM_COLS].sum()
-        # index dtype is not the claim under test (groupby yields StringDtype where
+        # The index dtype is not under test (groupby yields StringDtype where
         # set_index yields object); the claim is that no quantity is created or lost.
         expected = by_tract.set_index(by_tract["fips11"].astype(str))[SUM_COLS].sort_index()
         got = summed.set_index(summed["fips11"].astype(str))[SUM_COLS].sort_index()
@@ -1105,7 +1179,7 @@ class TestZoneAggregates:
         assert (self._TB, dyn.ZONE_NON_SFHA) not in counts  # no empty cell invented
 
     def test_by_zone_false_is_unchanged_by_the_new_parameter(self) -> None:
-        """The default path must be identical to a call that predates by_zone."""
+        """Check that by_zone=False equals the default call."""
         with tempfile.TemporaryDirectory() as tmp:
             path = self._nfip_path(tmp)
             a = dyn.aggregate_year(duckdb.connect(), path, 2023, "total", None)
@@ -1115,7 +1189,7 @@ class TestZoneAggregates:
         assert "zone" not in a.columns
 
     def test_null_zone_hard_assert_fires(self) -> None:
-        """A NULL zone must STOP the run, never fall silently into non_SFHA."""
+        """Check that a NULL zone stops the run instead of counting as non-SFHA."""
         with tempfile.TemporaryDirectory() as tmp:
             path = self._nfip_path(tmp, null_zone=True)
             con = duckdb.connect()
@@ -1127,18 +1201,16 @@ class TestZoneAggregates:
             path = self._nfip_path(tmp)
             con = duckdb.connect()
             dyn._ensure_nfip_view(con, path)
-            # dyn._in_force_sql was a private byte-identical copy of the SQ2
-            # family wrapper; it was removed on 2026-08-06 and the module now
-            # borrows sq2_core's. Reached through dyn so this still passes the
-            # predicate the module itself uses. Assertion unchanged.
+            # Reached through dyn, so the test passes the in-force predicate
+            # that the module itself uses (sq2_core's).
             assert dyn.assert_no_null_zone(
                 con, 2023, dyn.sq2_core.in_force_sql(2023)) == 0
 
     def test_null_zone_would_otherwise_be_counted_as_non_sfha(self) -> None:
-        """Why the assert exists: the CASE ELSE branch silently absorbs NULL.
+        """Check that the CASE ELSE branch would absorb a NULL zone.
 
-        Documents the failure mode the guard prevents, so nobody later 'simplifies'
-        the guard away on the grounds that the CASE looks total.
+        This is the failure the NULL guard prevents, so the guard stays even
+        though the CASE looks total.
         """
         con = duckdb.connect()
         con.register("t", pd.DataFrame({"ratedFloodZone": [None]}))
@@ -1147,11 +1219,11 @@ class TestZoneAggregates:
 
 
 # =============================================================
-# STEP 5.4 — W5 zone extensions (E1 matrix, composition, E3 drift)
+# W5 zone extensions (E1 matrix, composition, E3 drift)
 # =============================================================
 
 class TestZonePremiumSchemaExtension:
-    """premium_sum is ADDITIVE: it exists on the zone path and nowhere else."""
+    """Check that premium_sum exists on the zone path only."""
 
     def _nfip_path(self, tmp_path: str) -> str:
         rows = [
@@ -1176,7 +1248,7 @@ class TestZonePremiumSchemaExtension:
         assert prem[dyn.ZONE_NON_SFHA] == pytest.approx(500.0)
 
     def test_the_tract_path_does_not_gain_the_column(self) -> None:
-        """The tract panel and every artefact derived from it must not move."""
+        """Check that the tract path and SUM_COLS lack premium_sum."""
         with tempfile.TemporaryDirectory() as tmp:
             path = self._nfip_path(tmp)
             by_tract = dyn.aggregate_year(duckdb.connect(), path, 2023, "total", None)
@@ -1185,10 +1257,10 @@ class TestZonePremiumSchemaExtension:
         assert dyn.ZONE_SUM_COLS == dyn.SUM_COLS + ["premium_sum"]
 
     def test_old_columns_are_byte_stable_when_the_extra_column_travels(self) -> None:
-        """Carrying premium_sum through build_panel must not touch any other column.
+        """Check that carrying premium_sum leaves every other column equal.
 
-        Same input, once with the default SUM_COLS and once with ZONE_SUM_COLS:
-        every pre-existing column must be EQUAL, not merely close.
+        The same input goes through build_panel with SUM_COLS and with
+        ZONE_SUM_COLS; the shared columns must be equal, not merely close.
         """
         rows0 = [{"fips11_2020": "01001000100", "n_policies": 10.0,
                   "cov_sum": 1_000_000.0, "premium_sum": 10_000.0}]
@@ -1215,8 +1287,7 @@ class TestZonePremiumSchemaExtension:
 
 
 class TestW5ZoneExtensions:
-    """
-    E1 / composition / E3 on a hand-built eight-cell fixture.
+    """Check E1, composition and E3 on a hand-built eight-cell fixture.
 
     Four tracts, each holding one SFHA and one non-SFHA cell. Canonical cuts
     ($30,000 / $80,000) put one tract in each tercile:
@@ -1225,10 +1296,10 @@ class TestW5ZoneExtensions:
       T2 income  60,000 -> medium     T4 no ACS match   -> unknown
 
     Every cell is 10 baseline policies / $1,000,000 coverage / $10,000 premium,
-    stable into Y1, EXCEPT:
+    stable into Y1, except:
       * every SFHA cell's premium rises to $11,000  (mean premium 1,000 -> 1,100)
       * T4's non-SFHA cell has only 4 policies, $400,000, $4,000 -> $4,400, so it
-        FAILS the pipeline floor of 10 and passes the floor-1 sensitivity.
+        fails the pipeline floor of 10 and passes the floor-1 sensitivity.
 
     Hand-computed consequences, used throughout:
       pipeline CER cells   SFHA 4, non-SFHA 3          floor-1  SFHA 4, non-SFHA 4
@@ -1295,7 +1366,7 @@ class TestW5ZoneExtensions:
         assert by.loc[(dyn.ZONE_NON_SFHA, "high"), "P_y0_cer"] == pytest.approx(10.0)
 
     def test_e1_rows_sum_to_the_zone_row_they_sit_under(self) -> None:
-        """The summability assertion, exercised through its own checker."""
+        """Check the E1 summability through its own checker."""
         panel = self._panel()
         m_cer = dyn.sample_mask(panel, dyn.PANEL_CER, dyn.MIN_POLICIES)
         m_cdi = dyn.sample_mask(panel, dyn.PANEL_CDIDII, dyn.MIN_POLICIES)
@@ -1307,14 +1378,14 @@ class TestW5ZoneExtensions:
                                          dyn.FLOOR_PIPELINE, dyn.MIN_POLICIES, cuts)
         worst = dyn.assert_zone_tercile_summability(matrix, zone_rows)
         assert max(worst.values()) == pytest.approx(0.0, abs=1e-12)
-        # and the sums really are the zone totals, stated independently
+        # The sums equal the zone totals, stated independently.
         assert matrix.groupby("zone")["P_y0_cer"].sum()[dyn.ZONE_SFHA] == \
             pytest.approx(40.0)
         assert matrix.groupby("zone")["P_y0_cer"].sum()[dyn.ZONE_NON_SFHA] == \
             pytest.approx(30.0)
 
     def test_summability_failure_raises_rather_than_reporting(self) -> None:
-        """A matrix that does not reconstruct its zone row must STOP the run."""
+        """Check that a matrix missing part of its zone row raises."""
         panel = self._panel()
         m_cer = dyn.sample_mask(panel, dyn.PANEL_CER, dyn.MIN_POLICIES)
         m_cdi = dyn.sample_mask(panel, dyn.PANEL_CDIDII, dyn.MIN_POLICIES)
@@ -1347,7 +1418,10 @@ class TestW5ZoneExtensions:
         assert cells[dyn.FLOOR_ONE] == 4          # T4's four-policy cell joins
 
     def test_the_pipeline_zone_rows_are_not_duplicated(self) -> None:
-        """The caller writes the H8c zone rows; only the sensitivity floor adds them."""
+        """Check that zone rows appear only for the floor-1 sensitivity.
+
+        The caller writes the H8c zone rows at the pipeline floor.
+        """
         rows = self._ext()["rows"]
         zone_rows = rows[rows["row_kind"] == "zone"]
         assert set(zone_rows["floor"]) == {dyn.FLOOR_ONE}
@@ -1401,7 +1475,10 @@ class TestW5ZoneExtensions:
             pytest.approx(0.0)
 
     def test_composition_always_uses_canonical_cuts(self) -> None:
-        """Zone-internal cuts cannot answer 'who is in the zone' by construction."""
+        """Check that composition uses canonical cuts only.
+
+        Zone-internal cuts cannot answer who is in the zone.
+        """
         rows = self._ext()["rows"]
         comp = rows[rows["row_kind"] == "composition"]
         assert set(comp["tercile_basis"]) == {dyn.TERCILE_BASIS_CANONICAL}

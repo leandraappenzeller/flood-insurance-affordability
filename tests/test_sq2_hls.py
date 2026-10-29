@@ -1,30 +1,17 @@
-"""test_sq2_hls.py - the HLS kernel, CV bandwidth and xi_hat
+"""Tests for the HLS kernel, the CV bandwidth and xi_hat in sq2_hls.
 
-COVERS    sq2_hls.{cv_bandwidth, cv_grid, epanechnikov, r2_from_fit, xi_hat}
-PINS      -
-FIXTURES  -
-DATA      synthetic only
-REGISTER  -
+The tests assert the kernel moments kappa_2 = 1/5 and kappa_4 = 3/35
+numerically, because they make the kernel second-order. They compare the
+fast CV, which replaces the O(n^2) kernel matrix with windowed prefix
+sums, with a brute-force double loop to 1e-10 at n = 200; only an
+independent implementation can catch a slip there. Mutation tests break
+the kernel support and the n^(-1/5) bandwidth scaling and check that the
+suite notices.
 
-TEST_SQ2_HLS.PY — Part A of brief 3: the kernel, the CV bandwidth, xi_hat.
-
-The tests the brief names, and why each is the one that could fail:
-
-  * kernel moments kappa_2 = 1/5, kappa_4 = 3/35, ASSERTED NUMERICALLY. These
-    are what make the kernel second-order; A.3 Remark 2 turns the whole
-    no-higher-order-kernel rule on kappa_2 != 0.
-  * the fast CV against a brute-force double loop at n = 200, abs diff < 1e-10.
-    `cv_bandwidth` replaces an O(n^2) kernel matrix with windowed prefix sums;
-    that rewrite is the only place an arithmetic slip could hide, and only an
-    independent implementation can catch it.
-  * CV minimum interior, warn at edge.
-  * xi_hat > 0 on well-posed synthetic data.
-
-  MUTATION TESTS (the brief's word): each deliberately breaks one property and
-  asserts the suite would notice — kernel support beyond |u| = 1, and the
-  n^(-1/5) scaling of the bandwidth grid.
-
-RNG: every draw is seeded. A test that fails one run in twenty is not a test.
+Notes
+-----
+Synthetic data only; every draw is seeded. "Algorithm document" means
+docs/sq2_hls_grid_bootstrap_algorithm.md.
 """
 
 from __future__ import annotations
@@ -66,7 +53,8 @@ class TestKernel:
         u = np.linspace(-1, 1, 2_000_001)
         k2 = np.trapezoid(u ** 2 * H.epanechnikov(u), u)
         assert k2 == pytest.approx(1.0 / 5.0, abs=1e-9)
-        # A.3 Remark 2: the ban on a fourth-order kernel rests on kappa_2 != 0
+        # The ban on a fourth-order kernel rests on kappa_2 != 0 (algorithm
+        # document, A.3 Remark 2).
         assert k2 != 0.0
 
     def test_kappa_4_is_three_thirty_fifths(self):
@@ -82,8 +70,10 @@ class TestKernel:
 
     # ---- MUTATION: support ------------------------------------------------
     def test_mutation_support_leak_would_be_caught(self):
-        """A kernel that leaked past |u| = 1 changes every windowed sum. If the
-        support test above were removed, this is what would go unnoticed."""
+        """Distinguish the kernel from one that leaks past |u| = 1.
+
+        A leak would change every windowed sum.
+        """
         def leaky(u):
             u = np.asarray(u, float)
             return np.where(np.abs(u) <= 1.2, 0.75 * (1 - u ** 2), 0.0)
@@ -96,9 +86,25 @@ class TestKernel:
 # CV bandwidth
 # ===========================================================================
 def _brute_force_cv(q: np.ndarray, r2: np.ndarray, a: float) -> float:
-    """Explicit leave-one-out CV: the O(n^2) definition, written out.
+    """Compute the leave-one-out CV score by its O(n^2) definition.
 
-    Deliberately NOT sharing a line of code with `cv_bandwidth`.
+    The helper shares no code with `cv_bandwidth`, so it checks it
+    independently.
+
+    Parameters
+    ----------
+    q : numpy.ndarray
+        Threshold variable.
+    r2 : numpy.ndarray
+        CV response, aligned with `q`.
+    a : float
+        Bandwidth.
+
+    Returns
+    -------
+    float
+        Mean squared leave-one-out error over the observations with a
+        positive kernel weight sum; inf if there are none.
     """
     n = q.size
     num_terms, used = 0.0, 0
@@ -134,7 +140,7 @@ class TestCVBandwidth:
         assert np.allclose(ratios, ratios[0], rtol=1e-12)   # log-spaced
 
     def test_matches_brute_force_leave_one_out(self):
-        """The brief's 1e-10 gate at n = 200, on EVERY bandwidth in the grid."""
+        """Match the brute force to 1e-10 at n = 200 on every grid bandwidth."""
         q, r2 = self._data(n=200)
         res = H.cv_bandwidth(q, r2)
         worst = 0.0
@@ -155,12 +161,11 @@ class TestCVBandwidth:
         assert res["warning"] == ""
 
     def test_edge_minimum_is_reported_not_hidden(self):
-        """Force the minimum onto an edge with a truncated grid and check the
-        flag and the message both fire."""
+        """Flag and report a minimum forced onto the edge of a truncated grid."""
         q, r2 = self._data(n=200)
         full = H.cv_bandwidth(q, r2)
         i = full["i_min"]
-        # a grid that starts AT the interior optimum: the optimum is now edge 0
+        # A grid that starts at the interior optimum puts it on edge 0.
         res = H.cv_bandwidth(q, r2, c_grid=full["grid"][i:])
         assert res["at_edge"] is True
         assert "c-grid edge" in res["warning"]
@@ -183,8 +188,11 @@ class TestCVBandwidth:
 
     # ---- MUTATION: n^(-1/5) scaling --------------------------------------
     def test_mutation_bandwidth_scales_as_n_to_the_minus_one_fifth(self):
-        """A.3: both bandwidth rules scale as n^(-1/5) and so satisfy K4. Hold
-        s_q fixed and multiply n by 32; the grid must fall by 32^(1/5) = 2."""
+        """Shrink the grid by 32^(1/5) = 2 when n grows 32-fold at fixed s_q.
+
+        Both bandwidth rules scale as n^(-1/5) and so satisfy K4 (algorithm
+        document, A.3).
+        """
         rng = np.random.default_rng(5)
         small = rng.normal(0, 1, 1000)
         big = np.repeat(small, 32)                  # same dispersion, 32x the n
@@ -193,7 +201,7 @@ class TestCVBandwidth:
         g_small = H.cv_grid(small) / s_small
         g_big = H.cv_grid(big) / s_big
         assert np.allclose(g_small / g_big, 32 ** (1 / 5), rtol=1e-12)
-        # and a wrong exponent would be caught: n^(-1/4) would give 32^(1/4)
+        # A wrong exponent such as n^(-1/4) would give 32^(1/4).
         assert not np.allclose(g_small / g_big, 32 ** (1 / 4), rtol=1e-3)
 
 
@@ -203,8 +211,33 @@ class TestCVBandwidth:
 class TestXiHat:
     @staticmethod
     def _cell(n=2000, seed=7, gamma0=0.0):
-        """A two-regime design with heteroskedastic errors, as in A.7's spirit:
-        eps_t = |q_t| e_t, so E(eps^2 | q) varies with q and xi is not 1."""
+        """Build a two-regime design with heteroskedastic errors and fit it.
+
+        The errors are eps_t = |q_t| e_t, so E(eps^2 | q) varies with q and
+        xi is not 1 (in the spirit of the algorithm document, A.7).
+
+        Parameters
+        ----------
+        n : int, default 2000
+            Number of observations.
+        seed : int, default 7
+            Seed of the random generator.
+        gamma0 : float, default 0.0
+            True threshold, also used for the fit.
+
+        Returns
+        -------
+        q : numpy.ndarray
+            Threshold variable.
+        X : numpy.ndarray
+            Regressors (1, x_t2, q_t).
+        delta_hat : numpy.ndarray
+            Estimated regime change in the coefficients.
+        resid : numpy.ndarray
+            Residuals of the fit.
+        sse : float
+            Mean squared residual.
+        """
         rng = np.random.default_rng(seed)
         q = rng.normal(0.0, 1.0, n)
         x2 = rng.normal(2.0, 1.0, n)
@@ -213,7 +246,7 @@ class TestXiHat:
         delta = np.array([0.4, -0.3, 0.2])
         eps = np.abs(q) * rng.normal(0.0, 1.0, n)
         y = X @ beta + (X @ delta) * (q > gamma0) + eps
-        # LSE at the true gamma (Part A does not own the gamma search)
+        # LSE at the true gamma; the gamma search is not under test here.
         D = np.column_stack([X, X * (q > gamma0)[:, None]])
         coef, *_ = np.linalg.lstsq(D, y, rcond=None)
         resid = y - D @ coef
@@ -237,15 +270,21 @@ class TestXiHat:
         assert got == pytest.approx(expect, rel=1e-13)
 
     def test_sum_instead_of_mean_sse_raises(self):
-        """Eq. 6 carries a 1/n. Passing the residual SUM would scale xi_hat by
-        1/n and change nothing else visible, so it must raise."""
+        """Raise when the residual sum is passed instead of the mean.
+
+        Eq. 6 carries a 1/n. The sum would scale xi_hat by 1/n and change
+        nothing else visible.
+        """
         q, X, dh, resid, sse = self._cell(n=500)
         with pytest.raises(ValueError, match="MEAN squared residual"):
             H.xi_hat(q, X, dh, resid, sse * q.size, 0.0, 0.5)
 
     def test_switching_design_passed_as_x_raises(self):
-        """A.3: x_t is the FULL regressor, not x_t(gamma). The doubled design
-        has twice the columns, which is the one cheap way to catch the slip."""
+        """Raise when the switching design x_t(gamma) is passed as x_t.
+
+        x_t is the full regressor (algorithm document, A.3). The doubled
+        design has twice the columns, which is a cheap way to catch the slip.
+        """
         q, X, dh, resid, sse = self._cell(n=400)
         Xdouble = np.column_stack([X, X * (q > 0.0)[:, None]])
         with pytest.raises(ValueError, match="FULL regressor"):
@@ -261,8 +300,11 @@ class TestXiHat:
         assert "inside the bandwidth" in res["failure_reason"]
 
     def test_degenerate_result_is_not_repaired(self):
-        """A.10 forbids fixing a non-positive xi_hat. With zero residuals the
-        numerator vanishes; the function must say so, not substitute a floor."""
+        """Report a non-positive xi_hat instead of substituting a floor.
+
+        The algorithm document (A.10) forbids repairing it. With zero
+        residuals the numerator vanishes.
+        """
         q, X, dh, _resid, _sse = self._cell(n=400)
         zero = np.zeros(q.size)
         res = H.xi_hat(q, X, dh, zero, 0.0, 0.0, 0.5)
@@ -277,7 +319,9 @@ class TestXiHat:
                 H.xi_hat(q, X, dh, resid, sse, 0.0, bad)
 
     def test_r2_definition_is_shared_with_the_denominator(self):
-        """The CV response and eq. 16's denominator weight must be the same
-        object, or the bandwidth is chosen for a different regression."""
+        """Use the same r2 for the CV response and eq. 16's denominator.
+
+        Otherwise the bandwidth is chosen for a different regression.
+        """
         q, X, dh, resid, sse = self._cell(n=300)
         assert np.allclose(H.r2_from_fit(X, dh), (X @ dh) ** 2, rtol=0, atol=0)

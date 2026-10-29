@@ -1,35 +1,19 @@
-"""labels.py - the glossary: one label, unit and definition per concept
+"""Glossary of labels, units and definitions, one entry per concept.
 
-PURPOSE   The single source of every human-readable name, unit, abbreviation
-          and confidence-interval phrase that reaches a table, figure or
-          console line, so a concept is called the same thing everywhere; plus
-          the small formatters that build titles, legends, ticks and wrapped
-          figure text from it. Imported by every stage that writes a label
-          (03b, 09-09e, 10, 10b, 11-11c, 13, 15), by sq1_core, sq2_core and
-          the SQ2 diagnostics.
-INPUTS    none (library).
-OUTPUTS   1 units        PCT, PP, USD, USD_THOUSAND, USD_BILLION, NO_UNIT,
-                         TAU_HAT, ARROW
-          2 glossary     LABEL, UNIT, DEFINITION, ABBR, RACE_KEYS, RACE_COLUMN,
-                         CI
-          3 lookups      label, abbr, definition, period, tercile, ci, cap,
-                         title, name, tick
-          4 sign         sign_note
-          5 figure text  wrap, text_height
-          6 text sizes   STYLE_TITLE, STYLE_PANEL, STYLE_SUBTITLE,
-                         STYLE_AXIS_LABEL, STYLE_TICK, STYLE_LEGEND,
-                         STYLE_ANNOT
-CONTENTS  1 UNITS                         (constants)
-          2 THE GLOSSARY                  (constants)
-          3 LOOKUPS AND FORMATTERS        label
-          4 SIGN CONVENTION               sign_note
-          5 FIGURE TEXT LAYOUT            wrap
-          6 FIGURE TEXT SIZES             (constants)
-CONTRACT  Pure data and pure functions: no I/O, no project imports; core layer
-          (see core_io's LAYERING RULE). Every glossary string reaches output,
-          so a wording change needs a baseline re-capture. tests/test_labels.py
-          checks the key set.
-REGISTER  CL-4.3; C20; D2; D-E39; D4.2
+The module is the single source of every human-readable name, unit,
+abbreviation and confidence-interval phrase that reaches a table, figure or
+console line, so a concept is called the same thing everywhere. It also
+defines the formatters that build titles, legends, ticks and wrapped figure
+text from the glossary, and the figure text sizes. Every stage that writes
+a label (03b, 09-09e, 10, 10b, 11-11c, 13, 15), sq1_core, sq2_core and the
+SQ2 diagnostics import it.
+
+Notes
+-----
+Pure data and pure functions: no I/O and no project imports, so the module
+belongs to the core layer (see the layering rule in core_io). Every
+glossary string reaches output, so a wording change needs a baseline
+re-capture. tests/test_labels.py checks the key set.
 """
 
 from __future__ import annotations
@@ -53,16 +37,17 @@ ARROW: str = "→"
 # ---------------------------------------------------------------------------
 # 2  THE GLOSSARY:  key -> (name, unit, definition)
 # ---------------------------------------------------------------------------
-# LABEL[key] is the canonical name without its unit; UNIT[key] the unit written
-# out ("%", "pp", "USD", "USD thousand", ...) or NO_UNIT where the label carries
-# none; DEFINITION[key] one short line, for the change indicators which sign is
-# adverse; ABBR[key] the abbreviation used after the first mention.
+# LABEL[key] is the canonical name without its unit; UNIT[key] the unit
+# written out, or NO_UNIT; DEFINITION[key] one short line, which for a change
+# indicator says which sign is adverse; ABBR[key] the abbreviation used after
+# the first mention.
 #
-# The rules the strings follow: an abbreviation appears in parentheses at its first
-# mention in a figure or table, then alone; shares are "%", differences of shares
-# "pp", money "USD" / "USD thousand" / "USD billion" written out; titles state the
-# subject or the finding, never a hypothesis code or a question (codes go into the
-# caption); every error bar is a 95 % confidence interval and says how it was built.
+# The strings follow these rules: an abbreviation appears in parentheses at
+# its first mention in a figure or table, then alone; shares are "%",
+# differences of shares "pp", money "USD" / "USD thousand" / "USD billion";
+# titles state the subject or the finding, never a hypothesis code or a
+# question; every error bar is a 95 % confidence interval and says how it
+# was built.
 _GLOSSARY: dict[str, tuple[str, str, str]] = {
     # SQ3 regressors and tract descriptives
     "poverty": ("poverty share", PCT, "persons below the poverty line"),
@@ -127,7 +112,7 @@ _GLOSSARY: dict[str, tuple[str, str, str]] = {
                      "tract with at least one NFIP policy in force at year end"),
     "policies_in_force": ("policies in force", NO_UNIT,
                           "NFIP single-family policies in force at 31 December"),
-    # H7a/H7b (D4.9; H4e until SQ3-DIR): the CRS class used to rate the policy - never "community
+    # H7a/H7b: the CRS class used to rate the policy, not "community
     # participation" (the field is the rating credit, not the published class)
     "crs_discount_share": ("share of policies rated with a CRS discount class", PCT,
                            "in-force policies whose CRS class used to rate the policy "
@@ -137,7 +122,7 @@ _GLOSSARY: dict[str, tuple[str, str, str]] = {
                         "policy-weighted mean CRS class among policies rated with "
                         "class 1-9; class units, no percentage mapping "
                         "(preregistration_sq4.md A2)"),
-    # EXIT (D4.9; H5e until SQ3-DIR)
+    # exit
     "presence_exit": ("tract units losing every policy", PCT,
                       "tract units with at least one policy in force at the first "
                       "year end and none at the second, over those with at least one "
@@ -220,7 +205,7 @@ _GLOSSARY: dict[str, tuple[str, str, str]] = {
                            "each retained tract counts once"),
     "weight_policy_count": ("policy-weighted", NO_UNIT,
                             "each tract counts in proportion to its in-force policies"),
-    # SQ1 robustness checks: ONE wording per check, shared by 09b (r06) and 09d (a04)
+    # SQ1 robustness checks: one wording per check, shared by 09b (r06) and 09d (a04)
     "rob_ROB1": ("ACS 1-year income denominator (instead of ACS 5-year)", NO_UNIT, "ROB1"),
     "rob_ROB1b": ("Previous ACS 5-year vintage as the income denominator", NO_UNIT,
                   "ROB1b"),
@@ -295,12 +280,23 @@ CI: dict[str, str] = {
 # 3  LOOKUPS AND FORMATTERS
 # ---------------------------------------------------------------------------
 def label(key: str, unit: bool = True) -> str:
-    """The canonical label of *key*, with its unit unless *unit* is False.
+    """Return the canonical label of a glossary key, with its unit.
 
-    *key* is a glossary key (KeyError otherwise). Returns LABEL[key] alone when
-    *unit* is False or the key has no unit; otherwise the label with its unit
-    attached by the key's _FORMAT template, inside a closing parenthesis the name
-    already has ("net policy loss rate (CER, %)"), or in parentheses after it."""
+    Parameters
+    ----------
+    key : str
+        Glossary key; an unknown key raises KeyError.
+    unit : bool, default True
+        Whether to attach the unit.
+
+    Returns
+    -------
+    str
+        LABEL[key] alone when `unit` is False or the key has no unit;
+        otherwise the label with its unit attached by the key's _FORMAT
+        template, inside a closing parenthesis the name already has
+        ("net policy loss rate (CER, %)"), or in parentheses after it.
+    """
     name, u = LABEL[key], UNIT[key]
     if not unit or u == NO_UNIT:
         return name
@@ -312,37 +308,77 @@ def label(key: str, unit: bool = True) -> str:
 
 
 def abbr(key: str) -> str:
-    """The short form after the first mention; the name when there is none.
+    """Return the short form used after the first mention.
 
-    *key* is a glossary key; returns ABBR[key] (e.g. "CER") or, for a key without
-    an abbreviation, its full LABEL."""
+    Parameters
+    ----------
+    key : str
+        Glossary key.
+
+    Returns
+    -------
+    str
+        ABBR[key] (e.g. "CER"), or the full LABEL for a key without an
+        abbreviation.
+    """
     return ABBR.get(key, LABEL[key])
 
 
 def definition(key: str) -> str:
-    """The one-line definition of *key*: DEFINITION[key], the third field of the
-    glossary entry (KeyError for an unknown key), as the tables' footnotes and
-    the README quote it."""
+    """Return the one-line definition of a glossary key.
+
+    Parameters
+    ----------
+    key : str
+        Glossary key; an unknown key raises KeyError.
+
+    Returns
+    -------
+    str
+        DEFINITION[key], the third field of the glossary entry, as table
+        footnotes and the README quote it.
+    """
     return DEFINITION[key]
 
 
 def period(y0: int, y1: int) -> str:
-    """A change window, written with the glossary's arrow between the two years.
+    """Return a change window with the glossary's arrow between the years.
 
-    *y0* and *y1* are the first and second year of the pair; returns e.g.
-    "2023" + ARROW + "2024", the form every change axis and title uses."""
+    Parameters
+    ----------
+    y0 : int
+        First year of the pair.
+    y1 : int
+        Second year of the pair.
+
+    Returns
+    -------
+    str
+        E.g. "2023" + ARROW + "2024", the form every change axis and title
+        uses.
+    """
     return f"{y0}{ARROW}{y1}"
 
 
 def tercile(key: str, lo: float, hi: float) -> str:
-    """A tercile with its cut points, for a legend, formatted by the key's unit:
-    a % key takes *lo* and *hi* as shares and prints them in %; the income
-    terciles print their national cut points in USD thousand.
+    """Return a tercile label with its cut points, for a legend.
 
-    *key* is a tercile glossary key ending in _low, _middle or _high; *lo* and
-    *hi* are the two cut points (shares for a % key, USD for the income terciles).
-    Returns the label with its range, e.g. "low income tercile (up to USD <lo>
-    thousand)"."""
+    Parameters
+    ----------
+    key : str
+        Tercile glossary key ending in _low, _middle or _high.
+    lo : float
+        Lower cut point: a share for a % key, USD for the income terciles.
+    hi : float
+        Upper cut point, in the same unit as `lo`.
+
+    Returns
+    -------
+    str
+        The label with its range, e.g. "low income tercile (up to USD <lo>
+        thousand)". A % key prints the shares in %; the income terciles
+        print USD thousand.
+    """
     pos = key.rsplit("_", 1)[1]
     if UNIT[key] == PCT:
         def k(v: float) -> str:
@@ -360,8 +396,26 @@ def tercile(key: str, lo: float, hi: float) -> str:
 
 
 def ci(key: str, **fill) -> str:
-    """The legend or footnote text of a 95 % interval built as *key*. A key with a
-    placeholder ({n_draws}) needs its value: ci("county_block_bootstrap", n_draws=2000)."""
+    """Return the legend or footnote text of a 95 % interval.
+
+    Parameters
+    ----------
+    key : str
+        Key of CI naming how the interval was built.
+    **fill
+        Placeholder values, e.g. ci("county_block_bootstrap",
+        n_draws=2000); n_draws is printed with thousands separators.
+
+    Returns
+    -------
+    str
+        The CI text with its placeholders filled.
+
+    Raises
+    ------
+    ValueError
+        If the text has a placeholder and `fill` is empty.
+    """
     text = CI[key]
     if "{" in text and not fill:
         raise ValueError(f"ci({key!r}) needs its placeholder(s) filled: {text}")
@@ -371,28 +425,56 @@ def ci(key: str, **fill) -> str:
 
 
 def cap(text: str) -> str:
-    """*text* with its first character upper-case (a title built from a label).
+    """Return the text with its first character upper-case.
 
-    Returns the string unchanged after the first character, so an abbreviation
-    or a unit inside it keeps its case; an empty string stays empty."""
+    Parameters
+    ----------
+    text : str
+        Text to capitalise, typically a label.
+
+    Returns
+    -------
+    str
+        The text, unchanged after the first character so that an
+        abbreviation or unit keeps its case; an empty string stays empty.
+    """
     return text[:1].upper() + text[1:]
 
 
 def title(key: str, unit: bool = False) -> str:
-    """label(key, unit) as a title: the first character upper-case.
+    """Return a glossary label as a title, with the first character upper-case.
 
-    *key* is a glossary key, *unit* whether the unit is attached (default False,
-    as titles name the quantity and the axis carries the unit). Returns the
-    capitalised label."""
+    Parameters
+    ----------
+    key : str
+        Glossary key.
+    unit : bool, default False
+        Whether to attach the unit; titles name the quantity and the axis
+        carries the unit.
+
+    Returns
+    -------
+    str
+        The capitalised label.
+    """
     return cap(label(key, unit))
 
 
 def name(key: str) -> str:
-    """The name without its abbreviation: "net policy loss rate" for CER.
+    """Return the name without its abbreviation.
 
-    *key* is a glossary key. Returns LABEL[key] with a trailing parenthesised
-    abbreviation removed when the key has one (ABBR); every other label is
-    returned unchanged."""
+    Parameters
+    ----------
+    key : str
+        Glossary key.
+
+    Returns
+    -------
+    str
+        LABEL[key] without a trailing parenthesised abbreviation when the
+        key has one in ABBR ("net policy loss rate" for CER); otherwise the
+        label unchanged.
+    """
     base = LABEL[key]
     if key in ABBR and base.endswith(")"):
         return re.sub(r"\s*\([^()]*\)$", "", base)
@@ -400,11 +482,19 @@ def name(key: str) -> str:
 
 
 def tick(key: str) -> str:
-    """A category tick: the full name, the abbreviation on a second line.
+    """Return a category tick label: the name, then the abbreviation.
 
-    *key* is a glossary key. Returns the name, a line break and the abbreviation
-    in parentheses for a key that has one, else the label alone; the caller sets
-    it as a tick label."""
+    Parameters
+    ----------
+    key : str
+        Glossary key.
+
+    Returns
+    -------
+    str
+        The name, a line break and the abbreviation in parentheses for a
+        key that has one; otherwise the label alone.
+    """
     return f"{name(key)}\n({ABBR[key]})" if key in ABBR else LABEL[key]
 
 
@@ -421,9 +511,20 @@ _ADVERSE: dict[str, str] = {
 
 
 def sign_note(keys) -> str:
-    """The footnote on the sign convention of the indicators drawn, and the
-    unit note for CTU when CTU is drawn beside the % indicators. Empty when no
-    change indicator is drawn."""
+    """Return the sign-convention footnote for the indicators drawn.
+
+    Parameters
+    ----------
+    keys : iterable of str
+        Glossary keys drawn in the figure; keys that are not change
+        indicators are ignored.
+
+    Returns
+    -------
+    str
+        The footnote, plus a unit note for CTU when CTU is drawn beside the
+        % indicators; empty when no change indicator is drawn.
+    """
     keys = [k for k in keys if k in _ADVERSE]
     if not keys:
         return ""
@@ -438,35 +539,60 @@ def sign_note(keys) -> str:
 # 5  FIGURE TEXT LAYOUT
 # ---------------------------------------------------------------------------
 def wrap(text: str, width_in: float, fontsize: float = 8.0) -> str:
-    """*text* wrapped to a figure *width_in* inches wide at *fontsize* points.
+    """Wrap text to the width of a figure.
 
-    A character budget, not a measurement: an average glyph is taken as half the
-    font size wide, and 5 % of the width is left as margin. Existing line breaks
-    are kept.
+    Parameters
+    ----------
+    text : str
+        Text to wrap; existing line breaks are kept.
+    width_in : float
+        Figure width in inches.
+    fontsize : float, default 8.0
+        Font size in points.
 
-    Returns the wrapped text; *text* is not modified."""
+    Returns
+    -------
+    str
+        The wrapped text.
+
+    Notes
+    -----
+    The width is a character budget, not a measurement: an average glyph is
+    taken as half the font size wide, and 5 % of the width is left as
+    margin.
+    """
     budget = max(20, int(0.95 * width_in * 72.0 / (0.5 * fontsize)))
     return "\n".join(textwrap.fill(line, budget) if line else line
                      for line in text.split("\n"))
 
 
 def text_height(text: str, height_in: float, fontsize: float = 8.0) -> float:
-    """The height of *text* (already wrapped) as a fraction of a figure
-    *height_in* inches high, for a tight_layout rect.
+    """Return the height of wrapped text as a fraction of the figure height.
 
-    *text* is the wrapped footnote, *height_in* the figure height in inches,
-    *fontsize* in points (default 8). Returns the fraction of the figure height
-    the text needs (line count x fontsize x 1.3 / 72 / height_in)."""
+    Parameters
+    ----------
+    text : str
+        The wrapped footnote.
+    height_in : float
+        Figure height in inches.
+    fontsize : float, default 8.0
+        Font size in points.
+
+    Returns
+    -------
+    float
+        Line count x fontsize x 1.3 / 72 / height_in, for a tight_layout
+        rect.
+    """
     return (text.count("\n") + 1) * fontsize * 1.3 / 72.0 / height_in
 
 
 # ---------------------------------------------------------------------------
 # 6  FIGURE TEXT SIZES
 # ---------------------------------------------------------------------------
-# The point sizes of figure text, by role (D4.2: moved verbatim from
-# 13_figures, which sets them as its rcParams defaults). Every figure writer
-# names a size by its role here; a size a single figure tunes for its own
-# layout stays a literal at that site.
+# The point sizes of figure text, by role; 13_figures sets them as its
+# rcParams defaults. A size that a single figure tunes for its own layout
+# stays a literal at that site.
 STYLE_TITLE: float = 13.0        # the figure headline, every figure
 STYLE_PANEL: float = 10.0        # a panel's own title inside a multi-panel figure
 STYLE_SUBTITLE: float = 9.0

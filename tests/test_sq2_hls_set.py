@@ -1,19 +1,15 @@
-"""test_sq2_hls_set.py - the HLS grid-bootstrap confidence set
+"""Tests for the HLS grid-bootstrap confidence set and its tables.
 
-COVERS    10_SQ2_threshold.{_hls_cell_seed, accepted_set_components,
-          build_hls_grid_table, build_hls_set_table}; core_io.load_sibling;
-          sq2_hls.{_empty_set_fields, _sse_sweep, hls_confidence_set,
-          load_mandatory_points, mask_components}
-PINS      -
-FIXTURES  -
-DATA      synthetic only
-REGISTER  CL-1; X-019
+The tests cover sq2_hls (hls_confidence_set, mask_components,
+load_mandatory_points) and the set and grid table builders and cell seed
+of 10_SQ2_threshold. Most of them pin the three reporting definitions of
+a set (outer hull, measure, component count), because a disconnected set
+can otherwise be reported as an interval without notice.
 
-Stage 2b replacement: the HLS grid-bootstrap confidence set.
-
-The three reporting definitions of 2026-08-23 are the point of most of these
-tests — outer hull, measure, component count — because those are exactly the
-places where a set can be silently reported as an interval.
+Notes
+-----
+Synthetic data, except TestMandatoryPointLoader, which reads the
+mandatory-points artefact under output/.
 """
 from __future__ import annotations
 
@@ -35,7 +31,36 @@ TR = core_io.load_sibling("10_SQ2_threshold.py", "_t_for_hls_set_tests")
 
 
 def _cell(n=400, jump=1.2, seed=0):
-    """A jump design with heteroskedastic errors, small enough to be fast."""
+    """Simulate a small jump design with heteroskedastic errors.
+
+    The slope on q jumps by `jump` above q = 2, and the error scale is |q|.
+
+    Parameters
+    ----------
+    n : int, default 400
+        Sample size.
+    jump : float, default 1.2
+        Slope change above the threshold.
+    seed : int, default 0
+        Seed of the data-generating draw.
+
+    Returns
+    -------
+    y : numpy.ndarray
+        Outcome.
+    q : numpy.ndarray
+        Threshold variable.
+    X : numpy.ndarray
+        Empty control matrix of shape (n, 0).
+    grid : numpy.ndarray
+        200 quantiles of q between the 5th and 95th percentiles.
+    sse : numpy.ndarray
+        SSE profile over `grid`.
+    tau : float
+        Grid point with the lowest SSE.
+    mp : list of dict
+        Mandatory points; only gamma_hat at `tau`.
+    """
     rng = np.random.default_rng(seed)
     q = rng.normal(2.0, 1.0, n)
     y = 2.0 + 3.0 * q + jump * q * (q > 2.0) + np.abs(q) * rng.normal(size=n)
@@ -49,6 +74,26 @@ def _cell(n=400, jump=1.2, seed=0):
 
 
 def _run(b=39, seed=7, **kw):
+    """Compute the HLS confidence set on a simulated cell.
+
+    Parameters
+    ----------
+    b : int, default 39
+        Number of bootstrap draws.
+    seed : int, default 7
+        Bootstrap seed.
+    **kw
+        Passed to `_cell`.
+
+    Returns
+    -------
+    out : dict
+        Result of sq2_hls.hls_confidence_set at the 0.05 level.
+    grid : numpy.ndarray
+        Estimation grid of the cell.
+    tau : float
+        Point estimate of the threshold.
+    """
     y, q, X, grid, sse, tau, mp = _cell(**kw)
     out = H.hls_confidence_set(y, q, X, grid, sse, tau, mp, 0.05, seed=seed, b=b)
     return out, grid, tau
@@ -71,7 +116,7 @@ class TestMaskComponents:
         assert H.mask_components(g, np.zeros(4, bool)) == []
 
     def test_measure_and_hull_differ_on_a_disconnected_set(self):
-        """The whole reason width_pp is not high minus low."""
+        """Show why width_pp is not set_high minus set_low."""
         g = np.arange(6.0)
         acc = np.array([1, 1, 0, 1, 0, 1], bool)
         comps = H.mask_components(g, acc)
@@ -82,7 +127,7 @@ class TestMaskComponents:
         assert measure < hull
 
     def test_matches_the_hansen_convention_on_a_scalar_criterion(self):
-        """One convention, two entry points: mask here, scalar crit in 10."""
+        """Check that the mask and the scalar-crit entry point in 10 agree."""
         g = np.linspace(0.0, 1.0, 25)
         prof = np.abs(g - 0.5) * 20.0
         a = TR.accepted_set_components(g, prof, crit=3.0)
@@ -100,8 +145,11 @@ class TestConfidenceSet:
             assert k in out, k
 
     def test_the_set_is_read_off_the_FULL_stage2_grid(self):
-        """Not off the bootstrap grid: the set's resolution is the estimation
-        grid's, which is the whole point of interpolating F*."""
+        """Check that the set has the estimation grid's resolution.
+
+        Interpolating F* exists to read the set off the full Stage-2 grid,
+        not off the coarser bootstrap grid.
+        """
         out, grid, _ = _run()
         assert out["accepted"].shape == grid.shape
         assert out["qlr_scaled"].shape == grid.shape
@@ -116,7 +164,7 @@ class TestConfidenceSet:
         assert (np.array([r["n_draws_valid"] for r in out["grid_rows"]]) > 1).all()
 
     def test_hull_measure_and_components_agree_with_their_definitions(self):
-        """The three definitions of 2026-08-23, checked against the mask."""
+        """Check hull, measure and component count against the mask."""
         out, grid, _ = _run()
         acc = out["accepted"]
         comps = H.mask_components(grid, acc)
@@ -148,7 +196,11 @@ class TestConfidenceSet:
         assert gammas == sorted(gammas)
 
     def test_gamma_hat_is_always_a_bootstrap_grid_point(self):
-        """E7: adding gamma_hat alone moved coverage by +0.215 at production n."""
+        """Check that gamma_hat is on the bootstrap grid.
+
+        Adding gamma_hat alone raises 90 % coverage by +0.215 at production
+        n (algorithm document, A.6).
+        """
         out, _, tau = _run()
         gammas = np.array([r["gamma_j"] for r in out["grid_rows"]])
         assert np.isclose(np.abs(gammas - tau).min(), 0.0)
@@ -208,12 +260,12 @@ class TestTables:
                     "hansen_set_failure_reason"]
         for c in expected:
             assert c in t.columns, c
-        # X-019 (CL-1 B5): the coincidence counter sits directly after the
-        # merge counter it completes
+        # The coincidence counter sits directly after the merge counter it
+        # completes.
         cols = list(t.columns)
         assert (cols.index("mandatory_points_coincident")
                 == cols.index("mandatory_points_merged") + 1)
-        # the CV rule was withdrawn on 2026-08-21: no c, no edge flag
+        # The CV rule is not part of the method: no c, no edge flag.
         assert "cv_c" not in t.columns
         assert "cv_at_edge" not in t.columns
         assert len(t) == 1

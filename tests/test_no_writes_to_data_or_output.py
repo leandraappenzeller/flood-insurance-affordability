@@ -1,49 +1,20 @@
-"""test_no_writes_to_data_or_output.py - the suite writes nothing there
+"""Test that the test suite writes nothing under data/ or output/.
 
-COVERS    -
-PINS      fingerprints every file under data/ and output/
-FIXTURES  -
-DATA      reads data/ and output/ (fingerprints only)
-REGISTER  -
+The regression tests compare artefacts on disk with a frozen baseline, so
+a test that wrote there could make its own comparison pass. The module
+fingerprints every file under output/ and data/ and fails if a file was
+created, deleted or changed during the session.
 
-PURPOSE
--------
-Fingerprint every file under `output/` and `data/` at the start of the pytest
-session and again at the end, and fail if any of them changed.
+Notes
+-----
+Reads data/ and output/ (fingerprints only). Hashing all of data/ (about
+6.4 GB) twice per session would take minutes, so every file contributes
+(size, mtime_ns) and only files up to FULL_HASH_MAX_BYTES also contribute
+a SHA-256.
 
-WHY THIS EXISTS
----------------
-The regression suite compares artefacts on disk against a frozen baseline. If a
-test could write into `output/` or `data/`, it could make its own comparison
-pass — and nothing else in the suite would notice. That is not a hypothetical
-failure mode; it is the ordinary way a fixture that "just needs a temp file"
-gets pointed at the processed-data directory.
-
-This is a SAFEGUARD, not a bug fix. The existing tests were checked and none of
-them writes there. The point is that the next one cannot.
-
-HOW THE FINGERPRINT WORKS
--------------------------
-`data/` alone is about 6.4 GB, so hashing every byte twice per session would
-cost minutes. Instead:
-
-  * every file contributes (size, mtime_ns) — any write updates both, and NTFS
-    mtime resolution is 100 ns, so an in-place rewrite that preserves the exact
-    nanosecond is not something a test can produce by accident;
-  * files under FULL_HASH_MAX_BYTES also contribute a SHA-256, so every CSV,
-    JSON and manifest — the artefacts the regression suite actually compares —
-    is checked by content, not only by metadata.
-
-A file that APPEARS or DISAPPEARS is also a failure: creating a stray artefact
-under output/ is exactly as bad as modifying one, because the next audit will
-read it as a product of the pipeline.
-
-RUN
----
-  python -m pytest tests/test_no_writes_to_data_or_output.py -v
-
-The check is meaningful only in a full-session run; on its own it compares the
-tree against itself and passes trivially.
+conftest.py takes the baseline at session start and repeats the
+comparison at session finish. Run alone, the test compares the tree with
+itself and passes trivially; it is meaningful only in a full-session run.
 """
 
 from __future__ import annotations
@@ -56,14 +27,22 @@ import pytest
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GUARDED_TREES: tuple[str, ...] = ("output", "data")
 
-# Files at or below this size are hashed by content as well as by metadata.
-# 8 MB covers every CSV, JSON, log and manifest in the repository; the parquets
-# above it are covered by (size, mtime_ns).
+# 8 MB covers every CSV, JSON, log and manifest in the repository by
+# content; larger parquets are covered by (size, mtime_ns) only.
 FULL_HASH_MAX_BYTES: int = 8 * 1024 * 1024
 
 
 def _fingerprint_tree() -> dict[str, tuple[int, int, str]]:
-    """One entry per file under the guarded trees: (size, mtime_ns, digest)."""
+    """Fingerprint every file under the guarded trees.
+
+    Returns
+    -------
+    dict
+        Repository-relative path mapped to (size, mtime_ns, digest). The
+        digest is a SHA-256 hex string for files up to
+        FULL_HASH_MAX_BYTES, "unreadable" if reading failed, and "" for
+        larger files.
+    """
     out: dict[str, tuple[int, int, str]] = {}
     for tree in GUARDED_TREES:
         root = os.path.join(REPO_ROOT, tree)
@@ -76,7 +55,7 @@ def _fingerprint_tree() -> dict[str, tuple[int, int, str]]:
                     st = os.stat(path)
                 except OSError:
                     continue                       # vanished mid-walk; the
-                                                   # comparison below reports it
+                                                   # comparison reports it
                 digest = ""
                 if st.st_size <= FULL_HASH_MAX_BYTES:
                     h = hashlib.sha256()
@@ -93,7 +72,21 @@ def _fingerprint_tree() -> dict[str, tuple[int, int, str]]:
 
 
 def _describe(before: dict, after: dict) -> list[str]:
-    """Human-readable differences, most actionable first."""
+    """List the differences between two fingerprints.
+
+    Parameters
+    ----------
+    before : dict
+        Fingerprint at session start, as from `_fingerprint_tree`.
+    after : dict
+        Fingerprint now, in the same form.
+
+    Returns
+    -------
+    list of str
+        One line per created, deleted, modified or touched file, in that
+        order; empty when nothing changed.
+    """
     problems: list[str] = []
     for rel in sorted(set(after) - set(before)):
         problems.append(f"CREATED  {rel}")
@@ -113,14 +106,11 @@ def _describe(before: dict, after: dict) -> list[str]:
 
 
 def test_the_suite_did_not_write_into_output_or_data() -> None:
-    """
-    Compare the guarded trees against their state at TRUE session start.
+    """Compare the guarded trees with their state at session start.
 
-    The baseline comes from conftest.pytest_sessionstart, which runs before any
-    test module is collected, so this covers every test that ran before this one
-    however the files were ordered. Tests that run AFTER it are covered by
-    conftest.pytest_sessionfinish, which repeats the comparison at the very end
-    and fails the session.
+    The baseline comes from conftest.pytest_sessionstart, which runs before
+    any test module is collected. Tests that run after this one are covered
+    by conftest.pytest_sessionfinish.
     """
     from conftest import _TREE_AT_SESSION_START
 

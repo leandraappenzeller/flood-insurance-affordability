@@ -1,35 +1,32 @@
-"""00_nfip_data_load.py - load the raw NFIP extract with two structural pre-filters
+"""Load the raw NFIP extract and apply two structural pre-filters.
 
-PURPOSE   Reads the raw OpenFEMA extract and keeps (1) the owner single-family
-          universe of nfip_universes and (2) the policy terms touching the
-          analysis years. Every further filter is 03's.
-RUN       python src/00_nfip_data_load.py [--allow-dirty] [--force]
-CONTENTS   1 IMPORTS                                 (imports)
-           2 CONSTANTS                               MOBILE_HOME_FLOOR_CODE
-           3 PROVENANCE                              ANALYSIS_NAME
-CONTRACT  THE LOAD WINDOW is deliberately WIDER than the analysis snapshot:
-          every term overlapping min(YEARS) or max(YEARS) is loaded, because
-          the snapshot rule (07.in_force_predicate) needs to see them all; the
-          window condition is licensed here by
-          tests/test_in_force_single_definition.py (MAY_STATE_THE_WINDOW).
-          Pass-capable (F-46; runs in the pass with 03): the output goes under
-          the run root, and the primary file holds no 2025 policies, because
-          the window keeps terms touching 2023 or 2024 only.
-          MOBILE_HOME_FLOOR_CODE is a copy of the value in 01/02/03 (F-66);
-          the manifest's universe field is a registered finding.
-REGISTER  F-46; F-66; CL-4.1 (one universe); PASS-1
-
-Applies two structural pre-filters before the iterative quality checks
-in 01_nfip_explore.py and 02_nfip_quality_check.py:
-  (1) the owner single-family selector of nfip_universes: occupancyType IN
-      (1, 11) without the occupancyType-1 floor-5 mobile-home proxy
-  (2) Policies in force during 2023 and/or 2024
-
-All further filters — motivated by findings in 01_nfip_explore.py and
-02_nfip_quality_check.py — are applied in 03_nfip_filters_applied.py.
+The stage reads the raw OpenFEMA policy extract and keeps the owner
+single-family universe of nfip_universes: occupancyType 1 or 11, without
+the occupancyType 1 floor-5 mobile-home proxy. It also keeps only the
+policy terms in force at some point in the first or last analysis year.
+It writes the result as the NFIP primary file; 03_nfip_filters_applied.py
+applies every further filter.
 
 Notes
 -----
+Run::
+
+    python src/00_nfip_data_load.py [--allow-dirty] [--force]
+
+Run first. The stage refuses a dirty working tree unless --allow-dirty and
+a stale input unless --force, and the manifest records either override.
+
+The load window is wider than the analysis snapshot: it keeps every term
+overlapping min(YEARS) or max(YEARS), because the snapshot rule
+(07's in_force_predicate) needs to see them all.
+tests/test_in_force_single_definition.py (MAY_STATE_THE_WINDOW) allows
+this file to state the window condition.
+
+The stage can run in a pass (FIA_PAIR set): YEARS then comes from the run
+context and the outputs go under the run root. The primary file holds no
+2025 policies, because the window keeps terms touching 2023 or 2024 only.
+MOBILE_HOME_FLOOR_CODE copies the value in 01, 02 and 03.
+
 Inputs:
 
 data/raw/FimaNfipPoliciesV2.parquet
@@ -44,9 +41,8 @@ data/processed/nfip_sfh_primary.parquet
     Read by 02, 03, 13.
 output/tables/provenance/nfip_data_load_manifest.json
 
-Nfip_sfh_primary.parquet: the owner-occupied SFH rows (~9.3M).
-
-Log output/logs/nfip_data_load.log.
+nfip_sfh_primary.parquet holds the owner-occupied SFH rows (about 9.3M).
+Log: output/logs/nfip_data_load.log.
 """
 
 # #####################################################################
@@ -61,19 +57,17 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import duckdb
 
-# The neutral provenance layer - files, hashes, git, console.
 import core_io
 
-# The one definition of what each universe is; stage 03 reads the same
-# module for filters 13-26.
+# The one definition of each universe; stage 03 reads the same module for
+# filters 13-26.
 import nfip_universes
 from config import NFIP_PATH, OCCUPANCY_TYPE, PROCESSED_DATA_DIR
 
-# The one universe (owner-occupied SFH); FIA_UNIVERSE was removed in CL-4.1.
+# The one universe (owner-occupied SFH).
 UNIVERSE: str = nfip_universes.PRIMARY_UNIVERSE
-# YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
-# pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
-# list type — so the primary run is unchanged (core_io.PAIR_YEARS).
+# YEARS comes from the run context, so a pass runs on its own pair. With
+# FIA_PAIR unset it equals `config.YEARS` (core_io.PAIR_YEARS).
 YEARS = list(core_io.run_context().years)
 
 # #####################################################################
@@ -81,15 +75,13 @@ YEARS = list(core_io.run_context().years)
 # #####################################################################
 # Mobile-home floor code under pre-RR2.0 occupancyType = 1 coding
 MOBILE_HOME_FLOOR_CODE = 5
-# Analysis window boundaries (derived from config for single source of truth)
 ANALYSIS_YEAR_MIN = min(YEARS)
 ANALYSIS_YEAR_MAX = max(YEARS)
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
-# set, in which case this stage's data/processed,
-# output/tables and output/logs move under the pass tree
-# while BASE_DIR keeps identifying the repository (core_io.run_root).
+# The data and output root. It equals BASE_DIR unless FIA_PAIR is set; then
+# data/processed, output/tables and output/logs move under the pass tree
+# while BASE_DIR still identifies the repository.
 RUN_ROOT: str = core_io.run_root()
 
 # #####################################################################
@@ -104,12 +96,23 @@ OUT_MANIFEST: str = os.path.join("output", "tables", "provenance",
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
-    """The raw NFIP extract, the only file this stage reads.
+    """Declare the raw NFIP extract, the only file this stage reads.
 
-    depends_on is empty: the extract is a downloaded OpenFEMA release, derived
-    from nothing inside this repository, so no upstream artefact can supersede
-    it. The staleness guard therefore has nothing to check here, which is a fact
-    worth recording rather than a reason to omit the guard.
+    Parameters
+    ----------
+    base_dir : str
+        Repository root; unused, because config.NFIP_PATH is absolute.
+
+    Returns
+    -------
+    list of core_io.StageInput
+        One entry, with no depends_on.
+
+    Notes
+    -----
+    The extract is a downloaded OpenFEMA release derived from nothing in the
+    repository, so no upstream artefact can supersede it and the staleness
+    guard has nothing to check.
     """
     return [core_io.StageInput(
         path=NFIP_PATH,
@@ -117,11 +120,11 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     )]
 
 
-#: The columns stage 00 keeps from the raw extract, in output order (D4.4: a
-#: constant, so scripts/nfip_v2_provenance_pull.py's field list is tested
-#: against the value, not a parse of the query text).
+#: The columns stage 00 keeps from the raw extract, in output order. A
+#: constant, so that the field list of scripts/nfip_v2_provenance_pull.py is
+#: tested against the value rather than a parse of the query text.
 SELECT_COLUMNS: tuple[str, ...] = (
-    # Sample Definition (pre-filter variables — loaded for verification only)
+    # Sample Definition (pre-filter variables, loaded for verification only)
     "occupancyType",
     "policyEffectiveDate",
     "policyTerminationDate",
@@ -161,9 +164,7 @@ SELECT_COLUMNS: tuple[str, ...] = (
 
 
 def load_and_filter(nfip_path: str, output_path: str) -> int:
-    """
-    Apply structural pre-filters to the raw NFIP parquet file and write
-    the result to *output_path*.
+    """Apply the structural pre-filters to the raw extract and write them.
 
     Parameters
     ----------
@@ -176,6 +177,11 @@ def load_and_filter(nfip_path: str, output_path: str) -> int:
     -------
     int
         Number of records in the pre-filtered output.
+
+    Raises
+    ------
+    RuntimeError
+        If the raw record count query returns no row.
     """
     con = duckdb.connect()
     con.execute("SET memory_limit='3GB'")
@@ -183,7 +189,6 @@ def load_and_filter(nfip_path: str, output_path: str) -> int:
 
     print(f"Reading from: {nfip_path}")
 
-    # The universe selector, from the single definition site.
     _occupancy_sql = nfip_universes.occupancy_predicate(UNIVERSE)
 
     select_sql = ",\n        ".join(SELECT_COLUMNS)
@@ -240,26 +245,24 @@ def load_and_filter(nfip_path: str, output_path: str) -> int:
 
 
 def main(allow_dirty: bool = False, force: bool = False) -> None:
-    """Entry point: resolve paths and run the load-and-filter pipeline.
+    """Run the stage: check the tree and inputs, load, filter and record.
 
-    Reads the raw OpenFEMA extract (data/raw/FimaNfipPoliciesV2.parquet), keeps
-    the owner-occupied single-family universe (nfip_universes' occupancy
-    predicate and SELECT_COLUMNS) and writes data/processed/nfip_sfh_primary.parquet
-    under the run root, with its manifest and log.
-    *allow_dirty* runs although the git tree is dirty (recorded in the manifest);
-    *force* runs although a declared input is older than what it was derived from
-    (the overridden inputs are recorded).
-
-    Returns nothing."""
-    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
+    Parameters
+    ----------
+    allow_dirty : bool, default False
+        Run although the git working tree is dirty; the manifest records it.
+    force : bool, default False
+        Run although a declared input is older than what it was derived
+        from; the manifest records the overridden inputs.
+    """
+    core_io.utf8_console()      # UTF-8 console, whatever the caller set
     _started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     os.makedirs(os.path.join(RUN_ROOT, PROCESSED_DATA_DIR), exist_ok=True)
     output_path = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, core_io.NFIP_PRIMARY_FILENAME)
 
-    # Artefacts that correspond to no commit cannot support a reproducibility
-    # claim; an input superseded by something it was derived from produces
-    # numbers about a sample that no longer exists. Both checked before any work.
+    # Outputs from no commit cannot be reproduced, and a superseded input
+    # describes a sample that no longer exists; both are checked first.
     _git = core_io.require_clean_working_tree(base_dir, allow_dirty,
                                               "00_nfip_data_load.py")
     _inputs = stage_inputs(base_dir)
@@ -274,9 +277,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         print(f"ERROR: {e}")
         raise
 
-    # The provenance record. The printed counts above say what happened, for a
-    # human; they carry no digest, no git state and no environment, so they
-    # cannot tie this parquet to a commit. This is the record that can.
+    # The printed counts carry no digest, git state or environment; the
+    # manifest ties the parquet to a commit.
     _manifest = core_io.stage_manifest(
         analysis=ANALYSIS_NAME,
         script="00_nfip_data_load.py",

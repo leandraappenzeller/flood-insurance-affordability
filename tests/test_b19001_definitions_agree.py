@@ -1,41 +1,22 @@
-"""test_b19001_definitions_agree.py - the B19001 bracket definitions agree
+"""Tests that every definition of the B19001 income classes agrees.
 
-COVERS    04_acs_data_load; 05_acs_quality_check;
-          07_acs_nfip_match.interpolate_median_from_b19001; core_stats
-PINS      -
-FIXTURES  -
-DATA      synthetic only
-REGISTER  -
+core_stats.B19001_BOUNDS defines the dollar bounds of the sixteen ACS
+B19001 household-income classes once (place A, with the derived midpoints,
+column order and open-top closure). 07_acs_nfip_match.py derives its
+B19001_COLS (B) and the edges of interpolate_median_from_b19001 (C) from
+it, while 05_acs_quality_check.py's BIN_COLS (G) and 04_acs_data_load.py's
+B19001 labels (H) name the classes on their own. Every place is asserted
+against EXPECTED_BOUNDS, an independent statement of the published edges
+and the closure, so a change to the one definition fails here.
 
-The sixteen ACS B19001 household-income classes have ONE definition of their dollar
-bounds, core_stats.B19001_BOUNDS, from which core_stats derives the midpoints and the
-column order, and from which one consumer derives what it uses:
-
-  A  core_stats.B19001_BOUNDS / B19001_MIDPOINTS / B19001_COLS / B19001_OPEN_TOP_CLOSE
-  B  07_acs_nfip_match.B19001_COLS                   the matched files' bracket columns
-  C  07_acs_nfip_match.interpolate_median_from_b19001  the vintage rescue's edges
-
-and two places name the classes on their own:
-
-  G  05_acs_quality_check BIN_COLS                   names, inside the bin-order check
-  H  04_acs_data_load's B19001 labels                names, where the columns originate
-
-One definition is not a proof of its values. The published edges and the closure are
-therefore stated here once more, independently, as EXPECTED_BOUNDS, and every place is
-asserted against that table: a change to the one definition is a change against this
-module, not a tautology. The open top (hh_200k_plus) is asserted AS IT STANDS: A closes
-it at B19001_OPEN_TOP_CLOSE, C follows that closure, and A's top midpoint is the centre
-of the closed class. (D, 10_SQ2_threshold's open-top copy for the HBS interpolation,
-went with the HBS table in CL-5.11.)
-
-HOW EACH PLACE IS READ. A by import: a core module whose import runs no analysis.
-B by loading its stage by file path: its values are derived at import and exist only
-at run time. C by BEHAVIOUR: 07's
-interpolator is called on synthetic distributions that place the median at the centre
-and at the third point of each class, which pins both edges of every class the rescue
-actually uses. G and H by AST from the source text: G is local to a function; H is a
-stage whose import binds paths and runs module-level code. Each AST reader asserts
-the name is assigned exactly once in its file.
+Notes
+-----
+Synthetic data only. A is read by import, B and G by loading the stage by
+file path, H from the loaded TABLE_DEFINITIONS, and C by behaviour: the
+interpolator runs on synthetic distributions that pin both edges of every
+class. B and G are also checked to be assigned exactly once in their
+source text. The open top (hh_200k_plus) is asserted as it stands: A
+closes it at B19001_OPEN_TOP_CLOSE and C follows that closure.
 """
 
 from __future__ import annotations
@@ -58,8 +39,8 @@ import core_stats  # noqa: E402
 
 OPEN_CLASS = "hh_200k_plus"
 
-# The published class edges in USD, and the closure this project puts on the open top,
-# stated here independently of core_stats. The top pair is (opens at, closure).
+# The published class edges in USD and this project's closure of the open
+# top, stated independently of core_stats. The top pair is (opens at, closure).
 EXPECTED_BOUNDS: dict[str, tuple[float, float]] = {
     "hh_lt10k":     (0.0,        10_000.0),
     "hh_10k_15k":   (10_000.0,   15_000.0),
@@ -89,12 +70,37 @@ CLOSED_CLASSES = EXPECTED_COLS[:-1]
 # =============================================================
 
 def _tree(rel: str) -> ast.Module:
+    """Parse a repository file.
+
+    Parameters
+    ----------
+    rel : str
+        Path relative to the repository root.
+
+    Returns
+    -------
+    ast.Module
+        Syntax tree of the file.
+    """
     with open(os.path.join(_ROOT, rel), encoding="utf-8") as fh:
         return ast.parse(fh.read())
 
 
 def _assigned(tree: ast.Module, name: str) -> list[ast.expr]:
-    """Every value assigned to the bare name *name*, at module level or inside a function."""
+    """Return every value assigned to a bare name anywhere in a tree.
+
+    Parameters
+    ----------
+    tree : ast.Module
+        Syntax tree to search, at module level and inside functions.
+    name : str
+        Name whose assignments are collected.
+
+    Returns
+    -------
+    list of ast.expr
+        Assigned value expressions, in walk order.
+    """
     out: list[ast.expr] = []
     for node in ast.walk(tree):
         if isinstance(node, (ast.Assign, ast.AnnAssign)):
@@ -105,6 +111,20 @@ def _assigned(tree: ast.Module, name: str) -> list[ast.expr]:
 
 
 def _load_stage(filename: str, alias: str):
+    """Load a stage module from src/ by file path.
+
+    Parameters
+    ----------
+    filename : str
+        File name of the stage under src/.
+    alias : str
+        Module name to load it under.
+
+    Returns
+    -------
+    module
+        The executed module.
+    """
     spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC, filename))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -112,12 +132,34 @@ def _load_stage(filename: str, alias: str):
 
 
 def _place_a():
+    """Read place A, the class definition in core_stats.
+
+    Returns
+    -------
+    cols : list of str
+        B19001_COLS.
+    midpoints : dict
+        B19001_MIDPOINTS.
+    bounds : dict
+        B19001_BOUNDS as (lower, upper) float pairs.
+    closure : float
+        B19001_OPEN_TOP_CLOSE.
+    """
     return (list(core_stats.B19001_COLS), dict(core_stats.B19001_MIDPOINTS),
             {c: (float(lo), float(hi)) for c, (lo, hi) in core_stats.B19001_BOUNDS.items()},
             float(core_stats.B19001_OPEN_TOP_CLOSE))
 
 
 def _place_b_and_c():
+    """Read places B and C from 07_acs_nfip_match.py.
+
+    Returns
+    -------
+    cols : list of str
+        07's B19001_COLS, checked to be assigned once in its source.
+    interpolate : callable
+        07's interpolate_median_from_b19001.
+    """
     match = _load_stage("07_acs_nfip_match.py", "_b19001_guard_match")
     values = _assigned(_tree("src/07_acs_nfip_match.py"), "B19001_COLS")
     assert len(values) == 1, "07 must define B19001_COLS exactly once"
@@ -125,14 +167,35 @@ def _place_b_and_c():
 
 
 def _place_g() -> list[str]:
-    # D4.4: 05's BIN_COLS is a module constant now; the loaded module's value
+    """Read place G, the BIN_COLS constant of 05_acs_quality_check.py.
+
+    Returns
+    -------
+    list of str
+        BIN_COLS of the loaded module, checked to be assigned once.
+    """
     values = _assigned(_tree("src/05_acs_quality_check.py"), "BIN_COLS")
     assert len(values) == 1, "05 must define BIN_COLS exactly once"
     return list(_load_stage("05_acs_quality_check.py", "_b19001_guard_quality").BIN_COLS)
 
 
 def _place_h() -> list[str]:
-    # D4.2d: 04's TABLE_DEFINITIONS as loaded, not a literal read out of its text
+    """Read place H, the B19001 class labels of 04_acs_data_load.py.
+
+    The labels come from TABLE_DEFINITIONS as loaded, not from the source
+    text.
+
+    Returns
+    -------
+    list of str
+        The hh_ labels of the table that holds B19001_002E, without the
+        total and its margin of error.
+
+    Raises
+    ------
+    AssertionError
+        If no table declares B19001_002E.
+    """
     acs = _load_stage("04_acs_data_load.py", "_b19001_guard_acs_load")
     for table in acs.TABLE_DEFINITIONS.values():
         if "B19001_002E" in table["variables"]:
@@ -156,6 +219,18 @@ BOUND_SOURCES = [("core_stats", A_BOUNDS)]
 
 
 def _rescue_median(counts_by_class: dict[str, float]) -> float:
+    """Run 07's interpolator on a sparse class distribution.
+
+    Parameters
+    ----------
+    counts_by_class : dict
+        Household count per class; unlisted classes get zero.
+
+    Returns
+    -------
+    float
+        Interpolated median income.
+    """
     counts = {c: 0.0 for c in EXPECTED_COLS}
     counts.update(counts_by_class)
     return float(C_INTERPOLATE(counts))
@@ -204,12 +279,14 @@ class TestTheClosedClasses:
 
     @pytest.mark.parametrize("cls", EXPECTED_COLS)
     def test_07s_rescue_interpolates_on_the_tables_edges(self, cls):
-        """Two synthetic distributions per class pin both of its edges as 07's
-        grouped-data median actually uses them: all households in the class puts the
-        median at its centre; one household in the class before and two in the class
-        puts it a quarter of the way in (for the first class, one household in it and
-        one in the next puts it exactly at its upper edge). Halves and quarters of these
-        widths are exact in floating point, so the comparisons are exact."""
+        """Check both edges of a class as 07's grouped-data median uses them.
+
+        All households in the class put the median at its centre. One
+        household in the previous class and two in this one put it a
+        quarter of the way in; for the first class, one household in it and
+        one in the next put it at its upper edge. Halves and quarters of
+        these widths are exact in floating point.
+        """
         lo, hi = EXPECTED_BOUNDS[cls]
         assert _rescue_median({cls: 40.0}) == (lo + hi) / 2
         k = EXPECTED_COLS.index(cls)

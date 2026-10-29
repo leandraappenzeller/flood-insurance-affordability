@@ -1,49 +1,20 @@
-"""test_09b_upstream_alignment.py - 09b rebuilds 07's final geography
+"""Tests that 09b rebuilds its samples on 07's final geography.
 
-COVERS    07_acs_nfip_match.aggregate_year;
-          09b_SQ1_robustness.{_rebuild_sample, acs_raw_income_filename,
-          assert_robustness_only, equal_weighted_median, fiar_tract_filename,
-          require_geography_inputs} +5 more;
-          core_geo.{classify_vintage_topology, harmonize_ct_tracts}
-PINS      source text read by the tests (text pins)
-FIXTURES  con, rebuilt, primary, topology, audit, result, rob2, rebuilt_T
-DATA      needs the 07/09 artefacts in data/processed; 53 of 56 ids skip
-          without it
-REGISTER  -
+09b rebuilds the analysis sample through 07's own Steps C and D, so that a
+robustness check differs from the primary analysis in exactly one declared
+way; that holds only if the rebuild gets the same geography inputs,
+including the Connecticut relationship file and the income basis. The
+tests check that the primary-floor rebuild reproduces the primary sample
+exactly; that ROB3 changes only the floor and ROB3b only the two rescue
+rules, both keeping Connecticut; that ROB4 audits the three final vintage
+outcomes exhaustively against 07's vocabulary and fails on a
+contradiction; and that ROB1b and ROB2 keep legacy-key tracts and the
+primary geography.
 
-WHAT THIS PROVES.
-
-09b rebuilds the analysis sample through 07's own Step C and Step D so that a
-robustness check differs from the primary analysis in exactly one declared way.
-That only holds if the rebuild is handed the SAME geography inputs. It was not:
-_rebuild_sample() called match_acs() without the Connecticut relationship file
-and without the income basis, so every legacy CT-coded tract failed the ACS join
-and left the rebuilt sample — 285 tracts and 13,690 policies in force in 2024.
-ROB3's "min-10 vs min-25" difference therefore also contained the complete
-removal of Connecticut, and ROB3b's "no rescue" sensitivity silently removed a
-geography harmonisation that is not a rescue at all.
-
-The tests below pin, against the live pipeline:
-
-  1. PARITY. At the primary floor the rebuild reproduces the primary sample
-     exactly — same tracts, same policies, same premiums, same income, same
-     FIAR. That equality is what makes the min-25 run a one-factor check.
-  2. ONE FACTOR. ROB3 differs from the primary rebuild in min_policies and in
-     nothing else, and it keeps Connecticut and the exact-partition vintage
-     rules.
-  3. ROB3b CHANGES ONLY WHAT IT DECLARES: both rescue rules off, Connecticut
-     harmonisation still on.
-  4. ROB4 AUDITS THE THREE FINAL OUTCOMES, exhaustively and exclusively, against
-     the authoritative topology and 07's own reason vocabulary — and fails
-     loudly on a contradiction instead of modelling around it.
-  5. ROB1b DOES NOT LOSE A LEGACY-KEY TRACT to a merge on the modern key, and
-     reports the common support it actually rests on.
-
-These tests WRITE NOTHING outside tmp_path.
-
-RUN
----
-  python -m pytest tests/test_09b_upstream_alignment.py -v
+Notes
+-----
+Most tests need the 07 and 09 artefacts in data/processed and are skipped
+without them. The tests write nothing outside tmp_path.
 """
 
 from __future__ import annotations
@@ -72,6 +43,20 @@ NFIP = os.path.join(_PROC, "nfip_sfh_analysis.parquet")
 
 
 def _load(filename: str, alias: str):
+    """Load a stage module through helpers.load_stage.
+
+    Parameters
+    ----------
+    filename : str
+        File name of the stage in src/.
+    alias : str
+        Module name to load it under.
+
+    Returns
+    -------
+    module
+        The loaded stage module.
+    """
     return helpers.load_stage(filename, alias)
 
 
@@ -81,9 +66,21 @@ ROB.set_income_basis("B19013")
 
 
 def _parts_source(parts: tuple) -> str:
-    """The source of a decomposed function AND of every part it is made of. A lock that
-    read only the entry point would stop seeing a guarded statement the moment it moved
-    into a part."""
+    """Return the joined source of a decomposed function and all its parts.
+
+    A check that read only the entry point would stop seeing a guarded
+    statement once it moved into a part.
+
+    Parameters
+    ----------
+    parts : tuple
+        The functions that make up the decomposed function.
+
+    Returns
+    -------
+    str
+        Their source code, joined by newlines.
+    """
     return "\n".join(inspect.getsource(f) for f in parts)
 
 
@@ -99,7 +96,13 @@ needs_pipeline = pytest.mark.skipif(
 # ---------------------------------------------------------------------------
 @pytest.fixture(scope="module")
 def con():
-    """A DuckDB connection for the module (3 GB, 2 threads), closed afterwards."""
+    """Open a DuckDB connection for the module and close it afterwards.
+
+    Yields
+    ------
+    duckdb.DuckDBPyConnection
+        Connection limited to 3 GB and 2 threads.
+    """
     import duckdb
     c = duckdb.connect()
     c.execute("SET memory_limit='3GB'")
@@ -110,7 +113,19 @@ def con():
 
 @pytest.fixture(scope="module")
 def rebuilt(con):
-    """The three samples the battery needs, all read-only."""
+    """Rebuild the three samples the tests need, reading only.
+
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        Connection from the `con` fixture.
+
+    Returns
+    -------
+    dict
+        The rebuilt samples under "primary_floor", "rob3" (stricter floor)
+        and "rob3b" (both rescue rules off), each as 09b returns it.
+    """
     out = {}
     out["primary_floor"] = ROB._rebuild_sample(
         con, NFIP, _PROC, _RAW, ROB.MIN_POLICIES_PER_TRACT, True, True)
@@ -123,19 +138,31 @@ def rebuilt(con):
 
 @pytest.fixture(scope="module")
 def primary():
-    """09's primary tract files, one frame per year."""
+    """Read 09's primary tract files.
+
+    Returns
+    -------
+    dict
+        One pandas.DataFrame per year, keyed by year.
+    """
     return {y: pd.read_parquet(os.path.join(_PROC, ROB.fiar_tract_filename(y)))
             for y in ROB.YEARS}
 
 
 @pytest.fixture(scope="module")
 def topology():
-    """The vintage topology of the crosswalk, indexed by legacy_fips11."""
+    """Classify the vintage topology of the crosswalk.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Topology table indexed by legacy_fips11.
+    """
     return core_geo.classify_vintage_topology(XWALK, CTREL).set_index("legacy_fips11")
 
 
 # ===========================================================================
-# 1-6. ROB3
+# ROB3
 # ===========================================================================
 @needs_pipeline
 class TestRob3ReproducesTheFinalGeography:
@@ -145,17 +172,16 @@ class TestRob3ReproducesTheFinalGeography:
     @pytest.mark.parametrize("year", list(ROB.YEARS))
     def test_the_primary_floor_rebuild_reproduces_the_primary_sample(
             self, rebuilt, primary, year):
-        """Requirement 1. Without this equality ROB3's difference from the
-        primary estimate is not attributable to the floor."""
+        """Check the parity that makes ROB3's difference due to the floor alone."""
         pri, rob = primary[year], rebuilt["primary_floor"][year]
         assert set(rob["fips11"]) == set(pri["fips11"]), (
             "the rebuilt tract set differs from the primary one; "
             f"missing {len(set(pri['fips11']) - set(rob['fips11']))}, "
             f"extra {len(set(rob['fips11']) - set(pri['fips11']))}")
         assert len(rob) == len(pri)
-        # The index dtype differs only because one frame came back from parquet
-        # (StringDtype) and the other was built in memory (object). The KEYS are
-        # identical, which the set comparison above has already established.
+        # The index dtype differs only because one frame came from parquet
+        # (StringDtype) and the other was built in memory (object); the set
+        # comparison above has shown that the keys are identical.
         a = pri.assign(fips11=pri["fips11"].astype(str)).set_index("fips11").sort_index()
         b = rob.assign(fips11=rob["fips11"].astype(str)).set_index("fips11").sort_index()
         for col in self.COMPARED + (ROB.core.FIAR_DEF_CBO, ROB.core.FIAR_DEF_MEAN):
@@ -170,8 +196,7 @@ class TestRob3ReproducesTheFinalGeography:
 
     @pytest.mark.parametrize("year", list(ROB.YEARS))
     def test_connecticut_survives_the_rebuild(self, rebuilt, primary, year):
-        """Requirement 3. The defect this repair guards against: a rebuild that
-        contains no Connecticut tract at all."""
+        """Check that the rebuild keeps exactly the primary Connecticut tracts."""
         pri, rob = primary[year], rebuilt["primary_floor"][year]
         ct_primary = set(pri.loc[pri["fips11"].str[:2] == "09", "fips11"])
         ct_rebuilt = set(rob.loc[rob["fips11"].str[:2] == "09", "fips11"])
@@ -181,16 +206,15 @@ class TestRob3ReproducesTheFinalGeography:
 
     @pytest.mark.parametrize("year", list(ROB.YEARS))
     def test_rob3_changes_the_floor_and_nothing_else(self, rebuilt, year):
-        """Requirement 2. ROB3 removes tracts by the floor and does nothing else:
-        no tract enters that the primary-floor rebuild does not have, every tract
-        clearly above the stricter floor is kept, and the floor visibly bites.
+        """Check that ROB3 removes tracts by the floor and does nothing else.
 
-        The exact retained set cannot be reconstructed from the MATCHED frames
-        alone, and asserting that it can would be wrong rather than strict: the
-        floor is applied to the Step A+B aggregate BEFORE the ACS match, so a
-        tract may clear 25 in a year in which it never reaches a matched frame
-        and still be retained by cross-year retention (06081606201 is exactly
-        that case). What is asserted here holds under that rule."""
+        No tract enters that the primary-floor rebuild lacks, every tract
+        above the stricter floor is kept, and the floor removes some. The
+        exact retained set cannot be derived from the matched frames: the
+        floor applies to the Step A+B aggregate before the ACS match, so a
+        tract may clear 25 in a year in which it never reaches a matched
+        frame and still be kept by cross-year retention (e.g. 06081606201).
+        """
         base, rob = rebuilt["primary_floor"][year], rebuilt["rob3"][year]
         assert set(rob["fips11"]) <= set(base["fips11"]), "ROB3 invented a tract"
         # Upward closure: a tract at or above the stricter floor in any year it
@@ -205,9 +229,10 @@ class TestRob3ReproducesTheFinalGeography:
     @pytest.mark.parametrize("year", list(ROB.YEARS))
     def test_rob3_keeps_the_exact_partition_vintage_rules(
             self, rebuilt, topology, year):
-        """Requirements 4 and 6. Every reconstructed tract in ROB3 is an exact
-        partition with no shared successor, and carries the grouped-data method:
-        a merge or many_to_many tract cannot be rescued inside ROB3."""
+        """Check that ROB3 rescues only exact partitions, by the exact method.
+
+        A merge or many_to_many tract cannot be rescued inside ROB3.
+        """
         rob = rebuilt["rob3"][year]
         rescued = rob[rob["income_vintage_rescued"]]
         assert len(rescued), "no vintage reconstruction happened; the test is vacuous"
@@ -222,8 +247,7 @@ class TestRob3ReproducesTheFinalGeography:
     @pytest.mark.parametrize("year", list(ROB.YEARS))
     def test_a_missing_successor_tract_is_not_reconstructed_in_rob3(
             self, rebuilt, year):
-        """Requirement 5. A tract 07 refused for an incomplete successor set must
-        not reappear as a ROB3 reconstruction."""
+        """Check that a tract 07 refused does not reappear as rescued in ROB3."""
         unmatched = pd.read_csv(
             os.path.join(_PROC, ROB.unmatched_tracts_filename()), dtype={"fips11": str})
         unmatched["fips11"] = unmatched["fips11"].str.zfill(11)
@@ -237,7 +261,7 @@ class TestRob3ReproducesTheFinalGeography:
 
 
 # ===========================================================================
-# 7. ROB3b
+# ROB3b
 # ===========================================================================
 @needs_pipeline
 class TestRob3bChangesOnlyItsTwoRules:
@@ -249,8 +273,7 @@ class TestRob3bChangesOnlyItsTwoRules:
 
     @pytest.mark.parametrize("year", list(ROB.YEARS))
     def test_connecticut_harmonisation_is_still_on(self, rebuilt, primary, year):
-        """The point of the repair: 'no vintage rescue' must not silently mean
-        'no Connecticut geography'."""
+        """Check that 'no vintage rescue' does not also drop Connecticut."""
         rob = rebuilt["rob3b"][year]
         ct = rob.loc[rob["fips11"].str[:2] == "09", "fips11"]
         assert len(ct) > 0, (
@@ -264,7 +287,7 @@ class TestRob3bChangesOnlyItsTwoRules:
     @pytest.mark.parametrize("year", list(ROB.YEARS))
     def test_it_is_the_primary_floor_sample_minus_the_two_rules(
             self, rebuilt, year):
-        """It removes rows; it must never add or alter one."""
+        """Check that ROB3b removes rows but never adds or alters one."""
         base = rebuilt["primary_floor"][year]
         rob = rebuilt["rob3b"][year]
         assert set(rob["fips11"]) <= set(base["fips11"])
@@ -276,7 +299,7 @@ class TestRob3bChangesOnlyItsTwoRules:
 
 
 # ===========================================================================
-# 8-13. ROB4
+# ROB4
 # ===========================================================================
 @needs_pipeline
 class TestRob4AuditsTheThreeFinalOutcomes:
@@ -287,13 +310,12 @@ class TestRob4AuditsTheThreeFinalOutcomes:
         return ROB.run_rob4_vintage_crosswalk(_PROC, _RAW, primary)
 
     def test_the_category_list_covers_every_final_outcome(self):
-        """Requirement 8."""
         for label in (MATCH.VINTAGE_RESCUED, MATCH.VINTAGE_REQUIRES_ALLOCATION,
                       MATCH.VINTAGE_UNRESCUED):
             assert label in ROB.VINTAGE_CATEGORIES
 
     def test_the_accounting_is_exhaustive_and_exclusive(self, audit):
-        """Requirement 9. No vintage candidate may vanish or be counted twice."""
+        """Check that no vintage candidate vanishes or is counted twice."""
         summary, tract, _ = audit
         assert not summary.empty
         for _, r in summary.iterrows():
@@ -305,7 +327,6 @@ class TestRob4AuditsTheThreeFinalOutcomes:
             assert year_rows["fips11"].is_unique
 
     def test_rescued_rows_have_exact_partition_topology(self, audit):
-        """Requirement 10."""
         _, tract, _ = audit
         resc = tract[tract["category"] == MATCH.VINTAGE_RESCUED]
         assert len(resc)
@@ -314,7 +335,6 @@ class TestRob4AuditsTheThreeFinalOutcomes:
         assert (resc["max_predecessors_per_successor"] <= 1).all()
 
     def test_allocation_rows_have_allocation_topology(self, audit):
-        """Requirement 11."""
         _, tract, _ = audit
         alloc = tract[tract["category"] == MATCH.VINTAGE_REQUIRES_ALLOCATION]
         assert len(alloc)
@@ -322,14 +342,13 @@ class TestRob4AuditsTheThreeFinalOutcomes:
             core_geo.TOPOLOGY_MERGE, core_geo.TOPOLOGY_MANY_TO_MANY}
 
     def test_allocation_rows_carry_no_data_gap_reason(self, audit):
-        """Requirement 13. An exclusion by methodology must not be reported as a
-        missing-data failure."""
+        """Check that an exclusion by method is not reported as missing data."""
         _, tract, _ = audit
         alloc = tract[tract["category"] == MATCH.VINTAGE_REQUIRES_ALLOCATION]
         assert (alloc["vintage_unrescued_reason"] == "").all()
 
     def test_unrescued_rows_carry_an_allowed_reason(self, audit):
-        """Requirement 12, against 07's own vocabulary rather than a local copy."""
+        """Check the reasons against 07's own vocabulary, not a local copy."""
         _, tract, _ = audit
         allowed = {MATCH.UNRESCUED_MISSING_SUCCESSOR_ACS,
                    MATCH.UNRESCUED_DEGENERATE_BRACKETS,
@@ -346,8 +365,7 @@ class TestRob4AuditsTheThreeFinalOutcomes:
 
     def test_a_contradiction_fails_the_audit_instead_of_being_modelled(
             self, tmp_path, primary, topology):
-        """A rescued tract whose topology needs allocation must be reported as an
-        audit failure - never absorbed into another sensitivity."""
+        """Check that a rescued tract needing allocation fails the audit."""
         merge_ids = topology.index[
             topology["vintage_topology"] == core_geo.TOPOLOGY_MANY_TO_MANY]
         bad = sorted(merge_ids)[0]
@@ -382,7 +400,7 @@ class TestRob4AuditsTheThreeFinalOutcomes:
         assert "unrescued_without_allowed_reason" in tract["violations"].iloc[0]
 
     def test_rob4_produces_no_estimate(self, audit):
-        """ROB4 must stay an audit: it may not emit a FIAR value."""
+        """Check that ROB4 stays an audit and emits no FIAR value."""
         summary, tract, _ = audit
         for frame in (summary, tract):
             assert not [c for c in frame.columns
@@ -390,7 +408,7 @@ class TestRob4AuditsTheThreeFinalOutcomes:
 
 
 # ===========================================================================
-# 14-17. ROB1b
+# ROB1b
 # ===========================================================================
 @needs_pipeline
 class TestRob1bKeepsLegacyKeyTracts:
@@ -411,8 +429,10 @@ class TestRob1bKeepsLegacyKeyTracts:
         return df, warnings
 
     def test_a_vintage_rescued_legacy_key_tract_is_not_silently_lost(self, result):
-        """Requirement 14. A merge on the modern key drops every reconstructed
-        tract; the recovery path must put them back."""
+        """Check that the recovery path restores rescued legacy-key tracts.
+
+        A merge on the modern key alone would drop every reconstructed tract.
+        """
         df, _ = result
         assert not df.empty
         r = df.iloc[0]
@@ -423,8 +443,10 @@ class TestRob1bKeepsLegacyKeyTracts:
 
 
     def test_both_estimates_are_computed_on_the_same_rows(self, result):
-        """Requirement 16. The reference is the current vintage on the common
-        support, so the difference cannot absorb a composition change."""
+        """Check that both vintages are compared on the common support.
+
+        The difference therefore cannot absorb a composition change.
+        """
         df, _ = result
         r = df.iloc[0]
         src = _parts_source(ROB._ROB1B_PARTS)
@@ -434,7 +456,6 @@ class TestRob1bKeepsLegacyKeyTracts:
             assert "common-support" in str(r["reference_estimate_scope"])
 
     def test_full_and_common_support_counts_are_reported_separately(self, result):
-        """Requirement 17."""
         df, _ = result
         r = df.iloc[0]
         for col in ("n_tracts_primary_full", "n_tracts_common_support",
@@ -450,7 +471,7 @@ class TestRob1bKeepsLegacyKeyTracts:
                 == int(r["n_tracts_primary_full"]))
 
     def test_incomplete_coverage_is_stated_not_claimed_away(self, result):
-        """The check may say 'the SAME primary tracts' only when it is true."""
+        """Check that 'the SAME primary tracts' is claimed only when true."""
         df, warnings = result
         r = df.iloc[0]
         if not bool(r["coverage_complete"]):
@@ -460,12 +481,11 @@ class TestRob1bKeepsLegacyKeyTracts:
 
 
 # ===========================================================================
-# 18-20. INPUTS AND OUTPUT CONFINEMENT
+# INPUTS AND OUTPUT CONFINEMENT
 # ===========================================================================
 class TestInputAndOutputContract:
 
     def test_the_geography_files_are_declared_inputs(self):
-        """Requirement 18."""
         declared = {os.path.basename(i.path)
                     for i in ROB.require_geography_inputs(_ROOT)}
         assert ROB.CROSSWALK_FILENAME in declared
@@ -475,12 +495,11 @@ class TestInputAndOutputContract:
             assert ROB.acs_raw_income_filename(year) in declared
 
     def test_the_ct_filename_comes_from_core_geo(self):
-        """Not restated here, so 07, 10 and this battery cannot drift apart."""
+        """Check that 09b takes the CT file name from core_geo, as 07 and 10 do."""
         assert ROB.CT_RELATIONSHIP_FILENAME == core_geo.CT_RELATIONSHIP_FILENAME
 
 
     def test_nothing_is_written_outside_the_robustness_directory(self):
-        """Requirement 20."""
         src = inspect.getsource(ROB.assert_robustness_only)
         assert "robustness" in src
         with pytest.raises(RuntimeError):
@@ -488,20 +507,19 @@ class TestInputAndOutputContract:
 
 
 # ===========================================================================
-# ROB2 — the fixed reference set T must be a tract SELECTION inside the
-# primary geography, never a geography of its own
+# ROB2: the reference set T is a tract selection inside the primary geography
 # ===========================================================================
 # A join of the no-contents subsample to the raw ACS table on the NFIP key,
-# with no Connecticut harmonisation and nothing that could see a retired 2010
-# GEOID, would drop both kinds of tract from T for a reason that has nothing
-# to do with contents coverage.
+# without Connecticut harmonisation or vintage rescue, would drop CT and
+# retired 2010 GEOID tracts from T for a reason unrelated to contents
+# coverage.
 @needs_pipeline
 class TestRob2UsesThePrimaryGeography:
 
     @pytest.fixture(scope="class")
     @classmethod
     def rob2(cls, con):
-        """ROB2's own output frame, computed once. Reads only."""
+        """Compute ROB2's own output frame once, reading only."""
         return ROB.run_rob2_no_contents(con, NFIP, _RAW, {
             y: pd.read_parquet(os.path.join(_PROC, ROB.fiar_tract_filename(y)))
             for y in ROB.YEARS})
@@ -509,7 +527,7 @@ class TestRob2UsesThePrimaryGeography:
     @pytest.fixture(scope="class")
     @classmethod
     def rebuilt_T(cls, con, primary):
-        """T and the two frames ROB2 forms it from, rebuilt the way ROB2 does."""
+        """Rebuild T and its two source frames the way ROB2 does."""
         import contextlib
         import io as _io
         out = {}
@@ -532,10 +550,9 @@ class TestRob2UsesThePrimaryGeography:
             }
         return out
 
-    # --- 1-3. Connecticut ---------------------------------------------------
+    # --- Connecticut ---------------------------------------------------------
     @pytest.mark.parametrize("year", list(ROB.YEARS))
     def test_connecticut_is_in_the_reference_set(self, rebuilt_T, year):
-        """Requirement 1. The defect: T contained no Connecticut tract at all."""
         T = rebuilt_T[year]["T"]
         assert sum(1 for f in T if f[:2] == "09") > 0, (
             "T has no Connecticut tract, so CT is still being excluded by an "
@@ -543,8 +560,10 @@ class TestRob2UsesThePrimaryGeography:
 
     @pytest.mark.parametrize("year", list(ROB.YEARS))
     def test_no_legacy_ct_key_reaches_the_join(self, rebuilt_T, year):
-        """Requirement 2. A legacy county-coded key cannot match the modern
-        universe, so its presence would mean the rename never ran."""
+        """Check that the CT rename ran before the join.
+
+        A legacy county-coded key cannot match the modern universe.
+        """
         legacy = set(core_geo.CT_LEGACY_COUNTY_FIPS)
         d = rebuilt_T[year]
         assert not any(f[:5] in legacy for f in d["sub"]["fips11"])
@@ -552,19 +571,21 @@ class TestRob2UsesThePrimaryGeography:
 
     @pytest.mark.parametrize("year", list(ROB.YEARS))
     def test_non_ct_keys_are_untouched_by_the_rename(self, rebuilt_T, year):
-        """Requirement 3. The rename is national in reach but Connecticut in
-        effect; 49 states and DC must pass through unchanged."""
+        """Check that the rename leaves the 49 other states and DC unchanged."""
         d = rebuilt_T[year]
         assert d["report"]["n_non_ct"] > 0, "no non-CT row was seen; test is vacuous"
         before = [f for f in d["raw_keys"] if f[:5] not in core_geo.CT_LEGACY_COUNTY_FIPS]
         after, _ = core_geo.harmonize_ct_tracts(pd.Series(before), XWALK, CTREL)
         assert list(after) == before
 
-    # --- 4-6. The decomposition --------------------------------------------
+    # --- The decomposition ---------------------------------------------------
     @pytest.mark.parametrize("year", list(ROB.YEARS))
     def test_rob2a_and_rob2b_use_identical_T(self, rob2, rebuilt_T, year):
-        """Requirement 4. If the two sides differed by one tract, the within-T
-        difference would no longer isolate policy composition."""
+        """Check that ROB2a and ROB2b rest on the same tracts.
+
+        Otherwise the within-T difference would not isolate policy
+        composition.
+        """
         rows = rob2[(rob2["year"] == year)
                     & (rob2["robustness_id"].isin(["ROB2a", "ROB2b"]))]
         assert len(rows) == 2
@@ -574,9 +595,10 @@ class TestRob2UsesThePrimaryGeography:
 
     @pytest.mark.parametrize("year", list(ROB.YEARS))
     def test_rob2b_equals_primary_restricted_to_T(self, rob2, rebuilt_T, year):
-        """Requirement 5, the key identity. ROB2b must be the primary all-policy
-        measure on T and nothing else; any drift means ROB2 changed something
-        besides tract selection."""
+        """Check that ROB2b is the primary all-policy measure on T.
+
+        Any drift would mean ROB2 changed something besides tract selection.
+        """
         d = rebuilt_T[year]
         indep = d["full"][d["full"]["fips11"].isin(set(d["T"]))]
         expected = ROB.equal_weighted_median(
@@ -588,16 +610,18 @@ class TestRob2UsesThePrimaryGeography:
 
     @pytest.mark.parametrize("year", list(ROB.YEARS))
     def test_the_only_difference_is_the_policy_restriction(self, rebuilt_T, year):
-        """Requirement 6. Same tracts, same denominator; only which policies
-        enter the tract statistics differs."""
+        """Check that only the policies in the tract statistics differ.
+
+        Tracts and denominator are the same on both sides.
+        """
         d = rebuilt_T[year]
         T = d["T"]
         sub_T = d["sub"][d["sub"]["fips11"].isin(T)].set_index("fips11").loc[T]
         full_T = d["full"][d["full"]["fips11"].isin(T)].set_index("fips11").loc[T]
-        # The denominator is the SAME number on both sides, by construction.
+        # The denominator is the same on both sides by construction.
         assert (sub_T["median_hh_income"].astype(float)
                 - full_T["median_hh_income"].astype(float)).abs().max() == 0.0
-        # The subsample can only ever hold a subset of the policies.
+        # The subsample holds a subset of the policies.
         assert (sub_T["n_policies"].to_numpy(dtype=float)
                 <= full_T["n_policies"].to_numpy(dtype=float)).all()
         assert sub_T["n_policies"].sum() < full_T["n_policies"].sum()
@@ -608,12 +632,14 @@ class TestRob2UsesThePrimaryGeography:
         d = rebuilt_T[year]
         assert set(d["T"]) <= set(d["full"]["fips11"])
 
-    # --- 7-9. Vintage geography --------------------------------------------
+    # --- Vintage geography ---------------------------------------------------
     @pytest.mark.parametrize("year", list(ROB.YEARS))
     def test_legacy_key_tracts_carry_the_approved_reconstruction(
             self, rebuilt_T, topology, year):
-        """Requirement 7. ROB2 does not reconstruct anything itself: a legacy-key
-        tract in T has 07's denominator, so it must satisfy 07's rules."""
+        """Check that a legacy-key tract in T satisfies 07's rescue rules.
+
+        ROB2 reconstructs nothing itself; such a tract has 07's denominator.
+        """
         d = rebuilt_T[year]
         full = d["full"].set_index("fips11")
         in_T = [f for f in d["T"] if bool(full.loc[f, "income_vintage_rescued"])]
@@ -628,8 +654,10 @@ class TestRob2UsesThePrimaryGeography:
     @pytest.mark.parametrize("year", list(ROB.YEARS))
     def test_merge_and_many_to_many_are_never_reconstructed(
             self, rebuilt_T, topology, year):
-        """Requirement 8. An allocation-requiring tract has no denominator in the
-        primary frame, so it cannot enter T through the merge."""
+        """Check that no allocation-requiring tract enters T as rescued.
+
+        Such a tract has no denominator in the primary frame.
+        """
         d = rebuilt_T[year]
         needs_allocation = set(topology.index[topology["vintage_topology"].isin(
             [core_geo.TOPOLOGY_MERGE, core_geo.TOPOLOGY_MANY_TO_MANY])])
@@ -640,8 +668,7 @@ class TestRob2UsesThePrimaryGeography:
 
     @pytest.mark.parametrize("year", list(ROB.YEARS))
     def test_a_refused_tract_is_not_partially_reconstructed(self, rebuilt_T, year):
-        """Requirement 9. A tract 07 refused for an incomplete successor set has
-        no income at all, so it cannot appear in T with one."""
+        """Check that a tract 07 refused, which has no income, is not in T."""
         unmatched = pd.read_csv(os.path.join(_PROC, ROB.unmatched_tracts_filename()),
                                 dtype={"fips11": str})
         unmatched["fips11"] = unmatched["fips11"].str.zfill(11)
@@ -653,7 +680,7 @@ class TestRob2UsesThePrimaryGeography:
 
 
     def test_the_output_roles_are_unchanged(self, rob2):
-        """Requirement 10. Same four rows per year, same kinds, same intervals."""
+        """Check the four rows per year, their kinds and their intervals."""
         for year in ROB.YEARS:
             rows = rob2[rob2["year"] == year]
             assert set(rows["robustness_id"]) == {

@@ -1,58 +1,19 @@
-"""test_environment_agreement.py - artefacts were produced in this environment
+"""Tests that every run manifest was produced in the running environment.
 
-COVERS    core_io.{environment_info, project_relative}
-PINS      -
-FIXTURES  -
-DATA      reads the run manifests under output/ and data/processed
-REGISTER  -
+Every manifest records the interpreter and package versions of its run;
+the tests compare them with the environment running the tests. A failure
+does not mean a number is wrong: it means no artefact on disk can be
+attributed to an environment one can inspect. tests/test_sq1_regression.py
+ignores /environment, because an environment difference is not a result
+difference, so this file checks it instead.
 
-PURPOSE
--------
-Every manifest this project writes records the interpreter and the package
-versions of the run that produced it. This file asserts that those match the
-interpreter and packages currently running the tests. It looks under `output/`
-and under `data/`, because several stages still file their manifest with the
-intermediates.
-
-A failure means an artefact on disk was produced by a different environment than
-the one you are testing in. It does NOT mean a number is wrong — it means
-nothing on disk can be attributed to the environment you can actually inspect,
-so any reproducibility claim about it rests on an environment nobody recorded
-having.
-
-WHY THIS IS A SEPARATE FILE FROM THE REGRESSION SUITE
------------------------------------------------------
-tests/test_sq1_regression.py answers "did the code move a number?". It compares
-artefacts to a frozen baseline and ignores `/environment`, because two runs of
-identical code in different environments differ there while agreeing about every
-result — an environment difference is not a result difference, and letting it
-fail the regression suite makes that suite mean two things at once.
-
-But it IS a real defect, so it needs a test of its own rather than a ledger
-entry. Ledgering `python_version` would have licensed the field to change
-forever, leaving nothing watching it.
-
-WHAT AN ORPHAN IS, AND WHERE ONE GOES
--------------------------------------
-A manifest that no script in `src/` writes any more is an ORPHAN left by a
-removed analysis: nothing re-runs it, so no re-run can refresh it, and it cannot
-agree with the environment now running the tests except by chance.
-
-Such a file is MOVED out of both searched trees (the H4 threshold manifests
-live in `archive/2026-07-24_threshold_h4/`, see `archive/README.md`), never
-exempted inside them: the check has no exemption list, and that is the point.
-
-WHAT THIS FILE MAY NEVER DO
----------------------------
-  * run an analysis script;
-  * write anything into output/ or data/;
-  * be "fixed" by relaxing the comparison or by adding an exception list — the
-    fix is to re-run the stage, or, for a manifest no stage writes any more, to
-    move the orphan out of `data/` and `output/` entirely.
-
-RUN
----
-  python -m pytest tests/test_environment_agreement.py -v
+Notes
+-----
+Reads the manifests under output/ and data/, where several stages file
+theirs; smoke mirrors are excluded. Runs no stage and writes nothing. The
+fix for a failure is to re-run the stage, never to relax the comparison or
+add an exemption list. A manifest no script in src/ writes any more is an
+orphan that no re-run can refresh; it belongs outside both trees.
 """
 
 from __future__ import annotations
@@ -66,38 +27,47 @@ import pytest
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC_DIR = os.path.join(REPO_ROOT, "src")
 
-# output/ is where the brief asks this check to look. data/processed/ is included
-# because several stages still file their manifest with the intermediates — a
-# manifest is a manifest wherever it was written, and restricting the check to one directory would
-# have missed the
-# only real disagreement in the repository.
+# data/ is searched too, because several stages file their manifest with the
+# intermediates.
 SEARCH_DIRS: tuple[str, ...] = (os.path.join(REPO_ROOT, "output"),
                                 os.path.join(REPO_ROOT, "data"))
 
 sys.path.insert(0, SRC_DIR)
 import core_io  # noqa: E402
 
-# Smoke runs mirror the whole output layout under data/processed/smoke/, so they
-# write manifests too. Those are EXCLUDED from this check, for the reason the
-# check exists: it asks whether a CITABLE artefact was produced by the
-# environment now running the tests. A smoke manifest describes a wiring check
-# that is explicitly not valid for inference, and is routinely produced by
-# whichever environment happened to run the smoke — so including them reports
-# an environment "disagreement" about a file no claim rests on.
+# Smoke runs mirror the output layout under data/processed/smoke/ and write
+# manifests too. They are excluded: the check asks whether a citable artefact
+# came from the running environment, and a smoke run is a wiring check, not
+# valid for inference, run by whichever environment happened to run it.
 SMOKE_MARKER: str = os.path.join("data", "processed", "smoke") + os.sep
 
 
 def is_smoke_manifest(path: str) -> bool:
-    """Whether *path* sits inside a smoke mirror tree."""
+    """Return whether a path sits inside a smoke mirror tree.
+
+    Parameters
+    ----------
+    path : str
+        Manifest path.
+
+    Returns
+    -------
+    bool
+        True when the path contains the data/processed/smoke/ segment.
+    """
     return SMOKE_MARKER in os.path.normpath(path) + os.sep
 
 
 def _manifest_paths() -> list[str]:
-    """Every CITABLE *manifest*.json under the searched trees, sorted.
+    """Return every citable *manifest*.json under the searched trees, sorted.
 
-    Discovered rather than listed: a stage that starts writing a manifest must be
-    covered by this check the moment it does, without anyone remembering to add
-    it here. Smoke mirrors are skipped — see SMOKE_MARKER above.
+    The manifests are discovered rather than listed, so a stage that starts
+    writing one is covered at once. Smoke mirrors are skipped.
+
+    Returns
+    -------
+    list of str
+        Absolute manifest paths.
     """
     found: list[str] = []
     for root in SEARCH_DIRS:
@@ -111,11 +81,21 @@ def _manifest_paths() -> list[str]:
 
 
 def _producing_script(manifest_path: str) -> str | None:
-    """Which script writes this manifest, or None if nothing does any more.
+    """Return the script in src/ that writes a manifest.
 
-    The distinction changes the instruction: a manifest a stage still writes is
-    fixed by re-running that stage, while a manifest nothing writes is an ORPHAN
-    left by a deleted analysis, and re-running cannot fix it.
+    The answer changes the fix: a manifest a stage still writes is fixed by
+    re-running that stage, while an orphan cannot be refreshed.
+
+    Parameters
+    ----------
+    manifest_path : str
+        Manifest path; its file name is searched for in the sources.
+
+    Returns
+    -------
+    str or None
+        File name of the first script whose source names the manifest, or
+        None when none does.
     """
     name = os.path.basename(manifest_path)
     for entry in sorted(os.listdir(SRC_DIR)):
@@ -131,6 +111,19 @@ def _producing_script(manifest_path: str) -> str | None:
 
 
 def _fix_instruction(manifest_path: str) -> str:
+    """Return the fix instruction for a mismatched manifest.
+
+    Parameters
+    ----------
+    manifest_path : str
+        Manifest path.
+
+    Returns
+    -------
+    str
+        Re-run the producing script, or a note that the manifest is an
+        orphan.
+    """
     producer = _producing_script(manifest_path)
     name = os.path.basename(manifest_path)
     if producer:
@@ -143,12 +136,20 @@ def _fix_instruction(manifest_path: str) -> str:
 
 
 def _recorded_environment(manifest: dict) -> dict | None:
-    """The environment block, in either shape a manifest can carry.
+    """Return the environment block in either shape a manifest can carry.
 
-    Stages nest it under `environment`; an older manifest may carry
-    `python_version` / `platform` / `packages` flat at the top level, and
-    reading that shape correctly is the difference between reporting a real
-    disagreement and reporting "no environment recorded".
+    Stages nest it under `environment`; a manifest may also carry
+    python_version, platform and packages flat at the top level.
+
+    Parameters
+    ----------
+    manifest : dict
+        Parsed manifest.
+
+    Returns
+    -------
+    dict or None
+        The environment block, or None when the manifest records none.
     """
     env = manifest.get("environment")
     if isinstance(env, dict):
@@ -167,7 +168,7 @@ RUNNING = core_io.environment_info()
 @pytest.mark.skipif(not MANIFESTS, reason="no manifests under output/ yet")
 @pytest.mark.parametrize("path", MANIFESTS, ids=os.path.basename)
 def test_manifest_records_the_running_interpreter(path: str) -> None:
-    """The artefact's interpreter must be the one running these tests."""
+    """The artefact's interpreter is the one running these tests."""
     with open(path, encoding="utf-8") as fh:
         manifest = json.load(fh)
     env = _recorded_environment(manifest)
@@ -192,11 +193,11 @@ def test_manifest_records_the_running_interpreter(path: str) -> None:
 @pytest.mark.skipif(not MANIFESTS, reason="no manifests under output/ yet")
 @pytest.mark.parametrize("path", MANIFESTS, ids=os.path.basename)
 def test_manifest_records_the_running_package_versions(path: str) -> None:
-    """Every package version the artefact recorded must be the one installed.
+    """Every package version the artefact recorded is the one installed.
 
-    Only packages the manifest actually names are checked, and "not installed" is
-    skipped on both sides: a stage that never imported scipy recorded its absence
-    truthfully, and that absence says nothing about whether the numbers move.
+    Only packages the manifest names are checked, and "not installed" is
+    skipped on both sides: a stage that never imported scipy recorded its
+    absence truthfully.
     """
     with open(path, encoding="utf-8") as fh:
         manifest = json.load(fh)
@@ -225,12 +226,10 @@ def test_manifest_records_the_running_package_versions(path: str) -> None:
 
 
 def test_the_ignore_list_covers_environment_exactly_once() -> None:
-    """The regression suite must ignore /environment, and this file must be the
-    thing that checks it instead.
+    """The regression suite ignores /environment as a whole, and this file checks it.
 
-    Without this, someone could delete either half of the split and the pair
-    would silently stop covering environment drift: the regression suite would
-    ignore the block, and nothing would look at it.
+    Without this test, deleting either half of the split would leave
+    environment drift unchecked.
     """
     from test_sq1_regression import VOLATILE_MANIFEST_KEYS
     assert "/environment" in VOLATILE_MANIFEST_KEYS, (
@@ -243,17 +242,11 @@ def test_the_ignore_list_covers_environment_exactly_once() -> None:
 
 
 # =============================================================
-# SMOKE-MIRROR EXCLUSION  (cleanup brief, Tranche E task 3)
+# SMOKE-MIRROR EXCLUSION
 # =============================================================
 
 class TestSmokeManifestsAreExcluded:
-    """A smoke manifest must not be able to fail this check.
-
-    The check asks whether a CITABLE artefact came from the environment running
-    the tests. A smoke run is a wiring check, explicitly not valid for inference,
-    and is produced by whichever environment happened to run it — so a smoke
-    manifest can only ever contribute a false alarm.
-    """
+    """A smoke manifest cannot fail this check (see SMOKE_MARKER)."""
 
     def test_a_planted_smoke_manifest_is_not_discovered(self, tmp_path) -> None:
         planted = (tmp_path / "data" / "processed" / "smoke" / "output"
@@ -265,7 +258,7 @@ class TestSmokeManifestsAreExcluded:
         assert is_smoke_manifest(str(target))
 
     def test_the_same_manifest_outside_a_smoke_tree_is_discovered(self, tmp_path) -> None:
-        """The exclusion must key on the smoke PATH, not on the filename."""
+        """The exclusion keys on the smoke path, not on the file name."""
         real = tmp_path / "output" / "tables" / "sq2"
         real.mkdir(parents=True)
         target = real / "sq2_indicators_manifest.json"

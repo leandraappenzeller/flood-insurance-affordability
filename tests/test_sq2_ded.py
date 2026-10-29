@@ -1,20 +1,20 @@
-"""test_sq2_ded.py - SQ2-DED: the H2/H3 DII is the building deductible
+"""Tests that the DII of H2 and H3 is the building deductible change.
 
-COVERS    10_SQ2_threshold.assign_deductible_outcomes; 10b_SQ2_robustness
-          (run_robustness: building_only, combined_deductible; h2_year_change)
-PINS      monkeypatched: 10b._variant_estimate
-FIXTURES  -
-DATA      synthetic, except TestH3PanelIsBuilding: the DII H3 panel, 07b's unit
-          panel and the H3 summary; it skips on artefacts written before SQ2-DED
-REGISTER  SQ2-DED
+H2 (10b) and H3 (10) conclude on the change in the mean building
+deductible. The combined (building + contents) deductible falls when a
+household drops its contents cover, which reads as less retained risk
+although the household is worse insured; it stays as the 10b robustness
+variant combined_deductible (DII only) and an H2 row with role
+"robustness". The variant building_only keeps CDI_building and copies the
+primary DII row.
 
-SQ2-DED (author ruling 2026-10-17): the DII that H2 (10b) and H3 (10) conclude
-on is the change in the mean BUILDING deductible. The combined (building +
-contents) deductible was the headline from C1 (b9fa5f9); it falls when a
-household drops its contents cover, which reads as less retained risk although
-the household is worse insured. It stays as a robustness variant: the 10b
-variant combined_deductible (DII only) and an H2 row with role "robustness".
-building_only keeps CDI_building; its DII row is the primary's, copied."""
+Notes
+-----
+Synthetic data, with 10b._variant_estimate monkeypatched, except
+TestH3PanelIsBuilding, which reads the DII H3 panel, 07b's unit panel and
+the H3 summary and is skipped when they are absent or older than the
+building-deductible DII.
+"""
 
 import importlib.util
 import os
@@ -31,6 +31,20 @@ sys.path[:0] = [SRC, ROOT]
 
 
 def _load(filename: str, alias: str):
+    """Load a stage module from src/ under an alias.
+
+    Parameters
+    ----------
+    filename : str
+        File name of the stage in src/.
+    alias : str
+        Module name to register in sys.modules.
+
+    Returns
+    -------
+    module
+        The executed stage module.
+    """
     spec = importlib.util.spec_from_file_location(alias, os.path.join(SRC, filename))
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
@@ -48,9 +62,11 @@ rob = _load("10b_SQ2_robustness.py", "_rob_for_sq2_ded")
 # =============================================================
 
 class TestDeductibleOutcomes:
-    """assign_deductible_outcomes is the one site that defines DII and
-    DII_combined on 10's panel; build_base_panel's consumers (10b, 10d, 10e,
-    sq2_hls, sq2_segmented) read the column it writes."""
+    """Tests for the one function that defines DII and DII_combined in 10.
+
+    The consumers of build_base_panel (10b, 10d, 10e, sq2_hls,
+    sq2_segmented) read the column it writes.
+    """
 
     @staticmethod
     def _frame() -> pd.DataFrame:
@@ -75,9 +91,11 @@ class TestDeductibleOutcomes:
         assert list(df["DII_combined"]) == [-0.375, 0.2, 0.8]
 
     def test_dropping_contents_cover_lowers_combined_but_not_building(self) -> None:
-        """The case behind the ruling: a policy keeps its building deductible and
-        drops contents cover, so the combined mean falls while nothing about the
-        building deductible changed."""
+        """Check the case behind the building-deductible DII.
+
+        A policy keeps its building deductible and drops contents cover, so
+        the combined mean falls while the building deductible is unchanged.
+        """
         df = self._frame().iloc[[0]].copy()
         df["mean_deductible_building_y1"] = df["mean_deductible_building"]
         tr.assign_deductible_outcomes(df)
@@ -95,8 +113,19 @@ class TestDeductibleOutcomes:
 # =============================================================
 
 def _fake_estimate(calls: list):
-    """A stand-in for 10b._variant_estimate: records the estimated column and
-    returns a complete, deterministic result keyed on it."""
+    """Build a stand-in for 10b._variant_estimate.
+
+    Parameters
+    ----------
+    calls : list
+        List to which the stand-in appends each estimated outcome column.
+
+    Returns
+    -------
+    callable
+        Function with the signature of _variant_estimate that returns a
+        complete, deterministic result keyed on the outcome column.
+    """
     values = {"CER": 1.0, "CDI": 2.0, "DII": 3.0, "CDI_building": 4.0,
               "DII_combined": 5.0}
 
@@ -118,6 +147,20 @@ def _fake_estimate(calls: list):
 
 @pytest.fixture
 def battery(monkeypatch):
+    """Run the 10b robustness battery with the stand-in estimator.
+
+    Parameters
+    ----------
+    monkeypatch : pytest.MonkeyPatch
+        Fixture used to replace _variant_estimate.
+
+    Returns
+    -------
+    frame : pandas.DataFrame
+        Result of run_robustness.
+    calls : list of str
+        Outcome columns estimated, in call order.
+    """
     calls: list = []
     monkeypatch.setattr(rob, "_variant_estimate", _fake_estimate(calls))
     frame = rob.run_robustness(tr, pd.DataFrame(), n_boot=9, seed=1)
@@ -151,8 +194,10 @@ class TestRobustnessBattery:
         assert "copied, not re-estimated" in copy["variant_description"]
 
     def test_the_headline_dii_column_is_estimated_once_per_variant(self, battery) -> None:
-        """No double: building_only does not estimate DII again, and no variant
-        estimates a DII_building column (there is none)."""
+        """Check that building_only does not estimate DII again.
+
+        No variant estimates a DII_building column, because there is none.
+        """
         _, calls = battery
         assert "DII_building" not in calls
         # primary, choi, two floors, legacy trim, imposed: six DII estimates
@@ -213,13 +258,16 @@ class TestH2CombinedRow:
 
 
 # =============================================================
-# the artefact itself, once 10 has run with SQ2-DED
+# the artefact itself, once 10 has run
 # =============================================================
 
 class TestH3PanelIsBuilding:
-    """The written DII panel's outcome_value is the building deductible change of
-    07b's unit panel. Skips while the artefacts predate SQ2-DED: the summary's
-    DII realised_estimand names the building deductible only from SQ2-DED on."""
+    """Check the written DII panel against 07b's building deductible change.
+
+    The test is skipped while the summary's DII realised_estimand does not
+    name the building deductible, i.e. for artefacts written before the
+    building-deductible DII.
+    """
 
     def test_panel_outcome_equals_the_building_change(self) -> None:
         y0, y1 = tr.OUTCOME_YEARS

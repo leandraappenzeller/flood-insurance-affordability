@@ -1,18 +1,18 @@
-"""test_figures_benchmark_2020.py - 13's SQ1-2020 figure, 2020 beside 2024
+"""Tests for the figure that sets the 2020 FIAR ECDF beside the 2024 one.
 
-COVERS    13_figures.{draw_benchmark_2020_vs_2024, YEAR_COLORS}
-PINS      monkeypatched: _save
-FIXTURES  fig, mini (synthetic tract files and 09f / 09 tables in tmp_path)
-DATA      synthetic only
-REGISTER  SQ1-2020; FIG-B20
+13_figures.draw_benchmark_2020_vs_2024 draws the pre-registered
+statistic, the equal-tract FIAR_median ECDF of each year. The tests check
+that it reads every printed number from a table: the P50 values, their
+intervals and the tract counts from 09f's table 05, the CBO line from
+09f's table 03 (checked against 09's), and the excluded-tract count from
+table 04. They also check that it refuses to draw when the ECDF median and
+the table disagree by more than 0.005 pp, and that it prints no difference
+between the years.
 
-fiar_benchmark_2020_vs_2024 draws the pre-registered statistic, the
-equal-tract FIAR_median ECDF of each year. It reads every printed number from a
-table and computes none: the two P50 values and their intervals in the legend
-come from 09f's table 05, the tract counts from table 05, the CBO line from 09f's table 03
-(checked against 09's), the excluded-tract count in the footnote from table 04.
-It refuses to draw when the ECDF median and the table disagree by more than
-0.005 pp, and it prints no difference between the years.
+Notes
+-----
+Synthetic tract files and tables written to tmp_path; `_save` is
+monkeypatched to capture the figure.
 """
 import importlib.util
 import os
@@ -32,7 +32,13 @@ sys.path[:0] = [SRC, ROOT]
 
 @pytest.fixture(scope="module")
 def fig():
-    """13_figures.py, loaded once for the module."""
+    """Load 13_figures.py once for the module and apply its style.
+
+    Returns
+    -------
+    module
+        The loaded 13_figures module.
+    """
     spec = importlib.util.spec_from_file_location(
         "figures_benchmark_2020_probe", os.path.join(SRC, "13_figures.py"))
     module = importlib.util.module_from_spec(spec)
@@ -42,7 +48,27 @@ def fig():
 
 
 def _write_inputs(base, est20=0.0123, est24=0.0111, cbo20=0.008, cbo24=0.008):
-    """Five tracts per year whose ECDF median is exactly the table's P50."""
+    """Write five tracts per year whose ECDF median is the table's P50.
+
+    Parameters
+    ----------
+    base : str
+        Directory to write the files into.
+    est20 : float, default 0.0123
+        Equal-tract P50 for 2020, also the middle tract's FIAR_median.
+    est24 : float, default 0.0111
+        Equal-tract P50 for 2024, also the middle tract's FIAR_median.
+    cbo20 : float, default 0.008
+        CBO benchmark value in the 2020 benchmark table.
+    cbo24 : float, default 0.008
+        CBO benchmark value in the 2024 benchmark table.
+
+    Returns
+    -------
+    dict
+        Path of each written file, keyed by the input name that
+        draw_benchmark_2020_vs_2024 expects.
+    """
     p = {k: os.path.join(base, f"{k}.{'parquet' if k.startswith('fiar') else 'csv'}")
          for k in ("fiar_2020", "fiar_2024", "comparison", "bench_2020", "bench_2024",
                    "attrition")}
@@ -66,7 +92,26 @@ def _write_inputs(base, est20=0.0123, est24=0.0111, cbo20=0.008, cbo24=0.008):
 
 
 def _texts(fig, inputs, monkeypatch, tmp_path, legend_only=False):
-    """Draw with _save captured; every text the figure carries (or the legend's)."""
+    """Draw the figure with saving captured and return its texts.
+
+    Parameters
+    ----------
+    fig : module
+        The loaded 13_figures module.
+    inputs : dict
+        Input paths from `_write_inputs`.
+    monkeypatch : pytest.MonkeyPatch
+        Fixture used to replace the module's `_save`.
+    tmp_path : pathlib.Path
+        Directory for the (unwritten) output path.
+    legend_only : bool, default False
+        Return only the legend texts of the first axes.
+
+    Returns
+    -------
+    list of str
+        Every text object of the figure, or the legend texts.
+    """
     captured = []
     monkeypatch.setattr(fig, "_save", lambda f, out, tight=True: captured.append(f))
     fig.draw_benchmark_2020_vs_2024(inputs, str(tmp_path / "x.png"))
@@ -87,8 +132,8 @@ def test_every_printed_number_comes_from_a_table(fig, tmp_path, monkeypatch, cap
                       "2024 (5 tracts): median 1.11 % [1.01, 1.19]"]
     capsys.readouterr()
     joined = "\n".join(_texts(fig, inputs, monkeypatch, tmp_path))
-    # Thesis convention (2026-10-20): no title and no note in the figure; the
-    # note is printed for the caption.
+    # Thesis convention: no title and no note in the figure; the note is
+    # printed for the caption.
     assert "Equal-tract" not in joined and "allocation" not in joined
     printed = " ".join(capsys.readouterr().out.split())
     assert "2020: 1,234 tracts needing a 2010-to-2020 allocation" in printed

@@ -1,26 +1,14 @@
-"""test_nfip_sfh_median_premium.py - 15's owner-SFH median premium (CL-4.11)
+"""Tests for stage 15's median premium of owner-occupied SFH policies.
 
-COVERS    15_nfip_long_run_policy_count.{assert_sfh_matches_analysis,
-          load_sfh_cpi, sfh_premium_table, sfh_safety_and_premium,
-          sfh_safety_check, CBO_2016_MEDIAN_PREMIUM,
-          CBO_2016_MEDIAN_PREMIUM_YEAR}; core_stats.deflate_to
-PINS      -
-FIXTURES  mod, extract
-DATA      synthetic only
-REGISTER  CL-4.11; D4.2c
+The tests pin behaviour of 15_nfip_long_run_policy_count.py, not numbers
+from the real file: the median covers only owner_sfh rows in the 50
+states and DC, the safety table stays the same, the real column is
+core_stats.deflate_to of the nominal one, and the consistency check, a
+missing CPI-U year and the CBO note behave as the stage promises.
 
-CL-4.11: stage 15's median annual premium of owner-occupied single-family
-policies, on a synthetic extract.
-
-What is pinned is behaviour, not numbers from the real file:
-  * the median is taken over the owner_sfh rows of the 50 states + DC only
-    (a condo, a rental, a mobile-home proxy and a Puerto Rico policy, all
-    expensive, are planted and must not move it);
-  * the safety table the same queries feed is unchanged by the addition;
-  * the real column is core_stats.deflate_to of the nominal one;
-  * the 2023/2024 consistency check stops on a planted mismatch;
-  * a missing CPI-U year stops the stage instead of a nominal-only series;
-  * 15's CBO cross-check note carries sq1_core's CBO year and premium.
+Notes
+-----
+Synthetic data only, except that one test reads the tracked CPI-U file.
 """
 from __future__ import annotations
 
@@ -50,7 +38,13 @@ OWNER_SFH = dict(occupancyType=11, agricultureStructureIndicator=False,
 
 @pytest.fixture(scope="module")
 def mod():
-    """15_nfip_long_run_policy_count.py, loaded once for the module."""
+    """Load 15_nfip_long_run_policy_count.py once for the module.
+
+    Returns
+    -------
+    module
+        The loaded stage module.
+    """
     spec = importlib.util.spec_from_file_location(
         "_longrun_sfh_premium", os.path.join(_SRC, "15_nfip_long_run_policy_count.py"))
     m = importlib.util.module_from_spec(spec)
@@ -60,6 +54,20 @@ def mod():
 
 
 def _row(cost, **over):
+    """Return one owner-SFH policy row in force from June 2020.
+
+    Parameters
+    ----------
+    cost : float
+        Value of policyCost.
+    **over
+        Column values that replace the OWNER_SFH defaults.
+
+    Returns
+    -------
+    dict
+        One policy record.
+    """
     r = dict(OWNER_SFH, policyCost=float(cost),
              policyEffectiveDate="2020-06-01", policyTerminationDate="2021-06-01")
     r.update(over)
@@ -68,7 +76,21 @@ def _row(cost, **over):
 
 @pytest.fixture
 def extract(tmp_path) -> str:
-    """A small synthetic extract: four kept SFH rows and four excluded ones."""
+    """Write a synthetic extract with four kept and four excluded rows.
+
+    The excluded rows (condo, rental, mobile-home proxy, Puerto Rico) all
+    cost 9000, so any leak into the median would show.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Pytest temporary directory.
+
+    Returns
+    -------
+    str
+        Path of the parquet file, with forward slashes.
+    """
     rows = [_row(c) for c in (100, 200, 300)]                    # median 200
     rows += [_row(150, buildingDescriptionCode=None)]            # kept (NULL)
     rows += [_row(9000, condominiumCoverageTypeCode="U"),        # condo
@@ -132,10 +154,11 @@ def test_a_missing_cpi_year_stops_the_stage(mod, tmp_path):
 
 
 def test_the_cbo_note_matches_sq1_core(mod):
-    """D4.2c. 15 may not import sq1_core (core_io's LAYERING RULE), so it
-    restates the CBO (2017) figure its 2016 note cites. The two copies cannot
-    drift: the year is sq1_core's data year, the premium sq1_core's primary
-    single-family non-condo median."""
+    """Check that 15's copy of the CBO (2017) figure matches sq1_core.
+
+    Stage 15 may not import sq1_core (core_io's layering rule), so it
+    restates the year and the primary single-family non-condo median.
+    """
     import sq1_core
     assert mod.CBO_2016_MEDIAN_PREMIUM_YEAR == sq1_core.CBO_BENCHMARK_YEAR
     assert mod.CBO_2016_MEDIAN_PREMIUM == sq1_core.CBO_PREMIUM_PRIMARY_SF_NONCONDO

@@ -1,24 +1,22 @@
-"""create_test_sample.py - builds the NFIP/ACS fixture parquets
+"""Build the NFIP and ACS fixture parquets from a sample of real tracts.
 
-COVERS    -
-PINS      -
-FIXTURES  writes tests/fixtures/nfip_test_sample.parquet and
-          acs_{TABLE}_{YEAR}_test_sample.parquet
-DATA      reads data/raw (author-run script, not collected)
-REGISTER  -
+The script draws a stratified random sample of tracts from
+nfip_sfh_analysis.parquet, so the fixtures keep the structure of the real
+data at a size suited to fast tests. It oversamples FL and AZ tracts so
+that both case states are present, and it writes
+tests/fixtures/nfip_test_sample.parquet, one
+acs_{TABLE}_{YEAR}_test_sample.parquet per ACS table and year, and a
+manifest of the sampled tracts.
 
-Run once before the test suite:
+Notes
+-----
+Run::
+
     python tests/create_test_sample.py
 
-OUTPUT: tests/fixtures/nfip_test_sample.parquet
-        tests/fixtures/acs_{TABLE}_{YEAR}_test_sample.parquet
-
-Design rationale
-----------------
-Stratified random sample of nfip_sfh_analysis.parquet. Preserves real-world
-data structure while reducing to a size suitable for iterative development.
-FL and AZ tracts are oversampled to ensure both case states are present.
-RANDOM_SEED = 42 guarantees reproducibility across machines.
+Run once before the test suite. The author runs it; pytest does not
+collect it. It reads data/processed and data/raw, and RANDOM_SEED makes
+the sample reproducible across machines.
 """
 
 from __future__ import annotations
@@ -45,9 +43,24 @@ FIXTURE_DIR      = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fix
 
 
 def sample_nfip(base_dir: str) -> tuple[pd.DataFrame, set[str]]:
-    """
-    Load nfip_sfh_analysis.parquet, sample N_TRACTS tracts with FL/AZ
-    oversampling, and return the filtered DataFrame plus sampled FIPS codes.
+    """Sample tracts from the NFIP analysis file with FL and AZ oversampled.
+
+    The function draws N_FL_MIN FL tracts, N_AZ_MIN AZ tracts and fills up
+    to N_TRACTS with tracts from the other states, each draw without
+    replacement and capped at the number of tracts available.
+
+    Parameters
+    ----------
+    base_dir : str
+        Repository root; the NFIP file is read from PROCESSED_DATA_DIR
+        below it.
+
+    Returns
+    -------
+    df_sample : pandas.DataFrame
+        The NFIP records of the sampled tracts.
+    sampled_tracts : set of str
+        The sampled censusTract codes.
     """
     nfip_path = os.path.join(base_dir, PROCESSED_DATA_DIR, "nfip_sfh_analysis.parquet")
     print(f"Loading NFIP analysis dataset from: {nfip_path}")
@@ -80,7 +93,17 @@ def sample_nfip(base_dir: str) -> tuple[pd.DataFrame, set[str]]:
 
 
 def sample_acs(base_dir: str, sampled_tracts: set[str]) -> None:
-    """Filter each ACS parquet to the sampled tract FIPS codes and save."""
+    """Filter each ACS parquet to the sampled tracts and save it.
+
+    A missing ACS file is reported and skipped.
+
+    Parameters
+    ----------
+    base_dir : str
+        Repository root; the ACS files are read from RAW_DATA_DIR below it.
+    sampled_tracts : set of str
+        Tract codes to keep, matched against fips11.
+    """
     raw_dir = os.path.join(base_dir, RAW_DATA_DIR)
     for table in ACS_TABLES:
         for year in YEARS:
@@ -109,7 +132,7 @@ def main() -> None:
     print("\nSampling ACS fixtures...")
     sample_acs(base_dir, sampled_tracts)
 
-    # Manifest — documents exactly which tracts were sampled
+    # The manifest records exactly which tracts were sampled.
     manifest_path = os.path.join(FIXTURE_DIR, "sample_manifest.txt")
     with open(manifest_path, "w") as f:
         f.write(f"RANDOM_SEED={RANDOM_SEED}\n")

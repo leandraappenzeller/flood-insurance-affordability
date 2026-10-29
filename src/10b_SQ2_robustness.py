@@ -1,56 +1,36 @@
-"""10b_SQ2_robustness.py - SQ2 H3 robustness battery and the primary H2 test
+"""Run the SQ2 H3 robustness battery and the primary H2 year-change test.
 
-PURPOSE   Asks ONE question of H3: does the substantive per-outcome verdict for
-          CER / CDI / DII change under reasonable alternative specifications?
-          The primary specification is BIVARIATE (outcome on FIAR alone), fully
-          switching (Hansen's own model), equal-tract OLS, CBO FIAR, a 5 %
-          regime-size floor on the threshold grid and no quantile trim (D-B),
-          an own threshold per outcome, and the intersection-union slope test of
-          10_SQ2_threshold.SLOPE_HYPOTHESIS (beta_above > 0 AND delta_beta > 0,
-          each one-sided at alpha on HC0 standard errors at tau_hat, D-C), each
-          outcome concluded on its own raw p with NO multiplicity correction
-          (D-A). Each variant re-runs that pipeline with ONE thing changed:
-            choi_fiar           Choi et al. (2024) FIAR = mean_premium / income
-                                (vs CBO median_premium / income)
-            regime_floor_0.025  looser / tighter regime-size floor (2.5 % and
-            regime_floor_0.10   10 %; 10 % is the value in force before D-B)
-            trim_0.15_legacy    the RETIRED rule: Hansen's 15 % quantile trim
-                                with the pre-D-B 10 % floor; reproduces the
-                                frozen pre-D-B primary bit-identically
-            imposed_cer_tau     CDI/DII evaluated at CER's estimated tau (the
-                                former pre-registered headline); reports no set
-            building_only       CDI_building instead of the total-coverage
-                                CDI; its DII row is the primary's, copied (the
-                                headline DII is the building deductible since
-                                SQ2-DED)
-            combined_deductible DII only: DII_combined, the building + contents
-                                deductible (the headline from C1 until SQ2-DED)
-          Stage 2b (the Hansen LR confidence set) is computed by the primary
-          module's own functions for every variant that estimates a threshold.
-          Also here: the HLS B = 999 sensitivity on ONE cell (A.6), and H2 - a
-          PRIMARY hypothesis test, hosted here because it must run on exactly
-          the estimation samples this file builds (rule: preregistration_sq2.md
-          Entry 5; per-outcome verdict on the raw two-sided p; CTU descriptive;
-          DII_combined a robustness row with a verdict by the same rule, SQ2-DED).
-RUN       python src/10b_SQ2_robustness.py [--mode smoke|final] [--n-boot N]
-            [--allow-dirty] [--force]; after 10. Robustness, not the headline:
-            the default draw count (ROB_N_BOOT_DEFAULT) is below 10's final one.
-CONTENTS  1 IMPORTS AND CONFIGURATION                 ROBUSTNESS_FILENAME
-          2 ONE VARIANT: SAMPLE, ESTIMATE, SUPPORT    _build_panel
-          3 THE BATTERY AND ITS REPORT                run_robustness
-          4 H2 - THE YEAR-CHANGE TEST                 H2_FILENAME
-          5 MAIN                                      main
-CONTRACT  FIAR candidate only (C2.4): nothing here reads THRESHOLD_CANDIDATES;
-          every variant is equal-tract OLS (D4) with no controls; the slope test
-          is one-sided, so a variant can only fail to support H3. The H3
-          battery states no H3 verdict; H2 verdicts are as confirmatory as
-          H3's, and the manifest says so. H2_CAVEAT is Entry 5's text and is
-          compared with it by a test. Reuses 10's machinery through
-          core_io.load_sibling and sets tr._PROC_DIR on its copy.
-REGISTER  D-A; D-B; D-C; D4; C2.4; Entry 5; A.6/A.7; D-RULE; F-26; PASS-1
+The battery asks one question of H3: does the per-outcome verdict for CER,
+CDI and DII change under reasonable alternative specifications? Each
+variant reruns the primary pipeline of 10_SQ2_threshold.py with one thing
+changed. The stage also hosts H2, a primary hypothesis test, because H2
+must run on exactly the estimation samples this stage builds. It writes the
+H3 robustness table and the H2 year-change table.
 
 Notes
 -----
+Run::
+
+    python src/10b_SQ2_robustness.py [--mode smoke|final] [--n-boot N]
+        [--allow-dirty] [--force]
+
+Run after 10. The stage refuses a dirty working tree unless --allow-dirty
+and a stale input unless --force. The default draw count is below 10's
+final one, because this is robustness, not the headline.
+
+The primary is bivariate, fully switching, equal-tract OLS on CBO FIAR
+with a 5 % regime-size floor, an own threshold per outcome and the
+intersection-union slope test of 10_SQ2_threshold.SLOPE_HYPOTHESIS, each
+outcome decided on its raw p (docs/decisions_sq2.md, D-A). The variants
+(see `run_robustness`) change one of these at a time; Stage 2b uses 10's
+functions for every variant that estimates a threshold. The slope test is
+one-sided, so a variant can only fail to support H3, and the battery
+states no H3 verdict.
+
+H2 follows docs/preregistration_sq2.md, Entry 5: a verdict per outcome on
+the raw two-sided p, CTU descriptive, DII_combined a robustness row. H2
+verdicts are as confirmatory as H3's, and the manifest says so.
+
 Inputs:
 
 data/processed/acs_analysis_<year>.parquet
@@ -70,9 +50,8 @@ data/raw/tab20_tract20_tract10_natl.txt
 output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
     From sq2_hls.
 
-10_SQ2_threshold's declared inputs (tr.stage_inputs), the panel rebuilt
-through 10's builders; since D4.8 the declaration includes the unit files
-and the mandatory points (D4.6-2).
+The inputs are 10_SQ2_threshold's declared inputs (tr.stage_inputs),
+because the stage rebuilds 10's panel through 10's builders.
 
 Outputs:
 
@@ -81,18 +60,9 @@ output/tables/sq2/robustness/threshold_h2_year_change.csv
     Read by sq2_h2a_breadth.
 output/tables/sq2/robustness/threshold_h3_robustness.csv
 
-Output/tables/sq2/robustness/ (the smoke mirror under --mode smoke):
-threshold_h3_robustness: one row per (variant, outcome) - verdict, the
-existence and confirmatory slope p (raw), tau_hat and its LR 95 % set,
-Delta-beta with its HC0 SE, the fitted values at tau_hat,
-verdict_changed_vs_primary, the weak-identification flags, the inherited
-support of an imposed-tau outcome, and four tau-comparison columns no
-variant fills (always empty; a register finding). threshold_h2_year_change:
-one row per outcome, the policy-weighted 2023->2024 mean change with a
-county-block 95 % CI in pp, the two-sided and one-sided-adverse p, a per-
-outcome verdict; CTU descriptive; DII_combined role robustness (SQ2-DED).
-
-Log output/logs/sq2_robustness.log.
+--mode smoke writes to the smoke mirror. The robustness table has one row
+per (variant, outcome); its four tau-comparison columns are always empty.
+The H2 table has one row per outcome. Log output/logs/sq2_robustness.log.
 """
 
 # #####################################################################
@@ -114,16 +84,13 @@ import pandas as pd
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(os.path.join(BASE_DIR, "src"))
 
-# The neutral provenance layer — files, hashes, git, console; nothing about SQ1.
-# It also carries load_sibling(), the digit-prefixed-stage importer this file
-# used to keep its own copy of (one of nine in the repo).
+# Provenance layer: files, hashes, git, console, and load_sibling().
 import core_io
 import labels as GL  # noqa: E402
 
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
-# set, in which case this stage's data/processed,
-# output/tables and output/logs move under the pass tree
-# while BASE_DIR keeps identifying the repository (core_io.run_root).
+# Data and output root. It equals BASE_DIR unless FIA_PAIR is set; then
+# data/processed, output/tables and output/logs move under the pass tree,
+# and BASE_DIR still names the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
 ROBUSTNESS_FILENAME = core_io.THRESHOLD_H3_ROBUSTNESS_TABLE
@@ -132,16 +99,14 @@ ROB_N_BOOT_DEFAULT = 500   # robustness default (< 10_SQ2 --mode final's 2000)
 
 ANALYSIS_NAME: str = "SQ2 H3 robustness battery — alternative specifications"
 
-# One fixed path per artefact. Opened in WRITE mode: a re-run replaces its log.
+# Opened in write mode: a re-run replaces its log.
 LOG_PATH: str = os.path.join("output", "logs", "sq2_robustness.log")
 OUT_MANIFEST: str = os.path.join("output", "tables", "sq2", "robustness",
                                  "sq2_robustness_manifest.json")
 
-# The boolean weak-identification flags 10_SQ2_threshold.compute_weak_id_flags()
-# returns, in the order they are written to threshold_h3_robustness.csv. Listed
-# here (rather than read off a returned dict) so a variant whose ESTIMATION
-# FAILED still emits every column, and the CSV has one fixed schema.
-# The five below are the WHOLE set compute_weak_id_flags() returns.
+# All five boolean flags of 10_SQ2_threshold.compute_weak_id_flags(), in
+# CSV order. Listed here rather than read off a returned dict, so a variant
+# whose estimation failed still writes every column.
 WEAK_ID_BOOL_COLUMNS: tuple[str, ...] = (
     "weak_identification_flag",
     "weak_identification_hard",
@@ -157,7 +122,23 @@ WEAK_ID_BOOL_COLUMNS: tuple[str, ...] = (
 
 
 def _build_panel(tr, proc_dir: str, nfip_path: str) -> pd.DataFrame:
-    """Steps A-C exactly as 10_SQ2_threshold.main() builds them, once."""
+    """Build the Steps A-C panel exactly as 10_SQ2_threshold.main() does.
+
+    Parameters
+    ----------
+    tr : module
+        The loaded 10_SQ2_threshold module.
+    proc_dir : str
+        The run's data/processed directory.
+    nfip_path : str
+        Path to the NFIP analysis file.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The panel with the weight (n_policies) and cluster (county5)
+        columns added.
+    """
     con = duckdb.connect()
     try:
         con.execute("SET memory_limit='3GB'")
@@ -174,32 +155,37 @@ def _build_panel(tr, proc_dir: str, nfip_path: str) -> pd.DataFrame:
 
 def _variant_sample(tr, df: pd.DataFrame, outcome_col: str, q_col: str,
                     controls: list[str] | None = None) -> pd.DataFrame:
-    """
-    THE estimation sample for one outcome in this file: every variant in the
-    battery takes it from here, so no two variants can silently describe
+    """Return the estimation sample of one outcome for every variant.
+
+    Every variant takes its sample from here, so no two variants describe
     different sets of tracts.
 
-    The rule itself is 10_SQ2_threshold's, not a second copy: CER keeps the
-    full-exit tracts, every intensive-margin outcome (including the
-    building-only variants) takes the >= MIN_POLICIES_BOTH_YEARS floor in BOTH
-    years (preregistration entry 2, docs/preregistration_sq2.md §2). This
-    file used to spell out `df[df["intensive_margin_sample"]]` itself, so the
-    battery and the primary stopped describing the same sample the moment either
-    rule changed.
+    Parameters
+    ----------
+    tr : module
+        The loaded 10_SQ2_threshold module.
+    df : pandas.DataFrame
+        The panel from `_build_panel`.
+    outcome_col : str
+        The outcome column to estimate.
+    q_col : str
+        The threshold variable column.
+    controls : list of str or None, optional
+        Controls the variant conditions on; None means none.
 
-    THE COMPLETENESS FILTER NAMES ONLY WHAT THE VARIANT USES, which is the same
-    rule 10_SQ2_threshold.prepare_outcome_sample applies to the primary: a tract
-    is dropped for a missing outcome, a missing FIAR, or a missing control THIS
-    variant conditions on -- and for nothing else. A bivariate variant therefore
-    runs on more tracts than a with-controls one (measured: 1,730 more for CER),
-    and that is deliberate. Every specification is estimated on exactly the
-    tracts it can use, so no row is thinned by a variable it does not contain.
+    Returns
+    -------
+    pandas.DataFrame
+        The outcome's sample, complete in the outcome, q and the controls.
 
-    The controlled variants this paragraph was written for were removed on
-    2026-08-10 (controls change the estimand rather than checking the bivariate
-    result), so the completeness filter now only ever sees the outcome and the
-    threshold variable. The rule is kept as written because it is the reason a
-    future controlled variant would still be estimated on its own tracts.
+    Notes
+    -----
+    The rule is 10_SQ2_threshold's, not a copy: CER keeps the full-exit
+    tracts, and every intensive-margin outcome takes the
+    MIN_POLICIES_BOTH_YEARS floor in both years (docs/preregistration_sq2.md,
+    entry 2). As in 10_SQ2_threshold.prepare_outcome_sample, a tract is
+    dropped only for a missing value of a column the variant uses, so each
+    specification is estimated on exactly the tracts it can use.
     """
     log: list[Any] = []
     cols = [outcome_col, q_col] + list(controls or [])
@@ -214,25 +200,44 @@ def _variant_estimate(
     control_cols: list[str] | None = None,
     legacy_trim: float | None = None,
 ) -> dict[str, Any]:
-    """One outcome under one variant. Mirrors estimate_outcome_h3() but with the
-    knobs (regime floor / q_col / fixed_tau / building-only outcome column /
-    control set / the explicitly-named legacy trim)
-    the robustness battery varies. Returns the fields the verdict needs.
-    fixed_tau imposes a threshold (no own grid search / existence test).
+    """Estimate one outcome under one variant.
 
-    THERE IS NO WEIGHTING KNOB. Every H3 specification -- primary and every
-    variant -- is equal-tract OLS (D4). The knob existed to support an
-    "unweighted" variant against a policy-weighted primary; that contrast no
-    longer exists in either direction, and a dormant knob would let a variant
-    silently answer a different question from the primary it is compared to.
+    The function mirrors 10_SQ2_threshold.estimate_outcome_h3() with the
+    settings the battery varies. It has no weighting and no model setting:
+    every H3 specification is equal-tract OLS (docs/decisions_sq2.md, D4)
+    on Hansen's fully switching model, the only one 10 implements.
 
-    There is no spec knob: the model is Hansen's fully-switching one throughout,
-    the only one 10_SQ2_threshold implements. What a variant CAN vary is which
-    controls are in the design, and every coefficient in that design switches.
+    Parameters
+    ----------
+    tr : module
+        The loaded 10_SQ2_threshold module.
+    df : pandas.DataFrame
+        The panel from `_build_panel`.
+    outcome_col : str
+        The outcome column to estimate.
+    q_col : str
+        The threshold variable column.
+    min_regime_frac : float
+        Regime-size floor of the threshold grid.
+    n_boot : int
+        Bootstrap draws of the existence test.
+    seed : int
+        Seed of the existence test.
+    fixed_tau : float or None, optional
+        Threshold to impose; then no grid search and no existence test run.
+    control_cols : list of str or None, optional
+        Controls the variant conditions on; None means none, as in the
+        bivariate primary.
+    legacy_trim : float or None, optional
+        Hansen quantile trim of the retired grid rule; None for every
+        variant except trim_0.15_legacy.
 
-    control_cols=None means NO controls, matching the bivariate primary. A list
-    names the controls this variant conditions on; the completeness filter then
-    covers exactly those (see _variant_sample).
+    Returns
+    -------
+    dict
+        The fields the verdict and the robustness table need; on a
+        LinAlgError or ThresholdSampleTooThin, estimation_ok is False and
+        the estimates are NaN.
     """
     controls: list[str] = list(control_cols or [])
     sub = _variant_sample(tr, df, outcome_col, q_col, controls)
@@ -248,18 +253,15 @@ def _variant_estimate(
         grid = None
         sse_seq = None
         if fixed_tau is not None:
-            # IMPOSED TAU: fit AT the given threshold and nowhere else. No grid is
-            # built and no search is run, so nothing here can re-estimate the
-            # threshold behind the label -- which is what the retired pairs
-            # bootstrap used to do, since it re-searched tau in every draw.
+            # Imposed tau: fit at the given threshold only. No grid and no
+            # search, so nothing re-estimates the threshold behind the label.
             tau_hat = float(fixed_tau)
             fit = tr.fit_regime_ols(y, q, X, tau_hat)
             existence_p_raw = float("nan")   # imposed tau: no own existence test
         else:
-            # THE ONE PLACE THE RETIRED TRIM IS REACHABLE, AND IT IS NAMED.
-            # legacy_trim is None for every variant except trim_0.15_legacy, and
-            # the two grid rules are SEPARATE FUNCTIONS -- there is no default
-            # trim a variant could drift back onto (D-B, 2026-08-20).
+            # The only place the retired trim is reachable. The two grid rules
+            # are separate functions, so no variant can fall back on a default
+            # trim (docs/decisions_sq2.md, D-B).
             if legacy_trim is None:
                 grid = tr.build_threshold_grid(q, tr.GRID_MAX_POINTS, min_regime_frac)
             else:
@@ -272,13 +274,10 @@ def _variant_estimate(
         vcov = tr.hc0_vcov(fit["Z"], fit["resid"])
         rel = tr.regime_relationship(fit, vcov, tau_hat)
 
-        # STAGE 2b, by the SAME primary-module functions. Cheap: the SSE profile
-        # already exists, so this is one quadratic fit plus a comparison.
-        #
-        # An IMPOSED threshold gets NO location interval. It was not estimated
-        # here, so it has no sampling distribution of its own to invert, and
-        # reporting CER's interval beside CDI/DII's imposed tau would attribute
-        # CER's uncertainty to a number that was handed to them.
+        # Stage 2b, by the primary module's functions; the SSE profile already
+        # exists, so this is cheap. An imposed threshold gets no interval: it
+        # was not estimated here, and CER's interval beside CDI/DII's imposed
+        # tau would attribute CER's uncertainty to a number handed to them.
         if fixed_tau is not None or sse_seq is None:
             stage2 = {"tau_ci_method": tr.TAU_CI_METHOD_NOT_APPLICABLE_IMPOSED
                                        if fixed_tau is not None else tr.TAU_CI_METHOD,
@@ -294,8 +293,8 @@ def _variant_estimate(
         else:
             _eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat)
             if not _eta["ok"]:
-                # A Stage-2b failure changes NO verdict -- see the H3 verdict call
-                # below, which does not read any tau_ci_* field.
+                # A Stage-2b failure changes no verdict: the H3 verdict reads no
+                # tau_ci_* field.
                 stage2 = {"tau_ci_method": tr.TAU_CI_METHOD, "tau_ci_ok": False,
                           "tau_ci_failure_reason": _eta["failure_reason"],
                           "eta_hat_sq": float("nan"),
@@ -315,14 +314,10 @@ def _variant_estimate(
                           "tau_ci_disconnected": _lr["disconnected_robust"],
                           "tau_ci_covers_full_support": _lr["covers_full_support_robust"]}
 
-        # --- weak-identification diagnostics (Task 4) -------------------------
-        # The battery hardcoded weak_identification_hard=False, so a variant
-        # could report "H3 supported" on a threshold sitting at the grid
-        # boundary or on a flat objective profile -- and the resulting
-        # verdict_changed_vs_primary flag was then an artefact of the check the
-        # primary runs and the battery did not. Same function, same inputs.
-        # Costs one extra fit_null_model per (variant, outcome); no new
-        # bootstrap and no new rng draw.
+        # Weak identification, by the primary's function on the same inputs,
+        # so a variant cannot report "H3 supported" on a threshold at the
+        # grid boundary or on a flat profile that the primary would flag.
+        # Costs one fit_null_model per (variant, outcome) and no rng draw.
         below = q <= tau_hat
         weak = tr.compute_weak_id_flags(
             tau_hat, grid, sse_seq,
@@ -331,27 +326,22 @@ def _variant_estimate(
 
         out.update({
             "estimation_ok": True, "tau_hat": tau_hat,
-            # The threshold's own county-block CI. Carried on the row because the
-            # with-controls comparison needs to ask whether the primary tau_hat
-            # falls inside it (and the reverse).
             "existence_p_raw": existence_p_raw,
             "alpha_below": rel["alpha_below"], "beta_below": rel["beta_below"],
             "alpha_above": rel["alpha_above"], "beta_above": rel["beta_above"],
             "delta_beta": rel["delta_beta"], "delta_beta_se": rel["delta_beta_se"],
             "slope_p_one_sided": rel["slope_p_one_sided"],
-            # The IUT's SECOND component (D-C): the battery must apply the
-            # SAME rule as the primary or a variant verdict would differ for a
-            # reason unrelated to what the variant varies.
+            # The second component of the intersection-union test, as in the
+            # primary, so a verdict differs only through what the variant varies.
             "beta_above_se": rel["beta_above_se"],
             "beta_above_z": rel["beta_above_z"],
             "beta_above_p_one_sided": rel["beta_above_p_one_sided"],
-            # DESCRIPTIVE only, exactly as in the primary: no SE, no p, no correction.
+            # Descriptive only, as in the primary: no SE and no p.
             "fitted_below_at_tau": rel["fitted_below_at_tau"],
             "fitted_above_at_tau": rel["fitted_above_at_tau"],
             "estimated_level_discontinuity": rel["estimated_level_discontinuity"],
-            # The jump test (D-D). Every variant here is BIVARIATE, so it is
-            # computed for all of them; it reaches no verdict in this file
-            # either -- assign_h3_verdict does not take it.
+            # The level-jump test, computed for every (bivariate) variant; it
+            # reaches no verdict, since assign_h3_verdict does not take it.
             "level_jump_se_jumpspec": rel["level_jump_se_jumpspec"],
             "level_jump_z_jumpspec": rel["level_jump_z_jumpspec"],
             "level_jump_p_one_sided_jumpspec": rel["level_jump_p_one_sided_jumpspec"],
@@ -370,10 +360,9 @@ def _variant_estimate(
                     "fitted_below_at_tau": float("nan"),
                     "fitted_above_at_tau": float("nan"),
                     "estimated_level_discontinuity": float("nan"),
-                    # imposed_tau records what was ASKED for, not whether it
-                    # worked: a failed imposed-tau outcome that claimed
-                    # imposed_tau=False would be handed an existence p from the
-                    # own-threshold family it never joined.
+                    # imposed_tau records what was asked for, not whether it
+                    # worked; otherwise a failed imposed-tau outcome would be
+                    # treated as one that ran its own existence test.
                     "imposed_tau": fixed_tau is not None,
                     "tau_ci_method": tr.TAU_CI_METHOD, "tau_ci_ok": False,
                     "tau_ci_failure_reason": "estimation failed before Stage 2b",
@@ -389,31 +378,65 @@ def _variant_estimate(
 
 
 def _threshold_is_supported(r: dict[str, Any]) -> bool:
-    """True only when the outcome's threshold support is a TESTED True.
+    """Check whether the outcome's threshold support is a tested True.
 
-    threshold_supported can also be float("nan") -- an imposed-tau outcome whose
-    premise (CER's own existence test) is unavailable. `if nan:` is TRUE in
-    Python, so every consumer of that field has to ask this question explicitly
-    rather than test the value for truth.
+    threshold_supported is NaN for an imposed-tau outcome whose premise
+    (CER's own existence test) is unavailable, and NaN is truthy in
+    Python, so callers ask this function instead of testing the value.
+
+    Parameters
+    ----------
+    r : dict
+        One outcome's result row.
+
+    Returns
+    -------
+    bool
+        True only if threshold_supported is the boolean True.
     """
     return r.get("threshold_supported") is True
 
 
 def _threshold_support_is_determined(r: dict[str, Any]) -> bool:
-    """False when threshold support could not be established either way."""
+    """Check whether threshold support was established either way.
+
+    Parameters
+    ----------
+    r : dict
+        One outcome's result row.
+
+    Returns
+    -------
+    bool
+        False when threshold_supported is not a boolean, e.g. NaN.
+    """
     return isinstance(r.get("threshold_supported"), bool)
 
 
 def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) -> list[dict[str,
                                                                                              Any]]:
-    """Decide each outcome's support flags within a variant and assign each
-    verdict, exactly as run_h3_analysis() does for the primary.
+    """Set each outcome's support flags and verdict within one variant.
 
-    NO MULTIPLICITY CORRECTION (D-A, 2026-08-20). Each outcome is decided on its
-    own raw p at tr.H3_ALPHA. The battery must mirror the primary's rule exactly,
-    or a variant's verdict would differ from the primary's for a reason that has
-    nothing to do with what the variant varies."""
-    # --- existence, over the outcomes that ran their OWN test -----------------
+    The rule is that of run_h3_analysis() for the primary: each outcome is
+    decided on its own raw p at tr.H3_ALPHA, without multiplicity
+    correction, so a variant's verdict differs only through what it varies.
+
+    Parameters
+    ----------
+    tr : module
+        The loaded 10_SQ2_threshold module.
+    variant : str
+        The variant label.
+    per_outcome : dict
+        Result row of `_variant_estimate` per reported outcome; updated in
+        place.
+
+    Returns
+    -------
+    list of dict
+        One row per outcome, with the variant label and the verdict.
+    """
+    # Existence, over the outcomes that ran their own test.
     for _o, r in per_outcome.items():
         r["threshold_support_inherited_from"] = ""
         r["inherited_existence_p_raw"] = float("nan")
@@ -423,20 +446,13 @@ def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) 
                                         and np.isfinite(r["existence_p_raw"])
                                         and r["existence_p_raw"] < tr.H3_ALPHA)
 
-    # --- imposed-tau outcomes INHERIT CER's own tested result (Task 5) --------
-    # This used to read `r.get("threshold_supported", True)`: if the key was
-    # absent for any reason the threshold counted as supported with nothing
-    # having been tested, and the whole slope family was then built on it. The
-    # premise is now a real value read from CER's own row, or NaN -- never a
-    # default. NaN drives the verdict to the "cannot be determined" branch
-    # below, not to a substantive verdict.
+    # Imposed-tau outcomes inherit CER's own tested result, or NaN, never a
+    # default. NaN leads to the "cannot be determined" verdict, not to a
+    # substantive one. The p carried forward is CER's raw existence p, the
+    # number its support flag was decided on.
     cer = per_outcome.get("CER")
     if cer is not None and not cer.get("imposed_tau") and _threshold_support_is_determined(cer):
         inherited: Any = bool(cer["threshold_supported"])
-        # The premise carried forward is CER's OWN RAW existence p -- the number
-        # its support flag was actually decided on since D-A. Inheriting a
-        # corrected p here would attribute to the imposed-tau row a quantity no
-        # test in this file computes any more.
         inherited_p = cer.get("existence_p_raw", float("nan"))
     else:
         inherited, inherited_p = float("nan"), float("nan")
@@ -447,10 +463,9 @@ def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) 
         r["threshold_support_inherited_from"] = "CER"
         r["inherited_existence_p_raw"] = inherited_p
 
-    # --- slope: CONFIRMATORY and one-sided (tr.SLOPE_HYPOTHESIS) -------------
-    # Each outcome on its own raw p at alpha, uncorrected (D-A). There is no
-    # family and no exploratory downward mirror; failing to reject yields
-    # NO_SLOPE_INCREASE, never a "contradicted" verdict.
+    # Slope: confirmatory and one-sided (tr.SLOPE_HYPOTHESIS), each outcome on
+    # its own raw p. Failing to reject yields NO_SLOPE_INCREASE, never a
+    # "contradicted" verdict.
     rows: list[dict[str, Any]] = []
     for _o, r in per_outcome.items():
         r["slope_hypothesis"] = tr.SLOPE_HYPOTHESIS
@@ -458,24 +473,17 @@ def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) 
         r["slope_increase_supported"] = bool(r["estimation_ok"]
                                              and np.isfinite(r["slope_p_one_sided"])
                                              and r["slope_p_one_sided"] < tr.H3_ALPHA)
-        # D-C second component, same rule as the primary.
+        # Second component of the intersection-union test, as in the primary.
         r["beta_above_supported"] = bool(
             r["estimation_ok"]
             and np.isfinite(r.get("beta_above_p_one_sided", float("nan")))
             and r["beta_above_p_one_sided"] < tr.H3_ALPHA)
         r["pattern_label"] = (tr.describe_slope_pattern(r["beta_below"], r["beta_above"])
                               if r["estimation_ok"] else "n/a")
-        # assign_h3_verdict is 10_SQ2_threshold's, unchanged, with the SAME six
-        # branches the primary uses:
-        #   arg 1 estimation_ok -- also False when threshold support could not be
-        #         determined at all, so that case lands in the "cannot be
-        #         determined" branch rather than in a substantive verdict;
-        #   arg 4 level_jump_supported=False -- the battery does not run the
-        #         level-jump family (Family 3), so no outcome here can reach the
-        #         level-shift-only branch;
-        #   arg 2 identification_ok -- computed per variant since Task 4; it used
-        #         to be hardcoded True, which let a variant report H3 supported on
-        #         a badly identified threshold.
+        # 10's assign_h3_verdict, unchanged. estimation_ok is also False when
+        # threshold support could not be determined, so that case lands in
+        # the "cannot be determined" branch; identification_ok comes from this
+        # variant's own weak-identification flags.
         r["verdict"] = tr.assign_h3_verdict(
             estimation_ok=bool(r["estimation_ok"]) and _threshold_support_is_determined(r),
             identification_ok=not bool(r.get("weak_identification_hard", False)),
@@ -491,49 +499,67 @@ def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) 
 # #####################################################################
 
 def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame:
-    """Run every variant, compare each per-outcome verdict to the primary, and
-    return the tidy robustness frame.
+    """Run every variant and compare each verdict with the primary's.
 
-    *tr* is the loaded 10_SQ2_threshold module, *df* the panel, *n_boot* and
-    *seed* the bootstrap settings. Returns one row per variant and outcome, with
-    the primary verdict beside it."""
+    Parameters
+    ----------
+    tr : module
+        The loaded 10_SQ2_threshold module.
+    df : pandas.DataFrame
+        The panel from `_build_panel`.
+    n_boot : int
+        Bootstrap draws of each existence test.
+    seed : int
+        Seed of each existence test.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per variant and outcome, with the primary verdict beside
+        it and verdict_changed_vs_primary.
+
+    Notes
+    -----
+    The variants, each changing one thing against the primary:
+
+    - choi_fiar: Choi et al. (2024) FIAR = mean_premium / income instead
+      of CBO median_premium / income.
+    - regime_floor_0.025 and regime_floor_0.10: a regime-size floor of
+      2.5 % or 10 %.
+    - trim_0.15_legacy: the retired rule, Hansen's 15 % quantile trim
+      with a 10 % floor.
+    - imposed_cer_tau: CDI and DII at CER's estimated tau, with no set.
+    - building_only: CDI_building instead of total-coverage CDI; the DII
+      row is the primary's, copied.
+    - combined_deductible: DII only, DII_combined (building plus contents
+      deductible).
+    """
     cbo, _ = tr.FIAR_DEFINITION_COLS["CBO"]
     choi, _ = tr.FIAR_DEFINITION_COLS["Choi"]
 
-    # variant spec: (label, outcome_map, q_col, trim, use_imposed,
-    #                control_cols, description)
-    # THERE IS NO WEIGHTING COLUMN. Every variant is equal-tract OLS (D4), so a
-    # weighting knob could only encode a difference that no longer exists.
-    # outcome_map maps the reported outcome name -> the actual column to estimate.
-    # control_cols=None means NO controls, i.e. the bivariate primary model; a list
-    # names the controls that variant conditions on. There is no spec column:
-    # every variant is Hansen's fully-switching model, the only one implemented.
+    # Variant spec: (label, outcome_map, q_col, regime floor, use_imposed,
+    # control_cols, legacy_trim, description). outcome_map maps the reported
+    # outcome to the column estimated; None copies the primary's row.
+    # control_cols=None means no controls, the bivariate primary.
     std = {"CER": "CER", "CDI": "CDI", "DII": "DII"}
     variants = [
         ("primary",            std, cbo,  tr.MIN_REGIME_FRAC, False, None, None,
          "the approved primary specification: bivariate, fully switching"),
-        # with_controls and risk_controls_only were REMOVED on 2026-08-10 by
-        # author decision: adding controls changes the ESTIMAND rather than
-        # providing a robustness check of the tract-level burden-response
-        # relationship, so a "does the verdict survive?" reading of them was
-        # never available. The bivariate primary is the specification; the
-        # variants below all vary something other than the conditioning set.
+        # No variant adds controls: controls change the estimand rather than
+        # checking the bivariate result.
         ("choi_fiar",          std, choi, tr.MIN_REGIME_FRAC, False, None, None,
          f"Choi et al. (2024) {GL.label('FIAR', False)} = "
          f"{GL.label('premium_mean', False)} / {GL.label('income', False)}"),
-        # D-B (2026-08-20): the trim variants are retired with the trim rule
-        # itself. What varies now is the REGIME FLOOR, which is the admissibility
-        # rule the pipeline actually applies -- so the sensitivity row and the
-        # primary answer the same question at different settings.
+        # The regime floor is the admissibility rule the pipeline applies, so
+        # these rows answer the primary's question at other settings.
         ("regime_floor_0.025", std, cbo,  0.025, False, None, None,
          "looser regime-size floor (2.5% of tracts per regime)"),
         ("regime_floor_0.10",  std, cbo,  0.10, False, None, None,
          "tighter regime-size floor (10%) -- the value in force before D-B"),
-        # The retired convention, kept as ONE labelled row so the thesis can show
-        # what it gave. It is also the 1b regression anchor: this row must
-        # reproduce the pre-D-B primary bit-identically (tau_hat, both regime
-        # lines, both raw p-values), which is what proves the grid change is the
-        # ONLY thing that moved.
+        # The retired rule, kept as one labelled row so the thesis can show
+        # what it gave. It reproduces the earlier primary bit-identically
+        # (tau_hat, both regime lines, both raw p-values), which shows that
+        # the grid change is the only thing that moved.
         ("trim_0.15_legacy",   std, cbo,  0.10, False, None, 0.15,
          "RETIRED RULE, for comparison: Hansen 15% quantile trim with the "
          "pre-D-B 10% regime floor -- the exact admissibility rule the frozen "
@@ -541,16 +567,13 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame
         ("imposed_cer_tau",    std, cbo,  tr.MIN_REGIME_FRAC, True, None, None,
          f"{GL.label('CDI', False)} and {GL.label('DII', False)} evaluated at the "
          f"{GL.TAU_HAT} of the {GL.label('CER', False)} instead of their own break"),
-        # SQ2-DED (2026-10-17): the headline DII IS the building deductible, so
-        # building_only re-estimates CDI only (CER as every variant does); its
-        # DII row is the primary's, copied and marked (None), not a second
-        # estimate of the same column.
+        # The headline DII is the building deductible, so building_only
+        # re-estimates CER and CDI only and copies the primary's DII row.
         ("building_only",      {"CER": "CER", "CDI": "CDI_building", "DII": None},
                                cbo, tr.MIN_REGIME_FRAC, False, None, None,
          f"building outcomes: {GL.label('CDI_building', False)} and "
          f"{GL.label('DII_building', False)}"),
-        # DII alone: the building + contents deductible, the headline from C1
-        # (b9fa5f9) until SQ2-DED. No CER or CDI row: nothing else varies.
+        # DII alone; no CER or CDI row, since nothing else varies.
         ("combined_deductible", {"DII": "DII_combined"},
                                cbo, tr.MIN_REGIME_FRAC, False, None, None,
          f"combined deductible: {GL.label('DII_combined', False)} (building plus "
@@ -566,9 +589,8 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame
         print(f"\n  [{label}] q={q_col} {rule}"
               f"{' imposed=CER tau' if use_imposed else ''}"
               f" controls={'+'.join(ctrl) if ctrl else 'NONE'} ...")
-        # CER first (its own tau may be needed for the imposed variant). An
-        # outcome absent from omap is not part of the variant; None copies the
-        # primary's row.
+        # CER first, since the imposed variant needs its tau. An outcome absent
+        # from omap is not part of the variant.
         per_outcome: dict[str, dict[str, Any]] = {}
         cer_tau = float("nan")
         if "CER" in omap:
@@ -586,23 +608,16 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame
                                   fixed_tau=fixed, control_cols=ctrl,
                                   legacy_trim=legacy_trim)
             r["reported_outcome"] = rep
-            # threshold_supported is NOT pre-set here any more. It is settled in
-            # _finalize_variant from CER's own raw existence result,
-            # after that result exists -- the imposition premise is a value, not
-            # a default (Task 5).
+            # threshold_supported is settled in _finalize_variant, from CER's
+            # own raw existence result.
             per_outcome[rep] = r
         rows = _finalize_variant(tr, label, per_outcome)
-        # DECIDED by docs/preregistration_sq2.md section 4 ("The imposed-tau
-        # variant inherits CER's existence result, and is never gated"): NO GATE
-        # is added. Imposing CER's tau on CDI/DII when CER's own existence test
-        # did not reject can arise -- nothing gates the imposition, and `fixed`
-        # above is set from tau_hat whenever it is finite. What the code does,
-        # and what section 4 fixes as the reading rule: CDI/DII inherit that
-        # unsupported premise and land on "Threshold existence not supported",
-        # so the row is reported rather than silently treated as a substantive
-        # H3 result, and it counts as evidence for H3 in NEITHER direction.
-        # Suppressing the cell would make the battery's composition depend on a
-        # result, which is what that preregistration exists to prevent.
+        # No gate (docs/preregistration_sq2.md, section 4: "The imposed-tau
+        # variant inherits CER's existence result, and is never gated"). When
+        # CER's own existence test did not reject, CDI/DII inherit that premise
+        # and land on "Threshold existence not supported": the row is reported
+        # and counts as evidence for H3 in neither direction. Suppressing it
+        # would make the battery's composition depend on a result.
         if use_imposed and not _threshold_is_supported(per_outcome["CER"]):
             print(f"      NOTE [{label}]: CER's own threshold is NOT supported "
                   f"(existence p={per_outcome['CER'].get('existence_p_raw', float('nan')):.4f}), "
@@ -635,7 +650,6 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame
         "estimated_column": r["outcome"], "n_tracts": r["n_tracts"], "n_counties": r["n_counties"],
         "n_controls": r.get("n_controls", 0), "control_set": r.get("control_set", ""),
         "tau_hat": r["tau_hat"], "tau_hat_pct": tr.fiar_ratio_to_pct(r["tau_hat"]),
-        # STAGE 2b, computed here by the primary module's own functions.
         "tau_ci_method": r.get("tau_ci_method", tr.TAU_CI_METHOD),
         "tau_ci_confidence_level": tr.TAU_CI_CONFIDENCE_LEVEL,
         "tau_ci_ok": r.get("tau_ci_ok", False),
@@ -650,8 +664,7 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame
         "tau_ci_covers_full_support": r.get("tau_ci_covers_full_support", False),
         "eta_hat_sq": r.get("eta_hat_sq", float("nan")),
         "lr_critical_value": tr.LR_CRITICAL_VALUE,
-        # with-controls variants only -- the conditioning check on tau_hat.
-        # NaN/empty elsewhere.
+        # No variant sets these four, so they are always NaN or empty.
         "tau_hat_diff_vs_primary": r.get("tau_hat_diff_vs_primary", float("nan")),
         "tau_hat_reldiff_vs_primary": r.get("tau_hat_reldiff_vs_primary", float("nan")),
         "primary_tau_in_variant_ci": r.get("primary_tau_in_variant_ci", ""),
@@ -659,10 +672,8 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame
         "existence_p_raw": r["existence_p_raw"],
         "multiplicity_correction": r.get("multiplicity_correction", tr.MULTIPLICITY_CORRECTION),
         "threshold_supported": r.get("threshold_supported", False),
-        # Where an outcome's threshold support came from, and the p-value behind
-        # it. Blank for an outcome that ran its own existence test; "CER" for an
-        # imposed-tau outcome, whose support is INHERITED -- so a reader can see
-        # the premise instead of inferring it from a blank cell.
+        # Blank for an outcome that ran its own existence test; "CER" for an
+        # imposed-tau outcome, whose support is inherited.
         "threshold_support_inherited_from": r.get("threshold_support_inherited_from", ""),
         "inherited_existence_p_raw": r.get("inherited_existence_p_raw", float("nan")),
         "beta_below": r["beta_below"], "beta_above": r["beta_above"],
@@ -682,7 +693,7 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame
             "level_jump_p_one_sided_jumpspec", float("nan")),
         "level_jump_note": r.get("level_jump_note", tr.LEVEL_JUMP_NOTE),
         "threshold_variable": "FIAR",
-        # DESCRIPTIVE, no inference attached -- as in the primary.
+        # Descriptive, no inference, as in the primary.
         "fitted_below_at_tau": r["fitted_below_at_tau"],
         "fitted_above_at_tau": r["fitted_above_at_tau"],
         "estimated_level_discontinuity": r["estimated_level_discontinuity"],
@@ -690,9 +701,7 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame
         "pattern_label": r.get("pattern_label", "n/a"), "verdict": r["verdict"],
         "primary_verdict": r["primary_verdict"],
         "verdict_changed_vs_primary": r["verdict_changed_vs_primary"],
-        # Weak identification (Task 4): the reason a variant was downgraded to
-        # "Threshold estimate weakly identified" has to be readable off the row,
-        # not re-derived. weak_identification_reason names every flag that fired.
+        # Names every flag that fired, so a downgrade is readable off the row.
         "weak_identification_reason": r.get("weak_identification_reason", ""),
         "bootstrap_draws_valid": r.get("bootstrap_draws_valid", 0),
         **{k: bool(r.get(k, False)) for k in WEAK_ID_BOOL_COLUMNS},
@@ -701,6 +710,13 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame
 
 
 def _print_robustness(frame: pd.DataFrame) -> None:
+    """Print the robustness table and the verdict changes.
+
+    Parameters
+    ----------
+    frame : pandas.DataFrame
+        The result of `run_robustness`.
+    """
     print(f"\n{'=' * 78}\nSQ2 / H3 ROBUSTNESS -- does the substantive verdict change?\n{'=' * 78}")
     print(f"\n  {'Variant':<18} {'Outcome':<6} {'tau%':>6} {'exist p':>12} "
           f"{'slope p':>12} {'weak?':>6} {'changed?':>9}  Verdict")
@@ -743,26 +759,20 @@ def _print_robustness(frame: pd.DataFrame) -> None:
 # 4  H2 - THE YEAR-CHANGE TEST
 # #####################################################################
 
-# --- H2 — DO THE COVERAGE OUTCOMES CHANGE 2023 -> 2024? ---
-# THIS IS A PRIMARY-HYPOTHESIS TEST, NOT A ROBUSTNESS CHECK. It is hosted in this
-# file for one reason only: 10b already builds the Steps A-C panel and each
-# outcome's estimation sample, and H2 must run on EXACTLY those samples. Building
-# a second panel in a second file is how two tests of the same data stop
-# describing the same tracts. Nothing about "robustness" attaches to the result --
-# H2 verdicts are as confirmatory as H3's.
-#
-# The rule is preregistered in full: docs/preregistration_sq2.md, Entry 5, fixed
-# 2026-07-29 BEFORE any test of this null had ever been computed. Nothing here
-# decides anything; it implements that entry.
+# H2 is a primary hypothesis test, not a robustness check. It lives here
+# because it must run on the panel and the per-outcome estimation samples
+# this stage already builds; a second panel in a second file could drift
+# to other tracts. The rule is docs/preregistration_sq2.md, Entry 5, fixed
+# before any test of this null was computed; this code only implements it.
 H2_FILENAME: str = "threshold_h2_year_change.csv"
 
-# The three CONFIRMATORY outcomes, each concluded on its own raw two-sided p at
-# alpha (no correction, D-A), and the descriptive companion, which takes NO verdict.
+# The three confirmatory outcomes, each decided on its own raw two-sided p,
+# and the descriptive companion, which takes no verdict.
 H2_FAMILY: list[str] = ["CER", "CDI", "DII"]
 H2_DESCRIPTIVE: list[str] = ["CTU"]
-# SQ2-DED (2026-10-17): DII is the building deductible; the combined (building +
-# contents) deductible runs beside it as a ROBUSTNESS row, role "robustness",
-# with a verdict by the same rule that confirms nothing.
+# DII is the building deductible; the combined (building plus contents)
+# deductible runs beside it as a robustness row with a verdict by the same
+# rule that confirms nothing.
 H2_ROBUSTNESS: list[str] = ["DII_combined"]
 
 H2_VERDICT_SUPPORTED: str = "supported"
@@ -770,11 +780,8 @@ H2_VERDICT_CONTRADICTED: str = "contradicted"
 H2_VERDICT_NOT_SUPPORTED: str = "not supported"
 H2_VERDICT_DESCRIPTIVE: str = "descriptive -- no verdict"
 
-# Carried into every verdict row and into the CSV, unchanged from Entry 5. The
-# wording is fixed by the author; the two count ranges were corrected once, in the
-# commit that appended Entry 5, against the realised post-A1 samples. Do not edit
-# this string here -- edit the preregistration first, or the two disagree and the
-# test that compares them fails.
+# Entry 5's text, carried into every verdict row and the CSV. Edit the
+# preregistration first: a test compares the two.
 H2_CAVEAT: str = (
     "At this sample size (~22,900–24,600 tracts per outcome, ~1,900–2,000 county "
     "clusters), statistical significance is a weak filter: p-values shrink "
@@ -783,29 +790,31 @@ H2_CAVEAT: str = (
 
 
 def assign_h2_verdict(p_two_raw: float, mean_change: float, alpha: float) -> str:
-    """
-    Entry 5's per-outcome H2 verdict. THREE branches, no aggregate verdict.
+    """Return Entry 5's H2 verdict for one outcome.
 
-    Takes the RAW two-sided p. No multiplicity correction is applied anywhere in
-    SQ2 since 2026-08-20 (D-A): CER, CDI and DII are three separate questions
-    about three separate margins, and H2 makes no union claim across them either.
+    Parameters
+    ----------
+    p_two_raw : float
+        Raw two-sided p; no multiplicity correction, since CER, CDI and
+        DII are separate questions about separate margins.
+    mean_change : float
+        Point estimate, oriented so that positive is adverse.
+    alpha : float
+        Significance level.
 
-    Each outcome is oriented positive = adverse, so the sign of *mean_change* is
-    the direction:
-      supported     -- p_two_raw < alpha AND the point estimate is adverse (> 0)
-      contradicted  -- p_two_raw < alpha AND the point estimate is favourable (< 0)
-      not supported -- otherwise
+    Returns
+    -------
+    str
+        "supported" if p_two_raw < alpha and the estimate is adverse
+        (> 0), "contradicted" if p_two_raw < alpha and it is favourable
+        (< 0), otherwise "not supported".
 
-    A significant result in the FAVOURABLE direction is "contradicted", not "not
-    supported": the data speak against the hypothesis rather than failing to speak.
-    An exactly-zero or non-finite estimate is neither adverse nor favourable and
-    falls to "not supported".
-
-    Pure: no I/O, no state. Mirrors 10_SQ2_threshold.assign_h3_verdict's shape so
-    the two verdict rules read alike.
-
-    *p_two_raw* is the raw two-sided p, *mean_change* the oriented point
-    estimate, *alpha* the level. Returns one of the three H2 verdict strings.
+    Notes
+    -----
+    A significant favourable result is "contradicted", because the data
+    speak against the hypothesis rather than failing to speak. A zero or
+    non-finite estimate falls to "not supported". The function is pure and
+    mirrors the shape of 10_SQ2_threshold.assign_h3_verdict.
     """
     if not np.isfinite(p_two_raw) or not np.isfinite(mean_change):
         return H2_VERDICT_NOT_SUPPORTED
@@ -819,7 +828,20 @@ def assign_h2_verdict(p_two_raw: float, mean_change: float, alpha: float) -> str
 
 
 def _h2_weighted_mean(v: np.ndarray, w: np.ndarray) -> float:
-    """Policy-weighted mean of *v*. NaN when no weight remains."""
+    """Return the policy-weighted mean.
+
+    Parameters
+    ----------
+    v : numpy.ndarray
+        Values.
+    w : numpy.ndarray
+        Weights aligned with `v`.
+
+    Returns
+    -------
+    float
+        The weighted mean; NaN when the weights sum to zero or less.
+    """
     sw = float(w.sum())
     return float(np.sum(v * w) / sw) if sw > 0 else float("nan")
 
@@ -827,14 +849,29 @@ def _h2_weighted_mean(v: np.ndarray, w: np.ndarray) -> float:
 def _h2_cluster_bootstrap(
     v: np.ndarray, w: np.ndarray, cluster_ids: np.ndarray, n_boot: int, seed: int,
 ) -> np.ndarray:
-    """
-    County-block bootstrap of the policy-weighted mean: resample whole counties
-    with replacement, recompute the weighted mean per draw.
+    """Bootstrap the policy-weighted mean by resampling whole counties.
 
-    The resampling is 10_SQ2_threshold.bootstrap_threshold_and_slope's pattern,
-    not a second one -- one seeded generator, np.unique clusters, a row index per
-    cluster built once, and rng.choice over the cluster labels inside the loop.
-    No draw is taken anywhere else in this function.
+    The resampling follows 10_SQ2_threshold.bootstrap_threshold_and_slope:
+    one seeded generator, a row index per cluster built once, and
+    rng.choice over the cluster labels in each draw.
+
+    Parameters
+    ----------
+    v : numpy.ndarray
+        Values.
+    w : numpy.ndarray
+        Weights aligned with `v`.
+    cluster_ids : numpy.ndarray
+        County of each value.
+    n_boot : int
+        Number of draws.
+    seed : int
+        Seed of the generator.
+
+    Returns
+    -------
+    numpy.ndarray
+        The weighted mean of each draw.
     """
     rng = np.random.default_rng(seed)
     clusters = np.unique(cluster_ids)
@@ -850,31 +887,37 @@ def _h2_cluster_bootstrap(
 def h2_year_change(
     tr, df: pd.DataFrame, q_col: str, n_boot: int, seed: int, mode: str,
 ) -> pd.DataFrame:
-    """
-    H2 per outcome: does the policy-weighted 2023->2024 change differ from zero?
+    """Test per outcome whether the policy-weighted year change is zero.
 
-    Implements docs/preregistration_sq2.md Entry 5 and decides nothing itself.
+    Parameters
+    ----------
+    tr : module
+        The loaded 10_SQ2_threshold module.
+    df : pandas.DataFrame
+        The panel from `_build_panel`.
+    q_col : str
+        The FIAR column passed to tr.prepare_outcome_sample.
+    n_boot : int
+        County-block bootstrap draws.
+    seed : int
+        Seed of the bootstrap.
+    mode : str
+        "final" or "smoke"; only "final" is valid for inference.
 
-    Sample. Each outcome runs on tr.prepare_outcome_sample() -- THE H3 estimation
-    sample for that outcome, not a copy of its rule: CER on the baseline sample
-    with the full-exit tracts, CDI/DII on the both-year-floored sample of
-    preregistration entry 2. CTU takes the same intensive-margin construction as
-    CDI/DII, being an intensive-margin ratio itself. Weights (n_policies) and
-    clusters (county5) come from the same panel, so H2 and H3 describe the same
-    tracts by construction.
+    Returns
+    -------
+    pandas.DataFrame
+        One row per outcome present in `df`; the function writes nothing.
 
-    Test. County-block bootstrap of the weighted mean; the TWO-SIDED plus-one p
-    (tr._plus_one_bootstrap_p at its default side, the estimator used everywhere
-    else in this project) is the headline; the one-sided adverse p is reported and
-    is never decisive. Each CONFIRMATORY outcome is judged on its own raw
-    two-sided p at alpha -- no correction (D-A) -- and CTU carries no verdict.
-
-    H2 is NOT affected by the H3 slope hypothesis becoming one-sided
-    (docs/decisions_sq2.md, entry D3): that entry changed the confirmatory test of
-    delta_beta and nothing else. H2 asks whether the mean year-on-year change is
-    zero, in either direction, and stays two-sided.
-
-    Returns one row per outcome. Writes nothing.
+    Notes
+    -----
+    Each outcome runs on tr.prepare_outcome_sample(), its H3 estimation
+    sample (CTU takes the intensive-margin sample of CDI and DII), with
+    weights and clusters from the same panel, so H2 and H3 describe the
+    same tracts. The headline is the two-sided plus-one p of
+    tr._plus_one_bootstrap_p; the one-sided adverse p is reported and never
+    decisive. H2 stays two-sided: the one-sided H3 slope test
+    (docs/decisions_sq2.md, D3) changed nothing else.
     """
     alpha = tr.H3_ALPHA
     rows: list[dict[str, Any]] = []
@@ -922,18 +965,16 @@ def h2_year_change(
             "alpha": alpha,
             "bootstrap_draws": n_boot,
             "seed": seed,
-            # H2 IS POLICY-WEIGHTED AND IS OUT OF SCOPE OF D4. It must never
-            # inherit tr.WEIGHTING, which now reads "equal; one tract = one
-            # observation" and would silently mislabel this table as equal-tract.
+            # H2 is policy-weighted, so it must not take tr.WEIGHTING, which
+            # describes the equal-tract H3 fits.
             "weighting": "policy (w = baseline in-force policies) -- H2's own, unchanged by D4",
             "weight_variable": "n_policies (baseline in-force policies)",
             "run_mode": mode,
             "valid_for_inference": (mode == "final"),
         })
 
-    # Each confirmatory outcome on its OWN raw two-sided p at alpha (D-A). CTU
-    # stays descriptive and takes no verdict, as before -- that is about what the
-    # margin means, not about multiplicity.
+    # CTU takes no verdict because of what the margin means, not because of
+    # multiplicity.
     for r in rows:
         if r["role"] not in ("confirmatory", "robustness"):
             continue
@@ -942,8 +983,14 @@ def h2_year_change(
 
 
 def _print_h2(frame: pd.DataFrame) -> None:
-    """Console block for H2. Reporting only."""
-    y0, y1 = sorted(core_io.run_context().years)          # PASS-1: the run's pair
+    """Print the H2 table, its resolution floor and the caveat.
+
+    Parameters
+    ----------
+    frame : pandas.DataFrame
+        The result of `h2_year_change`.
+    """
+    y0, y1 = sorted(core_io.run_context().years)          # the run's pair
     print(f"\n{'=' * 78}\nH2 -- do the coverage outcomes change {y0} -> {y1}?\n{'=' * 78}")
     if frame.empty:
         print("  No outcome column present on the panel; nothing tested.")
@@ -963,15 +1010,10 @@ def _print_h2(frame: pd.DataFrame) -> None:
         print(f"  {r['outcome']:<8} {r['role']:<13} {r['n_tracts']:>7,} "
               f"{r['mean_change_pp']:>12.4f} {ci:>22} {r['p_two_raw']:>10.4f}  {r['verdict']}")
     print(f"  {'-' * 94}")
-    # RESOLUTION FLOOR. The plus-one estimator cannot return a two-sided p below
-    # 2/(1+n_boot). Since D-A (2026-08-20) there is no Holm multiplier on top of
-    # it, so the attainable floor IS that number -- three times smaller than the
-    # old len(family)*p_floor, which is why a draw count that used to be
-    # uninformative may no longer be. When the floor is >= alpha, NO outcome can
-    # reach "supported" however the data fall, and every "not supported" in the
-    # table above is a statement about the draw count rather than about the data.
-    # This is arithmetic, not a result, and it is printed so the table cannot be
-    # read as one.
+    # Resolution floor: the plus-one estimator cannot return a two-sided p
+    # below 2/(1+n_boot). When that floor is >= alpha, no outcome can be
+    # "supported", and every "not supported" reflects the draw count, not the
+    # data. The note is printed so the table is not read as a result.
     n_boot = int(frame["bootstrap_draws"].iloc[0])
     alpha = float(frame["alpha"].iloc[0])
     p_floor = 2.0 / (1.0 + n_boot)
@@ -982,9 +1024,8 @@ def _print_h2(frame: pd.DataFrame) -> None:
         print("      NO outcome can be 'supported' at this draw count. The verdict column above is")
         print("      uninformative about the data; the effect sizes and intervals are not.")
     print(f"\n  {H2_CAVEAT}")
-    # CL-4.6: the caveat's ranges are Entry 5's preregistered wording and stay
-    # verbatim (they are also the CSV's caveat column); the realised n per
-    # outcome is printed beside it, from the table above.
+    # The caveat's ranges are Entry 5's wording and stay verbatim; the
+    # realised n per outcome is printed beside them.
     print("  Realised: " + "; ".join(
         f"{r['outcome']} {int(r['n_tracts']):,} units / {int(r['n_counties']):,} counties"
         for _, r in frame.iterrows()) + ".")
@@ -996,25 +1037,26 @@ def _print_h2(frame: pd.DataFrame) -> None:
 
 def main(mode: str = "final", n_boot: int | None = None,
          allow_dirty: bool = False, force: bool = False) -> None:
-    """Entry point: the SQ2 robustness battery and the primary H2 test.
+    """Run the robustness battery and the H2 test, and write their tables.
 
-    *mode* is "final" or "smoke" (smoke writes under the smoke mirror), *n_boot*
-    the bootstrap draws (default SMOKE_N_BOOT in smoke, ROB_N_BOOT_DEFAULT
-    otherwise). Checks a clean working tree (unless *allow_dirty*) and 10's
-    declared inputs (stale ones refused unless *force*), rebuilds 10's panel,
-    writes the H3 robustness table, the HLS B = 999 sensitivity and the H2
-    year-change table under output/tables/sq2/robustness/, prints them and writes
-    the manifest. Returns nothing."""
-    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
+    Parameters
+    ----------
+    mode : str, default "final"
+        "final" or "smoke"; smoke writes under the smoke mirror.
+    n_boot : int or None, optional
+        Bootstrap draws; None means tr.SMOKE_N_BOOT in smoke and
+        ROB_N_BOOT_DEFAULT otherwise.
+    allow_dirty : bool, default False
+        Run with an uncommitted working tree.
+    force : bool, default False
+        Run although a declared input is stale.
+    """
+    core_io.utf8_console()      # UTF-8 console, whatever the caller set
     started = time.time()
     tr = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_robustness")
-    # PASS-1: results and intermediates under RUN_ROOT (the repository root on
-    # the primary pass, pairs/<pair> under a pass).
     proc_dir = os.path.join(RUN_ROOT, tr.PROCESSED_DATA_DIR)
-    # D-RULE (2026-08-02): threshold_h3_robustness.csv is a canonical result
-    # table and follows the other two into output/tables/sq2/robustness/.
-    # 10b's tables are robustness results: the robustness folder beside 10's
-    # primary results folder, smoke mirrored the same way (CL-3.6).
+    # The robustness folder sits beside 10's primary results folder, and the
+    # smoke run mirrors it the same way.
     results_dir = os.path.join(
         os.path.dirname(tr.resolve_out_dirs(mode, RUN_ROOT)["results_dir"]), "robustness")
     os.makedirs(results_dir, exist_ok=True)
@@ -1023,14 +1065,8 @@ def main(mode: str = "final", n_boot: int | None = None,
     n_boot = n_boot if n_boot is not None else (tr.SMOKE_N_BOOT if mode == "smoke"
                                                 else ROB_N_BOOT_DEFAULT)
 
-    # Artefacts that correspond to no commit cannot support a reproducibility
-    # claim; an input superseded by something it was derived from produces
-    # numbers about a sample that no longer exists. Both checked before any work.
-    #
-    # The declared inputs are 10_SQ2_threshold's OWN, read from that module
-    # rather than restated: this battery rebuilds the identical Steps A-C panel
-    # through tr, so a second list here could drift away from the panel it is
-    # actually describing.
+    # Both checks run before any work. The declared inputs are 10's own, read
+    # from that module, because the battery rebuilds 10's panel through tr.
     git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty,
                                              "10b_SQ2_robustness.py")
     inputs = tr.stage_inputs(BASE_DIR, RUN_ROOT)
@@ -1048,14 +1084,10 @@ def main(mode: str = "final", n_boot: int | None = None,
     print(f"\nSaved {ROBUSTNESS_FILENAME} ({len(frame)} rows) to {os.path.relpath(path, BASE_DIR)}")
     _print_robustness(frame)
 
-    # H2 -- a PRIMARY hypothesis test, hosted here for the panel (see the section
-    # header above h2_year_change). It reuses the panel and each outcome's H3
-    # estimation sample, and shares this stage's bootstrap size and seed rather
-    # than declaring its own: one draw count per run, recorded in the CSV.
+    # H2 shares the stage's draw count and seed: one per run, recorded in the
+    # CSV.
     h2 = h2_year_change(tr, df, tr.FIAR_DEFINITION_COLS["CBO"][0], n_boot,
                         tr.RANDOM_SEED, mode)
-    # F-26 (D1): results_dir, so --mode smoke writes to the smoke mirror; under
-    # --mode final it is output/tables/sq2/robustness as before.
     h2_path = os.path.join(results_dir, H2_FILENAME)
     h2.to_csv(h2_path, index=False, lineterminator="\n")
     print(f"\nSaved {H2_FILENAME} ({len(h2)} rows) to {os.path.relpath(h2_path, BASE_DIR)}")
@@ -1078,13 +1110,9 @@ def main(mode: str = "final", n_boot: int | None = None,
         stale_inputs=stale,
         extra={
             **core_io.primary_reads_extra(
-                [i.path for i in inputs if os.path.exists(i.path)]),   # PASS-1, ruling 2
-            # This stage stopped being robustness-only when the H2 test was added:
-            # H2 verdicts are as confirmatory as H3's, so a manifest still saying
-            # "states_hypothesis_verdict: False" would be a false claim of the
-            # exact kind this project corrects elsewhere. The H3 battery within it
-            # remains robustness and still states no H3 verdict; the flag below is
-            # about the STAGE, and its scope is named beside it.
+                [i.path for i in inputs if os.path.exists(i.path)]),   # a pass's primary-tree reads
+            # The stage states the confirmatory H2 verdicts; the H3 battery
+            # states none. The flag is about the stage, its scope named beside it.
             "role": "SQ2 robustness battery + the primary H2 year-change test",
             "states_hypothesis_verdict": True,
             "hypothesis_verdicts_stated": ["H2 (per outcome; see Entry 5)"],
@@ -1104,8 +1132,6 @@ def main(mode: str = "final", n_boot: int | None = None,
 
 
 if __name__ == "__main__":
-    # D2: the glossary's tau-hat and arrow reach the verdict and pattern lines this
-    # stage prints; a redirected Windows console (cp1252) cannot encode them.
     parser = argparse.ArgumentParser(description="SQ2/H3 robustness battery.")
     parser.add_argument("--mode", choices=["smoke", "final"], default="final")
     parser.add_argument("--n-boot", type=int, default=None,

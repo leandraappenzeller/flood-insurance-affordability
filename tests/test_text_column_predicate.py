@@ -1,35 +1,15 @@
-"""test_text_column_predicate.py - one definition of "text column"
+"""Tests for core_io.is_text_column, the one text-column predicate.
 
-COVERS    core_io.is_text_column; sq1_core.find_prohibited_wording
-PINS      -
-FIXTURES  -
-DATA      synthetic only
-REGISTER  C1; CL-2; X-026
+The prohibited-wording sweeps choose the columns they read by dtype. Under
+pandas 3 with future.infer_string, a prose column has dtype "str", not
+object, so a guard that checks for object alone screens no prose column
+and still passes. The test pins this pandas fact and checks that
+core_io.is_text_column and sq1_core.find_prohibited_wording catch such a
+column; it fails when the environment stops inferring "str".
 
-PURPOSE
--------
-The prohibited-wording sweeps decide which columns to read by dtype. Under pandas 3
-with future.infer_string enabled, a column of prose has dtype "str" (StringDtype),
-not object, so a guard written against object alone reads NO prose column and
-screens nothing while passing. That defect is X-026 / finding C1 of the CL-2
-closing entry in docs/decisions_sq1.md.
-
-The repository now has ONE predicate for the question, core_io.is_text_column, and
-this file keeps it that way:
-
-  1. a SOURCE lock: no dtype-based text filter may be written anywhere else, in
-     any of the forms that have been or could be used for it;
-  2. a LIVENESS check on the lock's allow-list, so an exemption cannot outlive
-     the code it exempts;
-  3. a BEHAVIOURAL pin of the pandas-3 fact the helper exists for, so the day
-     the environment makes the two predicates agree again is noticed rather
-     than silently absorbed.
-
-THE ALLOW-LIST
---------------
-Entries are files, each with the reason it is exempt. No line numbers: an entry
-names a file and a finding, and test 2 fails when the file no longer carries
-the form, which is when the entry must go.
+Notes
+-----
+Synthetic data only.
 """
 
 from __future__ import annotations
@@ -49,15 +29,15 @@ import core_io  # noqa: E402  - path set above
 import sq1_core  # noqa: E402
 
 # =============================================================
-# 3. THE PANDAS-3 FACT, PINNED
+# THE PANDAS-3 FACT, PINNED
 # =============================================================
 
 def test_string_dtype_prose_is_a_text_column_and_object_alone_would_miss_it():
-    """The fact the helper exists for. A prose column carrying a prohibited phrase
-    is dtype "str" here; the helper selects it and the sweep catches the phrase,
-    while a comparison of the dtype with object - written with operator.ne so
-    that this file does not itself carry the forbidden form - says the column is
-    not object, which is exactly how an object-only guard skips it."""
+    """Check that a "str" prose column is selected and screened.
+
+    The dtype comparison with object uses operator.ne so that this file
+    does not itself carry the form an object-only guard would use.
+    """
     phrase = sq1_core.PROHIBITED_ALWAYS[0]
     df = pd.DataFrame({
         "prose":  [f"the text says {phrase} here", "clean"],
@@ -66,11 +46,9 @@ def test_string_dtype_prose_is_a_text_column_and_object_alone_would_miss_it():
     })
     assert pd.api.types.is_string_dtype(df["prose"])
     assert operator.ne(df["prose"].dtype, object), "the environment no longer infers str"
-    # The helper reads it; the number column stays out; the object column is in.
     assert core_io.is_text_column(df["prose"])
     assert not core_io.is_text_column(df["number"])
     assert core_io.is_text_column(df["flag"])
-    # And the sweep, iterating the helper's selection, catches the phrase.
     caught = [c for c in df.columns if core_io.is_text_column(df[c])
               for v in df[c].dropna() if isinstance(v, str)
               and sq1_core.find_prohibited_wording(v)]

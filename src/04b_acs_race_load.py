@@ -1,55 +1,34 @@
-"""04b_acs_race_load.py - ACS B03002 race/ethnicity by tract (SQ3 supporting extension)
+"""Download ACS B03002 race and ethnicity counts and shares per tract.
 
-PURPOSE   Downloads ACS 5-year B03002 (+ B01001_001E as a cross-check) and
-          writes validated race/ethnicity counts and shares per tract, for
-          SQ3's composition models (11's H6).
-RUN       python src/04b_acs_race_load.py [--allow-dirty] [--force]
-CONTENTS   1 IMPORTS                                 (imports)
-           2 PROVENANCE                              ANALYSIS_NAME
-           3 TABLE DEFINITIONS                       RACE_TABLE
-           4 DOWNLOAD                                download_table
-           5 DERIVATION                              build_race_panel
-           6 MAIN                                    main
-CONTRACT  The Census API key is CENSUS_API_KEY in the gitignored config.py;
-          passed to the API client, never printed or written. The per-state
-          fetch, numeric conversion and sentinel handling are 04's, loaded
-          through core_io.load_sibling.
-REGISTER  (SQ3 composition; H6)
-
-WHY THIS IS A SEPARATE STAGE RATHER THAN A NINTH TABLE IN 04_acs_data_load.py
------------------------------------------------------------------------------
-Adding B03002 to 04's TABLE_DEFINITIONS would be the tidier-looking change, but
-04 is consumed by 06_acs_filters_applied.py, which produces
-`acs_analysis_{YEAR}.parquet` — the file that defines the tract universe for
-SQ1, SQ2 and SQ3 downstream. Re-running 04 and 06 to acquire ONE
-supporting extension puts the canonical Equity sample at risk of moving for
-reasons that have nothing to do with race.
-
-This stage is therefore ADDITIVE: it writes new files and modifies none. The
-race panel joins to SQ3's tract frame (11) on `fips11` at analysis time. The
-Census API idiom is NOT duplicated — the per-state fetch, numeric conversion and
-sentinel handling are imported from 04 through core_io.load_sibling, so the two
-stages cannot drift apart.
-
-RACE CODE ASSIGNMENT — read this before editing the variable list
------------------------------------------------------------------------------
-    B03002_003  Not Hispanic or Latino, White alone
-    B03002_004  Not Hispanic or Latino, Black or African American alone
-    B03002_005  Not Hispanic or Latino, American Indian and Alaska Native alone
-    B03002_006  Not Hispanic or Latino, Asian alone
-    B03002_012  Hispanic or Latino (any race)
-
-B03002_005 is AIAN and B03002_006 is Asian. An earlier research-design brief in
-this project transposed the two; the labels below are taken from the Census
-variable metadata. No test holds them.
-
-`Other` is a RESIDUAL, not a group: total minus White, Black, Hispanic, Asian.
-It contains AIAN, NHPI, Some-other-race and Two-or-more-races populations. It
-must never be labelled "minority", "other race" or "AIAN". AIAN is carried
-separately as `aian_nh` for descriptive transparency only.
+The stage serves SQ3's composition models (11's H6). It downloads the ACS
+5-year table B03002, and B01001_001E as a denominator cross-check, from
+the Census API and writes validated race and ethnicity counts and shares
+per tract and year.
 
 Notes
 -----
+Run::
+
+    python src/04b_acs_race_load.py [--allow-dirty] [--force]
+
+The Census API key is CENSUS_API_KEY in the gitignored config.py; the
+stage passes it to the API client and never prints or writes it.
+
+B03002 is a separate stage, not a ninth table in 04, because 04 feeds 06,
+which defines the tract universe for SQ1-SQ3; re-running both for a
+supporting table would risk moving that sample for reasons unrelated to
+race. The stage writes new files only, and 11 joins the panel on fips11.
+The per-state fetch, numeric conversion and sentinel handling come from 04
+through core_io.load_sibling, so the two stages cannot drift apart.
+
+The variable codes follow the Census variable metadata; no test holds
+them. B03002_005 is non-Hispanic AIAN and B03002_006 non-Hispanic Asian.
+`Other` is a residual, not a group: the total minus White, Black,
+Hispanic and Asian, so it contains AIAN, NHPI, Some-other-race and
+Two-or-more-races populations. It must not be labelled "minority", "other
+race" or "AIAN". AIAN is carried separately as `aian_nh` for descriptive
+transparency only.
+
 Inputs:
 
 No file of the repository tree.
@@ -67,10 +46,8 @@ data/raw/acs_B03002_<year>.parquet
     Read by no stage (inspection file).
 output/tables/provenance/acs_race_load_manifest.json
 
-The two raw pulls enter its manifest's /outputs at its next run (D4.8,
-D4.6-3).
-
-Log output/logs/acs_race_load.log.
+The manifest lists the two raw pulls among the outputs from the stage's
+next run on. Log output/logs/acs_race_load.log.
 """
 
 # #####################################################################
@@ -89,23 +66,22 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 import core_io
 
-# YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
-# pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
-# list type — so the primary run is unchanged (core_io.PAIR_YEARS).
+# YEARS comes from the run context, not from config, so a pass runs on its own
+# pair. With FIA_PAIR unset it equals config.YEARS, values and list type, so
+# the primary run is unchanged (core_io.PAIR_YEARS).
 YEARS = list(core_io.run_context().years)
 
 import pandas as pd
 from census import Census  # type: ignore[import-untyped]
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
-# set, in which case this stage's data/processed,
-# output/tables and output/logs move under the pass tree
-# while BASE_DIR keeps identifying the repository (core_io.run_root).
+# Data and output root. It equals BASE_DIR unless FIA_PAIR is set; then
+# data/processed, output/tables and output/logs move under the pass tree,
+# and BASE_DIR still names the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
-# The per-state fetch loop, numeric conversion and Census sentinel handling all
-# live in 04. Reaching them through the shared loader keeps ONE implementation.
+# The per-state fetch, numeric conversion and sentinel handling live in 04;
+# the shared loader keeps one implementation.
 _acs = core_io.load_sibling("04_acs_data_load.py", "acs_data_load")
 
 # #####################################################################
@@ -120,10 +96,18 @@ OUT_MANIFEST: str = os.path.join("output", "tables", "provenance",
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
-    """No file inputs: this stage DOWNLOADS from the Census API.
+    """Return no file inputs, because the stage downloads from the Census API.
 
-    *base_dir* is accepted for the shared stage_inputs signature and unused;
-    returns an empty list, so the staleness guard has nothing to compare."""
+    Parameters
+    ----------
+    base_dir : str
+        Repository root; unused, accepted for the shared signature.
+
+    Returns
+    -------
+    list of core_io.StageInput
+        An empty list, so the staleness guard has nothing to compare.
+    """
     return []
 
 
@@ -149,8 +133,8 @@ RACE_TABLE: dict[str, Any] = {
                   "hispanic_count"),
 }
 
-# Pulled ONLY to verify the S31 claim that B03002_001 == B01001_001 for
-# positive-population tracts. It is not used to build any share.
+# Pulled only to verify that B03002_001 == B01001_001 for positive-population
+# tracts. It is not used to build any share.
 POP_TABLE: dict[str, Any] = {
     "description": "Total Population (B01001) — denominator cross-check only",
     "variables": ("NAME", "B01001_001E"),
@@ -170,27 +154,59 @@ SHARE_SUM_TOLERANCE: float = 1e-9
 # 4  DOWNLOAD
 # #####################################################################
 def raw_path(raw_dir: str, table_id: str, analysis_year: int) -> str:
-    """Where download_table writes one raw pull: beside 04's tables, same naming.
+    """Return the path of one raw pull, named like 04's tables.
 
-    *raw_dir* is data/raw, *table_id* the ACS table ("B03002", "B01001"),
-    *analysis_year* the year. Returns <raw_dir>/acs_<table_id>_<year>.parquet; main
-    lists the same path among this stage's outputs (D4.6-3)."""
+    Parameters
+    ----------
+    raw_dir : str
+        The data/raw directory.
+    table_id : str
+        ACS table, "B03002" or "B01001".
+    analysis_year : int
+        Analysis year.
+
+    Returns
+    -------
+    str
+        <raw_dir>/acs_<table_id>_<analysis_year>.parquet; main() lists the
+        same path among the stage's outputs.
+    """
     return os.path.join(raw_dir, f"acs_{table_id}_{analysis_year}.parquet")
 
 
 def download_table(c: Census, table_def: dict[str, Any], table_id: str,
                    analysis_year: int, out_dir: str) -> pd.DataFrame:
-    """Pull one ACS table for every state + DC and write it to *out_dir*.
+    """Pull one ACS table for every state and DC and write it to disk.
 
-    Delegates to 04's fetch_state_table so the request shape, the FIPS
-    construction and the failure semantics (log the state, keep going) are
-    identical to the five tables already in the pipeline.
+    Parameters
+    ----------
+    c : census.Census
+        Census API client.
+    table_def : dict
+        Table entry in 04's TABLE_DEFINITIONS form, with variables, labels
+        and description.
+    table_id : str
+        ACS table, "B03002" or "B01001".
+    analysis_year : int
+        Analysis year; 04's registry maps it to its ACS vintage.
+    out_dir : str
+        The data/raw directory.
 
-    *c* is the census client, *table_def* the table's TABLE_DEFINITIONS-style
-    entry (variables and description), *table_id* the ACS table, *analysis_year*
-    the year (its ACS vintage from 04's registry) and *out_dir* data/raw. Returns
-    the national table as written; raises RuntimeError when no State returned
-    data.
+    Returns
+    -------
+    pandas.DataFrame
+        The national table as written.
+
+    Raises
+    ------
+    RuntimeError
+        If no state returned data.
+
+    Notes
+    -----
+    The function delegates to 04's fetch_state_table, so the request shape,
+    the FIPS construction and the failure handling (log the state, keep
+    going) match 04's tables.
     """
     acs_vintage = _acs.acs_vintage_for(analysis_year)
     print(f"\nLoading {table_id} ({table_def['description']}) "
@@ -220,17 +236,32 @@ def download_table(c: Census, table_def: dict[str, Any], table_id: str,
 # 5  DERIVATION
 # #####################################################################
 def build_race_panel(race: pd.DataFrame, pop: pd.DataFrame) -> pd.DataFrame:
-    """Counts -> validated shares, with the residual Other constructed last.
+    """Turn the race counts into shares, with the residual Other built last.
 
-    Zero-population tracts keep their counts and receive NaN shares. They are
-    NOT dropped here and NOT assigned zero: a tract with no population has an
-    undefined composition, and which analyses can tolerate that is a decision
-    for the consumer, not for the loader.
+    Parameters
+    ----------
+    race : pandas.DataFrame
+        B03002 table of one year from `download_table`.
+    pop : pandas.DataFrame
+        B01001 table of the same year, with fips11 and total_pop_b01001.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The race table with total_pop_b01001, other_count, a share column
+        per group (modelled groups, other, aian_nh) and zero_population;
+        its attrs hold the B03002/B01001 denominator check.
+
+    Notes
+    -----
+    Zero-population tracts keep their counts and get NaN shares; they are
+    neither dropped nor set to zero. Their composition is undefined, and
+    which analyses can tolerate that is for the consumer to decide.
     """
     df = race.copy()
     df["fips11"] = df["fips11"].astype(str).str.zfill(11)
 
-    # ---- S31: verify the denominator claim rather than inheriting it --------
+    # ---- verify the denominator claim rather than assume it ------------------
     p = pop[["fips11", "total_pop_b01001"]].copy()
     p["fips11"] = p["fips11"].astype(str).str.zfill(11)
     df = df.merge(p, on="fips11", how="left")
@@ -261,14 +292,28 @@ def build_race_panel(race: pd.DataFrame, pop: pd.DataFrame) -> pd.DataFrame:
 
 
 def validate_race_panel(df: pd.DataFrame) -> dict[str, Any]:
-    """S33 composition validation. Reports; asserts only what is genuinely fatal.
+    """Validate the composition of one year's race panel and print a report.
 
-    *df* is the tract race panel of one year (build_race_panel): the modelled
-    group shares, other_share, zero_population and the B01001 denominator check
-    in its attrs. Returns the report dict - tract counts, the largest share-sum
-    residual and the counts outside SHARE_SUM_TOLERANCE, negative or out-of-range
-    shares, missing shares and the denominator check - which main prints and
-    records in the manifest."""
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Race panel of one year from `build_race_panel`.
+
+    Returns
+    -------
+    dict
+        Tract counts, the largest share-sum residual and the count outside
+        SHARE_SUM_TOLERANCE, counts of negative Other and out-of-range or
+        missing shares, and the denominator check; main() records it in
+        the manifest.
+
+    Raises
+    ------
+    AssertionError
+        If a tract has a negative residual Other, a positive-population
+        tract's shares do not sum to 1 within SHARE_SUM_TOLERANCE, or a
+        fips11 is duplicated.
+    """
     share_cols = [f"{g}_share" for g in MODELLED_GROUPS] + ["other_share"]
     pos = ~df["zero_population"]
     s = df.loc[pos, share_cols].sum(axis=1)
@@ -293,9 +338,9 @@ def validate_race_panel(df: pd.DataFrame) -> dict[str, Any]:
     for k, v in rep.items():
         print(f"    {k:<34} {v}")
 
-    # A negative residual Other means the five modelled counts exceed the table
+    # A negative residual Other means the modelled counts exceed the table
     # total, which cannot happen if the variables are what their labels say.
-    # That is a substantive inconsistency, not a rounding artefact — no clipping.
+    # That is an inconsistency, not a rounding artefact, so nothing is clipped.
     if rep["n_negative_other_count"]:
         raise AssertionError(
             f"{rep['n_negative_other_count']} tracts have a NEGATIVE residual "
@@ -316,17 +361,25 @@ def validate_race_panel(df: pd.DataFrame) -> dict[str, Any]:
 # 6  MAIN
 # #####################################################################
 def main(allow_dirty: bool = False, force: bool = False) -> None:
-    """Entry point: the race and ethnicity panel (B03002, B01001) for each analysis year.
+    """Build the race and ethnicity panel of each analysis year.
 
-    Downloads both tables from the Census API into data/raw/, builds and
-    validates the tract panel (build_race_panel, validate_race_panel) and writes
-    data/processed/acs_race_<year>.parquet under the run root, with its manifest
-    (the raw pulls listed among the outputs, D4.8) and log.
-    *allow_dirty* runs although the git tree is dirty (recorded in the manifest);
-    *force* runs although a declared input is older than what it was derived from
-    (the overridden inputs are recorded).
-    Returns nothing."""
-    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
+    Parameters
+    ----------
+    allow_dirty : bool, default False
+        Run even though the git working tree is dirty; the manifest records
+        it.
+    force : bool, default False
+        Run even though a declared input is older than what it was derived
+        from; the manifest records the overridden inputs.
+
+    Notes
+    -----
+    For each year the function downloads B03002 and B01001 into data/raw/,
+    builds and validates the tract panel, and writes
+    data/processed/acs_race_<year>.parquet under the run root. The manifest
+    lists the raw pulls among the outputs.
+    """
+    core_io.utf8_console()      # UTF-8 console, whatever the caller set
     _started = time.time()
     _git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty,
                                               "04b_acs_race_load.py")
@@ -346,8 +399,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     for analysis_year in YEARS:
         race = download_table(c, RACE_TABLE, "B03002", analysis_year, raw_dir)
         pop = download_table(c, POP_TABLE, "B01001", analysis_year, raw_dir)
-        # D4.8 (D4.6-3): the two raw pulls are this stage's outputs too (04's
-        # manifest no longer claims them).
+        # The two raw pulls are this stage's outputs too; 04's manifest does
+        # not claim them.
         written += [raw_path(raw_dir, t, analysis_year) for t in ("B03002", "B01001")]
 
         panel = build_race_panel(race, pop)

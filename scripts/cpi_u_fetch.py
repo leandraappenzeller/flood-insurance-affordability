@@ -1,80 +1,36 @@
-"""cpi_u_fetch.py - fetch CPI-U annual averages and check them before use
+"""Fetch BLS CPI-U annual averages and check them against the year asked.
 
-PURPOSE   Fetches BLS CPI-U annual averages for a stated year and checks that
-          the value is the one BLS publishes for that year; --verify checks
-          data/reference/cpi_u_reference.csv row by row.
-INPUTS    the BLS bulk file (downloaded, or a saved copy with --file PATH);
-          data/reference/cpi_u_reference.csv
-OUTPUTS   none by default (prints); with --append, the missing --year rows are
-          appended to data/reference/cpi_u_reference.csv, and only if every
-          row already there reproduces exactly from the bulk file
-RUN       python scripts/cpi_u_fetch.py --year YYYY | --verify [--file PATH] -
-          before a CPI row is added and before 13/15 are re-run;
-          python scripts/cpi_u_fetch.py --file PATH --append --year YYYY ... -
-          adds the missing years (CL-4.12: folds in the author's one-off
-          cpi_append_from_bulk.py)
-REGISTER  CL-4.11; F-116; CL-4.12
+data/reference/cpi_u_reference.csv is the version-controlled deflator
+table. core_io.load_cpi_u validates the file (series, duplicates,
+positivity, required years) but never sees BLS output, so this script
+checks that each value is the one BLS publishes for that year. It prints
+the annual average for a year, verifies every row of the reference CSV,
+or appends missing years.
 
-PURPOSE
--------
-`data/reference/cpi_u_reference.csv` is the version-controlled deflator table.
-`core_io.load_cpi_u()` validates that FILE — series, duplicates, positivity,
-required years — but it never sees BLS output, so nothing in the pipeline checks
-that a row's value is the value BLS publishes FOR THAT YEAR. This script is
-where that check lives.
+Notes
+-----
+Run::
 
-THE INCIDENT THIS EXISTS FOR (2026-08-25)
------------------------------------------
-Fetching the 2022 annual average through the unauthenticated JSON API:
+    python scripts/cpi_u_fetch.py --year YYYY | --verify [--file PATH]
+    python scripts/cpi_u_fetch.py --file PATH --append --year YYYY ...
 
-    https://api.bls.gov/publicAPI/v1/timeseries/data/CUUR0000SA0
-        ?startyear=2022&endyear=2022
+Run --verify before a CPI row is added and before 13 or 15 are re-run.
 
-returned `status: REQUEST_SUCCEEDED` and an `Annual` observation of **321.943**.
-That is not the 2022 annual average — it is the **2025** one. The v1 endpoint
-SILENTLY IGNORES `startyear`/`endyear` and serves only the most recent years;
-the reply contained 2024, 2025 and 2026 and no 2022 row at all.
+The unauthenticated v1 JSON API ignores startyear/endyear and serves only
+recent years under a success status: asked for 2022, it returned an
+Annual value of 321.943, the 2025 annual average, and no 2022 row. The
+source of record is therefore the BLS bulk file (BULK_URL), the complete
+series with one labelled row per (series, year, period).
+select_annual_average requires each observation's own year to equal the
+year asked for.
 
-Nothing about that answer looks wrong. The series id is right, the magnitude is
-right, the status says success. Written into the reference table it would have
-deflated every 2022 dollar figure in the thesis by a 2025 index, and the only
-visible symptom would have been numbers that were slightly too small.
+--file reads a saved copy of the bulk file, because BLS throttles the
+download. --append copies the newest row's other columns, with
+source_url = BULK_URL and retrieval_date = today (UTC), and writes
+nothing unless every existing row reproduces exactly from the bulk file.
 
-What caught it was a shape check, not a value check: thirty-one monthly
-observations came back for what was supposed to be one year.
-
-THE RULE
---------
-Every observation carries its OWN year field. A fetch is only usable if the
-year we asked for equals the year the observation says it is. That is what
-`select_annual_average()` enforces, and it is the check the API reply above
-fails. The source of record is therefore the BULK FILE
-
-    https://download.bls.gov/pub/time.series/cu/cu.data.1.AllItems
-
-which is the complete series, one row per (series, year, period), and which
-cannot silently substitute a different year because every row is labelled.
-
-VERIFICATION, NOT TRUST
------------------------
-`--verify` re-derives EVERY row already in the reference CSV from the bulk file
-and reports any disagreement. On 2026-08-25 all four pre-existing rows —
-1994, 2016, 2023, 2024 — reproduced exactly, which is what establishes that the
-bulk file and the table are the same series measured the same way. A new row is
-only as trustworthy as that agreement.
-
-RUN
----
-  python scripts/cpi_u_fetch.py --verify
-  python scripts/cpi_u_fetch.py --year 2022
-  python scripts/cpi_u_fetch.py --file C:/cl1_runs/cu.data.1.AllItems --verify
-  python scripts/cpi_u_fetch.py --file C:/cl1_runs/cu.data.1.AllItems --append --year 2025
-
---file reads a locally saved copy of the bulk file instead of downloading it
-(BLS throttles the download; F-116). --append writes the --year rows the
-reference CSV does not yet hold, copying the newest row's other columns, with
-source_url = the bulk file and retrieval_date = today (UTC); it writes NOTHING
-unless every row already in the CSV reproduces exactly from the same bulk file.
+The script reads the bulk file and the reference CSV. It only prints,
+except that --append adds rows to the reference CSV.
 """
 
 from __future__ import annotations
@@ -88,26 +44,29 @@ from datetime import UTC, datetime
 
 BULK_URL: str = "https://download.bls.gov/pub/time.series/cu/cu.data.1.AllItems"
 SERIES_ID: str = "CUUR0000SA0"
-#: BLS codes the ANNUAL AVERAGE as period M13. The published annual average is
-#: NOT the mean of the twelve monthly values — they differ in the last digit and
-#: only the published one is citable — so the period code is what is selected,
-#: never a computed mean.
+#: BLS codes the annual average as period M13. The published annual average
+#: is not the mean of the twelve monthly values (they differ in the last
+#: digit, and only the published one is citable), so the script selects the
+#: period code and never computes a mean.
 ANNUAL_PERIOD: str = "M13"
 
-#: BLS asks for a descriptive user-agent and throttles hard: a bulk fetch that
-#: succeeded once may 403 for a while afterwards, and every user-agent tried
-#: 403s during that window, so a 403 is a RATE LIMIT and not a header problem.
-#: `fetch_bulk()` therefore backs off rather than varying the header.
-#:
-#: BLS also asks for a contact address. It is NOT hard-coded here: a personal
-#: address does not belong in a tracked source file, and sending one to a third
-#: party is the author's decision, not this script's. Set BLS_CONTACT to add it.
+#: BLS asks for a descriptive user-agent and a contact address. The address
+#: is not hard-coded, because a personal address does not belong in a
+#: tracked file and sending it is the author's decision; set BLS_CONTACT to
+#: add it.
 USER_AGENT_BASE: str = ("flood-insurance-affordability research "
                         "(ETH Zurich masters thesis)")
 
 
 def user_agent() -> str:
-    """The request User-Agent, with BLS_CONTACT appended when it is set."""
+    """Return the request User-Agent, with BLS_CONTACT appended when set.
+
+    Returns
+    -------
+    str
+        USER_AGENT_BASE, followed by "; contact <address>" when the
+        environment variable BLS_CONTACT is non-blank.
+    """
     contact = (os.environ.get("BLS_CONTACT") or "").strip()
     return f"{USER_AGENT_BASE}; contact {contact}" if contact else USER_AGENT_BASE
 
@@ -116,21 +75,36 @@ REFERENCE_CSV: str = os.path.join("data", "reference", "cpi_u_reference.csv")
 
 
 class YearMismatch(ValueError):
-    """Raised when an observation's own year is not the year that was asked for."""
+    """Raised when no observation carries the year that was asked for."""
 
 
 # =============================================================
-# PURE HELPERS — what the tests exercise
+# PURE HELPERS
 # =============================================================
 
 def parse_bulk(lines: Iterable[str], series_id: str = SERIES_ID
                ) -> list[dict[str, str]]:
-    """Rows of the BLS bulk file for one series, as dicts.
+    """Parse the rows of the BLS bulk file for one series.
 
-    The file is tab-separated with a header and generous padding, so fields are
-    stripped. Rows for other series are dropped here rather than filtered by the
-    caller, because a mixed-series table is the other way this deflator could go
-    silently wrong.
+    Parameters
+    ----------
+    lines : Iterable of str
+        Lines of the tab-separated bulk file, header included.
+    series_id : str, default SERIES_ID
+        Series to keep.
+
+    Returns
+    -------
+    list of dict
+        One dict per row with the keys series_id, year, period and value,
+        all stripped strings.
+
+    Notes
+    -----
+    Rows of other series are dropped here rather than by the caller,
+    because a mixed-series table would deflate different years with
+    different indices. Header lines and lines with fewer than four fields
+    are skipped.
     """
     out: list[dict[str, str]] = []
     for raw in lines:
@@ -146,16 +120,31 @@ def parse_bulk(lines: Iterable[str], series_id: str = SERIES_ID
 
 def select_annual_average(rows: Sequence[dict[str, str]], year: int,
                           series_id: str = SERIES_ID) -> float:
-    """The published annual average for *year*, or raise.
+    """Return the published annual average for one year.
 
-    THE YEAR CHECK. Every candidate row is required to carry `year` equal to the
-    year requested. An endpoint that ignores a year filter and answers with a
-    different year — which is exactly what the v1 JSON API does — fails here
-    instead of being written into the reference table.
+    Parameters
+    ----------
+    rows : Sequence of dict
+        Parsed rows, as from `parse_bulk`.
+    year : int
+        Year asked for.
+    series_id : str, default SERIES_ID
+        Series the rows must all belong to.
 
-    Raises `YearMismatch` when rows came back but none is for *year*, so the
-    caller can tell "the source served the wrong year" apart from "the source
-    has no data at all".
+    Returns
+    -------
+    float
+        The M13 index value whose own year field equals `year`.
+
+    Raises
+    ------
+    ValueError
+        If there are no rows, rows of another series, no M13 row, more
+        than one M13 row for `year`, or a non-positive value.
+    YearMismatch
+        If M13 rows exist but none is for `year`. A separate type lets the
+        caller tell a source that served the wrong year from one that has
+        no data.
     """
     if not rows:
         raise ValueError(f"no rows at all for series {series_id}")
@@ -193,7 +182,23 @@ def select_annual_average(rows: Sequence[dict[str, str]], year: int,
 
 
 def read_bulk_file(path: str) -> list[str]:
-    """The lines of a locally saved bulk file, or raise if it is not one."""
+    """Read the lines of a locally saved bulk file.
+
+    Parameters
+    ----------
+    path : str
+        Path of the saved bulk file.
+
+    Returns
+    -------
+    list of str
+        The file's lines.
+
+    Raises
+    ------
+    ValueError
+        If the file is empty or its first line is not a series_id header.
+    """
     with open(path, encoding="utf-8", errors="replace") as fh:
         lines = fh.read().splitlines()
     if not lines or not lines[0].lower().startswith("series_id"):
@@ -202,20 +207,55 @@ def read_bulk_file(path: str) -> list[str]:
 
 
 def annual_values(rows: Sequence[dict[str, str]]) -> dict[int, str]:
-    """{year: the annual-average value AS PUBLISHED (text)} for the series."""
+    """Map each year to its annual-average value as published.
+
+    Parameters
+    ----------
+    rows : Sequence of dict
+        Parsed rows, as from `parse_bulk`.
+
+    Returns
+    -------
+    dict
+        Year (int) mapped to the M13 value as text, so that an appended
+        row keeps the published digits.
+    """
     return {int(r["year"]): r["value"] for r in rows if r["period"] == ANNUAL_PERIOD}
 
 
 def append_years(path: str, published: dict[int, str], years: Iterable[int],
                  today: str) -> list[dict[str, str]]:
-    """Append the *years* the reference CSV at *path* lacks, from *published*.
+    """Append the requested years that the reference CSV lacks.
 
-    Writes NOTHING unless every row already in the CSV reproduces exactly from
-    *published* (the --verify rule): a bulk file that disagrees with the table
-    is not a source to extend it from. A year already present is left as it is;
-    a year the file does not publish is skipped. Each new row copies the newest
-    row's other columns, with source_url = BULK_URL and retrieval_date = *today*.
-    Returns the rows written.
+    Parameters
+    ----------
+    path : str
+        Path of the reference CSV.
+    published : dict
+        Year mapped to the published value as text, as from
+        `annual_values`.
+    years : Iterable of int
+        Years to append.
+    today : str
+        Retrieval date (YYYY-MM-DD) written to the new rows.
+
+    Returns
+    -------
+    list of dict
+        The rows written.
+
+    Raises
+    ------
+    ValueError
+        If an existing row does not reproduce exactly from `published`;
+        then nothing is written.
+
+    Notes
+    -----
+    A bulk file that disagrees with the table is not a source to extend it
+    from. A year already present is left as it is; a year the file does not
+    publish is skipped. Each new row copies the newest row's other columns,
+    with source_url = BULK_URL and retrieval_date = `today`.
     """
     table = compare(read_reference(path), {y: float(v) for y, v in published.items()})
     bad = [r for r in table if r["verdict"] != "MATCH"]
@@ -250,7 +290,18 @@ def append_years(path: str, published: dict[int, str], years: Iterable[int],
 
 
 def read_reference(path: str) -> dict[int, float]:
-    """The reference CSV as {year: index_value}."""
+    """Read the reference CSV rows of SERIES_ID.
+
+    Parameters
+    ----------
+    path : str
+        Path of the reference CSV.
+
+    Returns
+    -------
+    dict
+        Year (int) mapped to index_value (float).
+    """
     with open(path, encoding="utf-8", newline="") as fh:
         return {int(r["year"]): float(r["index_value"])
                 for r in csv.DictReader(fh)
@@ -259,7 +310,22 @@ def read_reference(path: str) -> dict[int, float]:
 
 def compare(reference: dict[int, float], published: dict[int, float]
             ) -> list[dict[str, object]]:
-    """One row per reference year: the table's value against the published one."""
+    """Compare each reference year's value with the published one.
+
+    Parameters
+    ----------
+    reference : dict
+        Year mapped to the reference CSV value.
+    published : dict
+        Year mapped to the published annual average.
+
+    Returns
+    -------
+    list of dict
+        One row per reference year with year, reference_csv,
+        bls_bulk_file and verdict (MATCH, DIFFERS or MISSING FROM BULK
+        FILE).
+    """
     rows: list[dict[str, object]] = []
     for year in sorted(reference):
         have = reference[year]
@@ -279,11 +345,29 @@ def compare(reference: dict[int, float], published: dict[int, float]
 # =============================================================
 
 def fetch_bulk(tries: int = 5) -> list[str]:
-    """The bulk file, with backoff.
+    """Download the bulk file, backing off between attempts.
 
-    A 403 here means throttled, not forbidden: the same request succeeds again
-    after a pause. Varying the user-agent does not help and only makes the
-    throttle harder to recognise, so the header is held constant on purpose.
+    Parameters
+    ----------
+    tries : int, default 5
+        Number of attempts; the delay starts at 20 s and doubles up to
+        300 s.
+
+    Returns
+    -------
+    list of str
+        The file's lines.
+
+    Raises
+    ------
+    RuntimeError
+        If every attempt fails.
+
+    Notes
+    -----
+    BLS throttles hard: after one successful fetch, every user-agent gets
+    403 for a while. A 403 is therefore a rate limit, not a header
+    problem, and the header is held constant on purpose.
     """
     import time  # local: only this path
     delay, last = 20.0, "no attempt made"
@@ -307,7 +391,19 @@ def fetch_bulk(tries: int = 5) -> list[str]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Print, verify or append CPI-U annual averages against the BLS bulk file."""
+    """Print, verify or append CPI-U annual averages from the bulk file.
+
+    Parameters
+    ----------
+    argv : Sequence of str or None, optional
+        Command-line arguments; sys.argv when None.
+
+    Returns
+    -------
+    int
+        Exit code: 0 on success, 1 if --verify finds a row that does not
+        reproduce or --append refuses to write.
+    """
     ap = argparse.ArgumentParser(
         description="Fetch and verify CPI-U annual averages against BLS.")
     ap.add_argument("--year", type=int, action="append", default=[],

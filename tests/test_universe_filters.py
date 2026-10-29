@@ -1,35 +1,16 @@
-"""test_universe_filters.py - owner_sfh is the stages' one universe definition
+"""Tests for the owner_sfh universe definition in nfip_universes.
 
-COVERS    nfip_universes.{_building_description_codes, explore_filter_clauses,
-          explore_filter_sql, failure_flag_sql, occupancy_predicate, rule_set}
-PINS      -
-FIXTURES  -
-DATA      synthetic only
-REGISTER  CL-4.1; D-K; D3.5 (A-3)
+src/nfip_universes.py defines the owner-occupied SFH sample that the
+stages filter on. The tests pin that owner_sfh is the primary universe and
+moves no filter, that the defining filters and building description codes
+are present, that the manifest rule set records what the run uses, and
+that the WHERE clause and the per-filter failure flags come from one
+clause list.
 
-D3.5 (2026-10-05, A-3): the clause-for-clause comparison of owner_sfh with
-stages 00 and 03 as of commit 47a7d27 was deleted with its git-history reader
-(an export without .git cannot run it). The stages read nfip_universes since,
-so that comparison is a historical result; the text below is kept as written.
-
-PURPOSE
--------
-`src/nfip_universes.py` is the single definition of the owner-occupied SFH
-sample (the mobile_home and rental_sfh universes were removed in CL-4.1). It has
-one obligation that outranks every other:
-
-    under `owner_sfh` it must produce EXACTLY the predicates the pipeline
-    already applies — not equivalent ones, not tidier ones.
-
-`owner_sfh` is the primary universe; its artefacts are frozen, compared against
-baselines and about to be re-frozen. A predicate that is merely *equivalent*
-would be fine in principle and a disaster in practice, because the way anyone
-would notice is a regression test going red weeks later with no obvious cause.
-
-So the owner_sfh clauses are compared **against the stage sources themselves**,
-parsed out of `03_nfip_filters_applied.py` and `00_nfip_data_load.py`, rather
-than against a copy pasted into this file. A copy would drift with the thing it
-is supposed to be pinning.
+Notes
+-----
+Synthetic data only; one test runs SQL under duckdb and is skipped
+without it.
 """
 
 from __future__ import annotations
@@ -49,12 +30,34 @@ import nfip_universes as U  # noqa: E402
 
 
 def _norm(sql: str) -> str:
-    """Whitespace-insensitive form; nothing else is normalised."""
+    """Collapse whitespace in an SQL string; nothing else is normalised.
+
+    Parameters
+    ----------
+    sql : str
+        SQL text.
+
+    Returns
+    -------
+    str
+        The text with each whitespace run replaced by one space.
+    """
     return " ".join(sql.split())
 
 
 def _clauses(sql: str) -> list[str]:
-    """The AND-separated clauses of a predicate, normalised."""
+    """Split a predicate into its top-level AND clauses.
+
+    Parameters
+    ----------
+    sql : str
+        SQL predicate; an AND inside parentheses does not split.
+
+    Returns
+    -------
+    list of str
+        The non-empty clauses, whitespace-normalised.
+    """
     return [_norm(c) for c in re.split(r"\bAND\b(?![^()]*\))", sql) if c.strip()]
 
 
@@ -81,7 +84,7 @@ class TestOnlyTheDefiningFiltersDiffer:
 
     @pytest.mark.parametrize("universe", U.UNIVERSES)
     def test_filter_25_is_applied_everywhere(self, universe):
-        """24 is about the PROPERTY, 25 about the POLICYHOLDER — not redundant."""
+        """Filter 25 applies: 24 concerns the property, 25 the policyholder."""
         assert "tenantIndicator = false" in U.explore_filter_sql(universe)
 
     @pytest.mark.parametrize("universe", U.UNIVERSES)
@@ -123,7 +126,7 @@ class TestBuildingDescriptionCodes:
 
 
 # =============================================================
-# 4. THE MANIFEST RECORD  (D-K K5)
+# 4. THE MANIFEST RECORD
 # =============================================================
 
 class TestRuleSet:
@@ -145,15 +148,14 @@ class TestRuleSet:
                 fn("condo")
 
 # =============================================================
-# 4b. THE CLAUSE LIST AND THE FAILURE FLAG  (EQ22-004)
+# 4b. THE CLAUSE LIST AND THE FAILURE FLAG
 # =============================================================
 
 class TestClauseList:
-    """The WHERE and the per-filter breakdown are built from one list.
+    """Tests that the WHERE and the per-filter breakdown share one list.
 
     Written separately, the two can disagree: a NULL flag counted as "not
-    removed" while the conjunction removes it. That is a property of this
-    list.
+    removed" while the conjunction removes it.
     """
 
     def test_the_sql_is_exactly_the_clauses_joined(self):
@@ -186,15 +188,20 @@ class TestClauseList:
 class TestFailureFlag:
 
     def test_the_flag_treats_null_as_removed(self):
-        """EQ22-004: `WHERE a` keeps a row only when `a` is TRUE, so NULL is a
-        removal. `NOT clause` alone would miss every NULL."""
+        """Check that the flag counts NULL as removed.
+
+        `WHERE a` keeps a row only when `a` is TRUE, so NULL is a removal;
+        `NOT clause` alone would miss every NULL.
+        """
         flag = U.failure_flag_sql("r.agricultureStructureIndicator = false")
         assert flag == ("NOT COALESCE(r.agricultureStructureIndicator = false, "
                         "FALSE)")
 
     def test_the_flag_is_the_negation_of_the_clause_under_duckdb(self):
-        """Checked against a real engine, not reasoned about: for TRUE, FALSE
-        and NULL the flag must be the exact complement of what WHERE keeps."""
+        """Check under duckdb that the flag complements what WHERE keeps.
+
+        The test covers TRUE, FALSE and NULL.
+        """
         duckdb = pytest.importorskip("duckdb")
         con = duckdb.connect()
         con.execute("CREATE TABLE t(id INTEGER, a BOOLEAN)")

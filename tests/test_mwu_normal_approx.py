@@ -1,38 +1,24 @@
-"""test_mwu_normal_approx.py - the tie-aware Mann-Whitney U of sq2_core
+"""Tests for the tie-aware Mann-Whitney U of sq2_core.
 
-COVERS    sq2_core.{average_ranks, mwu_normal_approx}
-PINS      -
-FIXTURES  -
-DATA      synthetic only
-REGISTER  -
+Ranking tied values ordinally would bias both the U statistic and its
+normal-approximation p-value. CER == 1.0 for every full-exit unit, so ties
+are guaranteed in the FL/AZ, coastal/inland and income-group comparisons.
+The tests pin sq2_core.average_ranks and mwu_normal_approx to average
+(mid-) ranks and cross-check them against scipy when it is available.
 
-Regression tests for the tie-aware Mann-Whitney U in src/sq2_core.py.
+Notes
+-----
+Synthetic data only. The file also runs without pytest::
 
-Run standalone (no pytest required):
     python tests/test_mwu_normal_approx.py
-or, if pytest is installed:
-    pytest tests/test_mwu_normal_approx.py
-
-Why this exists
----------------
-mwu_normal_approx previously ranked tied values ORDINALLY, which biases both the
-U statistic and its normal-approx p-value whenever ties are present. CER == 1.0 for
-every full-exit unit, so ties are GUARANTEED in the FL/AZ, coastal/inland and
-income-group comparisons. These tests pin the average-rank (mid-rank) behaviour so
-the bug cannot silently return, and cross-check against scipy when it is available.
-
-The functions lived in src/10_SQ2_indicators.py as _mwu_normal_approx /
-_average_ranks until 2026-08-02 and moved to the SQ2 family core, which is where
-the SQ3 contrasts already reached for them. The arithmetic is unchanged; these
-tests are pointed at the new address rather than at the stage that re-imports it.
 """
 import os
 import sys
 
 import numpy as np
 
-# sq2_core carries no pipeline number, so it is a NORMAL import. It is
-# side-effect-free (pure functions and constants), so this runs nothing.
+# sq2_core has no stage number, so a normal import works; importing it has
+# no side effects.
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 
@@ -86,7 +72,7 @@ def test_mwu_empty_group_returns_nan():
 
 
 def test_mwu_cer_style_ties_match_scipy():
-    # CER == 1.0 for full-exit units: heavy exact ties across BOTH groups.
+    # CER == 1.0 for full-exit units: heavy exact ties across both groups.
     rng = np.random.default_rng(0)
     x = np.concatenate([np.ones(20), rng.uniform(0.0, 0.5, 10)])
     y = np.concatenate([np.ones(5), rng.uniform(0.0, 0.5, 25)])

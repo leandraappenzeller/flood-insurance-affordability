@@ -1,43 +1,20 @@
-"""test_sq2_iut.py - the intersection-union rule and the jump quarantine
+"""Tests for the H3 intersection-union rule and the level-jump quarantine.
 
-COVERS    10_SQ2_threshold.{assign_h3_verdict, fit_regime_ols, hc0_vcov,
-          regime_relationship}; core_io.load_sibling
-PINS      -
-FIXTURES  tr, summary
-DATA      reads tracked output/ tables
-REGISTER  C1; C2; D-C; D-D
+In 10_SQ2_threshold.py, H3 ("deterioration strengthens above tau") is a
+conjunction: beta_above > 0 and delta_beta > 0, with a fifth verdict for
+a slope that steepens toward a non-adverse slope. The level-jump test is
+computed and reported but reaches no verdict (docs/decisions_sq2.md,
+D-C and D-D). The tests pin both rules.
 
-PURPOSE
--------
-Two decisions of 2026-08-20 meet in Stage 4:
-
-  D-C  H3 means "deterioration STRENGTHENS above tau", which is a CONJUNCTION:
-       beta_above > 0 AND delta_beta > 0. The verdict rule gains a fifth
-       category for the case the old four could not express -- the slope
-       steepens, but toward a non-adverse slope.
-  D-D  A level-jump test is computed and reported, and reaches NO verdict.
-
-Those pull in opposite directions: one adds an input to the verdict, the other
-adds a number that must never become one. This file pins both.
-
-WHY THE VERDICT TESTS ARE SYNTHETIC
-------------------------------------
-assign_h3_verdict is a pure function of five booleans. Driving it from real
-estimates would test whichever combinations this dataset happens to produce --
-and the case D-C exists for (slope up, beta_above <= 0) is exactly the one that
-might not occur. All 2^5 combinations are enumerated instead, so every branch is
-reached whatever the data does.
-
-WHY THE JUMP TEST GETS A MUTATION TEST
----------------------------------------
-"The verdict does not read the jump" cannot be proved by reading the call site
-once -- a later edit could add it. So the jump p is driven across its whole range
-on a real result dict and the verdict is asserted unchanged. That fails loudly if
-anyone wires it in.
-
-RUN
----
-  conda run -n python_course python -m pytest tests/test_sq2_iut.py -v
+Notes
+-----
+The verdict tests enumerate all 2^5 inputs of the pure verdict function,
+because real estimates might never produce the case the fifth verdict
+exists for (slope up, beta_above <= 0). The jump test is a mutation test:
+it drives the jump p across its whole range on the tracked rows of
+output/tables/sq2/primary/threshold_h3_summary.csv and asserts that the
+verdict does not move. Tests that read that table are skipped when it is
+absent.
 """
 
 from __future__ import annotations
@@ -63,18 +40,35 @@ SUMMARY = os.path.join(SQ2_TABLE_DIR, "threshold_h3_summary.csv")
 
 @pytest.fixture(scope="module")
 def tr():
-    """10_SQ2_threshold.py, loaded once for the module."""
+    """Load 10_SQ2_threshold.py once for the module.
+
+    Returns
+    -------
+    module
+        The loaded stage module.
+    """
     return core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_iut_test")
 
 
 @pytest.fixture(scope="module")
 def summary(sq2_threshold_summary) -> pd.DataFrame:
-    """threshold_h3_summary.csv (the shared fixture)."""
+    """Return the H3 threshold summary from the shared conftest fixture.
+
+    Parameters
+    ----------
+    sq2_threshold_summary : pandas.DataFrame
+        The shared fixture; it skips when the file is absent.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The rows of threshold_h3_summary.csv.
+    """
     return sq2_threshold_summary
 
 
 # =============================================================
-# D-C — the five verdicts, every branch reached
+# The five H3 verdicts, every branch reached
 # =============================================================
 
 def test_there_are_exactly_five_verdicts(tr):
@@ -108,7 +102,7 @@ def test_every_combination_yields_a_known_verdict(tr):
         # B — no threshold, whatever the slope components say
         (True, True, False, True, True, "H3_VERDICT_NO_THRESHOLD"),
         (True, True, False, False, False, "H3_VERDICT_NO_THRESHOLD"),
-        # C1 — THE D-C CASE: slope steepens, but not toward an adverse slope
+        # C1 — the fifth verdict: slope steepens, but not toward an adverse slope
         (True, True, True, False, True, "H3_VERDICT_SLOPE_UP_BUT_NOT_ADVERSE"),
         # C2 — no steepening; beta_above alone cannot rescue it
         (True, True, True, True, False, "H3_VERDICT_NO_SLOPE_INCREASE"),
@@ -135,14 +129,13 @@ def test_support_requires_both_components(tr):
 
 
 # =============================================================
-# D-D — the jump test reaches no verdict
+# The jump test reaches no verdict
 # =============================================================
 
 
 @pytest.mark.parametrize("jump_p", [0.0, 1e-12, 0.0001, 0.01, 0.049, 0.05, 0.5, 0.95, 1.0])
 def test_verdict_is_invariant_to_the_jump_p(tr, summary, jump_p):
-    """MUTATION TEST. Drive the jump p across its whole range on every real row
-    and re-derive the verdict; nothing may move."""
+    """Check that the verdict of every real row ignores the jump statistics."""
     for _, row in summary.iterrows():
         r = dict(row)
         before = tr.assign_h3_verdict(
@@ -164,10 +157,9 @@ def test_verdict_is_invariant_to_the_jump_p(tr, summary, jump_p):
 
 
 def test_the_jump_delta_method_vector_is_right(tr):
-    """g = (-1, +1, -tau, +tau) reproduces J exactly from the coefficients.
+    """Check that g = (-1, +1, -tau, +tau) reproduces J from the coefficients.
 
-    Checked by construction rather than by trusting the formula: if g were wrong
-    the SE would be wrong in a way no other test would notice.
+    A wrong g would give a wrong SE that no other test would notice.
     """
     rng = np.random.default_rng(5)
     n = 400
@@ -188,7 +180,7 @@ def test_the_jump_delta_method_vector_is_right(tr):
 
 
 def test_controlled_rows_report_no_jump(summary):
-    """C2.2 setting: bivariate rows only; controlled rows are NaN plus the note."""
+    """Check that only bivariate rows carry a jump p; controlled rows get a note."""
     controlled = summary[summary["n_controls"] > 0]
     bivariate = summary[summary["n_controls"] == 0]
     assert len(controlled) and len(bivariate)

@@ -1,47 +1,17 @@
-"""test_stage07_repair.py - 07 reconstructs a whole partition or nothing
+"""Tests that 07_acs_nfip_match.py reconstructs a whole partition or nothing.
 
-COVERS    07_acs_nfip_match.{interpolate_median_from_b19001,
-          counting_unit_label, diagnose_unmatched_tracts, match_acs,
-          rescue_vintage_tracts, stage_inputs} +1 more;
-          core_geo.{classify_vintage_topology, ct_tract_map}
-PINS      -
-FIXTURES  crosswalk, acs_frame
-DATA      needs the Census files in data/raw; 4 of 26 ids skip without it
-REGISTER  -
+The exact-partition rescue of retired 2010 tracts is exact only if every
+official successor is present. The tests pin the completeness guard (a
+successor absent from ACS, a successor missing a field, a summed
+distribution with no usable median), the absence of a fallback estimator,
+the exact-method stamp, that every candidate comes back in exactly one
+outcome, and that the income bases are independent of their order.
 
-WHAT THIS PROVES.
-
-The exact-partition vintage methodology is exact only if the partition is
-COMPLETE. Summing whichever official successors happen to carry ACS data would
-reconstruct a legacy tract with two successors and one usable one from a
-sub-area and still label it exact — 14 such tracts in 2023 and 16 in 2024 on
-the canonical data; an area-weighted average of successor medians as a fallback
-for when the grouped-data median fails would be a second estimator, the one the
-exact-partition rule refuses everywhere.
-
-Both are now refusals: a reconstruction that cannot be done exactly is a data
-insufficiency, not permission to change estimator. These tests pin
-
-  1. THE COMPLETENESS GUARD, in each way it can fire — a successor absent from
-     ACS, a successor present but missing a field the reconstruction reads, and
-     a summed distribution that yields no usable median;
-  2. THAT NO SECOND ESTIMATOR EXISTS, behaviourally and in the source: the
-     function does not read the land-area column, so there is nothing to weight
-     by;
-  3. THAT THE PROVENANCE IS TRUE — INCOME_RESCUE_METHOD_EXACT appears only on a
-     row whose median is exactly what the grouped-data formula returns for its
-     own summed brackets;
-  4. THAT NOTHING VANISHES: every vintage candidate comes back in exactly one
-     outcome, with the reason for each refusal persisted;
-  5. THAT THE INCOME BASES ARE INDEPENDENT — match_acs copies its input, so no
-     basis inherits another's harmonised keys and the order of the bases cannot
-     change any output.
-
-These tests WRITE NOTHING outside tmp_path.
-
-RUN
----
-  python -m pytest tests/test_stage07_repair.py -v
+Notes
+-----
+Mostly synthetic data written under tmp_path; nothing is written
+elsewhere. TestIncomeBasisOrderInvariance needs the two Census files in
+data/raw and is skipped without them.
 """
 
 from __future__ import annotations
@@ -72,6 +42,20 @@ needs_census = pytest.mark.skipif(
 
 
 def _load_stage(filename: str, alias: str):
+    """Import a src/ module by file name.
+
+    Parameters
+    ----------
+    filename : str
+        File name of the module in src/.
+    alias : str
+        Module name to import it under.
+
+    Returns
+    -------
+    module
+        The imported module.
+    """
     return helpers.load_stage(filename, alias)
 
 
@@ -79,7 +63,7 @@ EQ = _load_stage("07_acs_nfip_match.py", "_repair_eq")
 
 
 # ===========================================================================
-# FIXTURE: one legacy tract for every outcome the routing has to produce
+# FIXTURE: one legacy tract per routing outcome
 # ===========================================================================
 # Columns are the ones core_geo reads. AREALAND_TRACT_10 is the legacy tract's
 # whole land area; AREALAND_PART is this row's intersection.
@@ -112,12 +96,36 @@ ALL_CANDIDATES = RESCUED + MISSING_SUCCESSOR + DEGENERATE + ALLOCATION
 
 @pytest.fixture()
 def crosswalk(tmp_path):
-    """A synthetic crosswalk file under tmp_path."""
+    """Write the synthetic crosswalk under tmp_path.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Temporary directory from pytest.
+
+    Returns
+    -------
+    str
+        Path of the crosswalk file.
+    """
     return helpers.write_crosswalk(tmp_path, _HEADER, _ROWS)
 
 
 def _acs_row(fips, hh=10.0):
-    """One ACS row with a usable, deliberately simple bracket distribution."""
+    """Build one ACS row with a simple, usable bracket distribution.
+
+    Parameters
+    ----------
+    fips : str
+        Tract GEOID.
+    hh : float, default 10.0
+        Households, all in the lowest bracket.
+
+    Returns
+    -------
+    dict
+        B19001 bracket counts, fips11, median_hh_income and hh_total.
+    """
     row = {c: 0.0 for c in EQ.B19001_COLS}
     row["hh_lt10k"] = hh
     row["fips11"] = fips
@@ -128,11 +136,18 @@ def _acs_row(fips, hh=10.0):
 
 @pytest.fixture()
 def acs_frame():
-    """Synthetic ACS rows: one successor absent, one missing a field."""
+    """Build synthetic ACS rows for the crosswalk successors.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per successor present in ACS; one successor is absent, one
+        lacks a bracket and one has an all-zero distribution.
+    """
     rows = [
         _acs_row("30000000100"),
         _acs_row("30000000201"), _acs_row("30000000202"),
-        # 30000000302 is deliberately ABSENT: the partition cannot be completed.
+        # 30000000302 is absent, so its partition cannot be completed.
         _acs_row("30000000301"),
         _acs_row("30000000401"), _acs_row("30000000402"),
         _acs_row("30000000600"),
@@ -149,6 +164,23 @@ def acs_frame():
 
 
 def _run(crosswalk_path, acs, legacy_ids=None):
+    """Run the bracket rescue on a set of legacy tracts.
+
+    Parameters
+    ----------
+    crosswalk_path : str
+        Path of the crosswalk file.
+    acs : pandas.DataFrame
+        ACS rows of the successors.
+    legacy_ids : list of str or None, optional
+        Legacy tracts to rescue; all candidates when None.
+
+    Returns
+    -------
+    tuple of pandas.DataFrame
+        Rescued tracts and the other candidates, as returned by
+        rescue_vintage_tracts.
+    """
     ids = list(ALL_CANDIDATES if legacy_ids is None else legacy_ids)
     df_vintage = pd.DataFrame({"fips11": ids, "n_policies": [10.0] * len(ids)})
     topo = core_geo.classify_vintage_topology(crosswalk_path)
@@ -157,35 +189,53 @@ def _run(crosswalk_path, acs, legacy_ids=None):
 
 
 def _outcome_of(rest, fips):
+    """Return the outcome and refusal reason of one refused tract.
+
+    Parameters
+    ----------
+    rest : pandas.DataFrame
+        Refused frame from `_run`.
+    fips : str
+        Legacy tract GEOID, which must appear exactly once.
+
+    Returns
+    -------
+    tuple
+        The tract's vintage_outcome and vintage_unrescued_reason.
+    """
     row = rest.loc[rest["fips11"] == fips]
     assert len(row) == 1, f"{fips} appears {len(row)} times in the refused frame"
     return row["vintage_outcome"].iloc[0], row["vintage_unrescued_reason"].iloc[0]
 
 
 # ===========================================================================
-# 1-4. THE COMPLETENESS GUARD
+# THE COMPLETENESS GUARD
 # ===========================================================================
 class TestTheCompletenessGuard:
 
     def test_a_complete_partition_is_still_reconstructed(self, crosswalk, acs_frame):
-        """The approved methodology has not narrowed: an exact partition whose
-        successors are all present is reconstructed exactly as before."""
+        """Reconstruct an exact partition whose successors are all present."""
         rescued, _ = _run(crosswalk, acs_frame)
         assert set(rescued["fips11"]) == set(RESCUED)
         assert rescued["median_hh_income"].gt(0).all()
 
     def test_a_missing_successor_refuses_the_whole_tract(self, crosswalk, acs_frame):
-        """The defect this guard exists for: one of two official successors has
-        no ACS row, so the sum would describe a sub-area of the legacy tract
-        while claiming to describe all of it."""
+        """Refuse a tract when one of two successors has no ACS row.
+
+        The sum would describe a sub-area of the legacy tract while claiming
+        to describe all of it.
+        """
         rescued, rest = _run(crosswalk, acs_frame)
         assert "10000000300" not in set(rescued["fips11"])
         assert _outcome_of(rest, "10000000300") == (
             EQ.VINTAGE_UNRESCUED, EQ.UNRESCUED_MISSING_SUCCESSOR_ACS)
 
     def test_a_successor_missing_one_field_is_not_usable(self, crosswalk, acs_frame):
-        """The successor exists and even has a median, but one bracket is NaN. A
-        median-only check would accept it and sum a distribution with a hole."""
+        """Refuse a successor that has a median but one NaN bracket.
+
+        A median-only check would accept it and sum a distribution with a
+        hole.
+        """
         rescued, rest = _run(crosswalk, acs_frame)
         assert "10000000400" not in set(rescued["fips11"])
         assert _outcome_of(rest, "10000000400") == (
@@ -193,24 +243,24 @@ class TestTheCompletenessGuard:
 
     def test_a_degenerate_distribution_is_refused_not_approximated(
             self, crosswalk, acs_frame):
-        """The partition is complete but the summed brackets hold no households,
-        so no grouped-data median can be formed. That is a data insufficiency,
-        not a licence to reach for another estimator."""
+        """Refuse a complete partition whose summed brackets are empty.
+
+        No grouped-data median can be formed, and no other estimator may
+        replace it.
+        """
         rescued, rest = _run(crosswalk, acs_frame)
         assert "10000000500" not in set(rescued["fips11"])
         assert _outcome_of(rest, "10000000500") == (
             EQ.VINTAGE_UNRESCUED, EQ.UNRESCUED_DEGENERATE_BRACKETS)
 
     def test_a_refused_tract_carries_no_income_at_all(self, crosswalk, acs_frame):
-        """A partial reconstruction must not leak out through the refused frame:
-        no median, no bracket counts, nothing to mistake for a result."""
+        """Leave no median or bracket count on a refused tract."""
         _, rest = _run(crosswalk, acs_frame)
         for col in ["median_hh_income", "hh_total"] + list(EQ.B19001_COLS):
             assert col not in rest.columns or rest[col].isna().all()
 
     def test_successors_are_compared_as_sets_not_as_counts(self, crosswalk, acs_frame):
-        """A duplicated usable successor must not stand in for the missing one,
-        which is exactly what comparing counts would allow."""
+        """Keep a duplicated successor from standing in for a missing one."""
         doubled = pd.concat(
             [acs_frame, acs_frame[acs_frame["fips11"] == "30000000301"]],
             ignore_index=True)
@@ -220,16 +270,18 @@ class TestTheCompletenessGuard:
 
 
 # ===========================================================================
-# 5-6. NO SECOND ESTIMATOR, AND HONEST PROVENANCE
+# NO SECOND ESTIMATOR, AND HONEST PROVENANCE
 # ===========================================================================
 class TestNoSecondEstimator:
 
 
     def test_exact_provenance_means_the_grouped_method_actually_ran(
             self, crosswalk, acs_frame):
-        """Every rescued row's median IS what the grouped-data formula returns
-        for that row's own summed brackets, so the stamp cannot end up
-        describing a number some other method produced."""
+        """Stamp a row exact only if its median is the grouped-data median.
+
+        The median of every rescued row must equal what the formula returns
+        for the row's own summed brackets.
+        """
         rescued, _ = _run(crosswalk, acs_frame)
         assert (rescued["income_rescue_method"] == EQ.INCOME_RESCUE_METHOD_EXACT).all()
         for _, row in rescued.iterrows():
@@ -252,7 +304,7 @@ class TestNoSecondEstimator:
 
 
 # ===========================================================================
-# 13. THE ACCOUNTING
+# THE ACCOUNTING
 # ===========================================================================
 class TestEveryCandidateIsAccountedFor:
 
@@ -274,15 +326,14 @@ class TestEveryCandidateIsAccountedFor:
 
     def test_an_allocation_exclusion_carries_no_failure_reason(
             self, crosswalk, acs_frame):
-        """A deliberate methodological exclusion is not a data gap and must not
-        be labelled with one of the unrescued reasons."""
+        """Give a deliberate allocation exclusion no data-gap reason."""
         _, rest = _run(crosswalk, acs_frame)
         alloc = rest[rest["vintage_outcome"] == EQ.VINTAGE_REQUIRES_ALLOCATION]
         assert alloc["vintage_unrescued_reason"].isna().all()
 
 
 # ===========================================================================
-# 9-11. PERSISTED PROVENANCE
+# PERSISTED PROVENANCE
 # ===========================================================================
 class TestTheUnmatchedFilePersistsItsProvenance:
 
@@ -296,8 +347,11 @@ class TestTheUnmatchedFilePersistsItsProvenance:
             assert col in out.columns, f"{col} is not on the classified frame"
 
     def test_an_empty_year_carries_the_same_schema(self):
-        """Concatenating an empty year with a populated one must not drop a
-        column — that is how a persisted schema changes silently."""
+        """Give an empty year the same columns as a populated one.
+
+        Otherwise concatenating the years would change the persisted schema
+        silently.
+        """
         empty = pd.DataFrame({"fips11": [], "n_policies": []})
         out = EQ.diagnose_unmatched_tracts(empty, set(), 2024)
         for col in self.PERSISTED:
@@ -305,7 +359,7 @@ class TestTheUnmatchedFilePersistsItsProvenance:
 
 
 # ===========================================================================
-# 12. THE DIAGNOSTIC POPULATION
+# THE DIAGNOSTIC POPULATION
 # ===========================================================================
 class TestTheDiagnosticSeesAllOfTheGeography:
 
@@ -315,8 +369,11 @@ class TestTheDiagnosticSeesAllOfTheGeography:
             assert label in EQ.VINTAGE_DIAGNOSTIC_CATEGORIES
 
     def test_the_pivot_runs_on_outcomes_other_than_rescued(self, capsys):
-        """The population is the geography, not the subset that turned out to be
-        reconstructible: a table holding only refused tracts must still pivot."""
+        """Pivot a table that holds only refused tracts.
+
+        The population is the whole geography, not the reconstructible
+        subset.
+        """
         rows = []
         for year in (2023, 2024):
             for i, cat in enumerate((EQ.VINTAGE_REQUIRES_ALLOCATION,
@@ -341,13 +398,15 @@ class TestTheDiagnosticSeesAllOfTheGeography:
 
 
 # ===========================================================================
-# 7-8. INCOME-BASIS INDEPENDENCE
+# INCOME-BASIS INDEPENDENCE
 # ===========================================================================
 @needs_census
 class TestIncomeBasisOrderInvariance:
-    """match_acs harmonises geography on its input frame. Sharing that frame
-    across bases made the second basis inherit the first basis's renamed keys —
-    visible in the canonical log as '282 of 286 renamed' followed by '0 of 4'."""
+    """Check that each income basis is independent of the order of the bases.
+
+    match_acs harmonises geography, so a shared input frame would let the
+    second basis inherit the first basis's renamed keys.
+    """
 
     MOE = {"B19013": "median_hh_income_moe",
            "B25119_owner": "median_hh_income_owner_moe"}
@@ -356,8 +415,11 @@ class TestIncomeBasisOrderInvariance:
 
     @staticmethod
     def _paths(tmp_path):
-        """A legacy Connecticut tract that the official rename maps, one plain
-        tract that matches ACS, and one that does not."""
+        """Build a Step C frame and the ACS files for the matching tests.
+
+        The frame holds a legacy Connecticut tract that the official rename
+        maps, one tract that matches ACS and one that does not.
+        """
         ct_map = core_geo.ct_tract_map(XWALK, CTREL)
         legacy, planning = sorted(ct_map.items())[0]
 
@@ -400,9 +462,10 @@ class TestIncomeBasisOrderInvariance:
         return df.sort_values("fips11").reset_index(drop=True)[sorted(df.columns)]
 
     def test_the_caller_frame_is_not_modified(self, tmp_path):
-        """Each basis must begin from an independent Step C frame. If match_acs
-        writes through to its argument, basis two starts where basis one
-        stopped."""
+        """Leave the caller's Step C frame unchanged after match_acs.
+
+        Otherwise the second basis would start where the first stopped.
+        """
         df_tract, acs_path, raw_path = self._paths(tmp_path)
         before = df_tract.copy(deep=True)
         self._match("B19013", df_tract, acs_path, raw_path)
@@ -410,9 +473,11 @@ class TestIncomeBasisOrderInvariance:
 
     @pytest.mark.parametrize("basis", ["B19013", "B25119_owner"])
     def test_each_basis_is_identical_in_either_order(self, basis, tmp_path):
-        """Run both bases in both orders on the same Step C frame and compare
-        each basis with itself: row set, counts, keys, premium statistics, ACS
-        income and every provenance column."""
+        """Produce identical matched and unmatched frames in either order.
+
+        Both bases run in both orders on the same Step C frame, and each
+        basis is compared with itself.
+        """
         df_tract, acs_path, raw_path = self._paths(tmp_path)
 
         forward = {}
@@ -431,8 +496,10 @@ class TestIncomeBasisOrderInvariance:
 
     def test_the_ct_report_describes_this_basis_not_the_previous_one(
             self, tmp_path, capsys):
-        """The console diagnostic is what a reader audits the rename with, so it
-        has to state what THIS basis renamed."""
+        """Report in the CT console line what this basis renamed.
+
+        A reader audits the rename with that line.
+        """
         df_tract, acs_path, raw_path = self._paths(tmp_path)
         for b in ("B19013", "B25119_owner"):
             self._match(b, df_tract, acs_path, raw_path)
@@ -445,7 +512,7 @@ class TestIncomeBasisOrderInvariance:
 
 
 # ===========================================================================
-# 14. STAGE INPUTS
+# STAGE INPUTS
 # ===========================================================================
 class TestTheStageDeclaresEverythingItReads:
 
@@ -479,7 +546,7 @@ class TestTheStageDeclaresEverythingItReads:
 
 
 # ===========================================================================
-# 17. TERMINOLOGY
+# TERMINOLOGY
 # ===========================================================================
 class TestSnapshotTerminology:
 

@@ -1,32 +1,16 @@
-"""test_pure_helpers.py - the SQ2 indicators' pure helpers
+"""Tests for the pure helpers of the SQ2 dynamic indicators.
 
-COVERS    10_SQ2_indicators; sq2_core.{_signed_rel_change, holm_pvalues,
-          indicators_from_component_sums, rows_by_group, safe_ratio}
-PINS      -
-FIXTURES  -
-DATA      synthetic only
-REGISTER  -
+The tests cover what tests/test_dynamic_indicators.py does not: safe
+division, signed relative change, the dii_sign parameter, the trimmed
+mean, the central-tendency dispatch, Holm adjustment, sample masks and
+cluster row indexing. The shared helpers come from sq2_core (`core`); the
+trimmed mean, the dispatch and the sample masks are the stage's own and
+come from 10_SQ2_indicators.py, loaded by path.
 
-Unit tests for pure helpers of the SQ2 dynamic indicators that the main suite
-(tests/test_dynamic_indicators.py) does NOT already cover: safe division, signed
-relative change, the dii_sign parameter of the indicator formulas, trimmed mean,
-central-tendency dispatch, Holm adjustment, sample masks, and cluster row-indexing.
-Weighted quantiles, build_panel margins, and the indicator values themselves are
-covered there and are deliberately not duplicated here.
-
-The helpers live in TWO modules, and the split is the point:
-
-  src/sq2_core.py             the shared SQ2 vocabulary — the indicator formulas
-                              and the resampling / rank machinery that SQ3 and SQ4
-                              also call. Reached by a normal import (`core` below).
-  src/10_SQ2_indicators.py    what is genuinely this stage's own — the trimmed
-                              mean, the central-tendency dispatch and the sample
-                              masks. Still loaded by path (numeric filename).
-
-Run standalone (no pytest required):
-    python tests/test_pure_helpers.py
-or, if pytest is installed:
-    pytest tests/test_pure_helpers.py
+Notes
+-----
+Synthetic data only. Runs under pytest or standalone with
+``python tests/test_pure_helpers.py``.
 """
 import importlib.util
 import os
@@ -38,7 +22,7 @@ import pandas as pd
 _SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
 sys.path.insert(0, _SRC)
 
-# The SQ2 family core: side-effect-free, so importing it runs nothing.
+# Importing sq2_core runs nothing.
 import sq2_core as core
 
 _MOD_PATH = os.path.join(_SRC, "10_SQ2_indicators.py")
@@ -52,8 +36,8 @@ _spec.loader.exec_module(sq2)
 # --------------------------------------------------------------------------- #
 def test_safe_ratio_guards_zero_and_negative_denominators():
     assert core.safe_ratio(6.0, 3.0) == 2.0
-    assert np.isnan(core.safe_ratio(1.0, 0.0))      # zero denom -> NaN, never fabricated
-    assert np.isnan(core.safe_ratio(1.0, -1.0))     # negative denom -> NaN
+    assert np.isnan(core.safe_ratio(1.0, 0.0))      # zero denominator -> NaN
+    assert np.isnan(core.safe_ratio(1.0, -1.0))     # negative denominator -> NaN
     out = core.safe_ratio([4.0, 6.0, 1.0], [2.0, 0.0, -3.0])
     assert np.allclose(out, [2.0, np.nan, np.nan], equal_nan=True)
 
@@ -72,8 +56,8 @@ def test_signed_rel_change_sign_and_guard():
 
 
 # --------------------------------------------------------------------------- #
-# core.indicators_from_component_sums — the dii_sign parameter (M4) + NaN guard.
-# (The indicator *values* are pinned in test_dynamic_indicators.py via rollup_geo.)
+# core.indicators_from_component_sums: the dii_sign parameter and NaN guard.
+# test_dynamic_indicators.py pins the indicator values.
 # --------------------------------------------------------------------------- #
 _SUMS = {
     "n_policies_y0": 100.0, "n_policies_y1": 90.0,

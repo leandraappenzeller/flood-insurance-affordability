@@ -1,14 +1,12 @@
-"""test_labels.py - the glossary is complete
+"""Tests that the glossary in src/labels.py is complete.
 
-COVERS    labels
-PINS      -
-FIXTURES  -
-DATA      synthetic only
-REGISTER  CL-4.3
+src/labels.py is the one source of every human-readable label. A key
+without a label, a unit or a definition would put an empty string on an
+axis or into a *_label column, so every key must carry all three.
 
-src/labels.py is the one source of every human-readable label (CL-4.3). A key
-without a label, a unit or a definition would put an empty string on an axis
-or into a *_label column, so every key must carry all three.
+Notes
+-----
+Reads only the labels module.
 """
 
 from __future__ import annotations

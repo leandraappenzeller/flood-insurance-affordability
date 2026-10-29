@@ -1,13 +1,13 @@
-"""test_figures_full_run.py - a full 13_figures run with every draw stubbed
+"""Tests for a full 13_figures run with every draw stubbed.
 
-COVERS    13_figures.run
-PINS      monkeypatched: FIGURES
-FIXTURES  fig
-DATA      synthetic only
-REGISTER  -
+The tests run src/13_figures.py end to end with each registered draw
+replaced by a stub and check what the run writes, what the manifest
+records and the exit code.
 
-A full run of src/13_figures.py with every draw stubbed: what it writes,
-what the manifest records, and the exit code."""
+Notes
+-----
+Synthetic data only; the `fig` fixture monkeypatches FIGURES.
+"""
 
 import dataclasses
 import hashlib
@@ -26,7 +26,18 @@ sys.path[:0] = [SRC, ROOT]
 
 @pytest.fixture()
 def fig(monkeypatch):
-    """13_figures.py with every registered draw replaced by a stub that writes a file."""
+    """Load 13_figures.py with every registered draw stubbed.
+
+    Parameters
+    ----------
+    monkeypatch : pytest.MonkeyPatch
+        Clears FIA_PAIR and FIA_UNIVERSE and replaces FIGURES.
+
+    Returns
+    -------
+    module
+        The loaded module; each stub draw writes its output file name.
+    """
     spec = importlib.util.spec_from_file_location(
         "figures_full_run_probe", os.path.join(SRC, "13_figures.py"))
     module = importlib.util.module_from_spec(spec)
@@ -44,7 +55,17 @@ def fig(monkeypatch):
 
 
 def _materialise_inputs(fig, base):
-    """Every declared input, with its declared columns as a header."""
+    """Write every declared input under a base directory.
+
+    Each file holds only its declared columns as a header, with no rows.
+
+    Parameters
+    ----------
+    fig : module
+        The loaded 13_figures module.
+    base : str
+        Directory to write the inputs under.
+    """
     columns: dict[str, set] = {}
     for f in fig.FIGURES:
         for inp in f.inputs.values():
@@ -62,6 +83,20 @@ def _materialise_inputs(fig, base):
 
 
 def _manifest(fig, base):
+    """Read the run manifest that 13_figures wrote.
+
+    Parameters
+    ----------
+    fig : module
+        The loaded 13_figures module.
+    base : str
+        Directory the run wrote under.
+
+    Returns
+    -------
+    dict
+        The parsed manifest.
+    """
     with open(os.path.join(base, *fig.MANIFEST_PATH.split("/")), encoding="utf-8") as fh:
         return json.load(fh)
 

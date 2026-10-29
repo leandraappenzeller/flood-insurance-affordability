@@ -1,26 +1,17 @@
-"""test_provenance_rollout.py - the provenance standard on stages 00-08
+"""Tests for the provenance standard on stages 00-08.
 
-COVERS    04_acs_data_load.stage_inputs; core_io.{StageInput,
-          assert_inputs_not_stale, assert_producer_inputs_current, git_state,
-          recorded_input_hashes, require_clean_working_tree} +2 more
-PINS      runs git (git history / working-tree state)
-FIXTURES  fixture_repo
-DATA      reads tracked output/ tables
-REGISTER  D1; F-28
+Stages 00-08 carry the SQ1 provenance standard: a manifest where a stage
+writes an artefact, a clean-tree guard, a staleness guard and a
+fixed-path log. Without running a stage, the tests check that each stage
+declares the right shape (inputs, manifest path, log path, CLI escapes)
+and that the guards and the manifest writer of core_io behave correctly
+on planted fixtures. 01, 02 and 05 write no artefact and so have no
+manifest.
 
-Stages 00–08 carry the SQ1 provenance standard: a manifest where a stage writes
-an artefact, a clean-tree guard, a staleness guard, a fixed-path log. This
-module checks it at the level it can be checked without running the pipeline —
-the declarations each stage makes, and the guard machinery behaving on
-FIXTURES.
-
-WHAT IS AND IS NOT ASSERTED HERE. The real manifests materialise at the author's
-next full pipeline run; nothing here runs a stage. What is asserted is that each
-stage DECLARES the right shape (inputs, manifest path, log path, CLI escapes),
-and that the three guards behave correctly on planted fixtures.
-
-Three stages deliberately have NO manifest — 01, 02 and 05 write no artefact —
-and that absence is asserted rather than left to be noticed.
+Notes
+-----
+Synthetic fixtures in tmp_path, including a throwaway git repository;
+the tests run git.
 """
 
 from __future__ import annotations
@@ -44,6 +35,20 @@ import core_io  # noqa: E402 — path set above
 
 
 def _load(filename: str, alias: str):
+    """Import a numbered stage module by path and register it.
+
+    Parameters
+    ----------
+    filename : str
+        File name under src/.
+    alias : str
+        Module name to register in sys.modules.
+
+    Returns
+    -------
+    module
+        The executed module.
+    """
     spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC, filename))
     assert spec is not None and spec.loader is not None
     m = importlib.util.module_from_spec(spec)
@@ -108,13 +113,15 @@ class TestEveryStageDeclaresTheStandard:
             assert i.produced_by, f"{filename}: an input names no producer"
 
     def test_the_download_stage_declares_no_file_inputs(self) -> None:
-        """04 takes an API endpoint and a key — neither is a hashable file."""
+        """04 takes an API endpoint and a key, neither of them a hashable file."""
         m = _load("04_acs_data_load.py", "prov_04_inputs")
         assert m.stage_inputs(_REPO) == []
 
     def test_the_download_stage_force_goes_through_the_guard(self) -> None:
-        """F-28 (D1): --force reaches core_io.assert_inputs_not_stale like every
-        stage's; with no declared inputs the guard returns [] either way."""
+        """04's --force reaches core_io.assert_inputs_not_stale like every stage's.
+
+        With no declared inputs the guard returns [] either way.
+        """
         src = Path(os.path.join(_REPO, "src", "04_acs_data_load.py")).read_text(encoding="utf-8")
         assert "core_io.assert_inputs_not_stale(_inputs, _base, force," in src
         assert "_stale: list = []" not in src
@@ -127,13 +134,38 @@ class TestEveryStageDeclaresTheStandard:
 # =============================================================
 
 def _git(repo, *args):
+    """Run a git command in a repository without checking its exit code.
+
+    Parameters
+    ----------
+    repo : str or pathlib.Path
+        Repository directory.
+    *args : str
+        Git arguments.
+
+    Returns
+    -------
+    subprocess.CompletedProcess
+        The finished process with captured output.
+    """
     return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True,
                           check=False)
 
 
 @pytest.fixture
 def fixture_repo(tmp_path):
-    """A throwaway git repo with one committed file."""
+    """Create a throwaway git repository with one committed file.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        The pytest fixture.
+
+    Returns
+    -------
+    str
+        The repository directory.
+    """
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q")
@@ -161,7 +193,7 @@ class TestCleanTreeGuard:
             core_io.require_clean_working_tree(fixture_repo, False, "t.py")
 
     def test_allow_dirty_lets_it_through_and_records_the_fact(self, fixture_repo) -> None:
-        """The escape must not hide that it was used — the manifest has to say so."""
+        """--allow-dirty passes and the state records that it was used."""
         with open(os.path.join(fixture_repo, "tracked.txt"), "a",
                   encoding="utf-8") as fh:
             fh.write("two\n")
@@ -173,6 +205,7 @@ class TestCleanTreeGuard:
 class TestStalenessGuard:
 
     def _pair(self, tmp_path):
+        """Write an upstream file and a file derived from it."""
         dep = tmp_path / "upstream.parquet"
         out = tmp_path / "derived.parquet"
         dep.write_text("dep", encoding="utf-8")
@@ -190,8 +223,11 @@ class TestStalenessGuard:
         assert stale == []
 
     def test_fires_when_a_dependency_is_newer(self, tmp_path) -> None:
-        """The failure mode this exists for: the file parses, the columns are
-        right, and the numbers describe a sample that no longer exists."""
+        """The guard refuses a derived file older than its dependency.
+
+        Such a file parses and has the right columns, but its numbers describe
+        a sample that no longer exists.
+        """
         dep, out = self._pair(tmp_path)
         os.utime(out, (1_000, 1_000))
         os.utime(dep, (2_000, 2_000))
@@ -213,12 +249,15 @@ class TestStalenessGuard:
 
 
 class TestProducerInputsCurrent:
-    """The content rule: a producer manifest's recorded input digests against the
-    files on disk. Equal digests are silent; a changed byte refuses and names the
-    producer and the file; a missing or malformed manifest refuses before any file
-    is compared."""
+    """A producer manifest's recorded input digests are compared with the files.
+
+    Equal digests are silent; a changed byte refuses and names the producer
+    and the file; a missing or malformed manifest refuses before any file is
+    compared.
+    """
 
     def _fixture(self, tmp_path):
+        """Write two data files and a producer manifest that records them."""
         data = tmp_path / "data"
         data.mkdir()
         a, b = data / "a.csv", data / "b.csv"
@@ -236,6 +275,7 @@ class TestProducerInputsCurrent:
         return str(path), a, b
 
     def _check(self, tmp_path, path, force=False, entries=None):
+        """Run assert_producer_inputs_current for producer.py."""
         return core_io.assert_producer_inputs_current(
             path, "producer.py", str(tmp_path), force, "t.py", entries=entries)
 
@@ -292,7 +332,7 @@ class TestProducerInputsCurrent:
             self._check(tmp_path, str(path))
 
     def _content_fixture(self, tmp_path):
-        """A producer that read one untracked parquet and recorded its content."""
+        """Write a parquet and a producer manifest that records its content."""
         import pandas as pd
         proc = tmp_path / "data" / "processed"
         proc.mkdir(parents=True)
@@ -305,7 +345,7 @@ class TestProducerInputsCurrent:
         return str(path), p
 
     def test_a_content_equal_rewrite_is_current(self, tmp_path) -> None:
-        """F-135: new bytes, same content (rows reversed, gzip) - not stale."""
+        """New bytes with the same content (rows reversed, gzip) are not stale."""
         import pandas as pd
         path, p = self._content_fixture(tmp_path)
         before = core_io.sha256_file(str(p))
@@ -345,9 +385,10 @@ class TestProducerInputsCurrent:
 
 
 class TestManifestWriter:
-    """The manifest must carry every key the provenance chain depends on."""
+    """The manifest carries every key the provenance chain depends on."""
 
     def _manifest(self, tmp_path):
+        """Build a stage manifest over one input file."""
         src = tmp_path / "in.csv"
         src.write_text("a,b\n1,2\n", encoding="utf-8")
         return core_io.stage_manifest(
@@ -374,15 +415,20 @@ class TestManifestWriter:
         assert "packages" in m["environment"]
 
     def test_a_null_seed_is_explicit_not_missing(self, tmp_path) -> None:
-        """'this stage is deterministic' and 'nobody wrote the seed down' must
-        not look the same in the file."""
+        """A null seed is written explicitly, not left out.
+
+        "This stage is deterministic" and "nobody wrote the seed down" must
+        not look the same in the file.
+        """
         m = self._manifest(tmp_path)
         assert "seed" in m and m["seed"] is None
 
 
 class TestPorcelainEntriesKeepTheirColumns:
-    """A modified tracked file is reported by git as ' M path'; the manifest's
-    dirty_entries must carry that line as git printed it, first entry included."""
+    """dirty_entries keeps git's porcelain lines as printed, first entry included.
+
+    Git reports a modified tracked file as ' M path'.
+    """
 
     def test_the_first_dirty_entry_keeps_its_leading_space(self, fixture_repo) -> None:
         with open(os.path.join(fixture_repo, "tracked.txt"), "a",

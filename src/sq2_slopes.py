@@ -1,67 +1,34 @@
-"""sq2_slopes.py - library: slopes across the HLS set
+"""Refit the H3 regime slopes at every gamma of the HLS confidence set.
 
-PURPOSE   10_SQ2_threshold.py reports the two regime slopes AT tau_hat. tau_hat
-          is a point estimate with a confidence SET around it (Hidalgo, Lee &
-          Seo 2019, Stage 2b), and on several cells that set is wide and
-          disconnected, so "beta_above > 0 and delta_beta > 0 at tau_hat" is a
-          statement about ONE member of the set. SCOPE A refits the cell's
-          production model at every gamma the HLS set accepts and reports the
-          envelope of the three slope quantities plus the share of accepted
-          gamma at which both directional conditions hold. The library behind
-          10e_SQ2_slopes.py, which drives it. (SCOPE B, a second-threshold test
-          in the upper regime, was removed in CL-5.11: the thesis reports none.)
-INPUTS    (through 10e) 10's summary, HLS set and HLS grid tables; the per-cell
-            lr_profile and panel parquets; 10's builders
-OUTPUTS   (written by 10e) threshold_h3_slopes_over_set.parquet,
-            threshold_h3_slopes_summary.csv; the file names and the CSV header
-            comments are defined here
-CONTENTS  ARTEFACT NAMES                        SLOPES_OVER_SET_FILENAME
-          HEADER COMMENTS                       SLOPES_SUMMARY_HEADER_COMMENT
-          READING THE COMMITTED ARTEFACTS       read_exact
-          THE ACCEPTED SET, REBUILT AND PINNED  accepted_set_for_cell
-          SCOPE A: THE SLOPE SWEEP              PIN_COLUMNS
-CONTRACT  The rules below.
-REGISTER  D1-D7 (2026-08-24); CL-1 B4
+10_SQ2_threshold.py reports the two regime slopes at tau_hat, but tau_hat
+is one member of a confidence set (Hidalgo, Lee & Seo 2019, Stage 2b)
+that is wide and disconnected in several cells. The module rebuilds each
+cell's accepted set, refits the cell's production model at every
+accepted gamma, and summarises the envelope of the three slope
+quantities and the share of accepted gamma at which both directional
+conditions hold. 10e_SQ2_slopes.py drives it and writes the two
+artefacts whose names and header comment are defined here.
 
-WHAT THE SWEEP IS NOT
----------------------
-IT TOUCHES NO VERDICT. The H3 intersection-union verdicts are assigned once,
-by 10_SQ2_threshold.assign_h3_verdict, and this module neither recomputes nor
-restates them; no artefact here carries a verdict column.
+Notes
+-----
+The sweep touches no verdict: 10_SQ2_threshold.assign_h3_verdict assigns
+the H3 verdicts once, and no artefact here carries a verdict column.
+`share_sign` and `share_sign_p05` are descriptive sensitivity, not
+inference. The accepted gamma are neither independent nor equally
+likely, and each per-gamma p-value treats its gamma as known (Hansen
+2000, Lemma A.12). The artefact header carries this caveat.
 
-Scope A's `share_sign` / `share_sign_p05` are DESCRIPTIVE SENSITIVITY, not
-inference. They are shares over a set of candidate thresholds, not over repeated
-samples: the accepted gamma are neither independent nor equally likely, and the
-per-gamma p-values are computed as if that gamma were known (Hansen 2000,
-Lemma A.12), which is exactly the assumption a sweep across the set puts under
-strain. A share of 0.87 is "the pattern holds at 87 % of the accepted grid
-points", and nothing more. That caveat is written into the artefact header, not
-left here.
+The sample, design, fit, covariance and slope quantities come from
+10_SQ2_threshold.py's own functions and the acceptance rule from
+sq2_hls, so the module holds no second definition of what was estimated.
 
-NOTHING IS RE-IMPLEMENTED
--------------------------
-The sample, the design, the fit, the covariance and the slope quantities all
-come from 10_SQ2_threshold.py's own functions (build_base_panel,
-assemble_outcomes, build_controls, prepare_cell_sample, controls_for,
-fit_regime_ols, hc0_vcov, regime_relationship). The acceptance rule comes from sq2_hls.
-A second copy of any of them would be a second definition of what was estimated.
-
-THE ACCEPTED SET IS THE FULL-GRID SET (author decision D1, 2026-08-24)
-----------------------------------------------------------------------
-`threshold_h3_hls_grid.csv` holds ONE ROW PER BOOTSTRAP GRID POINT (G = 49) with
-QLR interpolated onto that coarse grid. It is a REPORTING VIEW. The confidence
-set itself is the acceptance on the FULL Stage-2 grid (~20,500-22,900 points per
-cell) -- that is what threshold_h3_hls_set.csv's hull, measure and component
-count describe, and reconstructing it from the 49-point view reproduces neither.
-This module rebuilds the full-grid acceptance by the SAME route 13_figures.py
-Part E uses, and pins it exactly (==) against the set table per cell.
-
-FLOAT PRECISION IS NOT OPTIONAL HERE
-------------------------------------
-Every CSV this module reads is read with float_precision="round_trip". pandas'
-default parser lands up to 1 ulp off the written value; the Part E asserts
-against threshold_h3_hls_set.csv fail in ALL TWELVE cells on the default parser
-and pass in all twelve on round-trip. See the note at 13_figures._read_exact.
+The accepted set is the acceptance on the full Stage-2 grid, which is
+what threshold_h3_hls_set.csv describes; the 49-point bootstrap view in
+threshold_h3_hls_grid.csv does not reproduce it. The module rebuilds the
+full-grid acceptance by the route of 13_figures.py Part E and pins it
+exactly against the set table. Every CSV is read with
+float_precision="round_trip", because pandas' default parser can land
+1 ulp off the written value and the exact pins then fail.
 """
 from __future__ import annotations
 
@@ -77,20 +44,15 @@ import core_io
 # ARTEFACT NAMES
 # =============================================================
 
-#: Scope A, one row per accepted gamma per cell. PARQUET, not CSV: the twelve
-#: cells contribute ~158k rows and the file is read only by code.
+#: One row per accepted gamma per cell. Parquet, not CSV: the twelve cells
+#: contribute about 158k rows and only code reads the file.
 SLOPES_OVER_SET_FILENAME: str = "threshold_h3_slopes_over_set.parquet"
-#: Scope A, one row per cell.
+#: One row per cell.
 SLOPES_SUMMARY_FILENAME: str = "threshold_h3_slopes_summary.csv"
 
-#: The two per-cell intermediates this module READS, spelled the way 10 spells
-#: them. `{stem}` is not decoration: until 2026-08-21 these files were stemmed on
-#: the outcome alone and every consumer silently inherited whichever cell owned
-#: the name, which is how the DII residual diagnostic came to describe the
-#: bivariate fit. tests/test_sq2_intermediates.py sweeps src/ for any
-#: intermediates path that does not name a cell, and
-#: tests/test_sq2_slopes.py pins these two against 10's own constants so the
-#: spelling cannot drift from the producer's.
+#: The two per-cell intermediates the module reads, spelled as 10 spells
+#: them. `{stem}` names the cell, so a file of one cell cannot be read for
+#: another; tests/test_sq2_slopes.py pins both against 10's constants.
 LR_PROFILE_TMPL: str = core_io.THRESHOLD_H3_LR_PROFILE_FILENAME_TMPL
 PANEL_TMPL: str = core_io.THRESHOLD_H3_PANEL_FILENAME_TMPL
 
@@ -137,22 +99,40 @@ SLOPES_SUMMARY_HEADER_COMMENT: str = (
 # =============================================================
 
 def read_exact(path: str, **kwargs: Any) -> pd.DataFrame:
-    """Read a committed CSV so that its floats compare EXACTLY to what was
-    written.
+    """Read a committed CSV so that its floats equal the written values.
 
-    pandas' default CSV float parser is fast but not round-trip exact. That is
-    invisible in a plot and fatal in an `==` assert: the Part E checks against
-    threshold_h3_hls_set.csv fail in all twelve cells under the default parser
-    and pass in all twelve under round-trip (13_figures._read_exact). Every read in
-    this module goes through here so no call site can forget.
+    Every CSV read in the module goes through this function, so no call
+    site can fall back on pandas' default parser, which is not round-trip
+    exact and breaks the `==` pins (see 13_figures._read_exact).
+
+    Parameters
+    ----------
+    path : str
+        Path to the CSV file.
+    **kwargs
+        Further keyword arguments for `pandas.read_csv`.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The table, read with float_precision="round_trip".
     """
     return pd.read_csv(path, float_precision="round_trip", **kwargs)
 
 
 def cell_key(row: Any) -> tuple[str, str, str]:
-    """The (threshold_variable, outcome, specification) identity of one cell.
+    """Return the identity of one cell.
 
-    *row* is a set, summary or grid row. Returns the triple of strings."""
+    Parameters
+    ----------
+    row : pandas.Series or dict
+        A set, summary or grid row.
+
+    Returns
+    -------
+    tuple of str
+        (threshold_variable, outcome, specification).
+    """
     return (str(row["threshold_variable"]), str(row["outcome"]),
             str(row["specification"]))
 
@@ -161,8 +141,16 @@ _THRESHOLD_MODULE: Any | None = None
 
 
 def _threshold_module() -> Any:
-    """10_SQ2_threshold, loaded once. core_io.load_sibling executes the module on
-    every call, so the loaded module is kept."""
+    """Return 10_SQ2_threshold, loaded once.
+
+    core_io.load_sibling executes the module on every call, so the loaded
+    module is kept.
+
+    Returns
+    -------
+    module
+        The loaded 10_SQ2_threshold module.
+    """
     global _THRESHOLD_MODULE  # noqa: PLW0603 - module state set once by main()
     if _THRESHOLD_MODULE is None:
         import core_io
@@ -172,10 +160,17 @@ def _threshold_module() -> Any:
 
 
 def intermediates_stem(row: Any) -> str:
-    """The cell's filename fragment, built by 10's own intermediates_stem().
+    """Return the cell's filename fragment, built by 10's own function.
 
-    Until CL-1 B4 (2026-09-16) this re-spelled 10's format string; it now asks
-    the producer, so the two cannot drift.
+    Parameters
+    ----------
+    row : pandas.Series or dict
+        A row with threshold_variable, outcome and specification.
+
+    Returns
+    -------
+    str
+        The stem from 10_SQ2_threshold.intermediates_stem.
     """
     return _threshold_module().intermediates_stem(
         str(row["outcome"]), str(row["threshold_variable"]),
@@ -190,32 +185,40 @@ def accepted_set_for_cell(
     hls_mod: Any, set_row: Any, summary_row: Any, grid_sub: pd.DataFrame,
     proc_dir: str,
 ) -> dict[str, Any]:
-    """Rebuild ONE cell's full-grid HLS acceptance, and pin it to the set table.
+    """Rebuild one cell's full-grid HLS acceptance and pin it to the set table.
 
-    THE ROUTE IS PART E's, NOT A NEW ONE (13_figures.py, sq2t Figure 6):
+    Parameters
+    ----------
+    hls_mod : module
+        The loaded sq2_hls module.
+    set_row : pandas.Series
+        The cell's row of threshold_h3_hls_set.csv.
+    summary_row : pandas.Series
+        The cell's row of threshold_h3_summary.csv.
+    grid_sub : pandas.DataFrame
+        The cell's 49 bootstrap grid rows of threshold_h3_hls_grid.csv.
+    proc_dir : str
+        Directory that holds the cell's LR-profile parquet.
 
-        QLR_n(gamma)/xi_hat = n (SSE(gamma) - SSE(tau_hat)) / SSE(tau_hat) / xi_hat
+    Returns
+    -------
+    dict
+        Keys gamma, accepted, components, component_id, qlr_scaled,
+        crit_on_grid, tau_hat, n_tracts, hull_low, hull_high, measure and
+        curve_max_abs_diff.
 
-    with SSE read off the cell's committed LR-profile parquet (which carries the
-    full Stage-2 grid), n from threshold_h3_summary.csv, xi_hat and tau_hat from
-    threshold_h3_hls_set.csv, and the critical value linearly interpolated from
-    the 49 bootstrap grid points. `accepted` is the comparison of the two.
+    Raises
+    ------
+    AssertionError
+        If the rebuilt curve or set disagrees with the grid or set table.
 
-    WHY SSE AND NOT lr_homosk. The profile also carries lr_homosk, which IS
-    QLR_n algebraically -- but it is NaN in the three cells where Hansen's
-    eta_hat_sq estimate failed, and `sse` survives in all twelve. One route for
-    every cell, no branch.
-
-    Four EXACT (==) asserts follow: hull low, hull high, component count and
-    measure, each against threshold_h3_hls_set.csv. A slope sweep over a set that
-    disagreed with the table defining it would be worse than no sweep.
-
-    *hls_mod* is the loaded sq2_hls module, *set_row* the cell's
-    threshold_h3_hls_set.csv row, *summary_row* its threshold_h3_summary.csv
-    row, *grid_sub* its 49 bootstrap grid rows and *proc_dir* where the LR
-    profile is read. Returns {gamma, accepted, components, component_id,
-    qlr_scaled, crit_on_grid, tau_hat, n_tracts, hull_low, hull_high, measure,
-    curve_max_abs_diff}.
+    Notes
+    -----
+    The route is that of 13_figures.py Part E: QLR_n(gamma)/xi_hat =
+    n (SSE(gamma) - SSE(tau_hat)) / SSE(tau_hat) / xi_hat on the full
+    Stage-2 grid, against the critical value interpolated linearly from
+    the 49 bootstrap points. It uses `sse`, not lr_homosk, because
+    lr_homosk is NaN in the cells where Hansen's eta_hat_sq failed.
     """
     stem = intermediates_stem(set_row)
     prof_path = os.path.join(proc_dir, LR_PROFILE_TMPL.format(stem=stem))
@@ -234,7 +237,6 @@ def accepted_set_for_cell(
                      g_sub["bootstrap_q95"].to_numpy(dtype=float))
     accepted = qlr_scaled <= crit
 
-    # --- PIN 0: the derived curve reproduces the producer's own qlr_scaled ----
     at_nodes = np.interp(g_sub["gamma_j"].to_numpy(dtype=float), gamma, qlr_scaled)
     d_curve = float(np.max(np.abs(at_nodes - g_sub["qlr_scaled"].to_numpy(dtype=float))))
     if not d_curve <= 1e-8:
@@ -253,7 +255,6 @@ def accepted_set_for_cell(
     hull_hi = float(gamma[accepted].max())
     measure = float(sum(hi - lo for lo, hi, _ in comps))
 
-    # --- PINS 1-4: hull, components and measure, EXACTLY ---------------------
     for got, want, label in (
         (hull_lo, float(set_row["hls_set_low"]), "hull low"),
         (hull_hi, float(set_row["hls_set_high"]), "hull high"),
@@ -267,7 +268,6 @@ def accepted_set_for_cell(
 
     comp_id = component_ids(gamma, accepted, comps, cell_key(set_row))
 
-    # --- D5 cross-check: the 49-point view must lie inside the full-grid set --
     _cross_check_grid_view(g_sub, comps, cell_key(set_row))
 
     return {"gamma": gamma, "accepted": accepted, "components": comps,
@@ -280,16 +280,30 @@ def accepted_set_for_cell(
 def component_ids(gamma: np.ndarray, accepted: np.ndarray,
                   comps: list[tuple[float, float, int]],
                   key: tuple[str, str, str]) -> np.ndarray:
-    """1-based component number per grid point, 0 where the point is rejected.
+    """Return the 1-based component number of each grid point.
 
-    Ordered by gamma, which is the order `mask_components` walks the mask in, so
-    component 1 is the lowest-gamma component. The ids are computed vectorised
-    and then PINNED against mask_components' own (lo, hi, n) triples, so the two
-    cannot drift: mask_components stays the single definition of a component and
-    this function only labels rows with it.
+    Parameters
+    ----------
+    gamma : numpy.ndarray
+        The grid, ascending.
+    accepted : numpy.ndarray
+        Boolean acceptance per grid point.
+    comps : list of tuple of (float, float, int)
+        The (lo, hi, n) triples of sq2_hls.mask_components.
+    key : tuple of str
+        The cell, used in error messages.
 
-    *gamma* is the grid, *accepted* the acceptance per point, *comps*
-    mask_components' (lo, hi, n) triples and *key* the cell (in an error).
+    Returns
+    -------
+    numpy.ndarray
+        Component number per grid point, 0 where the point is rejected;
+        component 1 has the lowest gamma.
+
+    Raises
+    ------
+    AssertionError
+        If the ids disagree with `comps`, the single definition of a
+        component.
     """
     acc = np.asarray(accepted, dtype=bool)
     starts = acc & ~np.concatenate(([False], acc[:-1]))
@@ -315,15 +329,24 @@ def component_ids(gamma: np.ndarray, accepted: np.ndarray,
 def _cross_check_grid_view(g_sub: pd.DataFrame,
                            comps: list[tuple[float, float, int]],
                            key: tuple[str, str, str]) -> None:
-    """Every accepted row of the 49-point bootstrap view must fall inside one of
-    the full-grid components (author decision D5, 2026-08-24).
+    """Check that every accepted point of the 49-point view lies in the set.
 
-    The two objects are computed differently -- the view interpolates QLR onto
-    the coarse grid and compares there, the set compares on the full grid -- so
-    they are not required to agree point for point in the other direction. But a
-    coarse point the producer accepted that lands OUTSIDE every component of the
-    rebuilt set would mean the two disagree about where the set IS, which is the
-    failure worth catching.
+    The view compares on the coarse grid, so a rejected coarse point may lie
+    inside the set; an accepted one outside it would be a disagreement.
+
+    Parameters
+    ----------
+    g_sub : pandas.DataFrame
+        The cell's bootstrap grid rows with gamma_j and accepted.
+    comps : list of tuple of (float, float, int)
+        The (lo, hi, n) triples of the rebuilt full-grid set.
+    key : tuple of str
+        The cell, used in the error message.
+
+    Raises
+    ------
+    AssertionError
+        If an accepted gamma_j lies outside every component.
     """
     acc_view = g_sub[g_sub["accepted"].astype(bool)]["gamma_j"].to_numpy(dtype=float)
     outside = [float(g) for g in acc_view
@@ -340,8 +363,8 @@ def _cross_check_grid_view(g_sub: pd.DataFrame,
 # =============================================================
 
 #: The nine slope columns a refit at tau_hat must reproduce from
-#: threshold_h3_summary.csv. Named here so the runner, the artefact and the test
-#: compare the SAME list.
+#: threshold_h3_summary.csv; the runner, the artefact and the test share
+#: this list.
 PIN_COLUMNS: tuple[str, ...] = (
     "beta_below", "beta_above", "delta_beta",
     "delta_beta_se", "delta_beta_z", "slope_p_one_sided",
@@ -352,14 +375,24 @@ PIN_TOLERANCE: float = 1e-10
 
 def cell_design(tr: Any, df: pd.DataFrame, summary_row: Any
                 ) -> dict[str, Any]:
-    """The cell's estimation sample and design, from 10's own builders.
+    """Build the cell's estimation sample and design with 10's own builders.
 
-    prepare_cell_sample -> controls_for -> the (y, q, X) the production run fit.
-    Nothing here selects rows or columns on its own.
+    controls_for and prepare_cell_sample give the (y, q, X) the production
+    run fit; the function selects no row or column on its own.
 
-    *tr* is the loaded 10_SQ2_threshold module, *df* the analysis frame,
-    *summary_row* the cell's summary row. Returns {sub, y, q, X, x_names,
-    controls, outcome, q_col}.
+    Parameters
+    ----------
+    tr : module
+        The loaded 10_SQ2_threshold module.
+    df : pandas.DataFrame
+        The analysis frame.
+    summary_row : pandas.Series
+        The cell's row of threshold_h3_summary.csv.
+
+    Returns
+    -------
+    dict
+        Keys sub, y, q, X, x_names, controls, outcome and q_col.
     """
     outcome = str(summary_row["outcome"])
     q_col = str(summary_row["threshold_variable_column"])
@@ -377,18 +410,29 @@ def cell_design(tr: Any, df: pd.DataFrame, summary_row: Any
 
 def assert_matches_committed_panel(design: dict[str, Any], summary_row: Any,
                                    proc_dir: str) -> dict[str, Any]:
-    """STOP-assert (author decision D2, 2026-08-24): the rebuilt sample IS the
-    committed one.
+    """Check that the rebuilt sample equals the committed panel.
 
-    The per-cell panel parquet carries unit_id (the C20 unit key), the outcome
-    value and q for every unit the production run fit -- but NOT the controls, which 10 computes in
-    flight. So the sample has to be rebuilt to get a design at all, and the
-    rebuild has to be proved identical to what was committed. Compared exactly,
-    in row order: same tracts, same order, same y, same q.
+    The panel parquet lacks the controls, which 10 computes in flight, so
+    the sample is rebuilt and compared exactly, in row order.
 
-    *design* is cell_design's result, *summary_row* the cell's summary row and
-    *proc_dir* where the panel parquet is read. Raises AssertionError on any
-    difference; returns {n_tracts}.
+    Parameters
+    ----------
+    design : dict
+        The result of `cell_design`.
+    summary_row : pandas.Series
+        The cell's row of threshold_h3_summary.csv.
+    proc_dir : str
+        Directory that holds the cell's panel parquet.
+
+    Returns
+    -------
+    dict
+        Key n_tracts, the sample size.
+
+    Raises
+    ------
+    AssertionError
+        If length, unit_id, outcome value or q differs.
     """
     stem = intermediates_stem(summary_row)
     panel = pd.read_parquet(
@@ -428,12 +472,27 @@ def assert_matches_committed_panel(design: dict[str, Any], summary_row: Any,
 
 
 def slope_row_at(tr: Any, design: dict[str, Any], gamma: float) -> dict[str, Any]:
-    """Refit the cell's production model at ONE gamma and read off the slopes.
+    """Refit the cell's production model at one gamma and read the slopes.
 
-    fit_regime_ols -> hc0_vcov -> regime_relationship, all 10's own. The slope
-    quantities regime_relationship returns do not depend on its third argument
-    (only the fitted-value discontinuity does), so passing *gamma* is exact for
-    everything read here.
+    Parameters
+    ----------
+    tr : module
+        The loaded 10_SQ2_threshold module.
+    design : dict
+        The result of `cell_design`.
+    gamma : float
+        The threshold to fit at.
+
+    Returns
+    -------
+    dict
+        Keys gamma, n_below, n_above, the PIN_COLUMNS and beta_below_se.
+
+    Notes
+    -----
+    The slopes of 10's regime_relationship do not depend on its third
+    argument (only the fitted-value discontinuity does), so passing
+    `gamma` is exact for every value read here.
     """
     fit = tr.fit_regime_ols(design["y"], design["q"], design["X"], gamma,
                             design["x_names"])
@@ -447,9 +506,8 @@ def slope_row_at(tr: Any, design: dict[str, Any], gamma: float) -> dict[str, Any
     }
     for c in PIN_COLUMNS:
         row[c] = float(rel[c])
-    # The below-slope's own HC0 standard error is not a Stage-4A quantity, so
-    # regime_relationship does not return it; the envelope of beta_below is
-    # reported, so its SE belongs beside it.
+    # regime_relationship does not return the below-slope's HC0 standard
+    # error; the envelope of beta_below is reported, so its SE goes beside it.
     i_b1 = fit["names"].index("beta1")
     row["beta_below_se"] = float(np.sqrt(max(float(vcov[i_b1, i_b1]), 0.0)))
     return row
@@ -458,16 +516,26 @@ def slope_row_at(tr: Any, design: dict[str, Any], gamma: float) -> dict[str, Any
 def slopes_over_set_for_cell(tr: Any, design: dict[str, Any],
                              accepted: dict[str, Any], summary_row: Any,
                              ) -> pd.DataFrame:
-    """Scope A for ONE cell: refit at every accepted gamma.
+    """Refit one cell at every accepted gamma.
 
-    One row per accepted gamma. `is_tau_hat` marks the single row whose gamma is
-    the cell's own tau_hat, which is what the summary's *_at_tau columns and the
-    production-pin test read.
+    Parameters
+    ----------
+    tr : module
+        The loaded 10_SQ2_threshold module.
+    design : dict
+        The result of `cell_design`.
+    accepted : dict
+        The result of `accepted_set_for_cell`.
+    summary_row : pandas.Series
+        The cell's row of threshold_h3_summary.csv.
 
-    *tr* is the loaded 10_SQ2_threshold module, *design* cell_design's result,
-    *accepted* accepted_set_for_cell's, *summary_row* the cell's summary row. A
-    singular fit is recorded (fit_ok False, the message in attrs["failures"]),
-    not raised.
+    Returns
+    -------
+    pandas.DataFrame
+        One row per accepted gamma. `is_tau_hat` marks the row at the
+        cell's own tau_hat, which the summary's *_at_tau columns and the
+        tau_hat pin read. A singular fit gives a row with fit_ok False and
+        its message in attrs["failures"]; it is not raised.
     """
     gamma = accepted["gamma"]
     mask = accepted["accepted"]
@@ -484,11 +552,9 @@ def slopes_over_set_for_cell(tr: Any, design: dict[str, Any],
         try:
             row = slope_row_at(tr, design, g)
         except np.linalg.LinAlgError as exc:
-            # Recorded, not swallowed: the runner hard-fails if any row is not
-            # ok. Every accepted gamma comes off the admissible grid, which
-            # already enforces the 5 % regime floor, so this is unreachable in
-            # principle -- but one singular fit must not lose a whole sweep, and
-            # it must not pass silently either.
+            # Recorded, not swallowed: the runner fails if any row is not ok.
+            # The admissible grid already enforces the regime floor, so this
+            # should not happen, but one singular fit must not lose the sweep.
             ok = False
             failures.append("gamma=%r: %s" % (g, exc))
             row = {"gamma": g, "n_below": int((design["q"] <= g).sum()),
@@ -514,14 +580,29 @@ def slopes_over_set_for_cell(tr: Any, design: dict[str, Any],
 
 def summarise_cell(over_set: pd.DataFrame, set_row: Any, summary_row: Any,
                    accepted: dict[str, Any]) -> dict[str, Any]:
-    """Scope A artefact 2: ONE row per cell.
+    """Summarise one cell's sweep in one row.
 
-    Values at tau_hat, the envelope over the accepted set, and the two
-    descriptive shares. No verdict, and no restatement of one.
+    Parameters
+    ----------
+    over_set : pandas.DataFrame
+        The result of `slopes_over_set_for_cell`.
+    set_row : pandas.Series
+        The cell's row of threshold_h3_hls_set.csv.
+    summary_row : pandas.Series
+        The cell's row of threshold_h3_summary.csv.
+    accepted : dict
+        The result of `accepted_set_for_cell`.
 
-    *over_set* is slopes_over_set_for_cell's frame, *set_row* and
-    *summary_row* the cell's rows, *accepted* accepted_set_for_cell's result.
-    Returns the row as a dict.
+    Returns
+    -------
+    dict
+        The values at tau_hat, the envelope over the accepted set and the
+        two descriptive shares; no verdict.
+
+    Raises
+    ------
+    AssertionError
+        If not exactly one row is flagged is_tau_hat.
     """
     at_tau = over_set[over_set["is_tau_hat"]]
     if len(at_tau) != 1:
@@ -568,14 +649,30 @@ def summarise_cell(over_set: pd.DataFrame, set_row: Any, summary_row: Any,
 
 def assert_tau_hat_pin(over_set: pd.DataFrame, summary_row: Any,
                        tol: float = PIN_TOLERANCE) -> dict[str, float]:
-    """The refit at tau_hat must reproduce threshold_h3_summary.csv.
+    """Check that the refit at tau_hat reproduces threshold_h3_summary.csv.
 
-    Nine slope columns to *tol* (default 1e-10), n_below and n_above exactly.
-    This is what proves the sweep is the production model refitted at other
-    thresholds rather than a lookalike.
+    The check shows that the sweep refits the production model rather than
+    a lookalike.
 
-    *over_set* is slopes_over_set_for_cell's frame, *summary_row* the cell's
-    summary row. Raises AssertionError on a miss; returns {column: |diff|}.
+    Parameters
+    ----------
+    over_set : pandas.DataFrame
+        The result of `slopes_over_set_for_cell`.
+    summary_row : pandas.Series
+        The cell's row of threshold_h3_summary.csv.
+    tol : float, default PIN_TOLERANCE
+        Absolute tolerance for the nine PIN_COLUMNS.
+
+    Returns
+    -------
+    dict
+        Absolute difference per pinned column.
+
+    Raises
+    ------
+    AssertionError
+        If a pinned column differs by more than `tol`, or n_below or
+        n_above differs at all.
     """
     row = over_set[over_set["is_tau_hat"]].iloc[0]
     key = cell_key(summary_row)

@@ -1,18 +1,14 @@
-"""test_nri.py - 08's NRI flood risk indicator
+"""Tests for the NRI flood risk indicator built by 08_NRI.py.
 
-COVERS    08_NRI.{build_state_rollup, build_tract_index, stage_inputs}
-PINS      -
-FIXTURES  -
-DATA      synthetic only
-REGISTER  -
+08 is the project's single source of the NRI flood risk indicator. The
+tests check build_tract_index, build_state_rollup and stage_inputs: the
+indicator is exactly CFLD + IFLD over the 51-state universe, and the
+POPULATION column left every other column byte-for-byte unchanged.
 
-08 is the project's SINGLE source of the NRI flood risk indicator. These tests
-guard the two properties that claim depends on: the indicator is exactly
-CFLD + IFLD over the 51-state universe, and adding POPULATION (2026-08-02) left
-every pre-existing column byte-for-byte where it was.
-
-Expected values are hand-computed from a small synthetic NRI table, so they are
-derivable without running the code under test.
+Notes
+-----
+Synthetic data only. Expected values are computed by hand from a
+five-tract NRI table, so they do not depend on the code under test.
 """
 
 from __future__ import annotations
@@ -52,6 +48,18 @@ _spec.loader.exec_module(nri)
 # tsun_robust = + TSUN:          150, 35, 640, 75
 
 def _fixture_csv(tmp: str) -> str:
+    """Write the five-tract synthetic NRI table as a CSV file.
+
+    Parameters
+    ----------
+    tmp : str
+        Directory to write into.
+
+    Returns
+    -------
+    str
+        Path of the CSV file with forward slashes.
+    """
     rows = [
         ("01001000100", 1, 100.0, 50.0, 0.0, 1000),
         ("01001000200", 1, 0.0, 25.0, 10.0, 2000),
@@ -69,6 +77,18 @@ def _fixture_csv(tmp: str) -> str:
 
 
 def _build(tmp: str) -> pd.DataFrame:
+    """Build the tract index from the synthetic table.
+
+    Parameters
+    ----------
+    tmp : str
+        Directory for the fixture CSV.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The output of build_tract_index.
+    """
     return nri.build_tract_index(duckdb.connect(), _fixture_csv(tmp))
 
 
@@ -107,7 +127,7 @@ class TestTractIndex:
 
 
 class TestPopulationIsAdditive:
-    """The 2026-08-02 change: POPULATION added, nothing else moved."""
+    """Check that adding POPULATION moved no other column."""
 
     def test_population_is_carried_through_unchanged(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -130,12 +150,11 @@ class TestPopulationIsAdditive:
         assert pd.isna(df.loc["01001000200", "POPULATION"])
 
     def test_every_pre_existing_column_is_byte_stable(self) -> None:
-        """The columns that existed before POPULATION must be IDENTICAL.
+        """Check that the columns other than POPULATION are identical.
 
-        Rebuilds the frame and compares against the same frame with POPULATION
-        dropped, column by column with `==` semantics via assert_frame_equal —
-        not a tolerance. If adding a column to the SELECT had reordered rows or
-        changed a dtype, this fails.
+        The test compares the frame with one built by the SELECT without
+        POPULATION, using assert_frame_equal without a tolerance, so a
+        reordered row or a changed dtype fails it.
         """
         pre_existing = ["fips11", "state_fips", "STATEABBRV", "STATE",
                         "CFLD_EALT", "IFLD_EALT", "TSUN_EALT", "FLOOD_EALT",
@@ -144,7 +163,7 @@ class TestPopulationIsAdditive:
         with tempfile.TemporaryDirectory() as tmp:
             path = _fixture_csv(tmp)
             df_new = nri.build_tract_index(duckdb.connect(), path)
-            # The pre-change SELECT, reproduced literally.
+            # The SELECT without POPULATION.
             comp = ",\n            ".join(
                 f"COALESCE({p}_EALT, 0) AS {p}_EALT"
                 for p in nri.FLOOD_COMPONENT_PREFIXES)
@@ -170,8 +189,11 @@ class TestPopulationIsAdditive:
         pd.testing.assert_frame_equal(df_new[pre_existing], df_old[pre_existing])
 
     def test_the_state_rollup_does_not_gain_population(self) -> None:
-        """POPULATION is a tract quantity; summing it into the state file would
-        invent a column no consumer asked for and no test covers."""
+        """Check that the state file has no POPULATION column.
+
+        POPULATION is a tract quantity; no consumer of the state file uses
+        a state sum of it.
+        """
         with tempfile.TemporaryDirectory() as tmp:
             state = nri.build_state_rollup(_build(tmp))
         assert "POPULATION" not in state.columns
@@ -187,8 +209,11 @@ class TestStateRollup:
         assert state.loc["AL", "n_tracts"] == 2
 
     def test_dominant_hazard_ignores_tsunami(self) -> None:
-        """Tsunami is robustness-only; a 'dominant tsunami' state is meaningless
-        given its ten-state coverage."""
+        """Check that the dominant hazard is never tsunami.
+
+        Tsunami enters only the robustness variant, and its ten-state
+        coverage makes a dominant-tsunami state meaningless.
+        """
         with tempfile.TemporaryDirectory() as tmp:
             state = nri.build_state_rollup(_build(tmp))
         assert set(state["dominant_hazard"]) <= set(nri.FLOOD_INDICATOR_PREFIXES)

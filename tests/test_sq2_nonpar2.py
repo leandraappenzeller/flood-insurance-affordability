@@ -1,61 +1,36 @@
-"""test_sq2_nonpar2.py - Hansen's nonpar=2 kernel nuisance scale
+"""Tests for Hansen's nonpar=2 kernel nuisance scale in 10_SQ2_threshold.
 
-COVERS    10_SQ2_threshold.{_regime_difference, build_threshold_grid,
-          estimate_eta_hat_sq, estimate_threshold, hansen_kernel_eta_hat_sq,
-          lr_sequence_and_ci}
-PINS      -
-FIXTURES  -
-DATA      reads tracked output/ tables
-REGISTER  D8
+hansen_kernel_eta_hat_sq translates the nonpar==2 branch of the vendored
+hansen/thr_est.R (L193-207), the default of Hansen's distributed code.
+Here it is a diagnostic: the primary Stage-2b scale is the nonpar=1
+quadratic, because this kernel's plug-in bandwidth degenerates on all
+three thesis outcomes (pinned by tests/test_sq2_method_lock.py). The tests
+pin that the kernel is reproduced faithfully and never repaired, that
+neither option falls back to the other, and they measure how the
+distributed bandwidth behaves when q is a ratio or in percentage points.
 
-WHAT IS UNDER TEST
+Notes
+-----
+R is not installed in this environment, so no number here comes from an
+R run. The tests establish the correspondence in three other ways:
 
-`10_SQ2_threshold.hansen_kernel_eta_hat_sq()` — a literal translation of the
-`nonpar==2` branch of the vendored `hansen/thr_est.R` (L193-207) — the DEFAULT his
-distributed code ships with, and a DIAGNOSTIC/REPRODUCTION here. Under D8
-(2026-08-10) the PRIMARY Stage-2b nuisance scale is his nonpar=1 quadratic,
-because this kernel's plug-in bandwidth degenerates on all three thesis
-outcomes. That promotion is pinned by tests/test_sq2_method_lock.py; this file
-pins that the kernel itself is reproduced faithfully and never repaired.
+1. `_r_literal_eta2` transcribes the R block a second time with plain
+   loops, so that a shared vectorisation mistake cannot hide in both; the
+   production function must agree with it to 1e-12. This shows that the
+   code computes the transcription, not that the transcription reads R
+   correctly.
+2. Hansen (2000) Section 5 publishes the result of this exact code: a
+   95% LR interval of [594, 1794] with 40 countries inside it.
+   sq2_validate_hansen.py reproduces both from the vendored dur_john.dat
+   through the nonpar=2 path, and the tests check that the replication
+   artefact records both targets as passing. This published oracle is
+   the strongest evidence that the transcription is faithful.
+3. The structural invariants of the R block: pilot bandwidth
+   2.344*sd(q)/n^0.2, Epanechnikov support |u|<=1, sige with the n-3
+   divisor, and R's 1-based m1[3]/m1[2] mapped to Python's m1[2]/m1[1].
 
-R IS NOT INSTALLED IN THIS ENVIRONMENT, AND THAT IS STATED RATHER THAN WORKED AROUND
--------------------------------------------------------------------------------------
-`which R` / `which Rscript` find nothing, so no R process produced any number
-here. This file therefore does NOT claim "Python == R output from a run". It
-establishes the correspondence three other ways, each of which is honest about
-what it does and does not prove:
-
-  1. LINE-BY-LINE RE-TRANSCRIPTION. `_r_literal_eta2()` below is a SECOND,
-     deliberately naive transcription of the same R block — written from the
-     vendored file with Python loops instead of vectorised numpy, so that a
-     shared vectorisation mistake cannot hide in both. The production function
-     must agree with it to 1e-12. This proves the production code computes the
-     transcription; it does NOT prove the transcription reads R correctly, which
-     is what (2) is for.
-
-  2. THE DURLAUF-JOHNSON EXTERNAL ORACLE. Hansen (2000) Section 5 PUBLISHES the
-     result of running this exact code: a 95% LR interval of [594, 1794] with 40
-     countries inside it. `sq2_validate_hansen.py` already reproduces both from
-     the vendored `dur_john.dat` through the nonpar=2 path (rows 6-7 of
-     output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv). That is a published
-     oracle, not a self-comparison, and it is the strongest available evidence
-     that the transcription is faithful. The test here asserts the artefact
-     records those two targets as passing.
-
-  3. THE STRUCTURAL INVARIANTS of the R block: pilot bandwidth exactly
-     2.344*sd(q)/n^0.2, Epanechnikov support |u|<=1, sige with the n-3 divisor,
-     R's 1-based m1[3]/m1[2] mapped to Python's m1[2]/m1[1].
-
-WHAT ELSE THIS FILE PINS
-------------------------
-  * the SCALE DIAGNOSTIC (ratio vs percentage-point q) — a measurement of the
-    distributed formula's behaviour, NOT a correction of it;
-  * that there is NO fallback in either direction between the two options;
-  * that the degeneracy check reports and never repairs.
-
-RUN
----
-  python -m pytest tests/test_sq2_nonpar2.py -v
+Synthetic data, except TestDurlaufJohnsonOracle, which reads the tracked
+hansen_replication.csv under output/ and is skipped when it is absent.
 """
 
 from __future__ import annotations
@@ -80,14 +55,31 @@ _spec.loader.exec_module(tr)
 
 
 # ===========================================================================
-# The independent literal re-transcription (see docstring, route 1)
+# Independent literal re-transcription (module docstring, route 1)
 # ===========================================================================
 def _r_literal_eta2(q, r1, resid, gamma_hat):
-    """thr_est.R L193-207, transcribed a SECOND time with explicit loops.
+    """Compute thr_est.R L193-207 a second time with explicit loops.
 
-    Deliberately not vectorised and deliberately not sharing a line with the
-    production implementation, so that agreement is evidence rather than
-    tautology. Returns the same intermediates for term-by-term comparison."""
+    The code is not vectorised and shares no line with the production
+    implementation, so that agreement is evidence rather than tautology.
+
+    Parameters
+    ----------
+    q : numpy.ndarray
+        Threshold variable.
+    r1 : numpy.ndarray
+        Squared regime difference per observation.
+    resid : numpy.ndarray
+        Residuals of the threshold fit.
+    gamma_hat : float
+        Threshold estimate at which the kernel is centred.
+
+    Returns
+    -------
+    dict
+        The intermediates of the R block (hband_pilot, f, df, sige, hband,
+        g1, g2, eta_hat_sq, n_in_band, m1) for term-by-term comparison.
+    """
     q = [float(v) for v in q]
     r1 = [float(v) for v in r1]
     r2 = [r1[i] * float(resid[i]) ** 2 for i in range(len(q))]
@@ -133,10 +125,38 @@ def _r_literal_eta2(q, r1, resid, gamma_hat):
 
 
 def _well_scaled_case(seed: int = 11, n: int = 300):
-    """A synthetic case on a q scale where the distributed plug-in bandwidth does
-    NOT collapse — so the arithmetic can be compared term by term rather than
-    only at a degenerate point. q is on a Hansen-growth-like scale (hundreds),
-    which is exactly the regime his published application sits in."""
+    """Fit a synthetic threshold case on which the kernel does not collapse.
+
+    q lies in the hundreds, like the scale of Hansen's published growth
+    application, so the plug-in bandwidth stays usable and the arithmetic
+    can be compared term by term rather than only at a degenerate point.
+
+    Parameters
+    ----------
+    seed : int, default 11
+        Seed of the simulation.
+    n : int, default 300
+        Sample size.
+
+    Returns
+    -------
+    q : numpy.ndarray
+        Threshold variable, uniform on [200, 2000].
+    r1 : numpy.ndarray
+        Squared regime difference from the fit.
+    fit : dict
+        Threshold fit from estimate_threshold.
+    tau : float
+        Threshold estimate.
+    sse_seq : numpy.ndarray
+        SSE profile over `grid`.
+    grid : numpy.ndarray
+        Threshold grid.
+    y : numpy.ndarray
+        Outcome.
+    X : numpy.ndarray
+        Empty control matrix of shape (n, 0).
+    """
     rng = np.random.default_rng(seed)
     q = rng.uniform(200.0, 2000.0, n)
     gamma = 900.0
@@ -150,17 +170,15 @@ def _well_scaled_case(seed: int = 11, n: int = 300):
 
 # ===========================================================================
 class TestRCorrespondence:
-    """Route 1: the production function computes the transcribed R block."""
+    """Check that the production function computes the transcribed R block."""
 
     def test_every_intermediate_matches_the_literal_transcription(self):
         q, r1, fit, tau, *_ = _well_scaled_case()
         prod = tr.hansen_kernel_eta_hat_sq(q, r1, fit["resid"], tau)
         lit = _r_literal_eta2(q, r1, fit["resid"], tau)
-        # Every intermediate of the R block, term by term. eta_hat_sq is compared
-        # as the RAW RATIO g2/g1 rather than through prod["eta_hat_sq"], because
-        # the production function's degeneracy check may (correctly) refuse to
-        # publish a value — that check is about meaning, not arithmetic, and this
-        # test is about arithmetic.
+        # eta_hat_sq is compared as the raw ratio g2/g1, because the
+        # degeneracy check may refuse to publish a value; that check is
+        # about meaning, and this test is about arithmetic.
         for key in ("hband_pilot", "f", "df", "sige", "hband", "g1", "g2"):
             assert prod[key] == pytest.approx(lit[key], rel=1e-12, abs=0.0), (
                 f"{key}: production {prod[key]!r} vs literal R transcription {lit[key]!r}")
@@ -187,9 +205,10 @@ class TestRCorrespondence:
         assert out["sige"] == pytest.approx(float(eps @ eps / (len(q) - 3)), rel=1e-12)
 
     def test_the_r_one_based_indices_map_correctly(self):
-        """R's m1[3] is the QUADRATIC coefficient and m1[2] the LINEAR one.
-        Getting this backwards is the single easiest way to mistranslate the
-        bandwidth line, and it would not raise."""
+        """Check that R's m1[3] is the quadratic and m1[2] the linear term.
+
+        Swapping them would mistranslate the bandwidth line without raising.
+        """
         q, r1, fit, tau, *_ = _well_scaled_case()
         out = tr.hansen_kernel_eta_hat_sq(q, r1, fit["resid"], tau)
         m1 = out["m1"]
@@ -198,7 +217,7 @@ class TestRCorrespondence:
         assert out["hband"] == pytest.approx(expected, rel=1e-12)
 
     def test_the_kernel_support_is_epanechnikov(self):
-        """|u| <= 1 support, 0.75 constant. Observations outside get weight 0."""
+        """Check the |u| <= 1 support; observations outside get weight 0."""
         q, r1, fit, tau, *_ = _well_scaled_case()
         out = tr.hansen_kernel_eta_hat_sq(q, r1, fit["resid"], tau)
         inside = np.abs(tau - q) / out["hband"] <= 1
@@ -207,7 +226,7 @@ class TestRCorrespondence:
 
 
 class TestDurlaufJohnsonOracle:
-    """Route 2: Hansen's PUBLISHED result for this exact code path."""
+    """Check the replication against Hansen's published nonpar=2 result."""
 
     ARTEFACT = os.path.join(_ROOT, "output", "tables", "sq2", "diagnostics", "hansen_replication",
                             "hansen_replication.csv")
@@ -237,11 +256,12 @@ class TestDurlaufJohnsonOracle:
 
 
 class TestScaleDiagnostic:
-    """§10 — a MEASUREMENT of the distributed formula, not a correction of it.
+    """Measure the distributed formula under a change of the scale of q.
 
-    Nothing in this class changes the estimator. It records what Hansen's
-    distributed plug-in bandwidth does when the SAME model is expressed with q as
-    a ratio (0.012) versus percentage points (1.2)."""
+    Nothing here changes the estimator. The class records what Hansen's
+    plug-in bandwidth does when the same model has q as a ratio (0.012)
+    or in percentage points (1.2).
+    """
 
     def _paired(self):
         rng = np.random.default_rng(5)
@@ -264,42 +284,52 @@ class TestScaleDiagnostic:
         return out
 
     def test_tau_hat_itself_is_exactly_equivariant(self):
-        """The POINT ESTIMATE rescales exactly — so any non-equivariance found
-        below belongs to the nuisance-scale step, not to Stage 2a."""
+        """Check that the point estimate rescales exactly.
+
+        Any non-equivariance found below therefore belongs to the
+        nuisance-scale step, not to Stage 2a.
+        """
         o = self._paired()
         assert o["percentage_points"]["tau"] == pytest.approx(
             o["ratio"]["tau"] * 100.0, rel=1e-12)
 
     def test_the_distributed_plug_in_bandwidth_is_NOT_scale_equivariant(self):
-        """FINDING, recorded not fixed. An equivariant bandwidth would scale by
-        exactly 100 with q. Hansen's does not, because the second `hband` line
-        carries no n^(-1/5) and no fifth root — it is a raw ratio whose units are
-        those of sige, not of q."""
+        """Record that the plug-in bandwidth does not scale with q.
+
+        An equivariant bandwidth would scale by exactly 100 with q. Hansen's
+        does not, because the second `hband` line has no n^(-1/5) and no
+        fifth root: it is a raw ratio in the units of sige, not of q. The
+        test records this and does not fix it.
+        """
         o = self._paired()
         h_ratio = o["ratio"]["kern"]["hband"]
         h_pp = o["percentage_points"]["kern"]["hband"]
         assert np.isfinite(h_ratio) and np.isfinite(h_pp)
-        # Compared as a RATIO. An absolute tolerance is meaningless here: both
-        # bandwidths are ~1e-30, so pytest.approx's default abs=1e-12 would call
-        # any two of them equal.
+        # Compare as a ratio: both bandwidths are ~1e-30, so pytest.approx's
+        # default abs=1e-12 would call any two of them equal.
         factor = h_pp / (h_ratio * 100.0)
         assert not (0.999 < factor < 1.001), (
             "the distributed bandwidth turned out equivariant; the recorded "
             "finding would need revisiting")
-        # Recorded for the report: how far from equivariant it actually is.
+        # Print how far from equivariant the bandwidth is.
         print(f"\n  scale diagnostic: h(ratio)={h_ratio:.4e}  h(pp)={h_pp:.4e}  "
               f"equivariant would be {h_ratio * 100:.4e}  factor={factor:.4e}")
 
     def test_the_pilot_bandwidth_IS_equivariant(self):
-        """Isolates the cause: 2.344*sd(q)/n^0.2 scales correctly, so the
-        non-equivariance enters at the SECOND bandwidth line and nowhere else."""
+        """Check that the pilot bandwidth 2.344*sd(q)/n^0.2 scales correctly.
+
+        The non-equivariance therefore enters at the second bandwidth line.
+        """
         o = self._paired()
         assert o["percentage_points"]["kern"]["hband_pilot"] == pytest.approx(
             o["ratio"]["kern"]["hband_pilot"] * 100.0, rel=1e-10)
 
     def test_the_quadratic_option_is_scale_equivariant_in_its_accepted_set(self):
-        """Reference point: nonpar=1 has no bandwidth, so its accepted set is a
-        set of the same GRID POINTS under either representation."""
+        """Check that nonpar=1 accepts the same number of grid points.
+
+        nonpar=1 has no bandwidth, so its accepted set covers the same grid
+        points under either scale of q.
+        """
         o = self._paired()
         sets = {}
         for tag in ("ratio", "percentage_points"):
@@ -313,7 +343,7 @@ class TestScaleDiagnostic:
 
 
 class TestNoFallbackAndHonestFailure:
-    """§7 — nonpar=2 never silently becomes nonpar=1."""
+    """Check that nonpar=2 never silently becomes nonpar=1."""
 
     def test_the_two_methods_are_selected_only_by_the_nonpar_argument(self):
         q, r1, fit, tau, *_ = _well_scaled_case()
@@ -335,9 +365,12 @@ class TestNoFallbackAndHonestFailure:
             tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau, nonpar=3)
 
     def test_a_degenerate_kernel_fails_and_does_not_return_a_quadratic_value(self):
-        """On the FIAR ratio scale the plug-in bandwidth collapses. The result
-        must be a stated failure, never the nonpar=1 number wearing the kernel's
-        method string."""
+        """Check that a collapsed kernel fails instead of borrowing nonpar=1.
+
+        On the FIAR ratio scale the plug-in bandwidth collapses. The result
+        must be a stated failure, never the nonpar=1 value under the
+        kernel's method label.
+        """
         rng = np.random.default_rng(3)
         n = 600
         q = rng.uniform(0.002, 0.030, n)
@@ -359,7 +392,7 @@ class TestNoFallbackAndHonestFailure:
             assert k["eta_hat_sq"] is not qd["eta_hat_sq"]
 
     def test_the_degeneracy_message_names_the_bandwidth_and_the_count(self):
-        """A reader must be able to see WHY without re-running anything."""
+        """Check that the failure reason explains itself without a re-run."""
         rng = np.random.default_rng(3)
         n = 600
         q = rng.uniform(0.002, 0.030, n)
@@ -376,7 +409,7 @@ class TestNoFallbackAndHonestFailure:
 
 class TestPrimaryMethodWiring:
     def test_the_primary_stage2b_method_is_nonpar_1(self):
-        """D8: the kernel is reproduced and reported, but it is NOT primary."""
+        """Check that the kernel is reported as a diagnostic, not as primary."""
         assert tr.ETA_NONPAR_PRIMARY == 1
         assert tr.ETA_NONPAR_DIAGNOSTIC == 2
         assert "nonpar=1" in tr.TAU_CI_METHOD

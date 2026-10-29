@@ -1,119 +1,40 @@
-"""11b_SQ3_coverage_gaps.py - SQ3 addendum: tracts without a policy; state risk vs uptake
+"""Describe tracts without an NFIP policy and state flood risk against uptake.
 
-PURPOSE   Two descriptive questions, answered only from files the pipeline
-          already builds. Nothing here enters an SQ3 verdict, and the logit
-          makes no causal claim: it describes which tract characteristics go
-          together with holding no policy.
-            Q1  Which census tracts hold no NFIP policy, and what characterises
-                them?
-            Q2  Which states combine high flood risk with few policies?
-            Q3  The overview of Section 3 (Figure 4 of the thesis and the
-                numbers of its caption): where the policies are
-RUN       python src/11b_SQ3_coverage_gaps.py [--allow-dirty]; after 03, 06,
-            04b and 08. Refuses a dirty working tree unless --allow-dirty is
-            given; the manifest records which.
-CONTENTS  THE RESCUE-CODE SUCCESSORS        rescue_successors
-          Q1 - THE TRACT FRAME AND TABLES   build_tract_frame
-          Q2 - STATES                       state_table
-          Q3 - THE 4.1 OVERVIEW             count_all_policies .. overview_summary_table
-          FIGURES                           overview_figure_name
-          (main last)
-CONTRACT  Fits and diagnoses with 11_SQ3_equity's own code, loaded through
-          core_io.load_sibling (county_key, safe_div, fit_model,
-          coefficient_rows, diagnostics, FAMILY_LABEL), so the six diagnostics
-          come out in 11's format. 11 loads THIS module for rescue_successors
-          (the set 11's H4a/H6a exclude). The count, the universe and the
-          rules follow.
-REGISTER  CL-4.5; CL-4.6; CL-4.9; D-CU
-
-THE POLICY COUNT. In-force single-family policies at the 31 December 2024
-snapshot (config.IN_FORCE_SNAPSHOT_MONTH_DAY = "12-31", cancelled policies
-excluded per config.EXCLUDE_CANCELLED_AT_SNAPSHOT), counted per tract code the
-policy carries, from data/processed/nfip_sfh_analysis.parquet. The count comes
-from sq2_core.aggregate_outcome_year_ct_harmonised (n_policies = COUNT(*)), which
-asks 07_acs_nfip_match.in_force_predicate for the condition through
-sq2_core.in_force_sql; no in-force condition is written here. The function also
-renames Connecticut's legacy tract codes to the planning-region codes ACS 2024
-uses; without that rename every Connecticut tract would look empty.
-
-THE UNIVERSE (Q1). Every tract in data/processed/acs_analysis_2024.parquet with
-owner_occupied > 0 (B25003_002E, owner-occupied housing units). That file is
-06's analysis set: tracts whose median household income is suppressed are not
-in it. The 633 FIAR-2024 tracts that 11_SQ3_equity's header notes as absent
-from ACS 2024 are therefore not in this universe either. A tract is a
-zero-policy tract when no in-force policy carries its code.
-
-THE SAME COUNT AS H4a. Since CL-4.5, 11_SQ3_equity's H4a ("any observed
-policy", sample owner_units) uses this count on this universe, and since CL-4.9
-it excludes the same rescue successors (owner_units_excl). Its fitted n is
-smaller only by the complete-case rule of its controls.
-
-THE RESCUE-CODE CONFOUND. A 2020 tract whose policies are still recorded under a
-retired 2010 code looks empty. The relationship file 07 reads,
-data/raw/tab20_tract20_tract10_natl.txt (GEOID_TRACT_10, GEOID_TRACT_20;
-GEOID_TRACT_20 renamed for Connecticut as 07 does), identifies them: a 2010 code
-is RETIRED when it is not also a 2020 code, and every GEOID_TRACT_20 paired with
-a retired code that carries at least one in-force policy is its successor. A
-zero-policy tract that is such a successor is counted in its own row of
-sq3_zero_policy_counts.csv (n and share) and excluded from the profile and the
-logit. The number is printed at run time and recorded in the manifest.
-
-FLOOD RISK. data/processed/nri_flood_index_tract.parquet, column FLOOD_EALT:
-FEMA National Risk Index expected annual loss from coastal plus inland flooding
-(CFLD_EALT + IFLD_EALT), USD per year, built by 08_NRI.py. It is the total loss
-to buildings, population (as a monetary equivalent) and agriculture, not a
-residential loss; per owner-occupied unit it is a scale measure of exposure,
-not a household's expected loss. NRI tract codes go through the same
-Connecticut rename before the join. Tracts without an NRI row keep a missing
-EAL and drop out of the logit; their number is recorded.
-
-DENSITY is omitted: the NRI tract file carries POPULATION but no area column.
-
-THE LOGIT is descriptive. One GLM Binomial (logit), y = zero-policy tract,
-cluster-robust on county, fitted and diagnosed with 11_SQ3_equity's own
-fit_model and diagnostics, so the six diagnostics come out in its format.
-FLOOD_EALT has an exact-zero mass (tracts with no modelled flood exposure), so
-the risk regressor is log1p_eal_per_owner_unit = log(1 + EAL per owner-occupied
-unit); zero-EAL tracts stay in, and n_eal_zero on the model row counts them.
-The profile carries all five race/ethnicity shares from acs_race_2024
-(white_nh_share, black_nh_share, hispanic_share, asian_nh_share, other_share);
-the logit keeps black_nh_share and hispanic_share only. The five shares sum to
-one, so adding every share would make the design collinear with the constant.
-
-Q2. Per state: in-force policies (the Q1 count summed by the first two digits
-of the tract code, including policies in tracts outside the ACS universe),
-owner-occupied units (owner_occupied summed over acs_analysis_2024), and
-FLOOD_EALT from data/processed/nri_flood_index_state.parquet. Uptake = policies
-per 1,000 owner-occupied units; risk = FLOOD_EALT per owner-occupied unit, USD
-per year. 08's state file carries no building value, so the second risk column
-(EAL as a share of building value) is omitted. Ranks are 1 = highest.
-
-Q3. THE 4.1 OVERVIEW (author rulings 2026-10-18). Its numbers come in two
-VERSIONS that differ only in which policies are counted and what they are set
-against (OVERVIEW_VERSIONS):
-  universe      the Q1 count (the analysis universe of Section 3.2.1) per
-                owner-occupied housing unit (B25003_002E, the Q1 universe's own
-                column);
-  all_policies  every NFIP record of the raw extract in force at the
-                31 December snapshot, with no other filter, per occupied housing
-                unit (B25003_001E). A record counts as ALL_POLICIES_COUNT says.
-                Its in-force condition is 07's, through the checked wrapper
-                (_in_force_sql, this stage's one SQL site).
-Both versions use the Q1 tract universe and the Q1 tract codes (padded,
-Connecticut-renamed). Policies under a code outside the universe - a retired 2010
-code, a tract outside the universe, no code at all - are not placed and are
-counted in sq3_overview_summary.csv and the footnotes. Rescue successors with no
-policy stay grey (ruling 4a/1b: no special colour).
-Figure 4 of the thesis is sq3_map_presence_universe_<year>: policies per 1,000
-units, fixed classes DENSITY_BREAKS. Contiguous US only (as every national map
-in 13); tracts without a policy grey, tracts outside the universe or without an
-estimate hatched white. No title and no footnote (thesis convention,
-2026-10-20): the caption carries them; its numbers, for both versions, are in
-sq3_overview_summary.csv. draw_class_map is also 11c's map function (majority
-group, CRS discount share).
+The SQ3 addendum answers three descriptive questions from files the
+pipeline already builds: which census tracts hold no NFIP policy and what
+characterises them (Q1), which states combine high flood risk with few
+policies (Q2), and where the policies are, for the Section 4.1 overview
+and Figure 4 (Q3). Nothing here enters an SQ3 verdict, and the Q1 logit
+makes no causal claim; it describes which tract characteristics go
+together with holding no policy.
 
 Notes
 -----
+Run::
+
+    python src/11b_SQ3_coverage_gaps.py [--allow-dirty]
+
+Run after 03, 04b, 06 and 08, on the primary run only. The stage refuses a
+dirty working tree unless --allow-dirty; the manifest records it.
+
+The policy count is the in-force single-family policies at the 31 December
+2024 snapshot (config.IN_FORCE_SNAPSHOT_MONTH_DAY, cancelled policies
+excluded per config.EXCLUDE_CANCELLED_AT_SNAPSHOT) per tract code, from
+sq2_core.aggregate_outcome_year_ct_harmonised; no in-force condition is
+written here. That function renames Connecticut's legacy tract codes to
+the planning-region codes of ACS 2024, without which every Connecticut
+tract would look empty. The Q1 universe is every tract of
+acs_analysis_2024 with owner_occupied > 0 (B25003_002E), so tracts with a
+suppressed median income are not in it. 11_SQ3_equity's H4a uses the same
+count on the same universe and excludes the same rescue successors; its
+fitted n is smaller only by the complete-case rule of its controls.
+
+The stage fits and diagnoses with 11_SQ3_equity's own code, loaded through
+core_io.load_sibling, so the six diagnostics come out in 11's format; 11
+loads this module for rescue_successors. Density is omitted, because the
+NRI tract file has no area column. draw_class_map is also 11c's map
+function.
+
 Inputs:
 
 data/processed/acs_analysis_<year>.parquet
@@ -147,9 +68,8 @@ output/tables/sq3/primary/sq3_zero_policy_counts.csv
 output/tables/sq3/primary/sq3_zero_policy_logit.csv
 output/tables/sq3/primary/sq3_zero_policy_profile.csv
 
-Sq3_map_presence_universe_<year>.png is Figure 4 of the thesis, the only
-figure since CL-5.2. Tables and manifest under the run root, the figure
-under the repository's output/figures/.
+The map is Figure 4 of the thesis. Tables and manifest go under the run
+root, the figure under the repository's output/figures/.
 """
 from __future__ import annotations
 
@@ -176,9 +96,9 @@ import labels as GL  # noqa: E402
 
 SCRIPT = "11b_SQ3_coverage_gaps.py"
 BASE_DIR: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR is
-# set, in which case data/processed, output/tables and
-# output/logs move under the pass tree (core_io.run_root).
+# Data and output root. It equals BASE_DIR unless FIA_PAIR is set; then
+# data/processed, output/tables and output/logs move under the pass tree
+# (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
 # 11's model, sample and diagnostics code, so both stages fit the same way.
@@ -252,8 +172,8 @@ LOGIT_COLUMNS: tuple[str, ...] = (
 # ---------------------------------------------------------------------------
 # Q3 - THE 4.1 OVERVIEW
 # ---------------------------------------------------------------------------
-#: The raw OpenFEMA extract (the file 15_nfip_long_run_policy_count reads as
-#: RAW_RELPATH); the all-policies version counts from it.
+#: The raw OpenFEMA extract (15_nfip_long_run_policy_count's RAW_RELPATH); the
+#: all-policies version counts from it.
 RAW_NFIP = os.path.join("data", "raw", "FimaNfipPoliciesV2.parquet")
 US_TRACT_SHP = os.path.join("data", "raw", "geo", "us_tracts", "cb_2020_us_tract_500k.shp")
 US_STATES_GEOJSON = os.path.join("data", "raw", "us-states.geojson")
@@ -270,13 +190,37 @@ ACS_SPAN_YEARS: int = 5
 
 
 class OverviewVersion(NamedTuple):
-    """One version of the overview: which policies, set against which units."""
-    key: str              # file-name part
-    policies: str         # tract-frame column: policies in force
-    units: str            # tract-frame column: the units the policies are set against
-    policies_text: str    # what is counted, for titles
-    policies_short: str   # the same, short, for legends
-    units_text: str       # the units, for titles and legends
+    """One version of the overview: which policies, set against which units.
+
+    The two versions in OVERVIEW_VERSIONS differ only in these choices.
+    "universe" sets the Q1 count (the analysis universe of Section 3.2.1)
+    against owner-occupied units (B25003_002E). "all_policies" sets every
+    NFIP record of the raw extract in force at the snapshot, with no other
+    filter, against occupied units (B25003_001E). Both use the Q1 tract
+    universe and codes; policies under any other code are not placed but
+    are counted in sq3_overview_summary.csv.
+
+    Attributes
+    ----------
+    key : str
+        File-name part.
+    policies : str
+        Tract-frame column with the policies in force.
+    units : str
+        Tract-frame column with the units the policies are set against.
+    policies_text : str
+        What is counted, for titles.
+    policies_short : str
+        The same, short, for legends.
+    units_text : str
+        The units, for titles and legends.
+    """
+    key: str
+    policies: str
+    units: str
+    policies_text: str
+    policies_short: str
+    units_text: str
 
 
 OVERVIEW_VERSIONS: tuple[OverviewVersion, ...] = (
@@ -310,15 +254,43 @@ SUMMARY_COLUMNS: tuple[str, ...] = ("version", "metric", "value")
 # THE RESCUE-CODE SUCCESSORS
 # ===========================================================================
 def retired_codes(rel: pd.DataFrame) -> set[str]:
-    """The RETIRED 2010 tract codes of *rel*: 2010 codes that are not also 2020 codes."""
+    """Return the retired 2010 tract codes: those that are not 2020 codes.
+
+    Parameters
+    ----------
+    rel : pandas.DataFrame
+        Relationship file with GEOID_TRACT_10 and GEOID_TRACT_20.
+
+    Returns
+    -------
+    set of str
+        Retired 2010 codes.
+    """
     return set(rel["GEOID_TRACT_10"]) - set(rel["GEOID_TRACT_20"])
 
 
 def rescue_successors(rel: pd.DataFrame, codes_with_policies: set[str]) -> set[str]:
-    """2020 tracts paired with a RETIRED 2010 code that carries policies.
+    """Return the 2020 tracts paired with a retired 2010 code that has policies.
 
-    *rel* has GEOID_TRACT_10 and GEOID_TRACT_20 (Connecticut already renamed).
-    A 2010 code is retired when it is not also a 2020 code.
+    A 2020 tract whose policies are still recorded under a retired 2010 code
+    looks empty; these successors identify such tracts. The stage counts a
+    zero-policy successor in its own row of sq3_zero_policy_counts.csv and
+    leaves it out of the profile and the logit.
+
+    Parameters
+    ----------
+    rel : pandas.DataFrame
+        Relationship file (data/raw/tab20_tract20_tract10_natl.txt, as 07
+        reads it) with GEOID_TRACT_10 and GEOID_TRACT_20, Connecticut
+        already renamed.
+    codes_with_policies : set of str
+        Tract codes that carry at least one in-force policy.
+
+    Returns
+    -------
+    set of str
+        GEOID_TRACT_20 codes paired with a retired code in
+        `codes_with_policies`.
     """
     carrying = retired_codes(rel) & set(codes_with_policies)
     return set(rel.loc[rel["GEOID_TRACT_10"].isin(carrying), "GEOID_TRACT_20"])
@@ -329,13 +301,36 @@ def rescue_successors(rel: pd.DataFrame, codes_with_policies: set[str]) -> set[s
 # ===========================================================================
 def build_tract_frame(acs: pd.DataFrame, race: pd.DataFrame, nri: pd.DataFrame,
                       counts: pd.DataFrame, successors: set[str]) -> pd.DataFrame:
-    """One row per universe tract with its count, flags and profile variables.
+    """Build one row per universe tract with its count, flags and variables.
 
-    *acs* holds the ACS tract variables (the universe: owner_occupied > 0),
-    *race* the composition shares, *nri* the CT-renamed tract flood EAL,
-    *counts* the 2024 policies per tract and *successors* the rescue-successor
-    codes. Returns the tract frame with zero_policy, rescue_successor and the
-    derived profile columns."""
+    Parameters
+    ----------
+    acs : pandas.DataFrame
+        ACS tract variables; the universe is owner_occupied > 0.
+    race : pandas.DataFrame
+        Race and ethnicity shares from acs_race_2024.
+    nri : pandas.DataFrame
+        Tract FLOOD_EALT, Connecticut-renamed.
+    counts : pandas.DataFrame
+        2024 policies per tract code (fips11, n_policies).
+    successors : set of str
+        Rescue-successor codes.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The tract frame with n_policies, zero_policy, rescue_successor and
+        the derived profile and logit columns.
+
+    Notes
+    -----
+    FLOOD_EALT is the FEMA National Risk Index expected annual loss from
+    coastal plus inland flooding (CFLD_EALT + IFLD_EALT), USD per year,
+    built by 08_NRI.py. It covers buildings, population (as a monetary
+    equivalent) and agriculture, so per owner-occupied unit it is a scale
+    measure of exposure, not a household's expected loss. A tract without
+    an NRI row keeps a missing EAL and drops out of the logit.
+    """
     a = acs.loc[acs["owner_occupied"] > 0,
                 ["fips11", "state_fips", "county_fips", "state_abbr", "owner_occupied",
                  "tenure_total", "below_poverty", "poverty_total",
@@ -364,9 +359,18 @@ def build_tract_frame(acs: pd.DataFrame, race: pd.DataFrame, nri: pd.DataFrame,
 
 
 def counts_table(t: pd.DataFrame) -> pd.DataFrame:
-    """Universe, zero-policy and rescue-successor counts, for the US and by state.
+    """Count universe, zero-policy and rescue-successor tracts.
 
-    *t* is the tract frame. Returns the US row first, then one row per state."""
+    Parameters
+    ----------
+    t : pandas.DataFrame
+        Tract frame from `build_tract_frame`.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The US row first, then one row per state.
+    """
     def row(scope: str, g: pd.DataFrame) -> dict[str, Any]:
         n = len(g)
         n_zero = int(g["zero_policy"].sum())
@@ -384,17 +388,38 @@ def counts_table(t: pd.DataFrame) -> pd.DataFrame:
 
 
 def _groups(t: pd.DataFrame) -> dict[str, pd.DataFrame]:
-    kept = t[~t["rescue_successor"]]
+    """Split the tracts without rescue successors into the profile groups.
+
+    Parameters
+    ----------
+    t : pandas.DataFrame
+        Tract frame from `build_tract_frame`.
+
+    Returns
+    -------
+    dict of str to pandas.DataFrame
+        "zero", "positive" and "1-9" (1 to LOW_POLICY_MAX policies).
+    """
+    kept =t[~t["rescue_successor"]]
     return {"zero": kept[kept["zero_policy"] == 1],
             "positive": kept[kept["n_policies"] > 0],
             "1-9": kept[(kept["n_policies"] > 0) & (kept["n_policies"] <= LOW_POLICY_MAX)]}
 
 
 def profile_table(t: pd.DataFrame) -> pd.DataFrame:
-    """Mean with 95 % CI (normal, of the mean) and median, per variable and group.
+    """Profile each variable by group: mean with 95 % CI and median.
 
-    *t* is the tract frame; infinite values are dropped per variable. Returns
-    one row per variable and group."""
+    Parameters
+    ----------
+    t : pandas.DataFrame
+        Tract frame; infinite and missing values are dropped per variable.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per variable and group; the CI is the normal interval of
+        the mean.
+    """
     rows = []
     for var, label in PROFILE_VARS:
         for grp, g in _groups(t).items():
@@ -410,11 +435,30 @@ def profile_table(t: pd.DataFrame) -> pd.DataFrame:
 
 
 def logit_table(t: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
-    """The zero-policy logit with odds ratios, AMEs and 11's six diagnostics.
+    """Fit the zero-policy logit with odds ratios, AMEs and 11's diagnostics.
 
-    *t* is the tract frame; rescue successors are left out of the fit. Returns
-    (the term rows and one model row, None), or (an empty frame, the reason)
-    when the logit cannot be estimated."""
+    Parameters
+    ----------
+    t : pandas.DataFrame
+        Tract frame; rescue successors are left out of the fit.
+
+    Returns
+    -------
+    table : pandas.DataFrame
+        Term rows and one model row; empty when the logit cannot be
+        estimated.
+    reason : str or None
+        Why the logit was not estimated, else None.
+
+    Notes
+    -----
+    One GLM Binomial (logit), y = zero-policy tract, cluster-robust on
+    county. FLOOD_EALT has an exact-zero mass, so the risk regressor is
+    log(1 + EAL per owner-occupied unit); zero-EAL tracts stay in, and
+    n_eal_zero counts them. The logit keeps black_nh_share and
+    hispanic_share only: the five race shares sum to one, so all of them
+    would be collinear with the constant.
+    """
     frame = t[~t["rescue_successor"]]
     fitted, why = E11.fit_model(frame, "zero_policy", LOGIT_X, "binomial")
     if fitted is None:
@@ -450,12 +494,32 @@ def logit_table(t: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
 # ===========================================================================
 def state_table(counts: pd.DataFrame, acs: pd.DataFrame,
                 nri_state: pd.DataFrame) -> pd.DataFrame:
-    """Uptake and risk per state, their ranks (1 = highest) and the quadrant flag.
+    """Compute uptake and flood risk per state, with ranks and a flag.
 
-    *counts* are the 2024 policies per tract, *acs* the ACS tract variables
-    (owner units per state), *nri_state* 08's state flood index. Returns one row
-    per state, sorted by abbreviation; high_risk_low_uptake = risk above and
-    uptake below the state medians."""
+    Parameters
+    ----------
+    counts : pandas.DataFrame
+        2024 policies per tract code, including tracts outside the ACS
+        universe.
+    acs : pandas.DataFrame
+        ACS tract variables, summed to owner-occupied units per state.
+    nri_state : pandas.DataFrame
+        08's state flood index with FLOOD_EALT.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per state, sorted by abbreviation. Uptake is policies per
+        1,000 owner-occupied units, risk is FLOOD_EALT per owner-occupied
+        unit (USD per year), ranks are 1 = highest, and
+        high_risk_low_uptake marks risk above and uptake below the state
+        medians.
+
+    Notes
+    -----
+    08's state file has no building value, so EAL as a share of building
+    value is omitted.
+    """
     c = counts.assign(state_fips=counts["fips11"].astype(str).str[:2])
     pol = c.groupby("state_fips")["n_policies"].sum().rename("policies")
     units = (acs.assign(state_fips=acs["state_fips"].astype(str).str.zfill(2))
@@ -481,17 +545,38 @@ def state_table(counts: pd.DataFrame, acs: pd.DataFrame,
 # ===========================================================================
 def count_all_policies(con: Any, raw_path: str, year: int, crosswalk_path: str,
                        ct_relationship_path: str) -> tuple[pd.DataFrame, dict[str, Any]]:
-    """The all-policies version: every NFIP record of the raw extract in force at
-    the *year* snapshot, per tract code, with no other filter (ruling 1a).
+    """Count every raw NFIP record in force at the snapshot, per tract code.
 
-    The in-force condition is 07's, through the checked wrapper; nothing else is
-    asked of a record, so every occupancy type, rental, condominium and
-    non-residential policy counts, each as ALL_POLICIES_COUNT says. Records
-    without a tract code cannot be placed and enter the totals only. Codes are
-    padded and Connecticut-renamed like the universe count; a code that padding
-    makes a duplicate is summed. *con* is a DuckDB connection, *raw_path* the
-    extract. Returns (one row per code: fips11, n_policies_all, n_sfha_all) and
-    the national totals with the CT report."""
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        DuckDB connection.
+    raw_path : str
+        Raw OpenFEMA extract.
+    year : int
+        Snapshot year.
+    crosswalk_path : str
+        Census 2020-to-2010 tract relationship file.
+    ct_relationship_path : str
+        Census 2022 Connecticut relationship file.
+
+    Returns
+    -------
+    counts : pandas.DataFrame
+        One row per code with fips11, n_policies_all and n_sfha_all.
+    totals : dict
+        National totals, the records without a tract code and the
+        Connecticut report.
+
+    Notes
+    -----
+    The in-force condition is 07's, through the checked wrapper, and
+    nothing else is asked of a record: every occupancy type, rental,
+    condominium and non-residential policy counts, each as
+    ALL_POLICIES_COUNT says. Records without a tract code enter the totals
+    only. Codes are padded and Connecticut-renamed like the universe count,
+    and codes that padding makes duplicates are summed.
+    """
     measure = _COUNT_SQL[ALL_POLICIES_COUNT]
     raw_sql = raw_path.replace("\\", "/")
     df = con.execute(f"""
@@ -518,10 +603,21 @@ def count_all_policies(con: Any, raw_path: str, year: int, crosswalk_path: str,
 
 
 def overview_frame(t: pd.DataFrame, counts_all: pd.DataFrame) -> pd.DataFrame:
-    """The tract frame of the overview: build_tract_frame's universe with its
-    universe count, plus the all-policies count. No tract is added or dropped.
-    *t* is the Q1 tract frame, *counts_all* count_all_policies' table. Returns
-    the frame."""
+    """Add the all-policies count to the Q1 tract frame.
+
+    Parameters
+    ----------
+    t : pandas.DataFrame
+        Q1 tract frame from `build_tract_frame`.
+    counts_all : pandas.DataFrame
+        Table from `count_all_policies`.
+
+    Returns
+    -------
+    pandas.DataFrame
+        `t` with n_policies_all (0 where no record); no tract is added or
+        dropped.
+    """
     b = counts_all[["fips11", "n_policies_all"]]
     o = t.merge(b, on="fips11", how="left", validate="one_to_one")
     o["n_policies_all"] = o["n_policies_all"].fillna(0).astype("int64")
@@ -529,8 +625,21 @@ def overview_frame(t: pd.DataFrame, counts_all: pd.DataFrame) -> pd.DataFrame:
 
 
 def density_class(o: pd.DataFrame, v: OverviewVersion) -> np.ndarray:
-    """Per tract of *o*, Version *v*'s policies per 1,000 units as a class index
-    over DENSITY_BREAKS (0 = lowest), NO_POLICY_CLASS where it holds none."""
+    """Classify each tract's policies per 1,000 units over DENSITY_BREAKS.
+
+    Parameters
+    ----------
+    o : pandas.DataFrame
+        Overview frame.
+    v : OverviewVersion
+        Version whose policies and units are used.
+
+    Returns
+    -------
+    numpy.ndarray
+        Class index per tract (0 = lowest), NO_POLICY_CLASS where the tract
+        holds no policy.
+    """
     pol = o[v.policies].to_numpy(dtype=float)
     dens = 1000.0 * pol / o[v.units].to_numpy(dtype=float)
     cls = np.digitize(dens, DENSITY_BREAKS)
@@ -539,7 +648,21 @@ def density_class(o: pd.DataFrame, v: OverviewVersion) -> np.ndarray:
 
 
 def _weighted_median(values: Any, weights: Any) -> float:
-    """core_stats.weighted_quantiles' median over finite values with positive weight."""
+    """Return the weighted median over finite values with positive weight.
+
+    Parameters
+    ----------
+    values : array_like
+        Values.
+    weights : array_like
+        Weights, aligned with `values`.
+
+    Returns
+    -------
+    float
+        Median from core_stats.weighted_quantiles; NaN when no value
+        qualifies.
+    """
     v = np.asarray(values, dtype=float)
     w = np.asarray(weights, dtype=float)
     ok = np.isfinite(v) & np.isfinite(w) & (w > 0)
@@ -550,11 +673,29 @@ def _weighted_median(values: Any, weights: Any) -> float:
 
 def overview_counts(o: pd.DataFrame, v: OverviewVersion, codes: pd.DataFrame,
                     retired: set[str], successors: set[str]) -> dict[str, float]:
-    """The numbers Version *v*'s figures and the text state.
+    """Compute the numbers that one version's figure and text state.
 
-    *o* is the overview frame, *codes* the version's policies per tract code (all
-    codes: fips11, v.policies, n_sfha), *retired* the retired 2010 codes,
-    *successors* the version's rescue successors. Returns a flat dict."""
+    Parameters
+    ----------
+    o : pandas.DataFrame
+        Overview frame.
+    v : OverviewVersion
+        Version.
+    codes : pandas.DataFrame
+        The version's policies per tract code, all codes (fips11,
+        v.policies, n_sfha).
+    retired : set of str
+        Retired 2010 codes.
+    successors : set of str
+        The version's rescue successors.
+
+    Returns
+    -------
+    dict of str to float
+        Policy totals by where they are placed, tract counts, the tracts
+        and policies outside the contiguous US, the SFHA share, the median
+        density and the policy- and unit-weighted median incomes.
+    """
     code = codes["fips11"].astype(str)
     pol = codes[v.policies].to_numpy(dtype=float)
     sfha = codes["n_sfha"].to_numpy(dtype=float)
@@ -584,7 +725,18 @@ def overview_counts(o: pd.DataFrame, v: OverviewVersion, codes: pd.DataFrame,
 
 
 def overview_summary_table(counts: dict[str, dict[str, float]]) -> pd.DataFrame:
-    """*counts* (version key -> overview_counts) as long rows (version, metric, value)."""
+    """Turn the overview numbers into long rows.
+
+    Parameters
+    ----------
+    counts : dict
+        Version key to the dict from `overview_counts`.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per version and metric: version, metric, value.
+    """
     rows = [{"version": k, "metric": m, "value": val}
             for k, c in counts.items() for m, val in c.items()]
     return pd.DataFrame(rows, columns=list(SUMMARY_COLUMNS))
@@ -594,28 +746,71 @@ def overview_summary_table(counts: dict[str, dict[str, float]]) -> pd.DataFrame:
 # FIGURES
 # ===========================================================================
 def overview_figure_name(kind: str, v: OverviewVersion) -> str:
-    """The PNG name of overview figure *kind* in Version *v*."""
+    """Return the PNG name of an overview figure.
+
+    Parameters
+    ----------
+    kind : str
+        Figure kind, e.g. "map_presence".
+    v : OverviewVersion
+        Version.
+
+    Returns
+    -------
+    str
+        The name sq3_<kind>_<version key>_<YEAR>.png.
+    """
     return f"sq3_{kind}_{v.key}_{YEAR}.png"
 
 
 def _ring_area(ring: list) -> float:
-    """The unsigned shoelace area of a (lon, lat) ring, in square degrees: only
-    used to order tracts by size."""
+    """Return the unsigned shoelace area of a (lon, lat) ring.
+
+    Parameters
+    ----------
+    ring : list
+        Points of the ring, (lon, lat) each.
+
+    Returns
+    -------
+    float
+        Area in square degrees; used only to order tracts by size.
+    """
     r = np.asarray(ring, dtype=float)
     return float(abs(np.sum(r[:-1, 0] * r[1:, 1] - r[1:, 0] * r[:-1, 1])) / 2.0)
 
 
 def overview_geometry(shp_path: str, states_path: str, crosswalk_path: str,
                       ct_relationship_path: str) -> tuple[list, list]:
-    """The contiguous-US tracts and state outlines, projected once for all maps.
+    """Read and project the contiguous-US tracts and state outlines once.
 
-    Tracts come through 13's shapefile reader and Albers projection; their
-    GEOIDs get the Connecticut rename, because the 2020 shapefile carries the
-    legacy CT codes and the ACS 2024 tracts the planning-region ones. Larger
-    tracts come first: the maps fill every ring, a hole included, so a tract
-    inside another tract's hole (642 in the 2020 file) stays visible only when
-    drawn after it, and it is always the smaller one. Returns
-    ([(fips11, [ring array, ...]), ...], [state ring array, ...])."""
+    Parameters
+    ----------
+    shp_path : str
+        Census 2020 tract shapefile.
+    states_path : str
+        State outlines as GeoJSON.
+    crosswalk_path : str
+        Census 2020-to-2010 tract relationship file.
+    ct_relationship_path : str
+        Census 2022 Connecticut relationship file.
+
+    Returns
+    -------
+    tracts : list of tuple
+        (fips11, list of projected ring arrays) per tract, largest first.
+    states : list of numpy.ndarray
+        Projected exterior rings of the states.
+
+    Notes
+    -----
+    Tracts come through 13's shapefile reader and Albers projection. Their
+    GEOIDs get the Connecticut rename, because the 2020 shapefile carries
+    the legacy codes and the ACS 2024 tracts the planning-region ones. The
+    maps fill every ring, a hole included, so a tract inside another
+    tract's hole (642 in the 2020 file) is visible only when drawn after
+    it; larger tracts therefore come first.
+    """
     _bbox, shapes = E13._read_tract_shapes(shp_path)
     keys, _ = core_geo.harmonize_ct_tracts(pd.Series([g for g, _r in shapes]),
                                            crosswalk_path, ct_relationship_path)
@@ -643,15 +838,34 @@ def draw_class_map(geometry: tuple[list, list], classes: dict[str, int],
                    path: str, *, no_policy: bool = True,
                    outside: str = "outside the tract universe",
                    outside_hatched: bool = True) -> None:
-    """One national tract map in fixed classes, without title or footnote (thesis
-    convention of 20 October 2026: the caption carries both).
+    """Draw one national tract map in fixed classes.
 
-    *classes* maps fips11 to a class index into *colors* and *labels*;
-    NO_POLICY_CLASS is grey and gets the legend entry "no policy" when
-    *no_policy* is set. A tract without an entry, or with NO_ESTIMATE_CLASS, is
-    white: hatched when *outside_hatched* (few such tracts), plain otherwise
-    (most tracts, as on a map of a subsample), with *outside* as its legend
-    entry. *path* is the PNG written. Returns nothing."""
+    The map has no title or footnote; the thesis caption carries both.
+
+    Parameters
+    ----------
+    geometry : tuple of list
+        (tracts, states) from `overview_geometry`.
+    classes : dict of str to int
+        Map from fips11 to a class index into `colors` and `labels`, or to
+        NO_POLICY_CLASS (grey) or NO_ESTIMATE_CLASS.
+    colors : tuple
+        Fill colour per class.
+    labels : tuple of str
+        Legend label per class.
+    legend_title : str
+        Legend title.
+    path : str
+        PNG to write.
+    no_policy : bool, default True
+        Add the legend entry for NO_POLICY_CLASS.
+    outside : str, default "outside the tract universe"
+        Legend entry of the white tracts: those without an entry or with
+        NO_ESTIMATE_CLASS.
+    outside_hatched : bool, default True
+        Hatch the white tracts; suits few such tracts, while plain white
+        suits a map of a subsample.
+    """
     tracts, states = geometry
     fill = {**dict(enumerate(colors)), NO_POLICY_CLASS: NO_POLICY_COLOR}
     polys, faces, blank = [], [], []
@@ -691,9 +905,27 @@ def draw_class_map(geometry: tuple[list, list], classes: dict[str, int],
 
 def draw_presence_map(geometry: tuple[list, list], o: pd.DataFrame, v: OverviewVersion,
                       path: str) -> None:
-    """Figure 4 of the thesis for Version *v*: the policy-density map, without
-    title or footnote; the numbers a caption needs are in
-    sq3_overview_summary.csv. *path* is the PNG written."""
+    """Draw the policy-density map, Figure 4 of the thesis for "universe".
+
+    Parameters
+    ----------
+    geometry : tuple of list
+        (tracts, states) from `overview_geometry`.
+    o : pandas.DataFrame
+        Overview frame.
+    v : OverviewVersion
+        Version.
+    path : str
+        PNG to write.
+
+    Notes
+    -----
+    Policies per 1,000 units in the fixed classes DENSITY_BREAKS, for the
+    contiguous US only, as every national map in 13. Tracts without a
+    policy, rescue successors included, are grey; tracts outside the
+    universe are hatched white. The numbers a caption needs, for both
+    versions, are in sq3_overview_summary.csv.
+    """
     keys = o["fips11"].tolist()
     draw_class_map(
         geometry, dict(zip(keys, density_class(o, v).tolist(), strict=True)),
@@ -702,7 +934,21 @@ def draw_presence_map(geometry: tuple[list, list], o: pd.DataFrame, v: OverviewV
 
 # ===========================================================================
 def _read_relationship(path: str, ct_relationship_path: str) -> pd.DataFrame:
-    """The 2020<->2010 relationship file, read and CT-renamed as 07 reads it."""
+    """Read the 2020-2010 relationship file and rename Connecticut, as 07 does.
+
+    Parameters
+    ----------
+    path : str
+        Census 2020-to-2010 tract relationship file.
+    ct_relationship_path : str
+        Census 2022 Connecticut relationship file.
+
+    Returns
+    -------
+    pandas.DataFrame
+        GEOID_TRACT_10 and GEOID_TRACT_20, padded to 11 digits, with
+        GEOID_TRACT_20 renamed for Connecticut.
+    """
     rel = pd.read_csv(path, sep="|", dtype=str, encoding="utf-8-sig",
                       usecols=["GEOID_TRACT_10", "GEOID_TRACT_20"])
     rel["GEOID_TRACT_10"] = rel["GEOID_TRACT_10"].str.zfill(11)
@@ -713,17 +959,28 @@ def _read_relationship(path: str, ct_relationship_path: str) -> pd.DataFrame:
 
 
 def main(allow_dirty: bool = False) -> int:
-    """Entry point: SQ3 addendum - the tracts without a policy and state risk vs
-    uptake (descriptive; primary run only).
+    """Run the SQ3 addendum and write its tables, figure and manifest.
 
-    Checks a clean working tree (unless *allow_dirty*); counts the 2024
-    policies per tract (CT renamed), flags the rescue successors, writes the
-    zero-policy counts, profile and logit and the state table under
-    output/tables/sq3/primary/, the three figures under output/figures/sq3/ and
-    the manifest; then the 4.1 overview (Q3): its summary table, both versions,
-    and Figure 4 (the universe version). Returns 0."""
-    # PASS-1 (R3): outside the 2024->2025 pass.
-    core_io.utf8_console()      # F-48: UTF-8 console, whatever the caller set
+    Parameters
+    ----------
+    allow_dirty : bool, default False
+        Run even though the git working tree is dirty.
+
+    Returns
+    -------
+    int
+        0.
+
+    Notes
+    -----
+    The function counts the 2024 policies per tract, flags the rescue
+    successors, and writes the zero-policy counts, profile and logit, the
+    state table and the overview summary (both versions) under
+    output/tables/sq3/primary/, then Figure 4 (the universe version) under
+    output/figures/sq3/ and the manifest.
+    """
+    # Primary run only; the 2024->2025 pass refuses this stage.
+    core_io.utf8_console()      # UTF-8 console, whatever the caller set
     core_io.require_primary_run("11b_SQ3_coverage_gaps")
     import duckdb
 
@@ -801,8 +1058,7 @@ def main(allow_dirty: bool = False) -> int:
     for frame, name in ((cnt, OUT_COUNTS), (prof, OUT_PROFILE), (logit, OUT_LOGIT),
                         (states, OUT_STATE), (ov_summary, OUT_OVERVIEW_SUMMARY)):
         core_io.write_table(frame, tables_dir, name, written, BASE_DIR)
-    # The one figure of the thesis (CL-5.2): Figure 4, the policy-density map
-    # of the analysis universe.
+    # Figure 4 of the thesis: the policy-density map of the analysis universe.
     universe = next(v for v in OVERVIEW_VERSIONS if v.key == "universe")
     geometry = overview_geometry(ov_paths["shp"], ov_paths["states"], crosswalk, ct_rel)
     fig_paths = [os.path.join(figures_dir, overview_figure_name("map_presence", universe))]

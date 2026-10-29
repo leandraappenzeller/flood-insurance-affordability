@@ -1,20 +1,14 @@
-"""test_sq3_hypotheses.py - 11's own functions (outcomes, samples, MIS)
+"""Tests for the SQ3 outcomes, sample selection and MIS household count.
 
-COVERS    11_SQ3_equity.{add_outcomes, build_tract_table, coefficient_rows,
-          design, diagnostics, fit_model, flag_rescue_successors} +8 more;
-          core_io.load_sibling
-PINS      -
-FIXTURES  -
-DATA      synthetic only
-REGISTER  CL-4.10; CL-4.9; D4.4
+11_SQ3_equity.py estimates H4-H7 with standard statsmodels models. The
+tests pin the parts of that stage that are this project's own: the
+outcomes, the samples, the MIS household count, the model table, the
+marginal effects and the diagnostics. The estimators themselves are
+statsmodels' and are not re-tested.
 
-11_SQ3_equity.py estimates H4-H7 with standard statsmodels models. What this
-file pins is the part of that stage that is this project's own: how the
-outcomes are constructed, how the samples are selected, and how MIS counts
-households. The estimators themselves are statsmodels' and are not re-tested
-here.
-
-No file is read. Every frame is built in the test.
+Notes
+-----
+Synthetic data only; no file is read.
 """
 
 from __future__ import annotations
@@ -42,6 +36,27 @@ SQ3 = core_io.load_sibling("11_SQ3_equity.py", "_sq3_under_test")
 # =============================================================
 
 def _panel_row(p0, p1, cov0, cov1, dedb0, dedb1, ndb0, ndb1, sc0, sc1):
+    """Return one tract's panel row for add_outcomes.
+
+    Parameters
+    ----------
+    p0, p1 : float
+        Policy counts in the base and the later year.
+    cov0, cov1 : float
+        Summed coverage in the two years.
+    dedb0, dedb1 : float
+        Summed building deductibles in the two years.
+    ndb0, ndb1 : float
+        Policies with a building deductible in the two years.
+    sc0, sc1 : float
+        Contents shares in the two years; NaN gives a contents count of 0.
+
+    Returns
+    -------
+    dict
+        Column name -> value, with the contents counts as share times
+        policies.
+    """
     return {"n_policies_y0": p0, "n_policies_y1": p1,
             "n_contents_y0": sc0 * p0 if not np.isnan(sc0) else 0.0,
             "n_contents_y1": sc1 * p1 if not np.isnan(sc1) else 0.0,
@@ -93,6 +108,14 @@ class TestChangeMarginsAreOrientedAdverse:
 # =============================================================
 
 def _tract_table():
+    """Return a four-tract SQ3 table with outcomes and owner counts.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The output of build_tract_table and add_outcomes for two tracts
+        in state 12 and two in state 48, with owner_occupied set by hand.
+    """
     acs = pd.DataFrame({
         "fips11": ["12086000100", "12086000200", "48201000100", "48201000200"],
         "state_fips": ["12", "12", "48", "48"],
@@ -174,16 +197,24 @@ class TestSampleSelection:
 # =============================================================
 
 def _fiar24_two_tracts():
-    # Tract A: median FIAR 0.015, all 100 households in one bracket whose own
-    #          FIAR is 0.030 -> tract rule says burdened at 0.02? no (0.015<0.02);
-    #          household rule says yes -> 100 missed at thr 0.02.
-    # Tract B: median FIAR 0.030, all 50 households in a bracket whose own
-    #          FIAR is 0.010 -> tract rule says burdened at 0.02, household
-    #          rule says no -> 50 wrongly flagged at thr 0.02.
+    """Return two tracts on which the tract and household rules disagree.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Tracts A and B with FIAR_median, median_premium and one hh_ column
+        per bracket.
+
+    Notes
+    -----
+    At the threshold 0.02: tract A has a median FIAR of 0.015 and all 100
+    households in a bracket whose own FIAR is 0.030, so the household rule
+    flags 100 households the tract rule misses. Tract B has a median FIAR
+    of 0.030 and all 50 households at 0.010, so the tract rule wrongly
+    flags 50. The household FIAR is median_premium over the bracket
+    midpoint: 1,650 / 55,000 = 0.030 and 1,750 / 175,000 = 0.010.
+    """
     rows = []
-    # The household FIAR is median_premium / bracket midpoint (G1): a median
-    # premium of 1,650 over the 50k-60k midpoint of 55,000 is 0.030; 1,750 over
-    # the 150k-200k midpoint of 175,000 is 0.010.
     for fips, fm, hh_b, mp, n in (("A", 0.015, "50k_60k", 1650.0, 100.0),
                                   ("B", 0.030, "150k_200k", 1750.0, 50.0)):
         r = {"fips11": fips, "FIAR_median": fm, "median_premium": mp}
@@ -227,8 +258,7 @@ class TestMisCountsHouseholdsInBothDirections:
 class TestTheModelTable:
 
     def test_fourteen_primary_models(self):
-        """H4a-d, H5a-d, H6a-d and H7a/H7b (SQ3-DIR: H4e became H7, EXIT - H5e
-        until then - is a robustness check of H5a)."""
+        """H4a-d, H5a-d, H6a-d and H7a/H7b; EXIT is a robustness check of H5a."""
         hyps = [m[0] for m in SQ3.MODELS if SQ3.role(m[0]) == "primary"]
         assert len(hyps) == 14
         assert sorted(h[:2] for h in hyps) == (["H4"] * 4 + ["H5"] * 4 + ["H6"] * 4
@@ -292,7 +322,7 @@ class TestTheModelTable:
 
 
 # =============================================================
-# CL-4.9: MAX-COVERAGE SHARE, RESCUE EXCLUSION, MIS G1
+# MAX-COVERAGE SHARE, RESCUE EXCLUSION, MIS HOUSEHOLD FIAR
 # =============================================================
 
 class TestMaxCoverageShare:
@@ -349,10 +379,25 @@ class TestMisHouseholdFiarIsMedianConsistent:
 
 
 # =============================================================
-# CL-4.10: AVERAGE MARGINAL EFFECTS OF THE LOGITS
+# AVERAGE MARGINAL EFFECTS OF THE LOGITS
 # =============================================================
 
 def _presence_frame(n=3000, seed=4):
+    """Return synthetic tracts whose policy presence follows a logit.
+
+    Parameters
+    ----------
+    n : int, default 3000
+        Number of tracts, spread over 80 counties.
+    seed : int, default 4
+        Seed of the random generator.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Columns county, poverty, log_owner_occ, flood_eal, has_policy and
+        poverty_sq.
+    """
     rng = np.random.default_rng(seed)
     d = pd.DataFrame({"county": [f"{i % 80:05d}" for i in range(n)],
                       "poverty": rng.uniform(0.0, 0.5, n),
@@ -416,14 +461,15 @@ class TestMarginalEffects:
 
 
 # =============================================================
-# D4.4: A DIAGNOSTIC THAT FAILS IS NAMED, A BUG RAISES
+# A DIAGNOSTIC THAT FAILS IS NAMED, A BUG RAISES
 # =============================================================
 
 class TestDiagnosticsNameTheirFailures:
-    """diagnostics() used to swallow every exception of four checks. Now a
-    numerical failure (diagnostic_errors) leaves the check's numbers NaN and is
-    named in diag_failures; any other exception is a programming error and
-    raises."""
+    """A failing diagnostic is named and a programming error raises.
+
+    A numerical failure (diagnostic_errors) leaves the check's numbers NaN
+    and is named in diag_failures; any other exception raises.
+    """
 
     @staticmethod
     def _fit():
