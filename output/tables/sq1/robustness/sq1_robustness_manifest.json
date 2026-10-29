@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-28T15:07:29+00:00",
-  "runtime_seconds": 50.445,
+  "executed_utc": "2026-10-29T11:01:49+00:00",
+  "runtime_seconds": 50.351,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "64115d92b29be27242bcfe270d321a5d4b53c65f",
+    "commit": "1d2f817313d365d9c8c515f540d219cde7197f1f",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -89,7 +89,7 @@
         "path": "data/processed/nfip_sfh_analysis.parquet",
         "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
         "size_bytes": 271887983,
-        "modified_utc": "2026-10-08T06:10:26+00:00",
+        "modified_utc": "2026-10-29T10:59:12+00:00",
         "status": "read",
         "content_sha256": "content-v1:a1785efcc64712ef69695710d85e108c512ab2d4ab65e585985feaafeb93f8c3"
       },
@@ -111,7 +111,7 @@
         "path": "data/processed/fiar_unmatched_tracts_B19013.csv",
         "sha256": "22e892bbb32506835a2e95ed8c50ec2e4fc7e15cc565e7f51670f4434c58946b",
         "size_bytes": 240312,
-        "modified_utc": "2026-10-09T07:44:53+00:00",
+        "modified_utc": "2026-10-29T10:59:26+00:00",
         "status": "read",
         "content_sha256": "content-v1:c82f24acc5fcc53ba47687563a929bd3dae5422e4d5674df2acf3859417a4f7e"
       },
@@ -133,7 +133,7 @@
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
         "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
         "size_bytes": 5768457,
-        "modified_utc": "2026-10-28T15:05:22+00:00",
+        "modified_utc": "2026-10-29T10:59:38+00:00",
         "status": "read",
         "content_sha256": "content-v1:fbcc1c370f9b5730024e9168af9d63bb182d7ae59690b136d53a4fd40c113288"
       },
@@ -141,7 +141,7 @@
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
         "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
         "size_bytes": 5783846,
-        "modified_utc": "2026-10-28T15:05:22+00:00",
+        "modified_utc": "2026-10-29T10:59:39+00:00",
         "status": "read",
         "content_sha256": "content-v1:80b013dcdeaa1e7ff9f63832ec4e328b32a7860c6c3b6a8f04e322a77b2befab"
       },
@@ -149,7 +149,7 @@
         "path": "data/processed/acs_analysis_2023.parquet",
         "sha256": "0fff6da759613d7988243df8b313dc89d6ef39a8e27fc0aa10007825e07ab2c5",
         "size_bytes": 9508481,
-        "modified_utc": "2026-10-08T06:43:06+00:00",
+        "modified_utc": "2026-10-29T10:59:15+00:00",
         "status": "read",
         "content_sha256": "content-v1:744106b7bb0843116d76cba74fdfbf3cdb0fa4525986c02020d20d445db7530b"
       },
@@ -157,7 +157,7 @@
         "path": "data/processed/acs_analysis_2024.parquet",
         "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3",
         "size_bytes": 9457683,
-        "modified_utc": "2026-10-08T06:43:07+00:00",
+        "modified_utc": "2026-10-29T10:59:15+00:00",
         "status": "read",
         "content_sha256": "content-v1:92e419da451f3f958ca03ebf1e328c9d28d203c31dfc9d62483cee6469dd3d12"
       },
@@ -870,7 +870,7 @@
   },
   "seed": 42,
   "warnings": [
-    "ROB1b: the previous ACS vintage covers 25,445 of 25,483 primary tracts (99.851%). 24,817 matched directly, 628 were reconstructed from their 2020 successors under the exact-partition rule, and 38 have no usable previous-vintage denominator. Both estimates are computed on that common-support subset, so the comparison isolates the denominator vintage; it is NOT a statement about the full primary sample."
+    "ROB1b: the previous ACS vintage covers 25,445 of 25,483 primary tracts (99.851%). 24,817 matched directly, 628 were reconstructed from their 2020 successors under the exact-partition rule, and 38 have no usable previous-vintage denominator. Both estimates are computed on that common-support subset, so the comparison isolates the denominator vintage; it is not a statement about the full primary sample."
   ],
   "stale_inputs_overridden": [],
   "outputs": [
@@ -902,13 +902,13 @@
   "depends_on_primary": {
     "directory": "output/tables/sq1/primary",
     "sha256": {
-      "01_sample_and_rr2_audit.csv": "0c59990f7199ccde0108de1d3c57d92f09ab4f19d2627d852ae1539dd794a2d6",
-      "02_fiar_distribution_2024.csv": "ec148dac49cc6a50b36e2811b022da9d14371efbe1e892518ac500dc82acba9e",
-      "03_benchmark_comparison_2024.csv": "67babfd5e5f1a39a2d60854fce2e204aff6a3a9c1ca24dc0d2a7f668053c14ba",
-      "04_h1_summary_2024.csv": "dd8a506d1c2a718f58a3c6bebc87953a38d967b499d1e22becf9f5f5b5038789",
+      "01_sample_and_rr2_audit.csv": "b53f47000251c097c9b043f1234a85dff6e757ecdc0e0244e44907051531c8ff",
+      "02_fiar_distribution_2024.csv": "9afe1d2a9f37e8e39f1e8ec02f49eb070e53b66ba0f9f3a16d4019537261b055",
+      "03_benchmark_comparison_2024.csv": "6f2c743c0041a1f2db73da9e78947fd380f416245e95856272b2d50fa3e1abef",
+      "04_h1_summary_2024.csv": "2884ab88a38654e06a44ad2b8210139b9958cef400333b83af7bb37947d822b5",
       "05_context_change_2023_2024.csv": "4f10fe6b0292c722570747f8ffffac1efadbbdf1cbe7aaa3c3b429857529050e",
       "06_fiar_percentiles_by_year.csv": "385bd621b6fa761442f4e4f9781e70b123f834555c50637b72aa0ad3aec32e72",
-      "07_burden_band_comparison_2024.csv": "5a30da0793f58a6134726ae8fc78d36b858634d00d9b081cc183c3af15244016"
+      "07_burden_band_comparison_2024.csv": "c9544a566b5d6cea76ad0770ee4a1f78b5d8417530b68dbbd5f22c9ef46bed8f"
     },
     "primary_h1_verdict": "H1 supported",
     "note": "read-only. This run states no H1 verdict of its own and writes no primary output."
@@ -925,7 +925,7 @@
       "2023": "policies in force at 2023-12-31, excluding records cancelled on or before that date",
       "2024": "policies in force at 2024-12-31, excluding records cancelled on or before that date"
     },
-    "verified_against_primary": "fiar_tract_{year}.parquet checked against this config at load; a mismatch aborts the run",
+    "verified_against_primary": "fiar_tract_B19013_<year>.parquet checked against this config at load; a mismatch aborts the run",
     "defined_in": "07_acs_nfip_match.in_force_predicate"
   },
   "fiar_definitions": {
@@ -941,7 +941,7 @@
     {
       "check": "ROB7",
       "what_varies": "the CV threshold above which a tract's income denominator is too imprecise to retain",
-      "reporting_form": "GRID \u2014 no row on the grid is the result",
+      "reporting_form": "grid; no row on the grid is the result",
       "grid": [
         0.15,
         0.2,
@@ -1074,10 +1074,10 @@
     },
     {
       "robustness_id": "ROB2a-ROB2b",
-      "label": "Difference within T: POLICY COMPOSITION",
+      "label": "Difference within the fixed tract set T: policy composition",
       "row_kind": "estimate",
       "comparison_target": "internal reference within check",
-      "assumption_changed": "POLICY COMPOSITION (within T)",
+      "assumption_changed": "policy composition (within T)",
       "assumptions_held_constant": "the tract set, which is identical on both sides",
       "primary_estimate": null,
       "robustness_estimate": -7.400059515264533e-05,
@@ -1092,10 +1092,10 @@
     },
     {
       "robustness_id": "ROB2b-primary",
-      "label": "Difference T vs full sample: TRACT SELECTION",
+      "label": "Difference between T and the full sample: tract selection",
       "row_kind": "estimate",
       "comparison_target": "internal reference within check",
-      "assumption_changed": "TRACT SELECTION (T vs the full sample)",
+      "assumption_changed": "tract selection (T vs the full sample)",
       "assumptions_held_constant": "the policies, which are all policies on both sides",
       "primary_estimate": null,
       "robustness_estimate": 0.001966739551398717,
@@ -1178,7 +1178,7 @@
       "reading_unchanged": null,
       "audit_metric": null,
       "audit_value": null,
-      "limitation": "not part of H1: H1 concerns the LEVEL of FIAR relative to the benchmarks, not the shape of the upper tail"
+      "limitation": "not part of H1: H1 concerns the level of FIAR relative to the CBO benchmark, not the shape of the upper tail"
     },
     {
       "robustness_id": "ROB5",
@@ -1196,7 +1196,7 @@
       "reading_unchanged": null,
       "audit_metric": null,
       "audit_value": null,
-      "limitation": "not part of H1: H1 concerns the LEVEL of FIAR relative to the benchmarks, not the shape of the upper tail"
+      "limitation": "not part of H1: H1 concerns the level of FIAR relative to the CBO benchmark, not the shape of the upper tail"
     },
     {
       "robustness_id": "ROB3-band",
