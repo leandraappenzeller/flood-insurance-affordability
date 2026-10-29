@@ -32,10 +32,6 @@ tests/test_pass_safety.py reads this file's source text.
 
 Inputs:
 
-data/processed/acs_analysis_<year>.parquet
-    From 06.
-data/processed/fiar_tract_B19013_<year>.parquet
-    From 09.
 data/processed/nfip_sfh_analysis.parquet
     From 03.
 data/processed/tract_units_<year>_<year>.parquet

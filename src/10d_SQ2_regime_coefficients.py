@@ -39,12 +39,16 @@ data/processed/tract_units_<year>_<year>.parquet
     From 07b.
 data/processed/unit_panel_<year>_<year>.parquet
     From 07b.
+data/raw/acs22_cousub22_tract22_st09.txt
+    Raw download.
+data/raw/tab20_tract20_tract10_natl.txt
+    Raw download.
 output/tables/sq2/primary/threshold_h3_summary.csv
     From 10_SQ2_threshold.
 
 The summary gives the twelve cells and their tau_hat, which the stage reads
-and never re-estimates; the panel, including the two unit files, is rebuilt
-through 10's builders.
+and never re-estimates; the panel, including the two unit files and the
+two Census geography files, is rebuilt through 10's builders.
 
 Outputs:
 

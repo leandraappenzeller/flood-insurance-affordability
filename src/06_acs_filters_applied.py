@@ -76,8 +76,8 @@ data/raw/acs_B25119_<year>.parquet
 Outputs:
 
 data/processed/acs_analysis_<year>.parquet
-    Read by 07, 07b, 09b, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold,
-    10b, 11, 11b, 11c.
+    Read by 07, 07b, 09b, 10_SQ2_indicators, 10_SQ2_threshold, 10b, 11,
+    11b, 11c.
 output/tables/provenance/acs_filters_applied_manifest.json
 
 Log output/logs/acs_filters_applied.log.

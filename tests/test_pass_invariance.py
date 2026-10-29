@@ -147,15 +147,15 @@ PINS: dict[str, _Pin] = {
     "output/tables/sq1/primary/04_h1_summary_2024.csv": _Pin(
         key=('research_question',), n_rows=1, n_keys=1, n_columns=20,
         columns_sha256="91bfbd84b1142d74f0717f27f31aea5cb03febbc4e0d6b9b1a67618fc5c655cf",
-        values_sha256="610026c5e64b6f8b26d12b6d64136145efed490fe9d165513a040b0a33d7c81e",
-        file_sha256_at_capture="58230d6e0f3107300aa8e98191101c7bd19d1cee7d2ce17d8a86c05677c71000",
-        mtime_at_capture="2026-10-01 10:47:18"),
+        values_sha256="bf924bc5d1c161c9a3915031dbf7774668ae1ed9f80aa4d806e810af35385349",
+        file_sha256_at_capture="2884ab88a38654e06a44ad2b8210139b9958cef400333b83af7bb37947d822b5",
+        mtime_at_capture="2026-10-29 12:00:17"),
     "output/tables/sq2/primary/threshold_h3_summary.csv": _Pin(
         key=('threshold_variable', 'outcome', 'specification'), n_rows=12, n_keys=12, n_columns=102,
         columns_sha256="670ac215a741cc4cea656e9c55efa1145af55601325bfacd9b8468f0d599b65f",
-        values_sha256="66064a096f64765c1edd8defc29e8396702c4102107cdd63fc26084ec6676a46",
-        file_sha256_at_capture="e0e116eeaf73213d4ebd49e6d56294f6a28073a5df5c3dd6012c08e4d46e34e1",
-        mtime_at_capture="2026-10-28 16:36:23"),
+        values_sha256="e8784879f1a9198d9ac2193cb4e016637df06c639a0014755ad2f2a55afcca8f",
+        file_sha256_at_capture="e4623018702951c873edac4020208af331c51cbd2be19605fc7d401a2672bd3f",
+        mtime_at_capture="2026-10-29 12:32:35"),
 }
 # ------------------------------------------------------------------------------
 

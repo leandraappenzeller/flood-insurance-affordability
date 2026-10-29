@@ -1626,7 +1626,76 @@ _CL6_2026_10: tuple[LedgerEntry, ...] = (
                 "variant ever filled; no number moves"),
     ),
 )
-LEDGER = _CL511_2026_10 + _CL513_2026_10 + _CL6_2026_10
+# CL-7, the full code review (2026-10-29): decision A2 (10b's battery on each
+# outcome's primary specification), the hls_set_width rename, the cell matrix
+# in 10's config, and wording. A re-freeze from the CL-7 run spends them.
+_CL7_TASK = "CL-7 (2026-10-29), full code review"
+_CL7_TEXT = ("text only: capitals, 'cross-year retention', '95 %' and similar wording; no number"
+            " moves")
+# artefact -> (columns, change kind, reason); _CL7_TEXT where the reason is None.
+_CL7_CHANGES: dict[str, tuple[tuple[str, ...], str, str | None]] = {
+    "output/tables/sq2/robustness/threshold_h2_year_change.csv": (
+        ("caveat_realised_sample", "multiplicity_correction", "weighting"),
+        "restructured",
+        ("each row states its realised sample (caveat_realised_sample); weighting and "
+         "multiplicity text without capitals")),
+    "output/tables/sq2/robustness/sq2_robustness_manifest.json": (
+        ("/warnings", "/warnings[0]"),
+        "modified",
+        ("A2: on the primary specification no variant changes the DII verdict, so the combined-"
+         "deductible warning is gone")),
+    "output/tables/sq2/primary/threshold_h3_summary.csv": (
+        ("admissibility_rule", "analysis_unit", "fiar_definition", "fitted_pattern_descriptive",
+         "level_discontinuity_inference", "level_shift_descriptive_note",
+         "level_shift_inferential_status", "multiplicity_correction", "regression_weighting",
+         "sample_definition", "tau_ci_readout"),
+        "modified",
+        ("text, and fiar_definition is n/a on the six poverty rows; the analysis unit names the"
+         " 07b tract unit; no number moves")),
+    "output/tables/sq2/robustness/threshold_h3_robustness.csv": (
+        ("alpha_above", "alpha_below", "beta_above", "beta_above_p_one_sided", "beta_above_se",
+         "beta_above_supported", "beta_above_z", "beta_below", "bootstrap_draws_valid",
+         "control_set", "delta_beta", "delta_beta_se", "estimated_level_discontinuity",
+         "eta_hat_sq", "existence_p_raw", "fitted_above_at_tau", "fitted_below_at_tau",
+         "level_discontinuity_inference", "level_jump_p_one_sided_jumpspec",
+         "level_jump_se_jumpspec", "level_jump_z_jumpspec", "multiplicity_correction",
+         "n_controls", "pattern_label", "primary_verdict", "slope_increase_supported",
+         "slope_p_one_sided", "tau_ci_covers_full_support", "tau_ci_disconnected",
+         "tau_ci_failure_reason", "tau_ci_high", "tau_ci_high_pct", "tau_ci_low",
+         "tau_ci_low_pct", "tau_ci_n_accepted", "tau_ci_n_components", "tau_ci_ok", "tau_hat",
+         "tau_hat_pct", "threshold_supported", "variant_description", "verdict",
+         "verdict_changed_vs_primary"),
+        "modified",
+        ("A2: the battery runs on each outcome's thesis-primary specification (CER bivariate, "
+         "CDI and DII with their censoring controls), so every CDI and DII row is re-estimated;"
+         " bootstrap_draws_valid is dropped; wording")),
+    "output/tables/sq2/primary/threshold_h3_hls_set.csv": (
+        ("hls_set_width", "hls_set_width_pp"),
+        "restructured",
+        ("hls_set_width_pp is renamed hls_set_width, because the value is a ratio, not "
+         "percentage points")),
+    "output/tables/sq2/primary/threshold_h3_manifest.json": (
+        ("/config/admissibility_rule", "/config/controls", "/config/controls/CDI/bivariate",
+         "/config/controls/CDI/censoring_controls[0]", "/config/controls/CER/bivariate",
+         "/config/controls/CER/censoring_controls[0]", "/config/controls/DII/bivariate",
+         "/config/controls/DII/censoring_controls[0]",
+         "/config/controls/DII/censoring_controls[1]", "/config/primary_specification/CDI",
+         "/config/primary_specification/CER", "/config/primary_specification/DII",
+         "/config/q_col", "/config/specifications[0]", "/config/specifications[1]",
+         "/config/threshold_candidates/FIAR", "/config/threshold_candidates/poverty",
+         "/config/weighting"),
+        "modified",
+        ("the config records the whole cell matrix (candidates, specifications, controls, "
+         "primary specification) instead of one q_col; the weighting names the 07b tract unit")),
+    "data/processed/dyn_decomposition_tercile_national.csv": (
+        ("hypothesis",),
+        "modified",
+        "the hypothesis column drops the stale SQ4 wording; no number moves"),
+}
+_CL7_2026_10: tuple[LedgerEntry, ...] = tuple(
+    LedgerEntry(artefact, columns, change, _CL7_TASK, reason or _CL7_TEXT)
+    for artefact, (columns, change, reason) in _CL7_CHANGES.items())
+LEDGER = _CL511_2026_10 + _CL513_2026_10 + _CL6_2026_10 + _CL7_2026_10
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

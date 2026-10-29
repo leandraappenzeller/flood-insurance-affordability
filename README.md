@@ -65,42 +65,42 @@ no manifest, and the manifest of `sq2_build_durlauf_johnson.py`
 
 | Stage | Reads | Writes | Last run |
 |---|---|---|---|
-| `00_nfip_data_load.py` | `data/raw/FimaNfipPoliciesV2.parquet` | `data/processed/nfip_sfh_primary.parquet` | 40 s |
+| `00_nfip_data_load.py` | `data/raw/FimaNfipPoliciesV2.parquet` | `data/processed/nfip_sfh_primary.parquet` | 36 s |
 | `01_nfip_explore.py` | the raw NFIP extract | nothing (prints the evidence for the filters in 03) | |
 | `02_nfip_quality_check.py` | `nfip_sfh_primary.parquet`, the raw extract | nothing (prints quality checks) | |
-| `03_nfip_filters_applied.py` | `nfip_sfh_primary.parquet`, the raw extract | `data/processed/nfip_sfh_analysis.parquet` | 162 s |
+| `03_nfip_filters_applied.py` | `nfip_sfh_primary.parquet`, the raw extract | `data/processed/nfip_sfh_analysis.parquet` | 113 s |
 | `04_acs_data_load.py` | Census API (ACS 5-year, eight tables, vintages 2023 and 2024) | `data/raw/acs_<table>_<year>.parquet` | 2,400 s |
 | `04b_acs_race_load.py` | Census API (B03002, B01001) | `data/raw/acs_B03002_*`, `acs_B01001_*`, `data/processed/acs_race_<year>.parquet` | 629 s |
 | `05_acs_quality_check.py` | the raw ACS tables | nothing (prints quality checks) | |
 | `06_acs_filters_applied.py` | the raw ACS tables | `data/processed/acs_analysis_<year>.parquet` | 1 s |
-| `07_acs_nfip_match.py` | `nfip_sfh_analysis.parquet`, `acs_analysis_<year>`, raw B19013 and B25119, the Census tract relationship files | `data/processed/matched_tract_<basis>_<year>.parquet` and the match counts; owns `in_force_predicate`, the one in-force definition | 10 s |
-| `07b_tract_units.py` | `nfip_sfh_analysis.parquet`, `acs_analysis_<year>`, 07's (or, in a pass, 09's) tract file, the NRI tract index, the relationship files | `data/processed/tract_units_<pair>.parquet`, `unit_panel_<pair>.parquet` - the merged tract units every change outcome is computed on (C20) | 77 s |
-| `08_NRI.py` | `data/raw/NRI_Table_CensusTracts.csv` | `data/processed/nri_flood_index_{tract,state}.parquet` (read by 07b, 11, 11b, 11c) | 11 s |
+| `07_acs_nfip_match.py` | `nfip_sfh_analysis.parquet`, `acs_analysis_<year>`, raw B19013 and B25119, the Census tract relationship files | `data/processed/matched_tract_<basis>_<year>.parquet` and the match counts; owns `in_force_predicate`, the one in-force definition | 9 s |
+| `07b_tract_units.py` | `nfip_sfh_analysis.parquet`, `acs_analysis_<year>`, 07's (or, in a pass, 09's) tract file, the NRI tract index, the relationship files | `data/processed/tract_units_<pair>.parquet`, `unit_panel_<pair>.parquet` - the merged tract units every change outcome is computed on (C20) | 52 s |
+| `08_NRI.py` | `data/raw/NRI_Table_CensusTracts.csv` | `data/processed/nri_flood_index_{tract,state}.parquet` (read by 07b, 11, 11b, 11c) | 8 s |
 
 ### SQ1
 
 | Stage | Reads | Writes | Last run |
 |---|---|---|---|
-| `09_SQ1_national.py` | `matched_tract_<basis>_<year>`, 07's match counts, `nfip_sfh_analysis.parquet`, `data/reference/cpi_u_reference.csv`, the Census tract crosswalk (`tab20_tract20_tract10_natl.txt`) and the Connecticut relationship file (`acs22_cousub22_tract22_st09.txt`) for the policy-level Connecticut rename | `data/processed/fiar_tract_<basis>_<year>.parquet`; `output/tables/sq1/primary/` and `sq1/diagnostics/` (or `sq1/owner_income_B25119/primary/` and `sq1/owner_income_B25119/diagnostics/` for the owner basis) | 38 s / 36 s |
+| `09_SQ1_national.py` | `matched_tract_<basis>_<year>`, 07's match counts, `nfip_sfh_analysis.parquet`, `data/reference/cpi_u_reference.csv`, the Census tract crosswalk (`tab20_tract20_tract10_natl.txt`) and the Connecticut relationship file (`acs22_cousub22_tract22_st09.txt`) for the policy-level Connecticut rename | `data/processed/fiar_tract_<basis>_<year>.parquet`; `output/tables/sq1/primary/` and `sq1/diagnostics/` (or `sq1/owner_income_B25119/primary/` and `sq1/owner_income_B25119/diagnostics/` for the owner basis) | 39 s / 37 s |
 | `09b_SQ1_robustness.py` | 09's tract files and tables, 06, 07 | `output/tables/sq1/robustness/` (per basis) | 50 s / 47 s |
 | `09d_benchmark_appendix.py` | 09's tract files and tables, 09b's tables | `output/tables/sq1/appendix/` | 5 s |
-| `09e_income_basis_comparison.py` | `fiar_tract_` for both income bases | `09e_income_basis_*` in `output/tables/sq1/diagnostics/` (the owner-income difference of Appendix D.3) | 39 s |
-| `09f_SQ1_benchmark_2020.py` | the raw NFIP extract at 2020-12-31, ACS 2016-2020 B19001 and B19013 (Census API), 07's matching, 09's tables | `data/processed/sq1_benchmark_fiar_tract_2020.parquet`; `output/tables/sq1/benchmark_2020/` (Figure 7, Appendix D.2) | 88 s |
+| `09e_income_basis_comparison.py` | `fiar_tract_` for both income bases | `09e_income_basis_*` in `output/tables/sq1/diagnostics/` (the owner-income difference of Appendix D.3) | 28 s |
+| `09f_SQ1_benchmark_2020.py` | the raw NFIP extract at 2020-12-31, ACS 2016-2020 B19001 and B19013 (Census API), 07's matching, 09's tables | `data/processed/sq1_benchmark_fiar_tract_2020.parquet`; `output/tables/sq1/benchmark_2020/` (Figure 7, Appendix D.2) | 85 s |
 
 ### SQ2
 
 | Stage | Reads | Writes | Last run |
 |---|---|---|---|
-| `10_SQ2_indicators.py` | `nfip_sfh_analysis.parquet`, 07b's unit files, `fiar_tract_B19013_<y>`, `acs_analysis_<y>`, the relationship files | `data/processed/dyn_*` (the change indicators per unit, their distributions, the tract panel, the income split and levels); `output/tables/sq2/primary/sq2_indicators_manifest.json` | 108 s |
-| `sq2_hls.py` (run as a script) | 03, 06, 07b and 09 files | `output/tables/sq2/diagnostics/hls_mandatory_points/` (needed by 10's Stage 2b) | 21 s |
-| `10_SQ2_threshold.py` | `nfip_sfh_analysis.parquet`, 07b's unit files, `fiar_tract_B19013_<year>`, `acs_analysis_<baseline year>`, sq2_hls's mandatory points | `output/tables/sq2/primary/threshold_h3_*`; per-cell panels and profiles in `data/processed/` | 1,580 s |
-| `10b_SQ2_robustness.py` | the same inputs as 10 | `output/tables/sq2/robustness/` (including the H2 year-change test) | 292 s |
+| `10_SQ2_indicators.py` | `nfip_sfh_analysis.parquet`, 07b's unit files, `fiar_tract_B19013_<y>`, `acs_analysis_<y>`, the relationship files | `data/processed/dyn_*` (the change indicators per unit, their distributions, the tract panel, the income split and levels); `output/tables/sq2/primary/sq2_indicators_manifest.json` | 62 s |
+| `sq2_hls.py` (run as a script) | 03, 06, 07b and 09 files | `output/tables/sq2/diagnostics/hls_mandatory_points/` (needed by 10's Stage 2b) | 20 s |
+| `10_SQ2_threshold.py` | `nfip_sfh_analysis.parquet`, 07b's unit files, `fiar_tract_B19013_<year>`, `acs_analysis_<baseline year>`, sq2_hls's mandatory points | `output/tables/sq2/primary/threshold_h3_*`; per-cell panels and profiles in `data/processed/` | 1,528 s |
+| `10b_SQ2_robustness.py` | the same inputs as 10 | `output/tables/sq2/robustness/` (including the H2 year-change test) | 499 s |
 | `10d_SQ2_regime_coefficients.py` | `threshold_h3_summary.csv` and 10's inputs | `output/tables/sq2/primary/threshold_h3_regime_coefficients.csv`, `threshold_h3_control_means.csv` | 2 s |
-| `10e_SQ2_slopes.py` | 10's summary, HLS set and grid, per-cell files | `output/tables/sq2/primary/threshold_h3_slopes_*` | 134 s |
-| `sq2_segmented.py` | 10's per-cell panels and profiles, `threshold_h3_summary.csv` | `output/tables/sq2/robustness/sq2_segmented_breakpoints.csv`; figure `output/figures/sq2/sq2r_segmented_vs_hansen.png` (sha256 in its manifest) | 73 s |
+| `10e_SQ2_slopes.py` | 10's summary, HLS set and grid, per-cell files | `output/tables/sq2/primary/threshold_h3_slopes_*` | 186 s |
+| `sq2_segmented.py` | 10's per-cell panels and profiles, `threshold_h3_summary.csv` | `output/tables/sq2/robustness/sq2_segmented_breakpoints.csv`; figure `output/figures/sq2/sq2r_segmented_vs_hansen.png` (sha256 in its manifest) | 109 s |
 | `scripts/sq2_h2a_breadth.py` | 10's CER panel, 10b's H2 year-change table | `output/tables/sq2/diagnostics/h2a_breadth/` (Appendix E, both windows) | 1 s |
 | `sq2_build_durlauf_johnson.py` | `hansen/dur_john.dat` | `data/reference/dur_john_python.csv` | |
-| `sq2_validate_hansen.py` (`--mode final`) | `data/reference/dur_john_python.csv`, `hansen/dur_john.dat` | `output/tables/sq2/diagnostics/hansen_replication/` (`--emit legacy`, the default) or `hansen_validation/` (`--emit validation`) | 3 s / 2 s |
+| `sq2_validate_hansen.py` (`--mode final`) | `data/reference/dur_john_python.csv`, `hansen/dur_john.dat` | `output/tables/sq2/diagnostics/hansen_replication/` (`--emit legacy`, the default) or `hansen_validation/` (`--emit validation`) | 3 s / 3 s |
 | `sq2_hls_mc.py` | `docs/sq2_hls_grid_bootstrap_algorithm.md` | `output/tables/sq2/diagnostics/hls_mc/sq2_hls_mc_coverage.csv` (archived method evidence) | 9,916 s |
 | `sq2_hls_diagnostics.py` | the algorithm document; simulated data | by default validates the committed `hls_mc` tables and writes nothing; `--run e7\|e8\|e9\|all` recomputes the E7-E9 tables (`e7_grid_resolution.csv`, `e8_bandwidth_constant.csv`, `e9_step2_multiplier.csv`); `--scale-comparison [--cells ...] [--r N] [--out-dir DIR]` is the MC-U runner and writes `sq2_hls_mc_unscaled_coverage.csv` and `sq2_hls_mc_unscaled_verdict.csv` with their manifest | MC-U 20,711 s; E7-E9 "about seven hours" (docstring) |
 
@@ -111,11 +111,11 @@ no manifest, and the manifest of `sq2_build_durlauf_johnson.py`
 
 | Stage | Reads | Writes | Last run |
 |---|---|---|---|
-| `11_SQ3_equity.py` | `nfip_sfh_analysis.parquet`, `acs_analysis_2024`, `acs_race_2024`, `dyn_panel_tract` and `dyn_panel_unit`, 07b's unit panel, `fiar_tract_B19013_2024`, the NRI tract index | `output/tables/sq3/primary/` (coefficients, diagnostics, marginal effects, H6 with poverty, H7 misclassification, sample); figures `sq3_H4_poverty` and `sq3_misclassification` in `output/figures/sq3/` | 67 s |
-| `11b_SQ3_coverage_gaps.py` | `nfip_sfh_analysis.parquet`, `acs_analysis_2024`, `acs_race_2024`, the NRI tract and state indices | `output/tables/sq3/primary/sq3_zero_policy_*`, `sq3_state_risk_vs_uptake.csv`, `sq3_overview_summary.csv`; figure `sq3_map_presence_universe_2024` in `sq3/` | 17 s |
-| `11c_SQ3_group_means.py` | 11's inputs through 11's builders | `output/tables/sq3/primary/sq3_group_means_*`, `sq3_raw_bins.csv`, `sq3_raw_lowess.csv` (unadjusted group means, no model); the maps `sq3_map_majority_2024` and `sq3_map_crs_discount_2024` in `sq3/` | 17 s |
-| `13_figures.py` | tables and intermediates of 00, 03, 07, 07b, 09, 09f, sq2_hls and 10_SQ2_threshold; the raw NFIP extract | 15 figures in `output/figures/<group>/`; `output/tables/provenance/figures_manifest.json` | 22 s |
-| `15_nfip_long_run_policy_count.py` | the raw NFIP extract, 03's `nfip_sfh_analysis.parquet` (the 2023/2024 median check - so 15 runs after 03), the OpenFEMA v2 API (cached under `data/raw/openfema_v2_api/`), `data/reference/cpi_u_reference.csv`, FEMA's published counts and the reform events in `data/reference/` | `output/tables/pipeline/nfip_long_run/`: policies in force 2009-2025 and 1978-2025, their validation against FEMA's published counts 2009-2018, the owner-SFH median premium 2009-2025 (nominal and 2024 USD); the local-vs-API checks at 2024-12-31 and 2025-12-31 are recorded in the manifest; the figures `nfip_policies_in_force_1978_2025` and `nfip_sfh_median_premium_2009_2025` in `output/figures/diagnostics/` | 37 s (`--offline --api-all-years`) |
+| `11_SQ3_equity.py` | `nfip_sfh_analysis.parquet`, `acs_analysis_2024`, `acs_race_2024`, `dyn_panel_tract` and `dyn_panel_unit`, 07b's unit panel, `fiar_tract_B19013_2024`, the NRI tract index | `output/tables/sq3/primary/` (coefficients, diagnostics, marginal effects, H6 with poverty, H7 misclassification, sample); figures `sq3_H4_poverty` and `sq3_misclassification` in `output/figures/sq3/` | 81 s |
+| `11b_SQ3_coverage_gaps.py` | `nfip_sfh_analysis.parquet`, `acs_analysis_2024`, `acs_race_2024`, the NRI tract and state indices | `output/tables/sq3/primary/sq3_zero_policy_*`, `sq3_state_risk_vs_uptake.csv`, `sq3_overview_summary.csv`; figure `sq3_map_presence_universe_2024` in `sq3/` | 19 s |
+| `11c_SQ3_group_means.py` | 11's inputs through 11's builders | `output/tables/sq3/primary/sq3_group_means_*`, `sq3_raw_bins.csv`, `sq3_raw_lowess.csv` (unadjusted group means, no model); the maps `sq3_map_majority_2024` and `sq3_map_crs_discount_2024` in `sq3/` | 22 s |
+| `13_figures.py` | tables and intermediates of 00, 03, 07, 07b, 09, 09f, sq2_hls and 10_SQ2_threshold; the raw NFIP extract | 15 figures in `output/figures/<group>/`; `output/tables/provenance/figures_manifest.json` | 32 s |
+| `15_nfip_long_run_policy_count.py` | the raw NFIP extract, 03's `nfip_sfh_analysis.parquet` (the 2023/2024 median check - so 15 runs after 03), the OpenFEMA v2 API (cached under `data/raw/openfema_v2_api/`), `data/reference/cpi_u_reference.csv`, FEMA's published counts and the reform events in `data/reference/` | `output/tables/pipeline/nfip_long_run/`: policies in force 2009-2025 and 1978-2025, their validation against FEMA's published counts 2009-2018, the owner-SFH median premium 2009-2025 (nominal and 2024 USD); the local-vs-API checks at 2024-12-31 and 2025-12-31 are recorded in the manifest; the figures `nfip_policies_in_force_1978_2025` and `nfip_sfh_median_premium_2009_2025` in `output/figures/diagnostics/` | 39 s (`--offline --api-all-years`) |
 
 ### Shared modules
 
@@ -253,8 +253,8 @@ stale-input override and `--force` downloads the two ACS tables again.
 ## 5. The test suite
 
 `python -m pytest` from the repository root (`pytest.ini` sets `tests/`). The
-suite collects 1,996 tests, and the author's full run with `data/raw/` and
-`data/processed/` present gives "1996 passed": no test is skipped, expected
+suite collects 1,958 tests, and the author's full run with `data/raw/` and
+`data/processed/` present gives "1958 passed": no test is skipped, expected
 to fail or warns. In a checkout without those two folders, the tests that read
 a file under `data/processed/` skip or fail.
 

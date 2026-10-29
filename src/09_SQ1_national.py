@@ -61,8 +61,8 @@ read for the producer-input check.
 Outputs:
 
 data/processed/fiar_tract_B19013_<year>.parquet
-    Read by 09b, 09d, 09e, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold,
-    10b, 11, 11c, 13.
+    Read by 09b, 09d, 09e, 10_SQ2_indicators, 10_SQ2_threshold, 10b, 11,
+    11c, 13.
 data/processed/fiar_tract_B25119_owner_<year>.parquet
     Read by 09b, 09e.
 output/tables/sq1/diagnostics/income_denominator_precision.csv
