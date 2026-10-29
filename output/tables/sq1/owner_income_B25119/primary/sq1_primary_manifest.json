@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-28T15:06:37+00:00",
-  "runtime_seconds": 36.376,
+  "executed_utc": "2026-10-29T11:00:56+00:00",
+  "runtime_seconds": 37.297,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "c31b4b58947da31f8cd020810fd00f74d4ef510d",
+    "commit": "c7c430da0b5b1fe1d5d521bb5b3138f4f6f9c319",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -72,7 +72,7 @@
         "path": "data/processed/matched_tract_B25119_owner_2023.parquet",
         "sha256": "398bba810faad7684fca8c201422f7a75f7c33c1a0197404ddbeba3be51d206c",
         "size_bytes": 1357753,
-        "modified_utc": "2026-10-09T07:44:49+00:00",
+        "modified_utc": "2026-10-29T10:59:22+00:00",
         "status": "read",
         "content_sha256": "content-v1:235458ba4a93f8dd9bb78128a42dd7a7931b9d3a1467f82d489d930dfaede99d"
       },
@@ -80,7 +80,7 @@
         "path": "data/processed/matched_tract_B25119_owner_2024.parquet",
         "sha256": "943b767f252023b8ba18b0b2ef79bb42128970a99d7ee50c659d07a7f2121abc",
         "size_bytes": 1362249,
-        "modified_utc": "2026-10-09T07:44:53+00:00",
+        "modified_utc": "2026-10-29T10:59:26+00:00",
         "status": "read",
         "content_sha256": "content-v1:b438e46ee636996b5128e122ea545db9c530b0fa6ba0722a8cf717ef5ca6b664"
       },
@@ -88,7 +88,7 @@
         "path": "data/processed/fiar_sample_counts_B25119_owner.csv",
         "sha256": "8cf2219a873e52b2e695f8be3924a9891b2aecd914c492c3244442ba79b6e8e6",
         "size_bytes": 158,
-        "modified_utc": "2026-10-09T07:44:53+00:00",
+        "modified_utc": "2026-10-29T10:59:26+00:00",
         "status": "read",
         "content_sha256": "content-v1:a647ffec9eee06f013d87e65f561761646b6e442aff652f76e8946c9f98e39c6"
       },
@@ -96,7 +96,7 @@
         "path": "data/processed/fiar_unmatched_tracts_B25119_owner.csv",
         "sha256": "2614e283829ef8a4d4c8c46ffd901f12f439fe58fe4ef44c39c83bba5b93ffef",
         "size_bytes": 349454,
-        "modified_utc": "2026-10-09T07:44:53+00:00",
+        "modified_utc": "2026-10-29T10:59:26+00:00",
         "status": "read",
         "content_sha256": "content-v1:d71be8ff56ffd10d48b21676d03a8c39d8361dff0a37a87db9da84d0047df506"
       },
@@ -104,7 +104,7 @@
         "path": "data/processed/nfip_sfh_analysis.parquet",
         "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
         "size_bytes": 271887983,
-        "modified_utc": "2026-10-08T06:10:26+00:00",
+        "modified_utc": "2026-10-29T10:59:12+00:00",
         "status": "read",
         "content_sha256": "content-v1:a1785efcc64712ef69695710d85e108c512ab2d4ab65e585985feaafeb93f8c3"
       },
@@ -879,7 +879,7 @@
       "2024": "policies in force at 2024-12-31, excluding records cancelled on or before that date"
     },
     "defined_in": "07_acs_nfip_match.in_force_predicate",
-    "note": "window mode counts policy TERMS, not policies, and exists only to reproduce pre-correction results; it must not be used for thesis outputs"
+    "note": "window mode counts policy terms, not policies, and is retired (docs/decisions_sq1.md, D-CU); it must not be used for thesis outputs"
   },
   "fiar_definitions": {
     "FIAR_median": "FIAR_median = tract median annual premium / tract median household income of owner-occupied units (B25119_002E)",
@@ -890,9 +890,9 @@
     "policy_count": "each tract counts in proportion to its in-force policy count; describes the burden of the tract in which a typical retained policy is located"
   },
   "sample": {
-    "definition": "US census tracts with >= 10 in-force NFIP single-family policies (cross-year rescue: retained if the floor is cleared in any analysis year), matched to ACS 5-year B25119 tract median household income of owner-occupied units (B25119_002E), with retired 2010-vintage tracts excluded rather than reconstructed: this basis has no bracket table that can be summed over an exact partition, and the one other estimator, an area-weighted average of successor medians, is withdrawn. Counting unit: policies in force at 12-31 of the analysis year (point-in-time snapshot, excluding records cancelled on or before that date), so the policy floor is a floor on policies in force, not on policy terms",
+    "definition": "US census tracts with >= 10 in-force NFIP single-family policies (cross-year retention: a tract is kept if it clears the floor in any analysis year), matched to ACS 5-year B25119 tract median household income of owner-occupied units (B25119_002E), with retired 2010-vintage tracts excluded rather than reconstructed: this basis has no bracket table that can be summed over an exact partition, and the one other estimator, an area-weighted average of successor medians, is withdrawn. Counting unit: policies in force at 12-31 of the analysis year (point-in-time snapshot, excluding records cancelled on or before that date), so the policy floor is a floor on policies in force, not on policy terms",
     "min_policies_floor": 10,
-    "cross_year_rescue": "a tract is retained for year Y if it clears the policy floor in ANY analysis year (applied in 07_acs_nfip_match.py)",
+    "cross_year_rescue": "a tract is retained for year Y if it clears the policy floor in any analysis year (applied in 07_acs_nfip_match.py)",
     "vintage_rescue": "this basis receives no vintage rescue: it has no bracket table that can be summed over an exact partition, and the one other estimator, an area-weighted average of successor medians, is withdrawn, so retired 2010-vintage tracts are excluded (applied in 07_acs_nfip_match.py)",
     "per_year": [
       {
@@ -948,7 +948,7 @@
       0.015
     ],
     "reference_band_share": 0.6666666666666666,
-    "reference_band_source": "CBO (2017), NFIP: Financial Soundness and Affordability, p. 18 (range holding the central two thirds OF THE RATIOS, i.e. of tracts; policies in effect 2016-08-31)",
+    "reference_band_source": "CBO (2017), NFIP: Financial Soundness and Affordability, p. 18 (range holding the central two thirds of the ratios, i.e. of tracts; policies in effect 2016-08-31)",
     "central_mass_share": 0.6666666666666666,
     "per_weighting": [
       {
@@ -984,7 +984,7 @@
       "CBO": 2000
     },
     "seed": 42,
-    "interval": "95% percentile bootstrap",
+    "interval": "95 % percentile bootstrap",
     "p_values": "not reported: an ordinary bootstrap is centred on the observed estimate, not on the null, so the share of draws beyond the benchmark is not a valid hypothesis-test p-value",
     "benchmark_uncertainty": "not available; benchmarks treated as fixed constants"
   },
