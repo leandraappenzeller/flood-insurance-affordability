@@ -7,30 +7,6 @@ PURPOSE   Builds the pre-registered benchmark of SQ1-2020: the equal-weighted
           bootstrap and 09's comparison against CBO (2017). It is a benchmark
           for the 2024 FIAR, not a second H1 test. The stage COMPOSES the
           existing functions and re-enacts none of them.
-INPUTS    data/raw/FimaNfipPoliciesV2.parquet  <- raw download
-          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
-          data/reference/cpi_u_reference.csv  <- reference
-          output/tables/sq1/primary/02_fiar_distribution_<year>.csv  <- 09
-            the raw extract is read directly, as in 15; ACS 2016-2020 B19013 and B19001 are
-            downloaded by this stage (outputs below), from the Census API
-OUTPUTS   data/processed/sq1_benchmark_fiar_tract_<year>.parquet  -> 13
-          data/raw/benchmark_<year>/sq1_benchmark_acs_B19001_<year>.parquet
-              -> no stage (inspection artefact)
-          data/raw/benchmark_<year>/sq1_benchmark_acs_B19013_<year>.parquet
-              -> no stage (inspection artefact)
-          data/raw/benchmark_<year>/sq1_benchmark_acs_retrieval_<year>.json
-              -> no stage (inspection artefact)
-          output/tables/sq1/benchmark_<year>/sq1_benchmark_01_sample_audit.csv
-          output/tables/sq1/benchmark_<year>/sq1_benchmark_02_fiar_distribution_<year>.csv
-          output/tables/sq1/benchmark_<year>/sq1_benchmark_03_benchmark_comparison_<year>.csv
-              -> 13
-          output/tables/sq1/benchmark_<year>/sq1_benchmark_04_attrition_<year>.csv  -> 13
-          output/tables/sq1/benchmark_<year>/sq1_benchmark_05_comparison_<year>_<year>.csv  -> 13
-          output/tables/sq1/benchmark_<year>/sq1_benchmark_manifest.json
-            every file name carries the prefix sq1_benchmark_ (register SQ1-2020, D2), so the
-            io_index year wildcard cannot merge it with 04's or 09's nodes; no existing file is
-            written
-            log output/logs/sq1_benchmark_2020.log
 RUN       python src/09f_SQ1_benchmark_2020.py [--allow-dirty] [--allow-stale] [--force]
           --force downloads the two ACS tables again although they exist;
           --allow-stale runs although a declared input is older than what it
@@ -63,6 +39,48 @@ CONTRACT  The pre-registration (docs/decisions_sq1.md, "SQ1-2020
           SINGLE_YEAR_CLAUSE, SB-6); 09's module text is not touched. Table 03
           drops h1_verdict_this_benchmark: 2020 is no H1 test (R-a).
 REGISTER  SQ1-2020; F-137; SB; SB-5; SB-6
+
+Notes
+-----
+Inputs:
+
+data/raw/FimaNfipPoliciesV2.parquet
+    Raw download.
+data/raw/tab20_tract20_tract10_natl.txt
+    Raw download.
+data/reference/cpi_u_reference.csv
+    Reference file.
+output/tables/sq1/primary/02_fiar_distribution_<year>.csv
+    From 09.
+
+The raw extract is read directly, as in 15; ACS 2016-2020 B19013 and B19001
+are downloaded by this stage (outputs below), from the Census API.
+
+Outputs:
+
+data/processed/sq1_benchmark_fiar_tract_<year>.parquet
+    Read by 13.
+data/raw/benchmark_<year>/sq1_benchmark_acs_B19001_<year>.parquet
+    Read by no stage (inspection file).
+data/raw/benchmark_<year>/sq1_benchmark_acs_B19013_<year>.parquet
+    Read by no stage (inspection file).
+data/raw/benchmark_<year>/sq1_benchmark_acs_retrieval_<year>.json
+    Read by no stage (inspection file).
+output/tables/sq1/benchmark_<year>/sq1_benchmark_01_sample_audit.csv
+output/tables/sq1/benchmark_<year>/sq1_benchmark_02_fiar_distribution_<year>.csv
+output/tables/sq1/benchmark_<year>/sq1_benchmark_03_benchmark_comparison_<year>.csv
+    Read by 13.
+output/tables/sq1/benchmark_<year>/sq1_benchmark_04_attrition_<year>.csv
+    Read by 13.
+output/tables/sq1/benchmark_<year>/sq1_benchmark_05_comparison_<year>_<year>.csv
+    Read by 13.
+output/tables/sq1/benchmark_<year>/sq1_benchmark_manifest.json
+
+Every file name carries the prefix sq1_benchmark_ (register SQ1-2020, D2),
+so the io_index year wildcard cannot merge it with 04's or 09's nodes; no
+existing file is written.
+
+Log output/logs/sq1_benchmark_2020.log.
 """
 
 # #####################################################################

@@ -3,21 +3,6 @@
 PURPOSE   Downloads the eight ACS 5-year tract tables for every analysis year,
           all 50 states + DC, and owns the ACS vintage registry (which
           analysis years have a level statistic at all - the 2025 rule).
-INPUTS    (no file of the repository tree)
-            the Census API (api.census.gov), eight ACS 5-year tables per year
-OUTPUTS   data/raw/acs_B17001_<year>.parquet  -> 05, 06, 13
-          data/raw/acs_B19001_<year>.parquet  -> 05, 06, 13
-          data/raw/acs_B19013_<year>.parquet  -> 05, 06, 07, 09b, 13
-          data/raw/acs_B25003_<year>.parquet  -> 05, 06, 13
-          data/raw/acs_B25032_<year>.parquet  -> 05, 06
-          data/raw/acs_B25091_<year>.parquet  -> 05, 06, 13
-          data/raw/acs_B25118_<year>.parquet  -> 05, 06
-          data/raw/acs_B25119_<year>.parquet  -> 05, 06, 07, 09b
-          output/tables/provenance/acs_data_load_manifest.json
-            its manifest's /outputs globs data/raw/acs_*.parquet and so also lists 04b's B01001 and
-            B03002 pulls until 04's next run (D4.6-3, fixed in D4.8: own_outputs); they are 04b's
-            entries
-            log output/logs/acs_data_load.log
 RUN       python src/04_acs_data_load.py [--allow-dirty] [--force] [--tables ...]
           [--allow-missing-states]
           --force is accepted for a uniform command line; the stage has no file
@@ -51,6 +36,40 @@ ACS vintage mapping:
 Geographic unit: Census tract (joins to NFIP via 11-digit FIPS code)
 
 Run this script once. Re-run only if you need to refresh ACS data.
+
+Notes
+-----
+Inputs:
+
+No file of the repository tree.
+
+The Census API (api.census.gov), eight ACS 5-year tables per year.
+
+Outputs:
+
+data/raw/acs_B17001_<year>.parquet
+    Read by 05, 06.
+data/raw/acs_B19001_<year>.parquet
+    Read by 05, 06.
+data/raw/acs_B19013_<year>.parquet
+    Read by 05, 06, 07, 09b.
+data/raw/acs_B25003_<year>.parquet
+    Read by 05, 06.
+data/raw/acs_B25032_<year>.parquet
+    Read by 05, 06.
+data/raw/acs_B25091_<year>.parquet
+    Read by 05, 06.
+data/raw/acs_B25118_<year>.parquet
+    Read by 05, 06.
+data/raw/acs_B25119_<year>.parquet
+    Read by 05, 06, 07, 09b.
+output/tables/provenance/acs_data_load_manifest.json
+
+Its manifest's /outputs globs data/raw/acs_*.parquet and so also lists
+04b's B01001 and B03002 pulls until 04's next run (D4.6-3, fixed in D4.8:
+own_outputs); they are 04b's entries.
+
+Log output/logs/acs_data_load.log.
 """
 
 # #####################################################################

@@ -22,20 +22,6 @@ PURPOSE   The Stage-2b confidence set of 10_SQ2_threshold.py, in three parts:
           checked against the JoE accepted version on 2026-08-21. Nothing is
           re-derived from the paper, and nothing marked READING or DEVIATION
           there is re-opened here.
-INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
-          data/processed/fiar_tract_B19013_<year>.parquet  <- 09
-          data/processed/nfip_sfh_analysis.parquet  <- 03
-          data/processed/tract_units_<year>_<year>.parquet  <- 07b
-          data/processed/unit_panel_<year>_<year>.parquet  <- 07b
-          data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
-          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
-            Part B builds the estimation frame through 10's own builders; the two unit files, read
-            through 10's build_base_panel, are recorded from the D4.8 run on (D4.6-2)
-OUTPUTS   output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
-              -> 10_SQ2_threshold, 10b, 13
-          output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points_manifest.json
-            the mandatory points are read by 10 and 10b (load_mandatory_points);
-            output/logs/hls_partB_diag.csv is the per-cell Part B transcript (F-30)
 RUN       python src/sq2_hls.py (Part B only, all twelve cells); before 10.
           A library that can also be run: the rules and the artefact they
           produce live in one module.
@@ -62,6 +48,38 @@ CONTRACT  WHAT IT DELIBERATELY DOES NOT PROVIDE: no higher-order kernel, and no
           run_root)', HLS_PART_B_DIAG_RELPATH, no %TEMP%.
 REGISTER  A.2-A.7, A.10 of docs/sq2_hls_grid_bootstrap_algorithm.md; F-30;
           PASS-1; CL-1 B4b-2
+
+Notes
+-----
+Inputs:
+
+data/processed/acs_analysis_<year>.parquet
+    From 06.
+data/processed/fiar_tract_B19013_<year>.parquet
+    From 09.
+data/processed/nfip_sfh_analysis.parquet
+    From 03.
+data/processed/tract_units_<year>_<year>.parquet
+    From 07b.
+data/processed/unit_panel_<year>_<year>.parquet
+    From 07b.
+data/raw/acs22_cousub22_tract22_st09.txt
+    Raw download.
+data/raw/tab20_tract20_tract10_natl.txt
+    Raw download.
+
+Part B builds the estimation frame through 10's own builders; the two unit
+files, read through 10's build_base_panel, are recorded from the D4.8 run
+on (D4.6-2).
+
+Outputs:
+
+output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
+    Read by 10_SQ2_threshold, 10b, 13.
+output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points_manifest.json
+
+The mandatory points are read by 10 and 10b (load_mandatory_points);
+output/logs/hls_partB_diag.csv is the per-cell Part B transcript (F-30).
 """
 
 # #####################################################################

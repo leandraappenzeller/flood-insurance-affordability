@@ -2,15 +2,6 @@
 
 PURPOSE   Applies every filter motivated by the measurements in 01 and 02 and
           writes the analysis-ready single-family extract.
-INPUTS    data/processed/nfip_sfh_primary.parquet  <- 00
-            also the raw extract, for the variables 00 does not carry (joined on id, within one
-            extract). In a pass it declares the pass tree's nfip_sfh_primary, the file it reads
-            (D4.8, D4.6-5)
-OUTPUTS   data/processed/nfip_sfh_analysis.parquet
-              -> 07, 07b, 09, 09b, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold,
-                 10b, 10d, 10e, 11, 11b, 11c, 13, 15
-          output/tables/provenance/nfip_filters_applied_manifest.json
-            log output/logs/nfip_filters_applied.log
 RUN       python src/03_nfip_filters_applied.py [--allow-dirty] [--force]
 CONTENTS   1 IMPORTS                                 (imports)
            2 PROVENANCE                              ANALYSIS_NAME
@@ -69,6 +60,26 @@ Filter history:
   Filter 24: rentalPropertyIndicator = false — source: 01_nfip_explore.py
   Filter 25: tenantIndicator = false — source: 01_nfip_explore.py
   Filter 26: stateOwnedIndicator = false — source: 01_nfip_explore.py
+
+Notes
+-----
+Inputs:
+
+data/processed/nfip_sfh_primary.parquet
+    From 00.
+
+Also the raw extract, for the variables 00 does not carry (joined on id,
+within one extract). In a pass it declares the pass tree's
+nfip_sfh_primary, the file it reads (D4.8, D4.6-5).
+
+Outputs:
+
+data/processed/nfip_sfh_analysis.parquet
+    Read by 07, 07b, 09, 09b, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold,
+    10b, 10d, 10e, 11, 11b, 11c, 13, 15.
+output/tables/provenance/nfip_filters_applied_manifest.json
+
+Log output/logs/nfip_filters_applied.log.
 """
 
 # #####################################################################

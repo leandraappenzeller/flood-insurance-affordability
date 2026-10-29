@@ -3,18 +3,6 @@
 PURPOSE   Merges the eight ACS tables on fips11 and applies the single filter
           motivated by 05 (median_hh_income suppressed); writes the
           analysis-ready ACS file per year.
-INPUTS    data/raw/acs_B17001_<year>.parquet  <- 04
-          data/raw/acs_B19001_<year>.parquet  <- 04
-          data/raw/acs_B19013_<year>.parquet  <- 04
-          data/raw/acs_B25003_<year>.parquet  <- 04
-          data/raw/acs_B25032_<year>.parquet  <- 04
-          data/raw/acs_B25091_<year>.parquet  <- 04
-          data/raw/acs_B25118_<year>.parquet  <- 04
-          data/raw/acs_B25119_<year>.parquet  <- 04
-OUTPUTS   data/processed/acs_analysis_<year>.parquet
-              -> 07, 07b, 09b, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold, 10b, 11, 11b, 11c
-          output/tables/provenance/acs_filters_applied_manifest.json
-            log output/logs/acs_filters_applied.log
 RUN       python src/06_acs_filters_applied.py [--allow-dirty] [--force]
 CONTENTS   1 IMPORTS                                 (imports)
            2 PROVENANCE                              ANALYSIS_NAME
@@ -81,6 +69,36 @@ The attrition report below is far less informative than its NFIP counterpart
 (03_nfip_filters_applied.py) — ACS data are pre-processed by the Census
 Bureau and only one filter applies — but is included for consistency and
 to document the exact tract counts removed per vintage.
+
+Notes
+-----
+Inputs:
+
+data/raw/acs_B17001_<year>.parquet
+    From 04.
+data/raw/acs_B19001_<year>.parquet
+    From 04.
+data/raw/acs_B19013_<year>.parquet
+    From 04.
+data/raw/acs_B25003_<year>.parquet
+    From 04.
+data/raw/acs_B25032_<year>.parquet
+    From 04.
+data/raw/acs_B25091_<year>.parquet
+    From 04.
+data/raw/acs_B25118_<year>.parquet
+    From 04.
+data/raw/acs_B25119_<year>.parquet
+    From 04.
+
+Outputs:
+
+data/processed/acs_analysis_<year>.parquet
+    Read by 07, 07b, 09b, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold,
+    10b, 11, 11b, 11c.
+output/tables/provenance/acs_filters_applied_manifest.json
+
+Log output/logs/acs_filters_applied.log.
 """
 
 # #####################################################################

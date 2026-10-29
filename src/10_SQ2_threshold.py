@@ -36,115 +36,6 @@ PURPOSE   Above some level of insurance burden, does the FIAR-to-erosion
                             verdict (D-D).
             5   VERDICT     five exclusive categories from Stage 1, the two
                             Stage-4A components and the estimation status (D-C).
-INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
-          data/processed/fiar_tract_B19013_<year>.parquet  <- 09
-          data/processed/nfip_sfh_analysis.parquet  <- 03
-          data/processed/tract_units_<year>_<year>.parquet  <- 07b
-          data/processed/unit_panel_<year>_<year>.parquet  <- 07b
-          data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
-          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
-          output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
-              <- sq2_hls
-            the unit files (build_base_panel) and the mandatory points (Stage 2b; optional, since
-            only --mode final reads them) are declared since D4.8 (D4.6-2), and the manifest hashes
-            every declared input (D4.6-4)
-OUTPUTS   data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet
-              -> 10e, sq2_segmented, 13
-          data/processed/threshold_h3_lr_profile_CDI_FIAR_censoring_controls.parquet  -> 10e, 13
-          data/processed/threshold_h3_lr_profile_CDI_poverty_bivariate.parquet  -> 10e, 13
-          data/processed/threshold_h3_lr_profile_CDI_poverty_censoring_controls.parquet  -> 10e, 13
-          data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet
-              -> 10e, sq2_segmented, 13
-          data/processed/threshold_h3_lr_profile_CER_FIAR_censoring_controls.parquet  -> 10e, 13
-          data/processed/threshold_h3_lr_profile_CER_poverty_bivariate.parquet  -> 10e, 13
-          data/processed/threshold_h3_lr_profile_CER_poverty_censoring_controls.parquet  -> 10e, 13
-          data/processed/threshold_h3_lr_profile_DII_FIAR_bivariate.parquet
-              -> 10e, sq2_segmented, 13
-          data/processed/threshold_h3_lr_profile_DII_FIAR_censoring_controls.parquet  -> 10e, 13
-          data/processed/threshold_h3_lr_profile_DII_poverty_bivariate.parquet  -> 10e, 13
-          data/processed/threshold_h3_lr_profile_DII_poverty_censoring_controls.parquet  -> 10e, 13
-          data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet
-              -> 10e, sq2_segmented, 13
-          data/processed/threshold_h3_panel_CDI_FIAR_censoring_controls.parquet
-              -> 10e, 13
-          data/processed/threshold_h3_panel_CDI_poverty_bivariate.parquet
-              -> 10e, 13
-          data/processed/threshold_h3_panel_CDI_poverty_censoring_controls.parquet
-              -> 10e
-          data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet
-              -> 10e, sq2_segmented, 13
-          data/processed/threshold_h3_panel_CER_FIAR_censoring_controls.parquet
-              -> 10e
-          data/processed/threshold_h3_panel_CER_poverty_bivariate.parquet
-              -> 10e, 13
-          data/processed/threshold_h3_panel_CER_poverty_censoring_controls.parquet
-              -> 10e
-          data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet
-              -> 10e, sq2_segmented, 13
-          data/processed/threshold_h3_panel_DII_FIAR_censoring_controls.parquet
-              -> 10e, 13
-          data/processed/threshold_h3_panel_DII_poverty_bivariate.parquet
-              -> 10e, 13
-          data/processed/threshold_h3_panel_DII_poverty_censoring_controls.parquet
-              -> 10e
-          data/processed/threshold_h3_regime_vif_CDI_FIAR_bivariate.csv
-              -> no stage (inspection artefact)
-          data/processed/threshold_h3_regime_vif_CDI_FIAR_censoring_controls.csv
-              -> no stage (inspection artefact)
-          data/processed/threshold_h3_regime_vif_CDI_poverty_bivariate.csv
-              -> no stage (inspection artefact)
-          data/processed/threshold_h3_regime_vif_CDI_poverty_censoring_controls.csv
-              -> no stage (inspection artefact)
-          data/processed/threshold_h3_regime_vif_CER_FIAR_bivariate.csv
-              -> no stage (inspection artefact)
-          data/processed/threshold_h3_regime_vif_CER_FIAR_censoring_controls.csv
-              -> no stage (inspection artefact)
-          data/processed/threshold_h3_regime_vif_CER_poverty_bivariate.csv
-              -> no stage (inspection artefact)
-          data/processed/threshold_h3_regime_vif_CER_poverty_censoring_controls.csv
-              -> no stage (inspection artefact)
-          data/processed/threshold_h3_regime_vif_DII_FIAR_bivariate.csv
-              -> no stage (inspection artefact)
-          data/processed/threshold_h3_regime_vif_DII_FIAR_censoring_controls.csv
-              -> no stage (inspection artefact)
-          data/processed/threshold_h3_regime_vif_DII_poverty_bivariate.csv
-              -> no stage (inspection artefact)
-          data/processed/threshold_h3_regime_vif_DII_poverty_censoring_controls.csv
-              -> no stage (inspection artefact)
-          data/processed/threshold_h3_residual_diagnostics_CDI_FIAR_bivariate.parquet
-              -> no stage (inspection artefact)
-          data/processed/threshold_h3_residual_diagnostics_CDI_FIAR_censoring_controls.parquet
-              -> no stage (inspection artefact)
-          data/processed/threshold_h3_residual_diagnostics_CDI_poverty_bivariate.parquet
-              -> no stage (inspection artefact)
-          data/processed/threshold_h3_residual_diagnostics_CDI_poverty_censoring_controls.parquet
-              -> no stage (inspection artefact)
-          data/processed/threshold_h3_residual_diagnostics_CER_FIAR_bivariate.parquet
-              -> no stage (inspection artefact)
-          data/processed/threshold_h3_residual_diagnostics_CER_FIAR_censoring_controls.parquet
-              -> no stage (inspection artefact)
-          data/processed/threshold_h3_residual_diagnostics_CER_poverty_bivariate.parquet
-              -> no stage (inspection artefact)
-          data/processed/threshold_h3_residual_diagnostics_CER_poverty_censoring_controls.parquet
-              -> no stage (inspection artefact)
-          data/processed/threshold_h3_residual_diagnostics_DII_FIAR_bivariate.parquet
-              -> no stage (inspection artefact)
-          data/processed/threshold_h3_residual_diagnostics_DII_FIAR_censoring_controls.parquet
-              -> no stage (inspection artefact)
-          data/processed/threshold_h3_residual_diagnostics_DII_poverty_bivariate.parquet
-              -> no stage (inspection artefact)
-          data/processed/threshold_h3_residual_diagnostics_DII_poverty_censoring_controls.parquet
-              -> no stage (inspection artefact)
-          output/tables/sq2/primary/threshold_h3_hls_grid.csv  -> 10e, 13
-          output/tables/sq2/primary/threshold_h3_hls_set.csv  -> 10e, 13
-          output/tables/sq2/primary/threshold_h3_manifest.json
-          output/tables/sq2/primary/threshold_h3_summary.csv
-              -> 10d, 10e, sq2_segmented, 13
-            data/processed: the per-cell intermediates, stem
-            {outcome}_{threshold_variable}_{specification}; a consumer picks its cell BY NAME. The
-            manifest declares every input, output and intermediate; frozen copies under
-            tests/baseline/sq2_current
-            log output/logs/sq2_threshold.log
 RUN       python src/10_SQ2_threshold.py --mode {smoke,final} [--allow-dirty]
             [--force]; after 07b, 09 and sq2_hls (Part B). Pass-capable.
 CONTENTS  (top-down; each section opens with a "# <n>  <TITLE>" banner between
@@ -178,6 +69,144 @@ CONTRACT  ONE FILE, ON PURPOSE. Siblings and tests load this file by path
           redacted NFIP data carry no stable property identifier (limitation
           inherited from 07_acs_nfip_match.py).
 REGISTER  D-A..D-F; D2-D9; C2; C20; CL-1 B4; PASS-1; D4.4; docs/decisions_sq2.md
+
+Notes
+-----
+Inputs:
+
+data/processed/acs_analysis_<year>.parquet
+    From 06.
+data/processed/fiar_tract_B19013_<year>.parquet
+    From 09.
+data/processed/nfip_sfh_analysis.parquet
+    From 03.
+data/processed/tract_units_<year>_<year>.parquet
+    From 07b.
+data/processed/unit_panel_<year>_<year>.parquet
+    From 07b.
+data/raw/acs22_cousub22_tract22_st09.txt
+    Raw download.
+data/raw/tab20_tract20_tract10_natl.txt
+    Raw download.
+output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
+    From sq2_hls.
+
+The unit files (build_base_panel) and the mandatory points (Stage 2b;
+optional, since only --mode final reads them) are declared since D4.8
+(D4.6-2), and the manifest hashes every declared input (D4.6-4).
+
+Outputs:
+
+data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet
+    Read by 10e, sq2_segmented.
+data/processed/threshold_h3_lr_profile_CDI_FIAR_censoring_controls.parquet
+    Read by 10e, 13.
+data/processed/threshold_h3_lr_profile_CDI_poverty_bivariate.parquet
+    Read by 10e.
+data/processed/threshold_h3_lr_profile_CDI_poverty_censoring_controls.parquet
+    Read by 10e.
+data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet
+    Read by 10e, sq2_segmented, 13.
+data/processed/threshold_h3_lr_profile_CER_FIAR_censoring_controls.parquet
+    Read by 10e.
+data/processed/threshold_h3_lr_profile_CER_poverty_bivariate.parquet
+    Read by 10e.
+data/processed/threshold_h3_lr_profile_CER_poverty_censoring_controls.parquet
+    Read by 10e.
+data/processed/threshold_h3_lr_profile_DII_FIAR_bivariate.parquet
+    Read by 10e, sq2_segmented.
+data/processed/threshold_h3_lr_profile_DII_FIAR_censoring_controls.parquet
+    Read by 10e, 13.
+data/processed/threshold_h3_lr_profile_DII_poverty_bivariate.parquet
+    Read by 10e.
+data/processed/threshold_h3_lr_profile_DII_poverty_censoring_controls.parquet
+    Read by 10e.
+data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet
+    Read by 10e, sq2_segmented, 13.
+data/processed/threshold_h3_panel_CDI_FIAR_censoring_controls.parquet
+    Read by 10e, 13.
+data/processed/threshold_h3_panel_CDI_poverty_bivariate.parquet
+    Read by 10e, 13.
+data/processed/threshold_h3_panel_CDI_poverty_censoring_controls.parquet
+    Read by 10e.
+data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet
+    Read by 10e, sq2_segmented, 13, sq2_h2a_breadth.
+data/processed/threshold_h3_panel_CER_FIAR_censoring_controls.parquet
+    Read by 10e.
+data/processed/threshold_h3_panel_CER_poverty_bivariate.parquet
+    Read by 10e, 13.
+data/processed/threshold_h3_panel_CER_poverty_censoring_controls.parquet
+    Read by 10e.
+data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet
+    Read by 10e, sq2_segmented, 13.
+data/processed/threshold_h3_panel_DII_FIAR_censoring_controls.parquet
+    Read by 10e, 13.
+data/processed/threshold_h3_panel_DII_poverty_bivariate.parquet
+    Read by 10e, 13.
+data/processed/threshold_h3_panel_DII_poverty_censoring_controls.parquet
+    Read by 10e.
+data/processed/threshold_h3_regime_vif_CDI_FIAR_bivariate.csv
+    Read by no stage (inspection file).
+data/processed/threshold_h3_regime_vif_CDI_FIAR_censoring_controls.csv
+    Read by no stage (inspection file).
+data/processed/threshold_h3_regime_vif_CDI_poverty_bivariate.csv
+    Read by no stage (inspection file).
+data/processed/threshold_h3_regime_vif_CDI_poverty_censoring_controls.csv
+    Read by no stage (inspection file).
+data/processed/threshold_h3_regime_vif_CER_FIAR_bivariate.csv
+    Read by no stage (inspection file).
+data/processed/threshold_h3_regime_vif_CER_FIAR_censoring_controls.csv
+    Read by no stage (inspection file).
+data/processed/threshold_h3_regime_vif_CER_poverty_bivariate.csv
+    Read by no stage (inspection file).
+data/processed/threshold_h3_regime_vif_CER_poverty_censoring_controls.csv
+    Read by no stage (inspection file).
+data/processed/threshold_h3_regime_vif_DII_FIAR_bivariate.csv
+    Read by no stage (inspection file).
+data/processed/threshold_h3_regime_vif_DII_FIAR_censoring_controls.csv
+    Read by no stage (inspection file).
+data/processed/threshold_h3_regime_vif_DII_poverty_bivariate.csv
+    Read by no stage (inspection file).
+data/processed/threshold_h3_regime_vif_DII_poverty_censoring_controls.csv
+    Read by no stage (inspection file).
+data/processed/threshold_h3_residual_diagnostics_CDI_FIAR_bivariate.parquet
+    Read by no stage (inspection file).
+data/processed/threshold_h3_residual_diagnostics_CDI_FIAR_censoring_controls.parquet
+    Read by no stage (inspection file).
+data/processed/threshold_h3_residual_diagnostics_CDI_poverty_bivariate.parquet
+    Read by no stage (inspection file).
+data/processed/threshold_h3_residual_diagnostics_CDI_poverty_censoring_controls.parquet
+    Read by no stage (inspection file).
+data/processed/threshold_h3_residual_diagnostics_CER_FIAR_bivariate.parquet
+    Read by no stage (inspection file).
+data/processed/threshold_h3_residual_diagnostics_CER_FIAR_censoring_controls.parquet
+    Read by no stage (inspection file).
+data/processed/threshold_h3_residual_diagnostics_CER_poverty_bivariate.parquet
+    Read by no stage (inspection file).
+data/processed/threshold_h3_residual_diagnostics_CER_poverty_censoring_controls.parquet
+    Read by no stage (inspection file).
+data/processed/threshold_h3_residual_diagnostics_DII_FIAR_bivariate.parquet
+    Read by no stage (inspection file).
+data/processed/threshold_h3_residual_diagnostics_DII_FIAR_censoring_controls.parquet
+    Read by no stage (inspection file).
+data/processed/threshold_h3_residual_diagnostics_DII_poverty_bivariate.parquet
+    Read by no stage (inspection file).
+data/processed/threshold_h3_residual_diagnostics_DII_poverty_censoring_controls.parquet
+    Read by no stage (inspection file).
+output/tables/sq2/primary/threshold_h3_hls_grid.csv
+    Read by 10e, 13.
+output/tables/sq2/primary/threshold_h3_hls_set.csv
+    Read by 10e, 13.
+output/tables/sq2/primary/threshold_h3_manifest.json
+output/tables/sq2/primary/threshold_h3_summary.csv
+    Read by 10d, 10e, sq2_segmented, 13.
+
+Data/processed: the per-cell intermediates, stem
+{outcome}_{threshold_variable}_{specification}; a consumer picks its cell
+BY NAME. The manifest declares every input, output and intermediate; frozen
+copies under tests/baseline/sq2_current.
+
+Log output/logs/sq2_threshold.log.
 """
 
 

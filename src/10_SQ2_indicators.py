@@ -29,42 +29,6 @@ PURPOSE   Measures the margins H2 concludes on, Y0 = min(YEARS) -> Y1 =
           10_SQ2_threshold.py. No number produced here may be quoted as an H2
           estimate: this stage describes the margins, 10b tests them. There is
           no aggregate H2 verdict and no multiplicity correction (D-A).
-INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
-          data/processed/fiar_tract_B19013_<year>.parquet  <- 09
-          data/processed/nfip_sfh_analysis.parquet  <- 03
-          data/processed/tract_units_<year>_<year>.parquet  <- 07b
-          data/processed/unit_panel_<year>_<year>.parquet  <- 07b
-          data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
-          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
-            fiar_tract gives the canonical income-tercile cut
-            (core_stats.national_income_tercile_cuts); acs_analysis is needed by the income split.
-            The 2020<->2010 relationship file supplies area weights
-OUTPUTS   data/processed/dyn_decomposition_tercile_national.csv
-              -> no stage; pinned by the regression baseline
-          data/processed/dyn_deductible_dist_tract_national.csv  -> no stage (inspection artefact)
-          data/processed/dyn_distribution_tract_national.csv  -> no stage (inspection artefact)
-          data/processed/dyn_income_group_national.csv  -> 13
-          data/processed/dyn_income_levels_national.csv  -> 13
-          data/processed/dyn_indicators_tract_national.csv  -> no stage (inspection artefact)
-          data/processed/dyn_lowinc_cdi_bldgcont_national.csv  -> no stage (inspection artefact)
-          data/processed/dyn_lowinc_cdi_states_national.csv  -> no stage (inspection artefact)
-          data/processed/dyn_lowinc_cdi_summary_national.csv  -> no stage (inspection artefact)
-          data/processed/dyn_lowinc_cdi_tracts_national.csv  -> no stage (inspection artefact)
-          data/processed/dyn_panel_tract.parquet  -> 11, 11c
-          data/processed/dyn_panel_unit.parquet  -> 11, 11c
-          data/processed/dyn_panel_unit_zone.parquet
-              -> no stage; pinned by the regression baseline
-          data/processed/dyn_robustness_grid_national.csv  -> no stage (inspection artefact)
-          data/processed/dyn_spatial_tract_national.csv  -> no stage (inspection artefact)
-          data/processed/dyn_zone_contrast_national.csv
-              -> no stage; pinned by the regression baseline
-          output/tables/sq2/primary/sq2_indicators_manifest.json
-            national only. dyn_indicators: the six indicators with CI; dyn_distribution: step F
-            with the decomposition; dyn_panel_tract: the LEVEL panel (H4b-d, H6b-d);
-            dyn_panel_unit: the CHANGE panel (H5); dyn_decomposition_tercile (H8a input) and
-            dyn_zone_contrast (H8c input, W5 rows). A file read by no stage is a fact, not a
-            deletion proposal (D4 ruling: kept)
-            log output/logs/sq2_indicators.log
 RUN       python src/10_SQ2_indicators.py [--allow-dirty] [--force]; after 07b
             and 09. Pass-capable (fiar_tract/acs_analysis are the primary
             tree's in a pass).
@@ -104,6 +68,74 @@ CONTRACT  THE LEVEL PATH STAYS (D1 kept it; do not delete it as dead): the
           year renewals double-count and a mid-year cancellation still counts as
           in force, so YoY differences net this only if timing is stable.
 REGISTER  Entry 5 (preregistration_sq2); D-A; D-zone; D1; W4; W5; C20; PASS-1
+
+Notes
+-----
+Inputs:
+
+data/processed/acs_analysis_<year>.parquet
+    From 06.
+data/processed/fiar_tract_B19013_<year>.parquet
+    From 09.
+data/processed/nfip_sfh_analysis.parquet
+    From 03.
+data/processed/tract_units_<year>_<year>.parquet
+    From 07b.
+data/processed/unit_panel_<year>_<year>.parquet
+    From 07b.
+data/raw/acs22_cousub22_tract22_st09.txt
+    Raw download.
+data/raw/tab20_tract20_tract10_natl.txt
+    Raw download.
+
+Fiar_tract gives the canonical income-tercile cut
+(core_stats.national_income_tercile_cuts); acs_analysis is needed by the
+income split. The 2020<->2010 relationship file supplies area weights.
+
+Outputs:
+
+data/processed/dyn_decomposition_tercile_national.csv
+    Read by no stage; pinned by the regression baseline.
+data/processed/dyn_deductible_dist_tract_national.csv
+    Read by no stage (inspection file).
+data/processed/dyn_distribution_tract_national.csv
+    Read by no stage (inspection file).
+data/processed/dyn_income_group_national.csv
+    Read by no stage; pinned by the regression baseline.
+data/processed/dyn_income_levels_national.csv
+    Read by no stage; pinned by the regression baseline.
+data/processed/dyn_indicators_tract_national.csv
+    Read by no stage (inspection file).
+data/processed/dyn_lowinc_cdi_bldgcont_national.csv
+    Read by no stage (inspection file).
+data/processed/dyn_lowinc_cdi_states_national.csv
+    Read by no stage (inspection file).
+data/processed/dyn_lowinc_cdi_summary_national.csv
+    Read by no stage (inspection file).
+data/processed/dyn_lowinc_cdi_tracts_national.csv
+    Read by no stage (inspection file).
+data/processed/dyn_panel_tract.parquet
+    Read by 11, 11c.
+data/processed/dyn_panel_unit.parquet
+    Read by 11, 11c.
+data/processed/dyn_panel_unit_zone.parquet
+    Read by no stage; pinned by the regression baseline.
+data/processed/dyn_robustness_grid_national.csv
+    Read by no stage (inspection file).
+data/processed/dyn_spatial_tract_national.csv
+    Read by no stage (inspection file).
+data/processed/dyn_zone_contrast_national.csv
+    Read by no stage; pinned by the regression baseline.
+output/tables/sq2/primary/sq2_indicators_manifest.json
+
+National only. dyn_indicators: the six indicators with CI;
+dyn_distribution: step F with the decomposition; dyn_panel_tract: the LEVEL
+panel (H4b-d, H6b-d); dyn_panel_unit: the CHANGE panel (H5);
+dyn_decomposition_tercile (H8a input) and dyn_zone_contrast (H8c input, W5
+rows). A file read by no stage is a fact, not a deletion proposal (D4
+ruling: kept).
+
+Log output/logs/sq2_indicators.log.
 """
 
 # #####################################################################

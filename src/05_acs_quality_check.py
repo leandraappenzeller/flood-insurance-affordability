@@ -4,16 +4,6 @@ PURPOSE   EVIDENCE ONLY: prints the checks behind 06's single filter
           (suppression, structure, distributions, reliability, and the
           table-specific additivity and cross-table checks). Writes no
           artefact and no manifest; nothing reads it.
-INPUTS    data/raw/acs_B17001_<year>.parquet  <- 04
-          data/raw/acs_B19001_<year>.parquet  <- 04
-          data/raw/acs_B19013_<year>.parquet  <- 04
-          data/raw/acs_B25003_<year>.parquet  <- 04
-          data/raw/acs_B25032_<year>.parquet  <- 04
-          data/raw/acs_B25091_<year>.parquet  <- 04
-          data/raw/acs_B25118_<year>.parquet  <- 04
-          data/raw/acs_B25119_<year>.parquet  <- 04
-OUTPUTS   (no file of the repository tree)
-            prints only; log output/logs/acs_quality_check.log
 RUN       python src/05_acs_quality_check.py [--allow-dirty] [--force]
 CONTENTS   1 SETUP                                   (imports)
            2 PROVENANCE                              LOG_PATH
@@ -113,6 +103,33 @@ ACS 5-year estimates are released without table-level quality filtering
 (unlike 1-year products, which apply a median CV <= 61% threshold;
 U.S. Census Bureau, 2024b, Ch. 13.8, p. 13-10). Cell-level annotation codes are
 applied to both products. This script therefore applies its own CV check.
+
+Notes
+-----
+Inputs:
+
+data/raw/acs_B17001_<year>.parquet
+    From 04.
+data/raw/acs_B19001_<year>.parquet
+    From 04.
+data/raw/acs_B19013_<year>.parquet
+    From 04.
+data/raw/acs_B25003_<year>.parquet
+    From 04.
+data/raw/acs_B25032_<year>.parquet
+    From 04.
+data/raw/acs_B25091_<year>.parquet
+    From 04.
+data/raw/acs_B25118_<year>.parquet
+    From 04.
+data/raw/acs_B25119_<year>.parquet
+    From 04.
+
+Outputs:
+
+No file of the repository tree.
+
+Prints only; log output/logs/acs_quality_check.log.
 """
 # %%
 # #####################################################################

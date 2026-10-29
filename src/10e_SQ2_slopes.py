@@ -11,58 +11,6 @@ PURPOSE   10_SQ2_threshold.py reports the two regime slopes at tau_hat, and
           once, by 10, and no output here carries a verdict column. Scope A's
           two shares are DESCRIPTIVE SENSITIVITY over a set of candidate
           thresholds; the caveat is written into the artefact header.
-INPUTS    data/processed/nfip_sfh_analysis.parquet  <- 03
-          data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_lr_profile_CDI_FIAR_censoring_controls.parquet
-              <- 10_SQ2_threshold
-          data/processed/threshold_h3_lr_profile_CDI_poverty_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_lr_profile_CDI_poverty_censoring_controls.parquet
-              <- 10_SQ2_threshold
-          data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_lr_profile_CER_FIAR_censoring_controls.parquet
-              <- 10_SQ2_threshold
-          data/processed/threshold_h3_lr_profile_CER_poverty_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_lr_profile_CER_poverty_censoring_controls.parquet
-              <- 10_SQ2_threshold
-          data/processed/threshold_h3_lr_profile_DII_FIAR_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_lr_profile_DII_FIAR_censoring_controls.parquet
-              <- 10_SQ2_threshold
-          data/processed/threshold_h3_lr_profile_DII_poverty_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_lr_profile_DII_poverty_censoring_controls.parquet
-              <- 10_SQ2_threshold
-          data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_panel_CDI_FIAR_censoring_controls.parquet
-              <- 10_SQ2_threshold
-          data/processed/threshold_h3_panel_CDI_poverty_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_panel_CDI_poverty_censoring_controls.parquet
-              <- 10_SQ2_threshold
-          data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_panel_CER_FIAR_censoring_controls.parquet
-              <- 10_SQ2_threshold
-          data/processed/threshold_h3_panel_CER_poverty_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_panel_CER_poverty_censoring_controls.parquet
-              <- 10_SQ2_threshold
-          data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_panel_DII_FIAR_censoring_controls.parquet
-              <- 10_SQ2_threshold
-          data/processed/threshold_h3_panel_DII_poverty_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_panel_DII_poverty_censoring_controls.parquet
-              <- 10_SQ2_threshold
-          data/processed/tract_units_<year>_<year>.parquet  <- 07b
-          data/processed/unit_panel_<year>_<year>.parquet  <- 07b
-          output/tables/sq2/primary/threshold_h3_hls_grid.csv  <- 10_SQ2_threshold
-          output/tables/sq2/primary/threshold_h3_hls_set.csv  <- 10_SQ2_threshold
-          output/tables/sq2/primary/threshold_h3_summary.csv  <- 10_SQ2_threshold
-            summary: cells, tau_hat and the pin; hls_set: xi_hat, hull, measure; hls_grid: the
-            bootstrap q95 nodes; lr_profile: the full-grid SSE; panel: the panel pin. The frame is
-            rebuilt through 10's build_analysis_frame; the two unit files, read through 10's
-            build_base_panel, are recorded from the D4.8 run on (D4.6-2)
-OUTPUTS   output/tables/sq2/primary/sq2_slopes_manifest.json
-          output/tables/sq2/primary/threshold_h3_slopes_over_set.parquet
-          output/tables/sq2/primary/threshold_h3_slopes_summary.csv
-            slopes_over_set: one row per accepted gamma per cell (~158k rows); slopes_summary: one
-            row per cell (values at tau_hat, envelope, the two shares)
-            log output/logs/sq2_slopes.log
 RUN       python src/10e_SQ2_slopes.py [--allow-dirty]; after 10.
 CONTENTS  1 IMPORTS AND CONFIGURATION    ANALYSIS_NAME
           2 READING 10's TABLES          _read_inputs
@@ -80,6 +28,89 @@ CONTRACT  NOTHING IS RE-IMPLEMENTED: the sample, design, fit, covariance, slope
           is pinned to threshold_h3_summary.csv (< 1e-10 on nine slope columns,
           n_below and n_above exact). CSV readers must use comment='#'.
 REGISTER  D1-D7 (2026-08-24); CL-1 B4
+
+Notes
+-----
+Inputs:
+
+data/processed/nfip_sfh_analysis.parquet
+    From 03.
+data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_lr_profile_CDI_FIAR_censoring_controls.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_lr_profile_CDI_poverty_bivariate.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_lr_profile_CDI_poverty_censoring_controls.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_lr_profile_CER_FIAR_censoring_controls.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_lr_profile_CER_poverty_bivariate.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_lr_profile_CER_poverty_censoring_controls.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_lr_profile_DII_FIAR_bivariate.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_lr_profile_DII_FIAR_censoring_controls.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_lr_profile_DII_poverty_bivariate.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_lr_profile_DII_poverty_censoring_controls.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_panel_CDI_FIAR_censoring_controls.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_panel_CDI_poverty_bivariate.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_panel_CDI_poverty_censoring_controls.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_panel_CER_FIAR_censoring_controls.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_panel_CER_poverty_bivariate.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_panel_CER_poverty_censoring_controls.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_panel_DII_FIAR_censoring_controls.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_panel_DII_poverty_bivariate.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_panel_DII_poverty_censoring_controls.parquet
+    From 10_SQ2_threshold.
+data/processed/tract_units_<year>_<year>.parquet
+    From 07b.
+data/processed/unit_panel_<year>_<year>.parquet
+    From 07b.
+output/tables/sq2/primary/threshold_h3_hls_grid.csv
+    From 10_SQ2_threshold.
+output/tables/sq2/primary/threshold_h3_hls_set.csv
+    From 10_SQ2_threshold.
+output/tables/sq2/primary/threshold_h3_summary.csv
+    From 10_SQ2_threshold.
+
+Summary: cells, tau_hat and the pin; hls_set: xi_hat, hull, measure;
+hls_grid: the bootstrap q95 nodes; lr_profile: the full-grid SSE; panel:
+the panel pin. The frame is rebuilt through 10's build_analysis_frame; the
+two unit files, read through 10's build_base_panel, are recorded from the
+D4.8 run on (D4.6-2).
+
+Outputs:
+
+output/tables/sq2/primary/sq2_slopes_manifest.json
+output/tables/sq2/primary/threshold_h3_slopes_over_set.parquet
+output/tables/sq2/primary/threshold_h3_slopes_summary.csv
+
+Slopes_over_set: one row per accepted gamma per cell (~158k rows);
+slopes_summary: one row per cell (values at tau_hat, envelope, the two
+shares).
+
+Log output/logs/sq2_slopes.log.
 """
 
 # #####################################################################

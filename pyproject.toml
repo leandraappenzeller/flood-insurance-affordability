@@ -1,29 +1,23 @@
-# D4.3 (2026-10-06): the linter configuration, so `ruff check src scripts tests`
-# is reproducible. pytest reads pytest.ini (which takes precedence) and pyright
-# reads pyrightconfig.json; this file holds ruff only.
+# Linter configuration, so that `ruff check src scripts tests` and
+# `numpydoc lint src/*.py scripts/*.py tests/*.py` are reproducible.
+# pytest reads pytest.ini and pyright reads pyrightconfig.json.
 [tool.ruff]
-line-length = 100            # the width the code already keeps (D4 Part A: 298
-                             # lines over 100 against 2,300 over ruff's 88)
-target-version = "py312"     # the conda env python_course (environment.yml)
+line-length = 100
+target-version = "py312"     # the conda environment (environment.yml)
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "PL"]
 ignore = [
-    # On purpose (D4 Part A, table 2.2):
     "E402",      # sys.path setup precedes the sibling imports in every stage
-    "PLC0415",   # lazy imports are the import contract (clean-interpreter import,
-                 # core_io.load_sibling; tests/test_stage_import_from_clean_interpreter.py)
-    "PLR2004",   # flags every `n > 1`; the real parameters are handled by meaning (D4.2)
+    "PLC0415",   # lazy imports keep each stage importable without side effects
+                 # (tests/test_stage_import_from_clean_interpreter.py)
+    "PLR2004",   # flags every `n > 1`; real parameters are named constants
     "PLR0913",   # keyword-heavy stage functions
     "PLR0911", "PLR0912", "PLR0915",
-                 # size and branch counts: the function splits were cut by author
-                 # ruling 2026-10-06 (refactor risk on stage mains whose identity
-                 # only a stage re-run can prove); README section 6 lists them
-    "UP031",     # printf-style formatting in report text: equivalent output, and
-                 # 103 rewrites of print templates are churn without a defect
-    "SIM300",    # "yoda" order: ruff counts an ALL_CAPS attribute as a constant and
-                 # rewrites `tr.LR_CRITICAL_VALUE == pytest.approx(x)` into the reversed,
-                 # harder-to-read form; the remaining sites compare two names
+                 # size and branch counts: splitting the stage mains would need
+                 # a re-run of every stage to prove the outputs unchanged
+    "UP031",     # printf-style formatting in report text gives the same output
+    "SIM300",    # "yoda" order would reverse `tr.X == pytest.approx(x)`
 ]
 
 [tool.ruff.lint.isort]
@@ -32,5 +26,15 @@ known-first-party = ["core_io", "core_stats", "core_geo", "labels", "sq1_core",
                      "sq2_slopes", "helpers", "regression_compare", "config"]
 
 [tool.ruff.format]
-quote-style = "preserve"     # D4.3 wraps long statements with `ruff format --range`
-                             # and must not rewrite the quoting of code it touches
+quote-style = "preserve"     # keep the quoting of code that a wrapped line touches
+
+[tool.numpydoc_validation]
+# All checks except the optional sections Extended Summary, See Also and
+# Examples.
+checks = ["all", "ES01", "SA01", "EX01"]
+exclude = [
+    '\.test_\w+$',           # pytest test functions: a one-line summary
+    '\.Test\w+$',            # pytest test classes
+    '\.Test\w+\.\w+$',       # and their methods
+    '\.[a-z_]\w*\.\w+$',     # functions nested in a function
+]

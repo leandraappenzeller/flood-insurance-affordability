@@ -32,31 +32,6 @@ PURPOSE   Asks ONE question of H3: does the substantive per-outcome verdict for
           the estimation samples this file builds (rule: preregistration_sq2.md
           Entry 5; per-outcome verdict on the raw two-sided p; CTU descriptive;
           DII_combined a robustness row with a verdict by the same rule, SQ2-DED).
-INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
-          data/processed/fiar_tract_B19013_<year>.parquet  <- 09
-          data/processed/nfip_sfh_analysis.parquet  <- 03
-          data/processed/tract_units_<year>_<year>.parquet  <- 07b
-          data/processed/unit_panel_<year>_<year>.parquet  <- 07b
-          data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
-          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
-          output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
-              <- sq2_hls
-            10_SQ2_threshold's declared inputs (tr.stage_inputs), the panel rebuilt through 10's
-            builders; since D4.8 the declaration includes the unit files and the mandatory points
-            (D4.6-2)
-OUTPUTS   output/tables/sq2/robustness/sq2_robustness_manifest.json
-          output/tables/sq2/robustness/threshold_h2_year_change.csv
-          output/tables/sq2/robustness/threshold_h3_robustness.csv  -> 13
-            output/tables/sq2/robustness/ (the smoke mirror under --mode smoke):
-            threshold_h3_robustness: one row per (variant, outcome) - verdict, the existence and
-            confirmatory slope p (raw), tau_hat and its LR 95 % set, Delta-beta with its HC0 SE,
-            the fitted values at tau_hat, verdict_changed_vs_primary, the weak-identification
-            flags, the inherited support of an imposed-tau outcome, and four tau-comparison columns
-            no variant fills (always empty; a register finding).
-            threshold_h2_year_change: one row per outcome, the policy-weighted 2023->2024 mean
-            change with a county-block 95 % CI in pp, the two-sided and one-sided-adverse p, a
-            per-outcome verdict; CTU descriptive; DII_combined role robustness (SQ2-DED)
-            log output/logs/sq2_robustness.log
 RUN       python src/10b_SQ2_robustness.py [--mode smoke|final] [--n-boot N]
             [--allow-dirty] [--force]; after 10. Robustness, not the headline:
             the default draw count (ROB_N_BOOT_DEFAULT) is below 10's final one.
@@ -73,6 +48,51 @@ CONTRACT  FIAR candidate only (C2.4): nothing here reads THRESHOLD_CANDIDATES;
           compared with it by a test. Reuses 10's machinery through
           core_io.load_sibling and sets tr._PROC_DIR on its copy.
 REGISTER  D-A; D-B; D-C; D4; C2.4; Entry 5; A.6/A.7; D-RULE; F-26; PASS-1
+
+Notes
+-----
+Inputs:
+
+data/processed/acs_analysis_<year>.parquet
+    From 06.
+data/processed/fiar_tract_B19013_<year>.parquet
+    From 09.
+data/processed/nfip_sfh_analysis.parquet
+    From 03.
+data/processed/tract_units_<year>_<year>.parquet
+    From 07b.
+data/processed/unit_panel_<year>_<year>.parquet
+    From 07b.
+data/raw/acs22_cousub22_tract22_st09.txt
+    Raw download.
+data/raw/tab20_tract20_tract10_natl.txt
+    Raw download.
+output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
+    From sq2_hls.
+
+10_SQ2_threshold's declared inputs (tr.stage_inputs), the panel rebuilt
+through 10's builders; since D4.8 the declaration includes the unit files
+and the mandatory points (D4.6-2).
+
+Outputs:
+
+output/tables/sq2/robustness/sq2_robustness_manifest.json
+output/tables/sq2/robustness/threshold_h2_year_change.csv
+    Read by sq2_h2a_breadth.
+output/tables/sq2/robustness/threshold_h3_robustness.csv
+
+Output/tables/sq2/robustness/ (the smoke mirror under --mode smoke):
+threshold_h3_robustness: one row per (variant, outcome) - verdict, the
+existence and confirmatory slope p (raw), tau_hat and its LR 95 % set,
+Delta-beta with its HC0 SE, the fitted values at tau_hat,
+verdict_changed_vs_primary, the weak-identification flags, the inherited
+support of an imposed-tau outcome, and four tau-comparison columns no
+variant fills (always empty; a register finding). threshold_h2_year_change:
+one row per outcome, the policy-weighted 2023->2024 mean change with a
+county-block 95 % CI in pp, the two-sided and one-sided-adverse p, a per-
+outcome verdict; CTU descriptive; DII_combined role robustness (SQ2-DED).
+
+Log output/logs/sq2_robustness.log.
 """
 
 # #####################################################################

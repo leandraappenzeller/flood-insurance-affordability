@@ -7,24 +7,6 @@ PURPOSE   Answers one question, in an appendix: is the SQ1 result sensitive to
           the H1 verdict, which 09_SQ1_national.py owns on the CBO (2017)
           benchmark alone: this script never writes a primary output and 09
           never reads an appendix output.
-INPUTS    data/processed/fiar_tract_B19013_<year>.parquet  <- 09
-          output/tables/sq1/primary/01_sample_and_rr2_audit.csv  <- 09
-          output/tables/sq1/primary/03_benchmark_comparison_<year>.csv  <- 09
-          output/tables/sq1/primary/sq1_primary_manifest.json  <- 09
-          output/tables/sq1/robustness/r02_no_contents_coverage_subsample.csv  <- 09b
-          output/tables/sq1/robustness/r03_minimum_policy_floor.csv  <- 09b
-            the tract files, 09's manifest (income basis and counting unit) and tables 01 and 03
-            are required; 09b's two tables are optional (section D is omitted without them). The
-            tables' digests go under input_hashes
-OUTPUTS   output/tables/sq1/appendix/a01_choi_definition_comparison.csv
-          output/tables/sq1/appendix/a02_choi_benchmark_comparison.csv
-          output/tables/sq1/appendix/a03_choi_distribution_<year>.csv
-          output/tables/sq1/appendix/a04_choi_robustness_summary.csv
-          output/tables/sq1/appendix/a05_choi_appendix_summary.csv
-          output/tables/sq1/appendix/sq1_choi_appendix_manifest.json
-            a01-a05 are reported only. --output-dir moves all six and the log into one directory
-            (the tests pass tmp_path; AppendixOutputs)
-            log output/logs/sq1_choi_appendix.log
 RUN       python src/09d_benchmark_appendix.py [--report-mode summary|full|debug]
             [--allow-dirty] [--force] [--output-dir DIR]; after 07 and
             09 --income-basis B19013 (and 09b for section D). Primary-only
@@ -52,6 +34,41 @@ CONTRACT  It does not reconstruct the NFIP sample, redo the ACS match or the
           (test_sq1_appendix) and monkeypatch _resolve_run_dirs,
           set_basis_from_primary_manifest and FORCE.
 REGISTER  A8.2; X-025; PASS-1; F-65
+
+Notes
+-----
+Inputs:
+
+data/processed/fiar_tract_B19013_<year>.parquet
+    From 09.
+output/tables/sq1/primary/01_sample_and_rr2_audit.csv
+    From 09.
+output/tables/sq1/primary/03_benchmark_comparison_<year>.csv
+    From 09.
+output/tables/sq1/primary/sq1_primary_manifest.json
+    From 09.
+output/tables/sq1/robustness/r02_no_contents_coverage_subsample.csv
+    From 09b.
+output/tables/sq1/robustness/r03_minimum_policy_floor.csv
+    From 09b.
+
+The tract files, 09's manifest (income basis and counting unit) and tables
+01 and 03 are required; 09b's two tables are optional (section D is omitted
+without them). The tables' digests go under input_hashes.
+
+Outputs:
+
+output/tables/sq1/appendix/a01_choi_definition_comparison.csv
+output/tables/sq1/appendix/a02_choi_benchmark_comparison.csv
+output/tables/sq1/appendix/a03_choi_distribution_<year>.csv
+output/tables/sq1/appendix/a04_choi_robustness_summary.csv
+output/tables/sq1/appendix/a05_choi_appendix_summary.csv
+output/tables/sq1/appendix/sq1_choi_appendix_manifest.json
+
+A01-a05 are reported only. --output-dir moves all six and the log into one
+directory (the tests pass tmp_path; AppendixOutputs).
+
+Log output/logs/sq1_choi_appendix.log.
 """
 
 # =============================================================

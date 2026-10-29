@@ -5,29 +5,6 @@ PURPOSE   Builds the annual national NFIP policies-in-force series at
           the thesis. It answers one question - how large was the NFIP book on
           31 December of each year - and nothing else. No hypothesis is tested
           here and no equity quantity is computed.
-INPUTS    data/processed/nfip_sfh_analysis.parquet  <- 03
-          data/raw/FimaNfipPoliciesV2.parquet  <- raw download
-          data/reference/cpi_u_reference.csv  <- reference
-          data/reference/fema_policies_in_force_<year>_<year>.csv  <- reference
-          data/reference/nfip_reform_events.csv  <- reference
-            the local OpenFEMA v2 extract (pulled 2026-08-25, refreshed 2026-06-01); the OpenFEMA
-            v2 API (frozen 2026-06-01) for the years the extract cannot support and the
-            source-vintage bridge, every response cached under data/raw/openfema_v2_api/;
-            nfip_sfh_analysis for the 2023/2024 median check - so 15 runs after 03
-OUTPUTS   output/figures/diagnostics/nfip_policies_in_force_<year>_<year>.png
-          output/figures/diagnostics/nfip_sfh_median_premium_<year>_<year>.png
-          output/tables/pipeline/nfip_long_run/nfip_long_run_policy_count_manifest.json
-          output/tables/pipeline/nfip_long_run/nfip_policies_in_force_<year>_<year>.csv
-          output/tables/pipeline/nfip_long_run/nfip_policies_in_force_validation_<year>_<year>.csv
-          output/tables/pipeline/nfip_long_run/nfip_sfh_median_premium_<year>_<year>.csv
-            the series 2009-2025 and its validation against FEMA's published series 2009-2018
-            (the "about 2 %" of the Figure 2 caption); the owner-SFH median premium (CL-4.11);
-            the series 1978-2025 Figure 2 draws. The checks (local vs API at both gate dates,
-            policyCount integrity, the SFH counting unit, the SFH median against 03) stop the
-            run or warn; their numbers are printed to the log, not written as tables (CL-5.10).
-            Figures drawn here, not by 13: since CL-5.2 the two of the thesis, policies in
-            force 1978-2025 (Figure 2) and the owner-SFH median premium 2009-2025 (Figure 3)
-            log output/logs/nfip_long_run_policy_count.log
 RUN       python src/15_nfip_long_run_policy_count.py --allow-dirty
           python src/15_nfip_long_run_policy_count.py --allow-dirty --api-all-years
           python src/15_nfip_long_run_policy_count.py --allow-dirty --no-api
@@ -150,6 +127,47 @@ Every API response is cached under data/raw/openfema_v2_api/, so a re-run
 resumes rather than restarts and costs seconds; the cache is hashed into the
 manifest, which is what keeps the 2025 check reproducible after the endpoint
 is withdrawn.
+
+Notes
+-----
+Inputs:
+
+data/processed/nfip_sfh_analysis.parquet
+    From 03.
+data/raw/FimaNfipPoliciesV2.parquet
+    Raw download.
+data/reference/cpi_u_reference.csv
+    Reference file.
+data/reference/fema_policies_in_force_<year>_<year>.csv
+    Reference file.
+data/reference/nfip_reform_events.csv
+    Reference file.
+
+The local OpenFEMA v2 extract (pulled 2026-08-25, refreshed 2026-06-01);
+the OpenFEMA v2 API (frozen 2026-06-01) for the years the extract cannot
+support and the source-vintage bridge, every response cached under
+data/raw/openfema_v2_api/; nfip_sfh_analysis for the 2023/2024 median check
+- so 15 runs after 03.
+
+Outputs:
+
+output/figures/diagnostics/nfip_policies_in_force_<year>_<year>.png
+output/figures/diagnostics/nfip_sfh_median_premium_<year>_<year>.png
+output/tables/pipeline/nfip_long_run/nfip_long_run_policy_count_manifest.json
+output/tables/pipeline/nfip_long_run/nfip_policies_in_force_<year>_<year>.csv
+output/tables/pipeline/nfip_long_run/nfip_policies_in_force_validation_<year>_<year>.csv
+output/tables/pipeline/nfip_long_run/nfip_sfh_median_premium_<year>_<year>.csv
+
+The series 2009-2025 and its validation against FEMA's published series
+2009-2018 (the "about 2 %" of the Figure 2 caption); the owner-SFH median
+premium (CL-4.11); the series 1978-2025 Figure 2 draws. The checks (local
+vs API at both gate dates, policyCount integrity, the SFH counting unit,
+the SFH median against 03) stop the run or warn; their numbers are printed
+to the log, not written as tables (CL-5.10). Figures drawn here, not by 13:
+since CL-5.2 the two of the thesis, policies in force 1978-2025 (Figure 2)
+and the owner-SFH median premium 2009-2025 (Figure 3).
+
+Log output/logs/nfip_long_run_policy_count.log.
 """
 
 # #####################################################################

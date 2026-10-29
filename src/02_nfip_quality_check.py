@@ -4,10 +4,6 @@ PURPOSE   EVIDENCE ONLY: variable-by-variable checks (nulls, invalid values,
           implausible entries) on 00's output, printed; the findings motivate
           03's filters 1-12. Writes no artefact and no manifest; nothing reads
           it.
-INPUTS    data/processed/nfip_sfh_primary.parquet  <- 00
-            check_policy_cost also re-reads the raw extract (config.NFIP_PATH)
-OUTPUTS   (no file of the repository tree)
-            prints only; log output/logs/nfip_quality_check.log
 RUN       python src/02_nfip_quality_check.py [--allow-dirty] [--force]
 CONTENTS   1 IMPORTS                                 (imports)
            2 PROVENANCE                              LOG_PATH
@@ -31,6 +27,21 @@ The pre-filtered dataset reflects two structural filters only:
 Checks follow the variable order of the SELECT block in 00_nfip_data_load.py.
 Please make sure to run 00_nfip_data_load.py before this script.
 Each section is self-contained and can be run independently.
+
+Notes
+-----
+Inputs:
+
+data/processed/nfip_sfh_primary.parquet
+    From 00.
+
+Check_policy_cost also re-reads the raw extract (config.NFIP_PATH).
+
+Outputs:
+
+No file of the repository tree.
+
+Prints only; log output/logs/nfip_quality_check.log.
 """
 
 # #####################################################################

@@ -6,15 +6,6 @@ PURPOSE   Reports the FIAR distribution built on the all-household median
           and how much of the gap survives once rescue-confounded tracts are
           removed. A DIAGNOSTIC: it states no hypothesis verdict and is no
           robustness check of H1, which 09_SQ1_national.py decides.
-INPUTS    data/processed/fiar_tract_B19013_<year>.parquet  <- 09
-          data/processed/fiar_tract_B25119_owner_<year>.parquet  <- 09
-            both 09 primary manifests and 07's are read for the producer-input check
-OUTPUTS   output/tables/sq1/diagnostics/09e_income_basis_comparison.csv
-          output/tables/sq1/diagnostics/09e_income_basis_excluded_tracts.csv
-          output/tables/sq1/diagnostics/sq1_income_basis_manifest.json
-            comparison: one row per year and row_kind; excluded_tracts: what the both_unrescued row
-            leaves out, per basis. Reported only
-            log output/logs/sq1_income_basis_comparison.log
 RUN       python src/09e_income_basis_comparison.py [--report-mode summary|full]
             [--allow-dirty] [--force]; after 09 has run for both bases (07 once
             for both, then 09 per basis). Primary-only
@@ -35,6 +26,28 @@ CONTRACT  This file may never: state or imply an H1 verdict or that either
           strings are pinned (tests/test_sq1_core.py).
 REGISTER  D3 (vintage-rescue asymmetry); SQ1 five rules s.2 (rescue estimator
           withdrawn); PASS-1
+
+Notes
+-----
+Inputs:
+
+data/processed/fiar_tract_B19013_<year>.parquet
+    From 09.
+data/processed/fiar_tract_B25119_owner_<year>.parquet
+    From 09.
+
+Both 09 primary manifests and 07's are read for the producer-input check.
+
+Outputs:
+
+output/tables/sq1/diagnostics/09e_income_basis_comparison.csv
+output/tables/sq1/diagnostics/09e_income_basis_excluded_tracts.csv
+output/tables/sq1/diagnostics/sq1_income_basis_manifest.json
+
+Comparison: one row per year and row_kind; excluded_tracts: what the
+both_unrescued row leaves out, per basis. Reported only.
+
+Log output/logs/sq1_income_basis_comparison.log.
 """
 
 # =============================================================

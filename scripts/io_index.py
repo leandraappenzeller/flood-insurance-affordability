@@ -1,47 +1,38 @@
-"""io_index.py - what every stage reads and writes, from its declaration and manifests
+"""Index what every pipeline stage reads and writes.
 
-PURPOSE   One index of the pipeline's files: per stage, the inputs its
-          stage_inputs() declares plus those its committed manifests record,
-          and the outputs those manifests list. Three uses: the INPUTS /
-          OUTPUTS blocks of the stage headers (--headers), the Mermaid
-          diagram in docs/data_flow.md (--mermaid), and the check that the
-          two agree (tests/test_header_io.py imports this module).
-INPUTS    src/<stage>.py and the scripts/<name>.py in SCRIPTS (imported;
-          stage_inputs() is called, nothing runs);
-          the tracked manifests named in MODULES and their pairs/2024_2025/
-          copies; tests/capture_sq1_baseline.py, capture_sq2_baseline.py
-          (which unread files a test pins)
-OUTPUTS   none by default; --mermaid writes docs/data_flow.md
-RUN       python scripts/io_index.py --check          # headers vs index, exit 1 on drift
-          python scripts/io_index.py --headers STAGE  # print the generated blocks
-          python scripts/io_index.py --mermaid        # rewrite docs/data_flow.md
-REGISTER  D4.6; D4.7b
+The index joins, per stage, the inputs that its ``stage_inputs()``
+declares, the inputs that its committed manifests record and the outputs
+that those manifests list. It is used three ways: to generate the Inputs
+and Outputs lists of each stage header (``--headers``), to draw the
+diagram in ``docs/data_flow.md`` (``--mermaid``), and to check that the
+headers agree with the index (``--check``; ``tests/test_header_io.py``
+imports this module).
 
-THE INDEX
----------
-Paths are repository-relative with "/" and every four-digit year written as
-<year> (normalise), so the index does not depend on config.YEARS and one entry
-stands for the file of every year. A stage's INPUTS are the union of
-  - stage_inputs(...) called with the primary-run arguments (DECLARED_ARGS),
-    where the stage defines it, and
-  - the /inputs every committed primary-lane manifest of the stage records
-    (both income bases for 09 and 09b);
-its OUTPUTS are the /outputs of those manifests plus the manifest files
-themselves. Logs are not listed (untracked, one per stage, named in RUN).
-The pass lane (FIA_PAIR=2024_2025) is read from the manifests' copies under
-pairs/2024_2025/ and appears only in the diagram.
+Notes
+-----
+Run::
 
-THE HEADER CONTRACT
--------------------
-In a stage's module docstring, the INPUTS and OUTPUTS fields hold one ENTRY per
-line: the path starting in column 10, then an annotation (`<- producer` for an
-input, `-> readers` for an output). A line indented further is a NOTE and is
-not parsed. The set of entry paths must equal the index; tests/test_header_io.py
-asserts it for every stage in MODULES.
+    python scripts/io_index.py --check          # exit 1 on drift
+    python scripts/io_index.py --headers STAGE  # print the two lists
+    python scripts/io_index.py --mermaid        # rewrite docs/data_flow.md
 
-SCRIPTS (D4.7b). A script that writes a core_io.stage_manifest is a node like a
-stage: its declaration and its manifests enter the index, so what it reads
-is named in its producers' headers, and its own header obeys the contract.
+Paths are repository-relative with ``/`` separators, and every four-digit
+year is written as ``<year>`` (`normalise`), so one entry stands for the
+file of every year. Run logs are not indexed. The 2024_2025 pass lane is
+read from the manifest copies under ``pairs/2024_2025/`` and appears only
+in the diagram.
+
+Header contract: the Notes section of a stage's module docstring holds a
+list ``Inputs:`` and a list ``Outputs:``. Each entry is a path alone on its
+line in column 0, followed by an indented annotation. The set of listed
+paths must equal the index. Scripts that write a
+``core_io.stage_manifest`` are nodes of the index like the stages
+(`SCRIPTS`).
+
+The module imports each indexed stage and calls its ``stage_inputs()``
+(nothing runs), reads the tracked manifests and the two baseline capture
+scripts in ``tests/``, and writes ``docs/data_flow.md`` only with
+``--mermaid``.
 """
 
 from __future__ import annotations
@@ -56,6 +47,7 @@ import posixpath
 import re
 import subprocess
 import sys
+import textwrap
 from functools import cache
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -196,9 +188,9 @@ FINDINGS: dict[str, str] = {
 RUN_ROOT_RELATIVE: frozenset[str] = frozenset({"13_figures"})
 # The arguments stage_inputs() takes, by parameter name, for a primary run.
 DECLARED_ARGS = ("base_dir", "proc_dir", "nfip_path", "years", "run_root")
-ENTRY = re.compile(r"^(?:INPUTS {4}|OUTPUTS {3}| {10})"
-                   r"((?:data|output|pairs|docs|hansen|tests)/\S+)")
-FIELD = re.compile(r"^[A-Z][A-Z ]*[A-Z] {2,}\S|^[A-Z]+$")
+# An entry of the Inputs or Outputs list of a stage header: a path alone on
+# its line, in column 0.
+ENTRY = re.compile(r"^(?:data|output|pairs|docs|hansen|tests)/\S+$")
 
 
 def normalise(path: str) -> str:
@@ -359,57 +351,121 @@ def test_pins() -> tuple[str, ...]:
 
 
 def source_of(path: str, stage: str) -> str:
-    """The annotation of an input: the producing stage, or the kind of file."""
+    """Describe where an input of a stage comes from.
+
+    Parameters
+    ----------
+    path : str
+        Normalised input path.
+    stage : str
+        The stage that reads `path`.
+
+    Returns
+    -------
+    str
+        The header annotation, e.g. ``"From 07."`` or ``"Raw download."``.
+    """
     prod = producers().get(path)
     if prod and prod != stage:
-        return tag(prod)
-    for prefix, label in (("data/raw/", "raw download"), ("data/reference/", "reference"),
-                          ("hansen/", "Hansen's files"), ("docs/", "document"),
-                          ("output/", "tracked table")):
+        return f"From {tag(prod)}."
+    for prefix, label in (("data/raw/", "Raw download."),
+                          ("data/reference/", "Reference file."),
+                          ("hansen/", "Hansen's replication files."),
+                          ("docs/", "Document."), ("output/", "Tracked table.")):
         if path.startswith(prefix):
             return label
-    return "?"
+    return "Unknown source."
 
 
 def readers_of(path: str, stage: str) -> str:
-    """The annotation of an output: the stages that read it; for an unread
-    intermediate, whether a test pins it."""
+    """Describe which stages read an output of a stage.
+
+    Parameters
+    ----------
+    path : str
+        Normalised output path.
+    stage : str
+        The stage that writes `path`.
+
+    Returns
+    -------
+    str
+        The header annotation, e.g. ``"Read by 09b, 13."``. For an
+        intermediate under ``data/`` that no stage reads, whether a
+        regression baseline pins it; empty for an unread file under
+        ``output/``.
+    """
     rs = [tag(r) for r in readers().get(path, ()) if r != stage]
     if rs:
-        return "-> " + ", ".join(rs)
+        return "Read by " + ", ".join(rs) + "."
     if path.startswith("data/"):
         if any(fnmatch.fnmatch(path, p) for p in test_pins()):
-            return "-> no stage; pinned by the regression baseline"
-        return "-> no stage (inspection artefact)"
+            return "Read by no stage; pinned by the regression baseline."
+        return "Read by no stage (inspection file)."
     return ""
 
 
 def header_entries(stage: str) -> tuple[list[str], list[str]]:
-    """The generated entry lines (without the 10-column prefix) of INPUTS and OUTPUTS."""
+    """Generate the entry lines of the Inputs and Outputs lists.
+
+    Each entry is the path on its own line, followed by its annotation
+    indented by four spaces and wrapped at 75 characters.
+
+    Parameters
+    ----------
+    stage : str
+        Stage name, a key of `MODULES`.
+
+    Returns
+    -------
+    inputs : list of str
+        Lines of the Inputs list.
+    outputs : list of str
+        Lines of the Outputs list.
+    """
     ins, outs = stage_io(stage)
-    width = 99 - 10
 
     def fmt(path: str, note: str) -> list[str]:
-        if not note:
-            return [path]
-        one = f"{path}  {note}"
-        if len(one) <= width:
-            return [one]
-        out, line = [path], "   "
-        for word in note.split(" "):
-            if len(line) + 1 + len(word) > width:
-                out.append(line)
-                line = "      "
-            line += " " + word
-        return out + [line]
+        return [path] + textwrap.wrap(note, width=75, initial_indent="    ",
+                                      subsequent_indent="    ")
 
-    in_lines = [line for p in sorted(ins) for line in fmt(p, "<- " + source_of(p, stage))]
+    in_lines = [line for p in sorted(ins) for line in fmt(p, source_of(p, stage))]
     out_lines = [line for p in sorted(outs) for line in fmt(p, readers_of(p, stage))]
     return in_lines, out_lines
 
 
+def header_block(stage: str) -> str:
+    """Render the Inputs and Outputs lists of a stage header.
+
+    Parameters
+    ----------
+    stage : str
+        Stage name, a key of `MODULES`.
+
+    Returns
+    -------
+    str
+        The two labelled lists, ready to paste into the Notes section of
+        the module docstring.
+    """
+    ins, outs = header_entries(stage)
+    none = ["No file of the repository tree."]
+    return "\n".join(["Inputs:", "", *(ins or none), "", "Outputs:", "", *(outs or none)])
+
+
 def module_docstring_lines(stage: str) -> list[str]:
-    """The lines of an indexed module's docstring (src/ or scripts/)."""
+    """Return the lines of an indexed module's docstring.
+
+    Parameters
+    ----------
+    stage : str
+        Stage name, a key of `MODULES`.
+
+    Returns
+    -------
+    list of str
+        The docstring split into lines, without the quotes.
+    """
     with open(_module_path(stage), encoding="utf-8") as fh:
         text = fh.read()
     start = text.index('"""') + 3
@@ -417,18 +473,32 @@ def module_docstring_lines(stage: str) -> list[str]:
 
 
 def header_paths(stage: str) -> tuple[set[str], set[str]]:
-    """The entry paths the header's INPUTS and OUTPUTS fields list."""
-    blocks: dict[str, set[str]] = {"INPUTS": set(), "OUTPUTS": set()}
+    """Read the paths listed under Inputs and Outputs in a stage header.
+
+    A list starts at a line ``Inputs:`` or ``Outputs:``. Its entries are
+    the lines that start in column 0 with a repository path; indented lines
+    are annotations. The list ends at the next other line in column 0.
+
+    Parameters
+    ----------
+    stage : str
+        Stage name, a key of `MODULES`.
+
+    Returns
+    -------
+    inputs, outputs : set of str
+        The listed paths.
+    """
+    blocks: dict[str, set[str]] = {"Inputs:": set(), "Outputs:": set()}
     current = None
     for line in module_docstring_lines(stage):
-        if FIELD.match(line):
-            current = line.split()[0] if line.split()[0] in blocks else None
-        if current is None:
-            continue
-        m = ENTRY.match(line)
-        if m:
-            blocks[current].add(m.group(1))
-    return blocks["INPUTS"], blocks["OUTPUTS"]
+        if line in blocks:
+            current = line
+        elif current is not None and ENTRY.match(line):
+            blocks[current].add(line)
+        elif current is not None and line and not line[0].isspace():
+            current = None
+    return blocks["Inputs:"], blocks["Outputs:"]
 
 
 def drift(stage: str) -> list[str]:
@@ -568,9 +638,7 @@ def main() -> int:
     ap.add_argument("--mermaid", action="store_true")
     a = ap.parse_args()
     if a.headers:
-        ins, outs = header_entries(a.headers)
-        print("INPUTS    " + ("\n          ".join(ins) if ins else "(none)"))
-        print("OUTPUTS   " + ("\n          ".join(outs) if outs else "(none)"))
+        print(header_block(a.headers))
         return 0
     if a.mermaid:
         with open(os.path.join(REPO, "docs", "data_flow.md"), "w", encoding="utf-8",

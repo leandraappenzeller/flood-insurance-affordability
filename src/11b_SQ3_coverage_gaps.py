@@ -9,26 +9,6 @@ PURPOSE   Two descriptive questions, answered only from files the pipeline
             Q2  Which states combine high flood risk with few policies?
             Q3  The overview of Section 3 (Figure 4 of the thesis and the
                 numbers of its caption): where the policies are
-INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
-          data/processed/acs_race_<year>.parquet  <- 04b
-          data/processed/nfip_sfh_analysis.parquet  <- 03
-          data/processed/nri_flood_index_state.parquet  <- 08
-          data/processed/nri_flood_index_tract.parquet  <- 08
-          data/raw/FimaNfipPoliciesV2.parquet  <- raw download
-          data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
-          data/raw/geo/us_tracts/cb_<year>_us_tract_500k.shp  <- raw download
-          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
-          data/raw/us-states.geojson  <- raw download
-OUTPUTS   output/figures/sq3/sq3_map_presence_universe_<year>.png
-          output/tables/sq3/primary/sq3_coverage_gaps_manifest.json
-          output/tables/sq3/primary/sq3_overview_summary.csv
-          output/tables/sq3/primary/sq3_state_risk_vs_uptake.csv
-          output/tables/sq3/primary/sq3_zero_policy_counts.csv
-          output/tables/sq3/primary/sq3_zero_policy_logit.csv
-          output/tables/sq3/primary/sq3_zero_policy_profile.csv
-            sq3_map_presence_universe_<year>.png is Figure 4 of the thesis, the only figure
-            since CL-5.2. Tables and manifest under the run root, the figure under the
-            repository's output/figures/
 RUN       python src/11b_SQ3_coverage_gaps.py [--allow-dirty]; after 03, 06,
             04b and 08. Refuses a dirty working tree unless --allow-dirty is
             given; the manifest records which.
@@ -131,6 +111,45 @@ estimate hatched white. No title and no footnote (thesis convention,
 2026-10-20): the caption carries them; its numbers, for both versions, are in
 sq3_overview_summary.csv. draw_class_map is also 11c's map function (majority
 group, CRS discount share).
+
+Notes
+-----
+Inputs:
+
+data/processed/acs_analysis_<year>.parquet
+    From 06.
+data/processed/acs_race_<year>.parquet
+    From 04b.
+data/processed/nfip_sfh_analysis.parquet
+    From 03.
+data/processed/nri_flood_index_state.parquet
+    From 08.
+data/processed/nri_flood_index_tract.parquet
+    From 08.
+data/raw/FimaNfipPoliciesV2.parquet
+    Raw download.
+data/raw/acs22_cousub22_tract22_st09.txt
+    Raw download.
+data/raw/geo/us_tracts/cb_<year>_us_tract_500k.shp
+    Raw download.
+data/raw/tab20_tract20_tract10_natl.txt
+    Raw download.
+data/raw/us-states.geojson
+    Raw download.
+
+Outputs:
+
+output/figures/sq3/sq3_map_presence_universe_<year>.png
+output/tables/sq3/primary/sq3_coverage_gaps_manifest.json
+output/tables/sq3/primary/sq3_overview_summary.csv
+output/tables/sq3/primary/sq3_state_risk_vs_uptake.csv
+output/tables/sq3/primary/sq3_zero_policy_counts.csv
+output/tables/sq3/primary/sq3_zero_policy_logit.csv
+output/tables/sq3/primary/sq3_zero_policy_profile.csv
+
+Sq3_map_presence_universe_<year>.png is Figure 4 of the thesis, the only
+figure since CL-5.2. Tables and manifest under the run root, the figure
+under the repository's output/figures/.
 """
 from __future__ import annotations
 

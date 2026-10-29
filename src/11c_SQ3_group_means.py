@@ -10,29 +10,6 @@ PURPOSE   Unadjusted group and bin means of the H4a-d and H5a-d outcomes, as
           majority group (H4a sample) and the share of policies rated with a
           CRS discount class (H7a sample). The group-mean figures were removed
           in CL-5.2; the tables keep their names in the figure column.
-INPUTS    data/processed/acs_analysis_<year>.parquet  <- 06
-          data/processed/acs_race_<year>.parquet  <- 04b
-          data/processed/dyn_panel_tract.parquet  <- 10_SQ2_indicators
-          data/processed/dyn_panel_unit.parquet  <- 10_SQ2_indicators
-          data/processed/fiar_tract_B19013_<year>.parquet  <- 09
-          data/processed/nfip_sfh_analysis.parquet  <- 03
-          data/processed/nri_flood_index_tract.parquet  <- 08
-          data/processed/unit_panel_<year>_<year>.parquet  <- 07b
-          data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
-          data/raw/geo/us_tracts/cb_<year>_us_tract_500k.shp  <- raw download
-          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
-          data/raw/us-states.geojson  <- raw download
-            11_SQ3_equity's own inputs (11.stage_inputs), through 11's builders;
-            the map geometry as 11b reads it
-OUTPUTS   output/figures/sq3/sq3_map_crs_discount_<year>.png
-          output/figures/sq3/sq3_map_majority_<year>.png
-          output/tables/sq3/primary/sq3_group_means_majority.csv
-          output/tables/sq3/primary/sq3_group_means_manifest.json
-          output/tables/sq3/primary/sq3_group_means_terciles.csv
-          output/tables/sq3/primary/sq3_raw_bins.csv
-          output/tables/sq3/primary/sq3_raw_lowess.csv
-            unadjusted group means, no model
-            log output/logs/11c_SQ3_group_means.log
 RUN       python src/11c_SQ3_group_means.py [--allow-dirty] [--force]; after 11's
             inputs exist.
 CONTENTS  PURE FUNCTIONS    panel_name .. lowess_curve
@@ -128,6 +105,52 @@ Tables keep the computed scale (shares as fractions, USD); figures scale to the
 glossary unit. Labels, units, CI wording, period and sign convention come from
 labels.py; titles and footnote sentence frames are written here, as in 11
 (author ruling C4).
+
+Notes
+-----
+Inputs:
+
+data/processed/acs_analysis_<year>.parquet
+    From 06.
+data/processed/acs_race_<year>.parquet
+    From 04b.
+data/processed/dyn_panel_tract.parquet
+    From 10_SQ2_indicators.
+data/processed/dyn_panel_unit.parquet
+    From 10_SQ2_indicators.
+data/processed/fiar_tract_B19013_<year>.parquet
+    From 09.
+data/processed/nfip_sfh_analysis.parquet
+    From 03.
+data/processed/nri_flood_index_tract.parquet
+    From 08.
+data/processed/unit_panel_<year>_<year>.parquet
+    From 07b.
+data/raw/acs22_cousub22_tract22_st09.txt
+    Raw download.
+data/raw/geo/us_tracts/cb_<year>_us_tract_500k.shp
+    Raw download.
+data/raw/tab20_tract20_tract10_natl.txt
+    Raw download.
+data/raw/us-states.geojson
+    Raw download.
+
+11_SQ3_equity's own inputs (11.stage_inputs), through 11's builders; the
+map geometry as 11b reads it.
+
+Outputs:
+
+output/figures/sq3/sq3_map_crs_discount_<year>.png
+output/figures/sq3/sq3_map_majority_<year>.png
+output/tables/sq3/primary/sq3_group_means_majority.csv
+output/tables/sq3/primary/sq3_group_means_manifest.json
+output/tables/sq3/primary/sq3_group_means_terciles.csv
+output/tables/sq3/primary/sq3_raw_bins.csv
+output/tables/sq3/primary/sq3_raw_lowess.csv
+
+Unadjusted group means, no model.
+
+Log output/logs/11c_SQ3_group_means.log.
 """
 
 from __future__ import annotations

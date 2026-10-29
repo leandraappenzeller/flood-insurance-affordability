@@ -4,12 +4,6 @@ PURPOSE   The ONE place the flood index is built: FLOOD_EALT = CFLD_EALT +
           IFLD_EALT (coastal + inland) per tract and per state, written once
           as a reusable artefact; every consumer reads it instead of
           re-deriving it from the raw CSV.
-INPUTS    data/raw/NRI_Table_CensusTracts.csv  <- raw download
-            FEMA NRI, Census Tract table; manual download (NRI_SOURCE_URL)
-OUTPUTS   data/processed/nri_flood_index_state.parquet  -> 11b, 14, 14b
-          data/processed/nri_flood_index_tract.parquet  -> 07b, 11, 11b, 11c
-          output/tables/pipeline/nri/nri_manifest.json
-            log output/logs/nri_index.log
 RUN       python src/08_NRI.py [--allow-dirty] [--force]
 CONTENTS   1 SETUP                                   (imports)
            2 PROVENANCE                              ANALYSIS_NAME
@@ -88,6 +82,25 @@ BIT-STABLE. DuckDB's parallel SUM over the ~72k raw tract rows is not associativ
 in floating point: repeated calls in a single process returned state totals
 differing in the last ULP (measured on CA, GA, NY, PA, TX). The sum is computed
 once, here, and every consumer reads that one value.
+
+Notes
+-----
+Inputs:
+
+data/raw/NRI_Table_CensusTracts.csv
+    Raw download.
+
+FEMA NRI, Census Tract table; manual download (NRI_SOURCE_URL).
+
+Outputs:
+
+data/processed/nri_flood_index_state.parquet
+    Read by 11b.
+data/processed/nri_flood_index_tract.parquet
+    Read by 07b, 11, 11b, 11c.
+output/tables/pipeline/nri/nri_manifest.json
+
+Log output/logs/nri_index.log.
 """
 
 # #####################################################################

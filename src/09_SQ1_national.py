@@ -12,50 +12,6 @@ PURPOSE   Answers SQ1 ("What is the post-RR 2.0 distribution of household
           distribution sits against CBO's 0.5-1.5 % range (07, descriptive,
           outside the verdict path); the H1 conclusion (04). It writes the shared
           fiar_tract file.
-INPUTS    data/processed/fiar_sample_counts_B19013.csv  <- 07
-          data/processed/fiar_sample_counts_B25119_owner.csv  <- 07
-          data/processed/fiar_unmatched_tracts_B19013.csv  <- 07
-          data/processed/fiar_unmatched_tracts_B25119_owner.csv  <- 07
-          data/processed/matched_tract_B19013_<year>.parquet  <- 07
-          data/processed/matched_tract_B25119_owner_<year>.parquet  <- 07
-          data/processed/nfip_sfh_analysis.parquet  <- 03
-          data/raw/acs22_cousub22_tract22_st09.txt  <- raw download
-          data/raw/tab20_tract20_tract10_natl.txt  <- raw download
-          data/reference/cpi_u_reference.csv  <- reference
-            one basis per run (--income-basis): B19013 reads the B19013 files, B25119_owner the
-            B25119_owner files; both runs are listed. 07's manifest is read for the producer-input
-            check
-OUTPUTS   data/processed/fiar_tract_B19013_<year>.parquet
-              -> 09b, 09d, 09e, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold, 10b, 11, 11c,
-                 13
-          data/processed/fiar_tract_B25119_owner_<year>.parquet  -> 09b, 09e
-          output/tables/sq1/diagnostics/income_denominator_precision.csv
-          output/tables/sq1/diagnostics/income_weighting_replication.csv
-          output/tables/sq1/diagnostics/sample_attrition_reconciliation.csv
-          output/tables/sq1/owner_income_B25119/diagnostics/income_denominator_precision.csv
-          output/tables/sq1/owner_income_B25119/diagnostics/income_weighting_replication.csv
-          output/tables/sq1/owner_income_B25119/diagnostics/sample_attrition_reconciliation.csv
-          output/tables/sq1/owner_income_B25119/primary/01_sample_and_rr2_audit.csv
-          output/tables/sq1/owner_income_B25119/primary/02_fiar_distribution_<year>.csv
-          output/tables/sq1/owner_income_B25119/primary/03_benchmark_comparison_<year>.csv
-          output/tables/sq1/owner_income_B25119/primary/04_h1_summary_<year>.csv
-          output/tables/sq1/owner_income_B25119/primary/05_context_change_<year>_<year>.csv
-          output/tables/sq1/owner_income_B25119/primary/06_fiar_percentiles_by_year.csv
-          output/tables/sq1/owner_income_B25119/primary/07_burden_band_comparison_<year>.csv
-          output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json
-          output/tables/sq1/primary/01_sample_and_rr2_audit.csv  -> 09b, 09d, 13
-          output/tables/sq1/primary/02_fiar_distribution_<year>.csv  -> 09b, 09f
-          output/tables/sq1/primary/03_benchmark_comparison_<year>.csv  -> 09b, 09d, 13
-          output/tables/sq1/primary/04_h1_summary_<year>.csv  -> 09b
-          output/tables/sq1/primary/05_context_change_<year>_<year>.csv  -> 09b, 13
-          output/tables/sq1/primary/06_fiar_percentiles_by_year.csv  -> 09b, 13
-          output/tables/sq1/primary/07_burden_band_comparison_<year>.csv  -> 09b
-          output/tables/sq1/primary/sq1_primary_manifest.json  -> 09b, 09d
-            <tree> = output/tables/sq1/ (B19013) or sq1/owner_income_B25119/ (B25119_owner), the
-            same file names in both: primary/01-07 (07 is descriptive, not part of the verdict),
-            diagnostics/ (attrition, the income-denominator precision grid, the CBO 2017 p. 2
-            weighting replication)
-            logs output/logs/sq1_national.log, sq1_B25119.log
 RUN       python src/09_SQ1_national.py [--income-basis B19013|B25119_owner]
             [--report-mode summary|full|debug] [--allow-dirty] [--force]; after 07
             (one run, both bases). 09b, 09d, 09e and 09f are separate stages,
@@ -86,6 +42,80 @@ CONTRACT  This file may never: run, read or conclude anything about robustness
           in __main__. Table 04's main_limitation is byte-checked against the
           baseline (test_sq1_core).
 REGISTER  D1; D2; D-CU; X-025; PASS-1; A8.2; A8.4; CL-2
+
+Notes
+-----
+Inputs:
+
+data/processed/fiar_sample_counts_B19013.csv
+    From 07.
+data/processed/fiar_sample_counts_B25119_owner.csv
+    From 07.
+data/processed/fiar_unmatched_tracts_B19013.csv
+    From 07.
+data/processed/fiar_unmatched_tracts_B25119_owner.csv
+    From 07.
+data/processed/matched_tract_B19013_<year>.parquet
+    From 07.
+data/processed/matched_tract_B25119_owner_<year>.parquet
+    From 07.
+data/processed/nfip_sfh_analysis.parquet
+    From 03.
+data/raw/acs22_cousub22_tract22_st09.txt
+    Raw download.
+data/raw/tab20_tract20_tract10_natl.txt
+    Raw download.
+data/reference/cpi_u_reference.csv
+    Reference file.
+
+One basis per run (--income-basis): B19013 reads the B19013 files,
+B25119_owner the B25119_owner files; both runs are listed. 07's manifest is
+read for the producer-input check.
+
+Outputs:
+
+data/processed/fiar_tract_B19013_<year>.parquet
+    Read by 09b, 09d, 09e, 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold,
+    10b, 11, 11c, 13.
+data/processed/fiar_tract_B25119_owner_<year>.parquet
+    Read by 09b, 09e.
+output/tables/sq1/diagnostics/income_denominator_precision.csv
+output/tables/sq1/diagnostics/income_weighting_replication.csv
+output/tables/sq1/diagnostics/sample_attrition_reconciliation.csv
+output/tables/sq1/owner_income_B25119/diagnostics/income_denominator_precision.csv
+output/tables/sq1/owner_income_B25119/diagnostics/income_weighting_replication.csv
+output/tables/sq1/owner_income_B25119/diagnostics/sample_attrition_reconciliation.csv
+output/tables/sq1/owner_income_B25119/primary/01_sample_and_rr2_audit.csv
+output/tables/sq1/owner_income_B25119/primary/02_fiar_distribution_<year>.csv
+output/tables/sq1/owner_income_B25119/primary/03_benchmark_comparison_<year>.csv
+output/tables/sq1/owner_income_B25119/primary/04_h1_summary_<year>.csv
+output/tables/sq1/owner_income_B25119/primary/05_context_change_<year>_<year>.csv
+output/tables/sq1/owner_income_B25119/primary/06_fiar_percentiles_by_year.csv
+output/tables/sq1/owner_income_B25119/primary/07_burden_band_comparison_<year>.csv
+output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json
+output/tables/sq1/primary/01_sample_and_rr2_audit.csv
+    Read by 09b, 09d, 13.
+output/tables/sq1/primary/02_fiar_distribution_<year>.csv
+    Read by 09b, 09f.
+output/tables/sq1/primary/03_benchmark_comparison_<year>.csv
+    Read by 09b, 09d, 13.
+output/tables/sq1/primary/04_h1_summary_<year>.csv
+    Read by 09b.
+output/tables/sq1/primary/05_context_change_<year>_<year>.csv
+    Read by 09b.
+output/tables/sq1/primary/06_fiar_percentiles_by_year.csv
+    Read by 09b.
+output/tables/sq1/primary/07_burden_band_comparison_<year>.csv
+    Read by 09b.
+output/tables/sq1/primary/sq1_primary_manifest.json
+    Read by 09b, 09d.
+
+<tree> = output/tables/sq1/ (B19013) or sq1/owner_income_B25119/
+(B25119_owner), the same file names in both: primary/01-07 (07 is
+descriptive, not part of the verdict), diagnostics/ (attrition, the income-
+denominator precision grid, the CBO 2017 p. 2 weighting replication).
+
+Logs output/logs/sq1_national.log, sq1_B25119.log.
 """
 
 # =============================================================

@@ -3,13 +3,6 @@
 PURPOSE   Reads the raw OpenFEMA extract and keeps (1) the owner single-family
           universe of nfip_universes and (2) the policy terms touching the
           analysis years. Every further filter is 03's.
-INPUTS    data/raw/FimaNfipPoliciesV2.parquet  <- raw download
-            the OpenFEMA v2 extract (73,601,802 records, 2026-08 re-pull; provenance in
-            docs/raw_inputs_provenance.md)
-OUTPUTS   data/processed/nfip_sfh_primary.parquet  -> 02, 03, 03b
-          output/tables/provenance/nfip_data_load_manifest.json
-            nfip_sfh_primary.parquet: the owner-occupied SFH rows (~9.3M)
-            log output/logs/nfip_data_load.log
 RUN       python src/00_nfip_data_load.py [--allow-dirty] [--force]
 CONTENTS   1 IMPORTS                                 (imports)
            2 CONSTANTS                               MOBILE_HOME_FLOOR_CODE
@@ -34,6 +27,26 @@ in 01_nfip_explore.py and 02_nfip_quality_check.py:
 
 All further filters — motivated by findings in 01_nfip_explore.py and
 02_nfip_quality_check.py — are applied in 03_nfip_filters_applied.py.
+
+Notes
+-----
+Inputs:
+
+data/raw/FimaNfipPoliciesV2.parquet
+    Raw download.
+
+The OpenFEMA v2 extract (73,601,802 records, 2026-08 re-pull; provenance in
+docs/raw_inputs_provenance.md).
+
+Outputs:
+
+data/processed/nfip_sfh_primary.parquet
+    Read by 02, 03, 13.
+output/tables/provenance/nfip_data_load_manifest.json
+
+Nfip_sfh_primary.parquet: the owner-occupied SFH rows (~9.3M).
+
+Log output/logs/nfip_data_load.log.
 """
 
 # #####################################################################

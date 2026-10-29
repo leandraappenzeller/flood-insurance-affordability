@@ -26,23 +26,6 @@ PURPOSE   A ONE-OFF DIAGNOSTIC, NOT A PIPELINE STAGE: no stage number, no
                 kink cell at n = 23,000 on G2 and G0, and design A at n = 23,000
                 on G2. -> the MC-U decision rule (register entry 8081334),
                 applied by code in sc_verdict.
-INPUTS    docs/sq2_hls_grid_bootstrap_algorithm.md  <- document
-            imports sq2_hls and sq2_hls_mc (never modified); simulated data. The manifests record
-            the algorithm document
-OUTPUTS   output/tables/sq2/diagnostics/hls_mc/e7_grid_resolution.csv
-          output/tables/sq2/diagnostics/hls_mc/e7_grid_resolution_manifest.json
-          output/tables/sq2/diagnostics/hls_mc/e8_bandwidth_constant.csv
-          output/tables/sq2/diagnostics/hls_mc/e8_bandwidth_constant_manifest.json
-          output/tables/sq2/diagnostics/hls_mc/e9_step2_multiplier.csv
-          output/tables/sq2/diagnostics/hls_mc/e9_step2_multiplier_manifest.json
-          output/tables/sq2/diagnostics/hls_mc/sq2_hls_mc_unscaled_coverage.csv
-          output/tables/sq2/diagnostics/hls_mc/sq2_hls_mc_unscaled_coverage_manifest.json
-          output/tables/sq2/diagnostics/hls_mc/sq2_hls_mc_unscaled_verdict.csv
-            E7-E9 (--run): e7_grid_resolution, e8_bandwidth_constant, e9_step2_multiplier, each
-            manifest with its seeds and full configuration. MC-U (--scale-comparison, 2026-10-06):
-            sq2_hls_mc_unscaled_coverage and sq2_hls_mc_unscaled_verdict with their manifest (or
-            under --out-dir). The default invocation validates the committed CSVs and writes
-            nothing
 RUN       python src/sq2_hls_diagnostics.py            # validate committed CSVs
           python src/sq2_hls_diagnostics.py --run e8   # re-materialise one
           python src/sq2_hls_diagnostics.py --run all  # re-materialise all three
@@ -64,6 +47,34 @@ CONTRACT  READ-ONLY with respect to the pipeline: nothing under data/ or the
           report; --run regenerates them from the same seeds, so the author can
           re-materialise on Euler before submission (parked item D9).
 REGISTER  A.3, A.5, A.6, A.7, A.10; CL-1 B3; D9 (parked)
+
+Notes
+-----
+Inputs:
+
+docs/sq2_hls_grid_bootstrap_algorithm.md
+    Document.
+
+Imports sq2_hls and sq2_hls_mc (never modified); simulated data. The
+manifests record the algorithm document.
+
+Outputs:
+
+output/tables/sq2/diagnostics/hls_mc/e7_grid_resolution.csv
+output/tables/sq2/diagnostics/hls_mc/e7_grid_resolution_manifest.json
+output/tables/sq2/diagnostics/hls_mc/e8_bandwidth_constant.csv
+output/tables/sq2/diagnostics/hls_mc/e8_bandwidth_constant_manifest.json
+output/tables/sq2/diagnostics/hls_mc/e9_step2_multiplier.csv
+output/tables/sq2/diagnostics/hls_mc/e9_step2_multiplier_manifest.json
+output/tables/sq2/diagnostics/hls_mc/sq2_hls_mc_unscaled_coverage.csv
+output/tables/sq2/diagnostics/hls_mc/sq2_hls_mc_unscaled_coverage_manifest.json
+output/tables/sq2/diagnostics/hls_mc/sq2_hls_mc_unscaled_verdict.csv
+
+E7-E9 (--run): e7_grid_resolution, e8_bandwidth_constant,
+e9_step2_multiplier, each manifest with its seeds and full configuration.
+MC-U (--scale-comparison, 2026-10-06): sq2_hls_mc_unscaled_coverage and
+sq2_hls_mc_unscaled_verdict with their manifest (or under --out-dir). The
+default invocation validates the committed CSVs and writes nothing.
 """
 from __future__ import annotations
 

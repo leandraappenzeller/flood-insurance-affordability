@@ -5,11 +5,6 @@ PURPOSE   Draws who legislates, lends, administers, delivers, maps, regulates
           the nodes (with their coordinates and sizes, so the layout is data)
           and the edges (each with its route, its chapter section and its
           citation). No data, no stage; the figure is a diagram.
-INPUTS    data/reference/stakeholder_map_edges.csv  <- reference
-          data/reference/stakeholder_map_nodes.csv  <- reference
-OUTPUTS   output/figures/diagnostics/nfip_stakeholder_map.pdf
-          output/figures/diagnostics/nfip_stakeholder_map.png
-          output/tables/provenance/stakeholder_map_manifest.json
 RUN       python scripts/stakeholder_map.py            # figure + manifest
           python scripts/stakeholder_map.py --out DIR  # dry render, no manifest
           python scripts/stakeholder_map.py --measure  # also print the clearances
@@ -35,6 +30,21 @@ draft): with Treasury top left, the loop Treasury -> NFIP -> FEMA -> Congress ->
 Treasury encloses FEMA's left side, so FEMA -> owners, routed left of NFIP,
 would have to cut a money edge. measure() returns the clearances the rulings
 ask for, in points; tests/test_stakeholder_map.py holds them.
+
+Notes
+-----
+Inputs:
+
+data/reference/stakeholder_map_edges.csv
+    Reference file.
+data/reference/stakeholder_map_nodes.csv
+    Reference file.
+
+Outputs:
+
+output/figures/diagnostics/nfip_stakeholder_map.pdf
+output/figures/diagnostics/nfip_stakeholder_map.png
+output/tables/provenance/stakeholder_map_manifest.json
 """
 from __future__ import annotations
 

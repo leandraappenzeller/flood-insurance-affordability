@@ -6,22 +6,6 @@ PURPOSE   Does a second, independent breakpoint estimator put the FIAR
           fits one segmented regression and sets the result beside
           10_SQ2_threshold's tau_hat and LR set. It concludes nothing and enters
           no verdict.
-INPUTS    data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_lr_profile_DII_FIAR_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet  <- 10_SQ2_threshold
-          output/tables/sq2/primary/threshold_h3_summary.csv  <- 10_SQ2_threshold
-            artefacts of 10_SQ2_threshold.py --mode final only, no sample rebuilt (stem =
-            intermediates_stem(outcome, "FIAR", "bivariate")): from the panel fiar and
-            outcome_value, from the profile gamma and accepted_robust, from the summary tau_hat,
-            the tau_ci columns, is_thesis_primary_cell, outcome_label and intermediates_stem
-OUTPUTS   output/figures/sq2/sq2r_segmented_vs_hansen.png
-          output/tables/sq2/robustness/sq2_segmented_breakpoints.csv
-          output/tables/sq2/robustness/sq2_segmented_manifest.json
-            breakpoints: one row per cell. The figure is drawn here, not by 13_figures.py (13's
-            registry draws only its own); its sha256 is in this stage's manifest
 RUN       python src/sq2_segmented.py [--allow-dirty]; after
             10_SQ2_threshold.py --mode final. Refuses a dirty working tree
             unless --allow-dirty is given; the manifest records which. Tables
@@ -66,6 +50,41 @@ WHAT THE NUMBERS ARE WORTH.
     rejected by the package and the cell reports converged False.
   * The Davies test is the package's: a test of a change in slope anywhere in
     the data, independent of the start value.
+
+Notes
+-----
+Inputs:
+
+data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_lr_profile_DII_FIAR_bivariate.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet
+    From 10_SQ2_threshold.
+output/tables/sq2/primary/threshold_h3_summary.csv
+    From 10_SQ2_threshold.
+
+Artefacts of 10_SQ2_threshold.py --mode final only, no sample rebuilt (stem
+= intermediates_stem(outcome, "FIAR", "bivariate")): from the panel fiar
+and outcome_value, from the profile gamma and accepted_robust, from the
+summary tau_hat, the tau_ci columns, is_thesis_primary_cell, outcome_label
+and intermediates_stem.
+
+Outputs:
+
+output/figures/sq2/sq2r_segmented_vs_hansen.png
+output/tables/sq2/robustness/sq2_segmented_breakpoints.csv
+output/tables/sq2/robustness/sq2_segmented_manifest.json
+
+Breakpoints: one row per cell. The figure is drawn here, not by
+13_figures.py (13's registry draws only its own); its sha256 is in this
+stage's manifest.
 """
 from __future__ import annotations
 

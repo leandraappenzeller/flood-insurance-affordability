@@ -7,19 +7,6 @@ PURPOSE   Runs Hansen's own Durlauf-Johnson data through 10_SQ2_threshold.py
           NOT adapted to pass: it is imported through core_io.load_sibling and
           nothing in it is copied, wrapped or overridden; every setting below is
           passed as an ARGUMENT to functions that already take it.
-INPUTS    data/reference/dur_john_python.csv  <- reference
-          hansen/dur_john.dat  <- Hansen's files
-            dur_john_python.csv and its manifest come from sq2_build_durlauf_johnson.py;
-            hansen/dur_john.dat is checked against that manifest
-OUTPUTS   output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv
-          output/tables/sq2/diagnostics/hansen_replication/hansen_replication.manifest.json
-          output/tables/sq2/diagnostics/hansen_validation/hansen_validation.csv
-          output/tables/sq2/diagnostics/hansen_validation/hansen_validation_manifest.json
-            --emit legacy (the default, unchanged since 2026-07-29) writes hansen_replication/;
-            --emit validation (2026-08-24) writes hansen_validation/: the SAME estimation reshaped
-            into target / ours / diff / verdict with tolerances fixed before its first run. Neither
-            emitter opens the other's file. hansen_replication.manifest.json is the legacy format
-            (no /outputs; its table is listed from EXTRA_OUTPUTS)
 RUN       python src/sq2_validate_hansen.py --mode smoke        (legacy, n_boot=200)
           python src/sq2_validate_hansen.py --mode final        (legacy, n_boot=1000)
           python src/sq2_validate_hansen.py --emit validation   (the validation artefact)
@@ -72,6 +59,33 @@ ESTIMATION grid is untrimmed. This runner follows him per block rather than
 applying one trim everywhere. The minimum-regime constraint is reduced to the
 rank requirement of the fully switching design (k columns per regime), which is
 the weakest constraint under which every candidate split is estimable.
+
+Notes
+-----
+Inputs:
+
+data/reference/dur_john_python.csv
+    Reference file.
+hansen/dur_john.dat
+    Hansen's replication files.
+
+Dur_john_python.csv and its manifest come from
+sq2_build_durlauf_johnson.py; hansen/dur_john.dat is checked against that
+manifest.
+
+Outputs:
+
+output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv
+output/tables/sq2/diagnostics/hansen_replication/hansen_replication.manifest.json
+output/tables/sq2/diagnostics/hansen_validation/hansen_validation.csv
+output/tables/sq2/diagnostics/hansen_validation/hansen_validation_manifest.json
+
+--emit legacy (the default, unchanged since 2026-07-29) writes
+hansen_replication/; --emit validation (2026-08-24) writes
+hansen_validation/: the SAME estimation reshaped into target / ours / diff
+/ verdict with tolerances fixed before its first run. Neither emitter opens
+the other's file. hansen_replication.manifest.json is the legacy format (no
+/outputs; its table is listed from EXTRA_OUTPUTS).
 """
 
 from __future__ import annotations

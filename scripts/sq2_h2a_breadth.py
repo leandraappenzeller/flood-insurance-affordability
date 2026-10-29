@@ -8,15 +8,6 @@ PURPOSE   Describes the H2a result (net policy loss rate, CER) beyond its
           DESCRIPTIVE ONLY, added 2026-10-19 after the H2 results were known:
           it states no verdict and changes none (docs/decisions_sq2.md,
           H2A-BREADTH).
-INPUTS    data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/unit_panel_<year>_<year>.parquet  <- 07b_tract_units
-          output/tables/sq2/robustness/threshold_h2_year_change.csv  <- 10b_SQ2_robustness
-OUTPUTS   output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth.csv
-          output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth_manifest.json
-          output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_counties.csv
-            sq2_h2a_breadth: one row, the breadth statistics and the leave-one-
-            county-out mean; sq2_h2a_counties: one row per county, its baseline
-            policies, net change and the mean without it, largest influence first
 RUN       python scripts/sq2_h2a_breadth.py [--allow-dirty]; after 10b. Under
           FIA_PAIR=2024_2025 it reads and writes the pass tree.
 CONTRACT  The sample, weights, clusters, draw count and seed are H2's own: the
@@ -26,6 +17,27 @@ CONTRACT  The sample, weights, clusters, draw count and seed are H2's own: the
           10b's CER mean and interval and stops if it cannot, so every number
           it adds describes the tested sample.
 REGISTER  Entry 5; D-A; H2A-BREADTH
+
+Notes
+-----
+Inputs:
+
+data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet
+    From 10_SQ2_threshold.
+data/processed/unit_panel_<year>_<year>.parquet
+    From 07b.
+output/tables/sq2/robustness/threshold_h2_year_change.csv
+    From 10b.
+
+Outputs:
+
+output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth.csv
+output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth_manifest.json
+output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_counties.csv
+
+Sq2_h2a_breadth: one row, the breadth statistics and the leave-one- county-
+out mean; sq2_h2a_counties: one row per county, its baseline policies, net
+change and the mean without it, largest influence first.
 """
 
 from __future__ import annotations

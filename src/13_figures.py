@@ -10,59 +10,6 @@ PURPOSE   Draws the thesis figures of stage 13 from declared inputs, one
           07b_tract_units.py's UNITS (a retired 2010 tract code carrying
           policies merged with its 2020 successors) and state their counts in
           units (of which k merged). The LEVEL figures (FIAR) are untouched.
-INPUTS    data/processed/fiar_tract_B19013_<year>.parquet  <- 09
-          data/processed/fiar_unmatched_tracts_B19013.csv  <- 07
-          data/processed/nfip_sfh_analysis.parquet  <- 03
-          data/processed/nfip_sfh_primary.parquet  <- 00
-          data/processed/sq1_benchmark_fiar_tract_<year>.parquet  <- 09f
-          data/processed/threshold_h3_lr_profile_CDI_FIAR_censoring_controls.parquet
-              <- 10_SQ2_threshold
-          data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_lr_profile_DII_FIAR_censoring_controls.parquet
-              <- 10_SQ2_threshold
-          data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_panel_CDI_FIAR_censoring_controls.parquet
-              <- 10_SQ2_threshold
-          data/processed/threshold_h3_panel_CDI_poverty_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_panel_CER_poverty_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/threshold_h3_panel_DII_FIAR_censoring_controls.parquet
-              <- 10_SQ2_threshold
-          data/processed/threshold_h3_panel_DII_poverty_bivariate.parquet  <- 10_SQ2_threshold
-          data/processed/tract_units_<year>_<year>.parquet  <- 07b
-          data/raw/FimaNfipPoliciesV2.parquet  <- raw download
-          output/tables/sq1/benchmark_<year>/sq1_benchmark_03_benchmark_comparison_<year>.csv
-              <- 09f
-          output/tables/sq1/benchmark_<year>/sq1_benchmark_04_attrition_<year>.csv  <- 09f
-          output/tables/sq1/benchmark_<year>/sq1_benchmark_05_comparison_<year>_<year>.csv  <- 09f
-          output/tables/sq1/primary/01_sample_and_rr2_audit.csv  <- 09
-          output/tables/sq1/primary/03_benchmark_comparison_<year>.csv  <- 09
-          output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
-              <- sq2_hls
-          output/tables/sq2/primary/threshold_h3_hls_grid.csv  <- 10_SQ2_threshold
-          output/tables/sq2/primary/threshold_h3_hls_set.csv  <- 10_SQ2_threshold
-          output/tables/sq2/primary/threshold_h3_summary.csv  <- 10_SQ2_threshold
-          pairs/2024_2025/data/processed/nfip_sfh_analysis.parquet  <- 03
-            declared per figure in FIGURES (section 12)
-OUTPUTS   output/figures/data/attrition_waterfall.png
-          output/figures/data/nfip_sample_flow.png
-          output/figures/sq1/fiar_benchmark_<year>_<year>_<year>.png
-          output/figures/sq1/fiar_benchmark_<year>_vs_<year>.png
-          output/figures/sq1/h1_fiar_policies_by_band.png
-          output/figures/sq1/tract_corr_income_vs_fiar_choi.png
-          output/figures/sq1/tract_corr_income_vs_fiar_choi_by_contents.png
-          output/figures/sq2/h2_per_policy_coverage_deductible_<year>_<year>.png
-          output/figures/sq2/h2_policies_and_coverage_<year>_<year>.png
-          output/figures/sq2/sq2_raw_by_fiar.png
-          output/figures/sq2/sq2_raw_by_poverty.png
-          output/figures/sq2/sq2_raw_zoom_by_fiar.png
-          output/figures/sq2/sq2t_fig2_cer_regime_level_shift.png
-          output/figures/sq2/sq2t_hls_sets_primary.png
-          output/figures/sq2/sq2t_regime_fits_primary.png
-          output/tables/provenance/figures_manifest.json
-            output/figures/<group>/<stem>.png, group in GROUPS; the manifest records the sha256 of
-            every PNG drawn and every registered figure not drawn, with the reason
 RUN       python src/13_figures.py [--force] [--allow-stale] [--allow-dirty]
             --force        overwrite PNGs that already exist; without it an
                            existing PNG is left in place and recorded as not
@@ -117,6 +64,92 @@ REGISTER  CL-3.5; C20; PASS-1; CL-4.8; CL-4.10; F-69
 COUNTS
 ------
 Computed from FIGURES when the module is imported:
+
+Notes
+-----
+Inputs:
+
+data/processed/fiar_tract_B19013_<year>.parquet
+    From 09.
+data/processed/fiar_unmatched_tracts_B19013.csv
+    From 07.
+data/processed/nfip_sfh_analysis.parquet
+    From 03.
+data/processed/nfip_sfh_primary.parquet
+    From 00.
+data/processed/sq1_benchmark_fiar_tract_<year>.parquet
+    From 09f.
+data/processed/threshold_h3_lr_profile_CDI_FIAR_censoring_controls.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_lr_profile_DII_FIAR_censoring_controls.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_panel_CDI_FIAR_censoring_controls.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_panel_CDI_poverty_bivariate.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_panel_CER_poverty_bivariate.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_panel_DII_FIAR_censoring_controls.parquet
+    From 10_SQ2_threshold.
+data/processed/threshold_h3_panel_DII_poverty_bivariate.parquet
+    From 10_SQ2_threshold.
+data/processed/tract_units_<year>_<year>.parquet
+    From 07b.
+data/raw/FimaNfipPoliciesV2.parquet
+    Raw download.
+output/tables/sq1/benchmark_<year>/sq1_benchmark_03_benchmark_comparison_<year>.csv
+    From 09f.
+output/tables/sq1/benchmark_<year>/sq1_benchmark_04_attrition_<year>.csv
+    From 09f.
+output/tables/sq1/benchmark_<year>/sq1_benchmark_05_comparison_<year>_<year>.csv
+    From 09f.
+output/tables/sq1/primary/01_sample_and_rr2_audit.csv
+    From 09.
+output/tables/sq1/primary/03_benchmark_comparison_<year>.csv
+    From 09.
+output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
+    From sq2_hls.
+output/tables/sq2/primary/threshold_h3_hls_grid.csv
+    From 10_SQ2_threshold.
+output/tables/sq2/primary/threshold_h3_hls_set.csv
+    From 10_SQ2_threshold.
+output/tables/sq2/primary/threshold_h3_summary.csv
+    From 10_SQ2_threshold.
+pairs/2024_2025/data/processed/nfip_sfh_analysis.parquet
+    Unknown source.
+
+Declared per figure in FIGURES (section 12).
+
+Outputs:
+
+output/figures/data/attrition_waterfall.png
+output/figures/data/nfip_sample_flow.png
+output/figures/sq1/fiar_benchmark_<year>_<year>_<year>.png
+output/figures/sq1/fiar_benchmark_<year>_vs_<year>.png
+output/figures/sq1/h1_fiar_policies_by_band.png
+output/figures/sq1/tract_corr_income_vs_fiar_choi.png
+output/figures/sq1/tract_corr_income_vs_fiar_choi_by_contents.png
+output/figures/sq2/h2_per_policy_coverage_deductible_<year>_<year>.png
+output/figures/sq2/h2_policies_and_coverage_<year>_<year>.png
+output/figures/sq2/sq2_raw_by_fiar.png
+output/figures/sq2/sq2_raw_by_poverty.png
+output/figures/sq2/sq2_raw_zoom_by_fiar.png
+output/figures/sq2/sq2t_fig2_cer_regime_level_shift.png
+output/figures/sq2/sq2t_hls_sets_primary.png
+output/figures/sq2/sq2t_regime_fits_primary.png
+output/tables/provenance/figures_manifest.json
+
+Output/figures/<group>/<stem>.png, group in GROUPS; the manifest records
+the sha256 of every PNG drawn and every registered figure not drawn, with
+the reason.
 """
 
 # #####################################################################
