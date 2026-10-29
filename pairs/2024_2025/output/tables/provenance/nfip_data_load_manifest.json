@@ -1,11 +1,11 @@
 {
-  "analysis": "NFIP structural pre-filter: single-family residences in force in the analysis years",
+  "analysis": "NFIP structural pre-filter: single-family residences with a policy term overlapping an analysis year",
   "script": "00_nfip_data_load.py",
   "pair": "2024_2025",
   "universe": "owner_sfh",
   "pass_role": "replication_2024_2025",
-  "executed_utc": "2026-10-08T09:00:29+00:00",
-  "runtime_seconds": 44.655,
+  "executed_utc": "2026-10-29T12:39:29+00:00",
+  "runtime_seconds": 42.978,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "32a0782f43962ea69172af69053b4abfbcd33d03",
+    "commit": "dc58946d206e67b9cc9a58dc16c559cbce03d995",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
